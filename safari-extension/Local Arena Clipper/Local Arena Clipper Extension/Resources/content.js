@@ -956,12 +956,13 @@
     const threadWarning = snapshot?.issues?.join(" ") || "Thread data is unavailable. Reload this X page and retry.";
 
     const threadSelection = window.MineTwitterThreadSelection;
-    const candidates = threadSelection?.selectTwitterThreadArticles?.({
-      document,
-      targetTweetId: tweetId,
-      authorHandle,
-    }) || [];
-    const targetArticle = candidates.find(article => threadSelection?.getTweetIdentity?.(article)?.tweetId === tweetId);
+    // The X web app of 19.11.2026 marks no post for tests: its post is the
+    // block that holds the post's own time link (SPEC_X_THREADS.md, «Новая
+    // версия веб-приложения X»).
+    const targetArticle = globalThis.MineXThread?.isWebApp(document)
+      ? threadSelection?.webPostArticle?.(document, tweetId) ?? null
+      : (threadSelection?.selectTwitterThreadArticles?.({ document, targetTweetId: tweetId, authorHandle }) || [])
+        .find(article => threadSelection?.getTweetIdentity?.(article)?.tweetId === tweetId);
     if (!targetArticle) return { title: document.title, content: "", byline: null, excerpt: "", threadWarning };
     const post = await extractTwitterPostFromArticle(targetArticle, tweetId, authorHandle, { postUrl: window.location.href });
     return post && { ...post, threadWarning };

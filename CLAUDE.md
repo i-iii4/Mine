@@ -548,7 +548,7 @@ bun run test:top-row           # Действия выделения во вто
 bun run test:narrow-window     # Узкое окно: меню рядом с лентой и поверх неё на ширинах 1200, 750, 749, 740, 739, 700, 670 рядом с лентой и 669, 400, 390 поверх неё, низ панели у низа окна, закрытие, движение, переходы через порог (свой Vite)
 bun run test:sidebar-strip     # Лента миниатюр меню: край от 280 до 2170 px в окне 2560 px, плитки по ширине в каждом кадре, ноль чтений превью и повторных картинок, кадры до 16,7 мс; полное чтение 10 000 карточек (страница для продакшена, Rust-тест оптимизированный); переход List и таблицы под перетаскиванием края на пружине в Full, Minimal и Off
 bun run test:detail-image-geometry # Рамка изображения Detail: подмена превью оригиналом, contain, resize; раскладка открытой карточки: содержимое по центру между меню и панелью, переход в мобильный вид, панель в нём не шире колонки чтения по центру, медиа в теле по центру, коробка видео равна рамке, своя прокрутка панели до последней карточки (свой Vite)
-bun run test:x-thread          # Сборка расширения и цепочка автора X во временном Chromium, сеть перехвачена
+bun run test:x-thread          # Сборка расширения, цепочка автора X и сценарии новой версии веб-приложения X (x-web-smoke) во временном Chromium, сеть перехвачена
 bun run test:reading-mode      # Режим чтения статьи: фикстура scripts/fixtures/reading-mode.md в Detail, обе темы, 1600 и 900 в ширину, перенос, код, маркер, HTML, таблицы, Mermaid, выноски, KaTeX, сноски, вставки, флажки, без сетевых запросов (свой Vite)
 bun run test:browser           # Сам собирает фикстуру холодного пространства, поднимает Vite и запускает браузерные проверки по списку scripts/browser-audits.mjs: все test:* с браузером
 bun run test:focus-ring        # WebKit: ни одной рамки фокуса браузера в главном окне (свой Vite)
@@ -560,7 +560,7 @@ bun run test:card-open         # WebKit: открытие карточки со 
 bun run test:tooltip-motion    # WebKit: подсказки ряда кнопок покадрово на трёх уровнях: первая после задержки со своим появлением, следующая сразу целиком на своём месте, прежняя уходит в том же кадре, никогда двух, текст в каждом кадре внутри подложки, уход с кнопок и из окна своим уходом, Tab сразу, зазор 4 px от видимой плашки кнопки в рядах 40 и 30 и после переворота (свой Vite)
 bun run test:swipe-scroller    # WebKit: жест над элементом с горизонтальной прокруткой: ответ страницы и настоящее колесо над таблицей статьи и блоком кода, в том числе на краю (свой Vite)
 bun run test:native-shell      # Packaged macOS WKWebView + real Tauri invoke smoke
-bun run test:clipper-worker    # Собранное расширение/CSP/WASM и цепочка X (x-thread-smoke) в отдельном headless Chromium
+bun run test:clipper-worker    # Собранное расширение/CSP/WASM, цепочка X (x-thread-smoke) и новая версия X (x-web-smoke) в отдельном headless Chromium
 bun run bindings:generate      # Обновить committed Rust/Specta TypeScript bindings
 bun run bindings:check         # Проверить bindings на drift
 bun run verify:core            # Сверка реестра, test:reliability, test:save-core, bindings:check, lint, build и test (Vitest, Rust, упаковка запуска, сценарии); браузерных проверок нет

@@ -114,6 +114,10 @@
    */
   function post(result, quoteDepth = 0) {
     const t = record(field(result, "tweet") || result);
+    // The X web app of 19.11.2026 answers with `details` in place of the
+    // text fields of `legacy` (SPEC_X_THREADS.md, «Новая версия
+    // веб-приложения X»); an answer of the earlier app has no `details`.
+    if (t && record(t.details)) return webPost(t, quoteDepth);
     const l = record(t?.legacy);
     const user = record(field(t, "core", "user_results", "result"));
     const postId = id(t?.rest_id || l?.id_str);
@@ -155,12 +159,77 @@
       name: str(field(user, "core", "name")) || str(field(user, "legacy", "name")),
       parentId: id(l.in_reply_to_status_id_str), text: text.trim(), media, quote, incomplete, hasVideo, mediaComplete };
   }
+  // The code points of `text` from `start` to `end`: X counts `indices` and
+  // `display_text_range` of the web app in code points (an emoji post of
+  // 19.11.2026: [0,14] over 14 code points and 23 UTF-16 units).
+  /**
+   * @param {string} text
+   * @param {unknown} range
+   */
+  function codePointSlice(text, range) {
+    if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isInteger)) return "";
+    const [start, end] = /** @type {[number, number]} */ (range);
+    return Array.from(text).slice(start, end).join("");
+  }
+  /**
+   * One post of an answer of the X web app: its text in `details` and
+   * `note_tweet`, links in `url_entities`, media in `media_entities2`, parent
+   * in `reply_to_results`, quote in `quoted_tweet_results`. The same post the
+   * earlier answers give (SPEC_X_THREADS.md, «Новая версия веб-приложения X»).
+   * @param {Record<string, unknown>} t
+   * @param {number} quoteDepth
+   * @returns {XThreadPost | null}
+   */
+  function webPost(t, quoteDepth) {
+    const details = record(t.details);
+    const user = record(field(t, "core", "user_results", "result"));
+    const postId = id(t.rest_id);
+    const authorId = id(user?.rest_id);
+    if (!details || !user || !postId || !authorId) return null;
+    const fullText = str(details.full_text);
+    const note = record(field(t, "note_tweet", "note_tweet_results", "result"));
+    let text = str(note?.text) || shownText(fullText, details.display_text_range, "codepoints");
+    const links = note ? list(field(note, "entity_set", "urls")) : list(t.url_entities);
+    for (const link of links) {
+      const shortUrl = str(field(link, "url")), expandedUrl = str(field(link, "expanded_url"));
+      if (shortUrl && expandedUrl) text = text.split(shortUrl).join(expandedUrl);
+    }
+    /** @type {XPostMedia[]} */
+    const media = [];
+    const declaredMedia = list(t.media_entities2);
+    let incomplete = Boolean(record(t.note_tweet)) && !note?.text;
+    let hasVideo = false;
+    for (const m of declaredMedia) {
+      const type = field(m, "type");
+      const isVideo = type === "video" || type === "animated_gif";
+      hasVideo ||= isVideo;
+      const variants = list(field(m, "video_info", "variants")).filter(v => field(v, "content_type") === "video/mp4" && https(field(v, "url")));
+      variants.sort((a, b) => (Number(field(b, "bitrate")) || 0) - (Number(field(a, "bitrate")) || 0));
+      const url = https(isVideo ? field(variants[0], "url") : field(m, "media_url_https"));
+      if (!url) incomplete = true;
+      else if (!media.some(existing => existing.url === url)) media.push({ url, kind: isVideo ? "video" : "image", poster: https(field(m, "media_url_https")) });
+      // The web app names no short link of a medium; its place in the full
+      // text does. A long post repeats that link in its note.
+      const mediaLink = codePointSlice(fullText, field(m, "indices"));
+      if (/^https:\/\/t\.co\/\w+$/.test(mediaLink)) text = text.split(mediaLink).join("");
+    }
+    const quoted = field(t, "quoted_tweet_results", "result");
+    const quote = quoteDepth === 0 && quoted ? post(quoted, 1) : null;
+    if (quoted && !quote || quote?.incomplete) incomplete = true;
+    if (quote) text = text.replace(new RegExp(`\\s*https?://(?:www\\.|mobile\\.)?(?:x|twitter)\\.com/[^/\\s]+/status/${quote.id}(?:[/?#]\\S*)?\\s*$`, "i"), "");
+    return { id: postId, authorId,
+      handle: str(field(user, "core", "screen_name")) || str(field(user, "legacy", "screen_name")),
+      name: str(field(user, "core", "name")) || str(field(user, "legacy", "name")),
+      parentId: id(field(t, "reply_to_results", "rest_id")), text: text.trim(), media, quote, incomplete, hasVideo,
+      mediaComplete: media.length === declaredMedia.length };
+  }
   // A feed shows a repost as the post it reposts: that post, under its own ID,
   // is what the feed card and its timestamp link stand for.
   /** @param {unknown} result */
   function feedPost(result) {
     const t = field(result, "tweet") || result;
-    const original = field(t, "legacy", "retweeted_status_result", "result") || field(t, "retweeted_status_result", "result");
+    const original = field(t, "legacy", "retweeted_status_result", "result") || field(t, "retweeted_status_result", "result")
+      || field(t, "legacy", "retweeted_status_results", "result");
     return post(original || result);
   }
   /**
@@ -191,7 +260,12 @@
   // rule 6). A shape it does not know gives no posts, never an error.
   /** @param {unknown} data */
   function feed(data) {
-    return instructionLists(field(data, "data"), 0, []).flatMap(list => walk(list, { normalize: feedPost, promoted: true }).posts);
+    const posts = instructionLists(field(data, "data"), 0, []).flatMap(list => walk(list, { normalize: feedPost, promoted: true }).posts);
+    // The web app asks for one post by its ID (`TweetResultByRestId`), and
+    // its post page carries that answer beside the conversation.
+    const single = field(data, "data", "tweet_result_by_rest_id", "result");
+    const one = single ? feedPost(single) : null;
+    return one ? [...posts, one] : posts;
   }
   /** @type {ReadonlyArray<XThreadCursor["direction"]>} */
   const CURSOR_DIRECTIONS = ["Bottom", "ShowMore", "Top", "ShowMoreThreads"];
@@ -222,16 +296,18 @@
       if (!content) return;
       const type = content.__typename || content.itemType || content.entryType;
       if (type === "TimelineTimelineCursor" || type === "TimelineCursor") {
-        const direction = content.cursorType;
+        const direction = content.cursorType ?? content.cursor_type;
         if (isCursorDirection(direction) && typeof content.value === "string") {
           cursors.push({ value: content.value, direction, moduleId: scope?.id || null });
         }
-      } else if (type === "TimelineTweet" && (promoted || !content.promotedMetadata)) {
+      } else if (type === "TimelineTweet" && (promoted || !(content.promotedMetadata || content.promoted_metadata))) {
         const normalized = normalize(field(content, "tweet_results", "result"));
         if (normalized) { posts.push(normalized); scope?.postIds.push(normalized.id); }
         else if (scope) scope.unavailable = true;
         else unavailable = true;
       } else if (content.itemContent) item(content.itemContent, scope);
+      // The web app nests an entry's item as `content` and a module's as `item.content`.
+      else if (record(content.content)) item(content.content, scope);
       else if (content.item) item(content.item, scope);
       else if (Array.isArray(content.items)) content.items.forEach(/** @param {unknown} value */ value => item(value, scope));
     }
@@ -250,7 +326,7 @@
       else if (type === "TimelineAddToModule") {
         const scope = { id: str(field(instruction, "moduleEntryId")) || str(field(instruction, "module_entry_id")) || `anonymous-${modules.length}`, postIds: [], unavailable: false };
         modules.push(scope);
-        for (const e of list(field(instruction, "moduleItems"))) item(e, scope);
+        for (const e of list(field(instruction, "moduleItems") ?? field(instruction, "module_items"))) item(e, scope);
       } else if ((type === "TimelineReplaceEntry" || type === "TimelinePinEntry") && field(instruction, "entry")) entry(field(instruction, "entry"));
     }
     return { posts, cursors, modules, unavailable };
@@ -348,5 +424,104 @@
     }
     return posts.map(p => body(p)).filter(Boolean).join("\n\n***\n\n");
   }
-  root.MineXThread = { page, feed, post, select, compose, continuations, syndicationText, postAddress, isXPage };
+  /// Whether `doc` is a page of the X web app of 19.11.2026: its `<html>`
+  /// names the app's environment, or the page runs the app's script. A
+  /// document of the earlier app has neither (SPEC_X_THREADS.md, «Новая
+  /// версия веб-приложения X»). The attribute is there at document_start.
+  /** @param {Document | null | undefined} doc */
+  function isWebApp(doc) {
+    if (!doc?.documentElement) return false;
+    return doc.documentElement.hasAttribute("data-app-env")
+      || Boolean(doc.querySelector?.('script[src*="abs.twimg.com/x-web/"]'));
+  }
+  // The JavaScript string escapes a stream of the page can hold.
+  /** @type {Record<string, string>} */
+  const SIMPLE_ESCAPES = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v", 0: "\0" };
+  /**
+   * The JavaScript string literal opened by the `"` at `start` of `text`:
+   * its value and the index after its closing quote, or `null`. Read by hand:
+   * the page's own world may not evaluate code.
+   * @param {string} text
+   * @param {number} start
+   * @returns {{ value: string, end: number } | null}
+   */
+  function stringLiteral(text, start) {
+    if (text[start] !== '"') return null;
+    let value = "";
+    let index = start + 1;
+    while (index < text.length) {
+      const next = text.indexOf("\\", index);
+      const quote = text.indexOf('"', index);
+      if (quote < 0) return null;
+      if (next < 0 || quote < next) return { value: value + text.slice(index, quote), end: quote + 1 };
+      value += text.slice(index, next);
+      const escape = text[next + 1];
+      if (escape === undefined) return null;
+      if (escape === "x") {
+        const code = Number.parseInt(text.slice(next + 2, next + 4), 16);
+        if (!/^[0-9a-f]{2}$/i.test(text.slice(next + 2, next + 4))) return null;
+        value += String.fromCharCode(code);
+        index = next + 4;
+      } else if (escape === "u" && text[next + 2] === "{") {
+        const close = text.indexOf("}", next + 3);
+        const code = Number.parseInt(text.slice(next + 3, close), 16);
+        if (close < 0 || !Number.isFinite(code) || code > 0x10ffff) return null;
+        value += String.fromCodePoint(code);
+        index = close + 1;
+      } else if (escape === "u") {
+        const digits = text.slice(next + 2, next + 6);
+        if (!/^[0-9a-f]{4}$/i.test(digits)) return null;
+        value += String.fromCharCode(Number.parseInt(digits, 16));
+        index = next + 6;
+      } else if (escape === "\r" || escape === "\n" || escape === " " || escape === " ") {
+        // A line continuation adds nothing.
+        index = next + (escape === "\r" && text[next + 2] === "\n" ? 3 : 2);
+      } else {
+        value += SIMPLE_ESCAPES[escape] ?? escape;
+        index = next + 2;
+      }
+    }
+    return null;
+  }
+  // What follows the key of one answer in the stream:
+  // `,result:$R[51]={kind:"Result.Ok",value:"<JSON>"}`.
+  const STREAM_RESULT = /\s*,\s*result\s*:\s*(?:\$R\[\d+\]\s*=\s*)?\{\s*kind\s*:\s*"Result\.Ok"\s*,\s*value\s*:\s*(?=")/y;
+  /**
+   * The GraphQL answers a page of the X web app carries in its document: the
+   * stream of its inline scripts (`$R[n].next({kind:1,key:"<queryId>{<variables>}",
+   * result:{kind:"Result.Ok",value:"<JSON>"}})`, TanStack Router, seroval).
+   * `text` is the text of such scripts or of the whole document. An entry it
+   * cannot read is skipped (SPEC_X_THREADS.md, «Новая версия веб-приложения X»).
+   * @param {string} text
+   * @returns {import("./xThread.types").XDocumentAnswer[]}
+   */
+  function documentStream(text) {
+    /** @type {import("./xThread.types").XDocumentAnswer[]} */
+    const answers = [];
+    const source = String(text || "");
+    const KEY = /key\s*:\s*(?=")/g;
+    for (let match = KEY.exec(source); match; match = KEY.exec(source)) {
+      const key = stringLiteral(source, KEY.lastIndex);
+      if (!key) continue;
+      STREAM_RESULT.lastIndex = key.end;
+      if (!STREAM_RESULT.exec(source)) continue;
+      const value = stringLiteral(source, STREAM_RESULT.lastIndex);
+      if (!value) continue;
+      KEY.lastIndex = value.end;
+      const brace = key.value.indexOf("{");
+      if (brace <= 0) continue;
+      try {
+        /** @type {unknown} */
+        const variables = JSON.parse(key.value.slice(brace));
+        /** @type {unknown} */
+        const data = JSON.parse(value.value);
+        const vars = record(variables);
+        const answer = record(data);
+        if (!vars || !answer) continue;
+        answers.push({ queryId: key.value.slice(0, brace), variables: vars, data: answer });
+      } catch { /* An answer that is not JSON is not one of X's. */ }
+    }
+    return answers;
+  }
+  root.MineXThread = { page, feed, post, select, compose, continuations, syndicationText, postAddress, isXPage, isWebApp, documentStream };
 })(globalThis);

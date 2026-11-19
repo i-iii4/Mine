@@ -57,6 +57,16 @@ export interface XThreadPageData {
   unavailable: boolean;
 }
 
+/** One GraphQL answer the X web app carries in its document's stream. */
+export interface XDocumentAnswer {
+  /** The query's ID, as the key of the answer names it. */
+  queryId: string;
+  /** The query's variables, as the key of the answer names them. */
+  variables: Record<string, unknown>;
+  /** The answer, as a request of the page would have it. */
+  data: Record<string, unknown>;
+}
+
 declare global {
   var MineXThread: {
     /** The posts, cursors and modules of a conversation answer; throws on an answer it cannot read. */
@@ -76,5 +86,9 @@ declare global {
     postAddress(url: string | null | undefined): { handle: string; id: string } | null;
     /** Whether the address is a page of X, X Pro or Twitter. */
     isXPage(url: string | null | undefined): boolean;
+    /** Whether the document is a page of the X web app of 19.11.2026 (`html[data-app-env]`). */
+    isWebApp(doc: Document | null | undefined): boolean;
+    /** The GraphQL answers in the stream of a page of the X web app: the text of its inline scripts or of the document. */
+    documentStream(text: string): XDocumentAnswer[];
   };
 }

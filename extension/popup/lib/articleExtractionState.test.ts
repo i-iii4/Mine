@@ -87,6 +87,14 @@ describe("article extraction state", () => {
     expect(emptyContentMessage(meta(), "failed")).toContain("failed");
   });
 
+  it("says on an X post page that no path read the post (SPEC_CLIPPER.md, «Новая версия веб-приложения X»)", () => {
+    for (const url of ["https://x.com/GasprArt/status/2103621844733714547", "https://pro.x.com/a/status/1", "https://twitter.com/a/status/1"]) {
+      expect(emptyContentMessage(meta({ url }), "empty")).toBe("Mine couldn't read this post. Save it as Screenshot or Link.");
+    }
+    expect(emptyContentMessage(meta({ url: "https://x.com/home" }), "empty")).toContain("No article text");
+    expect(emptyContentMessage(meta({ url: "https://x.com/a/status/1" }), "failed")).toContain("failed");
+  });
+
   it("names why a post brought from an X feed could not be read (SPEC_CLIPPER.md, «Кнопка Mine в ленте X», rule 7)", () => {
     const reason = "Mine couldn't read this post here. Open the post and save it from its page.";
     const article: ArticleData = { title: "", content: "", byline: null, excerpt: "", unavailableReason: reason };

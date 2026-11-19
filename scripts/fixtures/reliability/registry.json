@@ -3583,6 +3583,46 @@
     },
     {
       "paths": [
+        "extension/lib/xThread.js",
+        "extension/lib/xThreadPage.js",
+        "extension/lib/twitterThreadSelection.js",
+        "extension/lib/twitterTweetContent.js",
+        "extension/lib/xFeedButton.js",
+        "extension/lib/xLongformArticleExtraction.js",
+        "extension/content.js",
+        "extension/popup/lib/articleExtractionState.ts",
+        "extension/lib/xWebApp.test.ts",
+        "extension/lib/xThreadPage.webApp.test.ts",
+        "extension/lib/xWebFeedButton.test.ts",
+        "extension/popup/lib/articleExtractionState.test.ts",
+        "extension/lib/xWebData.fixtures.json",
+        "extension/lib/xWebPhotoPost.fixtures.html",
+        "extension/lib/xWebVideoPost.fixtures.html",
+        "extension/lib/xWebFeedRepostQuote.fixtures.html",
+        "extension/lib/xWebFeedLongPost.fixtures.html",
+        "extension/lib/xWebArticle.fixtures.html"
+      ],
+      "requirement": "SPEC_X_THREADS.md### Новая версия веб-приложения X (19.11.2026)",
+      "tests": [
+        "extension/lib/xWebApp.test.ts",
+        "extension/lib/xThreadPage.webApp.test.ts",
+        "extension/lib/xWebFeedButton.test.ts",
+        "extension/popup/lib/articleExtractionState.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/x-web-smoke.mjs"
+      ],
+      "requirement": "SPEC_X_THREADS.md### Новая версия веб-приложения X (19.11.2026)",
+      "tests": [
+        "scripts/x-web-smoke.mjs"
+      ],
+      "command": "test:x-thread"
+    },
+    {
+      "paths": [
         "scripts/selection-menu-audit.mjs",
         "scripts/audit-vite.mjs"
       ],

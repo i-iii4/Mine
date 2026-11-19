@@ -212,8 +212,75 @@
       .filter(/** @returns {article is Element} */ (article) => article !== null);
   }
 
+  // ── The X web app of 19.11.2026 (SPEC_X_THREADS.md, «Новая версия
+  // веб-приложения X») ────────────────────────────────────────────────────
+  //
+  // Its posts carry no test IDs and no <time>: a post is an <article>, a
+  // quoted post sits in an embedded frame, and the post a block shows is
+  // named by its time link, `/<handle>/status/<id>` and nothing after it.
+
+  const WEB_QUOTE_FRAME = '[data-slot="embedded-tweet-frame"]';
+
+  /// Whether `element` belongs to `article` itself, not to a post nested in
+  /// it or to a quoted post.
+  /**
+   * @param {Element} article
+   * @param {Element} element
+   */
+  function isOwnWebElement(article, element) {
+    if (element.closest("article") !== article) return false;
+    const frame = element.closest(WEB_QUOTE_FRAME);
+    return !frame || !article.contains(frame);
+  }
+
+  /// The post the time link `link` names, when it is one: the whole path is
+  /// `/<handle>/status/<id>`, no photo or analytics after it.
+  /**
+   * @param {Element} link
+   * @returns {TweetIdentity | null}
+   */
+  function webTimeLinkIdentity(link) {
+    const href = link.getAttribute("href") || "";
+    if (!/^\/[^/?#]+\/status\/\d+$/i.test(href) || link.getAttribute("aria-hidden") === "true") return null;
+    return statusIdentityFromHref(href, link.ownerDocument?.baseURI);
+  }
+
+  /// The block of post `targetTweetId` on a page of the X web app: the
+  /// article that holds its own time link. Page order does not count: on the
+  /// page of a reply the posts it answers stand first.
+  /**
+   * @param {Document} doc
+   * @param {string} targetTweetId
+   * @returns {Element | null}
+   */
+  function webPostArticle(doc, targetTweetId) {
+    for (const link of doc.querySelectorAll('a[href*="/status/"]')) {
+      if (webTimeLinkIdentity(link)?.tweetId !== String(targetTweetId)) continue;
+      const article = link.closest("article");
+      if (article && isOwnWebElement(article, link)) return article;
+    }
+    return null;
+  }
+
+  /// The post a block of the X web app shows, by its own time link.
+  /**
+   * @param {Element} article
+   * @returns {TweetIdentity | null}
+   */
+  function webTweetIdentity(article) {
+    for (const link of article.querySelectorAll('a[href*="/status/"]')) {
+      if (!isOwnWebElement(article, link)) continue;
+      const identity = webTimeLinkIdentity(link);
+      if (identity) return identity;
+    }
+    return null;
+  }
+
   root.MineTwitterThreadSelection = {
     getTweetIdentity,
     selectTwitterThreadArticles,
+    isOwnWebElement,
+    webPostArticle,
+    webTweetIdentity,
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);

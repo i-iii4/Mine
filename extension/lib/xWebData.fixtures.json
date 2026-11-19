@@ -1,0 +1,2008 @@
+{
+ "_captured": "2026-11-19",
+ "_how": "Signed-in Chrome, new X web app (abs.twimg.com/x-web/x-web/entry-client-*.js). ssr*: the JSON strings of the seroval stream in the document HTML (scripts '$R[n].next($R[m]={kind:1,requestId,key:\"<queryId>{<variables>}\",result:{kind:\"Result.Ok\",value:\"<JSON>\"}})'), read with fetch(location.href,{credentials:'include'}). tweetDetail_showMore and feed: answers of the page's own fetch to https://api.x.com/graphql/<queryId>/<operation>. Pruned: viewer-specific fields (perspective, views, grok_*, quick_promote_eligibility, unmention_data, conversation_muted, is_translatable, feedback_info), Relay ids (base64 'id'), user objects reduced to __typename, rest_id, core; in thread, video and feed also card, client_event_info, avatar, edit_control, counts, verification, privacy, smarttags, cashtag_entities. Cursor values replaced with CURSOR_<type>_<n>. No cookies, tokens, headers or data of the viewer's account. SPEC_X_THREADS.md, «Новая версия веб-приложения X (19.11.2026)».",
+ "photo_ssrTweetResultByRestId": {
+  "source": "SSR stream in document HTML (seroval $R[..].next, kind:1)",
+  "queryId": "T9pF_JQAreIoqn0HjHrUjg",
+  "variables": {
+   "__relay_internal__pv__liveeventpostcontextenabledrelayprovider": true,
+   "__relay_internal__pv__postctafetchenabledrelayprovider": false,
+   "__relay_internal__pv__replydownvoteenabledrelayprovider": false,
+   "__relay_internal__pv__sportspostcontextenabledrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestranslationgroktranslatedpostenabledrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestranslationnoteautotranslationenabledrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestweetcomponentsgrokanalyzepostrelayprovider": true,
+   "restId": "2122728469675299093",
+   "withFocalTweet": true
+  },
+  "response": {
+   "data": {
+    "tweet_result_by_rest_id": {
+     "rest_id": "2122728469675299093",
+     "result": {
+      "__typename": "Tweet",
+      "core": {
+       "user_results": {
+        "rest_id": "1949166438075224064",
+        "result": {
+         "__typename": "User",
+         "rest_id": "1949166438075224064",
+         "core": {
+          "name": "Angel enjoyer",
+          "screen_name": "Orthodox_angels"
+         },
+         "avatar": {
+          "image_url": "https://pbs.twimg.com/profile_images/2017731465815928832/AFZgpY06_normal.jpg"
+         },
+         "privacy": {
+          "protected": false
+         },
+         "verification": {
+          "is_blue_verified": false
+         }
+        }
+       }
+      },
+      "counts": {
+       "bookmark_count": 9,
+       "favorite_count": 345,
+       "quote_count": 1,
+       "reply_count": 0,
+       "retweet_count": 45
+      },
+      "details": {
+       "cashtag_entities": [],
+       "created_at_ms": 1794932880000,
+       "display_text_range": [
+        0,
+        0
+       ],
+       "full_text": "https://t.co/9n2qxlq0G6",
+       "hashtag_entities": [],
+       "smarttags": []
+      },
+      "edit_control": {
+       "__typename": "EditControlInitial",
+       "edit_tweet_ids": [
+        "2122728469675299093"
+       ],
+       "editable_until_msecs": "1794936480000",
+       "edits_remaining": "5",
+       "is_edit_eligible": true
+      },
+      "legacy": {
+       "conversation_id_str": "2122728469675299093",
+       "entities": {
+        "media": [
+         {
+          "expanded_url": "https://x.com/Orthodox_angels/status/2122728469675299093/photo/1"
+         }
+        ]
+       },
+       "lang": "zxx",
+       "possibly_sensitive": false
+      },
+      "media_entities2": [
+       {
+        "allow_download_status": {
+         "allow_download": true
+        },
+        "expanded_url": "https://x.com/Orthodox_angels/status/2122728469675299093/photo/1",
+        "ext_media_availability": {
+         "status": "Available"
+        },
+        "ext_playlists": [],
+        "features": {},
+        "id_str": "2026333517278265353",
+        "indices": [
+         0,
+         23
+        ],
+        "media_url_https": "https://pbs.twimg.com/media/HB77mRXWwAkVgLX.jpg",
+        "original_info": {
+         "height": 1695,
+         "width": 1425
+        },
+        "type": "photo"
+       }
+      ],
+      "mention_entities": [],
+      "rest_id": "2122728469675299093",
+      "url_entities": []
+     }
+    }
+   }
+  }
+ },
+ "photo_ssrConversation": {
+  "source": "SSR stream in document HTML (seroval $R[..].next, kind:1)",
+  "queryId": "gKu0Ai2jl-IuhdvtCmWj_g",
+  "variables": {
+   "__relay_internal__pv__liveeventpostcontextenabledrelayprovider": true,
+   "__relay_internal__pv__postctafetchenabledrelayprovider": false,
+   "__relay_internal__pv__replydownvoteenabledrelayprovider": false,
+   "__relay_internal__pv__sportspostcontextenabledrelayprovider": true,
+   "__relay_internal__pv__timelineuserbioautotranslationrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestranslationgroktranslatedpostenabledrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestranslationnoteautotranslationenabledrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestweetcomponentsgrokanalyzepostrelayprovider": true,
+   "cursor": null,
+   "focalTweetId": "2122728469675299093",
+   "rankingMode": null,
+   "referrer": null,
+   "withFocalTweet": true
+  },
+  "response": {
+   "data": {
+    "threaded_conversation_with_injections_v2": {
+     "instructions": [
+      {
+       "__typename": "TimelineClearCache"
+      },
+      {
+       "__typename": "TimelineAddEntries",
+       "entries": [
+        {
+         "content": {
+          "__typename": "TimelineTimelineItem",
+          "client_event_info": {
+           "component": "tweet",
+           "element": "tweet"
+          },
+          "content": {
+           "__isTimelineTimelineItemContent": "TimelineTweet",
+           "__typename": "TimelineTweet",
+           "display_type": "Tweet",
+           "tweet_results": {
+            "rest_id": "2122728469675299093",
+            "result": {
+             "__isTweetResult": "Tweet",
+             "__typename": "Tweet",
+             "core": {
+              "user_results": {
+               "result": {
+                "__typename": "User",
+                "rest_id": "1949166438075224064",
+                "core": {
+                 "name": "Angel enjoyer",
+                 "screen_name": "Orthodox_angels"
+                },
+                "avatar": {
+                 "image_url": "https://pbs.twimg.com/profile_images/2017731465815928832/AFZgpY06_normal.jpg"
+                },
+                "privacy": {
+                 "protected": false
+                },
+                "verification": {
+                 "is_blue_verified": false
+                }
+               }
+              }
+             },
+             "counts": {
+              "bookmark_count": 9,
+              "favorite_count": 345,
+              "quote_count": 1,
+              "reply_count": 0,
+              "retweet_count": 45
+             },
+             "details": {
+              "cashtag_entities": [],
+              "created_at_ms": 1794932880000,
+              "display_text_range": [
+               0,
+               0
+              ],
+              "full_text": "https://t.co/9n2qxlq0G6",
+              "hashtag_entities": [],
+              "smarttags": []
+             },
+             "edit_control": {
+              "__typename": "EditControlInitial",
+              "edit_tweet_ids": [
+               "2122728469675299093"
+              ],
+              "editable_until_msecs": "1794936480000",
+              "edits_remaining": "5",
+              "is_edit_eligible": true
+             },
+             "legacy": {
+              "conversation_id_str": "2122728469675299093",
+              "entities": {
+               "media": [
+                {
+                 "expanded_url": "https://x.com/Orthodox_angels/status/2122728469675299093/photo/1"
+                }
+               ]
+              },
+              "lang": "zxx",
+              "possibly_sensitive": false
+             },
+             "media_entities2": [
+              {
+               "allow_download_status": {
+                "allow_download": true
+               },
+               "expanded_url": "https://x.com/Orthodox_angels/status/2122728469675299093/photo/1",
+               "ext_media_availability": {
+                "status": "Available"
+               },
+               "ext_playlists": [],
+               "features": {},
+               "id_str": "2026333517278265353",
+               "indices": [
+                0,
+                23
+               ],
+               "media_url_https": "https://pbs.twimg.com/media/HB77mRXWwAkVgLX.jpg",
+               "original_info": {
+                "height": 1695,
+                "width": 1425
+               },
+               "type": "photo"
+              }
+             ],
+             "mention_entities": [],
+             "rest_id": "2122728469675299093",
+             "url_entities": []
+            }
+           }
+          }
+         },
+         "entry_id": "tweet-2122728469675299093",
+         "sort_index": "2123456332169216000"
+        },
+        {
+         "content": {
+          "__typename": "TimelineTimelineModule",
+          "client_event_info": {
+           "component": "related_tweet",
+           "details": {
+            "conversation_details": {
+             "conversation_section": "RelatedTweet"
+            }
+           }
+          },
+          "display_type": "Vertical",
+          "header": {
+           "text": "Больше твитов"
+          },
+          "items": [
+           {
+            "entry_id": "tweetdetailrelatedtweets-2123402913867501911-tweet-2123402913867501911",
+            "item": {
+             "__typename": "TimelineTimelineItem",
+             "client_event_info": {
+              "component": "related_tweet",
+              "details": {
+               "conversation_details": {
+                "conversation_section": "RelatedTweet"
+               }
+              },
+              "element": "tweet"
+             },
+             "content": {
+              "__isTimelineTimelineItemContent": "TimelineTweet",
+              "__typename": "TimelineTweet",
+              "display_type": "Tweet",
+              "tweet_results": {
+               "rest_id": "2123402913867501911",
+               "result": {
+                "__isTweetResult": "Tweet",
+                "__typename": "Tweet",
+                "core": {
+                 "user_results": {
+                  "result": {
+                   "__typename": "User",
+                   "rest_id": "1949166438075224064",
+                   "core": {
+                    "name": "Angel enjoyer",
+                    "screen_name": "Orthodox_angels"
+                   },
+                   "avatar": {
+                    "image_url": "https://pbs.twimg.com/profile_images/2017731465815928832/AFZgpY06_normal.jpg"
+                   },
+                   "privacy": {
+                    "protected": false
+                   },
+                   "verification": {
+                    "is_blue_verified": false
+                   }
+                  }
+                 }
+                },
+                "counts": {
+                 "bookmark_count": 5,
+                 "favorite_count": 143,
+                 "quote_count": 0,
+                 "reply_count": 0,
+                 "retweet_count": 20
+                },
+                "details": {
+                 "cashtag_entities": [],
+                 "created_at_ms": 1795093680000,
+                 "display_text_range": [
+                  0,
+                  0
+                 ],
+                 "full_text": "https://t.co/b0mxX7d8xi",
+                 "hashtag_entities": [],
+                 "smarttags": []
+                },
+                "edit_control": {
+                 "__typename": "EditControlInitial",
+                 "edit_tweet_ids": [
+                  "2123402913867501911"
+                 ],
+                 "editable_until_msecs": "1795097280000",
+                 "edits_remaining": "5",
+                 "is_edit_eligible": true
+                },
+                "legacy": {
+                 "conversation_id_str": "2123402913867501911",
+                 "entities": {
+                  "media": [
+                   {
+                    "expanded_url": "https://x.com/Orthodox_angels/status/2123402913867501911/photo/1"
+                   }
+                  ]
+                 },
+                 "lang": "zxx",
+                 "possibly_sensitive": false
+                },
+                "media_entities2": [
+                 {
+                  "allow_download_status": {
+                   "allow_download": true
+                  },
+                  "expanded_url": "https://x.com/Orthodox_angels/status/2123402913867501911/photo/1",
+                  "ext_media_availability": {
+                   "status": "Available"
+                  },
+                  "ext_playlists": [],
+                  "features": {},
+                  "id_str": "2051635100727545856",
+                  "indices": [
+                   0,
+                   23
+                  ],
+                  "media_url_https": "https://pbs.twimg.com/media/HHjfQQuWkAAprMw.jpg",
+                  "original_info": {
+                   "height": 1014,
+                   "width": 736
+                  },
+                  "type": "photo"
+                 }
+                ],
+                "mention_entities": [],
+                "rest_id": "2123402913867501911",
+                "url_entities": []
+               }
+              }
+             }
+            }
+           }
+          ],
+          "__mine_items_dropped": 3
+         },
+         "entry_id": "tweetdetailrelatedtweets-2123402913867501911",
+         "sort_index": "2123456332169215990"
+        },
+        {
+         "content": {
+          "__typename": "TimelineTimelineCursor",
+          "cursor_type": "Bottom",
+          "value": "CURSOR_Bottom_1"
+         },
+         "entry_id": "cursor-bottom-2123456332169215989",
+         "sort_index": "2123456332169215989"
+        }
+       ]
+      },
+      {
+       "__typename": "TimelineTerminateTimeline",
+       "direction": "Top"
+      },
+      {
+       "__typename": "TimelineTerminateTimeline",
+       "direction": "Bottom"
+      }
+     ]
+    },
+    "tweet_result_by_rest_id": {
+     "rest_id": "2122728469675299093",
+     "result": {
+      "__typename": "Tweet",
+      "core": {
+       "user_results": {
+        "result": {
+         "__typename": "User",
+         "rest_id": "1949166438075224064",
+         "core": {
+          "name": "Angel enjoyer",
+          "screen_name": "Orthodox_angels"
+         },
+         "avatar": {
+          "image_url": "https://pbs.twimg.com/profile_images/2017731465815928832/AFZgpY06_normal.jpg"
+         },
+         "verification": {
+          "is_blue_verified": false
+         }
+        }
+       }
+      },
+      "counts": {
+       "favorite_count": 345,
+       "quote_count": 1,
+       "reply_count": 0,
+       "retweet_count": 45
+      },
+      "details": {
+       "created_at_ms": 1794932880000,
+       "full_text": "https://t.co/9n2qxlq0G6",
+       "hashtag_entities": [],
+       "smarttags": []
+      },
+      "edit_control": {
+       "__typename": "EditControlInitial",
+       "edit_tweet_ids": [
+        "2122728469675299093"
+       ]
+      },
+      "legacy": {
+       "possibly_sensitive": false
+      },
+      "media_entities2": [
+       {
+        "indices": [
+         0,
+         23
+        ],
+        "media_url_https": "https://pbs.twimg.com/media/HB77mRXWwAkVgLX.jpg",
+        "original_info": {
+         "height": 1695,
+         "width": 1425
+        },
+        "type": "photo"
+       }
+      ],
+      "rest_id": "2122728469675299093",
+      "url_entities": []
+     }
+    }
+   }
+  }
+ },
+ "thread_ssrConversation_lastPart": {
+  "source": "SSR stream in document HTML, page https://x.com/i/status/2099106114575143209",
+  "queryId": "vvLgkQFHLjb3oiZc8_5TcQ",
+  "variables": {
+   "__relay_internal__pv__liveeventpostcontextenabledrelayprovider": true,
+   "__relay_internal__pv__postctafetchenabledrelayprovider": false,
+   "__relay_internal__pv__replydownvoteenabledrelayprovider": false,
+   "__relay_internal__pv__sportspostcontextenabledrelayprovider": true,
+   "__relay_internal__pv__timelineuserbioautotranslationrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestranslationgroktranslatedpostenabledrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestranslationnoteautotranslationenabledrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestweetcomponentsgrokanalyzepostrelayprovider": true,
+   "cursor": null,
+   "focalTweetId": "2099106114575143209",
+   "rankingMode": null,
+   "referrer": null,
+   "withFocalTweet": true
+  },
+  "response": {
+   "data": {
+    "threaded_conversation_with_injections_v2": {
+     "instructions": [
+      {
+       "__typename": "TimelineClearCache"
+      },
+      {
+       "__typename": "TimelineAddEntries",
+       "entries": [
+        {
+         "content": {
+          "__typename": "TimelineTimelineItem",
+          "content": {
+           "__isTimelineTimelineItemContent": "TimelineTweet",
+           "__typename": "TimelineTweet",
+           "display_type": "Tweet",
+           "tweet_results": {
+            "rest_id": "2099105293938708797",
+            "result": {
+             "__isTweetResult": "Tweet",
+             "__typename": "Tweet",
+             "core": {
+              "user_results": {
+               "result": {
+                "__typename": "User",
+                "rest_id": "70621192",
+                "core": {
+                 "name": "MEK.txt",
+                 "screen_name": "michaelmicasso"
+                }
+               }
+              }
+             },
+             "details": {
+              "created_at_ms": 1789300676000,
+              "display_text_range": [
+               0,
+               266
+              ],
+              "full_text": "I have this one bad r/lostmedia case that went unresolved for a decade+. About an old 80-90s noir Hongkong/Chinese love drama movie where the characters could somehow enter cables and went into this turbulent, electro-infused dimension, and teleport in other places.",
+              "hashtag_entities": []
+             },
+             "legacy": {
+              "conversation_id_str": "2099105293938708797",
+              "entities": {},
+              "lang": "en"
+             },
+             "media_entities2": [],
+             "mention_entities": [],
+             "rest_id": "2099105293938708797",
+             "url_entities": []
+            }
+           }
+          }
+         },
+         "entry_id": "tweet-2099105293938708797",
+         "sort_index": "2123458563350200320"
+        },
+        {
+         "content": {
+          "__typename": "TimelineTimelineItem",
+          "content": {
+           "__isTimelineTimelineItemContent": "TimelineTweet",
+           "__typename": "TimelineTweet",
+           "display_type": "Tweet",
+           "tweet_results": {
+            "rest_id": "2099105296912462179",
+            "result": {
+             "__isTweetResult": "Tweet",
+             "__typename": "Tweet",
+             "core": {
+              "user_results": {
+               "result": {
+                "__typename": "User",
+                "rest_id": "70621192",
+                "core": {
+                 "name": "MEK.txt",
+                 "screen_name": "michaelmicasso"
+                }
+               }
+              }
+             },
+             "details": {
+              "created_at_ms": 1789300676000,
+              "display_text_range": [
+               0,
+               265
+              ],
+              "full_text": "I watched this movie when I was maybe on my teens, like maybe 10-14 yo. It aired in Indonesia TV stations multiple times (like many other movies here) across irregular frequency, I remember the gap could be as wide as years until it got replayed again in the telly.",
+              "hashtag_entities": []
+             },
+             "legacy": {
+              "conversation_id_str": "2099105293938708797",
+              "entities": {},
+              "lang": "en"
+             },
+             "media_entities2": [],
+             "mention_entities": [],
+             "reply_to_results": {
+              "__typename": "TweetResults",
+              "rest_id": "2099105293938708797"
+             },
+             "reply_to_user_results": {
+              "rest_id": "70621192",
+              "result": {
+               "__typename": "User",
+               "rest_id": "70621192",
+               "core": {
+                "screen_name": "michaelmicasso"
+               }
+              }
+             },
+             "rest_id": "2099105296912462179",
+             "url_entities": []
+            }
+           }
+          }
+         },
+         "entry_id": "tweet-2099105296912462179",
+         "sort_index": "2123458563350200310"
+        },
+        {
+         "content": {
+          "__typename": "TimelineTimelineItem",
+          "content": {
+           "__isTimelineTimelineItemContent": "TimelineTweet",
+           "__typename": "TimelineTweet",
+           "display_type": "Tweet",
+           "tweet_results": {
+            "rest_id": "2099105299630354832",
+            "result": {
+             "__isTweetResult": "Tweet",
+             "__typename": "Tweet",
+             "core": {
+              "user_results": {
+               "result": {
+                "__typename": "User",
+                "rest_id": "70621192",
+                "core": {
+                 "name": "MEK.txt",
+                 "screen_name": "michaelmicasso"
+                }
+               }
+              }
+             },
+             "details": {
+              "created_at_ms": 1789300677000,
+              "display_text_range": [
+               0,
+               268
+              ],
+              "full_text": "I remember there's a sad love drama in the movie, I remember vaguely that it's noir, with the typical Chow-Yun Fat / Italian mob suit and tie fusioned with Eastern Asia aesthetics, the movie also might have the colour scheme close to Wong-Kar Wai's colour palette too.",
+              "hashtag_entities": []
+             },
+             "legacy": {
+              "conversation_id_str": "2099105293938708797",
+              "entities": {},
+              "lang": "en"
+             },
+             "media_entities2": [],
+             "mention_entities": [],
+             "reply_to_results": {
+              "__typename": "TweetResults",
+              "rest_id": "2099105296912462179"
+             },
+             "reply_to_user_results": {
+              "rest_id": "70621192",
+              "result": {
+               "__typename": "User",
+               "rest_id": "70621192",
+               "core": {
+                "screen_name": "michaelmicasso"
+               }
+              }
+             },
+             "rest_id": "2099105299630354832",
+             "url_entities": []
+            }
+           }
+          }
+         },
+         "entry_id": "tweet-2099105299630354832",
+         "sort_index": "2123458563350200300"
+        },
+        {
+         "content": {
+          "__typename": "TimelineTimelineItem",
+          "content": {
+           "__isTimelineTimelineItemContent": "TimelineTweet",
+           "__typename": "TimelineTweet",
+           "display_type": "SelfThread",
+           "tweet_results": {
+            "rest_id": "2099106114575143209",
+            "result": {
+             "__isTweetResult": "Tweet",
+             "__typename": "Tweet",
+             "core": {
+              "user_results": {
+               "result": {
+                "__typename": "User",
+                "rest_id": "70621192",
+                "core": {
+                 "name": "MEK.txt",
+                 "screen_name": "michaelmicasso"
+                }
+               }
+              }
+             },
+             "details": {
+              "created_at_ms": 1789300871000,
+              "display_text_range": [
+               0,
+               275
+              ],
+              "full_text": "I've searched and scrapped around the internet, but all I can find is a futuristic themed police drama who could jump around and teleport with cables, that's not it.\n\nAny pointers and clues would be helpful. Really keen to put a nail in the coffin for this lost movie.. help!",
+              "hashtag_entities": []
+             },
+             "legacy": {
+              "conversation_id_str": "2099105293938708797",
+              "entities": {},
+              "lang": "en"
+             },
+             "media_entities2": [],
+             "mention_entities": [],
+             "reply_to_results": {
+              "__typename": "TweetResults",
+              "rest_id": "2099105299630354832"
+             },
+             "reply_to_user_results": {
+              "rest_id": "70621192",
+              "result": {
+               "__typename": "User",
+               "rest_id": "70621192",
+               "core": {
+                "screen_name": "michaelmicasso"
+               }
+              }
+             },
+             "rest_id": "2099106114575143209",
+             "url_entities": []
+            }
+           }
+          }
+         },
+         "entry_id": "tweet-2099106114575143209",
+         "sort_index": "2123458563350200290"
+        },
+        {
+         "content": {
+          "__typename": "TimelineTimelineModule",
+          "display_type": "VerticalConversation",
+          "items": [
+           {
+            "entry_id": "conversationthread-2099116117482516710-tweet-2099116117482516710",
+            "item": {
+             "__typename": "TimelineTimelineItem",
+             "content": {
+              "__isTimelineTimelineItemContent": "TimelineTweet",
+              "__typename": "TimelineTweet",
+              "display_type": "Tweet",
+              "tweet_results": {
+               "rest_id": "2099116117482516710",
+               "result": {
+                "__isTweetResult": "Tweet",
+                "__typename": "Tweet",
+                "core": {
+                 "user_results": {
+                  "result": {
+                   "__typename": "User",
+                   "rest_id": "1354974517156839424",
+                   "core": {
+                    "name": "hc",
+                    "screen_name": "auturkey"
+                   }
+                  }
+                 }
+                },
+                "details": {
+                 "created_at_ms": 1789303256000,
+                 "display_text_range": [
+                  16,
+                  71
+                 ],
+                 "full_text": "@michaelmicasso \"Love in the time of twilight\"? https://t.co/G2lxGbA795",
+                 "hashtag_entities": []
+                },
+                "legacy": {
+                 "conversation_id_str": "2099105293938708797",
+                 "entities": {
+                  "urls": [
+                   {
+                    "expanded_url": "https://m.vkvideo.ru/video653173939_456239094"
+                   }
+                  ]
+                 },
+                 "lang": "en",
+                 "possibly_sensitive": false
+                },
+                "media_entities2": [],
+                "mention_entities": [
+                 {
+                  "id_str": "70621192",
+                  "indices": [
+                   0,
+                   15
+                  ],
+                  "screen_name": "michaelmicasso"
+                 }
+                ],
+                "reply_to_results": {
+                 "__typename": "TweetResults",
+                 "rest_id": "2099106114575143209"
+                },
+                "reply_to_user_results": {
+                 "rest_id": "70621192",
+                 "result": {
+                  "__typename": "User",
+                  "rest_id": "70621192",
+                  "core": {
+                   "screen_name": "michaelmicasso"
+                  }
+                 }
+                },
+                "rest_id": "2099116117482516710",
+                "url_entities": [
+                 {
+                  "__typename": "UrlsEntity",
+                  "display_url": "m.vkvideo.ru/video653173939…",
+                  "expanded_url": "https://m.vkvideo.ru/video653173939_456239094",
+                  "indices": [
+                   48,
+                   71
+                  ],
+                  "url": "https://t.co/G2lxGbA795"
+                 }
+                ]
+               }
+              }
+             }
+            }
+           },
+           {
+            "entry_id": "conversationthread-2099116117482516710-tweet-2099118683562090827",
+            "item": {
+             "__typename": "TimelineTimelineItem",
+             "content": {
+              "__isTimelineTimelineItemContent": "TimelineTweet",
+              "__typename": "TimelineTweet",
+              "display_type": "Tweet",
+              "tweet_results": {
+               "rest_id": "2099118683562090827",
+               "result": {
+                "__isTweetResult": "Tweet",
+                "__typename": "Tweet",
+                "core": {
+                 "user_results": {
+                  "result": {
+                   "__typename": "User",
+                   "rest_id": "70621192",
+                   "core": {
+                    "name": "MEK.txt",
+                    "screen_name": "michaelmicasso"
+                   }
+                  }
+                 }
+                },
+                "details": {
+                 "created_at_ms": 1789303868000,
+                 "display_text_range": [
+                  10,
+                  179
+                 ],
+                 "full_text": "@auturkey good lord this is a REALLY great lead, I vaguely remember the main character here along with the wonky blue alternate-dimension. This might be it, but I'll double check!",
+                 "hashtag_entities": []
+                },
+                "legacy": {
+                 "conversation_id_str": "2099105293938708797",
+                 "entities": {},
+                 "lang": "en"
+                },
+                "media_entities2": [],
+                "mention_entities": [
+                 {
+                  "id_str": "1354974517156839424",
+                  "indices": [
+                   0,
+                   9
+                  ],
+                  "screen_name": "auturkey"
+                 }
+                ],
+                "reply_to_results": {
+                 "__typename": "TweetResults",
+                 "rest_id": "2099116117482516710"
+                },
+                "reply_to_user_results": {
+                 "rest_id": "1354974517156839424",
+                 "result": {
+                  "__typename": "User",
+                  "rest_id": "1354974517156839424",
+                  "core": {
+                   "screen_name": "auturkey"
+                  }
+                 }
+                },
+                "rest_id": "2099118683562090827",
+                "url_entities": []
+               }
+              }
+             }
+            }
+           }
+          ],
+          "metadata": {
+           "conversation_metadata": {
+            "all_tweet_ids": [
+             "2099118683562090827"
+            ]
+           }
+          }
+         },
+         "entry_id": "conversationthread-2099116117482516710",
+         "sort_index": "2123458563350200280"
+        },
+        {
+         "content": {
+          "__typename": "TimelineTimelineModule",
+          "display_type": "VerticalConversation",
+          "items": [
+           {
+            "entry_id": "conversationthread-2099431133154824359-tweet-2099431133154824359",
+            "item": {
+             "__typename": "TimelineTimelineItem",
+             "content": {
+              "__isTimelineTimelineItemContent": "TimelineTweet",
+              "__typename": "TimelineTweet",
+              "display_type": "Tweet",
+              "tweet_results": {
+               "rest_id": "2099431133154824359",
+               "result": {
+                "__isTweetResult": "Tweet",
+                "__typename": "Tweet",
+                "core": {
+                 "user_results": {
+                  "result": {
+                   "__typename": "User",
+                   "rest_id": "1737805862347935746",
+                   "core": {
+                    "name": "Arthur Wallendorff",
+                    "screen_name": "AutisticOvrflow"
+                   }
+                  }
+                 }
+                },
+                "details": {
+                 "created_at_ms": 1789378362000,
+                 "display_text_range": [
+                  16,
+                  26
+                 ],
+                 "full_text": "@michaelmicasso The Matrix",
+                 "hashtag_entities": []
+                },
+                "legacy": {
+                 "conversation_id_str": "2099105293938708797",
+                 "entities": {},
+                 "lang": "en"
+                },
+                "media_entities2": [],
+                "mention_entities": [
+                 {
+                  "id_str": "70621192",
+                  "indices": [
+                   0,
+                   15
+                  ],
+                  "screen_name": "michaelmicasso"
+                 }
+                ],
+                "reply_to_results": {
+                 "__typename": "TweetResults",
+                 "rest_id": "2099106114575143209"
+                },
+                "reply_to_user_results": {
+                 "rest_id": "70621192",
+                 "result": {
+                  "__typename": "User",
+                  "rest_id": "70621192",
+                  "core": {
+                   "screen_name": "michaelmicasso"
+                  }
+                 }
+                },
+                "rest_id": "2099431133154824359",
+                "url_entities": []
+               }
+              }
+             }
+            }
+           },
+           {
+            "entry_id": "conversationthread-2099431133154824359-tweet-2099492222098169936",
+            "item": {
+             "__typename": "TimelineTimelineItem",
+             "content": {
+              "__isTimelineTimelineItemContent": "TimelineTweet",
+              "__typename": "TimelineTweet",
+              "display_type": "Tweet",
+              "tweet_results": {
+               "rest_id": "2099492222098169936",
+               "result": {
+                "__isTweetResult": "Tweet",
+                "__typename": "Tweet",
+                "core": {
+                 "user_results": {
+                  "result": {
+                   "__typename": "User",
+                   "rest_id": "70621192",
+                   "core": {
+                    "name": "MEK.txt",
+                    "screen_name": "michaelmicasso"
+                   }
+                  }
+                 }
+                },
+                "details": {
+                 "created_at_ms": 1789392927000,
+                 "display_text_range": [
+                  17,
+                  80
+                 ],
+                 "full_text": "@AutisticOvrflow very close but it's not exactly a Hongkong movie isnt it mate 😂",
+                 "hashtag_entities": []
+                },
+                "legacy": {
+                 "conversation_id_str": "2099105293938708797",
+                 "entities": {},
+                 "lang": "en"
+                },
+                "media_entities2": [],
+                "mention_entities": [
+                 {
+                  "id_str": "1737805862347935746",
+                  "indices": [
+                   0,
+                   16
+                  ],
+                  "screen_name": "AutisticOvrflow"
+                 }
+                ],
+                "reply_to_results": {
+                 "__typename": "TweetResults",
+                 "rest_id": "2099431133154824359"
+                },
+                "reply_to_user_results": {
+                 "rest_id": "1737805862347935746",
+                 "result": {
+                  "__typename": "User",
+                  "rest_id": "1737805862347935746",
+                  "core": {
+                   "screen_name": "AutisticOvrflow"
+                  }
+                 }
+                },
+                "rest_id": "2099492222098169936",
+                "url_entities": []
+               }
+              }
+             }
+            }
+           },
+           {
+            "entry_id": "conversationthread-2099431133154824359-cursor-showmore-390612920",
+            "item": {
+             "__typename": "TimelineTimelineItem",
+             "content": {
+              "__isTimelineTimelineItemContent": "TimelineTimelineCursor",
+              "__typename": "TimelineTimelineCursor",
+              "cursor_type": "ShowMore",
+              "display_treatment": {
+               "action_text": "Показать ответы"
+              },
+              "value": "CURSOR_ShowMore_1"
+             }
+            }
+           }
+          ],
+          "metadata": {
+           "conversation_metadata": {
+            "all_tweet_ids": [
+             "2099734073841201364"
+            ]
+           }
+          }
+         },
+         "entry_id": "conversationthread-2099431133154824359",
+         "sort_index": "2123458563350200270"
+        },
+        {
+         "content": {
+          "__typename": "TimelineTimelineModule",
+          "display_type": "VerticalConversation",
+          "items": [
+           {
+            "entry_id": "conversationthread-2099132300437111197-tweet-2099132300437111197",
+            "item": {
+             "__typename": "TimelineTimelineItem",
+             "content": {
+              "__isTimelineTimelineItemContent": "TimelineTweet",
+              "__typename": "TimelineTweet",
+              "display_type": "Tweet",
+              "tweet_results": {
+               "rest_id": "2099132300437111197",
+               "result": {
+                "__isTweetResult": "Tweet",
+                "__typename": "Tweet",
+                "core": {
+                 "user_results": {
+                  "result": {
+                   "__typename": "User",
+                   "rest_id": "984906114058915845",
+                   "core": {
+                    "name": "Marvin Domdey",
+                    "screen_name": "MarvinDomdey"
+                   }
+                  }
+                 }
+                },
+                "details": {
+                 "created_at_ms": 1789307115000,
+                 "display_text_range": [
+                  16,
+                  287
+                 ],
+                 "full_text": "@michaelmicasso @grok please help him - if no Results Match, leave put or modify each remembered item, use your knowledge about cognitive and memory psychology to evaluate the iterations - additional valuable Info is halt a background (assume age, Former residence, interest, peer Group)",
+                 "hashtag_entities": []
+                },
+                "legacy": {
+                 "conversation_id_str": "2099105293938708797",
+                 "entities": {},
+                 "lang": "en"
+                },
+                "media_entities2": [],
+                "mention_entities": [
+                 {
+                  "id_str": "70621192",
+                  "indices": [
+                   0,
+                   15
+                  ],
+                  "screen_name": "michaelmicasso"
+                 },
+                 {
+                  "id_str": "1720665183188922368",
+                  "indices": [
+                   16,
+                   21
+                  ],
+                  "screen_name": "grok"
+                 }
+                ],
+                "reply_to_results": {
+                 "__typename": "TweetResults",
+                 "rest_id": "2099106114575143209"
+                },
+                "reply_to_user_results": {
+                 "rest_id": "70621192",
+                 "result": {
+                  "__typename": "User",
+                  "rest_id": "70621192",
+                  "core": {
+                   "screen_name": "michaelmicasso"
+                  }
+                 }
+                },
+                "rest_id": "2099132300437111197",
+                "url_entities": []
+               }
+              }
+             }
+            }
+           }
+          ],
+          "metadata": {
+           "conversation_metadata": {
+            "all_tweet_ids": [
+             "2099132300437111197",
+             "2099132538325229719"
+            ]
+           }
+          }
+         },
+         "entry_id": "conversationthread-2099132300437111197",
+         "sort_index": "2123458563350200260"
+        },
+        {
+         "content": {
+          "__typename": "TimelineTimelineCursor",
+          "cursor_type": "Bottom",
+          "value": "CURSOR_Bottom_2"
+         },
+         "entry_id": "cursor-bottom-2123458563350200259",
+         "sort_index": "2123458563350200259"
+        }
+       ]
+      },
+      {
+       "__typename": "TimelineTerminateTimeline",
+       "direction": "Top"
+      },
+      {
+       "__typename": "TimelineTerminateTimeline",
+       "direction": "Bottom"
+      }
+     ]
+    },
+    "tweet_result_by_rest_id": {
+     "rest_id": "2099106114575143209",
+     "result": {
+      "__typename": "Tweet",
+      "core": {
+       "user_results": {
+        "result": {
+         "__typename": "User",
+         "rest_id": "70621192",
+         "core": {
+          "name": "MEK.txt",
+          "screen_name": "michaelmicasso"
+         }
+        }
+       }
+      },
+      "details": {
+       "created_at_ms": 1789300871000,
+       "full_text": "I've searched and scrapped around the internet, but all I can find is a futuristic themed police drama who could jump around and teleport with cables, that's not it.\n\nAny pointers and clues would be helpful. Really keen to put a nail in the coffin for this lost movie.. help!",
+       "hashtag_entities": []
+      },
+      "legacy": {},
+      "media_entities2": [],
+      "rest_id": "2099106114575143209",
+      "url_entities": []
+     }
+    }
+   }
+  }
+ },
+ "thread_tweetDetail_showMore": {
+  "source": "page request GET https://api.x.com/graphql/<queryId>/TweetDetail after the button «Показать ответы»",
+  "variables": {
+   "cursor": "CURSOR_ShowMore_1",
+   "focalTweetId": "2099106114575143209",
+   "rankingMode": null,
+   "referrer": null,
+   "withFocalTweet": false
+  },
+  "requestHeaderNames": "authorization content-type x-client-transaction-id x-csrf-token x-twitter-active-user x-twitter-auth-type x-twitter-client-language",
+  "response": {
+   "data": {
+    "threaded_conversation_with_injections_v2": {
+     "instructions": [
+      {
+       "__typename": "TimelineAddToModule",
+       "module_entry_id": "conversationthread-2099431133154824359",
+       "module_items": [
+        {
+         "entry_id": "conversationthread-2099431133154824359-tweet-2099734073841201364",
+         "item": {
+          "__typename": "TimelineTimelineItem",
+          "content": {
+           "__isTimelineTimelineItemContent": "TimelineTweet",
+           "__typename": "TimelineTweet",
+           "display_type": "Tweet",
+           "tweet_results": {
+            "rest_id": "2099734073841201364",
+            "result": {
+             "__isTweetResult": "Tweet",
+             "__typename": "Tweet",
+             "core": {
+              "user_results": {
+               "result": {
+                "__typename": "User",
+                "rest_id": "1737805862347935746",
+                "core": {
+                 "name": "Arthur Wallendorff",
+                 "screen_name": "AutisticOvrflow"
+                }
+               }
+              }
+             },
+             "details": {
+              "created_at_ms": 1789450589000,
+              "display_text_range": [
+               16,
+               17
+              ],
+              "full_text": "@michaelmicasso 😂",
+              "hashtag_entities": []
+             },
+             "legacy": {
+              "conversation_id_str": "2099105293938708797",
+              "entities": {},
+              "lang": "qme"
+             },
+             "media_entities2": [],
+             "mention_entities": [
+              {
+               "id_str": "70621192",
+               "indices": [
+                0,
+                15
+               ],
+               "screen_name": "michaelmicasso"
+              }
+             ],
+             "reply_to_results": {
+              "__typename": "TweetResults",
+              "rest_id": "2099492222098169936"
+             },
+             "reply_to_user_results": {
+              "rest_id": "70621192",
+              "result": {
+               "__typename": "User",
+               "rest_id": "70621192",
+               "core": {
+                "screen_name": "michaelmicasso"
+               }
+              }
+             },
+             "rest_id": "2099734073841201364",
+             "url_entities": []
+            }
+           }
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "video_ssrConversation": {
+  "source": "SSR stream in document HTML, page https://x.com/GasprArt/status/2103621844733714547 (age-restricted post, signed-in viewer)",
+  "queryId": "vvLgkQFHLjb3oiZc8_5TcQ",
+  "variables": {
+   "__relay_internal__pv__liveeventpostcontextenabledrelayprovider": true,
+   "__relay_internal__pv__postctafetchenabledrelayprovider": false,
+   "__relay_internal__pv__replydownvoteenabledrelayprovider": false,
+   "__relay_internal__pv__sportspostcontextenabledrelayprovider": true,
+   "__relay_internal__pv__timelineuserbioautotranslationrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestranslationgroktranslatedpostenabledrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestranslationnoteautotranslationenabledrelayprovider": true,
+   "__relay_internal__pv__xclientsfeaturestweetcomponentsgrokanalyzepostrelayprovider": true,
+   "cursor": null,
+   "focalTweetId": "2103621844733714547",
+   "rankingMode": null,
+   "referrer": null,
+   "withFocalTweet": true
+  },
+  "_note": "Only the focal entry and cursors kept; 17 entries in the answer. Pruned as in thread fixture.",
+  "response": {
+   "data": {
+    "threaded_conversation_with_injections_v2": {
+     "instructions": [
+      {
+       "__typename": "TimelineClearCache"
+      },
+      {
+       "__typename": "TimelineAddEntries",
+       "entries": [
+        {
+         "content": {
+          "__typename": "TimelineTimelineItem",
+          "content": {
+           "__isTimelineTimelineItemContent": "TimelineTweet",
+           "__typename": "TimelineTweet",
+           "display_type": "Tweet",
+           "tweet_results": {
+            "rest_id": "2103621844733714547",
+            "result": {
+             "__isTweetResult": "Tweet",
+             "__typename": "Tweet",
+             "core": {
+              "user_results": {
+               "result": {
+                "__typename": "User",
+                "rest_id": "1123980645359849472",
+                "core": {
+                 "name": "GasprArt 👻",
+                 "screen_name": "GasprArt"
+                }
+               }
+              }
+             },
+             "details": {
+              "created_at_ms": 1790377505000,
+              "display_text_range": [
+               0,
+               14
+              ],
+              "full_text": "😏🪄✨🍆🍾💦⛓️‍💥😵‍💫🥵 https://t.co/fTHIiYCuvX",
+              "hashtag_entities": []
+             },
+             "legacy": {
+              "conversation_id_str": "2103621844733714547",
+              "entities": {
+               "media": [
+                {
+                 "expanded_url": "https://x.com/GasprArt/status/2103621844733714547/video/1"
+                },
+                {
+                 "expanded_url": "https://x.com/GasprArt/status/2103621844733714547/photo/2"
+                }
+               ]
+              },
+              "lang": "qme",
+              "possibly_sensitive": true
+             },
+             "media_entities2": [
+              {
+               "additional_media_info": {
+                "monetizable": false
+               },
+               "expanded_url": "https://x.com/GasprArt/status/2103621844733714547/video/1",
+               "ext_media_availability": {
+                "status": "Available"
+               },
+               "ext_playlists": [],
+               "id_str": "2103618771441360896",
+               "indices": [
+                15,
+                38
+               ],
+               "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2103618771441360896/img/S3Q12YRWjxuEvwWU.jpg",
+               "original_info": {
+                "height": 1080,
+                "width": 1920
+               },
+               "type": "video",
+               "video_info": {
+                "duration_millis": 4583,
+                "variants": [
+                 {
+                  "content_type": "application/x-mpegURL",
+                  "url": "https://video.twimg.com/amplify_video/2103618771441360896/pl/0b3gA4waUNz9X8EU.m3u8?tag=14"
+                 },
+                 {
+                  "bitrate": 288000,
+                  "content_type": "video/mp4",
+                  "url": "https://video.twimg.com/amplify_video/2103618771441360896/vid/avc1/480x270/yNd4Afi0t_0SWsS3.mp4?tag=14"
+                 },
+                 {
+                  "bitrate": 832000,
+                  "content_type": "video/mp4",
+                  "url": "https://video.twimg.com/amplify_video/2103618771441360896/vid/avc1/640x360/x_YLkgVrLr9EhRQE.mp4?tag=14"
+                 },
+                 {
+                  "bitrate": 2176000,
+                  "content_type": "video/mp4",
+                  "url": "https://video.twimg.com/amplify_video/2103618771441360896/vid/avc1/1280x720/SRz40Vsis3bFBscQ.mp4?tag=14"
+                 }
+                ]
+               }
+              },
+              {
+               "expanded_url": "https://x.com/GasprArt/status/2103621844733714547/photo/2",
+               "ext_media_availability": {
+                "status": "Available"
+               },
+               "ext_playlists": [],
+               "id_str": "2103618977616556032",
+               "indices": [
+                15,
+                38
+               ],
+               "media_url_https": "https://pbs.twimg.com/tweet_video_thumb/HTGOUI-a8AA8ROt.jpg",
+               "original_info": {
+                "height": 1080,
+                "width": 1920
+               },
+               "type": "animated_gif",
+               "video_info": {
+                "variants": [
+                 {
+                  "bitrate": 0,
+                  "content_type": "video/mp4",
+                  "url": "https://video.twimg.com/tweet_video/HTGOUI-a8AA8ROt.mp4"
+                 }
+                ]
+               }
+              }
+             ],
+             "mention_entities": [],
+             "rest_id": "2103621844733714547",
+             "url_entities": []
+            }
+           }
+          }
+         },
+         "entry_id": "tweet-2103621844733714547",
+         "sort_index": "2123459391326781440"
+        },
+        {
+         "content": {
+          "__typename": "TimelineTimelineCursor",
+          "cursor_type": "Bottom",
+          "value": "CURSOR_Bottom_1"
+         },
+         "entry_id": "cursor-bottom-2123459391326781289",
+         "sort_index": "2123459391326781289"
+        }
+       ]
+      },
+      {
+       "__typename": "TimelineTerminateTimeline",
+       "direction": "Top"
+      },
+      {
+       "__typename": "TimelineTerminateTimeline",
+       "direction": "Bottom"
+      }
+     ]
+    },
+    "tweet_result_by_rest_id": {
+     "rest_id": "2103621844733714547",
+     "result": {
+      "__typename": "Tweet",
+      "core": {
+       "user_results": {
+        "result": {
+         "__typename": "User",
+         "rest_id": "1123980645359849472",
+         "core": {
+          "name": "GasprArt 👻",
+          "screen_name": "GasprArt"
+         }
+        }
+       }
+      },
+      "details": {
+       "created_at_ms": 1790377505000,
+       "full_text": "😏🪄✨🍆🍾💦⛓️‍💥😵‍💫🥵 https://t.co/fTHIiYCuvX",
+       "hashtag_entities": []
+      },
+      "legacy": {
+       "possibly_sensitive": true
+      },
+      "media_entities2": [
+       {
+        "additional_media_info": {},
+        "indices": [
+         15,
+         38
+        ],
+        "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/2103618771441360896/img/S3Q12YRWjxuEvwWU.jpg",
+        "original_info": {
+         "height": 1080,
+         "width": 1920
+        },
+        "type": "video",
+        "video_info": {
+         "duration_millis": 4583,
+         "variants": [
+          {
+           "content_type": "application/x-mpegURL",
+           "url": "https://video.twimg.com/amplify_video/2103618771441360896/pl/0b3gA4waUNz9X8EU.m3u8?tag=14"
+          },
+          {
+           "bitrate": 288000,
+           "content_type": "video/mp4",
+           "url": "https://video.twimg.com/amplify_video/2103618771441360896/vid/avc1/480x270/yNd4Afi0t_0SWsS3.mp4?tag=14"
+          },
+          {
+           "bitrate": 832000,
+           "content_type": "video/mp4",
+           "url": "https://video.twimg.com/amplify_video/2103618771441360896/vid/avc1/640x360/x_YLkgVrLr9EhRQE.mp4?tag=14"
+          },
+          {
+           "bitrate": 2176000,
+           "content_type": "video/mp4",
+           "url": "https://video.twimg.com/amplify_video/2103618771441360896/vid/avc1/1280x720/SRz40Vsis3bFBscQ.mp4?tag=14"
+          }
+         ]
+        }
+       },
+       {
+        "indices": [
+         15,
+         38
+        ],
+        "media_url_https": "https://pbs.twimg.com/tweet_video_thumb/HTGOUI-a8AA8ROt.jpg",
+        "original_info": {
+         "height": 1080,
+         "width": 1920
+        },
+        "type": "animated_gif",
+        "video_info": {
+         "variants": [
+          {
+           "bitrate": 0,
+           "content_type": "video/mp4",
+           "url": "https://video.twimg.com/tweet_video/HTGOUI-a8AA8ROt.mp4"
+          }
+         ]
+        }
+       }
+      ],
+      "rest_id": "2103621844733714547",
+      "url_entities": []
+     }
+    }
+   }
+  }
+ },
+ "feed_homeLatestTimeline": {
+  "source": "page request POST https://api.x.com/graphql/<queryId>/HomeLatestTimelineQuery (tab «Подписки»), several answers merged",
+  "request": {
+   "bodyKeys": [
+    "queryId",
+    "variables"
+   ],
+   "variables": {
+    "count": 20,
+    "cursor": "CURSOR_Bottom_x",
+    "enableRanking": false,
+    "requestContext": null,
+    "seenTweetIds": [
+     "…"
+    ]
+   }
+  },
+  "_note": "Four TimelineTweet entries chosen from the answers: a repost, a quote, a long post (note_tweet), a post with a link; viewer fields and module entries dropped; pruned as in the thread fixture.",
+  "response": {
+   "data": {
+    "home": {
+     "home_timeline_urt": {
+      "instructions": [
+       {
+        "__typename": "TimelineAddEntries",
+        "entries": [
+         {
+          "content": {
+           "__typename": "TimelineTimelineCursor",
+           "cursor_type": "Top",
+           "value": "CURSOR_Top_1"
+          },
+          "entry_id": "cursor-top-2123459997886054324",
+          "sort_index": "2123459997886054324"
+         },
+         {
+          "content": {
+           "__typename": "TimelineTimelineItem",
+           "content": {
+            "__isTimelineTimelineItemContent": "TimelineTweet",
+            "__typename": "TimelineTweet",
+            "display_type": "Tweet",
+            "tweet_results": {
+             "rest_id": "2123310655981998326",
+             "result": {
+              "__isTweetResult": "Tweet",
+              "__typename": "Tweet",
+              "core": {
+               "user_results": {
+                "result": {
+                 "__typename": "User",
+                 "rest_id": "1247652517",
+                 "core": {
+                  "name": "Robert Long",
+                  "screen_name": "rgblong"
+                 }
+                }
+               }
+              },
+              "details": {
+               "created_at_ms": 1795071684000,
+               "display_text_range": [
+                0,
+                72
+               ],
+               "full_text": "RT @zetalyrae: Millennial Rationalist: I'm updating my heckin' priorinos",
+               "hashtag_entities": []
+              },
+              "legacy": {
+               "conversation_id_str": "2123310655981998326",
+               "entities": {},
+               "lang": "en",
+               "retweeted_status_results": {
+                "rest_id": "2123110677850251433",
+                "result": {
+                 "__typename": "Tweet",
+                 "core": {
+                  "user_results": {
+                   "result": {
+                    "__typename": "User",
+                    "rest_id": "1424356090419064833",
+                    "core": {
+                     "name": "Fernando Borretti",
+                     "screen_name": "zetalyrae"
+                    }
+                   }
+                  }
+                 },
+                 "details": {
+                  "created_at_ms": 1795024005000,
+                  "display_text_range": [
+                   0,
+                   57
+                  ],
+                  "full_text": "Millennial Rationalist: I'm updating my heckin' priorinos",
+                  "hashtag_entities": []
+                 },
+                 "legacy": {
+                  "conversation_id_str": "2123110677850251433",
+                  "entities": {},
+                  "lang": "en"
+                 },
+                 "media_entities2": [],
+                 "mention_entities": [],
+                 "rest_id": "2123110677850251433",
+                 "url_entities": []
+                }
+               }
+              },
+              "media_entities2": [],
+              "mention_entities": [
+               {
+                "id_str": "1424356090419064833",
+                "indices": [
+                 3,
+                 13
+                ],
+                "screen_name": "zetalyrae"
+               }
+              ],
+              "rest_id": "2123310655981998326",
+              "url_entities": []
+             }
+            }
+           }
+          },
+          "entry_id": "tweet-2123310655981998326",
+          "sort_index": "2123459997886054230"
+         },
+         {
+          "content": {
+           "__typename": "TimelineTimelineItem",
+           "content": {
+            "__isTimelineTimelineItemContent": "TimelineTweet",
+            "__typename": "TimelineTweet",
+            "display_type": "Tweet",
+            "tweet_results": {
+             "rest_id": "2123157658236559635",
+             "result": {
+              "__isTweetResult": "Tweet",
+              "__typename": "Tweet",
+              "core": {
+               "user_results": {
+                "result": {
+                 "__typename": "User",
+                 "rest_id": "1795781228399869952",
+                 "core": {
+                  "name": "David Shapiro (L/0)",
+                  "screen_name": "DaveShapi"
+                 }
+                }
+               }
+              },
+              "details": {
+               "created_at_ms": 1795035206000,
+               "display_text_range": [
+                0,
+                66
+               ],
+               "full_text": "Most*\n\nEssential Demand will persist for some human labor forever.",
+               "hashtag_entities": []
+              },
+              "legacy": {
+               "conversation_id_str": "2123157658236559635",
+               "entities": {},
+               "lang": "en",
+               "quoted_status_permalink": {
+                "expanded": "https://twitter.com/firstpost/status/2123057536287068625"
+               }
+              },
+              "media_entities2": [],
+              "mention_entities": [],
+              "quoted_tweet_results": {
+               "__typename": "TweetResults",
+               "rest_id": "2123057536287068625",
+               "result": {
+                "__isTweetResult": "Tweet",
+                "__typename": "Tweet",
+                "core": {
+                 "user_results": {
+                  "result": {
+                   "__typename": "User",
+                   "rest_id": "256495314",
+                   "core": {
+                    "name": "Firstpost",
+                    "screen_name": "firstpost"
+                   }
+                  }
+                 }
+                },
+                "details": {
+                 "created_at_ms": 1795011335000,
+                 "display_text_range": [
+                  0,
+                  85
+                 ],
+                 "full_text": "BREAKING: 'All Humans Will be Unemployable': \nAnthropic Researcher’s Stark AI Warning",
+                 "hashtag_entities": []
+                },
+                "legacy": {
+                 "entities": {},
+                 "lang": "en"
+                },
+                "media_entities2": [],
+                "mention_entities": [],
+                "rest_id": "2123057536287068625",
+                "url_entities": []
+               }
+              },
+              "rest_id": "2123157658236559635",
+              "url_entities": []
+             }
+            }
+           }
+          },
+          "entry_id": "tweet-2123157658236559635",
+          "sort_index": "2123459997886054050"
+         },
+         {
+          "content": {
+           "__typename": "TimelineTimelineItem",
+           "content": {
+            "__isTimelineTimelineItemContent": "TimelineTweet",
+            "__typename": "TimelineTweet",
+            "display_type": "Tweet",
+            "tweet_results": {
+             "rest_id": "2123095547913326779",
+             "result": {
+              "__isTweetResult": "Tweet",
+              "__typename": "Tweet",
+              "core": {
+               "user_results": {
+                "result": {
+                 "__typename": "User",
+                 "rest_id": "1795781228399869952",
+                 "core": {
+                  "name": "David Shapiro (L/0)",
+                  "screen_name": "DaveShapi"
+                 }
+                }
+               }
+              },
+              "details": {
+               "created_at_ms": 1795020398000,
+               "display_text_range": [
+                0,
+                279
+               ],
+               "full_text": "Okay I understand the Antigravity hate. \n\nIt is the MOST TEDIOUS thing to approve actions. \n\nJesus Christ you have to add every file manually, and trusting a whole directory requires FIVE actions, buried deep in menu options. \n\nAnd then you have to MANUALLY TYPE in the directory",
+               "hashtag_entities": []
+              },
+              "legacy": {
+               "conversation_id_str": "2123095547913326779",
+               "entities": {},
+               "lang": "en"
+              },
+              "media_entities2": [],
+              "mention_entities": [],
+              "note_tweet": {
+               "is_expandable": true,
+               "note_tweet_results": {
+                "result": {
+                 "__typename": "NoteTweet",
+                 "entity_set": {
+                  "hashtags": [],
+                  "symbols": [],
+                  "urls": [],
+                  "user_mentions": []
+                 },
+                 "text": "Okay I understand the Antigravity hate. \n\nIt is the MOST TEDIOUS thing to approve actions. \n\nJesus Christ you have to add every file manually, and trusting a whole directory requires FIVE actions, buried deep in menu options. \n\nAnd then you have to MANUALLY TYPE in the directory to trust.\n\nGood lord."
+                }
+               }
+              },
+              "rest_id": "2123095547913326779",
+              "url_entities": []
+             }
+            }
+           }
+          },
+          "entry_id": "tweet-2123095547913326779",
+          "sort_index": "2123459997886053900"
+         },
+         {
+          "content": {
+           "__typename": "TimelineTimelineItem",
+           "content": {
+            "__isTimelineTimelineItemContent": "TimelineTweet",
+            "__typename": "TimelineTweet",
+            "display_type": "Tweet",
+            "tweet_results": {
+             "rest_id": "2123061989115363755",
+             "result": {
+              "__isTweetResult": "Tweet",
+              "__typename": "Tweet",
+              "core": {
+               "user_results": {
+                "result": {
+                 "__typename": "User",
+                 "rest_id": "2967102135",
+                 "core": {
+                  "name": "Daniel San",
+                  "screen_name": "dani_avila7"
+                 }
+                }
+               }
+              },
+              "details": {
+               "created_at_ms": 1795012397000,
+               "display_text_range": [
+                0,
+                107
+               ],
+               "full_text": "So close to 34K stars on github! ⭐\n\nSharing the repo here if anyone wants to help:\n\nhttps://t.co/cmN4hXROMa https://t.co/pe0NzaJ30W",
+               "hashtag_entities": []
+              },
+              "legacy": {
+               "conversation_id_str": "2123061989115363755",
+               "entities": {
+                "media": [
+                 {
+                  "expanded_url": "https://x.com/dani_avila7/status/2123061989115363755/photo/1"
+                 }
+                ],
+                "urls": [
+                 {
+                  "expanded_url": "https://github.com/davila7/claude-code-templates"
+                 }
+                ]
+               },
+               "lang": "en",
+               "possibly_sensitive": false
+              },
+              "media_entities2": [
+               {
+                "allow_download_status": {
+                 "allow_download": true
+                },
+                "expanded_url": "https://x.com/dani_avila7/status/2123061989115363755/photo/1",
+                "ext_media_availability": {
+                 "status": "Available"
+                },
+                "ext_playlists": [],
+                "features": {},
+                "id_str": "2123061984732008448",
+                "indices": [
+                 108,
+                 131
+                ],
+                "media_url_https": "https://pbs.twimg.com/media/HXahoGwWUAAN9zG.jpg",
+                "original_info": {
+                 "height": 1044,
+                 "width": 1170
+                },
+                "type": "photo"
+               }
+              ],
+              "mention_entities": [],
+              "rest_id": "2123061989115363755",
+              "url_entities": [
+               {
+                "__typename": "UrlsEntity",
+                "display_url": "github.com/davila7/claude…",
+                "expanded_url": "https://github.com/davila7/claude-code-templates",
+                "indices": [
+                 84,
+                 107
+                ],
+                "url": "https://t.co/cmN4hXROMa"
+               }
+              ]
+             }
+            }
+           }
+          },
+          "entry_id": "tweet-2123061989115363755",
+          "sort_index": "2123459997886053830"
+         },
+         {
+          "content": {
+           "__typename": "TimelineTimelineCursor",
+           "cursor_type": "Bottom",
+           "value": "CURSOR_Bottom_2"
+          },
+          "entry_id": "cursor-bottom-2123459997886054241",
+          "sort_index": "2123459997886054241"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

@@ -242,11 +242,117 @@
     return group;
   }
 
+  // ── The X web app of 19.11.2026 (SPEC_X_THREADS.md, «Новая версия
+  // веб-приложения X») ────────────────────────────────────────────────────
+  //
+  // The block of a post: its text is a `div[dir=auto]` that keeps line
+  // breaks (`whitespace-pre-wrap`, the one mark it has), a link of the text
+  // names its whole address in `title`, a picture is a `pbs.twimg.com/media`
+  // image, a video plays from `blob:` (a GIF from its MP4), and a quoted post
+  // is an embedded frame with its address in `data-href`.
+
+  const WEB_QUOTE_FRAME = '[data-slot="embedded-tweet-frame"]';
+  const WEB_VIDEO_THUMB = /pbs\.twimg\.com\/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\//;
+
+  /** @param {Element} element */
+  function isWebText(element) {
+    return element.matches('div[dir="auto"]') && element.classList.contains("whitespace-pre-wrap");
+  }
+
+  /**
+   * @param {Element} scope
+   * @param {Element} element
+   */
+  function ownedByWebScope(scope, element) {
+    const selection = root.MineTwitterThreadSelection;
+    if (scope.localName === "article") return selection ? selection.isOwnWebElement(scope, element) : element.closest("article") === scope;
+    // A quote frame: its own article, nothing nested deeper.
+    return element.closest(WEB_QUOTE_FRAME) === scope;
+  }
+
+  /// The text of a post's block as Markdown: a link with its whole address,
+  /// a mention or hashtag as its text, X's "Show more" left out.
+  /**
+   * @param {Node} el
+   * @returns {string}
+   */
+  function webTextToMarkdown(el) {
+    let result = "";
+    for (const node of el.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) result += node.textContent;
+      else if (!isElement(node) || node.localName === "button") continue;
+      else if (node.localName === "br") result += "\n";
+      else if (node.localName === "a") {
+        const href = node.getAttribute("href") || "";
+        const title = node.getAttribute("title") || "";
+        const text = webTextToMarkdown(node);
+        const address = /^https?:\/\//i.test(title) ? title : href;
+        result += href.startsWith("/") || !address ? text : `[${text}](${address})`;
+      } else if (node.localName === "img") result += node.getAttribute("alt") || "";
+      else result += webTextToMarkdown(node);
+    }
+    return result;
+  }
+
+  /**
+   * The text, pictures and video of one block of the web app (a post or a
+   * quote frame), its own only.
+   * @param {Element} scope
+   */
+  function webBlockContent(scope) {
+    const textEl = [...scope.querySelectorAll('div[dir="auto"]')].find((el) => isWebText(el) && ownedByWebScope(scope, el));
+    /** @type {string[]} */
+    const media = [];
+    let hasVideo = false;
+    for (const element of scope.querySelectorAll("img, video")) {
+      if (!ownedByWebScope(scope, element)) continue;
+      if (element.localName === "video") {
+        hasVideo = true;
+        // The selector names video elements alone.
+        const video = /** @type {HTMLVideoElement} */ (element);
+        const src = video.src || video.querySelector("source")?.src || "";
+        if (src && !src.startsWith("blob:") && src.includes("video.twimg.com/")) pushUnique(media, src);
+        continue;
+      }
+      const src = element.getAttribute("src") || "";
+      if (WEB_VIDEO_THUMB.test(src)) { hasVideo = true; continue; }
+      const picture = normalizeTweetImageSrc(src);
+      if (picture) pushUnique(media, picture);
+    }
+    return { text: textEl ? webTextToMarkdown(textEl).trim() : "", media, hasVideo };
+  }
+
+  /**
+   * The parts of a post's block on a page of the X web app.
+   * @param {Element} article
+   * @returns {TweetContentParts}
+   */
+  function extractWebTweetContentParts(article) {
+    const own = webBlockContent(article);
+    /** @type {TweetQuoteGroup[]} */
+    const quotes = [];
+    for (const frame of article.querySelectorAll(WEB_QUOTE_FRAME)) {
+      // The frames of this post, not of a post nested in it.
+      if (frame.closest("article") !== article) continue;
+      const identity = statusIdentityFromHref(frame.getAttribute("data-href"), article.ownerDocument?.baseURI);
+      const quote = webBlockContent(frame);
+      const nameLink = identity ? [...frame.querySelectorAll("a[href]")].find((link) =>
+        (link.getAttribute("href") || "").replace(/^\//, "").toLowerCase() === identity.handle && link.querySelector('div[dir="auto"]')) : null;
+      const handle = (frame.getAttribute("data-href") || "").match(/^\/([^/]+)\/status\//)?.[1] || identity?.handle || "";
+      quotes.push({ tweetId: identity?.tweetId || null, handle, name: nameLink ? textWithEmoji(nameLink).replace(/\s+/g, " ").trim() : "",
+        text: quote.text, media: quote.media, hasVideo: quote.hasVideo });
+    }
+    return { mainText: own.text, media: own.media, hasVideo: own.hasVideo, quotes };
+  }
+
   /**
    * @param {Element} article
    * @returns {TweetContentParts}
    */
   function extractTweetContentParts(article) {
+    if (!article.matches(TWEET_ARTICLE_SELECTOR) && root.MineXThread?.isWebApp(article.ownerDocument)) {
+      return extractWebTweetContentParts(article);
+    }
     const rootIdentity = getTweetIdentity(article);
     const mainTextEl = firstTopLevelTweetText(article, rootIdentity);
     const mainText = mainTextEl ? tweetTextToMarkdown(mainTextEl).trim() : "";

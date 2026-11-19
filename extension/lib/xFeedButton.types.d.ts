@@ -22,6 +22,8 @@ declare global {
     ensureButton(article: Element, activate: XFeedButtonActivate): Element | null;
     /** The Mine button of an X Pro stack header, or `null` when it gets none. */
     ensureStackButton(header: Element, activate: XFeedButtonActivate): Element | null;
+    /** The Mine button of a post of the X web app of 19.11.2026, or `null` when it gets none. */
+    ensureWebButton(article: Element, activate: XFeedButtonActivate): Element | null;
     /** One full pass over every post and stack header under `doc`. */
     scan(doc: ParentNode, activate: XFeedButtonActivate): void;
     /** Keep a Mine button on every post as X changes the page; returns the function that stops it. */

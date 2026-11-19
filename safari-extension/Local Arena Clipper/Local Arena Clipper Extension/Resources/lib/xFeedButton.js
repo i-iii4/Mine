@@ -162,6 +162,7 @@
    * @returns {XFeedPostIdentity | null}
    */
   function postIdentity(article) {
+    if (isWebPost(article)) return webPostIdentity(article);
     const baseURI = article.ownerDocument?.baseURI;
     const fromTime = statusIdentity(timeLink(article, ownTime(article))?.getAttribute("href"), baseURI);
     if (fromTime) return { tweetId: fromTime.tweetId, handle: fromTime.handle, href: fromTime.href };
@@ -183,6 +184,78 @@
       first ??= found;
     }
     return first;
+  }
+
+  // ── The X web app of 19.11.2026 ──────────────────────────────────────────
+  //
+  // Its posts carry no test IDs (SPEC_X_THREADS.md, «Новая версия
+  // веб-приложения X»; SPEC_CLIPPER.md, «Кнопка Mine в ленте X»): a post is an
+  // <article>, its header ends in "…", a menu button with the dots icon, a
+  // card of a feed is a `[role=link]` box whose `data-href` names its post,
+  // and a quoted post sits in an embedded frame. The version is told by the
+  // document, not by X's classes.
+
+  const WEB_MORE = 'button[aria-haspopup="menu"]';
+  const WEB_MORE_ICON = 'use[href="#icon-more-dots-hor"]';
+  const WEB_QUOTE_FRAME = '[data-slot="embedded-tweet-frame"]';
+  const WEB_CARD = '[role="link"][data-href]';
+
+  /** @param {Document | null | undefined} doc */
+  function isWebApp(doc) {
+    return Boolean(root.MineXThread?.isWebApp(doc));
+  }
+
+  /// Whether `article` is a post of the web app.
+  /** @param {Element} article */
+  function isWebPost(article) {
+    return article.localName === "article" && !article.matches(POST) && isWebApp(article.ownerDocument);
+  }
+
+  /**
+   * @param {Element} article
+   * @param {Element} element
+   */
+  function ownedByWebPost(article, element) {
+    if (element.closest("article") !== article) return false;
+    const frame = element.closest(WEB_QUOTE_FRAME);
+    return !frame || !article.contains(frame);
+  }
+
+  /// The post's own "…": a menu button with the dots icon, outside quotes
+  /// and nested posts, not a Mine button.
+  /** @param {Element} article */
+  function webMore(article) {
+    for (const button of article.querySelectorAll(WEB_MORE)) {
+      if (button.querySelector(WEB_MORE_ICON) && !isOwned(button) && ownedByWebPost(article, button)) return button;
+    }
+    return null;
+  }
+
+  /// The post a block of the web app stands for: the `data-href` of its feed
+  /// card, a repost's card naming the reposted post, else its own time link
+  /// (the post a post page opened sits in no card).
+  /**
+   * @param {Element} article
+   * @returns {XFeedPostIdentity | null}
+   */
+  function webPostIdentity(article) {
+    const baseURI = article.ownerDocument?.baseURI;
+    const card = article.closest(WEB_CARD);
+    // The card of this post: no quote frame, and the first post in it is this
+    // one or the repost that holds it.
+    if (card && !card.matches(WEB_QUOTE_FRAME)) {
+      const first = card.querySelector("article");
+      const identity = statusIdentity(card.getAttribute("data-href"), baseURI);
+      if (identity && !identity.rest && (first === article || first?.querySelector("article") === article)) {
+        return { tweetId: identity.tweetId, handle: identity.handle, href: identity.href };
+      }
+    }
+    for (const link of article.querySelectorAll('a[href*="/status/"]')) {
+      if (link.getAttribute("aria-hidden") === "true" || !ownedByWebPost(article, link)) continue;
+      const identity = statusIdentity(link.getAttribute("href"), baseURI);
+      if (identity && !identity.rest) return { tweetId: identity.tweetId, handle: identity.handle, href: identity.href };
+    }
+    return null;
   }
 
   // ── Where the button goes ────────────────────────────────────────────────
@@ -728,6 +801,34 @@
     return place(container, slot.before, slot.source, slot.control, KIND_POST, postOfControl, activate);
   }
 
+  /** @type {PostOfControl} */
+  function postOfWebControl(control) {
+    return control.closest("article");
+  }
+
+  /// One Mine button in the header of a post of the web app: before Grok,
+  /// the icon box just before "…", else before "…" itself; a copy of "…".
+  /// Returns the button, or `null` when the post gets none.
+  /**
+   * @param {Element} article
+   * @param {XFeedButtonActivate} activate
+   * @returns {Element | null}
+   */
+  function ensureWebButton(article, activate) {
+    const more = webMore(article);
+    const container = more?.parentElement;
+    const ownBoxes = () => [...article.querySelectorAll(`[${OWNED}]`)].filter((box) => ownedByWebPost(article, box));
+    if (!more || !container || !webPostIdentity(article)) {
+      removeOwn(ownBoxes());
+      return null;
+    }
+    for (const box of ownBoxes()) if (box.parentElement !== container && isOwn(box)) box.remove();
+    let neighbour = more.previousElementSibling;
+    while (neighbour?.matches(`[${OWNED}]`)) neighbour = neighbour.previousElementSibling;
+    const before = neighbour && isIconControlBox(neighbour) ? neighbour : more;
+    return place(container, before, more, more, KIND_POST, postOfWebControl, activate);
+  }
+
   /// Every post and stack header of the page: the one full pass, when the
   /// buttons start.
   /**
@@ -735,6 +836,12 @@
    * @param {XFeedButtonActivate} activate
    */
   function scan(doc, activate) {
+    // A node without an owner document is the document itself.
+    const owner = "ownerDocument" in doc && doc.ownerDocument ? doc.ownerDocument : /** @type {Document} */ (doc);
+    if (isWebApp(owner)) {
+      for (const article of doc.querySelectorAll("article")) ensureWebButton(article, activate);
+      return;
+    }
     for (const article of doc.querySelectorAll(POST)) ensureButton(article, activate);
     for (const header of doc.querySelectorAll(STACK_HEADER)) ensureStackButton(header, activate);
   }
@@ -782,6 +889,34 @@
     }
   }
 
+  const WEB_HEADER_PARTS = `${WEB_MORE}, [${OWNED}]`;
+
+  /// The posts of the web app a batch of changes may have left without their
+  /// button: those X added, and those whose "…" or Mine button came or went
+  /// or whose box of "…" changed. Nothing else is looked at (Р4).
+  /**
+   * @param {readonly MutationRecord[]} records
+   * @param {Set<Element>} posts
+   */
+  function changedWebPosts(records, posts) {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (!isElement(node)) continue;
+        if (node.localName === "article") posts.add(node);
+        for (const post of node.querySelectorAll("article")) posts.add(post);
+      }
+      const target = record.target;
+      if (!isElement(target)) continue;
+      const post = target.closest("article");
+      if (!post) continue;
+      if ([...record.addedNodes].some((node) => holds(node, WEB_HEADER_PARTS))
+        || [...record.removedNodes].some((node) => holds(node, WEB_HEADER_PARTS))
+        || webMore(post)?.parentElement === target) {
+        posts.add(post);
+      }
+    }
+  }
+
   /// Keeps a Mine button on every post of the page as X adds, redraws and
   /// reuses them: one full pass at the start, then only the posts and stack
   /// headers the changes concern. Returns the function that stops it.
@@ -792,6 +927,8 @@
   function watch(doc, activate) {
     const view = doc.defaultView;
     if (!view) throw new Error("A document without a window shows no posts to watch.");
+    // A document's version does not change while it lives.
+    const web = isWebApp(doc);
     /** @type {Set<Element>} */
     const posts = new Set();
     /** @type {Set<Element>} */
@@ -805,13 +942,14 @@
       const changedHeaders = [...headers];
       posts.clear();
       headers.clear();
-      for (const post of changed) if (post.isConnected) ensureButton(post, activate);
+      for (const post of changed) if (post.isConnected) (web ? ensureWebButton : ensureButton)(post, activate);
       for (const header of changedHeaders) if (header.isConnected) ensureStackButton(header, activate);
       observer.takeRecords();
     };
     /** @param {MutationRecord[]} records */
     const queue = (records) => {
-      changedPosts(records, posts, headers);
+      if (web) changedWebPosts(records, posts);
+      else changedPosts(records, posts, headers);
       if (queued || (posts.size === 0 && headers.size === 0)) return;
       queued = true;
       if (typeof view.requestAnimationFrame === "function") view.requestAnimationFrame(run);
@@ -831,7 +969,7 @@
   }
 
   root.MineXFeedButton = {
-    OWNED_ATTRIBUTE: OWNED, isXHost, postIdentity, isStackMainPost, ensureButton, ensureStackButton, scan, watch,
+    OWNED_ATTRIBUTE: OWNED, isXHost, postIdentity, isStackMainPost, ensureButton, ensureStackButton, ensureWebButton, scan, watch,
     removeAll: (doc) => removeButtons(doc),
   };
 })(globalThis);

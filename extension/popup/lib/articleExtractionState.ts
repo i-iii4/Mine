@@ -1,6 +1,6 @@
 import "../../lib/pageTitle.js";
 import type { ArticleData, PageMetadata } from "./messaging";
-import { articleHasTwitterMediaBody } from "./socialContent";
+import { articleHasTwitterMediaBody, isTwitterStatusUrl } from "./socialContent";
 
 export type ArticleExtractionState = "idle" | "loading" | "ready" | "empty" | "failed";
 
@@ -38,6 +38,9 @@ export function buildLinkBody(title: string): string {
   return globalThis.MinePageTitle.hasNameText(heading) ? `# ${heading}` : "";
 }
 
+/** What Content says on the page of an X post no path could read. */
+export const X_POST_UNREAD = "Mine couldn't read this post. Save it as Screenshot or Link.";
+
 export function emptyContentMessage(
   metadata: PageMetadata | null,
   state: ArticleExtractionState,
@@ -50,5 +53,8 @@ export function emptyContentMessage(
   if (metadata?.detectedType === "video") {
     return "No transcript was extracted. Save as Screenshot or Link instead.";
   }
+  // A post of X read by no path: neither X's data nor its block on the page
+  // (SPEC_CLIPPER.md, «Кнопка Mine в ленте X», «Новая версия веб-приложения X»).
+  if (isTwitterStatusUrl(metadata?.url)) return X_POST_UNREAD;
   return "No article text was extracted. Save as Screenshot or Link instead.";
 }
