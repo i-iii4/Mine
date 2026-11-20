@@ -264,9 +264,9 @@ describe("the menu panel's page", () => {
 
   it("asks for a command that keeps the menu open without its closing, and draws what comes of it", async () => {
     const tags = [{ tag: "Web", count: 1 }];
-    const media = mediaAssetSpec({ tags, currentTag: null, copyError: null });
+    const media = mediaAssetSpec({ tags, currentTag: null, copyNote: null });
     // The frame is the menu's at its largest: with the note of a failed copy.
-    const largest = mediaAssetSpec({ tags, currentTag: null, copyError: "Media file was not found." });
+    const largest = mediaAssetSpec({ tags, currentTag: null, copyNote: { text: "Media file was not found.", tone: "error" } });
     window.innerWidth = frameOf(largest).width;
     window.innerHeight = frameOf(largest).height;
     render(<MenuPanelApp />);

@@ -30,6 +30,13 @@
 // A card a right click opened a menu on keeps its hovered look while the
 // menu is open, in both places, and after it closed until the pointer shows
 // off the card (С7.8, decision of 16.11.2026).
+//
+// Copy Media in the menu of an open card's picture, in both places
+// (SPEC_MEDIA_ASSET_ACTIONS.md, «Copy Media»; decision of 20.11.2026): the
+// row blinks as every chosen row does, its highlight out and back; a copy of
+// a file on the disk then closes the menu, and the system is asked for the
+// copy once. A copy that waits for iCloud keeps the menu and says so under
+// the row; one that fails keeps it and says why.
 import { webkit } from "playwright";
 import { PNG } from "pngjs";
 import { installBackend, painted, spaceCards } from "./app-backend-stand-in.mjs";
@@ -46,6 +53,15 @@ const NEAR = 1;
 /** A person's fastest answer to what shows up: a key pressed after the
  *  menu appeared is pressed this much later at the earliest. */
 const REACTION_MS = 150;
+/** The blink of a chosen row, MOTION_MENU_BLINK_MS (src/lib/motion.ts), and
+ *  the delay after which a copy says it waits for iCloud,
+ *  CLOUD_BADGE_DELAY_MS (src/lib/cloudContent.ts). */
+const BLINK_MS = 150;
+const BADGE_DELAY_MS = 1500;
+/** A picture's card (spaceCards: cards 3, 6, 9… are pictures) and its file. */
+const PICTURE = "card-3";
+const PICTURE_FILE = "Media/picture-3.png";
+const COPY = "copy_media_asset_to_clipboard";
 
 const picture = (() => {
   const png = new PNG({ width: 400, height: 300 });
@@ -72,7 +88,7 @@ const app = await serveBuiltApp({
 });
 
 /** A tab's page of the space, the feed drawn. */
-async function openTab(browser, { mode, relay = null }) {
+async function openTab(browser, { mode, relay = null, relayedCommands = [] }) {
   const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 });
   page.setDefaultTimeout(10_000);
   const errors = [];
@@ -82,7 +98,7 @@ async function openTab(browser, { mode, relay = null }) {
     cards: spaceCards(),
     collections: ["Reading", "Design"],
     label: "main",
-    relayed: relay ? ["menu_panel_open", "menu_panel_close", "menu_panel_update", "menu_panel_answer"] : [],
+    relayed: relay ? [...(mode === "window" ? ["menu_panel_open", "menu_panel_close", "menu_panel_update", "menu_panel_answer"] : []), ...relayedCommands] : [],
     answers: mode === "window" ? { menu_panel_prepare: { ready: true } } : {},
     storage: { "mine.motion": "off", theme: "light", ...(mode === "window" ? { "mine.menus": "window" } : {}) },
   });
@@ -153,6 +169,90 @@ function platePlace(plate, size) {
   const left = plate.left + size.width <= VIEWPORT.width - EDGE ? plate.left : plate.right - size.width;
   const top = plate.bottom + GAP + size.height <= VIEWPORT.height - EDGE ? plate.bottom + GAP : plate.top - GAP - size.height;
   return { left, top };
+}
+
+/** Open the picture's card from the feed: a press on it, as a person opens
+ *  it. Resolves to the centre of the open card's picture. */
+async function openPicture(page) {
+  const card = page.locator(`[data-block-slug="${PICTURE}"]`);
+  await card.scrollIntoViewIfNeeded();
+  const box = await card.boundingBox();
+  await moveTo(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForFunction(() => [...document.querySelectorAll("[data-detail-media-action-frame] img")].some((image) => image.complete && image.naturalWidth > 0 && image.checkVisibility()), null, { timeout: 5_000 });
+  await painted(page, 4);
+  return page.evaluate(() => {
+    const frame = [...document.querySelectorAll("[data-detail-media-action-frame]")].find((element) => element.checkVisibility());
+    const rect = frame.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  });
+}
+
+/** Watch the row `label` of the menu open in `page` from now on, a sample a
+ *  frame: whether its highlight is on. Read the samples with `blinkOf`. */
+function watchRow(page, label) {
+  return page.evaluate((text) => {
+    const row = [...document.querySelectorAll("[role='menuitem']")].find((item) => item.textContent.trim() === text && item.checkVisibility());
+    const samples = [];
+    window.__rowSamples = samples;
+    if (!row) return false;
+    const sample = () => samples.push(getComputedStyle(row).backgroundImage !== "none");
+    // The row as it stands before the press: lit under the pointer.
+    sample();
+    const step = () => {
+      if (!row.isConnected || samples.length >= 120) return;
+      sample();
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    return true;
+  }, label);
+}
+
+/** What the watched row did: its highlight on before the press, then out,
+ *  then on again. */
+async function blinkOf(page) {
+  const samples = await page.evaluate(() => window.__rowSamples ?? []);
+  const lit = samples[0] === true ? 0 : -1;
+  const out = lit < 0 ? -1 : samples.indexOf(false, lit + 1);
+  const back = out < 0 ? -1 : samples.indexOf(true, out + 1);
+  // The frames in runs: "on 1, out 4, on 5".
+  const runs = [];
+  for (const on of samples) {
+    const last = runs.at(-1);
+    if (last?.on === on) last.frames += 1;
+    else runs.push({ on, frames: 1 });
+  }
+  const trace = runs.map((run) => `${run.on ? "on" : "out"} ${run.frames}`).join(", ") || "not watched";
+  return { blinked: lit >= 0 && out > lit && back > out, trace: `highlight by frames: ${trace}` };
+}
+
+/** The line under the row `label` of the menu open in `page`, as shown. */
+function noteUnder(page, label) {
+  return page.evaluate((text) => {
+    const row = [...document.querySelectorAll("[role='menuitem']")].find((item) => item.textContent.trim() === text && item.checkVisibility());
+    const next = row?.nextElementSibling;
+    if (!next?.hasAttribute("data-menu-note") || !next.checkVisibility()) return null;
+    return { text: next.textContent.trim(), tone: next.getAttribute("data-menu-note") };
+  }, label);
+}
+
+/** The copies the tab asked the system for. */
+function copiesOf(page) {
+  return page.evaluate((command) => window.__auditCommands.filter((call) => call.command === command).map((call) => call.args), COPY);
+}
+
+/** Move the pointer onto the row `label` of the menu open in `page`, read
+ *  it as a person does, and press it. */
+async function pressRow(page, label) {
+  const row = page.locator("[role='menuitem']", { hasText: label }).locator("visible=true").first();
+  const box = await row.boundingBox();
+  await page.mouse.move(box.x + 24, box.y + box.height / 2, { steps: 6 });
+  await page.waitForTimeout(REACTION_MS);
+  await painted(page);
+  const watched = await watchRow(page, label);
+  await page.mouse.click(box.x + 24, box.y + box.height / 2);
+  return watched;
 }
 
 /** Wait for the stand-in backend's books to say `done`, 2 s at most: the
@@ -344,6 +444,57 @@ try {
     pageRowsOfCard = pageRows;
   }
 
+  // ── Copy Media in the menu of an open card's picture, on the page ─────
+  {
+    // A file on the disk: the copy is done at once.
+    const { page, errors } = await openTab(browser, { mode: "web" });
+    const picture = await openPicture(page);
+    await page.mouse.click(picture.x, picture.y, { button: "right" });
+    await painted(page);
+    const menu = await pageMenu(page);
+    check(menu !== null && menu.rows.includes("Copy Media"), "page, picture: a right click on the picture opens the file's menu with Copy Media", JSON.stringify(menu?.rows));
+    const watched = await pressRow(page, "Copy Media");
+    await page.waitForTimeout(BLINK_MS + 450);
+    await painted(page);
+    const blink = await blinkOf(page);
+    const copies = await copiesOf(page);
+    console.log(`page, picture: Copy Media's ${blink.trace}; copies asked ${JSON.stringify(copies)}`);
+    check(watched && blink.blinked, "page, picture: Copy Media blinks as it is chosen, its highlight out and back", blink.trace);
+    check(await pageMenu(page) === null, "page, picture: a copy of a file on the disk closes the menu");
+    check(copies.length === 1 && copies[0]?.media_ref === PICTURE_FILE, "page, picture: the system is asked to copy the file once", JSON.stringify(copies));
+    check(errors.length === 0, "page, picture: no page errors", errors.join("; "));
+    await page.close();
+  }
+  {
+    // A file in iCloud: the copy waits for it, then fails.
+    let pending = null;
+    const relay = (command) => (command === COPY ? new Promise((resolve, reject) => { pending = { resolve, reject }; }) : null);
+    const { page, errors } = await openTab(browser, { mode: "web", relay, relayedCommands: [COPY] });
+    const picture = await openPicture(page);
+    await page.mouse.click(picture.x, picture.y, { button: "right" });
+    await painted(page);
+    const watched = await pressRow(page, "Copy Media");
+    await page.waitForTimeout(BLINK_MS + BADGE_DELAY_MS + 300);
+    await painted(page);
+    const blink = await blinkOf(page);
+    const waiting = await noteUnder(page, "Copy Media");
+    console.log(`page, picture in iCloud: Copy Media's ${blink.trace}; under it ${JSON.stringify(waiting)}`);
+    check(watched && blink.blinked, "page, picture in iCloud: Copy Media blinks as it is chosen", blink.trace);
+    check(await pageMenu(page) !== null, "page, picture in iCloud: the menu stays open while the copy waits");
+    check(waiting?.text === "Downloading from iCloud" && waiting.tone === "waiting", "page, picture in iCloud: under Copy Media the menu says the copy waits for iCloud", JSON.stringify(waiting));
+    pending?.reject(new Error("Media file was not found."));
+    await page.waitForTimeout(300);
+    await painted(page);
+    const failed = await noteUnder(page, "Copy Media");
+    const copies = await copiesOf(page);
+    console.log(`page, picture in iCloud: after the failure under Copy Media ${JSON.stringify(failed)}; copies asked ${JSON.stringify(copies)}`);
+    check(await pageMenu(page) !== null, "page, picture in iCloud: the menu stays open once the copy failed");
+    check(failed?.tone === "error" && /Media file was not found\./.test(failed.text), "page, picture in iCloud: under Copy Media the menu says why the copy failed", JSON.stringify(failed));
+    check(copies.length === 1 && copies[0]?.media_ref === PICTURE_FILE, "page, picture in iCloud: the system is asked to copy the file once", JSON.stringify(copies));
+    check(errors.length === 0, "page, picture in iCloud: no page errors", errors.join("; "));
+    await page.close();
+  }
+
   // ── In the menu window ────────────────────────────────────────────────
   {
     const panel = await browser.newPage({ viewport: { width: 264, height: 56 }, deviceScaleFactor: 1 });
@@ -368,7 +519,15 @@ try {
       await toTab({ kind: "closed", reason, key_returned: true });
       open.closed = reason;
     };
+    /** How the system answers the tab's next copy: at once, or held until
+     *  the audit settles `heldCopy`. */
+    let holdCopies = false;
+    let heldCopy = null;
     const relayOfTab = async (command, args) => {
+      if (command === COPY) {
+        if (!holdCopies) return null;
+        return new Promise((resolve, reject) => { heldCopy = { resolve, reject }; });
+      }
       if (command === "menu_panel_open") {
         const request = args.request;
         const widest = Math.max(0, ...request.submenus.map((submenu) => submenu.width));
@@ -406,7 +565,7 @@ try {
     await panel.goto(`${app.origin}${PAGES.menuPanel}`);
     await panel.waitForFunction(() => window.__auditCommands.some(({ command }) => command === "menu_panel_ready"), null, { timeout: 60_000 });
 
-    const opened = await openTab(browser, { mode: "window", relay: relayOfTab });
+    const opened = await openTab(browser, { mode: "window", relay: relayOfTab, relayedCommands: [COPY] });
     tab = opened.page;
     const cards = await shownCards(tab);
     const leftmost = Math.min(...cards.map((card) => card.left));
@@ -483,6 +642,112 @@ try {
     await panel.waitForSelector("[data-menu-panel-surface]", { timeout: 2_000 }).catch(() => undefined);
     check(await panelMenu() !== null, "window: More opens its menu again after a press beside it closed it");
     await closeAs("outside");
+
+    // Copy Media in the menu of an open card's picture: the row blinks in
+    // the menu window, the copy runs in the tab, and the tab closes the menu
+    // once the file is copied.
+    {
+      const picture = await openPicture(tab);
+      await tab.mouse.click(picture.x, picture.y, { button: "right" });
+      await panel.waitForSelector("[data-menu-panel-surface]", { timeout: 2_000 }).catch(() => undefined);
+      const rows = (await panelMenu())?.rows ?? [];
+      if (rows.includes("Copy Media")) {
+        const watched = await pressRow(panel, "Copy Media");
+        await until(() => open?.closed !== null);
+        await painted(tab);
+        const blink = await blinkOf(panel);
+        const copies = await copiesOf(tab);
+        console.log(`window, picture: Copy Media's ${blink.trace}; closed ${open?.closed}; copies asked ${JSON.stringify(copies)}`);
+        check(watched && blink.blinked, "window, picture: Copy Media blinks in the menu window as it is chosen", blink.trace);
+        check(open?.closed === "source" && await panelMenu() === null, "window, picture: the tab closes the menu once the file on the disk is copied", String(open?.closed));
+        check(copies.length === 1 && copies[0]?.media_ref === PICTURE_FILE, "window, picture: the tab asks the system to copy the file once", JSON.stringify(copies));
+      } else check(false, "window, picture: the picture's menu in the window has Copy Media", JSON.stringify(rows));
+    }
+
+    /** A right click on the open card's picture: the menu in the window. */
+    const openPictureMenu = async () => {
+      const picture = await tab.evaluate(() => {
+        const frame = [...document.querySelectorAll("[data-detail-media-action-frame]")].find((element) => element.checkVisibility());
+        const rect = frame.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      });
+      await moveTo(tab, picture);
+      await tab.mouse.click(picture.x, picture.y, { button: "right" });
+      await panel.waitForSelector("[data-menu-panel-surface]", { timeout: 2_000 }).catch(() => undefined);
+      await painted(panel, 4);
+      return (await panelMenu())?.rows.includes("Copy Media") ?? false;
+    };
+    /** Escape in the menu window, as a person closes the menu. */
+    const escapeInPanel = async () => {
+      await panel.locator("[data-menu-panel-surface]").focus().catch(() => undefined);
+      await panel.keyboard.press("Escape");
+      await until(() => open?.closed !== null);
+      await painted(panel);
+      await painted(tab);
+    };
+    /** Copy Media chosen in the window, its copy held by the system. */
+    const holdCopy = async () => {
+      holdCopies = true;
+      heldCopy = null;
+      await pressRow(panel, "Copy Media");
+      await until(() => heldCopy !== null);
+    };
+
+    // A copy that failed, then the menu closed and opened again: the menu
+    // that opens says nothing of the last copy.
+    if (await openPictureMenu()) {
+      await holdCopy();
+      heldCopy?.reject(new Error("Media file was not found."));
+      await panel.waitForTimeout(300);
+      await painted(panel);
+      const failed = await noteUnder(panel, "Copy Media");
+      await escapeInPanel();
+      const reopened = await openPictureMenu();
+      const after = reopened ? await noteUnder(panel, "Copy Media") : "no menu";
+      console.log(`window, failed copy: under Copy Media ${JSON.stringify(failed)}; reopened, under it ${JSON.stringify(after)}`);
+      check(failed?.tone === "error", "window, failed copy: under Copy Media the menu window says why the copy failed", JSON.stringify(failed));
+      check(reopened && after === null, "window, failed copy: the menu opened again says nothing of the failed copy", JSON.stringify(after));
+      await escapeInPanel();
+    } else check(false, "window, failed copy: the picture's menu in the window has Copy Media");
+
+    // A copy that waits for iCloud, then the file comes: the menu closes.
+    if (await openPictureMenu()) {
+      await holdCopy();
+      await panel.waitForTimeout(BLINK_MS + BADGE_DELAY_MS + 300);
+      await painted(panel);
+      const waiting = await noteUnder(panel, "Copy Media");
+      const stillOpen = open?.closed === null && await panelMenu() !== null;
+      heldCopy?.resolve(null);
+      await until(() => open?.closed !== null);
+      await painted(tab);
+      console.log(`window, copy from iCloud: while it waits under Copy Media ${JSON.stringify(waiting)}; then closed ${open?.closed}`);
+      check(stillOpen && waiting?.text === "Downloading from iCloud", "window, copy from iCloud: the menu window stays and says the copy waits for iCloud", JSON.stringify(waiting));
+      check(open?.closed === "source" && await panelMenu() === null, "window, copy from iCloud: the tab closes the menu once the file came and was copied", String(open?.closed));
+    } else check(false, "window, copy from iCloud: the picture's menu in the window has Copy Media");
+
+    // A copy that waits for iCloud, the menu closed and opened again: the
+    // menu that opens says nothing of the wait, and the end of the copy
+    // neither closes it nor leaves a line in it.
+    if (await openPictureMenu()) {
+      await holdCopy();
+      await panel.waitForTimeout(BLINK_MS + BADGE_DELAY_MS + 300);
+      await painted(panel);
+      const waiting = await noteUnder(panel, "Copy Media");
+      await escapeInPanel();
+      const reopened = await openPictureMenu();
+      const after = reopened ? await noteUnder(panel, "Copy Media") : "no menu";
+      heldCopy?.resolve(null);
+      await panel.waitForTimeout(300);
+      await painted(panel);
+      const ended = await noteUnder(panel, "Copy Media");
+      const stays = open?.closed === null && await panelMenu() !== null;
+      console.log(`window, copy from iCloud, menu opened again: before ${JSON.stringify(waiting)}; reopened ${JSON.stringify(after)}; once the copy ended ${JSON.stringify(ended)}, closed ${open?.closed}`);
+      check(waiting?.text === "Downloading from iCloud", "window, copy from iCloud, menu opened again: the first menu said the copy waits", JSON.stringify(waiting));
+      check(reopened && after === null, "window, copy from iCloud, menu opened again: the menu opened again says nothing of the wait", JSON.stringify(after));
+      check(stays && ended === null, "window, copy from iCloud, menu opened again: the end of the copy neither closes that menu nor leaves a line in it", `${JSON.stringify(ended)}, closed ${open?.closed}`);
+      if (stays) await escapeInPanel();
+    } else check(false, "window, copy from iCloud, menu opened again: the picture's menu in the window has Copy Media");
+    holdCopies = false;
 
     check(opened.errors.length === 0 && panelErrors.length === 0, "window: no page errors", [...opened.errors, ...panelErrors].join("; "));
     await tab.close();

@@ -30,6 +30,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MenuIconSlot } from "@/components/ui/menu-icon-slot";
+import { cn } from "@/lib/utils";
 import type { MenuAction, MenuAnswer, MenuEntry, MenuIcon, MenuSpec, MenuWidget, MenuWidgetAction, MenuWidthRole } from "@/types";
 import { BatchCollectionPicker, COLLECTION_PICKER_CONTENT_CLASS, CollectionPicker } from "./CollectionPicker";
 import { NewCardCollectionPicker } from "./NewCardCollectionPicker";
@@ -368,7 +369,11 @@ export function MenuSpecView({ spec, dispatch, open, collisionPadding, onKeyDown
       }
       case "note":
         return (
-          <div key={`note-${index}`} className="px-plate py-1.5 text-sm text-destructive" data-menu-note={entry.tone}>
+          <div
+            key={`note-${index}`}
+            className={cn("px-plate py-1.5 text-sm", entry.tone === "error" ? "text-destructive" : "text-muted-foreground")}
+            data-menu-note={entry.tone}
+          >
             {entry.text}
           </div>
         );
@@ -378,9 +383,10 @@ export function MenuSpecView({ spec, dispatch, open, collisionPadding, onKeyDown
             key={entry.id}
             variant={entry.variant}
             disabled={entry.disabled}
-            staysOpen={entry.stays_open}
+            // Every command's row blinks when chosen, one that keeps the
+            // menu open too: its source closes the menu once the command is
+            // done, or says under the row what it waits for (МО24).
             onSelect={(event) => {
-              // What comes of it shows in the menu: the menu stays.
               if (entry.stays_open) event.preventDefault();
               run(entry.id);
             }}

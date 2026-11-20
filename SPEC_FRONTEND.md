@@ -1562,6 +1562,10 @@ Frontend rules:
   media's top-right corner;
 - menu items are `Create Element`, `Reveal in Finder`, `Copy Path`, `Copy Media`,
   `Rename Media...`, `Remove from Element`, `Delete`;
+- `Copy Media` blinks like every chosen item; a successful copy closes the menu,
+  a copy that waits for iCloud or fails keeps it open with a line under the row
+  (decision of the user 20.11.2026; SPEC_MEDIA_ASSET_ACTIONS.md, «Что видит
+  человек после нажатия»);
 - media action menu icon policy matches card menus: only `Create Element` renders
   the `Plus` icon; all other media commands reserve the leading icon slot but
   render it empty so text aligns without decorative per-command icons;

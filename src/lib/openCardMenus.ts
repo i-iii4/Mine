@@ -6,7 +6,7 @@
 // SPEC_MENU_WINDOW.md, МО16, group В; SPEC_MEDIA_ASSET_ACTIONS.md;
 // SPEC_TEXT_SELECTION_EXTRACTION.md).
 
-import type { MenuEntry, MenuSpec, MenuWidget, TagCount } from "@/types";
+import type { MenuEntry, MenuNoteTone, MenuSpec, MenuWidget, TagCount } from "@/types";
 import { menuItem, menuSubmenu } from "./menuSpec";
 
 /** The picker of a new card's collection, in every menu that holds it. */
@@ -36,20 +36,30 @@ export function mediaMenuItemId(id: string): MediaMenuItemId | null {
 /** Create Element's submenu of a media file's menu. */
 export const MEDIA_MENU_CREATE_ID = "create";
 
+/** The line under Copy Media while the menu it was chosen in is open: what
+ *  the copy waits for, or why it failed. */
+export interface MediaCopyNote {
+  text: string;
+  tone: MenuNoteTone;
+}
+
 export interface MediaMenuSpecInput {
   tags: readonly TagCount[];
   currentTag: string | null;
-  /** Why the file could not be copied, or null. */
-  copyError: string | null;
+  /** What the copy chosen in this menu waits for, or why it failed; null
+   *  when there is nothing to say. */
+  copyNote: MediaCopyNote | null;
 }
 
 /**
  * A media file's menu: the ellipsis on a picture and the right click on a
  * picture or a video show this one menu. Groups by what they act on: a new
- * card of the file, the file where it is, the file itself. Copy Media keeps
- * the menu open, and why it failed stands under its row.
+ * card of the file, the file where it is, the file itself. Copy Media blinks
+ * as every chosen row does and leaves the closing to the page: a copy that
+ * succeeds closes the menu, one that waits for iCloud or fails says so under
+ * its row (SPEC_MEDIA_ASSET_ACTIONS.md, «Copy Media»).
  */
-export function mediaAssetSpec({ tags, currentTag, copyError }: MediaMenuSpecInput): MenuSpec {
+export function mediaAssetSpec({ tags, currentTag, copyNote }: MediaMenuSpecInput): MenuSpec {
   const item = (id: MediaMenuItemId, label: string, more: Parameters<typeof menuItem>[2] = {}) => menuItem(id, label, more);
   const entries: MenuEntry[] = [
     menuSubmenu(MEDIA_MENU_CREATE_ID, "Create Element", newCardSpec(tags, currentTag), { icon: "plus" }),
@@ -58,7 +68,7 @@ export function mediaAssetSpec({ tags, currentTag, copyError }: MediaMenuSpecInp
     item("copy-path", "Copy Path"),
     item("copy-media", "Copy Media", { stays_open: true }),
   ];
-  if (copyError !== null) entries.push({ kind: "note", text: copyError, tone: "error" });
+  if (copyNote !== null) entries.push({ kind: "note", text: copyNote.text, tone: copyNote.tone });
   entries.push(
     { kind: "separator" },
     item("rename", "Rename Media..."),

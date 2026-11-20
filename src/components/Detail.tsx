@@ -8,6 +8,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -17,6 +18,7 @@ import {
   type HTMLAttributes,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 import { useDraggable } from "@dnd-kit/core";
@@ -173,7 +175,7 @@ import { associationHeading, authorFeedHint } from "@/lib/cardAssociations";
 import { useCardAssociations } from "@/hooks/useCardAssociations";
 import type { ImagePreviewRequest, ImagePreviewSibling } from "./ImagePreviewOverlay";
 import { COPY_PATH_FAILED_TITLE, copyTextToClipboard } from "@/lib/clipboard";
-import { mediaAssetSpec, mediaMenuItemId, newCardSpec } from "@/lib/openCardMenus";
+import { mediaAssetSpec, mediaMenuItemId, newCardSpec, type MediaCopyNote } from "@/lib/openCardMenus";
 import { useSpecMenu } from "@/hooks/useSpecMenu";
 import {
   READ_ELEMENT_FAILED_TITLE,
@@ -2488,24 +2490,8 @@ function MediaAssetActionFrame({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setDialog] = useState<MediaAssetDialog | null>(null);
-  // Copying reads the file, and reading a file iCloud is holding downloads it
-  // first. A local copy finishes instantly; only a copy that outlives the
-  // shared badge delay earns an indicator, so fast copies never flash one.
-  // See SPEC_CLOUD_STORAGE.md Х13.
-  const [copyWaiting, setCopyWaiting] = useState(false);
-  const copyTimerRef = useRef<number | null>(null);
-  const beginCopyIndicator = useCallback(() => {
-    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => setCopyWaiting(true), CLOUD_BADGE_DELAY_MS);
-  }, []);
-  const endCopyIndicator = useCallback(() => {
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = null;
-    }
-    setCopyWaiting(false);
-  }, []);
-  useEffect(() => endCopyIndicator, [endCopyIndicator]);
+  const pointMenuRef = useRef<SpecPointMenuHandle>(null);
+  const moreMenuRef = useRef<MediaAssetMoreMenuHandle>(null);
   // The file's one menu, as data: the ellipsis and the right click open it,
   // in the menu panel or on the page (SPEC_MENU_WINDOW.md, В1, В2).
   const mediaMenu = useMediaAssetMenu({
@@ -2515,11 +2501,18 @@ function MediaAssetActionFrame({
     currentTag,
     onCreateMediaAssetCard,
     onCreateChannelAndMediaAssetCard,
-    onCopyStarted: beginCopyIndicator,
-    onCopySettled: endCopyIndicator,
+    // The copy is done: the menu it was chosen in closes, as Copy Path's
+    // does. Only one of the two is open; the other's closing does nothing.
+    onCopied: () => {
+      pointMenuRef.current?.close();
+      moreMenuRef.current?.close();
+    },
     onRequestDialog: setDialog,
   });
-  const pointMenuRef = useRef<SpecPointMenuHandle>(null);
+  // Copying reads the file, and reading a file iCloud is holding downloads
+  // it first: a copy that outlives the shared badge delay says so on the
+  // picture too, after the menu closed (SPEC_CLOUD_STORAGE.md, Х13).
+  const copyWaiting = mediaMenu.copyWaiting;
   const {
     attributes: dragAttributes,
     listeners: dragListeners,
@@ -2649,7 +2642,7 @@ function MediaAssetActionFrame({
                 }}
               />
             )}
-            <MediaAssetMoreMenu menu={mediaMenu} onOpenChange={setMenuOpen} />
+            <MediaAssetMoreMenu handleRef={moreMenuRef} menu={mediaMenu} onOpenChange={setMenuOpen} />
           </div>
         )}
       </div>
@@ -2765,9 +2758,14 @@ type MediaAssetDialog = "rename" | "remove" | "delete";
 /** What marks a media file's right click menu on the page. */
 const MEDIA_CONTEXT_MENU_SURFACE = { "data-detail-media-context-menu": "" } as const;
 
-/** A line the size of the note that says the file could not be copied: the
- *  menu's largest state, for the frame of the menu panel. */
-const COPY_ERROR_LINE = "Media file was not found.";
+/** The note that says the file could not be copied, at the size of the
+ *  menu's largest state: the frame of the menu panel is counted with it. A
+ *  note of the wait is one line too. */
+const COPY_LARGEST_NOTE: MediaCopyNote = { text: "Media file was not found.", tone: "error" };
+
+/** The note under Copy Media while the copy waits for the file to come down
+ *  from iCloud: the words of the strip on the picture. */
+const COPY_WAITING_NOTE: MediaCopyNote = { text: CLOUD_DOWNLOADING_LABEL, tone: "waiting" };
 
 interface MediaAssetMenuInput {
   /** The file, or null where the frame holds none: the menu then does
@@ -2778,8 +2776,8 @@ interface MediaAssetMenuInput {
   currentTag?: string;
   onCreateMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
   onCreateChannelAndMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
-  onCopyStarted: () => void;
-  onCopySettled: () => void;
+  /** The copy chosen in the menu as it is open now succeeded: close it. */
+  onCopied: () => void;
   onRequestDialog: (dialog: MediaAssetDialog) => void;
 }
 
@@ -2790,9 +2788,20 @@ interface MediaAssetMenu {
   largest: MenuSpec;
   /** Carry out a choice made in the menu. */
   act: (action: MenuAction) => Promise<MenuAnswer>;
-  /** The menu opened or closed: one that opens says nothing of the last
-   *  copy. */
+  /** The menu opened or closed: the note of a copy ends with the opening
+   *  it was chosen in, so one that opens says nothing of the last copy. */
   setOpen: (open: boolean) => void;
+  /** A copy of the file has outlived the badge delay: it waits for iCloud. */
+  copyWaiting: boolean;
+}
+
+/** A copy of a file on its way: the opening of the menu it was last chosen
+ *  in, and whether it has outlived the badge delay. */
+interface MediaCopy {
+  mediaRef: string;
+  opening: number;
+  waited: boolean;
+  timer: number;
 }
 
 /**
@@ -2801,21 +2810,86 @@ interface MediaAssetMenu {
  * out. The description is drawn by `MenuSpecView`, on the page and in the
  * menu panel alike (SPEC_MENU_WINDOW.md, МО16, МО23). The windows a command
  * opens are the frame's: the menu only asks for them.
+ *
+ * Copy Media blinks, as every chosen row does, and the copy starts once the
+ * blink is over; the menu stays open meanwhile. A copy that succeeds closes
+ * the menu it was chosen in. One that outlives the badge delay says under
+ * the row that it waits for iCloud, and one that fails says why; the menu
+ * stays with the note. A copy of the file runs once at a time: Copy Media
+ * chosen again while it runs starts no second one, it waits for the first.
  */
 function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
   const { tags, currentTag } = input;
-  const [copyError, setCopyError] = useState<string | null>(null);
+  const [copyNote, setCopyNote] = useState<MediaCopyNote | null>(null);
+  const [copyWaiting, setCopyWaiting] = useState(false);
   const spec = useMemo(
-    () => mediaAssetSpec({ tags, currentTag: currentTag ?? null, copyError }),
-    [tags, currentTag, copyError],
+    () => mediaAssetSpec({ tags, currentTag: currentTag ?? null, copyNote }),
+    [tags, currentTag, copyNote],
   );
   const largest = useMemo(
-    () => (copyError !== null ? spec : mediaAssetSpec({ tags, currentTag: currentTag ?? null, copyError: COPY_ERROR_LINE })),
-    [copyError, spec, tags, currentTag],
+    () => (copyNote !== null ? spec : mediaAssetSpec({ tags, currentTag: currentTag ?? null, copyNote: COPY_LARGEST_NOTE })),
+    [copyNote, spec, tags, currentTag],
   );
   // What a choice acts on when it comes: the props as they stand.
   const now = useRef(input);
   now.current = input;
+  // Each opening and each closing of the menu, counted: a copy speaks only
+  // to the opening it was chosen in, while that opening lasts.
+  const openingRef = useRef(0);
+  const copyRef = useRef<MediaCopy | null>(null);
+
+  useEffect(() => () => {
+    const copy = copyRef.current;
+    if (copy !== null) window.clearTimeout(copy.timer);
+    copyRef.current = null;
+  }, []);
+
+  const copyMedia = useCallback((mediaRef: string) => {
+    const opening = openingRef.current;
+    const running = copyRef.current;
+    if (running !== null && running.mediaRef === mediaRef) {
+      // The file is on its way already: this menu waits for that copy.
+      running.opening = opening;
+      if (running.waited) setCopyNote(COPY_WAITING_NOTE);
+      return;
+    }
+    if (running !== null) window.clearTimeout(running.timer);
+    const copy: MediaCopy = {
+      mediaRef,
+      opening,
+      waited: false,
+      timer: window.setTimeout(() => {
+        if (copyRef.current !== copy) return;
+        copy.waited = true;
+        setCopyWaiting(true);
+        if (copy.opening === openingRef.current) setCopyNote(COPY_WAITING_NOTE);
+      }, CLOUD_BADGE_DELAY_MS),
+    };
+    copyRef.current = copy;
+    setCopyNote(null);
+    // Whether this copy is still the file's, and the menu it was chosen in
+    // still the one open; the copy is over either way.
+    const settle = (): { current: boolean; shown: boolean } => {
+      if (copyRef.current !== copy) return { current: false, shown: false };
+      window.clearTimeout(copy.timer);
+      copyRef.current = null;
+      setCopyWaiting(false);
+      return { current: true, shown: copy.opening === openingRef.current };
+    };
+    void copyMediaAssetToClipboard(mediaRef).then(
+      () => {
+        const { current, shown } = settle();
+        if (!current) return;
+        setCopyNote((note) => (note?.tone === "waiting" ? null : note));
+        if (shown) now.current.onCopied();
+      },
+      (error: unknown) => {
+        const { current, shown } = settle();
+        if (!current) return;
+        setCopyNote(shown ? { text: mediaAssetErrorMessage(error), tone: "error" } : null);
+      },
+    );
+  }, []);
 
   const act = useCallback(async (action: MenuAction): Promise<MenuAnswer> => {
     const current = now.current;
@@ -2831,12 +2905,8 @@ function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
           copyTextToClipboard(mediaPath, COPY_PATH_FAILED_TITLE);
           break;
         case "copy-media":
-          // The menu stays open: why the copy failed stands under the row.
-          setCopyError(null);
-          current.onCopyStarted();
-          void copyMediaAssetToClipboard(asset.media_ref)
-            .catch((error) => setCopyError(mediaAssetErrorMessage(error)))
-            .finally(current.onCopySettled);
+          // The menu stays open until the copy is done.
+          copyMedia(asset.media_ref);
           break;
         case "rename":
           current.onRequestDialog("rename");
@@ -2863,22 +2933,35 @@ function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
     } catch (error) {
       return { kind: "failed", message: textSelectionErrorMessage(error) };
     }
+  }, [copyMedia]);
+
+  const setOpen = useCallback(() => {
+    // An opening ends as the menu closes: its note goes with it, and a copy
+    // chosen in it says nothing more and closes nothing. The menu that opens
+    // next is sent from a description that holds no note: in the menu panel
+    // the opening's description goes before the owner hears the opening, so
+    // a note cleared only then would stay in the panel.
+    openingRef.current += 1;
+    setCopyNote(null);
   }, []);
 
-  const setOpen = useCallback((open: boolean) => {
-    if (open) setCopyError(null);
-  }, []);
+  return useMemo(() => ({ spec, largest, act, setOpen, copyWaiting }), [spec, largest, act, setOpen, copyWaiting]);
+}
 
-  return useMemo(() => ({ spec, largest, act, setOpen }), [spec, largest, act, setOpen]);
+interface MediaAssetMoreMenuHandle {
+  /** Its owner takes the menu away. */
+  close: () => void;
 }
 
 /** The ellipsis on a picture and the file's menu off it: in the menu panel
  *  when the menu mode is `window`, else on the page (SPEC_MENU_WINDOW.md, В1). */
 function MediaAssetMoreMenu({
+  handleRef,
   menu,
   onOpenChange,
   className,
 }: {
+  handleRef: Ref<MediaAssetMoreMenuHandle>;
   menu: MediaAssetMenu;
   onOpenChange: (open: boolean) => void;
   className?: string;
@@ -2894,6 +2977,7 @@ function MediaAssetMoreMenu({
       onOpenChange(open);
     },
   });
+  useImperativeHandle(handleRef, () => ({ close: more.hide }), [more.hide]);
 
   return (
     <DropdownMenu

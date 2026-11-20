@@ -100,6 +100,7 @@ const SHAPES = [
   { name: "selection's Connect", kind: "group-connect", tags: MANY, rightClick: false },
   { name: "media file's menu", kind: "media", error: null, tags: MANY, rightClick: false },
   { name: "media file's menu with a failed copy", kind: "media", error: "Media file was not found.", tags: MANY, rightClick: true },
+  { name: "media file's menu while a copy waits for iCloud", kind: "media", error: null, waiting: "Downloading from iCloud", tags: MANY, rightClick: true },
   { name: "new card's collection", kind: "new-card", tags: MANY, rightClick: false },
   { name: "embedded video's menu, a download running", kind: "source-video", tags: [], rightClick: true },
   { name: "feed's Display panel with the Peek window's width", kind: "display-feed", tags: [], rightClick: false },
@@ -197,7 +198,13 @@ async function prepare(page, shape) {
         : shape.kind === "group"
           ? groupSelectionSpec({ count: 2, inCollection: true, error: shape.error, picker: groupPicker })
           : shape.kind === "media"
-            ? mediaAssetSpec({ tags: shape.tags, currentTag: "Web", copyError: shape.error })
+            ? mediaAssetSpec({
+              tags: shape.tags,
+              currentTag: "Web",
+              copyNote: shape.error !== null
+                ? { text: shape.error, tone: "error" }
+                : shape.waiting ? { text: shape.waiting, tone: "waiting" } : null,
+            })
             : shape.kind === "new-card"
               ? newCardSpec(shape.tags, "Web")
               : shape.kind === "source-video"
@@ -484,7 +491,8 @@ try {
       if (rowsAfter >= rowsBefore || rowsAfter < 1) failures.push(`${label}: the list did not give its rows to the words of a failure`);
       await closeMenu(page, 3);
 
-      // Copy Media: the page the menu came from hears the choice, the menu stays.
+      // Copy Media: the page the menu came from hears the choice; the menu
+      // window does not close the menu, the page does once the copy is done.
       const media = await prepare(page, shapeOf("media"));
       await page.setViewportSize(media.frame);
       await fire(page);

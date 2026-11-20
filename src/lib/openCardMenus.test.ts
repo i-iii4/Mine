@@ -42,7 +42,7 @@ describe("a new card's collection", () => {
 
 describe("a media file's menu", () => {
   it("groups a new card of the file, the file where it is and the file itself", () => {
-    const spec = mediaAssetSpec({ tags: TAGS, currentTag: "Web", copyError: null });
+    const spec = mediaAssetSpec({ tags: TAGS, currentTag: "Web", copyNote: null });
     expect(spec.role).toBe("action");
     expect(rows(spec)).toEqual(["create", "separator", "reveal", "copy-path", "copy-media", "separator", "rename", "remove", "delete"]);
     expect(entry(spec, MEDIA_MENU_CREATE_ID)).toEqual({
@@ -58,12 +58,16 @@ describe("a media file's menu", () => {
     expect(entry(spec, "delete")).toMatchObject({ label: "Delete Media", icon: "trash", variant: "destructive" });
   });
 
-  it("keeps the menu open on Copy Media alone, and says under its row why the copy failed", () => {
-    const plain = mediaAssetSpec({ tags: TAGS, currentTag: null, copyError: null });
+  it("leaves the closing to the page on Copy Media alone, and says under its row what the copy waits for or why it failed", () => {
+    const plain = mediaAssetSpec({ tags: TAGS, currentTag: null, copyNote: null });
     expect(["reveal", "copy-path", "copy-media", "rename", "remove", "delete"].filter((id) => !menuActionCloses(plain, { kind: "run", id }))).toEqual(["copy-media"]);
-    const failed = mediaAssetSpec({ tags: TAGS, currentTag: null, copyError: "Media file was not found." });
+    const failed = mediaAssetSpec({ tags: TAGS, currentTag: null, copyNote: { text: "Media file was not found.", tone: "error" } });
     expect(rows(failed)).toEqual(["create", "separator", "reveal", "copy-path", "copy-media", "note", "separator", "rename", "remove", "delete"]);
     expect(failed.entries[5]).toEqual({ kind: "note", text: "Media file was not found.", tone: "error" });
+    // What the copy waits for stands in the same place.
+    const waiting = mediaAssetSpec({ tags: TAGS, currentTag: null, copyNote: { text: "Downloading from iCloud", tone: "waiting" } });
+    expect(waiting.entries[5]).toEqual({ kind: "note", text: "Downloading from iCloud", tone: "waiting" });
+    expect(menuSpecSize(waiting).size.height).toBe(menuSpecSize(failed).size.height);
     // The note is one line of text more.
     expect(menuSpecSize(failed).size.height).toBe(menuSpecSize(plain).size.height + 28);
     // Create Element opens off the first row, the picker at its tallest.

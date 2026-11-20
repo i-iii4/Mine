@@ -3463,6 +3463,101 @@ describe("Detail", () => {
     expect(container.querySelector("[data-detail-copy-waiting]")).toBeNull();
   });
 
+  describe("Copy Media in the file's menu", () => {
+    /** Open the picture's menu off its ellipsis, on the page. */
+    async function openMediaMenu(container: HTMLElement) {
+      const trigger = container.querySelector("[data-detail-media-more-button]")!;
+      fireEvent.pointerDown(trigger, { button: 0 });
+      fireEvent.click(trigger);
+      await act(async () => {
+        vi.advanceTimersByTime(50);
+      });
+      return screen.getByRole("menu");
+    }
+
+    it("closes the menu once a copy of a file on the disk is done, and copies once", async () => {
+      vi.useFakeTimers();
+      const { container } = render(<Detail {...cloudImageProps(false)} />);
+      const menu = await openMediaMenu(container);
+      fireEvent.click(within(menu).getByText("Copy Media"));
+      await act(async () => {});
+      expect(copyMediaAssetToClipboardMock).toHaveBeenCalledTimes(1);
+      expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith("photo.jpg");
+      await act(async () => {
+        vi.advanceTimersByTime(50);
+      });
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("keeps the menu while the copy waits for iCloud, says so under the row, and closes it once the copy is done", async () => {
+      vi.useFakeTimers();
+      let settle: () => void = () => {};
+      copyMediaAssetToClipboardMock.mockImplementation(() => new Promise<void>((resolve) => {
+        settle = resolve;
+      }));
+      const { container } = render(<Detail {...cloudImageProps(true)} />);
+      const menu = await openMediaMenu(container);
+      fireEvent.click(within(menu).getByText("Copy Media"));
+      // A fast copy says nothing; one that outlives the delay says what it
+      // waits for, under the row, the menu open.
+      expect(within(menu).queryByText("Downloading from iCloud")).toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(screen.getByRole("menu")).toBe(menu);
+      expect(within(menu).getByText("Downloading from iCloud").getAttribute("data-menu-note")).toBe("waiting");
+      // Copy Media again while the file is on its way starts no second copy.
+      fireEvent.click(within(menu).getByText("Copy Media"));
+      await act(async () => {});
+      expect(copyMediaAssetToClipboardMock).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        settle();
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(50);
+      });
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("keeps the menu with why the copy failed under the row", async () => {
+      vi.useFakeTimers();
+      copyMediaAssetToClipboardMock.mockRejectedValueOnce({ kind: "media_not_found", media_ref: "photo.jpg" });
+      const { container } = render(<Detail {...cloudImageProps(false)} />);
+      const menu = await openMediaMenu(container);
+      fireEvent.click(within(menu).getByText("Copy Media"));
+      await act(async () => {
+        vi.advanceTimersByTime(50);
+      });
+      expect(screen.getByRole("menu")).toBe(menu);
+      expect(within(menu).getByText("Media file was not found.").getAttribute("data-menu-note")).toBe("error");
+    });
+
+    it("does not close a menu opened after the copy was chosen in another", async () => {
+      vi.useFakeTimers();
+      let settle: () => void = () => {};
+      copyMediaAssetToClipboardMock.mockImplementation(() => new Promise<void>((resolve) => {
+        settle = resolve;
+      }));
+      const { container } = render(<Detail {...cloudImageProps(true)} />);
+      const menu = await openMediaMenu(container);
+      fireEvent.click(within(menu).getByText("Copy Media"));
+      fireEvent.keyDown(menu, { key: "Escape" });
+      await act(async () => {
+        vi.advanceTimersByTime(50);
+      });
+      expect(screen.queryByRole("menu")).toBeNull();
+      // The person opens the menu again for something else; the copy ends.
+      const again = await openMediaMenu(container);
+      await act(async () => {
+        settle();
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(50);
+      });
+      expect(screen.getByRole("menu")).toBe(again);
+    });
+  });
+
   it("stops asking once the original arrived", async () => {
     vi.useFakeTimers();
     const progressMock = vi.mocked(icloudDownloadProgress);
@@ -4316,6 +4411,7 @@ describe("an open card's picture whose record has a wrong size", () => {
 /// description, and their choices come back to the card's own handlers.
 describe("an open card's menus in the menu panel", () => {
   interface OpenRequest {
+    menu: number;
     anchor: { x: number; y: number; width: number; height: number };
     opener: unknown;
     spec: MenuSpec;
@@ -4394,6 +4490,87 @@ describe("an open card's menus in the menu panel", () => {
     expect(container.querySelector("[data-detail-media-more-button]")).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("closes the panel's menu once Copy Media chosen in it is done", async () => {
+    const { container } = renderImage();
+    fireEvent.contextMenu(container.querySelector<HTMLElement>("[data-detail-media-action-frame]")!, { clientX: 60, clientY: 40 });
+    await waitFor(() => expect(opens()).toHaveLength(1));
+    toSource(1, 1, { kind: "action", request: 1, action: { kind: "run", id: "copy-media" } });
+    await waitFor(() => expect(invokes("menu_panel_close")).toHaveLength(1));
+    expect(copyMediaAssetToClipboardMock).toHaveBeenCalledTimes(1);
+    expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith("photo.jpg");
+  });
+
+  /** The panel's last word of the menu `menu`: its latest description. */
+  function shownSpec(menu: number): MenuSpec {
+    const updates = vi.mocked(invoke).mock.calls
+      .filter(([command, args]) => command === "menu_panel_update" && (args as { menu: number }).menu === menu)
+      .map(([, args]) => (args as { spec: MenuSpec }).spec);
+    return updates.at(-1) ?? opens().find((request) => request.menu === menu)!.spec;
+  }
+
+  function notesOf(spec: MenuSpec): string[] {
+    return spec.entries.flatMap((entry) => (entry.kind === "note" ? [entry.text] : []));
+  }
+
+  it("opens the menu again without the note of a copy that failed in the last one", async () => {
+    copyMediaAssetToClipboardMock.mockRejectedValueOnce({ kind: "media_not_found", media_ref: "photo.jpg" });
+    const { container } = renderImage();
+    const frame = container.querySelector<HTMLElement>("[data-detail-media-action-frame]")!;
+    fireEvent.contextMenu(frame, { clientX: 60, clientY: 40 });
+    await waitFor(() => expect(opens()).toHaveLength(1));
+    const first = opens()[0]!.menu;
+    toSource(first, 1, { kind: "action", request: 1, action: { kind: "run", id: "copy-media" } });
+    await waitFor(() => expect(notesOf(shownSpec(first))).toEqual(["Media file was not found."]));
+    // Escape in the panel, then a right click again.
+    toSource(first, 2, { kind: "closed", reason: "escape", key_returned: true });
+    await act(async () => {});
+    fireEvent.contextMenu(frame, { clientX: 60, clientY: 40 });
+    await waitFor(() => expect(opens()).toHaveLength(2));
+    const second = opens()[1]!.menu;
+    expect(notesOf(opens()[1]!.spec)).toEqual([]);
+    await act(async () => {});
+    expect(notesOf(shownSpec(second))).toEqual([]);
+  });
+
+  it("opens the menu again without the wait of a copy chosen in the last one, and says nothing once that copy ends", async () => {
+    vi.useFakeTimers();
+    try {
+      let settle: () => void = () => {};
+      copyMediaAssetToClipboardMock.mockImplementation(() => new Promise<void>((resolve) => {
+        settle = resolve;
+      }));
+      const { container } = renderImage();
+      const frame = container.querySelector<HTMLElement>("[data-detail-media-action-frame]")!;
+      fireEvent.contextMenu(frame, { clientX: 60, clientY: 40 });
+      await act(async () => {});
+      expect(opens()).toHaveLength(1);
+      const first = opens()[0]!.menu;
+      toSource(first, 1, { kind: "action", request: 1, action: { kind: "run", id: "copy-media" } });
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(notesOf(shownSpec(first))).toEqual(["Downloading from iCloud"]);
+      toSource(first, 2, { kind: "closed", reason: "escape", key_returned: true });
+      await act(async () => {});
+      fireEvent.contextMenu(frame, { clientX: 60, clientY: 40 });
+      await act(async () => {});
+      expect(opens()).toHaveLength(2);
+      const second = opens()[1]!.menu;
+      expect(notesOf(opens()[1]!.spec)).toEqual([]);
+      // The copy ends: the menu open now says nothing of it and stays.
+      await act(async () => {
+        settle();
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(50);
+      });
+      expect(notesOf(shownSpec(second))).toEqual([]);
+      expect(invokes("menu_panel_close")).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("carries out the panel's choices with the card's handlers, and tells the panel why a copy failed", async () => {
     copyMediaAssetToClipboardMock.mockRejectedValueOnce({ kind: "media_not_found", media_ref: "photo.jpg" });
     const onCreateMediaAssetCard = vi.fn()
@@ -4410,6 +4587,8 @@ describe("an open card's menus in the menu panel", () => {
     await waitFor(() => expect(invokes("menu_panel_update")).not.toEqual([]));
     const update = invokes("menu_panel_update").at(-1) as { spec: MenuSpec };
     expect(update.spec.entries[5]).toEqual({ kind: "note", text: "Media file was not found.", tone: "error" });
+    // A copy that failed keeps the menu: the source closes nothing.
+    expect(invokes("menu_panel_close")).toEqual([]);
 
     // Create Element: a card of the file in the collection chosen, then in
     // none; a card that could not be made is answered with why.

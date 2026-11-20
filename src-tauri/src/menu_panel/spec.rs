@@ -133,8 +133,12 @@ pub struct MenuOption {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum MenuNoteTone {
-    /// Why something the menu shows could not be read.
+    /// Why something the menu shows could not be read, or why its command
+    /// failed.
     Error,
+    /// What a command chosen in the menu waits for while it runs: the file
+    /// Copy Media copies, on its way down from iCloud.
+    Waiting,
 }
 
 /// One entry of a menu. An entry a choice may name has an `id`, the only
@@ -153,8 +157,9 @@ pub enum MenuEntry {
         /// The command cannot be chosen now: the row is dimmed and takes no
         /// press and no key.
         disabled: bool,
-        /// Choosing it keeps the menu open: what comes of it shows in the
-        /// menu (МО24).
+        /// Choosing it keeps the menu open: the source closes it once the
+        /// command is done, or shows in it what the command waits for or
+        /// why it failed (МО24). The row blinks as every chosen row does.
         stays_open: bool,
         /// The row has no leading slot: its menu has no column of icons, the
         /// settings' sections for one. A plain row carries no icon.
@@ -423,6 +428,10 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&MenuEntry::Note { text: "No".to_string(), tone: MenuNoteTone::Error }).unwrap(),
             r#"{"kind":"note","text":"No","tone":"error"}"#,
+        );
+        assert_eq!(
+            serde_json::to_string(&MenuEntry::Note { text: "Downloading from iCloud".to_string(), tone: MenuNoteTone::Waiting }).unwrap(),
+            r#"{"kind":"note","text":"Downloading from iCloud","tone":"waiting"}"#,
         );
         assert_eq!(
             serde_json::to_string(&MenuWidgetAction::ConnectCards { collection: "Web".to_string(), connected: true }).unwrap(),

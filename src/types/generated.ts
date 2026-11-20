@@ -935,9 +935,15 @@ export type MenuItemVariant = "default" | "detach" | "destructive"
  */
 export type MenuNoteTone =
 /**
- * Why something the menu shows could not be read.
+ * Why something the menu shows could not be read, or why its command
+ * failed.
  */
-"error"
+"error" |
+/**
+ * What a command chosen in the menu waits for while it runs: the file
+ * Copy Media copies, on its way down from iCloud.
+ */
+"waiting"
 
 /**
  * What opened the menu: a button's plate, the menu below or above it and

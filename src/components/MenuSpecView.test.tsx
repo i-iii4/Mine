@@ -7,7 +7,9 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { displayChoice, displaySpec } from "@/lib/displayMenu";
+import { MENU_BLINK_ATTRIBUTE, setMenuBlinkMsForTests } from "@/lib/menuBlink";
 import { menuItem } from "@/lib/menuSpec";
+import { MOTION_MENU_BLINK_MS } from "@/lib/motion";
 import { mediaAssetSpec, newCardSpec, sourceVideoSpec } from "@/lib/openCardMenus";
 import type { MenuAnswer, MenuSpec } from "@/types";
 import { MenuSpecView, menuSurfaceClass, type MenuDispatch } from "./MenuSpecView";
@@ -239,15 +241,36 @@ describe("an open card's menus", () => {
     expect(dispatch).toHaveBeenCalledWith({ kind: "run", id: "copy-link" });
   });
 
-  it("keeps the menu open on a command whose result shows in it, sent at once", async () => {
-    const dispatch = answers();
-    renderMenu(mediaAssetSpec({ tags: TAGS, currentTag: null, copyError: null }), dispatch);
-    fireEvent.click(await screen.findByText("Copy Media"));
-    // No blink before it: the choice has left already.
-    expect(dispatch).toHaveBeenCalledWith({ kind: "run", id: "copy-media" });
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(screen.getByText("Copy Media")).toBeTruthy();
-    expect(screen.getByText("Reveal in Finder")).toBeTruthy();
+  it("blinks a command that keeps the menu open, sends it once the blink is over, and keeps the menu", async () => {
+    setMenuBlinkMsForTests(MOTION_MENU_BLINK_MS);
+    try {
+      const dispatch = answers();
+      renderMenu(mediaAssetSpec({ tags: TAGS, currentTag: null, copyNote: null }), dispatch);
+      const row = (await screen.findByText("Copy Media")).closest<HTMLElement>("[role='menuitem']")!;
+      fireEvent.click(row);
+      // The highlight goes out, as every chosen row's, and the choice waits.
+      expect(row.hasAttribute(MENU_BLINK_ATTRIBUTE)).toBe(true);
+      expect(dispatch).not.toHaveBeenCalled();
+      // A second press during the blink chooses nothing.
+      fireEvent.click(row);
+      await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
+      expect(dispatch).toHaveBeenCalledWith({ kind: "run", id: "copy-media" });
+      expect(row.hasAttribute(MENU_BLINK_ATTRIBUTE)).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, MOTION_MENU_BLINK_MS));
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Copy Media")).toBeTruthy();
+      expect(screen.getByText("Reveal in Finder")).toBeTruthy();
+    } finally {
+      setMenuBlinkMsForTests(0);
+    }
+  });
+
+  it("draws a note of what a command waits for in the muted tone, not the error's", async () => {
+    renderMenu(mediaAssetSpec({ tags: TAGS, currentTag: null, copyNote: { text: "Downloading from iCloud", tone: "waiting" } }), answers());
+    const waiting = await screen.findByText("Downloading from iCloud");
+    expect(waiting.getAttribute("data-menu-note")).toBe("waiting");
+    expect(waiting.className).toContain("text-muted-foreground");
+    expect(waiting.className).not.toContain("text-destructive");
   });
 
   it("lists where a new card goes, the feed's collection first, and creates the card on a choice", async () => {
