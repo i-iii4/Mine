@@ -6069,6 +6069,52 @@
         "scripts/tab-title-audit.mjs"
       ],
       "command": "test:browser"
+    },
+    {
+      "paths": [
+        "src-tauri/tests/frame_context_menu_window.rs"
+      ],
+      "requirement": "SPEC_MEDIA_ASSET_ACTIONS.md#### Системное меню WebKit",
+      "tests": [
+        "src-tauri/tests/frame_context_menu_window.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src/lib/sourceVideoPointer.ts",
+        "src/lib/sourceVideoPointer.test.ts",
+        "src/components/YoutubeSourcePlayer.tsx",
+        "src/components/YoutubeSourcePlayer.pointer.test.tsx"
+      ],
+      "requirement": "SPEC_MEDIA_ASSET_ACTIONS.md### Меню видео источника",
+      "tests": [
+        "src/lib/sourceVideoPointer.test.ts",
+        "src/components/YoutubeSourcePlayer.pointer.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/lib/focusRingLog.ts",
+        "src/lib/focusRingLog.test.ts"
+      ],
+      "requirement": "DESIGN_SYSTEM.md##### Своя рамка фокуса у каждого элемента",
+      "tests": [
+        "src/lib/focusRingLog.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/components/MetadataRow.tsx",
+        "src/components/MetadataRow.test.tsx"
+      ],
+      "requirement": "DESIGN_SYSTEM.md##### Своя рамка фокуса у каждого элемента",
+      "tests": [
+        "src/components/MetadataRow.test.tsx"
+      ],
+      "command": "test:frontend"
     }
   ],
   "release": null
