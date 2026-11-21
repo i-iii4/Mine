@@ -309,8 +309,12 @@ function installBackend(initialBody: string): EditingRecord {
       case "plugin:event|unlisten":
         forget(Number(args.eventId));
         return null;
+      // `report_source_video_pointer`: the source video's module tells the
+      // shell at its load that no frame is under the pointer
+      // (sourceVideoPointer.ts).
       case "plugin:log|log":
       case "plugin:clipboard-manager|write_text":
+      case "report_source_video_pointer":
         return null;
       case "plugin:clipboard-manager|write_html":
         record.clipboard.push({ html: String(args.html ?? ""), text: String(args.altText ?? "") });

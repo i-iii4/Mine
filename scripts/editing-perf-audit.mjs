@@ -16,7 +16,10 @@
 //   50 ms (`long-animation-frame`); a first pass, three views a frame, draws
 //   the widgets and fills the caches; a measured pass with long frames runs
 //   once more and the better pass is judged, for a long frame of the
-//   machine's other work does not come back at the same place;
+//   machine's other work does not come back at the same place; the second
+//   pass is traced, and its frame whose main thread was on the CPU for no
+//   more than the limit waited off it, for the machine, and is not the
+//   editor's;
 // - entering editing on the fixture with the editor's part already loaded:
 //   the first frame of the editor, without raw markup;
 // - loading the editor's part of the build;
@@ -89,6 +92,8 @@ const WARM_STEP_VIEWS = 3;
 const SCROLL_STEP_VIEWS = 1;
 /** Most frames one way of a scroll pass. */
 const SCROLL_MAX_FRAMES = 4000;
+/** The mark of a scroll pass's start, on the page and in its trace. */
+const SCROLL_MARK = 'mine-editing-perf-scroll';
 /** Runs of entering editing and of loading the editor's part. */
 const ENTRY_RUNS = 5;
 const CHUNK_RUNS = 3;
@@ -417,14 +422,19 @@ async function typeAt(page, cdp, overhead) {
 }
 
 /** Scroll the open card from the top to the bottom and back, a few views a
- *  frame: the frames longer than the limit and their scripts. */
+ *  frame: the frames longer than the limit and their scripts, each with
+ *  where it stands on the page's clock. */
 async function scrollPass(page, stepViews) {
-  return page.evaluate(async ([stepViews, maxFrames, limit]) => {
+  return page.evaluate(async ([stepViews, maxFrames, limit, markName]) => {
     const scroller = document.querySelector('[data-detail-scroll]');
     const long = [];
+    // The pass's start on the page's clock, which a trace of the pass also
+    // holds on its own clock (`tracedScrollPass`).
+    const markAt = performance.mark(markName).startTime;
     const observer = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
         long.push({
+          start: entry.startTime,
           ms: Math.round(entry.duration),
           scripts: (entry.scripts ?? []).slice(0, 3).map((script) => `${script.invoker ?? ''} ${Math.round(script.duration)} ms`),
         });
@@ -455,8 +465,62 @@ async function scrollPass(page, stepViews) {
     }
     await window.__perf.frame();
     observer.disconnect();
-    return { frames, longFrames: long.filter((entry) => entry.ms > limit), worstGapMs: Math.round(worstGap), trail };
-  }, [stepViews, SCROLL_MAX_FRAMES, LIMITS.longFrameMs]);
+    return { frames, markAt, longFrames: long.filter((entry) => entry.ms > limit), worstGapMs: Math.round(worstGap), trail };
+  }, [stepViews, SCROLL_MAX_FRAMES, LIMITS.longFrameMs, SCROLL_MARK]);
+}
+
+/**
+ * A scroll pass under a trace of the page's main thread: each long frame
+ * gets the time the thread was on the CPU in it (`cpuMs`), the sum of the
+ * thread time of its tasks. The editor's work, its scripts, its layout, its
+ * paint and its garbage collection alike, is time on the CPU. A frame that
+ * is long while the thread was on the CPU for no more than the limit waited
+ * off it, for the system (probe of 21.11.2026: a frame of 122 ms whose task
+ * spent 0.08 ms on the CPU, the rest inside one change of `scrollTop`; the
+ * same long frames, as often, before the code of that day). Such frames go
+ * to `offCpuFrames`; the rest stay long.
+ */
+async function tracedScrollPass(page, cdp, stepViews) {
+  const events = [];
+  const collect = (data) => { events.push(...data.value); };
+  cdp.on('Tracing.dataCollected', collect);
+  await cdp.send('Tracing.start', { categories: 'toplevel,blink.user_timing', transferMode: 'ReportEvents' });
+  let pass;
+  try {
+    pass = await scrollPass(page, stepViews);
+  } finally {
+    const complete = new Promise((resolveComplete) => cdp.once('Tracing.tracingComplete', resolveComplete));
+    await cdp.send('Tracing.end');
+    await complete;
+    cdp.off('Tracing.dataCollected', collect);
+  }
+  const mark = events.find((event) => event.name === SCROLL_MARK);
+  assert(mark, 'the trace of the scroll pass holds its start');
+  const thread = events.find((event) => event.ph === 'M' && event.name === 'thread_name' && event.pid === mark.pid && event.args?.name === 'CrRendererMain');
+  assert(thread, 'the trace of the scroll pass holds the page\'s main thread');
+  const tasks = events.filter((event) => event.pid === thread.pid && event.tid === thread.tid && event.ph === 'X' && event.name === 'ThreadControllerImpl::RunTask');
+  // Chromium leaves the thread time out of tasks of a few µs: those count
+  // whole, as if on the CPU.
+  assert(tasks.some((task) => typeof task.tdur === 'number'), 'the trace gives the main thread\'s tasks their time on the CPU');
+  const cpuOf = (task) => (typeof task.tdur === 'number' ? task.tdur : task.dur);
+  // The page's clock in ms, the trace's in µs.
+  const offset = mark.ts - pass.markAt * 1000;
+  const onCpuMs = (frame) => {
+    const from = offset + frame.start * 1000;
+    const to = from + frame.ms * 1000;
+    let cpu = 0;
+    for (const task of tasks) {
+      const overlap = Math.min(to, task.ts + task.dur) - Math.max(from, task.ts);
+      if (overlap > 0) cpu += task.dur > 0 ? cpuOf(task) * (overlap / task.dur) : cpuOf(task);
+    }
+    return round(cpu / 1000);
+  };
+  const frames = pass.longFrames.map((frame) => ({ ...frame, cpuMs: onCpuMs(frame) }));
+  return {
+    ...pass,
+    longFrames: frames.filter((frame) => frame.cpuMs > LIMITS.longFrameMs),
+    offCpuFrames: frames.filter((frame) => frame.cpuMs <= LIMITS.longFrameMs),
+  };
 }
 
 async function heapBytes(cdp) {
@@ -563,10 +627,13 @@ async function measureSet(browser, origin, set) {
     // A long frame of the machine's other work does not come back at the
     // same place; one of the editor does. A pass with long frames is run
     // once more and the better of the two is judged; both are reported.
+    // The second pass is traced: a frame that stood off the CPU is the
+    // machine's, and the frames of the editor's own work stay long
+    // (`tracedScrollPass`).
     if (scroll.longFrames.length > 0) {
       await cdp.send('HeapProfiler.collectGarbage');
       await settle(page, 300);
-      const again = await scrollPass(page, SCROLL_STEP_VIEWS);
+      const again = await tracedScrollPass(page, cdp, SCROLL_STEP_VIEWS);
       const longest = (pass) => Math.max(0, ...pass.longFrames.map((frame) => frame.ms));
       scroll = longest(again) < longest(scroll) ? { ...again, previous: scroll } : { ...scroll, previous: again };
     }
@@ -725,7 +792,9 @@ try {
     if (measured.scroll) {
       const longest = Math.max(0, ...measured.scroll.longFrames.map((frame) => frame.ms));
       const again = measured.scroll.previous ? `, the better of two passes, the other's longest ${Math.max(0, ...measured.scroll.previous.longFrames.map((frame) => frame.ms))} ms` : '';
-      judge(`${set.name}: the longest frame of the measured scroll pass (${measured.scroll.frames} frames, ${measured.scroll.longFrames.length} over the limit, ${measured.warmLongFrames} on the first pass${again})`, longest, LIMITS.longFrameMs, { set: set.name, measure: 'longFrameMs' });
+      const offCpu = [measured.scroll, measured.scroll.previous].flatMap((pass) => pass?.offCpuFrames ?? []);
+      const waited = offCpu.length > 0 ? `, ${offCpu.length} of the traced pass off the CPU: ${offCpu.map((frame) => `${frame.ms} ms with ${frame.cpuMs} ms on it`).join(', ')}` : '';
+      judge(`${set.name}: the longest frame of the measured scroll pass (${measured.scroll.frames} frames, ${measured.scroll.longFrames.length} over the limit, ${measured.warmLongFrames} on the first pass${again}${waited})`, longest, LIMITS.longFrameMs, { set: set.name, measure: 'longFrameMs' });
     }
     assert(measured.accepted, `${set.name}: every write went over its base`);
     assert.deepEqual(measured.errors, [], `${set.name}: no page errors`);

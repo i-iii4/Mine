@@ -56,18 +56,26 @@ function tauriMock() {
     list_pending_thumb_upgrades: [],
     search_grid_blocks: { generation: 1, search_generation: 1, blocks, has_more: false, next_cursor: null, cursor_reset: false },
     begin_note_edit: find,
+    // What the note's file holds, which the open card's editor asks once it
+    // listens for the file's news (NoteEditor.tsx, Л4.1).
+    note_body_state: (args) => {
+      const block = find(args);
+      return { body_hash: block.body_hash, body: block.body };
+    },
     get_block: find,
     end_note_edit: null,
     list_card_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [] }),
     read_clipboard_payload: { kind: "text", text: "Pasted text" },
   };
   let callback = 1;
+  window.__auditAsked = new Set();
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
     convertFileSrc: () => `${location.origin}/feed-scroll-audit/audit-0.svg`,
     transformCallback: (fn) => { const id = callback++; window[`_${id}`] = fn; return id; },
     unregisterCallback: () => {},
     invoke: async (command, args) => {
+      window.__auditAsked.add(command);
       const answer = answers[command];
       if (answer !== undefined) return typeof answer === "function" ? answer(args) : answer;
       if (command.startsWith("plugin:event|listen")) return callback++;
@@ -205,6 +213,11 @@ try {
   const focused = await page.evaluate(() => document.activeElement?.getAttribute("data-block-slug") ?? null);
   await page.mouse.up();
   check(focused === pressed.slug, `a press gives the card the focus (${focused})`);
+  // The click opens the note: the page's work for it, to the editor's first
+  // question to the file, is done before the page closes, so an error of it
+  // is counted every time and not only when it comes before the close.
+  await page.waitForFunction(() => window.__auditAsked.has("note_body_state"));
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
 } finally {
   await browser?.close();
   await vite.close();

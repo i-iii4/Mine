@@ -161,11 +161,15 @@ function installBackend(): CardOpenRecord {
         nextId += 1;
         return id;
       }
+      // `report_source_video_pointer`: the source video's module tells the
+      // shell at its load that no frame is under the pointer
+      // (sourceVideoPointer.ts).
       case "resolve_note_link":
       case "report_note_edits":
       case "end_note_edit":
       case "report_edits_flushed":
       case "report_focused_editor":
+      case "report_source_video_pointer":
       case "plugin:event|unlisten":
       case "plugin:log|log":
         return null;

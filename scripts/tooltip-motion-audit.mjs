@@ -95,10 +95,30 @@ function installRecorder() {
       key: content.hasAttribute("data-motion-key"),
     };
   });
+  // What a frame showed: read once every frame callback has written, in a
+  // task of its own after the frame. An input the check sent may come in a
+  // task before that one, and what it changes no frame has painted yet: the
+  // next frame's callbacks run before that frame paints (a tooltip that
+  // replaces another hides the one before there). So the first input after
+  // a frame, or the next frame, takes the frame's read first, before any
+  // handler of the page has run (probe of 21.11.2026: the timer's read ran
+  // after the Tab's task, showing both tooltips, and the next frame hid the
+  // one before ahead of its paint).
+  let pending = null;
+  const takeRead = () => {
+    if (pending === null) return;
+    const frameTime = pending;
+    pending = null;
+    window.__frames.push({ at: frameTime, tips: read() });
+  };
+  for (const type of ["keydown", "keyup", "pointerover", "pointerout", "pointermove", "pointerdown", "pointerup", "mouseover", "mouseout", "mousemove", "mousedown", "mouseup", "wheel"]) {
+    window.addEventListener(type, takeRead, true);
+  }
   const loop = (frameTime) => {
+    takeRead();
     if (window.__recording) {
-      // What the frame showed: read once every frame callback has written.
-      setTimeout(() => window.__frames.push({ at: frameTime, tips: read() }), 0);
+      pending = frameTime;
+      setTimeout(takeRead, 0);
     }
     requestAnimationFrame(loop);
   };
