@@ -2248,6 +2248,67 @@ describe("Detail", () => {
     ));
   });
 
+  describe("Create Element in the file's menu, on the page", () => {
+    function renderPicture(handlers: {
+      onCreateMediaAssetCard: () => Promise<void>;
+      onCreateChannelAndMediaAssetCard?: () => Promise<void>;
+    }) {
+      return render(<Detail
+        block={block({ card_kind: "media", block_type: "image", media_file: "photo.jpg", url: null })}
+        vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[{ tag: "Biology", count: 3 }]}
+        onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
+        onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
+        onCreateMediaAssetCard={handlers.onCreateMediaAssetCard}
+        onCreateChannelAndMediaAssetCard={handlers.onCreateChannelAndMediaAssetCard} />);
+    }
+
+    /** A right click on the picture, then Create Element: its picker. */
+    async function openPicker(container: HTMLElement) {
+      fireEvent.contextMenu(container.querySelector<HTMLElement>("[data-detail-media-action-frame]")!, { clientX: 60, clientY: 40 });
+      const menu = await screen.findByRole("menu");
+      fireEvent.click(within(menu).getByText("Create Element"));
+      const search = await screen.findByPlaceholderText("Search collections...");
+      return { menu, search, submenu: search.closest<HTMLElement>("[data-slot='dropdown-menu-sub-content']")! };
+    }
+
+    it("closes the menu and its submenu once the card is made, and makes it once", async () => {
+      const onCreateMediaAssetCard = vi.fn(async () => {});
+      const { container } = renderPicture({ onCreateMediaAssetCard });
+      const { submenu } = await openPicker(container);
+      fireEvent.click(within(submenu).getByText("Biology"));
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      expect(screen.queryByPlaceholderText("Search collections...")).toBeNull();
+      expect(onCreateMediaAssetCard).toHaveBeenCalledTimes(1);
+      expect(onCreateMediaAssetCard).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), "Biology");
+    });
+
+    it("closes the menu once the card is made in a collection created from the search", async () => {
+      const onCreateMediaAssetCard = vi.fn(async () => {});
+      const onCreateChannelAndMediaAssetCard = vi.fn(async () => {});
+      const { container } = renderPicture({ onCreateMediaAssetCard, onCreateChannelAndMediaAssetCard });
+      const { search, submenu } = await openPicker(container);
+      fireEvent.change(search, { target: { value: "Films" } });
+      fireEvent.click(await within(submenu).findByText("Create “Films”"));
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      expect(onCreateChannelAndMediaAssetCard).toHaveBeenCalledTimes(1);
+      expect(onCreateChannelAndMediaAssetCard).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), "Films");
+      expect(onCreateMediaAssetCard).not.toHaveBeenCalled();
+    });
+
+    it("keeps the menu and its submenu with why the card could not be made", async () => {
+      const onCreateMediaAssetCard = vi.fn(async () => {
+        throw { kind: "internal", message: "The disk is full." };
+      });
+      const { container } = renderPicture({ onCreateMediaAssetCard });
+      const { menu, submenu } = await openPicker(container);
+      fireEvent.click(within(submenu).getByText("Biology"));
+      expect((await within(submenu).findByRole("alert")).textContent).toBe("The disk is full.");
+      expect(screen.getAllByRole("menu")).toEqual([menu, submenu]);
+      expect(within(submenu).getByText("Biology")).toBeTruthy();
+      expect(onCreateMediaAssetCard).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("uses the shared quantized list height for Create Element from image", () => {
     render(
       <DropdownMenu open modal={false}>
@@ -4574,8 +4635,8 @@ describe("an open card's menus in the menu panel", () => {
   it("carries out the panel's choices with the card's handlers, and tells the panel why a copy failed", async () => {
     copyMediaAssetToClipboardMock.mockRejectedValueOnce({ kind: "media_not_found", media_ref: "photo.jpg" });
     const onCreateMediaAssetCard = vi.fn()
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce({ kind: "internal", message: "The disk is full." });
+      .mockRejectedValueOnce({ kind: "internal", message: "The disk is full." })
+      .mockResolvedValueOnce(undefined);
     const { container } = renderImage({ onCreateMediaAssetCard });
     fireEvent.contextMenu(container.querySelector<HTMLElement>("[data-detail-media-action-frame]")!, { clientX: 60, clientY: 40 });
     await waitFor(() => expect(opens()).toHaveLength(1));
@@ -4590,23 +4651,58 @@ describe("an open card's menus in the menu panel", () => {
     // A copy that failed keeps the menu: the source closes nothing.
     expect(invokes("menu_panel_close")).toEqual([]);
 
-    // Create Element: a card of the file in the collection chosen, then in
-    // none; a card that could not be made is answered with why.
+    // Create Element: a card that could not be made is answered with why,
+    // and the menu stays; a card made in the collection chosen closes it.
     const create = (request: number, collection: string | null) => toSource(1, request, {
       kind: "action",
       request,
       action: { kind: "widget", id: "create.picker", action: { kind: "create_card", collection, new_collection: false } },
     });
-    create(2, "Biology");
-    await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), "Biology"));
-    await waitFor(() => expect(invokes("menu_panel_answer")).toContainEqual({ menu: 1, request: 2, answer: { kind: "done" } }));
-    create(3, null);
-    await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenLastCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), ""));
-    await waitFor(() => expect(invokes("menu_panel_answer")).toContainEqual({ menu: 1, request: 3, answer: { kind: "failed", message: "The disk is full." } }));
+    create(2, null);
+    await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), ""));
+    await waitFor(() => expect(invokes("menu_panel_answer")).toContainEqual({ menu: 1, request: 2, answer: { kind: "failed", message: "The disk is full." } }));
+    expect(invokes("menu_panel_close")).toEqual([]);
+    create(3, "Biology");
+    await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenLastCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), "Biology"));
+    await waitFor(() => expect(invokes("menu_panel_close")).toHaveLength(1));
+    expect(onCreateMediaAssetCard).toHaveBeenCalledTimes(2);
+    // The menu closed: the panel hears no answer to the choice that closed it.
+    expect(invokes("menu_panel_answer").filter((call) => (call as { request: number }).request === 3)).toEqual([]);
 
     // A command with a window of its own: the window opens on the card's page.
-    toSource(1, 4, { kind: "action", request: 4, action: { kind: "run", id: "rename" } });
+    fireEvent.contextMenu(container.querySelector<HTMLElement>("[data-detail-media-action-frame]")!, { clientX: 60, clientY: 40 });
+    await waitFor(() => expect(opens()).toHaveLength(2));
+    const again = opens()[1]!.menu;
+    toSource(again, 1, { kind: "action", request: 1, action: { kind: "run", id: "rename" } });
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("does not close a menu opened after a card was chosen in the last one", async () => {
+    let settle: () => void = () => {};
+    const onCreateMediaAssetCard = vi.fn(() => new Promise<void>((resolve) => {
+      settle = resolve;
+    }));
+    const { container } = renderImage({ onCreateMediaAssetCard });
+    const frame = container.querySelector<HTMLElement>("[data-detail-media-action-frame]")!;
+    fireEvent.contextMenu(frame, { clientX: 60, clientY: 40 });
+    await waitFor(() => expect(opens()).toHaveLength(1));
+    const first = opens()[0]!.menu;
+    toSource(first, 1, {
+      kind: "action",
+      request: 1,
+      action: { kind: "widget", id: "create.picker", action: { kind: "create_card", collection: "Biology", new_collection: false } },
+    });
+    await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenCalledTimes(1));
+    // Escape in the panel while the card is made, then a right click again.
+    toSource(first, 2, { kind: "closed", reason: "escape", key_returned: true });
+    await act(async () => {});
+    fireEvent.contextMenu(frame, { clientX: 60, clientY: 40 });
+    await waitFor(() => expect(opens()).toHaveLength(2));
+    await act(async () => {
+      settle();
+    });
+    await act(async () => {});
+    expect(invokes("menu_panel_close")).toEqual([]);
   });
 
   it("asks the panel for Create Element of a selected text, and the bar goes once the card is made", async () => {

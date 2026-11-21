@@ -5,8 +5,15 @@
 // described as data holds it as a widget (`new_card_picker`,
 // src/components/MenuSpecView.tsx; SPEC_MENU_WINDOW.md, МО27): the query,
 // the row a card is being made for and the words of a failure live here.
+//
+// A row chosen blinks as every chosen menu row does (src/lib/menuBlink.ts;
+// decision of 21.11.2026), then says "Creating..." while the card is made,
+// the menu open: the row keeps it open itself. The page the menu came from
+// closes the menu once the card is made; a card that could not be made
+// leaves the menu with why under the list (SPEC_MEDIA_ASSET_ACTIONS.md,
+// «Что видит человек после выбора коллекции»).
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { collectionRefLabel } from "@/lib/collections";
 import { DropdownMenuItem as Item } from "@/components/ui/dropdown-menu";
@@ -48,14 +55,20 @@ export function NewCardCollectionPicker({
   const canCreate = trimmed.length > 0 && filtered.length === 0;
   const listRowCount = Math.max(filtered.length + (canCreate ? 1 : 0), 1);
   const busy = pending !== undefined;
+  // A choice on its way: a second row whose blink ended meanwhile makes no
+  // second card.
+  const choosingRef = useRef(false);
 
   const choose = async (collection: string | null, create: boolean) => {
+    if (choosingRef.current) return;
+    choosingRef.current = true;
     setPending(collection);
     setFailure(null);
     let message: string | null;
     try {
       message = await onChoose(collection, create);
     } finally {
+      choosingRef.current = false;
       setPending(undefined);
     }
     if (message === null) setSearch("");
@@ -83,8 +96,8 @@ export function NewCardCollectionPicker({
             key={row.collection ?? "__everything__"}
             className="h-[var(--menu-row-height)] py-0"
             disabled={busy}
-            staysOpen
             onSelect={(event) => {
+              // The menu stays while the card is made: its page closes it.
               event.preventDefault();
               void choose(row.collection, false);
             }}
@@ -97,7 +110,6 @@ export function NewCardCollectionPicker({
           <Item
             className="h-[var(--menu-row-height)] py-0"
             disabled={busy}
-            staysOpen
             onSelect={(event) => {
               event.preventDefault();
               void choose(trimmed, true);

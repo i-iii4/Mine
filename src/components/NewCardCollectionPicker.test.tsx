@@ -1,11 +1,13 @@
 // Where a new card goes (SPEC_MEDIA_ASSET_ACTIONS.md;
 // SPEC_TEXT_SELECTION_EXTRACTION.md; SPEC_MENU_WINDOW.md, МО27): the list's
-// order and filter, the row to create a collection, the row a card is being
-// made for, and the words of a failure.
+// order and filter, the row to create a collection, the blink of the row
+// chosen, the row a card is being made for, and the words of a failure.
 
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { MENU_BLINK_ATTRIBUTE, setMenuBlinkMsForTests } from "@/lib/menuBlink";
+import { MOTION_MENU_BLINK_MS } from "@/lib/motion";
 import { COLLECTION_PICKER_CONTENT_CLASS } from "./CollectionPicker";
 import { NewCardCollectionPicker } from "./NewCardCollectionPicker";
 
@@ -90,5 +92,31 @@ describe("NewCardCollectionPicker", () => {
     fireEvent.click(screen.getByText("Web"));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     await waitFor(() => expect((search as HTMLInputElement).value).toBe(""));
+  });
+  it("blinks the row chosen as every chosen menu row does, chooses once the blink is over, and keeps the menu", async () => {
+    setMenuBlinkMsForTests(MOTION_MENU_BLINK_MS);
+    try {
+      const onChoose = vi.fn<Choose>(async () => null);
+      renderPicker(onChoose);
+      for (const [label, query, expected] of [["Read", "", ["Read", false]], ["Create “Films”", "Films", ["Films", true]]] as const) {
+        fireEvent.change(screen.getByPlaceholderText("Search collections..."), { target: { value: query } });
+        const row = screen.getByText(label).closest<HTMLElement>("[role='menuitem']")!;
+        onChoose.mockClear();
+        fireEvent.click(row);
+        // The highlight goes out and the choice waits for the blink.
+        expect(row.hasAttribute(MENU_BLINK_ATTRIBUTE)).toBe(true);
+        expect(onChoose).not.toHaveBeenCalled();
+        // A second press during the blink chooses nothing.
+        fireEvent.click(row);
+        await waitFor(() => expect(onChoose).toHaveBeenCalledTimes(1));
+        expect(onChoose).toHaveBeenCalledWith(...expected);
+        await new Promise((resolve) => setTimeout(resolve, MOTION_MENU_BLINK_MS));
+        expect(onChoose).toHaveBeenCalledTimes(1);
+        // The row keeps the menu open: its page closes it.
+        expect(screen.getByPlaceholderText("Search collections...")).toBeTruthy();
+      }
+    } finally {
+      setMenuBlinkMsForTests(0);
+    }
   });
 });

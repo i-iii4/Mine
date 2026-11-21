@@ -5,14 +5,18 @@
 // half of `MOTION_MENU_BLINK_MS` and comes back for the second, then the menu
 // closes and the item's command runs. It is a sign that the choice was taken,
 // as the shake of a refused name is a refusal: no motion, outside the roles,
-// the same on every level, Off included, and from the keyboard too. An item
-// that keeps its menu open and shows the result in place (a check, a choice
-// of a value), one that opens a submenu and a disabled one do not blink.
+// the same on every level, Off included, and from the keyboard too. Every
+// chosen item blinks, one whose own select keeps the menu open too: Copy
+// Media and the rows of a new card's collection (decisions of 20.11.2026 and
+// 21.11.2026). A check and a choice of a value, which show the result in
+// place, are other components and do not blink; neither does an item that
+// opens a submenu or a disabled one.
 //
 // The item keeps the menu open while it blinks (its select is prevented) and
 // is chosen again once the blink is over, the way the menu chooses it, so the
-// menu closes and the command runs as without the blink, exactly once: a
-// second press or Enter during the blink chooses nothing.
+// menu closes, unless the item's own select keeps it open, and the command
+// runs as without the blink, exactly once: a second press or Enter during the
+// blink chooses nothing.
 //
 // A row of a menu with a search field is not the menu's own item: the menu
 // chooses it itself, by a press or by Enter in the field. Such a row blinks
@@ -51,12 +55,9 @@ interface Blink {
 }
 
 /** An item's select with its blink: `onSelect` runs once the blink is over,
- *  as the menu would run it; `off` is true while the highlight is out.
- *  `blinks` false (an item that keeps its menu open) passes the select
- *  through at once. */
+ *  as the menu would run it; `off` is true while the highlight is out. */
 export function useMenuItemBlink<E extends MenuSelectEvent>(
   onSelect: ((event: E) => void) | undefined,
-  blinks: boolean,
 ): { onSelect: (event: E) => void; off: boolean } {
   const [off, setOff] = useState(false);
   const blinkRef = useRef<Blink | null>(null);
@@ -84,7 +85,7 @@ export function useMenuItemBlink<E extends MenuSelectEvent>(
     }
     const item = event.currentTarget;
     const ms = menuBlinkMs();
-    if (!blinks || ms <= 0 || !(item instanceof HTMLElement)) {
+    if (ms <= 0 || !(item instanceof HTMLElement)) {
       onSelectRef.current?.(event);
       return;
     }
@@ -108,7 +109,7 @@ export function useMenuItemBlink<E extends MenuSelectEvent>(
     );
     blinkRef.current = next;
     setOff(true);
-  }, [blinks]);
+  }, []);
 
   return { onSelect: select, off };
 }

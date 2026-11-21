@@ -2,8 +2,9 @@
 // SPEC_MOTION_LEVELS.md, «Вне ролей»; DESIGN_SYSTEM.md, «Нажатие»): the
 // highlight out for half of 150 ms and back for the other half, then the menu
 // closes and the command runs, once, on every level, by the pointer, Enter
-// and Space alike. A check, a choice of a value, a submenu's trigger, an item
-// that keeps its menu open and a disabled item do not blink.
+// and Space alike. An item whose select keeps its menu open blinks too, and
+// the menu stays (decisions of 20.11.2026 and 21.11.2026). A check, a choice
+// of a value, a submenu's trigger and a disabled item do not blink.
 import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -46,7 +47,6 @@ function Menu({ onAction, onKeep, onCheck, onChoose }: {
       <DropdownMenuContent>
         <DropdownMenuItem onSelect={onAction}>Action</DropdownMenuItem>
         <DropdownMenuItem
-          staysOpen
           onSelect={(event) => {
             event.preventDefault();
             onKeep?.();
@@ -162,15 +162,33 @@ describe("the blink of a chosen menu item", () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 
-  it("does not blink an item that keeps its menu open, a check or a choice of a value", async () => {
-    const onKeep = vi.fn();
+  for (const how of ["pointer", "Enter"] as const) {
+    it(`blinks an item that keeps its menu open, chosen by ${how}, runs it once the blink is over, and the menu stays`, async () => {
+      const onKeep = vi.fn();
+      render(<Menu onAction={vi.fn()} onKeep={onKeep} />);
+      await openMenu();
+      choose("Keep", how);
+      expect(item("Keep")).toHaveAttribute(MENU_BLINK_ATTRIBUTE);
+      expect(onKeep).not.toHaveBeenCalled();
+      // A second press during the blink chooses nothing.
+      choose("Keep", "pointer");
+      advance(HALF);
+      expect(item("Keep")).not.toHaveAttribute(MENU_BLINK_ATTRIBUTE);
+      expect(onKeep).not.toHaveBeenCalled();
+      advance(HALF);
+      expect(onKeep).toHaveBeenCalledTimes(1);
+      expect(menu()).not.toBeNull();
+      advance(MOTION_MENU_BLINK_MS);
+      expect(onKeep).toHaveBeenCalledTimes(1);
+      expect(item("Keep")).not.toHaveAttribute(MENU_BLINK_ATTRIBUTE);
+    });
+  }
+
+  it("does not blink a check or a choice of a value", async () => {
     const onCheck = vi.fn();
     const onChoose = vi.fn();
-    render(<Menu onAction={vi.fn()} onKeep={onKeep} onCheck={onCheck} onChoose={onChoose} />);
+    render(<Menu onAction={vi.fn()} onCheck={onCheck} onChoose={onChoose} />);
     await openMenu();
-    choose("Keep", "pointer");
-    expect(item("Keep")).not.toHaveAttribute(MENU_BLINK_ATTRIBUTE);
-    expect(onKeep).toHaveBeenCalledTimes(1);
     choose("Check", "Enter", "menuitemcheckbox");
     expect(screen.getByRole("menuitemcheckbox", { name: "Check" })).not.toHaveAttribute(MENU_BLINK_ATTRIBUTE);
     expect(onCheck).toHaveBeenCalledTimes(1);

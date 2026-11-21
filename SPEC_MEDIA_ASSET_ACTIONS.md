@@ -715,11 +715,70 @@ download the video.` с подробностями в журнале, видео
 6. If the user picked a channel, backend writes that channel to the new card's
    `Mine Collections`; if the user picked `Everything`, the new card has no
    collection membership.
-7. The menu closes after the selection.
+7. The menu closes after the selection: once the new card is made, the menu
+   and its `Create Element` submenu close. See «Что видит человек после
+   выбора коллекции» below.
 8. The currently open card is not otherwise renamed, deleted, or rewritten.
 
 Even if the current card already points to `photo.jpg`, `Create Element` still
 creates a new card. Reuse is not part of the contract.
+
+#### Что видит человек после выбора коллекции (решение пользователя 21.11.2026)
+
+Подменю `Create Element` есть в одном меню медиафайла: «…» на картинке,
+правый щелчок по картинке и по видео (`mediaAssetSpec`, [openCardMenus.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/openCardMenus.ts>)).
+Поведение одинаково во всех трёх местах, на странице и в окне меню, и
+согласовано с `Copy Media` («Что видит человек после нажатия»).
+
+1. Строка коллекции мигает при нажатии, как все пункты меню: подсветка гаснет
+   на 75 мс и загорается на 75 мс. Меню и подменю во время мигания открыты.
+   Так же мигает строка `Create “…”`, которая создаёт коллекцию из набранного
+   в поиске.
+2. После мигания начинается создание карточки. Пока оно идёт, в строке стоит
+   `Creating...`, остальные строки недоступны, меню и подменю открыты.
+3. Карточка создана: меню и подменю закрываются. Для `Create “…”` сначала
+   создаётся коллекция, затем карточка в ней, и меню закрывается так же.
+4. Карточка не создана: меню и подменю остаются открытыми, строка снова
+   называет коллекцию, под списком стоит причина цветом ошибки. Набранный
+   поиск остаётся для новой попытки.
+5. Меню закрыли, пока карточка создавалась (Escape, щелчок мимо), и открыли
+   снова: конец создания это новое меню не закрывает. Закрывается только то
+   открытие меню, в котором выбрали коллекцию, как у `Copy Media` (п. 7).
+
+После закрытия меню открытая карточка остаётся открытой и не меняется, новая
+карточка не открывается. Так же ведут себя соседние пути создания карточки из
+файла: перетаскивание картинки на коллекцию («Drag image to sidebar») и
+`Create Element` по встроенной картинке («Create Element from inline image»,
+п. 5: исходная статья остаётся открытой). `Create Element` выделенного текста
+закрывает меню и панель выделения и тоже не открывает новую карточку
+([SPEC_TEXT_SELECTION_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TEXT_SELECTION_EXTRACTION.md>)). Других знаков созданной карточки
+спецификация не задаёт: лента и счётчики коллекций перечитываются после
+создания (`reloadAllSnapshots` в [App.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/App.tsx>)), как и раньше.
+
+Почему так:
+
+- До 21.11.2026 строки выбора коллекции не мигали (`staysOpen`), а меню
+  после создания оставалось открытым с прежними строками. Человек видел
+  только `Creating...` на мгновение и не видел, что карточка создана
+  (независимая проверка 20.11.2026). Требование п. 7 выше не выполнялось.
+- Меню закрывает страница карточки по результату, а не строка при выборе:
+  иначе негде показать причину неудачи. Окно меню отправляет выбор без
+  закрытия (МО24 в [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>)), вкладка закрывает меню после
+  создания карточки.
+- Счётчик открытий меню общий с `Copy Media` (`openingRef` в
+  `useMediaAssetMenu`): второго механизма «своего открытия» нет.
+- Выбор коллекции для `Create Element` выделенного текста сделан тем же
+  компонентом `NewCardCollectionPicker`, поэтому его строки тоже мигают.
+  Закрытие после создания там было и раньше.
+
+Код: `useMediaAssetMenu` в [Detail.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Detail.tsx>), строки в
+[NewCardCollectionPicker.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/NewCardCollectionPicker.tsx>). Проверки: сценарии человека
+`page, Create Element`, `page, Create Element of a new collection`,
+`page, Create Element failed`, `window, Create Element` и
+`window, Create Element failed` в [menu-person-audit.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/menu-person-audit.mjs>); Vitest
+«Create Element in the file's menu, on the page» и «does not close a menu
+opened after a card was chosen in the last one» в `Detail.test.tsx`, мигание
+строк в `NewCardCollectionPicker.test.tsx`.
 
 ### Create Element from inline image
 

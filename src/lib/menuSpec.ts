@@ -170,7 +170,9 @@ export function menuActionCloses(spec: MenuSpec, action: MenuAction): boolean {
   if (action.kind === "widget") {
     // The list of spaces: going to a space, the question about taking one
     // off the list and the two pinned actions end the menu; showing a
-    // space's folder leaves it for the next folder.
+    // space's folder leaves it for the next folder. A new card's collection
+    // leaves it for the card being made: the source closes the menu once
+    // the card is made, or says in it why the card could not be.
     switch (action.action.kind) {
       case "switch_space":
       case "forget_space":

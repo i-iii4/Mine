@@ -37,6 +37,13 @@
 // a file on the disk then closes the menu, and the system is asked for the
 // copy once. A copy that waits for iCloud keeps the menu and says so under
 // the row; one that fails keeps it and says why.
+//
+// Create Element in the same menu, in both places (SPEC_MEDIA_ASSET_ACTIONS.md,
+// «Create Element from primary media»; decision of 21.11.2026): the row of
+// the collection chosen blinks, its highlight out and back; the card made
+// closes the menu and its submenu, and the card is asked for once, in that
+// collection. A collection created from the search does the same. A card
+// that could not be made keeps the menu and its submenu, and says why.
 import { webkit } from "playwright";
 import { PNG } from "pngjs";
 import { installBackend, painted, spaceCards } from "./app-backend-stand-in.mjs";
@@ -62,6 +69,9 @@ const BADGE_DELAY_MS = 1500;
 const PICTURE = "card-3";
 const PICTURE_FILE = "Media/picture-3.png";
 const COPY = "copy_media_asset_to_clipboard";
+const CREATE = "create_media_asset_card";
+/** The backend's word on a card made: no card of the feed changed yet. */
+const MADE = { value: null, cards: [] };
 
 const picture = (() => {
   const png = new PNG({ width: 400, height: 300 });
@@ -253,6 +263,49 @@ async function pressRow(page, label) {
   const watched = await watchRow(page, label);
   await page.mouse.click(box.x + 24, box.y + box.height / 2);
   return watched;
+}
+
+/** The cards of a file the tab asked the backend for: the file and the
+ *  collection of each. */
+function creationsOf(page) {
+  return page.evaluate((command) => window.__auditCommands.filter((call) => call.command === command)
+    .map((call) => ({ media_ref: call.args.params.media_ref, target_tag: call.args.params.target_tag })), CREATE);
+}
+
+/** Point at Create Element in the menu open in `page`, as a person opens a
+ *  submenu, and move into the picker it opens. Whether the picker shows. */
+async function openCreatePicker(page) {
+  const trigger = page.locator("[role='menuitem']", { hasText: "Create Element" }).locator("visible=true").first();
+  const box = await trigger.boundingBox();
+  if (!box) return false;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 24, y, { steps: 6 });
+  const search = page.locator("input[placeholder='Search collections...']").locator("visible=true").first();
+  if (!(await search.waitFor({ state: "visible", timeout: 2_000 }).then(() => true, () => false))) return false;
+  await painted(page);
+  // Along the row into the submenu beside it, onto its search field.
+  const field = await search.boundingBox();
+  // A hand's pace: a few pixels a frame, not a jump over the row's edge.
+  await page.mouse.move(field.x + 24, y, { steps: Math.ceil(Math.abs(box.x + 24 - field.x - 24) / 6) });
+  await page.mouse.move(field.x + 24, field.y + field.height / 2, { steps: 4 });
+  await page.waitForTimeout(REACTION_MS);
+  await painted(page);
+  return (await pickerOf(page)) !== null;
+}
+
+/** What the menu open in `page` shows of the picker: whether its submenu
+ *  is open, the words under its list, its rows. */
+function pickerOf(page) {
+  return page.evaluate(() => {
+    const search = [...document.querySelectorAll("input[placeholder='Search collections...']")].find((input) => input.checkVisibility());
+    if (!search) return null;
+    const surface = search.closest("[role='menu']");
+    const alert = surface?.querySelector("[role='alert']");
+    return {
+      rows: [...(surface?.querySelectorAll("[role='menuitem']") ?? [])].map((row) => row.textContent.trim()),
+      alert: alert?.checkVisibility() ? alert.textContent.trim() : null,
+    };
+  });
 }
 
 /** Wait for the stand-in backend's books to say `done`, 2 s at most: the
@@ -495,6 +548,77 @@ try {
     await page.close();
   }
 
+  // ── Create Element in the menu of an open card's picture, on the page ─
+  {
+    // A card of the file in a collection of the space, then in a collection
+    // the search creates, then a card that could not be made.
+    let fail = false;
+    const relay = (command) => {
+      if (command !== CREATE) return null;
+      if (fail) throw new Error("The disk is full.");
+      return MADE;
+    };
+    const { page, errors } = await openTab(browser, { mode: "web", relay, relayedCommands: [CREATE] });
+    const picture = await openPicture(page);
+    const openMenu = async () => {
+      await moveTo(page, picture);
+      await page.mouse.click(picture.x, picture.y, { button: "right" });
+      await painted(page);
+      return openCreatePicker(page);
+    };
+
+    if (await openMenu()) {
+      const shown = await pickerOf(page);
+      check(shown?.rows.includes("Reading") ?? false, "page, Create Element: the picker lists the space's collections", JSON.stringify(shown?.rows));
+      const watched = await pressRow(page, "Reading");
+      await page.waitForTimeout(BLINK_MS + 450);
+      await painted(page);
+      const blink = await blinkOf(page);
+      const made = await creationsOf(page);
+      const picker = await pickerOf(page);
+      console.log(`page, Create Element: Reading's ${blink.trace}; cards asked ${JSON.stringify(made)}; picker after ${JSON.stringify(picker)}`);
+      check(watched && blink.blinked, "page, Create Element: the collection's row blinks as it is chosen, its highlight out and back", blink.trace);
+      check(await pageMenu(page) === null && picker === null, "page, Create Element: the card made closes the menu and its submenu", JSON.stringify(picker));
+      check(made.length === 1 && made[0].target_tag === "Reading" && made[0].media_ref === PICTURE_FILE, "page, Create Element: the card of the file is asked for once, in the collection chosen", JSON.stringify(made));
+    } else check(false, "page, Create Element: the picture's menu opens Create Element's picker");
+
+    if (await openMenu()) {
+      await page.locator("input[placeholder='Search collections...']").locator("visible=true").first().click();
+      await page.keyboard.type("Films", { delay: 40 });
+      await painted(page);
+      const label = "Create “Films”";
+      const watched = await pressRow(page, label);
+      await page.waitForTimeout(BLINK_MS + 450);
+      await painted(page);
+      const blink = await blinkOf(page);
+      const made = await creationsOf(page);
+      const collections = await page.evaluate(() => window.__auditCommands.filter((call) => call.command === "create_channel").map((call) => call.args.tag));
+      const picker = await pickerOf(page);
+      console.log(`page, Create Element of a new collection: the row's ${blink.trace}; collections made ${JSON.stringify(collections)}; cards asked ${JSON.stringify(made)}`);
+      check(watched && blink.blinked, "page, Create Element of a new collection: the row to create it blinks as it is chosen", blink.trace);
+      check(await pageMenu(page) === null && picker === null, "page, Create Element of a new collection: the card made closes the menu and its submenu", JSON.stringify(picker));
+      check(collections.length === 1 && collections[0] === "Films" && made.length === 2 && made[1].target_tag === "Films", "page, Create Element of a new collection: the collection is made once and the card asked for once in it", `${JSON.stringify(collections)}; ${JSON.stringify(made)}`);
+    } else check(false, "page, Create Element of a new collection: the picture's menu opens Create Element's picker");
+
+    if (await openMenu()) {
+      fail = true;
+      const watched = await pressRow(page, "Reading");
+      await page.waitForTimeout(BLINK_MS + 450);
+      await painted(page);
+      const blink = await blinkOf(page);
+      const picker = await pickerOf(page);
+      const made = await creationsOf(page);
+      console.log(`page, Create Element failed: Reading's ${blink.trace}; picker ${JSON.stringify(picker)}`);
+      check(watched && blink.blinked, "page, Create Element failed: the collection's row blinks as it is chosen", blink.trace);
+      check(await pageMenu(page) !== null && picker !== null && picker.rows.includes("Reading"), "page, Create Element failed: the menu and its submenu stay, the row named again", JSON.stringify(picker));
+      check(/The disk is full\./.test(picker?.alert ?? ""), "page, Create Element failed: the picker says why the card could not be made", JSON.stringify(picker?.alert));
+      check(made.length === 3, "page, Create Element failed: the card is asked for once", JSON.stringify(made));
+      await page.keyboard.press("Escape");
+    } else check(false, "page, Create Element failed: the picture's menu opens Create Element's picker");
+    check(errors.length === 0, "page, Create Element: no page errors", errors.join("; "));
+    await page.close();
+  }
+
   // ── In the menu window ────────────────────────────────────────────────
   {
     const panel = await browser.newPage({ viewport: { width: 264, height: 56 }, deviceScaleFactor: 1 });
@@ -523,7 +647,13 @@ try {
      *  the audit settles `heldCopy`. */
     let holdCopies = false;
     let heldCopy = null;
+    /** Whether the backend refuses the tab's next card. */
+    let failCreate = false;
     const relayOfTab = async (command, args) => {
+      if (command === CREATE) {
+        if (failCreate) throw new Error("The disk is full.");
+        return MADE;
+      }
       if (command === COPY) {
         if (!holdCopies) return null;
         return new Promise((resolve, reject) => { heldCopy = { resolve, reject }; });
@@ -565,7 +695,7 @@ try {
     await panel.goto(`${app.origin}${PAGES.menuPanel}`);
     await panel.waitForFunction(() => window.__auditCommands.some(({ command }) => command === "menu_panel_ready"), null, { timeout: 60_000 });
 
-    const opened = await openTab(browser, { mode: "window", relay: relayOfTab, relayedCommands: [COPY] });
+    const opened = await openTab(browser, { mode: "window", relay: relayOfTab, relayedCommands: [COPY, CREATE] });
     tab = opened.page;
     const cards = await shownCards(tab);
     const leftmost = Math.min(...cards.map((card) => card.left));
@@ -748,6 +878,37 @@ try {
       if (stays) await escapeInPanel();
     } else check(false, "window, copy from iCloud, menu opened again: the picture's menu in the window has Copy Media");
     holdCopies = false;
+
+    // Create Element in the menu window: the row blinks there, the card is
+    // made in the tab, and the tab closes the menu once it is made.
+    if (await openPictureMenu() && await openCreatePicker(panel)) {
+      const watched = await pressRow(panel, "Reading");
+      await until(() => open?.closed !== null);
+      await painted(tab);
+      const blink = await blinkOf(panel);
+      const made = await creationsOf(tab);
+      console.log(`window, Create Element: Reading's ${blink.trace}; closed ${open?.closed}; cards asked ${JSON.stringify(made)}`);
+      check(watched && blink.blinked, "window, Create Element: the collection's row blinks in the menu window as it is chosen", blink.trace);
+      check(open?.closed === "source" && await panelMenu() === null, "window, Create Element: the tab closes the menu and its submenu once the card is made", String(open?.closed));
+      check(made.length === 1 && made[0].target_tag === "Reading" && made[0].media_ref === PICTURE_FILE, "window, Create Element: the tab asks for the card of the file once, in the collection chosen", JSON.stringify(made));
+    } else check(false, "window, Create Element: the picture's menu in the window opens Create Element's picker");
+
+    // A card that could not be made: the menu window stays and says why.
+    if (await openPictureMenu() && await openCreatePicker(panel)) {
+      failCreate = true;
+      await pressRow(panel, "Reading");
+      await panel.waitForTimeout(BLINK_MS + 450);
+      await painted(panel);
+      const picker = await pickerOf(panel);
+      const made = await creationsOf(tab);
+      const stays = open?.closed === null && await panelMenu() !== null;
+      console.log(`window, Create Element failed: picker ${JSON.stringify(picker)}; closed ${open?.closed}`);
+      check(stays && picker !== null && picker.rows.includes("Reading"), "window, Create Element failed: the menu window keeps the menu and its submenu, the row named again", `${JSON.stringify(picker)}, closed ${open?.closed}`);
+      check(/The disk is full\./.test(picker?.alert ?? ""), "window, Create Element failed: the picker in the menu window says why the card could not be made", JSON.stringify(picker?.alert));
+      check(made.length === 2, "window, Create Element failed: the tab asks for the card once", JSON.stringify(made));
+      failCreate = false;
+      if (stays) await escapeInPanel();
+    } else check(false, "window, Create Element failed: the picture's menu in the window opens Create Element's picker");
 
     check(opened.errors.length === 0 && panelErrors.length === 0, "window: no page errors", [...opened.errors, ...panelErrors].join("; "));
     await tab.close();

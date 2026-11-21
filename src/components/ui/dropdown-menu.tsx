@@ -230,24 +230,21 @@ function DropdownMenuGroup({
 }
 
 // A chosen item blinks once before its menu closes and its command runs
-// (src/lib/menuBlink.ts; user's decision of 13.11.2026). One that keeps its
-// menu open and shows the result in place says so with `staysOpen` and does
-// not blink; a check, a choice of a value and a submenu's trigger are other
-// components and never blink.
+// (src/lib/menuBlink.ts; user's decisions of 13.11.2026, 20.11.2026 and
+// 21.11.2026). Every item does, one whose select keeps the menu open too: the
+// menu then stays after the blink. A check, a choice of a value and a
+// submenu's trigger are other components and never blink.
 function DropdownMenuItem({
   className,
   inset,
   variant = "default",
-  staysOpen = false,
   onSelect,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
   inset?: boolean
   variant?: "default" | "destructive" | "detach"
-  /** The item keeps its menu open and shows its result in place: no blink. */
-  staysOpen?: boolean
 }) {
-  const blink = useMenuItemBlink(onSelect, !staysOpen)
+  const blink = useMenuItemBlink(onSelect)
   return (
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"

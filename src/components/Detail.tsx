@@ -2501,9 +2501,10 @@ function MediaAssetActionFrame({
     currentTag,
     onCreateMediaAssetCard,
     onCreateChannelAndMediaAssetCard,
-    // The copy is done: the menu it was chosen in closes, as Copy Path's
-    // does. Only one of the two is open; the other's closing does nothing.
-    onCopied: () => {
+    // The copy is done or the card made: the menu it was chosen in closes,
+    // as Copy Path's does. Only one of the two is open; the other's closing
+    // does nothing.
+    onDone: () => {
       pointMenuRef.current?.close();
       moreMenuRef.current?.close();
     },
@@ -2776,8 +2777,9 @@ interface MediaAssetMenuInput {
   currentTag?: string;
   onCreateMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
   onCreateChannelAndMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
-  /** The copy chosen in the menu as it is open now succeeded: close it. */
-  onCopied: () => void;
+  /** The copy or the new card chosen in the menu as it is open now
+   *  succeeded: close it. */
+  onDone: () => void;
   onRequestDialog: (dialog: MediaAssetDialog) => void;
 }
 
@@ -2817,6 +2819,12 @@ interface MediaCopy {
  * the row that it waits for iCloud, and one that fails says why; the menu
  * stays with the note. A copy of the file runs once at a time: Copy Media
  * chosen again while it runs starts no second one, it waits for the first.
+ *
+ * A collection chosen in Create Element's picker blinks too, and the picker
+ * says "Creating..." in its row, the menu open, while the card is made. A
+ * card made closes the menu it was chosen in, its submenu with it; one that
+ * could not be made leaves the menu with why under the picker's list
+ * (SPEC_MEDIA_ASSET_ACTIONS.md, «Create Element from primary media»).
  */
 function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
   const { tags, currentTag } = input;
@@ -2881,7 +2889,7 @@ function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
         const { current, shown } = settle();
         if (!current) return;
         setCopyNote((note) => (note?.tone === "waiting" ? null : note));
-        if (shown) now.current.onCopied();
+        if (shown) now.current.onDone();
       },
       (error: unknown) => {
         const { current, shown } = settle();
@@ -2923,16 +2931,19 @@ function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
       return { kind: "done" };
     }
     // Create Element's picker: a new card of the file, in the collection
-    // chosen or in none.
+    // chosen or in none. The card made closes the menu it was chosen in,
+    // unless that one closed meanwhile: a menu opened since stays.
     if (action.kind !== "widget" || action.action.kind !== "create_card") return { kind: "done" };
     const { collection, new_collection: create } = action.action;
+    const opening = openingRef.current;
     try {
       if (create && collection !== null) await current.onCreateChannelAndMediaAssetCard(asset, collection);
       else await current.onCreateMediaAssetCard(asset, collection ?? "");
-      return { kind: "done" };
     } catch (error) {
       return { kind: "failed", message: textSelectionErrorMessage(error) };
     }
+    if (opening === openingRef.current) now.current.onDone();
+    return { kind: "done" };
   }, [copyMedia]);
 
   const setOpen = useCallback(() => {
