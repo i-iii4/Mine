@@ -65,6 +65,9 @@ const REACTION_MS = 150;
  *  CLOUD_BADGE_DELAY_MS (src/lib/cloudContent.ts). */
 const BLINK_MS = 150;
 const BADGE_DELAY_MS = 1500;
+/** Longest wait for the menu window's entrance to land before it is
+ *  measured anyway: at Off it lasts 0.01ms once started. */
+const ENTRANCE_CAP_MS = 1000;
 /** A picture's card (spaceCards: cards 3, 6, 9… are pictures) and its file. */
 const PICTURE = "card-3";
 const PICTURE_FILE = "Media/picture-3.png";
@@ -700,8 +703,20 @@ try {
     const cards = await shownCards(tab);
     const leftmost = Math.min(...cards.map((card) => card.left));
     const card = cards.find((item) => item.left === leftmost);
-    /** What the menu window shows. */
-    const panelMenu = () => panel.evaluate(() => {
+    /** What the menu window shows, once its entrance has landed. At Off
+     *  the entrance lasts 0.01ms, yet until WebKit starts it the menu
+     *  stands at the entrance's start, `zoom-in-95`: 0.95 of its size, for
+     *  as long as a frame or more after the page drew it. The tab hears
+     *  of the menu before this audit's relay has passed the opening to the
+     *  window and waited for its frames, so a measure taken as the menu
+     *  appears can land there: 18 of 30 openings did on 21.11.2026
+     *  (SPEC_MENU_WINDOW.md, 13.1). settings-menu-audit waits the
+     *  same way. */
+    const panelMenu = () => panel.evaluate(async (capMs) => {
+      const entering = document.querySelector("[data-menu-panel-surface]");
+      if (!entering) return null;
+      const landed = Promise.allSettled(entering.getAnimations({ subtree: true }).map((animation) => animation.finished));
+      await Promise.race([landed, new Promise((done) => setTimeout(done, capMs))]);
       const surface = document.querySelector("[data-menu-panel-surface]");
       if (!surface) return null;
       const box = surface.getBoundingClientRect();
@@ -709,7 +724,7 @@ try {
         .filter((row) => !row.closest("[data-slot='dropdown-menu-sub-content']"))
         .map((row) => row.textContent.trim());
       return { width: box.width, height: box.height, rows };
-    });
+    }, ENTRANCE_CAP_MS);
 
     // A right click: the tab asks for the menu at the click, the window
     // draws it, the card keeps its hovered look.
