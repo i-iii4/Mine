@@ -5,6 +5,7 @@ import { hydrateCommandOverrides, watchCommandOverrides } from "@/lib/shortcutOv
 import { applyTheme, getStoredTheme } from "@/lib/themeMode";
 import { installMotionLevel } from "@/lib/motion";
 import { installMotionInput } from "@/lib/motionInput";
+import { installFocusRingLog } from "@/lib/focusRingLog";
 import { followWindowLiveResize } from "@/lib/windowLiveResize";
 import { applyCardRadius, getStoredCardRadius } from "@/lib/cardRadius";
 import { applyDensity, getStoredDensity } from "@/lib/density";
@@ -52,6 +53,9 @@ installMotionLevel();
 // The last input, a key or the pointer: what a key opened lands at once
 // (SPEC_MOTION_LEVELS.md, УД4).
 installMotionInput();
+// The browser's focus ring, where it still shows, named in Mine's log
+// (DESIGN_SYSTEM.md, «Своя рамка фокуса у каждого элемента»).
+installFocusRingLog();
 // The person holding the window's edge: the sidebar crosses its threshold
 // on the spring at every level (SPEC_MOTION_LEVELS.md, С3).
 followWindowLiveResize();

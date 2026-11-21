@@ -20,7 +20,7 @@ import {
 } from "@/lib/floatingLayer"
 import { useMotionKeyRef } from "@/lib/motionInput"
 import { menuTriggerOf, useMenuSurface } from "@/lib/openMenus"
-import { useMenuItemBlink } from "@/lib/menuBlink"
+import { MenuBlinkScopeContext, createMenuBlinkScope, setMenuBlinkScopeOpen, useMenuItemBlink } from "@/lib/menuBlink"
 import { cn } from "@/lib/utils"
 
 
@@ -42,12 +42,43 @@ function DropdownMenuPortalContainerProvider({
 
 // Never modal: a modal menu turns the pointer off for everything under it, and
 // the hover with it. src/lib/openMenus.ts keeps the rest of what modal did.
+//
+// The root keeps what its items share of a choice (src/lib/menuBlink.ts): one
+// item blinks at a time, and a menu that is closing takes no choice. A
+// controlled menu is closing from the moment its owner sets `open` false;
+// an uncontrolled one from Radix's word that it closes.
 function DropdownMenu({
+  open,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Root>, "modal"> & {
   modal?: false
 }) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} modal={false} />
+  const [scope] = React.useState(() => createMenuBlinkScope(open ?? defaultOpen ?? false))
+  // Before the items' effects and timers can read it.
+  React.useLayoutEffect(() => {
+    if (open !== undefined) setMenuBlinkScopeOpen(scope, open)
+  }, [open, scope])
+  const handleOpenChange = React.useCallback(
+    (next: boolean) => {
+      if (open === undefined) setMenuBlinkScopeOpen(scope, next)
+      onOpenChange?.(next)
+    },
+    [open, onOpenChange, scope]
+  )
+  return (
+    <MenuBlinkScopeContext.Provider value={scope}>
+      <DropdownMenuPrimitive.Root
+        data-slot="dropdown-menu"
+        open={open}
+        defaultOpen={defaultOpen}
+        onOpenChange={handleOpenChange}
+        {...props}
+        modal={false}
+      />
+    </MenuBlinkScopeContext.Provider>
+  )
 }
 
 function DropdownMenuPortal({

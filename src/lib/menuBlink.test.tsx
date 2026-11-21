@@ -212,6 +212,116 @@ describe("the blink of a chosen menu item", () => {
   });
 });
 
+// One choice at a time in a menu, its submenus included (21.11.2026): a
+// second item pressed during the first one's blink chooses nothing, and an
+// item of a closing menu chooses nothing, even when the menu's closing motion
+// still holds it. Before, the second item's blink ended on the closing menu
+// and Create Element made a second card.
+function KeptMenu({ open, onOpenChange, onKeep, onAction, onNested }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onKeep: () => void;
+  onAction: () => void;
+  onNested: () => void;
+}) {
+  return (
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger>Open menu</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault();
+            onKeep();
+          }}
+        >
+          Keep
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onAction}>Action</DropdownMenuItem>
+        <DropdownMenuSub open>
+          <DropdownMenuSubTrigger>More</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuItem onSelect={onNested}>Nested</DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+describe("one choice at a time in a menu", () => {
+  // The menu's closing motion, as in WebKit: Radix keeps a closing menu on
+  // the page until its exit animation ends, which jsdom never plays.
+  beforeEach(() => {
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      if (!(element instanceof HTMLElement) || element.getAttribute("data-slot") !== "dropdown-menu-content") return style;
+      return new Proxy(style, {
+        get(target, property) {
+          if (property === "animationName") return element.getAttribute("data-state") === "closed" ? "menu-out" : "menu-in";
+          const value: unknown = Reflect.get(target, property);
+          return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+        },
+      });
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function renderKept() {
+    const calls = { keep: vi.fn(), action: vi.fn(), nested: vi.fn() };
+    let open = true;
+    const onOpenChange = (next: boolean) => {
+      open = next;
+      view.rerender(<KeptMenu open={open} onOpenChange={onOpenChange} onKeep={calls.keep} onAction={calls.action} onNested={calls.nested} />);
+    };
+    const view = render(<KeptMenu open={open} onOpenChange={onOpenChange} onKeep={calls.keep} onAction={calls.action} onNested={calls.nested} />);
+    vi.useFakeTimers();
+    const close = () => act(() => onOpenChange(false));
+    return { calls, close };
+  }
+
+  it("takes no other item of the menu or its submenu while an item blinks", () => {
+    const { calls } = renderKept();
+    choose("Keep", "pointer");
+    advance(HALF / 2);
+    choose("Action", "pointer");
+    choose("Nested", "Enter");
+    expect(item("Action")).not.toHaveAttribute(MENU_BLINK_ATTRIBUTE);
+    expect(item("Nested")).not.toHaveAttribute(MENU_BLINK_ATTRIBUTE);
+    advance(MOTION_MENU_BLINK_MS * 2);
+    expect(calls.keep).toHaveBeenCalledTimes(1);
+    expect(calls.action).not.toHaveBeenCalled();
+    expect(calls.nested).not.toHaveBeenCalled();
+    // The blink is over: the menu takes the next choice.
+    choose("Action", "pointer");
+    advance(MOTION_MENU_BLINK_MS);
+    expect(calls.action).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs nothing whose blink ends on a closing menu that still holds it", () => {
+    const { calls, close } = renderKept();
+    choose("Action", "pointer");
+    advance(HALF);
+    // The owner closes the menu, as a card made closes Create Element's.
+    close();
+    expect(item("Action")).toBeInTheDocument();
+    advance(MOTION_MENU_BLINK_MS);
+    expect(calls.action).not.toHaveBeenCalled();
+  });
+
+  it("takes no choice in a closing menu", () => {
+    const { calls, close } = renderKept();
+    close();
+    expect(item("Action")).toBeInTheDocument();
+    choose("Action", "pointer");
+    expect(item("Action")).not.toHaveAttribute(MENU_BLINK_ATTRIBUTE);
+    advance(MOTION_MENU_BLINK_MS * 2);
+    expect(calls.action).not.toHaveBeenCalled();
+  });
+});
+
 // A row of a menu with a search field, which the menu chooses itself by a
 // press or by Enter in the field, blinks the same way (user's decision of
 // 15.11.2026; the space menu, VaultSwitcher.test.tsx).

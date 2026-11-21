@@ -1,6 +1,7 @@
 import { MissingAwareImage } from "./MissingAwareImage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listenPage } from "@/lib/pageEvents";
+import { replaySourceVideoContextMenu, trackSourceVideoFrame } from "@/lib/sourceVideoPointer";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -65,7 +66,8 @@ function restoredDownload(status: SourceVideoDownloadState | null) {
  *  menu a right click opens in Mine, in the menu panel or on the page
  *  (SPEC_MENU_WINDOW.md, В4): on the poster the page sees the click itself;
  *  inside the player frame the shell reports the point, and it is replayed
- *  here as a `contextmenu` event at that point.
+ *  here as a `contextmenu` event at that point. The shell knows the click is
+ *  in the frame by the pointer being over it, as the page reports.
  *  Download Media runs in the shell; this surface shows its progress and, once
  *  the file is in the space, asks the card to reload so the local video takes
  *  over. See SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника». */
@@ -98,6 +100,14 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
     return () => { current = false; };
   }, [source.sourceUrl]);
 
+  // The shell knows a right click inside the player frame by the pointer
+  // being over it, as WebKit tells the page (src/lib/sourceVideoPointer.ts).
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    const frame = frameRef.current;
+    return frame ? trackSourceVideoFrame(frame) : undefined;
+  }, [page.status]);
+
   useEffect(() => {
     let cancelled = false;
     const unlisten = listenPage<{ x: number; y: number }>(SOURCE_VIDEO_CONTEXT_MENU_EVENT, (event) => {
@@ -106,13 +116,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
       const { x, y } = event.payload;
       const rect = surface.getBoundingClientRect();
       if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return;
-      surface.dispatchEvent(new MouseEvent("contextmenu", {
-        bubbles: true,
-        cancelable: true,
-        clientX: x,
-        clientY: y,
-        button: 2,
-      }));
+      replaySourceVideoContextMenu(surface, x, y);
     });
     return () => {
       cancelled = true;
@@ -195,6 +199,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
       >
         {page.status === "ready" ? (
           <iframe
+            ref={frameRef}
             src={page.url}
             title={`${title} on YouTube`}
             className="h-full w-full"
@@ -223,7 +228,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
       />
       <a
         href={source.sourceUrl}
-        className="mt-2 inline-block text-sm text-muted-foreground underline underline-offset-4"
+        className="mt-2 inline-block text-sm text-muted-foreground underline underline-offset-4 outline-none focus-visible:text-foreground"
         onClick={(event) => {
           event.preventDefault();
           openSource(source.sourceUrl);

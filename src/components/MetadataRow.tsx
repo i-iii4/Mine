@@ -11,7 +11,9 @@ export const METADATA_LABEL_CLASSES =
 export const METADATA_VALUE_BASE_CLASSES =
   "block min-w-0 font-sans text-sm leading-4 text-foreground";
 
-/** Clickable metadata value (e.g. Source domain): plain text, underline on hover. */
+/** Clickable metadata value (e.g. Source domain): plain text, underline on
+ *  hover and in the keyboard's focus, its focus look (DESIGN_SYSTEM.md,
+ *  «Своя рамка фокуса у каждого элемента»). */
 export function MetadataLinkValue({
   value,
   onClick,
@@ -27,7 +29,7 @@ export function MetadataLinkValue({
       // hand means in macOS. Controls that act inside Mine keep the arrow.
       className={cn(
         METADATA_VALUE_BASE_CLASSES,
-        "w-full cursor-pointer truncate text-right hover:underline",
+        "w-full cursor-pointer truncate text-right outline-none hover:underline focus-visible:underline",
       )}
       title={value}
     >

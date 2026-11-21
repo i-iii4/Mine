@@ -200,6 +200,14 @@ path = "tests/outside_window.rs"
 harness = false
 required-features = ["desktop"]
 
+# WebKit's context menu hook on a real web view and AppKit's own AutoFill
+# item (SPEC_MEDIA_ASSET_ACTIONS.md, «Системное меню WebKit»).
+[[test]]
+name = "frame_context_menu_window"
+path = "tests/frame_context_menu_window.rs"
+harness = false
+required-features = ["desktop"]
+
 [dev-dependencies]
 indoc = "2"
 

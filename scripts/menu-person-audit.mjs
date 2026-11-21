@@ -65,6 +65,10 @@ const REACTION_MS = 150;
  *  CLOUD_BADGE_DELAY_MS (src/lib/cloudContent.ts). */
 const BLINK_MS = 150;
 const BADGE_DELAY_MS = 1500;
+/** When a quick hand presses a second row after the first, inside the
+ *  first one's blink: late enough that the first card is made and its
+ *  menu closing before the second row's blink would end. */
+const SECOND_PRESS_MS = 120;
 /** Longest wait for the menu window's entrance to land before it is
  *  measured anyway: at Off it lasts 0.01ms once started. */
 const ENTRANCE_CAP_MS = 1000;
@@ -101,7 +105,7 @@ const app = await serveBuiltApp({
 });
 
 /** A tab's page of the space, the feed drawn. */
-async function openTab(browser, { mode, relay = null, relayedCommands = [] }) {
+async function openTab(browser, { mode, relay = null, relayedCommands = [], motion = "off" }) {
   const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 });
   page.setDefaultTimeout(10_000);
   const errors = [];
@@ -113,7 +117,7 @@ async function openTab(browser, { mode, relay = null, relayedCommands = [] }) {
     label: "main",
     relayed: relay ? [...(mode === "window" ? ["menu_panel_open", "menu_panel_close", "menu_panel_update", "menu_panel_answer"] : []), ...relayedCommands] : [],
     answers: mode === "window" ? { menu_panel_prepare: { ready: true } } : {},
-    storage: { "mine.motion": "off", theme: "light", ...(mode === "window" ? { "mine.menus": "window" } : {}) },
+    storage: { "mine.motion": motion, theme: "light", ...(mode === "window" ? { "mine.menus": "window" } : {}) },
   });
   await page.goto(`${app.origin}${PAGES.tab}`);
   await page.waitForSelector("[data-block-slug]", { timeout: 60_000 });
@@ -619,6 +623,51 @@ try {
       await page.keyboard.press("Escape");
     } else check(false, "page, Create Element failed: the picture's menu opens Create Element's picker");
     check(errors.length === 0, "page, Create Element: no page errors", errors.join("; "));
+    await page.close();
+  }
+
+  // ── Two rows of Create Element chosen one after the other, on the page ─
+  {
+    // The second row pressed while the first one blinks, at the level whose
+    // menus close with a motion: the first card made closes the menu, and
+    // the closing menu still holds the second row when its blink would end.
+    // Nothing is chosen while another row of the menu blinks, nor in a menu
+    // that closes (SPEC_MOTION_LEVELS.md, РД5): one card, in the first
+    // row's collection.
+    const relay = (command) => (command === CREATE ? MADE : null);
+    const { page, errors } = await openTab(browser, { mode: "web", relay, relayedCommands: [CREATE], motion: "full" });
+    const picture = await openPicture(page);
+    // The picture's ellipsis, under the pointer on the picture: its menu
+    // closes with the level's motion.
+    await moveTo(page, picture);
+    const more = await page.locator("[aria-label='Media actions']").locator("visible=true").first().boundingBox();
+    await moveTo(page, { x: more.x + more.width / 2, y: more.y + more.height / 2 });
+    await page.mouse.click(more.x + more.width / 2, more.y + more.height / 2);
+    await painted(page);
+    if (await openCreatePicker(page)) {
+      const rowBox = (label) => page.locator("[role='menuitem']", { hasText: label }).locator("visible=true").first().boundingBox();
+      const first = await rowBox("Reading");
+      const second = await rowBox("Design");
+      const at = (box) => ({ x: box.x + 24, y: box.y + box.height / 2 });
+      await page.mouse.move(at(first).x, at(first).y, { steps: 6 });
+      await page.waitForTimeout(REACTION_MS);
+      const startedAt = Date.now();
+      await page.mouse.click(at(first).x, at(first).y);
+      // The next row, pressed late in the first one's blink.
+      await page.mouse.move(at(second).x, at(second).y, { steps: 2 });
+      await page.waitForTimeout(Math.max(0, SECOND_PRESS_MS - (Date.now() - startedAt)));
+      await page.mouse.click(at(second).x, at(second).y);
+      const secondAfter = Date.now() - startedAt;
+      await page.waitForTimeout(BLINK_MS * 2 + 600);
+      await painted(page);
+      const made = await creationsOf(page);
+      const timeline = await page.evaluate((command) => window.__auditCommands.filter((call) => call.command === command).map((call) => Math.round(call.at)), CREATE);
+      console.log(`page, two rows of Create Element: the second pressed ${secondAfter} ms after the first; cards asked ${JSON.stringify(made)} at ${JSON.stringify(timeline)}`);
+      check(secondAfter < BLINK_MS, "page, two rows of Create Element: the second row is pressed during the first one's blink", `${secondAfter} ms`);
+      check(made.length === 1 && made[0].target_tag === "Reading", "page, two rows of Create Element: one card, in the first row's collection", JSON.stringify(made));
+      check(await pageMenu(page) === null && await pickerOf(page) === null, "page, two rows of Create Element: the card made closes the menu and its submenu");
+    } else check(false, "page, two rows of Create Element: the picture's menu opens Create Element's picker");
+    check(errors.length === 0, "page, two rows of Create Element: no page errors", errors.join("; "));
     await page.close();
   }
 

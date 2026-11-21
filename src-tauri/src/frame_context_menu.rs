@@ -3,31 +3,92 @@
 //! Two rules, applied where AppKit asks the view before a context menu opens
 //! (`willOpenMenu:withEvent:`):
 //!
-//! 1. Browser navigation never appears. Mine is an application, not a browser:
-//!    Back, Forward, Stop and Reload are removed from every native menu in
-//!    every window. A menu left with nothing but separators is not shown.
-//!    Text commands (Copy, Look Up, Translate and the rest) stay.
-//! 2. A right click inside an embedded frame opens Mine's menu. The only frame
-//!    the interface embeds is the source video player, which lives on another
-//!    origin: its `contextmenu` event never reaches the interface. WebKit
-//!    marks the menu it builds for a frame with "Open Frame in New Window";
-//!    in the main window that menu is emptied and the click position, in CSS
-//!    pixels, is sent to the interface as `source-video-context-menu`.
+//! 1. Only text commands appear. Mine is an application, not a browser: of
+//!    the native menu of every window only the commands on selected text or
+//!    in a text field stay (Copy, Cut, Paste, Look Up, Translate, Search,
+//!    Spelling and Grammar, Substitutions, Transformations, Speech, Writing
+//!    Tools and their kin). Everything else goes: browser navigation, links,
+//!    images, media, frames, Share, and what AppKit itself adds, such as
+//!    AutoFill. A menu left with nothing but separators is not shown.
+//!    Commands are known by WebKit's identifiers and WebCore's tags, never
+//!    by their titles, which follow the system's language.
+//! 2. A right click inside the source video's frame opens Mine's menu. The
+//!    frame lives on another origin: its `contextmenu` event never reaches
+//!    the interface. The tab page reports whether the pointer is over one of
+//!    its video frames, as WebKit's own hit testing tells it by the
+//!    `pointerover` and `pointerout` of the frame element and by any
+//!    `contextmenu` the page itself receives ([`report_video_pointer`]).
+//!    WebKit delivers those reports before it asks the view to open the menu
+//!    (probe of 21.11.2026). While the pointer is over a frame, the menu is
+//!    emptied and the click position goes to that tab as
+//!    `source-video-context-menu`. WebKit's own mark of a frame menu, "Open
+//!    Frame in New Window", still counts where WebKit adds it.
+//!
+//! Every native menu is written to the app's log by identifiers and tags
+//! only, never by titles, which carry selected text in spelling guesses:
+//! the line confirms on the user's machine which items macOS adds (PLAN
+//! 51.44).
 //!
 //! Wry's WKWebView subclass does not implement `willOpenMenu:withEvent:`, so
 //! the method is added to that class. This relies on wry's view class rather
 //! than on a supported Tauri API, and is rechecked on every Tauri update. See
 //! SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника».
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 /// Event carrying the click point to the interface.
 pub const EVENT: &str = "source-video-context-menu";
 /// WebKit's identifier for the item it adds to a frame's context menu.
 #[cfg(any(target_os = "macos", test))]
 const FRAME_MENU_ITEM: &str = "WKMenuItemIdentifierOpenFrameInNewWindow";
-/// WebCore context menu tags of browser navigation: Back, Forward, Stop,
-/// Reload. Stop carries no WebKit identifier, so the tag is the reliable key.
+/// The action of every command item WebKit makes. An item WebKit names no
+/// identifier for carries its WebCore tag, and AppKit reports the action as
+/// its identifier.
 #[cfg(any(target_os = "macos", test))]
-const NAVIGATION_TAGS: [isize; 4] = [9, 10, 11, 12];
+const WEBKIT_ACTION: &str = "forwardContextMenuAction:";
+
+/// Identifiers of the text commands that stay (WebKit's
+/// `WKMenuItemIdentifiersPrivate.h`; Writing Tools as AppKit makes it).
+#[cfg(any(target_os = "macos", test))]
+const TEXT_IDENTIFIERS: [&str; 23] = [
+    "WKMenuItemIdentifierCopy",
+    "WKMenuItemIdentifierPaste",
+    "WKMenuItemIdentifierLookUp",
+    "WKMenuItemIdentifierTranslate",
+    "WKMenuItemIdentifierSearchWeb",
+    "WKMenuItemIdentifierSpellingMenu",
+    "WKMenuItemIdentifierShowSpellingPanel",
+    "WKMenuItemIdentifierCheckSpelling",
+    "WKMenuItemIdentifierCheckSpellingWhileTyping",
+    "WKMenuItemIdentifierCheckGrammarWithSpelling",
+    "WKMenuItemIdentifierSubstitutionsMenu",
+    "WKMenuItemIdentifierShowSubstitutions",
+    "WKMenuItemIdentifierSmartCopyPaste",
+    "WKMenuItemIdentifierSmartQuotes",
+    "WKMenuItemIdentifierSmartDashes",
+    "WKMenuItemIdentifierSmartLinks",
+    "WKMenuItemIdentifierTextReplacement",
+    "WKMenuItemIdentifierSpeechMenu",
+    "WKMenuItemIdentifierWritingTools",
+    "__NSTextViewContextSubmenuIdentifierWritingTools",
+    "WKMenuItemIdentifierProofread",
+    "WKMenuItemIdentifierRewrite",
+    "WKMenuItemIdentifierSummarize",
+];
+
+/// WebCore `ContextMenuAction` tags of the text commands that stay, on a
+/// WebKit command item. The commands without an identifier are known by
+/// these alone: Cut 13, the spelling guesses 15 to 18 and 34, Start and Stop
+/// Speaking 49 and 50, writing and text direction 52 to 54 and 59 to 61,
+/// Correct Spelling Automatically 62, the transformations 71 to 74,
+/// dictation alternatives 83, Smart Lists 107, the Chinese conversions 108
+/// and 109. The rest carry an identifier as well.
+#[cfg(any(target_os = "macos", test))]
+const TEXT_TAGS: [isize; 41] = [
+    8, 13, 14, 15, 16, 17, 18, 21, 22, 34, 36, 37, 38, 39, 49, 50, 52, 53, 54, 59, 60, 61, 62, 64, 65, 66,
+    67, 68, 69, 71, 72, 73, 74, 83, 95, 103, 104, 105, 107, 108, 109,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct MenuPoint {
@@ -37,11 +98,13 @@ pub struct MenuPoint {
 
 /// One native menu item, as far as these rules need to know it.
 #[cfg(any(target_os = "macos", test))]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 struct NativeItem {
     identifier: Option<String>,
     tag: isize,
     separator: bool,
+    action: Option<String>,
+    submenu: Option<Vec<NativeItem>>,
 }
 
 /// What to do with a native menu before it opens.
@@ -54,17 +117,43 @@ enum MenuPlan {
     Remove(Vec<usize>),
 }
 
+/// Whether `item` is a text command: by its identifier, by its WebCore tag
+/// on a WebKit command, or, for a submenu WebKit names no identifier for
+/// (Transformations, Writing Direction), by every command in it being one.
 #[cfg(any(target_os = "macos", test))]
-fn plan_menu(items: &[NativeItem], frame_menu_allowed: bool) -> MenuPlan {
-    if frame_menu_allowed
-        && items
-            .iter()
-            .any(|item| item.identifier.as_deref() == Some(FRAME_MENU_ITEM))
+fn is_text_command(item: &NativeItem) -> bool {
+    if item.separator {
+        return false;
+    }
+    if item
+        .identifier
+        .as_deref()
+        .is_some_and(|identifier| TEXT_IDENTIFIERS.contains(&identifier))
     {
+        return true;
+    }
+    if item.action.as_deref() == Some(WEBKIT_ACTION) {
+        return TEXT_TAGS.contains(&item.tag);
+    }
+    item.identifier.is_none()
+        && item.submenu.as_ref().is_some_and(|children| {
+            let mut commands = children.iter().filter(|child| !child.separator).peekable();
+            commands.peek().is_some() && commands.all(is_text_command)
+        })
+}
+
+/// `tab`: the menu is a tab page's. `in_video_frame`: that page reported the
+/// pointer over one of its source video frames.
+#[cfg(any(target_os = "macos", test))]
+fn plan_menu(items: &[NativeItem], tab: bool, in_video_frame: bool) -> MenuPlan {
+    let frame_menu = items
+        .iter()
+        .any(|item| item.identifier.as_deref() == Some(FRAME_MENU_ITEM));
+    if tab && (in_video_frame || frame_menu) {
         return MenuPlan::ReplaceWithMineMenu;
     }
     let kept: Vec<usize> = (0..items.len())
-        .filter(|&index| !NAVIGATION_TAGS.contains(&items[index].tag) || items[index].separator)
+        .filter(|&index| items[index].separator || is_text_command(&items[index]))
         .collect();
     // Separators survive only between two kept commands.
     let mut visible: Vec<usize> = Vec::new();
@@ -83,6 +172,28 @@ fn plan_menu(items: &[NativeItem], frame_menu_allowed: bool) -> MenuPlan {
     MenuPlan::Remove(remove)
 }
 
+/// The items of a menu for the log: identifier and tag, a separator as `|`,
+/// a submenu's items in braces. No titles.
+#[cfg(any(target_os = "macos", test))]
+fn describe(items: &[NativeItem]) -> String {
+    items
+        .iter()
+        .map(|item| {
+            if item.separator {
+                return "|".to_owned();
+            }
+            let mut text = format!("{}#{}", item.identifier.as_deref().unwrap_or("-"), item.tag);
+            if let Some(children) = &item.submenu {
+                text.push('{');
+                text.push_str(&describe(children));
+                text.push('}');
+            }
+            text
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The web views of tab pages, by address, with their page labels
 /// (SPEC_TABS.md, В77). A label has one view: a page made again for its tab
 /// (after a failed move between windows, В67) replaces the old view, whose
@@ -90,7 +201,7 @@ fn plan_menu(items: &[NativeItem], frame_menu_allowed: bool) -> MenuPlan {
 /// (SPEC_DEEP_AUDIT.md, Е2.16).
 #[cfg(any(target_os = "macos", test))]
 #[derive(Debug, Default)]
-struct PageViews(std::collections::BTreeMap<usize, String>);
+struct PageViews(BTreeMap<usize, String>);
 
 #[cfg(any(target_os = "macos", test))]
 impl PageViews {
@@ -108,6 +219,30 @@ impl PageViews {
     }
 }
 
+/// The tab pages that reported the pointer over one of their source video
+/// frames, by page label.
+static VIDEO_POINTER: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+fn video_pointer() -> MutexGuard<'static, BTreeSet<String>> {
+    VIDEO_POINTER.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The tab page `label` has the pointer over one of its source video frames
+/// now (`over`), or not.
+pub fn report_video_pointer(label: &str, over: bool) {
+    let mut pages = video_pointer();
+    if over {
+        pages.insert(label.to_owned());
+    } else {
+        pages.remove(label);
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn video_pointer_over(label: &str) -> bool {
+    video_pointer().contains(label)
+}
+
 /// View coordinates in points to CSS pixels from the top left of the page.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn css_point(x: f64, y: f64, view_height: f64, flipped: bool, page_zoom: f64) -> MenuPoint {
@@ -116,8 +251,10 @@ pub(crate) fn css_point(x: f64, y: f64, view_height: f64, flipped: bool, page_zo
     MenuPoint { x: x / zoom, y: top / zoom }
 }
 
+/// The hook on WebKit's view class. Public for
+/// `tests/frame_context_menu_window.rs`, which runs it on a real view.
 #[cfg(target_os = "macos")]
-mod imp {
+pub mod native {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Mutex, OnceLock};
 
@@ -127,7 +264,8 @@ mod imp {
     use objc2_foundation::{NSPoint, NSRect, NSString};
     use tauri::{AppHandle, Webview, Wry};
 
-    use super::{css_point, plan_menu, MenuPlan, NativeItem, PageViews, EVENT};
+    use super::{css_point, describe, plan_menu, video_pointer_over, MenuPlan, NativeItem, PageViews, EVENT};
+    pub use super::report_video_pointer;
 
     static APP: OnceLock<AppHandle<Wry>> = OnceLock::new();
     /// The web views of tab pages (В77). Any other web view is a window
@@ -157,12 +295,10 @@ mod imp {
     pub fn register_page(page: &Webview<Wry>) {
         let label = page.label().to_string();
         let result = page.with_webview(move |webview| {
-            let view = webview.inner();
-            tab_views().register(view as usize, &label);
-            if !HOOKED.swap(true, Ordering::SeqCst) {
-                // SAFETY: `inner()` is a live WKWebView and this closure runs
-                // on the main thread where AppKit objects live.
-                unsafe { add_menu_hook(view.cast::<AnyObject>()) };
+            // SAFETY: `inner()` is a live WKWebView and this closure runs on
+            // the main thread where AppKit objects live.
+            if let Some(view) = unsafe { webview.inner().cast::<AnyObject>().as_ref() } {
+                unsafe { attach(view, &label) };
             }
         });
         if let Err(error) = result {
@@ -170,13 +306,29 @@ mod imp {
         }
     }
 
-    /// The tab page `label` is gone.
+    /// The tab page `label` is gone, or made again: its view and the pointer
+    /// over its video are forgotten.
     pub fn unregister_page(label: &str) {
         tab_views().unregister(label);
+        report_video_pointer(label, false);
     }
 
-    unsafe fn add_menu_hook(view: *mut AnyObject) {
-        let Some(view) = view.as_ref() else { return };
+    /// The web view `view` is the tab page `label`. The first view also gets
+    /// the hook on its class.
+    ///
+    /// # Safety
+    ///
+    /// `view` is a live `WKWebView` (or an instance of a subclass of it), and
+    /// this runs on the main thread.
+    pub unsafe fn attach(view: &AnyObject, label: &str) {
+        tab_views().register(std::ptr::from_ref(view) as usize, label);
+        report_video_pointer(label, false);
+        if !HOOKED.swap(true, Ordering::SeqCst) {
+            add_menu_hook(view);
+        }
+    }
+
+    unsafe fn add_menu_hook(view: &AnyObject) {
         let class: *const AnyClass = view.class();
         let _ = HOOKED_CLASS.set(class as usize);
         // SAFETY: the signature matches `-(void)willOpenMenu:(NSMenu*)withEvent:(NSEvent*)`,
@@ -198,17 +350,29 @@ mod imp {
 
     unsafe extern "C-unwind" fn will_open_menu(this: &AnyObject, _cmd: Sel, menu: &AnyObject, event: &AnyObject) {
         let tab = tab_views()
-            .label_at((this as *const AnyObject) as usize)
+            .label_at(std::ptr::from_ref(this) as usize)
             .map(str::to_owned);
-        match plan_menu(&native_items(menu), tab.is_some()) {
+        let location: NSPoint = msg_send![event, locationInWindow];
+        let point: NSPoint = msg_send![this, convertPoint: location, fromView: std::ptr::null::<AnyObject>()];
+        let bounds: NSRect = msg_send![this, bounds];
+        let flipped: Bool = msg_send![this, isFlipped];
+        let zoom: f64 = msg_send![this, pageZoom];
+        let payload = css_point(point.x, point.y, bounds.size.height, flipped.as_bool(), zoom);
+        let in_video_frame = tab.as_deref().is_some_and(video_pointer_over);
+        let items = native_items(menu);
+        let plan = plan_menu(&items, tab.is_some(), in_video_frame);
+        log::info!(
+            "native context menu: tab {} pointer over video {in_video_frame} {} items [{}]",
+            tab.as_deref().unwrap_or("-"),
+            match &plan {
+                MenuPlan::ReplaceWithMineMenu => "Mine's menu,".to_owned(),
+                MenuPlan::Remove(indices) => format!("keeps {} of", items.len() - indices.len()),
+            },
+            describe(&items),
+        );
+        match plan {
             MenuPlan::ReplaceWithMineMenu => {
                 let _: () = msg_send![menu, removeAllItems];
-                let location: NSPoint = msg_send![event, locationInWindow];
-                let point: NSPoint = msg_send![this, convertPoint: location, fromView: std::ptr::null::<AnyObject>()];
-                let bounds: NSRect = msg_send![this, bounds];
-                let flipped: Bool = msg_send![this, isFlipped];
-                let zoom: f64 = msg_send![this, pageZoom];
-                let payload = css_point(point.x, point.y, bounds.size.height, flipped.as_bool(), zoom);
                 if let (Some(app), Some(label)) = (APP.get(), tab) {
                     crate::commands::space_events::emit_to_labels(app, [label], EVENT, payload);
                 }
@@ -239,10 +403,14 @@ mod imp {
                 let identifier: Option<Retained<NSString>> = msg_send![item, identifier];
                 let tag: isize = msg_send![item, tag];
                 let separator: Bool = msg_send![item, isSeparatorItem];
+                let action: Option<Sel> = msg_send![item, action];
+                let submenu: *mut AnyObject = msg_send![item, submenu];
                 Some(NativeItem {
                     identifier: identifier.map(|identifier| identifier.to_string()),
                     tag,
                     separator: separator.as_bool(),
+                    action: action.map(|action| action.name().to_string_lossy().into_owned()),
+                    submenu: submenu.as_ref().map(|submenu| native_items(submenu)),
                 })
             })
             .collect()
@@ -250,25 +418,56 @@ mod imp {
 }
 
 #[cfg(target_os = "macos")]
-pub use imp::{install, register_page, unregister_page};
+pub use native::{install, register_page, unregister_page};
 
 #[cfg(not(target_os = "macos"))]
 pub fn install(_app: &tauri::AppHandle<tauri::Wry>) {}
 #[cfg(not(target_os = "macos"))]
 pub fn register_page(_page: &tauri::Webview<tauri::Wry>) {}
 #[cfg(not(target_os = "macos"))]
-pub fn unregister_page(_label: &str) {}
+pub fn unregister_page(label: &str) {
+    report_video_pointer(label, false);
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn item(identifier: &str, tag: isize) -> NativeItem {
-        NativeItem { identifier: Some(identifier.to_owned()), tag, separator: false }
+        NativeItem { identifier: Some(identifier.to_owned()), tag, action: Some(WEBKIT_ACTION.to_owned()), ..NativeItem::default() }
+    }
+
+    /// A WebKit command it names no identifier for: AppKit reports the
+    /// action as the identifier.
+    fn tagged(tag: isize) -> NativeItem {
+        item(WEBKIT_ACTION, tag)
     }
 
     fn separator() -> NativeItem {
-        NativeItem { identifier: None, tag: 0, separator: true }
+        NativeItem { separator: true, ..NativeItem::default() }
+    }
+
+    fn submenu(identifier: Option<&str>, children: Vec<NativeItem>) -> NativeItem {
+        NativeItem { identifier: identifier.map(str::to_owned), submenu: Some(children), ..NativeItem::default() }
+    }
+
+    /// AppKit's AutoFill item as `+[NSMenuItem _standardAutoFillMenuItem]`
+    /// makes it on macOS 27 (21.11.2026): no identifier, no tag, no action;
+    /// its submenu holds AppKit's insert commands.
+    fn autofill() -> NativeItem {
+        let insert = |action: &str| NativeItem {
+            identifier: Some(action.to_owned()),
+            action: Some(action.to_owned()),
+            ..NativeItem::default()
+        };
+        submenu(
+            None,
+            vec![
+                insert("_handleInsertFromContactsCommand:"),
+                insert("_handleInsertFromPasswordsCommand:"),
+                insert("_handleInsertFromCreditCardsCommand:"),
+            ],
+        )
     }
 
     // Menus as WebKit built them in a WKWebView probe on 27.09.2026.
@@ -276,7 +475,7 @@ mod tests {
         vec![item("WKMenuItemIdentifierReload", 12), separator()]
     }
     fn loading_menu() -> Vec<NativeItem> {
-        vec![item("forwardContextMenuAction:", 11), separator()]
+        vec![tagged(11), separator()]
     }
     fn frame_menu() -> Vec<NativeItem> {
         vec![item(FRAME_MENU_ITEM, 7), separator()]
@@ -293,23 +492,108 @@ mod tests {
     }
 
     #[test]
+    fn autofill_is_removed() {
+        let mut items = selection_menu();
+        items.push(separator());
+        items.push(autofill());
+        assert_eq!(plan_menu(&items, true, false), MenuPlan::Remove(vec![7, 6]));
+        assert_eq!(plan_menu(&items, false, false), MenuPlan::Remove(vec![7, 6]));
+    }
+
+    #[test]
+    fn a_menu_of_autofill_and_navigation_is_not_shown() {
+        let items = vec![item("WKMenuItemIdentifierReload", 12), separator(), autofill()];
+        assert_eq!(plan_menu(&items, true, false), MenuPlan::Remove(vec![2, 1, 0]));
+        let items = vec![
+            item("WKMenuItemIdentifierGoBack", 9),
+            item("WKMenuItemIdentifierGoForward", 10),
+            tagged(11),
+            separator(),
+            autofill(),
+        ];
+        assert_eq!(plan_menu(&items, false, false), MenuPlan::Remove(vec![4, 3, 2, 1, 0]));
+        assert_eq!(plan_menu(&[autofill()], true, false), MenuPlan::Remove(vec![0]));
+    }
+
+    #[test]
+    fn text_commands_on_a_selection_stay() {
+        assert_eq!(plan_menu(&selection_menu(), true, false), MenuPlan::Remove(vec![]));
+        let items = vec![item("WKMenuItemIdentifierCopy", 8), item("WKMenuItemIdentifierLookUp", 22), autofill()];
+        assert_eq!(plan_menu(&items, true, false), MenuPlan::Remove(vec![2]));
+    }
+
+    /// The menu of a text field: Cut has no identifier, the spelling guesses
+    /// and the Transformations submenu neither; Writing Tools is AppKit's.
+    #[test]
+    fn text_field_commands_stay_by_identifier_or_tag() {
+        let items = vec![
+            tagged(15),
+            tagged(18),
+            separator(),
+            tagged(13),
+            item("WKMenuItemIdentifierCopy", 8),
+            item("WKMenuItemIdentifierPaste", 14),
+            separator(),
+            submenu(Some("WKMenuItemIdentifierSpellingMenu"), vec![item("WKMenuItemIdentifierShowSpellingPanel", 36)]),
+            submenu(Some("WKMenuItemIdentifierSubstitutionsMenu"), vec![item("WKMenuItemIdentifierSmartQuotes", 66)]),
+            submenu(None, vec![tagged(71), tagged(72), tagged(73)]),
+            submenu(Some("WKMenuItemIdentifierSpeechMenu"), vec![tagged(49), tagged(50)]),
+            submenu(Some("__NSTextViewContextSubmenuIdentifierWritingTools"), vec![]),
+        ];
+        assert_eq!(plan_menu(&items, true, false), MenuPlan::Remove(vec![]));
+    }
+
+    #[test]
+    fn links_images_media_and_share_are_removed() {
+        let items = vec![
+            item("WKMenuItemIdentifierOpenLink", 33),
+            item("WKMenuItemIdentifierOpenLinkInNewWindow", 1),
+            item("WKMenuItemIdentifierDownloadLinkedFile", 2),
+            item("WKMenuItemIdentifierCopyLink", 3),
+            separator(),
+            item("WKMenuItemIdentifierCopyImage", 6),
+            item("WKMenuItemIdentifierDownloadMedia", 76),
+            item("WKMenuItemIdentifierShowHideMediaControls", 78),
+            tagged(79),
+            item("WKMenuItemIdentifierInspectElement", 57),
+            submenu(Some("WKMenuItemIdentifierShareMenu"), vec![]),
+            // A submenu of formatting, which Mine's editor does not take.
+            submenu(None, vec![tagged(41), tagged(42)]),
+        ];
+        let all: Vec<usize> = (0..items.len()).rev().collect();
+        assert_eq!(plan_menu(&items, true, false), MenuPlan::Remove(all));
+    }
+
+    #[test]
+    fn a_tag_counts_only_on_a_webkit_command() {
+        let appkit = NativeItem { identifier: Some("_someAppKitCommand:".to_owned()), tag: 8, action: Some("_someAppKitCommand:".to_owned()), ..NativeItem::default() };
+        assert_eq!(plan_menu(&[appkit], true, false), MenuPlan::Remove(vec![0]));
+    }
+
+    #[test]
     fn reload_and_stop_never_reach_the_screen() {
-        assert_eq!(plan_menu(&page_menu(), true), MenuPlan::Remove(vec![1, 0]));
-        assert_eq!(plan_menu(&loading_menu(), false), MenuPlan::Remove(vec![1, 0]));
+        assert_eq!(plan_menu(&page_menu(), true, false), MenuPlan::Remove(vec![1, 0]));
+        assert_eq!(plan_menu(&loading_menu(), false, false), MenuPlan::Remove(vec![1, 0]));
     }
 
     #[test]
-    fn back_and_forward_are_removed_and_text_commands_stay() {
-        let mut items = vec![item("WKMenuItemIdentifierGoBack", 9), item("WKMenuItemIdentifierGoForward", 10), separator()];
-        items.extend(selection_menu());
-        assert_eq!(plan_menu(&items, true), MenuPlan::Remove(vec![2, 1, 0]));
-        assert_eq!(plan_menu(&selection_menu(), true), MenuPlan::Remove(vec![]));
+    fn a_click_inside_a_video_frame_opens_mine_menu() {
+        let items = vec![item("WKMenuItemIdentifierCopy", 8), separator(), autofill()];
+        assert_eq!(plan_menu(&items, true, true), MenuPlan::ReplaceWithMineMenu);
+        assert_eq!(plan_menu(&[autofill()], true, true), MenuPlan::ReplaceWithMineMenu);
     }
 
     #[test]
-    fn only_the_main_window_turns_a_frame_menu_into_mine() {
-        assert_eq!(plan_menu(&frame_menu(), true), MenuPlan::ReplaceWithMineMenu);
-        assert_eq!(plan_menu(&frame_menu(), false), MenuPlan::Remove(vec![1]));
+    fn a_click_outside_a_video_frame_follows_the_text_rule() {
+        let items = vec![item("WKMenuItemIdentifierCopy", 8), separator(), autofill()];
+        assert_eq!(plan_menu(&items, true, false), MenuPlan::Remove(vec![2, 1]));
+    }
+
+    #[test]
+    fn only_a_tab_turns_a_frame_menu_into_mine() {
+        assert_eq!(plan_menu(&frame_menu(), true, false), MenuPlan::ReplaceWithMineMenu);
+        assert_eq!(plan_menu(&frame_menu(), false, false), MenuPlan::Remove(vec![1, 0]));
+        assert_eq!(plan_menu(&[autofill()], false, true), MenuPlan::Remove(vec![0]));
     }
 
     #[test]
@@ -321,7 +605,25 @@ mod tests {
             separator(),
             item("WKMenuItemIdentifierLookUp", 22),
         ];
-        assert_eq!(plan_menu(&items, true), MenuPlan::Remove(vec![3, 2]));
+        assert_eq!(plan_menu(&items, true, false), MenuPlan::Remove(vec![3, 2]));
+    }
+
+    #[test]
+    fn the_log_names_items_without_titles() {
+        let items = vec![item("WKMenuItemIdentifierCopy", 8), separator(), autofill()];
+        assert_eq!(
+            describe(&items),
+            "WKMenuItemIdentifierCopy#8 | -#0{_handleInsertFromContactsCommand:#0 _handleInsertFromPasswordsCommand:#0 _handleInsertFromCreditCardsCommand:#0}"
+        );
+    }
+
+    #[test]
+    fn the_pointer_over_a_video_is_known_per_page() {
+        report_video_pointer("tab-pointer-a", true);
+        assert!(video_pointer_over("tab-pointer-a"));
+        assert!(!video_pointer_over("tab-pointer-b"));
+        report_video_pointer("tab-pointer-a", false);
+        assert!(!video_pointer_over("tab-pointer-a"));
     }
 
     /// Е2.16: a tab page made again replaces its old view, so an address the

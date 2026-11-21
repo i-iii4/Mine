@@ -642,7 +642,9 @@ function RangeKeys({ view }: { view: EditorView }) {
       aria-label="Table cells"
       data-table-range-keys=""
       spellCheck={false}
-      style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none", resize: "none", overflow: "hidden" }}
+      // An unseen field: no ring of the browser, which a focused field always
+      // has in WebKit, and no line of the focus ring log (DESIGN_SYSTEM.md).
+      style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none", resize: "none", overflow: "hidden", outline: "none" }}
       onCopy={copy}
       onCut={(event) => {
         copy(event);

@@ -799,6 +799,12 @@ export const icloudDownloadProgress = (mediaRef: string) =>
 export const youtubePlayerUrl = (sourceUrl: string) =>
   invoke<string>("youtube_player_url", { sourceUrl });
 
+/** Whether the pointer is over a source video frame of this page now. A
+ *  right click meanwhile opens Mine's menu: the frame's own events never
+ *  reach the page. See SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника». */
+export const reportSourceVideoPointer = (over: boolean) =>
+  invoke<void>("report_source_video_pointer", { over });
+
 /** State of a card's Download Media job, as the shell reports it.
  *  See SPEC_MEDIA_ASSET_ACTIONS.md «Download Media». */
 export type SourceVideoDownloadState =

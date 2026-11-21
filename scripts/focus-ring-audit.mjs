@@ -10,6 +10,17 @@
 // pointer: no ring of its own after a press, and the hover back under the still
 // pointer when the menu closes. The full App runs on a Tauri mock. Starts and
 // stops its own Vite.
+//
+// An open card with its YouTube source in the player, above an article with a
+// link and a picture, in the editor and in reading (21.11.2026): the ways a
+// person leaves the focus somewhere in it, each followed by a key, and every
+// focusable element of it after a key. The player's frame, its source video
+// menu closed by Escape or a press beside it, on the page and in the menu
+// window; a picture's right click menu and its ellipsis menu closed the same
+// ways, Copy Media and Create Element that close them; text selected in the
+// article and copied; the card opened from the feed by a press and by keys.
+// Last, that a ring none of these ways shows is named in Mine's log
+// (src/lib/focusRingLog.ts).
 import assert from "node:assert/strict";
 import { webkit } from "playwright";
 import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
@@ -41,8 +52,27 @@ const NOTE_BODY = [
   "",
 ].join("\n");
 
-/** The Tauri bridge the App boots on: a space of notes, links and pictures. */
-function tauriMock(noteBody) {
+/** The article of the card with a YouTube source: a paragraph, a link, a
+ *  picture of the space and text under it. */
+const SOURCE_BODY = [
+  "A paragraph of the article above its picture, with words to select.",
+  "",
+  "Text with a [link](https://example.com) in it.",
+  "",
+  "![](Media/picture-3.svg)",
+  "",
+  "The last paragraph of the article.",
+].join("\n");
+
+/** The page the player's frame shows: YouTube's own refusal, as in the
+ *  snapshot of 21.11.2026. */
+const PLAYER_PAGE = "<!doctype html><html><body style='margin:0;background:#000;color:#fff;font:14px sans-serif'><p>This video is unavailable</p><a href='https://www.youtube.com/'>Watch on YouTube</a></body></html>";
+
+/** The Tauri bridge the App boots on: a space of notes, links and pictures.
+ *  `source` gives card 1 a YouTube source and `SOURCE_BODY`; `readOnly`
+ *  refuses the editor, so the article stays in reading (SPEC_EDITING.md,
+ *  Л2.8); `menuWindow` has menus open in the menu window. */
+function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow = false }) {
   const card = (i) => {
     const kind = i % 3 === 1 ? "note" : i % 3 === 2 ? "link" : "image";
     return {
@@ -61,7 +91,10 @@ function tauriMock(noteBody) {
       body: kind === "note" ? noteBody : "", body_hash: `h${i}`,
     };
   };
-  const blocks = Array.from({ length: 24 }, (_, i) => card(i + 1));
+  const withSource = (block) => (sourceBody !== null && block.id === 1
+    ? { ...block, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", body: sourceBody }
+    : block);
+  const blocks = Array.from({ length: 24 }, (_, i) => withSource(card(i + 1)));
   const find = (args) => blocks.find((b) => b.slug === args?.slug) ?? blocks[0];
   const answers = {
     get_vault_path: "/vault",
@@ -77,27 +110,49 @@ function tauriMock(noteBody) {
     list_taxonomy_snapshot: { generation: 1, tags: [{ tag: "Inbox", count: blocks.length }], channels: [], total_blocks: blocks.length, memberships: blocks.map((b) => ({ block_id: b.id, tag: "Inbox" })) },
     list_pending_thumb_upgrades: [],
     search_grid_blocks: { generation: 1, search_generation: 1, blocks, has_more: false, next_cursor: null, cursor_reset: false },
-    begin_note_edit: find,
+    begin_note_edit: (args) => {
+      if (readOnly) throw new Error("The note is read-only.");
+      return find(args);
+    },
     // The open card checks the file once its listener is in place (SPEC_EDITING.md, Л4.1).
     note_body_state: (args) => { const b = find(args); return { body_hash: b.body_hash, body: b.body }; },
     get_block: find,
     end_note_edit: null,
     list_card_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [{ kind: "site", label: "example.com", blocks: blocks.slice(1, 4) }] }),
+    youtube_player_url: `${location.origin}/__focus-ring-player.html`,
+    // Copy Media and Create Element succeed: their menu closes.
+    create_media_asset_card: { value: null, cards: [] },
+    ...(menuWindow ? { menu_panel_prepare: { ready: true } } : {}),
   };
+  try {
+    if (menuWindow) localStorage.setItem("mine.menus", "window");
+  } catch { /* menus on the page */ }
   let callback = 1;
+  const listeners = [];
+  window.__focusRingCommands = [];
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
     convertFileSrc: () => `${location.origin}/feed-scroll-audit/audit-0.svg`,
     transformCallback: (fn) => { const id = callback++; window[`_${id}`] = fn; return id; },
     unregisterCallback: () => {},
     invoke: async (command, args) => {
+      window.__focusRingCommands.push({ command, args });
       const answer = answers[command];
       if (answer !== undefined) return typeof answer === "function" ? answer(args) : answer;
-      if (command.startsWith("plugin:event|listen")) return callback++;
+      if (command.startsWith("plugin:event|listen")) {
+        listeners.push({ event: args.event, handler: args.handler });
+        return callback++;
+      }
       return null;
     },
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+  /** The backend's event, as the shell sends it. */
+  window.__focusRingFire = (event, payload) => {
+    for (const listener of listeners) {
+      if (listener.event === event) window[`_${listener.handler}`]?.({ event, id: 0, payload });
+    }
+  };
 }
 
 const FOCUSABLE = "a[href],button,input,textarea,select,[tabindex],[contenteditable]";
@@ -115,12 +170,13 @@ const failures = [];
 try {
   browser = await webkit.launch({ headless: true });
 
-  const fresh = async (view = "full") => {
+  const fresh = async (view = "full", mock = {}) => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 760 }, colorScheme: "dark" });
     page.setDefaultTimeout(10000);
     page.setDefaultNavigationTimeout(COLD_START_MS);
     page.on("pageerror", (error) => failures.push(`page error: ${error.message}`));
-    await page.addInitScript(tauriMock, NOTE_BODY);
+    await page.route("**/__focus-ring-player.html", (route) => route.fulfill({ contentType: "text/html", body: PLAYER_PAGE }));
+    await page.addInitScript(tauriMock, { noteBody: NOTE_BODY, ...mock });
     await page.addInitScript((cardView) => {
       try { localStorage.setItem("mine.detail.cardView", cardView); } catch { /* the default view */ }
     }, view);
@@ -293,6 +349,178 @@ try {
     await page.keyboard.press("Enter");
     await settle(page, 1200);
     await sweep(page, "an open note in Peek");
+    await page.close();
+  }
+
+  // ── An open card with its YouTube source (21.11.2026) ────────────────
+  // The ways a person leaves the focus somewhere in the card, each followed
+  // by a key, as the person's next key would; then every focusable element
+  // of the card after a key.
+  const keyThenNoRing = async (page, label) => {
+    await page.keyboard.press("Shift");
+    await settle(page, 150);
+    await expectNoRing(page, `${label}, then a key`);
+  };
+  const openSourceCard = async (page) => {
+    await page.getByText("Card 1", { exact: true }).first().click();
+    await page.locator("[data-youtube-source-player] iframe").waitFor();
+    await settle(page, 1200);
+    const frame = await page.locator("[data-source-video-surface]").boundingBox();
+    return { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+  };
+  /** The menu window's backend closes the menu the tab asked for: the
+   *  window gives the keyboard back, as on Escape or a press beside it. */
+  const closeInMenuWindow = async (page, reason) => {
+    await page.waitForFunction(() => window.__focusRingCommands.some((call) => call.command === "menu_panel_open"));
+    await page.evaluate((why) => {
+      const open = window.__focusRingCommands.filter((call) => call.command === "menu_panel_open").at(-1);
+      window.dispatchEvent(new window.FocusEvent("blur"));
+      window.__focusRingFire("menu-panel-to-source", { menu: open.args.request.menu, seq: 1, body: { kind: "closed", reason: why, key_returned: true } });
+      window.dispatchEvent(new window.FocusEvent("focus"));
+    }, reason);
+    await settle(page);
+  };
+  for (const reading of [false, true]) {
+    const where = reading ? "the YouTube card in reading" : "the YouTube card in the editor";
+    const mock = { sourceBody: SOURCE_BODY, readOnly: reading };
+    {
+      const page = await fresh("full", mock);
+      const inFrame = await openSourceCard(page);
+      await keyThenNoRing(page, `${where}: opened by a press`);
+      await page.mouse.click(inFrame.x, inFrame.y);
+      await settle(page);
+      await keyThenNoRing(page, `${where}: the player's frame pressed`);
+      await page.getByText("The last paragraph of the article.").click();
+      await settle(page);
+      await keyThenNoRing(page, `${where}: the text pressed after the player's frame`);
+      const text = await page.getByText("A paragraph of the article").boundingBox();
+      await page.mouse.move(text.x + 4, text.y + text.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(text.x + 220, text.y + text.height / 2, { steps: 8 });
+      await page.mouse.up();
+      await settle(page);
+      await keyThenNoRing(page, `${where}: text selected in the article`);
+      await page.keyboard.press("Meta+c");
+      await settle(page, 150);
+      await expectNoRing(page, `${where}: the selected text copied`);
+      await page.mouse.click(inFrame.x, inFrame.y);
+      await settle(page);
+      await page.keyboard.press("Tab");
+      await settle(page, 150);
+      await expectNoRing(page, `${where}: Tab out of the player's frame`);
+      await sweep(page, where);
+      await page.close();
+    }
+    for (const menuWindow of [false, true]) {
+      for (const close of ["Escape", "a press beside it"]) {
+        const page = await fresh("full", { ...mock, menuWindow });
+        const inFrame = await openSourceCard(page);
+        // A right click in the frame: the shell sends its point and the
+        // player replays it as a right click on itself (YoutubeSourcePlayer).
+        await page.mouse.click(inFrame.x, inFrame.y, { button: "right" });
+        await page.evaluate((point) => window.__focusRingFire("source-video-context-menu", point), inFrame);
+        await settle(page);
+        if (menuWindow) await closeInMenuWindow(page, close === "Escape" ? "escape" : "outside");
+        else {
+          await page.locator("[data-source-video-menu]").waitFor();
+          if (close === "Escape") await page.keyboard.press("Escape");
+          else await page.mouse.click(inFrame.x, inFrame.y + 300);
+          await settle(page);
+        }
+        await keyThenNoRing(page, `${where}: the source video menu ${menuWindow ? "in the menu window" : "on the page"} closed by ${close}`);
+        await page.close();
+      }
+    }
+  }
+  {
+    const page = await fresh("full", { sourceBody: SOURCE_BODY });
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await settle(page, 1200);
+    await keyThenNoRing(page, "the YouTube card opened by keys");
+    await page.close();
+  }
+
+  // A picture's menus: the right click's and the ellipsis's, closed by
+  // Escape, by a press beside them, by Copy Media and by Create Element, on
+  // the page and in the menu window.
+  const openPictureCard = async (page) => {
+    await page.getByText("Card 3", { exact: true }).first().click();
+    await settle(page, 1200);
+    const picture = await page.locator("[data-detail-scroll] [data-detail-media-action-frame]").first().boundingBox();
+    const at = { x: picture.x + picture.width / 2, y: picture.y + picture.height / 2 };
+    await page.mouse.move(at.x, at.y, { steps: 4 });
+    await settle(page, 200);
+    return at;
+  };
+  const pageMenuRow = (page, label) => page.locator("[data-radix-menu-content] [role=menuitem]").filter({ hasText: label }).locator("visible=true").first();
+  for (const close of ["Escape", "a press beside it"]) {
+    for (const opener of ["right click", "ellipsis"]) {
+      const page = await fresh();
+      const at = await openPictureCard(page);
+      if (opener === "right click") await page.mouse.click(at.x, at.y, { button: "right" });
+      else await page.locator("[aria-label='Media actions']").locator("visible=true").first().click();
+      await pageMenuRow(page, "Copy Media").waitFor();
+      if (close === "Escape") await page.keyboard.press("Escape");
+      else await page.mouse.click(40, 700);
+      await settle(page);
+      await keyThenNoRing(page, `the picture's ${opener} menu closed by ${close}`);
+      await page.close();
+    }
+    const page = await fresh("full", { menuWindow: true });
+    const at = await openPictureCard(page);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await closeInMenuWindow(page, close === "Escape" ? "escape" : "outside");
+    await keyThenNoRing(page, `the picture's right click menu in the menu window closed by ${close}`);
+    await page.close();
+  }
+  for (const opener of ["right click", "ellipsis"]) {
+    {
+      const page = await fresh();
+      const at = await openPictureCard(page);
+      if (opener === "right click") await page.mouse.click(at.x, at.y, { button: "right" });
+      else await page.locator("[aria-label='Media actions']").locator("visible=true").first().click();
+      await pageMenuRow(page, "Copy Media").click();
+      await settle(page, 600);
+      if (await page.locator("[data-radix-menu-content][data-state=open]").count()) failures.push(`the picture's ${opener} menu stays open after Copy Media`);
+      await keyThenNoRing(page, `the picture's ${opener} menu closed by Copy Media`);
+      await page.close();
+    }
+    {
+      const page = await fresh();
+      const at = await openPictureCard(page);
+      if (opener === "right click") await page.mouse.click(at.x, at.y, { button: "right" });
+      else await page.locator("[aria-label='Media actions']").locator("visible=true").first().click();
+      await pageMenuRow(page, "Create Element").hover();
+      await page.locator("input[placeholder='Search collections...']").locator("visible=true").first().waitFor();
+      await pageMenuRow(page, "Everything").click();
+      await settle(page, 700);
+      if (await page.locator("[data-radix-menu-content][data-state=open]").count()) failures.push(`the picture's ${opener} menu stays open after Create Element`);
+      await keyThenNoRing(page, `the picture's ${opener} menu closed by Create Element`);
+      await page.close();
+    }
+  }
+
+  // A ring the audit does not know of is named in Mine's log, in WebKit
+  // (src/lib/focusRingLog.ts): an element with no focus look of its own,
+  // put on the page for the check, focused after a key.
+  {
+    const page = await fresh();
+    await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.tabIndex = 0;
+      probe.setAttribute("data-focus-ring-probe", "");
+      probe.textContent = "probe";
+      document.body.append(probe);
+    });
+    await page.keyboard.press("Shift");
+    await page.evaluate(() => document.querySelector("[data-focus-ring-probe]").focus());
+    await settle(page, 150);
+    const lines = await page.evaluate(() => window.__focusRingCommands
+      .filter((call) => call.command === "plugin:log|log" && call.args.message.startsWith("Browser focus ring"))
+      .map((call) => call.args.message));
+    if (lines.length === 1 && lines[0].includes("span[tabindex=0][data-focus-ring-probe]") && !lines[0].includes("probe\"")) console.log(`PASS: the log names an element that shows the browser's ring: ${lines[0]}`);
+    else failures.push(`the browser's ring is not named in the log: ${JSON.stringify(lines)}`);
     await page.close();
   }
 

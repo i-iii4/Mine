@@ -105,6 +105,7 @@ vi.mock("@/lib/commands", () => ({
   resolveNoteLink: vi.fn(),
   icloudDownloadProgress: vi.fn(),
   youtubePlayerUrl: vi.fn(),
+  reportSourceVideoPointer: vi.fn(async () => undefined),
   startSourceVideoDownload: vi.fn(async () => null),
   cancelSourceVideoDownload: vi.fn(async () => null),
   sourceVideoDownloadStatus: vi.fn(async () => null),

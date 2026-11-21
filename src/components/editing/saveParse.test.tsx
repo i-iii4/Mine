@@ -45,6 +45,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
 }));
 
 vi.mock("@/lib/commands", () => ({
+  reportSourceVideoPointer: vi.fn(async () => undefined),
   getBlock: vi.fn(async () => null),
   resolveNoteLink: vi.fn(async () => null),
   toggleTaskItem: vi.fn(),

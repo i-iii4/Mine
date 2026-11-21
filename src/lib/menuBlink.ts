@@ -18,11 +18,20 @@
 // runs as without the blink, exactly once: a second press or Enter during the
 // blink chooses nothing.
 //
+// One choice at a time in a menu, its submenus included (21.11.2026): while
+// an item blinks, a press on another item of the same menu chooses nothing,
+// and neither does an item of a menu that is closing, whether it is pressed
+// then or its blink ends then. Otherwise a second item pressed during the
+// first one's blink ran its command too, once the first had closed the menu
+// and the menu's closing motion still held the second item: two cards from
+// one Create Element. The menu's root (`DropdownMenu`) keeps the scope the
+// items share (`MenuBlinkScopeContext`).
+//
 // A row of a menu with a search field is not the menu's own item: the menu
 // chooses it itself, by a press or by Enter in the field. Such a row blinks
 // the same way through `useMenuRowBlink` (user's decision of 15.11.2026).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { MOTION_MENU_BLINK_MS } from "./motion";
 
 /** The attribute an item carries while its highlight is out (global.css). */
@@ -47,11 +56,45 @@ export function setMenuBlinkMsForTests(ms: number): void {
  *  is the item. */
 type MenuSelectEvent = Event;
 
+/** What the items of one menu share: the blink under way in it, and whether
+ *  the menu is closing. */
+export interface MenuBlinkScope {
+  /** The blink of one of the menu's items, while it lasts. */
+  blink: object | null;
+  /** The menu is closed or closing: its items stay on the page for the
+   *  closing motion only. */
+  closed: boolean;
+  /** The count of the menu's openings: a blink from an opening before
+   *  this one chooses nothing in it. */
+  opening: number;
+}
+
+/** The scope of the menu an item is in, set by the menu's root; none
+ *  outside a menu root. */
+export const MenuBlinkScopeContext = createContext<MenuBlinkScope | null>(null);
+
+/** A menu root's scope, closed until the menu opens. */
+export function createMenuBlinkScope(open: boolean): MenuBlinkScope {
+  return { blink: null, closed: !open, opening: 0 };
+}
+
+/** The menu opened or started closing. */
+export function setMenuBlinkScopeOpen(scope: MenuBlinkScope, open: boolean): void {
+  if (open && scope.closed) {
+    // A blink of the last opening still running chooses nothing in this one.
+    scope.opening += 1;
+    scope.blink = null;
+  }
+  scope.closed = !open;
+}
+
 interface Blink {
   /** `blinking` until the blink is over; `choosing` while the item is chosen
    *  again, the one select that passes through. */
   state: "blinking" | "choosing";
   timers: number[];
+  /** The opening of the menu it started in (`MenuBlinkScope.opening`). */
+  opening: number;
 }
 
 /** An item's select with its blink: `onSelect` runs once the blink is over,
@@ -63,23 +106,41 @@ export function useMenuItemBlink<E extends MenuSelectEvent>(
   const blinkRef = useRef<Blink | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const scope = useContext(MenuBlinkScopeContext);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+
+  /** The item's blink is over, run or dropped: the menu may take another
+   *  choice. */
+  const end = useCallback((blink: Blink) => {
+    if (blinkRef.current === blink) blinkRef.current = null;
+    if (scopeRef.current?.blink === blink) scopeRef.current.blink = null;
+  }, []);
 
   useEffect(() => () => {
-    for (const timer of blinkRef.current?.timers ?? []) window.clearTimeout(timer);
-    blinkRef.current = null;
-  }, []);
+    const blink = blinkRef.current;
+    for (const timer of blink?.timers ?? []) window.clearTimeout(timer);
+    if (blink) end(blink);
+  }, [end]);
 
   const select = useCallback((event: E) => {
     const blink = blinkRef.current;
     if (blink?.state === "choosing") {
       // The item chosen again once its blink was over: the command runs and
       // the menu closes as the item's own select decides.
-      blinkRef.current = null;
+      end(blink);
       onSelectRef.current?.(event);
       return;
     }
     if (blink?.state === "blinking") {
       // A second press or Enter during the blink chooses nothing.
+      event.preventDefault();
+      return;
+    }
+    const menu = scopeRef.current;
+    if (menu && (menu.closed || menu.blink !== null)) {
+      // Another item of the menu blinks, or the menu is closing: this
+      // choice is not taken.
       event.preventDefault();
       return;
     }
@@ -91,25 +152,29 @@ export function useMenuItemBlink<E extends MenuSelectEvent>(
     }
     // The menu stays open while the item blinks.
     event.preventDefault();
-    const next: Blink = { state: "blinking", timers: [] };
+    const next: Blink = { state: "blinking", timers: [], opening: menu?.opening ?? 0 };
     next.timers.push(
       window.setTimeout(() => setOff(false), ms / 2),
       window.setTimeout(() => {
         if (blinkRef.current !== next) return;
-        // The menu closed meanwhile (Escape, a press outside): nothing runs.
-        if (!item.isConnected) {
-          blinkRef.current = null;
+        // The menu closed meanwhile (Escape, a press outside, another
+        // command): nothing runs, though its closing motion still holds the
+        // item or the menu opened again.
+        const now = scopeRef.current;
+        if (!item.isConnected || (now && (now.closed || now.opening !== next.opening))) {
+          end(next);
           return;
         }
         next.state = "choosing";
         // Chosen the way the menu chooses an item: its own click path.
         item.click();
-        if (blinkRef.current === next) blinkRef.current = null;
+        end(next);
       }, ms),
     );
     blinkRef.current = next;
+    if (menu) menu.blink = next;
     setOff(true);
-  }, []);
+  }, [end]);
 
   return { onSelect: select, off };
 }

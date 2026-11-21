@@ -244,6 +244,20 @@
   color: inherit;
 }
 
+/* A link of the article in the keyboard's focus: the ring of a button
+   (`focus-visible:outline-1 outline-ring`, the summary of a fold in the same
+   article), outside the words, as a link has no plate to hold it inside. Not
+   the browser's ring (DESIGN_SYSTEM.md, «Своя рамка фокуса у каждого
+   элемента»). */
+.mine-article a {
+  outline: none;
+}
+
+.mine-article a:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
+
 /* Ч11.3. A note embed stands on a line of its own, centred, with the media
    paragraph's margins; several in a row stand under each other with the
    media's gap (`[data-article-media-stack]`, global.css). */

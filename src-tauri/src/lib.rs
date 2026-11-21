@@ -17,6 +17,9 @@ pub mod clipper_registration;
 pub mod domain;
 #[cfg(feature = "desktop")]
 mod frame_context_menu;
+/// The hook on WebKit's context menu, for `tests/frame_context_menu_window.rs`.
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+pub use frame_context_menu::native as frame_context_menu_native;
 #[cfg(feature = "desktop")]
 mod menu_panel;
 /// The menu panel's own window, for `tests/menu_panel_window.rs`.
@@ -256,6 +259,7 @@ pub fn run() {
             commands::settings::delete_orphan_media,
             commands::native_shell_smoke::report_native_shell_smoke,
             commands::youtube_player::youtube_player_url,
+            commands::youtube_player::report_source_video_pointer,
             commands::source_video_download::start_source_video_download,
             commands::source_video_download::cancel_source_video_download,
             commands::source_video_download::source_video_download_status,

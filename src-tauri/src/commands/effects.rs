@@ -137,6 +137,7 @@ pub const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("delete_orphan_media", Effect::ChangesSources),
     ("report_native_shell_smoke", Effect::Reads),
     ("youtube_player_url", Effect::Reads),
+    ("report_source_video_pointer", Effect::Reads),
     ("start_source_video_download", Effect::Reads),
     ("cancel_source_video_download", Effect::Reads),
     ("source_video_download_status", Effect::Reads),
@@ -208,6 +209,8 @@ pub const MAIN_THREAD_COMMANDS: &[(&str, &str)] = &[
     ("reorder_known_vaults", "the app's settings"),
     ("report_native_shell_smoke", "a diagnostics report outside any space"),
     ("youtube_player_url", "an address of the app's local player page"),
+    // A page's reports keep the order it sent them in.
+    ("report_source_video_pointer", "the pointer over a source video in memory"),
     // A page's reports keep the order it sent them in (SPEC_EDITING.md,
     // Л3.9): the pool would run two of them in any order.
     ("report_note_edits", "edit sessions in memory"),

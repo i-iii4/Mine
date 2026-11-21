@@ -6,6 +6,7 @@ import { DeleteSourceVideoDialog, YoutubeSourcePlayer } from "./YoutubeSourcePla
 
 vi.mock("@/lib/commands", () => ({
   cancelSourceVideoDownload: vi.fn(async () => null),
+  reportSourceVideoPointer: vi.fn(async () => undefined),
   sourceVideoDownloadStatus: vi.fn(async () => null),
   startSourceVideoDownload: vi.fn(async () => null),
   youtubePlayerUrl: vi.fn(async () => "http://localhost:4321/youtube/9KDDhAOyv9k"),
