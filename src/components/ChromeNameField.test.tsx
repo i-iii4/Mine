@@ -106,8 +106,16 @@ describe("ChromeNameField", () => {
     fireEvent.change(input, { target: { value: "Inbox 2" } });
     fireEvent.blur(input);
     await waitFor(() => expect(save).toHaveBeenCalledWith("Inbox 2"));
+    // The edit ends once the save has answered, a task after the call: under
+    // the load of the full run the name at rest came back after the check
+    // above (21.11.2026), so the test waits for the name, not for the call.
+    const rest = await waitFor(() => {
+      const name = container.querySelector("[data-audit-name]");
+      expect(name).not.toBeNull();
+      return name!;
+    });
 
-    fireEvent.click(container.querySelector("[data-audit-name]")!);
+    fireEvent.click(rest);
     expect(screen.getByRole("textbox", { name: "Rename collection" })).toBeInTheDocument();
     rerenderWith("two");
     expect(screen.queryByRole("textbox", { name: "Rename collection" })).toBeNull();
