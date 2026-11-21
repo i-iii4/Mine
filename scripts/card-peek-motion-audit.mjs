@@ -52,6 +52,7 @@ const entry = "/card-peek-motion-audit-entry.js";
 const STAND_PAGE = `
   import React from 'react';
   import {createRoot} from 'react-dom/client';
+  import {flushSync} from 'react-dom';
   import {CardPeek} from '/src/components/CardPeek.tsx';
   import {installMotionLevel} from '/src/lib/motion.ts';
   import {listenPeekInput} from '/src/lib/cardPeekSource.ts';
@@ -70,17 +71,24 @@ const STAND_PAGE = `
       setState((s)=>({...s,block:{slug,id:sequence},opening:{sequence,slug,from:peekOpeningFrom(lastPeekInput(),slug,performance.now()),restored:false},exit:'return'}));
     };
     const close=()=>setState((s)=>({...s,block:null,exit:'return'}));
-    window.__switchPlace=()=>setState((s)=>({...s,block:null,exit:'switch',place:s.place==='one'?'two':'one'}));
+    // The stand's commands commit in the task that calls them, as the app's
+    // press of a collection or of ⤢ does: React renders a discrete event's
+    // update before the event's task ends. Called from the audit's script,
+    // outside any event, React would render it in a task of its own, and a
+    // frame could come between: the frame after the trigger's mark would
+    // show the page as it was before it, and the audit would read that
+    // frame as the motion's first.
+    window.__switchPlace=()=>flushSync(()=>setState((s)=>({...s,block:null,exit:'switch',place:s.place==='one'?'two':'one'})));
     window.__hideCards=()=>{for(const card of document.querySelectorAll('[data-feed-card-frame]'))card.style.display='none';};
     // The page's side of the way to the full page and back (App.tsx, О17):
     // the full page laid out unseen until the window hands it over, and
     // shown until the window comes to take it.
-    window.__expand=()=>setState((s)=>({...s,full:s.block,block:null,exit:'expand',handover:'toFull'}));
-    window.__collapse=()=>setState((s)=>{
+    window.__expand=()=>flushSync(()=>setState((s)=>({...s,full:s.block,block:null,exit:'expand',handover:'toFull'})));
+    window.__collapse=()=>flushSync(()=>setState((s)=>{
       sequence+=1;
       const slug=s.full.slug;
       return {...s,block:s.full,opening:{sequence,slug,from:'full',restored:false},exit:'return',full:null,handover:'toWindow'};
-    });
+    }));
     const handOver=()=>setState((s)=>({...s,handover:null}));
     const content=(block,id)=>h('div',{'data-detail-root':'',id,style:{padding:24,height:'100%',boxSizing:'border-box'}},
       h('button',{id:id?undefined:'close',onClick:close,style:{width:32,height:32}},'×'),
@@ -102,7 +110,11 @@ const STAND_PAGE = `
 /** Records every frame from now on: the window's place and opacity, the
  *  scrim's opacity, the surface's box, the content's opacity, and whether the
  *  card in the feed shows. Read after the frame is produced, so it is what
- *  the frame showed. Clicks are marked with the time they came. */
+ *  the frame showed. Each frame has its place in the record, `index`; a
+ *  click or a trigger is marked with the number of frames recorded before
+ *  it, so a frame is after it when its `index` is not below the mark. Not
+ *  the time: WebKit gives performance.now() to the millisecond, and a frame
+ *  drawn just before a trigger can carry the trigger's own time. */
 function installRecorder() {
   window.__frames = [];
   window.__clicks = [];
@@ -163,7 +175,7 @@ function installRecorder() {
   const loop = () => {
     const frameTime = document.timeline.currentTime;
     if (window.__recording) {
-      const record = { at: performance.now(), frameTime, ...read() };
+      const record = { index: window.__frames.length, at: performance.now(), frameTime, ...read() };
       window.__frames.push(record);
       setTimeout(() => {
         record.painted = { at: record.at, frameTime: record.frameTime, ...read() };
@@ -172,7 +184,7 @@ function installRecorder() {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-  window.addEventListener("click", () => window.__clicks.push(performance.now()), true);
+  window.addEventListener("click", () => window.__clicks.push(window.__frames.length), true);
   window.__read = read;
 }
 
@@ -280,8 +292,8 @@ try {
   const leaving = ({ frames: all, clicks }) => {
     const click = clicks.at(-1);
     assert(click !== undefined, "a click was heard");
-    const before = all.filter((frame) => frame.at < click && frame.present).at(-1);
-    const after = all.filter((frame) => frame.at >= click);
+    const before = all.filter((frame) => frame.index < click && frame.present).at(-1);
+    const after = all.filter((frame) => frame.index >= click);
     const withWindow = after.filter((frame) => frame.present);
     const gone = after.find((frame, index) => !frame.present && index > 0);
     return { before, after, withWindow, gone };
@@ -386,7 +398,7 @@ try {
   for (const [name, close] of [
     ["a press on the scrim's side", (page) => page.mouse.click(12, 500)],
     ["a change of collection", (page) => page.evaluate(() => {
-      window.__clicks.push(performance.now());
+      window.__clicks.push(window.__frames.length);
       window.__switchPlace();
     })],
     ["a card gone from the screen", async (page) => {
@@ -461,7 +473,7 @@ try {
     if (typeof wait === "number") {
       assert(share(before) > 1e-3 && share(before) < NUDGE_SHARE - 1e-3, `midway: between its place and the step (${share(before)})`);
       // The step was still on its way down in the last frame before the press.
-      const stepFrames = run.frames.filter((frame) => frame.present && frame.at < run.clicks.at(-1));
+      const stepFrames = run.frames.filter((frame) => frame.present && frame.index < run.clicks.at(-1));
       const previous = stepFrames.at(-2);
       const stepSpeed = (share(before) - share(previous)) / (before.frameTime - previous.frameTime);
       const leavingSpeed = (share(first) - share(before)) / (first.frameTime - before.frameTime);
@@ -482,7 +494,7 @@ try {
     await page.click("#card-0");
     await frames(page, 3);
     const opened = await recorded(page);
-    const firstAfter = opened.frames.find((frame) => frame.at >= opened.clicks[0]);
+    const firstAfter = opened.frames.find((frame) => frame.index >= opened.clicks[0]);
     assert(firstAfter?.present, "Off: the window in the first frame after the press");
     near(firstAfter.opacity, 1, "Off: whole at once", 1e-4);
     near(firstAfter.scrim, 1, "Off: the scrim at once", 1e-4);
@@ -492,7 +504,7 @@ try {
     await page.click("#close");
     await frames(page, 3);
     const closed = await recorded(page);
-    const afterClose = closed.frames.find((frame) => frame.at >= closed.clicks[0]);
+    const afterClose = closed.frames.find((frame) => frame.index >= closed.clicks[0]);
     assert(afterClose && !afterClose.present, "Off: no window in the first frame after the press");
     assert.deepEqual(errors, [], "Off: page errors");
     passed("Off stands the window in the press's frame and takes it off in the next press's frame");
@@ -519,7 +531,7 @@ try {
     await page.click("#close");
     await frames(page, 40);
     const closed = await recorded(page);
-    const last = closed.frames.filter((frame) => frame.at >= closed.clicks[0]).map((frame) => frame.painted).filter((frame) => frame?.present).at(-1);
+    const last = closed.frames.filter((frame) => frame.index >= closed.clicks[0]).map((frame) => frame.painted).filter((frame) => frame?.present).at(-1);
     for (const side of ["x", "y", "width", "height"]) near(last.surface[side], card[side], `Full: the last frame on the card (${side})`, 1.5);
     assert.deepEqual(errors, [], "Full: page errors");
     passed("Full grows out of its card and lands back on it as before");
@@ -544,8 +556,8 @@ try {
   const shownWindow = (frame) => frame.present && !frame.preparing && frame.opacity > 1 - 1e-3;
   /** The frames from the trigger on, read once the frame's callbacks ran. */
   const fromTrigger = (run) => {
-    const at = run.clicks.at(-1);
-    return run.frames.filter((frame) => frame.at >= at).map((frame) => frame.painted).filter(Boolean);
+    const mark = run.clicks.at(-1);
+    return run.frames.filter((frame) => frame.index >= mark).map((frame) => frame.painted).filter(Boolean);
   };
   const FRAME_MS = 1000 / 60;
   /** How far the way may go in its first frame, as a share: the window's
@@ -563,7 +575,7 @@ try {
     await record(page);
     await frames(page, 3);
     await page.evaluate(() => {
-      window.__clicks.push(performance.now());
+      window.__clicks.push(window.__frames.length);
       window.__expand();
     });
     await frames(page, motionName === "full" ? 45 : 25);
@@ -602,7 +614,7 @@ try {
     await record(page);
     await frames(page, 3);
     await page.evaluate(() => {
-      window.__clicks.push(performance.now());
+      window.__clicks.push(window.__frames.length);
       window.__collapse();
     });
     await frames(page, motionName === "full" ? 45 : 25);
@@ -640,7 +652,7 @@ try {
     const place = (await page.evaluate(() => window.__read())).surface;
     await record(page);
     await page.evaluate(() => {
-      window.__clicks.push(performance.now());
+      window.__clicks.push(window.__frames.length);
       window.__expand();
     });
     await frames(page, 3);
@@ -648,7 +660,7 @@ try {
     assert(out[0] && !out[0].present && out[0].fullPage, "Off: the full page in the first frame, no window");
     await record(page);
     await page.evaluate(() => {
-      window.__clicks.push(performance.now());
+      window.__clicks.push(window.__frames.length);
       window.__collapse();
     });
     await frames(page, 3);

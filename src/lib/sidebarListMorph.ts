@@ -30,11 +30,14 @@
 //
 // Going to the table the List's places are read in the frame that crosses,
 // where it is still laid out, and the table's once it takes its look. Going
-// back the table's are read where it stands, and the List is laid out for
-// the read alone: its names wrap by the width (List style Contents, fixed by
-// the user's decision of 15.11.2026), so no places of it hold for another
-// width. The frames of the
-// move read nothing. Only the rows the move shows move: those whose way
+// back the table's are read where it stands, and the List's in a copy of the
+// list laid out as the List beside it for the read alone: its names wrap by
+// the width (List style Contents, fixed by the user's decision of
+// 15.11.2026), so no places of it hold for another width. The list itself
+// keeps the table: putting it in the List and back for the read restyled
+// every row twice in the frame that crossed, which took it past 16.7 ms
+// (SPEC_SIDEBAR_STRIP.md, ЛМ5; Chromium's trace, 21.11.2026). The frames of
+// the move read nothing. Only the rows the move shows move: those whose way
 // passes through the scrollport. Every part moves by `transform` alone and
 // fades by `opacity` alone, by WAAPI. The frame that crosses only writes
 // each moving part where it starts and lets the stylesheet start each
@@ -300,6 +303,8 @@ const LIST_COUNT_FONT_PROPERTY = "--sidebar-list-count-font";
 const LIST_COUNT_ATTRIBUTE = "data-sidebar-list-count";
 /** The strips' cells. */
 const RAIL_SELECTOR = "[data-sidebar-preview-rail]";
+/** The parts a read keeps places of, besides the rows (`ReadLayout`). */
+const READ_PARTS_SELECTOR = "[data-sidebar-row-body], [data-sidebar-meta-count], [data-sidebar-name-cell]";
 /** A name's cell and its text. */
 const NAME_CELL_SELECTOR = "[data-sidebar-name-cell]";
 const NAME_TEXT_SELECTOR = "[data-sidebar-name-text]";
@@ -496,10 +501,12 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
     ownScroll = nav.scrollTop;
   };
 
-  const readLayout = (): ReadLayout => {
-    const port = nav.getBoundingClientRect();
-    const origin = port.top + nav.clientTop - nav.scrollTop;
-    const rows = Array.from(nav.querySelectorAll<HTMLElement>(ROW_SELECTOR));
+  /** The places of the rows of `root`, the list or its copy, laid out as
+   *  they stand. */
+  const readLayout = (root: HTMLElement = nav): ReadLayout => {
+    const port = root.getBoundingClientRect();
+    const origin = port.top + root.clientTop - root.scrollTop;
+    const rows = Array.from(root.querySelectorAll<HTMLElement>(ROW_SELECTOR));
     const boxes: ReadLayout["boxes"] = new Map();
     const names: ReadLayout["names"] = new Map();
     const keepBox = (element: Element | null) => {
@@ -522,8 +529,49 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
       }
       return { top: box.top - origin, bottom: box.bottom - origin, anchor: named.top + named.height / 2 - origin };
     });
-    const listRows = nav.getAttribute(SIDEBAR_LOOK_ATTRIBUTE) === "compact" ? readListRows(rows, places, boxes, names, origin) : null;
-    return { rows, layout: { rows: places, maxScroll: nav.scrollHeight - nav.clientHeight }, boxes, names, portWidth: port.width, listRows };
+    const listRows = root.getAttribute(SIDEBAR_LOOK_ATTRIBUTE) === "compact" ? readListRows(rows, places, boxes, names, origin) : null;
+    return { rows, layout: { rows: places, maxScroll: root.scrollHeight - root.clientHeight }, boxes, names, portWidth: port.width, listRows };
+  };
+
+  /** The List's places at the list's width now, while the list keeps the
+   *  table, and the scroll the List takes for the table's `scroll`: read in
+   *  a copy of the list laid out as the List over the panel, unseen, and
+   *  taken off before the frame paints. The copy is the list's own markup in
+   *  the list's place in the page, so its rules, its inherited values and
+   *  its width are the list's; it leaves out the strips, which the List does
+   *  not lay out (global.css, «List sidebar»), so no picture is asked for.
+   *  Its places are the list's parts', by their order. */
+  const readListBeside = (table: ReadLayout, scroll: number): { list: ReadLayout; scroll: number } => {
+    const box = nav.getBoundingClientRect();
+    // A clone of the list is the list's element: its own markup, deep.
+    const copy = nav.cloneNode(true) as HTMLElement;
+    const parts = new Map<Element, HTMLElement>();
+    const originals = nav.querySelectorAll<HTMLElement>(READ_PARTS_SELECTOR);
+    copy.querySelectorAll(READ_PARTS_SELECTOR).forEach((part, index) => parts.set(part, originals[index]!));
+    for (const rail of copy.querySelectorAll(RAIL_SELECTOR)) rail.remove();
+    setSidebarLook(copy, "compact");
+    Object.assign(copy.style, {
+      position: "absolute",
+      top: "0px",
+      left: "0px",
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+      visibility: "hidden",
+      pointerEvents: "none",
+    });
+    copy.setAttribute("aria-hidden", "true");
+    nav.after(copy);
+    try {
+      const read = readLayout(copy);
+      copy.scrollTop = anchoredScroll(table.layout, read.layout, scroll);
+      const remap = <T>(places: ReadonlyMap<Element, T>): Map<HTMLElement, T> => new Map(Array.from(places, ([part, place]) => [parts.get(part)!, place]));
+      return {
+        list: { ...read, rows: table.rows, boxes: remap(read.boxes), names: remap(read.names) },
+        scroll: copy.scrollTop,
+      };
+    } finally {
+      copy.remove();
+    }
   };
 
   /** How the List, laid out now, stands a row: from its row with the
@@ -917,14 +965,10 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
       table = readLayout();
       setScroll(anchoredScroll(list.layout, table.layout, scroll));
     } else {
-      // The look keeps the table: its places are read where it stands.
+      // The look keeps the table: its places are read where it stands, and
+      // the List's beside it, with the scroll the List takes.
       table = readLayout();
-      // The List laid out for the read alone, with the scroll it takes.
-      setSidebarLook(nav, "compact");
-      list = readLayout();
-      nav.scrollTop = anchoredScroll(table.layout, list.layout, scroll);
-      listScroll = nav.scrollTop;
-      setSidebarLook(nav, "table");
+      ({ list, scroll: listScroll } = readListBeside(table, scroll));
       setScroll(scroll);
     }
     const tableScroll = nav.scrollTop;

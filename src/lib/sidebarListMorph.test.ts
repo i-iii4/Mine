@@ -298,9 +298,17 @@ const TABLE_COUNT = { top: 12, inset: 17 };
 
 const threshold0 = () => sidebarCompactRowsBelowPx();
 
+/** What lays out each part of a list: put on the list, and on every copy
+ *  of it the move makes (sidebarListMorph.ts, `readListBeside`), each copy
+ *  by its own look and its own scroll, as the stylesheet lays out a copy in
+ *  the list's place. */
+type Geometry = (root: HTMLElement, list: () => boolean, scroll: () => number) => void;
+const geometries = new WeakMap<HTMLElement, (geometry: Geometry) => void>();
+
 /** A list scrollport of `ROWS` rows laid out by its look, as the stylesheet
  *  lays it out: the List in the compact look, the table otherwise. Every
- *  look it is put in is logged. */
+ *  look it is put in is logged, and every copy of it made, with the look the
+ *  copy was in when its rows were read. */
 function mountList(width = 400) {
   const threshold = sidebarCompactRowsBelowPx();
   const nav = document.createElement("nav");
@@ -318,7 +326,7 @@ function mountList(width = 400) {
     return row;
   });
   document.body.appendChild(nav);
-  const state = { width, scroll: 0, looks: [] as string[] };
+  const state = { width, scroll: 0, looks: [] as string[], copies: [] as { root: HTMLElement; looks: string[] }[] };
   const setAttribute = nav.setAttribute.bind(nav);
   nav.setAttribute = (name: string, value: string) => {
     if (name === "data-sidebar-look") state.looks.push(value);
@@ -327,27 +335,55 @@ function mountList(width = 400) {
   const isList = () => nav.getAttribute("data-sidebar-look") === "compact";
   const layout = () => (isList() ? listLayout() : tableLayout());
   const rect = (top: number, height: number) => ({ x: 0, y: top, top, left: 0, right: state.width, bottom: top + height, width: state.width, height, toJSON: () => ({}) });
-  nav.getBoundingClientRect = () => rect(0, PORT) as DOMRect;
-  Object.defineProperty(nav, "clientHeight", { configurable: true, get: () => PORT });
-  Object.defineProperty(nav, "scrollHeight", { configurable: true, get: () => layout().maxScroll + PORT });
-  Object.defineProperty(nav, "scrollTop", {
-    configurable: true,
-    get: () => state.scroll,
-    set: (value: number) => {
-      state.scroll = Math.min(Math.max(0, value), Math.max(0, layout().maxScroll));
-    },
+  const placed: Geometry[] = [];
+  const rowsOf = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>("[data-sidebar-row-surface]"));
+  /** Lays out `root`'s parts by `geometry`, and every later copy's. */
+  const addGeometry = (geometry: Geometry) => {
+    placed.push(geometry);
+    geometry(nav, isList, () => state.scroll);
+  };
+  geometries.set(nav, addGeometry);
+  addGeometry((root, list, scroll) => {
+    const rootLayout = () => (list() ? listLayout() : tableLayout());
+    rowsOf(root).forEach((row, index) => {
+      row.getBoundingClientRect = () => {
+        const place = rootLayout().rows[index]!;
+        return rect(place.top - scroll(), place.bottom - place.top) as DOMRect;
+      };
+      const name = row.querySelector("[data-sidebar-name-text]")!;
+      name.getClientRects = () => {
+        const place = rootLayout().rows[index]!;
+        return [rect(place.anchor - scroll() - 8, 16)] as unknown as DOMRectList;
+      };
+    });
   });
-  rows.forEach((row, index) => {
-    row.getBoundingClientRect = () => {
-      const place = layout().rows[index]!;
-      return rect(place.top - state.scroll, place.bottom - place.top) as DOMRect;
+  const portGeometry = (root: HTMLElement, rootLayout: () => RowsLayout, get: () => number, set: (value: number) => void) => {
+    root.getBoundingClientRect = () => rect(0, PORT) as DOMRect;
+    Object.defineProperty(root, "clientHeight", { configurable: true, get: () => PORT });
+    Object.defineProperty(root, "scrollHeight", { configurable: true, get: () => rootLayout().maxScroll + PORT });
+    Object.defineProperty(root, "scrollTop", {
+      configurable: true,
+      get,
+      set: (value: number) => set(Math.min(Math.max(0, value), Math.max(0, rootLayout().maxScroll))),
+    });
+  };
+  portGeometry(nav, layout, () => state.scroll, (value) => { state.scroll = value; });
+  const cloneNode = nav.cloneNode.bind(nav);
+  nav.cloneNode = (deep?: boolean) => {
+    const root = cloneNode(deep) as HTMLElement;
+    const copy = { root, looks: [] as string[] };
+    state.copies.push(copy);
+    const list = () => root.getAttribute("data-sidebar-look") === "compact";
+    let scroll = 0;
+    portGeometry(root, () => (list() ? listLayout() : tableLayout()), () => scroll, (value) => { scroll = value; });
+    const readPort = root.getBoundingClientRect.bind(root);
+    root.getBoundingClientRect = () => {
+      copy.looks.push(root.getAttribute("data-sidebar-look") ?? "");
+      return readPort();
     };
-    const name = row.firstElementChild!;
-    name.getClientRects = () => {
-      const place = layout().rows[index]!;
-      return [rect(place.anchor - state.scroll - 8, 16)] as unknown as DOMRectList;
-    };
-  });
+    for (const geometry of placed) geometry(root, list, () => scroll);
+    return root;
+  };
   /** Gives each row the Contents list's body, its count and its List marks
    *  (Sidebar.tsx). */
   const withCounts = () => rows.forEach((row, index) => {
@@ -364,11 +400,16 @@ function mountList(width = 400) {
     listCount.setAttribute("data-sidebar-count", String(index));
     body.appendChild(listCount);
     row.appendChild(body);
+    if (index === rows.length - 1) addGeometry(countGeometry);
+  });
+  const countGeometry: Geometry = (root, list, scroll) => rowsOf(root).forEach((row, index) => {
+    const body = row.querySelector<HTMLElement>("[data-sidebar-row-body]")!;
+    const count = body.querySelector<HTMLElement>("[data-sidebar-meta-count]")!;
     body.getBoundingClientRect = () => row.getBoundingClientRect();
     count.getBoundingClientRect = () => {
-      const place = layout().rows[index]!;
-      const at = isList() ? LIST_COUNT : TABLE_COUNT;
-      const top = place.top + at.top - state.scroll;
+      const place = (list() ? listLayout() : tableLayout()).rows[index]!;
+      const at = list() ? LIST_COUNT : TABLE_COUNT;
+      const top = place.top + at.top - scroll();
       return { x: state.width - at.inset - 20, y: top, top, bottom: top + 16, left: state.width - at.inset - 20, right: state.width - at.inset, width: 20, height: 16, toJSON: () => ({}) } as DOMRect;
     };
   });
@@ -586,10 +627,13 @@ describe("the scrollport", () => {
     stop();
   });
 
-  it("reads the List's places, laid out for the read, each time the rows gather to it", () => {
+  it("reads the List's places, laid out for the read in a copy beside the list, each time the rows gather to it", () => {
     // Contents wraps a name in the List by the List's width, so the places
     // of the List at rest are not the ones a gathering at another width
     // reaches: they are read anew (user's decision of 15.11.2026, Contents).
+    // The list itself keeps the table: putting it in the List and back for
+    // the read restyled every row twice in the frame that crossed
+    // (SPEC_SIDEBAR_STRIP.md, ЛМ5).
     const { nav, state, threshold } = mountList(sidebarCompactRowsBelowPx() - 20);
     const stop = observeSidebarListMorph(nav);
     report(state.width);
@@ -599,10 +643,14 @@ describe("the scrollport", () => {
     state.width = threshold + 5;
     report(state.width);
     state.looks = [];
+    state.copies = [];
     state.width = threshold - 5;
     report(state.width);
     expect(nav.getAttribute("data-sidebar-rows-fade")).toBe("list");
-    expect(state.looks).toEqual(["compact", "table"]);
+    expect(state.looks).toEqual([]);
+    expect(state.copies.map((copy) => copy.looks.every((look) => look === "compact") && copy.looks.length > 0)).toEqual([true]);
+    expect(state.copies[0]!.root.isConnected).toBe(false);
+    expect(document.querySelectorAll("[data-sidebar-scroll]")).toHaveLength(1);
     stop();
   });
 
@@ -610,22 +658,29 @@ describe("the scrollport", () => {
    *  in the List from 16px to 8px short of the scrollport's right edge, in
    *  the table from 0 in a 133px column; the text from 17px, `textWidth`
    *  wide. The cell keeps a 3px clear tail and a 24px dissolve. */
-  const withNames = (nav: HTMLElement, rows: HTMLElement[], state: { width: number }, textWidth: (index: number) => number, lines: (index: number) => number = () => 1) => rows.map((row, index) => {
-    const text = row.querySelector<HTMLElement>("[data-sidebar-name-text]")!;
-    const cell = document.createElement("span");
-    cell.setAttribute("data-sidebar-name-cell", "");
-    cell.setAttribute("data-sidebar-title-protected-width", "3");
-    cell.setAttribute("data-sidebar-title-fade-width", "24");
-    row.insertBefore(cell, text);
-    cell.appendChild(text);
-    const list = () => nav.getAttribute("data-sidebar-look") === "compact";
-    // In Contents' List, and through the move, the name stands in its lines.
-    const lined = () => list() || cell.hasAttribute("data-sidebar-name-slide");
+  const withNames = (nav: HTMLElement, rows: HTMLElement[], state: { width: number }, textWidth: (index: number) => number, lines: (index: number) => number = () => 1) => {
+    const cells = rows.map((row) => {
+      const text = row.querySelector<HTMLElement>("[data-sidebar-name-text]")!;
+      const cell = document.createElement("span");
+      cell.setAttribute("data-sidebar-name-cell", "");
+      cell.setAttribute("data-sidebar-title-protected-width", "3");
+      cell.setAttribute("data-sidebar-title-fade-width", "24");
+      row.insertBefore(cell, text);
+      cell.appendChild(text);
+      return cell;
+    });
     const box = (left: number, right: number, height = 16) => ({ x: left, y: 0, top: 0, bottom: height, left, right, width: right - left, height, toJSON: () => ({}) }) as DOMRect;
-    cell.getBoundingClientRect = () => (list() ? box(16, state.width - 8, 16 * lines(index)) : box(0, 133));
-    text.getBoundingClientRect = () => box(17, 17 + textWidth(index), lined() ? 16 * lines(index) : 16);
-    return cell;
-  });
+    geometries.get(nav)!((root, list) => {
+      root.querySelectorAll<HTMLElement>("[data-sidebar-name-cell]").forEach((cell, index) => {
+        const text = cell.querySelector<HTMLElement>("[data-sidebar-name-text]")!;
+        // In Contents' List, and through the move, the name stands in its lines.
+        const lined = () => list() || cell.hasAttribute("data-sidebar-name-slide");
+        cell.getBoundingClientRect = () => (list() ? box(16, state.width - 8, 16 * lines(index)) : box(0, 133));
+        text.getBoundingClientRect = () => box(17, 17 + textWidth(index), lined() ? 16 * lines(index) : 16);
+      });
+    });
+    return cells;
+  };
   const slideOf = (cell: HTMLElement) => played.find((play) => play.element === cell && play.keyframes.some((frame) => "--sidebar-name-q" in frame));
 
   it("slides the visible end of a name one look cuts, on the rows' spring; a name that fits both stays", () => {
