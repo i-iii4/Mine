@@ -155,18 +155,12 @@ export function buildFeedSignature(
   return { blocks, card1, card2, fold1, fold2, hash: hashText(fold1[count]!, fold2[count]!) };
 }
 
-export function buildLayoutGenerationKey({
-  blocks,
-  signature,
-  routeKey,
-  columnWidth,
-  columnCount,
-  layoutGap,
-  show,
-}: {
-  blocks: readonly LightBlock[];
-  /** The signature of `blocks`, when the caller holds it; computed otherwise. */
-  signature?: FeedSignature;
+/**
+ * The view a feed is laid out in: the route (a collection or a search with its
+ * order), the exact column geometry, the gap and the presentation. Every card
+ * is laid out anew when it changes; the cards themselves are not in it.
+ */
+export interface LayoutView {
   routeKey?: string;
   /**
    * Exact masonry column width the layout is computed at. The masonry layout
@@ -183,13 +177,41 @@ export function buildLayoutGenerationKey({
   layoutGap?: number;
   /** Card presentation (SPEC_FEED_DISPLAY.md): each has its own heights. */
   show?: string;
-}): LayoutGenerationKey {
+}
+
+export function buildLayoutViewKey({ routeKey, columnWidth, columnCount, layoutGap, show }: LayoutView): string {
   return [
     routeKey ?? "__all__",
     `cw=${Math.round(columnWidth)}`,
     `cc=${columnCount}`,
     `gap=${layoutGap ?? 32}`,
     `show=${show ?? "cards"}`,
+  ].join("|");
+}
+
+/**
+ * Whether `next` is the list of `previous` with cards added to its end: every
+ * card of `previous` is in `next` at its place with the same layout signature.
+ * The masonry layout of a card depends on the cards before it alone, so such
+ * cards keep their places.
+ */
+export function feedSignatureExtends(previous: FeedSignature, next: FeedSignature): boolean {
+  const count = previous.blocks.length;
+  if (next.blocks.length < count) return false;
+  return next.fold1[count] === previous.fold1[count] && next.fold2[count] === previous.fold2[count];
+}
+
+export function buildLayoutGenerationKey({
+  blocks,
+  signature,
+  ...view
+}: LayoutView & {
+  blocks: readonly LightBlock[];
+  /** The signature of `blocks`, when the caller holds it; computed otherwise. */
+  signature?: FeedSignature;
+}): LayoutGenerationKey {
+  return [
+    buildLayoutViewKey(view),
     `n=${blocks.length}`,
     `sig=${(signature ?? buildFeedSignature(blocks)).hash}`,
   ].join("|");

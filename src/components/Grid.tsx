@@ -56,6 +56,7 @@ import type { WordWidths } from "@/types/fontMetrics";
 import {
   buildFeedSignature,
   buildLayoutGenerationKey,
+  buildLayoutViewKey,
   type FeedSignature,
   type LayoutGenerationKey,
 } from "@/lib/layoutGeneration";
@@ -63,11 +64,15 @@ import { normalizeFeedPlayback } from "@/lib/feedPlayback";
 import { fallbackThumbsRoot } from "@/lib/assets";
 import {
   computeFeedScrollReadinessWindows,
+  carriedRenderEdgeHold,
+  heldRenderOverscan,
   sampleFeedScrollSignal,
   shouldPrefetchNextFeedPage,
   type FeedScrollDirection,
   type FeedScrollSignal,
   type FeedScrollSignalSample,
+  type RenderEdgeHold,
+  type RenderEdgeHoldScope,
 } from "@/lib/feedScrollReadiness";
 import {
   collectViewportFirstMeasurementBatch,
@@ -911,6 +916,10 @@ export function Grid({
     }),
     [blocks, columnCount, columnWidth, feedSignature, routeKey, layoutGap, show],
   );
+  const layoutViewKey = useMemo(
+    () => buildLayoutViewKey({ routeKey, columnWidth, columnCount, layoutGap, show }),
+    [columnCount, columnWidth, routeKey, layoutGap, show],
+  );
   const heightDriftContextRef = useRef<{
     blocks: readonly LightBlock[];
     generationKey: LayoutGenerationKey;
@@ -1190,21 +1199,49 @@ export function Grid({
     ],
   );
 
+  // The render window's edge ahead of the scroll, held while the scroll keeps
+  // its direction (heldRenderOverscan). A page added to the end keeps it;
+  // another view or a changed card among those laid out drops it
+  // (carriedRenderEdgeHold).
+  const renderEdgeHoldScope = useMemo<RenderEdgeHoldScope>(
+    () => ({ view: layoutViewKey, signature: feedSignature }),
+    [feedSignature, layoutViewKey],
+  );
+  const renderEdgeHoldRef = useRef<{ scope: RenderEdgeHoldScope; hold: RenderEdgeHold | null }>({ scope: renderEdgeHoldScope, hold: null });
+  // The direction the scroll last went: only a reversal changes the hold. A
+  // sample that did not move (idle) keeps it either way, and a callback made
+  // anew at every pause between two frames of scroll would render the feed
+  // again for nothing.
+  const holdTravelRef = useRef<"forward" | "backward">("forward");
+  if (feedScrollSignal.scrollDirection !== "idle") holdTravelRef.current = feedScrollSignal.scrollDirection;
+  const scrollsBackward = holdTravelRef.current === "backward";
+
   // Visible-items computation callback for useGridScroll. Closes over the
   // current visibility index. When layout changes, identity of the callback
   // changes, triggering an immediate recompute in useGridScroll.
   const getVisibleItems = useCallback(
     (scrollTop: number): MasonryPosition[] => {
       if (viewportHeight <= 0) return [];
+      const overscan = heldRenderOverscan({
+        hold: carriedRenderEdgeHold(renderEdgeHoldRef.current, renderEdgeHoldScope),
+        scrollTop,
+        viewportHeight,
+        beforePx: scrollReadinessWindows.renderBeforePx,
+        afterPx: scrollReadinessWindows.renderAfterPx,
+        direction: scrollsBackward ? "backward" : "forward",
+      });
+      renderEdgeHoldRef.current = { scope: renderEdgeHoldScope, hold: overscan.hold };
       return getVisibleItemsFromIndex(
         visibilityIndex,
         scrollTop,
         viewportHeight,
-        scrollReadinessWindows.renderBeforePx,
-        scrollReadinessWindows.renderAfterPx,
+        overscan.beforePx,
+        overscan.afterPx,
       );
     },
     [
+      renderEdgeHoldScope,
+      scrollsBackward,
       scrollReadinessWindows.renderAfterPx,
       scrollReadinessWindows.renderBeforePx,
       visibilityIndex,

@@ -14,6 +14,7 @@ import {
   LOOK_SWITCHING_ATTRIBUTE,
   STRIP_TILES_FRAME,
   anchoredScroll,
+  cloneWithout,
   fadeShare,
   fadeTrack,
   firstShownRow,
@@ -377,11 +378,17 @@ function mountList(width = 400) {
     let scroll = 0;
     portGeometry(root, () => (list() ? listLayout() : tableLayout()), () => scroll, (value) => { scroll = value; });
     const readPort = root.getBoundingClientRect.bind(root);
+    // Laid out once it is read: a copy made a level at a time
+    // (`cloneWithout`) has its parts by then.
+    let laidOut = false;
     root.getBoundingClientRect = () => {
+      if (!laidOut) {
+        laidOut = true;
+        for (const geometry of placed) geometry(root, list, () => scroll);
+      }
       copy.looks.push(root.getAttribute("data-sidebar-look") ?? "");
       return readPort();
     };
-    for (const geometry of placed) geometry(root, list, () => scroll);
     return root;
   };
   /** Gives each row the Contents list's body, its count and its List marks
@@ -421,6 +428,16 @@ interface Played {
   keyframes: Keyframe[];
   options: KeyframeAnimationOptions;
 }
+
+describe("the List's copy for the read", () => {
+  it("copies an element deep without the subtrees a selector matches, the original whole", () => {
+    const root = document.createElement("div");
+    root.innerHTML = "<p>a<span data-skip><img></span><b>c</b></p><i data-skip></i>text";
+    expect(cloneWithout(root, "[data-skip]").outerHTML).toBe("<div><p>a<b>c</b></p>text</div>");
+    expect(root.querySelectorAll("[data-skip]")).toHaveLength(2);
+    expect(root.querySelectorAll("img")).toHaveLength(1);
+  });
+});
 
 describe("the scrollport", () => {
   let played: Played[];
@@ -503,9 +520,13 @@ describe("the scrollport", () => {
     const stop = observeSidebarListMorph(nav);
     expect(nav.getAttribute("data-sidebar-look")).toBe("table");
     report(state.width);
-    // Narrowed across: the table stays laid out while the rows gather.
+    // Narrowed across: the table stays laid out while the rows gather. The
+    // frame that crossed paints the table as it stands; the next one writes
+    // the parts' ends and starts the fades (SPEC_SIDEBAR_STRIP.md, ЛМ5).
     state.width = threshold - 10;
     report(state.width);
+    expect(nav.hasAttribute("data-sidebar-rows-fade")).toBe(false);
+    nextFrame();
     expect(nav.getAttribute("data-sidebar-rows-fade")).toBe("list");
     expect(nav.getAttribute("data-sidebar-look")).toBe("table");
     // The table's parts leave the layout once they are gone, by the end of
@@ -646,11 +667,83 @@ describe("the scrollport", () => {
     state.copies = [];
     state.width = threshold - 5;
     report(state.width);
+    nextFrame();
     expect(nav.getAttribute("data-sidebar-rows-fade")).toBe("list");
     expect(state.looks).toEqual([]);
     expect(state.copies.map((copy) => copy.looks.every((look) => look === "compact") && copy.looks.length > 0)).toEqual([true]);
     expect(state.copies[0]!.root.isConnected).toBe(false);
     expect(document.querySelectorAll("[data-sidebar-scroll]")).toHaveLength(1);
+    stop();
+  });
+
+  it("copies the list for the read without its strips, which the List does not lay out, and keeps them on the list", () => {
+    // A strip's cell holds a tile and its picture per card: copying them
+    // and taking them off cost the frame that crosses 2 ms (ЛМ5).
+    const { nav, rows, state, threshold } = mountList(sidebarCompactRowsBelowPx() - 20);
+    for (const row of rows) {
+      const rail = document.createElement("div");
+      rail.setAttribute("data-sidebar-preview-rail", "");
+      rail.appendChild(document.createElement("img"));
+      row.appendChild(rail);
+    }
+    const stop = observeSidebarListMorph(nav);
+    report(state.width);
+    state.width = threshold + 30;
+    report(state.width);
+    state.width = threshold + 5;
+    report(state.width);
+    state.copies = [];
+    state.width = threshold - 5;
+    report(state.width);
+    expect(state.copies).toHaveLength(1);
+    const copy = state.copies[0]!;
+    expect(copy.looks.length > 0 && copy.looks.every((look) => look === "compact")).toBe(true);
+    expect(copy.root.querySelectorAll("[data-sidebar-preview-rail], img")).toHaveLength(0);
+    expect(copy.root.querySelectorAll("[data-sidebar-row-surface]")).toHaveLength(rows.length);
+    expect(nav.querySelectorAll("[data-sidebar-preview-rail] img")).toHaveLength(rows.length);
+    // The rows gather to the List's places read in the copy.
+    nextFrame();
+    nextFrame();
+    expect(moves(rows).length).toBeGreaterThan(0);
+    stop();
+  });
+
+  it("goes back to the List over three frames: the crossing paints the table as it stands, the next writes the parts' ends, the one after starts the move", () => {
+    // Apart the three frames take 9 to 13 ms of the 16.7; the writes in the
+    // frame of the crossing or in the frame of the animations took it past
+    // the limit (SPEC_SIDEBAR_STRIP.md, ЛМ5; Chromium's trace, 22.11.2026).
+    const { nav, rows, state, threshold, withCounts } = mountList(threshold0() + 10);
+    withCounts();
+    const stop = observeSidebarListMorph(nav);
+    report(state.width);
+    state.width = threshold - 10;
+    report(state.width);
+    const marks = () => nav.querySelectorAll("[data-sidebar-list-count]").length;
+    expect(nav.getAttribute("data-sidebar-look")).toBe("table");
+    expect([nav.hasAttribute("data-sidebar-rows-fade"), nav.hasAttribute("data-sidebar-list-marks"), marks(), moves(rows).length]).toEqual([false, false, 0, 0]);
+    expect(rows.every((row) => row.style.translate === "")).toBe(true);
+    nextFrame();
+    expect([nav.getAttribute("data-sidebar-rows-fade"), nav.hasAttribute("data-sidebar-list-marks"), marks() > 0, moves(rows).length]).toEqual(["list", true, true, 0]);
+    nextFrame();
+    expect(moves(rows).length).toBeGreaterThan(0);
+    stop();
+    expect(nav.getAttribute("data-sidebar-look")).toBe("compact");
+  });
+
+  it("lands with nothing written when the list is scrolled before the frame that writes", () => {
+    const { nav, rows, state, threshold, withCounts } = mountList(threshold0() + 10);
+    withCounts();
+    const stop = observeSidebarListMorph(nav);
+    report(state.width);
+    state.width = threshold - 10;
+    report(state.width);
+    // A person's scroll lands the move where it was going.
+    state.scroll = 40;
+    nav.dispatchEvent(new Event("scroll"));
+    expect(nav.getAttribute("data-sidebar-look")).toBe("compact");
+    nextFrame();
+    nextFrame();
+    expect([nav.hasAttribute("data-sidebar-rows-fade"), nav.hasAttribute("data-sidebar-list-marks"), nav.querySelectorAll("[data-sidebar-list-count]").length, moves(rows).length]).toEqual([false, false, 0, 0]);
     stop();
   });
 
@@ -728,6 +821,8 @@ describe("the scrollport", () => {
     report(state.width);
     state.width = threshold - 10;
     report(state.width);
+    // Going to the List the moves are made two frames after the crossing.
+    nextFrame();
     nextFrame();
     const play = moves(rows)[5]!;
     for (const frame of play.keyframes) {
@@ -749,6 +844,9 @@ describe("the scrollport", () => {
     report(state.width);
     state.width = threshold - 10;
     report(state.width);
+    // The frame that crossed writes nothing; the next one writes the ends.
+    expect(cells[1]!.hasAttribute("data-sidebar-name-whole")).toBe(false);
+    nextFrame();
     expect(cells[1]!.hasAttribute("data-sidebar-name-whole")).toBe(true);
     expect(cells[1]!.hasAttribute("data-sidebar-name-slide")).toBe(false);
     expect(cells[2]!.hasAttribute("data-sidebar-name-whole")).toBe(false);
@@ -889,6 +987,7 @@ describe("the scrollport", () => {
       state.width = width;
       report(width);
     }
+    nextFrame();
     expect(nav.getAttribute("data-sidebar-rows-fade")).toBe("list");
     stop();
   });
@@ -1107,6 +1206,7 @@ describe("the scrollport", () => {
         report(state.width);
         state.width = threshold - 10;
         report(state.width);
+        nextFrame();
         expect(nav.getAttribute("data-sidebar-rows-fade")).toBe("list");
         expect(strips.held).toBe(0);
         stop();

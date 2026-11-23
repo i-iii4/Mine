@@ -16,8 +16,14 @@
 //   thread moves the feed ahead of the page, as a trackpad does.
 // - A ruler inside the feed's content tells every frame of the recording which
 //   scroll position it shows, so the frame knows which picture slots are in it.
+// - The cards mounted again in the pass forward, from the page's own frames: a
+//   card the render window let go and took back. A picture asked for twice
+//   follows such a card only when the engine has dropped the picture in
+//   between, so this count shows the cause on every run (22.11.2026).
+// - The feed arrives by pages of 200 cards, as in the app: a page added to
+//   the end must not let go of the cards mounted ahead (23.11.2026).
 //
-//   node scripts/feed-images-audit.mjs [--runs=N] [--scenarios=steady,flings,from-rest]
+//   node scripts/feed-images-audit.mjs [--runs=N] [--scenarios=steady,flings,from-rest,page]
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
@@ -90,9 +96,54 @@ const SCENARIOS = {
       }
     },
   },
+  page: {
+    title: "10 px/ms stopped short, a page that arrives while the scroll is slow, a fling",
+    // Not judged by the dark pictures: no threshold was measured for it. It
+    // holds the render window's edge over a page added to the end.
+    maxDarkShare: null,
+    minPictures: 150,
+    run: async (page) => {
+      await page.evaluate(() => { window.__feedImagesAuditPages.hold = true; });
+      // A fast scroll takes the edge far ahead and brings the feed near the
+      // end of its first page: the feed asks for the next one, which is held.
+      await wheel(page, 600, () => 10);
+      // Stopped short, the window ahead is narrow again within a few frames
+      // while the edge is held where it reached.
+      await wheel(page, 400, () => 0.3);
+      const given = await page.evaluate(() => {
+        const pages = window.__feedImagesAuditPages;
+        pages.hold = false;
+        return pages.release();
+      });
+      if (!given) throw new Error("The feed did not ask for its next page during the fling");
+      await wheel(page, 300, () => 0.3);
+      // A card let go at the page's arrival would be mounted again here.
+      await wheel(page, 1500, (t) => 14 * Math.exp(-t / 450));
+    },
+  },
 };
 /** A picture is asked for once in a pass forward. */
 const MAX_REPEATED_ADDRESSES = 0;
+/** A card mounted in a pass forward stays mounted until the scroll leaves it
+ *  behind. */
+const MAX_REMOUNTED_CARDS = 0;
+
+/** The cards that were mounted, left the page and were mounted again, in the
+ *  page's frames of one pass forward. */
+function remountedCards(frames) {
+  const mounted = new Set();
+  const left = new Set();
+  const again = new Set();
+  for (const frame of frames) {
+    const here = new Set(frame.items.map((item) => item[0]));
+    for (const index of mounted) if (!here.has(index)) left.add(index);
+    for (const index of here) {
+      if (left.has(index)) again.add(index);
+      mounted.add(index);
+    }
+  }
+  return again.size;
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -131,27 +182,37 @@ async function wheel(page, durationMs, velocity) {
 function installProbe({ rulerBits, cell, counterBits }) {
   const layout = document.querySelector("[data-grid-layout]");
   const scroller = document.querySelector("[data-grid-scroll]");
-  const height = layout.getBoundingClientRect().height;
   const ruler = document.createElement("div");
-  ruler.style.cssText = `position:absolute;left:0;top:0;width:${4 + rulerBits * 4}px;height:${height}px;z-index:2147483000;pointer-events:none;background:#fff;`;
-  for (let bit = 0; bit < rulerBits; bit += 1) {
-    const period = cell * 2 ** bit;
-    const column = document.createElement("div");
-    column.style.cssText = `position:absolute;left:${4 + bit * 4}px;top:0;width:4px;height:100%;background:#000;`;
-    if (bit <= 9) {
-      column.style.backgroundImage = "linear-gradient(to bottom,#000 0,#000 50%,#fff 50%,#fff 100%)";
-      column.style.backgroundSize = `4px ${2 * period}px`;
-    } else {
-      // A gradient of this period loses its edge to rounding: draw the segments.
-      for (let y = period; y < height; y += 2 * period) {
-        const segment = document.createElement("div");
-        segment.style.cssText = `position:absolute;left:0;width:4px;top:${y}px;height:${Math.min(period, height - y)}px;background:#fff;`;
-        column.appendChild(segment);
+  // The ruler covers the feed's whole content: a page that arrives makes it
+  // taller, and the ruler is drawn again to its new height.
+  let rulerHeight = -1;
+  const drawRuler = () => {
+    const height = layout.getBoundingClientRect().height;
+    if (height === rulerHeight) return;
+    rulerHeight = height;
+    ruler.replaceChildren();
+    ruler.style.cssText = `position:absolute;left:0;top:0;width:${4 + rulerBits * 4}px;height:${height}px;z-index:2147483000;pointer-events:none;background:#fff;`;
+    for (let bit = 0; bit < rulerBits; bit += 1) {
+      const period = cell * 2 ** bit;
+      const column = document.createElement("div");
+      column.style.cssText = `position:absolute;left:${4 + bit * 4}px;top:0;width:4px;height:100%;background:#000;`;
+      if (bit <= 9) {
+        column.style.backgroundImage = "linear-gradient(to bottom,#000 0,#000 50%,#fff 50%,#fff 100%)";
+        column.style.backgroundSize = `4px ${2 * period}px`;
+      } else {
+        // A gradient of this period loses its edge to rounding: draw the segments.
+        for (let y = period; y < height; y += 2 * period) {
+          const segment = document.createElement("div");
+          segment.style.cssText = `position:absolute;left:0;width:4px;top:${y}px;height:${Math.min(period, height - y)}px;background:#fff;`;
+          column.appendChild(segment);
+        }
       }
+      ruler.appendChild(column);
     }
-    ruler.appendChild(column);
-  }
+  };
+  drawRuler();
   layout.appendChild(ruler);
+  new ResizeObserver(drawRuler).observe(layout);
 
   const running = document.createElement("div");
   running.style.cssText = "position:fixed;right:0;top:0;width:16px;height:16px;background:#000;z-index:2147483001;pointer-events:none;";
@@ -216,7 +277,6 @@ function installProbe({ rulerBits, cell, counterBits }) {
   return {
     scroller: { x: scrollerRect.x, y: scrollerRect.y, width: scrollerRect.width, height: scrollerRect.height },
     layoutLeft: layout.getBoundingClientRect().x,
-    maxScrollTop: scroller.scrollHeight - scroller.clientHeight,
   };
 }
 
@@ -385,17 +445,24 @@ async function runScenario(browser, server, name) {
     await sleep(400);
 
     const loadBefore = loadavg()[0];
+    const cardsCount = () => page.evaluate(() => Number(document.querySelector("[data-feed-images-audit-route]").dataset.feedImagesAuditBlockCount));
+    const cardsBefore = await cardsCount();
     await page.evaluate(() => window.__feedImagesProbe.start());
     await sleep(200);
     await scenario.run(page);
     await sleep(1500);
     const frames = await page.evaluate(() => window.__feedImagesProbe.stop());
+    const cardsAfter = await cardsCount();
     const loadAfter = loadavg()[0];
     // The pass forward ends here: the scan below scrolls back over the feed.
     const requests = server.requests();
     const reached = Math.max(0, ...frames.map((frame) => frame.scrollTop));
     await sleep(300);
-    const slots = await scanSlots(page, Math.min(setup.maxScrollTop, reached + 2 * VIEWPORT.height));
+    const maxScrollTop = await page.evaluate(() => {
+      const { scroller } = window.__feedImagesProbe;
+      return scroller.scrollHeight - scroller.clientHeight;
+    });
+    const slots = await scanSlots(page, Math.min(maxScrollTop, reached + 2 * VIEWPORT.height));
     const video = page.video();
     await page.close();
     await context.close();
@@ -463,6 +530,8 @@ async function runScenario(browser, server, name) {
       pictureRequests: [...requests.values()].reduce((sum, count) => sum + count, 0),
       pictureAddresses: requests.size,
       repeatedAddresses: repeated,
+      remountedCards: remountedCards(frames),
+      cardsLoaded: [cardsBefore, cardsAfter],
       consoleErrors: consoleErrors.slice(0, 5),
     };
   } finally {
@@ -484,12 +553,12 @@ async function judgeScenario(browser, server, name) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     result = await runScenario(browser, server, name);
     const readable = result.readableShare >= MIN_READABLE_FRAME_SHARE;
-    attempts.push({ darkShare: result.darkShare, repeatedAddresses: result.repeatedAddresses, readableShare: result.readableShare, load: result.load });
+    attempts.push({ darkShare: result.darkShare, repeatedAddresses: result.repeatedAddresses, remountedCards: result.remountedCards, readableShare: result.readableShare, load: result.load });
     result.attempts = attempts;
-    const within = result.darkShare <= scenario.maxDarkShare && result.repeatedAddresses <= MAX_REPEATED_ADDRESSES;
+    const within = (scenario.maxDarkShare === null || result.darkShare <= scenario.maxDarkShare) && result.repeatedAddresses <= MAX_REPEATED_ADDRESSES && result.remountedCards <= MAX_REMOUNTED_CARDS;
     if ((readable && within) || attempt === MAX_ATTEMPTS) break;
     console.error(readable
-      ? `${name}: ${(result.darkShare * 100).toFixed(1)}% of pictures dark against ${(scenario.maxDarkShare * 100).toFixed(0)}%, ${result.repeatedAddresses} addresses asked twice (load ${result.load.join(" to ")}), measuring again`
+      ? `${name}: ${(result.darkShare * 100).toFixed(1)}% of pictures dark against ${scenario.maxDarkShare === null ? "no threshold" : `${(scenario.maxDarkShare * 100).toFixed(0)}%`}, ${result.repeatedAddresses} addresses asked twice, ${result.remountedCards} cards mounted again (load ${result.load.join(" to ")}), measuring again`
       : `${name}: the ruler reads in ${(result.readableShare * 100).toFixed(0)}% of the recording's frames (load ${result.load.join(" to ")}), measuring again`);
   }
   if (result.readableShare < MIN_READABLE_FRAME_SHARE) {
@@ -499,11 +568,14 @@ async function judgeScenario(browser, server, name) {
   if (result.pictures < scenario.minPictures) {
     failures.push(`only ${result.pictures} pictures crossed the screen, under ${scenario.minPictures}: the feed did not scroll as the scenario asks`);
   }
-  if (result.darkShare > scenario.maxDarkShare) {
+  if (scenario.maxDarkShare !== null && result.darkShare > scenario.maxDarkShare) {
     failures.push(`${result.darkPictures} of ${result.pictures} pictures (${(result.darkShare * 100).toFixed(1)}%) stood on screen as a dark rectangle, over ${(scenario.maxDarkShare * 100).toFixed(0)}%, in each of ${attempts.length} attempts (${attempts.map((attempt) => `${(attempt.darkShare * 100).toFixed(1)}%`).join(", ")})`);
   }
   if (result.repeatedAddresses > MAX_REPEATED_ADDRESSES) {
     failures.push(`${result.repeatedAddresses} of ${result.pictureAddresses} picture addresses were asked for more than once in the pass forward (${attempts.map((attempt) => attempt.repeatedAddresses).join(", ")} over ${attempts.length} attempts)`);
+  }
+  if (result.remountedCards > MAX_REMOUNTED_CARDS) {
+    failures.push(`${result.remountedCards} cards were mounted again in the pass forward after the render window let them go (${attempts.map((attempt) => attempt.remountedCards).join(", ")} over ${attempts.length} attempts)`);
   }
   if (result.consoleErrors.length > 0) {
     failures.push(`the page reported errors: ${result.consoleErrors.join(" | ")}`);
@@ -591,7 +663,7 @@ async function main() {
     console.log(JSON.stringify({ engine: `WebKit ${browser.version()}`, viewport: VIEWPORT, deviceScaleFactor: DEVICE_SCALE_FACTOR, results }, null, 2));
     for (const result of results) {
       console.log(`${result.scenario}: ${result.darkPictures} of ${result.pictures} pictures dark (${(result.darkShare * 100).toFixed(1)}%), `
-        + `${result.repeatedAddresses} of ${result.pictureAddresses} addresses asked twice, ${result.pictureRequests} requests, `
+        + `${result.repeatedAddresses} of ${result.pictureAddresses} addresses asked twice, ${result.remountedCards} cards mounted again, cards loaded ${result.cardsLoaded.join(" to ")}, ${result.pictureRequests} requests, `
         + `page frames over 25 ms ${result.pageFramesOver25Ms} of ${result.pageFrames}, over 50 ms ${result.pageFramesOver50Ms}, load ${result.load.join(" to ")}`);
     }
     if (failures.length > 0) {

@@ -39,12 +39,16 @@
 // (SPEC_SIDEBAR_STRIP.md, ЛМ5; Chromium's trace, 21.11.2026). The frames of
 // the move read nothing. Only the rows the move shows move: those whose way
 // passes through the scrollport. Every part moves by `transform` alone and
-// fades by `opacity` alone, by WAAPI. The frame that crosses only writes
-// each moving part where it starts and lets the stylesheet start each
-// fading part; the animations are made in the next frame, before its style
-// pass, where the page's style is settled: a fade of a pseudo-element
-// settles the style of its element when it is made, and a row's animation
-// is read keyframe by keyframe in the style pass that takes it.
+// fades by `opacity` alone, by WAAPI. Going to the table the frame that
+// crosses only writes each moving part where it starts and lets the
+// stylesheet start each fading part. Going back it writes nothing: the
+// table it paints is where every part starts, and its writes, which
+// restyled every row of the list in it, go to the next frame
+// (SPEC_SIDEBAR_STRIP.md, ЛМ5; Chromium's trace, 22.11.2026). The
+// animations are made in the frame after the one that writes the parts,
+// before its style pass, where the page's style is settled: a fade of a pseudo-element settles the style of
+// its element when it is made, and a row's animation is read keyframe by
+// keyframe in the style pass that takes it.
 //
 // A name's visible end is part of the move too (user's decisions of 01.11.2026
 // and 05.11.2026): the landing lifts no cut and lays down no line. The List
@@ -395,6 +399,10 @@ interface Episode {
   /** Going to the table: lets the strips take their widths, held from the
    *  frame that crossed (`STRIP_TILES_FRAME`). */
   releaseStrips: (() => void) | null;
+  /** Going back to the List from rest: what the parts get written, the
+   *  look's marks and fades included, left for the next frame
+   *  (`writePending`). */
+  pendingWrites: (() => void) | null;
 }
 
 /** The frame after the crossing in which the strips take their tiles, going
@@ -447,6 +455,22 @@ function animatesPseudoElements(element: Element): boolean {
   } catch {
     return false;
   }
+}
+
+/** A deep copy of `root` without the subtrees `skip` matches. The strips'
+ *  cells hold a tile and its picture per card: cloning them for the List's
+ *  copy and taking them off it again took 2 of the 16.7 ms of the frame that
+ *  crosses back to the List (SPEC_SIDEBAR_STRIP.md, ЛМ5; Chromium's trace,
+ *  22.11.2026). A subtree without them is cloned whole. */
+export function cloneWithout(root: Element, skip: string): Element {
+  if (root.querySelector(skip) === null) return root.cloneNode(true) as Element;
+  const copy = root.cloneNode(false) as Element;
+  for (const child of Array.from(root.childNodes)) {
+    if (!(child instanceof Element)) copy.appendChild(child.cloneNode(true));
+    else if (child.matches(skip)) continue;
+    else copy.appendChild(cloneWithout(child, skip));
+  }
+  return copy;
 }
 
 /** Keeps the list's scrollport `nav` in the look its width gives and moves
@@ -539,16 +563,16 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
    *  taken off before the frame paints. The copy is the list's own markup in
    *  the list's place in the page, so its rules, its inherited values and
    *  its width are the list's; it leaves out the strips, which the List does
-   *  not lay out (global.css, «List sidebar»), so no picture is asked for.
+   *  not lay out (global.css, «List sidebar»), so no picture is asked for:
+   *  they are not copied at all (`cloneWithout`).
    *  Its places are the list's parts', by their order. */
   const readListBeside = (table: ReadLayout, scroll: number): { list: ReadLayout; scroll: number } => {
     const box = nav.getBoundingClientRect();
     // A clone of the list is the list's element: its own markup, deep.
-    const copy = nav.cloneNode(true) as HTMLElement;
+    const copy = cloneWithout(nav, RAIL_SELECTOR) as HTMLElement;
     const parts = new Map<Element, HTMLElement>();
-    const originals = nav.querySelectorAll<HTMLElement>(READ_PARTS_SELECTOR);
+    const originals = Array.from(nav.querySelectorAll<HTMLElement>(READ_PARTS_SELECTOR)).filter((part) => part.closest(RAIL_SELECTOR) === null);
     copy.querySelectorAll(READ_PARTS_SELECTOR).forEach((part, index) => parts.set(part, originals[index]!));
-    for (const rail of copy.querySelectorAll(RAIL_SELECTOR)) rail.remove();
     setSidebarLook(copy, "compact");
     Object.assign(copy.style, {
       position: "absolute",
@@ -610,11 +634,12 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
    *  does not. It gets the List's height too: it wraps as the List wraps
    *  it, and the List does not cut it. Going to the List, a name
    *  that fits now but that a narrower width would cut stays whole, with no
-   *  animation: it lands whole. */
-  const slidingNames = (shown: number[], list: ReadLayout, table: ReadLayout, toTable: boolean): Slide[] => {
-    if (!animatesProperties) return [];
-    const narrowest = sidebarRowsWidthPx(sidebarBesideMinWidthPx());
+   *  animation: it lands whole. Reads only: `writeNames` writes all that. */
+  const slidingNames = (shown: number[], list: ReadLayout, table: ReadLayout, toTable: boolean): { slides: Slide[]; whole: HTMLElement[] } => {
     const slides: Slide[] = [];
+    const whole: HTMLElement[] = [];
+    if (!animatesProperties) return { slides, whole };
+    const narrowest = sidebarRowsWidthPx(sidebarBesideMinWidthPx());
     shown.forEach((index, row) => {
       const cell = table.rows[index]?.querySelector<HTMLElement>(NAME_CELL_SELECTOR);
       const inList = cell ? list.names.get(cell) : undefined;
@@ -632,19 +657,27 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
         animation: null,
       };
       if (!cutsAt(slide, table.portWidth)) {
-        if (!toTable && cutsAt(slide, narrowest)) cell.setAttribute(NAME_WHOLE_ATTRIBUTE, "");
+        if (!toTable && cutsAt(slide, narrowest)) whole.push(cell);
         return;
       }
-      cell.style.setProperty(NAME_LIST_INSET_PROPERTY, `${sidebarPanelWidthPx(inList.rightInset + inTable.left)}px`);
-      cell.style.setProperty(NAME_LIST_HEIGHT_PROPERTY, `${inList.height}px`);
+      slides.push(slide);
+    });
+    return { slides, whole };
+  };
+
+  /** Writes the names' ends `slidingNames` found on their cells. */
+  const writeNames = ({ slides, whole }: { slides: Slide[]; whole: HTMLElement[] }) => {
+    for (const cell of whole) cell.setAttribute(NAME_WHOLE_ATTRIBUTE, "");
+    for (const slide of slides) {
+      const { cell } = slide;
+      cell.style.setProperty(NAME_LIST_INSET_PROPERTY, `${sidebarPanelWidthPx(slide.list.rightInset + slide.table.left)}px`);
+      cell.style.setProperty(NAME_LIST_HEIGHT_PROPERTY, `${slide.list.height}px`);
       // The List wraps the name and ends a line anywhere up to its edge: its
       // end lies past that edge and the dissolve.
       cell.style.setProperty(NAME_EDGE_LIST_PROPERTY, `calc(var(--sidebar-name-list-w) + ${slide.tail + slide.dissolve}px)`);
-      fitEnds(slide, table.portWidth);
+      fitEnds(slide, slide.port);
       cell.setAttribute(NAME_SLIDE_ATTRIBUTE, "");
-      slides.push(slide);
-    });
-    return slides;
+    }
   };
 
   /** Whether the table cuts the name with the scrollport `port` wide: by
@@ -666,11 +699,13 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
     slide.cell.style.setProperty(NAME_EDGE_TABLE_PROPERTY, table ? "var(--sidebar-name-table-w)" : `max(var(--sidebar-name-table-w), ${past})`);
   };
 
-  /** The parts of the rows the move shows, with their ends. */
-  const buildParts = (shown: number[], offsets: number[], list: ReadLayout, table: ReadLayout, toTable: boolean): { movers: Mover[]; fades: Fade[]; slides: Slide[] } => {
+  /** The parts of the rows the move shows, with their ends, read from the
+   *  layouts and the parts' style; `write` writes those ends on them. Every
+   *  read comes before any write, so the reads restyle nothing. */
+  const buildParts = (shown: number[], offsets: number[], list: ReadLayout, table: ReadLayout, toTable: boolean): { movers: Mover[]; fades: Fade[]; slides: Slide[]; write: () => void } => {
     const movers: Mover[] = [];
     const fades: Fade[] = [];
-    const slides = slidingNames(shown, list, table, toTable);
+    const names = slidingNames(shown, list, table, toTable);
     const fade = (element: Element | null, look: Fade["look"], pseudoElement?: Fade["pseudoElement"], own = 1) => {
       if (element) fades.push({ element, pseudoElement, look, own, animation: null });
     };
@@ -709,15 +744,18 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
       });
       fade(mark, "list");
     }
-    for (const { leader, mark, top, right, font } of placed) {
-      leader?.setAttribute(LIST_COUNT_ATTRIBUTE, "");
-      leader?.style.setProperty(LIST_COUNT_TOP_PROPERTY, `${top}px`);
-      mark.setAttribute(LIST_COUNT_ATTRIBUTE, "");
-      mark.style.setProperty(LIST_COUNT_TOP_PROPERTY, `${top}px`);
-      mark.style.setProperty(LIST_COUNT_RIGHT_PROPERTY, `${right}px`);
-      mark.style.setProperty(LIST_COUNT_FONT_PROPERTY, font);
-    }
-    return { movers, fades, slides };
+    const write = () => {
+      writeNames(names);
+      for (const { leader, mark, top, right, font } of placed) {
+        leader?.setAttribute(LIST_COUNT_ATTRIBUTE, "");
+        leader?.style.setProperty(LIST_COUNT_TOP_PROPERTY, `${top}px`);
+        mark.setAttribute(LIST_COUNT_ATTRIBUTE, "");
+        mark.style.setProperty(LIST_COUNT_TOP_PROPERTY, `${top}px`);
+        mark.style.setProperty(LIST_COUNT_RIGHT_PROPERTY, `${right}px`);
+        mark.style.setProperty(LIST_COUNT_FONT_PROPERTY, font);
+      }
+    };
+    return { movers, fades, slides: names.slides, write };
   };
 
   const animations = (current: Episode) => [
@@ -765,6 +803,9 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
   const finish = (current: Episode, scrolled: number) => {
     if (episode !== current) return;
     episode = null;
+    // Writes left for a frame that did not come: nothing of them is on the
+    // parts.
+    current.pendingWrites = null;
     // The strips show from here on: they take their tiles before this
     // frame paints.
     releaseStrips(current);
@@ -897,15 +938,33 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
     }
   };
 
+  /** Writes what `start` left for the next frame going back to the List:
+   *  the parts' ends, the List's marks and the fades' start. */
+  const writePending = (current: Episode) => {
+    const write = current.pendingWrites;
+    if (!write) return;
+    current.pendingWrites = null;
+    write();
+    nav.setAttribute(FADE_ATTRIBUTE, current.toTable ? "table" : "list");
+  };
+
   /** `fromRest`: the frame that crossed the threshold lays the list out anew
    *  and may take long; an animation started on it would show its first
    *  frame already under way, and making it there would add its style pass
-   *  to that frame. The frame writes each moving part where it starts; the
-   *  next one makes the moves and the fades and starts them. A turn goes on
-   *  at once, at the speed it had. */
+   *  to that frame. Going to the table the frame writes each moving part
+   *  where it starts, and the next one makes the moves and the fades and
+   *  starts them. Going back to the List the frame writes nothing, since
+   *  the table it paints is where every part starts: the next frame writes
+   *  the parts' ends (`pendingWrites`), whose style its own style pass
+   *  settles, and the one after it makes the moves and the fades and starts
+   *  them. The crossing with its writes took 16 to 18.5 ms of the 16.7, and
+   *  the writes with the animations as much; apart the three frames take 9
+   *  to 11, 5 to 6 and 12 to 13 ms (Chromium's trace, 22.11.2026;
+   *  SPEC_SIDEBAR_STRIP.md, ЛМ5). A turn goes on at once, at the speed it
+   *  had. */
   const run = (current: Episode, fromRest: boolean) => {
     const { spring } = current.segment;
-    nav.setAttribute(FADE_ATTRIBUTE, current.toTable ? "table" : "list");
+    if (!current.pendingWrites) nav.setAttribute(FADE_ATTRIBUTE, current.toTable ? "table" : "list");
     const host = nav.querySelector(GUIDES_SELECTOR) ?? nav;
     const clock = host.animate([], { duration: Math.max(spring.durationMs, current.settleMs) });
     current.clock = clock;
@@ -926,16 +985,26 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
       makeFades(current, null);
       return;
     }
-    place(current);
+    if (!current.pendingWrites) place(current);
     const clocks = animations(current);
     for (const animation of clocks) animation.pause();
-    requestAnimationFrame((time) => {
-      // A turn before this frame cancelled these; a start time would play
-      // them again.
-      if (episode !== current || current.clock !== clock) return;
+    // A turn or a landing before a frame cancelled these; a start time
+    // would play them again.
+    const live = () => episode === current && current.clock === clock;
+    const begin = (time: number) => {
+      if (!live()) return;
       for (const animation of clocks) animation.startTime = time;
       makeMoves(current, time);
       makeFades(current, time);
+    };
+    if (!current.pendingWrites) {
+      requestAnimationFrame(begin);
+      return;
+    }
+    requestAnimationFrame(() => {
+      if (!live()) return;
+      writePending(current);
+      requestAnimationFrame(begin);
     });
   };
 
@@ -974,8 +1043,19 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
     const tableScroll = nav.scrollTop;
     const offsets = rowOffsets(list.layout, table.layout, listScroll, tableScroll);
     const shown = rowsOnTheWay(table.layout, offsets, tableScroll, height);
-    const { movers, fades, slides } = buildParts(shown, offsets, list, table, toTable);
-    nav.toggleAttribute(MARKS_ATTRIBUTE, pseudo);
+    const { movers, fades, slides, write } = buildParts(shown, offsets, list, table, toTable);
+    const writeParts = () => {
+      write();
+      nav.toggleAttribute(MARKS_ATTRIBUTE, pseudo);
+    };
+    // Going back the frame that crosses paints the table as it stands, every
+    // part where its move starts: the List's marks and its count are not
+    // seen yet, the table's parts are whole, no row has moved. Its writes
+    // wait for the next frame, which makes the move's animations: written
+    // here they restyled the list's rows in this frame, which with the
+    // copy's read took it past 16.7 ms (SPEC_SIDEBAR_STRIP.md, ЛМ5;
+    // Chromium's trace, 22.11.2026).
+    if (toTable) writeParts();
     episode = {
       toTable,
       listScroll,
@@ -993,6 +1073,7 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
       clock: null,
       bareClock: null,
       releaseStrips: heldStrips,
+      pendingWrites: toTable ? null : writeParts,
     };
     run(episode, true);
     if (heldStrips) {
@@ -1010,6 +1091,7 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
    *  had; the fades start again from where they are. The table's look stays
    *  through the move either way. */
   const turn = (current: Episode) => {
+    writePending(current);
     const elapsed = Number(current.clock?.currentTime ?? 0);
     const { q, speed } = segmentAt(current.segment, elapsed);
     current.tableFrom = fadeShare(current.toTable ? "in" : "out", elapsed, current.tableFrom, current.settleMs);
@@ -1052,6 +1134,9 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
         if (motion !== "instant") start(width >= threshold, motion);
         return;
       case "turn":
+        // Its frame always comes after the start's next one; the writes go
+        // first should it not.
+        writePending(episode!);
         for (const slide of episode!.slides) fitEnds(slide, width + gutter);
         followLines(episode!);
         turn(episode!);
@@ -1060,6 +1145,7 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
         // The ends follow the width; a name's cut can come or go, its lines
         // in the List change.
         if (!episode) return;
+        writePending(episode);
         for (const slide of episode.slides) fitEnds(slide, width + gutter);
         followLines(episode);
         return;

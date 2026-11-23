@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Grid } from "@/components/Grid";
 import type { LightBlock } from "@/types";
 
@@ -15,6 +15,25 @@ import type { LightBlock } from "@/types";
 /// theme.
 
 const AUDIT_BLOCK_COUNT = 800;
+/// The feed arrives by pages as in the app (`GRID_PAGE_SIZE` in App.tsx): the
+/// first page, then the next one each time the feed asks for it. A page
+/// added to the end must leave the cards on the page as they were.
+const AUDIT_PAGE_SIZE = 200;
+
+/// The audit holds a page the feed asked for and gives it when it chooses
+/// (scenario "page" of scripts/feed-images-audit.mjs): the page then arrives
+/// while the scroll has slowed down after a fling.
+interface FeedImagesAuditPages {
+  hold: boolean;
+  /** Gives the page held. False when the feed has asked for none. */
+  release: () => boolean;
+}
+
+declare global {
+  interface Window {
+    __feedImagesAuditPages?: FeedImagesAuditPages;
+  }
+}
 const AUDIT_VAULT_PATH = "/tmp/mine-feed-images-audit";
 /// Not empty, so the feed works as it does in the app: an empty root turns
 /// off whatever the feed does with the previews' folder.
@@ -186,10 +205,46 @@ function noop() {
 }
 
 export function FeedImagesAuditRoute() {
-  const blocks = useMemo(
+  const allBlocks = useMemo(
     () => Array.from({ length: AUDIT_BLOCK_COUNT }, (_, index) => makeAuditBlock(index)),
     [],
   );
+  const [loadedCount, setLoadedCount] = useState(AUDIT_PAGE_SIZE);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const blocks = useMemo(() => allBlocks.slice(0, loadedCount), [allBlocks, loadedCount]);
+  const [pages] = useState(() => {
+    let held: (() => void) | null = null;
+    const give = () => {
+      setLoadedCount((count) => Math.min(AUDIT_BLOCK_COUNT, count + AUDIT_PAGE_SIZE));
+      setLoadingMore(false);
+    };
+    return {
+      control: {
+        hold: false,
+        release: () => {
+          const page = held;
+          held = null;
+          page?.();
+          return page !== null;
+        },
+      } satisfies FeedImagesAuditPages,
+      // The page comes in a task of its own, as the answer of a command does.
+      request: (control: FeedImagesAuditPages) => {
+        if (control.hold) held = give;
+        else setTimeout(give, 0);
+      },
+    };
+  });
+  useEffect(() => {
+    window.__feedImagesAuditPages = pages.control;
+    return () => {
+      delete window.__feedImagesAuditPages;
+    };
+  }, [pages]);
+  const loadMore = useCallback(() => {
+    setLoadingMore(true);
+    pages.request(pages.control);
+  }, [pages]);
 
   return (
     <main
@@ -199,6 +254,9 @@ export function FeedImagesAuditRoute() {
     >
       <Grid
         blocks={blocks}
+        hasMoreBlocks={loadedCount < AUDIT_BLOCK_COUNT}
+        loadingMoreBlocks={loadingMore}
+        onLoadMoreBlocks={loadMore}
         vaultPath={AUDIT_VAULT_PATH}
         thumbsRootPath={AUDIT_THUMBS_ROOT}
         tags={[]}

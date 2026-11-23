@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  FEED_RENDER_RUNWAY_MAX_FORWARD_PX,
+  carriedRenderEdgeHold,
   computeFeedScrollReadinessWindows,
+  heldRenderOverscan,
   sampleFeedScrollSignal,
   shouldPrefetchNextFeedPage,
 } from "./feedScrollReadiness";
+import { buildFeedSignature, buildLayoutViewKey } from "./layoutGeneration";
+import { lightBlock } from "@/test/blocks";
 
 describe("computeFeedScrollReadinessWindows", () => {
   it("computes adaptive forward windows for normal downward scroll", () => {
@@ -115,6 +120,83 @@ describe("computeFeedScrollReadinessWindows", () => {
       expect(windows.renderBeforePx).toBeGreaterThanOrEqual(vh * 0.5);
       // The priority window behind the cursor shares the same lower bound.
       expect(windows.priorityBeforePx).toBeGreaterThanOrEqual(vh * 0.5);
+    }
+  });
+});
+
+describe("heldRenderOverscan", () => {
+  const VH = 900;
+  const at = (hold: Parameters<typeof heldRenderOverscan>[0]["hold"], scrollTop: number, afterPx: number, direction: "forward" | "backward" | "idle" = "forward", beforePx = 450) =>
+    heldRenderOverscan({ hold, scrollTop, viewportHeight: VH, beforePx, afterPx, direction });
+
+  it("keeps the edge ahead where it reached when the runway shrinks by more than the scroll went on", () => {
+    // test:feed-images, 22.11.2026: the runway went from 1075 to 875 px while
+    // the scroll went on 84 px, and the cards just mounted at the edge left.
+    const first = at(null, 12371, 1075);
+    expect(first.hold).toEqual({ travel: "forward", edge: 12371 + VH + 1075 });
+    const next = at(first.hold, 12455, 875);
+    expect(next.afterPx).toBe(1075 - 84);
+    expect(next.hold.edge).toBe(first.hold.edge);
+    // Once the scroll catches up, the runway is its own again.
+    const caught = at(next.hold, 12700, 875);
+    expect(caught.afterPx).toBe(875);
+    expect(caught.hold.edge).toBe(12700 + VH + 875);
+  });
+
+  it("keeps the edge through a pause and drops it when the scroll turns back", () => {
+    const moving = at(null, 4000, 1475);
+    const resting = at(moving.hold, 4000, 720, "idle");
+    expect(resting.afterPx).toBe(1475);
+    const back = at(resting.hold, 3990, 450, "backward", 1475);
+    expect(back.afterPx).toBe(450);
+    expect(back.beforePx).toBe(1475);
+    expect(back.hold).toEqual({ travel: "backward", edge: 3990 - 1475 });
+    // Going up, the edge above is held the same way.
+    const slower = at(back.hold, 3950, 450, "backward", 1275);
+    expect(slower.beforePx).toBe(3950 - (3990 - 1475));
+  });
+
+  it("never holds a runway wider than the widest one ahead", () => {
+    // A command that scrolls the feed back while the signal still says forward.
+    const far = at(null, 20000, FEED_RENDER_RUNWAY_MAX_FORWARD_PX);
+    const jumped = at(far.hold, 1000, 720);
+    expect(jumped.afterPx).toBe(FEED_RENDER_RUNWAY_MAX_FORWARD_PX);
+    expect(jumped.hold.edge).toBe(1000 + VH + FEED_RENDER_RUNWAY_MAX_FORWARD_PX);
+  });
+
+  it("gives the window as it is without a hold", () => {
+    expect(at(null, 500, 720)).toMatchObject({ beforePx: 450, afterPx: 720 });
+  });
+});
+
+describe("carriedRenderEdgeHold", () => {
+  const cards = Array.from({ length: 6 }, (_, index) => lightBlock({ id: index + 1, slug: `card-${index + 1}`, title: `Card ${index + 1}` }));
+  const view = buildLayoutViewKey({ routeKey: "everything", columnWidth: 300, columnCount: 3, layoutGap: 32, show: "cards" });
+  const hold = { travel: "forward" as const, edge: 9000 };
+  const kept = { scope: { view, signature: buildFeedSignature(cards.slice(0, 4)) }, hold };
+
+  it("goes on over a page added to the end", () => {
+    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(cards) })).toBe(hold);
+    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(cards.slice(0, 4)) })).toBe(hold);
+  });
+
+  it("ends with another order, a changed card or a shorter list", () => {
+    const reordered = [cards[1]!, cards[0]!, ...cards.slice(2)];
+    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(reordered) })).toBeNull();
+    const changed = [...cards.slice(0, 3), lightBlock({ id: 4, slug: "card-4", title: "Card 4, renamed" }), ...cards.slice(4)];
+    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(changed) })).toBeNull();
+    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(cards.slice(0, 3)) })).toBeNull();
+  });
+
+  it("ends with another collection, column geometry or presentation", () => {
+    const signature = buildFeedSignature(cards);
+    for (const other of [
+      buildLayoutViewKey({ routeKey: "collection", columnWidth: 300, columnCount: 3, layoutGap: 32, show: "cards" }),
+      buildLayoutViewKey({ routeKey: "everything", columnWidth: 280, columnCount: 3, layoutGap: 32, show: "cards" }),
+      buildLayoutViewKey({ routeKey: "everything", columnWidth: 300, columnCount: 4, layoutGap: 32, show: "cards" }),
+      buildLayoutViewKey({ routeKey: "everything", columnWidth: 300, columnCount: 3, layoutGap: 32, show: "media" }),
+    ]) {
+      expect(carriedRenderEdgeHold(kept, { view: other, signature })).toBeNull();
     }
   });
 });

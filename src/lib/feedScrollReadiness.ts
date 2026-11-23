@@ -1,3 +1,5 @@
+import { feedSignatureExtends, type FeedSignature } from "@/lib/layoutGeneration";
+
 export type FeedScrollDirection = "forward" | "backward" | "idle";
 
 export interface FeedScrollSignal {
@@ -146,6 +148,80 @@ export function computeFeedScrollReadinessWindows({
     priorityAfterPx: Math.round(priority.afterPx),
     commitLookaheadBlocks: Math.max(48, Math.max(0, visibleItemCount) * 2),
   };
+}
+
+/** The render window's edge ahead of the scroll, held from frame to frame:
+ *  `edge` is the furthest it reached in the direction of travel `travel`, in
+ *  the feed's content, px. */
+export interface RenderEdgeHold {
+  travel: "forward" | "backward";
+  edge: number;
+}
+
+/**
+ * The render window's overscan for a scroll at `scrollTop`, its edge ahead of
+ * the scroll held where it reached while the scroll keeps its direction
+ * (SPEC_FEED_SCROLL_PERFORMANCE.md, «Край окна отрисовки впереди»).
+ *
+ * The runway ahead shrinks with the velocity in steps of
+ * `FEED_SCROLL_WINDOW_VELOCITY_QUANTUM_PX`. A step can take back more than the
+ * scroll went on in that frame: the edge ahead then moved back, the cards just
+ * mounted there left the page and came back a few frames later, and WebKit
+ * asked for their pictures again (test:feed-images, 22.11.2026). Held, the
+ * edge stays until the scroll catches up with it, so a card mounted ahead
+ * stays mounted for the whole pass.
+ *
+ * The hold is dropped when the direction reverses; idle keeps it. The
+ * runway it gives is never wider than the widest runway ahead, so a scroll
+ * moved back by a command does not mount the feed between.
+ */
+export function heldRenderOverscan({
+  hold,
+  scrollTop,
+  viewportHeight,
+  beforePx,
+  afterPx,
+  direction,
+}: {
+  hold: RenderEdgeHold | null;
+  scrollTop: number;
+  viewportHeight: number;
+  beforePx: number;
+  afterPx: number;
+  direction: FeedScrollDirection;
+}): { beforePx: number; afterPx: number; hold: RenderEdgeHold } {
+  const travel = direction === "backward" ? "backward" : "forward";
+  const held = hold?.travel === travel ? hold.edge : null;
+  if (travel === "forward") {
+    const lead = scrollTop + viewportHeight + afterPx;
+    const ahead = held === null ? afterPx : Math.min(FEED_RENDER_RUNWAY_MAX_FORWARD_PX, Math.max(afterPx, held - scrollTop - viewportHeight));
+    return { beforePx, afterPx: ahead, hold: { travel, edge: Math.max(lead, scrollTop + viewportHeight + ahead) } };
+  }
+  const lead = scrollTop - beforePx;
+  const ahead = held === null ? beforePx : Math.min(FEED_RENDER_RUNWAY_MAX_FORWARD_PX, Math.max(beforePx, scrollTop - held));
+  return { beforePx: ahead, afterPx, hold: { travel, edge: Math.min(lead, scrollTop - ahead) } };
+}
+
+/** The feed a render edge hold was taken in: its view
+ *  (`buildLayoutViewKey`) and the signature of its cards. */
+export interface RenderEdgeHoldScope {
+  view: string;
+  signature: FeedSignature;
+}
+
+/**
+ * The hold a feed of `next` goes on with: the one `kept` was taken in, while
+ * the feed is the same view and its list has only grown at the end. A page
+ * that arrives leaves every card where it stood, so the edge stays; another
+ * route, order, column geometry or presentation, or a changed card among those
+ * laid out, lays the feed out anew, and it starts without a hold.
+ */
+export function carriedRenderEdgeHold(
+  kept: { scope: RenderEdgeHoldScope; hold: RenderEdgeHold | null },
+  next: RenderEdgeHoldScope,
+): RenderEdgeHold | null {
+  if (kept.hold === null || kept.scope.view !== next.view) return null;
+  return feedSignatureExtends(kept.scope.signature, next.signature) ? kept.hold : null;
 }
 
 export function sampleFeedScrollSignal({

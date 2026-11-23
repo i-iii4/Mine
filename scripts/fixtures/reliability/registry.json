@@ -6107,6 +6107,30 @@
     },
     {
       "paths": [
+        "src/lib/feedScrollReadiness.ts",
+        "src/lib/feedScrollReadiness.test.ts",
+        "src/components/Grid.renderEdgeHold.test.tsx"
+      ],
+      "requirement": "SPEC_FEED_SCROLL_PERFORMANCE.md##### Край окна отрисовки впереди",
+      "tests": [
+        "src/lib/feedScrollReadiness.test.ts",
+        "src/components/Grid.renderEdgeHold.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/lib/sidebarListMorph.ts",
+        "src/lib/sidebarListMorph.test.ts"
+      ],
+      "requirement": "SPEC_SIDEBAR_STRIP.md### Правила",
+      "tests": [
+        "src/lib/sidebarListMorph.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "src/components/MetadataRow.tsx",
         "src/components/MetadataRow.test.tsx"
       ],
