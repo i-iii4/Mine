@@ -45,6 +45,14 @@ pub const BROWSERS: &[BrowserTarget] = &[
         label: "Aside",
         manifest_dir: "Application Support/Aside/NativeMessagingHosts",
     },
+    // Chromium-based (Citro Labs); its user data sits in Application
+    // Support/Citro Labs/ego lite, with the profiles beside
+    // NativeMessagingHosts (user's report of 24.11.2026: the clipper in ego
+    // lite found no helper).
+    BrowserTarget {
+        label: "ego lite",
+        manifest_dir: "Application Support/Citro Labs/ego lite/NativeMessagingHosts",
+    },
 ];
 
 /// The person's `~/Library`.
@@ -112,6 +120,21 @@ mod tests {
         assert_eq!(
             manifest_path(library, aside),
             library.join("Application Support/Aside/NativeMessagingHosts/com.mine.clipper.v1.json")
+        );
+    }
+
+    #[test]
+    fn ego_lite_gets_the_helper_where_it_looks_for_it() {
+        // ego lite keeps its Chromium user data in Application Support/Citro
+        // Labs/ego lite, its profiles ("Profile 1") beside the hosts.
+        let ego = BROWSERS
+            .iter()
+            .find(|browser| browser.label == "ego lite")
+            .expect("ego lite is a supported browser");
+        let library = Path::new("/Users/someone/Library");
+        assert_eq!(
+            manifest_path(library, ego),
+            library.join("Application Support/Citro Labs/ego lite/NativeMessagingHosts/com.mine.clipper.v1.json")
         );
     }
 

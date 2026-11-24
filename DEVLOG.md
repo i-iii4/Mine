@@ -1,3 +1,7 @@
+## 24.11.2026: клиппер в ego lite находит помощника (51.49)
+
+Клиппер, установленный в ego lite, писал «Mine isn't connected to this browser»: Mine записывал регистрацию помощника только для Chrome, Dia, Arc, Edge, Brave и Aside, и ego lite не знал, где помощник. ego lite построен на Chromium и хранит данные в `Application Support/Citro Labs/ego lite`; теперь он в списке браузеров `src-tauri/src/clipper_registration.rs`, и регистрация ложится в его `NativeMessagingHosts`. Проверки: `cargo test --lib clipper_registration` (4 теста), `reliability-registry-check`.
+
 ## 24.11.2026: клиппер поверх модального окна страницы (51.48)
 
 Пользователь открыл клиппер на странице иконы `lab.mektxt.com/eikon`: окно клиппера легло под модальное окно страницы и не было видно. Причина: окно иконы это `<dialog>`, открытый через `showModal()`, а такие окна браузер кладёт в верхний слой, который рисуется поверх любого `z-index` и делает инертным всё вне себя. Проба в Chromium и WebKit: обычный слой, `popover` и немодальный `<dialog>` остаются под модалкой и не нажимаются, нажимается только своё модальное окно.

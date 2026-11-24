@@ -4478,7 +4478,8 @@ Pending upload хранит исходный payload, binding и свидете�
 подписью. Состояние `FilesVerified` подтверждает файлы, а не активное расширение.
 
 Тот же background pass восстанавливает точный путь и allowlist manifests
-обнаруженных Chrome, Dia, Arc, Edge, Brave и Aside (добавлен 30.09.2026), а
+обнаруженных Chrome, Dia, Arc, Edge, Brave, Aside (добавлен 30.09.2026) и
+ego lite (добавлен 24.11.2026: данные в `Application Support/Citro Labs/ego lite`), а
 запущенный Mine повторяет это раз в 5 минут и при возврате в окно
 (SPEC_ONBOARDING.md, О5). Кнопок `Repair registration` и `Check registration`
 с 30.09.2026 нет, ручного ID тоже. Совпадение помощника с бандлом и его
