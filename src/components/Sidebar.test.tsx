@@ -13,7 +13,8 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { DeleteCollectionDialog, Sidebar, SidebarTagRowDragPreview } from "./Sidebar";
+import { Sidebar, SidebarTagRowDragPreview } from "./Sidebar";
+import { DeleteCollectionDialog } from "./CollectionMenu";
 import { SidebarOverlayWidthContext } from "./SidebarOverlay";
 import type { IndexedBlock, TagCount } from "@/types";
 import {

@@ -4170,6 +4170,37 @@
     },
     {
       "paths": [
+        "src/components/CollectionMenu.tsx",
+        "src/components/GraphCollectionNameField.tsx",
+        "src/components/GraphCollectionNameField.test.tsx",
+        "src/components/GraphView.tsx",
+        "src/components/GraphView.test.tsx",
+        "src/components/Sidebar.tsx",
+        "src/components/Sidebar.test.tsx",
+        "src/dev/GraphAuditRoute.tsx",
+        "src/dev/GraphAuditRoute.test.tsx"
+      ],
+      "requirement": "SPEC_GRAPH_VIEW.md#### Меню коллекции и переименование на месте",
+      "tests": [
+        "src/components/GraphView.test.tsx",
+        "src/components/GraphCollectionNameField.test.tsx",
+        "src/components/Sidebar.test.tsx",
+        "src/dev/GraphAuditRoute.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/graph-view-audit.mjs"
+      ],
+      "requirement": "SPEC_GRAPH_VIEW.md#### Меню коллекции и переименование на месте",
+      "tests": [
+        "scripts/graph-view-audit.mjs"
+      ],
+      "command": "test:graph"
+    },
+    {
+      "paths": [
         "src/components/GraphView.tsx",
         "src/components/GraphView.test.tsx"
       ],

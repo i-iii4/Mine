@@ -181,6 +181,15 @@ Settings и `Cmd+,` сохраняются. Прежняя условная те
 | Motion: Full / Minimal / Off, без подписи | пилюля `Tabs` (size `panel`) | `mine.motion` |
 | Element corners: Square / 4 | пилюля `Tabs` (size `panel`) | `mine.cardRadius` |
 | Hide bottom menu | `Checkbox` + подпись | `mine.bottomActionBarHidden` |
+| Menus beyond window edges | `Checkbox` + подпись `Menus can open past the edges of the Mine window`, включён по умолчанию | `mine.menus` |
+
+Строка `Menus beyond window edges` (решение пользователя 24.11.2026) выбирает,
+где рисуются меню всего приложения: включена значит в отдельном окне меню,
+которое может выйти за край окна Mine (режим `window`), выключена значит на
+странице (режим `web`). Нет ключа значит включена; выключение записывает `web`,
+включение убирает ключ. Выбор рассылается всем окнам и вкладкам
+(`settings-changed`). Режимы и хранение задаёт
+[SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>), МО33.
 
 Строка `Motion` (решение пользователя 11.11.2026) показывает действующий уровень
 движения, в том числе выбранный системной настройкой, пока пользователь не выбрал

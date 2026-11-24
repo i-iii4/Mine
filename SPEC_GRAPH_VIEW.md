@@ -1,6 +1,6 @@
 # SPEC: Graph View
 
-**Состояние:** реализовано. Источник: раздел «Status» ниже; PLAN.md, Phase 30. **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано. Источник: раздел «Status» ниже; PLAN.md, Phase 30; меню коллекции и переименование на пилюле PLAN.md, 51.51. **Сверка с кодом:** 24.11.2026, раздел «Меню коллекции и переименование на месте»; остальное 15.11.2026, существование названных файлов.
 
 Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
 
@@ -438,7 +438,10 @@ image cache, sidebar-style hover preview, shared card menu invocation,
 collection navigation, route-derived scope, empty/truncated states, Detail
 integration and selected-node sync. Persisted edge visibility is passed from the
 main settings owner. There is no second `GraphWithControls` owner and no DOM
-node layer over Canvas.
+node layer over Canvas. The one DOM element over the canvas is a collection's
+name field while it is renamed on its pill, placed in the canvas's own frame
+(«Меню коллекции и переименование на месте», МК5). The collection's menu is
+the sidebar row's `CollectionMenu`.
 
 ### Renderer
 
@@ -488,7 +491,10 @@ Graph View uses one renderer, one hit-testing layer and one d3-force simulation:
 card thumbnails, collection labels, pointer hit areas, hover and drag all live in
 the same Canvas/graph coordinate space. Collection labels must not be rendered as
 a DOM overlay above the canvas; that creates a second clock and causes visible
-parallax during pan/zoom.
+parallax during pan/zoom. The rename field of a pill is no label layer: it
+exists only while the pill is renamed, the canvas stops drawing that pill
+meanwhile, and the field is placed in the canvas's own frame callback, so it
+has no clock of its own («Меню коллекции и переименование на месте», МК5).
 
 The force graph mounts only after `ResizeObserver` reports the real main-surface
 viewport. It must not render or run `zoomToFit` against a fallback `800x600`
@@ -1070,6 +1076,83 @@ Collection node click:
 2. keep Graph View active;
 3. request a new `current_route` graph snapshot.
 
+### Меню коллекции и переименование на месте
+
+Решение пользователя 24.11.2026. Реализовано 24.11.2026 (PLAN.md, строка
+51.51). Код: [CollectionMenu.tsx](src/components/CollectionMenu.tsx) (меню,
+общее с боковым меню), [GraphCollectionNameField.tsx](src/components/GraphCollectionNameField.tsx)
+(поле на пилюле), [GraphView.tsx](src/components/GraphView.tsx) (правый
+щелчок, место поля, закрепление узла).
+
+**МК1. Меню.** Правый щелчок по пилюле коллекции открывает у указателя то же
+меню, что правый щелчок по строке коллекции в боковом меню
+([SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md), Г4; [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md),
+«Сайдбар», «Общее»): те же пункты, значки, порядок и команды. Меню одно на
+оба места, `CollectionMenu`: описание `collectionRowSpec`, поиск страницы
+коллекции при открытии, команды и окно `Delete collection?`. Строка и граф
+отличаются только тем, что делает `Rename`. Меню открывается в обработчике
+правого щелчка, поэтому работает в обоих режимах места меню: в отдельном
+окне и на странице ([SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md), раздел 4.8).
+Пилюля под меню получает выделение, как карточка под своим меню. Правый
+щелчок по карточке открывает меню карточки, как прежде (раздел «Click And
+Context Menu»).
+
+**МК2. Команды.** `Reveal in Finder` показывает страницу коллекции в Finder и
+недоступна, пока страница не найдена. `Delete` открывает `Delete
+collection?` и после подтверждения удаляет коллекцию командой бокового меню.
+`Rename` превращает пилюлю в поле (МК3).
+
+**МК3. Поле.** На месте пилюли встаёт поле с текущим именем, имя выделено
+целиком, фокус в поле. Правка та же, что у названия коллекции в верхнем ряду
+([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), «Верхние ряды», «Название места»;
+`useNameEdit`): проверка имени при наборе (`check_collection_name`),
+сохранение той же командой, что в боковом меню и в верхнем ряду, Enter и уход
+фокуса сохраняют, Escape оставляет прежнее имя. Отказ в имени встряхивает
+поле, и причина стоит под ним: после Enter поле остаётся с набранным именем,
+после ухода фокуса возвращается прежнее имя, а причина стоит под пилюлей
+2,5 с (`NAME_REFUSAL_NOTICE_MS`). Пока поле открыто, холст не рисует эту
+пилюлю и не отвечает на указатель в её месте.
+
+**МК4. Вид поля.** Поле выглядит как пилюля в фокусе по контракту
+[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), «Подпись коллекции на графе»: высота
+`h-7`, поля `px-3`, `rounded-pill`, заливка `bg-chrome`, линия 1 px
+`--component-fill-hover`, текст 14 px обычного начертания цвета
+`text-foreground` тем же системным шрифтом, которым холст рисует пилюлю
+(`SYSTEM_SANS_STACK`). Ширина поля равна ширине его текста с полями, как у
+пилюли (`field-sizing: content`). Новых значений нет.
+
+**МК5. Место поля.** Центр поля стоит на центре узла. Граф ставит его в
+кадре своего холста (`onRenderFramePost`), поэтому поле идёт за пилюлей при
+масштабе, сдвиге камеры и движении раскладки без второго такта. Это
+единственный элемент DOM над холстом, и он живёт только пока открыто поле
+или стоит причина отказа (раздел «Canvas Palette And Labels»). Пока поле
+открыто, узел закреплён на своём месте (`fx`, `fy`): раскладка движется
+вокруг него. После закрытия поля узел снова свободен, если это не открытая
+коллекция.
+
+**МК6. После сохранения.** Переименованная коллекция для d3 это новый узел. Он
+встаёт на место прежней пилюли, а не входит заново: позиция переносится на
+новое имя, в том числе когда снимок с новым именем пришёл раньше ответа
+команды. Переименование открытой коллекции ведёт на маршрут с новым именем,
+но это тот же экран, поэтому камера остаётся там, где она была (раздел
+«Rearranging Around An Opened Collection» о камере нового маршрута сюда не
+относится). Коллекция, которая пропала из графа при открытом поле, закрывает
+поле, как Escape.
+
+Проверки: `GraphView.test.tsx` (меню из трёх пунктов у указателя, запрос
+меню в отдельном окне в точке щелчка и `Rename` из него, `Reveal in Finder`,
+`Delete` через окно подтверждения, поле с выделенным именем и без пилюли под
+ним, Enter сохраняет той же командой, отказ встряхивает и показывает причину,
+Escape оставляет имя, причина под пилюлей после ухода фокуса, поле идёт за
+пилюлей при смене масштаба и сдвиге, узел закреплён и освобождается, камера и
+место пилюли после переименования открытой коллекции), `Sidebar.test.tsx`
+(то же меню строки), `test:graph` (тёмная тема: правый щелчок по пилюле
+`Archives` открывает меню у указателя; `Rename` ставит поле на пилюлю с
+выделенным именем, видом и шириной пилюли; занятое имя встряхивает поле и
+ставит причину под ним; Escape; поле на пилюле после масштаба вокруг другой
+точки; Enter сохраняет, первая отрисовка новой пилюли стоит там, где стояло
+поле).
+
 ### Centering With Detail
 
 The graph exposes an imperative handle:
@@ -1372,6 +1455,8 @@ neighbor count for assistive technology.
   `ForceGraph2D`, not the old `800x600` fallback.
 - Graph View does not render a persistent node/link count badge over the canvas;
   counts belong in diagnostics/devtools, not in the product surface.
+- меню коллекции на пилюле и переименование на месте: проверки перечислены в
+  разделе «Меню коллекции и переименование на месте».
 
 ### Browser Acceptance
 
@@ -1390,6 +1475,8 @@ Use Playwright for real Canvas verification:
 - Large snapshot does not create thousands of image requests.
 - Mobile/narrow window keeps the contextual `Show all` action inside the graph
   viewport when present.
+- Меню коллекции и переименование на пилюле (тёмная тема): сценарий раздела
+  «Меню коллекции и переименование на месте».
 
 Canvas pixel checks must verify that the graph has non-background pixels after
 render and after route switches.
@@ -1399,7 +1486,8 @@ The executable acceptance is `bun run test:graph` against the dev-only
 first paint, raw Canvas pixels, automatic route switching, resize without
 remount, absence of removed Graph controls, bounded image requests, real delayed
 hover with the card's 0.5 CSS px edge and zero pixel changes outside its mask,
-collection hover dimming (ПН1, ПН3) and pan/zoom timing. Hover comparison waits for a settled canvas rather than
+collection hover dimming (ПН1, ПН3), the collection's menu and its rename on
+the pill (МК1 по МК6) and pan/zoom timing. Hover comparison waits for a settled canvas rather than
 assuming the force simulation has stopped after a fixed delay.
 
 `bun run verify` must include this gate through a self-contained browser-audit
@@ -1427,7 +1515,9 @@ verification prerequisite.
 - `idle -> hovered` is delayed by the shared sidebar timing and never mutates
   graph geometry.
 - A left click without crossing the drag threshold opens Detail.
-- A right click opens the shared card menu and freezes hover replacement.
+- A right click opens the shared card menu and freezes hover replacement; on a
+  collection pill it opens the sidebar row's collection menu («Меню коллекции
+  и переименование на месте»).
 - Pointer movement across the drag threshold cancels click activation and pins
   the dragged node until release.
 - Closing menu or Detail restores simulation state without a synthetic drag or

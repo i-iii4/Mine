@@ -204,7 +204,7 @@ describe("the feed card's menu with the menu mode Window", () => {
   });
 
   it("opens on the page with the menu mode Web", async () => {
-    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
     renderCard();
     fireEvent.pointerDown(screen.getByRole("button", { name: "Element actions", hidden: true }), { button: 0, ctrlKey: false });
     expect(await screen.findByText("Copy Path")).toBeTruthy();
@@ -284,7 +284,7 @@ describe("the card menu at a point: the feed's right click, the graph and the si
     await waitFor(() => expect(screen.queryByText("Copy Path")).toBeNull());
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
 
-    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
     vi.mocked(invoke).mockClear();
     act(() => handle.current?.open(block, { x: 40, y: 50 }));
     expect(await screen.findByText("Copy Path")).toBeTruthy();
@@ -295,7 +295,7 @@ describe("the card menu at a point: the feed's right click, the graph and the si
   // closes it. The page's menu goes with its surface at once, and the press
   // is still held to its end.
   it("closes on a press outside on the page without acting there", async () => {
-    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
     const user = userEvent.setup();
     const onClick = vi.fn();
     const handle = createRef<CardPointMenuHandle>();
@@ -371,7 +371,7 @@ describe("Connect of the open card: the picker off a button of its own", () => {
   });
 
   it("opens the picker on the page with the menu mode Web", async () => {
-    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
     renderConnect();
     fireEvent.pointerDown(screen.getByRole("button", { name: "Connect to" }), { button: 0, ctrlKey: false });
     expect(await screen.findByPlaceholderText("Search collections...")).toBeTruthy();

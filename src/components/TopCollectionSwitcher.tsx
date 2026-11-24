@@ -43,7 +43,7 @@ interface TopCollectionSwitcherProps {
   currentAuthor?: string;
   /// Renames the collection `oldTag` to the typed name; a refusal rejects,
   /// and the name's field shows why (the sidebar's rename).
-  onRename: (oldTag: string, newName: string) => Promise<void>;
+  onRename: (oldTag: string, newName: string) => Promise<unknown>;
   /// Why a name typed for the collection `oldTag` would be refused, or null;
   /// writes nothing (`check_collection_name`, SPEC_DEEP_AUDIT.md, Е6.2).
   onCheckName?: (oldTag: string, name: string) => Promise<string | null>;
@@ -124,7 +124,7 @@ export function TopCollectionSwitcher({
             title={label}
             fieldLabel="Rename collection"
             check={onCheckName ? (typed) => onCheckName(collection, typed) : undefined}
-            save={(typed) => onRename(collection, typed)}
+            save={async (typed) => { await onRename(collection, typed); }}
             reasonOf={collectionNameRefusal}
             resetKey={collection}
             marker="top-collection-name"

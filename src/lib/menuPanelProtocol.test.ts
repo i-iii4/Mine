@@ -17,9 +17,10 @@ describe("the messages of one menu", () => {
 });
 
 describe("parseMenuMode", () => {
-  it("is Web unless Window was chosen", () => {
-    expect(parseMenuMode(null)).toBe("web");
-    expect(parseMenuMode("system")).toBe("web");
+  it("is Window unless Web was chosen: no key and a value outside the list read as Window", () => {
+    expect(parseMenuMode(null)).toBe("window");
+    expect(parseMenuMode("system")).toBe("window");
     expect(parseMenuMode("window")).toBe("window");
+    expect(parseMenuMode("web")).toBe("web");
   });
 });

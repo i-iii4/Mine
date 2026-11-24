@@ -125,7 +125,8 @@ function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow =
     ...(menuWindow ? { menu_panel_prepare: { ready: true } } : {}),
   };
   try {
-    if (menuWindow) localStorage.setItem("mine.menus", "window");
+    // No key is Window (SPEC_MENU_WINDOW.md, МО33): Web is stored.
+    localStorage.setItem("mine.menus", menuWindow ? "window" : "web");
   } catch { /* menus on the page */ }
   let callback = 1;
   const listeners = [];

@@ -117,7 +117,8 @@ async function openTab(browser, { mode, relay = null, relayedCommands = [], moti
     label: "main",
     relayed: relay ? [...(mode === "window" ? ["menu_panel_open", "menu_panel_close", "menu_panel_update", "menu_panel_answer"] : []), ...relayedCommands] : [],
     answers: mode === "window" ? { menu_panel_prepare: { ready: true } } : {},
-    storage: { "mine.motion": motion, theme: "light", ...(mode === "window" ? { "mine.menus": "window" } : {}) },
+    // The mode is stored either way: no key is Window (SPEC_MENU_WINDOW.md, МО33).
+    storage: { "mine.motion": motion, theme: "light", "mine.menus": mode },
   });
   await page.goto(`${app.origin}${PAGES.tab}`);
   await page.waitForSelector("[data-block-slug]", { timeout: 60_000 });

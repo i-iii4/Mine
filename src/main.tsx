@@ -114,9 +114,9 @@ class ErrorBoundary extends React.Component<
 function StartupPaintReporter() {
   React.useEffect(() => scheduleAfterNextPaint(() => {
     void recordStartupMilestone("window_shell_painted").catch(() => {});
-    // TRIAL: the menu panel, made after the first frame and only when the
-    // card menu is drawn there (DESIGN_SYSTEM.md, «Меню карточки в
-    // отдельном окне: проба»).
+    // The menu panel, made after the first frame and only when the menus
+    // are drawn there: the menu mode `window`, the default
+    // (SPEC_MENU_WINDOW.md, МО33).
     followMenuPanel();
     // The outside window, for what does not fit in this window
     // (SPEC_OUTSIDE_WINDOW.md, НО1): made after the first frame.

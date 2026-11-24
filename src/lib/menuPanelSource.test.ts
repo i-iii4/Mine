@@ -428,16 +428,13 @@ describe("the window's focus after a menu in the panel", () => {
 });
 
 describe("the menu mode", () => {
-  it("makes the panel for Window and takes it away for Web at once, and follows its readiness", async () => {
+  // `followMenuPanel` works once a page's load, so one test walks the modes.
+  it("makes the panel at once with no choice stored, takes it away for Web and makes it again for Window, and follows its readiness", async () => {
     resetMenuPanelSourceForTests(false);
     vi.mocked(invoke).mockResolvedValue({ ready: false });
+    // No key: Window, the default.
     window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
     followMenuPanel();
-    await settle();
-    expect(invokes("menu_panel_prepare")).toEqual([]);
-
-    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "window");
-    backend(SETTINGS_CHANGED_EVENT, { key: MENU_MODE_STORAGE_KEY, value: "window" });
     await settle();
     // With the page's load: a menu its former load left open closes.
     expect(invokes("menu_panel_prepare")).toEqual([{ page: expect.stringMatching(/\S/) }]);
@@ -446,11 +443,19 @@ describe("the menu mode", () => {
     backend(MENU_PANEL_STATUS_EVENT, { ready: true });
     expect(menuPanelUsable()).toBe(true);
 
-    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
-    backend(SETTINGS_CHANGED_EVENT, { key: MENU_MODE_STORAGE_KEY, value: null });
+    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
+    backend(SETTINGS_CHANGED_EVENT, { key: MENU_MODE_STORAGE_KEY, value: "web" });
     await settle();
     expect(invokes("menu_panel_dispose")).toHaveLength(1);
     expect(menuPanelUsable()).toBe(false);
+
+    // Window is stored as no key.
+    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+    backend(SETTINGS_CHANGED_EVENT, { key: MENU_MODE_STORAGE_KEY, value: null });
+    await settle();
+    expect(invokes("menu_panel_prepare")).toHaveLength(2);
+    backend(MENU_PANEL_STATUS_EVENT, { ready: true });
+    expect(menuPanelUsable()).toBe(true);
   });
 });
 

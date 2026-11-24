@@ -3986,6 +3986,9 @@ export function AppWithVault({
         } catch (err) {
           console.error("Failed to refresh after renaming a collection:", err);
         }
+        // The name the collection took, as the backend normalized it: the
+        // graph's pill carries its place over to it.
+        return result.tag;
       } finally {
         suppressRedirectRef.current = false;
       }
@@ -5951,6 +5954,9 @@ export function AppWithVault({
                 onOpenCardMenu={openCardActionsMenu}
                 hoverPreviewFrozen={cardPointMenuOpen}
                 onNavigateCollection={handleTopCollectionNavigate}
+                onRenameCollection={handleRenameTag}
+                onCheckCollectionName={checkCollectionName}
+                onDeleteCollection={handleDeleteTagFromAll}
                 acceptGraphRevision={acceptGraphRevision}
                 onInstallClipper={revealClipperExtensionFolder}
                 spaceOnboardingOwed={spaceOnboardingOwed}
@@ -6368,6 +6374,12 @@ interface RouteContext {
   onOpenCardMenu: (block: LightBlock | IndexedBlock, point: { x: number; y: number }) => void;
   hoverPreviewFrozen: boolean;
   onNavigateCollection: (collectionRef?: string) => void;
+  /// The collection's commands from its pill in the graph: the sidebar's and
+  /// the top row's (SPEC_GRAPH_VIEW.md, «Меню коллекции и переименование на
+  /// месте»).
+  onRenameCollection: (tag: string, name: string) => Promise<string>;
+  onCheckCollectionName: (tag: string, name: string) => Promise<string | null>;
+  onDeleteCollection: (tag: string) => void;
   acceptGraphRevision: (revision: ProjectionRevision) => boolean;
   /// How to open what the active view has focused, or null when nothing is.
   onKeyboardFocusChange: (activate: (() => void) | null) => void;
@@ -6442,6 +6454,9 @@ function AllBlocksPage() {
         onOpenBlock={ctx.onOpenBlock}
         onOpenCardMenu={ctx.onOpenCardMenu}
         onNavigateCollection={ctx.onNavigateCollection}
+        onRenameCollection={ctx.onRenameCollection}
+        onCheckCollectionName={ctx.onCheckCollectionName}
+        onDeleteCollection={ctx.onDeleteCollection}
         acceptSnapshotRevision={ctx.acceptGraphRevision}
       />
     );
@@ -6473,6 +6488,9 @@ function ChannelPage() {
         onOpenBlock={ctx.onOpenBlock}
         onOpenCardMenu={ctx.onOpenCardMenu}
         onNavigateCollection={ctx.onNavigateCollection}
+        onRenameCollection={ctx.onRenameCollection}
+        onCheckCollectionName={ctx.onCheckCollectionName}
+        onDeleteCollection={ctx.onDeleteCollection}
         acceptSnapshotRevision={ctx.acceptGraphRevision}
       />
     );

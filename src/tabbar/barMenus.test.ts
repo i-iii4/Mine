@@ -4,7 +4,6 @@ import { SETTINGS_SECTIONS } from "@/lib/settingsSections";
 import type { MenuSpec } from "@/types";
 import {
   BAR_BUTTON_STYLE_ID,
-  BAR_MENU_MODE_ID,
   CLOSE_OTHER_TABS_LABEL,
   CLOSE_TAB_LABEL,
   CLOSE_TABS_TO_THE_LEFT_LABEL,
@@ -59,43 +58,38 @@ describe("a tab's menu for the menu panel (SPEC_TABS.md, В50)", () => {
 });
 
 describe("the logo's menu for the menu panel (SPEC_TABS.md, В43)", () => {
-  const spec = barSettingsSpec("retro", "window");
+  const spec = barSettingsSpec("retro");
 
-  it("lists the settings' sections, then Buttons and Menus as submenus, no row with an icon's slot", () => {
+  it("lists the settings' sections, then Buttons as a submenu and no Menus, no row with an icon's slot", () => {
     expect(spec.entries.map((entry) => ("label" in entry ? entry.label : entry.kind))).toEqual([
       ...SETTINGS_SECTIONS.map(({ label }) => label),
       "separator",
       "Buttons",
-      "Menus",
     ]);
     expect(spec.entries.every((entry) => entry.kind === "separator" || ((entry.kind === "item" || entry.kind === "submenu") && entry.plain))).toBe(true);
-    // The rows, the separator, and each submenu off its row.
-    const rows = SETTINGS_SECTIONS.length + 2;
+    // The rows, the separator, and the submenu off its row.
+    const rows = SETTINGS_SECTIONS.length + 1;
     expect(menuSpecSize(spec).size).toEqual({ width: 240, height: 10 + rows * 32 + 9 });
     const top = 5 + SETTINGS_SECTIONS.length * 32 + 9;
     expect(menuSpecSize(spec).submenus).toEqual([
       { row_top: top, width: 240, height: 10 + 3 * 32 },
-      { row_top: top + 32, width: 240, height: 10 + 2 * 32 },
     ]);
   });
 
-  it("ticks this window's button style and the menus' mode, and closes on a choice of either", () => {
-    const [buttons, menus] = spec.entries.flatMap((entry) => (entry.kind === "submenu" ? [entry.content.entries[0]] : []));
+  it("ticks this window's button style and closes on a choice", () => {
+    const [buttons] = spec.entries.flatMap((entry) => (entry.kind === "submenu" ? [entry.content.entries[0]] : []));
     expect(buttons).toMatchObject({ kind: "radio", id: BAR_BUTTON_STYLE_ID, value: "retro", closes: true });
     expect(buttons?.kind === "radio" && buttons.options.map((option) => option.label)).toEqual(["macOS", "Retro", "Linear"]);
-    expect(menus).toMatchObject({ kind: "radio", id: BAR_MENU_MODE_ID, value: "window", closes: true });
-    expect(menus?.kind === "radio" && menus.options.map((option) => option.value)).toEqual(["web", "window"]);
-    expect(menuActionCloses(spec, { kind: "choose", id: BAR_MENU_MODE_ID, value: "web" })).toBe(true);
+    expect(menuActionCloses(spec, { kind: "choose", id: BAR_BUTTON_STYLE_ID, value: "macos" })).toBe(true);
     expect(menuActionCloses(spec, { kind: "run", id: "appearance" })).toBe(true);
   });
 
-  it("reads a choice as a section, a button style or a menu mode, and nothing else", () => {
+  it("reads a choice as a section or a button style, and nothing else, the menus' mode included", () => {
     expect(barSettingsChoice({ kind: "run", id: "spaces" })).toEqual({ kind: "section", section: "spaces" });
     expect(barSettingsChoice({ kind: "choose", id: BAR_BUTTON_STYLE_ID, value: "linear" })).toEqual({ kind: "button-style", style: "linear" });
-    expect(barSettingsChoice({ kind: "choose", id: BAR_MENU_MODE_ID, value: "web" })).toEqual({ kind: "menu-mode", mode: "web" });
+    expect(barSettingsChoice({ kind: "choose", id: "menus.mode", value: "web" })).toBeNull();
     expect(barSettingsChoice({ kind: "run", id: "buttons" })).toBeNull();
-    expect(barSettingsChoice({ kind: "choose", id: BAR_MENU_MODE_ID, value: "native" })).toBeNull();
     expect(barSettingsChoice({ kind: "choose", id: BAR_BUTTON_STYLE_ID, value: "glass" })).toBeNull();
-    expect(barSettingsChoice({ kind: "check", id: BAR_MENU_MODE_ID, checked: true })).toBeNull();
+    expect(barSettingsChoice({ kind: "check", id: BAR_BUTTON_STYLE_ID, checked: true })).toBeNull();
   });
 });

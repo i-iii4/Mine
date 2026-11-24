@@ -7,7 +7,6 @@
 // Neither menu has an icon: their rows stand with no leading slot.
 
 import { BUTTON_STYLES, type ButtonStyle } from "@/lib/buttonStyle";
-import { MENU_MODES, type MenuMode } from "@/lib/menuMode";
 import { menuItem, menuSubmenu } from "@/lib/menuSpec";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/settingsSections";
 import type { MenuAction, MenuEntry, MenuSpec } from "@/types";
@@ -49,17 +48,15 @@ export function tabMenuSpec(index: number, tabCount: number): MenuSpec {
   };
 }
 
-/** The choices of the logo's menu: this window's button style, and where
- *  the app's menus are drawn. */
+/** The choice of the logo's menu: this window's button style. */
 export const BAR_BUTTON_STYLE_ID = "buttons.style";
-export const BAR_MENU_MODE_ID = "menus.mode";
 
 /**
  * The logo's menu in the bar: the sections of the settings window, then the
- * dev button styles of this window and the menus trial, each a submenu with
- * the value on ticked. A choice there closes the menu.
+ * dev button styles of this window, a submenu with the style on ticked. A
+ * choice there closes the menu.
  */
-export function barSettingsSpec(style: ButtonStyle, mode: MenuMode): MenuSpec {
+export function barSettingsSpec(style: ButtonStyle): MenuSpec {
   const choice = (id: string, value: string, options: readonly { value: string; label: string }[]): MenuSpec => ({
     role: "action",
     entries: [{ kind: "radio", id, value, options: options.map((option) => ({ value: option.value, label: option.label })), closes: true }],
@@ -70,7 +67,6 @@ export function barSettingsSpec(style: ButtonStyle, mode: MenuMode): MenuSpec {
       ...SETTINGS_SECTIONS.map(({ id, label }) => menuItem(id, label, { plain: true })),
       { kind: "separator" },
       menuSubmenu("buttons", "Buttons", choice(BAR_BUTTON_STYLE_ID, style, BUTTON_STYLES), { plain: true }),
-      menuSubmenu("menus", "Menus", choice(BAR_MENU_MODE_ID, mode, MENU_MODES), { plain: true }),
     ],
   };
 }
@@ -78,8 +74,7 @@ export function barSettingsSpec(style: ButtonStyle, mode: MenuMode): MenuSpec {
 /** What a choice made in the logo's menu asks for. */
 export type BarSettingsChoice =
   | { kind: "section"; section: SettingsSection }
-  | { kind: "button-style"; style: ButtonStyle }
-  | { kind: "menu-mode"; mode: MenuMode };
+  | { kind: "button-style"; style: ButtonStyle };
 
 /** What `action` asks for in the logo's menu, or null when it names nothing
  *  the menu holds. */
@@ -92,10 +87,6 @@ export function barSettingsChoice(action: MenuAction): BarSettingsChoice | null 
   if (action.id === BAR_BUTTON_STYLE_ID) {
     const style = BUTTON_STYLES.find(({ value }) => value === action.value);
     return style === undefined ? null : { kind: "button-style", style: style.value };
-  }
-  if (action.id === BAR_MENU_MODE_ID) {
-    const mode = MENU_MODES.find(({ value }) => value === action.value);
-    return mode === undefined ? null : { kind: "menu-mode", mode: mode.value };
   }
   return null;
 }

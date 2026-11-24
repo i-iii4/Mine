@@ -21,6 +21,11 @@ import type { GraphPreferences } from "@/lib/graphPreferences";
 import { GRAPH_CONTEXT_OPACITY } from "@/lib/colorLaw";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { HoverPreviewWindowLayer, useHoverPreviewWindow } from "./HoverPreviewWindow";
+import { CollectionMenu, type CollectionMenuHandle, type CollectionMenuTarget } from "./CollectionMenu";
+import { GraphCollectionNameField } from "./GraphCollectionNameField";
+import { useNameEdit } from "@/hooks/useNameEdit";
+import { collectionNameRefusal } from "@/hooks/useCollectionNameRefusal";
+import { collectionRefLabel } from "@/lib/collections";
 import { Button } from "./ui/button";
 import type {
   GraphOptions,
@@ -109,8 +114,23 @@ export interface GraphViewProps {
   onOpenBlock: (block: LightBlock | IndexedBlock) => void;
   onOpenCardMenu: (block: LightBlock | IndexedBlock, point: GraphCardMenuPoint) => void;
   onNavigateCollection: (collectionRef?: string) => void;
-  /// How to open the selected node, or null when nothing is selected, so the
-  /// bottom bar can offer Focus only when there is something to open.
+  /// Renames the collection `tag` to the typed name by the sidebar's and the
+  /// top row's command; a refused name rejects. Resolves to the collection's
+  /// ref after the rename (SPEC_GRAPH_VIEW.md, «Меню коллекции и
+  /// переименование на месте»).
+  onRenameCollection: (tag: string, name: string) => Promise<string>;
+  /// Why a name typed for the collection `tag` would be refused, or null;
+  /// writes nothing (`check_collection_name`).
+  onCheckCollectionName?: (tag: string, name: string) => Promise<string | null>;
+  /// `Delete collection?` was confirmed for the collection `tag`.
+  onDeleteCollection: (tag: string) => void;
+}
+
+/// The collection whose name is a field on its pill.
+interface GraphNameTarget {
+  nodeId: string;
+  tag: string;
+  label: string;
 }
 
 export interface GraphViewHandle {
@@ -156,6 +176,9 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   onOpenBlock,
   onOpenCardMenu,
   onNavigateCollection,
+  onRenameCollection,
+  onCheckCollectionName,
+  onDeleteCollection,
 }: GraphViewProps, ref) {
   const resolvedThumbsRoot = thumbsRootPath ?? fallbackThumbsRoot(vaultPath);
   // The nodes' pictures are loaded again under their new addresses once a
@@ -260,6 +283,15 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   // a new route is a new screen with its own camera (Ф12; SPEC_AUDIT_FIXES.md,
   // Г5.1).
   const cameraHeldByGestureRef = useRef(false);
+  // The route a rename of the opened collection on its pill leads to: the same
+  // screen under a new name, where the camera stays as the person left it.
+  const renamedRouteRef = useRef<string | null>(null);
+  // A rename on a pill on its way: the place the pill held and the name it
+  // was given. A snapshot that arrives before the rename has answered already
+  // names the collection anew; the pill under that name takes this place.
+  const pendingRenameRef = useRef<{ fromId: string; name: string; position: { x: number; y: number } } | null>(null);
+  // The collection's menu, the sidebar row's own (SPEC_MENU_WINDOW.md, Г4).
+  const collectionMenuRef = useRef<CollectionMenuHandle>(null);
 
   const loadedBlocksBySlug = useMemo(() => {
     return new Map(loadedBlocks.map((block) => [block.slug, block]));
@@ -315,6 +347,11 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   useEffect(() => {
     void reloadSnapshot();
   }, [reloadSnapshot]);
+  // The read of the graph as it stands when an answer comes back: a rename
+  // that answers after its own news re-rendered the page must not read the
+  // graph through the request it started with.
+  const reloadSnapshotRef = useRef(reloadSnapshot);
+  reloadSnapshotRef.current = reloadSnapshot;
 
   useEffect(() => {
     const handleVaultRefresh = () => {
@@ -430,6 +467,10 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     // for it — the origin, the viewport centre — teleports the pill on click.
     const focus = focusNodeId ? carried.get(focusNodeId) ?? null : null;
     focusPositionRef.current = focus;
+    const pendingRename = pendingRenameRef.current;
+    const renamedFrom = pendingRename && !snapshot.nodes.some((node) => node.id === pendingRename.fromId)
+      ? pendingRename
+      : null;
     let entering = 0;
     const nodes = snapshot.nodes.map((node) => {
       const previous = carried.get(node.id);
@@ -437,6 +478,13 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
         return { ...node, x: focus.x, y: focus.y, fx: focus.x, fy: focus.y };
       }
       if (previous) return { ...node, x: previous.x, y: previous.y };
+      if (
+        renamedFrom
+        && node.kind === "collection"
+        && collectionRefLabel(node.collection_ref ?? node.label).normalize("NFC") === renamedFrom.name
+      ) {
+        return { ...node, x: renamedFrom.position.x, y: renamedFrom.position.y };
+      }
       // A node the previous snapshot never had enters beside the focus, so the
       // rearrangement reads as growth out of the opened collection.
       if (focus) {
@@ -734,6 +782,12 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   // A new route hands the camera back to its plan. Declared before the effect
   // that arms the plan, so on a route change the release lands first.
   useEffect(() => {
+    const renamed = renamedRouteRef.current === routeKey;
+    renamedRouteRef.current = null;
+    if (renamed) {
+      cameraHeldByGestureRef.current = true;
+      return;
+    }
     cameraHeldByGestureRef.current = false;
   }, [routeKey]);
 
@@ -1029,7 +1083,18 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     async (node: GraphCanvasNode, event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      if (node.kind !== "card" || !node.slug) return;
+      if (node.kind === "collection") {
+        if (!node.collection_ref) return;
+        setSelectedNodeId(node.id);
+        // The sidebar row's menu at the pointer, asked for in this handler:
+        // the menu panel takes it only from the input's own handler.
+        collectionMenuRef.current?.open(
+          { x: event.clientX, y: event.clientY },
+          { tag: node.collection_ref, label: collectionRefLabel(node.collection_ref) },
+        );
+        return;
+      }
+      if (!node.slug) return;
       setSelectedNodeId(node.id);
 
       const point = { x: event.clientX, y: event.clientY };
@@ -1055,6 +1120,104 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     };
     closePreview();
   }, [closePreview]);
+
+  // Rename from the collection's menu turns its pill into a field
+  // (SPEC_GRAPH_VIEW.md, «Меню коллекции и переименование на месте»). The
+  // target stays while a refusal's reason stands under the pill after the
+  // field closed.
+  const [nameTarget, setNameTarget] = useState<GraphNameTarget | null>(null);
+  const [nameFieldOpen, setNameFieldOpen] = useState(false);
+  const nameAnchorRef = useRef<HTMLDivElement>(null);
+  const nodesByIdRef = useRef(nodesById);
+  nodesByIdRef.current = nodesById;
+  const nameTargetRef = useRef(nameTarget);
+  nameTargetRef.current = nameTarget;
+  const nameEdit = useNameEdit({
+    current: nameTarget?.label,
+    check: nameTarget && onCheckCollectionName
+      ? (typed) => onCheckCollectionName(nameTarget.tag, typed)
+      : undefined,
+    save: async (typed) => {
+      if (!nameTarget) return;
+      // The renamed pill is a new node to d3: it takes the place the old one
+      // held instead of entering anew somewhere else.
+      const held = nodePositionsRef.current.get(nameTarget.nodeId) ?? null;
+      pendingRenameRef.current = held
+        ? { fromId: nameTarget.nodeId, name: typed.normalize("NFC"), position: held }
+        : null;
+      try {
+        const renamedTag = await onRenameCollection(nameTarget.tag, typed);
+        const renamedId = `collection:${renamedTag}`;
+        if (held && !nodePositionsRef.current.has(renamedId)) {
+          nodePositionsRef.current.set(renamedId, held);
+        }
+        if (nameTarget.tag === currentCollection) renamedRouteRef.current = renamedTag;
+        setSelectedNodeId((selected) => (selected === nameTarget.nodeId ? renamedId : selected));
+        void reloadSnapshotRef.current();
+      } finally {
+        pendingRenameRef.current = null;
+      }
+    },
+    reasonOf: collectionNameRefusal,
+    end: () => setNameFieldOpen(false),
+  });
+  const nameFieldNodeId = nameFieldOpen ? nameTarget?.nodeId ?? null : null;
+  const nameShown = nameTarget !== null && (nameFieldOpen || nameEdit.notice !== null);
+
+  const startCollectionRename = useCallback((target: CollectionMenuTarget) => {
+    const node = graphData.nodes.find(
+      (candidate) => candidate.kind === "collection" && candidate.collection_ref === target.tag,
+    );
+    if (!node) return;
+    closePreview();
+    setNameTarget({ nodeId: node.id, tag: target.tag, label: target.label });
+    setNameFieldOpen(true);
+  }, [closePreview, graphData.nodes]);
+
+  // The pill under the field stays where it stands: the layout moves around
+  // it, never it, until the field closes. The opened collection is pinned
+  // already and stays so.
+  useEffect(() => {
+    if (!nameFieldNodeId) return undefined;
+    const node = graphData.nodes.find((candidate) => candidate.id === nameFieldNodeId);
+    if (!node || !hasNodePosition(node)) return undefined;
+    const pinnedBefore = node.fx !== undefined;
+    node.fx = node.x;
+    node.fy = node.y;
+    return () => {
+      if (pinnedBefore) return;
+      delete node.fx;
+      delete node.fy;
+    };
+  }, [graphData.nodes, nameFieldNodeId]);
+
+  // A collection gone from the graph (deleted, renamed elsewhere) takes its
+  // field with it, as Escape would.
+  useEffect(() => {
+    if (!nameFieldNodeId || graphData.nodes.some((node) => node.id === nameFieldNodeId)) return;
+    nameEdit.cancel();
+  }, [graphData.nodes, nameFieldNodeId]);
+
+  /// The field on its pill, in the canvas's own frame: the pill's centre is
+  /// the field's centre, wherever the camera or the layout put the node.
+  const placeNameAnchor = useCallback(() => {
+    const anchor = nameAnchorRef.current;
+    const target = nameTargetRef.current;
+    const graph = graphRef.current;
+    if (!anchor || !target || !graph) return;
+    const node = nodesByIdRef.current.get(target.nodeId);
+    if (!node || !hasNodePosition(node)) return;
+    const point = graph.graph2ScreenCoords(node.x, node.y);
+    anchor.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
+  }, []);
+  // Placed before its first paint; the canvas's frames move it from then on.
+  useLayoutEffect(() => {
+    if (nameShown) placeNameAnchor();
+  }, [nameShown, nameFieldOpen, placeNameAnchor, size]);
+  const nameTargetNode = nameTarget ? nodesById.get(nameTarget.nodeId) ?? null : null;
+  const nameRestWidth = nameTargetNode && hasNodePosition(nameTargetNode)
+    ? collectionPillBox(nameTargetNode, 1).width
+    : 0;
 
   // SPEC_CARD_PEEK.md, О14: the card the open card's window grew
   // out of leaves its place empty while the window stands for it.
@@ -1104,6 +1267,8 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     (node: GraphCanvasNode, ctx: CanvasRenderingContext2D, globalScale: number) => {
       if (!hasNodePosition(node)) return;
       if (node.slug && node.slug === peekHiddenSlug) return;
+      // The field stands in the pill's place, as wide as its text.
+      if (node.id === nameFieldNodeId) return;
       const selected = selectedNodeId === node.id;
       // Hover alone decides it: a selected card or the opened collection
       // outside the hovered collection's part dims like any other node, and
@@ -1157,6 +1322,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
       hoveredCardId,
       hoveredCollectionId,
       imageVersion,
+      nameFieldNodeId,
       renderThumbnails,
       resolvedThumbsRoot,
       selectedNodeId,
@@ -1168,6 +1334,8 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   const nodePointerAreaPaint = useCallback(
     (node: GraphCanvasNode, color: string, ctx: CanvasRenderingContext2D, globalScale: number) => {
       if (!hasNodePosition(node)) return;
+      // The field takes the pointer where the pill was.
+      if (node.id === nameFieldNodeId) return;
       ctx.fillStyle = color;
       if (node.kind === "collection") {
         const box = collectionPillBox(node, globalScale);
@@ -1181,7 +1349,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
       const size = nodeScreenSizeAt(globalScale) / globalScale;
       ctx.fillRect(node.x - size / 2, node.y - size / 2, size, size);
     },
-    [nodeScreenSizeAt],
+    [nameFieldNodeId, nodeScreenSizeAt],
   );
 
   // The arrows take this colour too: the graph sets no arrow colour of its own.
@@ -1382,6 +1550,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
             backgroundColor="transparent"
             autoPauseRedraw={!dimAnimating}
             onRenderFramePre={advanceDimming}
+            onRenderFramePost={placeNameAnchor}
             linkDirectionalArrowLength={(link) => link.directed ? 3 : 0}
             linkColor={linkColor}
             linkCurvature={graphLinkCurvature}
@@ -1390,6 +1559,20 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
           />
         ) : null}
       </div>
+      {nameShown && nameTarget ? (
+        <GraphCollectionNameField
+          anchorRef={nameAnchorRef}
+          label={nameTarget.label}
+          editing={nameFieldOpen}
+          restWidth={nameRestWidth}
+          edit={nameEdit}
+        />
+      ) : null}
+      <CollectionMenu
+        handleRef={collectionMenuRef}
+        onRename={startCollectionRename}
+        onDelete={onDeleteCollection}
+      />
     </div>
   );
 });

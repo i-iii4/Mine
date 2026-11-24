@@ -54,6 +54,42 @@ describe("AppearanceSection", () => {
     expect(localStorage.getItem("mine.bottomActionBarHidden")).toBe("false");
   });
 
+  describe("Menus beyond window edges (SPEC_MENU_WINDOW.md, МО33)", () => {
+    it("is the last row, after Hide bottom menu, with its caption, on with no key stored", () => {
+      render(<AppearanceSection />);
+      const labels = [...document.querySelectorAll("p.text-base:not(.text-muted-foreground)")].map((label) => label.textContent);
+      expect(labels.slice(-2)).toEqual(["Hide bottom menu", "Menus beyond window edges"]);
+      expect(screen.getByText("Menus can open past the edges of the Mine window")).toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: "Menus beyond window edges" })).toHaveAttribute("data-state", "checked");
+    });
+
+    it("stores Web when turned off and broadcasts it, and drops the key when turned on", () => {
+      render(<AppearanceSection />);
+      const box = screen.getByRole("checkbox", { name: "Menus beyond window edges" });
+
+      fireEvent.click(box);
+      expect(box).toHaveAttribute("data-state", "unchecked");
+      expect(localStorage.getItem("mine.menus")).toBe("web");
+      expect(emit).toHaveBeenLastCalledWith("settings-changed", { key: "mine.menus", value: "web" });
+
+      fireEvent.click(box);
+      expect(box).toHaveAttribute("data-state", "checked");
+      expect(localStorage.getItem("mine.menus")).toBeNull();
+      expect(emit).toHaveBeenLastCalledWith("settings-changed", { key: "mine.menus", value: null });
+    });
+
+    it("is off with Web stored, and on with a value outside the list", () => {
+      localStorage.setItem("mine.menus", "web");
+      const { unmount } = render(<AppearanceSection />);
+      expect(screen.getByRole("checkbox", { name: "Menus beyond window edges" })).toHaveAttribute("data-state", "unchecked");
+      unmount();
+
+      localStorage.setItem("mine.menus", "system");
+      render(<AppearanceSection />);
+      expect(screen.getByRole("checkbox", { name: "Menus beyond window edges" })).toHaveAttribute("data-state", "checked");
+    });
+  });
+
   it("applies the card corner radius and broadcasts it", () => {
     render(<AppearanceSection />);
 

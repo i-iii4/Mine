@@ -63,7 +63,7 @@ afterEach(() => {
 
 describe("useBarMenu", () => {
   it("shows the system's menu at once when the menu mode is Web, and asks the panel nothing", () => {
-    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
     const { result } = renderHook(() => useBarMenu());
     const asked = request();
     act(() => result.current.open(asked));

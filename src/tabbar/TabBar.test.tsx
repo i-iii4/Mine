@@ -713,7 +713,7 @@ describe("the bar's menus in the menu panel", () => {
     fireEvent.click(settings);
     expect(opens()).toHaveLength(1);
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
-    expect(opens()[0]?.spec).toEqual(barSettingsSpec("macos", "window"));
+    expect(opens()[0]?.spec).toEqual(barSettingsSpec("macos"));
     await act(async () => {});
     expect(settings.getAttribute("data-state")).toBe("open");
     expect(settingsMenu.open).not.toHaveBeenCalled();
@@ -721,15 +721,16 @@ describe("the bar's menus in the menu panel", () => {
     choice(1, 1, { kind: "run", id: "spaces" });
     await act(async () => {});
     expect(commands.openSettingsWindow).toHaveBeenLastCalledWith("spaces");
-    // Where the app's menus are drawn, chosen in the menu itself.
+    // Where the app's menus are drawn is chosen in Settings now, not here
+    // (SPEC_MENU_WINDOW.md, decision of 24.11.2026).
     choice(1, 2, { kind: "choose", id: "menus.mode", value: "web" });
     await act(async () => {});
-    expect(menuMode()).toBe("web");
-    expect(settingsChanged.broadcastSettingsChange).toHaveBeenCalledWith(MENU_MODE_STORAGE_KEY);
+    expect(menuMode()).toBe("window");
+    expect(settingsChanged.broadcastSettingsChange).not.toHaveBeenCalledWith(MENU_MODE_STORAGE_KEY);
   });
 
   it("shows the system's logo menu when the menu mode is Web", async () => {
-    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
     renderBar(barState([tab("a")]));
     fireEvent.click(screen.getByRole("button", { name: SETTINGS_MENU_LABEL }));
     await act(async () => {});

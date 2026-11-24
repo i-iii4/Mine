@@ -28,6 +28,7 @@ import {
   useMotionLevel,
   type MotionLevel,
 } from "@/lib/motion";
+import { chooseMenuMode, menuMode } from "@/lib/menuMode";
 import { SettingRow } from "./SettingRow";
 
 const THEME_OPTIONS = [
@@ -55,6 +56,8 @@ export function AppearanceSection() {
     getStoredBottomActionBarHidden,
   );
   const [cardRadius, setCardRadius] = useState<CardRadius>(getStoredCardRadius);
+  // On means the menus' own window, off the page (SPEC_MENU_WINDOW.md, МО33).
+  const [menusBeyondEdges, setMenusBeyondEdges] = useState(() => menuMode() === "window");
   // The level in force, the system's choice included, heard as it changes
   // (НС1, НС3).
   const motion = useMotionLevel();
@@ -80,6 +83,11 @@ export function AppearanceSection() {
     setBottomActionBarHidden(checked);
     localStorage.setItem(BOTTOM_ACTION_BAR_HIDDEN_STORAGE_KEY, checked ? "true" : "false");
     broadcastSettingsChange(BOTTOM_ACTION_BAR_HIDDEN_STORAGE_KEY);
+  };
+
+  const handleMenusBeyondEdgesChange = (checked: boolean) => {
+    setMenusBeyondEdges(checked);
+    chooseMenuMode(checked ? "window" : "web");
   };
 
   const handleCardRadiusChange = (raw: string) => {
@@ -134,6 +142,17 @@ export function AppearanceSection() {
           aria-label="Hide bottom menu"
           checked={bottomActionBarHidden}
           onCheckedChange={(checked) => handleBottomChange(checked === true)}
+        />
+      </SettingRow>
+
+      <SettingRow
+        label="Menus beyond window edges"
+        caption="Menus can open past the edges of the Mine window"
+      >
+        <Checkbox
+          aria-label="Menus beyond window edges"
+          checked={menusBeyondEdges}
+          onCheckedChange={(checked) => handleMenusBeyondEdgesChange(checked === true)}
         />
       </SettingRow>
     </section>

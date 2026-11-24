@@ -27,23 +27,11 @@ import { useDndContext, useDraggable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Plus } from "lucide-react";
-import { revealInFinder } from "@/lib/systemActions";
-import { collectionRowMenuItemId, collectionRowSpec } from "@/lib/collectionRowMenu";
-import { SpecPointMenu, type SpecPointMenuHandle } from "./SpecPointMenu";
+import { CollectionMenu, type CollectionMenuHandle } from "./CollectionMenu";
 import { bindingLabel } from "@/lib/commandBinding";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import type { IndexedBlock, LightBlock, MenuAction, MenuAnswer, TagCount, PreviewCard } from "@/types";
+import type { IndexedBlock, LightBlock, TagCount, PreviewCard } from "@/types";
 import type { MembershipAnswer } from "@/components/CollectionPicker";
-import { collectionPagePath, getBlock } from "@/lib/commands";
+import { getBlock } from "@/lib/commands";
 import { collectionNameRefusal } from "@/hooks/useCollectionNameRefusal";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { NAME_REFUSED_SHAKE_MS, useNameEdit, type NameEdit } from "@/hooks/useNameEdit";
@@ -331,7 +319,7 @@ interface SidebarProps {
   onDeleteTag: (tag: string) => void;
   /** Renames a collection; a refused name rejects, and the field stays with
    *  the reason under it (05.10.2026). */
-  onRenameTag: (oldTag: string, newTag: string) => Promise<void> | void;
+  onRenameTag: (oldTag: string, newTag: string) => Promise<unknown> | void;
   /** Creates a collection; a refused name rejects, as a rename's does. */
   onCreateChannel: (tag: string) => Promise<void> | void;
   /** Why a collection could not be called `name` (renamed from `oldTag`, or
@@ -1950,23 +1938,10 @@ const TagNavItem = memo(function TagNavItem({
   isSidebarRowFocused: boolean;
 }) {
   const location = useLocation();
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  // The collection's page, looked up as its menu opens: `undefined` until the
-  // answer. Every row is a page (a collection exists only as one), so null
-  // comes only from a race with the page deleted outside Mine, or from a name
-  // several pages share; the watcher then updates the list
-  // (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К10).
-  const [pagePath, setPagePath] = useState<string | null | undefined>(undefined);
-  const findPage = useCallback((open: boolean) => {
-    if (!open) return;
-    setPagePath(undefined);
-    collectionPagePath(tag).then(setPagePath, () => setPagePath(null));
-  }, [tag]);
-  // The row's menu, as data: a right click opens it at the pointer, in the
-  // menu panel when the menu mode is `window`, else on the page
-  // (src/lib/collectionRowMenu.ts; SPEC_MENU_WINDOW.md, Г4).
-  const rowMenuRef = useRef<SpecPointMenuHandle>(null);
-  const rowMenuSpec = useMemo(() => collectionRowSpec({ pageFound: Boolean(pagePath) }), [pagePath]);
+  // The collection's menu, the graph's pill's too: a right click opens it at
+  // the pointer, in the menu panel when the menu mode is `window`, else on
+  // the page (CollectionMenu.tsx; SPEC_MENU_WINDOW.md, Г4).
+  const rowMenuRef = useRef<CollectionMenuHandle>(null);
   const isLinkEditor = !!linkEditor;
   // The parent hands out one callback for every row; each row binds its own tag.
   const startRename = useCallback(() => onDoubleClick(tag), [onDoubleClick, tag]);
@@ -1979,25 +1954,6 @@ const TagNavItem = memo(function TagNavItem({
     reasonOf: collectionNameRefusal,
     end: () => onRenameEnd(tag),
   });
-  const deleteTag = useCallback(() => onDelete(tag), [onDelete, tag]);
-  const actOnRowMenu = async (action: MenuAction): Promise<MenuAnswer> => {
-    switch (collectionRowMenuItemId(action)) {
-      case "rename":
-        startRename();
-        break;
-      // The collection is a page in the folder: it opens where the cards'
-      // Reveal in Finder opens theirs, with the space's icon.
-      case "reveal":
-        if (pagePath) revealInFinder(pagePath);
-        break;
-      case "delete":
-        setDeleteOpen(true);
-        break;
-      case null:
-        break;
-    }
-    return { kind: "done" };
-  };
   const isCurrentRoute = location.pathname === to || location.pathname.startsWith(`${to}/`);
 
   // The neighbours part by the level (SPEC_MOTION_LEVELS.md, С9).
@@ -2074,7 +2030,7 @@ const TagNavItem = memo(function TagNavItem({
           // handler; the page's own never opens. A thumbnail's right click
           // is its card's menu and does not come here.
           event.preventDefault();
-          rowMenuRef.current?.open({ x: event.clientX, y: event.clientY });
+          rowMenuRef.current?.open({ x: event.clientX, y: event.clientY }, { tag, label });
         }}
         {...(!isLinkEditor || linkEditor.forSelection ? attributes : {})}
         {...(!isLinkEditor || linkEditor.forSelection ? listeners : {})}
@@ -2111,53 +2067,10 @@ const TagNavItem = memo(function TagNavItem({
           </SidebarNameNotice>
         )}
       </SidebarRowFrame>
-      <SpecPointMenu handleRef={rowMenuRef} spec={rowMenuSpec} act={actOnRowMenu} onOpenChange={findPage} />
-
-      <DeleteCollectionDialog
-        open={deleteOpen}
-        label={label}
-        onOpenChange={setDeleteOpen}
-        onConfirm={deleteTag}
-      />
+      <CollectionMenu handleRef={rowMenuRef} onRename={startRename} onDelete={onDelete} />
     </>
   );
 });
-
-/** The question before a collection is deleted from the sidebar's right
- *  click. */
-export function DeleteCollectionDialog({
-  open,
-  label,
-  onOpenChange,
-  onConfirm,
-}: {
-  open: boolean;
-  label: string;
-  onOpenChange: (open: boolean) => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete collection?</AlertDialogTitle>
-          {/* The fate of each thing the deletion touches (DESIGN_SYSTEM.md,
-              «Что вернуть нельзя»): the page goes to the Trash, the
-              connections are cleared from the elements for good. */}
-          <AlertDialogDescription>
-            The collection page goes to the Trash. Its elements stay, but their connection to &ldquo;{label}&rdquo; is removed and does not come back if you restore the page.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onConfirm}>
-            Delete
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
 
 function NewChannelRow({
   defaultName,

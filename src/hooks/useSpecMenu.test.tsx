@@ -94,7 +94,7 @@ describe("useSpecMenu", () => {
   });
 
   it("is open on the page when the menu mode is Web, and when the panel refuses the menu", async () => {
-    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
     const web = renderMenu(spec("Reveal in Finder"));
     act(() => web.result.current.show(AT_BUTTON));
     expect(invokes("menu_panel_open")).toEqual([]);

@@ -38,6 +38,8 @@ beforeEach(() => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation((command) =>
     Promise.resolve(command === "menu_panel_close" ? { closed: true, key_returned: true } : null));
+  // Menus on the page unless a test chooses the panel.
+  window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
   resetMenuPanelSourceForTests(true);
 });
 

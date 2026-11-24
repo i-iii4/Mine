@@ -644,6 +644,197 @@ async function verifyLinkSwitchKeepsLayout(page) {
   return report;
 }
 
+// The collection whose pill is renamed, a name another collection has, and
+// the name it takes (GraphAuditRoute: the route refuses a taken name).
+const RENAMED_PILL = "Archives";
+const TAKEN_NAME = "Systems";
+const NEW_PILL_NAME = "Archives 2";
+/// How far the field's centre may stand from the pill's, in CSS pixels.
+const FIELD_ON_PILL_TOLERANCE_PX = 1;
+/// How far the renamed pill's first frame may stand from where the field
+/// stood: one tick of a reheated layout, far less than a pill entering anew.
+const RENAMED_PILL_PLACE_TOLERANCE_PX = 6;
+
+async function canvasOrigin(page) {
+  const box = await page.locator("[data-graph-view] canvas").first().boundingBox();
+  if (!box) throw new Error("Graph canvas has no bounding box");
+  return box;
+}
+
+async function paintedLabels(page) {
+  return page.evaluate(() => ({ ...window.__MINE_GRAPH_LABELS__ }));
+}
+
+/** The field's anchor centre and box, in the canvas's CSS pixels. */
+async function nameAnchorCenter(page, origin) {
+  const box = await page.locator("[data-graph-collection-name-anchor]").boundingBox();
+  if (!box) throw new Error("The name field's anchor is missing");
+  return { x: box.x + box.width / 2 - origin.x, y: box.y + box.height / 2 - origin.y, box };
+}
+
+async function openPillMenu(page, origin, center) {
+  const point = { x: origin.x + center.x, y: origin.y + center.y };
+  await page.mouse.move(point.x, point.y, { steps: 4 });
+  await page.mouse.click(point.x, point.y, { button: "right" });
+  const menu = page.locator('[role="menu"]');
+  await menu.waitFor({ state: "visible", timeout: 3_000 });
+  return { menu, point };
+}
+
+async function renameFromMenu(page, menu) {
+  await menu.getByRole("menuitem", { name: "Rename" }).click();
+  const input = page.locator("[data-graph-collection-name-input]");
+  await input.waitFor({ state: "visible", timeout: 3_000 });
+  await menu.waitFor({ state: "detached", timeout: 3_000 });
+  return input;
+}
+
+async function verifyCollectionMenuAndRename(page) {
+  // SPEC_GRAPH_VIEW.md, «Меню коллекции и переименование на месте» (user's
+  // decision of 24.11.2026): a right click on a pill opens the sidebar row's
+  // menu at the pointer; Rename puts a field with the pill's look on the
+  // pill, name selected; a taken name shakes the field and its reason stands
+  // under it; Escape keeps the old name; the field stays on its pill as the
+  // camera zooms about another point; Enter saves, and the renamed pill
+  // stands where the field stood.
+  await waitForCanvasAtRest(page);
+  const origin = await canvasOrigin(page);
+  const pill = (await paintedLabels(page))[RENAMED_PILL];
+  if (!pill) throw new Error(`The ${RENAMED_PILL} pill was not painted`);
+
+  const opening = await openPillMenu(page, origin, pill);
+  let menu = opening.menu;
+  const point = opening.point;
+  const items = await menu.getByRole("menuitem").allTextContents();
+  const menuBox = await menu.boundingBox();
+  const corners = [
+    [menuBox.x, menuBox.y],
+    [menuBox.x + menuBox.width, menuBox.y],
+    [menuBox.x, menuBox.y + menuBox.height],
+    [menuBox.x + menuBox.width, menuBox.y + menuBox.height],
+  ];
+  const cornerDistance = Math.min(...corners.map(([x, y]) => Math.hypot(x - point.x, y - point.y)));
+  if (JSON.stringify(items) !== JSON.stringify(["Rename", "Reveal in Finder", "Delete"]) || cornerDistance > 8) {
+    throw new Error(`A right click on a pill must open the collection's menu at the pointer: ${JSON.stringify({ items, menuBox, point })}`);
+  }
+
+  let input = await renameFromMenu(page, menu);
+  const opened = await input.evaluate((field) => {
+    const style = getComputedStyle(field);
+    const measure = document.createElement("canvas").getContext("2d");
+    measure.font = `400 14px ${style.fontFamily}`;
+    return {
+      value: field.value,
+      focused: document.activeElement === field,
+      selection: [field.selectionStart, field.selectionEnd],
+      height: field.getBoundingClientRect().height,
+      width: field.getBoundingClientRect().width,
+      // The pill's width as the canvas draws it: text, 12 px inside on both
+      // sides and its 1 px line (canvas.ts, measureCollectionLabelWidth).
+      pillWidth: Math.ceil(measure.measureText(field.value).width + 12 * 2 + 2),
+      fontFamily: style.fontFamily,
+      fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
+      radius: Number.parseFloat(style.borderTopLeftRadius),
+    };
+  });
+  const atOpen = await nameAnchorCenter(page, origin);
+  const offPill = Math.hypot(atOpen.x - pill.x, atOpen.y - pill.y);
+  if (
+    opened.value !== RENAMED_PILL || !opened.focused
+    || opened.selection[0] !== 0 || opened.selection[1] !== RENAMED_PILL.length
+    || Math.abs(opened.height - 28) > 0.5 || Math.abs(opened.width - opened.pillWidth) > 2
+    || !opened.fontFamily.startsWith("system-ui") || opened.fontSize !== "14px" || opened.fontWeight !== "400"
+    || opened.radius < 14 || offPill > FIELD_ON_PILL_TOLERANCE_PX
+  ) {
+    throw new Error(`Rename must put a field with the pill's look on the pill, its name selected: ${JSON.stringify({ opened, atOpen, pill, offPill })}`);
+  }
+
+  await page.keyboard.type(TAKEN_NAME);
+  await page.keyboard.press("Enter");
+  const shook = await page.locator("[data-graph-collection-name-input][data-name-refused]")
+    .waitFor({ state: "attached", timeout: 1_000 }).then(() => true, () => false);
+  const notice = page.locator("[data-graph-collection-name-notice]");
+  await notice.waitFor({ state: "visible", timeout: 2_000 });
+  // Measured where it lands, not on its way in.
+  await notice.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+  const noticeText = await notice.textContent();
+  const noticeBox = await notice.boundingBox();
+  const fieldBox = await input.boundingBox();
+  await page.locator("[data-graph-collection-name-input][data-name-refused]").waitFor({ state: "detached", timeout: 2_000 });
+  const kept = await input.inputValue();
+  if (!shook || !noticeText?.includes("already exists") || noticeBox.y < fieldBox.y + fieldBox.height || kept !== TAKEN_NAME) {
+    throw new Error(`A taken name must shake the field and stand its reason under it: ${JSON.stringify({ shook, noticeText, noticeBox, fieldBox, kept })}`);
+  }
+
+  await page.keyboard.press("Escape");
+  await input.waitFor({ state: "detached", timeout: 2_000 });
+  const renamedAfterEscape = await page.evaluate(() => window.__MINE_GRAPH_AUDIT__.renamed.length);
+  if (renamedAfterEscape !== 0) throw new Error("Escape must keep the old name");
+
+  // Zoom about a point away from the field: the pill moves and scales its
+  // place on screen; the field must stand on it. Two other pills give the
+  // camera's change, since a zoom moves nothing in graph coordinates.
+  await waitForCanvasAtRest(page);
+  const restPill = (await paintedLabels(page))[RENAMED_PILL];
+  ({ menu } = await openPillMenu(page, origin, restPill));
+  input = await renameFromMenu(page, menu);
+  const before = await paintedLabels(page);
+  const anchorBefore = await nameAnchorCenter(page, origin);
+  await page.mouse.move(origin.x + origin.width * 0.3, origin.y + origin.height * 0.7, { steps: 6 });
+  await page.mouse.wheel(0, -240);
+  await waitForCanvasAtRest(page);
+  const after = await paintedLabels(page);
+  const anchorAfter = await nameAnchorCenter(page, origin);
+  const one = "Design";
+  const two = "Research";
+  const scale = Math.hypot(after[one].x - after[two].x, after[one].y - after[two].y)
+    / Math.hypot(before[one].x - before[two].x, before[one].y - before[two].y);
+  const expected = {
+    x: after[one].x + (anchorBefore.x - before[one].x) * scale,
+    y: after[one].y + (anchorBefore.y - before[one].y) * scale,
+  };
+  const followMiss = Math.hypot(anchorAfter.x - expected.x, anchorAfter.y - expected.y);
+  const stillEditing = await input.evaluate((field) => document.activeElement === field);
+  if (Math.abs(scale - 1) < 0.05 || followMiss > FIELD_ON_PILL_TOLERANCE_PX || !stillEditing) {
+    throw new Error(`The field must stay on its pill through a zoom: ${JSON.stringify({ scale, expected, anchorAfter, followMiss, stillEditing })}`);
+  }
+
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type(NEW_PILL_NAME);
+  await page.keyboard.press("Enter");
+  await input.waitFor({ state: "detached", timeout: 3_000 });
+  await page.waitForFunction((name) => window.__MINE_GRAPH_LABEL_FIRST__?.[name] !== undefined, NEW_PILL_NAME, { timeout: 3_000 })
+    .catch(async (error) => {
+      const seen = await page.evaluate(() => ({
+        renamed: window.__MINE_GRAPH_AUDIT__.renamed,
+        loads: window.__MINE_GRAPH_AUDIT__.loadCount,
+        frames: window.__MINE_GRAPH_FRAME__.count,
+        status: document.querySelector("[data-graph-selection-status]")?.textContent,
+        labels: Object.keys(window.__MINE_GRAPH_LABELS__),
+        notice: document.querySelector("[data-graph-collection-name-notice]")?.textContent ?? null,
+      }));
+      throw new Error(`The renamed pill was never painted: ${JSON.stringify(seen)}`, { cause: error });
+    });
+  const renamed = await page.evaluate(() => window.__MINE_GRAPH_AUDIT__.renamed);
+  const firstPaint = await page.evaluate((name) => window.__MINE_GRAPH_LABEL_FIRST__[name], NEW_PILL_NAME);
+  const placeMiss = Math.hypot(firstPaint.x - anchorAfter.x, firstPaint.y - anchorAfter.y);
+  if (
+    JSON.stringify(renamed) !== JSON.stringify([{ from: RENAMED_PILL, to: NEW_PILL_NAME }])
+    || placeMiss > RENAMED_PILL_PLACE_TOLERANCE_PX
+  ) {
+    throw new Error(`Enter must save the name, and the pill must stand where its field stood: ${JSON.stringify({ renamed, firstPaint, anchorAfter, placeMiss })}`);
+  }
+  await waitForCanvasAtRest(page);
+  return {
+    menuCornerDistance: Number(cornerDistance.toFixed(2)),
+    fieldOffPill: Number(offPill.toFixed(2)),
+    zoomScale: Number(scale.toFixed(3)),
+    fieldFollowMiss: Number(followMiss.toFixed(2)),
+    renamedPlaceMiss: Number(placeMiss.toFixed(2)),
+  };
+}
+
 async function runTheme(browser, theme) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.addInitScript(() => {
@@ -654,6 +845,8 @@ async function runTheme(browser, theme) {
     // Where each collection pill was last painted, in canvas CSS pixels: the
     // label is drawn at the pill's centre.
     window.__MINE_GRAPH_LABELS__ = {};
+    // Where each label was first painted: a renamed pill's first frame.
+    window.__MINE_GRAPH_LABEL_FIRST__ = {};
     // The graph canvas's latest frame: where each picture was drawn and how
     // many dashed line groups, and how many frames it has drawn in all.
     window.__MINE_GRAPH_FRAME__ = { count: 0, images: [], dashed: 0, seen: -1, seenAt: 0 };
@@ -683,10 +876,12 @@ async function runTheme(browser, theme) {
     CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
       if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest("[data-graph-view]")) {
         const transform = this.getTransform();
-        window.__MINE_GRAPH_LABELS__[text] = {
+        const at = {
           x: transform.e / devicePixelRatio,
           y: transform.f / devicePixelRatio,
         };
+        window.__MINE_GRAPH_LABELS__[text] = at;
+        window.__MINE_GRAPH_LABEL_FIRST__[text] ??= at;
       }
       return originalFillText.call(this, text, ...args);
     };
@@ -733,6 +928,9 @@ async function runTheme(browser, theme) {
     : null;
   const linkSwitch = theme === "dark"
     ? await verifyLinkSwitchKeepsLayout(page)
+    : null;
+  const collectionRename = theme === "dark"
+    ? await verifyCollectionMenuAndRename(page)
     : null;
 
   const canvas = page.locator("[data-graph-view] canvas").first();
@@ -794,6 +992,7 @@ async function runTheme(browser, theme) {
     hoverChangedRatio,
     collectionHoverDimming,
     linkSwitch,
+    collectionRename,
     ...interaction,
   };
 }

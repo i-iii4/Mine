@@ -75,7 +75,7 @@ describe("usePanelMenu", () => {
   });
 
   it("asks for nothing when no menu goes to the panel now: the owner opens it on its page", () => {
-    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
     const { result } = renderHook(() => usePanelMenu());
     let asked = true;
     act(() => {

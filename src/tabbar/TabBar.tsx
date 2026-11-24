@@ -83,7 +83,6 @@ import { createTabMenu, type TabMenu, type TabMenuActions } from "./tabMenu";
 import { barSettingsChoice, barSettingsSpec, tabMenuItemId, tabMenuSpec } from "./barMenus";
 import { useBarMenu } from "./useBarMenu";
 import { menuPlateOf } from "@/lib/floatingLayer";
-import { chooseMenuMode, menuMode } from "@/lib/menuMode";
 import { lastInputIsKey } from "@/lib/motionInput";
 import { listenHere } from "./useTabBarState";
 import { logTabBarFailure, type TabBarAction } from "@/lib/tabBarFailure";
@@ -484,15 +483,14 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
       key: SETTINGS_MENU_KEY,
       anchor: menuPlateOf(button).getBoundingClientRect(),
       opener: { kind: "plate" },
-      spec: barSettingsSpec(shownButtonStyle(), menuMode()),
+      spec: barSettingsSpec(shownButtonStyle()),
       byKey: lastInputIsKey(),
       contextMenu: false,
       onAction: (action) => {
         const choice = barSettingsChoice(action);
         if (choice === null) return;
         if (choice.kind === "section") settingsMenuActions.current.openSection(choice.section);
-        else if (choice.kind === "button-style") settingsMenuActions.current.chooseButtonStyle(choice.style);
-        else chooseMenuMode(choice.mode);
+        else settingsMenuActions.current.chooseButtonStyle(choice.style);
       },
       native: () => openSystemSettingsMenu(button),
     });

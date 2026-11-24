@@ -20,7 +20,7 @@ import {
 } from "@/components/Detail";
 import { MergeCardsDialog } from "@/components/MergeCardsDialog";
 import { RenameBlockDialog } from "@/components/RenameBlockDialog";
-import { DeleteCollectionDialog } from "@/components/Sidebar";
+import { DeleteCollectionDialog } from "@/components/CollectionMenu";
 import { KEEP_ALL, VaultConflictsDialog } from "@/components/VaultConflictsNotice";
 import { RemoveSpaceDialog } from "@/components/RemoveSpaceDialog";
 import { DeleteSourceVideoDialog } from "@/components/YoutubeSourcePlayer";
@@ -204,7 +204,7 @@ const POPUPS = [
   { id: "delete-selected", title: "Delete selected (DeleteSelectedCardsDialog, one window for every entry)" },
   { id: "delete-selected-media", title: "Delete selected with their media (DeleteSelectedCardsDialog)" },
   { id: "delete-selected-deleting", title: "Delete selected while the batch runs (DeleteSelectedCardsDialog)" },
-  { id: "delete-collection", title: "Delete collection (Sidebar, DeleteCollectionDialog)" },
+  { id: "delete-collection", title: "Delete collection (CollectionMenu, DeleteCollectionDialog)" },
   { id: "remove-space", title: "Remove space (VaultSwitcher, RemoveSpaceDialog)" },
   { id: "delete-embed", title: "Delete embed (YoutubeSourcePlayer)" },
   { id: "remove-media", title: "Remove media from element (Detail)" },

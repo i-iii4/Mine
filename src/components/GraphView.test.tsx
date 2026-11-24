@@ -11,6 +11,8 @@ import type {
   LightBlock,
 } from "@/types";
 import userEvent from "@testing-library/user-event";
+import { invoke } from "@tauri-apps/api/core";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { GraphView, type GraphViewHandle } from "./GraphView";
 import { GraphDisplayMenu } from "./GraphDisplayMenu";
 import { reloadGraphPreferences, useGraphPreferences } from "@/lib/graphPreferences";
@@ -82,7 +84,11 @@ const commandMocks = vi.hoisted(() => ({
     options: GraphOptions,
   ) => Promise<GraphSnapshot>>(),
   getBlock: vi.fn<(slug: string) => Promise<IndexedBlock | null>>(),
+  collectionPagePath: vi.fn<(tag: string) => Promise<string | null>>(),
 }));
+
+// Where the camera stands: graph coordinates times `k`, shifted by `x`, `y`.
+const cameraSpy = vi.hoisted(() => ({ k: 1, x: 0, y: 0 }));
 
 const graphMethodMocks = vi.hoisted(() => ({
   zoomToFit: vi.fn(),
@@ -147,6 +153,8 @@ const linkColorSpy = vi.hoisted(() => {
 vi.mock("@/lib/commands", () => ({
   listGraphSnapshot: commandMocks.listGraphSnapshot,
   getBlock: commandMocks.getBlock,
+  collectionPagePath: commandMocks.collectionPagePath,
+  nameRefusal: () => null,
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -213,7 +221,10 @@ vi.mock("react-force-graph-2d", async () => {
           return undefined as never;
         },
         d3ReheatSimulation: graphMethodMocks.d3ReheatSimulation,
-        graph2ScreenCoords: (x: number, y: number) => ({ x, y }),
+        graph2ScreenCoords: (x: number, y: number) => ({
+          x: x * cameraSpy.k + cameraSpy.x,
+          y: y * cameraSpy.k + cameraSpy.y,
+        }),
         getGraphBbox: () => ({ x: [0, 200] as [number, number], y: [0, 100] as [number, number] }),
         centerAt: (x?: number, y?: number, ms?: number) => {
           // Called without arguments this reads the camera centre; only a call
@@ -552,6 +563,8 @@ function renderGraph(props: Partial<Parameters<typeof GraphView>[0]> = {}) {
   const onNavigateCollection = vi.fn();
   const onOpenBlock = vi.fn();
   const onOpenCardMenu = vi.fn();
+  const onRenameCollection = vi.fn(async (_tag: string, name: string) => name);
+  const onDeleteCollection = vi.fn();
 
   const utils = render(
     <GraphView
@@ -566,6 +579,8 @@ function renderGraph(props: Partial<Parameters<typeof GraphView>[0]> = {}) {
       onOpenBlock={onOpenBlock}
       onOpenCardMenu={onOpenCardMenu}
       onNavigateCollection={onNavigateCollection}
+      onRenameCollection={onRenameCollection}
+      onDeleteCollection={onDeleteCollection}
       {...props}
     />,
   );
@@ -586,6 +601,8 @@ function renderGraph(props: Partial<Parameters<typeof GraphView>[0]> = {}) {
           onOpenBlock={onOpenBlock}
           onOpenCardMenu={onOpenCardMenu}
           onNavigateCollection={onNavigateCollection}
+          onRenameCollection={onRenameCollection}
+          onDeleteCollection={onDeleteCollection}
           {...props}
           {...nextProps}
         />,
@@ -594,6 +611,8 @@ function renderGraph(props: Partial<Parameters<typeof GraphView>[0]> = {}) {
     onNavigateCollection,
     onOpenBlock,
     onOpenCardMenu,
+    onRenameCollection,
+    onDeleteCollection,
   };
 }
 
@@ -681,6 +700,9 @@ describe("GraphView", () => {
     });
     commandMocks.listGraphSnapshot.mockReset();
     commandMocks.getBlock.mockReset();
+    commandMocks.collectionPagePath.mockReset();
+    commandMocks.collectionPagePath.mockResolvedValue(null);
+    Object.assign(cameraSpy, { k: 1, x: 0, y: 0 });
     graphMethodMocks.zoomToFit.mockReset();
     graphMethodMocks.d3ReheatSimulation.mockReset();
     graphMethodMocks.centerAt.mockReset();
@@ -2048,6 +2070,8 @@ describe("GraphView", () => {
             onOpenBlock={vi.fn()}
             onOpenCardMenu={vi.fn()}
             onNavigateCollection={vi.fn()}
+            onRenameCollection={vi.fn()}
+            onDeleteCollection={vi.fn()}
           />
         </>
       );
@@ -2600,5 +2624,254 @@ describe("GraphView", () => {
     expect(graph()).toHaveAttribute("data-pointer-interaction", "false");
     rerenderGraph({ detailOpen: false });
     expect(graph()).toHaveAttribute("data-pointer-interaction", "true");
+  });
+
+  // SPEC_GRAPH_VIEW.md, «Меню коллекции и переименование на месте»: the
+  // sidebar row's menu on a pill, and Rename on the pill itself.
+  describe("the collection's menu and its rename on the pill", () => {
+    const pill = (ref: string, position: { x?: number; y?: number } = {}): MockGraphNode => ({
+      id: `collection:${ref}`,
+      kind: "collection",
+      label: ref,
+      slug: null,
+      collection_ref: ref,
+      card_kind: null,
+      block_type: null,
+      thumbnail: null,
+      preview_manifest: null,
+      degree: 1,
+      ...position,
+    });
+    const canvasNode = (id: string) => graphDataSpy.current?.nodes.find((node) => node.id === id);
+    const field = () => document.querySelector<HTMLInputElement>("[data-graph-collection-name-input]");
+    const anchor = () => document.querySelector<HTMLElement>("[data-graph-collection-name-anchor]");
+
+    async function renderWithPill(props: Partial<Parameters<typeof GraphView>[0]> = {}) {
+      commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
+        graphCardNode("alpha-card", "Alpha card"),
+        pill("Design"),
+      ]));
+      const view = renderGraph(props);
+      await screen.findByRole("button", { name: "Design" });
+      return view;
+    }
+
+    async function openRename() {
+      fireEvent.contextMenu(screen.getByRole("button", { name: "Design" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+      await waitFor(() => expect(field()).not.toBeNull());
+      return field()!;
+    }
+
+    it("opens the sidebar row's menu at the pointer on a right click on a pill", async () => {
+      const { onOpenCardMenu } = await renderWithPill();
+
+      fireEvent.contextMenu(screen.getByRole("button", { name: "Design" }));
+
+      const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+      expect(items).toEqual(["Rename", "Reveal in Finder", "Delete"]);
+      // The menu's corner stands on the point of the right click.
+      expect(document.querySelector('[style*="left: 144px"][style*="top: 188px"]')).not.toBeNull();
+      await waitFor(() => expect(commandMocks.collectionPagePath).toHaveBeenCalledWith("Design"));
+      expect(onOpenCardMenu).not.toHaveBeenCalled();
+    });
+
+    it("reveals the collection's page and deletes it through the sidebar's commands", async () => {
+      commandMocks.collectionPagePath.mockResolvedValue("/vault/Collections/Design.md");
+      const { onDeleteCollection } = await renderWithPill();
+
+      fireEvent.contextMenu(screen.getByRole("button", { name: "Design" }));
+      const reveal = await screen.findByRole("menuitem", { name: "Reveal in Finder" });
+      await waitFor(() => expect(reveal).not.toHaveAttribute("data-disabled"));
+      fireEvent.click(reveal);
+      await waitFor(() => expect(revealItemInDir).toHaveBeenCalledWith("/vault/Collections/Design.md"));
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+      fireEvent.contextMenu(screen.getByRole("button", { name: "Design" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+      const question = await screen.findByRole("alertdialog");
+      expect(question).toHaveTextContent("Delete collection?");
+      expect(question).toHaveTextContent("“Design”");
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      expect(onDeleteCollection).toHaveBeenCalledWith("Design");
+    });
+
+    it("reveals the page of the pill it was opened for, whatever answer comes late", async () => {
+      vi.mocked(revealItemInDir).mockClear();
+      const answers = new Map<string, (path: string | null) => void>();
+      commandMocks.collectionPagePath.mockImplementation((tag) => new Promise((resolve) => {
+        answers.set(tag, resolve);
+      }));
+      commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
+        pill("Design"),
+        pill("Research"),
+      ]));
+      renderGraph();
+
+      fireEvent.contextMenu(await screen.findByRole("button", { name: "Design" }));
+      await screen.findByRole("menu");
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      fireEvent.contextMenu(screen.getByRole("button", { name: "Research" }));
+      const reveal = await screen.findByRole("menuitem", { name: "Reveal in Finder" });
+      await waitFor(() => expect(answers.has("Research")).toBe(true));
+
+      await act(async () => answers.get("Research")!("/vault/Collections/Research.md"));
+      await act(async () => answers.get("Design")!("/vault/Collections/Design.md"));
+      await waitFor(() => expect(reveal).not.toHaveAttribute("data-disabled"));
+      fireEvent.click(reveal);
+
+      await waitFor(() => expect(revealItemInDir).toHaveBeenCalledWith("/vault/Collections/Research.md"));
+      expect(revealItemInDir).not.toHaveBeenCalledWith("/vault/Collections/Design.md");
+    });
+
+    it("asks the menu panel for the pill's menu at the point and renames on its choice", async () => {
+      const { MENU_MODE_STORAGE_KEY } = await import("@/lib/menuMode");
+      const { MENU_PANEL_TO_SOURCE_EVENT } = await import("@/lib/menuPanelProtocol");
+      const { resetMenuPanelSourceForTests } = await import("@/lib/menuPanelSource");
+      const { collectionRowSpec } = await import("@/lib/collectionRowMenu");
+      vi.mocked(invoke).mockImplementation(async (command) => (
+        command === "menu_panel_close" ? { closed: true, key_returned: true } : null
+      ));
+      window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "window");
+      resetMenuPanelSourceForTests(true);
+      try {
+        await renderWithPill();
+        fireEvent.contextMenu(screen.getByRole("button", { name: "Design" }));
+
+        const opened = vi.mocked(invoke).mock.calls
+          .filter(([command]) => command === "menu_panel_open")
+          .map(([, args]) => args) as Array<{ request: { anchor: unknown; spec: unknown } }>;
+        expect(opened).toHaveLength(1);
+        expect(opened[0]!.request.anchor).toEqual({ x: 144, y: 188, width: 0, height: 0 });
+        expect(opened[0]!.request.spec).toEqual(collectionRowSpec({ pageFound: false }));
+        expect(screen.queryByRole("menu")).toBeNull();
+
+        act(() => {
+          const payload = { menu: 1, seq: 1, body: { kind: "action", request: 1, action: { kind: "run", id: "rename" } } };
+          window.dispatchEvent(new CustomEvent(MENU_PANEL_TO_SOURCE_EVENT, { detail: { event: MENU_PANEL_TO_SOURCE_EVENT, payload } }));
+        });
+        await waitFor(() => expect(field()).toHaveValue("Design"));
+      } finally {
+        window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+        resetMenuPanelSourceForTests();
+        vi.mocked(invoke).mockReset();
+      }
+    });
+
+    it("puts a field with the whole name selected on the pill and saves Enter by the same command", async () => {
+      const { onRenameCollection } = await renderWithPill();
+      const input = await openRename();
+
+      expect(input).toHaveValue("Design");
+      expect(input).toHaveFocus();
+      expect([input.selectionStart, input.selectionEnd]).toEqual([0, "Design".length]);
+      // The field stands in the pill's place: the canvas draws no pill under it.
+      expect(paintPill(canvasNode("collection:Design") as MockGraphNode).stroke).toBe("");
+      const loads = commandMocks.listGraphSnapshot.mock.calls.length;
+
+      fireEvent.change(input, { target: { value: "Design 2" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      await waitFor(() => expect(onRenameCollection).toHaveBeenCalledWith("Design", "Design 2"));
+      await waitFor(() => expect(field()).toBeNull());
+      await waitFor(() => expect(commandMocks.listGraphSnapshot.mock.calls.length).toBeGreaterThan(loads));
+    });
+
+    it("shakes a refused name with its reason under it, keeps the field, and Escape keeps the old name", async () => {
+      const { onRenameCollection } = await renderWithPill();
+      onRenameCollection.mockRejectedValue(new Error("A collection named “Research” already exists"));
+      const input = await openRename();
+
+      fireEvent.change(input, { target: { value: "Research" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      await waitFor(() => expect(input).toHaveAttribute("data-name-refused"));
+      expect(await screen.findAllByText("A collection named “Research” already exists")).not.toHaveLength(0);
+      // After the shake the field stays with the typed name, to be fixed.
+      await waitFor(() => expect(input).not.toHaveAttribute("data-name-refused"));
+      expect(field()).toBe(input);
+      expect(input).toHaveValue("Research");
+
+      fireEvent.keyDown(input, { key: "Escape" });
+      await waitFor(() => expect(field()).toBeNull());
+      expect(onRenameCollection).toHaveBeenCalledTimes(1);
+      expect(paintPill(canvasNode("collection:Design") as MockGraphNode).stroke).not.toBe("");
+    });
+
+    it("keeps the reason under the pill after a name refused as the field was left", async () => {
+      const { onRenameCollection } = await renderWithPill();
+      onRenameCollection.mockRejectedValue(new Error("Refused"));
+      const input = await openRename();
+
+      fireEvent.change(input, { target: { value: "Research" } });
+      fireEvent.blur(input);
+
+      await waitFor(() => expect(field()).toBeNull());
+      expect(anchor()).not.toBeNull();
+      expect(document.querySelector("[data-graph-collection-name-notice]")).toHaveTextContent("Refused");
+    });
+
+    it("keeps the field on its pill as the camera zooms and moves", async () => {
+      await renderWithPill();
+      await openRename();
+      const node = canvasNode("collection:Design") as { x: number; y: number };
+
+      expect(anchor()!.style.transform).toBe(`translate(${node.x}px, ${node.y}px) translate(-50%, -50%)`);
+
+      Object.assign(cameraSpy, { k: 2, x: 30, y: -12 });
+      fireEvent.click(screen.getByTestId("graph-render-frame"));
+
+      expect(anchor()!.style.transform).toBe(
+        `translate(${node.x * 2 + 30}px, ${node.y * 2 - 12}px) translate(-50%, -50%)`,
+      );
+    });
+
+    it("holds the pill still while its field is open and frees it once the field closes", async () => {
+      await renderWithPill();
+      const input = await openRename();
+      const node = canvasNode("collection:Design")!;
+
+      expect(node.fx).toBe(node.x);
+      expect(node.fy).toBe(node.y);
+
+      fireEvent.keyDown(input, { key: "Escape" });
+      await waitFor(() => expect(field()).toBeNull());
+      expect(node.fx).toBeUndefined();
+      expect(node.fy).toBeUndefined();
+    });
+
+    it("keeps the camera and the pill's place when the opened collection is renamed on its pill", async () => {
+      const view = await renderWithPill({ currentCollection: "Design" });
+      // The layout records where the pill stands; the person's wheel holds
+      // the camera.
+      await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
+      fireEvent.click(screen.getByTestId("graph-engine-tick"));
+      fireEvent.wheel(document.querySelector("[data-graph-view]")!);
+      const before = canvasNode("collection:Design") as { x: number; y: number };
+      const place = { x: before.x, y: before.y };
+
+      const input = await openRename();
+      commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
+        graphCardNode("alpha-card", "Alpha card"),
+        pill("Design 2"),
+      ]));
+      fireEvent.change(input, { target: { value: "Design 2" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      await waitFor(() => expect(view.onRenameCollection).toHaveBeenCalledWith("Design", "Design 2"));
+      // App takes the route to the new name.
+      graphMethodMocks.d3ReheatSimulation.mockReset();
+      graphMethodMocks.centerAt.mockReset();
+      view.rerenderGraph({ currentCollection: "Design 2" });
+      await screen.findByRole("button", { name: "Design 2" });
+      await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
+      const tick = screen.getByTestId("graph-engine-tick");
+      for (let index = 0; index < 25; index += 1) fireEvent.click(tick);
+
+      expect(graphMethodMocks.centerAt).not.toHaveBeenCalled();
+      expect(graphMethodMocks.zoom).not.toHaveBeenCalled();
+      const after = canvasNode("collection:Design 2") as { x: number; y: number };
+      expect({ x: after.x, y: after.y }).toEqual(place);
+    });
   });
 });

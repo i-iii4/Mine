@@ -18,6 +18,10 @@ declare global {
       lastScope: GraphScope | null;
       lastOptions: GraphOptions | null;
       activatedSlug: string | null;
+      /** Renames the graph's collection menu saved, in order. */
+      renamed: Array<{ from: string; to: string }>;
+      /** Collections whose deletion was confirmed. */
+      deleted: string[];
     };
   }
 }
@@ -29,6 +33,8 @@ function freshGraphAudit(): NonNullable<Window["__MINE_GRAPH_AUDIT__"]> {
     lastScope: null,
     lastOptions: null,
     activatedSlug: null,
+    renamed: [],
+    deleted: [],
   };
 }
 
@@ -121,11 +127,19 @@ function auditCollectionNode(collection: string): GraphNode {
   };
 }
 
-function auditLinks(blocks: LightBlock[]): GraphLink[] {
+/** Why a collection could not be called `name` (renamed from `tag`): the
+ *  name of another collection is taken, as the backend's check says it. */
+function auditNameRefusal(collections: readonly string[], tag: string, name: string): string | null {
+  return name !== tag && collections.includes(name)
+    ? `A collection named \u201c${name}\u201d already exists`
+    : null;
+}
+
+function auditLinks(blocks: LightBlock[], collections: readonly string[]): GraphLink[] {
   const links: GraphLink[] = [];
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index]!;
-    const collection = AUDIT_COLLECTIONS[index % AUDIT_COLLECTIONS.length]!;
+    const collection = collections[index % collections.length]!;
     links.push({
       id: `membership:${collection}:${block.slug}`,
       kind: "collection_membership",
@@ -163,16 +177,17 @@ function auditLinks(blocks: LightBlock[]): GraphLink[] {
 
 function graphAuditSnapshot(
   blocks: LightBlock[],
+  collections: readonly string[],
   scope: GraphScope,
   options: GraphOptions,
 ): GraphSnapshot {
   const allNodes = [
     ...blocks.map(auditCardNode),
-    ...AUDIT_COLLECTIONS.map(auditCollectionNode),
+    ...collections.map(auditCollectionNode),
   ];
   // Membership is always drawn, as the backend draws it (SPEC_GRAPH_VIEW.md,
   // «Панель графа»).
-  const allLinks = auditLinks(blocks).filter((link) => {
+  const allLinks = auditLinks(blocks, collections).filter((link) => {
     if (link.kind === "collection_membership") return true;
     if (link.kind === "wikilink") return options.include_wikilinks;
     return options.include_related_notes;
@@ -224,6 +239,10 @@ export function GraphAuditRoute() {
   const [currentCollection, setCurrentCollection] = useState<string | undefined>(undefined);
   const [activatedSlug, setActivatedSlug] = useState<string | null>(null);
   const [graphPreferences, setGraphPreferences] = useState(AUDIT_GRAPH_PREFERENCES);
+  // The collections' names: a rename from a pill's menu changes them, as the
+  // backend renames a page (SPEC_GRAPH_VIEW.md, «Меню коллекции и
+  // переименование на месте»).
+  const [collections, setCollections] = useState<readonly string[]>(AUDIT_COLLECTIONS);
   const extraLinksShown = graphPreferences.include_wikilinks;
 
   // Installed during render, not in a mount effect: child effects run before
@@ -245,8 +264,20 @@ export function GraphAuditRoute() {
     audit.loadCount += 1;
     audit.lastScope = scope;
     audit.lastOptions = options;
-    return graphAuditSnapshot(blocks, scope, options);
-  }, [blocks]);
+    return graphAuditSnapshot(blocks, collections, scope, options);
+  }, [blocks, collections]);
+
+  const renameCollection = useCallback(async (tag: string, name: string) => {
+    const refusal = auditNameRefusal(collections, tag, name);
+    if (refusal !== null) throw new Error(refusal);
+    setCollections((current) => current.map((collection) => (collection === tag ? name : collection)));
+    window.__MINE_GRAPH_AUDIT__?.renamed.push({ from: tag, to: name });
+    return name;
+  }, [collections]);
+  const checkCollectionName = useCallback(
+    async (tag: string, name: string) => auditNameRefusal(collections, tag, name),
+    [collections],
+  );
 
   useEffect(() => {
     const requestedTheme = new URLSearchParams(window.location.search).get("theme");
@@ -280,6 +311,9 @@ export function GraphAuditRoute() {
         onOpenBlock={(block) => setActivatedSlug(block.slug)}
         onOpenCardMenu={() => undefined}
         onNavigateCollection={(collectionRef) => setCurrentCollection(collectionRef)}
+        onRenameCollection={renameCollection}
+        onCheckCollectionName={checkCollectionName}
+        onDeleteCollection={(tag) => window.__MINE_GRAPH_AUDIT__?.deleted.push(tag)}
       />
       <button
         type="button"
