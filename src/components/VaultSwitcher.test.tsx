@@ -2,12 +2,14 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { SPACE_LIST_ID, VaultSwitcher, spaceMenuSpec } from "./VaultSwitcher";
 import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
 import { MENU_PANEL_TO_SOURCE_EVENT } from "@/lib/menuPanelProtocol";
 import { resetMenuPanelSourceForTests } from "@/lib/menuPanelSource";
 import { MOTION_LEVELS, MOTION_MENU_BLINK_MS } from "@/lib/motion";
 import { MENU_BLINK_ATTRIBUTE, setMenuBlinkMsForTests } from "@/lib/menuBlink";
+import { COPY_PATH_FAILED_TITLE } from "@/lib/clipboard";
 import { setMotionLevel } from "@/test/motionLevel";
 import type { MenuSpec, MenuWidgetAction, SpaceEntry } from "@/types";
 
@@ -38,6 +40,8 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   open: vi.fn(),
 }));
 
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
+
 vi.mock("@/lib/commands", () => ({
   listKnownVaults: commandMocks.listKnownVaults,
   selectVault: commandMocks.selectVault,
@@ -55,6 +59,8 @@ describe("VaultSwitcher", () => {
     commandMocks.forgetKnownVault.mockResolvedValue([]);
     revealItemInDir.mockReset();
     revealItemInDir.mockResolvedValue(undefined);
+    vi.mocked(writeText).mockReset();
+    vi.mocked(writeText).mockResolvedValue(undefined);
   });
 
   it("keeps the top-chrome layout slot transparent and puts hover state on the inner pill", async () => {
@@ -164,6 +170,7 @@ describe("VaultSwitcher", () => {
     expect(screen.getByRole("menuitem", { name: "Тест" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Add space" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Reveal in Finder" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Copy Path" })).toBeInTheDocument();
     // Icons live in two places only: the per-row actions, and the pinned
     // commands below the divider. A space row is still a name and nothing else.
     const content = document.querySelector("[data-slot='dropdown-menu-content']");
@@ -210,10 +217,36 @@ describe("VaultSwitcher", () => {
     });
   });
 
-  it("gives both pinned actions a leading icon and space rows an empty slot of the same width", async () => {
+  it("copies the path of the current space from the pinned action and closes the menu", async () => {
     await openSwitcherWithSpaces();
 
-    for (const name of ["Reveal in Finder", "Add space"]) {
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy Path" }));
+
+    // The action targets the space the switcher is pointing at, not a row.
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(
+        "/Users/i_iii/Library/Mobile Documents/com~apple~CloudDocs/Mine",
+      );
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("menuitem", { name: "Copy Path" })).not.toBeInTheDocument();
+    });
+    expect(revealItemInDir).not.toHaveBeenCalled();
+  });
+
+  // User's decision of 24.11.2026: Copy Path stands right after Reveal in
+  // Finder, both acting on the space's folder, and before Add space.
+  it("puts the pinned actions in the order Reveal in Finder, Copy Path, Add space", async () => {
+    await openSwitcherWithSpaces();
+    const pinned = document.querySelector("[data-vault-switcher-pinned-actions]") as HTMLElement;
+    expect(within(pinned).getAllByRole("menuitem").map((item) => item.textContent?.trim()))
+      .toEqual(["Reveal in Finder", "Copy Path", "Add space"]);
+  });
+
+  it("gives the pinned actions a leading icon and space rows an empty slot of the same width", async () => {
+    await openSwitcherWithSpaces();
+
+    for (const name of ["Reveal in Finder", "Copy Path", "Add space"]) {
       const action = screen.getByRole("menuitem", { name });
       const slot = action.querySelector("[data-card-menu-icon-slot]");
       expect(slot).not.toBeNull();
@@ -222,6 +255,9 @@ describe("VaultSwitcher", () => {
       expect(action.firstElementChild).toBe(slot);
       expect(slot?.querySelector("svg")).not.toBeNull();
     }
+    // Copy Path carries lucide's Copy, 13 px, like its neighbours.
+    const copyIcon = screen.getByRole("menuitem", { name: "Copy Path" }).querySelector("svg");
+    expect(copyIcon).toHaveClass("lucide-copy", "size-[13px]");
 
     // One text column through the whole menu: the row keeps the slot, empty.
     const row = screen.getByRole("menuitem", { name: "Тест" });
@@ -234,11 +270,17 @@ describe("VaultSwitcher", () => {
     await openSwitcherWithSpaces();
     const search = screen.getByRole("textbox", { name: "Search spaces" });
 
-    // One space, then Reveal in Finder, then Add space.
+    // One space, then Reveal in Finder, Copy Path and Add space.
     fireEvent.keyDown(search, { key: "ArrowDown" });
     fireEvent.keyDown(search, { key: "ArrowDown" });
 
     expect(screen.getByRole("menuitem", { name: "Reveal in Finder" })).toHaveAttribute(
+      "data-search-menu-action-active",
+      "true",
+    );
+
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitem", { name: "Copy Path" })).toHaveAttribute(
       "data-search-menu-action-active",
       "true",
     );
@@ -739,7 +781,8 @@ describe("VaultSwitcher", () => {
       });
     }
 
-    // Two spaces, then Reveal in Finder (3 steps), then Add space (4 steps).
+    // Two spaces, then Reveal in Finder (3 steps), Copy Path (4 steps) and
+    // Add space (5 steps).
     for (const how of ["pointer", "Enter"] as const) {
       it(`blinks Reveal in Finder chosen by ${how}, then reveals the current space once`, async () => {
         const { search } = await openBlinkSwitcher();
@@ -755,9 +798,22 @@ describe("VaultSwitcher", () => {
         expect(revealItemInDir).toHaveBeenCalledWith(MINE);
       });
 
+      it(`blinks Copy Path chosen by ${how}, then copies the current space's path once and closes the menu`, async () => {
+        const { search } = await openBlinkSwitcher();
+        choose(search, "Copy Path", how, 4);
+        expect(row("Copy Path")).toHaveAttribute(MENU_BLINK_ATTRIBUTE);
+        await advance(HALF);
+        expect(row("Copy Path")).not.toHaveAttribute(MENU_BLINK_ATTRIBUTE);
+        expect(lit("Copy Path")).toBe(true);
+        expect(writeText).not.toHaveBeenCalled();
+        await advance(HALF);
+        expect(menu()).toBeNull();
+        expect(writeText).toHaveBeenCalledExactlyOnceWith(MINE);
+      });
+
       it(`blinks Add space chosen by ${how}, then closes the menu and asks for a folder once`, async () => {
         const { search } = await openBlinkSwitcher();
-        choose(search, "Add space", how, 4);
+        choose(search, "Add space", how, 5);
         expect(row("Add space")).toHaveAttribute(MENU_BLINK_ATTRIBUTE);
         await advance(HALF);
         expect(row("Add space")).not.toHaveAttribute(MENU_BLINK_ATTRIBUTE);
@@ -919,6 +975,8 @@ describe("the space menu in the menu panel", () => {
     revealItemInDir.mockReset();
     revealItemInDir.mockResolvedValue(undefined);
     vi.mocked(openDialog).mockReset();
+    vi.mocked(writeText).mockReset();
+    vi.mocked(writeText).mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -937,8 +995,9 @@ describe("the space menu in the menu panel", () => {
       [{ path: GONE, name: "Gone", tab: false }],
       true,
     ));
-    // The list at its tallest: the field, eight rows, the pinned actions.
-    expect(opens()[0]?.size).toEqual({ width: 300, height: 380 });
+    // The list at its tallest: the field, eight rows, the three pinned
+    // actions.
+    expect(opens()[0]?.size).toEqual({ width: 300, height: 412 });
     await waitFor(() => expect(trigger.getAttribute("data-state")).toBe("open"));
     expect(screen.queryByRole("menu")).toBeNull();
   });
@@ -980,6 +1039,26 @@ describe("the space menu in the menu panel", () => {
     ask({ kind: "reveal_current_space" });
     await waitFor(() => expect(revealItemInDir).toHaveBeenLastCalledWith(MINE));
     expect(invokes("menu_panel_close")).toEqual([expect.objectContaining({ menu: 1, reason: "source" })]);
+  });
+
+  it("copies the path of the space on screen and takes the menu away", async () => {
+    await openInPanel();
+    ask({ kind: "copy_current_space_path" });
+    await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(MINE));
+    expect(invokes("menu_panel_close")).toEqual([expect.objectContaining({ menu: 1, reason: "source" })]);
+  });
+
+  // As the card menu's Copy Path: a write that fails goes to Mine's log under
+  // its words, and the screen shows nothing (src/lib/clipboard.ts).
+  it("logs a copy of the path that failed under the card menu's words", async () => {
+    vi.mocked(writeText).mockRejectedValueOnce(new Error("The clipboard is busy."));
+    await openInPanel();
+    ask({ kind: "copy_current_space_path" });
+    await waitFor(() => {
+      expect(invokes("plugin:log|log").map((args) => (args as { message: string }).message))
+        .toEqual([`${COPY_PATH_FAILED_TITLE}: The clipboard is busy.`]);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("asks for a folder on Add space, and asks before taking a space off the list", async () => {

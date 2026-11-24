@@ -131,7 +131,11 @@ fn run_checks(app: &AppHandle, root: &Path) {
         let Some(vault) = state.spaces.by_root(root).and_then(|space| space.layout().ok()) else {
             continue;
         };
-        match check_once(app, &vault, &scope) {
+        let checked = check_once(app, &vault, &scope);
+        // The order of collections is checked with every pass and merged,
+        // never listed (SPEC_COLLECTION_ORDER.md, КП13).
+        crate::commands::collection_order::merge_versions(app, &vault);
+        match checked {
             Ok(outcome) if outcome.changed => announce_count(app, vault.root(), outcome.count),
             Ok(_) => {}
             // The failure goes to the log only: it is rare and leaves the

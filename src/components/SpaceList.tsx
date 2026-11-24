@@ -1,8 +1,8 @@
 // The list of spaces one may go to (SPEC_FRONTEND.md, the space switcher;
 // SPEC_TABS.md, В52; SPEC_VAULT_LIFECYCLE.md, П26): a search field, the
 // spaces in the order set in the settings, each with its actions beside it,
-// the spaces whose folder is not there, and under a line the two actions of
-// the space on screen. The menu described as data holds it as a widget
+// the spaces whose folder is not there, and under a line the three actions
+// of the space on screen. The menu described as data holds it as a widget
 // (`space_list`, src/components/MenuSpecView.tsx; SPEC_MENU_WINDOW.md,
 // МО27, Г1): the query, the row lit, the blink of a chosen row and the
 // tooltips of the row's buttons live here, on the page and in the menu
@@ -24,7 +24,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { FolderOpen, FolderPlus, Plus, X } from "lucide-react";
+import { Copy, FolderOpen, FolderPlus, Plus, X } from "lucide-react";
 import { QuantizedMenuScrollArea } from "@/components/QuantizedMenuScrollArea";
 import { SearchMenuAction } from "@/components/SearchMenuAction";
 import { SearchMenuInput } from "@/components/SearchMenuInput";
@@ -100,6 +100,8 @@ export interface SpaceListProps {
   onRequestForget: (path: string) => void;
   /** Show the folder of the space on screen. */
   onRevealCurrent: () => void;
+  /** Copy the path of the folder of the space on screen. */
+  onCopyCurrentPath: () => void;
   /** Ask for a folder to add as a space. */
   onAddSpace: () => void;
 }
@@ -113,6 +115,7 @@ export function SpaceList({
   onReveal,
   onRequestForget,
   onRevealCurrent,
+  onCopyCurrentPath,
   onAddSpace,
 }: SpaceListProps) {
   const [query, setQuery] = useState("");
@@ -146,11 +149,12 @@ export function SpaceList({
       : unavailable;
   }, [query, unavailable]);
 
-  // Keyboard order follows visual order: destination spaces, then the two
+  // Keyboard order follows visual order: destination spaces, then the three
   // pinned actions below the divider.
   const revealActionIndex = visibleSpaces.length;
-  const addSpaceActionIndex = visibleSpaces.length + 1;
-  const actionCount = visibleSpaces.length + 2;
+  const copyPathActionIndex = visibleSpaces.length + 1;
+  const addSpaceActionIndex = visibleSpaces.length + 2;
+  const actionCount = visibleSpaces.length + 3;
   const activeActionId = activeIndex === null
     ? undefined
     : `${actionIdPrefix}-space-action-${activeIndex}`;
@@ -208,15 +212,20 @@ export function SpaceList({
       onRevealCurrent();
       return;
     }
+    if (index === copyPathActionIndex) {
+      onCopyCurrentPath();
+      return;
+    }
     if (index === addSpaceActionIndex) onAddSpace();
-  }, [addSpaceActionIndex, onAddSpace, onRevealCurrent, onSwitch, revealActionIndex, tabs, visibleSpaces]);
+  }, [addSpaceActionIndex, copyPathActionIndex, onAddSpace, onCopyCurrentPath, onRevealCurrent, onSwitch, revealActionIndex, tabs, visibleSpaces]);
 
   /// What the row at `index` is: a space, or one of the pinned actions.
   const rowKeyAt = useCallback((index: number): string => {
     const space = visibleSpaces[index];
     if (space) return `space:${space.path}`;
-    return index === revealActionIndex ? "reveal" : "add";
-  }, [revealActionIndex, visibleSpaces]);
+    if (index === revealActionIndex) return "reveal";
+    return index === copyPathActionIndex ? "copy-path" : "add";
+  }, [copyPathActionIndex, revealActionIndex, visibleSpaces]);
 
   // A chosen row blinks once before the menu closes and its command runs, as
   // an item of any other menu does (src/lib/menuBlink.ts; user's decision of
@@ -364,6 +373,18 @@ export function SpaceList({
               <FolderOpen className="size-[13px]" />
             </MenuIconSlot>
             Reveal in Finder
+          </SearchMenuAction>
+          <SearchMenuAction
+            id={`${actionIdPrefix}-space-action-${copyPathActionIndex}`}
+            active={rowLit(copyPathActionIndex)}
+            blinkOff={rowOff(copyPathActionIndex)}
+            onActive={() => setActiveIndex(copyPathActionIndex)}
+            onPress={() => chooseIndex(copyPathActionIndex)}
+          >
+            <MenuIconSlot>
+              <Copy className="size-[13px]" />
+            </MenuIconSlot>
+            Copy Path
           </SearchMenuAction>
           <SearchMenuAction
             id={`${actionIdPrefix}-space-action-${addSpaceActionIndex}`}

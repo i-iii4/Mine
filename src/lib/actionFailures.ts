@@ -23,7 +23,8 @@ export type ActionFailureKind =
   | "read-element"
   | "task-toggle"
   | "note-edit"
-  | "note-save";
+  | "note-save"
+  | "move-collection";
 
 export interface ActionFailure {
   kind: ActionFailureKind;
@@ -49,6 +50,9 @@ export const NOTE_SAVE_FAILED_TITLE = "Could not save the note";
 /** The title of a conflict of the editor (SPEC_EDITING.md, Л4.3): the file
  *  changed while edits were unsaved, nothing is written over it. */
 export const NOTE_NOT_SAVED_TITLE = "Not saved";
+/** The title of a move of a collection in the sidebar that the backend
+ *  refused (SPEC_COLLECTION_ORDER.md, КП9). */
+export const MOVE_COLLECTION_FAILED_TITLE = "Could not move the collection";
 
 /** The title of a Connect or a Disconnect that changed nothing. */
 export function membershipFailureTitle(connected: boolean, count: number): string {

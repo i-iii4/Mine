@@ -5057,7 +5057,10 @@ pub(crate) fn rename_block_file_inner(
             }
             for write in &planned_writes {
                 if write.block.frontmatter.block_type == BlockType::Channel {
-                    index::upsert_channel_from_block_in_vault(index_conn, vault, &write.block)?;
+                    // A rename keeps the page's own `saved_at` and
+                    // `position`: they are read from the text as it was.
+                    let facts = index::page_order_facts(&write.block, &write.source);
+                    index::upsert_channel_from_block_in_vault(index_conn, vault, &write.block, &facts)?;
                 } else {
                     index::upsert_block(index_conn, &write.block, Some(vault.root()))?;
                 }
@@ -6390,7 +6393,7 @@ mod tests {
         page.frontmatter.url = None;
         page.frontmatter.tags = Vec::new();
         persist_block(conn, vault, &page);
-        index::upsert_channel_from_block_in_vault(conn, vault, &page).unwrap();
+        index::upsert_channel_from_block_in_vault(conn, vault, &page, &index::PageOrderFacts::default()).unwrap();
     }
 
     #[test]

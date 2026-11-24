@@ -62,7 +62,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 порядок коллекций хранится в `.mine/collection-order.json` рядом с `vault-id`
 и `layout.json`, а не в страницах коллекций и не в данных приложения.
 Перестановка пишет только этот файл; создание коллекции его не пишет.
-Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>); не реализовано, PLAN.md, 51.52.
+Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>); реализовано 24.11.2026, PLAN.md, 51.52.
 
 **П3.** Чтение остаётся полностью рекурсивным и не зависит от раскладки. Любая
 вложенность внутри папок читается без ограничений: подпапки внутри `Media`,

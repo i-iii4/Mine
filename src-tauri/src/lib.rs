@@ -235,7 +235,7 @@ pub fn run() {
             commands::channels::list_taxonomy_snapshot,
             commands::channels::create_channel,
             commands::channels::create_untitled_channel,
-            commands::channels::reorder_channels,
+            commands::collection_order::move_collection,
             commands::channels::rename_channel,
             commands::channels::check_collection_name,
             commands::channels::collection_page_path,

@@ -2,7 +2,8 @@ import { RemoveSpaceDialog } from "./RemoveSpaceDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealInFinder } from "@/lib/systemActions";
-import { FolderOpen, FolderPlus } from "lucide-react";
+import { COPY_PATH_FAILED_TITLE, copyTextToClipboard } from "@/lib/clipboard";
+import { Copy, FolderOpen, FolderPlus } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -158,6 +159,14 @@ export function VaultSwitcher({
     handleReveal(currentPath);
   }, [closeMenu, currentPath, handleReveal]);
 
+  /// Copies the path of the space the switcher is currently pointing at, as
+  /// the card menu's Copy Path does: a write that fails goes to Mine's log
+  /// (user's decision of 24.11.2026).
+  const handleCopyCurrentPath = useCallback(() => {
+    copyTextToClipboard(currentPath, COPY_PATH_FAILED_TITLE);
+    closeMenu();
+  }, [closeMenu, currentPath]);
+
   // The menu closes before the folder dialog opens, as after any other
   // chosen row (user's decision of 15.11.2026).
   const handleAddSpace = useCallback(async () => {
@@ -186,6 +195,9 @@ export function VaultSwitcher({
         break;
       case "reveal_current_space":
         handleRevealCurrent();
+        break;
+      case "copy_current_space_path":
+        handleCopyCurrentPath();
         break;
       case "add_space":
         void handleAddSpace();
@@ -309,6 +321,12 @@ export function VaultSwitcher({
                 <FolderOpen className="size-[13px]" />
               </MenuIconSlot>
               Reveal in Finder
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={handleCopyCurrentPath}>
+              <MenuIconSlot>
+                <Copy className="size-[13px]" />
+              </MenuIconSlot>
+              Copy Path
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {

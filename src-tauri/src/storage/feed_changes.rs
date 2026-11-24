@@ -330,8 +330,10 @@ mod tests {
             description: None,
             color: None,
             icon: None,
-            position,
+            position: 0,
             created_at: DateTime::new("2026-01-01T00:00:00Z").unwrap(),
+            legacy_position: Some(position),
+            page_saved_at: None,
         }
     }
 

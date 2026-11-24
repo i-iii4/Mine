@@ -195,8 +195,8 @@ cards: number[] | null }
  */
 export type ChannelDto = { tag: string; description: string | null; color: string | null; icon: string | null;
 /**
- * Manual order, smallest first; a new collection takes one before the
- * first (SPEC_DEEP_AUDIT.md, Е6.2), so it may be below zero.
+ * Place in the shown order, `0` on top without gaps
+ * (SPEC_COLLECTION_ORDER.md, КП11).
  */
 position: number; created_at: string;
 /**
@@ -247,9 +247,20 @@ deleted: boolean;
 kept_links: string[] }
 
 /**
- * A collection page found among the notes, with its manual position.
+ * A collection page found among the notes, with the facts the order of
+ * collections reads (SPEC_COLLECTION_ORDER.md, КП4).
  */
-export type CollectionPage = { slug: string; position?: number | null }
+export type CollectionPage = { slug: string;
+/**
+ * `position` as the page holds it: the order while the space has no
+ * order file (КП4, step 5).
+ */
+position?: number | null;
+/**
+ * `saved_at` as the page holds it, nothing substituted
+ * ([`crate::domain::block::written_saved_at`]).
+ */
+saved_at?: string | null }
 
 export type CommandError = { kind: "no_vault" } |
 /**
@@ -293,7 +304,23 @@ export type CommandError = { kind: "no_vault" } |
  * already dropped the request and never shows this (SPEC_SEARCH.md,
  * «Отмена устаревшего запроса»).
  */
-{ kind: "search_superseded" } | { kind: "internal"; message: string }
+{ kind: "search_superseded" } |
+/**
+ * The collection order's contents are in iCloud and this Mac has no
+ * copy of that file; iCloud was asked for it. Nothing was written
+ * (SPEC_COLLECTION_ORDER.md, КП10).
+ */
+{ kind: "collection_order_in_cloud"; message: { path: string } } |
+/**
+ * A Mine that knows a later format wrote the collection order; it is
+ * not overwritten (КП14).
+ */
+{ kind: "collection_order_from_newer_mine"; message: { version: number } } |
+/**
+ * Another version took the collection order's place on every attempt
+ * (КП10, step 4). That version stays.
+ */
+{ kind: "collection_order_changing"; message: { path: string } } | { kind: "internal"; message: string }
 
 /**
  * How the person resolves a conflict (ВК8).
@@ -332,11 +359,20 @@ device?: string | null }
 /**
  * Commands supported by the JSON/WASM bridge, generated into TypeScript.
  */
-export type CoreCommand = { op: "capture"; request: CaptureRequest } | { op: "name"; title: string | null; url: string | null; layout: VaultWriteLayout; existing: string[] } | { op: "unique_file_name"; name: string; extension: string; existing: string[] } | { op: "shortest_link"; target: string; paths: string[]; omit_md_ext: boolean } | { op: "layout"; layout: VaultWriteLayout } | { op: "detect_layout"; stored: VaultWriteLayout | null; empty: boolean; cards: boolean; media: boolean; collections: boolean } | { op: "collection"; slug: string; saved_at: string; positions?: number[] } | { op: "inspect"; slug: string; markdown: string } |
+export type CoreCommand = { op: "capture"; request: CaptureRequest } | { op: "name"; title: string | null; url: string | null; layout: VaultWriteLayout; existing: string[] } | { op: "unique_file_name"; name: string; extension: string; existing: string[] } | { op: "shortest_link"; target: string; paths: string[]; omit_md_ext: boolean } | { op: "layout"; layout: VaultWriteLayout } | { op: "detect_layout"; stored: VaultWriteLayout | null; empty: boolean; cards: boolean; media: boolean; collections: boolean } |
 /**
- * The collection list of a space read without an index.
+ * A new collection page. It carries no `position`: a page the order
+ * file does not know stands first (SPEC_COLLECTION_ORDER.md, КП5). A
+ * `positions` field from an older extension is ignored.
  */
-{ op: "collections"; pages: CollectionPage[]; memberships: string[][] } |
+{ op: "collection"; slug: string; saved_at: string } | { op: "inspect"; slug: string; markdown: string } |
+/**
+ * The collection list of a space read without an index, in the order
+ * of collections. `order` is the text of `.mine/collection-order.json`,
+ * `null` without the file; an unusable text counts as no file
+ * (SPEC_COLLECTION_ORDER.md, КП3, КП14).
+ */
+{ op: "collections"; pages: CollectionPage[]; memberships: string[][]; order?: string | null } |
 /**
  * Whether every collection a capture names has a page
  * ([`require_collection_pages`]); `with_pages` are the ones the
@@ -1329,6 +1365,10 @@ export type MenuWidgetAction =
  * Show the folder of the space on screen in Finder. Closes the menu.
  */
 { kind: "reveal_current_space" } |
+/**
+ * Copy the path of the folder of the space on screen. Closes the menu.
+ */
+{ kind: "copy_current_space_path" } |
 /**
  * Ask for a folder to add as a space. Closes the menu.
  */

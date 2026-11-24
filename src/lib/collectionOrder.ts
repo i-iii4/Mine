@@ -1,22 +1,43 @@
 import type { TagCount } from "@/types";
 
-/// The positions a drag writes for `order`, the collections top to bottom:
-/// numbered on from the smallest position there is, so the collections the
-/// drag did not move keep the positions they have and their pages are not
-/// written (`reorder_channels` skips a page whose position stays). A new
-/// collection takes the place before the first, below zero once the first is
-/// at zero (SPEC_DEEP_AUDIT.md, Е6.2); numbering from zero would rewrite every
-/// page after such a creation.
-export function reorderedPositions(
+/** One move of a collection as `move_collection` takes it
+ *  (SPEC_COLLECTION_ORDER.md, КП9): `tag` goes right under `after`, or first
+ *  when `after` is null. */
+export interface CollectionMove {
+  tag: string;
+  after: string | null;
+}
+
+/** What a drag or a step of ⌘⇧↑↓ makes of `order`, the collections top to
+ *  bottom: `tag` takes the place of `overTag`, the rows between move one
+ *  place toward where it was. `move.after` is the row above `tag` in that new
+ *  order, so the backend, applying the moves in turn, ends where the sidebar
+ *  shows. Null when either name is not in `order` or they are the same: the
+ *  gesture moves nothing. */
+export function collectionMove(
   order: readonly string[],
-  positions: ReadonlyMap<string, number>,
-): { tag: string; position: number }[] {
-  const known = order.flatMap((tag) => {
-    const position = positions.get(tag);
-    return position === undefined ? [] : [position];
-  });
-  const start = known.length > 0 ? Math.min(...known) : 0;
-  return order.map((tag, index) => ({ tag, position: start + index }));
+  tag: string,
+  overTag: string,
+): { order: string[]; move: CollectionMove } | null {
+  const from = order.indexOf(tag);
+  const to = order.indexOf(overTag);
+  if (from === -1 || to === -1 || from === to) return null;
+  const next = order.filter((name) => name !== tag);
+  next.splice(to, 0, tag);
+  return { order: next, move: { tag, after: next[to - 1] ?? null } };
+}
+
+/** `queue` with `move` added at its end. A move of the same collection as the
+ *  last one waiting takes its place: its `after` comes from the order that
+ *  already shows the one before, so writing only the latter ends in the same
+ *  order, and a held key writes once. A move of another collection is kept:
+ *  each changes the order in its own way. */
+export function enqueueCollectionMove(
+  queue: readonly CollectionMove[],
+  move: CollectionMove,
+): CollectionMove[] {
+  const last = queue[queue.length - 1];
+  return last?.tag === move.tag ? [...queue.slice(0, -1), move] : [...queue, move];
 }
 
 /// The collection a row takes the place of on one step of ⌘⇧↑↓ (SPEC_KEYBOARD.md,

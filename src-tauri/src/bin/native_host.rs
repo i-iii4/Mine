@@ -1556,7 +1556,7 @@ fn read_indexed_channels(vault: &VaultLayout) -> anyhow::Result<Option<Vec<Chann
     // no watcher saw it leaves its row behind, and is not offered
     // (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К1).
     let indexed = index::channel_page_slugs(&conn)?;
-    let channels = index::list_channels(&conn)?
+    let channels: Vec<Channel> = index::list_channels(&conn)?
         .into_iter()
         .filter(|channel| {
             collection_page_on_disk(
@@ -1566,7 +1566,31 @@ fn read_indexed_channels(vault: &VaultLayout) -> anyhow::Result<Option<Vec<Chann
             )
         })
         .collect();
-    Ok(Some(merge_channels_and_tags(channels, index::get_all_tags(&conn)?)))
+    Ok(Some(merge_channels_and_tags(
+        in_collection_order(vault, channels),
+        index::get_all_tags(&conn)?,
+    )))
+}
+
+/// The collections in the order the order file gives, read as it is: this
+/// Mac's copy when its contents are in iCloud, never waiting
+/// (SPEC_COLLECTION_ORDER.md, КП3). The helper does not write the file or
+/// the copy (КП15).
+fn in_collection_order(vault: &VaultLayout, channels: Vec<Channel>) -> Vec<Channel> {
+    let facts: Vec<mine_core::domain::collection_order::CollectionFacts> = channels
+        .iter()
+        .map(|channel| mine_core::domain::collection_order::CollectionFacts {
+            name: channel.tag.clone(),
+            saved_at: channel.page_saved_at.clone(),
+            legacy_position: channel.legacy_position,
+        })
+        .collect();
+    let mut by_name: HashMap<String, Channel> =
+        channels.into_iter().map(|channel| (channel.tag.clone(), channel)).collect();
+    mine_lib::storage::collection_order::arranged(vault, &facts)
+        .into_iter()
+        .filter_map(|name| by_name.remove(&name))
+        .collect()
 }
 
 /// Collection names from the collections folder: a directory listing, no
@@ -2487,19 +2511,13 @@ fn handle_create_channel(vault: &VaultLayout, params: serde_json::Value) {
         Ok(tag) => tag,
         Err(e) => return refuse(format!("failed to select collection name: {e}")),
     };
-    let mut channel = match Channel::new(&tag, created_at) {
+    let mut channel = match Channel::new(&tag, created_at.clone()) {
         Ok(channel) => channel,
         Err(e) => return refuse(format!("invalid collection: {e}")),
     };
-    let indexed_position = conn.as_ref().map(index::new_channel_position).transpose();
-    channel.position = match indexed_position {
-        Ok(Some(position)) => position,
-        Ok(None) => mine_core::domain::channel::new_collection_position(page_positions_on_disk(vault)),
-        Err(error) => {
-            host_log(&format!("create_channel: the index positions cannot be read: {error:#}"));
-            mine_core::domain::channel::new_collection_position(page_positions_on_disk(vault))
-        }
-    };
+    // No `position` and no write of the order file: a page the file does not
+    // know stands first (SPEC_COLLECTION_ORDER.md, КП5).
+    channel.page_saved_at = Some(created_at);
 
     let block = channel_to_block(vault, &channel);
     if let Err(e) = files::write_new_block_file(vault, &block) {
@@ -2525,36 +2543,6 @@ fn handle_create_channel(vault: &VaultLayout, params: serde_json::Value) {
     });
 }
 
-/// The positions of the collection pages in the collections folder whose
-/// contents are on this Mac, a page without `position` at `0`; for a new
-/// collection when the index cannot say. A page iCloud keeps off this Mac is
-/// not read (Н7). A flat space keeps its pages among the cards and gives
-/// none.
-fn page_positions_on_disk(vault: &VaultLayout) -> Vec<i64> {
-    let layout = vault.write_layout();
-    if layout.collections.is_empty() || layout.collections == layout.cards {
-        return Vec::new();
-    }
-    let Ok(entries) = std::fs::read_dir(vault.collections_dir()) else {
-        return Vec::new();
-    };
-    let Ok(read_at) = DateTime::new(&now_saved_at()) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("md"))
-        .filter(|path| !mine_lib::storage::cloud_files::is_content_offloaded(path))
-        .filter_map(|path| {
-            let (slug, content) = files::read_block_file(vault, &path).ok()?;
-            let parsed = parse_markdown_document(&slug, &content, read_at.clone()).ok()?;
-            (parsed.block.frontmatter.block_type == BlockType::Channel)
-                .then(|| parsed.block.frontmatter.position.unwrap_or(0))
-        })
-        .collect()
-}
-
 fn channel_to_block(vault: &VaultLayout, channel: &Channel) -> Block {
     Block {
         slug: vault.new_collection_slug(&channel.tag),
@@ -2573,7 +2561,7 @@ fn channel_to_block(vault: &VaultLayout, channel: &Channel) -> Block {
             width: None,
             height: None,
             author: None,
-            position: Some(channel.position),
+            position: None,
             color: channel.color.clone(),
             icon: channel.icon.clone(),
         },
@@ -5996,6 +5984,38 @@ mod tests {
                 { "tag": "Empty", "block_count": 0 },
             ])
         );
+    }
+
+    /// КП-Т10 for the clipper's helper (SPEC_COLLECTION_ORDER.md, КП5, КП16):
+    /// the helper lists the collections in the order file's order, a
+    /// collection it creates has no `position` and stands first, and the
+    /// order file stays byte for byte.
+    #[test]
+    fn a_collection_the_helper_creates_stands_first_without_writing_the_order() {
+        let (_tmp, vault) = k3_space_with_collection();
+        std::fs::write(
+            vault.root().join("Collections/Zines.md"),
+            "---\ntype: channel\nsaved_at: 2026-01-01T00:00:00Z\n---\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(vault.mine_dir()).unwrap();
+        let order_path = mine_lib::storage::collection_order::order_path(&vault);
+        let order = "{\"version\":1,\"collections\":[{\"name\":\"Zines\",\"saved_at\":null,\"placed_at\":null},{\"name\":\"Art\",\"saved_at\":null,\"placed_at\":null}]}\n";
+        std::fs::write(&order_path, order).unwrap();
+        {
+            let (vault, conn, _) = db::open_vault_index(vault.clone()).unwrap();
+            mine_lib::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
+            index::backfill_collection_index(&conn, &vault).unwrap();
+        }
+        assert_eq!(listed_collections(&vault), ["Zines", "Art"]);
+
+        let created = create_channel_response(&vault, "Fresh");
+
+        assert_eq!(created["ok"], true, "{created}");
+        let page = std::fs::read_to_string(vault.root().join("Collections/Fresh.md")).unwrap();
+        assert!(!page.contains("position"), "{page}");
+        assert_eq!(listed_collections(&vault), ["Fresh", "Zines", "Art"]);
+        assert_eq!(std::fs::read_to_string(&order_path).unwrap(), order);
     }
 
     #[test]

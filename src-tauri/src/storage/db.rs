@@ -1076,12 +1076,15 @@ mod tests {
                     // not a card. The card names it with its folder,
                     // `[[Collections/Collection]]`, and is in it under the
                     // page's name; the file keeps its link as written.
-                    let collection: (String, i64, Option<String>) = conn
-                        .query_row("SELECT tag, position, color FROM channels", [], |row| {
-                            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                    // `position` of the page is read as its old order; the
+                    // row's `position` is its place in the shown order
+                    // (SPEC_COLLECTION_ORDER.md, КП11).
+                    let collection: (String, Option<i64>, i64, Option<String>) = conn
+                        .query_row("SELECT tag, legacy_position, position, color FROM channels", [], |row| {
+                            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
                         })
                         .unwrap();
-                    assert_eq!(collection, ("Collection".to_string(), 1, Some("green".to_string())));
+                    assert_eq!(collection, ("Collection".to_string(), Some(1), 0, Some("green".to_string())));
                     assert!(index::get_block(&conn, "Collections/Collection").unwrap().is_none_or(|page| {
                         page.card_kind == crate::domain::block::CardKind::Channel
                     }));

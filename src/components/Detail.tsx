@@ -173,6 +173,7 @@ import { CardRowActions, cardRowActionsReservePx } from "./CardRowActions";
 import { deriveSearchResultRow } from "@/lib/searchResultRow";
 import { associationHeading, authorFeedHint } from "@/lib/cardAssociations";
 import { useCardAssociations } from "@/hooks/useCardAssociations";
+import { useDetailPanelRowKeys, type PanelRowMenuRequest } from "@/hooks/useDetailPanelRowKeys";
 import type { ImagePreviewRequest, ImagePreviewSibling } from "./ImagePreviewOverlay";
 import { COPY_PATH_FAILED_TITLE, copyTextToClipboard } from "@/lib/clipboard";
 import { mediaAssetSpec, mediaMenuItemId, newCardSpec, type MediaCopyNote } from "@/lib/openCardMenus";
@@ -1040,6 +1041,9 @@ function MetadataPanel({
     setPointerRowKey(null);
   }, [restingPointer, rowPointer]);
 
+  // The keys between the text and these rows (SPEC_KEYBOARD.md, СК1–СК8).
+  const rowKeys = useDetailPanelRowKeys(panelSectionsRef);
+
   const rowMenuOpenChange = useCallback((open: boolean) => {
     rowMenuOpenRef.current = open;
     rowPointer.suspend("menu", open);
@@ -1087,6 +1091,9 @@ function MetadataPanel({
     onRowPointerEnter: enterPanelRow,
     onRowPointerLeave: leavePanelRow,
     onRowMenuOpenChange: rowMenuOpenChange,
+    keyboardRowKey: rowKeys.focusedRowKey,
+    rowMenuRequest: rowKeys.menuRequest,
+    onRowMenuClosed: rowKeys.rowMenuClosed,
   };
 
   return (
@@ -1346,6 +1353,12 @@ interface PanelRowsProps {
   onRowPointerEnter: (rowKey: string) => void;
   onRowPointerLeave: (rowKey: string) => void;
   onRowMenuOpenChange: (open: boolean) => void;
+  /** The row whose item holds the keyboard's focus (SPEC_KEYBOARD.md, СК5). */
+  keyboardRowKey: string | null;
+  /** The row ⌘K asked a menu of (СК5). */
+  rowMenuRequest: PanelRowMenuRequest | null;
+  /** A row's menu closed. */
+  onRowMenuClosed: (rowKey: string) => void;
 }
 
 /** One row of a panel list: the slug it opens and its card, `null` while the
@@ -1380,6 +1393,9 @@ function PanelCardRows({
   onRowPointerEnter,
   onRowPointerLeave,
   onRowMenuOpenChange,
+  keyboardRowKey,
+  rowMenuRequest,
+  onRowMenuClosed,
 }: PanelRowsProps & {
   listKey: string;
   rows: readonly PanelRow[];
@@ -1392,10 +1408,12 @@ function PanelCardRows({
   const [menuRowKey, setMenuRowKey] = useState<string | null>(null);
 
   // A closed row menu gives focus back to the page, not to its hidden
-  // button: the open card's own keys keep working.
-  const handleMenuCloseAutoFocus = useCallback((event: Event) => {
+  // button: the open card's own keys keep working. A menu ⌘K opened gives
+  // it back to its row (SPEC_KEYBOARD.md, СК5).
+  const menuClosedOn = useCallback((rowKey: string) => (event: Event) => {
     event.preventDefault();
-  }, []);
+    onRowMenuClosed(rowKey);
+  }, [onRowMenuClosed]);
 
   return (
     // Rows flush one under the other; the card's own inset keeps their
@@ -1452,13 +1470,16 @@ function PanelCardRows({
                 },
               },
             }}
-            actions={(actionsShown || pointerRowKey === rowKey) && (
+            // The keyboard's row holds its hidden commands too: ⌘K opens
+            // its menu from its `⋯` (СК5).
+            actions={(actionsShown || pointerRowKey === rowKey || keyboardRowKey === rowKey) && (
               <CardRowActions
                 block={block}
                 vaultPath={vaultPath}
                 tags={tags}
                 currentTag={currentTag}
                 visible={actionsShown}
+                moreMenuRequestSequence={rowMenuRequest?.rowKey === rowKey ? rowMenuRequest.sequence : 0}
                 onToggleTag={onToggleTag}
                 onCreateAndAssign={onCreateAndAssign}
                 onRequestRename={onRequestRename}
@@ -1467,7 +1488,7 @@ function PanelCardRows({
                   setMenuRowKey((current) => (open ? rowKey : current === rowKey ? null : current));
                   onRowMenuOpenChange(open);
                 }}
-                onMenuCloseAutoFocus={handleMenuCloseAutoFocus}
+                onMenuCloseAutoFocus={menuClosedOn(rowKey)}
               />
             )}
             data-panel-row-key={rowKey}

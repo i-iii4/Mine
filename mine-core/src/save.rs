@@ -11,7 +11,6 @@ use crate::domain::block::{
     derive_block_type, ensure_body_starts_with_h1, serialize_block, suggest_slug,
     Block, BlockType, DateTime, Frontmatter,
 };
-use crate::domain::channel::new_collection_position;
 use crate::domain::collection::{normalize_collection_ref, validate_collection_ref};
 use crate::domain::media_type::{extension_for_content_type, stored_media_extension};
 pub use crate::domain::vault::VaultWriteLayout as CoreLayout;
@@ -531,23 +530,26 @@ pub enum CoreCommand {
         media: bool,
         collections: bool,
     },
+    /// A new collection page. It carries no `position`: a page the order
+    /// file does not know stands first (SPEC_COLLECTION_ORDER.md, КП5). A
+    /// `positions` field from an older extension is ignored.
     Collection {
         slug: String,
         saved_at: String,
-        /// The positions of the collection pages the folder holds, a page
-        /// without `position` at `0`: the new page takes the first place
-        /// ([`new_collection_position`]).
-        #[serde(default)]
-        positions: Vec<i64>,
     },
     Inspect {
         slug: String,
         markdown: String,
     },
-    /// The collection list of a space read without an index.
+    /// The collection list of a space read without an index, in the order
+    /// of collections. `order` is the text of `.mine/collection-order.json`,
+    /// `null` without the file; an unusable text counts as no file
+    /// (SPEC_COLLECTION_ORDER.md, КП3, КП14).
     Collections {
         pages: Vec<crate::domain::collection::CollectionPage>,
         memberships: Vec<Vec<String>>,
+        #[serde(default)]
+        order: Option<String>,
     },
     /// Whether every collection a capture names has a page
     /// ([`require_collection_pages`]); `with_pages` are the ones the
@@ -683,7 +685,7 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
                 .map_err(|e| failure(SaveErrorCode::InvalidPath, e))?;
             Ok(json!(layout))
         }
-        CoreCommand::Collection { slug, saved_at, positions } => {
+        CoreCommand::Collection { slug, saved_at } => {
             validate_slug(&slug).map_err(|e| failure(SaveErrorCode::InvalidPath, e))?;
             let mut block = build_capture(&CaptureRequest {
                 slug,
@@ -692,7 +694,6 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
                 ..Default::default()
             })?;
             block.frontmatter.block_type = BlockType::Channel;
-            block.frontmatter.position = Some(new_collection_position(positions));
             Ok(json!({ "markdown": serialize_block(&block) }))
         }
         CoreCommand::Inspect { slug, markdown } => {
@@ -706,12 +707,20 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
             Ok(json!({
                 "collection": block.frontmatter.block_type == BlockType::Channel,
                 "position": block.frontmatter.position,
+                "saved_at": crate::domain::block::written_saved_at(&markdown).map(|time| time.as_str().to_string()),
                 "collections": block.frontmatter.tags,
             }))
         }
-        CoreCommand::Collections { pages, memberships } => Ok(json!(
-            crate::domain::collection::list_collections(&pages, &memberships)
-        )),
+        CoreCommand::Collections { pages, memberships, order } => {
+            let order = order.and_then(|text| {
+                crate::domain::collection_order::parse(text.as_bytes()).ok()
+            });
+            Ok(json!(crate::domain::collection::list_collections(
+                &pages,
+                &memberships,
+                order.as_ref()
+            )))
+        }
         CoreCommand::CollectionPages { selected, with_pages } => {
             require_collection_pages(&selected, &with_pages)?;
             Ok(json!(null))
@@ -793,29 +802,63 @@ mod tests {
         assert_eq!(reply["error"]["collection"], "Pageless");
     }
 
-    /// A collection page the browser folder writes stands first, as one the
-    /// app writes (SPEC_DEEP_AUDIT.md, Е6.2); a folder without collections
-    /// starts at 0, and a request from an older extension without positions
-    /// still writes a page.
+    /// A collection page the browser folder writes carries no `position`:
+    /// it stands first because the order file does not know it
+    /// (SPEC_COLLECTION_ORDER.md, КП5). A request from an older extension
+    /// with `positions` still writes the page, and the field is ignored.
     #[test]
-    fn a_browser_folder_collection_page_takes_the_first_place() {
+    fn a_browser_folder_collection_page_has_no_position() {
         let page = |request: &str| -> String {
             let reply: serde_json::Value = serde_json::from_str(&execute_json(request)).unwrap();
             assert_eq!(reply["ok"], true, "{reply}");
             reply["value"]["markdown"].as_str().unwrap().to_string()
         };
-        let first = page(r#"{"op":"collection","slug":"Collections/New","saved_at":"2026-10-13T00:00:00Z","positions":[0,1,2]}"#);
-        assert!(first.contains("\nposition: -1\n"), "{first}");
-        let alone = page(r#"{"op":"collection","slug":"Collections/New","saved_at":"2026-10-13T00:00:00Z"}"#);
-        assert!(alone.contains("\nposition: 0\n"), "{alone}");
+        let older = page(r#"{"op":"collection","slug":"Collections/New","saved_at":"2026-10-13T00:00:00Z","positions":[0,1,2]}"#);
+        let current = page(r#"{"op":"collection","slug":"Collections/New","saved_at":"2026-10-13T00:00:00Z"}"#);
+        assert_eq!(older, current);
+        assert!(!current.contains("position"), "{current}");
+        assert!(current.contains("saved_at: 2026-10-13T00:00:00Z"), "{current}");
+    }
 
-        let parsed = crate::domain::block::parse_markdown_document(
-            "Collections/New",
-            &first,
-            DateTime::new("2026-10-13T00:00:00Z").unwrap(),
-        )
-        .unwrap();
-        assert_eq!(parsed.block.frontmatter.position, Some(-1));
+    /// The browser folder sends the order file's text with the pages; the
+    /// list follows it, a new page first, and an unusable text reads as no
+    /// file (SPEC_COLLECTION_ORDER.md, КП3, КП-Т23).
+    #[test]
+    fn the_collections_command_follows_the_order_text() {
+        let order = r#"{\"version\":1,\"collections\":[{\"name\":\"B\",\"saved_at\":null,\"placed_at\":null},{\"name\":\"A\",\"saved_at\":null,\"placed_at\":null}]}"#;
+        let request = |order: &str| {
+            format!(
+                r#"{{"op":"collections","pages":[{{"slug":"A","position":0}},{{"slug":"B","position":1}},{{"slug":"New","saved_at":"2026-11-24T00:00:00Z"}}],"memberships":[["[[A]]"]],"order":{order}}}"#
+            )
+        };
+        let tags = |request: String| -> Vec<String> {
+            let reply: serde_json::Value = serde_json::from_str(&execute_json(&request)).unwrap();
+            assert_eq!(reply["ok"], true, "{reply}");
+            reply["value"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|collection| collection["tag"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(tags(request(&format!("\"{order}\""))), ["New", "B", "A"]);
+        assert_eq!(tags(request("null")), ["New", "A", "B"]);
+        assert_eq!(tags(request("\"not json\"")), ["New", "A", "B"]);
+    }
+
+    /// `inspect` answers `saved_at` as the page holds it, `null` without the
+    /// field (SPEC_COLLECTION_ORDER.md, КП16).
+    #[test]
+    fn inspect_answers_the_written_saved_at() {
+        let reply = |markdown: &str| -> serde_json::Value {
+            let request = serde_json::json!({ "op": "inspect", "slug": "A", "markdown": markdown });
+            serde_json::from_str::<serde_json::Value>(&execute_json(&request.to_string())).unwrap()["value"].clone()
+        };
+        assert_eq!(
+            reply("---\ntype: channel\nsaved_at: 2026-02-02T00:00:00Z\n---\n")["saved_at"],
+            "2026-02-02T00:00:00Z"
+        );
+        assert_eq!(reply("---\ntype: channel\n---\n")["saved_at"], serde_json::Value::Null);
     }
 
     #[test]

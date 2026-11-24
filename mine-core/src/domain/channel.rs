@@ -32,12 +32,20 @@ pub struct Channel {
     pub color: Option<String>,
     /// Icon identifier.
     pub icon: Option<String>,
-    /// Place in the manual order of the sidebar: the smallest stands on top.
-    /// Signed, so a new collection takes the first place with a write of its
-    /// own page only ([`new_collection_position`]).
+    /// Place in the shown order of the sidebar, `0` on top without gaps: the
+    /// index computes it from `.mine/collection-order.json` by the one rule
+    /// of the order (SPEC_COLLECTION_ORDER.md, КП4, КП11).
     pub position: i64,
-    /// When the channel was created.
+    /// When the channel was created: the page's `saved_at`, or the file's
+    /// time when the page has none.
     pub created_at: DateTime,
+    /// `position` as the page holds it, `None` without the field. Read only
+    /// while the space has no order file (КП12); no write sets it.
+    pub legacy_position: Option<i64>,
+    /// `saved_at` as the page holds it, `None` without the field: the order
+    /// recognises a renamed page by it, and a substitute such as
+    /// `created_at` would differ between devices (КП4, step 2).
+    pub page_saved_at: Option<DateTime>,
 }
 
 impl Channel {
@@ -55,12 +63,9 @@ impl Channel {
             icon: None,
             position: 0,
             created_at,
+            legacy_position: None,
+            page_saved_at: None,
         })
-    }
-
-    /// Set the channel's sidebar position.
-    pub fn update_position(&mut self, position: i64) {
-        self.position = position;
     }
 
     /// Set the channel color, validating hex format.
@@ -76,24 +81,6 @@ impl Channel {
 }
 
 // ─── Public API ─────────────────────────────────────────────────────────────
-
-/// The position of a new collection: first in the manual order, one before
-/// the smallest position of the collections there are, `0` in a space
-/// without any. `positions` are the positions as the index reads them, a page
-/// without `position` at `0`.
-///
-/// One rule for every way a collection is made: the app, the CLI and the
-/// MCP, the clipper's helper and the browser folder
-/// (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, «Место новой коллекции»). Only the
-/// new page is written: the others keep their positions, so making a
-/// collection never rewrites the pages of the rest (SPEC_DEEP_AUDIT.md,
-/// Е6.2).
-pub fn new_collection_position<I: IntoIterator<Item = i64>>(positions: I) -> i64 {
-    positions
-        .into_iter()
-        .min()
-        .map_or(0, |smallest| smallest.saturating_sub(1))
-}
 
 /// Validate a hex color string: #RGB or #RRGGBB.
 pub fn validate_color(color: &str) -> bool {
@@ -113,25 +100,6 @@ mod tests {
 
     fn dt() -> DateTime {
         DateTime::new("2026-02-26T14:30:00Z").unwrap()
-    }
-
-    // ── new_collection_position ─────────────────────────────────────────
-
-    #[test]
-    fn a_new_collection_takes_the_place_before_the_first() {
-        assert_eq!(new_collection_position([0, 1, 2]), -1);
-        assert_eq!(new_collection_position([3, 7]), 2);
-        assert_eq!(new_collection_position([-2, -1, 0, 5]), -3);
-    }
-
-    #[test]
-    fn the_first_collection_of_a_space_stands_at_zero() {
-        assert_eq!(new_collection_position(std::iter::empty()), 0);
-    }
-
-    #[test]
-    fn the_smallest_position_does_not_wrap() {
-        assert_eq!(new_collection_position([i64::MIN]), i64::MIN);
     }
 
     // ── Channel::new ────────────────────────────────────────────────────
@@ -211,14 +179,5 @@ mod tests {
         let mut ch = Channel::new("design", dt()).unwrap();
         let err = ch.set_color("red").unwrap_err();
         assert!(matches!(err, ChannelError::InvalidColor { .. }));
-    }
-
-    // ── update_position ─────────────────────────────────────────────────
-
-    #[test]
-    fn update_position() {
-        let mut ch = Channel::new("design", dt()).unwrap();
-        ch.update_position(5);
-        assert_eq!(ch.position, 5);
     }
 }

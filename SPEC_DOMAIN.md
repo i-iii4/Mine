@@ -52,16 +52,17 @@ Mine Collections:
   fields while surgically replacing only `Mine Collections`.
 - Коллекция существует только как страница с `type: channel` (решение
   пользователя 10.10.2026, [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md),
-  К1 и К9). `list_collections` отдаёт только страницы: в ручном порядке
-  (`position`, затем имя), у каждой счётчик карточек, пустая страница со
-  счётчиком 0. Значение `Mine Collections`, цель которого не совпадает ни с
+  К1 и К9). `list_collections(pages, memberships, order)` отдаёт только
+  страницы: в порядке коллекций по `collection_order::arrange` и файлу
+  `order`, у каждой счётчик карточек, пустая страница со счётчиком 0. Значение `Mine Collections`, цель которого не совпадает ни с
   одной страницей, в список не входит и ни в одном счётчике не считается.
   Части `named_only` (коллекции, которые называют только карточки) больше
   нет (реализовано 10.10.2026, PLAN.md, Phase 44).
-- Решение пользователя 24.11.2026: ручной порядок берётся из `.mine/collection-order.json` правилом
-  `collection_order::arrange`, а `new_collection_position` и
-  `Channel::update_position` уходят; `Channel.position` становится местом в
-  вычисленном порядке ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП4 и КП17; PLAN.md, 51.52).
+- Решение пользователя 24.11.2026, реализовано: ручной порядок берётся из
+  `.mine/collection-order.json` правилом `collection_order::arrange`;
+  `new_collection_position` и `Channel::update_position` удалены;
+  `Channel.position` это место в вычисленном порядке, `Channel.legacy_position`
+  и `Channel.page_saved_at` это поля страницы как записаны ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП4 и КП17; PLAN.md, 51.52).
 - `require_collection_pages(selected, with_pages)` в `mine_core::save`: правило
   обоих исполнителей клиппера. Каждая коллекция сохранения должна иметь
   страницу; первая без страницы отказывает с `SaveErrorCode::CollectionNotFound`
@@ -162,10 +163,8 @@ struct Channel {
 
 ```rust
 Channel::new(tag: &str, created_at: DateTime) -> Result<Channel, ChannelError>
-Channel::update_position(&mut self, position: i64)
-new_collection_position(positions: impl IntoIterator<Item = i64>) -> i64
-    // место новой коллекции: на единицу меньше самой малой позиции, 0 без
-    // коллекций; одно правило для всех путей создания (SPEC_DEEP_AUDIT.md, Е6.2)
+    // место новой коллекции даёт правило порядка collection_order::arrange:
+    // страница без записи в файле порядка стоит первой (SPEC_COLLECTION_ORDER.md, КП5)
 validate_color(color: &str) -> bool   // hex: #RGB или #RRGGBB
 ```
 

@@ -14,7 +14,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::commands::state::AppState;
 use crate::domain::vault::VaultLayout;
-use crate::storage::db;
+use crate::storage::{db, index};
 use crate::util::append_startup_trace;
 use crate::watcher::{events, handler};
 
@@ -300,6 +300,15 @@ pub fn start_watching(app: &AppHandle, vault: &VaultLayout) -> Result<VaultWatch
             }
 
             let state = app_clone.state::<AppState>();
+            // The order of collections lives in `.mine/`, which the note
+            // events skip: its own event reads it again
+            // (SPEC_COLLECTION_ORDER.md, КП11).
+            if event.paths.iter().any(|path| {
+                crate::commands::collection_order::is_order_event(&vault_clone, path)
+                    && !state.is_path_suppressed(path)
+            }) {
+                crate::commands::collection_order::order_file_changed(&app_clone, &vault_clone);
+            }
             // The names kept for the space follow every event, the ones not
             // handled further included (Mine's own writes).
             let vault_events: Vec<_> = events::classify_notify_event(&event, &vault_clone)
@@ -360,6 +369,11 @@ fn handle_batch(
     }
 
     let outcome = handler::handle_batch(conn, vault, batch, Some(app));
+    // A collection page moved outside Mine: the order file takes its new
+    // name (SPEC_COLLECTION_ORDER.md, КП8).
+    if index::pending_collection_renames(conn).is_ok_and(|renames| !renames.is_empty()) {
+        crate::commands::collection_order::write_renames(app, vault);
+    }
     // A deletion waits for its rename window: queuing it wakes the removal
     // timer, which commits it when the window passes.
     for error in &outcome.errors {

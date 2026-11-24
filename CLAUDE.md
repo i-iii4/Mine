@@ -54,7 +54,7 @@
 - [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>): полноценный режим чтения статьи открытой карточки: перенос длинных слов, код в строке, маркер `==…==`, HTML с очисткой, таблицы по правилам Local MD, блоки кода с подсветкой и копированием, Mermaid, выноски Obsidian, формулы KaTeX, сноски, вставки заметок карточкой, флажки задач с записью одного знака в `.md`, общие части для будущего редактора; реализован 18.10.2026 (Phase 49), решения В1 по В3 приняты 18.10.2026
 - [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>): редактирование заметки в открытой карточке в духе Obsidian Live Preview по контрактам редактора Local MD: CodeMirror 6, тело как документ, свойства вне редактора, запись тела со сверкой `body_hash` сразу после правки, внешние изменения и конфликты, таблицы с правкой ячеек, строк и столбцов, меню `[[`, общие элементы с режимом чтения; спецификация и план 18.10.2026 (Phase 50), открытые вопросы ЛВ1 по ЛВ8 за пользователем
 - [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>): коллекции как страницы Obsidian, членство в `Mine Collections` ссылками в кавычках, старые форматы переводит CLI миграции (реализовано); решение 10.10.2026: коллекция существует только как страница с `type: channel`, ссылку на имя без страницы Mine не показывает и не трогает, страницу побочным действием не создаёт, `connect` без страницы отказывает; реализовано 10.10.2026 (Phase 44), живая приёмка за пользователем
-- [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>): ручной порядок коллекций в `.mine/collection-order.json` вместо `position` страниц: формат, правило порядка ядра для всех путей (новая и неизвестная коллекция первой), перестановка только файлом, переименование по `saved_at` и истории, разовый переход со старых `position`, слияние версий iCloud; решение пользователя 24.11.2026, не реализовано (PLAN 51.52)
+- [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>): ручной порядок коллекций в `.mine/collection-order.json` вместо `position` страниц: формат, правило порядка ядра для всех путей (новая и неизвестная коллекция первой), перестановка только файлом, переименование по `saved_at` и истории, разовый переход со старых `position`, слияние версий iCloud; решение пользователя 24.11.2026, реализовано (PLAN 51.52)
 - `SPEC_SEARCH.md` — Hybrid Search: FTS5 lexical/alias retrieval, searchable metadata chunks, chunk fuzzy matching, локальные multilingual semantic embeddings (fastembed), deterministic fusion/rerank
 - `SPEC_SEARCH_OVERLAY.md` — поиск по блокам: модальный overlay (`Cmd+F`), список результатов с подсветкой первого совпадения, превью-карточка справа; заменяет невидимый грид-фильтр main search
 - `SPEC_SETTINGS_WINDOW.md` — отдельное окно настроек: Appearance / Spaces / Orphans (сироты-медиа с batch delete/convert), межоконная синхронизация
@@ -234,6 +234,8 @@ local-arena/
 │   │   │   ├── files.rs        # File operations (copy, move, delete)
 │   │   │   ├── cloud_files.rs  # Одно правило iCloud: выгрузка по флагу SF_DATALESS, принадлежность по isUbiquitousItem
 │   │   │   ├── layout_copy.rs  # Копия раскладки .mine/layout.json на этом Маке: действия не ждут iCloud
+│   │   │   ├── mine_file_copy.rs # Общая копия служебного файла .mine/ на этом Маке: отпечаток, чтение, запись
+│   │   │   ├── collection_order.rs # Порядок коллекций .mine/collection-order.json: чтение, копия, блокировка, запись, переход, слияние
 │   │   │   ├── graph.rs        # GraphSnapshot projection for Graph View
 │   │   │   ├── window_store.rs # windows.json: атомарная запись с задержкой, файлы corrupt и новее, состояние выхода
 │   │   │   └── thumbnails.rs   # Thumbnail generation + cache
@@ -262,7 +264,8 @@ local-arena/
 │   │       ├── window_chrome.rs # Заголовок пункта View по боковому меню последнего окна
 │   │       ├── blocks.rs       # → вызывает domain + storage
 │   │       ├── card_associations.rs # list_card_associations: связи открытой карточки
-│   │       ├── channels.rs     # list/create/delete/reorder channels
+│   │       ├── channels.rs     # list/create/rename/delete channels
+│   │       ├── collection_order.rs # move_collection, порядок после открытия, событие файла, слияние версий
 │   │       ├── conflicts.rs    # Конфликты iCloud: list_vault_conflict_paths, list_vault_conflicts, resolve_vault_conflict, проверки в фоне, событие vault-conflicts-changed
 │   │       ├── clipper_setup.rs # Установка помощника клиппера и его самопочинка во время работы
 │   │       ├── icloud_progress.rs # Процент загрузки файла из iCloud (Swift-помощник)
@@ -462,12 +465,15 @@ local-arena/
 ├── first-card.json                 # Пометка первой карточки показана
 ├── space-onboarding.json           # В пространстве была карточка: онбординг ленты не возвращается
 ├── owner-path.json                 # Владелец папки: копия пространства vs переезд
+├── collection-order-copy.json      # Копия порядка коллекций этого Мака (SPEC_COLLECTION_ORDER.md)
+├── collection-order.lock           # Межпроцессная запись порядка коллекций
+├── collection-order-migration.json # Пометка: `position` убран из страниц коллекций
 └── cache/
     ├── thumbs/
     └── audio/
 ```
 
-Коллекции = `.md` файлы с `type: channel` (метаданные в frontmatter: color, icon; ручной порядок в `.mine/collection-order.json` по решению 24.11.2026, `SPEC_COLLECTION_ORDER.md`; до реализации в PLAN 51.52 он ещё в `position` страницы). Блок = `.md` файл + опциональный медиафайл. Collection membership — через `Mine Collections` с quoted Obsidian wikilinks, например `- "[[Красивый веб]]"`; `tags` остаётся пользовательским Obsidian-полем.
+Коллекции = `.md` файлы с `type: channel` (метаданные в frontmatter: color, icon; ручной порядок в `.mine/collection-order.json` по решению 24.11.2026, `SPEC_COLLECTION_ORDER.md`, PLAN 51.52; старый `position` страницы читается только для разового перехода). Блок = `.md` файл + опциональный медиафайл. Collection membership — через `Mine Collections` с quoted Obsidian wikilinks, например `- "[[Красивый веб]]"`; `tags` остаётся пользовательским Obsidian-полем.
 
 ## Git
 

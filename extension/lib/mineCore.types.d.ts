@@ -24,7 +24,7 @@ export interface CoreResults {
   layout: VaultWriteLayoutDto;
   detect_layout: VaultWriteLayoutDto;
   collection: { markdown: string };
-  inspect: { collection: boolean; position: number | null; collections: string[] };
+  inspect: { collection: boolean; position: number | null; saved_at: string | null; collections: string[] };
   collections: CollectionCount[];
   collection_pages: null;
   advance: SaveAction;

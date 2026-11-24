@@ -385,6 +385,19 @@ pub enum CommandError {
     /// «Отмена устаревшего запроса»).
     #[error("the search was superseded by a newer one")]
     SearchSuperseded,
+    /// The collection order's contents are in iCloud and this Mac has no
+    /// copy of that file; iCloud was asked for it. Nothing was written
+    /// (SPEC_COLLECTION_ORDER.md, КП10).
+    #[error("The collection order is still in iCloud. Try again when it arrives.")]
+    CollectionOrderInCloud { path: String },
+    /// A Mine that knows a later format wrote the collection order; it is
+    /// not overwritten (КП14).
+    #[error("A newer Mine wrote the collection order. Update Mine to change it.")]
+    CollectionOrderFromNewerMine { version: u32 },
+    /// Another version took the collection order's place on every attempt
+    /// (КП10, step 4). That version stays.
+    #[error("The collection order kept changing. Try again.")]
+    CollectionOrderChanging { path: String },
     #[error("{0}")]
     Internal(String),
 }

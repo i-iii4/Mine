@@ -889,9 +889,10 @@ collection ref / имени файла.
 
 Коллекция существует только как страница (решение пользователя 10.10.2026,
 [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)).
-`list_taxonomy_snapshot` отдаёт только страницы. `reorder_channels` пишет `position`
-только в существующие страницы: элемент без страницы пропускается, файл не
-создаётся (К6). Страницу создают только `create_channel` и явные команды
+`list_taxonomy_snapshot` отдаёт только страницы. `move_collection` пишет только
+`.mine/collection-order.json` и отказывает `CollectionNotFound` для имени без
+страницы; страницы коллекций перестановка не пишет и не создаёт (К6;
+[SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП9). Страницу создают только `create_channel` и явные команды
 создания из К5.
 
 `delete_channel` удаляет все найденные Markdown-документы соответствующей

@@ -87,7 +87,7 @@ const commandMocks = vi.hoisted(() => ({
   listTaxonomySnapshot: vi.fn<() => Promise<TaxonomySnapshot>>(),
   createChannel: vi.fn<(tag: string) => Promise<ChannelDto>>(),
   createUntitledChannel: vi.fn<() => Promise<ChannelDto>>(),
-  reorderChannels: vi.fn(async (_items: { tag: string; position: number }[]) => undefined),
+  moveCollection: vi.fn(async (_tag: string, _after: string | null) => undefined),
   renameBlockFile: vi.fn(),
   checkBlockRename: vi.fn(),
   prepareDeleteBlock: vi.fn<(slug: string) => Promise<DeleteBlockPlan>>(),
@@ -206,9 +206,8 @@ vi.mock("@/lib/commands", () => ({
   listTaxonomySnapshot: commandMocks.listTaxonomySnapshot,
   createChannel: commandMocks.createChannel,
   createUntitledChannel: commandMocks.createUntitledChannel,
-  reorderChannels: commandMocks.reorderChannels,
+  moveCollection: commandMocks.moveCollection,
   deleteChannel: commandMocks.deleteChannel,
-  reorderCollections: vi.fn(),
   renameChannel: commandMocks.renameChannel,
   checkCollectionName: commandMocks.checkCollectionName,
   renameBlockFile: commandMocks.renameBlockFile,
@@ -657,9 +656,16 @@ vi.mock("@/components/Sidebar", async () => {
     const { setNodeRef } = useDroppable({ id: `tag:${tag}` });
     return (
       <div ref={setNodeRef} id={`sidebar-row-${encodeURIComponent(`tag:${tag}`)}`} data-sidebar-row="" data-sidebar-row-key={`tag:${tag}`}>
+        <MockCollectionRowHandle tag={tag} />
         {children}
       </div>
     );
+  }
+  /// What picks the row up for a sort, under the id the real sortable row
+  /// drags by: `tag:<name>`.
+  function MockCollectionRowHandle({ tag }: { tag: string }) {
+    const { listeners, setNodeRef } = useDraggable({ id: `tag:${tag}` });
+    return <span ref={setNodeRef} {...listeners} data-sidebar-mock-row-handle={tag} />;
   }
   /// A strip thumbnail as the real Sidebar drags it (Sidebar.test.tsx checks
   /// that shape): only the card's slug and the row's collection. `dragId`
@@ -672,6 +678,7 @@ vi.mock("@/components/Sidebar", async () => {
     return <span ref={setNodeRef} {...listeners} data-sidebar-mock-thumbnail={slug} />;
   }
   return {
+    SidebarTagRowDragPreview: ({ label }: { label: string }) => <div data-sidebar-mock-row-preview="">{label}</div>,
     Sidebar: ({
       orderedTags,
       totalBlocks,
@@ -1993,49 +2000,71 @@ describe("AppWithVault", () => {
       expect(entries()).toContain("navigate");
     });
 
-    describe("moving a row (SPEC_KEYBOARD.md, М11)", () => {
+    describe("moving a row (SPEC_KEYBOARD.md, М11; SPEC_COLLECTION_ORDER.md, КП9)", () => {
       const NAMES = ["alpha", "beta", "gamma"];
-      let positions: Map<string, number>;
+      /** The vault's order, as the last `move_collection` left it. */
+      let vaultOrder: string[];
       const order = () => within(document.querySelector("[data-sidebar-mock]") as HTMLElement)
         .getAllByRole("link")
         .map((link) => link.textContent ?? "")
         .filter((name) => NAMES.includes(name));
-      /** The page's pages: their positions are the vault's, as the last write left them. */
+      /** The pages in the vault's order: `position` is the place shown. */
       const snapshot = async () => {
-        const channels = [...positions.entries()]
-          .sort(([, one], [, two]) => one - two)
-          .map(([tag, position]) => ({
-            tag,
-            description: null,
-            color: null,
-            icon: null,
-            position,
-            created_at: "2026-04-17T00:00:00Z",
-            block_count: 1,
-          }));
+        const channels = vaultOrder.map((tag, position) => ({
+          tag,
+          description: null,
+          color: null,
+          icon: null,
+          position,
+          created_at: "2026-04-17T00:00:00Z",
+          block_count: 1,
+        }));
         return { generation: 1, tags: channels.map(({ tag }) => ({ tag, count: 1 })), channels };
       };
-      const written = (items: { tag: string; position: number }[]) => {
-        for (const { tag, position } of items) positions.set(tag, position);
+      /** What the backend does with a move: `tag` right under `after`, or first. */
+      const written = (tag: string, after: string | null) => {
+        const rest = vaultOrder.filter((name) => name !== tag);
+        rest.splice(after === null ? 0 : rest.indexOf(after) + 1, 0, tag);
+        vaultOrder = rest;
       };
       const move = (key: "ArrowUp" | "ArrowDown", repeat = false) => (
         fireEvent.keyDown(document.body, { key, metaKey: true, shiftKey: true, repeat })
       );
       const settled = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-      const FIRST = [{ tag: "beta", position: 0 }, { tag: "alpha", position: 1 }, { tag: "gamma", position: 2 }];
+      const notice = () => document.querySelector('[data-action-failure-notice="move-collection"]');
+      /** A write the test lets land, or refuses, when it chooses. */
+      type HeldWrite = { tag: string; after: string | null; done: () => void };
+      const holdWrites = (writes: HeldWrite[]) => {
+        let inFlight = 0;
+        let mostInFlight = 0;
+        commandMocks.moveCollection.mockImplementation((tag, after) => new Promise<undefined>((resolve) => {
+          inFlight += 1;
+          mostInFlight = Math.max(mostInFlight, inFlight);
+          writes.push({
+            tag,
+            after,
+            done: () => {
+              inFlight -= 1;
+              written(tag, after);
+              resolve(undefined);
+            },
+          });
+        }));
+        return () => mostInFlight;
+      };
 
       beforeEach(() => {
-        positions = new Map(NAMES.map((name, index) => [name, index]));
+        vaultOrder = [...NAMES];
         commandMocks.listTaxonomySnapshot.mockImplementation(snapshot as never);
-        commandMocks.reorderChannels.mockReset();
-        commandMocks.reorderChannels.mockImplementation(async (items) => {
-          written(items);
+        commandMocks.moveCollection.mockReset();
+        commandMocks.moveCollection.mockImplementation(async (tag, after) => {
+          written(tag, after);
           return undefined;
         });
       });
       afterEach(() => {
-        commandMocks.reorderChannels.mockReset();
-        commandMocks.reorderChannels.mockImplementation(async () => undefined);
+        commandMocks.moveCollection.mockReset();
+        commandMocks.moveCollection.mockImplementation(async () => undefined);
       });
 
       it("⌘⇧↓ and ⌘⇧↑ move the row one place through the command a drag writes, and the focus stays", async () => {
@@ -2046,21 +2075,20 @@ describe("AppWithVault", () => {
         expect(move("ArrowDown")).toBe(false);
         expect(order()).toEqual(["beta", "alpha", "gamma"]);
         expect(focusedRowKey()).toBe("tag:alpha");
-        expect(commandMocks.reorderChannels).toHaveBeenCalledTimes(1);
-        expect(commandMocks.reorderChannels).toHaveBeenLastCalledWith(FIRST);
+        // Under the row above its new place.
+        expect(commandMocks.moveCollection).toHaveBeenCalledTimes(1);
+        expect(commandMocks.moveCollection).toHaveBeenLastCalledWith("alpha", "beta");
         await settled();
         expect(order()).toEqual(["beta", "alpha", "gamma"]);
         expect(focusedRowKey()).toBe("tag:alpha");
 
+        // The first place has no row above it.
         move("ArrowUp");
         expect(order()).toEqual(NAMES);
-        expect(commandMocks.reorderChannels).toHaveBeenLastCalledWith([
-          { tag: "alpha", position: 0 },
-          { tag: "beta", position: 1 },
-          { tag: "gamma", position: 2 },
-        ]);
+        expect(commandMocks.moveCollection).toHaveBeenLastCalledWith("alpha", null);
         await settled();
         expect(order()).toEqual(NAMES);
+        expect(vaultOrder).toEqual(NAMES);
         expect(focusedRowKey()).toBe("tag:alpha");
         expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1");
         expect(feedKeyboardFocus.take).not.toHaveBeenCalled();
@@ -2084,7 +2112,7 @@ describe("AppWithVault", () => {
         expect(move("ArrowUp")).toBe(false);
         expect(order()).toEqual(NAMES);
         expect(focusedRowKey()).toBe("tag:alpha");
-        expect(commandMocks.reorderChannels).not.toHaveBeenCalled();
+        expect(commandMocks.moveCollection).not.toHaveBeenCalled();
       });
 
       it("does nothing at the end of the list, with no wrap", async () => {
@@ -2095,7 +2123,7 @@ describe("AppWithVault", () => {
         expect(focusedRowKey()).toBe("tag:gamma");
         expect(move("ArrowDown")).toBe(false);
         expect(order()).toEqual(NAMES);
-        expect(commandMocks.reorderChannels).not.toHaveBeenCalled();
+        expect(commandMocks.moveCollection).not.toHaveBeenCalled();
       });
 
       it("does nothing under a query, whose list is ranked, and the key is still taken", async () => {
@@ -2107,7 +2135,7 @@ describe("AppWithVault", () => {
         fireEvent.keyDown(field, { key: "ArrowDown" });
         expect(focusedRowKey()).toBe("tag:beta");
         expect(move("ArrowUp")).toBe(false);
-        expect(commandMocks.reorderChannels).not.toHaveBeenCalled();
+        expect(commandMocks.moveCollection).not.toHaveBeenCalled();
       });
 
       it("does not start from the filter's field", async () => {
@@ -2116,25 +2144,12 @@ describe("AppWithVault", () => {
         fireEvent.keyDown(document.body, { key: "b" });
         const field = screen.getByRole("textbox", { name: "Find or create collection" });
         fireEvent.keyDown(field, { key: "ArrowDown", metaKey: true, shiftKey: true });
-        expect(commandMocks.reorderChannels).not.toHaveBeenCalled();
+        expect(commandMocks.moveCollection).not.toHaveBeenCalled();
       });
 
-      it("a held key writes one at a time and in order, the last order winning", async () => {
-        const writes: Array<{ items: { tag: string; position: number }[]; done: () => void }> = [];
-        let inFlight = 0;
-        let mostInFlight = 0;
-        commandMocks.reorderChannels.mockImplementation((items) => new Promise<undefined>((resolve) => {
-          inFlight += 1;
-          mostInFlight = Math.max(mostInFlight, inFlight);
-          writes.push({
-            items,
-            done: () => {
-              inFlight -= 1;
-              written(items);
-              resolve(undefined);
-            },
-          });
-        }));
+      it("a held key writes one at a time, its steps waiting in a row becoming the last", async () => {
+        const writes: HeldWrite[] = [];
+        const mostInFlight = holdWrites(writes);
         await renderAt("/channel/alpha", "alpha:1");
         reachEdge();
         const reads = commandMocks.listTaxonomySnapshot.mock.calls.length;
@@ -2143,10 +2158,9 @@ describe("AppWithVault", () => {
         move("ArrowDown", true);
         // Both steps show at once; the second waits for the first's write.
         expect(order()).toEqual(["beta", "gamma", "alpha"]);
-        expect(writes).toHaveLength(1);
-        expect(writes[0]?.items).toEqual(FIRST);
+        expect(writes.map(({ tag, after }) => [tag, after])).toEqual([["alpha", "beta"]]);
 
-        // A step back while it waits: only the latest order goes on.
+        // A step back and on again while it waits: one move goes on, the last.
         move("ArrowUp", true);
         expect(order()).toEqual(["beta", "alpha", "gamma"]);
         move("ArrowDown", true);
@@ -2155,11 +2169,7 @@ describe("AppWithVault", () => {
 
         await act(async () => { writes[0]?.done(); });
         await waitFor(() => expect(writes).toHaveLength(2));
-        expect(writes[1]?.items).toEqual([
-          { tag: "beta", position: 0 },
-          { tag: "gamma", position: 1 },
-          { tag: "alpha", position: 2 },
-        ]);
+        expect(writes.map(({ tag, after }) => [tag, after])).toEqual([["alpha", "beta"], ["alpha", "gamma"]]);
         // No row snaps back between the writes, and nothing is read until the last.
         expect(order()).toEqual(["beta", "gamma", "alpha"]);
         expect(commandMocks.listTaxonomySnapshot.mock.calls.length).toBe(reads);
@@ -2167,12 +2177,38 @@ describe("AppWithVault", () => {
         await act(async () => { writes[1]?.done(); });
         await settled();
         expect(writes).toHaveLength(2);
-        expect(mostInFlight).toBe(1);
+        expect(mostInFlight()).toBe(1);
         expect(commandMocks.listTaxonomySnapshot.mock.calls.length).toBe(reads + 1);
         expect(order()).toEqual(["beta", "gamma", "alpha"]);
-        expect([...positions.entries()].sort(([, one], [, two]) => one - two).map(([tag]) => tag))
-          .toEqual(["beta", "gamma", "alpha"]);
+        expect(vaultOrder).toEqual(["beta", "gamma", "alpha"]);
         expect(focusedRowKey()).toBe("tag:alpha");
+      });
+
+      it("moves of two collections made during a write are both written, in order", async () => {
+        const writes: HeldWrite[] = [];
+        const mostInFlight = holdWrites(writes);
+        await renderAt("/channel/alpha", "alpha:1");
+        reachEdge();
+
+        move("ArrowDown");
+        expect(order()).toEqual(["beta", "alpha", "gamma"]);
+        // To gamma's row, and gamma one place up while alpha's write waits.
+        fireEvent.keyDown(document.body, { key: "ArrowDown" });
+        expect(focusedRowKey()).toBe("tag:gamma");
+        move("ArrowUp");
+        expect(order()).toEqual(["beta", "gamma", "alpha"]);
+        expect(writes).toHaveLength(1);
+
+        await act(async () => { writes[0]?.done(); });
+        await waitFor(() => expect(writes).toHaveLength(2));
+        expect(writes.map(({ tag, after }) => [tag, after])).toEqual([["alpha", "beta"], ["gamma", "beta"]]);
+        expect(order()).toEqual(["beta", "gamma", "alpha"]);
+
+        await act(async () => { writes[1]?.done(); });
+        await settled();
+        expect(mostInFlight()).toBe(1);
+        expect(vaultOrder).toEqual(["beta", "gamma", "alpha"]);
+        expect(order()).toEqual(["beta", "gamma", "alpha"]);
       });
 
       it("a step made while the list is read back is written too", async () => {
@@ -2188,36 +2224,54 @@ describe("AppWithVault", () => {
         expect(order()).toEqual(["beta", "gamma", "alpha"]);
         await act(async () => { finishRead?.(); });
         await settled();
-        expect(commandMocks.reorderChannels).toHaveBeenCalledTimes(2);
+        expect(commandMocks.moveCollection).toHaveBeenCalledTimes(2);
         expect(order()).toEqual(["beta", "gamma", "alpha"]);
       });
 
-      it("a failed write gives the list back to what the vault says", async () => {
+      it("a refused move tells the tab why and gives the list back to what the vault says", async () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-        commandMocks.reorderChannels.mockImplementationOnce(async () => { throw new Error("no"); });
+        commandMocks.moveCollection.mockImplementationOnce(async () => {
+          throw new Error("Collection \"beta\" not found.");
+        });
         await renderAt("/channel/alpha", "alpha:1");
         reachEdge();
+        const reads = commandMocks.listTaxonomySnapshot.mock.calls.length;
         move("ArrowDown");
         await settled();
         expect(order()).toEqual(NAMES);
+        expect(commandMocks.listTaxonomySnapshot.mock.calls.length).toBe(reads + 1);
+        expect(screen.getByText("Could not move the collection")).toBeInTheDocument();
+        expect(notice()).toHaveTextContent("Collection \"beta\" not found.");
         expect(focusedRowKey()).toBe("tag:alpha");
+
+        // The next move that lands takes the notice away.
+        move("ArrowDown");
+        await settled();
+        expect(vaultOrder).toEqual(["beta", "alpha", "gamma"]);
+        expect(notice()).toBeNull();
         consoleError.mockRestore();
       });
 
-      it("a write failing after another landed reads what landed", async () => {
+      it("a refusal after another move landed sends none of those waiting and reads what landed", async () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
         let finishFirst: (() => void) | undefined;
-        commandMocks.reorderChannels.mockImplementationOnce((items) => new Promise<undefined>((resolve) => {
-          finishFirst = () => { written(items); resolve(undefined); };
+        commandMocks.moveCollection.mockImplementationOnce((tag, after) => new Promise<undefined>((resolve) => {
+          finishFirst = () => { written(tag, after); resolve(undefined); };
         }));
-        commandMocks.reorderChannels.mockImplementationOnce(async () => { throw new Error("no"); });
+        commandMocks.moveCollection.mockImplementationOnce(async () => { throw new Error("no"); });
         await renderAt("/channel/alpha", "alpha:1");
         reachEdge();
         move("ArrowDown");
+        // Alpha's step waits behind the first write; gamma's waits behind alpha's.
         move("ArrowDown", true);
+        fireEvent.keyDown(document.body, { key: "ArrowUp" });
+        expect(focusedRowKey()).toBe("tag:gamma");
+        move("ArrowUp");
         await act(async () => { finishFirst?.(); });
         await settled();
+        expect(commandMocks.moveCollection).toHaveBeenCalledTimes(2);
         expect(order()).toEqual(["beta", "alpha", "gamma"]);
+        expect(notice()).toHaveTextContent("no");
         consoleError.mockRestore();
       });
 
@@ -2230,7 +2284,7 @@ describe("AppWithVault", () => {
         expect(focusedRowKey()).toBe("tag:alpha");
         move("ArrowDown");
         expect(order()).toEqual(["beta", "alpha", "gamma"]);
-        expect(commandMocks.reorderChannels).toHaveBeenLastCalledWith(FIRST);
+        expect(commandMocks.moveCollection).toHaveBeenLastCalledWith("alpha", "beta");
         await settled();
         expect(focusedRowKey()).toBe("tag:alpha");
         expect(screen.queryByTestId("detail-title")).not.toBeNull();
@@ -2244,10 +2298,70 @@ describe("AppWithVault", () => {
         expect(focusedRowKey()).toBe("tag:alpha");
         move("ArrowDown");
         expect(order()).toEqual(["beta", "alpha", "gamma"]);
-        expect(commandMocks.reorderChannels).toHaveBeenLastCalledWith(FIRST);
+        expect(commandMocks.moveCollection).toHaveBeenLastCalledWith("alpha", "beta");
         await settled();
         expect(focusedRowKey()).toBe("tag:alpha");
         expect(screen.getByTestId("graph-view")).toHaveTextContent("alpha");
+      });
+
+      describe("by a drag of the row", () => {
+        /// The app's drag threshold, the feed card's.
+        const DRAG_DISTANCE_PX = 8;
+        /// dnd-kit drops a finished drag's document listeners this long after the release.
+        const DND_KIT_LISTENER_RELEASE_MS = 50;
+        /// Where the rows stand: jsdom lays nothing out, and a sort is answered
+        /// from the rects measured at the start of the gesture.
+        const ROW_TOP_PX = 100;
+        const ROW_HEIGHT_PX = 30;
+        const ROW_WIDTH_PX = 200;
+        const rowCenterY = (index: number) => ROW_TOP_PX + index * ROW_HEIGHT_PX + ROW_HEIGHT_PX / 2;
+
+        function layOutRows() {
+          for (const [index, name] of NAMES.entries()) {
+            const row = document.querySelector<HTMLElement>(`[data-sidebar-row-key="tag:${name}"]`);
+            if (row === null) throw new Error(`No row for ${name}`);
+            const top = ROW_TOP_PX + index * ROW_HEIGHT_PX;
+            row.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: top, width: ROW_WIDTH_PX, height: ROW_HEIGHT_PX });
+          }
+        }
+
+        function drag(name: string, toIndex: number) {
+          const handle = document.querySelector<HTMLElement>(`[data-sidebar-mock-row-handle="${name}"]`);
+          if (handle === null) throw new Error(`No handle for ${name}`);
+          const fromY = rowCenterY(NAMES.indexOf(name));
+          fireEvent.pointerDown(handle, { isPrimary: true, button: 0, clientX: 10, clientY: fromY });
+          fireEvent.pointerMove(document, { isPrimary: true, clientX: 10, clientY: fromY + DRAG_DISTANCE_PX + 4 });
+          fireEvent.pointerMove(document, { isPrimary: true, clientX: 10, clientY: rowCenterY(toIndex) });
+          fireEvent.pointerUp(document, { isPrimary: true, clientX: 10, clientY: rowCenterY(toIndex) });
+        }
+
+        afterEach(async () => {
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, DND_KIT_LISTENER_RELEASE_MS + 1));
+          });
+        });
+
+        it("to the first place writes no row above", async () => {
+          await renderAt("/channel/alpha", "alpha:1");
+          layOutRows();
+          drag("gamma", 0);
+          expect(order()).toEqual(["gamma", "alpha", "beta"]);
+          expect(commandMocks.moveCollection).toHaveBeenCalledTimes(1);
+          expect(commandMocks.moveCollection).toHaveBeenLastCalledWith("gamma", null);
+          await settled();
+          expect(vaultOrder).toEqual(["gamma", "alpha", "beta"]);
+          expect(order()).toEqual(["gamma", "alpha", "beta"]);
+        });
+
+        it("onto another row writes the row above the new place", async () => {
+          await renderAt("/channel/alpha", "alpha:1");
+          layOutRows();
+          drag("alpha", 1);
+          expect(order()).toEqual(["beta", "alpha", "gamma"]);
+          expect(commandMocks.moveCollection).toHaveBeenLastCalledWith("alpha", "beta");
+          await settled();
+          expect(vaultOrder).toEqual(["beta", "alpha", "gamma"]);
+        });
       });
     });
 
@@ -5285,7 +5399,7 @@ describe("AppWithVault", () => {
 
   it("creates a collection from the filter on Enter and opens one already called that", async () => {
     commandMocks.createChannel.mockClear();
-    commandMocks.reorderChannels.mockClear();
+    commandMocks.moveCollection.mockClear();
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
@@ -5307,7 +5421,7 @@ describe("AppWithVault", () => {
     // rewrites the pages of the rest (SPEC_DEEP_AUDIT.md, Е6.2).
     expect(commandMocks.checkCollectionName).toHaveBeenCalledWith(null, "Gamma");
     expect(input).toHaveValue("");
-    expect(commandMocks.reorderChannels).not.toHaveBeenCalled();
+    expect(commandMocks.moveCollection).not.toHaveBeenCalled();
 
     // A name already taken, in any case, opens that collection instead.
     fireEvent.change(input, { target: { value: "ALPHA" } });
@@ -5540,7 +5654,7 @@ describe("AppWithVault", () => {
       // The new page takes the first place itself: no reorder writes the
       // pages of the rest.
       await waitFor(() => expect(commandMocks.listTaxonomySnapshot.mock.calls.length).toBeGreaterThan(1));
-      expect(commandMocks.reorderChannels).not.toHaveBeenCalled();
+      expect(commandMocks.moveCollection).not.toHaveBeenCalled();
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
 
@@ -5559,7 +5673,7 @@ describe("AppWithVault", () => {
       await act(async () => {
         await Promise.resolve();
       });
-      expect(commandMocks.reorderChannels).not.toHaveBeenCalled();
+      expect(commandMocks.moveCollection).not.toHaveBeenCalled();
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
 

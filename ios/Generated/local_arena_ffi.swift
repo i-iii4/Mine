@@ -416,6 +416,22 @@ fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
+    typealias FfiType = UInt64
+    typealias SwiftType = UInt64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
     typealias FfiType = Int64
     typealias SwiftType = Int64
@@ -425,6 +441,30 @@ fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
     }
 
     public static func write(_ value: Int64, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterBool : FfiConverter {
+    typealias FfiType = Int8
+    typealias SwiftType = Bool
+
+    public static func lift(_ value: Int8) throws -> Bool {
+        return value != 0
+    }
+
+    public static func lower(_ value: Bool) -> Int8 {
+        return value ? 1 : 0
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Bool {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Bool, into buf: inout [UInt8]) {
         writeInt(&buf, lower(value))
     }
 }
@@ -483,6 +523,19 @@ public protocol ArenaVaultProtocol: AnyObject, Sendable {
      * List all blocks (lightweight, for grid views).
      */
     func listBlocks() throws  -> [FfiLightBlock]
+    
+    /**
+     * The collections of the space for the channel list: the collection
+     * pages (notes with `type: channel`) in the order of collections, each
+     * with how many cards are in it, by the core's one rule
+     * ([`list_collections`], SPEC_COLLECTION_ORDER.md, КП4, КП16).
+     *
+     * `read_order_file` is false while `.mine/collection-order.json` is in
+     * iCloud without its content on this device: the Swift side asks iCloud
+     * for it and until it arrives the list is the order without the file
+     * (КП3). The file is only read, never written (КП15).
+     */
+    func listCollections(readOrderFile: Bool) throws  -> [FfiCollectionCount]
     
     func prepareArticleSpeech(slug: String) throws  -> FfiPreparedArticleSpeech
     
@@ -575,6 +628,25 @@ open func listBlocks()throws  -> [FfiLightBlock]  {
 })
 }
     
+    /**
+     * The collections of the space for the channel list: the collection
+     * pages (notes with `type: channel`) in the order of collections, each
+     * with how many cards are in it, by the core's one rule
+     * ([`list_collections`], SPEC_COLLECTION_ORDER.md, КП4, КП16).
+     *
+     * `read_order_file` is false while `.mine/collection-order.json` is in
+     * iCloud without its content on this device: the Swift side asks iCloud
+     * for it and until it arrives the list is the order without the file
+     * (КП3). The file is only read, never written (КП15).
+     */
+open func listCollections(readOrderFile: Bool)throws  -> [FfiCollectionCount]  {
+    return try  FfiConverterSequenceTypeFfiCollectionCount.lift(try rustCallWithError(FfiConverterTypeArenaError_lift) {
+    uniffi_local_arena_ffi_fn_method_arenavault_list_collections(self.uniffiClonePointer(),
+        FfiConverterBool.lower(readOrderFile),$0
+    )
+})
+}
+    
 open func prepareArticleSpeech(slug: String)throws  -> FfiPreparedArticleSpeech  {
     return try  FfiConverterTypeFfiPreparedArticleSpeech_lift(try rustCallWithError(FfiConverterTypeArenaError_lift) {
     uniffi_local_arena_ffi_fn_method_arenavault_prepare_article_speech(self.uniffiClonePointer(),
@@ -658,6 +730,80 @@ public func FfiConverterTypeArenaVault_lower(_ value: ArenaVault) -> UnsafeMutab
 }
 
 
+
+
+/**
+ * One collection of the space for the channel list: its name (the
+ * reference cards link it by) and how many cards are in it.
+ */
+public struct FfiCollectionCount {
+    public var tag: String
+    public var blockCount: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tag: String, blockCount: UInt64) {
+        self.tag = tag
+        self.blockCount = blockCount
+    }
+}
+
+#if compiler(>=6)
+extension FfiCollectionCount: Sendable {}
+#endif
+
+
+extension FfiCollectionCount: Equatable, Hashable {
+    public static func ==(lhs: FfiCollectionCount, rhs: FfiCollectionCount) -> Bool {
+        if lhs.tag != rhs.tag {
+            return false
+        }
+        if lhs.blockCount != rhs.blockCount {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(tag)
+        hasher.combine(blockCount)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiCollectionCount: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiCollectionCount {
+        return
+            try FfiCollectionCount(
+                tag: FfiConverterString.read(from: &buf), 
+                blockCount: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiCollectionCount, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.tag, into: &buf)
+        FfiConverterUInt64.write(value.blockCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiCollectionCount_lift(_ buf: RustBuffer) throws -> FfiCollectionCount {
+    return try FfiConverterTypeFfiCollectionCount.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiCollectionCount_lower(_ value: FfiCollectionCount) -> RustBuffer {
+    return FfiConverterTypeFfiCollectionCount.lower(value)
+}
 
 
 /**
@@ -1059,6 +1205,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFfiCollectionCount: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiCollectionCount]
+
+    public static func write(_ value: [FfiCollectionCount], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiCollectionCount.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiCollectionCount] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiCollectionCount]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiCollectionCount.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFfiLightBlock: FfiConverterRustBuffer {
     typealias SwiftType = [FfiLightBlock]
 
@@ -1111,6 +1282,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_local_arena_ffi_checksum_method_arenavault_list_blocks() != 7893) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_local_arena_ffi_checksum_method_arenavault_list_collections() != 18614) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_local_arena_ffi_checksum_method_arenavault_prepare_article_speech() != 28477) {

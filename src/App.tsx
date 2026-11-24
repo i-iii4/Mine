@@ -80,8 +80,13 @@ import {
   tagRowDropAnimation,
   TAG_ROW_OVERLAY_MODIFIERS,
 } from "@/lib/tagRowDragOverlay";
-import { arrayMove } from "@dnd-kit/sortable";
-import { applyPendingTagOrder, keyboardMoveTarget, reorderedPositions } from "@/lib/collectionOrder";
+import {
+  applyPendingTagOrder,
+  collectionMove,
+  enqueueCollectionMove,
+  keyboardMoveTarget,
+  type CollectionMove,
+} from "@/lib/collectionOrder";
 import { collectionRefLabel } from "@/lib/collections";
 import {
   DELETE_COLLECTION_FAILED_TITLE,
@@ -304,7 +309,7 @@ import {
   createChannel,
   createUntitledChannel,
   deleteChannel,
-  reorderChannels,
+  moveCollection,
   renameChannel,
   checkCollectionName,
   renameBlockFile,
@@ -396,6 +401,7 @@ import {
   useActionFailures,
   NOTHING_CHANGED,
   CREATE_COLLECTION_FAILED_TITLE,
+  MOVE_COLLECTION_FAILED_TITLE,
 } from "@/lib/actionFailures";
 import {
   IndexingProgress,
@@ -4053,22 +4059,22 @@ export function AppWithVault({
     buildSidebarSearchNavigationRows(orderedTags, sidebarSearchQuery)
   ), [orderedTags, sidebarSearchQuery]);
 
-  // The collections' order has one writer: a drag and ⌘⇧↑↓ alike. One write at a time, in
-  // order: a move made meanwhile waits, and only the latest order is written. The
-  // optimistic order stays until the last write has been read back, so a held key
-  // never shows a row snapping back between its steps.
-  const tagOrderWritesRef = useRef<{
-    writing: boolean;
-    next: { tag: string; position: number }[] | null;
-  }>({ writing: false, next: null });
+  // The collections' order has one writer: a drag and ⌘⇧↑↓ alike
+  // (SPEC_COLLECTION_ORDER.md, КП9). One `move_collection` at a time, in
+  // order: a move made meanwhile waits in the queue, and moves of one
+  // collection waiting in a row become the last of them. Each move's `after`
+  // comes from the order shown at its gesture, so the backend applying them in
+  // turn ends in that order. The optimistic order stays until the last move
+  // has been read back, so a held key never shows a row snapping back between
+  // its steps.
+  const collectionMovesRef = useRef<{ writing: boolean; queue: CollectionMove[] }>({
+    writing: false,
+    queue: [],
+  });
   const handleReorderTag = useCallback(
     async (activeTag: string, overTag: string) => {
-      const currentOrder = orderedTags.map((t) => t.tag);
-      const oldIndex = currentOrder.indexOf(activeTag);
-      const newIndex = currentOrder.indexOf(overTag);
-      if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
-
-      const newOrder = arrayMove(currentOrder, oldIndex, newIndex);
+      const gesture = collectionMove(orderedTags.map((t) => t.tag), activeTag, overTag);
+      if (gesture === null) return;
       const trace = (event: StartupMilestone) => {
         if (isTauri()) void recordStartupMilestone(event).catch(() => {});
       };
@@ -4076,50 +4082,42 @@ export function AppWithVault({
       // Show the result of the gesture at once. Waiting for the write and a
       // full snapshot reload leaves the row in its old place for the whole
       // round trip, which reads as the drop snapping back and then jumping.
-      setPendingTagOrder(newOrder);
-      // From the smallest position on: the collections the drag did not
-      // move keep theirs, and their pages are not written (Е6.2).
-      const items = reorderedPositions(
-        newOrder,
-        new Map(channels.map((channel) => [channel.tag, channel.position])),
-      );
-      const writes = tagOrderWritesRef.current;
-      if (writes.writing) {
-        writes.next = items;
-        return;
-      }
-      writes.writing = true;
-      let written = false;
+      setPendingTagOrder(gesture.order);
+      const moves = collectionMovesRef.current;
+      moves.queue = enqueueCollectionMove(moves.queue, gesture.move);
+      if (moves.writing) return;
+      moves.writing = true;
       try {
-        let next: typeof items | null = items;
-        while (next !== null) {
-          writes.next = null;
-          await reorderChannels(next);
-          written = true;
+        let move = moves.queue.shift();
+        while (move !== undefined) {
+          await moveCollection(move.tag, move.after);
           trace("tag_reorder_written");
-          next = writes.next;
-          if (next === null) {
+          dismissActionFailure("move-collection");
+          move = moves.queue.shift();
+          if (move === undefined) {
             // The order of collections changes the collection list only. Reloading
             // the feed as well rebuilt hundreds of cards right after the drop.
             await loadTaxonomySnapshotState();
             trace("tag_reorder_reloaded");
-            next = writes.next;
+            move = moves.queue.shift();
           }
         }
         scheduleAfterNextPaint(() => trace("tag_reorder_painted"));
       } catch (err) {
-        // Dropping the optimistic order restores whatever the vault says, so a
-        // failed write never leaves the sidebar claiming an order it does not
-        // have. An earlier write of this run did land: the list reads it.
-        console.error("Failed to reorder channels:", err);
-        writes.next = null;
-        if (written) await loadTaxonomySnapshotState().catch(() => {});
+        // The moves still waiting, and any made while the list is read back,
+        // stand on the order the refusal left unwritten, so none is sent.
+        // Dropping the optimistic order shows what the vault has, the moves
+        // written before the refusal included.
+        console.error("Failed to move the collection:", err);
+        reportActionError("move-collection", MOVE_COLLECTION_FAILED_TITLE, err);
+        await loadTaxonomySnapshotState();
+        moves.queue = [];
       } finally {
-        writes.writing = false;
+        moves.writing = false;
         setPendingTagOrder(null);
       }
     },
-    [channels, loadTaxonomySnapshotState, orderedTags],
+    [loadTaxonomySnapshotState, orderedTags],
   );
 
   // ⌘⇧↑↓ on a row (SPEC_KEYBOARD.md, М11). A ranked list and a drag under way have no

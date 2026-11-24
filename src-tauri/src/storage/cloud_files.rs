@@ -92,6 +92,34 @@ fn is_ubiquitous(_path: &Path) -> bool {
     false
 }
 
+/// Whether iCloud has the file at `path`: `ubiquitousItemIsUploadedKey`,
+/// asked through the iCloud signals helper `helper`
+/// (`native/icloud_progress_helper.swift`, `--uploaded`). `None` when the
+/// helper gives no answer. The move of the collection order waits for it
+/// before it clears the pages' `position` (SPEC_COLLECTION_ORDER.md, КП12).
+#[must_use]
+pub fn is_uploaded(helper: &Path, path: &Path) -> Option<bool> {
+    let output = std::process::Command::new(helper)
+        .arg(UPLOADED_FLAG)
+        .arg(path)
+        .output()
+        .map_err(|error| log::warn!("the iCloud helper {} did not run: {error}", helper.display()))
+        .ok()?;
+    parse_uploaded(&output.stdout)
+}
+
+/// The helper's argument that asks whether a file is uploaded.
+const UPLOADED_FLAG: &str = "--uploaded";
+
+/// `{"uploaded": true|false|null}`, the helper's one line.
+fn parse_uploaded(stdout: &[u8]) -> Option<bool> {
+    #[derive(serde::Deserialize)]
+    struct Answer {
+        uploaded: Option<bool>,
+    }
+    serde_json::from_slice::<Answer>(stdout.trim_ascii()).ok()?.uploaded
+}
+
 /// Read the contents of a file of the space that is not a note: a service
 /// file of `.mine`, the space identity. Such a read of a file whose contents
 /// are in iCloud waits for the download; the callers that must never wait ask
@@ -370,6 +398,17 @@ mod tests {
 
     /// The flags of a note of an iCloud Desktop space as `stat` read them
     /// on 13.10.2026 (`ls -lO`: `compressed,dataless`), and of a local file.
+    /// The helper's answer to `--uploaded` (SPEC_COLLECTION_ORDER.md, КП12):
+    /// a missing or unreadable answer is no answer, never "uploaded".
+    #[test]
+    fn the_uploaded_answer_reads_only_what_the_helper_said() {
+        assert_eq!(parse_uploaded(b"{\"uploaded\":true}\n"), Some(true));
+        assert_eq!(parse_uploaded(b"{\"uploaded\":false}"), Some(false));
+        assert_eq!(parse_uploaded(b"{\"uploaded\":null}"), None);
+        assert_eq!(parse_uploaded(b"not json"), None);
+        assert_eq!(parse_uploaded(b""), None);
+    }
+
     #[test]
     fn the_dataless_flag_tells_an_evicted_file() {
         assert!(flags_mark_dataless(0x4000_0060));

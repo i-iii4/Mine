@@ -8,9 +8,9 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { arrayMove } from "@dnd-kit/sortable";
 import { MemoryRouter } from "react-router";
 import { Sidebar, SidebarTagRowDragPreview } from "@/components/Sidebar";
+import { collectionMove, type CollectionMove } from "@/lib/collectionOrder";
 import { sidebarPointerWithin } from "@/lib/sidebarDndCollision";
 import { writeSidebarWidth } from "@/lib/sidebarWidth";
 import {
@@ -22,8 +22,11 @@ import type { PreviewCard, TagCount } from "@/types";
 /// Browser-audit route for the collection-reorder gesture.
 ///
 /// It mounts the production pieces — Sidebar, sensors, collision detection,
-/// overlay dressing — around a local optimistic reorder, so the Playwright
-/// audit measures the same gesture the app ships, minus the vault round trip.
+/// overlay dressing, the move a drop makes (`collectionMove`) — around a stub
+/// of `move_collection`, so the Playwright audit measures the same gesture the
+/// app ships, minus the vault round trip. The stub applies each move as the
+/// backend does (SPEC_COLLECTION_ORDER.md, КП9) and lists the moves on the
+/// route, so the audit checks what a drop sends as well as where it lands.
 
 /** The sidebar's width on this page, written as useSidebarResize writes it
  *  (sidebarWidth.ts): the parts laid out by it take it from there. Wide
@@ -50,8 +53,19 @@ const AUDIT_PREVIEWS = new Map<string, PreviewCard[]>(
   ]),
 );
 
+/** `move_collection` as the backend applies it (SPEC_COLLECTION_ORDER.md,
+ *  КП9): `tag` taken out and put right under `after`, or first. */
+function movedCollection(tags: readonly TagCount[], { tag, after }: CollectionMove): TagCount[] {
+  const moved = tags.find((tc) => tc.tag === tag);
+  if (moved === undefined) return [...tags];
+  const rest = tags.filter((tc) => tc.tag !== tag);
+  rest.splice(after === null ? 0 : rest.findIndex((tc) => tc.tag === after) + 1, 0, moved);
+  return rest;
+}
+
 function SidebarReorderAuditScene() {
   const [tags, setTags] = useState(AUDIT_TAGS);
+  const [moves, setMoves] = useState<CollectionMove[]>([]);
   const [activeDragTag, setActiveDragTag] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -69,17 +83,12 @@ function SidebarReorderAuditScene() {
     const activeId = String(event.active.id);
     const overId = event.over ? String(event.over.id) : null;
     if (!overId || !activeId.startsWith("tag:") || !overId.startsWith("tag:")) return;
-    const activeTag = activeId.slice(4);
-    const overTag = overId.slice(4);
-    // The optimistic path from App.handleReorderTag, without the vault write.
-    setTags((current) => {
-      const order = current.map((tc) => tc.tag);
-      const oldIndex = order.indexOf(activeTag);
-      const newIndex = order.indexOf(overTag);
-      if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return current;
-      return arrayMove(current, oldIndex, newIndex);
-    });
-  }, []);
+    // The move App.handleReorderTag sends, applied by the stub at once.
+    const gesture = collectionMove(tags.map((tc) => tc.tag), activeId.slice(4), overId.slice(4));
+    if (gesture === null) return;
+    setTags(movedCollection(tags, gesture.move));
+    setMoves((current) => [...current, gesture.move]);
+  }, [tags]);
 
   const handleDragCancel = useCallback(() => {
     setActiveDragTag(null);
@@ -97,6 +106,7 @@ function SidebarReorderAuditScene() {
       <div
         className="flex h-screen w-screen bg-background text-foreground"
         data-sidebar-reorder-audit-route=""
+        data-sidebar-reorder-audit-moves={JSON.stringify(moves)}
       >
         <Sidebar
           collapsed={false}

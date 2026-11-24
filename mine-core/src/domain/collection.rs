@@ -5,6 +5,7 @@
 // target, not a normalized tag.
 
 use crate::domain::block::{parse_markdown_document, DateTime};
+use crate::domain::collection_order;
 use crate::domain::source_patch::{
     body_of, is_top_level_key, properties_layout, replace_top_level_key, source_shape,
     top_level_key_span, verify_other_properties, PropertiesLayout, SourcePatchError, SourceShape,
@@ -115,12 +116,19 @@ pub fn validate_collection_ref(raw: &str) -> Result<String, String> {
     Ok(collection_ref)
 }
 
-/// A collection page found among the notes, with its manual position.
+/// A collection page found among the notes, with the facts the order of
+/// collections reads (SPEC_COLLECTION_ORDER.md, КП4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct CollectionPage {
     pub slug: String,
+    /// `position` as the page holds it: the order while the space has no
+    /// order file (КП4, step 5).
     #[serde(default)]
     pub position: Option<i64>,
+    /// `saved_at` as the page holds it, nothing substituted
+    /// ([`crate::domain::block::written_saved_at`]).
+    #[serde(default)]
+    pub saved_at: Option<String>,
 }
 
 /// One collection of a space: the reference cards use and how many name it.
@@ -132,31 +140,40 @@ pub struct CollectionCount {
 
 /// The collections of a space from its notes alone, by the rule the index
 /// follows: a collection exists only as its page (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md,
-/// К1 and К9), so the list is the collection pages in their manual order
-/// (position, then name), each with how many cards are in it; a page no card
-/// names counts 0. `memberships` holds each card's `Mine Collections`; a link
-/// whose name has no page is in no list and no count. A space read without an
-/// index (the browser folder) lists the same collections the app does.
-pub fn list_collections(pages: &[CollectionPage], memberships: &[Vec<String>]) -> Vec<CollectionCount> {
+/// К1 and К9), so the list is the collection pages in the order of
+/// collections ([`collection_order::arrange`], SPEC_COLLECTION_ORDER.md, КП4)
+/// by `order`, the space's order file (`None` without a usable one), each
+/// with how many cards are in it; a page no card names counts 0.
+/// `memberships` holds each card's `Mine Collections`; a link whose name has
+/// no page is in no list and no count. A space read without an index (the
+/// browser folder, iOS) lists the same collections in the same order the app
+/// does.
+pub fn list_collections(
+    pages: &[CollectionPage],
+    memberships: &[Vec<String>],
+    order: Option<&collection_order::OrderFile>,
+) -> Vec<CollectionCount> {
     let page_slugs: BTreeSet<String> = pages.iter().map(|page| page.slug.clone()).collect();
-    let mut listed: Vec<(i64, String)> = pages
+    let facts: Vec<collection_order::CollectionFacts> = pages
         .iter()
-        .map(|page| {
-            (
-                page.position.unwrap_or(i64::MAX),
-                collection_ref_for_slug(&page.slug, &page_slugs),
-            )
+        .map(|page| collection_order::CollectionFacts {
+            name: collection_ref_for_slug(&page.slug, &page_slugs),
+            saved_at: page
+                .saved_at
+                .as_deref()
+                .and_then(|raw| DateTime::new(raw).ok()),
+            legacy_position: page.position,
         })
         .collect();
     // A link names a page by its ref or by its path (К4), the rule of the
     // index's membership join: `[[Collections/Travel]]` is `Travel`.
     let mut page_of_link: BTreeMap<String, String> = pages
         .iter()
-        .zip(&listed)
-        .map(|(page, (_, tag))| (normalize_collection_ref(&page.slug), tag.clone()))
+        .zip(&facts)
+        .map(|(page, fact)| (normalize_collection_ref(&page.slug), fact.name.clone()))
         .collect();
-    for (_, tag) in &listed {
-        page_of_link.insert(tag.clone(), tag.clone());
+    for fact in &facts {
+        page_of_link.insert(fact.name.clone(), fact.name.clone());
     }
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for card in memberships {
@@ -168,18 +185,13 @@ pub fn list_collections(pages: &[CollectionPage], memberships: &[Vec<String>]) -
             *counts.entry(tag.clone()).or_insert(0) += 1;
         }
     }
-    listed.sort();
-    let mut seen = BTreeSet::new();
-    let mut out = Vec::with_capacity(listed.len());
-    for (_, tag) in listed {
-        if seen.insert(tag.clone()) {
-            out.push(CollectionCount {
-                block_count: counts.get(&tag).copied().unwrap_or(0),
-                tag,
-            });
-        }
-    }
-    out
+    collection_order::arrange(&facts, order)
+        .into_iter()
+        .map(|tag| CollectionCount {
+            block_count: counts.get(&tag).copied().unwrap_or(0),
+            tag,
+        })
+        .collect()
 }
 
 pub fn render_collections(collections: &[String]) -> String {
@@ -595,9 +607,9 @@ mod tests {
     #[test]
     fn collections_list_only_pages_in_manual_order() {
         let pages = vec![
-            CollectionPage { slug: "Collections/Travel".into(), position: Some(1) },
-            CollectionPage { slug: "Collections/Art".into(), position: Some(0) },
-            CollectionPage { slug: "Collections/Empty".into(), position: None },
+            CollectionPage { slug: "Collections/Travel".into(), position: Some(1), saved_at: None },
+            CollectionPage { slug: "Collections/Art".into(), position: Some(0), saved_at: None },
+            CollectionPage { slug: "Collections/Empty".into(), position: None, saved_at: None },
         ];
         let memberships = vec![
             vec!["[[Travel]]".to_string(), "[[Recipes]]".to_string()],
@@ -605,15 +617,17 @@ mod tests {
             vec!["[[Books]]".to_string(), "[[Books]]".to_string()],
         ];
         assert_eq!(
-            list_collections(&pages, &memberships),
+            list_collections(&pages, &memberships, None),
             vec![
+                // Without a file a page without `position` is unknown and
+                // stands above the others (SPEC_COLLECTION_ORDER.md, КП4).
+                CollectionCount { tag: "Empty".into(), block_count: 0 },
                 CollectionCount { tag: "Art".into(), block_count: 0 },
                 CollectionCount { tag: "Travel".into(), block_count: 2 },
-                CollectionCount { tag: "Empty".into(), block_count: 0 },
             ]
         );
         // Cards alone make no collection.
-        assert!(list_collections(&[], &memberships).is_empty());
+        assert!(list_collections(&[], &memberships, None).is_empty());
     }
 
     /// К4 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): a link by the page's path,
@@ -623,9 +637,9 @@ mod tests {
     #[test]
     fn a_link_by_the_page_path_is_a_membership_under_the_page_name() {
         let pages = vec![
-            CollectionPage { slug: "Collections/Travel".into(), position: Some(0) },
-            CollectionPage { slug: "A/Design".into(), position: Some(1) },
-            CollectionPage { slug: "B/Design".into(), position: Some(2) },
+            CollectionPage { slug: "Collections/Travel".into(), position: Some(0), saved_at: None },
+            CollectionPage { slug: "A/Design".into(), position: Some(1), saved_at: None },
+            CollectionPage { slug: "B/Design".into(), position: Some(2), saved_at: None },
         ];
         let memberships = vec![
             vec!["[[Collections/Travel]]".to_string()],
@@ -633,13 +647,42 @@ mod tests {
             vec!["[[A/Design]]".to_string(), "[[Other/Travel]]".to_string()],
         ];
         assert_eq!(
-            list_collections(&pages, &memberships),
+            list_collections(&pages, &memberships, None),
             vec![
                 CollectionCount { tag: "Travel".into(), block_count: 2 },
                 CollectionCount { tag: "A/Design".into(), block_count: 1 },
                 CollectionCount { tag: "B/Design".into(), block_count: 0 },
             ]
         );
+    }
+
+    /// SPEC_COLLECTION_ORDER.md, КП4: with an order file the list follows
+    /// it, a page the file does not know stands first and a page renamed
+    /// outside Mine keeps its entry's place by `saved_at`.
+    #[test]
+    fn collections_follow_the_order_file() {
+        let page = |slug: &str, saved_at: &str| CollectionPage {
+            slug: slug.into(),
+            position: Some(0),
+            saved_at: Some(saved_at.into()),
+        };
+        let pages = vec![
+            page("Collections/Art", "2026-01-01T00:00:00Z"),
+            page("Collections/Trips", "2026-02-02T00:00:00Z"),
+            page("Collections/New", "2026-11-24T00:00:00Z"),
+        ];
+        let order = collection_order::parse(
+            br#"{"version":1,"collections":[
+                {"name":"Travel","saved_at":"2026-02-02T00:00:00Z","placed_at":null},
+                {"name":"Art","saved_at":"2026-01-01T00:00:00Z","placed_at":null}
+            ]}"#,
+        )
+        .unwrap();
+        let tags: Vec<String> = list_collections(&pages, &[], Some(&order))
+            .into_iter()
+            .map(|collection| collection.tag)
+            .collect();
+        assert_eq!(tags, ["New", "Trips", "Art"]);
     }
 
     /// К4: the one rule that matches a `Mine Collections` link to a page, for

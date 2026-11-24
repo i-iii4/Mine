@@ -3,7 +3,10 @@
 // with no stored choice, and its motion again at Minimal and Off, stored
 // before the page loads (SPEC_MOTION_LEVELS.md, «Режимы», С9): the neighbours
 // part and the copy lands as Перемещение, over 200 ms on the move curve. They
-// answer a drag in hand, so they are the same in every mode.
+// answer a drag in hand, so they are the same in every mode. Each drop sends
+// one `move_collection` to the route's stub, under the row above its new
+// place or first (SPEC_COLLECTION_ORDER.md, КП9), and a cancelled one sends
+// none.
 import { chromium } from "playwright";
 
 const DEFAULT_AUDIT_URL = "http://127.0.0.1:1420/__sidebar-reorder-audit";
@@ -117,6 +120,20 @@ async function motionPass(browser, level) {
     drop !== null && drop.duration === expected.dropMs && drop.easing === expected.dropEasing,
     drop ? `${drop.duration}ms ${drop.easing}` : "no landing played");
   await page.close();
+}
+
+/** The `move_collection` calls the route's stub took, in order. */
+function readMoves(page) {
+  return page.$eval("[data-sidebar-reorder-audit-route]",
+    (route) => JSON.parse(route.getAttribute("data-sidebar-reorder-audit-moves") ?? "[]"));
+}
+
+/** The move a drop of `rowKey` must send for `order`, the rows after it
+ *  (SPEC_COLLECTION_ORDER.md, КП9): the row now above it, or null when it is
+ *  first. */
+function expectedMove(order, rowKey) {
+  const index = order.indexOf(rowKey);
+  return { tag: rowKey.slice(4), after: index > 0 ? order[index - 1].slice(4) : null };
 }
 
 function readRowOrder(page) {
@@ -264,6 +281,13 @@ async function main() {
   const targetIndex = orderAfterDrop.indexOf(sourceKey);
   check("hole lands in the slot under the pointer", targetIndex === expectedIndex,
     `expected index ${expectedIndex}, got ${targetIndex}`);
+  // The stub applied the move the drop sent: the rows standing where the hole
+  // showed them means the backend ends in the same order.
+  const dropMoves = await readMoves(page);
+  const dropMove = expectedMove(orderAfterDrop, sourceKey);
+  check("the drop sends one move_collection, under the row above its new place",
+    dropMoves.length === 1 && JSON.stringify(dropMoves[0]) === JSON.stringify(dropMove),
+    `sent ${JSON.stringify(dropMoves)}, expected ${JSON.stringify(dropMove)}`);
 
   await page.waitForSelector(OVERLAY_SELECTOR, { state: "detached", timeout: 800 })
     .then(() => check("overlay lands and leaves within the drop animation", true))
@@ -335,6 +359,11 @@ async function main() {
   check("hole still tracks the pointer after a fast scrub",
     orderAfterScrub.indexOf(scrubSourceKey) === scrubExpected,
     `expected ${scrubExpected}, got ${orderAfterScrub.indexOf(scrubSourceKey)}`);
+  const scrubMoves = await readMoves(page);
+  const scrubMove = expectedMove(orderAfterScrub, scrubSourceKey);
+  check("the scrub's drop sends its own move_collection",
+    scrubMoves.length === 2 && JSON.stringify(scrubMoves[1]) === JSON.stringify(scrubMove),
+    `sent ${JSON.stringify(scrubMoves.slice(1))}, expected ${JSON.stringify(scrubMove)}`);
 
   // ── Escape cancels ──────────────────────────────────────────────────────
   const cancelSource = orderAfterScrub[3];
@@ -352,6 +381,30 @@ async function main() {
   check("Escape cancels the gesture without reordering",
     overlayDuringCancel !== null
       && JSON.stringify(orderAfterCancel) === JSON.stringify(orderAfterScrub));
+  const movesAfterCancel = await readMoves(page);
+  check("a cancelled gesture sends no move_collection", movesAfterCancel.length === 2,
+    `${movesAfterCancel.length} moves sent in all`);
+
+  // ── To the first place: the move names no row above ─────────────────────
+  const firstSource = orderAfterCancel[4];
+  const firstState = await readRowState(page, firstSource);
+  const topState = await readRowState(page, orderAfterCancel[0]);
+  const firstX = firstState.rect.x + 60;
+  const firstY = firstState.rect.y + firstState.rect.height / 2;
+  await page.mouse.move(firstX, firstY);
+  await page.mouse.down();
+  await page.mouse.move(firstX, firstY - 12, { steps: 3 });
+  await page.mouse.move(firstX, topState.rect.y + topState.rect.height / 2, { steps: 8 });
+  await waitForAnimationFrames(page, 2);
+  await page.mouse.up();
+  await waitForAnimationFrames(page, 2);
+  const orderAfterFirst = await readRowOrder(page);
+  const firstMoves = await readMoves(page);
+  check("a drop in the first place sends move_collection with no row above",
+    orderAfterFirst[0] === firstSource
+      && JSON.stringify(firstMoves[2]) === JSON.stringify({ tag: firstSource.slice(4), after: null }),
+    `first row ${orderAfterFirst[0]}, sent ${JSON.stringify(firstMoves.slice(2))}`);
+  await page.waitForSelector(OVERLAY_SELECTOR, { state: "detached", timeout: 800 }).catch(() => undefined);
 
   await page.close();
   await motionPass(browser, "full");

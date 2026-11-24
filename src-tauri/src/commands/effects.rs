@@ -113,7 +113,7 @@ pub const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("list_taxonomy_snapshot", Effect::Reads),
     ("create_channel", Effect::ChangesSources),
     ("create_untitled_channel", Effect::ChangesSources),
-    ("reorder_channels", Effect::ChangesSources),
+    ("move_collection", Effect::ChangesSources),
     ("rename_channel", Effect::ChangesSources),
     ("check_collection_name", Effect::Reads),
     ("collection_page_path", Effect::Reads),

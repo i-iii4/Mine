@@ -10,6 +10,7 @@ import {
   deleteOrphanMedia,
   getVaultPath,
   isSearchSuperseded,
+  moveCollection,
   nameRefusal,
   promoteOrphanMedia,
   renameChannel,
@@ -52,6 +53,20 @@ describe("IPC command adapter", () => {
       message: { path: "/vault/Cards/Flow.md" },
     });
     await expect(getVaultPath()).rejects.toThrow("The properties of “Flow.md” are written in a form Mine cannot edit in place");
+  });
+
+  // SPEC_COLLECTION_ORDER.md, КП10: the refusals of the collection order in
+  // the words the tab's notice shows.
+  it("says why the collection order was not written", async () => {
+    mockInvoke.mockRejectedValueOnce({ kind: "collection_order_in_cloud", message: { path: "/vault/.mine/collection-order.json" } });
+    await expect(moveCollection("Art", null)).rejects.toThrow("The collection order is still in iCloud. Try again when it arrives.");
+    expect(mockInvoke).toHaveBeenLastCalledWith("move_collection", { tag: "Art", after: null });
+
+    mockInvoke.mockRejectedValueOnce({ kind: "collection_order_from_newer_mine", message: { version: 2 } });
+    await expect(moveCollection("Art", "Cities")).rejects.toThrow("A newer Mine wrote the collection order. Update Mine to change it.");
+
+    mockInvoke.mockRejectedValueOnce({ kind: "collection_order_changing", message: { path: "/vault/.mine/collection-order.json" } });
+    await expect(moveCollection("Art", "Cities")).rejects.toThrow("The collection order kept changing. Try again.");
   });
 
   it("names the space whose identity file Mine cannot read (Д2.1)", async () => {

@@ -149,7 +149,7 @@ active descendant.
 The space switcher dropdown does not list the current space, marks no row as
 current with a check and puts no icon on space rows. It has its own `Search
 spaces` input, lists only destination spaces and keeps pinned `Reveal in
-Finder` and `Add space` actions. `Search spaces` and Sidebar channel search use
+Finder`, `Copy Path` and `Add space` actions. `Search spaces` and Sidebar channel search use
 the same input-owned keyboard model (the collection switcher's
 `Search collections` went with its menu on 31.10.2026):
 `ArrowUp`/`ArrowDown` change `aria-activedescendant`, pointer hover may update

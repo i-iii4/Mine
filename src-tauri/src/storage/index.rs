@@ -45,10 +45,12 @@ pub use crate::storage::block_queries::{
 #[cfg(test)]
 pub(crate) use crate::storage::block_queries::{get_tags_for_block, list_grid_blocks_with_query};
 pub use crate::storage::channel_index::{
-    channel_page_slugs, channel_source_slug, list_channels, new_channel_position, remove_channel, sweep_channels_without_documents,
-    update_channel_positions, upsert_channel, upsert_channel_from_block,
-    upsert_channel_from_block_in_vault,
-    upsert_channel_from_block_with_ref, upsert_channel_with_source,
+    apply_collection_order, channel_page_slugs, channel_source_slug, channel_tag_of_page,
+    clear_collection_renames, collection_facts, collection_page_moved, list_channels, page_order_facts, pending_collection_renames,
+    record_collection_rename, remove_channel, stored_collection_order,
+    sweep_channels_without_documents, upsert_channel, upsert_channel_from_block,
+    upsert_channel_from_block_in_vault, upsert_channel_from_block_with_ref,
+    upsert_channel_with_source, PageOrderFacts,
 };
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -3795,7 +3797,7 @@ mod tests {
         // Sidebar order: Zines, then Art and Cities tied on position, by name.
         for (name, position) in [("Zines", 0), ("Cities", 1), ("Art", 1)] {
             let mut channel = Channel::new(name, created.clone()).unwrap();
-            channel.position = position;
+            channel.legacy_position = Some(position);
             upsert_channel(&conn, &channel).unwrap();
         }
         let member = |tags: &[&str]| {
@@ -3851,8 +3853,11 @@ mod tests {
 
         // A reorder in the sidebar reorders the pills on the next read.
         let before_reorder = current_generation(&conn).unwrap();
-        update_channel_positions(&conn, &[("Cities".to_string(), 0), ("Zines".to_string(), 2)])
-            .unwrap();
+        let order = mine_core::domain::collection_order::parse(
+            br#"{"version":1,"collections":[{"name":"Cities"},{"name":"Art"},{"name":"Zines"}]}"#,
+        )
+        .unwrap();
+        apply_collection_order(&conn, Some(&order)).unwrap();
         assert!(current_generation(&conn).unwrap() > before_reorder);
         assert_eq!(collections_of(&feed(None), "member"), ["Cities", "Zines"]);
     }
@@ -6439,12 +6444,14 @@ mod tests {
         upsert_channel(&conn, &ch1).unwrap();
 
         let mut ch2 = Channel::new("design", dt).unwrap();
-        ch2.position = 5;
+        ch2.legacy_position = Some(5);
         upsert_channel(&conn, &ch2).unwrap();
 
         let channels = list_channels(&conn).unwrap();
         assert_eq!(channels.len(), 1);
-        assert_eq!(channels[0].position, 5);
+        assert_eq!(channels[0].legacy_position, Some(5));
+        // The place in the shown order, not the page's field.
+        assert_eq!(channels[0].position, 0);
     }
 
     #[test]
@@ -6488,12 +6495,13 @@ mod tests {
             "",
         );
         block.frontmatter.position = Some(3);
-        upsert_channel_from_block(&conn, &block).unwrap();
+        let facts = PageOrderFacts { saved_at: None, legacy_position: Some(3) };
+        upsert_channel_from_block(&conn, &block, &facts).unwrap();
 
         let channels = list_channels(&conn).unwrap();
         assert_eq!(channels.len(), 1);
         assert_eq!(channels[0].tag, "Красивый веб");
-        assert_eq!(channels[0].position, 3);
+        assert_eq!(channels[0].legacy_position, Some(3));
 
         let human_ref_count: i64 = conn
             .query_row(
@@ -6521,50 +6529,61 @@ mod tests {
         assert!(!remove_channel(&conn, "nope").unwrap());
     }
 
+    /// Without an order file the rows follow the pages' `position`
+    /// (SPEC_COLLECTION_ORDER.md, КП4, step 5), and `position` is the place
+    /// from `0` without gaps (КП11).
     #[test]
-    fn channels_ordered_by_position() {
+    fn channels_ordered_by_legacy_position_without_a_file() {
         let conn = test_conn();
         let dt = DateTime::new("2026-01-01T00:00:00Z").unwrap();
-
-        let mut ch_b = Channel::new("beta", dt.clone()).unwrap();
-        ch_b.position = 2;
-        upsert_channel(&conn, &ch_b).unwrap();
-
-        let mut ch_a = Channel::new("alpha", dt.clone()).unwrap();
-        ch_a.position = 1;
-        upsert_channel(&conn, &ch_a).unwrap();
-
-        let mut ch_c = Channel::new("gamma", dt).unwrap();
-        ch_c.position = 0;
-        upsert_channel(&conn, &ch_c).unwrap();
+        for (name, position) in [("beta", 9), ("alpha", 4), ("gamma", -2)] {
+            let mut channel = Channel::new(name, dt.clone()).unwrap();
+            channel.legacy_position = Some(position);
+            upsert_channel(&conn, &channel).unwrap();
+        }
 
         let channels = list_channels(&conn).unwrap();
-        let tags: Vec<&str> = channels.iter().map(|c| c.tag.as_str()).collect();
-        assert_eq!(tags, vec!["gamma", "alpha", "beta"]);
+        let placed: Vec<(&str, i64)> = channels.iter().map(|c| (c.tag.as_str(), c.position)).collect();
+        assert_eq!(placed, vec![("gamma", 0), ("alpha", 1), ("beta", 2)]);
     }
 
-    /// A new collection stands first: one before the smallest position, so
-    /// no other page moves (SPEC_DEEP_AUDIT.md, Е6.2).
+    /// КП11: the order file places every row, a row it does not know first;
+    /// a removed row closes its gap; a rename this Mac saw keeps the place.
     #[test]
-    fn new_channel_position_stands_before_the_first() {
+    fn the_order_file_places_every_collection() {
         let conn = test_conn();
-        assert_eq!(new_channel_position(&conn).unwrap(), 0);
-
         let dt = DateTime::new("2026-01-01T00:00:00Z").unwrap();
-        let mut ch_a = Channel::new("alpha", dt.clone()).unwrap();
-        ch_a.position = 4;
-        upsert_channel(&conn, &ch_a).unwrap();
+        for name in ["A", "B", "C"] {
+            upsert_channel(&conn, &Channel::new(name, dt.clone()).unwrap()).unwrap();
+        }
+        let order = mine_core::domain::collection_order::parse(
+            br#"{"version":1,"collections":[{"name":"C"},{"name":"A"},{"name":"B"}]}"#,
+        )
+        .unwrap();
+        apply_collection_order(&conn, Some(&order)).unwrap();
+        let placed = |conn: &Connection| -> Vec<(String, i64)> {
+            list_channels(conn).unwrap().into_iter().map(|c| (c.tag, c.position)).collect()
+        };
+        assert_eq!(placed(&conn), [("C".into(), 0), ("A".into(), 1), ("B".into(), 2)]);
 
-        let mut ch_b = Channel::new("beta", dt.clone()).unwrap();
-        ch_b.position = 9;
-        upsert_channel(&conn, &ch_b).unwrap();
-        assert_eq!(new_channel_position(&conn).unwrap(), 3);
+        let mut fresh = Channel::new("New", dt.clone()).unwrap();
+        fresh.page_saved_at = Some(DateTime::new("2026-11-24T00:00:00Z").unwrap());
+        upsert_channel(&conn, &fresh).unwrap();
+        assert_eq!(placed(&conn)[0], ("New".into(), 0));
 
-        let mut ch_c = Channel::new("gamma", dt).unwrap();
-        ch_c.position = -2;
-        upsert_channel(&conn, &ch_c).unwrap();
-        assert_eq!(new_channel_position(&conn).unwrap(), -3);
-        let tags: Vec<String> = list_channels(&conn).unwrap().into_iter().map(|c| c.tag).collect();
-        assert_eq!(tags, vec!["gamma", "alpha", "beta"]);
+        remove_channel(&conn, "A").unwrap();
+        assert_eq!(
+            placed(&conn),
+            [("New".into(), 0), ("C".into(), 1), ("B".into(), 2)]
+        );
+
+        record_collection_rename(&conn, "C", "Renamed").unwrap();
+        remove_channel(&conn, "C").unwrap();
+        upsert_channel(&conn, &Channel::new("Renamed", dt).unwrap()).unwrap();
+        assert_eq!(
+            placed(&conn),
+            [("New".into(), 0), ("Renamed".into(), 1), ("B".into(), 2)]
+        );
+        assert_eq!(pending_collection_renames(&conn).unwrap(), [("C".into(), "Renamed".into())]);
     }
 }

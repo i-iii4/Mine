@@ -35,13 +35,19 @@
 //   flush, the window's focus, the reading surface and back, closing (Л3);
 //   their pictures as far apart as in the reading mode, 20 between items
 //   and paragraphs, 16 in one paragraph, each item's marker beside its
-//   first row (Л8.6, SPEC_READING_MODE.md, Ч15).
+//   first row (Л8.6, SPEC_READING_MODE.md, Ч15);
+// - the keys between the text and the open card's lists of cards, in the
+//   full page and in the card's window, the list under the text and beside
+//   it, in Chromium and in WebKit, the engine of Mine's window, whose held
+//   arrow key scrolls on its own (SPEC_KEYBOARD.md, СК1–СК8;
+//   `editing-card-lists.mjs`).
 //
 // What waits for the user's decisions is reported as PENDING with the
 // decision's name, never passed. Starts and stops its own Vite.
 import { readFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { COLD_START_MS, startAuditVite } from './audit-vite.mjs';
+import { checkCardLists } from './editing-card-lists.mjs';
 import { CLIPPER_LIST, gapBetween, LINE_HEIGHT, markerRows, PARAGRAPH_GAP, pictureBoxes, routePictures, SHAPE_ITEMS, SHAPE_PAIRS } from './picture-rows.mjs';
 
 const PAGE = '/__editing';
@@ -99,6 +105,7 @@ function check(label, name, ok, detail = '') {
 
 const vite = await startAuditVite();
 let browser;
+let webkitBrowser;
 
 // ─── Page helpers ───────────────────────────────────────────────────────────
 
@@ -832,8 +839,12 @@ try {
     check(narrow, 'no page errors', errors.length === 0, errors.join(' | '));
     await page.close();
   }
+  await checkCardLists(browser, vite.origin, (label, name, ok, detail) => check(`chromium ${label}`, name, ok, detail));
+  webkitBrowser = await webkit.launch({ headless: true });
+  await checkCardLists(webkitBrowser, vite.origin, (label, name, ok, detail) => check(`webkit ${label}`, name, ok, detail));
 } finally {
   await browser?.close();
+  await webkitBrowser?.close();
   await vite.close();
 }
 

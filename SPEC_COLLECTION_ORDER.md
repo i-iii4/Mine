@@ -1,6 +1,6 @@
 # Порядок коллекций в `.mine/`
 
-**Состояние:** не реализовано. Источник: решение пользователя 24.11.2026; [PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 51.52. **Сверка с кодом:** 24.11.2026, по коммиту `015936a6`.
+**Состояние:** реализовано 24.11.2026 в коде и тестах, живая приёмка за пользователем; уточнения реализации в разделе «Реализация». Источник: решение пользователя 24.11.2026; [PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 51.52. **Сверка с кодом:** 24.11.2026, по рабочей копии после коммита `30e86b0c`.
 
 Related documents: [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>) | [SPEC_VAULT_LIFECYCLE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_VAULT_LIFECYCLE.md>) | [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>) | [SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md>) | [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLOUD_STORAGE.md>) | [SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md>) | [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>) | [SPEC_AI_ACCESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AI_ACCESS.md>) | [SPEC_MOBILE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOBILE.md>) | [ARCHITECTURE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/ARCHITECTURE.md>), 075
 
@@ -24,7 +24,6 @@ Related documents: [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проек
 | Ядро без индекса | `list_collections` (`mine-core/src/domain/collection.rs`); страница без поля встаёт последней (`i64::MAX`), не как в индексе |
 | Помощник клиппера | `create_channel` берёт позицию из индекса или с диска (`page_positions_on_disk` в [native_host.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/bin/native_host.rs>)) |
 | Папка браузера | Команда ядра `collection` получает `positions` от `standaloneVault.js` |
-| iOS | Список строится из ссылок карточек по числу карточек ([VaultViewModel.swift](</Users/i_iii/Проекты/Личные проекты/local-arena/ios/Mine/VaultViewModel.swift>)); страниц и порядка не знает |
 
 Данные пользователя на 24.11.2026 (только чтение): в пространстве
 `Mine. Очень дляинноеназвание` 31 страница коллекции, у каждой есть
@@ -86,9 +85,10 @@ Related documents: [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проек
   изменений; `null`, если у страницы его нет. Нужно для узнавания
   переименования (КП8).
 - `placed_at`: когда коллекция последний раз получила своё место действием
-  пользователя в Mine (КП9). UTC, вид `ГГГГ-ММ-ДДTЧЧ:ММ:ССZ`, тот же, что пишет
-  `util::now_saved_at`. `null`: коллекцию в файле никто не двигал. Нужно для
-  слияния версий (КП13).
+  пользователя в Mine (КП9). UTC, вид `ГГГГ-ММ-ДДTЧЧ:ММ:ССZ`, как пишет
+  `util::now_iso8601` (`util::now_saved_at` пишет местное время без пояса,
+  которое между устройствами не сравнивается; уточнено при реализации).
+  `null`: коллекцию в файле никто не двигал. Нужно для слияния версий (КП13).
 
 Запись:
 
@@ -115,7 +115,7 @@ Related documents: [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проек
 
 Один читатель на исполнителя: `storage::collection_order::current(vault)` на
 Маке (приложение, помощник клиппера, CLI), `standaloneVault.js` в папке
-браузера, `ArenaVault` в `core-ffi` на iOS. Разбор и правила только в ядре
+браузера. Разбор и правила только в ядре
 (КП4).
 
 - **Никто не ждёт iCloud** ([SPEC_DEEP_AUDIT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_DEEP_AUDIT.md>),
@@ -138,9 +138,6 @@ Related documents: [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проек
   атомарно, и читатель видит либо прежние, либо новые байты.
 - Папка браузера читает файл через выданную папку
   (`getDirectoryHandle(".mine")`), копии у неё нет.
-- iOS читает файл через `ArenaVault`; если файл не скачан, приложение iOS
-  просит его скачать (`startDownloadingUbiquitousItem`) и до прихода
-  показывает порядок без файла.
 
 ### КП4. Правило порядка (ядро)
 
@@ -293,7 +290,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 запись заодно вносит неизвестные коллекции (КП6) и убирает удалённые (КП7).
 
 Пишут только процессы Mac на Rust: приложение и CLI (только переименование,
-КП8). Помощник клиппера, папка браузера и iOS файл не пишут.
+КП8). Помощник клиппера и папка браузера файл не пишут.
 
 Порядок записи:
 
@@ -365,8 +362,8 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 ### КП12. Переход со старых `position`
 
 Переход делает только приложение, один раз на пространство, в фоне после
-сверки открытия (индекс готов), под блокировкой файла (КП10). CLI, помощник,
-папка браузера и iOS до перехода показывают порядок без файла (КП4, шаг 5).
+сверки открытия (индекс готов), под блокировкой файла (КП10). CLI, помощник
+и папка браузера до перехода показывают порядок без файла (КП4, шаг 5).
 Для страниц с `position` он тот же, что сейчас в боковом меню; страница без
 `position` встаёт выше них по шагу 4, а не на место `0`.
 
@@ -518,7 +515,6 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 | Помощник клиппера | Да | Нет |
 | Папка браузера | Да | Нет |
 | Импорт Are.na | Нет | Нет |
-| Приложение iOS | Да | Нет |
 
 ### КП16. Что меняется у исполнителей
 
@@ -547,10 +543,6 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
   и передаёт его текст ядру в `collections`. В `collection` больше не
   передаёт `positions`.
 - **Импорт Are.na.** Через `create_channel_inner`, своей логики порядка нет.
-- **iOS.** `core-ffi` даёт `ArenaVault.listCollections()`: страницы коллекций
-  в порядке `arrange` с числом карточек, по `list_collections` ядра. Список
-  каналов iOS строится из него, а не из ссылок карточек по числу карточек.
-  Файл не пишется.
 
 ### КП17. Что уходит из кода
 
@@ -560,6 +552,59 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 `reorderedPositions`, `reorderChannels`, поле `positions` команды ядра
 `collection`. Поле `position` во `Frontmatter` остаётся только для чтения
 перехода: ни один путь записи его не ставит.
+
+## Реализация (24.11.2026)
+
+| Часть | Где |
+|---|---|
+| Правило, формат, перемещение, переименование, слияние | `mine-core/src/domain/collection_order.rs` |
+| `saved_at` без подстановки | `mine_core::domain::block::written_saved_at` |
+| Список без индекса | `list_collections(pages, memberships, order)` в `mine-core/src/domain/collection.rs`; команды ядра `collections` (поле `order`), `collection` (без `position`), `inspect` (`saved_at`) |
+| Чтение, копия, блокировка, запись, переход, слияние | `src-tauri/src/storage/collection_order.rs` |
+| Общая копия служебного файла `.mine/` | `src-tauri/src/storage/mine_file_copy.rs`; раскладка (`layout_copy.rs`) пользуется ею же |
+| Индекс | `src-tauri/src/storage/channel_index.rs`: `apply_collection_order`, `collection_facts`, `record_collection_rename`; схема 11, поколение `schema-11-semantics-1` |
+| Команда и фоновые проходы | `src-tauri/src/commands/collection_order.rs`: `move_collection`, `after_opening`, `order_file_changed`, `merge_versions`, `write_renames` |
+| Выгрузка в iCloud | `storage::cloud_files::is_uploaded` через `icloud-progress-helper --uploaded` |
+| Помощник клиппера | `in_collection_order` в `src-tauri/src/bin/native_host.rs` |
+| Папка браузера | `extension/lib/standaloneVault.js` (`collectionOrderText`) |
+| Фронтенд | `moveCollection` в `src/lib/commands.ts`, `collectionMove` и `enqueueCollectionMove` в `src/lib/collectionOrder.ts`, очередь в `src/App.tsx` |
+
+Уточнения, принятые при реализации (ближе к требованиям пользователя или
+там, где контракт молчал):
+
+1. **Время `placed_at`** в UTC с `Z` (`util::now_iso8601`), см. КП2.
+2. **Индекс помнит прочитанный порядок.** Таблица `collection_order_state`
+   хранит последний прочитанный файл, `collection_order_renames` хранит
+   переименования, которые этот Мак увидел снаружи и которые файл ещё не
+   принял (КП8). Поэтому любое добавление, удаление и переименование строки
+   `channels` сразу пересчитывает места внутри той же транзакции
+   (`upsert_channel_with_source`, `remove_channel`,
+   `sweep_channels_without_documents`), а не только явный вызов
+   `apply_collection_order`. Каждая запись файла очищает принятые
+   переименования.
+3. **Переименование снаружи по истории (КП8).** Наблюдатель
+   (`perform_rename_match`) и сверка (подтверждённые `moved_markdown`)
+   записывают переименование страницы коллекции в индекс; файл пишется после
+   пачки наблюдателя (`write_renames`) или после открытия (`after_opening`).
+4. **Запись при содержимом в iCloud (КП10, шаг 5)** идёт не через
+   `StagedSourceMutation`, а сверкой отпечатка прямо перед атомарной заменой
+   (`publish_over_stamp`): сравнение байтов прочитало бы файл и ждало iCloud.
+5. **Слияние (КП13)** спрашивает помощника конфликтов о файле порядка
+   отдельным вызовом `scan` в том же проходе проверки (`run_checks` после
+   проверки заметок) и после события наблюдателя на файл. Ответ в
+   `vault_conflicts` не попадает.
+6. **Перемещение на своё место** ничего не пишет и `placed_at` не меняет
+   (КП-Т7); `after == tag` проверяется после проверки обоих имён.
+7. **Событие наблюдателя** на файл порядка перечитывает его через 300 мс
+   после первого события пачки, одним проходом на пространство.
+8. **Проверки.** КП-Т13 пишет из двух потоков с отдельными открытиями файла
+   блокировки: `flock` действует на открытие файла, поэтому исключение то же,
+   что у двух процессов. КП-Т10 для CLI, MCP и импорта Are.na проверяет общую
+   для них `create_channel_inner`; помощник клиппера проверен отдельно.
+9. **Отказ перемещения во фронтенде** (КП9). В уведомлении нет строки
+   `Nothing changed.`: перемещения, отправленные до отказа, могли уже
+   записаться. Следующее успешное перемещение снимает уведомление, как у
+   отказа `Connect`.
 
 ## Проверка по PRINCIPLES.md (шаг REVIEW, 24.11.2026)
 
@@ -690,12 +735,12 @@ Rust, приложение и хранилище на временном про�
     `channels.position` и шлёт событие вкладкам; изменение
     `.mine/layout.json` порядок не трогает.
 
-Клиппер (`bun run test:clipper-worker`) и iOS:
+Клиппер (`bun run test:clipper-worker`):
 
 23. КП-Т23. Папка браузера показывает коллекции в порядке файла, новая
     коллекция первая, файл порядка не изменён.
-24. КП-Т24. `core-ffi`: `listCollections` отдаёт порядок файла; без файла
-    порядок без файла.
+24. КП-Т24 снят: приложение iOS удалено из проекта (решение пользователя
+    24.11.2026).
 
 Интерфейс (Vitest и браузерная проверка `test:sidebar-reorder`):
 

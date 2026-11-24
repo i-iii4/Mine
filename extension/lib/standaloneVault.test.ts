@@ -304,15 +304,57 @@ describe("browser executor backed by actual WASM", () => {
     expect(await vault.createStandaloneChannel("Reference", null, options())).toMatchObject({ ok: true, tag: "Reference" });
     expect(await vault.listStandaloneChannels(options())).toMatchObject({ ok: true, channels: [{ tag: "Reference" }] });
   });
-  it("puts a new collection first, as the app does, and writes no other page (Е6.2)", async () => {
-    expect(await vault.createStandaloneChannel("Alpha", null, options())).toMatchObject({ ok: true, tag: "Alpha" });
-    const alpha = await folder.text("Collections/Alpha.md");
-    expect(await vault.createStandaloneChannel("Zeta", null, options())).toMatchObject({ ok: true, tag: "Zeta" });
-    expect(alpha).toContain("\nposition: 0\n");
-    expect(await folder.text("Collections/Zeta.md")).toContain("\nposition: -1\n");
-    expect(await folder.text("Collections/Alpha.md")).toBe(alpha);
-    const listed = await vault.listStandaloneChannels(options());
-    expect(listed).toMatchObject({ ok: true, channels: [{ tag: "Zeta" }, { tag: "Alpha" }] });
+  it("puts a new collection first by the order rule, writes it without a position and no other page (КП5)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 10, 24, 10, 0, 0));
+      expect(await vault.createStandaloneChannel("Zeta", null, options())).toMatchObject({ ok: true, tag: "Zeta" });
+      const zeta = await folder.text("Collections/Zeta.md");
+      vi.setSystemTime(new Date(2026, 10, 24, 10, 0, 1));
+      expect(await vault.createStandaloneChannel("Alpha", null, options())).toMatchObject({ ok: true, tag: "Alpha" });
+      expect(zeta).not.toContain("position");
+      expect(await folder.text("Collections/Alpha.md")).not.toContain("position");
+      expect(await folder.text("Collections/Zeta.md")).toBe(zeta);
+      // The newer page first, not the first name (КП4, step 4).
+      expect(await vault.listStandaloneChannels(options())).toMatchObject({ ok: true, channels: [{ tag: "Alpha" }, { tag: "Zeta" }] });
+    } finally { vi.useRealTimers(); }
+  });
+  // SPEC_COLLECTION_ORDER.md, КП3, КП14, КП-Т23: the browser folder lists
+  // collections in the order of `.mine/collection-order.json`, a new one
+  // first, and never writes the file.
+  it("lists collections in the order file's order, a new one first, and leaves the file as it was (КП-Т23)", async () => {
+    const collections = await folder.getDirectoryHandle("Collections", { create: true });
+    collections.files.set("Art.md", new FakeFile("---\ntype: channel\nposition: 0\nsaved_at: 2026-01-01T00:00:00Z\n---\n"));
+    // Renamed outside Mine from "Travel": its entry's `saved_at` keeps its place (КП8).
+    collections.files.set("Trips.md", new FakeFile("---\ntype: channel\nposition: 1\nsaved_at: 2026-02-02T00:00:00Z\n---\n"));
+    const order = JSON.stringify({ version: 1, collections: [
+      { name: "Travel", saved_at: "2026-02-02T00:00:00Z", placed_at: "2026-11-24T10:15:02Z" },
+      { name: "Art", saved_at: "2026-01-01T00:00:00Z", placed_at: null },
+      { name: "Gone", saved_at: null, placed_at: null },
+    ] }, null, 2) + "\n";
+    const mine = await folder.getDirectoryHandle(".mine", { create: true });
+    const file = new FakeFile(order);
+    mine.files.set("collection-order.json", file);
+    const modified = file.modified;
+    const tags = async () => {
+      const listed = await vault.listStandaloneChannels(options());
+      if (!listed.ok) throw new Error(JSON.stringify(listed));
+      return listed.channels!.map((channel) => channel.tag);
+    };
+
+    expect(await tags()).toEqual(["Trips", "Art"]);
+    expect(await vault.createStandaloneChannel("New", null, options())).toMatchObject({ ok: true, tag: "New" });
+    expect(await tags()).toEqual(["New", "Trips", "Art"]);
+    expect(await folder.text(".mine/collection-order.json")).toBe(order);
+    expect(file.modified).toBe(modified);
+
+    // Without a usable file the pages' positions order them, a page
+    // without one above (КП4, step 5).
+    file.blob = new NodeBlob(["not json"]);
+    file.modified = ++clock;
+    expect(await tags()).toEqual(["New", "Art", "Trips"]);
+    mine.files.delete("collection-order.json");
+    expect(await tags()).toEqual(["New", "Art", "Trips"]);
   });
   it.each([
     ["an empty folder", async () => undefined],

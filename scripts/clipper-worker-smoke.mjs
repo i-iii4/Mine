@@ -1015,6 +1015,48 @@ async function checkCollectionsArePages(worker) {
   assert.ok(!saved.includes('[[Vanishing]]'), saved);
 }
 
+// SPEC_COLLECTION_ORDER.md, КП-Т23: the browser folder lists collections in
+// the order of `.mine/collection-order.json`, a collection created there
+// stands first, and the folder never writes the file (КП3, КП5, КП15).
+async function checkCollectionOrderFile(worker) {
+  const result = await worker.evaluate(async () => {
+    const adapter = globalThis.MineStandaloneVault;
+    const tags = async () => {
+      const listed = await adapter.listStandaloneChannels();
+      if (!listed.ok) throw new Error(JSON.stringify(listed));
+      return listed.channels.map((channel) => channel.tag);
+    };
+    for (const name of ['Order A', 'Order B']) {
+      const created = await adapter.createStandaloneChannel(name);
+      if (!created.ok) throw new Error(JSON.stringify(created));
+    }
+    const withoutFile = await tags();
+    const folder = await adapter.loadDirectoryHandle();
+    const mine = await folder.getDirectoryHandle('.mine', { create: true });
+    const text = `${JSON.stringify({ version: 1, collections: [...withoutFile].reverse()
+      .map((name) => ({ name, saved_at: null, placed_at: null })) }, null, 2)}\n`;
+    const writable = await (await mine.getFileHandle('collection-order.json', { create: true })).createWritable();
+    await writable.write(text);
+    await writable.close();
+    const before = await (await mine.getFileHandle('collection-order.json')).getFile();
+    const byFile = await tags();
+    const created = await adapter.createStandaloneChannel('Order newcomer');
+    if (!created.ok) throw new Error(JSON.stringify(created));
+    const afterCreate = await tags();
+    const after = await (await mine.getFileHandle('collection-order.json')).getFile();
+    const result = { withoutFile, byFile, afterCreate, text, textAfter: await after.text(),
+      modifiedBefore: before.lastModified, modifiedAfter: after.lastModified };
+    // Later checks see the folder without the file, as before this one.
+    await mine.removeEntry('collection-order.json');
+    return result;
+  });
+  assert.ok(result.withoutFile.length >= 3, JSON.stringify(result.withoutFile));
+  assert.deepEqual(result.byFile, [...result.withoutFile].reverse(), 'the list does not follow the order file');
+  assert.deepEqual(result.afterCreate, ['Order newcomer', ...result.byFile], 'a new collection is not first');
+  assert.equal(result.textAfter, result.text, 'the browser folder changed the order file');
+  assert.equal(result.modifiedAfter, result.modifiedBefore, 'the browser folder wrote the order file');
+}
+
 // A helper that answers every request the way the real one answers
 // get_status about the extension: the build of the installed copy, read from
 // its identity file on disk at each request (native_host.rs).
@@ -2778,6 +2820,7 @@ try {
   await checkHeaderDragBySpaceName(worker);
   await checkPreviewPictureStaysPut(worker);
   await checkCollectionsArePages(worker);
+  await checkCollectionOrderFile(worker);
   await checkXPostWithoutPageCache(worker);
   await checkPagesOnDiskAndLargeRecords(worker);
   await checkPictureFileFromBrowser();
@@ -2802,6 +2845,7 @@ try {
     overlayDraggedBySpaceName: true, spaceMenuOpensOnClickNotDrag: true, openClipClearedAfterSave: true,
     previewPictureStaysPutUnderRestingPointer: true, saveInsidePanelInLowWindow: true,
     collectionsListedAsPagesOnly: true, saveIntoCollectionWithoutPageWritesNothing: true,
+    collectionsInOrderFileNewFirstFileUntouched: true,
     browserRestartRunsBuildOnDisk: true, restartedWorkerKeepsLoadedBuild: true, updateOnDiskReloadsWorker: true,
     keptSaveCoreOfRunningBuild: true, saveCoreOfAnotherBuildRefused: true, openingReloadsIntoBuildOnDisk: true,
     overlayOfRunningBuild: true, openPagesGetNewContentScript: true, oldContentScriptButtonsRemoved: true,

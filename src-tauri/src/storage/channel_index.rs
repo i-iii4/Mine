@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::domain::block::{parse_markdown_document, Block, BlockType, DateTime};
 use crate::domain::channel::Channel;
+use mine_core::domain::collection_order::{self as order_rule, CollectionFacts, OrderFile};
 use crate::domain::vault::VaultLayout;
 use crate::storage::{files, media_refs};
 
@@ -17,24 +18,28 @@ pub fn upsert_channel_with_source(
     channel: &Channel,
     source_slug: Option<&str>,
 ) -> Result<i64> {
+    // `position` is the place in the shown order: never the channel's own
+    // value, always the order's (SPEC_COLLECTION_ORDER.md, КП11).
     conn.execute(
-        "INSERT INTO channels (tag, source_slug, title, description, color, icon, position, created_at)
-         VALUES (?1, ?2, ?1, ?3, ?4, ?5, ?6, ?7)
+        "INSERT INTO channels (tag, source_slug, title, description, color, icon, position, created_at, legacy_position, page_saved_at)
+         VALUES (?1, ?2, ?1, ?3, ?4, ?5, 0, ?6, ?7, ?8)
          ON CONFLICT(tag) DO UPDATE SET
             source_slug = COALESCE(excluded.source_slug, channels.source_slug),
             title = excluded.title,
             description = excluded.description,
             color = excluded.color,
             icon = excluded.icon,
-            position = excluded.position",
+            legacy_position = excluded.legacy_position,
+            page_saved_at = excluded.page_saved_at",
         params![
             channel.tag,
             source_slug,
             channel.description,
             channel.color,
             channel.icon,
-            channel.position,
             channel.created_at.as_str(),
+            channel.legacy_position,
+            channel.page_saved_at.as_ref().map(DateTime::as_str),
         ],
     )?;
     let id: i64 = conn.query_row(
@@ -42,12 +47,32 @@ pub fn upsert_channel_with_source(
         [&channel.tag],
         |row| row.get(0),
     )?;
+    place_collections(conn)?;
     Ok(id)
 }
 
-pub fn upsert_channel_from_block(conn: &Connection, block: &Block) -> Result<i64> {
+pub fn upsert_channel_from_block(conn: &Connection, block: &Block, facts: &PageOrderFacts) -> Result<i64> {
     let collection_ref = crate::domain::collection::collection_ref_from_slug(&block.slug);
-    upsert_channel_from_block_with_ref(conn, block, &collection_ref)
+    upsert_channel_from_block_with_ref(conn, block, &collection_ref, facts)
+}
+
+/// The page's own `saved_at` and `position`, as its file holds them, for a
+/// collection page indexed from `content` (SPEC_COLLECTION_ORDER.md, КП11).
+/// A page whose properties have no `saved_at` keeps `None`: the block's
+/// `saved_at` then is the file's time, which no other device shares.
+#[must_use]
+pub fn page_order_facts(block: &Block, content: &str) -> PageOrderFacts {
+    PageOrderFacts {
+        saved_at: mine_core::domain::block::written_saved_at(content),
+        legacy_position: block.frontmatter.position,
+    }
+}
+
+/// What the order of collections reads from a page (КП4, КП11).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PageOrderFacts {
+    pub saved_at: Option<DateTime>,
+    pub legacy_position: Option<i64>,
 }
 
 /// Resolve the page's target against all same-named collection documents on
@@ -56,6 +81,7 @@ pub fn upsert_channel_from_block_in_vault(
     conn: &Connection,
     vault: &VaultLayout,
     block: &Block,
+    facts: &PageOrderFacts,
 ) -> Result<i64> {
     let short = crate::domain::collection::collection_ref_from_slug(&block.slug);
     let candidates = media_refs::collection_document_candidates(vault, &short)?;
@@ -66,7 +92,8 @@ pub fn upsert_channel_from_block_in_vault(
         let parsed = parse_markdown_document(&slug, &content, block.frontmatter.saved_at.clone())?;
         if parsed.block.frontmatter.block_type == BlockType::Channel {
             collection_slugs.insert(slug);
-            pages.push(parsed.block);
+            let facts = page_order_facts(&parsed.block, &content);
+            pages.push((parsed.block, facts));
         }
     }
     collection_slugs.insert(block.slug.clone());
@@ -75,19 +102,19 @@ pub fn upsert_channel_from_block_in_vault(
         .shortest_link(&format!("{}.md", block.slug), true)
         .unwrap_or_else(|| block.slug.clone());
     if collection_slugs.len() > 1 {
-        for page in &pages {
+        for (page, page_facts) in &pages {
             if page.slug != block.slug {
                 let sibling_ref = link_index
                     .shortest_link(&format!("{}.md", page.slug), true)
                     .unwrap_or_else(|| page.slug.clone());
-                upsert_channel_from_block_with_ref(conn, page, &sibling_ref)?;
+                upsert_channel_from_block_with_ref(conn, page, &sibling_ref, page_facts)?;
             }
         }
         if !collection_slugs.contains(&short) {
             remove_channel(conn, &short)?;
         }
     }
-    upsert_channel_from_block_with_ref(conn, block, &collection_ref)
+    upsert_channel_from_block_with_ref(conn, block, &collection_ref, facts)
 }
 
 /// Index a collection page under its resolved Obsidian target. The caller
@@ -96,13 +123,15 @@ pub fn upsert_channel_from_block_with_ref(
     conn: &Connection,
     block: &Block,
     collection_ref: &str,
+    facts: &PageOrderFacts,
 ) -> Result<i64> {
     let mut channel = Channel::new(collection_ref, block.frontmatter.saved_at.clone())
         .map_err(|error| anyhow::anyhow!("invalid channel from block: {error}"))?;
     channel.description = block.frontmatter.description.clone();
     channel.color = block.frontmatter.color.clone();
     channel.icon = block.frontmatter.icon.clone();
-    channel.position = block.frontmatter.position.unwrap_or(0);
+    channel.legacy_position = facts.legacy_position;
+    channel.page_saved_at = facts.saved_at.clone();
 
     upsert_channel_with_source(conn, &channel, Some(&block.slug))
 }
@@ -112,6 +141,26 @@ pub fn channel_source_slug(conn: &Connection, tag: &str) -> Result<Option<String
     let mut stmt = conn.prepare("SELECT source_slug FROM channels WHERE tag = ?1")?;
     let source = stmt.query_row([tag], |row| row.get(0)).optional()?;
     Ok(source.flatten())
+}
+
+/// The collection whose page is the note `slug`, as the index holds it.
+pub fn channel_tag_of_page(conn: &Connection, slug: &str) -> Result<Option<String>> {
+    let tag = conn
+        .query_row("SELECT tag FROM channels WHERE source_slug = ?1", [slug], |row| row.get(0))
+        .optional()?;
+    Ok(tag)
+}
+
+/// A collection page moved from `old_slug` to `new_slug`, and the file
+/// identity of this Mac confirmed it (SPEC_IDENTITY_ROBUSTNESS.md): the
+/// collection keeps its place under its new name
+/// (SPEC_COLLECTION_ORDER.md, КП8). `old_tag` is the collection the old page
+/// was, read before the move reached the index.
+pub fn collection_page_moved(conn: &Connection, old_tag: Option<&str>, new_slug: &str) -> Result<()> {
+    let (Some(old_tag), Some(new_tag)) = (old_tag, channel_tag_of_page(conn, new_slug)?) else {
+        return Ok(());
+    };
+    record_collection_rename(conn, old_tag, &new_tag)
 }
 
 /// Where the index last saw each collection's page: the collection ref to the
@@ -129,24 +178,28 @@ pub fn channel_page_slugs(conn: &Connection) -> Result<std::collections::HashMap
 
 pub fn list_channels(conn: &Connection) -> Result<Vec<Channel>> {
     let mut stmt = conn.prepare(
-        "SELECT tag, description, color, icon, position, created_at
+        "SELECT tag, description, color, icon, position, created_at, legacy_position, page_saved_at
          FROM channels ORDER BY position ASC, tag ASC",
     )?;
     let rows = stmt
         .query_map([], |row| {
             Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, Option<String>>(1)?,
-                row.get::<_, Option<String>>(2)?,
-                row.get::<_, Option<String>>(3)?,
+                (
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ),
                 row.get::<_, i64>(4)?,
                 row.get::<_, String>(5)?,
+                row.get::<_, Option<i64>>(6)?,
+                row.get::<_, Option<String>>(7)?,
             ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut channels = Vec::new();
-    for (raw_tag, description, color, icon, position, created_at) in rows {
+    for ((raw_tag, description, color, icon), position, created_at, legacy_position, page_saved_at) in rows {
         let date_time = DateTime::new(&created_at)
             .map_err(|error| anyhow::anyhow!("invalid datetime in channel: {error}"))?;
         let mut channel = Channel::new(&raw_tag, date_time)
@@ -155,6 +208,8 @@ pub fn list_channels(conn: &Connection) -> Result<Vec<Channel>> {
         channel.color = color;
         channel.icon = icon;
         channel.position = position;
+        channel.legacy_position = legacy_position;
+        channel.page_saved_at = page_saved_at.and_then(|raw| DateTime::new(&raw).ok());
         channels.push(channel);
     }
 
@@ -166,27 +221,104 @@ pub fn list_channels(conn: &Connection) -> Result<Vec<Channel>> {
     Ok(channels)
 }
 
-/// The position a new collection takes: first in the manual order, by the
-/// one rule of mine-core ([`crate::domain::channel::new_collection_position`])
-/// over the positions the index holds.
-pub fn new_channel_position(conn: &Connection) -> Result<i64> {
-    let mut statement = conn.prepare("SELECT position FROM channels")?;
-    let positions = statement
-        .query_map([], |row| row.get::<_, i64>(0))?
+// ─── The order of collections (SPEC_COLLECTION_ORDER.md, КП11) ─────────────
+
+/// The facts the order reads from every collection row.
+pub fn collection_facts(conn: &Connection) -> Result<Vec<CollectionFacts>> {
+    let mut statement = conn.prepare("SELECT tag, page_saved_at, legacy_position FROM channels")?;
+    let facts = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<i64>>(2)?,
+            ))
+        })?
+        .map(|row| {
+            row.map(|(name, saved_at, legacy_position)| CollectionFacts {
+                name,
+                saved_at: saved_at.and_then(|raw| DateTime::new(&raw).ok()),
+                legacy_position,
+            })
+        })
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    Ok(crate::domain::channel::new_collection_position(positions))
+    Ok(facts)
 }
 
-pub fn update_channel_positions(conn: &Connection, positions: &[(String, i64)]) -> Result<()> {
-    let transaction = conn.unchecked_transaction()?;
-    {
-        let mut statement =
-            transaction.prepare("UPDATE channels SET position = ?1 WHERE tag = ?2")?;
-        for (tag, position) in positions {
-            statement.execute(params![*position, tag])?;
-        }
+/// The order file the index last took (`None`: the space had no usable
+/// one), with the renames this Mac saw that the file does not have yet.
+pub fn stored_collection_order(conn: &Connection) -> Result<Option<OrderFile>> {
+    let stored: Option<Vec<u8>> = conn
+        .query_row(
+            "SELECT order_file FROM collection_order_state WHERE singleton = 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+    let Some(order) = stored.and_then(|bytes| order_rule::parse(&bytes).ok()) else {
+        return Ok(None);
+    };
+    Ok(Some(
+        pending_collection_renames(conn)?
+            .iter()
+            .fold(order, |order, (old, new)| order_rule::renamed(&order, old, new)),
+    ))
+}
+
+/// Take `order`, the space's order file as read (`None` without a usable
+/// one), and place every collection by it, in the caller's transaction. The
+/// only writer of `channels.position`: `0` on top, without gaps.
+pub fn apply_collection_order(conn: &Connection, order: Option<&OrderFile>) -> Result<()> {
+    conn.execute(
+        "INSERT INTO collection_order_state (singleton, order_file) VALUES (1, ?1)
+         ON CONFLICT(singleton) DO UPDATE SET order_file = excluded.order_file",
+        [order.map(order_rule::serialize)],
+    )?;
+    place_collections(conn)
+}
+
+/// A rename of a collection this Mac saw happen outside Mine
+/// (SPEC_COLLECTION_ORDER.md, КП8): the collection keeps its place now, and
+/// the next write of the file takes the rename in ([`pending_collection_renames`]).
+pub fn record_collection_rename(conn: &Connection, old: &str, new: &str) -> Result<()> {
+    if old == new {
+        return Ok(());
     }
-    transaction.commit()?;
+    conn.execute(
+        "INSERT INTO collection_order_renames (old_name, new_name) VALUES (?1, ?2)",
+        params![old, new],
+    )?;
+    place_collections(conn)
+}
+
+/// The renames the order file has not taken yet, oldest first.
+pub fn pending_collection_renames(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let mut statement =
+        conn.prepare("SELECT old_name, new_name FROM collection_order_renames ORDER BY sequence")?;
+    let renames = statement
+        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(renames)
+}
+
+/// The file took the renames: forget them.
+pub fn clear_collection_renames(conn: &Connection) -> Result<()> {
+    conn.execute("DELETE FROM collection_order_renames", [])?;
+    Ok(())
+}
+
+/// Number every collection row by its place in the shown order. Rows whose
+/// place did not change are not written, so the projection revision moves
+/// only when the sidebar does.
+fn place_collections(conn: &Connection) -> Result<()> {
+    let facts = collection_facts(conn)?;
+    let order = stored_collection_order(conn)?;
+    let mut statement =
+        conn.prepare("UPDATE channels SET position = ?1 WHERE tag = ?2 AND position IS NOT ?1")?;
+    for (place, name) in order_rule::arrange(&facts, order.as_ref()).iter().enumerate() {
+        statement.execute(params![i64::try_from(place).unwrap_or(i64::MAX), name])?;
+    }
     Ok(())
 }
 
@@ -215,11 +347,17 @@ pub fn sweep_channels_without_documents(
         conn.execute("DELETE FROM channels WHERE tag = ?1", [&tag])?;
         swept.push(tag);
     }
+    if !swept.is_empty() {
+        place_collections(conn)?;
+    }
     Ok(swept)
 }
 
 pub fn remove_channel(conn: &Connection, tag: &str) -> Result<bool> {
     let count = conn.execute("DELETE FROM channels WHERE tag = ?1", [tag])?;
+    if count > 0 {
+        place_collections(conn)?;
+    }
     Ok(count > 0)
 }
 
@@ -247,7 +385,7 @@ mod tests {
             let block = parse_markdown_document(slug, &source, date.clone())
                 .unwrap()
                 .block;
-            upsert_channel_from_block_in_vault(&conn, &vault, &block).unwrap();
+            upsert_channel_from_block_in_vault(&conn, &vault, &block, &PageOrderFacts::default()).unwrap();
         }
         let channels = list_channels(&conn).unwrap();
         assert_eq!(channels.len(), 2);
@@ -283,11 +421,11 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, source).unwrap();
             if block.slug == first.slug {
-                upsert_channel_from_block_in_vault(&conn, &vault, block).unwrap();
+                upsert_channel_from_block_in_vault(&conn, &vault, block, &PageOrderFacts::default()).unwrap();
                 assert_eq!(list_channels(&conn).unwrap()[0].tag, "Design");
             }
         }
-        upsert_channel_from_block_in_vault(&conn, &vault, &second).unwrap();
+        upsert_channel_from_block_in_vault(&conn, &vault, &second, &PageOrderFacts::default()).unwrap();
         let tags = list_channels(&conn)
             .unwrap()
             .into_iter()

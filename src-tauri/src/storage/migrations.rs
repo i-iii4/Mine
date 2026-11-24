@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use anyhow::{bail, Context, Result};
 use rusqlite::Connection;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 10;
+pub const CURRENT_SCHEMA_VERSION: i64 = 11;
 pub const GRAPH_LINK_INDEX_VERSION: i64 = 2;
 
 const BLOCK_COLUMNS: &[(&str, &str)] = &[
@@ -88,6 +88,17 @@ const CHANNEL_COLUMNS: &[(&str, &str)] = &[
     ("icon", "TEXT"),
     ("position", "INTEGER"),
     ("created_at", "TEXT"),
+    ("legacy_position", "INTEGER"),
+    ("page_saved_at", "TEXT"),
+];
+const COLLECTION_ORDER_STATE_COLUMNS: &[(&str, &str)] = &[
+    ("singleton", "INTEGER"),
+    ("order_file", "BLOB"),
+];
+const COLLECTION_ORDER_RENAME_COLUMNS: &[(&str, &str)] = &[
+    ("sequence", "INTEGER"),
+    ("old_name", "TEXT"),
+    ("new_name", "TEXT"),
 ];
 const LINK_COLUMNS: &[(&str, &str)] = &[("source_id", "INTEGER"), ("target_slug", "TEXT")];
 const SEARCH_DOCUMENT_STATE_COLUMNS: &[(&str, &str)] = &[
@@ -135,6 +146,8 @@ const REQUIRED_TABLE_COLUMNS: &[(&str, &[(&str, &str)])] = &[
     ("search_words", SEARCH_WORD_COLUMNS),
     ("search_embeddings", SEARCH_EMBEDDING_COLUMNS),
     ("vault_conflicts", VAULT_CONFLICT_COLUMNS),
+    ("collection_order_state", COLLECTION_ORDER_STATE_COLUMNS),
+    ("collection_order_renames", COLLECTION_ORDER_RENAME_COLUMNS),
 ];
 
 const REQUIRED_INDEXES: &[&str] = &[
@@ -224,6 +237,7 @@ pub fn migrate_and_validate(conn: &Connection) -> Result<()> {
                 8 => migrate_v7_to_v8(conn)?,
                 9 => migrate_v8_to_v9(conn)?,
                 10 => migrate_v9_to_v10(conn)?,
+                11 => migrate_v10_to_v11(conn)?,
                 _ => bail!("missing SQLite migration implementation for version {target}"),
             }
             conn.pragma_update(None, "user_version", target)
@@ -822,6 +836,35 @@ fn migrate_v9_to_v10(conn: &Connection) -> Result<()> {
          CREATE INDEX idx_channels_source_slug ON channels(source_slug);",
     )
     .context("failed to index the feed's order")?;
+    Ok(())
+}
+
+/// The order of collections moves from the pages' `position` into
+/// `.mine/collection-order.json` (SPEC_COLLECTION_ORDER.md, КП11).
+///
+/// `channels.position` keeps its name and now holds the place in the shown
+/// order. `legacy_position` and `page_saved_at` are the page's own fields as
+/// written, which the order reads. `collection_order_state` holds the order
+/// file last read, so every change of a `channels` row places it at once;
+/// `collection_order_renames` holds renames this Mac saw happen outside Mine
+/// that the file does not have yet (КП8). Existing rows get the new columns
+/// empty; the new index generation rebuilds them from the pages.
+fn migrate_v10_to_v11(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "ALTER TABLE channels ADD COLUMN legacy_position INTEGER;
+         ALTER TABLE channels ADD COLUMN page_saved_at TEXT;
+         CREATE TABLE collection_order_state (
+             singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+             order_file BLOB
+         );
+         INSERT INTO collection_order_state (singleton, order_file) VALUES (1, NULL);
+         CREATE TABLE collection_order_renames (
+             sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+             old_name TEXT NOT NULL,
+             new_name TEXT NOT NULL
+         );",
+    )
+    .context("failed to add the collection order to the index")?;
     Ok(())
 }
 

@@ -13,17 +13,22 @@
 // starts with the editor turned off (the reading surface, for comparison),
 // `?open=off` with no card open, `?refuse=in_cloud|read_only|source_not_found|not_a_card`
 // makes `begin_note_edit` refuse the note (Л2.8), `?card=collection` makes
-// the card a collection page (Л2.5).
+// the card a collection page (Л2.5). `?rows=on` gives the card Related notes
+// and a block of the same author's cards, `?frame=rail|stacked` shows it in a
+// box of the card's window with that layout instead of the full page
+// (SPEC_KEYBOARD.md, «Списки карточек открытой карточки»).
 
 import { useContext, useSyncExternalStore, type ReactNode } from "react";
 import { DndContext } from "@dnd-kit/core";
 import { ActionFailureNoticeStack } from "@/components/ActionFailureNotices";
 import { Detail } from "@/components/Detail";
+import { DetailFrameContext, type DetailFrame } from "@/components/detailFrame";
 import { NoteEditingSwitch } from "@/components/editing/noteEditingSwitch";
 import { NotificationAnchor } from "@/components/NotificationCard";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { MineTextSelectionDragPayload } from "@/lib/textSelectionDrag";
-import type { FocusedEditor, IndexedBlock, NoteEditError, NoteLinkQuery, SaveNoteBodyParams } from "@/types";
+import type { DetailLayoutMode } from "@/lib/detailLayout";
+import type { CardAssociations, FocusedEditor, IndexedBlock, NoteEditError, NoteLinkQuery, SaveNoteBodyParams } from "@/types";
 import fixture from "../../scripts/fixtures/reading-mode.md?raw";
 import listOfImages from "../../scripts/fixtures/list-of-images.md?raw";
 import mediaShapes from "../../scripts/fixtures/media-shapes.md?raw";
@@ -60,10 +65,15 @@ function fixtureBody(): string {
       return `\uFEFF${body}`;
     case "no-final-newline":
       return body.replace(/\n+$/, "");
+    case "short":
+      return SHORT_BODY;
     default:
       return body;
   }
 }
+
+/** A note of two paragraphs: the card's lists stand in view as it opens. */
+const SHORT_BODY = "Короткая заметка.\n\nВторой абзац заметки.";
 
 const NEUTRAL_CARD: Omit<IndexedBlock, "slug" | "body" | "body_hash" | "display_title" | "fallback_label"> = {
   id: 1,
@@ -93,6 +103,43 @@ const NEUTRAL_CARD: Omit<IndexedBlock, "slug" | "body" | "body_hash" | "display_
   index_warning: null,
   tags: [],
 };
+
+/** How many Related notes and cards of the same author `?rows=on` gives:
+ *  more author's rows than a window's height holds. */
+const RELATED_ROW_COUNT = 2;
+const AUTHOR_ROW_COUNT = 14;
+const ROW_AUTHOR = "@konstructivizm";
+
+/** A card of the lists `?rows=on` gives, by its place among them. */
+function rowCard(kind: "related" | "author", index: number): IndexedBlock {
+  const name = kind === "related" ? `Связанная заметка ${index + 1}` : `Пост автора ${index + 1}`;
+  return {
+    ...NEUTRAL_CARD,
+    id: (kind === "related" ? 100 : 200) + index,
+    slug: `Cards/${name}`,
+    display_title: name,
+    fallback_label: name,
+    body: `Текст карточки «${name}».`,
+    preview_text: `Текст карточки «${name}».`,
+    body_hash: `hash-${kind}-${index}`,
+    author: kind === "author" ? ROW_AUTHOR : null,
+  };
+}
+
+const RELATED_ROWS = Array.from({ length: RELATED_ROW_COUNT }, (_, index) => rowCard("related", index));
+const AUTHOR_ROWS = Array.from({ length: AUTHOR_ROW_COUNT }, (_, index) => rowCard("author", index));
+
+/** The layout `?frame=` asks of the card's window, or none for the full page. */
+function frameLayout(): DetailLayoutMode | null {
+  const frame = new URLSearchParams(window.location.search).get("frame");
+  return frame === "rail" || frame === "stacked" ? frame : null;
+}
+
+/** The box of the card's window: as wide as a window beside a sidebar for the
+ *  panel beside the text, as narrow as one over a narrow feed for the panel
+ *  under it. */
+const FRAME_WIDTH_PX: Record<DetailLayoutMode, number> = { rail: 1100, stacked: 700 };
+const FRAME_INSET_PX = 40;
 
 /** What a check switches on the page: the editor off for a look at the
  *  reading surface (the app never turns it off), the open card, or none,
@@ -146,6 +193,10 @@ interface EditingRecord {
   extractions: Array<{ payload: MineTextSelectionDragPayload; tag: string }>;
   /** What the page told the Edit menu of its editor's focus, in order (Л12). */
   focusReports: Array<FocusedEditor | null>;
+  /** The cards the open card's rows opened, in order. */
+  opened: string[];
+  /** How many times the card asked to close. */
+  closes: number;
 }
 
 type EventHandler = (event: { event: string; id: number; payload: unknown }) => void;
@@ -193,13 +244,15 @@ function installBackend(initialBody: string): EditingRecord {
   // of the browser check; nothing else of the app reads these names.
   const target = window as unknown as EditingWindow;
   if (target.__editing) return target.__editing.record;
-  const record: EditingRecord = { writes: [], sessions: [], calls: [], clipboard: [], extractions: [], focusReports: [] };
+  const record: EditingRecord = { writes: [], sessions: [], calls: [], clipboard: [], extractions: [], focusReports: [], opened: [], closes: 0 };
   const query = new URLSearchParams(window.location.search);
   const refusal = refusalOf(query.get("refuse"));
   const collection = query.get("card") === "collection";
+  const rows = query.get("rows") === "on";
   let card: IndexedBlock = {
     ...NEUTRAL_CARD,
     ...(collection ? { block_type: "channel" as const, card_kind: "channel" as const } : {}),
+    ...(rows ? { related_notes: RELATED_ROWS.map((row) => row.slug), author: ROW_AUTHOR } : {}),
     slug: EDITING_PAGE_SLUG,
     display_title: "Проверка просмотрщика",
     fallback_label: "Проверка просмотрщика",
@@ -243,7 +296,9 @@ function installBackend(initialBody: string): EditingRecord {
   const answer = async (command: string, args: Record<string, unknown>): Promise<unknown> => {
     switch (command) {
       case "get_block":
-        return args.slug === card.slug ? card : args.slug === EMBED_SLUG ? embedded : null;
+        if (args.slug === card.slug) return card;
+        if (args.slug === EMBED_SLUG) return embedded;
+        return [...RELATED_ROWS, ...AUTHOR_ROWS].find((row) => row.slug === args.slug) ?? null;
       case "begin_note_edit":
         record.sessions.push(`begin ${String(args.slug)}`);
         if (refusal) throw refusal;
@@ -280,8 +335,15 @@ function installBackend(initialBody: string): EditingRecord {
         // The page sends `{ editor }` of this shape (commands.ts).
         record.focusReports.push((args.editor ?? null) as FocusedEditor | null);
         return null;
-      case "list_card_associations":
-        return { generation: 0, slug: String(args.slug), groups: [] };
+      case "list_card_associations": {
+        const associations: CardAssociations = {
+          generation: 0,
+          slug: String(args.slug),
+          // The group's cards are light cards: no collections, no search's mark.
+          groups: rows ? [{ kind: "author", label: ROW_AUTHOR, blocks: AUTHOR_ROWS.map((row) => ({ ...row, collections: [], search_match: null })) }] : [],
+        };
+        return associations;
+      }
       case "suggest_note_links": {
         // The `[[` menu (Л10.2): the page's two notes by a plain match of
         // their names; headings and blocks are the backend's to find.
@@ -406,6 +468,35 @@ function recordExtraction(payload: MineTextSelectionDragPayload, tag: string) {
   PAGE_RECORD.extractions.push({ payload, tag });
 }
 
+/** A row of the card opened a card: the page notes it. */
+function recordOpened(slug: string) {
+  PAGE_RECORD.opened.push(slug);
+}
+
+/** The card asked to close: the page notes it and keeps it open. */
+function recordClose() {
+  PAGE_RECORD.closes += 1;
+}
+
+/** The card in a box of the card's window with the layout `?frame=` names, as
+ *  the window stands it (SPEC_CARD_PEEK.md, О3), or the full page. */
+function CardSurface({ layout, children }: { layout: DetailLayoutMode | null; children: ReactNode }) {
+  if (layout === null) return <>{children}</>;
+  const frame: DetailFrame = { layout, report: noop };
+  return (
+    <DetailFrameContext.Provider value={frame}>
+      <div
+        style={{ position: "absolute", top: FRAME_INSET_PX, bottom: FRAME_INSET_PX, right: FRAME_INSET_PX, width: FRAME_WIDTH_PX[layout] }}
+        data-editing-card-frame={layout}
+      >
+        {children}
+      </div>
+    </DetailFrameContext.Provider>
+  );
+}
+
+const PAGE_FRAME_LAYOUT = frameLayout();
+
 /** `/__editing`: the open card in the editor over the made-up backend. */
 export function EditingPage() {
   const { editing, card, anchor } = useSyncExternalStore(subscribeControls, () => controls, () => controls);
@@ -415,22 +506,27 @@ export function EditingPage() {
         <EditorSurface off={!editing}>
           <div style={{ display: "flex", height: "100vh" }}>
             <main style={{ position: "relative", flex: "1", minWidth: 0 }}>
-              {card && <Detail
-                block={card}
-                scrollAnchor={anchor}
-                vaultPath="/vault"
-                thumbsRootPath="/thumbs"
-                tags={[]}
-                onClose={noop}
-                onNavigate={noop}
-                onToggleTag={noop}
-                onCreateAndAssign={noop}
-                onTagsChanged={noop}
-                onRequestRename={noop}
-                onRequestDelete={noop}
-                onOpenRelatedNote={noop}
-                onTextSelectionDrop={recordExtraction}
-              />}
+              {card && (
+                <CardSurface layout={PAGE_FRAME_LAYOUT}>
+                  <Detail
+                    block={card}
+                    scrollAnchor={anchor}
+                    vaultPath="/vault"
+                    thumbsRootPath="/thumbs"
+                    tags={[]}
+                    sizedBy={PAGE_FRAME_LAYOUT === null ? "window" : "frame"}
+                    onClose={recordClose}
+                    onNavigate={noop}
+                    onToggleTag={noop}
+                    onCreateAndAssign={noop}
+                    onTagsChanged={noop}
+                    onRequestRename={noop}
+                    onRequestDelete={noop}
+                    onOpenRelatedNote={recordOpened}
+                    onTextSelectionDrop={recordExtraction}
+                  />
+                </CardSurface>
+              )}
             </main>
           </div>
           {/* The tab's notices, as the app stacks them: refusals, failed

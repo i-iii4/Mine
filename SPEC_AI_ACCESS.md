@@ -302,7 +302,7 @@ watcher приложения видит те же изменения и сход
     встаёт первой; `rename`, `mine card rename` и `card_rename` страницы
     переименовывают её запись в `.mine/collection-order.json` той же
     мутацией; вывод `mine collections` по-прежнему по числу карточек
-    ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП8 и КП16; не реализовано, PLAN.md, 51.52).
+    ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП8 и КП16; реализовано 24.11.2026, PLAN.md, 51.52).
 
 Подавление watcher-а (`suppress_paths`) в inner-функциях выполняется только
 при наличии `AppState` — из CLI-процесса watcher приложения обязан видеть

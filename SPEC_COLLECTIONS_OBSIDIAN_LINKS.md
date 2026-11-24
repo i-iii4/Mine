@@ -1,6 +1,6 @@
 # SPEC: Obsidian-First Collections
 
-**Состояние:** реализовано, кроме решения 24.11.2026 о порядке коллекций (К6, «Место новой коллекции»): оно не реализовано, PLAN.md, 51.52. Источник: раздел «Status» ниже; PLAN.md, Phase 44. **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано, включая решение 24.11.2026 о порядке коллекций (К6, «Место новой коллекции»; PLAN.md, 51.52). Источник: раздел «Status» ниже; PLAN.md, Phase 44. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
 Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md)
 
@@ -37,7 +37,7 @@ not rewrite user files.
 
 Решение пользователя 24.11.2026: ручной порядок коллекций уходит из страниц в
 файл `.mine/collection-order.json`, страницы коллекций поле `position` больше
-не хранят. Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>); не реализовано, PLAN.md, 51.52. Правила К6 и
+не хранят. Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>); реализовано 24.11.2026, PLAN.md, 51.52. Правила К6 и
 «Место новой коллекции» ниже переписаны по нему.
 
 ## Decision

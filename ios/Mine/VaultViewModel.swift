@@ -10,10 +10,44 @@ struct Channel: Identifiable {
     let thumbSlugs: [String]
 }
 
+/// The space's order of collections, `.mine/collection-order.json`, which the
+/// iOS app only reads (SPEC_COLLECTION_ORDER.md, КП3, КП15).
+enum CollectionOrderFile {
+    static let folder = ".mine"
+    static let name = "collection-order.json"
+
+    /// Whether the core may read the file: true when its content is on this
+    /// device or there is no file. A file whose content is in iCloud is asked
+    /// for, and until it arrives the list follows the order without the file
+    /// (КП3); its arrival rescans through the metadata query.
+    static func contentIsHere(inVault vaultPath: String) -> Bool {
+        let folderURL = URL(fileURLWithPath: vaultPath).appendingPathComponent(folder)
+        let url = folderURL.appendingPathComponent(name)
+        let manager = FileManager.default
+        // An evicted item is a hidden `.<name>.icloud` placeholder beside it.
+        var inCloud = manager.fileExists(atPath: folderURL.appendingPathComponent(".\(name).icloud").path)
+        if !inCloud, manager.fileExists(atPath: url.path),
+           let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
+           values.isUbiquitousItem == true {
+            inCloud = values.ubiquitousItemDownloadingStatus == .notDownloaded
+        }
+        guard inCloud else { return true }
+        do {
+            try manager.startDownloadingUbiquitousItem(at: url)
+        } catch {
+            NSLog("[Mine] could not ask iCloud for the collection order: %@", error.localizedDescription)
+        }
+        return false
+    }
+}
+
 /// Bridge between SwiftUI and Rust core via UniFFI.
 @MainActor
 class VaultViewModel: ObservableObject {
     @Published var blocks: [FfiLightBlock] = []
+    /// The collection pages in the order of collections, with card counts
+    /// (SPEC_COLLECTION_ORDER.md, КП16).
+    @Published var collections: [FfiCollectionCount] = []
     @Published var isLoading = false
     @Published var error: String?
     @Published var blockCount: UInt32 = 0
@@ -28,23 +62,14 @@ class VaultViewModel: ObservableObject {
         let allThumbs = blocks.map { $0.slug }
         var result = [Channel(id: "__all__", label: "Everything", count: blocks.count, thumbSlugs: Array(allThumbs))]
 
-        // Group by tags
-        var tagMap: [String: [FfiLightBlock]] = [:]
-        for block in blocks {
-            for tag in block.tags {
-                tagMap[tag, default: []].append(block)
-            }
-        }
-
-        // Sort by count DESC
-        let sorted = tagMap.sorted { $0.value.count > $1.value.count }
-        for (tag, tagBlocks) in sorted {
-            let thumbs = tagBlocks.map { $0.slug }
+        // The collections as the core lists them: pages only, in the order
+        // of collections (SPEC_COLLECTION_ORDER.md, КП4).
+        for collection in collections {
             result.append(Channel(
-                id: tag,
-                label: titleFromTag(tag),
-                count: tagBlocks.count,
-                thumbSlugs: Array(thumbs)
+                id: collection.tag,
+                label: titleFromTag(collection.tag),
+                count: Int(collection.blockCount),
+                thumbSlugs: blocksForChannel(collection.tag).map { $0.slug }
             ))
         }
         return result
@@ -72,6 +97,7 @@ class VaultViewModel: ObservableObject {
         BookmarkManager.save(url)
         _ = url.startAccessingSecurityScopedResource()
         blocks = []
+        collections = []
         openVault(path: url.path)
     }
 
@@ -84,9 +110,13 @@ class VaultViewModel: ObservableObject {
                 let vault = try ArenaVault.open(vaultPath: path)
                 let indexed = try vault.scanVault()
                 let blocks = try vault.listBlocks()
+                let collections = try vault.listCollections(
+                    readOrderFile: CollectionOrderFile.contentIsHere(inVault: path)
+                )
                 await MainActor.run { [self] in
                     self.vault = vault
                     self.blocks = blocks
+                    self.collections = collections
                     self.blockCount = indexed
                     self.vaultPathString = path
                     self.isLoading = false
@@ -109,7 +139,12 @@ class VaultViewModel: ObservableObject {
 
         let query = NSMetadataQuery()
         query.searchScopes = [vaultPathString]
-        query.predicate = NSPredicate(format: "%K LIKE '*.md'", NSMetadataItemFSNameKey)
+        // The notes, and the order file, whose arrival from iCloud changes
+        // the order of collections (SPEC_COLLECTION_ORDER.md, КП3).
+        query.predicate = NSPredicate(
+            format: "%K LIKE '*.md' OR %K == %@",
+            NSMetadataItemFSNameKey, NSMetadataItemFSNameKey, CollectionOrderFile.name
+        )
 
         let didUpdate = NotificationCenter.default.addObserver(
             forName: .NSMetadataQueryDidUpdate,
@@ -143,13 +178,20 @@ class VaultViewModel: ObservableObject {
 
     private func rescanVault() {
         guard let vault else { return }
+        let path = vaultPathString
 
         Task.detached {
             let _ = try? vault.scanVault()
             let blocks = try? vault.listBlocks()
+            let collections = try? vault.listCollections(
+                readOrderFile: CollectionOrderFile.contentIsHere(inVault: path)
+            )
             await MainActor.run { [self] in
                 if let blocks {
                     self.blocks = blocks
+                }
+                if let collections {
+                    self.collections = collections
                 }
             }
         }

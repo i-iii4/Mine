@@ -23,6 +23,12 @@
 // Contract: argv[1] is an absolute file path. One JSON line on stdout:
 //   {"status":"current"|"downloading"|"not_downloaded"|"not_managed"|"unknown",
 //    "percent": 0.0–100.0 | null}
+//
+// `--uploaded <absolute-path>` asks instead whether iCloud has the file:
+// `ubiquitousItemIsUploadedKey`. One JSON line: {"uploaded": true|false|null},
+// null when the system gives no answer (not in iCloud, unreadable). The move
+// of the collection order waits for it before it changes the pages
+// (SPEC_COLLECTION_ORDER.md, КП12).
 
 import Foundation
 
@@ -33,6 +39,19 @@ struct Output: Codable {
 
 func emit(_ output: Output) -> Never {
     let data = try! JSONEncoder().encode(output)
+    FileHandle.standardOutput.write(data)
+    FileHandle.standardOutput.write(Data("\n".utf8))
+    exit(0)
+}
+
+struct UploadedOutput: Codable {
+    let uploaded: Bool?
+}
+
+if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--uploaded" {
+    let target = URL(fileURLWithPath: CommandLine.arguments[2])
+    let values = try? target.resourceValues(forKeys: [.ubiquitousItemIsUploadedKey])
+    let data = try! JSONEncoder().encode(UploadedOutput(uploaded: values?.ubiquitousItemIsUploaded))
     FileHandle.standardOutput.write(data)
     FileHandle.standardOutput.write(Data("\n".utf8))
     exit(0)

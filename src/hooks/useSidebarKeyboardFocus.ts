@@ -31,6 +31,7 @@ import {
   isKeyboardInText,
   isPrintableKeyboardKey,
 } from "@/lib/keyboardTargets";
+import { isBesideTextPanelRow } from "@/lib/detailPanelRows";
 import { closeOpenMenu, isMenuOpen } from "@/lib/openMenus";
 import {
   focusedRowKey,
@@ -140,9 +141,11 @@ function keyBelongsElsewhere(target: EventTarget | null): boolean {
 }
 
 /** Whether ArrowLeft in an open card or on the graph goes to the rows: the keyboard is
- *  not in text, no layer holds it, and no player in focus seeks with it (М9). */
+ *  not in text, no layer holds it, no player in focus seeks with it (М9), and it is not
+ *  on a row of the card's list beside the text, where ← goes back out of the list (СК5). */
 function arrowGoesToSidebar(target: EventTarget | null): boolean {
   if (isKeyboardInText() || isMenuOpen() || keyBelongsElsewhere(target)) return false;
+  if (isBesideTextPanelRow(document.activeElement)) return false;
   if (document.querySelector("[data-image-preview-overlay]") !== null) return false;
   return document.activeElement?.closest("video, audio") == null;
 }

@@ -122,7 +122,7 @@ fn resolve_media_path(vault_root: &std::path::Path, media_ref: &str) -> Option<P
 }
 
 /// The executable name of the download progress helper.
-const PROGRESS_HELPER: &str = "icloud-progress-helper";
+pub(crate) const PROGRESS_HELPER: &str = "icloud-progress-helper";
 
 /// A bundled Swift helper by its executable name. Helpers travel as bundle
 /// resources, like yt-dlp; in development they sit in `binaries/` where the

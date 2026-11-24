@@ -945,7 +945,8 @@ fn index_md_file_inner(
 
     // Channel files → index as channel, no thumbnail
     if block.frontmatter.block_type == BlockType::Channel {
-        index::upsert_channel_from_block_in_vault(conn, vault, &block)
+        let facts = index::page_order_facts(&block, &content);
+        index::upsert_channel_from_block_in_vault(conn, vault, &block, &facts)
             .with_context(|| format!("indexing channel {}", path.display()))?;
         let audio_invalidated = article_audio::delete_all_artifacts(vault, &block.slug)?;
         return Ok(IndexMdOutcome {
@@ -1377,6 +1378,10 @@ fn perform_rename_match(
         new_slug
     );
 
+    // A collection page that moved keeps its collection's place
+    // (SPEC_COLLECTION_ORDER.md, КП8): its collection is read before the
+    // move reaches the index.
+    let moved_collection = index::channel_tag_of_page(conn, &pending.slug).ok().flatten();
     match index::rename_slug(conn, &pending.slug, new_slug) {
         Ok(true) => {
             if let Err(e) = files::rename_derived_artifacts(vault, &pending.slug, new_slug) {
@@ -1431,7 +1436,11 @@ fn perform_rename_match(
 
     // Re-index the new file so title/tags/preview changes (not just the
     // rename) are captured.
-    index_md_file(conn, vault, new_path, app)
+    let changed = index_md_file(conn, vault, new_path, app)?;
+    if moved_collection.is_some() {
+        index::collection_page_moved(conn, moved_collection.as_deref(), new_slug)?;
+    }
+    Ok(changed)
 }
 
 /// An index that refused a removal is behind the files: the next freshness

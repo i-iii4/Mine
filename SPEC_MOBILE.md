@@ -199,7 +199,7 @@ Masonry-сетка блоков, как на десктопе. Pull-to-refresh. 
 в ручном порядке из `.mine/collection-order.json`, через `ArenaVault.listCollections()`
 и правило ядра; приложение iOS файл только читает, не скачанный файл просит
 скачать. Сейчас список строится из ссылок карточек по числу карточек.
-Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП3 и КП16; не реализовано, PLAN.md, 51.52.
+Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП3 и КП16; реализовано 24.11.2026, PLAN.md, 51.52.
 
 ### 4. Search
 

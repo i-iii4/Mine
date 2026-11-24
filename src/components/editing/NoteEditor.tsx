@@ -58,10 +58,12 @@ import { editorEnvironment, livePreview, omittedEmbedField, type EditorEnvironme
 import { editorHistory, runEditMenuCommand } from "@/lib/editing/menuCommands";
 import { externalChange, externalChangeSpec } from "@/lib/editing/reloadDiff";
 import { revealField } from "@/lib/editing/reveal";
+import { caretAtTextEnd, focusTextEnd } from "@/lib/editing/textEnd";
 import { SaveQueue, type SaveAnswer } from "@/lib/editing/saveQueue";
 import { mineMarkdownLanguage, NODE } from "@/lib/editing/syntax";
 import { safeMarkdownUrl } from "@/lib/markdownUrl";
 import { holdNoteForEditing } from "@/lib/noteEditSessions";
+import { registerNoteTextEnd } from "@/lib/noteTextEnd";
 import { listenPage } from "@/lib/pageEvents";
 import { matchHeading, parseArticleAnchor, sourceHeadings, type ArticleAnchor } from "@/lib/reading/anchors";
 import { openLinkInBrowser } from "@/lib/systemActions";
@@ -727,6 +729,14 @@ function EditorSession({
       },
     });
 
+    // The end of the text for the keys into the open card's lists of cards
+    // (SPEC_KEYBOARD.md, СК3, СК5): the main text only, never a cell's editor.
+    const releaseTextEnd = registerNoteTextEnd({
+      element: created.dom,
+      caretAtEnd: () => document.activeElement === created.contentDOM && !created.composing && caretAtTextEnd(created.state),
+      focusAtEnd: () => focusTextEnd(created),
+    });
+
     // The backend's flush (Л3.9): write now, then answer.
     const flushRequests = listenPage<FlushEditsPayload>("flush-edits", (event) => {
       void queue.flush().finally(() => {
@@ -772,6 +782,7 @@ function EditorSession({
       void changes.then((unlisten) => unlisten(), (error: unknown) => logFailure(NOTE_SESSION_LOG, error));
       hold.release();
       releaseEditMenu();
+      releaseTextEnd();
       if (published !== null) latest.current.onTextSelection?.(null);
       // The session ends after its last write (Л3.2): the queue keeps the
       // body the view held, the view can go now.

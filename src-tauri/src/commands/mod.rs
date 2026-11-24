@@ -12,6 +12,7 @@ pub mod card_associations;
 pub mod channels;
 pub mod clipboard;
 pub mod clipper_setup;
+pub mod collection_order;
 pub mod cloud_recommendation;
 pub mod conflicts;
 pub mod edit_menu;

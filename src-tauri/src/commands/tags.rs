@@ -506,7 +506,8 @@ mod tests {
         std::fs::write(&path, source).unwrap();
         let parsed = parse_markdown_document(name, source, file_saved_at(&path)).unwrap();
         index::upsert_block(conn, &parsed.block, Some(vault.root())).unwrap();
-        index::upsert_channel_from_block_in_vault(conn, vault, &parsed.block).unwrap();
+        let facts = index::page_order_facts(&parsed.block, source);
+        index::upsert_channel_from_block_in_vault(conn, vault, &parsed.block, &facts).unwrap();
     }
 
     /// The membership Mine reads from the card on disk, after checking that

@@ -8,6 +8,7 @@ pub mod block;
 pub mod card_association;
 pub mod channel;
 pub mod collection;
+pub mod collection_order;
 pub mod markdown;
 pub mod markdown_images;
 pub mod markdown_link;

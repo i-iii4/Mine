@@ -2985,7 +2985,7 @@ dropped, so the post never reaches a later clipper.
 ручной порядок берётся из `.mine/collection-order.json`, а не из `position`
 страниц. Помощник и папка браузера этот файл только читают; новая коллекция
 клиппера пишет страницу без `position` и встаёт первой по правилу ядра
-([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП5 и КП16; не реализовано, PLAN.md, 51.52). Коллекция существует только как
+([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП5 и КП16; реализовано 24.11.2026, PLAN.md, 51.52). Коллекция существует только как
 страница (решение пользователя 10.10.2026,
 [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К1 и
 К9): имена, которые называют только карточки, в список не входят

@@ -274,6 +274,17 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     binding: { key: "ArrowLeft" },
     fixed: "structural",
   },
+  // Out of the very end of the text or off the card's root into the card's
+  // lists of cards: ↓ for a list under the text, → for one beside it
+  // (SPEC_KEYBOARD.md, СК2–СК4). Not on the bottom bar.
+  {
+    id: "element-to-card-rows",
+    name: "Element lists",
+    context: "element",
+    binding: { key: "ArrowDown" },
+    alternates: [{ key: "ArrowRight" }],
+    fixed: "structural",
+  },
 
   // ── Selection ─────────────────────────────────────────────────────────
   {

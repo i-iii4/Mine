@@ -6220,6 +6220,127 @@
         "scripts/clipper-worker-smoke.mjs"
       ],
       "command": "test:clipper-worker"
+    },
+    {
+      "paths": [
+        "src/hooks/useDetailPanelRowKeys.ts",
+        "src/hooks/useDetailPanelRowKeys.test.tsx",
+        "src/lib/detailPanelRows.ts",
+        "src/lib/detailPanelRows.test.ts",
+        "src/lib/noteTextEnd.ts",
+        "src/lib/noteTextEnd.test.ts",
+        "src/lib/editing/textEnd.ts",
+        "src/lib/editing/textEnd.test.ts"
+      ],
+      "requirement": "SPEC_KEYBOARD.md#### Списки карточек открытой карточки",
+      "tests": [
+        "src/hooks/useDetailPanelRowKeys.test.tsx",
+        "src/lib/detailPanelRows.test.ts",
+        "src/lib/noteTextEnd.test.ts",
+        "src/lib/editing/textEnd.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/editing-card-lists.mjs"
+      ],
+      "requirement": "SPEC_KEYBOARD.md#### Списки карточек открытой карточки",
+      "tests": [
+        "scripts/editing-audit.mjs"
+      ],
+      "command": "test:editing"
+    },
+    {
+      "paths": [
+        "mine-core/src/domain/collection_order.rs",
+        "mine-core/src/domain/collection.rs",
+        "mine-core/src/domain/channel.rs",
+        "mine-core/src/domain/block.rs"
+      ],
+      "requirement": "SPEC_COLLECTION_ORDER.md#### КП4. Правило порядка (ядро)",
+      "tests": [
+        "mine-core/src/domain/collection_order.rs",
+        "mine-core/src/domain/collection.rs",
+        "mine-core/src/domain/channel.rs",
+        "mine-core/src/domain/block.rs",
+        "mine-core/src/save.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src-tauri/src/storage/collection_order.rs",
+        "src-tauri/src/storage/collection_order/tests.rs",
+        "src-tauri/src/storage/mine_file_copy.rs",
+        "src-tauri/src/storage/layout_copy.rs",
+        "src-tauri/src/storage/cloud_files.rs"
+      ],
+      "requirement": "SPEC_COLLECTION_ORDER.md#### КП10. Запись",
+      "tests": [
+        "src-tauri/src/storage/collection_order/tests.rs",
+        "src-tauri/src/storage/mine_file_copy.rs",
+        "src-tauri/src/storage/cloud_files.rs",
+        "src-tauri/src/storage/files.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src-tauri/src/storage/channel_index.rs",
+        "src-tauri/src/storage/migrations.rs",
+        "src-tauri/src/domain/vault.rs",
+        "src-tauri/src/storage/reconcile.rs"
+      ],
+      "requirement": "SPEC_COLLECTION_ORDER.md#### КП11. Индекс",
+      "tests": [
+        "src-tauri/src/storage/index.rs",
+        "src-tauri/src/storage/channel_index.rs",
+        "src-tauri/src/storage/migrations.rs",
+        "src-tauri/src/domain/vault.rs",
+        "src-tauri/src/storage/reconcile.rs",
+        "src-tauri/src/storage/db.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src-tauri/src/commands/collection_order.rs",
+        "src-tauri/src/commands/channels.rs"
+      ],
+      "requirement": "SPEC_COLLECTION_ORDER.md#### КП9. Перестановка",
+      "tests": [
+        "src-tauri/src/commands/channels.rs",
+        "src-tauri/src/commands/collection_order.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src/lib/collectionOrder.ts",
+        "src/lib/collectionOrder.test.ts",
+        "src/lib/commands.ts",
+        "src/lib/commands.test.ts",
+        "src/App.tsx",
+        "src/App.test.tsx"
+      ],
+      "requirement": "SPEC_COLLECTION_ORDER.md#### КП9. Перестановка",
+      "tests": [
+        "src/lib/collectionOrder.test.ts",
+        "src/lib/commands.test.ts",
+        "src/App.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/clipper-worker-smoke.mjs"
+      ],
+      "requirement": "SPEC_COLLECTION_ORDER.md#### КП3. Чтение файла",
+      "tests": [
+        "scripts/clipper-worker-smoke.mjs"
+      ],
+      "command": "test:clipper-worker"
     }
   ],
   "release": null

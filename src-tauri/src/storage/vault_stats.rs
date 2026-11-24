@@ -92,7 +92,7 @@ mod tests {
         );
         let page = make_block("Design", BlockType::Channel, "", &[]);
         insert_block(&conn, &page, &vault);
-        index::upsert_channel_from_block(&conn, &page).unwrap();
+        index::upsert_channel_from_block(&conn, &page, &index::PageOrderFacts::default()).unwrap();
 
         assert_eq!(count_current_collection_cards(&conn, None).unwrap(), 2);
         assert_eq!(

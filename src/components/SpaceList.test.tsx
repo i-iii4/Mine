@@ -18,6 +18,7 @@ function renderList(over: Partial<SpaceListProps> = {}) {
     onReveal: vi.fn(),
     onRequestForget: vi.fn(),
     onRevealCurrent: vi.fn(),
+    onCopyCurrentPath: vi.fn(),
     onAddSpace: vi.fn(),
   };
   const onOpenChange = vi.fn();
@@ -37,7 +38,7 @@ const row = (name: string) => screen.getByRole("menuitem", { name });
 describe("SpaceList", () => {
   it("lists the spaces in their order, then the ones whose folder is gone, then the pinned actions", () => {
     renderList();
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Archive", "Old", "Reveal in Finder", "Add space"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Archive", "Old", "Reveal in Finder", "Copy Path", "Add space"]);
     expect(document.querySelector("[data-vault-switcher-unavailable]")?.textContent).toContain("Gone");
     expect(document.querySelector("[data-vault-switcher-unavailable]")?.textContent).toContain("Unavailable");
   });
@@ -80,20 +81,23 @@ describe("SpaceList", () => {
   });
 
   it("asks for the pinned actions", async () => {
-    const { onRevealCurrent, onAddSpace } = renderList();
+    const { onRevealCurrent, onCopyCurrentPath, onAddSpace } = renderList();
     fireEvent.click(row("Reveal in Finder"));
     await waitFor(() => expect(onRevealCurrent).toHaveBeenCalledTimes(1));
+    fireEvent.click(row("Copy Path"));
+    await waitFor(() => expect(onCopyCurrentPath).toHaveBeenCalledTimes(1));
     fireEvent.click(row("Add space"));
     await waitFor(() => expect(onAddSpace).toHaveBeenCalledTimes(1));
+    expect(onRevealCurrent).toHaveBeenCalledTimes(1);
   });
 
   it("filters by name and by folder as the query is typed, the gone spaces too", () => {
     const { field } = renderList();
     fireEvent.change(field, { target: { value: "arch" } });
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Archive", "Reveal in Finder", "Add space"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Archive", "Reveal in Finder", "Copy Path", "Add space"]);
     expect(document.querySelector("[data-vault-switcher-unavailable]")).toBeNull();
     fireEvent.change(field, { target: { value: "gone" } });
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Reveal in Finder", "Add space"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Reveal in Finder", "Copy Path", "Add space"]);
     expect(document.querySelector("[data-vault-switcher-unavailable]")?.textContent).toContain("Gone");
   });
 

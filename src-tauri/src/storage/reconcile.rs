@@ -181,6 +181,9 @@ struct PreparedSource {
     index_warning: Option<String>,
     stamp: SourceStamp,
     dependency_changed: bool,
+    /// The page's own `saved_at` and `position` for the order of
+    /// collections (SPEC_COLLECTION_ORDER.md, КП11).
+    order_facts: index::PageOrderFacts,
 }
 
 /// What a pass does with a note it must read whose contents iCloud keeps
@@ -1236,6 +1239,19 @@ fn reconcile_source_pass(
     let mut renamed = 0usize;
     let mut committed_sources = Vec::new();
 
+    // A collection page that moved keeps its collection's place
+    // (SPEC_COLLECTION_ORDER.md, КП8): its collection is read before the
+    // pass writes the new page's row.
+    let moved_collections: Vec<(String, &String)> = moved
+        .iter()
+        .filter(|(old_slug, _)| indexed_kinds.get(old_slug) == Some(&SourceKind::Channel))
+        .filter_map(|(old_slug, new_slug)| {
+            index::channel_tag_of_page(&tx, old_slug)
+                .ok()
+                .flatten()
+                .map(|tag| (tag, new_slug))
+        })
+        .collect();
     for (old_slug, new_slug) in moved {
         if indexed_kinds.get(old_slug) == Some(&SourceKind::Block)
             && indexed_kinds.get(new_slug).is_none()
@@ -1263,6 +1279,12 @@ fn reconcile_source_pass(
                 message: format!("{error:#}"),
             }),
         }
+    }
+
+    for (old_tag, new_slug) in &moved_collections {
+        index::collection_page_moved(&tx, Some(old_tag), new_slug)
+            .with_context(|| format!("keep the place of moved collection {old_tag}"))
+            .map_err(ReconcileError::Commit)?;
     }
 
     for (old_slug, new_slug) in moved {
@@ -1555,6 +1577,7 @@ fn prepare_source(
             .map(|(relative, absolute)| DependencyStamp::read(relative, &absolute))
             .collect(),
     };
+    let order_facts = index::page_order_facts(&parsed.block, &content);
     let mut block = parsed.block;
     files::normalize_block_media_refs_for_index(media_resolver, &mut block);
     let kind = if block.frontmatter.block_type == BlockType::Channel {
@@ -1571,6 +1594,7 @@ fn prepare_source(
         index_warning: parsed.index_warning,
         stamp,
         dependency_changed,
+        order_facts,
     })
 }
 
@@ -1607,7 +1631,7 @@ fn apply_prepared_source(
                 })?;
                 let collection_ref =
                     channel_ref_for_slug(media_resolver.link_index(), &source.slug)?;
-                index::upsert_channel_from_block_with_ref(conn, &source.block, &collection_ref)
+                index::upsert_channel_from_block_with_ref(conn, &source.block, &collection_ref, &source.order_facts)
                     .with_context(|| format!("upsert channel {}", source.slug))?;
             }
         }

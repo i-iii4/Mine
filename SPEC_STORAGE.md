@@ -28,11 +28,11 @@ open_memory() -> Result<Connection>                  // для тестов
 
 ### Поколения и восстановление индекса
 
-Общий выбор производной базы реализован в [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs). Приложение, CLI, нативный обработчик и FFI выбирают индекс через `resolve_vault_index` или `open_vault_index`, а не копируют прежнюю базу. Номер схемы принадлежит [migrations.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/migrations.rs). Чистый контракт `INDEX_GENERATION` находится в [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs): `schema-7-semantics-1` (с 11.10.2026: схема 7, таблица `vault_conflicts` по полному пути, SPEC_ICLOUD_CONFLICTS.md; до неё `schema-6-semantics-1`, столбцы связей карточек, SPEC_CARD_ASSOCIATIONS.md). Его совместимость определяется схемой и смыслом проекции, а не версией приложения. База другой версии схемы в выбранном поколении не мигрирует, а откладывается, и строится новая; поэтому каждое изменение схемы меняет и этот ключ: сборки разных схем не делят одно поколение и не откладывают базы друг друга.
+Общий выбор производной базы реализован в [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs). Приложение, CLI, нативный обработчик и FFI выбирают индекс через `resolve_vault_index` или `open_vault_index`, а не копируют прежнюю базу. Номер схемы принадлежит [migrations.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/migrations.rs). Чистый контракт `INDEX_GENERATION` находится в [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs): `schema-11-semantics-1` (с 24.11.2026: схема 11, порядок коллекций в индексе, SPEC_COLLECTION_ORDER.md, КП11; до неё `schema-7-semantics-1`, с 11.10.2026: схема 7, таблица `vault_conflicts` по полному пути, SPEC_ICLOUD_CONFLICTS.md; до неё `schema-6-semantics-1`, столбцы связей карточек, SPEC_CARD_ASSOCIATIONS.md). Его совместимость определяется схемой и смыслом проекции, а не версией приложения. База другой версии схемы в выбранном поколении не мигрирует, а откладывается, и строится новая; поэтому каждое изменение схемы меняет и этот ключ: сборки разных схем не делят одно поколение и не откладывают базы друг друга.
 
 ```text
-<derived_root>/indexes/schema-7-semantics-1/index.db
-<derived_root>/indexes/schema-7-semantics-1/recovery-<slot>/index.db
+<derived_root>/indexes/schema-11-semantics-1/index.db
+<derived_root>/indexes/schema-11-semantics-1/recovery-<slot>/index.db
 ```
 
 После того как `open_vault_index` открыл текущее поколение, остальные поколения пространства (`indexes/<другое поколение>/`) удаляются целиком (SPEC_DEEP_AUDIT.md, Н14, Е5.14). Поколение остаётся, если им пользуется другой процесс: процесс, который выбирает или строит там базу, держит её `selection.lock` или `build.lock`, а процесс с открытой базой держит блокировку SQLite на байте 128 её файла общей памяти `-shm` (`UNIX_SHM_DMS`), и `fcntl(F_GETLK)` её видит. Сбой удаления пишется в журнал и оставляет поколение до следующего открытия. До 13.10.2026 каждое изменение схемы оставляло прежнее поколение навсегда, 150 МБ у одного пространства.
@@ -131,9 +131,15 @@ CREATE TABLE channels (
     description TEXT,
     color TEXT,
     icon TEXT,
-    position INTEGER DEFAULT 0,
-    created_at TEXT NOT NULL
+    position INTEGER DEFAULT 0,      -- место в показанном порядке (SPEC_COLLECTION_ORDER.md, КП11)
+    created_at TEXT NOT NULL,
+    legacy_position INTEGER,         -- `position` страницы как прочитан (схема 11)
+    page_saved_at TEXT               -- `saved_at` страницы как записан (схема 11)
 );
+
+-- Порядок коллекций (схема 11, SPEC_COLLECTION_ORDER.md, КП11)
+CREATE TABLE collection_order_state (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), order_file BLOB);
+CREATE TABLE collection_order_renames (sequence INTEGER PRIMARY KEY AUTOINCREMENT, old_name TEXT NOT NULL, new_name TEXT NOT NULL);
 
 -- FTS5
 CREATE VIRTUAL TABLE blocks_fts USING fts5(title, description, body);
@@ -1281,7 +1287,9 @@ list_pending_thumb_upgrade_blocks(conn: &Connection) -> Result<Vec<PendingThumbU
 search_blocks(conn: &Connection, query: &SearchQuery) -> Result<Vec<IndexedBlock>>
 upsert_channel(conn: &Connection, channel: &Channel) -> Result<i64>
 list_channels(conn: &Connection) -> Result<Vec<Channel>>
-new_channel_position(conn: &Connection) -> Result<i64>
+apply_collection_order(conn: &Connection, order: Option<&OrderFile>) -> Result<()>
+collection_facts(conn: &Connection) -> Result<Vec<CollectionFacts>>
+record_collection_rename(conn: &Connection, old: &str, new: &str) -> Result<()>
 remove_channel(conn: &Connection, tag: &str) -> Result<bool>
 ```
 
@@ -1318,28 +1326,27 @@ remove_channel(conn: &Connection, tag: &str) -> Result<bool>
 - Не переписывает другие `.md` файлы и не трогает source vault
 - Используется как low-level primitive для watcher-based external rename; in-app rename поверх него дополнительно переписывает vault refs и source media
 
-### Поведение list_channels / new_channel_position
+### Поведение list_channels и порядок коллекций
 
-Решение пользователя 24.11.2026: `channels.position` становится местом в порядке из
-`.mine/collection-order.json`, его пишет только `apply_collection_order`;
-появляются `legacy_position` и `page_saved_at`; `new_channel_position` и
-`update_channel_positions` уходят ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП11 и КП17; PLAN.md,
-51.52). Текст ниже описывает код до реализации.
+Решение пользователя 24.11.2026, реализовано (PLAN.md, 51.52):
+[SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП11 и КП17.
 
 - `list_channels` возвращает каналы в порядке `position ASC`, затем стабильный
   `CollectionRef` tie-breaker. Legacy DB column `channels.title` is not a
   display-title source.
-- `new_channel_position` даёт место новой коллекции по правилу mine-core
-  `new_collection_position`: на единицу меньше самой малой `position` строк
-  `channels`, `0` для пустого списка. Новая коллекция встаёт первой, и пишется
-  только её страница: позиции других страниц не меняются (SPEC_DEEP_AUDIT.md,
-  Е6.2, 13.10.2026). Им пользуются `create_channel` приложения, CLI и MCP,
-  импорт Are.na и `create_channel` помощника клиппера. До 13.10.2026 функция
-  называлась `next_channel_position` и давала `max(position) + 1`, а
-  приложение после создания переписывало позиции всех страниц.
-- `position` знаковая (`i64`, в SQLite `INTEGER`): после созданий самая малая
-  позиция уходит ниже нуля. Страница без `position` читается как `0`, как
-  прежде; страницы с позициями от нуля читаются, как читались.
+- `channels.position` это место в показанном порядке, `0` сверху, без
+  пропусков. Его пишет только правило ядра `collection_order::arrange` по
+  порядку, который индекс помнит в `collection_order_state` (последний
+  прочитанный `.mine/collection-order.json`), с переименованиями из
+  `collection_order_renames`. Любое добавление, удаление и переименование
+  строки `channels` пересчитывает места в той же транзакции;
+  `apply_collection_order(conn, order)` берёт новый прочитанный файл.
+- `legacy_position` хранит `position` страницы как прочитан (только для
+  перехода, КП12), `page_saved_at` хранит `saved_at` страницы как записан;
+  `created_at` по-прежнему подставляет время файла, когда поля нет.
+- Схема 11, ключ поколения `schema-11-semantics-1`.
+- `new_channel_position` и `update_channel_positions` удалены: новая коллекция
+  встаёт первой по правилу порядка без записи файла (КП5).
 
 The implementation still uses `channels.tag` and `block_tags.tag` physical
 column names for compatibility, but their semantic value is now

@@ -256,12 +256,15 @@ fallback only; new write paths do not create it.
 ```
 ~/Library/Application Support/com.mine.app/vaults/<vault-id>/
 ├── indexes/
-│   └── schema-7-semantics-1/
+│   └── schema-11-semantics-1/
 │       ├── index.db                 ← производный индекс
 │       ├── recovery-<slot>/index.db  ← база после восстановления
 │       ├── active-slot              ← выбранный номер базы
 │       ├── selection.lock           ← межпроцессный выбор базы
 │       └── build.lock               ← межпроцессная пересборка
+├── collection-order-copy.json       ← копия порядка коллекций этого Мака (SPEC_COLLECTION_ORDER.md, КП3)
+├── collection-order.lock            ← межпроцессная запись порядка коллекций (КП10)
+├── collection-order-migration.json  ← пометка: `position` убран из страниц (КП12)
 └── cache/
     ├── thumbs/                      ← local preview / thumb cache (<slug>.jpg)
     └── audio/                       ← article audio renditions (<slug>.json + <slug>.wav)
@@ -1570,10 +1573,10 @@ so the press proves the drag is over. It sends dnd-kit its Escape cancel
 resets the app's drag state before the click that follows.
 
 A drop applies the new order optimistically (`applyPendingTagOrder` over the
-vault order) and writes to `reorder_channels` afterwards, dropping the optimistic
-order once the reload confirms it or the write fails. `reorder_channels` пишет
-`position` только в существующие страницы коллекций и файлов не создаёт
-(решение 055). Waiting for the round trip
+vault order) and sends `move_collection(tag, after)` afterwards, dropping the
+optimistic order once the reload confirms it or the write fails.
+`move_collection` пишет только `.mine/collection-order.json`, страницы
+коллекций не пишет и не создаёт (решения 055 и 075). Waiting for the round trip
 before moving the row made every drop read as a snap-back followed by a jump.
 
 Групповое удаление (решение пользователя 11.10.2026, реализовано 11.10.2026 в
@@ -3350,8 +3353,12 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 
 ### 075: Ручной порядок коллекций в одном файле `.mine/`
 
-Решение пользователя 24.11.2026. Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>); не реализовано
-([PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 51.52).
+Решение пользователя 24.11.2026. Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>); реализовано 24.11.2026
+([PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 51.52). Модули: правило и формат
+`mine-core/src/domain/collection_order.rs`; файл, копия этого Мака, блокировка,
+переход и слияние `src-tauri/src/storage/collection_order.rs`; общая копия
+служебного файла `.mine/` `src-tauri/src/storage/mine_file_copy.rs`; команда
+`move_collection` и фоновые проходы `src-tauri/src/commands/collection_order.rs`.
 
 1. **Один файл в пространстве.** Порядок хранится в
    `.mine/collection-order.json`: он принадлежит пространству и едет с ним
@@ -3369,7 +3376,10 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
    `placed_at`. Версии iCloud сливаются: основа с самым поздним перемещением,
    более поздние перемещения других версий встают под ближайшую опору.
 5. **Индекс как проекция.** `channels.position` хранит место в вычисленном
-   порядке, поэтому чтения SQL по нему не меняются.
+   порядке, поэтому чтения SQL по нему не меняются. Индекс помнит прочитанный
+   файл (`collection_order_state`) и переименования, которые файл ещё не
+   принял (`collection_order_renames`), поэтому любое изменение строки
+   `channels` сразу ставит её на место (схема 11).
 
 | Вариант | Результат выбора |
 |---|---|

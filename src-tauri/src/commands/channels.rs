@@ -2,10 +2,10 @@
 //
 // Contract: SPEC_INTEGRATION.md#commands/channels
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::HashMap;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 use crate::commands::state::{
     tab_layout, ensure_vault_fresh, read_owned_projection, AppState, CommandError,
@@ -35,8 +35,8 @@ pub struct ChannelDto {
     pub description: Option<String>,
     pub color: Option<String>,
     pub icon: Option<String>,
-    /// Manual order, smallest first; a new collection takes one before the
-    /// first (SPEC_DEEP_AUDIT.md, Е6.2), so it may be below zero.
+    /// Place in the shown order, `0` on top without gaps
+    /// (SPEC_COLLECTION_ORDER.md, КП11).
     pub position: i64,
     pub created_at: String,
     /// Number of blocks with this tag.
@@ -256,9 +256,11 @@ pub(crate) fn create_channel_inner(
     let occupied = files::scan_vault_file_paths(vault)?;
     let tag = mine_core::save::select_unique_file_stem(&tag, "md", &occupied)
         .map_err(|error| CommandError::Internal(error.to_string()))?;
-    let mut channel = Channel::new(&tag, dt).map_err(|e| CommandError::Internal(e.to_string()))?;
-    // First in the manual order, one write of this page only (Е6.2).
-    channel.position = index::new_channel_position(conn)?;
+    let mut channel = Channel::new(&tag, dt.clone()).map_err(|e| CommandError::Internal(e.to_string()))?;
+    // No `position`, and the order file is not written: a page the file does
+    // not know stands first, its `saved_at` the newest of the space
+    // (SPEC_COLLECTION_ORDER.md, КП5).
+    channel.page_saved_at = Some(dt);
 
     let block = channel_to_block(&channel);
     // Existing documents keep their paths; new ones follow the configured layout.
@@ -284,144 +286,6 @@ pub(crate) fn create_channel_inner(
         .unwrap_or(0);
 
     Ok(ChannelDto::from_channel(&channel, count))
-}
-
-/// A single item in a reorder request: tag + new position.
-#[derive(Debug, Deserialize)]
-pub struct ReorderItem {
-    pub tag: String,
-    pub position: i64,
-}
-
-/// Reorder collections by writing each moved one's new `position` into its
-/// page. Only existing pages are written: an item without a page is skipped
-/// and no file is created, the other positions still apply, and the list read
-/// afterwards shows what is really there (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md,
-/// К6).
-///
-/// Off the main thread: it writes one document per moved collection, and a
-/// synchronous command held the window still until the last write landed,
-/// right at the moment of the drop.
-async fn reorder_channels_unannounced(
-    app: AppHandle,
-    webview: tauri::Webview,
-    items: Vec<ReorderItem>,
-) -> Result<(), CommandError> {
-    let space = crate::commands::state::tab_space(&app.state::<AppState>(), &webview)?;
-    tauri::async_runtime::spawn_blocking(move || reorder_channels_blocking(&space, items))
-    .await
-    .map_err(|error| CommandError::Internal(format!("reorder worker failed: {error}")))?
-}
-
-/// [`reorder_channels_unannounced`], then the other tabs of the space hear of the
-/// change (SPEC_TABS.md, В15).
-#[tauri::command]
-pub async fn reorder_channels(app: AppHandle, webview: tauri::Webview, items: Vec<ReorderItem>) -> Result<(), CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
-    let outcome = reorder_channels_unannounced(app, webview, items).await;
-    if outcome.is_ok() {
-        announcing.send(Vec::new());
-    }
-    outcome
-}
-
-fn reorder_channels_blocking(
-    space: &crate::commands::state::OpenSpace,
-    items: Vec<ReorderItem>,
-) -> Result<(), CommandError> {
-    let vault_state = space
-        .vault_state
-        .lock()
-        .map_err(|_| CommandError::Internal("vault state mutex poisoned".into()))?;
-    let vs = vault_state.as_ref().ok_or(CommandError::NoVault)?;
-
-    let existing = index::list_channels(&vs.conn)?;
-    let existing_by_tag = existing
-        .into_iter()
-        .map(|channel| (channel.tag.clone(), channel))
-        .collect::<HashMap<_, _>>();
-    let mut seen = std::collections::HashSet::new();
-    let mut planned_channels = Vec::with_capacity(items.len());
-    let mut writes = Vec::with_capacity(items.len());
-    for item in items {
-        let tag = normalize_collection_ref(&item.tag);
-        if tag.is_empty() {
-            continue;
-        }
-        validate_collection_ref(&tag).map_err(CommandError::Internal)?;
-        if !seen.insert(tag.clone()) {
-            return Err(CommandError::Internal(format!(
-                "duplicate collection in reorder: {tag}"
-            )));
-        }
-        // Only a collection with a page is reordered: the reorder never
-        // creates one (К6). The list read after it shows what is there.
-        let Some(existing) = existing_by_tag.get(&tag) else {
-            continue;
-        };
-        // A collection that keeps its place keeps its document untouched.
-        if existing.position == item.position {
-            continue;
-        }
-        let mut channel = existing.clone();
-        channel.position = item.position;
-        // The page went since the index saw it (deleted outside Mine): no
-        // page, nothing to write; the watcher drops the row.
-        let Some(page) = collection_document_for_mutation(&vs.conn, &vs.vault, &tag)? else {
-            continue;
-        };
-        let path = page.path;
-        // A reorder may only write the collection's own document: the file's
-        // stem is the collection's name. A tag that resolves to a file with a
-        // different stem is a stale index row aimed at another collection's
-        // document — before this guard, such a row (e.g. a pre-rename
-        // `Collections/Видео` phantom next to the real `Видео`) produced two
-        // writes to one path, the staged mutation refused the duplicate, and
-        // every reorder in the space rolled back. The phantom row itself is
-        // swept out by reconciliation; skipping it here keeps the positions of
-        // every real collection applying meanwhile.
-        let owns_document = path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .is_some_and(|stem| stem == tag.rsplit('/').next().unwrap_or(&tag));
-        if !owns_document {
-            continue;
-        }
-        let source_slug = vs
-            .vault
-            .slug_for_path(&path)
-            .map_err(|error| CommandError::Internal(error.to_string()))?;
-        // The page is the user's note: its text, properties and membership
-        // stay; only `position` changes. The write replaces exactly the bytes
-        // the page was found with, so a page edited or removed since refuses
-        // the reorder instead of being recreated.
-        let content = String::from_utf8(page.read).map_err(|error| {
-            CommandError::Internal(format!("collection page is not UTF-8: {error}"))
-        })?;
-        let before = parse_markdown_document(&source_slug, &content, channel.created_at.clone())
-            .map_err(|error| CommandError::Internal(error.to_string()))?
-            .block;
-        let mut after = before.clone();
-        after.frontmatter.position = Some(channel.position);
-        let patched = apply_block_changes(&content, &before, &after).map_err(|_| {
-            CommandError::FrontmatterNotWritable {
-                path: path.display().to_string(),
-            }
-        })?;
-        writes.push(SourceFileWrite::replace(path, content.into_bytes(), patched.into_bytes()));
-        planned_channels.push((channel, source_slug));
-    }
-
-    let staged = StagedSourceMutation::stage(writes).map_err(CommandError::from)?;
-    staged
-        .commit_with_index(&vs.conn, "reorder_channels", |index_conn| {
-            for (channel, source_slug) in &planned_channels {
-                index::upsert_channel_with_source(index_conn, channel, Some(source_slug.as_str()))?;
-            }
-            Ok(())
-        })
-        .map_err(CommandError::from)?;
-    Ok(())
 }
 
 /// Rename a collection: its page, its name in every member's
@@ -665,6 +529,15 @@ fn rename_reconciled_collection(
         written.push(new_path.clone());
     }
 
+    // The order file takes the new name in the same mutation, under its lock
+    // until the mutation is committed (SPEC_COLLECTION_ORDER.md, КП8).
+    let new_tag_ref = crate::domain::collection::collection_ref_from_slug(&new_slug);
+    let order_rename =
+        crate::storage::collection_order::rename_write(conn, vault, &normalized_old, &new_tag_ref);
+    if let Some(rename) = &order_rename {
+        writes.push(rename.write.clone());
+    }
+
     // Watcher suppression is only meaningful inside the app process; a CLI
     // mutation must stay visible to the app's watcher.
     if let Some(state) = state {
@@ -678,12 +551,18 @@ fn rename_reconciled_collection(
         .commit_with_index(conn, "rename_channel", |index_conn| {
             crate::storage::reconcile::remove_source_projection(index_conn, vault, &old_slug)?;
             index::remove_channel(index_conn, &normalized_old)?;
+            if let Some(rename) = &order_rename {
+                index::apply_collection_order(index_conn, Some(&rename.order))?;
+            }
             for path in &written {
                 crate::storage::reconcile::project_source_path(index_conn, vault, path)?;
             }
             Ok(())
         })
         .map_err(CommandError::from)?;
+    if let Some(rename) = order_rename {
+        crate::storage::collection_order::renamed_written(vault, &rename);
+    }
 
     // The page is indexed under the name its file now resolves to.
     let page_tag = index::channel_page_slugs(conn)?
@@ -1296,7 +1175,7 @@ fn channel_to_block(channel: &Channel) -> Block {
             width: None,
             height: None,
             author: None,
-            position: Some(channel.position),
+            position: None,
             color: channel.color.clone(),
             icon: channel.icon.clone(),
         },
@@ -1323,8 +1202,33 @@ fn load_channels(conn: &rusqlite::Connection) -> anyhow::Result<Vec<ChannelDto>>
 mod tests {
     use super::*;
 
+    /// Every file of the space with its bytes, relative to its root.
+    fn space_bytes(vault: &VaultLayout) -> Vec<(String, Vec<u8>)> {
+        let mut paths = files::scan_vault_file_paths(vault).unwrap();
+        paths.sort();
+        paths
+            .into_iter()
+            .map(|path| {
+                let bytes = std::fs::read(vault.root().join(&path)).unwrap();
+                (path, bytes)
+            })
+            .collect()
+    }
+
+    fn order_names(vault: &VaultLayout) -> Vec<String> {
+        let bytes = std::fs::read(crate::storage::collection_order::order_path(vault)).unwrap();
+        mine_core::domain::collection_order::parse(&bytes).unwrap().names()
+    }
+
+    fn listed(conn: &rusqlite::Connection) -> Vec<String> {
+        index::list_channels(conn).unwrap().into_iter().map(|channel| channel.tag).collect()
+    }
+
+    /// КП-Т9 (SPEC_COLLECTION_ORDER.md): a move writes only
+    /// `.mine/collection-order.json`; every note keeps its bytes and no
+    /// other file appears.
     #[test]
-    fn a_reorder_writes_only_the_collections_that_moved() {
+    fn a_move_writes_only_the_order_file() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::with_derived_root(dir.path().join("space"), dir.path().join("derived"))
             .with_write_layout(crate::domain::vault::VaultWriteLayout::standard());
@@ -1332,99 +1236,171 @@ mod tests {
         for (name, position) in [("Art", 0), ("Cities", 1), ("Games", 2)] {
             std::fs::write(
                 vault.block_path(&format!("Collections/{name}")),
-                format!("---\ntype: channel\nposition: {position}\nsaved_at: 2026-04-25T14:00:40Z\n---\n"),
+                format!("---\ntype: channel\nposition: {position}\nsaved_at: 2026-04-25T14:00:4{position}Z\n---\n"),
             )
             .unwrap();
         }
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let state = AppState::new();
-        let main_space = state.open_space_for_test("main", crate::commands::state::VaultState {
-            conn,
-            vault: vault.clone(),
-        });
-        let art_before = std::fs::read(vault.block_path("Collections/Art")).unwrap();
+        let notes_before: Vec<_> = space_bytes(&vault)
+            .into_iter()
+            .filter(|(path, _)| path.ends_with(".md"))
+            .collect();
 
-        // Games moves above Cities; Art keeps its place.
-        reorder_channels_blocking(
-            &main_space,
-            vec![
-                ReorderItem { tag: "Art".into(), position: 0 },
-                ReorderItem { tag: "Games".into(), position: 1 },
-                ReorderItem { tag: "Cities".into(), position: 2 },
-            ],
-        )
-        .unwrap();
+        assert!(crate::storage::collection_order::move_collection(&conn, &vault, "Games", Some("Art")).unwrap());
 
-        assert_eq!(std::fs::read(vault.block_path("Collections/Art")).unwrap(), art_before);
-        let games = std::fs::read_to_string(vault.block_path("Collections/Games")).unwrap();
-        assert!(games.contains("position: 1"), "{games}");
-        let cities = std::fs::read_to_string(vault.block_path("Collections/Cities")).unwrap();
-        assert!(cities.contains("position: 2"), "{cities}");
+        let after = space_bytes(&vault);
+        let notes_after: Vec<_> = after.iter().filter(|(path, _)| path.ends_with(".md")).cloned().collect();
+        assert_eq!(notes_after, notes_before);
+        assert_eq!(after.len(), notes_before.len(), "a file other than the order appeared");
+        assert_eq!(order_names(&vault), ["Art", "Games", "Cities"]);
+        assert_eq!(listed(&conn), ["Art", "Games", "Cities"]);
+
+        // A move onto its own place writes nothing.
+        let order_before = std::fs::read(crate::storage::collection_order::order_path(&vault)).unwrap();
+        assert!(!crate::storage::collection_order::move_collection(&conn, &vault, "Games", Some("Art")).unwrap());
+        assert!(!crate::storage::collection_order::move_collection(&conn, &vault, "Games", Some("Games")).unwrap());
+        assert_eq!(std::fs::read(crate::storage::collection_order::order_path(&vault)).unwrap(), order_before);
+
+        // A name without a page refuses.
+        assert!(matches!(
+            crate::storage::collection_order::move_collection(&conn, &vault, "Pageless", None),
+            Err(crate::storage::collection_order::CollectionOrderError::CollectionNotFound { collection }) if collection == "Pageless"
+        ));
+        assert!(matches!(
+            crate::storage::collection_order::move_collection(&conn, &vault, "Art", Some("Gone")),
+            Err(crate::storage::collection_order::CollectionOrderError::CollectionNotFound { collection }) if collection == "Gone"
+        ));
     }
 
-    /// Every file path of the space, relative to its root, sorted.
-    fn space_paths(vault: &VaultLayout) -> Vec<String> {
-        let mut paths = files::scan_vault_file_paths(vault).unwrap();
-        paths.sort();
-        paths
-    }
-
-    /// К6 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): a reorder that names a
-    /// collection without a page creates no file; the pages that moved get
-    /// their positions.
+    /// КП-Т10, the app's path (SPEC_COLLECTION_ORDER.md, КП5): creating a
+    /// collection writes no order file, its page has no `position`, and it
+    /// stands first, above the order the file keeps.
     #[test]
-    fn a_reorder_creates_no_page_for_a_name_without_one() {
+    fn a_new_collection_stands_first_without_writing_the_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = VaultLayout::with_derived_root(dir.path().join("space"), dir.path().join("derived"))
+            .with_write_layout(crate::domain::vault::VaultWriteLayout::standard());
+        std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
+        for name in ["Art", "Cities"] {
+            std::fs::write(
+                vault.block_path(&format!("Collections/{name}")),
+                "---\ntype: channel\nsaved_at: 2026-04-25T14:00:40Z\n---\n",
+            )
+            .unwrap();
+        }
+        let conn = db::open_or_create(&vault.index_db_path()).unwrap();
+        crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
+        crate::storage::collection_order::move_collection(&conn, &vault, "Cities", None).unwrap();
+        let order_before = std::fs::read(crate::storage::collection_order::order_path(&vault)).unwrap();
+
+        create_channel_inner(&conn, &vault, "Fresh").unwrap();
+
+        assert_eq!(std::fs::read(crate::storage::collection_order::order_path(&vault)).unwrap(), order_before);
+        let page = std::fs::read_to_string(vault.block_path("Collections/Fresh")).unwrap();
+        assert!(!page.contains("position"), "{page}");
+        assert_eq!(listed(&conn), ["Fresh", "Cities", "Art"]);
+    }
+
+    /// КП-Т21 (SPEC_COLLECTION_ORDER.md, КП8): a rename in Mine writes the
+    /// page, the members and the order entry in one mutation; the renamed
+    /// collection keeps its place.
+    #[test]
+    fn a_rename_in_mine_renames_the_order_entry() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::with_derived_root(dir.path().join("space"), dir.path().join("derived"))
             .with_write_layout(crate::domain::vault::VaultWriteLayout::standard());
         std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
         std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
-        for (name, position) in [("Art", 0), ("Cities", 1)] {
+        for name in ["Art", "Cities", "Games"] {
             std::fs::write(
                 vault.block_path(&format!("Collections/{name}")),
-                format!("---\ntype: channel\nposition: {position}\nsaved_at: 2026-04-25T14:00:40Z\n---\n"),
+                "---\ntype: channel\n---\n",
             )
             .unwrap();
         }
-        // A card links a name that has no page.
         std::fs::write(
-            vault.block_path("Cards/Loose"),
-            "---\nsaved_at: 2026-04-25T14:00:40Z\nMine Collections:\n  - \"[[Pageless]]\"\n---\nBody",
+            vault.block_path("Cards/Member"),
+            "---\nsaved_at: 2026-04-25T14:00:40Z\nMine Collections:\n  - \"[[Cities]]\"\n---\nBody",
         )
         .unwrap();
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let state = AppState::new();
-        let main_space = state.open_space_for_test("main", crate::commands::state::VaultState {
-            conn,
-            vault: vault.clone(),
-        });
-        let files_before = space_paths(&vault);
+        crate::storage::collection_order::move_collection(&conn, &vault, "Cities", Some("Games")).unwrap();
+        let before = order_names(&vault);
+        assert_eq!(before.iter().position(|name| name == "Cities"), Some(before.len() - 1));
 
-        reorder_channels_blocking(
-            &main_space,
-            vec![
-                ReorderItem { tag: "Pageless".into(), position: 0 },
-                ReorderItem { tag: "Cities".into(), position: 1 },
-                ReorderItem { tag: "Art".into(), position: 2 },
-            ],
+        rename_channel_inner(None, &conn, &vault, "Cities", "Towns").unwrap();
+
+        let after = order_names(&vault);
+        let expected: Vec<String> = before
+            .iter()
+            .map(|name| if name == "Cities" { "Towns".to_string() } else { name.clone() })
+            .collect();
+        assert_eq!(after, expected);
+        assert_eq!(listed(&conn), expected);
+        let member = std::fs::read_to_string(vault.block_path("Cards/Member")).unwrap();
+        assert!(member.contains("[[Towns]]"), "{member}");
+    }
+
+    /// КП-Т21: a member that cannot take the rename refuses the whole
+    /// mutation; the order file stays as it was with every other file.
+    #[test]
+    fn a_refused_rename_leaves_the_order_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = standard_space(dir.path());
+        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(
+            vault.block_path("Collections/Art"),
+            "---\ntype: channel\nsaved_at: 2026-04-25T14:00:41Z\n---\n",
         )
         .unwrap();
-
-        assert_eq!(space_paths(&vault), files_before, "the reorder created a file");
-        let cities = std::fs::read_to_string(vault.block_path("Collections/Cities")).unwrap();
-        assert!(cities.contains("position: 1"), "{cities}");
-        let art = std::fs::read_to_string(vault.block_path("Collections/Art")).unwrap();
-        assert!(art.contains("position: 2"), "{art}");
+        let card = "---\n  Mine Collections: [\"[[Photos]]\"]\n  saved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
+        std::fs::write(vault.block_path("Cards/Sunset"), card).unwrap();
+        let state = app_state(&vault);
+        let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
-        let conn = &guard.as_ref().unwrap().conn;
-        let listed: Vec<(String, i64)> = index::list_channels(conn)
-            .unwrap()
-            .into_iter()
-            .map(|channel| (channel.tag, channel.position))
-            .collect();
-        assert_eq!(listed, vec![("Cities".to_string(), 1), ("Art".to_string(), 2)]);
+        let vs = guard.as_ref().unwrap();
+        crate::storage::collection_order::move_collection(&vs.conn, &vs.vault, "Art", Some("Photos")).unwrap();
+        let order_before = std::fs::read(crate::storage::collection_order::order_path(&vault)).unwrap();
+        let space_before = space_bytes(&vault);
+
+        let refused = rename_channel_inner(None, &vs.conn, &vs.vault, "Photos", "Pictures");
+
+        assert!(matches!(refused, Err(CommandError::FrontmatterNotWritable { .. })), "{refused:?}");
+        assert_eq!(std::fs::read(crate::storage::collection_order::order_path(&vault)).unwrap(), order_before);
+        assert_eq!(space_bytes(&vault), space_before);
+    }
+
+    /// КП-Т20 (SPEC_COLLECTION_ORDER.md, КП14): a file from a newer Mine
+    /// refuses a move and stays byte for byte; a rename still goes through
+    /// without writing it.
+    #[test]
+    fn a_newer_order_file_refuses_a_move_and_lets_a_rename_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = VaultLayout::with_derived_root(dir.path().join("space"), dir.path().join("derived"))
+            .with_write_layout(crate::domain::vault::VaultWriteLayout::standard());
+        std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
+        std::fs::create_dir_all(vault.mine_dir()).unwrap();
+        for name in ["Art", "Cities"] {
+            std::fs::write(
+                vault.block_path(&format!("Collections/{name}")),
+                "---\ntype: channel\nsaved_at: 2026-04-25T14:00:40Z\n---\n",
+            )
+            .unwrap();
+        }
+        let newer = b"{\"version\":2,\"collections\":[]}\n";
+        std::fs::write(crate::storage::collection_order::order_path(&vault), newer).unwrap();
+        let conn = db::open_or_create(&vault.index_db_path()).unwrap();
+        crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
+
+        assert!(matches!(
+            crate::storage::collection_order::move_collection(&conn, &vault, "Art", None),
+            Err(crate::storage::collection_order::CollectionOrderError::FromNewerMine { version: 2 })
+        ));
+        rename_channel_inner(None, &conn, &vault, "Cities", "Towns").unwrap();
+        assert_eq!(std::fs::read(crate::storage::collection_order::order_path(&vault)).unwrap(), newer);
+        assert!(listed(&conn).contains(&"Towns".to_string()));
     }
 
     /// «Что не меняется» (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): a rename needs
@@ -1664,34 +1640,6 @@ mod tests {
     /// A collection page the user wrote into: text, own properties, a
     /// comment, blank lines, and its own membership in another collection.
     const WRITTEN_PAGE: &str = "---\ntype: channel\n# my note on this collection\naliases:\n  - Pics\nMine Collections:\n  - \"[[Archive]]\"\n\nposition: 0\nsaved_at: 2026-04-25T14:00:40Z\n---\n# Photos\n\nWhy I keep these.\n\n\n\nEnd.\n";
-
-    #[test]
-    fn a_reorder_changes_only_the_position_of_a_written_page() {
-        let dir = tempfile::tempdir().unwrap();
-        let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
-        std::fs::write(
-            vault.block_path("Collections/Art"),
-            "---\ntype: channel\nposition: 1\nsaved_at: 2026-04-25T14:00:40Z\n---\n",
-        )
-        .unwrap();
-        let state = app_state(&vault);
-        let main_space = state.space_for("main").expect("main tab");
-
-        reorder_channels_blocking(
-            &main_space,
-            vec![
-                ReorderItem { tag: "Art".into(), position: 0 },
-                ReorderItem { tag: "Photos".into(), position: 1 },
-            ],
-        )
-        .unwrap();
-
-        assert_eq!(
-            std::fs::read_to_string(vault.block_path("Collections/Photos")).unwrap(),
-            WRITTEN_PAGE.replace("position: 0", "position: 1")
-        );
-    }
 
     #[test]
     fn a_rename_moves_a_written_page_unchanged_and_updates_member_cards() {

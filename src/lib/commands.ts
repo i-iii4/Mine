@@ -105,6 +105,9 @@ function isCommandError(error: unknown): error is CommandError {
     || kind === "space_identity_unreadable"
     || kind === "name_refused"
     || kind === "search_superseded"
+    || kind === "collection_order_in_cloud"
+    || kind === "collection_order_from_newer_mine"
+    || kind === "collection_order_changing"
     || kind === "internal";
 }
 
@@ -158,6 +161,13 @@ function commandErrorMessage(error: CommandError): string {
       // The overlay has dropped the request this answers and never shows it
       // (SPEC_SEARCH.md, «Отмена устаревшего запроса»).
       return "the search was superseded by a newer one";
+    // The texts of SPEC_COLLECTION_ORDER.md, КП10.
+    case "collection_order_in_cloud":
+      return "The collection order is still in iCloud. Try again when it arrives.";
+    case "collection_order_from_newer_mine":
+      return "A newer Mine wrote the collection order. Update Mine to change it.";
+    case "collection_order_changing":
+      return "The collection order kept changing. Try again.";
     case "name_refused":
     case "internal":
       return error.message;
@@ -679,8 +689,13 @@ export const createChannel = (tag: string) =>
 export const createUntitledChannel = () =>
   changed(invoke<Changed<ChannelDto>>("create_untitled_channel"));
 
-export const reorderChannels = (items: { tag: string; position: number }[]) =>
-  invoke<void>("reorder_channels", { items });
+/** Put the collection `tag` right under `after` in the manual order, or
+ *  first when `after` is null (SPEC_COLLECTION_ORDER.md, КП9). Only
+ *  `.mine/collection-order.json` is written, no collection page; the backend
+ *  tells the other tabs. A name the order does not hold is refused with
+ *  `collection_not_found`. */
+export const moveCollection = (tag: string, after: string | null) =>
+  invoke<void>("move_collection", { tag, after });
 
 /** Delete a collection in one backend command: its link comes off every
  *  card and its page goes to the Trash (SPEC_DEEP_AUDIT.md, Н2). The cards

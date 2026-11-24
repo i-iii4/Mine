@@ -422,6 +422,22 @@ pub fn parse_markdown_document(
     }
 }
 
+/// `saved_at` exactly as a note's properties hold it: `None` when the note
+/// has no properties, no such field, or a value that is no time. Unlike
+/// [`parse_markdown_document`], nothing is substituted: the collection order
+/// pairs a renamed page with its entry by this value, and a substitute such
+/// as the file's time differs from device to device
+/// (SPEC_COLLECTION_ORDER.md, КП4).
+#[must_use]
+pub fn written_saved_at(content: &str) -> Option<DateTime> {
+    let FrontmatterBounds::Valid { yaml_start, yaml_end, .. } = frontmatter_bounds(content) else {
+        return None;
+    };
+    let value: Value = serde_yaml::from_str(&content[yaml_start..yaml_end]).ok()?;
+    let raw = value.get("saved_at").and_then(yaml_value_to_string)?;
+    DateTime::new(&raw).ok()
+}
+
 /// Media extension classes — one source for "is this an image / a video",
 /// shared with the preview planner. `File` is everything else that is still a
 /// real attachment.
@@ -2285,6 +2301,20 @@ mod tests {
 
         let channel = parse_frontmatter("type: channel\nsaved_at: 2026-02-26T14:30:00Z").unwrap();
         assert_eq!(channel.block_type, BlockType::Channel);
+    }
+
+    /// SPEC_COLLECTION_ORDER.md, КП4: `saved_at` as written, nothing in its
+    /// place when the note has none, a bad one or no properties.
+    #[test]
+    fn written_saved_at_substitutes_nothing() {
+        assert_eq!(
+            written_saved_at("---\ntype: channel\nsaved_at: 2026-02-02T00:00:00Z\n---\n"),
+            Some(DateTime::new("2026-02-02T00:00:00Z").unwrap())
+        );
+        assert_eq!(written_saved_at("---\ntype: channel\n---\n"), None);
+        assert_eq!(written_saved_at("---\nsaved_at: yesterday\n---\n"), None);
+        assert_eq!(written_saved_at("# A note without properties\n"), None);
+        assert_eq!(written_saved_at("---\n: : broken\n---\n"), None);
     }
 
     /// Pages written before positions became signed read as they did; a new

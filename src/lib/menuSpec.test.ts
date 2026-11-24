@@ -148,9 +148,9 @@ describe("the list of spaces", () => {
     entries: [{ kind: "widget", id: "spaces", widget: { kind: "space_list", spaces: [], unavailable: [], tabs: true } }],
   };
 
-  it("counts at its tallest: the field, eight rows with the list's inset, the line and the two pinned actions", () => {
-    expect(SPACE_LIST_MAX_HEIGHT_PX).toBe(41 + (8 * 32 + 8) + (1 + 8 + 2 * 32));
-    expect(menuSpecSize(spec).size).toEqual({ width: 300, height: 378 + 2 });
+  it("counts at its tallest: the field, eight rows with the list's inset, the line and the three pinned actions", () => {
+    expect(SPACE_LIST_MAX_HEIGHT_PX).toBe(41 + (8 * 32 + 8) + (1 + 8 + 3 * 32));
+    expect(menuSpecSize(spec).size).toEqual({ width: 300, height: 410 + 2 });
   });
 
   it("ends the menu on a space chosen, a space to forget and the pinned actions, not on a folder shown", () => {
@@ -159,6 +159,7 @@ describe("the list of spaces", () => {
     expect(closes({ kind: "switch_space", path: "/a", new_tab: true })).toBe(true);
     expect(closes({ kind: "forget_space", path: "/a" })).toBe(true);
     expect(closes({ kind: "reveal_current_space" })).toBe(true);
+    expect(closes({ kind: "copy_current_space_path" })).toBe(true);
     expect(closes({ kind: "add_space" })).toBe(true);
     expect(closes({ kind: "reveal_space", path: "/a" })).toBe(false);
   });

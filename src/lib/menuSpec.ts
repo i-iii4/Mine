@@ -50,11 +50,12 @@ export const COLLECTION_PICKER_MAX_HEIGHT_PX =
 
 /** The list of spaces at its tallest: the search field, a list of the most
  *  rows a menu's list shows with its own inset (`default`, 8 px), and under
- *  a line the two pinned actions inside the surface's inset. */
+ *  a line the three pinned actions inside the surface's inset: Reveal in
+ *  Finder, Copy Path and Add space. */
 export const SPACE_LIST_MAX_HEIGHT_PX =
   MENU_SEARCH_FIELD_HEIGHT_PX
   + MENU_MAX_VISIBLE_ROWS * MENU_ROW_HEIGHT_PX + MENU_LIST_PADDING_Y_PX.default
-  + 1 + 2 * MENU_SURFACE_INSET_PX + 2 * MENU_ROW_HEIGHT_PX;
+  + 1 + 2 * MENU_SURFACE_INSET_PX + 3 * MENU_ROW_HEIGHT_PX;
 
 /**
  * The clear field the panel keeps round the menu and its submenu: the page
@@ -169,7 +170,7 @@ export function menuActionCloses(spec: MenuSpec, action: MenuAction): boolean {
   }
   if (action.kind === "widget") {
     // The list of spaces: going to a space, the question about taking one
-    // off the list and the two pinned actions end the menu; showing a
+    // off the list and the three pinned actions end the menu; showing a
     // space's folder leaves it for the next folder. A new card's collection
     // leaves it for the card being made: the source closes the menu once
     // the card is made, or says in it why the card could not be.
@@ -177,6 +178,7 @@ export function menuActionCloses(spec: MenuSpec, action: MenuAction): boolean {
       case "switch_space":
       case "forget_space":
       case "reveal_current_space":
+      case "copy_current_space_path":
       case "add_space":
         return true;
       default:

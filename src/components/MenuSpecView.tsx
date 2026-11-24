@@ -210,6 +210,7 @@ function SpaceListView({
   const onReveal = useCallback((path: string) => ask({ kind: "reveal_space", path }), [ask]);
   const onRequestForget = useCallback((path: string) => ask({ kind: "forget_space", path }), [ask]);
   const onRevealCurrent = useCallback(() => ask({ kind: "reveal_current_space" }), [ask]);
+  const onCopyCurrentPath = useCallback(() => ask({ kind: "copy_current_space_path" }), [ask]);
   const onAddSpace = useCallback(() => ask({ kind: "add_space" }), [ask]);
   return (
     <SpaceList
@@ -221,6 +222,7 @@ function SpaceListView({
       onReveal={onReveal}
       onRequestForget={onRequestForget}
       onRevealCurrent={onRevealCurrent}
+      onCopyCurrentPath={onCopyCurrentPath}
       onAddSpace={onAddSpace}
     />
   );

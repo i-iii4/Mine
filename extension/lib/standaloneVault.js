@@ -30,9 +30,11 @@
   /** @typedef {import("../../src/types/generated").VaultWriteLayoutDto} VaultWriteLayoutDto */
   /** What the collection list keeps of the notes. @typedef {Pick<StandaloneStore, "get" | "put">} NotesStore */
   /** A chosen folder and the id its journal entries name it by. @typedef {{ id: string, handle: FileSystemDirectoryHandle }} Binding */
-  /** What the collection list learned of one note. @typedef {{ collection: boolean, position: number | null, collections: string[] }} NoteFacts */
+  /** What the collection list learned of one note: `position` and `saved_at` as the page holds them. @typedef {{ collection: boolean, position: number | null, saved_at: string | null, collections: string[] }} NoteFacts */
   /** A note's facts with the modification time and size it had. @typedef {{ lastModified: number, size: number, note: NoteFacts | null }} NoteStamp */
 
+  /** The order of the space's collections, which the browser folder only reads (SPEC_COLLECTION_ORDER.md, КП1, КП15). */
+  const COLLECTION_ORDER_FILE = ".mine/collection-order.json";
   /** The store of the bytes of a clip's files until its receipt (SPEC_CLIPPER.md, Б13). */
   const PAGE_FILES = "page_files";
   /** Bytes of a file per digest: `crypto.subtle.digest` has no stream (Б13). */
@@ -971,11 +973,10 @@
         ? (await core({ op: "shortest_link", target: target.path, paths: planned, omit_md_ext: false })).target : null;
       const file = await linkTo(cardRole === "file" ? cardFile : null);
       const thumbnail = await linkTo(cardRole === "thumbnail" ? cardFile : posterFile);
-      // A new collection stands first, by the core's one rule over the
-      // positions of the pages there are (SPEC_DEEP_AUDIT.md, Е6.2).
+      // A new collection page carries no position: the order file does not
+      // know it, so the core's order puts it first (SPEC_COLLECTION_ORDER.md, КП5).
       const document = kind === "collection"
-        ? await core({ op: "collection", slug: named.slug, saved_at: request.saved_at ?? now(),
-          positions: (await readNotes(binding, options)).pages.map((page) => page.position ?? 0) })
+        ? await core({ op: "collection", slug: named.slug, saved_at: request.saved_at ?? now() })
         // A capture without a block type is refused here by the core, its
         // request lacking a required field, before anything is recorded.
         : await core({ op: "capture", request: { slug: named.slug, block_type: /** @type {string} */ (request.block_type),
@@ -1125,8 +1126,9 @@
     try { await notesStorage(options)?.put("notes", bindingId, notes); }
     catch (failure) { console.warn("[Mine] collection list could not keep what it read:", String(fieldOf(failure, "message") ?? failure)); }
   }
-  // The collection pages of the folder, with their positions, and each
-  // card's `Mine Collections`, read through the notes cache.
+  // The collection pages of the folder, with the `position` and `saved_at`
+  // the order of collections reads, and each card's `Mine Collections`, read
+  // through the notes cache.
   /**
    * @param {Binding} binding
    * @param {StandaloneOptions | undefined} options
@@ -1154,24 +1156,40 @@
         const previous = known[slug];
         /** @type {NoteFacts | null} */
         let note;
-        if (stamped && previous && previous.lastModified === file.lastModified && previous.size === file.size) {
+        // Facts kept by a build that did not read `saved_at` are read again.
+        if (stamped && previous && previous.lastModified === file.lastModified && previous.size === file.size
+          && (previous.note === null || "saved_at" in previous.note)) {
           note = previous.note;
         } else {
           note = null;
           try {
             const inspected = await core({ op: "inspect", slug, markdown: await file.text() });
             note = { collection: Boolean(inspected.collection), position: inspected.position ?? null,
+              saved_at: inspected.saved_at ?? null,
               collections: Array.isArray(inspected.collections) ? inspected.collections : [] };
           } catch (failure) { if (fieldOf(failure, "code") !== "invalid_request") throw failure; }
         }
         if (stamped) seen[slug] = { lastModified: file.lastModified, size: file.size, note };
-        if (note?.collection) pages.push({ slug, position: note.position });
+        if (note?.collection) pages.push({ slug, position: note.position, saved_at: note.saved_at });
         else if (note?.collections.length) memberships.push(note.collections);
       }
     }
     await scan(binding.handle);
     await rememberNotes(binding.id, seen, options);
     return { pages, memberships };
+  }
+  /**
+   * The text of the order file, `null` without it or without `.mine/`. The
+   * core reads an unusable text as no file (SPEC_COLLECTION_ORDER.md, КП3, КП14).
+   * @param {FileSystemDirectoryHandle} handle
+   * @returns {Promise<string | null>}
+   */
+  async function collectionOrderText(handle) {
+    try { return await (await (await fileAt(handle, COLLECTION_ORDER_FILE)).getFile()).text(); }
+    catch (failure) {
+      if (missing(failure)) return null;
+      throw failure;
+    }
   }
   /**
    * @param {StandaloneOptions} [options]
@@ -1182,12 +1200,14 @@
       const binding = await selectedBinding(options);
       if (!binding) throw error("folder_required", "Choose a folder first");
       await requirePermission(binding.handle);
-      // The same list the app shows: collection pages in their manual order
-      // and how many cards each holds. A collection exists only as its page:
-      // a name cards link without one is not listed
+      // The same list the app shows: collection pages in the order of the
+      // space's order file and how many cards each holds
+      // (SPEC_COLLECTION_ORDER.md, КП4). A collection exists only as its
+      // page: a name cards link without one is not listed
       // (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К1 and К9).
       const { pages, memberships } = await readNotes(binding, options);
-      const channels = await core({ op: "collections", pages, memberships });
+      const order = await collectionOrderText(binding.handle);
+      const channels = await core({ op: "collections", pages, memberships, order });
       return { ok: true, channels };
     } catch (failure) { return failed(undefined, failure); }
   }

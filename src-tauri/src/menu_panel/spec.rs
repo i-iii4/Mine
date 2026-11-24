@@ -308,6 +308,8 @@ pub enum MenuWidgetAction {
     ForgetSpace { path: String },
     /// Show the folder of the space on screen in Finder. Closes the menu.
     RevealCurrentSpace,
+    /// Copy the path of the folder of the space on screen. Closes the menu.
+    CopyCurrentSpacePath,
     /// Ask for a folder to add as a space. Closes the menu.
     AddSpace,
 }
@@ -597,6 +599,7 @@ mod tests {
             (MenuWidgetAction::RevealSpace { path: "/a".to_string() }, r#"{"kind":"reveal_space","path":"/a"}"#),
             (MenuWidgetAction::ForgetSpace { path: "/a".to_string() }, r#"{"kind":"forget_space","path":"/a"}"#),
             (MenuWidgetAction::RevealCurrentSpace, r#"{"kind":"reveal_current_space"}"#),
+            (MenuWidgetAction::CopyCurrentSpacePath, r#"{"kind":"copy_current_space_path"}"#),
             (MenuWidgetAction::AddSpace, r#"{"kind":"add_space"}"#),
         ];
         for (action, json) in actions {

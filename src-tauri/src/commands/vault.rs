@@ -1919,6 +1919,10 @@ fn start_background_sync(app: AppHandle, path: String) -> Result<bool, CommandEr
                             log::warn!("thumb_sweep failed for {}: {:#}", path_for_thread, err)
                         }
                     }
+                    // The index is up to the files: the order of collections
+                    // is read, restored or moved from the pages
+                    // (SPEC_COLLECTION_ORDER.md, КП11, КП12, КП14).
+                    super::collection_order::after_opening(&app_for_thread, &vault);
                     // The opening's pass is followed by a conflict check of
                     // the whole space (SPEC_ICLOUD_CONFLICTS.md, ВК4).
                     super::conflicts::schedule_conflict_check(
