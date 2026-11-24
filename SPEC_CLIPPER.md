@@ -4479,7 +4479,10 @@ Pending upload хранит исходный payload, binding и свидете�
 
 Тот же background pass восстанавливает точный путь и allowlist manifests
 обнаруженных Chrome, Dia, Arc, Edge, Brave, Aside (добавлен 30.09.2026) и
-ego lite (добавлен 24.11.2026: данные в `Application Support/Citro Labs/ego lite`), а
+ego lite (добавлен 24.11.2026: данные в `Application Support/Citro Labs/ego lite`;
+ego lite читает регистрации только при запуске, поэтому после первой записи
+регистрации его нужно один раз перезапустить, до этого клиппер в нём пишет
+«Mine isn't connected to this browser»; проверено 24.11.2026), а
 запущенный Mine повторяет это раз в 5 минут и при возврате в окно
 (SPEC_ONBOARDING.md, О5). Кнопок `Repair registration` и `Check registration`
 с 30.09.2026 нет, ручного ID тоже. Совпадение помощника с бандлом и его
