@@ -67,6 +67,11 @@ iCloud environment».
 конфликтом индексируется как обычно, по текущей версии; отдельной записи в
 `blocks` для версий нет.
 
+Исключение (решение пользователя 24.11.2026): `scan` проверяет ещё
+`.mine/collection-order.json`. Его версии Mine сливает сам, без строки в
+`vault_conflicts` и без уведомления; копии `collection-order <N>.json`
+сливаются так же. Правило слияния: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП13; не реализовано, PLAN.md, 51.52.
+
 **ВК3. Какие пространства.** Только пространство в iCloud: iCloud Drive или
 синхронизируемые им папки Desktop и Documents. Признак:
 `FileManager.default.isUbiquitousItem(at:)` для корня возвращает истину

@@ -818,7 +818,10 @@ opacity, ни layout. Вход/выход text-state анимируется
 `180ms cubic-bezier(0.22, 1, 0.36, 1)`;
 переключение между строками внутри уже активного focus-mode происходит
 мгновенно через `data-sidebar-row-switching="true"` на один animation frame.
-Каналы отсортированы по `channels.position`.
+Каналы отсортированы по `channels.position`. Решение пользователя 24.11.2026: перестановка
+идёт командой `moveCollection(tag, after)` и пишет только
+`.mine/collection-order.json`; `reorderChannels` и `reorderedPositions` уходят
+([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП9; PLAN.md, 51.52). Описание ниже до реализации.
 `channels` является source of truth для порядка; legacy `tags` используется
 только как физическое имя текущего индекса. Строки списка (`orderedTags` в
 `App`) берутся только из `channels`, то есть из страниц коллекций: названия
@@ -1228,8 +1231,9 @@ Sidebar и Detail body не должны рендерить свои допол�
 перечитываются. `Enter` в фильтре сначала проверяет имя
 (`checkNewCollectionName`); отклонённое имя открывает строку создания с ним,
 и причина стоит под именем. Новая коллекция встаёт первой по правилу бэкенда
-(`new_collection_position`, одна запись своей страницы); `reorderChannels` при
-создании не вызывается. Ни один путь не переходит в новую коллекцию. До
+(`new_collection_position`, одна запись своей страницы; с решения 24.11.2026
+правило ядра `collection_order::arrange` без записи порядка,
+SPEC_COLLECTION_ORDER.md, КП5); `reorderChannels` при создании не вызывается. Ни один путь не переходит в новую коллекцию. До
 13.10.2026 путь бокового меню вызывал `reorderChannels` и переписывал позиции
 всех страниц, переключатель коллекций переходил в новую коллекцию, а меню
 `Connect` карточки и выделения, медиа и текст ставили её последней.

@@ -296,7 +296,13 @@ watcher приложения видит те же изменения и сход
     выполняют переименование коллекции; имя с другой папкой отказывает
     (`A collection stays in its folder`);
   - `mine card set`, `unset`, `set-body`, `connect`, `disconnect` и
-    `restore` на странице коллекции индексируют её как коллекцию.
+    `restore` на странице коллекции индексируют её как коллекцию;
+  - порядок коллекций (решение пользователя 24.11.2026): `create` и MCP
+    `collection_create` пишут страницу без `position`, новая коллекция
+    встаёт первой; `rename`, `mine card rename` и `card_rename` страницы
+    переименовывают её запись в `.mine/collection-order.json` той же
+    мутацией; вывод `mine collections` по-прежнему по числу карточек
+    ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП8 и КП16; не реализовано, PLAN.md, 51.52).
 
 Подавление watcher-а (`suppress_paths`) в inner-функциях выполняется только
 при наличии `AppState` — из CLI-процесса watcher приложения обязан видеть

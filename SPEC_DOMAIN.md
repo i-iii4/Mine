@@ -58,6 +58,10 @@ Mine Collections:
   одной страницей, в список не входит и ни в одном счётчике не считается.
   Части `named_only` (коллекции, которые называют только карточки) больше
   нет (реализовано 10.10.2026, PLAN.md, Phase 44).
+- Решение пользователя 24.11.2026: ручной порядок берётся из `.mine/collection-order.json` правилом
+  `collection_order::arrange`, а `new_collection_position` и
+  `Channel::update_position` уходят; `Channel.position` становится местом в
+  вычисленном порядке ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП4 и КП17; PLAN.md, 51.52).
 - `require_collection_pages(selected, with_pages)` в `mine_core::save`: правило
   обоих исполнителей клиппера. Каждая коллекция сохранения должна иметь
   страницу; первая без страницы отказывает с `SaveErrorCode::CollectionNotFound`
@@ -216,7 +220,7 @@ struct VaultLayout {
 приложение открывает пространство через `with_derived_root` с каталогом
 `~/Library/Application Support/com.mine.app/vaults/<vault-id>/`. В самом
 пространстве остаётся только синхронизируемая папка `.mine/` (`vault-id`,
-`layout.json`). `VaultLayout::new(root)` без производного каталога кладёт его
+`layout.json`, с решения 24.11.2026 и `collection-order.json`, [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>)). `VaultLayout::new(root)` без производного каталога кладёт его
 в `root/.mine`. Папка `.arena/` прежних версий читается только для переноса
 (`legacy_arena_dir`, `legacy_index_db_path`, `legacy_thumbs_dir`).
 

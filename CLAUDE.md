@@ -54,6 +54,7 @@
 - [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>): полноценный режим чтения статьи открытой карточки: перенос длинных слов, код в строке, маркер `==…==`, HTML с очисткой, таблицы по правилам Local MD, блоки кода с подсветкой и копированием, Mermaid, выноски Obsidian, формулы KaTeX, сноски, вставки заметок карточкой, флажки задач с записью одного знака в `.md`, общие части для будущего редактора; реализован 18.10.2026 (Phase 49), решения В1 по В3 приняты 18.10.2026
 - [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>): редактирование заметки в открытой карточке в духе Obsidian Live Preview по контрактам редактора Local MD: CodeMirror 6, тело как документ, свойства вне редактора, запись тела со сверкой `body_hash` сразу после правки, внешние изменения и конфликты, таблицы с правкой ячеек, строк и столбцов, меню `[[`, общие элементы с режимом чтения; спецификация и план 18.10.2026 (Phase 50), открытые вопросы ЛВ1 по ЛВ8 за пользователем
 - [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>): коллекции как страницы Obsidian, членство в `Mine Collections` ссылками в кавычках, старые форматы переводит CLI миграции (реализовано); решение 10.10.2026: коллекция существует только как страница с `type: channel`, ссылку на имя без страницы Mine не показывает и не трогает, страницу побочным действием не создаёт, `connect` без страницы отказывает; реализовано 10.10.2026 (Phase 44), живая приёмка за пользователем
+- [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>): ручной порядок коллекций в `.mine/collection-order.json` вместо `position` страниц: формат, правило порядка ядра для всех путей (новая и неизвестная коллекция первой), перестановка только файлом, переименование по `saved_at` и истории, разовый переход со старых `position`, слияние версий iCloud; решение пользователя 24.11.2026, не реализовано (PLAN 51.52)
 - `SPEC_SEARCH.md` — Hybrid Search: FTS5 lexical/alias retrieval, searchable metadata chunks, chunk fuzzy matching, локальные multilingual semantic embeddings (fastembed), deterministic fusion/rerank
 - `SPEC_SEARCH_OVERLAY.md` — поиск по блокам: модальный overlay (`Cmd+F`), список результатов с подсветкой первого совпадения, превью-карточка справа; заменяет невидимый грид-фильтр main search
 - `SPEC_SETTINGS_WINDOW.md` — отдельное окно настроек: Appearance / Spaces / Orphans (сироты-медиа с batch delete/convert), межоконная синхронизация
@@ -437,7 +438,8 @@ local-arena/
 ~/Mine/                             # Пространство — выбирается пользователем
 ├── .mine/
 │   ├── vault-id                    # Sync'ed идентификатор пространства
-│   └── layout.json                 # Целевые папки записи (читают и приложение, и расширение)
+│   ├── layout.json                 # Целевые папки записи (читают и приложение, и расширение)
+│   └── collection-order.json       # Ручной порядок коллекций (SPEC_COLLECTION_ORDER.md, PLAN 51.52)
 ├── Collections/
 │   └── Красивый веб.md             # Коллекция (frontmatter type: channel)
 ├── Cards/
@@ -465,7 +467,7 @@ local-arena/
     └── audio/
 ```
 
-Коллекции = `.md` файлы с `type: channel` (метаданные в frontmatter: position, color, icon). Блок = `.md` файл + опциональный медиафайл. Collection membership — через `Mine Collections` с quoted Obsidian wikilinks, например `- "[[Красивый веб]]"`; `tags` остаётся пользовательским Obsidian-полем.
+Коллекции = `.md` файлы с `type: channel` (метаданные в frontmatter: color, icon; ручной порядок в `.mine/collection-order.json` по решению 24.11.2026, `SPEC_COLLECTION_ORDER.md`; до реализации в PLAN 51.52 он ещё в `position` страницы). Блок = `.md` файл + опциональный медиафайл. Collection membership — через `Mine Collections` с quoted Obsidian wikilinks, например `- "[[Красивый веб]]"`; `tags` остаётся пользовательским Obsidian-полем.
 
 ## Git
 

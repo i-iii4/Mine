@@ -1320,6 +1320,12 @@ remove_channel(conn: &Connection, tag: &str) -> Result<bool>
 
 ### Поведение list_channels / new_channel_position
 
+Решение пользователя 24.11.2026: `channels.position` становится местом в порядке из
+`.mine/collection-order.json`, его пишет только `apply_collection_order`;
+появляются `legacy_position` и `page_saved_at`; `new_channel_position` и
+`update_channel_positions` уходят ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП11 и КП17; PLAN.md,
+51.52). Текст ниже описывает код до реализации.
+
 - `list_channels` возвращает каналы в порядке `position ASC`, затем стабильный
   `CollectionRef` tie-breaker. Legacy DB column `channels.title` is not a
   display-title source.
