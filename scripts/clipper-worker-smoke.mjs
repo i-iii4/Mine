@@ -194,6 +194,10 @@ async function checkOverlayAcrossPages(worker) {
     // clicks, typing, Escape and scrolling.
     assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-mine-clipper-overlay') ?? false), false);
     assert.equal(await page.evaluate(() => document.elementFromPoint(30, 30)?.id), 'press');
+    // A page without a modal window keeps the clipper's layer ordinary
+    // (SPEC_CLIPPER.md, «Клиппер поверх модального окна страницы», М2).
+    assert.equal(await page.evaluate(() => document.querySelector('[data-mine-clipper-overlay]')
+      .shadowRoot.querySelector('dialog[data-mine-top-layer]').matches(':modal')), false);
     await page.mouse.click(40, 30);
     assert.equal(await page.locator('#press').textContent(), 'Pressed 1');
     await page.locator('#field').click();
@@ -428,6 +432,269 @@ async function checkCropOnPageHidingEmptyElements(worker) {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
+}
+
+// The clipper over a modal window of the page (SPEC_CLIPPER.md, «Клиппер
+// поверх модального окна страницы», 24.11.2026). On lab.mektxt.com the window
+// of an icon is a <dialog> opened with showModal(); it lies in the browser's
+// top layer, above any z-index, and the clipper opened under it, unseen and
+// out of reach. The page here paints every dialog and every backdrop with
+// important rules and moves its window with a transform, as that page does.
+const MODAL_PAGE_PATH = '/modal';
+const MODAL_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Modal page</title>
+<style>html,body{margin:0;height:100%;background:rgb(240,240,240)}#open-first{position:fixed;left:20px;top:20px}
+dialog{background:rgb(0,160,0)!important;border:0!important;padding:0!important;margin:0!important;transform:translateY(0)!important}
+dialog::backdrop{background:rgba(255,0,0,0.5)!important}::backdrop{background:rgba(255,0,0,0.5)!important}
+#first{position:fixed;left:40px;top:40px;width:600px;height:500px}
+#second{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;background:rgb(0,0,160)!important}</style></head>
+<body><button id="open-first" type="button">Open the window</button>
+<dialog id="first"><button id="first-button" type="button">In the window</button></dialog>
+<dialog id="second"><button id="second-button" type="button">In the second window</button></dialog>
+<script>window.pageLog=[];for(const d of document.querySelectorAll('dialog')){d.addEventListener('cancel',()=>pageLog.push('cancel '+d.id));d.addEventListener('close',()=>pageLog.push('close '+d.id));}
+document.getElementById('open-first').addEventListener('click',()=>document.getElementById('first').showModal());
+document.getElementById('first-button').addEventListener('click',()=>pageLog.push('press first-button'));
+document.addEventListener('keydown',(event)=>pageLog.push('key '+event.key));</script></body></html>`;
+// Inside the first window of the page, clear of the clipper in its default place.
+const MODAL_CROP = { x: 100, y: 100, width: 300, height: 200 };
+// A point under the page's backdrop, outside its window and the clipper.
+const BACKDROP_POINT = { x: 20, y: 700 };
+// A point of the crop's notice at the top of the window, over the page's
+// first window.
+const NOTICE_POINT = { x: 560, y: 45 };
+
+async function pixelAt(page, { x, y }) {
+  const image = PNG.sync.read(await page.screenshot({ clip: { x, y, width: 1, height: 1 } }));
+  return [...image.data.subarray(0, 3)];
+}
+
+async function checkClipperOverPageModal(worker) {
+  const server = createServer((request, response) => {
+    if (new URL(request.url, 'http://127.0.0.1').pathname !== MODAL_PAGE_PATH) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(MODAL_PAGE);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}${MODAL_PAGE_PATH}`;
+  const page = await context.newPage();
+  const overlay = page.locator('[data-mine-clipper-overlay]');
+  const panel = page.locator('[data-mine-clipper-panel]');
+  const type = (name) => page.getByRole('tab', { name, exact: true });
+  const openClipper = async () => {
+    await worker.evaluate(async (pageUrl) => {
+      const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === pageUrl);
+      if (!tab) throw new Error('No tab for the page with a modal window');
+      await chrome.tabs.update(tab.id, { active: true });
+      await openClipperUi(tab);
+    }, url);
+    // This page opens as a Screenshot clip: the clipper hides for its first
+    // capture and gives the keyboard back after it.
+    await page.locator('[data-clipper-preview] img').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.waitForFunction(() => document.querySelector('[data-mine-clipper-overlay]')?.style.display !== 'none');
+  };
+  const closeClipper = async () => {
+    await overlay.getByRole('button', { name: 'Close', exact: true }).first().click();
+    await panel.waitFor({ state: 'detached', timeout: 5_000 });
+  };
+  const layer = () => page.evaluate(() => {
+    const dialog = document.querySelector('[data-mine-clipper-overlay]')?.shadowRoot?.querySelector('dialog[data-mine-top-layer]');
+    return dialog ? { open: dialog.open, modal: dialog.matches(':modal') } : null;
+  });
+  // What a person sees and presses at the panel's middle is the clipper.
+  const clipperAtPanel = async () => {
+    const box = await panelBox(page);
+    return page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-mine-clipper-overlay') ?? false,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  };
+  const keyboardInPanel = () => page.evaluate(() => {
+    const host = document.querySelector('[data-mine-clipper-overlay]');
+    return document.activeElement === host && host.shadowRoot.activeElement?.closest('[data-mine-clipper-panel]') != null;
+  });
+  const pageLog = () => page.evaluate(() => [...window.pageLog]);
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(url);
+    // The browser takes two captures a second; the previous check's last one
+    // must not count against this one.
+    await page.waitForTimeout(1_100);
+
+    // М2: no modal window on the page, the layer is ordinary and the page
+    // under the clipper takes the click.
+    await openClipper();
+    assert.deepEqual(await layer(), { open: true, modal: false });
+    assert.equal(await page.evaluate(() => document.elementFromPoint(30, 30)?.id), 'open-first');
+    assert.equal(await keyboardInPanel(), false, 'the clipper took the keyboard over a page without a modal window');
+
+    // М3, М6: the page opens its window, the clipper rises over it and takes
+    // the keyboard; a press in it reaches it.
+    await page.mouse.click(30, 30);
+    await page.waitForFunction(() => document.getElementById('first').open);
+    assert.equal(await clipperAtPanel(), true, 'the page\'s window lies over the clipper');
+    assert.equal(await keyboardInPanel(), true, 'the keyboard stayed outside the clipper over the page\'s window');
+    await type('Content').click();
+    assert.equal(await type('Content').getAttribute('aria-selected'), 'true');
+    assert.deepEqual(await layer(), { open: true, modal: true });
+
+    // М6: closed, the clipper gives the keyboard back to the page's window.
+    await closeClipper();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'first-button');
+
+    // М2, М4: opened over the page's window, the clipper is on top at once
+    // and darkens nothing around itself.
+    const backdropBefore = await pixelAt(page, BACKDROP_POINT);
+    await openClipper();
+    assert.equal(await clipperAtPanel(), true, 'the clipper opened under the page\'s window');
+    assert.equal(await keyboardInPanel(), true);
+    assert.deepEqual(await pixelAt(page, BACKDROP_POINT), backdropBefore, 'the clipper darkened the page around it');
+    assert.deepEqual(await layer(), { open: true, modal: true });
+    assert.deepEqual(await page.evaluate(() => {
+      const dialog = document.querySelector('[data-mine-clipper-overlay]').shadowRoot.querySelector('dialog[data-mine-top-layer]');
+      const look = getComputedStyle(dialog);
+      return { backdrop: getComputedStyle(dialog, '::backdrop').backgroundColor, border: look.borderTopWidth,
+        background: look.backgroundColor, transform: look.transform };
+    }), { backdrop: 'rgba(0, 0, 0, 0)', border: '0px', background: 'rgba(0, 0, 0, 0)', transform: 'none' });
+
+    // М5: Escape keeps the clipper open (Р5), the page's window stays, and the
+    // page under the clipper does not hear it. Chromium closed both windows
+    // on the second Escape when nothing prevented the browser's own close.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+    assert.equal(await panel.isVisible(), true, 'Escape closed the clipper over the page\'s window');
+    assert.deepEqual(await layer(), { open: true, modal: true });
+    assert.equal(await page.evaluate(() => document.getElementById('first').open), true, 'Escape in the clipper closed the page\'s window');
+    assert.deepEqual(await pageLog(), [], 'the page under the clipper heard its Escape');
+    // The keyboard on the body, outside the clipper: Escape still closes
+    // neither, and stays the page's.
+    await page.evaluate(() => document.querySelector('[data-mine-clipper-overlay]').shadowRoot.activeElement?.blur());
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+    assert.equal(await panel.isVisible(), true, 'Escape on the page closed the clipper over the page\'s window');
+    assert.equal(await page.evaluate(() => document.getElementById('first').open), true, 'Escape on the page closed the page\'s window under the clipper');
+    assert.deepEqual(await pageLog(), ['key Escape', 'key Escape', 'key Escape']);
+    assert.deepEqual(await layer(), { open: true, modal: true });
+
+    // М3: the page opens a second window over the whole page while the
+    // clipper is open; the clipper rises over it, and stays over the first
+    // one when the second closes.
+    await page.evaluate(() => document.getElementById('second').showModal());
+    assert.equal(await clipperAtPanel(), true, 'the page\'s second window lies over the clipper');
+    await type('Link').click();
+    assert.equal(await type('Link').getAttribute('aria-selected'), 'true');
+    await page.evaluate(() => document.getElementById('second').close());
+    assert.equal(await clipperAtPanel(), true);
+
+    // М1: the crop's layer lies over the page's window, takes the mouse, and
+    // is not in its own frame.
+    await type('Screenshot').click();
+    await page.locator('[data-clipper-preview] img').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.waitForTimeout(1_100);
+    await overlay.getByRole('button', { name: 'Crop Area', exact: true }).click();
+    const centre = { x: MODAL_CROP.x + MODAL_CROP.width / 2, y: MODAL_CROP.y + MODAL_CROP.height / 2 };
+    const cropOnTop = await page.waitForFunction(({ x, y }) => {
+      const host = document.elementFromPoint(x, y);
+      return host !== null && !host.hasAttribute('data-mine-clipper-overlay') && host.matches('body > div:empty');
+    }, centre, { timeout: 5_000 }).then(() => true, () => false);
+    assert.equal(cropOnTop, true, 'the crop\'s layer is not over the page\'s window');
+    // М4: a capture taken while the crop's layer is up hides the layer, its
+    // dim included, though the layer resets its own look.
+    const dimPoint = { x: MODAL_CROP.x + 20, y: MODAL_CROP.y + MODAL_CROP.height + 40 };
+    assert.ok((await pixelAt(page, dimPoint))[1] < 100, 'the crop\'s dim is not over the page\'s window');
+    await worker.evaluate(async (pageUrl) => {
+      const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === pageUrl);
+      await chrome.tabs.sendMessage(tab.id, { action: 'prepareViewportCapture' });
+    }, url);
+    assert.deepEqual(await pixelAt(page, dimPoint), [0, 160, 0], 'the crop\'s layer stayed in the capture');
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'visible', timeout: 5_000 });
+    assert.equal(await page.evaluate(() => document.getElementById('first').open), true, 'the crop\'s Escape closed the page\'s window');
+    await overlay.getByRole('button', { name: 'Crop Area', exact: true }).click();
+    await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.matches('body > div:empty') ?? false, centre, { timeout: 5_000 });
+    await dragBy(page, { x: MODAL_CROP.x, y: MODAL_CROP.y }, MODAL_CROP.width, MODAL_CROP.height);
+    await page.waitForFunction(({ width, height }) => {
+      const image = document.querySelector('[data-mine-clipper-overlay]')?.shadowRoot?.querySelector('[data-clipper-preview] img');
+      return image?.complete && image.naturalWidth === Math.round(width * devicePixelRatio)
+        && image.naturalHeight === Math.round(height * devicePixelRatio);
+    }, MODAL_CROP, { timeout: 15_000 });
+    const framed = await page.evaluate(async () => {
+      const image = document.querySelector('[data-mine-clipper-overlay]').shadowRoot.querySelector('[data-clipper-preview] img');
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const draw = canvas.getContext('2d');
+      draw.drawImage(image, 0, 0);
+      return [...draw.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data.subarray(0, 3)];
+    });
+    // The page's window is rgb(0, 160, 0); the crop's dim would halve it.
+    assert.ok(framed[1] > 140 && framed[0] < 40 && framed[2] < 40, `the frame is not of the page's window: ${framed}`);
+    assert.equal(await panel.isVisible(), true, 'the clipper did not come back after the crop');
+    assert.deepEqual(await layer(), { open: true, modal: true });
+    assert.equal(await clipperAtPanel(), true);
+
+    // М5, М6: closed, the clipper gives the keyboard back to the page's
+    // window, and the next Escape closes that window as usual.
+    await closeClipper();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'first-button');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('first').open);
+    assert.ok((await pageLog()).includes('cancel first'), JSON.stringify(await pageLog()));
+    await checkCropNoticeOverPageModal(worker, `${url}?notice`);
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+// М7: the crop's notice of the fallback path (no clipper on the page) is
+// seen over the page's modal window and leaves that window pressable; a
+// window the page opens while the notice shows stays under it. A page where
+// the clipper never opened, so that the crop's result goes to the notice.
+async function checkCropNoticeOverPageModal(worker, url) {
+  const page = await context.newPage();
+  const noticeShown = async () => (await pixelAt(page, NOTICE_POINT)).every((channel) => channel < 60);
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(url);
+    await page.waitForTimeout(1_100);
+    await page.mouse.click(30, 30);
+    await page.waitForFunction(() => document.getElementById('first').open);
+    assert.equal(await noticeShown(), false);
+    await worker.evaluate(async (pageUrl) => {
+      const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === pageUrl);
+      if (!tab) throw new Error('No tab for the page with a modal window');
+      await chrome.tabs.update(tab.id, { active: true });
+      await chrome.tabs.sendMessage(tab.id, { action: 'startCropOverlay', cropId: 'notice-over-modal' });
+    }, url);
+    const centre = { x: MODAL_CROP.x + MODAL_CROP.width / 2, y: MODAL_CROP.y + MODAL_CROP.height / 2 };
+    await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.matches('body > div:empty') ?? false, centre, { timeout: 5_000 });
+    await dragBy(page, { x: MODAL_CROP.x, y: MODAL_CROP.y }, MODAL_CROP.width, MODAL_CROP.height);
+    const deadline = Date.now() + 5_000;
+    while (!(await noticeShown()) && Date.now() < deadline) await page.waitForTimeout(50);
+    assert.equal(await noticeShown(), true, 'the crop\'s notice is not seen over the page\'s window');
+
+    // The page's window is not made inert by the notice: a press reaches it.
+    const button = await page.locator('#first-button').boundingBox();
+    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+    assert.ok((await pageLogOf(page)).includes('press first-button'), 'a press on the page\'s window did not reach it under the notice');
+    assert.equal(await noticeShown(), true);
+
+    // The page opens a window over the whole page: the notice rises over it.
+    await page.evaluate(() => document.getElementById('second').showModal());
+    assert.equal(await noticeShown(), true, 'the page\'s second window lies over the crop\'s notice');
+  } finally {
+    await page.close();
+  }
+}
+
+/** What the page with a modal window logged. */
+function pageLogOf(page) {
+  return page.evaluate(() => [...window.pageLog]);
 }
 
 // Р10: the header drags by the window chrome's rule, the space's name
@@ -2507,6 +2774,7 @@ try {
   await checkOverlayAcrossPages(worker);
   await checkScreenshotForAnyClip(worker);
   await checkCropOnPageHidingEmptyElements(worker);
+  await checkClipperOverPageModal(worker);
   await checkHeaderDragBySpaceName(worker);
   await checkPreviewPictureStaysPut(worker);
   await checkCollectionsArePages(worker);

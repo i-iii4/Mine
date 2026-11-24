@@ -10,6 +10,8 @@ import { describe, expect, it, vi } from "vitest";
 
 const script = readFileSync("extension/content.js", "utf8");
 const youtubeScript = readFileSync("extension/lib/youtubeSource.js", "utf8");
+// The layer the crop's surfaces lie in (SPEC_CLIPPER.md, «Клиппер поверх модального окна страницы»).
+const topLayerScript = readFileSync("extension/lib/topLayer.js", "utf8");
 const fixture = readFileSync("extension/lib/shopifyDawnProduct.fixtures.html", "utf8");
 const productPage = "https://wallacemercantileshop.com/products/mondrian-light-shorts-mud";
 // A page that hides empty elements with an important rule, the look of the
@@ -39,7 +41,7 @@ function productTab(extraHead = "") {
       onMessage: { addListener: (added: Listener) => { listener = added; } },
     },
   };
-  runInNewContext(`${youtubeScript}\n${script}`, {
+  runInNewContext(`${youtubeScript}\n${topLayerScript}\n${script}`, {
     window: dom.window, document: dom.window.document, URL, chrome, fetch: vi.fn(), console,
     setTimeout, clearTimeout, Node: dom.window.Node, CustomEvent: dom.window.CustomEvent,
     requestAnimationFrame: (callback: () => void) => setTimeout(callback, 0),

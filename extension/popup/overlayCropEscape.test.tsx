@@ -38,12 +38,14 @@ import { closeClipperOverlay, showClipperOverlay } from "./overlay-entry";
 
 const contentScript = readFileSync("extension/content.js", "utf8");
 const youtubeScript = readFileSync("extension/lib/youtubeSource.js", "utf8");
+// The layer the crop's surfaces lie in (SPEC_CLIPPER.md, «Клиппер поверх модального окна страницы»).
+const topLayerScript = readFileSync("extension/lib/topLayer.js", "utf8");
 
 describe("Escape during a crop from the overlay clipper (В4.3)", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", () => Promise.resolve({ text: () => Promise.resolve("") }));
     // The content script runs in the same page as the overlay entry.
-    runInNewContext(`${youtubeScript}\n${contentScript}`, {
+    runInNewContext(`${youtubeScript}\n${topLayerScript}\n${contentScript}`, {
       window, document, URL, console, setTimeout, clearTimeout, Node, CustomEvent, fetch,
       chrome: (globalThis as unknown as { chrome: unknown }).chrome,
     });

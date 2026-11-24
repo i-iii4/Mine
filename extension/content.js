@@ -2053,10 +2053,11 @@
   // the cropped dataUrl back to background with "cropDone". Background persists
   // the result and reopens the popup, which rehydrates state from session storage.
 
-  /** @type {HTMLDivElement | null} */
-  let cropOverlayHost = null;
-  /** @type {HTMLDivElement | null} */
-  let cropToastHost = null;
+  /** @typedef {{ host: HTMLDivElement, layer: import("./lib/topLayer.types").MineLayer }} CropSurface */
+  /** @type {CropSurface | null} */
+  let cropOverlay = null;
+  /** @type {CropSurface | null} */
+  let cropToast = null;
   // The crop under way, from its start until its result is handed over,
   // capture included. One at a time: another start meanwhile is ignored
   // (SPEC_AUDIT_FIXES.md, В4.3). It carries the id the clipper named it with:
@@ -2065,15 +2066,18 @@
   /** @type {ActiveCrop | null} */
   let activeCrop = null;
 
-  // Above any content of the page: the largest z-index there is (int32 max).
+  // Above any content of the page outside its top layer: the largest z-index
+  // there is (int32 max). A modal window of the page lies in the top layer,
+  // above any z-index; the surface's own layer then opens over it
+  // (SPEC_CLIPPER.md, «Клиппер поверх модального окна страницы»).
   const TOP_OF_PAGE_Z_INDEX = "2147483647";
-  /** The crop's layer covers the window and passes the mouse to its shadow tree. */
+  /**
+   * The host of the crop's layer and of its notice covers the window and
+   * passes the mouse to its shadow tree; the notice places itself in it. A
+   * host that only wrapped the notice would be the containing block of the
+   * fixed layer inside it, with no size of its own.
+   */
   const CROP_LAYER_LOOK = { position: "fixed", inset: "0", "z-index": TOP_OF_PAGE_Z_INDEX, "pointer-events": "none" };
-  /** The crop's notice stands at the top of the window, in the middle. */
-  const CROP_TOAST_LOOK = {
-    position: "fixed", top: "16px", left: "50%", transform: "translateX(-50%)",
-    "z-index": TOP_OF_PAGE_Z_INDEX, "pointer-events": "none",
-  };
 
   /**
    * The host of a layer the crop puts on the page. Its content lives in a
@@ -2095,6 +2099,37 @@
       host.style.setProperty(name, value, "important");
     }
     return host;
+  }
+
+  /**
+   * A crop surface on the page: its host, a closed shadow tree with `css`, and
+   * the layer `markup` lies in, over a modal window of the page while the
+   * page shows one. The host is in the body and the layer follows the page.
+   * The crop's layer takes the mouse and is modal there; the notice is only
+   * seen and leaves the page's window pressable (SPEC_CLIPPER.md, «Клиппер
+   * поверх модального окна страницы», М7).
+   * @param {string} css
+   * @param {string} markup
+   * @param {(shadowRoot: ShadowRoot) => import("./lib/topLayer.types").MineLayer} createLayer
+   * @returns {CropSurface & { shadow: ShadowRoot }}
+   */
+  function showCropSurface(css, markup, createLayer) {
+    const host = createCropLayerHost(CROP_LAYER_LOOK);
+    const shadow = host.attachShadow({ mode: "closed" });
+    const style = document.createElement("style");
+    style.textContent = `:host { all: initial; }${MineTopLayer.LAYER_CSS}${css}`;
+    shadow.appendChild(style);
+    const layer = createLayer(shadow);
+    layer.element.innerHTML = markup;
+    document.body.appendChild(host);
+    layer.follow();
+    return { host, layer, shadow };
+  }
+
+  /** @param {CropSurface} surface */
+  function removeCropSurface(surface) {
+    surface.layer.release();
+    surface.host.remove();
   }
 
   /**
@@ -2135,11 +2170,11 @@
     for (const host of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-mine-clipper-overlay]"))) {
       host.style.display = "none";
     }
-    if (cropOverlayHost) {
-      hideCropLayerForCapture(cropOverlayHost);
+    if (cropOverlay) {
+      hideCropLayerForCapture(cropOverlay.host);
     }
-    if (cropToastHost) {
-      hideCropLayerForCapture(cropToastHost);
+    if (cropToast) {
+      hideCropLayerForCapture(cropToast.host);
     }
     hideFeedButtonsForCapture();
 
@@ -2176,23 +2211,23 @@
   onRetire(showFeedButtonsAfterCapture);
 
   function destroyCropOverlay() {
-    if (cropOverlayHost) {
-      cropOverlayHost.remove();
-      cropOverlayHost = null;
+    if (cropOverlay) {
+      removeCropSurface(cropOverlay);
+      cropOverlay = null;
     }
     document.documentElement.style.cursor = "";
   }
 
   /** @param {string} message */
   function showCropToast(message) {
-    if (cropToastHost) cropToastHost.remove();
+    if (cropToast) removeCropSurface(cropToast);
 
-    const host = createCropLayerHost(CROP_TOAST_LOOK);
-    const shadow = host.attachShadow({ mode: "closed" });
-    shadow.innerHTML = `
-      <style>
-        :host { all: initial; }
+    const toast = showCropSurface(`
         .toast {
+          position: fixed;
+          top: 16px;
+          left: 50%;
+          transform: translateX(-50%);
           background: rgba(0,0,0,0.85);
           color: #fff;
           padding: 10px 16px;
@@ -2202,16 +2237,13 @@
           font-weight: 600;
           box-shadow: 0 4px 24px rgba(0,0,0,0.4);
         }
-      </style>
-      <div class="toast">${message}</div>
-    `;
-    document.body.appendChild(host);
-    cropToastHost = host;
+    `, `<div class="toast">${message}</div>`, MineTopLayer.createNotice);
+    cropToast = toast;
 
     setTimeout(() => {
-      if (cropToastHost === host) {
-        host.remove();
-        cropToastHost = null;
+      if (cropToast === toast) {
+        removeCropSurface(toast);
+        cropToast = null;
       }
     }, 6000);
   }
@@ -2355,13 +2387,8 @@
     /** @type {ActiveCrop} */
     const crop = { id: typeof cropId === "string" ? cropId : null, cancel: () => undefined };
 
-    const host = createCropLayerHost(CROP_LAYER_LOOK);
-    const shadow = host.attachShadow({ mode: "closed" });
-
     // Styles and markup inside shadow — isolated from page CSS
-    shadow.innerHTML = `
-      <style>
-        :host { all: initial; }
+    const surface = showCropSurface(`
         .overlay {
           position: fixed;
           inset: 0;
@@ -2418,17 +2445,16 @@
           font-family: inherit;
           font-size: 11px;
         }
-      </style>
+    `, `
       <div class="overlay">
         <div class="dim"></div>
         <div class="selection"></div>
         <div class="size-label"></div>
         <div class="hint">Click and drag to select area &nbsp;•&nbsp; <kbd>Esc</kbd> to cancel</div>
       </div>
-    `;
-
-    document.body.appendChild(host);
-    cropOverlayHost = host;
+    `, MineTopLayer.create);
+    const { shadow } = surface;
+    cropOverlay = surface;
     activeCrop = crop;
 
     // The markup just written holds every one of these <div> elements.
@@ -2580,8 +2606,8 @@
     activeCrop?.cancel();
     activeCrop = null;
     destroyCropOverlay();
-    cropToastHost?.remove();
-    cropToastHost = null;
+    if (cropToast) removeCropSurface(cropToast);
+    cropToast = null;
     if (window.__mineCrop === pageCrop) delete window.__mineCrop;
   });
 

@@ -6139,6 +6139,56 @@
         "src/components/MetadataRow.test.tsx"
       ],
       "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "extension/lib/topLayer.js",
+        "extension/lib/topLayer.test.ts"
+      ],
+      "requirement": "SPEC_CLIPPER.md#### Клиппер поверх модального окна страницы (24.11.2026)",
+      "tests": [
+        "extension/lib/topLayer.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "extension/content.js",
+        "extension/lib/topLayer.js",
+        "extension/lib/cropLayerPageCss.test.ts",
+        "extension/lib/cropCapture.test.ts",
+        "extension/popup/overlayCropEscape.test.tsx"
+      ],
+      "requirement": "SPEC_CLIPPER.md#### Клиппер поверх модального окна страницы (24.11.2026)",
+      "tests": [
+        "extension/lib/cropLayerPageCss.test.ts",
+        "extension/lib/cropCapture.test.ts",
+        "extension/popup/overlayCropEscape.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "extension/popup/overlay-entry.tsx",
+        "extension/manifest.json"
+      ],
+      "requirement": "SPEC_CLIPPER.md#### Клиппер поверх модального окна страницы (24.11.2026)",
+      "tests": [
+        "extension/popup/overlay-entry.test.tsx",
+        "extension/popup/overlay-entry.mount.test.tsx",
+        "extension/background.messaging.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/clipper-worker-smoke.mjs"
+      ],
+      "requirement": "SPEC_CLIPPER.md#### Клиппер поверх модального окна страницы (24.11.2026)",
+      "tests": [
+        "scripts/clipper-worker-smoke.mjs"
+      ],
+      "command": "test:clipper-worker"
     }
   ],
   "release": null

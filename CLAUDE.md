@@ -387,7 +387,7 @@ local-arena/
 │   │   ├── hooks/              # useClipperState.ts
 │   │   └── lib/                # messaging.ts (типизированный native messaging), openClip.ts (открытый клип вкладки между загрузками страниц), overlayBounds.ts (место и размер оверлея)
 │   ├── dist/                   # Собранный попап (output Vite)
-│   ├── lib/                    # Вендорные библиотеки (Defuddle UMD), ядро сохранения (mineCore.js), extensionBuild.js (сборка работающего фона против сборки на диске), browserFile.js (файл страницы из её кэша и её запросом, SPEC_CLIPPER.md Б5), pageFiles.js (порядок сбора файлов клипа и запрос фона, Б4, Б6, Б11) и др.
+│   ├── lib/                    # Вендорные библиотеки (Defuddle UMD), ядро сохранения (mineCore.js), extensionBuild.js (сборка работающего фона против сборки на диске), browserFile.js (файл страницы из её кэша и её запросом, SPEC_CLIPPER.md Б5), pageFiles.js (порядок сбора файлов клипа и запрос фона, Б4, Б6, Б11), topLayer.js (слой окна клиппера и слоёв обрезки: над модальным окном страницы свой `<dialog>` через `showModal()`, SPEC_CLIPPER.md, «Клиппер поверх модального окна страницы») и др.
 │   ├── icons/                  # Иконки расширения
 │   └── manifest.json           # Manifest V3
 ├── core-ffi/                   # Rust FFI-слой для iOS (UniFFI)

@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { OverlayShell } from "./OverlayShell";
 import type { ClipperEdits } from "./lib/clipperEdits";
@@ -6,6 +7,7 @@ import { DEFAULT_OVERLAY_BOUNDS, OVERLAY_BOUNDS_KEY, parseOverlayBounds, type Ov
 import { rewriteRootForShadow } from "./lib/shadowRootCss";
 import { SYSTEM_SANS_STACK } from "@/lib/fontChoice";
 import { followSystemMotion } from "@/lib/motion";
+import "../lib/topLayer.js";
 
 // Overlay entry — injected into the active tab's content-script isolated
 // world via chrome.scripting.executeScript. Mounts <PopupApp /> inside a
@@ -33,7 +35,7 @@ interface OverlayHandle {
   edits: ClipperEdits;
   /// The page address the clip was opened for.
   pageUrl: string;
-  /// Stops keeping the host in the document.
+  /// Stops keeping the host in the document and closes the panel's layer.
   release: () => void;
 }
 
@@ -91,9 +93,9 @@ async function loadBounds(): Promise<OverlayBounds> {
 /// Keep the overlay's host in the document while the editor is open: a page
 /// that replaces its body or clears it on an in-page navigation takes the
 /// overlay with it otherwise (SPEC_CLIPPER.md, «Доработки после живого
-/// просмотра», Р6). The returned function stops it, before the overlay's own
-/// removal.
-function keepInDocument(host: HTMLElement): () => void {
+/// просмотра», Р6). `onReturn` runs once the host is back. The returned
+/// function stops it, before the overlay's own removal.
+function keepInDocument(host: HTMLElement, onReturn: () => void): () => void {
   let watchedBody: HTMLElement | null = null;
   const bodyObserver = new MutationObserver(check);
   const rootObserver = new MutationObserver(check);
@@ -106,7 +108,10 @@ function keepInDocument(host: HTMLElement): () => void {
   }
   function check() {
     watchBody();
-    if (!host.isConnected) (document.body ?? document.documentElement).appendChild(host);
+    if (host.isConnected) return;
+    (document.body ?? document.documentElement).appendChild(host);
+    // A host taken out of the document took its layer out of the top layer.
+    onReturn();
   }
   rootObserver.observe(document.documentElement, { childList: true });
   watchBody();
@@ -139,7 +144,7 @@ async function mount(generation: number, returnFocus: Element | null, restored: 
   const shadow = host.attachShadow({ mode: "open" });
 
   const style = document.createElement("style");
-  style.textContent = css + `
+  style.textContent = css + MineTopLayer.LAYER_CSS + `
     :host {
       all: initial;
       display: block;
@@ -241,6 +246,10 @@ async function mount(generation: number, returnFocus: Element | null, restored: 
   `;
   shadow.appendChild(style);
 
+  // The panel and its menus lie in one layer, over a modal window of the
+  // page when it shows one (SPEC_CLIPPER.md, «Клиппер поверх модального окна
+  // страницы», М1 to М3).
+  const layer = MineTopLayer.create(shadow);
   const root = document.createElement("div");
   root.id = "root";
   const appRoot = document.createElement("div");
@@ -248,10 +257,10 @@ async function mount(generation: number, returnFocus: Element | null, restored: 
   const floatingRoot = document.createElement("div");
   floatingRoot.id = "floating-root";
   root.append(appRoot, floatingRoot);
-  shadow.appendChild(root);
+  layer.element.appendChild(root);
 
   document.body.appendChild(host);
-  const keep = keepInDocument(host);
+  const keep = keepInDocument(host, layer.place);
   // The level on the shadow's top element: `:root` selects nothing in a
   // shadow root, and the level's rules read an ancestor's attribute
   // (SPEC_MOTION_LEVELS.md, НС7, Р8). The system's flag alone (УД10).
@@ -259,6 +268,7 @@ async function mount(generation: number, returnFocus: Element | null, restored: 
   const release = () => {
     keep();
     stopMotion();
+    layer.release();
   };
 
   // The page under the overlay keeps working: a click outside the panel goes
@@ -266,8 +276,14 @@ async function mount(generation: number, returnFocus: Element | null, restored: 
   // do (SPEC_CLIPPER.md, «Доработки после живого просмотра», Р5).
   const edits: ClipperEdits = { changed: restored?.edited ?? false };
 
+  // The panel is drawn before the layer opens: over a modal window of the
+  // page, `showModal()` gives the keyboard to the first element that takes
+  // it, the panel (М6).
   const reactRoot = createRoot(appRoot);
-  reactRoot.render(<OverlayShell portalContainer={floatingRoot} edits={edits} restored={restored} initialBounds={bounds} />);
+  flushSync(() => {
+    reactRoot.render(<OverlayShell portalContainer={floatingRoot} edits={edits} restored={restored} initialBounds={bounds} />);
+  });
+  layer.follow();
 
   return {
     host, root: reactRoot, returnFocus, hiddenWithKeyboard: false, focusBeforeHide: null,

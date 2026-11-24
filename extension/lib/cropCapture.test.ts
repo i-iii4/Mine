@@ -9,6 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 
 const script = readFileSync("extension/content.js", "utf8");
 const youtubeScript = readFileSync("extension/lib/youtubeSource.js", "utf8");
+// The layer the crop's surfaces lie in (SPEC_CLIPPER.md, «Клиппер поверх модального окна страницы»).
+const topLayerScript = readFileSync("extension/lib/topLayer.js", "utf8");
 const pageA = "https://a.example/story";
 const refusal = "The page changed while the screenshot was taken. Retake it.";
 
@@ -49,7 +51,7 @@ function page(options: { holdCapture?: boolean } = {}) {
       onMessage: { addListener: (added: Listener) => { listener = added; } },
     },
   };
-  runInNewContext(`${youtubeScript}\n${script}`, {
+  runInNewContext(`${youtubeScript}\n${topLayerScript}\n${script}`, {
     window: dom.window, document: dom.window.document, URL, chrome, fetch: vi.fn(), console,
     setTimeout, clearTimeout, Node: dom.window.Node, CustomEvent: dom.window.CustomEvent,
   });
