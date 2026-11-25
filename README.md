@@ -21,7 +21,6 @@
 - One-click import from Are.na
 - Two-phase thumbnails: instant native placeholder, async high-quality upgrade
 - Obsidian-compatible storage: `.md` files and `![[wikilink]]` media, no proprietary IDs
-- iOS companion app (SwiftUI + a shared Rust core via UniFFI) — early
 
 ## Stack
 
@@ -48,7 +47,7 @@ The WebAssembly binding tool must match the pinned Rust dependency (0.2.120).
 
 ## Status
 
-Active development (v0.1.0). The macOS desktop app is the primary target; the iOS app is early.
+Active development (v0.1.0). Mine is a macOS app.
 
 The shared save core is implemented in `mine-core`: native Rust and browser WASM
 use one document model, serializer, naming policy and recovery decisions. The

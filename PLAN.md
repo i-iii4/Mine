@@ -681,7 +681,7 @@ Find; `Close` без слова element; `Navigate` остаётся справ�
 вставка текста создаёт markdown-элемент, URL в тексте не разворачивается в
 клип (обогащение — вне объёма K8).
 
-### Отмена типов и классов карточек — план 27.08.2026 (реализовано 27.08.2026, остаток: IPC/iOS)
+### Отмена типов и классов карточек — план 27.08.2026 (реализовано 27.08.2026, остаток: IPC)
 
 Решение 044, контракт в [SPEC_BLOCK.md](SPEC_BLOCK.md). Этапы: решение
 отображения «только изображение / с информацией» по телу за вычетом
@@ -690,6 +690,8 @@ Find; `Close` без слова element; `Navigate` остаётся справ�
 перестают ставить тип — **сделано 27.08.2026**. Остаток: `block_type` в
 IPC-типах и iOS-мосте (теперь производная проекция) — удаление отдельным
 заходом с пересборкой iOS. `type: channel` остаётся маркером коллекции.
+Часть остатка про iOS-мост отменена: приложение для iPhone удалено решением
+пользователя 24.11.2026 (51.55); в остатке только IPC-типы.
 
 ### Доступ AI к материалам — план 25.08.2026 (принято 27.08.2026, реализация начата)
 
@@ -2015,7 +2017,7 @@ Goal: полноценная поддержка видео-страниц в р�
 | 13.5 | Замена Readability+Turndown на Defuddle в content.js | [x] |
 | 13.6 | Извлечение транскрипта YouTube через Defuddle или API | [x] |
 
-### Phase M1 — Rust core UniFFI bindings [COMPLETED]
+### Phase M1 — Rust core UniFFI bindings [COMPLETED; код удалён 24.11.2026, 51.55]
 
 | # | Task | Status |
 |---|------|--------|
@@ -2026,7 +2028,7 @@ Goal: полноценная поддержка видео-страниц в р�
 | M1.5 | Swift bindings (uniffi-bindgen) | [x] |
 | M1.6 | xcframework для device + simulator | [x] |
 
-### Phase M2 — iOS приложение [IN PROGRESS]
+### Phase M2 — iOS приложение [ОТМЕНЕНО 24.11.2026 решением пользователя, 51.55]
 
 | # | Task | Status |
 |---|------|--------|
@@ -3027,6 +3029,7 @@ Local MD и что изменено, библиотеки с версиями и
 | 51.52 | Ручной порядок коллекций в `.mine/collection-order.json` вместо `position` страниц | DONE 24.11.2026 в коде и тестах; живая приёмка за пользователем | Решение пользователя 24.11.2026 ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), раздел «Реализация»; ARCHITECTURE.md, 075). Ядро: `mine-core/src/domain/collection_order.rs` (`arrange`, `parse`, `serialize`, `to_write`, `moved`, `renamed`, `merge`), `list_collections` по файлу, команды ядра `collections` с `order`, `collection` без `position`, `inspect` с `saved_at`. Mac: `src-tauri/src/storage/collection_order.rs` (чтение без ожидания iCloud, копия этого Мака через общий `mine_file_copy.rs`, блокировка `collection-order.lock`, запись с тремя попытками, восстановление удалённого файла из копии, переход со старых `position` с проверкой и уборкой строки `position` после выгрузки в iCloud, слияние версий), команда `move_collection` вместо `reorder_channels` (`src-tauri/src/commands/collection_order.rs`), индекс схемы 11 (`legacy_position`, `page_saved_at`, `collection_order_state`, `collection_order_renames`; поколение `schema-11-semantics-1`), переименование в Mine пишет запись порядка в той же мутации, переименование снаружи по истории этого Мака, наблюдатель на файл порядка и копии `<N>`, `icloud-progress-helper --uploaded`. Помощник клиппера показывает порядок файла и создаёт страницу без `position`; папка браузера читает файл (`standaloneVault.js`). Фронтенд: `moveCollection`, очередь перемещений со слиянием одной коллекции, уведомление `Could not move the collection`. Проверки: тесты КП-Т1 по КП-Т25, кроме снятого КП-Т24 для iOS (Rust ядра и приложения, Vitest, `test:clipper-worker`, `test:sidebar-reorder`). |
 | 51.53 | `Copy Path` в меню пространств | DONE 24.11.2026 в коде и тестах; живая приёмка за пользователем | Решение пользователя 24.11.2026 ([DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>), меню пространств; [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>), Г1). Под разделителем меню пространств пункт `Copy Path` со значком `Copy` стоит между `Reveal in Finder` и `Add space` и копирует путь к папке текущего пространства. Строка мигает, затем путь уходит в буфер через `copyTextToClipboard` и меню закрывается; сбой записи уходит в журнал под `Could not copy the path`, как у `Copy Path` карточки. Пункт есть в меню на странице и в окне меню: новое действие виджета `copy_current_space_path` (`src-tauri/src/menu_panel/spec.rs`), высота виджета `SPACE_LIST_MAX_HEIGHT_PX` выросла на строку, окно меню 300 × 412. Проверки: `VaultSwitcher.test.tsx`, `SpaceList.test.tsx`, `menuSpec.test.ts`, тест описания меню в `spec.rs`. |
 | 51.54 | Стрелки из текста открытой карточки в списки карточек и обратно | DONE 24.11.2026 в коде и тестах; живая приёмка за пользователем | Решение пользователя 24.11.2026 ([SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_KEYBOARD.md>), «Списки карточек открытой карточки», СК1–СК8). Related notes и блоки связей для клавиатуры один список строк. Из самого конца текста ↓ (список под текстом) или → (список сбоку) ставит фокус на первую или первую видимую строку; с корня карточки ↓ прокручивает, как прежде, пока первая строка не видна целиком, и следующее ↓ ставит фокус на неё, → сразу на первую видимую строку. В списке ↑↓ идут по строкам всех блоков, `Enter` открывает карточку строки, ⌘K открывает меню строки, Escape ставит фокус на корень; ↑ с первой строки (← у списка сбоку) возвращает в конец текста или на корень. Переход через границу только по новому нажатию. Место списка решает его положение относительно текста, а не вид карточки. WebKit прокручивает по удерживаемой стрелке сам до отпускания клавиши, отмена повторов его не останавливает: карточка ставит прокрутку на место, где первая строка вошла в вид. Код: `src/hooks/useDetailPanelRowKeys.ts`, `src/lib/detailPanelRows.ts`, `src/lib/noteTextEnd.ts` и `src/lib/editing/textEnd.ts` (редактор регистрирует конец текста, как для меню Edit), команда `element-to-card-rows` в реестре, исключение ← строки сбоку из М9 в `useSidebarKeyboardFocus.ts`. Проверки: Vitest `useDetailPanelRowKeys.test.tsx` (28, без обработчика клавиш падают 20), `detailPanelRows.test.ts`, `textEnd.test.ts`, `noteTextEnd.test.ts`; сценарий `scripts/editing-card-lists.mjs` в `test:editing` на стенде `/__editing?rows=on` (новые `?frame=rail|stacked` и `?body=short`) в Chromium и WebKit, без обработчика клавиш в Chromium падают 66 проверок из 94; полный `test:editing` 504 прошло, 0 упало. |
+| 51.55 | Удаление приложения для iPhone | DONE 24.11.2026 в коде и документах | Решение пользователя 24.11.2026: «Мне вообще не нужен айфон, просто удали полностью» ([ARCHITECTURE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/ARCHITECTURE.md>), 076). Удалены приложение на SwiftUI, крейт Rust-моста на UniFFI, скрипт сборки библиотеки для iPhone, спецификации приложения и его дизайн-системы, значки iOS из `src-tauri/icons/`; рабочее пространство Cargo из `src-tauri` и `mine-core`, `Cargo.lock` без UniFFI и его зависимостей. Условия сборки `target_os = "ios"` сняты в `cloud_files.rs`, `files.rs`, `search_engine.rs`, `thumbnails.rs`, `util.rs`, `lib.rs`; зависимости `trash`, `openh264`, `fastembed` стали общими; из `storage/db.rs` удалены `read_vault_projection_from` и `recover_projection_read`, которыми пользовался только мост. Флаг `desktop` остаётся ради native-host. Фазы M1 и M2 и остаток решения 044 про мост отмечены. Проверки: `cargo +1.88.0 check --workspace --all-targets --locked`, `cargo clippy --workspace --all-targets`, `bun run bindings:check`, `node scripts/reliability-registry-check.mjs`, `bun run verify:core` — все с кодом 0. |
 
 ### Backlog
 

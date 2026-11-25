@@ -330,7 +330,7 @@ pub(crate) fn exchange_if_unchanged(
     )
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 fn exchange_if_unchanged_with_hooks(
     tmp: &Path,
     path: &Path,
@@ -408,7 +408,7 @@ fn exchange_if_unchanged_with_hooks(
 
 /// Other platforms must provide an atomic exchange before a checked write is
 /// safe.
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+#[cfg(not(target_os = "macos"))]
 fn exchange_if_unchanged_with_hooks(
     tmp: &Path,
     path: &Path,
@@ -1145,15 +1145,11 @@ pub fn delete_user_files(paths: &[PathBuf]) -> Result<()> {
     {
         test_trash::move_all(paths)
     }
-    #[cfg(all(not(test), not(target_os = "ios")))]
+    #[cfg(not(test))]
     {
         system_trash()
             .delete_all(paths)
             .context("failed to move files to the system Trash")
-    }
-    #[cfg(all(not(test), target_os = "ios"))]
-    {
-        anyhow::bail!("system Trash is unavailable; files were not deleted")
     }
 }
 
@@ -1198,16 +1194,12 @@ pub fn trash_user_file(path: &Path) -> Result<TrashedTo> {
     {
         trash_through(&FileManagerTrash, path)
     }
-    #[cfg(all(not(test), not(target_os = "macos"), not(target_os = "ios")))]
+    #[cfg(all(not(test), not(target_os = "macos")))]
     {
         system_trash()
             .delete(path)
             .context("failed to move the file to the system Trash")?;
         Ok(TrashedTo::Unreported)
-    }
-    #[cfg(all(not(test), target_os = "ios"))]
-    {
-        anyhow::bail!("system Trash is unavailable; {} was not deleted", path.display())
     }
 }
 
@@ -1454,7 +1446,6 @@ impl TrashSystem for FileManagerTrash {
 /// let Mine control Finder, is refused outright to a build macOS cannot
 /// identify (a development build, the `mine` CLI under a terminal), and costs
 /// an `osascript` process per file (08.10.2026).
-#[cfg(not(target_os = "ios"))]
 #[cfg_attr(all(test, not(target_os = "macos")), allow(dead_code))]
 fn system_trash() -> trash::TrashContext {
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]

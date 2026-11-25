@@ -57,13 +57,7 @@ fn file_flags(path: &Path) -> Option<u32> {
     std::fs::metadata(path).ok().map(|metadata| metadata.st_flags())
 }
 
-#[cfg(target_os = "ios")]
-fn file_flags(path: &Path) -> Option<u32> {
-    use std::os::ios::fs::MetadataExt;
-    std::fs::metadata(path).ok().map(|metadata| metadata.st_flags())
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+#[cfg(not(target_os = "macos"))]
 fn file_flags(_path: &Path) -> Option<u32> {
     None
 }

@@ -2,19 +2,19 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::time::{Duration, Instant};
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 use anyhow::Context;
 use anyhow::Result;
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 use std::{
     path::PathBuf,
     sync::{Mutex, OnceLock},
 };
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 use fastembed::{EmbeddingModel, InitOptions, TextEmbedding};
 
 use crate::storage::block_queries::{
@@ -26,7 +26,7 @@ use crate::storage::index::{
 };
 
 const SEARCH_EMBEDDING_MODEL_ID: &str = "intfloat/multilingual-e5-small";
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 const SEARCH_EMBEDDING_DIM: usize = 384;
 const SEARCH_EMBEDDING_BATCH: usize = 32;
 const SEMANTIC_CANDIDATE_LIMIT: usize = 200;
@@ -587,12 +587,12 @@ pub fn warm_search_index(
     Ok(changed_chunks + embedded)
 }
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 pub fn warm_search_index_with_default_provider(conn: &Connection) -> Result<usize> {
     warm_search_index(conn, Some(&FASTEMBED_WARM_PROVIDER))
 }
 
-#[cfg(any(target_os = "ios", test))]
+#[cfg(test)]
 pub fn warm_search_index_with_default_provider(conn: &Connection) -> Result<usize> {
     warm_search_index(conn, None)
 }
@@ -2543,39 +2543,39 @@ fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     dot / (norm_a.sqrt() * norm_b.sqrt())
 }
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 fn production_semantic_provider() -> Option<&'static dyn SemanticEmbeddingProvider> {
     Some(&FASTEMBED_QUERY_PROVIDER)
 }
 
-#[cfg(any(target_os = "ios", test))]
+#[cfg(test)]
 fn production_semantic_provider() -> Option<&'static dyn SemanticEmbeddingProvider> {
     None
 }
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 struct FastEmbedSemanticProvider {
     allow_initialize: bool,
 }
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 static FASTEMBED_QUERY_PROVIDER: FastEmbedSemanticProvider = FastEmbedSemanticProvider {
     allow_initialize: false,
 };
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 static FASTEMBED_WARM_PROVIDER: FastEmbedSemanticProvider = FastEmbedSemanticProvider {
     allow_initialize: true,
 };
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 static FASTEMBED_MODEL: OnceLock<Mutex<Option<TextEmbedding>>> = OnceLock::new();
 
 /// The turns at the one model every open space shares.
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 static FASTEMBED_GATE: OnceLock<EmbeddingGate> = OnceLock::new();
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 impl FastEmbedSemanticProvider {
     fn embed_with_prefix(&self, prefix: &str, texts: &[String]) -> Result<Vec<Vec<f32>>> {
         let usage = if prefix == "query" {
@@ -2723,7 +2723,7 @@ impl EmbeddingGate {
     }
 }
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 fn fastembed_cache_dir() -> PathBuf {
     if let Some(cache_dir) = std::env::var_os("FASTEMBED_CACHE_DIR") {
         return PathBuf::from(cache_dir);
@@ -2744,7 +2744,7 @@ fn fastembed_cache_dir() -> PathBuf {
         .join("fastembed")
 }
 
-#[cfg(all(not(target_os = "ios"), not(test)))]
+#[cfg(not(test))]
 impl SemanticEmbeddingProvider for FastEmbedSemanticProvider {
     fn model_id(&self) -> &str {
         SEARCH_EMBEDDING_MODEL_ID

@@ -106,10 +106,11 @@ log = "0.4"
 specta = { version = "=2.0.0-rc.22", features = ["derive"] }
 specta-typescript = { version = "=0.0.9", optional = true }
 
-# OS trash (not available on iOS)
-[target.'cfg(not(target_os = "ios"))'.dependencies]
+# OS trash
 trash = "5"
+# H.264 decoding for video thumbnails
 openh264 = "0.6"
+# Local embeddings for semantic search
 fastembed = "5"
 
 # Native scroll phases. A two-finger swipe reaches the web layer as an

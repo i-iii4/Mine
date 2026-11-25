@@ -407,7 +407,7 @@ pub fn run() {
         .build(application_context())
         .expect("error while building tauri application")
         .run(|app, event| match event {
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => commands::app_open::receive(app, &urls),
             // Quitting keeps every window as it stands for the next launch
             // (SPEC_TABS.md, В33) and finishes what began first: downloads

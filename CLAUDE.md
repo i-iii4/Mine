@@ -28,7 +28,6 @@
 - `SPEC_CLIPPER.md` — спецификация расширения браузера: типы сохранений, popup, native messaging
 - `SPEC_X_THREADS.md` — реализованный сбор авторской цепочки X, границы полноты и проверки; Save сохраняет превью без дополнительных подтверждений
 - `SPEC_SAVE_CORE.md` — общее Rust/WASM-ядро реализовано; контракт операций и открытая реальная приёмка в docs/save-core-acceptance.md, статусы SC0–SC7 в PLAN.md
-- `SPEC_MOBILE.md` — спецификация iOS-приложения: SwiftUI + Rust UniFFI, iCloud sync, Share Extension
 - `SPEC_GRID.md` — спецификация zero-jank masonry grid: Canvas measureText precomputation, dual-path (native grid-lanes + virtualized JS), детерминистические высоты
 - `SPEC_THUMBNAILS.md` — спецификация thumbnail pipeline: two-phase (Rust instant placeholder + WebView async upgrade), event-driven sidebar, виртуализация, поддержка всех форматов расширения через native decoder
 - [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>): лента миниатюр строки бокового меню по ширине: полный список карточек коллекции без предела 20, число плиток по ширине ленты плюс одна обрезанная, дорисовка из известного списка без чтения, уровень `micro` 64 px; требования 24.10.2026, реализация в PLAN 50.41
@@ -43,7 +42,7 @@
 - [SPEC_CARD_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_UNIFIED.md>): одна карточка: вид задаёт только содержимое, два способа отображения (с содержимым и без), положения ленты (`Media and Text`, `Text on Hover`, с 11.11.2026 и `Media Only`), своих форматов у ссылки, файла и соцпоста нет; реализовано 06.10.2026
 - `SPEC_CARD_STATES.md`: единые состояния карточки (наведение, фокус, выделение) и связи карточки с коллекциями в боковом меню; реализовано 28.09.2026
 - [SPEC_CARD_ASSOCIATIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_ASSOCIATIONS.md>): вычисляемые связи карточек (тот же автор, тот же сайт, тот же адрес) без записи в файлы, блоки под Related notes в открытой карточке, лента автора, канал YouTube в `author`; правила утверждены 07.10.2026, реализация в Phase 41
-- `SPEC_ARTICLE_AUDIO.md` — manual article audio renditions: speech prep, derived audio state, desktop/iOS controls. **Функция выключена** (Cargo feature `article-audio` вне `default`, `ARTICLE_AUDIO_ENABLED = false`); процедура включения — в самой спецификации
+- `SPEC_ARTICLE_AUDIO.md` — manual article audio renditions: speech prep, derived audio state, controls. **Функция выключена** (Cargo feature `article-audio` вне `default`, `ARTICLE_AUDIO_ENABLED = false`); процедура включения — в самой спецификации
 - `SPEC_TEXT_SELECTION_EXTRACTION.md` — извлечение выделенного текста статьи в отдельный article-блок и удаление фрагмента из source `.md`
 - `SPEC_MEDIA_ASSET_ACTIONS.md` — media-level hover/drag/actions для конкретного local media asset, независимо от frontmatter/body source
 - `SPEC_INLINE_MEDIA_EXTRACTION.md` — спецификация перетаскивания inline-изображений из статьи в отдельный блок с односторонней связью на исходную заметку
@@ -61,7 +60,6 @@
 - [SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLOR_RULES.md>): закон цвета, три роли (зона, высота, сигнал), постоянные и вывод каждого токена единственной палитры; принят пользователем 05.10.2026, проверяется `src/styles/colorLaw.test.ts`
 - `SPEC_DISTRIBUTION.md` — production-контракт подписи, доставки, обновлений, диагностики; статус DEFERRED по явному продуктовому решению
 - `SPEC_STARTUP_PERFORMANCE.md` — принятый контракт мгновенного запуска: окно и local snapshot образуют отдельный critical path, а клиппер/freshness/preview maintenance выполняются после первого интерактивного кадра
-- `DESIGN_SYSTEM_IOS.md` — дизайн-система iOS: цвета, типографика, компоненты, жесты
 - `SPEC_AI_ACCESS.md` — доступ AI-агентов к материалам: ядро → CLI `mine` → MCP, read-only контракт, JSON-вывод как будущие схемы MCP
 - `SPEC_ONBOARDING.md` — онбординг: расширение как самостоятельная точка входа, установка расширения без терминала, первый запуск, пустая лента, импорт Are.na
 - `SPEC_VAULT_LIFECYCLE.md` — жизненный цикл пространства: раскладка трёх папок и настраиваемые целевые папки, детерминированное правило дублей, перемещения, недоступное пространство, удаление и уборка
@@ -145,10 +143,6 @@
 | Vitest + Testing Library | Frontend-тесты (`bun run test:frontend`) |
 | Playwright + pngjs | Browser acceptance gates: Feed, Graph, cold-space, sidebar reorder |
 | AVFoundation + native Swift helper | Desktop article audio: генерация через `AVSpeechSynthesizer.write`. Не собирается: feature `article-audio` выключена |
-| SwiftUI | iOS UI-фреймворк (нативный, без WebView) |
-| UniFFI (Mozilla) | FFI-генератор: Rust → Swift bindings |
-| AVKit + AVFoundation + AVSpeechSynthesizer | Видео и article audio на iOS (LoopingVideoView, AutoplayVideo, AudioSection) |
-| Xcode | Сборка iOS-приложения, xcframework |
 
 ## Structure
 
@@ -376,7 +370,6 @@ local-arena/
 │   ├── ytdlp-layout.mjs        # Имена каталога yt-dlp и его запускающего файла (общие со сборкой и тестами)
 │   ├── verify-bundle-binaries.mjs # Гейт сборки: каждый Mach-O подписан, нет самораспаковывающихся PyInstaller onefile
 │   ├── native-shell-smoke.mjs  # Packaged macOS WKWebView + Tauri IPC smoke
-│   ├── build-ios.sh            # Сборка Rust core + xcframework для iOS
 │   └── seed-vault.ts, import-arena.ts, fetch-link-thumbs.ts # Утилиты наполнения vault
 ├── extension/                  # Chrome/Safari расширение
 │   ├── background.js           # Service worker: контекстное меню, native messaging
@@ -394,25 +387,6 @@ local-arena/
 │   ├── lib/                    # Вендорные библиотеки (Defuddle UMD), ядро сохранения (mineCore.js), extensionBuild.js (сборка работающего фона против сборки на диске), browserFile.js (файл страницы из её кэша и её запросом, SPEC_CLIPPER.md Б5), pageFiles.js (порядок сбора файлов клипа и запрос фона, Б4, Б6, Б11), topLayer.js (слой окна клиппера и слоёв обрезки: над модальным окном страницы свой `<dialog>` через `showModal()`, SPEC_CLIPPER.md, «Клиппер поверх модального окна страницы») и др.
 │   ├── icons/                  # Иконки расширения
 │   └── manifest.json           # Manifest V3
-├── core-ffi/                   # Rust FFI-слой для iOS (UniFFI)
-│   ├── Cargo.toml              # Зависимости: local-arena (без desktop), uniffi
-│   ├── src/
-│   │   └── lib.rs              # ArenaVault Object, FfiLightBlock Record, scanVault, listBlocks
-│   └── uniffi-bindgen/
-│       └── main.rs             # Генерация Swift bindings
-├── ios/                        # iOS-приложение (SwiftUI)
-│   ├── Mine.xcodeproj
-│   ├── Mine/
-│   │   ├── MineApp.swift # @main, WindowGroup, VaultViewModel
-│   │   ├── ContentView.swift   # Корневой ZStack, сидинг тестовых данных
-│   │   ├── GridView.swift      # Masonry 2 колонки, @State навигация (без NavigationStack)
-│   │   ├── CardViews.swift     # BlockCard роутер, SocialCard, ImageCard, ArticleCard, LinkCard, VideoCard
-│   │   ├── DetailView.swift    # Полный просмотр блока, AutoplayVideo, кастомная кнопка назад
-│   │   ├── VaultViewModel.swift # Мост SwiftUI → Rust FFI (open, scan, listBlocks)
-│   │   ├── Theme.swift         # Arena enum: цвета, отступы, типографика
-│   │   ├── Info.plist          # UILaunchScreen (обязательно для полноэкранного режима)
-│   │   └── TestData/           # Тестовые .md файлы (копируются в Documents при первом запуске)
-│   └── MineCore.xcframework # Скомпилированный Rust core (device + simulator)
 ├── vite.extension.config.ts    # Vite-конфигурация для сборки расширения
 ├── vite.overlay.config.ts      # Vite-конфигурация overlay-варианта расширения
 ├── public/                     # Статические ассеты; tab-first-frame.js показывает новую вкладку, если скрипт страницы не загрузился (SPEC_TABS.md, В26)

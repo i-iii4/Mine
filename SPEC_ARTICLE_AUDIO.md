@@ -2,7 +2,7 @@
 
 **Состояние:** реализовано, функция выключена 12.08.2026 (флаг сборки `article-audio` вне `default`). Источник: раздел «Status» ниже; PLAN.md, Phase 14 и Phase 15. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_MOBILE.md](SPEC_MOBILE.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md)
 
 ## Status: выключено (12.08.2026)
 
@@ -42,7 +42,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 - аудио создаётся только по явному действию пользователя;
 - аудио хранится как local derived artifact per device;
-- desktop и iOS используют один и тот же Rust speech-prep contract;
+- текст для озвучки готовит Rust speech-prep contract;
 - повторное действие пользователя удаляет локальную аудиоверсию;
 - playback ведёт себя как обычный компактный article control, а не как accessibility debug-tool.
 
@@ -73,15 +73,8 @@ v1 поддерживает только `article` blocks.
 
 ### Placement
 
-#### Desktop
-
 - блок `AUDIO` рендерится в fixed metadata rail в `Detail`
 - секция стоит выше `RESOLUTION / FILENAME / DATE`
-
-#### iOS
-
-- compact `AudioSection` рендерится сразу под body H1/display title + author
-- секция стоит перед body статьи
 
 ### Playback expectations
 
@@ -94,7 +87,7 @@ v1 поддерживает только `article` blocks.
 
 ### `PreparedArticleSpeech`
 
-Единый Rust-side preparation result для desktop и iOS:
+Единый Rust-side preparation result:
 
 ```rust
 pub struct PreparedArticleSpeech {
@@ -235,16 +228,6 @@ Desktop хранит audio artifacts в per-vault local derived store:
 - `last_position_ms`
 - `completed_at`
 
-### iOS local artifacts
-
-iOS хранит audio artifacts в app-local storage, keyed by hashed vault path:
-
-```text
-Application Support/Mine/ArticleAudio/<vault-hash>/
-  <slug>.json
-  <slug>.caf
-```
-
 ### Freshness
 
 Audio freshness определяется только через `text_hash`.
@@ -341,38 +324,6 @@ Desktop artifacts, созданные старым backend contract, счита�
 - любой `format_version < 2` invalidates on read;
 - cleanup удаляет legacy `.m4a`, `.aiff`, `.caf` alongside current `.wav`;
 - stale `say` artifacts не переиспользуются после regenerate.
-
-## iOS contract
-
-### Rust FFI
-
-`core-ffi` экспортирует:
-
-```swift
-prepareArticleSpeech(slug: String) -> FfiPreparedArticleSpeech
-```
-
-Swift не дублирует markdown-to-speech pipeline.
-
-### Native services
-
-iOS использует два локальных объекта:
-
-- `ArticleAudioService`
-  - resolve state
-  - generate audio file
-  - persist sidecar
-  - delete artifacts
-- `ArticleAudioController`
-  - drive UI state
-  - play / pause / resume
-  - persist progress / completion
-
-### Synthesis backend
-
-- generation использует `AVSpeechSynthesizer.write`
-- playback использует `AVAudioPlayer`
-- voice выбирается best-effort по `language_tag`, fallback — system default
 
 ## Invalidation and cleanup
 

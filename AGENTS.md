@@ -27,7 +27,6 @@
 - `SPEC_CLIPPER.md` — спецификация расширения браузера: типы сохранений, popup, native messaging
 - `SPEC_X_THREADS.md` — реализованный сбор авторской цепочки X, границы полноты и проверки; Save сохраняет превью без дополнительных подтверждений
 - `SPEC_SAVE_CORE.md` — общее Rust/WASM-ядро реализовано; контракт операций и открытая реальная приёмка в docs/save-core-acceptance.md, статусы SC0–SC7 в PLAN.md
-- `SPEC_MOBILE.md` — спецификация iOS-приложения: SwiftUI + Rust UniFFI, iCloud sync, Share Extension
 - `SPEC_GRID.md` — спецификация zero-jank masonry grid: Canvas measureText precomputation, dual-path (native grid-lanes + virtualized JS), детерминистические высоты
 - `SPEC_THUMBNAILS.md` — спецификация thumbnail pipeline: two-phase (Rust instant placeholder + WebView async upgrade), event-driven sidebar, виртуализация, поддержка всех форматов расширения через native decoder
 - [SPEC_FEED_DISPLAY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FEED_DISPLAY.md>): настройки отображения ленты: кнопка Display, порядок, вид карточек (Media and Text, Text on Hover, Media Only), расстояние; реализовано 30.09.2026, третий вид и новые названия 11.11.2026
@@ -39,7 +38,7 @@
 - `SPEC_GROUP_SELECTION.md` — групповое выделение в Grid: marquee/keyboard selection, batch card actions, selection-scoped меню
 - [SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AUDIT_FIXES.md>): исправления по повторному аудиту 29.09.2026: контракты сохранения исходного текста, записи со сверкой, привязки операций клиппера, каталог находок А2 по А10 и то, что не делаем; этапы 1 по 12 реализованы 30.09.2026 и 01.10.2026 (этап 9: третий аудит по 836a00c, этапы 10, 11, 12: приёмки по 1f2766e, 792e3de, 8cfb1f34), живая приёмка за пользователем
 - `SPEC_CARD_STATES.md`: единые состояния карточки (наведение, фокус, выделение) и связи карточки с коллекциями в боковом меню; реализовано 28.09.2026
-- `SPEC_ARTICLE_AUDIO.md` — manual article audio renditions: speech prep, derived audio state, desktop/iOS controls. **Функция выключена** (Cargo feature `article-audio` вне `default`, `ARTICLE_AUDIO_ENABLED = false`); процедура включения — в самой спецификации
+- `SPEC_ARTICLE_AUDIO.md` — manual article audio renditions: speech prep, derived audio state, controls. **Функция выключена** (Cargo feature `article-audio` вне `default`, `ARTICLE_AUDIO_ENABLED = false`); процедура включения — в самой спецификации
 - `SPEC_TEXT_SELECTION_EXTRACTION.md` — извлечение выделенного текста статьи в отдельный article-блок и удаление фрагмента из source `.md`
 - `SPEC_MEDIA_ASSET_ACTIONS.md` — media-level hover/drag/actions для конкретного local media asset, независимо от frontmatter/body source
 - `SPEC_INLINE_MEDIA_EXTRACTION.md` — спецификация перетаскивания inline-изображений из статьи в отдельный блок с односторонней связью на исходную заметку
@@ -53,7 +52,6 @@
 - `SPEC_SETTINGS_WINDOW.md` — отдельное окно настроек: Appearance / Spaces / Orphans (сироты-медиа с batch delete/convert), межоконная синхронизация
 - `SPEC_DISTRIBUTION.md` — production-контракт подписи, доставки, обновлений, диагностики; статус DEFERRED по явному продуктовому решению
 - `SPEC_STARTUP_PERFORMANCE.md` — принятый контракт мгновенного запуска: окно и local snapshot образуют отдельный critical path, а клиппер/freshness/preview maintenance выполняются после первого интерактивного кадра
-- `DESIGN_SYSTEM_IOS.md` — дизайн-система iOS: цвета, типографика, компоненты, жесты
 - `SPEC_AI_ACCESS.md` — доступ AI-агентов к материалам: ядро → CLI `mine` → MCP, read-only контракт, JSON-вывод как будущие схемы MCP
 - `SPEC_ONBOARDING.md` — онбординг: расширение как самостоятельная точка входа, установка расширения без терминала, первый запуск, пустая лента, импорт Are.na
 - `SPEC_VAULT_LIFECYCLE.md` — жизненный цикл пространства: раскладка трёх папок и настраиваемые целевые папки, детерминированное правило дублей, перемещения, недоступное пространство, удаление и уборка
@@ -103,10 +101,6 @@
 | Vitest + Testing Library | Frontend-тесты (`bun run test:frontend`) |
 | Playwright + pngjs | Browser acceptance gates: Feed, Graph, cold-space, sidebar reorder |
 | AVFoundation + native Swift helper | Desktop article audio: генерация через `AVSpeechSynthesizer.write`. Не собирается: feature `article-audio` выключена |
-| SwiftUI | iOS UI-фреймворк (нативный, без WebView) |
-| UniFFI (Mozilla) | FFI-генератор: Rust → Swift bindings |
-| AVKit + AVFoundation + AVSpeechSynthesizer | Видео и article audio на iOS (LoopingVideoView, AutoplayVideo, AudioSection) |
-| Xcode | Сборка iOS-приложения, xcframework |
 
 ## Structure
 
@@ -257,7 +251,6 @@ local-arena/
 │   ├── edge-states-audit.mjs   # Витрина краевых состояний: варианты, контексты, обрезка, невидимый текст
 │   ├── fetch-ytdlp.mjs         # Загрузка бинарника yt-dlp в ресурсы бандла
 │   ├── native-shell-smoke.mjs  # Packaged macOS WKWebView + Tauri IPC smoke
-│   ├── build-ios.sh            # Сборка Rust core + xcframework для iOS
 │   └── seed-vault.ts, import-arena.ts, fetch-link-thumbs.ts # Утилиты наполнения vault
 ├── extension/                  # Chrome/Safari расширение
 │   ├── background.js           # Service worker: контекстное меню, native messaging
@@ -275,25 +268,6 @@ local-arena/
 │   ├── lib/                    # Вендорные библиотеки (Defuddle UMD)
 │   ├── icons/                  # Иконки расширения
 │   └── manifest.json           # Manifest V3
-├── core-ffi/                   # Rust FFI-слой для iOS (UniFFI)
-│   ├── Cargo.toml              # Зависимости: local-arena (без desktop), uniffi
-│   ├── src/
-│   │   └── lib.rs              # ArenaVault Object, FfiLightBlock Record, scanVault, listBlocks
-│   └── uniffi-bindgen/
-│       └── main.rs             # Генерация Swift bindings
-├── ios/                        # iOS-приложение (SwiftUI)
-│   ├── Mine.xcodeproj
-│   ├── Mine/
-│   │   ├── MineApp.swift # @main, WindowGroup, VaultViewModel
-│   │   ├── ContentView.swift   # Корневой ZStack, сидинг тестовых данных
-│   │   ├── GridView.swift      # Masonry 2 колонки, @State навигация (без NavigationStack)
-│   │   ├── CardViews.swift     # BlockCard роутер, SocialCard, ImageCard, ArticleCard, LinkCard, VideoCard
-│   │   ├── DetailView.swift    # Полный просмотр блока, AutoplayVideo, кастомная кнопка назад
-│   │   ├── VaultViewModel.swift # Мост SwiftUI → Rust FFI (open, scan, listBlocks)
-│   │   ├── Theme.swift         # Arena enum: цвета, отступы, типографика
-│   │   ├── Info.plist          # UILaunchScreen (обязательно для полноэкранного режима)
-│   │   └── TestData/           # Тестовые .md файлы (копируются в Documents при первом запуске)
-│   └── MineCore.xcframework # Скомпилированный Rust core (device + simulator)
 ├── vite.extension.config.ts    # Vite-конфигурация для сборки расширения
 ├── vite.overlay.config.ts      # Vite-конфигурация overlay-варианта расширения
 ├── public/                     # Статические ассеты

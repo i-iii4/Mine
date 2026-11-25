@@ -1114,7 +1114,6 @@ pub fn generate_text_thumbnail(
 /// - Extracts SPS/PPS + first video sample
 /// - Decodes H.264 to YUV via OpenH264, converts to RGB
 /// - Resizes and saves as JPEG
-#[cfg(not(target_os = "ios"))]
 pub fn generate_video_thumbnail(
     source: &Path,
     dest: &Path,
@@ -1272,15 +1271,6 @@ pub fn generate_video_thumbnail(
             dest.display()
         )
     })
-}
-
-#[cfg(target_os = "ios")]
-pub fn generate_video_thumbnail(
-    _source: &Path,
-    _dest: &Path,
-    _max_size: u32,
-) -> Result<PreviewDimensions> {
-    anyhow::bail!("video thumbnail generation is unavailable on iOS builds");
 }
 
 /// Simple word-wrap: splits text into lines that fit within `max_width` pixels.

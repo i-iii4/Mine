@@ -2,8 +2,8 @@
 //! `.mine/collection-order.json` (SPEC_COLLECTION_ORDER.md).
 //!
 //! Every executor shows the collections by one rule, [`arrange`]: the app,
-//! the clipper's helper, the CLI, the browser folder (through WebAssembly)
-//! and iOS (through `core-ffi`). The rest of the module says what a write of
+//! the clipper's helper, the CLI and the browser folder (through
+//! WebAssembly). The rest of the module says what a write of
 //! the file holds ([`to_write`]), how a move changes it ([`moved`]), how a
 //! rename keeps a collection's place ([`renamed`]) and how versions of the
 //! file made on two devices come together ([`merge`]).

@@ -260,35 +260,6 @@ pub fn read_vault_projection<T>(
     read_projection_with_recovery(vault, query, false)
 }
 
-/// Preserve a session's existing connection/cache on a successful first read.
-pub fn read_vault_projection_from<T>(
-    conn: &Connection,
-    vault: &VaultLayout,
-    query: impl Fn(&Connection) -> Result<T>,
-) -> Result<(VaultLayout, T)> {
-    recover_projection_read(vault, query(conn), query)
-}
-
-/// Recover after the caller releases its active-session lock following a read.
-pub fn recover_projection_read<T>(
-    vault: &VaultLayout,
-    result: Result<T>,
-    query: impl Fn(&Connection) -> Result<T>,
-) -> Result<(VaultLayout, T)> {
-    match result {
-        Ok(value) => Ok((vault.clone(), value)),
-        Err(error) if is_index_corruption(&error) => {
-            let recovered = recover_vault_index_after_error(vault.clone(), &error)?;
-            let writer = open_or_create(&recovered.index_db_path())?;
-            super::reconcile::reconcile_vault(&writer, &recovered)?;
-            drop(writer);
-            let reader = open_read_only(&recovered.index_db_path())?;
-            Ok((recovered, query(&reader)?))
-        }
-        Err(error) => Err(error),
-    }
-}
-
 /// Search queries may refresh only derived search chunks/embeddings as before.
 /// This retry boundary must never wrap a source mutation or save operation.
 pub fn read_search_projection<T>(

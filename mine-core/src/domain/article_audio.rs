@@ -1,5 +1,5 @@
 // Shared article audio preparation: convert article-like markdown prose into a
-// stable, speakable text contract that desktop and iOS can share.
+// stable, speakable text contract.
 //
 // Pure logic: no filesystem, no Tauri, no platform speech APIs.
 

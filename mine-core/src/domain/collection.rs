@@ -146,7 +146,7 @@ pub struct CollectionCount {
 /// with how many cards are in it; a page no card names counts 0.
 /// `memberships` holds each card's `Mine Collections`; a link whose name has
 /// no page is in no list and no count. A space read without an index (the
-/// browser folder, iOS) lists the same collections in the same order the app
+/// browser folder) lists the same collections in the same order the app
 /// does.
 pub fn list_collections(
     pages: &[CollectionPage],

@@ -719,8 +719,7 @@
         "src-tauri/src/cli.rs",
         "src-tauri/src/mcp.rs",
         "src-tauri/src/watcher/handler.rs",
-        "src-tauri/src/util.rs",
-        "core-ffi/src/lib.rs"
+        "src-tauri/src/util.rs"
       ],
       "requirement": "SPEC_SYSTEM_RELIABILITY.md#### IDX-01. Изоляция по совместимости",
       "tests": [
@@ -733,8 +732,7 @@
         "src-tauri/src/commands/thumbnails.rs",
         "src-tauri/src/lib.rs",
         "src-tauri/src/cli.rs",
-        "src-tauri/src/mcp.rs",
-        "core-ffi/src/lib.rs"
+        "src-tauri/src/mcp.rs"
       ],
       "command": "test:rust"
     },
@@ -1423,7 +1421,6 @@
         "mine-core/src/domain/markdown.rs",
         "mine-core/src/links.rs",
         "mine-core/src/domain/article_audio.rs",
-        "core-ffi/src/lib.rs",
         "src-tauri/src/commands/blocks.rs",
         "src-tauri/src/commands/settings.rs",
         "src-tauri/src/source_video_download.rs",
@@ -1444,7 +1441,6 @@
         "src-tauri/src/storage/source_mutation.rs",
         "src-tauri/src/storage/reference_spans.rs",
         "mine-core/src/domain/article_audio.rs",
-        "core-ffi/src/lib.rs",
         "src-tauri/src/storage/file_identity.rs"
       ],
       "command": "test:rust"

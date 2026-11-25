@@ -1,6 +1,6 @@
 # Architecture: Mine
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_BLOCK.md](SPEC_BLOCK.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md) | [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_MOBILE.md](SPEC_MOBILE.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [DESIGN_SYSTEM_IOS.md](DESIGN_SYSTEM_IOS.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_CARD_UNIFIED.md](SPEC_CARD_UNIFIED.md) | [SPEC_CARD_ASSOCIATIONS.md](SPEC_CARD_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>) | [SPEC_CARD_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_CODE_QUALITY.md>) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_BLOCK.md](SPEC_BLOCK.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md) | [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_CARD_UNIFIED.md](SPEC_CARD_UNIFIED.md) | [SPEC_CARD_ASSOCIATIONS.md](SPEC_CARD_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>) | [SPEC_CARD_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_CODE_QUALITY.md>) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>)
 
 ## Context
 
@@ -477,6 +477,20 @@ Frontend feed-video runtime теперь использует единый poste
               └──────────────────────┘
 ```
 
+| Component | Purpose | Technology |
+|---|---|---|
+| Tauri Shell | Нативное окно, IPC между фронтом и бэком | Tauri v2 |
+| React Frontend | Сетка карточек, навигация по коллекциям, поиск | React 19 + Vite + TypeScript |
+| Rust Commands | API для фронтенда: CRUD блоков, коллекции, поиск | Rust, `#[tauri::command]` |
+| Indexer | Сканирование vault, парсинг frontmatter, file watcher | Rust, notify crate |
+| Frontmatter Parser | Извлечение атрибутов из `.md` файлов | Rust (yaml parsing) |
+| DB | Поисковый индекс, collection-ref cache, список каналов | rusqlite + FTS5 + local search chunks/embeddings |
+| Thumbnail Generator | Превью 240px: изображения (resize), статьи (text-to-image) | Rust, image + ab_glyph + imageproc |
+| Import | Импорт каналов из Are.na | Rust, ureq (sync HTTP) |
+| Web Clipper | Chrome/Safari расширение: сохранение из браузера | Manifest V3, Defuddle, native messaging |
+| Native Host | Мост между расширением и vault (stdin/stdout JSON + локальный HTTP upload) | Rust (bin/native_host.rs), ureq, tiny_http, url, getrandom, pulldown-cmark |
+| Vault | Пользовательские файлы на диске | Файловая система |
+
 ## Article Audio Contract
 
 > **Выключено с 12.08.2026.** Функция не входит в сборку: команды и Swift-хелпер
@@ -494,7 +508,7 @@ Article audio — отдельный manual pipeline поверх `article` bloc
 - пользователь явно создаёт local audio rendition кнопкой `Create Audio`;
 - повторное действие удаляет local audio rendition;
 - freshness определяется по `PreparedArticleSpeech.text_hash`, а не по существованию старого файла;
-- desktop и iOS делят один Rust speech-prep contract, но хранят audio artifacts в своих local stores.
+- speech-prep contract живёт в чистом Rust (`mine-core`), audio artifacts хранятся в per-vault derived store.
 
 Shared data contract:
 
@@ -509,20 +523,12 @@ Shared data contract:
   - `last_position_ms`
   - `completed_at`
 
-Desktop хранит audio artifacts в per-vault derived store:
+Mine хранит audio artifacts в per-vault derived store:
 
 ```text
 ~/Library/Application Support/com.mine.app/vaults/<vault-id>/cache/audio/
   <slug>.json
   <slug>.wav
-```
-
-iOS хранит audio artifacts в app-local storage, keyed by hashed vault path:
-
-```text
-Application Support/Mine/ArticleAudio/<vault-hash>/
-  <slug>.json
-  <slug>.caf
 ```
 
 Speech-prep живёт в чистом Rust domain module и исключает из озвучки non-prose markdown:
@@ -533,7 +539,7 @@ Speech-prep живёт в чистом Rust domain module и исключает 
 - inline code
 - tables
 
-Desktop UI contract:
+UI contract:
 
 - `ArticleAudioControls` рендерится в fixed metadata rail `Detail`
 - `ArticleAudioGatewayProvider` инжектит active platform adapter в React tree
@@ -544,84 +550,6 @@ Desktop UI contract:
 - helper буферизует source PCM и делает single-pass conversion в `.wav`, чтобы не вносить chunk-boundary distortion при desktop synthesis
 - desktop sidecar хранит `format_version = 2`, `generation_backend = apple_avspeech_v2`, `voice_id`, `voice_name`
 - legacy desktop artifacts (`format_version < 2`, `.m4a/.aiff/.caf`) invalidated on read и удаляются cleanup path'ом
-
-iOS UI contract:
-
-- `AudioSection` рендерится под body H1/display title + author и перед body
-- `ArticleAudioService` отвечает за generate/delete/state resolution
-- `ArticleAudioController` отвечает за play/pause/resume/persistence
-
-### iOS Architecture
-
-```
-┌───────────────────────────────────────────────┐
-│              iOS App (SwiftUI)                 │
-│                                                │
-│  GridView ──► DetailView                       │
-│  (@State навигация, без NavigationStack)       │
-│  CardViews: Social, Image, Article, Link, Video│
-│  LoopingVideoView (AVPlayerLooper — автоплей)  │
-│  AudioSection + ArticleAudioController         │
-│       │                                        │
-│  VaultViewModel (@MainActor)                   │
-│       │                                        │
-│  ┌────▼───────────────────┐                    │
-│  │  UniFFI Swift Bindings  │                   │
-│  │  ArenaVault.open()      │                   │
-│  │  .scanVault()           │                   │
-│  │  .listBlocks()          │                   │
-│  │  .prepareArticleSpeech()│                   │
-│  └────────┬───────────────┘                    │
-└───────────┼────────────────────────────────────┘
-            │ FFI (C ABI)
-┌───────────▼───────────────┐
-│  core-ffi crate (Rust)     │
-│  ArenaVault — Object       │
-│    Mutex<Connection>       │
-│  FfiLightBlock — Record    │
-│                            │
-│  Зависимость: local-arena  │
-│  (default-features = false │
-│   → без desktop/Tauri)     │
-└───────────┬───────────────┘
-            │
-┌───────────▼───────────────┐
-│  local-arena (domain +     │
-│  storage, без Tauri)       │
-│  Feature gate: `desktop`   │
-│  → notify, trash, tauri    │
-│    опциональны             │
-└───────────────────────────┘
-```
-
-| Компонент | Назначение | Технология |
-|---|---|---|
-| SwiftUI Views | Сетка, карточки, детальный просмотр, article audio controls | SwiftUI, AVKit, AVFoundation |
-| VaultViewModel | Мост SwiftUI → Rust FFI | Swift (@MainActor) |
-| ArticleAudioService | Local audio generation, sidecar persistence, cleanup | Swift, AVSpeechSynthesizer |
-| core-ffi | UniFFI bindings: ArenaVault Object, FfiLightBlock Record, prepared article speech | Rust, uniffi |
-| local-arena | Domain + storage (общий с десктопом) | Rust, rusqlite |
-| xcframework | Скомпилированная библиотека для device + simulator | Xcode, lipo |
-
-**Ключевые решения iOS:**
-- `Mutex<Connection>` — UniFFI Object должен быть `Send + Sync`, rusqlite Connection — нет
-- Feature gate `desktop` — Tauri, notify, trash опциональны; iOS использует только domain + storage
-- Без `NavigationStack` — резервирует ~100px под nav bar даже при `.toolbar(.hidden)`; ручная навигация через `@State`
-- `UILaunchScreen` (пустой dict в Info.plist) — обязательно, иначе iOS запускает app в compatibility mode
-
-| Component | Purpose | Technology |
-|---|---|---|
-| Tauri Shell | Нативное окно, IPC между фронтом и бэком | Tauri v2 |
-| React Frontend | Сетка карточек, навигация по коллекциям, поиск | React 19 + Vite + TypeScript |
-| Rust Commands | API для фронтенда: CRUD блоков, коллекции, поиск | Rust, `#[tauri::command]` |
-| Indexer | Сканирование vault, парсинг frontmatter, file watcher | Rust, notify crate |
-| Frontmatter Parser | Извлечение атрибутов из `.md` файлов | Rust (yaml parsing) |
-| DB | Поисковый индекс, collection-ref cache, список каналов | rusqlite + FTS5 + local search chunks/embeddings |
-| Thumbnail Generator | Превью 240px: изображения (resize), статьи (text-to-image) | Rust, image + ab_glyph + imageproc |
-| Import | Импорт каналов из Are.na | Rust, ureq (sync HTTP) |
-| Web Clipper | Chrome/Safari расширение: сохранение из браузера | Manifest V3, Defuddle, native messaging |
-| Native Host | Мост между расширением и vault (stdin/stdout JSON + локальный HTTP upload) | Rust (bin/native_host.rs), ureq, tiny_http, url, getrandom, pulldown-cmark |
-| Vault | Пользовательские файлы на диске | Файловая система |
 
 ### Frontend rendering model
 
@@ -3389,3 +3317,28 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 | Слияние трёх версий с общим предком | Не выбрано: общего предка iCloud не даёт, а разница двух перестановок неоднозначна |
 | Победа последней записи файла целиком | Отклонено пользователем: перемещение на другом устройстве теряется |
 | Запись в файл при создании коллекции | Не выбрано: папка браузера не может взять блокировку, а правило чтения даёт то же место без записи |
+
+### 076: Приложение для iPhone удалено
+
+Решение пользователя 24.11.2026: «Мне вообще не нужен айфон, просто удали
+полностью». Реализовано 24.11.2026
+([PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 51.55).
+
+1. **Mine — приложение для macOS.** Приложение на SwiftUI, его Rust-мост на
+   UniFFI (крейт `mine-ffi`), сборка библиотеки для iPhone и спецификации
+   приложения и его дизайн-системы удалены. Рабочее пространство Cargo
+   состоит из `src-tauri` и `mine-core`.
+2. **Одна ветка кода.** Условия сборки для iOS сняты: код идёт по ветке
+   macOS, запасные ветки для прочих систем остаются для тестов и проверок
+   вне Mac. Поведение приложения, клиппера и расширения не меняется.
+3. **Флаг `desktop` остаётся.** Без него собирается native-host
+   (`clipper:install-host`) и проверки `test:reliability-source`; теперь это
+   его единственное назначение.
+4. **Записанные решения не переписываются.** Остатки решений 011, 044 и 045,
+   которые касаются приложения для iPhone, сняты этим решением; общее ядро
+   сохранения (045) остаётся с двумя исполнителями: нативным и браузерным.
+
+| Вариант | Результат выбора |
+|---|---|
+| Удалить приложение, мост и ветки кода для iOS | Выбрано пользователем |
+| Оставить код в дереве выключенным, как озвучку статей | Не выбрано: пользователь попросил удалить приложение полностью |

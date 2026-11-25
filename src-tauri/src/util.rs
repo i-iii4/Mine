@@ -356,7 +356,7 @@ fn days_to_ymd(days: u64) -> (u64, u64, u64) {
 
 /// One-step renames through `renamex_np`, the only declaration of it in the
 /// app and the native host for `RENAME_EXCL` and `RENAME_SWAP`.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 mod renamex {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
@@ -395,12 +395,12 @@ mod renamex {
 /// error is `EEXIST` (`ErrorKind::AlreadyExists`) and `from` stays in place.
 /// A filesystem without `RENAME_EXCL` fails with its own error (`ENOTSUP`,
 /// `EINVAL`); this never falls back to a rename that could replace `to`.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 pub fn rename_exclusive(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     renamex::exclusive(from, to)
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+#[cfg(not(target_os = "macos"))]
 pub fn rename_exclusive(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
@@ -413,12 +413,12 @@ pub fn rename_exclusive(from: &std::path::Path, to: &std::path::Path) -> std::io
 }
 
 /// Exchange two existing paths in one atomic step.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 pub fn rename_swap(a: &std::path::Path, b: &std::path::Path) -> std::io::Result<()> {
     renamex::swap(a, b)
 }
 
-#[cfg(all(test, any(target_os = "macos", target_os = "ios")))]
+#[cfg(all(test, target_os = "macos"))]
 mod rename_tests {
     use super::rename_exclusive;
     use std::os::unix::fs::MetadataExt;
