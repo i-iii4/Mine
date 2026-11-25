@@ -1,5 +1,5 @@
 // The one hover preview window of the sidebar, the open card's panel and the
-// graph (SPEC_CARD_STATES.md, С7.11): the cards, the frame in pieces while a card or
+// graph (SPEC_ELEMENT_STATES.md, С7.11): the cards, the frame in pieces while a card or
 // a height changes, and the writes of each frame. What the window does lives
 // in src/lib/hoverPreviewWindow.ts.
 
@@ -185,7 +185,7 @@ export function HoverPreviewWindowLayer({
 
 /**
  * The window with any content: a card, or what the sidebar shows over a
- * collection's name (SPEC_CARD_STATES.md, С7.12). The content is drawn by
+ * collection's name (SPEC_ELEMENT_STATES.md, С7.12). The content is drawn by
  * `renderCard` in a frame of the card's own (`data-feed-card-frame`, its
  * corner read for the frame in pieces), `HOVER_PREVIEW_WINDOW_WIDTH_PX` wide;
  * the window measures its height and waits for its pictures as for a card's.

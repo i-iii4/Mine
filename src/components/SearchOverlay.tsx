@@ -521,7 +521,7 @@ export function SearchOverlay({
       if (last && last.x === event.clientX && last.y === event.clientY) return;
       lastPointerRef.current = { x: event.clientX, y: event.clientY };
       // An open row menu holds its row: the pointer on its way across other
-      // rows moves nothing (SPEC_CARD_STATES.md, С7.8).
+      // rows moves nothing (SPEC_ELEMENT_STATES.md, С7.8).
       if (menuRowPresent) return;
       setActiveIndex(index);
       setPointerSlug(slug);
@@ -710,7 +710,7 @@ export function SearchOverlay({
             aria-label="Search results"
             className="min-w-0 flex-1 overflow-y-auto p-surface"
             // Rows that slide under a resting pointer, and a pointer gone
-            // from the list, show no commands (SPEC_CARD_STATES.md, С7.5).
+            // from the list, show no commands (SPEC_ELEMENT_STATES.md, С7.5).
             onPointerLeave={releasePointerRow}
             onWheel={releasePointerRow}
           >
@@ -753,7 +753,7 @@ export function SearchOverlay({
           </div>
 
           {/* Two zones: the card, the feed's own card in its final hover
-              state with nothing to press (SPEC_CARD_STATES.md, С10), and the
+              state with nothing to press (SPEC_ELEMENT_STATES.md, С10), and the
               metadata block, a bare MetadataRow list with no card chrome of
               its own. Gone while the list would be narrower than it: the
               list then takes the whole body. */}

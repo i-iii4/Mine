@@ -1,6 +1,6 @@
 /**
  * Whether the pointer itself has moved since content last changed under it
- * (SPEC_CARD_STATES.md, С7.5).
+ * (SPEC_ELEMENT_STATES.md, С7.5).
  *
  * Content that changes under a resting pointer reaches the page as pointer
  * events: WebKit fires `mouseenter` on what now stands there and repeats

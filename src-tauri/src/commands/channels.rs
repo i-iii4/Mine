@@ -64,7 +64,7 @@ pub struct TaxonomySnapshot {
     pub channels: Vec<ChannelDto>,
     pub total_blocks: usize,
     /// Which collections each card is in, from the same projection revision
-    /// as `tags`. See SPEC_CARD_STATES.md, С3 and С4.
+    /// as `tags`. See SPEC_ELEMENT_STATES.md, С3 and С4.
     pub memberships: Vec<BlockCollection>,
 }
 

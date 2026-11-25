@@ -18,7 +18,7 @@
 - `DEVLOG.md` — история изменений и принятые решения
 - `SPEC_PRD.md` — PRD: модель данных, типы блоков, интерфейс
 - `SPEC_USECASES.md` — юзкейсы и сценарии использования
-- `SPEC_BLOCK.md` — спецификация domain/block (эталонный модуль)
+- `SPEC_ELEMENT.md` — спецификация domain/block (эталонный модуль)
 - `SPEC_DISPLAY_TITLE.md` — видимый заголовок карточки: body H1 как контент, `frontmatter.title` только как legacy fallback
 - `SPEC_DOMAIN.md` — спецификации domain/tag, channel, vault, search
 - `SPEC_STORAGE.md` — спецификации storage/db, index, files, thumbnails
@@ -32,17 +32,17 @@
 - [SPEC_FEED_DISPLAY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FEED_DISPLAY.md>): настройки отображения ленты: кнопка Display, порядок, вид карточек (Media and Text, Text on Hover, Media Only), расстояние; реализовано 30.09.2026, третий вид и новые названия 11.11.2026
 - `SPEC_FEED_SCROLL_PERFORMANCE.md` — контракт canvas-feel бесконечной ленты: velocity-aware render runway, окно приоритета, подготовка картинки карточки сразу после монтирования (15.11.2026, предзагрузчик снят), диагностика, проверка `test:feed-images`
 - `SPEC_GRID_LAYOUT_READINESS.md` — deterministic live geometry: render-ready gate, committed prefix, skeleton envelope, deep fast-scroll acceptance
-- `SPEC_CARD_MEDIA_GEOMETRY.md` — геометрия медиа-карточки: размеры артефакта пишет генератор превью, размеры источника остаются у autoplay/Resolution, кламп пропорции как единственная точка обрезки; видеокарточка с 30.09.2026 тоже берёт форму постера
+- `SPEC_ELEMENT_MEDIA_GEOMETRY.md` — геометрия медиа-карточки: размеры артефакта пишет генератор превью, размеры источника остаются у autoplay/Resolution, кламп пропорции как единственная точка обрезки; видеокарточка с 30.09.2026 тоже берёт форму постера
 - `SPEC_FEED_VIDEO.md` — desktop feed video contract: четыре surfaces, `feed_playback` descriptor, autoplay gating standard/heavy
 - `SPEC_GRAPH_VIEW.md` — спецификация Graph View: Canvas force-directed graph на базе решения Longevity Landscape, graph snapshot read model, коллекции/wikilinks/related notes, физика, UX и проверки
 - `SPEC_GROUP_SELECTION.md` — групповое выделение в Grid: marquee/keyboard selection, batch card actions, selection-scoped меню
 - [SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AUDIT_FIXES.md>): исправления по повторному аудиту 29.09.2026: контракты сохранения исходного текста, записи со сверкой, привязки операций клиппера, каталог находок А2 по А10 и то, что не делаем; этапы 1 по 12 реализованы 30.09.2026 и 01.10.2026 (этап 9: третий аудит по 836a00c, этапы 10, 11, 12: приёмки по 1f2766e, 792e3de, 8cfb1f34), живая приёмка за пользователем
-- `SPEC_CARD_STATES.md`: единые состояния карточки (наведение, фокус, выделение) и связи карточки с коллекциями в боковом меню; реализовано 28.09.2026
+- `SPEC_ELEMENT_STATES.md`: единые состояния карточки (наведение, фокус, выделение) и связи карточки с коллекциями в боковом меню; реализовано 28.09.2026
 - `SPEC_ARTICLE_AUDIO.md` — manual article audio renditions: speech prep, derived audio state, controls. **Функция выключена** (Cargo feature `article-audio` вне `default`, `ARTICLE_AUDIO_ENABLED = false`); процедура включения — в самой спецификации
 - `SPEC_TEXT_SELECTION_EXTRACTION.md` — извлечение выделенного текста статьи в отдельный article-блок и удаление фрагмента из source `.md`
 - `SPEC_MEDIA_ASSET_ACTIONS.md` — media-level hover/drag/actions для конкретного local media asset, независимо от frontmatter/body source
 - `SPEC_INLINE_MEDIA_EXTRACTION.md` — спецификация перетаскивания inline-изображений из статьи в отдельный блок с односторонней связью на исходную заметку
-- `SPEC_CARD_MERGE.md` — batch Merge для выбранных карточек: reorder dialog, Markdown composition, media reuse, relationship preservation
+- `SPEC_ELEMENT_MERGE.md` — batch Merge для выбранных карточек: reorder dialog, Markdown composition, media reuse, relationship preservation
 - `SPEC_IDENTITY_ROBUSTNESS.md` — спецификация укрепления filename-based identity: rename detection через content hash, iCloud conflict UX, NFC normalization, semantic filename collision suffix — без служебных id во frontmatter
 - `SPEC_OBSIDIAN_WIKILINKS.md` — inline media в body как Obsidian wikilink `![[name|alt]]`; один canonical syntax на write, оба syntax на read, render preprocessor в frontend, опциональная migration CLI для legacy блоков
 - `SPEC_OBSIDIAN_MARKDOWN_COMPAT.md` — совместимость с обычными Obsidian `.md` без Mine frontmatter: implicit article read-model, optional metadata overlay, no rewrite on read

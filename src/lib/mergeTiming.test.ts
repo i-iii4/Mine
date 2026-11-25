@@ -41,7 +41,7 @@ const page = { commandMs: 400, reloadMs: 120.04, paintMs: 16.66, totalMs: 536.7 
 
 beforeEach(() => log.invoke.mockClear());
 
-/// SPEC_CARD_MERGE.md, «Замер слияния».
+/// SPEC_ELEMENT_MERGE.md, «Замер слияния».
 describe("the log line of a merge", () => {
   it("names the size, the page's parts and every step of the command, in order", () => {
     const line = mergeTimingLine(timing, page, 3);

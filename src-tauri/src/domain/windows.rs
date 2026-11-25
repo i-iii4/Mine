@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// Version of `windows.json` this build reads and writes. Version 2 added the
-/// author place (`TabLocation::Author`, SPEC_CARD_ASSOCIATIONS.md): a build
+/// author place (`TabLocation::Author`, SPEC_ELEMENT_ASSOCIATIONS.md): a build
 /// that reads only version 1 sets such a file aside as newer instead of
 /// reading it as corrupt. Version 1 is a subset and reads as it is.
 pub const SAVED_WINDOWS_VERSION: u32 = 2;
@@ -315,7 +315,7 @@ pub enum TabLocation {
     Collection { tag: String },
     /// The cards of one author, named as written on the card the person came
     /// from; compared by `card_association::author_key`
-    /// (SPEC_CARD_ASSOCIATIONS.md, «Лента автора»).
+    /// (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»).
     Author { author: String },
 }
 

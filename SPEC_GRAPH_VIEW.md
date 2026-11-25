@@ -1,6 +1,6 @@
 # SPEC: Graph View
 
-**Состояние:** реализовано. Источник: раздел «Status» ниже; PLAN.md, Phase 30; меню коллекции и переименование на пилюле PLAN.md, 51.51. **Сверка с кодом:** 24.11.2026, раздел «Меню коллекции и переименование на месте»; остальное 15.11.2026, существование названных файлов.
+**Состояние:** реализовано. Источник: раздел «Status» ниже; PLAN.md, Phase 30; меню коллекции и переименование на пилюле PLAN.md, 51.51; коллекция, которой нет в показанном графе, PLAN.md, 51.58. **Сверка с кодом:** 25.11.2026, раздел «Rearranging Around An Opened Collection», ВК1–ВК8; 24.11.2026, раздел «Меню коллекции и переименование на месте»; остальное 15.11.2026, существование названных файлов.
 
 Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
 
@@ -647,7 +647,61 @@ reapplied by id.
 The opened collection is pinned with `fx`/`fy` **at the position it already
 holds**. A pin at any invented point — the origin, the viewport centre —
 teleports the pill on click. When no position is remembered yet the node is left
-free and the next snapshot pins it.
+free and the next snapshot pins it. The one exception is a collection the graph
+on screen does not hold: it has no pill to teleport (below, ВК1–ВК8).
+
+**Коллекция, которой нет в показанном графе.** Решение пользователя
+25.11.2026; переключатель `Opening a collection` в разделе `Graph` окна
+настроек ([SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md), раздел «Graph»;
+PLAN.md, строка 51.58). До решения коллекция без запомненной позиции
+оставалась без координат, d3 ставил её на свою спираль вокруг начала
+координат графа, а начало координат могло быть у края экрана или за ним.
+Камера после 18 тактов плыла туда, и коллекция «приезжала» из места, которое
+ничего не объясняет. Таблица позиций (`nodePositionsRef`) не очищается и
+хранит каждый узел, который граф когда-либо показывал, поэтому коллекция,
+показанная несколько переключений назад, приезжала к старой, уже не
+показанной точке.
+
+- **ВК1. Признак.** Решает одно: есть ли узел коллекции в графе, который
+  нарисован на экране в момент переключения, то есть в прежнем снимке,
+  отданном холсту. Запомненная позиция признаком не служит: таблица помнит и
+  то, чего на экране давно нет. Попадание узла в кадр тоже не служит: узел за
+  краем экрана стоит в показанном графе, и ему есть откуда плыть.
+- **ВК2. Узел есть в показанном графе**, в кадре или за краем экрана: он
+  закрепляется там, где стоит, камера плывёт к нему (правила выше). Так при
+  любом варианте переключателя.
+- **ВК3. Узла нет в показанном графе, вариант `Center`** (по умолчанию):
+  коллекция в первом же кадре стоит в центре кадра и закреплена там. Центр
+  кадра это точка графа под центром холста в момент, когда пришёл снимок
+  (`centerAt()` камеры). Её окрестность входит вокруг неё спиралью
+  (следующий абзац о спирали). Камера маршрута только подстраивает масштаб:
+  перелёт идёт к той же точке, где камера уже стоит, поэтому сдвига нет.
+- **ВК4. Почему это не нарушает запрет.** Закрепление в придуманной точке
+  запрещено, потому что видимая пилюля перескочила бы при щелчке. У
+  коллекции, которой нет в показанном графе, видимой пилюли нет, и
+  перескакивать нечему.
+- **ВК5. Позиции из таблицы при варианте `Center`.** На маршруте коллекции
+  место из таблицы берут только узлы показанного графа. Узел, которого в нём
+  нет, входит как новый на спираль вокруг фокуса, даже если таблица его
+  помнит. Коллекция, переименованная на пилюле, считается тем же узлом и
+  занимает место прежней пилюли (МК6). В Everything фокуса нет, и узлы берут
+  места из таблицы, как прежде.
+- **ВК6. Вариант `Pan to it`.** Прежнее поведение без изменений: коллекция с
+  позицией в таблице встаёт на эту позицию, без позиции её ставит d3, камера
+  плывёт к ней. Вариант оставлен по решению пользователя, чтобы к нему можно
+  было вернуться.
+- **ВК7. Смена варианта** не перестраивает показанный граф и не двигает
+  камеру: вариант читается, когда приходит снимок, и действует со
+  следующего переключения.
+- **ВК8. Первое открытие графа на маршруте коллекции.** Показанного графа
+  ещё нет, поэтому при варианте `Center` коллекция встаёт в центр холста.
+  Холст до первого движения камеры держит начало координат графа в своём
+  центре, поэтому это начало координат.
+
+Код: [GraphView.tsx](src/components/GraphView.tsx) (`graphData`: узлы
+показанного графа, центр кадра, спираль), [graphCollectionEntry.ts](src/lib/graphCollectionEntry.ts)
+(вариант и его хранение), [GraphSection.tsx](src/settings/GraphSection.tsx)
+(переключатель).
 
 The centring force is aimed at the pinned collection, never at the origin. The
 force pulls the graph's centre of mass toward a point; with the anchor somewhere
@@ -657,8 +711,24 @@ result is a steady drift that carries a collection's cards off screen and
 stretches its links — measured at 140 px of drift over four seconds against 18
 px once the force follows the anchor.
 
+**Цель силы идёт за закреплённым фокусом и после перетаскивания.** Решение
+пользователя 25.11.2026 (PLAN.md, строка 51.58). Перетаскивание двигает
+закреплённую открытую коллекцию, и force-graph оставляет узел, закреплённый
+до перетаскивания, закреплённым там, где его отпустили. Цель силы
+оставалась на прежнем месте, и рассогласование из предыдущего абзаца
+возвращалось: свободные узлы уплывали к краю экрана. Теперь граф на каждом
+такте сверяет цель силы с закреплением фокуса (`fx`, `fy`) и при
+расхождении переносит цель туда же: под рукой и после отпускания. Таблица
+позиций записывает новое место, и следующий снимок закрепляет фокус на нём.
+Проверки: `GraphView.test.tsx` (цель силы равна новому закреплению после
+перетаскивания); `test:graph` (тёмная тема: после перетаскивания пилюли
+`Design` на 150 и 90 px центр масс свободных узлов относительно пилюли в
+покое сдвинут не больше чем на 18 px, как у покоя в измерении выше).
+
 Nodes the previous snapshot did not contain enter on a phyllotaxis spiral around
-the focus: one golden-angle step per entrant. Sharing a point would explode the
+the focus: one golden-angle step per entrant. Under `Pan to it` a node the
+position table remembers takes that position instead (ВК6); under `Center` on
+a collection route only the nodes of the graph on screen do (ВК5). Sharing a point would explode the
 repulsion between them, and a random scatter would lay the same click out
 differently twice.
 
@@ -806,7 +876,7 @@ cannot resolve overlaps in Mine's real vaults.
 ### Hover
 
 Превью карточки показывает одно окно, общее с боковым меню и панелью открытой
-карточки (решение пользователя 05.11.2026; SPEC_CARD_STATES.md, С7.11;
+карточки (решение пользователя 05.11.2026; SPEC_ELEMENT_STATES.md, С7.11;
 `HoverPreviewWindow` в `src/lib/hoverPreviewWindow.ts`). До этого решения у каждого
 узла было своё превью, оно появлялось и исчезало мгновенно, а узел, который раскладка
 приносила под неподвижный указатель, открывал его.
@@ -834,7 +904,7 @@ cannot resolve overlaps in Mine's real vaults.
   карточки и при изменении размера вида, и окно ищет узел по его идентификатору, а не
   перебором снимка.
 - Узел, сдвинутый под неподвижный указатель, ничего не включает, пока указатель не
-  сменит координаты (`RestingPointer`; SPEC_CARD_STATES.md, С7.5). force-graph читает
+  сменит координаты (`RestingPointer`; SPEC_ELEMENT_STATES.md, С7.5). force-graph читает
   узел под своей последней точкой в каждом кадре и сообщает только его смену, а читает
   он скрытый холст, который обновляется не чаще раза в 800 мс
   (`GRAPH_HIT_CANVAS_REFRESH_MS`, в библиотеке `HOVER_CANVAS_THROTTLE_DELAY`). Поэтому
@@ -845,7 +915,7 @@ cannot resolve overlaps in Mine's real vaults.
 
 Приглушение при наведении на коллекцию отвечает тому же правилу намерения,
 что карточки ленты и строки бокового меню (решение пользователя 16.10.2026,
-SPEC_CARD_STATES.md, С7.1 по С7.8): один движок `HoverIntent`
+SPEC_ELEMENT_STATES.md, С7.1 по С7.8): один движок `HoverIntent`
 (`src/lib/hoverIntent.ts`) через `useHoverIntent`, тот же, что даёт окну превью его
 режим внимания; своих таймеров у графа нет. Как граф кормит движок:
 
@@ -882,7 +952,7 @@ Rules:
 - the window reads a card the feed has loaded from memory, and any other with
   `get_block`;
 - render `ReadOnlyCardPreview` with width `240`: the feed's own card unfolded,
-  everything its lift brings up shown without the lift, nothing to press (SPEC_CARD_STATES.md, С10, since
+  everything its lift brings up shown without the lift, nothing to press (SPEC_ELEMENT_STATES.md, С10, since
   06.10.2026), the same card as the sidebar and search previews;
 - граф отвечает наведению, только пока указатель над его поверхностью и её
   не закрывает открытая карточка (решение 16.10.2026, причина живой ошибки
@@ -898,7 +968,7 @@ Rules:
   поверх открытой карточки (`z-10`). Выключение `enablePointerInteraction`
   забывает узел, о котором библиотека сообщила последним, поэтому возврат на
   тот же узел снова его наводит. Один владелец: поток указателя контейнера
-  графа; фокус окна не нужен (SPEC_CARD_STATES.md, С7.8, 14.10.2026).
+  графа; фокус окна не нужен (SPEC_ELEMENT_STATES.md, С7.8, 14.10.2026).
   Открытое меню карточки по-прежнему замораживает наведение, а после его
   закрытия то же правило снимает наведение, если указатель уже не над
   графом;
@@ -991,7 +1061,7 @@ Obsidian, ни Gephi эталоном не взяты.
 **ПН5. Переход.** Приглушение включается ответом движка намерения (раздел
 «Hover»: задержка 300 мс у медленного указателя, сразу у соседней коллекции
 в тёплом окне), затем следует таймингу ответов на указатель
-(SPEC_CARD_STATES.md, С7.6): появляется за `HOVER_INTENT.fadeInMs` (150 мс),
+(SPEC_ELEMENT_STATES.md, С7.6): появляется за `HOVER_INTENT.fadeInMs` (150 мс),
 уходит за `fadeOutMs` (100 мс); переход с одной коллекции на другую идёт за
 150 мс, и каждый элемент движется от своей прежней непрозрачности к новой.
 Смена посреди перехода (указатель пересёк подпись и ушёл) начинается оттуда,
@@ -1068,7 +1138,7 @@ replace the frozen hover preview. Every menu does this through the shared
 outside-press guard (`src/lib/openMenus.ts`, DESIGN_SYSTEM.md «Открытое меню»),
 so the point menu installs no layer of its own over the window: hover keeps
 working everywhere outside the graph, while the graph itself stays frozen as
-above. The point menu counts as a context menu for SPEC_CARD_STATES.md С7.8.
+above. The point menu counts as a context menu for SPEC_ELEMENT_STATES.md С7.8.
 
 Collection node click:
 
@@ -1188,6 +1258,10 @@ active route determines the snapshot automatically:
 вкладки передаёт в Graph View одно неизменяемое значение. Холст настройки не
 читает и не сохраняет. До 11.10.2026 переключатели были только в окне
 настроек, и среди них был `Collections`.
+
+Вариант `Opening a collection` (ВК1–ВК8, 25.11.2026) меняет только раздел
+`Graph` окна настроек; в панели графа его нет. Страница вкладки передаёт
+его в Graph View так же, одним значением (`collectionEntry`).
 
 `Show all` remains a contextual action, shown only for a truncated library
 snapshot with `can_materialize_full = true`. It is session-local and resets when
@@ -1457,6 +1531,15 @@ neighbor count for assistive technology.
   counts belong in diagnostics/devtools, not in the product surface.
 - меню коллекции на пилюле и переименование на месте: проверки перечислены в
   разделе «Меню коллекции и переименование на месте».
+- коллекция, которой нет в показанном графе (ВК1–ВК8): при `Center` она
+  закреплена в центре кадра, её соседи входят на спираль вокруг неё, узел,
+  который таблица помнит с прежних переключений, места из неё не берёт,
+  камера меняет только масштаб; коллекция из показанного графа закреплена
+  там, где стоит; при `Pan to it` всё как до решения; смена варианта не
+  перестраивает граф; переименованная на пилюле открытая коллекция стоит на
+  месте прежней (`GraphView.test.tsx`); переключатель раздела `Graph`
+  (`GraphSection.test.tsx`); хранение и синхронизация варианта
+  (`graphCollectionEntry.test.ts`).
 
 ### Browser Acceptance
 
@@ -1477,6 +1560,12 @@ Use Playwright for real Canvas verification:
   viewport when present.
 - Меню коллекции и переименование на пилюле (тёмная тема): сценарий раздела
   «Меню коллекции и переименование на месте».
+- Коллекция, которой нет в показанном графе (тёмная тема, ВК2, ВК3, ВК6): из
+  Everything открыта `Design`, которая в нём есть: первый кадр рисует её
+  пилюлю там, где она стояла, в покое она в центре кадра. Из `Design` открыта
+  `Typography`, которой в графе `Design` нет: первый кадр рисует её пилюлю в
+  центре кадра. С вариантом `Pan to it` из `Typography` открыта `Research`:
+  первый кадр рисует её пилюлю вдали от центра, в покое она в центре кадра.
 
 Canvas pixel checks must verify that the graph has non-background pixels after
 render and after route switches.

@@ -7,7 +7,7 @@
 //! which call [`write_row_keys`] and [`refresh_inherited_authors`] inside
 //! their own savepoint.
 //!
-//! Contract: SPEC_CARD_ASSOCIATIONS.md
+//! Contract: SPEC_ELEMENT_ASSOCIATIONS.md
 
 use std::collections::{HashSet, VecDeque};
 

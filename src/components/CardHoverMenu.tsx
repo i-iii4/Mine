@@ -102,12 +102,12 @@ type CardHoverMenuPropsWithState = CardHoverMenuProps & {
   videoUnderneath?: boolean;
   /// The keyboard's card shows the chord of its menu at the end of the top row.
   menuBadge?: CardMenuBadgeCommand | null;
-  /// The card lifts (SPEC_CARD_STATES.md, С8): only then does a row of its
+  /// The card lifts (SPEC_ELEMENT_STATES.md, С8): only then does a row of its
   /// collections rise with it. In `media-only` no card lifts, and hover
   /// brings up the top buttons alone (SPEC_FEED_DISPLAY.md, Д31).
   lifts?: boolean;
   /// The keyboard's card lifts as on hover and shows its collections' names,
-  /// with no buttons (SPEC_CARD_STATES.md, С8.5).
+  /// with no buttons (SPEC_ELEMENT_STATES.md, С8.5).
   keyboardLift?: boolean;
   /// The pointer has arrived on this card (С8.6).
   hoverArmed?: boolean;
@@ -118,14 +118,14 @@ type CardHoverMenuPropsWithState = CardHoverMenuProps & {
   onInteractiveOpenChange?: (open: boolean) => void;
   onInteractionStart?: () => void;
   /// A pointer-opened menu holds the bottom row shown, and the card's lift
-  /// with it (SPEC_CARD_STATES.md, С8).
+  /// with it (SPEC_ELEMENT_STATES.md, С8).
   onActionsPinnedChange?: (pinned: boolean) => void;
 };
 
 /// The menu ⌘K opens on the keyboard's card, one card's or the selection's.
 export type CardMenuBadgeCommand = "element-menu" | "batch-menu";
 
-/// The plate the keyboard's menu comes out of (SPEC_CARD_STATES.md, С8.8; user's
+/// The plate the keyboard's menu comes out of (SPEC_ELEMENT_STATES.md, С8.8; user's
 /// decision of 05.11.2026), found from the menu's trigger.
 export function cardMenuBadgeOf(trigger: HTMLElement): HTMLElement | null {
   return trigger.closest("[data-feed-grid-item]")?.querySelector<HTMLElement>("[data-feed-grid-action-badge]") ?? null;
@@ -153,7 +153,7 @@ function CardMenuBadge({ command, videoUnderneath }: { command: CardMenuBadgeCom
 /// list does not hold goes last. Names past the row's end dissolve into the
 /// edge before the plus, the sidebar strip's fade. A card preview shows the
 /// same row `readOnly`: the names as text, nothing to press
-/// (SPEC_CARD_STATES.md, С10).
+/// (SPEC_ELEMENT_STATES.md, С10).
 export function CardCollectionsRow({
   collections,
   order,
@@ -742,7 +742,7 @@ export const CardHoverMenu = memo(function CardHoverMenu({
   // The card's hover controls (chosen 02.10.2026 from four versions tried
   // side by side): Source and More at the top right; the card's collections
   // and Connect as a plus in a row at the bottom, sliding out with the card's
-  // lift (SPEC_CARD_STATES.md, С8).
+  // lift (SPEC_ELEMENT_STATES.md, С8).
   const hasUrl = block.url != null && isSafeUrl(block.url);
   const [menuOpen, setMenuOpen] = useState(false);
   const [channelOpen, setChannelOpen] = useState(false);
@@ -815,7 +815,7 @@ export const CardHoverMenu = memo(function CardHoverMenu({
           videoUnderneath && "transform-gpu",
           hoverEnabled && "group-hover:pointer-events-auto group-hover:opacity-100",
           // A menu ⌘K opened comes out of the chord alone: the buttons stay
-          // hidden in keyboard use (SPEC_CARD_STATES.md, С8.8).
+          // hidden in keyboard use (SPEC_ELEMENT_STATES.md, С8.8).
           (anyMenuOpen && !effectiveKeyboardMenuOpen) || heldPastClose || menuHeld ? "pointer-events-auto opacity-100" : "opacity-0",
         )}
         data-card-hover-more-action=""
@@ -839,7 +839,7 @@ export const CardHoverMenu = memo(function CardHoverMenu({
           // keyboard is on, not of the one under the pointer.
           triggerSize="icon-xs"
           // A menu ⌘K opened comes out of the chord's plate, the pointer's out
-          // of the button (SPEC_CARD_STATES.md, С8.8).
+          // of the button (SPEC_ELEMENT_STATES.md, С8.8).
           plateOf={effectiveKeyboardMenuOpen ? cardMenuBadgeOf : undefined}
           onCloseAutoFocus={noFocusBackAfterPress}
           onOpenChange={(open) => {
@@ -865,7 +865,7 @@ export const CardHoverMenu = memo(function CardHoverMenu({
       </div>
 
       {/* The card's collections, left-aligned, and Connect as a plus at the
-          right; the row rises with the card's lift (SPEC_CARD_STATES.md, С8).
+          right; the row rises with the card's lift (SPEC_ELEMENT_STATES.md, С8).
           It shows only where the card lifts: under the pointer, held by a menu
           the pointer opened, or on the keyboard's card, there as names alone,
           running to the card's right edge, where the row's own fade ends: there

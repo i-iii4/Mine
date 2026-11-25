@@ -53,7 +53,7 @@ export function tabLocationPath(location: TabLocation): string {
 }
 
 /** The place a route shows: a collection, an author's cards
- *  (SPEC_CARD_ASSOCIATIONS.md, «Лента автора») or Everything. */
+ *  (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора») or Everything. */
 export function tabLocationFromPath(pathname: string): TabLocation {
   if (pathname.startsWith(COLLECTION_ROUTE_PREFIX)) {
     return { kind: "collection", tag: decodeURIComponent(pathname.slice(COLLECTION_ROUTE_PREFIX.length)) };

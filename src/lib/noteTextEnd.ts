@@ -1,21 +1,26 @@
-// The end of the open card's text, for the keys that cross from it into the
-// card's lists of cards (SPEC_KEYBOARD.md, «Списки карточек открытой
-// карточки», СК3, СК5). The editor is a part of the bundle of its own, loaded
-// only for editing (SPEC_EDITING.md, Л14): the open card cannot ask
+// The end of the open element's text, for the keys that cross from it into
+// the element's related lists (SPEC_KEYBOARD.md, «Списки элементов открытого
+// элемента», СК3, СК5, СК6). The editor is a part of the bundle of its own,
+// loaded only for editing (SPEC_EDITING.md, Л14): the open element cannot ask
 // CodeMirror. So each note editor of the page registers what the keys need,
-// as it does for the Edit menu (`editMenu.ts`), and the card finds the one
+// as it does for the Edit menu (`editMenu.ts`), and the element finds the one
 // inside it.
 
-/** A note editor of this page as the card's lists see it. */
+/** A note editor of this page as the element's lists see it. */
 export interface NoteTextEnd {
-  /** The editor's own element: the card finds its editor inside itself. */
-  element: HTMLElement;
+  /** The editor's own node: the element finds its editor inside itself. */
+  node: HTMLElement;
   /** Whether the main text holds the focus with one caret, no selection, after
    *  the note's last sign, no `[[` menu open and no composition (СК3). */
   caretAtEnd(): boolean;
-  /** Focus the main text with the caret after its last sign, the text scrolled
-   *  just enough to show it (СК5). */
-  focusAtEnd(): void;
+  /** Focus the main text with the caret after its last sign. `scroll`: the
+   *  text scrolled just enough to show the caret (СК5); without it the page
+   *  stays where a held ↓ took it (СК6). */
+  focusAtEnd(options: { scroll: boolean }): void;
+  /** The same before the note's first sign: a held ↑ that reached it scrolls
+   *  the page on (СК6). */
+  caretAtStart(): boolean;
+  focusAtStart(options: { scroll: boolean }): void;
 }
 
 const editors = new Set<NoteTextEnd>();
@@ -31,7 +36,7 @@ export function registerNoteTextEnd(editor: NoteTextEnd): () => void {
 /** The note editor inside `container`, if one is there. */
 export function noteTextEndWithin(container: Element): NoteTextEnd | null {
   for (const editor of editors) {
-    if (editor.element.isConnected && container.contains(editor.element)) return editor;
+    if (editor.node.isConnected && container.contains(editor.node)) return editor;
   }
   return null;
 }

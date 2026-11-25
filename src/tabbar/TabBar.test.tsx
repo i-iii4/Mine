@@ -312,6 +312,20 @@ describe("tab labels (В46, В47)", () => {
       scroll.mockRestore();
     }
   });
+
+  it("dissolves a label that fits its tab but runs under the close button (25.11.2026)", () => {
+    // The label 105px wide, its text 90px: the close button's room, shown on
+    // hover, would cut its last 15px without a dissolve.
+    const text = vi.spyOn(Range.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 90, 13));
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 105, 13));
+    try {
+      renderBar(barState([tab("a", "Mine", "Структура про")]));
+      expect(tabById("a").querySelector("[data-tab-label]")).toHaveAttribute("data-overflow", "room");
+    } finally {
+      text.mockRestore();
+      box.mockRestore();
+    }
+  });
 });
 
 describe("tab look (В46)", () => {

@@ -1,4 +1,4 @@
-// SPEC_CARD_PEEK.md, О3, О8: the open card in a frame of its own,
+// SPEC_ELEMENT_PEEK.md, О3, О8: the open card in a frame of its own,
 // the card's window. Where the card's panel stands is decided by the place
 // the window has, not by the window's width, and the window narrows to the
 // content with the panel under it: the card tells the window its content's
@@ -14,7 +14,7 @@ export interface DetailFrame {
   layout: DetailLayoutMode | null;
   /** The card's drawn content's full width (Р1) and its inset, px. */
   report(contentWidth: number, padPx: number): void;
-  /** The window stands for the full page on its way to it (SPEC_CARD_PEEK.md,
+  /** The window stands for the full page on its way to it (SPEC_ELEMENT_PEEK.md,
    *  О17, п. 5): the card lays itself out as the full page does, by its own
    *  width and the app window's height, so the window's last frame is the
    *  full page's first. */

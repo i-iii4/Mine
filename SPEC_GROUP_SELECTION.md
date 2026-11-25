@@ -2,7 +2,7 @@
 
 **Состояние:** реализовано, живая приёмка группового удаления за пользователем. Источник: строка «Status» ниже; PLAN.md, Phase 26 и Phase 45. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
-Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)
+Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)
 
 Status: implemented. Полное групповое удаление из раздела «Batch Delete»
 (одно окно, поведение как у удаления одного элемента) по решению пользователя
@@ -181,7 +181,7 @@ When Grid keyboard focus is active:
 - arrow keys continue to move Grid focus by `layout.positions`;
 - `Cmd+K` opens a contextual batch menu that comes out of the focused card's
   `⌘K` badge at the top right (решение пользователя 05.11.2026;
-  SPEC_CARD_STATES.md, С8.8).
+  SPEC_ELEMENT_STATES.md, С8.8).
 
 When group selection is active, `Enter` must stay inside selection mode even if
 the browser's DOM focus and Grid's interaction focus diverge:
@@ -202,7 +202,7 @@ count header (`1 карточка`, `2 карточки`, `5 карточек`) 
 - `Disconnect` appears only when `currentTag` exists and removes all selected
   cards from that current collection;
 - `Merge` appears only when at least two cards are selected and opens the
-  reorder-first merge dialog from [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md);
+  reorder-first merge dialog from [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md);
 - `Delete` calls `requestDeleteSelection()` (раздел «Batch Delete», «Точки входа»).
 
 `Connect` (`Plus`), `Disconnect` (`Unlink`) and `Delete` (`Trash2`) carry icons
@@ -240,7 +240,7 @@ drift apart in what a batch command does.
 
 ## Selected Card Visual
 
-> Заменено требованием С2 в [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md)
+> Заменено требованием С2 в [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md)
 > (реализовано 28.09.2026): рамки снаружи карточки больше нет, выделение
 > получает затенение картинки и яркую границу `--feed-selection-frame` по
 > собственному краю карточки. Ниже описана прежняя реализация, до 28.09.2026.
@@ -761,7 +761,7 @@ Frontend tests must cover:
 - `Merge` appears in the bottom island and focused-card batch menu only when
   two or more cards are selected;
 - `Merge` opens the reorder-first merge dialog from
-  [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md);
+  [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md);
 - кнопка ряда, пункт меню ⌘K, пункт меню правого щелчка и Backspace открывают
   один и тот же экземпляр `DeleteSelectedCardsDialog`; при одном выделенном
   элементе все четыре открывают `Delete element?` этого элемента;

@@ -1,0 +1,60 @@
+[
+  {
+    "pattern": "(?:(?<![A-Za-z])(?:code|markdown|html|math|quote|mermaid|editor|obsidian|arena)|(?<![A-Z])(?:Code|Markdown|Html|HTML|Math|Quote|Mermaid|Editor|Obsidian|Arena)|(?<![A-Za-z])(?:CODE|MARKDOWN|HTML|MATH|QUOTE|MERMAID|EDITOR|OBSIDIAN|ARENA))(?:[-_]| +)?(?:block|Block|BLOCK)s?(?![a-z])",
+    "reason": "a block of Markdown, Obsidian, the note editor or Are.na, named with its qualifier (ЭН3)"
+  },
+  {
+    "pattern": "display:\\s*[\"']?(?:inline-)?block(?![\\w-])",
+    "reason": "the CSS display value (ЭН3)"
+  },
+  {
+    "pattern": "(?<![\\w-])inline-block(?![\\w-])",
+    "reason": "the CSS display value (ЭН3)"
+  },
+  {
+    "pattern": "(?<![\\w-])(?:margin|padding|border|inset|scroll-margin|scroll-padding|overscroll-behavior|contain-intrinsic)-block(?:-(?:start|end|size|width|style|color))*(?![\\w-])",
+    "reason": "a CSS logical property of the block axis (ЭН3)"
+  },
+  {
+    "pattern": "\\bblockSize\\b",
+    "reason": "ResizeObserverSize.blockSize of the DOM (ЭН3)"
+  },
+  {
+    "pattern": "\\bblock:\\s*[\"'](?:start|center|end|nearest)[\"']",
+    "reason": "the block option of scrollIntoView in the DOM (ЭН3)"
+  },
+  {
+    "pattern": "--(?:color-)?card(?:-foreground)?(?![\\w-])",
+    "reason": "a theme token of shadcn (ЭН3)"
+  },
+  {
+    "pattern": "(?<![\\w-])(?:[\\w-]+:)*(?:bg|text|border|ring|fill|stroke|outline|from|to|via|shadow|divide|accent|caret|decoration|placeholder)-card(?:-foreground)?(?:/\\d+)?(?![\\w-])",
+    "reason": "a utility of the shadcn theme token card (ЭН3)"
+  },
+  {
+    "pattern": "\\bblock_on\\b",
+    "reason": "futures::executor::block_on (ЭН3)"
+  },
+  {
+    "pattern": "\\bblock (?:ids?|references?)\\b",
+    "flags": "i",
+    "reason": "the block id `^id` of Obsidian (ЭН3)"
+  },
+  {
+    "pattern": "pbs\\.twimg\\.com/card_img/",
+    "reason": "the address of a picture of an X link card (ЭН3)"
+  },
+  {
+    "pattern": "\"card\"(?=\\s*:)",
+    "files": "^extension/lib/x[A-Za-z]*\\.(?:live\\.test|fixtures)\\.json$",
+    "reason": "the `card` field of X's own data, a link card of a post (ЭН3)"
+  },
+  {
+    "pattern": "\\bshopify-block\\b",
+    "reason": "an id of Shopify's own page markup (ЭН3)"
+  },
+  {
+    "pattern": "\\bblock2::(?:Rc)?Block\\b|\\bRcBlock\\b",
+    "reason": "замыкание Objective-C из крейта block2 (ЭН3)"
+  }
+]

@@ -8,7 +8,7 @@ import {
   type DetailMotionGate,
 } from "./detailMotionGate";
 
-/// The open card's work and the window's motion (SPEC_CARD_PEEK.md, О12).
+/// The open card's work and the window's motion (SPEC_ELEMENT_PEEK.md, О12).
 describe("detailMotionGate", () => {
   it("lets everything through at once outside the card's window", async () => {
     const { result } = renderHook(() => useDetailMotionGate());

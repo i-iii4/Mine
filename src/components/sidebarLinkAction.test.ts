@@ -1,5 +1,5 @@
 // A row's button answers as far left as its word will step, at every row,
-// stepped or not (user's decision of 15.11.2026; SPEC_CARD_STATES.md, С7.10).
+// stepped or not (user's decision of 15.11.2026; SPEC_ELEMENT_STATES.md, С7.10).
 // jsdom resolves neither the custom property's length nor the `::after` box
 // the Contents list's stylesheet gives the button: the test gives them.
 

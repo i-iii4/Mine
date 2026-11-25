@@ -28,6 +28,7 @@ import { isTauri } from "@tauri-apps/api/core";
 
 import type { ChannelDto, CollectionDeleted, DeleteBlockMedia, DeleteBlockOutcome, DeleteBlockPlan, DeleteBlocksOutcome, DeleteBlocksPlan, GridSnapshot, IndexedBlock, LightBlock, SidebarLayout, SidebarOverlay, TabBootstrap, TabLocation, TabView, TaxonomySnapshot, VaultOpenResult } from "@/types";
 import { App, AppWithVault } from "./App";
+import { GRAPH_COLLECTION_ENTRY_STORAGE_KEY, reloadGraphCollectionEntry } from "@/lib/graphCollectionEntry";
 import { APP_MAIN_MIN_WIDTH_PX, APP_MIN_WIDTH_PX } from "@/lib/appLayout";
 import { SEARCH_OVERLAY_RECENT_LIMIT, SEARCH_OVERLAY_RESULT_LIMIT } from "@/components/SearchOverlay";
 import { INDEXING_NOTICE_DELAY_MS } from "@/components/IndexingProgress";
@@ -548,11 +549,17 @@ vi.mock("@/components/GraphView", () => ({
   GraphView: ({
     currentCollection,
     graphPreferences,
+    collectionEntry,
   }: {
     currentCollection?: string;
     graphPreferences: GraphPreferences;
+    collectionEntry?: string;
   }) => (
-    <div data-testid="graph-view" data-graph-preferences={JSON.stringify(graphPreferences)}>
+    <div
+      data-testid="graph-view"
+      data-graph-preferences={JSON.stringify(graphPreferences)}
+      data-collection-entry={collectionEntry}
+    >
       {currentCollection ?? "__all__"}
     </div>
   ),
@@ -616,7 +623,7 @@ vi.mock("@/components/Detail", () => ({
       </button>
     </div>
   ),
-  // Loaded ahead while Peek is the chosen view (SPEC_CARD_PEEK.md, О12).
+  // Loaded ahead while Peek is the chosen view (SPEC_ELEMENT_PEEK.md, О12).
   preloadNoteEditor: () => Promise.resolve(),
 }));
 
@@ -1225,7 +1232,7 @@ describe("AppWithVault", () => {
     });
   });
 
-  // SPEC_CARD_ASSOCIATIONS.md, «Лента автора».
+  // SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора».
   it("opens an author's feed from the open card and leaves it through the sidebar", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -3501,6 +3508,29 @@ describe("AppWithVault", () => {
       expect(within(menu).getByRole("menuitemcheckbox", { name: "Related notes" }))
         .toHaveAttribute("aria-checked", "true");
     });
+
+    it("hands the graph the way a collection off the graph enters, as the Settings window chose it (SPEC_GRAPH_VIEW.md, ВК1–ВК8)", async () => {
+      render(
+        <MemoryRouter initialEntries={["/"]}>
+          <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
+        </MemoryRouter>,
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
+      });
+      switchView("Graph");
+      expect(await screen.findByTestId("graph-view")).toHaveAttribute("data-collection-entry", "center");
+
+      act(() => {
+        window.dispatchEvent(new CustomEvent("settings-changed", {
+          detail: { payload: { key: GRAPH_COLLECTION_ENTRY_STORAGE_KEY, value: "pan" } },
+        }));
+      });
+
+      expect(screen.getByTestId("graph-view")).toHaveAttribute("data-collection-entry", "pan");
+      localStorage.removeItem(GRAPH_COLLECTION_ENTRY_STORAGE_KEY);
+      act(() => reloadGraphCollectionEntry());
+    });
   });
 
   it("narrows the bar to selection commands while a selection exists", async () => {
@@ -4145,7 +4175,7 @@ describe("AppWithVault", () => {
     });
   });
 
-  // SPEC_CARD_PEEK.md, О5, О11 (user's decision of 05.11.2026): what changes
+  // SPEC_ELEMENT_PEEK.md, О5, О11 (user's decision of 05.11.2026): what changes
   // the collection or the view under the card's window makes it fade down
   // over the new place, and only that.
   describe("the card's window over a change of collection or view", () => {
@@ -4250,7 +4280,7 @@ describe("AppWithVault", () => {
     });
   });
 
-  // SPEC_CARD_PEEK.md, О1, О9, О16 (user's decision of 30.10.2026): the open
+  // SPEC_ELEMENT_PEEK.md, О1, О9, О16 (user's decision of 30.10.2026): the open
   // card's buttons choose «Element view», stored as the Display panel stores it,
   // and the card follows it at once.
   it("switches the open card between full page and its window by choosing «Element view»", async () => {
@@ -4681,7 +4711,7 @@ describe("AppWithVault", () => {
       for (const collapsed of [false, true]) {
         const mode = collapsed ? "collapsed" : "open";
 
-        it(`names an author's feed by the author, the sidebar ${mode} (SPEC_CARD_ASSOCIATIONS.md)`, async () => {
+        it(`names an author's feed by the author, the sidebar ${mode} (SPEC_ELEMENT_ASSOCIATIONS.md)`, async () => {
           await renderAt(collapsed, "/author/%40kotecinho", "author @kotecinho");
           expect(expectPlaceShown("@kotecinho").querySelector("[data-top-place-plain]")).not.toBeNull();
           if (collapsed) {
@@ -4719,7 +4749,7 @@ describe("AppWithVault", () => {
           expect(pathLines()).toHaveLength(collapsed ? 0 : 1);
         });
 
-        it(`under the card's window, the sidebar ${mode}: ${collapsed ? "neither name in the row, the place gone as the window opens and back as it begins to close" : "the row as with no card"} (SPEC_CARD_PEEK.md, О5)`, async () => {
+        it(`under the card's window, the sidebar ${mode}: ${collapsed ? "neither name in the row, the place gone as the window opens and back as it begins to close" : "the row as with no card"} (SPEC_ELEMENT_PEEK.md, О5)`, async () => {
           Object.defineProperty(HTMLElement.prototype, "animate", {
             configurable: true,
             value: vi.fn(() => ({ onfinish: null, cancel: vi.fn() })),
@@ -5300,7 +5330,7 @@ describe("AppWithVault", () => {
     it("keeps the old name on Escape in the window, and the window stays", async () => {
       const header = await openWindow();
       // At rest: while the window grows, Escape reaches it wherever the focus
-      // is (SPEC_CARD_PEEK.md, О12).
+      // is (SPEC_ELEMENT_PEEK.md, О12).
       await waitFor(() => expect(document.querySelector("[data-peek-piece]")).toBeNull(), { timeout: 3000 });
       await expectEscapeKeepsName(header);
       expect(document.querySelector("[data-card-peek-closing]")).toBeNull();
@@ -7071,7 +7101,7 @@ describe("AppWithVault", () => {
   // feed takes the card's new tile list from the index and a new version for
   // the tile addresses: the tiles are named by place, so the old address
   // would show the browser's copy of the dropped picture.
-  // SPEC_CARD_MERGE.md, «State Flow»: the tab that merged reads the cards
+  // SPEC_ELEMENT_MERGE.md, «State Flow»: the tab that merged reads the cards
   // the merge named, the merged card and its cards, and not the feed: the
   // merged card is in, its cards are out.
   it("shows the merged card and not its cards once its merge is made", async () => {
@@ -7663,7 +7693,7 @@ describe("AppWithVault", () => {
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(false, true));
     });
 
-    it("steps back from an author's feed to the card it opened from (SPEC_CARD_ASSOCIATIONS.md)", async () => {
+    it("steps back from an author's feed to the card it opened from (SPEC_ELEMENT_ASSOCIATIONS.md)", async () => {
       commandMocks.getBlock.mockImplementation(async (slug: string) => indexedBlock(1, slug, slug));
       renderTab({}, "/channel/alpha");
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));

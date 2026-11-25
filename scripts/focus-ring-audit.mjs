@@ -250,7 +250,7 @@ try {
 
   // A card's More button under a real pointer: a press leaves no ring on it, a
   // key still does, and the hover comes back to the still pointer when the menu
-  // closes, with no movement (SPEC_CARD_STATES.md, С7.8, С8.8).
+  // closes, with no movement (SPEC_ELEMENT_STATES.md, С7.8, С8.8).
   {
     const page = await fresh();
     const item = page.locator('[data-feed-grid-item-slug="card-5"]');
@@ -500,6 +500,70 @@ try {
       await keyThenNoRing(page, `the picture's ${opener} menu closed by Create Element`);
       await page.close();
     }
+  }
+
+  // The bottom bar under the open element's panel, in both views
+  // (SPEC_KEYBOARD.md, СК9, СК10): on the root the way into the panel, ↓ under
+  // the text or → beside it, beside the element's Command and Close; on the
+  // panel's button its Navigate, the button's own ↵, the way down to the
+  // lists and Back; on a row the row's Navigate, Open, Command and Back,
+  // instead of the element's; the entries press what the keys do.
+  for (const view of ["full", "peek"]) {
+    const page = await fresh(view);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await settle(page, 1200);
+    await page.locator("[data-panel-row-key] > button").first().waitFor();
+    const bar = () => page.evaluate(() => [...document.querySelectorAll("[data-bottom-action-bar] [data-bar-entry]")]
+      .filter((node) => node.style.display !== "none")
+      .map((node) => [node.dataset.barEntry, node.textContent.trim()]));
+    const where = () => page.evaluate(() => {
+      const active = document.activeElement;
+      if (active?.matches("[data-panel-row-key] > button")) return "row";
+      if (active?.matches("[data-detail-action-row] button")) return `button ${active.textContent.trim()}`;
+      return active === document.querySelector("[data-detail-root] [data-detail-scroll]") ? "root" : active?.tagName ?? "none";
+    });
+    const has = (entries, id, text) => entries.some(([entry, label]) => entry === id && label === text);
+    const lacks = (entries, ...ids) => ids.every((id) => !entries.some(([entry]) => entry === id));
+    await page.evaluate(() => document.querySelector("[data-detail-root] [data-detail-scroll]").focus({ preventScroll: true }));
+    await settle(page, 150);
+    const onRoot = await bar();
+    const beside = onRoot.some(([entry]) => entry === "element-to-related-beside");
+    const crossing = beside ? ["element-to-related-beside", "→Panel"] : ["element-to-related-below", "↓Panel"];
+    if (has(onRoot, ...crossing) && has(onRoot, "close-element", "escClose") && lacks(onRoot, "related-open", "related-back")) {
+      console.log(`PASS: ${view}: on the element's root the bar shows ${crossing[1]} beside Command and Close`);
+    } else failures.push(`${view}: the bar on the element's root: ${JSON.stringify(onRoot)}`);
+    await page.keyboard.press(beside ? "ArrowRight" : "ArrowDown");
+    await settle(page, 200);
+    const onButton = await bar();
+    const buttonEntries = [["related-buttons-navigate", "←→Navigate"], ["related-open", "↵Connect"], ["related-to-list", "↓Related"], ["related-back", "escBack"]];
+    if ((await where()) === "button Connect" && buttonEntries.every(([id, text]) => has(onButton, id, text)) && lacks(onButton, "element-menu", "close-element", crossing[0], "related-navigate")) {
+      console.log(`PASS: ${view}: on the panel's button the bar shows Navigate, the button's ↵, the way down to the lists and Back`);
+    } else failures.push(`${view}: the bar on the panel's button: ${await where()}, ${JSON.stringify(onButton)}`);
+    await page.locator('[data-bar-entry="related-to-list"]').click();
+    await settle(page, 200);
+    const onRow = await bar();
+    const rowEntries = [["related-navigate", "↑↓Navigate"], ["related-open", "↵Open"], ["related-menu", "⌘KCommand"], ["related-back", "escBack"]];
+    if ((await where()) === "row" && rowEntries.every(([id, text]) => has(onRow, id, text)) && lacks(onRow, "element-menu", "close-element", crossing[0])) {
+      console.log(`PASS: ${view}: on a row the bar shows the row's Navigate, Open, Command and Back, and not the element's Command and Close`);
+    } else failures.push(`${view}: the bar on a row: ${await where()}, ${JSON.stringify(onRow)}`);
+    await page.locator('[data-bar-entry="related-back"]').click();
+    await settle(page, 200);
+    const back = await where();
+    await page.locator(`[data-bar-entry="${crossing[0]}"]`).click();
+    await settle(page, 200);
+    const entered = await where();
+    if (back === "root" && entered === "button Connect") console.log(`PASS: ${view}: the bar's Back and ${crossing[1]} do what esc and ${crossing[1].slice(0, 1)} do`);
+    else failures.push(`${view}: the bar's entries pressed: Back ${back}, ${crossing[1]} ${entered}`);
+    // ↵ on the bar presses the button in focus: Connect opens its menu.
+    await page.locator('[data-bar-entry="related-open"]').click();
+    await settle(page, 300);
+    const picker = await page.evaluate(() => document.querySelectorAll('[role="menu"]').length);
+    await page.keyboard.press("Escape");
+    await settle(page, 300);
+    if (picker === 1 && (await where()) === "button Connect") console.log(`PASS: ${view}: the bar's ↵Connect opens Connect's menu, and its closing gives the focus back to Connect`);
+    else failures.push(`${view}: the bar's ↵Connect: menus ${picker}, then ${await where()}`);
+    await page.close();
   }
 
   // A ring the audit does not know of is named in Mine's log, in WebKit

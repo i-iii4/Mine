@@ -18,7 +18,7 @@ type DetailProps = ComponentProps<typeof DetailView>;
 // reach it.
 const props = { block: { slug: "card" } } as unknown as DetailProps;
 
-/// The open card's part of the bundle (SPEC_CARD_PEEK.md, О12): through a
+/// The open card's part of the bundle (SPEC_ELEMENT_PEEK.md, О12): through a
 /// Suspense boundary until its module is loaded, at once after.
 describe("DetailView", () => {
   it("waits for the module the first time, then renders the card at once", async () => {

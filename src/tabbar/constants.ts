@@ -11,6 +11,11 @@
  *  text that dissolves at its right edge (В46; `FadeText`). */
 export const TAB_LABEL_CLASS = "flex-1 font-mono text-sm leading-none";
 
+/** What a tab's close button, shown on hover, takes from the label's end:
+ *  `--fade-text-room` in tabbar.css (В46). A label that fits its tab but
+ *  runs into this room dissolves there, as a label that does not fit. */
+export const TAB_CLOSE_ROOM_PX = 30;
+
 /** Height of the bar page: a chrome row and its 1 px bottom separator, the
  *  step of a sidebar table row (domain/windows.rs `TAB_BAR_HEIGHT_PX`, В44,
  *  В83). */

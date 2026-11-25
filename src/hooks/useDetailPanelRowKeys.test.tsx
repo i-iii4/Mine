@@ -7,19 +7,19 @@ import { Detail, preloadNoteEditor } from "@/components/Detail";
 import { NoteEditingSwitch } from "@/components/editing/noteEditingSwitch";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { beginNoteEdit, getBlock, listCardAssociations, noteBodyState } from "@/lib/commands";
-import { isBesideTextPanelRow } from "@/lib/detailPanelRows";
+import { panelOwnsArrowLeft } from "@/lib/detailPanelRows";
 import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
-import { indexedBlock, lightBlock } from "@/test/blocks";
 import { sidebarRowDomId } from "@/lib/sidebarSearch";
+import { indexedBlock, lightBlock } from "@/test/blocks";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
-import { useDetailPanelRowKeys, type DetailPanelRowKeys } from "./useDetailPanelRowKeys";
+import { useDetailPanelRowKeys, type DetailPanelRowKeys, type RelatedKeys } from "./useDetailPanelRowKeys";
 import { useSidebarKeyboardFocus } from "./useSidebarKeyboardFocus";
 
-// The real open card, with CodeMirror, and its lists of cards
-// (SPEC_KEYBOARD.md, «Списки карточек открытой карточки», СК1–СК8). jsdom lays
-// nothing out: the boxes the keys read are given here, the list under the text
-// or beside it. Real layout, real held keys and the engine's own scrolling are
-// the browser check's (`scripts/editing-card-lists.mjs`).
+// The real open element, with CodeMirror, and its related lists
+// (SPEC_KEYBOARD.md, «Списки элементов открытого элемента», СК1–СК9). jsdom
+// lays nothing out: the boxes the keys read are given here, the lists under
+// the text or beside them. Real layout, real held keys and the engine's own
+// scrolling are the browser check's (`scripts/editing-card-lists.mjs`).
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(async () => undefined),
@@ -51,7 +51,8 @@ const BODY = "First line of the note.\n\nLast line.";
 const RELATED = ["Cards/Related one", "Cards/Related two"];
 const AUTHOR = ["Cards/Post one", "Cards/Post two", "Cards/Post three"];
 const ROW_COUNT = RELATED.length + AUTHOR.length;
-const card = indexedBlock({ slug: "Cards/Open", body: BODY, body_hash: "hash-0", related_notes: RELATED, author: "@konstructivizm" });
+const SOURCE = "https://example.com/source";
+const opened = indexedBlock({ slug: "Cards/Open", body: BODY, body_hash: "hash-0", related_notes: RELATED, author: "@konstructivizm", url: SOURCE });
 
 // ─── The boxes ──────────────────────────────────────────────────────────────
 
@@ -67,15 +68,29 @@ function rect(left: number, top: number, right: number, bottom: number): DOMRect
   return { x: left, y: top, left, top, right, bottom, width: right - left, height: bottom - top, toJSON: () => ({}) };
 }
 
-function rowIndex(element: Element): number {
-  return [...document.querySelectorAll("[data-panel-row-key]")].indexOf(element);
+function rowIndex(node: Element): number {
+  return [...document.querySelectorAll("[data-panel-row-key]")].indexOf(node);
 }
 
-/** The box of an element of the card in the layout the test chose. */
-function boxOf(element: Element): DOMRect {
-  if (element.matches("[data-detail-article-column]")) return rect(100, 40, 700, 400);
-  if (element.matches("[data-detail-scroll], [data-metadata-scroll]")) return rect(VIEW.left, VIEW.top, VIEW.right, VIEW.bottom);
-  const index = element.matches("[data-panel-row-key]") ? rowIndex(element) : -1;
+function buttonIndex(node: Element): number {
+  return [...document.querySelectorAll("[data-detail-action-row] button")].indexOf(node);
+}
+
+/** The box of a node of the element in the layout the test chose. */
+function boxOf(node: Element): DOMRect {
+  // Under the text the lists scroll with it; beside it they scroll apart.
+  // The panel's buttons stand over its first row, 30 px tall.
+  if (node.matches("[data-detail-article-column]")) {
+    return layout.place === "below" ? rect(100, layout.firstRowTop - 440, 700, layout.firstRowTop - 80) : rect(100, 40, 700, 400);
+  }
+  const button = buttonIndex(node);
+  if (button >= 0) {
+    const top = layout.firstRowTop - 60;
+    const left = (layout.place === "below" ? 100 : 760) + button * 150;
+    return rect(left, top, left + 140, top + 30);
+  }
+  if (node.matches("[data-detail-scroll], [data-metadata-scroll]")) return rect(VIEW.left, VIEW.top, VIEW.right, VIEW.bottom);
+  const index = node.matches("[data-panel-row-key]") ? rowIndex(node) : -1;
   if (index >= 0) {
     const top = layout.firstRowTop + index * ROW_HEIGHT;
     return layout.place === "below" ? rect(100, top, 700, top + ROW_HEIGHT) : rect(760, top, 1100, top + ROW_HEIGHT);
@@ -108,7 +123,7 @@ beforeEach(() => {
   layout.place = "below";
   layout.firstRowTop = 420;
   window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
-  vi.mocked(beginNoteEdit).mockImplementation(async () => card);
+  vi.mocked(beginNoteEdit).mockImplementation(async () => opened);
   vi.mocked(noteBodyState).mockImplementation(async () => ({ body: BODY, body_hash: "hash-0" }));
   vi.mocked(getBlock).mockImplementation(async (slug: string) => (
     RELATED.includes(slug) ? indexedBlock({ slug, body: `Text of ${slug}.` }) : null
@@ -124,17 +139,20 @@ afterEach(() => {
   window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
 });
 
-// ─── The card ───────────────────────────────────────────────────────────────
+// ─── The element ────────────────────────────────────────────────────────────
+
+const reported: { keys: RelatedKeys | null } = { keys: null };
 
 async function open(sizedBy: "window" | "frame") {
   const onClose = vi.fn();
   const onOpenRelatedNote = vi.fn();
+  reported.keys = null;
   const view = render(
     <TooltipProvider>
       <DndContext>
         <NoteEditingSwitch.Provider value={true}>
           <Detail
-            block={card}
+            block={opened}
             vaultPath="/vault"
             thumbsRootPath="/thumbs"
             tags={[]}
@@ -147,6 +165,7 @@ async function open(sizedBy: "window" | "frame") {
             onRequestRename={vi.fn()}
             onRequestDelete={vi.fn()}
             onOpenRelatedNote={onOpenRelatedNote}
+            onRelatedKeys={(keys) => { reported.keys = keys; }}
           />
         </NoteEditingSwitch.Provider>
       </DndContext>
@@ -164,11 +183,32 @@ async function open(sizedBy: "window" | "frame") {
 const root = () => document.querySelector<HTMLElement>("[data-detail-root] [data-detail-scroll]")!;
 const rows = () => [...document.querySelectorAll<HTMLElement>("[data-panel-row-key] > button")];
 const focusedRow = () => rows().indexOf(document.activeElement as HTMLElement);
+const buttons = () => [...document.querySelectorAll<HTMLElement>("[data-detail-action-row] button")];
+const focusedButton = () => {
+  const index = buttons().indexOf(document.activeElement as HTMLElement);
+  return index < 0 ? null : buttons()[index]!.textContent?.trim() ?? null;
+};
 
-function key(init: KeyboardEventInit, target: Element = document.activeElement ?? document.body) {
-  const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+function key(init: KeyboardEventInit, target: Element = document.activeElement ?? document.body, type: "keydown" | "keyup" = "keydown") {
+  const event = new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init });
   act(() => { target.dispatchEvent(event); });
   return event;
+}
+
+/** One press of `name`: down, then up before any repeat. */
+function press(name: string) {
+  const down = key({ key: name });
+  key({ key: name }, document.activeElement ?? document.body, "keyup");
+  return down;
+}
+
+/** A hold of `name`: down, `repeats` repeats, then up. The events each key
+ *  sent, the first one included. */
+function hold(name: string, repeats: number) {
+  const events = [key({ key: name })];
+  for (let index = 0; index < repeats; index += 1) events.push(key({ key: name, repeat: true }));
+  key({ key: name }, document.activeElement ?? document.body, "keyup");
+  return events;
 }
 
 function caretAt(view: EditorView, at: number) {
@@ -178,14 +218,24 @@ function caretAt(view: EditorView, at: number) {
   });
 }
 
-describe.each(["window", "frame"] as const)("the open card sized by its %s: the list under the text", (sizedBy) => {
-  it("↓ at the text's very end puts the focus on the first row, and ↑ there gives the caret back at the end (СК3, СК5)", async () => {
+/** From the root onto the first row: ↓ onto the left button, ↓ again onto
+ *  the first row (СК4, СК10). */
+function rootToFirstRow() {
+  act(() => root().focus());
+  press("ArrowDown");
+  press("ArrowDown");
+}
+
+describe.each(["window", "frame"] as const)("the open element sized by its %s: the panel under the text", (sizedBy) => {
+  it("a single ↓ at the text's very end puts the focus on the left button as the key goes up, ↑ there gives the caret back (СК3, СК6, СК10)", async () => {
     const { editor } = await open(sizedBy);
     caretAt(editor(), BODY.length);
-    const event = key({ key: "ArrowDown" });
-    expect(event.defaultPrevented).toBe(true);
-    expect(focusedRow()).toBe(0);
-    key({ key: "ArrowUp" });
+    const down = key({ key: "ArrowDown" });
+    expect(down.defaultPrevented).toBe(true);
+    expect(focusedButton()).toBeNull();
+    key({ key: "ArrowDown" }, document.activeElement!, "keyup");
+    expect(focusedButton()).toBe("Source");
+    press("ArrowUp");
     expect(document.activeElement).toBe(editor().contentDOM);
     expect(editor().state.selection.main.head).toBe(BODY.length);
   });
@@ -193,88 +243,175 @@ describe.each(["window", "frame"] as const)("the open card sized by its %s: the 
   it("↓ short of the end and → at the end stay the caret's (СК2, СК3)", async () => {
     const { editor } = await open(sizedBy);
     caretAt(editor(), 3);
-    key({ key: "ArrowDown" });
+    press("ArrowDown");
     expect(document.activeElement).toBe(editor().contentDOM);
     caretAt(editor(), BODY.length);
-    key({ key: "ArrowRight" });
-    expect(document.activeElement).toBe(editor().contentDOM);
-  });
-
-  it("a repeat of ↓ at the end does not cross (СК6)", async () => {
-    const { editor } = await open(sizedBy);
-    caretAt(editor(), BODY.length);
-    const event = key({ key: "ArrowDown", repeat: true });
-    expect(event.defaultPrevented).toBe(true);
+    press("ArrowRight");
     expect(document.activeElement).toBe(editor().contentDOM);
   });
 
-  it("↓ walks every row of both blocks and stops on the last; held ↑ stops on the first (СК5, СК6)", async () => {
+  it("↓ held from the text's end hands the hold to the root, which scrolls, and the caret is back at the end as the key goes up (СК6)", async () => {
     const { editor } = await open(sizedBy);
     caretAt(editor(), BODY.length);
+    const first = key({ key: "ArrowDown" });
+    expect(first.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(root());
+    expect(document.getSelection()?.rangeCount ?? 0).toBe(0);
+    const repeats = [key({ key: "ArrowDown", repeat: true }), key({ key: "ArrowDown", repeat: true })];
+    expect(repeats.some((event) => event.defaultPrevented)).toBe(false);
+    key({ key: "ArrowDown" }, root(), "keyup");
+    expect(document.activeElement).toBe(editor().contentDOM);
+    expect(editor().state.selection.main.head).toBe(BODY.length);
+    expect(focusedButton()).toBeNull();
+    expect(focusedRow()).toBe(-1);
+  });
+
+  it("a hold begun inside the text that reaches its end or its start goes on as the page's scroll, the caret kept there (СК6)", async () => {
+    const { editor } = await open(sizedBy);
+    for (const [name, at, caretAfter] of [["ArrowDown", BODY.length, BODY.length], ["ArrowUp", 0, 0]] as const) {
+      caretAt(editor(), at);
+      const handed = key({ key: name, repeat: true });
+      expect(handed.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(root());
+      expect(key({ key: name, repeat: true }).defaultPrevented).toBe(false);
+      key({ key: name }, root(), "keyup");
+      expect(document.activeElement).toBe(editor().contentDOM);
+      expect(editor().state.selection.main.head).toBe(caretAfter);
+    }
+    // Inside the text a repeat is the caret's: the editor keeps the focus.
+    caretAt(editor(), 3);
+    key({ key: "ArrowDown", repeat: true });
+    expect(document.activeElement).toBe(editor().contentDOM);
+  });
+
+  it("a single ↓ on the root puts the focus on the left button wherever the page stands; a held ↓ scrolls and keeps the root (СК4, СК6)", async () => {
+    await open(sizedBy);
+    for (const firstRowTop of [1400, 420, -300]) {
+      layout.firstRowTop = firstRowTop;
+      act(() => root().focus());
+      const down = press("ArrowDown");
+      expect(down.defaultPrevented).toBe(true);
+      expect(focusedButton()).toBe("Source");
+    }
+    act(() => root().focus());
+    const events = hold("ArrowDown", 3);
+    expect(events[0]!.defaultPrevented).toBe(true);
+    expect(events.slice(1).every((event) => !event.defaultPrevented)).toBe(true);
+    expect(document.activeElement).toBe(root());
+  });
+
+  it("a ↓ waiting on the root is dropped by another key or by the window's blur (СК6)", async () => {
+    await open(sizedBy);
+    act(() => root().focus());
     key({ key: "ArrowDown" });
+    key({ key: "Shift" });
+    key({ key: "ArrowDown" }, root(), "keyup");
+    expect(document.activeElement).toBe(root());
+    key({ key: "ArrowDown" });
+    act(() => { window.dispatchEvent(new Event("blur")); });
+    key({ key: "ArrowDown" }, root(), "keyup");
+    expect(document.activeElement).toBe(root());
+  });
+
+  it("↑ on the root and a held ↑ are the page's scroll (СК4)", async () => {
+    await open(sizedBy);
+    act(() => root().focus());
+    expect(hold("ArrowUp", 3).some((event) => event.defaultPrevented)).toBe(false);
+  });
+
+  it("← and → walk the buttons, ↓ goes down to the first row, ↑ from it back to the button it came from (СК10)", async () => {
+    await open(sizedBy);
+    act(() => root().focus());
+    press("ArrowDown");
+    expect(focusedButton()).toBe("Source");
+    expect(press("ArrowRight").defaultPrevented).toBe(true);
+    expect(focusedButton()).toBe("Connect");
+    press("ArrowRight");
+    expect(focusedButton()).toBe("Connect");
+    press("ArrowDown");
+    expect(focusedRow()).toBe(0);
+    press("ArrowUp");
+    expect(focusedButton()).toBe("Connect");
+    press("ArrowLeft");
+    expect(focusedButton()).toBe("Source");
+    // ← off the left button under the text is the sidebar's (М9).
+    expect(press("ArrowLeft").defaultPrevented).toBe(false);
+    expect(panelOwnsArrowLeft(buttons()[0]!)).toBe(false);
+    expect(panelOwnsArrowLeft(buttons()[1]!)).toBe(true);
+    press("ArrowUp");
+    expect(document.activeElement).toBe(root());
+  });
+
+  it("a row reached otherwise goes up to the left button (СК10)", async () => {
+    await open(sizedBy);
+    act(() => rows()[0]!.focus());
+    press("ArrowUp");
+    expect(focusedButton()).toBe("Source");
+  });
+
+  it("Enter on Source opens the source once, held or not; Enter on Connect opens its menu, which gives the focus back to Connect (СК10)", async () => {
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    vi.mocked(openUrl).mockClear();
+    await open(sizedBy);
+    act(() => root().focus());
+    press("ArrowDown");
+    // Enter is the button's own: the listener lets a new press through.
+    const enter = key({ key: "Enter" });
+    expect(enter.defaultPrevented).toBe(false);
+    act(() => buttons()[0]!.click());
+    expect(key({ key: "Enter", repeat: true }).defaultPrevented).toBe(true);
+    expect(vi.mocked(openUrl)).toHaveBeenCalledWith(SOURCE);
+    press("ArrowRight");
+    act(() => {
+      buttons()[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    const menu = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[role='menu']");
+      if (!found) throw new Error("the Connect menu is not open");
+      return found;
+    });
+    key({ key: "Escape" }, document.activeElement ?? menu);
+    await waitFor(() => expect(document.querySelector("[role='menu']")).toBeNull());
+    expect(focusedButton()).toBe("Connect");
+  });
+
+  it("↓ walks every row of both lists and stops on the last; held ↑ stops on the first (СК5, СК6)", async () => {
+    await open(sizedBy);
+    rootToFirstRow();
     for (let index = 1; index < ROW_COUNT; index += 1) {
       key({ key: "ArrowDown", repeat: true });
       expect(focusedRow()).toBe(index);
     }
-    key({ key: "ArrowDown" });
+    press("ArrowDown");
     expect(focusedRow()).toBe(ROW_COUNT - 1);
-    for (let press = 0; press < ROW_COUNT + 2; press += 1) key({ key: "ArrowUp", repeat: true });
+    for (let count = 0; count < ROW_COUNT + 2; count += 1) key({ key: "ArrowUp", repeat: true });
     expect(focusedRow()).toBe(0);
-  });
-
-  it("↓ on the root scrolls as before while the first row is below the card's view, and crosses once it came into view (СК4)", async () => {
-    await open(sizedBy);
-    layout.firstRowTop = 900;
-    act(() => root().focus());
-    const scrolls = key({ key: "ArrowDown" });
-    expect(scrolls.defaultPrevented).toBe(false);
-    expect(document.activeElement).toBe(root());
-    layout.firstRowTop = 700;
-    const held = key({ key: "ArrowDown", repeat: true });
-    expect(held.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(root());
-    key({ key: "ArrowDown" });
-    expect(focusedRow()).toBe(0);
-    key({ key: "ArrowUp" });
+    press("ArrowUp");
+    expect(focusedButton()).toBe("Source");
+    press("ArrowUp");
     expect(document.activeElement).toBe(root());
   });
 
-  it("the card's scroll that carries the first row past the view's bottom is held where the row came into view (СК6)", async () => {
-    await open(sizedBy);
-    layout.firstRowTop = 900;
-    act(() => root().focus());
-    key({ key: "ArrowDown" });
-    root().scrollTop = 500;
-    layout.firstRowTop = 700.25;
-    act(() => { root().dispatchEvent(new Event("scroll")); });
-    // The row ends 59.75 px above the view's bottom: the scroll goes back 59.
-    expect(root().scrollTop).toBe(441);
-  });
-
-  it("Enter opens the row's card once, held or not (СК5, СК6)", async () => {
-    const { editor, onOpenRelatedNote } = await open(sizedBy);
-    caretAt(editor(), BODY.length);
-    key({ key: "ArrowDown" });
-    key({ key: "ArrowDown" });
+  it("Enter opens the row's element once, held or not (СК5, СК6)", async () => {
+    const { onOpenRelatedNote } = await open(sizedBy);
+    rootToFirstRow();
+    press("ArrowDown");
     key({ key: "Enter" });
     key({ key: "Enter", repeat: true });
     expect(onOpenRelatedNote).toHaveBeenCalledTimes(1);
     expect(onOpenRelatedNote).toHaveBeenCalledWith(RELATED[1]);
   });
 
-  it("⌘K opens the row's own menu, not the card's, and Escape gives the focus back to the row (СК5)", async () => {
-    const { editor } = await open(sizedBy);
-    caretAt(editor(), BODY.length);
-    key({ key: "ArrowDown" });
-    key({ key: "ArrowDown" });
+  it("⌘K opens the row's own menu, not the element's, and Escape gives the focus back to the row (СК5)", async () => {
+    await open(sizedBy);
+    rootToFirstRow();
+    press("ArrowDown");
     const row = rows()[1]!;
     key({ key: "k", metaKey: true });
-    const trigger = await waitFor(() => {
-      const found = row.closest("[data-panel-row-key]")!.querySelector<HTMLElement>("[aria-label='Element actions'][aria-expanded='true']");
+    await waitFor(() => {
+      const found = row.closest("[data-panel-row-key]")!.querySelector("[aria-label='Element actions'][aria-expanded='true']");
       if (!found) throw new Error("the row's menu is not open");
-      return found;
     });
-    expect(trigger).toBeTruthy();
     expect(document.querySelectorAll("[role='menu']")).toHaveLength(1);
     const menu = document.querySelector<HTMLElement>("[role='menu']")!;
     key({ key: "Escape" }, menu);
@@ -282,10 +419,13 @@ describe.each(["window", "frame"] as const)("the open card sized by its %s: the 
     expect(document.activeElement).toBe(row);
   });
 
-  it("Escape on a row goes to the card's root, and the next Escape closes the card (СК5, Л16)", async () => {
-    const { editor, onClose } = await open(sizedBy);
-    caretAt(editor(), BODY.length);
-    key({ key: "ArrowDown" });
+  it("Escape on a button or a row goes to the element's root, and the next Escape closes the element (СК5, СК10, Л16)", async () => {
+    const { onClose } = await open(sizedBy);
+    act(() => root().focus());
+    press("ArrowDown");
+    key({ key: "Escape" });
+    expect(document.activeElement).toBe(root());
+    rootToFirstRow();
     key({ key: "Escape" });
     expect(document.activeElement).toBe(root());
     expect(onClose).not.toHaveBeenCalled();
@@ -293,71 +433,98 @@ describe.each(["window", "frame"] as const)("the open card sized by its %s: the 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("a row reached by Tab goes back to the root, not to the text (СК5)", async () => {
+  it("a button reached by Tab goes back to the root, not to the text (СК5)", async () => {
     const { editor } = await open(sizedBy);
     caretAt(editor(), BODY.length);
-    key({ key: "ArrowDown" });
+    press("ArrowDown");
     act(() => root().focus());
-    act(() => rows()[0]!.focus());
-    key({ key: "ArrowUp" });
+    act(() => buttons()[0]!.focus());
+    press("ArrowUp");
     expect(document.activeElement).toBe(root());
   });
 
-  it("← on a row of the list under the text is not the list's: the sidebar's rule М9 takes it", async () => {
-    const { editor } = await open(sizedBy);
-    caretAt(editor(), BODY.length);
-    key({ key: "ArrowDown" });
+  it("← on a row under the text is not the panel's: the sidebar's rule М9 takes it", async () => {
+    await open(sizedBy);
+    rootToFirstRow();
     const event = key({ key: "ArrowLeft" });
     expect(event.defaultPrevented).toBe(false);
-    expect(isBesideTextPanelRow(document.activeElement)).toBe(false);
+    expect(panelOwnsArrowLeft(document.activeElement)).toBe(false);
+  });
+
+  it("tells the bottom bar where the panel stands and where the keyboard is, and its entries press what the keys do (СК9, СК10)", async () => {
+    const { editor, onOpenRelatedNote } = await open(sizedBy);
+    act(() => root().focus());
+    expect(reported.keys).toMatchObject({ place: "below", focus: "root", hasRows: true });
+    caretAt(editor(), 3);
+    expect(reported.keys?.focus).toBe("text");
+    act(() => reported.keys?.enter());
+    expect(focusedButton()).toBe("Source");
+    expect(reported.keys).toMatchObject({ focus: "button", buttonName: "Source" });
+    act(() => reported.keys?.toRows());
+    expect(focusedRow()).toBe(0);
+    expect(reported.keys).toMatchObject({ focus: "row", buttonName: null });
+    press("ArrowDown");
+    act(() => reported.keys?.open());
+    expect(onOpenRelatedNote).toHaveBeenCalledWith(RELATED[1]);
+    act(() => reported.keys?.back());
+    expect(document.activeElement).toBe(root());
+    expect(reported.keys?.focus).toBe("root");
   });
 });
 
-describe.each(["window", "frame"] as const)("the open card sized by its %s: the list beside the text", (sizedBy) => {
+describe.each(["window", "frame"] as const)("the open element sized by its %s: the panel beside the text", (sizedBy) => {
   beforeEach(() => {
     layout.place = "beside";
   });
 
-  it("→ at the text's very end puts the focus on the first row seen whole, ← gives the caret back (СК3, СК5)", async () => {
+  it("→ at the text's very end puts the focus on the left button, ← from it gives the caret back (СК3, СК5, СК10)", async () => {
     const { editor } = await open(sizedBy);
-    layout.firstRowTop = -60;
     caretAt(editor(), BODY.length);
     key({ key: "ArrowRight" });
-    expect(focusedRow()).toBe(2);
-    expect(isBesideTextPanelRow(document.activeElement)).toBe(true);
+    expect(focusedButton()).toBe("Source");
+    expect(panelOwnsArrowLeft(document.activeElement)).toBe(true);
+    key({ key: "ArrowRight" });
+    expect(focusedButton()).toBe("Connect");
+    key({ key: "ArrowLeft" });
+    expect(focusedButton()).toBe("Source");
     key({ key: "ArrowLeft", repeat: true });
-    expect(focusedRow()).toBe(2);
+    expect(focusedButton()).toBe("Source");
     key({ key: "ArrowLeft" });
     expect(document.activeElement).toBe(editor().contentDOM);
     expect(editor().state.selection.main.head).toBe(BODY.length);
+    expect(reported.keys).toMatchObject({ place: "beside", focus: "text" });
   });
 
-  it("↓ at the end stays the caret's, → on the root crosses at once (СК2, СК4)", async () => {
+  it("↑ on the buttons does nothing, ← from any row goes back, ↓ on the root scrolls as before (СК2, СК4, СК10)", async () => {
     const { editor } = await open(sizedBy);
     caretAt(editor(), BODY.length);
-    key({ key: "ArrowDown" });
+    press("ArrowDown");
     expect(document.activeElement).toBe(editor().contentDOM);
+    expect(editor().state.selection.main.head).toBe(BODY.length);
     act(() => root().focus());
-    expect(key({ key: "ArrowDown" }).defaultPrevented).toBe(false);
+    expect(press("ArrowDown").defaultPrevented).toBe(false);
     key({ key: "ArrowRight" });
-    expect(focusedRow()).toBe(0);
-    key({ key: "ArrowUp" });
-    expect(focusedRow()).toBe(0);
+    expect(focusedButton()).toBe("Source");
+    press("ArrowUp");
+    expect(focusedButton()).toBe("Source");
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(focusedRow()).toBe(1);
     key({ key: "ArrowLeft" });
     expect(document.activeElement).toBe(root());
   });
 });
 
 // The sidebar's ← (М9) listens in the same phase of the window; in the app its
-// listener stands before the card's. On a row of the list beside the text ← is
-// the list's way back (СК5), never the sidebar's.
+// listener stands before the element's. On a row of the lists beside the text
+// ← is the lists' way back (СК5), never the sidebar's.
 
 const SIDEBAR_ROWS = ["all", "tag:alpha"];
 const sidebarFocus: { rowKey: string | null } = { rowKey: null };
 
 function SidebarFirst({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
-  const [opened, setOpened] = useState(false);
+  const [shownForKeys, setShownForKeys] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
   const focus = useSidebarKeyboardFocus({
     rows: SIDEBAR_ROWS,
@@ -365,8 +532,8 @@ function SidebarFirst({ children }: { children: ReactNode }) {
     feedOnScreen: true,
     cardOpen: true,
     sidebarShown: true,
-    openedForKeyboard: opened,
-    setOpenedForKeyboard: setOpened,
+    openedForKeyboard: shownForKeys,
+    setOpenedForKeyboard: setShownForKeys,
     filterQuery: query,
     setFilterQuery: setQuery,
     filterFieldRef: fieldRef,
@@ -388,8 +555,8 @@ function SidebarFirst({ children }: { children: ReactNode }) {
   );
 }
 
-describe("the sidebar's ← beside the card's lists (М9, СК5)", () => {
-  it("on a row of the list beside the text ← goes back to the root and the sidebar takes nothing", async () => {
+describe("the sidebar's ← beside the element's panel (М9, СК5, СК10)", () => {
+  it("on a button or a row of the panel beside the text ← goes back to the root and the sidebar takes nothing", async () => {
     layout.place = "beside";
     const view = render(
       <SidebarFirst>
@@ -397,7 +564,7 @@ describe("the sidebar's ← beside the card's lists (М9, СК5)", () => {
           <DndContext>
             <NoteEditingSwitch.Provider value={true}>
               <Detail
-                block={card}
+                block={opened}
                 vaultPath="/vault"
                 thumbsRootPath="/thumbs"
                 tags={[]}
@@ -418,6 +585,12 @@ describe("the sidebar's ← beside the card's lists (М9, СК5)", () => {
     await waitFor(() => expect(view.container.querySelectorAll("[data-panel-row-key] > button")).toHaveLength(ROW_COUNT));
     act(() => root().focus());
     key({ key: "ArrowRight" });
+    expect(focusedButton()).toBe("Source");
+    key({ key: "ArrowLeft" });
+    expect(sidebarFocus.rowKey).toBeNull();
+    expect(document.activeElement).toBe(root());
+    key({ key: "ArrowRight" });
+    key({ key: "ArrowDown" });
     expect(focusedRow()).toBe(0);
     key({ key: "ArrowLeft" });
     expect(sidebarFocus.rowKey).toBeNull();

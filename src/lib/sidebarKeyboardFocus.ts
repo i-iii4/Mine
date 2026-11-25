@@ -114,6 +114,19 @@ export function settleMovedRowMarks(rowKey: string): void {
   }
 }
 
+/** Whether a sidebar row holds the keyboard's focus in this page. The page's focus
+ *  stays where it was meanwhile (М5), so the open element's own keys ask this before
+ *  they take a key on its root (SPEC_KEYBOARD.md, СК8). */
+let sidebarKeyboardHeld = false;
+
+export function markSidebarKeyboardHeld(held: boolean): void {
+  sidebarKeyboardHeld = held;
+}
+
+export function sidebarHoldsKeyboard(): boolean {
+  return sidebarKeyboardHeld;
+}
+
 /** Gives the keyboard back to the open card, with no caret: its scrolling root, the
  *  element it focuses as it opens (М9). */
 export function focusOpenCardRoot(): void {

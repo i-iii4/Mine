@@ -1,4 +1,4 @@
-// The open card's association groups (SPEC_CARD_ASSOCIATIONS.md, «Загрузка и
+// The open card's association groups (SPEC_ELEMENT_ASSOCIATIONS.md, «Загрузка и
 // обновление»): read once the card's Related notes are known, again on every
 // `vault-refreshed`, and never replaced by an answer older than the one shown.
 

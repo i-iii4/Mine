@@ -46,7 +46,7 @@ import {
 } from "@/lib/commands";
 import { cn } from "@/lib/utils";
 import type { DropHover, TabBarState, TabBarTab, TabId } from "@/types";
-import { DROP_MARKER_WIDTH_PX, TAB_LABEL_CLASS, TRAFFIC_LIGHT_RESERVE_PX } from "./constants";
+import { DROP_MARKER_WIDTH_PX, TAB_CLOSE_ROOM_PX, TAB_LABEL_CLASS, TRAFFIC_LIGHT_RESERVE_PX } from "./constants";
 import {
   draggedOffset,
   dropMarkerLeft,
@@ -958,9 +958,11 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
                 }}
               >
                 {/* One line that dissolves at the right edge when it does
-                    not fit (В46), by the chrome's shared rule. */}
+                    not fit, and before the close button when it runs
+                    under it (В46), by the chrome's shared rule. */}
                 <FadeText
                   text={label}
+                  room={TAB_CLOSE_ROOM_PX}
                   data-tab-label=""
                   className={TAB_LABEL_CLASS}
                 />

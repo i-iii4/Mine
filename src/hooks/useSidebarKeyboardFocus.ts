@@ -31,9 +31,10 @@ import {
   isKeyboardInText,
   isPrintableKeyboardKey,
 } from "@/lib/keyboardTargets";
-import { isBesideTextPanelRow } from "@/lib/detailPanelRows";
+import { panelOwnsArrowLeft } from "@/lib/detailPanelRows";
 import { closeOpenMenu, isMenuOpen } from "@/lib/openMenus";
 import {
+  markSidebarKeyboardHeld,
   focusedRowKey,
   focusOpenCardRoot,
   openFocusedSidebarRow,
@@ -141,11 +142,11 @@ function keyBelongsElsewhere(target: EventTarget | null): boolean {
 }
 
 /** Whether ArrowLeft in an open card or on the graph goes to the rows: the keyboard is
- *  not in text, no layer holds it, no player in focus seeks with it (М9), and it is not
- *  on a row of the card's list beside the text, where ← goes back out of the list (СК5). */
+ *  not in text, no layer holds it, no player in focus seeks with it (М9), and the open
+ *  element's panel does not take it (СК5, СК10). */
 function arrowGoesToSidebar(target: EventTarget | null): boolean {
   if (isKeyboardInText() || isMenuOpen() || keyBelongsElsewhere(target)) return false;
-  if (isBesideTextPanelRow(document.activeElement)) return false;
+  if (panelOwnsArrowLeft(document.activeElement)) return false;
   if (document.querySelector("[data-image-preview-overlay]") !== null) return false;
   return document.activeElement?.closest("video, audio") == null;
 }
@@ -462,6 +463,11 @@ export function useSidebarKeyboardFocus({
   // that card goes. In the field the rows may be none at all: only the field has to
   // stay on the page.
   const held = focus !== null;
+  // The open element's keys yield to the rows while they hold the keyboard (СК8).
+  useLayoutEffect(() => {
+    markSidebarKeyboardHeld(held || inField);
+    return () => markSidebarKeyboardHeld(false);
+  }, [held, inField]);
   const surfaceHolds = focus?.from === surfaceOnScreen(cardOpen, feedOnScreen);
   const canHold = inField ? sidebarShown : sidebarShown && surfaceHolds && rowKey !== null;
   useEffect(() => {

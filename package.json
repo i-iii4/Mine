@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "bun run typecheck && vite build",
     "test": "bun run test:frontend && bun run test:rust && bun run test:startup-packaging && bun run test:scripts",
-    "test:scripts": "node --test scripts/disposable-app-home.test.mjs scripts/run-with-disposable-home.test.mjs scripts/verify-commands.test.mjs scripts/script-imports.test.mjs scripts/clipper-native-relay.test.mjs scripts/clipper-extension-payload.test.mjs scripts/browser-audits.test.mjs",
+    "test:scripts": "node --test scripts/disposable-app-home.test.mjs scripts/run-with-disposable-home.test.mjs scripts/verify-commands.test.mjs scripts/script-imports.test.mjs scripts/clipper-native-relay.test.mjs scripts/clipper-extension-payload.test.mjs scripts/browser-audits.test.mjs scripts/element-naming.test.mjs",
     "test:frontend": "bun run build:save-core && vitest run",
     "test:feed-scroll": "node scripts/feed-scroll-audit.mjs",
     "test:feed-images": "node scripts/feed-images-audit.mjs",

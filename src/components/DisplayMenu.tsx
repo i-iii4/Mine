@@ -25,7 +25,7 @@ export type DisplayPanel = "feed" | "graph";
 /**
  * The standard chrome icon button with a command menu aligned to its right
  * edge. The panel holds the view's own groups, then the groups every view
- * shares: the open card's view (SPEC_CARD_PEEK.md, О1).
+ * shares: the open card's view (SPEC_ELEMENT_PEEK.md, О1).
  */
 export function DisplayMenu({ panel, view }: { panel: DisplayPanel; view: DisplayGroups }) {
   const { triggerProps, handleCloseAutoFocus } =

@@ -1,4 +1,4 @@
-// The collection's content of the sidebar's preview window (SPEC_CARD_STATES.md,
+// The collection's content of the sidebar's preview window (SPEC_ELEMENT_STATES.md,
 // С7.12): what it holds, how many rows it takes, and how it is drawn.
 
 import { render } from "@testing-library/react";

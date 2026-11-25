@@ -217,7 +217,7 @@ pub struct MergeBlocksResult {
     pub block: IndexedBlock,
     pub merged_slug: String,
     pub removed_slugs: Vec<String>,
-    /// How long each step took (SPEC_CARD_MERGE.md, «Замер слияния»): the
+    /// How long each step took (SPEC_ELEMENT_MERGE.md, «Замер слияния»): the
     /// page writes it to the log with its own steps.
     pub timing: MergeTiming,
 }
@@ -2871,7 +2871,7 @@ pub(crate) fn merge_blocks_inner(
 }
 
 /// [`merge_blocks_inner`], adding each step's time to `timing`
-/// (SPEC_CARD_MERGE.md, «Замер слияния»): the result carries it.
+/// (SPEC_ELEMENT_MERGE.md, «Замер слияния»): the result carries it.
 pub(crate) fn merge_blocks_timed(
     state: Option<&AppState>,
     conn: &rusqlite::Connection,
@@ -2891,7 +2891,7 @@ struct MergePlan {
     sources: Vec<MergeSourceBlock>,
     merged_block: Block,
     /// The merged card's text: `merged_block` with the sources' own
-    /// properties (SPEC_CARD_MERGE.md, «New Frontmatter»).
+    /// properties (SPEC_ELEMENT_MERGE.md, «New Frontmatter»).
     merged_text: String,
     reference_writes: Vec<MergeReferenceWrite>,
 }
@@ -2933,7 +2933,7 @@ fn plan_merge_blocks(
 }
 
 /// The pictures the merged cards name, for the measurement
-/// (SPEC_CARD_MERGE.md, «Замер слияния»): their `file` and `thumbnail` when
+/// (SPEC_ELEMENT_MERGE.md, «Замер слияния»): their `file` and `thumbnail` when
 /// those are images, and every image their bodies embed or link.
 fn merge_source_pictures(sources: &[MergeSourceBlock]) -> usize {
     sources
@@ -3299,7 +3299,7 @@ fn build_merged_block(
     // В1.3).
     let merged_note = format!("{slug}.md");
     // The first cover in merge order is the merged card's cover; every other
-    // cover stays in its card's section (SPEC_CARD_MERGE.md, «New
+    // cover stays in its card's section (SPEC_ELEMENT_MERGE.md, «New
     // Frontmatter», SPEC_DEEP_AUDIT.md, Е1.8).
     let cover = sources
         .iter()
@@ -3468,7 +3468,7 @@ fn retarget_related_note(note: &str, moves: &NoteMoves) -> Option<String> {
 /// One source card's section of the merged body. `with_cover`: the card's
 /// `thumbnail` is embedded in its section, unless the section names it
 /// already; the first cover in merge order is the merged card's own
-/// `thumbnail` instead (SPEC_CARD_MERGE.md, «Source Card Content Mapping»).
+/// `thumbnail` instead (SPEC_ELEMENT_MERGE.md, «Source Card Content Mapping»).
 fn merged_section_body(block: &Block, with_cover: bool) -> String {
     let mut parts = Vec::new();
     let body = block.body.trim();
@@ -3530,7 +3530,7 @@ fn section_media_embed(reference: &str) -> String {
 /// does not own) after Mine's. A key one source has keeps that value; a key
 /// several sources have takes the first value in merge order, except a list:
 /// when any of them is a list, the value is the ordered union of all of
-/// them, each value once (SPEC_CARD_MERGE.md, «New Frontmatter»,
+/// them, each value once (SPEC_ELEMENT_MERGE.md, «New Frontmatter»,
 /// SPEC_DEEP_AUDIT.md, Е1.8). The text is read back before it is written.
 fn merged_card_text(merged: &Block, sources: &[MergeSourceBlock]) -> Result<String, MergeBlocksError> {
     use serde_yaml::{Mapping, Value};
@@ -6637,7 +6637,7 @@ mod tests {
         assert!(!external_content.contains("[[Second Image|image card]]"));
     }
 
-    /// SPEC_CARD_MERGE.md, «Замер слияния»: every step of the merge itself
+    /// SPEC_ELEMENT_MERGE.md, «Замер слияния»: every step of the merge itself
     /// is timed, in order, with the number of cards and pictures; the steps
     /// of the command around it (edits, lock, layout, news) are its own.
     #[test]
@@ -6737,7 +6737,7 @@ mod tests {
     /// second. The merged card takes the first card's address, which is no
     /// post. It must still show both media, its pictures must be made before
     /// the command answers, the feed revision must move, and no picture of
-    /// the merged cards may stay in the cache (SPEC_CARD_MERGE.md, «Preview
+    /// the merged cards may stay in the cache (SPEC_ELEMENT_MERGE.md, «Preview
     /// Tiles», «Backend Algorithm» steps 9 to 11).
     #[test]
     fn a_merge_of_a_picture_and_a_video_post_draws_both_and_keeps_no_picture_of_its_cards() {
@@ -10093,7 +10093,7 @@ mod tests {
         assert!(hidden_entries(&vault.root().join("Cards")).is_empty(), "{:?}", hidden_entries(&vault.root().join("Cards")));
     }
 
-    /// SPEC_DEEP_AUDIT.md, Е1.8 (SPEC_CARD_MERGE.md, «New Frontmatter»): the
+    /// SPEC_DEEP_AUDIT.md, Е1.8 (SPEC_ELEMENT_MERGE.md, «New Frontmatter»): the
     /// merged card keeps the cover, the provenance and the user's own
     /// properties of its sources.
     #[test]

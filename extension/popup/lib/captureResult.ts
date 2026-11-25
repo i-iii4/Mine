@@ -39,7 +39,7 @@ export function youtubeCaptureSourceUrl(metadata: PageMetadata | null): string |
 }
 
 /**
- * The author Save writes (SPEC_CARD_ASSOCIATIONS.md, «Клиппер: канал YouTube»).
+ * The author Save writes (SPEC_ELEMENT_ASSOCIATIONS.md, «Клиппер: канал YouTube»).
  * A YouTube capture takes the channel answered for the video of its address,
  * whatever is saved of it, and no author while the channel is unknown: the
  * page's byline may still belong to the video shown before an in-page

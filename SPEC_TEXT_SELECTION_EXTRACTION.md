@@ -23,7 +23,7 @@ wikilinks) и помнит для каждого видимого символа
 совпадения там, где начинается выделение, считаются неоднозначностью.
 
 Случай 09.10.2026: в склеенной карточке строка `Source:` записана ссылкой
-Markdown ([SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md), «Body Sections»). Выделение
+Markdown ([SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md), «Body Sections»). Выделение
 строк `Source:` и `Author:` вместе искалось в исходнике буквально, не находилось
 и отклонялось с `unsupported_selection_shape`. Формат склейки верен и не
 менялся; исправлено чтение выделения.
@@ -64,7 +64,7 @@ Create Element привязывает выделение к первому бл�
 достаточно, чтобы часть выделения до границы блока совпала с концом текста
 блока или чтобы первые слова выделения стояли в блоке буквально.
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_BLOCK.md](SPEC_BLOCK.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)
 
 ## Status
 
@@ -242,7 +242,7 @@ Fields:
 The example showed neither `url` nor `author` until 07.10.2026, while the
 code already copied both (`extract_text_selection_inner`). An extracted card
 without its own author still takes the source's for card associations
-([SPEC_CARD_ASSOCIATIONS.md](SPEC_CARD_ASSOCIATIONS.md), «Наследование
+([SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md), «Наследование
 автора»).
 
 The body contains the selected text snapshot only. It should not include a

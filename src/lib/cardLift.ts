@@ -1,5 +1,5 @@
 // Which feed card the pointer has arrived on, for its lift
-// (SPEC_CARD_STATES.md, С8.6).
+// (SPEC_ELEMENT_STATES.md, С8.6).
 //
 // The hover-intent engine answers this as the pointer moves; a card subscribes
 // with a selector that returns one boolean, so only the card that gains or

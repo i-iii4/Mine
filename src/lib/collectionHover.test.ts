@@ -55,7 +55,7 @@ describe("collection hover", () => {
   });
 });
 
-describe("feed selection summary (SPEC_CARD_STATES.md, С6)", () => {
+describe("feed selection summary (SPEC_ELEMENT_STATES.md, С6)", () => {
   beforeEach(() => {
     resetCollectionHover();
     setCollectionMemberships([

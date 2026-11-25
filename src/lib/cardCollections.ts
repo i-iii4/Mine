@@ -1,5 +1,5 @@
 // A feed card's collections, shown in its row of collections
-// (SPEC_CARD_STATES.md, С8).
+// (SPEC_ELEMENT_STATES.md, С8).
 //
 // The feed knows which collection is open and how to open another; a card
 // several components deep reads both here instead of through every prop list
@@ -24,7 +24,7 @@ const collectionOrderListeners = new Set<() => void>();
  * The sidebar's collections in its manual order, published by the sidebar as
  * it draws them. A card shown outside the feed (a hover or search preview)
  * orders its collections by it, as the feed card's row does
- * (SPEC_CARD_STATES.md, С8.9, С10). Until the sidebar publishes, a card keeps
+ * (SPEC_ELEMENT_STATES.md, С8.9, С10). Until the sidebar publishes, a card keeps
  * its own order.
  */
 export function publishCollectionOrder(order: readonly TagCount[]): void {

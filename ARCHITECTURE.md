@@ -1,6 +1,6 @@
 # Architecture: Mine
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_BLOCK.md](SPEC_BLOCK.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md) | [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_CARD_UNIFIED.md](SPEC_CARD_UNIFIED.md) | [SPEC_CARD_ASSOCIATIONS.md](SPEC_CARD_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>) | [SPEC_CARD_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_CODE_QUALITY.md>) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md) | [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>) | [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_CODE_QUALITY.md>) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>)
 
 ## Context
 
@@ -553,7 +553,7 @@ UI contract:
 
 ### Frontend rendering model
 
-- `App.tsx` больше не хранит в памяти весь корпус `LightBlock` ради клиентской фильтрации. Горячий путь: `list_grid_blocks(current_tag)`, backend сразу отдаёт карточки текущего маршрута и исключает channel-документы. Каждая строка несёт `collections`: ссылки коллекций карточки, у которых есть страница (решение 055), в порядке бокового меню, одним подзапросом на страницу, для ряда коллекций карточки (SPEC_CARD_STATES.md, С8.9). Полный блок догружается через `get_block(slug)` только когда открыт Connect, context menu или Detail.
+- `App.tsx` больше не хранит в памяти весь корпус `LightBlock` ради клиентской фильтрации. Горячий путь: `list_grid_blocks(current_tag)`, backend сразу отдаёт карточки текущего маршрута и исключает channel-документы. Каждая строка несёт `collections`: ссылки коллекций карточки, у которых есть страница (решение 055), в порядке бокового меню, одним подзапросом на страницу, для ряда коллекций карточки (SPEC_ELEMENT_STATES.md, С8.9). Полный блок догружается через `get_block(slug)` только когда открыт Connect, context menu или Detail.
 - Surface Search имеет отдельный route-facing read model: `Cmd+F` открывает overlay, непустой query идёт в `search_grid_blocks`, а обычный `list_grid_blocks` и Grid snapshot под overlay не меняются. `SearchSnapshot` несёт `ProjectionRevision`, независимый `SearchRevision` и opaque cursor, связанный также с query fingerprint; несовпадение любой части сбрасывает pagination на offset zero. Retrieval остаётся в `storage::search_engine`: SQLite FTS5 lexical/alias retrieval, searchable metadata chunks (`author`, `url` без видимого highlight), chunk-based fuzzy matching, local multilingual `fastembed` semantic vectors и deterministic fusion/rerank. Single-token Latin queries are strict, bypass semantic embedding work and do not inject semantic-only cards without a visible match; semantic-only retrieval is reserved for Cyrillic cross-language and multi-token semantic queries. Отдельной Search route/palette нет; `Shift+Cmd+F` фильтрует только sidebar taxonomy. Полный контракт: [SPEC_SEARCH.md](SPEC_SEARCH.md).
 - Открытие vault двухфазное: `select_vault` / `get_vault_path` поднимают SQLite,
   watcher и последний индексированный snapshot сразу, а единый
@@ -838,7 +838,7 @@ UI contract:
   (`Detail.tsx`); подробности в SPEC_THUMBNAILS.md, «Нет файла миниатюры».
 - Превью по наведению на мини-карточку бокового меню с 06.10.2026 рисует ту
   же карточку, что лента, с галереей из `preview_manifest.tiles`, в итоговом
-  виде наведения без активных элементов (SPEC_CARD_STATES.md, С10). Сама
+  виде наведения без активных элементов (SPEC_ELEMENT_STATES.md, С10). Сама
   полоса мини-карточек с 24.10.2026 берёт уровень `micro`, `<slug>.micro.jpg`,
   и показывает столько карточек полного списка, сколько помещается в её
   ширину (SPEC_SIDEBAR_STRIP.md). `list_channel_previews` отдаёт все карточки
@@ -1204,7 +1204,7 @@ every card preview remain the rich surfaces that render
 Пересмотрено 06.10.2026 по решению пользователя: превью по наведению в
 боковом меню больше не упрощённый быстрый вид, а та же карточка, что лента,
 в итоговом виде наведения без активных элементов, как превью в поиске, графе
-и связанных заметках (SPEC_CARD_STATES.md, С10). Полоса мини-карточек
+и связанных заметках (SPEC_ELEMENT_STATES.md, С10). Полоса мини-карточек
 остаётся на `<slug>.jpg`; превью рисуется для одной карточки под указателем,
 поэтому галерея в нём не нагружает плотное меню.
 
@@ -1435,7 +1435,7 @@ only on a page that is not a tab: с 03.10.2026 в странице вкладк
 `Shift+click` и рамкой. Broader selection uses empty-area marquee drag, and
 Grid computes selected slugs from `layout.positions` rectangle intersection.
 Выделение рисуется по собственному краю карточки, без рамки снаружи (с
-28.09.2026, SPEC_CARD_STATES.md, С2): GridItem несёт
+28.09.2026, SPEC_ELEMENT_STATES.md, С2): GridItem несёт
 `data-feed-grid-item-selected="true"`, CSS красит линию рамки карточки в
 `--feed-selection-frame` через `--card-frame-color` и затеняет картинку;
 текстовая карточка получает только границу. Batch actions live in the secondary
@@ -1744,7 +1744,7 @@ multi-image card попадает уже в первый Grid snapshot с гот
 manifest, а не появляется текстовой и не «догружается» через десятки секунд.
 The frontend owns only selection state, dialog ordering and command invocation.
 Output media references reuse existing files; no media file is copied, renamed,
-rewritten or deleted by merge. Full contract: [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md).
+rewritten or deleted by merge. Full contract: [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md).
 
 ### 025: X status extraction uses typed source extractors
 
@@ -1825,7 +1825,7 @@ the Longevity Landscape architecture: Canvas drawing through `nodeCanvasObject`,
 dynamic physics scaled by node count, `ResizeObserver`, stable link widths, and
 backend-owned graph projection. Mine-specific hover opens the same read-only
 card preview as Sidebar thumbnails (the feed card in its final hover state,
-SPEC_CARD_STATES.md, С10) after the shared sidebar hover delay, without
+SPEC_ELEMENT_STATES.md, С10) after the shared sidebar hover delay, without
 changing graph node/link styling. Full contract:
 [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md).
 
@@ -1931,7 +1931,7 @@ TypeScript через specta, поэтому границу держит ком�
 Обрезка перестаёт быть следствием отсутствующих данных и становится одним
 явным решением: пропорция клампится в диапазон `1:2 … 2:1`, внутри диапазона
 изображение показывается целиком. Полный контракт:
-[SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md).
+[SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md).
 
 ### 033: iCloud-прогресс строится на честных сигналах, а не на атрибутах URL
 
@@ -2219,7 +2219,7 @@ Canvas перезапускает симуляцию всякий раз, ког
 изображение; непусто — информация; медиа нет — текст. Поле `type` не пишется
 и не читается для карточек, вычищается из файлов одной перезаписью;
 `type: channel` остаётся маркером страницы коллекции. Контракт —
-[SPEC_BLOCK.md](SPEC_BLOCK.md). Реализовано 27.08.2026 (этапы 1–3: тип выводится
+[SPEC_ELEMENT.md](SPEC_ELEMENT.md). Реализовано 27.08.2026 (этапы 1–3: тип выводится
 из содержимого, хранилища вычищены, host выводит тип сам). Остаток: производное
 `block_type` ещё живёт в IPC-типах и в мосте iOS.
 
@@ -2522,7 +2522,7 @@ feature `tooling`. В release acceptance shell p95 составил 216 мс, п
 
 Решение пользователя 07.10.2026: открытая карточка показывает карточки того же
 автора, сайта и адреса, у автора своя лента. Контракт:
-[SPEC_CARD_ASSOCIATIONS.md](SPEC_CARD_ASSOCIATIONS.md).
+[SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md).
 
 1. **Ничего в файлах.** Правила это чистые функции общего ядра
    ([card_association.rs](mine-core/src/domain/card_association.rs)), ключи
@@ -2884,7 +2884,7 @@ Phase 50 в [PLAN.md](PLAN.md). Источник требований: конт�
 ### 064: Окно карточки рисуется по частям и движется одной пружиной
 
 Требования пользователя 23.10.2026 и 24.10.2026. Контракт:
-[SPEC_CARD_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_PEEK.md>), О1 по О16.
+[SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О1 по О16.
 Вид «Peek» группы «Element view» панели Display рядом с полным видом; функция
 продукта по решению пользователя 15.11.2026 (до него проба). Код:
 `src/components/CardPeek.tsx` (замеры и запись в DOM), `src/lib/cardPeek.ts`
@@ -3054,7 +3054,7 @@ Tauri по умолчанию), приложение и native-host 11.0 (зна
 
 ### 068: Окно карточки и полный вид: передача карточки в одном кадре
 
-Решение пользователя 12.11.2026 (SPEC_CARD_PEEK.md, О17;
+Решение пользователя 12.11.2026 (SPEC_ELEMENT_PEEK.md, О17;
 SPEC_MOTION_LEVELS.md, ОУ7). Окно карточки переходит в полный вид и обратно
 расширением своих краёв, а не угасанием.
 
@@ -3342,3 +3342,26 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 |---|---|
 | Удалить приложение, мост и ветки кода для iOS | Выбрано пользователем |
 | Оставить код в дереве выключенным, как озвучку статей | Не выбрано: пользователь попросил удалить приложение полностью |
+
+### 077: Одно имя сущности: элемент
+
+Решение пользователя 24.11.2026. Контракт: [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>); не реализовано ([PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 51.56).
+
+1. **Одно имя на всех слоях.** Сущность называется «элемент» в документах,
+   `Element` в интерфейсе и `element` в коде, данных и командах. Прежние
+   `card` и `block` остаются только в модулях прежних имён
+   (`mine-core/src/legacy_names.rs`, `src/lib/legacyNames.ts`,
+   `extension/popup/lib/legacyNames.ts`) и в словах других продуктов.
+2. **`element` в коде значит только элемент Mine.** Узел DOM в своих именах
+   называется через `node`, тип или компонент не называется одним словом
+   `Element`, новое имя не совпадает с глобальными именами платформы и React.
+   Проверка по типам TypeScript держит правило.
+3. **Новое имя пишется, прежнее читается.** Чтение прежних ключей и путей
+   постоянно. Запись ключа `cards` в `layout.json` и протокол клиппера 1 живут
+   до конца переходного срока, его закрывает решение пользователя.
+4. **Папка `Cards/` переезжает в `Elements/` одним переименованием.** Переезд
+   делает только приложение, под блокировкой `element-folder.lock`, которую
+   разделяемо берёт каждый процесс записи элементов; ссылки с полным путём
+   обновляет существующая история файлов.
+5. **Команды `mine` без синонимов.** Вывод `contract: 2`; скилл
+   `manim-composer` правится в той же части.

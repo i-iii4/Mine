@@ -1,4 +1,4 @@
-//! The open card's associations (SPEC_CARD_ASSOCIATIONS.md): a thin read of
+//! The open card's associations (SPEC_ELEMENT_ASSOCIATIONS.md): a thin read of
 //! `storage::card_associations` on the tab's space.
 
 use tauri::{AppHandle, State};

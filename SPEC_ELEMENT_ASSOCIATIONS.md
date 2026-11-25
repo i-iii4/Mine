@@ -2,7 +2,7 @@
 
 **Состояние:** реализовано 07.10.2026, живая приёмка за пользователем. Источник: строка «Статус» ниже; PLAN.md, Phase 41. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md) | [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
 
 Статус: правила утверждены пользователем 07.10.2026; реализовано 07.10.2026
 (этапы от 41.1 до 41.7, Phase 41 в [PLAN.md](PLAN.md)), живая приёмка за
@@ -194,7 +194,7 @@ pub fn extraction_source_target(frontmatter: &Frontmatter) -> Option<&str>;
 - Обе константы заменяют строки в `commands/blocks.rs`, где извлечения
   пишут `source`: писатель и читатель берут одно значение.
 - Слияние (`source: card-merge`) вытащенной карточкой не считается: у него
-  свой автор (SPEC_CARD_MERGE.md).
+  свой автор (SPEC_ELEMENT_MERGE.md).
 
 ### Имена для поиска исходной
 

@@ -2,7 +2,7 @@
 
 **Состояние:** реализовано. Источник: строка «Status» ниже; PLAN.md, Phase 4. **Сверка с кодом:** 15.11.2026, существование названных файлов; имена команд держит тест `src/lib/commandArguments.test.ts`.
 
-Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md)
+Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md)
 
 Связующий слой: file watcher отслеживает изменения в vault, Tauri commands предоставляют API для фронтенда. Оркестрация файл → парсинг → индексация → thumbnail.
 
@@ -660,7 +660,7 @@ enum CommandError {
 
 `merge_blocks(ordered_slugs)` объединяет две и более выбранные карточки в одну
 новую article-карточку. Детальный продуктовый и файловый контракт описан в
-[SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md).
+[SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md).
 
 Интеграционный инвариант: frontend не собирает Merge из `createBlock` и N
 `deleteBlock` вызовов. Это один command, потому что операция одновременно

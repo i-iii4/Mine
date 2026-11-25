@@ -475,7 +475,7 @@ describe("FeedVideoSurface", () => {
   });
 });
 
-describe("FeedVideoSurface: the video's box in whole pixels (SPEC_CARD_MEDIA_GEOMETRY.md, «Коробка видео в целых пикселях»)", () => {
+describe("FeedVideoSurface: the video's box in whole pixels (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Коробка видео в целых пикселях»)", () => {
   /** A layout's resize observer: reports `slot` for the surface it observes. */
   function installSlot(slot: { width: number; height: number }) {
     class SlotResizeObserver implements ResizeObserver {

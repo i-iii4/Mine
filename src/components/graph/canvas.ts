@@ -28,7 +28,7 @@ import {
  * where it is: an animated size crosses the level threshold on its way, and
  * picking by the current value would swap the picture back and forth during
  * the transition. The open card's window reads the same picture to grow out
- * of the node (SPEC_CARD_PEEK.md, О10).
+ * of the node (SPEC_ELEMENT_PEEK.md, О10).
  */
 export function cardNodeImage(
   node: GraphCanvasNode,

@@ -1,6 +1,6 @@
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { caretAtTextEnd } from "./textEnd";
+import { caretAtTextEnd, caretAtTextStart } from "./textEnd";
 
 // SPEC_KEYBOARD.md, СК3: the very end of the note's text.
 
@@ -27,5 +27,13 @@ describe("the caret at the text's very end (СК3)", () => {
   it("is not one of several carets", () => {
     const carets = EditorSelection.create([EditorSelection.cursor(0), EditorSelection.cursor(TEXT.length)], 1);
     expect(caretAtTextEnd(state(carets))).toBe(false);
+  });
+});
+
+describe("the caret at the text's very start (СК6)", () => {
+  it("is one caret before the first sign, and not a caret after it", () => {
+    expect(caretAtTextStart(state(EditorSelection.single(0)))).toBe(true);
+    expect(caretAtTextStart(state(EditorSelection.single(1)))).toBe(false);
+    expect(caretAtTextStart(state(EditorSelection.single(0, 4)))).toBe(false);
   });
 });

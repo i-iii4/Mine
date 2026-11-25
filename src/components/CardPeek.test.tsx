@@ -145,7 +145,7 @@ function forgetMotions() {
   delete (HTMLElement.prototype as { animate?: unknown }).animate;
 }
 
-/// SPEC_CARD_PEEK.md: the open card's window.
+/// SPEC_ELEMENT_PEEK.md: the open card's window.
 describe("CardPeek", () => {
   it("draws nothing with no card", () => {
     const { container } = peek({ block: null });
@@ -161,7 +161,7 @@ describe("CardPeek", () => {
     // At rest: one plain surface with its line, shadow and corner (О7), no
     // pieces and no layer.
     expect(surface).toHaveClass("border", "border-border", "shadow-lg", "bg-background");
-    // The user's corner for this window (SPEC_CARD_PEEK.md, «Величины»).
+    // The user's corner for this window (SPEC_ELEMENT_PEEK.md, «Величины»).
     expect((surface as HTMLElement).style.borderRadius).toBe("4px");
     expect(surface).not.toHaveAttribute("data-moving");
     expect(container.querySelector("[data-peek-piece]")).toBeNull();
@@ -1731,7 +1731,7 @@ describe("CardPeek", () => {
   });
 });
 
-/// SPEC_CARD_PEEK.md, О3, О16: the right part tells the page its
+/// SPEC_ELEMENT_PEEK.md, О3, О16: the right part tells the page its
 /// width as it places itself, the feed's width with the sidebar beside it or
 /// over it.
 describe("CardPeekArea", () => {
@@ -1772,7 +1772,7 @@ describe("CardPeekArea", () => {
   });
 });
 
-/// SPEC_CARD_PEEK.md, О9; DESIGN_SYSTEM.md (user's decision of 30.10.2026):
+/// SPEC_ELEMENT_PEEK.md, О9; DESIGN_SYSTEM.md (user's decision of 30.10.2026):
 /// the view toggle's arrows drawn at the close cross's extent, the line 1 px.
 describe("ViewToggleIcon", () => {
   it.each(["full", "window"] as const)("draws the arrows to %s at the cross's size with a 1 px line", (to) => {
@@ -1786,7 +1786,7 @@ describe("ViewToggleIcon", () => {
   });
 });
 
-/// SPEC_CARD_PEEK.md, О9: the window's plate.
+/// SPEC_ELEMENT_PEEK.md, О9: the window's plate.
 describe("CardPeekPlate", () => {
   function plate(sequence: number, onExpand = vi.fn(), onClose = vi.fn()) {
     return (

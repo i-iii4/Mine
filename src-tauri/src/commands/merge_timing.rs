@@ -1,4 +1,4 @@
-//! How long each step of one card merge took (SPEC_CARD_MERGE.md, «Замер
+//! How long each step of one card merge took (SPEC_ELEMENT_MERGE.md, «Замер
 //! слияния»). A measurement only: it changes neither the order of the steps
 //! nor what they do. The command hands it back with its result, and the page
 //! writes one line of it to `Mine.log`, with its own steps up to the feed

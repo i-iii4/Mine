@@ -6,7 +6,7 @@ import type { IndexedBlock } from "@/types";
 import { actOnReadingElement, clickEvent } from "./readingIntents";
 
 /** A note embed's card: as wide as the previews of related notes, the graph
- *  and the sidebar (SPEC_CARD_STATES.md, С10.4), narrower only in a narrower
+ *  and the sidebar (SPEC_ELEMENT_STATES.md, С10.4), narrower only in a narrower
  *  column. */
 export const NOTE_EMBED_WIDTH_PX = 240;
 /** The log line of an embed whose note could not be looked up. */
@@ -174,7 +174,7 @@ function noteFileName(slug: string): string {
  * Enter and Space open the note as a row of Related notes does, with the
  * heading or block after `#` as the place it opens at (Ч11.8). Under the
  * pointer and in keyboard focus it takes the feed card's focus frame, in
- * keyboard focus its picture the feed's focus wash too (SPEC_CARD_STATES.md,
+ * keyboard focus its picture the feed's focus wash too (SPEC_ELEMENT_STATES.md,
  * С1; `article.css`). A note embedding itself is already open: its card is
  * not pressable.
  */

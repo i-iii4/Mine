@@ -60,7 +60,7 @@ export function OutsideContent({ content, look }: { content: PreviewContent; loo
 }
 
 /** Until the pictures in `element` are decoded, `CARD_PEEK_PREPARE_MAX_MS` at
- *  most: the wait of the preview window's cards (SPEC_CARD_STATES.md, С7.11). */
+ *  most: the wait of the preview window's cards (SPEC_ELEMENT_STATES.md, С7.11). */
 function decoded(element: HTMLElement): Promise<unknown> {
   const decodes = Array.from(element.querySelectorAll("img"), (image) => (
     typeof image.decode === "function" ? image.decode() : undefined

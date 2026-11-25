@@ -884,7 +884,7 @@ describe("SearchOverlay", () => {
       expect(metadata.getByText("Collections")).toBeInTheDocument();
     });
     expect(metadata.getByText("design, reading")).toBeInTheDocument();
-    // The preview has nothing to press (SPEC_CARD_STATES.md, С10): no hover
+    // The preview has nothing to press (SPEC_ELEMENT_STATES.md, С10): no hover
     // menu is laid over it; the card's commands live on the rows.
     const pane = document.querySelector("[data-search-overlay-preview]") as HTMLElement;
     expect(within(pane).queryAllByRole("button")).toHaveLength(0);

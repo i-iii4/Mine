@@ -134,7 +134,7 @@ type FeedPlaybackDescriptor = {
 попасть. Это не стилистика: превью вписано в `640px`, поэтому подстановка его
 габаритов перевела бы каждое видео в `standard` и разом сняла бы все пиксельные
 ограничения. Граница держится компилятором и переносится в TypeScript через
-specta — см. [SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md).
+specta — см. [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md).
 
 Правило выбора профиля: `standard` требует полностью известных габаритов
 (`width` и `height` оба заданы) в пределах standard-лимитов. Видео с
@@ -180,7 +180,7 @@ Autoplay semantics в descriptor не кодируются.
 - `PlayBadge` показывается только для poster/preview states и не остаётся поверх уже autoplay-playing surface
 - карточка принимает форму постера в пределах от 1:2 до 2:1, а не жёсткую
   рамку 16:9; поверхность, высота в раскладке и конверт автовоспроизведения
-  читают одну пропорцию ([SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md),
+  читают одну пропорцию ([SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md),
   решение пользователя 30.09.2026)
 
 ## `FeedVideoSurface`

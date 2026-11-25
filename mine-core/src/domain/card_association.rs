@@ -5,7 +5,7 @@
 // them rebuildable. The functions are pure; `None` means the card carries no
 // association by that rule.
 //
-// Contract: SPEC_CARD_ASSOCIATIONS.md
+// Contract: SPEC_ELEMENT_ASSOCIATIONS.md
 
 use unicode_normalization::UnicodeNormalization;
 use url::Url;

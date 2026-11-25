@@ -30,6 +30,8 @@ function background(apiMode: BrowserApiMode, options: {
   standaloneVault?: Record<string, unknown>; fetch?: Fetch;
   /** The build the worker's code carries, and the build the files on disk name. */
   runningBuild?: string; diskBuild?: string;
+  /** What session storage holds when the worker starts, kept as it changes. */
+  session?: Map<string, unknown>;
 } = {}) {
   let receiveRuntimeMessage: MessageListener = () => undefined;
   const connectListeners: Array<(port: unknown) => void> = [];
@@ -127,6 +129,7 @@ function background(apiMode: BrowserApiMode, options: {
   runInContext(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "lib/youtubeSource.js"), "utf8"), context);
   runInContext(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "lib/browserFile.js"), "utf8"), context);
   runInContext(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "lib/pageFiles.js"), "utf8"), context);
+  if (options.session) keepIn(chrome.storage.session, options.session);
   runInContext(source, context);
 
   function dispatch(message: Message, sender: FakeSender = {}) {
@@ -284,7 +287,7 @@ describe("background browser API failures", () => {
   });
 });
 
-// SPEC_CARD_ASSOCIATIONS.md, «Клиппер: канал YouTube».
+// SPEC_ELEMENT_ASSOCIATIONS.md, «Клиппер: канал YouTube».
 describe("YouTube channel of a clip", () => {
   const oEmbed = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent("https://www.youtube.com/watch?v=9KDDhAOyv9k")}`;
   const ask = (sourceUrl: unknown) => ({ target: "background", action: "resolveYoutubeChannel", sourceUrl });
@@ -1466,3 +1469,65 @@ describe("the ports of a browser folder", () => {
 });
 
 // The clipper's half of a Save on its port lives in popup/lib/standalone.test.ts.
+
+// A reload into an update the worker made pending is done once nothing holds
+// it, whatever the worker heard (SPEC_CLIPPER.md, К4, 25.11.2026).
+describe("a pending update after the clipper went", () => {
+  afterEach(() => vi.useRealTimers());
+
+  function updating(open: { pages: unknown[] }) {
+    const session = new Map<string, unknown>([["mineReloadPending", "new"]]);
+    const host = background("promise", { runningBuild: "old", diskBuild: "new", session });
+    host.chrome.runtime.getContexts.mockImplementation(async () => open.pages);
+    host.chrome.tabs.sendMessage.mockImplementation(async () => ({ open: false }));
+    return { host, session };
+  }
+
+  it("is done when the worker starts again with nothing open", async () => {
+    vi.useFakeTimers();
+    const { host } = updating({ pages: [] });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(host.chrome.runtime.reload).toHaveBeenCalledOnce();
+  });
+
+  it("waits at the start of the worker while a clipper window is open, and is done once it goes", async () => {
+    vi.useFakeTimers();
+    const open = { pages: [{}] as unknown[] };
+    const { host } = updating(open);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(host.chrome.runtime.reload).not.toHaveBeenCalled();
+    open.pages = [];
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(host.chrome.runtime.reload).toHaveBeenCalledOnce();
+  });
+
+  it("is done when the tab of the last overlay closes", async () => {
+    vi.useFakeTimers();
+    const open = { pages: [] as unknown[] };
+    const { host, session } = updating(open);
+    session.delete("mineReloadPending");
+    await vi.advanceTimersByTimeAsync(1_000);
+    session.set("mineReloadPending", "new");
+    const [closeTab] = present(host.chrome.tabs.onRemoved.addListener.mock.calls[0], "the tab close listener");
+    closeTab(5);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(host.chrome.runtime.reload).toHaveBeenCalledOnce();
+  });
+
+  it("is done after the clipper window closes while the browser still lists its page", async () => {
+    vi.useFakeTimers();
+    const open = { pages: [] as unknown[] };
+    const { host, session } = updating(open);
+    session.delete("mineReloadPending");
+    await vi.advanceTimersByTimeAsync(1_000);
+    session.set("mineReloadPending", "new");
+    session.set("popupWindowIds", [17]);
+    // The first look still finds the page of the window being closed.
+    host.chrome.runtime.getContexts.mockImplementationOnce(async () => [{}]);
+    const [windowClosed] = present(host.chrome.windows.onRemoved.addListener.mock.calls[0], "the window close listener");
+    await (windowClosed as (windowId: number) => Promise<void>)(17);
+    expect(host.chrome.runtime.reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(host.chrome.runtime.reload).toHaveBeenCalledOnce();
+  });
+});

@@ -2,7 +2,7 @@
 
 **Состояние:** реализовано. Источник: PLAN.md, Phase 3; абзац «Перечисленные правила реализованы в Rust» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
-Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_BLOCK.md](SPEC_BLOCK.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md)
+Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md)
 
 Персистентный слой: SQLite-индекс, файловые операции, thumbnail-генерация.
 Зависит от domain/ для типов. Не зависит от commands/ и watcher/.
@@ -28,7 +28,7 @@ open_memory() -> Result<Connection>                  // для тестов
 
 ### Поколения и восстановление индекса
 
-Общий выбор производной базы реализован в [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs). Приложение, CLI, нативный обработчик и FFI выбирают индекс через `resolve_vault_index` или `open_vault_index`, а не копируют прежнюю базу. Номер схемы принадлежит [migrations.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/migrations.rs). Чистый контракт `INDEX_GENERATION` находится в [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs): `schema-11-semantics-1` (с 24.11.2026: схема 11, порядок коллекций в индексе, SPEC_COLLECTION_ORDER.md, КП11; до неё `schema-7-semantics-1`, с 11.10.2026: схема 7, таблица `vault_conflicts` по полному пути, SPEC_ICLOUD_CONFLICTS.md; до неё `schema-6-semantics-1`, столбцы связей карточек, SPEC_CARD_ASSOCIATIONS.md). Его совместимость определяется схемой и смыслом проекции, а не версией приложения. База другой версии схемы в выбранном поколении не мигрирует, а откладывается, и строится новая; поэтому каждое изменение схемы меняет и этот ключ: сборки разных схем не делят одно поколение и не откладывают базы друг друга.
+Общий выбор производной базы реализован в [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs). Приложение, CLI, нативный обработчик и FFI выбирают индекс через `resolve_vault_index` или `open_vault_index`, а не копируют прежнюю базу. Номер схемы принадлежит [migrations.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/migrations.rs). Чистый контракт `INDEX_GENERATION` находится в [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs): `schema-11-semantics-1` (с 24.11.2026: схема 11, порядок коллекций в индексе, SPEC_COLLECTION_ORDER.md, КП11; до неё `schema-7-semantics-1`, с 11.10.2026: схема 7, таблица `vault_conflicts` по полному пути, SPEC_ICLOUD_CONFLICTS.md; до неё `schema-6-semantics-1`, столбцы связей карточек, SPEC_ELEMENT_ASSOCIATIONS.md). Его совместимость определяется схемой и смыслом проекции, а не версией приложения. База другой версии схемы в выбранном поколении не мигрирует, а откладывается, и строится новая; поэтому каждое изменение схемы меняет и этот ключ: сборки разных схем не делят одно поколение и не откладывают базы друг друга.
 
 ```text
 <derived_root>/indexes/schema-11-semantics-1/index.db
@@ -104,7 +104,7 @@ CREATE TABLE blocks (
     media_index_version INTEGER,
     body_hash TEXT,
     indexed_at TEXT NOT NULL DEFAULT (datetime('now')),
-    -- Связи карточек, схема 6 (SPEC_CARD_ASSOCIATIONS.md, «Модель данных»):
+    -- Связи карточек, схема 6 (SPEC_ELEMENT_ASSOCIATIONS.md, «Модель данных»):
     -- выводятся из строки и её исходной, в файлы не пишутся.
     note_name TEXT,                  -- последний сегмент пути, ключ поиска исходной
     extraction_source_name TEXT,     -- имя исходной у вытащенной карточки
@@ -348,7 +348,7 @@ struct LightBlock {
     preview_manifest: Option<String>,
     feed_playback: Option<String>,
     content_in_cloud: bool,   // SPEC_CLOUD_STORAGE.md, Х5 и Х6
-    preview_unreadable: bool, // SPEC_CARD_MEDIA_GEOMETRY.md
+    preview_unreadable: bool, // SPEC_ELEMENT_MEDIA_GEOMETRY.md
     collections: Vec<String>, // membership refs in sidebar order
     search_match: Option<SearchMatch>,
 }
@@ -373,7 +373,7 @@ struct TagCount {
 имени `collections`, не по позиции. Значение, которое не разбирается как
 массив JSON, это ошибка запроса, а не карточка без коллекций. Строка ленты
 несёт коллекции, потому что ряд коллекций входит в карточку
-([SPEC_CARD_STATES.md](SPEC_CARD_STATES.md), С8.9). Фронтенд сравнивает
+([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md), С8.9). Фронтенд сравнивает
 строки ленты с учётом `collections`, `content_in_cloud` и
 `preview_unreadable` (`lightBlockContentEqual` в `src/lib/blockIdentity.ts`),
 поэтому присоединение карточки сразу обновляет её ряд.
@@ -983,7 +983,7 @@ Budgets:
 Геометрию вписывают два писателя. Проход превью измеряет все файлы карточки
 при каждой публикации. Каждый, кто переписал миниатюру `<slug>.jpg`, сразу
 вписывает её размер через `index::sync_thumb_metadata`
-([SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md), решение
+([SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md), решение
 02.10.2026): очередь превью наблюдателя, обход миниатюр, `save_thumb`. Эти
 писатели работают в других потоках одновременно с проходом. Одно событие
 наблюдателя о правке заметки ставит карточке и проход превью

@@ -58,7 +58,7 @@ import { editorEnvironment, livePreview, omittedEmbedField, type EditorEnvironme
 import { editorHistory, runEditMenuCommand } from "@/lib/editing/menuCommands";
 import { externalChange, externalChangeSpec } from "@/lib/editing/reloadDiff";
 import { revealField } from "@/lib/editing/reveal";
-import { caretAtTextEnd, focusTextEnd } from "@/lib/editing/textEnd";
+import { caretAtTextEnd, caretAtTextStart, focusTextEnd, focusTextStart } from "@/lib/editing/textEnd";
 import { SaveQueue, type SaveAnswer } from "@/lib/editing/saveQueue";
 import { mineMarkdownLanguage, NODE } from "@/lib/editing/syntax";
 import { safeMarkdownUrl } from "@/lib/markdownUrl";
@@ -729,12 +729,14 @@ function EditorSession({
       },
     });
 
-    // The end of the text for the keys into the open card's lists of cards
-    // (SPEC_KEYBOARD.md, СК3, СК5): the main text only, never a cell's editor.
+    // The end of the text for the keys into the open element's related lists
+    // (SPEC_KEYBOARD.md, СК3, СК5, СК6): the main text only, never a cell's editor.
     const releaseTextEnd = registerNoteTextEnd({
-      element: created.dom,
+      node: created.dom,
       caretAtEnd: () => document.activeElement === created.contentDOM && !created.composing && caretAtTextEnd(created.state),
-      focusAtEnd: () => focusTextEnd(created),
+      focusAtEnd: ({ scroll }) => focusTextEnd(created, scroll),
+      caretAtStart: () => document.activeElement === created.contentDOM && !created.composing && caretAtTextStart(created.state),
+      focusAtStart: ({ scroll }) => focusTextStart(created, scroll),
     });
 
     // The backend's flush (Л3.9): write now, then answer.

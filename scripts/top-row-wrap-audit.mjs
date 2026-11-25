@@ -59,7 +59,7 @@ const vite = await startAuditVite([{
         const [host,setHost]=React.useState(null);
         const [count,setCount]=React.useState(0);
         const [card,setCard]=React.useState(null);
-        // How an open card stands: full page or in its window (SPEC_CARD_PEEK.md, О5).
+        // How an open card stands: full page or in its window (SPEC_ELEMENT_PEEK.md, О5).
         const [cardView,setCardView]=React.useState("full");
         const [view,setView]=React.useState("grid");
         // The collection the feed shows: its name is the place's name.
@@ -309,7 +309,7 @@ try {
   assert.equal(widePath.place.left, 0, "1200 no card, sidebar collapsed: the place's name starts the row");
   assert.equal(widePath.placeName.left, 8, "1200 no card, sidebar collapsed: its name on the 8 px padding");
   // The card's window: nothing names the place with the sidebar hidden, the
-  // feed's controls stay where they stand (SPEC_CARD_PEEK.md, О5).
+  // feed's controls stay where they stand (SPEC_ELEMENT_PEEK.md, О5).
   const controlsAlone = widePath.viewSwitch;
   await page.evaluate((name) => { window.auditCardView("peek"); window.auditOpenCard(name); }, SHORT_CARD);
   widePath = await readPathSettled();

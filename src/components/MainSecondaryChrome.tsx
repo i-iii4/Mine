@@ -38,7 +38,7 @@ function MainSecondaryViewActions({
 }: {
   viewMode: MainViewMode;
   /// Whether the place has a graph to switch to: an author's feed is a grid
-  /// only (SPEC_CARD_ASSOCIATIONS.md, «Лента автора»).
+  /// only (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»).
   viewModeSwitch?: boolean;
   onViewModeChange: (value: MainViewMode) => void;
 }) {
@@ -108,7 +108,7 @@ export function MainSecondaryTopBar({
   onRequestDelete: (slug: string) => void;
   onDetailClose: () => void;
   /// Chooses «Element view: Peek» and gives the open card to its window
-  /// (SPEC_CARD_PEEK.md, О9, О16): offered while the right part holds the
+  /// (SPEC_ELEMENT_PEEK.md, О9, О16): offered while the right part holds the
   /// window, whatever «Element view» was, else absent.
   onDetailCollapse?: () => void;
   detailMenuOpenRequestSequence: number;
@@ -240,7 +240,7 @@ type FileNameCheck = (block: LightBlock | IndexedBlock, newStem: string) => Prom
 /// The open card in the path is named by its file and renamed right there
 /// (user's decisions of 05.10.2026), as `ChromeNameField` renames a name in
 /// the path. The open card's window names it the same way in its plate
-/// (CardPeek.tsx, SPEC_CARD_PEEK.md, О9).
+/// (CardPeek.tsx, SPEC_ELEMENT_PEEK.md, О9).
 export function DetailCardFileName({
   block,
   onRename,

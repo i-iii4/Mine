@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::menu_panel::geometry::{ScreenPoint, ScreenRect, EDGE_PX};
 
 /// The hover preview window's width: the card's of the sidebar, the graph and
-/// the related notes (SPEC_CARD_STATES.md, С10.4); `HOVER_PREVIEW_WINDOW_WIDTH_PX`
+/// the related notes (SPEC_ELEMENT_STATES.md, С10.4); `HOVER_PREVIEW_WINDOW_WIDTH_PX`
 /// on the page.
 pub const PREVIEW_WIDTH_PX: f64 = 240.0;
 

@@ -161,7 +161,7 @@ const SIDEBAR_PREVIEW_LEAD_GAP = `${1 + SIDEBAR_PREVIEW_DIVIDER_GAP}px`;
 /** A row's `Connected` that only reports. It is the bottom bar's reference
  *  key, built the same way (ActionButton with `readOnly`): the `reference`
  *  body, mono regular type, muted colour, no hover. Only its height follows
- *  the row's action button, whose place it takes. SPEC_CARD_STATES.md, С4, С5. */
+ *  the row's action button, whose place it takes. SPEC_ELEMENT_STATES.md, С4, С5. */
 const SIDEBAR_ROW_CONNECTED_PILL_CLASS = cn(
   buttonVariants({ variant: "reference", size: "xs" }),
   "pointer-events-none h-6 font-mono font-normal",
@@ -262,7 +262,7 @@ type CardMenuPoint = {
 };
 
 /** The row's Connect / Connected / Disconnect button: for the expanded card,
- *  or for the whole feed selection (SPEC_CARD_STATES.md, С6). */
+ *  or for the whole feed selection (SPEC_ELEMENT_STATES.md, С6). */
 type SidebarRowLinkEditor = {
   checked: boolean;
   /** Some but not all selected cards are in the collection: `connected/total`. */
@@ -353,7 +353,7 @@ interface SidebarProps {
   linkedBlockSlug?: string | null;
   linkedTags?: string[];
   onToggleLinkedTag?: (slug: string, tag: string, hasTag: boolean) => void;
-  /** Connects or disconnects every selected feed card (SPEC_CARD_STATES.md, С6). */
+  /** Connects or disconnects every selected feed card (SPEC_ELEMENT_STATES.md, С6). */
   onBatchSetTag?: (slugs: string[], tag: string, connected: boolean) => MembershipAnswer;
   detailChromeClosing?: boolean;
 }
@@ -464,7 +464,7 @@ const SidebarCore = memo(function SidebarCore({
   const [sidebarRowSwitching, setSidebarRowSwitching] = useState(false);
   const location = useLocation();
 
-  // Rows answer attention, not the pointer's path (SPEC_CARD_STATES.md,
+  // Rows answer attention, not the pointer's path (SPEC_ELEMENT_STATES.md,
   // С7.10). What the click reaches, a row's name and its button, shows under
   // a slow pointer at once; the lit feed (С3) and the big preview wait until
   // the pointer chooses the row.
@@ -661,7 +661,7 @@ const SidebarCore = memo(function SidebarCore({
     };
   };
   // The manual order this menu draws is the order a card preview lists its
-  // collections in, as the feed card's row does (SPEC_CARD_STATES.md, С10).
+  // collections in, as the feed card's row does (SPEC_ELEMENT_STATES.md, С10).
   useEffect(() => {
     publishCollectionOrder(orderedTags);
   }, [orderedTags]);
@@ -783,7 +783,7 @@ const SidebarCore = memo(function SidebarCore({
   // the hovered word in one step, with no slide between (global.css). The mark
   // divides the row where a click divides it: over the button the button answers
   // and the name stays as at rest, elsewhere the name answers and the button stays
-  // as at rest (SPEC_CARD_STATES.md, С7.10).
+  // as at rest (SPEC_ELEMENT_STATES.md, С7.10).
   const linkActionPointerRef = useRef<HTMLElement | null>(null);
   // The keyboard's walk moves nothing: what it lights is in place in the frame it
   // arrives, and goes the same way (SPEC_KEYBOARD.md, М5). The mark stays after the focus
@@ -937,7 +937,7 @@ const SidebarCore = memo(function SidebarCore({
   // or removed, its thumbnail no longer confirmed, the row gone) can unmount
   // that thumbnail under a still pointer, and a node gone from the page never
   // reports the pointer leaving it: its unmount is that leave
-  // (SPEC_FRONTEND.md, «Миниатюра ушла из-под превью»; SPEC_CARD_STATES.md,
+  // (SPEC_FRONTEND.md, «Миниатюра ушла из-под превью»; SPEC_ELEMENT_STATES.md,
   // С7.10). Whatever thumbnail now stands there stays silent until the pointer
   // really moves (С7.5).
   previewTriggerGoneRef.current = (key) => {
@@ -1201,7 +1201,7 @@ function previewTargetUnder(target: EventTarget): SidebarPreviewWindowTarget | n
 }
 
 /// A collection's name under a pointer event, as the window's target
-/// (SPEC_CARD_STATES.md, С7.12): the name's cell of a collection's row or of
+/// (SPEC_ELEMENT_STATES.md, С7.12): the name's cell of a collection's row or of
 /// Everything, in the part of the row the name answers (С7.10). Over the
 /// row's button the button answers (`overButton`, the pointer's mark,
 /// `data-sidebar-link-pointer`), and so does a button the pointer passes
@@ -1248,7 +1248,7 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T) {
 }
 
 type SidebarRowFrameProps = {
-  /** A slow pointer is on this row (SPEC_CARD_STATES.md, С7.10). */
+  /** A slow pointer is on this row (SPEC_ELEMENT_STATES.md, С7.10). */
   isIntentRow?: boolean;
   rowKey: string;
   isCurrentRoute: boolean;
@@ -1698,7 +1698,7 @@ function nameRunsUnderLinkWord(row: HTMLElement, button: HTMLElement): boolean {
 /// step for its mark, in the look where it steps (the List,
 /// global.css, `--sidebar-link-reach` and the box `::after` gives it), and
 /// at every row, whether its word has stepped or not (user's decision of
-/// 15.11.2026; SPEC_CARD_STATES.md, С7.10). Each control's own word decides:
+/// 15.11.2026; SPEC_ELEMENT_STATES.md, С7.10). Each control's own word decides:
 /// the reach is read from the control itself. None where the word does not
 /// step (the table).
 export function linkActionReach(button: HTMLElement): number {

@@ -1,4 +1,4 @@
-// How an open card stands, chosen in the Display panel (SPEC_CARD_PEEK.md,
+// How an open card stands, chosen in the Display panel (SPEC_ELEMENT_PEEK.md,
 // О1; user's requests of 23.10.2026; a feature of the product by the user's
 // decision of 15.11.2026). Full page (the whole right part) or Peek (a window
 // over the right part, the feed blurred round it). Kept between launches in
@@ -49,7 +49,7 @@ export function offersPeekCollapse(inputs: OpenCardViewInputs): boolean {
   return inputs.areaHolds && openCardView(inputs) === "full";
 }
 
-/** The Peek window's width (SPEC_CARD_PEEK.md, О3; user's request of
+/** The Peek window's width (SPEC_ELEMENT_PEEK.md, О3; user's request of
  *  24.10.2026). Fit: no wider than the card, narrowed to its content when
  *  the panel goes under it. Fill: the right part less `M` on every side. */
 export type PeekWidth = "fit" | "fill";

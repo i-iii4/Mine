@@ -1,4 +1,4 @@
-// The channel of a YouTube clip (SPEC_CARD_ASSOCIATIONS.md, «Клиппер: канал YouTube»).
+// The channel of a YouTube clip (SPEC_ELEMENT_ASSOCIATIONS.md, «Клиппер: канал YouTube»).
 import { describe, expect, it } from "vitest";
 import "./youtubeSource.js";
 

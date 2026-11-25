@@ -920,7 +920,7 @@ describe("Grid — no collapse after add / revisit", () => {
     const actionBadge = focusedWrapper?.querySelector<HTMLElement>("[data-feed-grid-action-badge]");
     expect(actionBadge).toHaveTextContent("⌘K");
     // The last of the card's top right row, on the buttons' own inset and gap,
-    // after them, so they stand to its left (SPEC_CARD_STATES.md, С8.8).
+    // after them, so they stand to its left (SPEC_ELEMENT_STATES.md, С8.8).
     const topRow = actionBadge?.parentElement;
     expect(topRow).toHaveAttribute("data-card-top-row");
     expect(topRow).toHaveClass("absolute", "right-2", "top-2", "flex", "gap-1");
@@ -1211,7 +1211,7 @@ describe("Grid — no collapse after add / revisit", () => {
   // view keeps every card in its column, moves only the cards under it, and
   // the move is marked smooth; a new width lays the feed out anew, at once.
   // The pictures have no preview yet: their envelopes take the shape their
-  // rows declare (SPEC_CARD_MEDIA_GEOMETRY.md), and the first one's grows.
+  // rows declare (SPEC_ELEMENT_MEDIA_GEOMETRY.md), and the first one's grows.
   it("keeps the columns when a card grows, and moves only its own column smoothly", async () => {
     vi.useFakeTimers();
     // jsdom has no Web Animations: record which cards are moved.
@@ -1547,7 +1547,7 @@ describe("Grid — no collapse after add / revisit", () => {
     resetCollectionHover();
   });
 
-  describe("the card the pointer attends to (SPEC_CARD_STATES.md, С7, С8.6)", () => {
+  describe("the card the pointer attends to (SPEC_ELEMENT_STATES.md, С7, С8.6)", () => {
     const at = { x: 0 };
     /** One pointer step over `element`, `dx` pixels on, `ms` after the last. */
     const step = (element: Element, dx: number, ms: number) => {
@@ -1693,7 +1693,7 @@ describe("Grid — no collapse after add / revisit", () => {
       expect(isRowConnectedToHoveredCard("all")).toBe(false);
     });
 
-    describe("the keyboard's card (SPEC_CARD_STATES.md, С8.5, С8.9)", () => {
+    describe("the keyboard's card (SPEC_ELEMENT_STATES.md, С8.5, С8.9)", () => {
       const frameOf = (slug: string) => gridItemForSlug(slug)?.querySelector("[data-feed-card-frame]");
       const rowOf = (slug: string) => gridItemForSlug(slug)?.querySelector<HTMLElement>("[data-card-hover-bottom-actions]");
 
@@ -2176,7 +2176,7 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(document.querySelector("[data-feed-selection-action-bar]")).toBeNull();
   });
 
-  // SPEC_GROUP_SELECTION.md, SPEC_CARD_MERGE.md «State Flow»: the selection
+  // SPEC_GROUP_SELECTION.md, SPEC_ELEMENT_MERGE.md «State Flow»: the selection
   // names cards, never places. After a merge it is empty, the next one
   // names the cards it was made on, and a selection whose cards left the
   // feed (merged in another tab) is gone with them.

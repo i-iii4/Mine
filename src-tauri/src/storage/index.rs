@@ -190,7 +190,7 @@ pub struct LightBlock {
     /// A distinct state, not a flavour of "missing": the file exists, passed
     /// the readiness check by its header, and gave up no pixels. Without its
     /// own name on the card, a damaged cache file looks like a design
-    /// decision. See SPEC_CARD_MEDIA_GEOMETRY.md.
+    /// decision. See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
     #[serde(default)]
     pub preview_unreadable: bool,
     /// The collections the card is in, exactly as the membership table stores
@@ -297,7 +297,7 @@ impl FeedPreviewKind {
 /// budgets. `preview_width`/`preview_height` describe the **derived artifact**
 /// this tile actually paints and are the only legitimate input to card
 /// geometry. For composite previews the two differ by design: collage tiles are
-/// cropped to fixed slots. See `SPEC_CARD_MEDIA_GEOMETRY.md`.
+/// cropped to fixed slots. See `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct FeedPreviewTile {
     pub source_path: String,
@@ -752,7 +752,7 @@ fn own_media_when_body_has_none(
 
 /// Whether `block`'s tiles come from every part of its body, its videos as
 /// posters, in document order: a post (one part per tweet) and a merged card
-/// (one part per card it was made of, SPEC_CARD_MERGE.md, «Preview Tiles»).
+/// (one part per card it was made of, SPEC_ELEMENT_MERGE.md, «Preview Tiles»).
 /// A merged card takes the address of its first card, which is often no
 /// post: planned by the address alone, its videos were dropped whenever any
 /// part held a picture (10.11.2026).
@@ -1196,7 +1196,7 @@ fn feed_autoplay_dimensions_within_limits(
 /// a statement about the original file. Preview dimensions are a different type
 /// and cannot reach this function, so the mistake of relaxing all limits by
 /// handing it a downscaled artifact is a compile error. See
-/// `SPEC_CARD_MEDIA_GEOMETRY.md`.
+/// `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
 fn feed_autoplay_profile_for_source(
     vault_root: Option<&Path>,
     source_path: &str,
@@ -1725,7 +1725,7 @@ fn upsert_block_inner(
         .context("failed to insert related-note link")?;
     }
 
-    // Card associations (SPEC_CARD_ASSOCIATIONS.md): this row's keys, then
+    // Card associations (SPEC_ELEMENT_ASSOCIATIONS.md): this row's keys, then
     // the cards extracted from it when its author changed or its name is
     // new and may now resolve their source links.
     let author_change = card_associations::write_row_keys(conn, block_id, block)?;
@@ -1821,7 +1821,7 @@ pub fn sync_thumb_metadata(
 ///
 /// The thumb is the card's primary preview artifact (`primary_preview_path`
 /// names the same file), and the card takes its shape from that artifact's
-/// size (SPEC_CARD_MEDIA_GEOMETRY.md). The sweep rewrites it in place, so
+/// size (SPEC_ELEMENT_MEDIA_GEOMETRY.md). The sweep rewrites it in place, so
 /// the size recorded for the file it replaced must not outlive it. Guarded
 /// by the manifest it replaces: a writer that changed the plan meanwhile wins.
 fn restamp_primary_preview_dimensions(conn: &Connection, slug: &str, thumb_path: &Path) -> Result<()> {
@@ -4797,7 +4797,7 @@ mod tests {
         assert_eq!(sources, ["own.jpg", "quoted-two.jpg"]);
     }
 
-    /// SPEC_CARD_MERGE.md, «Preview Tiles»: a merged card shows every
+    /// SPEC_ELEMENT_MERGE.md, «Preview Tiles»: a merged card shows every
     /// medium of its parts in document order, a video as its poster tile,
     /// whatever address its first card gave it. An ordinary article with the
     /// same body keeps its pictures-first plan.

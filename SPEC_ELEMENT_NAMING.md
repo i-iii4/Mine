@@ -1,0 +1,956 @@
+# Одно имя сущности: элемент
+
+**Состояние:** частично: часть Ч1 сделана 24.11.2026 (правило, проверка `scripts/element-naming.mjs`, имена `SPEC_ELEMENT_*.md`), части Ч2–Ч8 не начаты. Источник: решение пользователя 24.11.2026. **Сверка с кодом:** 24.11.2026, рабочая копия `youtube-referer`, подсчёт `git ls-files` и чтение названных файлов.
+
+Related documents: [PRINCIPLES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PRINCIPLES.md>) | [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>), «Словарь сущностей» | [SPEC_VAULT_LIFECYCLE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_VAULT_LIFECYCLE.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>) | [SPEC_AI_ACCESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AI_ACCESS.md>) | [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>) | [SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md>) | [SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md>) | [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>) | [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLOUD_STORAGE.md>) | [SPEC_SYSTEM_RELIABILITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SYSTEM_RELIABILITY.md>)
+
+В этом документе старые имена `card`, `block` и русское «карточка» стоят
+только там, где речь о переименовании. Это единственный документ проекта, где
+они остаются после работы (ЭН9, исключения).
+
+## Назначение
+
+У одной сущности сейчас четыре имени: «Element» в интерфейсе, «элемент» и
+«карточка» в документах, `card` и `block` в коде. Решение пользователя
+24.11.2026: имя одно на всех слоях.
+
+1. Русский термин в документах и объяснениях «элемент», английский в
+   интерфейсе `Element` (словарь в DESIGN_SYSTEM.md). Исключение словаря
+   «внутренние имена кода не переименовываются» для этой сущности отменено.
+2. В коде `card` и `block` оба становятся `element`.
+3. Слова других продуктов и форматов остаются: `block` в API Are.na,
+   `code block` и `HTML block` в Markdown, `block id` (`^id`) Obsidian,
+   `display: block` и `blockquote` в CSS и HTML, `YouTube channel` и подобные.
+   Сообщения прошлых коммитов не меняются.
+4. Папка `Cards/` в пространствах становится `Elements/`: новые пространства
+   получают `Elements/`, существующие переезжают один раз.
+5. Команды утилиты `mine` (CLI и MCP) переименовываются, вместе с ними
+   правится скилл `~/.claude/skills/manim-composer/SKILL.md`.
+6. Работа идёт частями по очереди, каждая часть закрывается полной проверкой
+   проекта.
+7. Не входят: другие внутренние имена словаря (`channel` и `tag` для
+   коллекции, `vault` для пространства).
+
+## Что сейчас
+
+Подсчёт 24.11.2026 по отслеживаемым файлам.
+
+- `card` около 19 тысяч раз в 649 файлах кода и сценариев, `block` около
+  19,5 тысяч раз в 499 файлах. 113 отслеживаемых файлов со словом в имени,
+  из них 7 документов (`SPEC_BLOCK.md` и шесть `SPEC_CARD_*.md`).
+- «карточк» 4941 раз в 75 документах, из них 898 в `DEVLOG.md`. Русское
+  «блок» 998 раз в 55 документах; в `SPEC_READING_MODE.md` и
+  `SPEC_EDITING.md` почти всегда в смысле блока Markdown.
+- Часть кода уже называет сущность `element`: `src/lib/createElements.ts`,
+  `subject.kind === "element"` в `DeleteWindowParts.tsx`,
+  `read_indexed_element_count` в Rust. Видимые строки уже говорят `Element`
+  (`src/styles/uiVocabulary.test.ts`).
+- В TypeScript слово `element` уже занято DOM: 1782 переменных `element` и
+  1048 составных имён (`scrollElement`, `rowElementRef`, `contentElement`),
+  почти все означают узел DOM. В 168 файлах рядом стоят DOM-`element` и
+  сущность `card` или `block`.
+- У сущности два разных перечисления: `BlockType` (значение поля `type` во
+  frontmatter: image, article, link, video, file, channel) и `CardKind`
+  (выведенная категория показа: article, media, link, channel). Сейчас их
+  различает только слово `block` или `card`.
+- Слово `block` в коде значит ещё блок Markdown (`src/lib/editing/blocks.ts`:
+  `BlockKind`, `BlockContainer`; `AtomicBlock` в `markdown_selection.rs`),
+  блок Obsidian (`BlockId` в `note_links.rs`), блок Are.na (`ArenaBlock`),
+  раздел интерфейса (`data-card-association-block`) и участок кода в
+  комментариях («This block replaces…»).
+- Слово `card` значит ещё токен темы shadcn (`--card`, `--card-foreground`,
+  `bg-card`, `text-card-foreground`) и вид уведомления (`NotificationCard`,
+  `data-notification-card`).
+- Пространства пользователя: в `Mine. Очень дляинноеназвание`, `NSFV` и
+  `Материлы` есть `Cards/` (834, 97 и 5 записей) и `.mine/layout.json` с
+  `"cards": "Cards"`; у двух последних содержимое `layout.json` сейчас в
+  iCloud. Хранилище Obsidian `i_iii` плоское (`"cards": ""`), папки `Cards/`
+  в нём нет. Ссылок вида `[[Cards/…]]` в прочитанных заметках нет.
+
+## Решение
+
+### ЭН1. Правило
+
+**ЭН1.1.** Сущность в коде называется `element` во всех формах регистра
+(`element`, `elements`, `Element`, `ELEMENT`, `element-`, `element_`): в
+идентификаторах, именах файлов и папок, строковых ключах, событиях, командах
+IPC, таблицах SQLite, атрибутах `data-*`, классах и переменных CSS, ключах
+хранения, именах тестов и проверок, командах CLI и инструментах MCP. Каждое
+прежнее `card` и `block`, которое называет сущность, заменяется на `element`.
+
+**ЭН1.2. Тип и компонент не называются одним словом `Element`.** В TypeScript
+`Element` это глобальный тип DOM, и объявление с этим именем закрывает его в
+модуле. Поэтому тип, интерфейс, структура, перечисление, класс и компонент
+React называются двумя словами: второе называет форму элемента
+(`ElementFile`, `LightElement`, `FeedElement`, `ElementRow`). Правило одно для
+Rust и TypeScript: типы Rust уходят в TypeScript через Specta под тем же
+именем.
+
+**ЭН1.3. Имя не совпадает с глобальным именем платформы.** Новое имя не
+совпадает с глобальным именем `lib.dom.d.ts` и `lib.es*.d.ts` (`Element`,
+`ElementInternals`, `ElementCreationOptions`, `ElementTagNameMap` и другие) и
+с именем, которое экспортирует React или пространство `JSX` (`ElementType`,
+`ElementRef`, `ReactElement`, `JSX.Element`). Отсюда `FrontmatterType` вместо
+`ElementType` и `ElementFileRef` вместо `ElementRef` (ЭН4). Проверяет ЭН9.
+
+**ЭН1.4. Переменная `element` значит элемент Mine.** Значение сущности в
+переменной, параметре и поле называется `element` или `elements` без
+приставки, как сейчас `block` и `card`. Это возможно, потому что ЭН2 убирает
+слово `element` из своих имён DOM.
+
+**ЭН1.5. Свои значения, которые не сущность, получают точное слово.** Раздел
+интерфейса называется `section`, группа `group`, участок кода в комментарии
+по своей роли («this rule», «this config object»), вид уведомления `Notice`.
+Примеры в ЭН4.
+
+### ЭН2. DOM, HTML, React и синтаксические деревья
+
+**ЭН2.1.** В своих именах проекта слово `element` не означает узел DOM,
+элемент HTML или SVG, элемент React и узел дерева hast или mdast. Эти значения
+называются так:
+
+| Значение | Имя в своём коде | Пример |
+|---|---|---|
+| Значение узла DOM | `node` или роль со словом `Node` | `scrollElement` → `scrollNode` |
+| Ссылка React на узел | роль со словом `NodeRef` | `rowElementRef` → `rowNodeRef` |
+| Функция о типе DOM | `DomElement` одним блоком | `isElement` → `isDomElement` |
+| Свойства тега HTML | `Tag` | `ElementProps` → `TagProps` |
+| Элемент React | `jsx` или роль | `const element = <X />` → `const content = …` |
+| Узел hast | `hastNode` или роль | `hastElementsNamed` → `hastNodesNamed` |
+
+Где `node` в той же области уже значит узел графа или hast, узел DOM
+называется своей ролью (`canvas`, `container`, `button`) или `domNode`.
+
+**ЭН2.2. Имена платформы и библиотек не меняются.** `HTMLElement`,
+`document.activeElement`, `createElement`, `parentElement`,
+`elementFromPoint`, `scrollIntoView({ block })`, `ResizeObserverSize.blockSize`,
+`toBeEmptyDOMElement`, `React.ReactElement`, `JSX.Element`, тип hast
+`Element` и `ElementContent`. Их узнают по месту объявления: оно вне проекта
+(`node_modules`, `lib.*.d.ts`). Проверка ЭН9 смотрит именно на это, а не на
+написание.
+
+**ЭН2.3. Комментарии и тексты.** В английских комментариях кода узел DOM
+называется «DOM node», «node» или своей ролью, элемент HTML с уточнением
+(«HTML element»). Так же в `swipe_gesture.rs` и `frame_context_menu.rs`:
+«a page node that scrolls sideways». Автоматическая проверка смысла в
+комментариях невозможна, правило держит чтение при ревью.
+
+**Почему так, а не приставка у сущности.** Приставка (`MineElement`,
+`mineElement`) удлиняет около 38 тысяч имён и расходится с уже принятыми
+`createElements`, `kind: "element"` и строками интерфейса. Переименование
+DOM-значений меньше (около 2800 имён), механическое и проверяется
+компилятором: тип узла DOM и тип элемента Mine несовместимы, поэтому
+перепутанная переменная не собирается. После этого в коде Mine слово
+`element` значит одно.
+
+### ЭН3. Слова других продуктов и форматов
+
+Остаются как есть. Каждое стоит в списке ЭН9 с образцом и причиной.
+
+| Слово | Где | Как отличить |
+|---|---|---|
+| блок Markdown | редактор, чтение, Obsidian | уточнение перед словом |
+| `block` Are.na | `src-tauri/src/import/` | уточнение `arena` |
+| `block` CSS и DOM | стили, классы, `scrollIntoView` | образец CSS или DOM |
+| `blockquote` | HTML и Markdown | одно слово, не делится |
+| токен shadcn `card` | `global.css`, классы | точный список токенов |
+| `block_on` | Rust, `futures` | объявлено вне проекта |
+
+- **Блок Markdown, Obsidian и редактора.** В своих именах проекта слово
+  `block` в этом смысле стоит только с уточнением прямо перед ним: `code`,
+  `markdown`, `html`, `math`, `quote`, `mermaid`, `editor`, `obsidian`
+  (`CodeBlock`, `data-code-block`, `data-editor-block`). Имена без уточнения
+  получают его: `BlockKind` и `BlockContainer` в `src/lib/editing/blocks.ts`
+  становятся `EditorBlockKind` и `EditorBlockContainer`, сам файл
+  `editorBlocks.ts`; `AtomicBlock` → `AtomicMarkdownBlock`; `BlockId` в
+  `note_links.rs` → `ObsidianBlockId`. Тогда сущность и блок Markdown больше
+  не путаются, как сейчас путаются `BlockKind` редактора и `BlockType`
+  сущности.
+- **Are.na.** `ArenaBlock`, адреса API Are.na и поля его ответа остаются.
+  Переменная со значением `ArenaBlock` называется `arena_block`, а не `block`.
+- **CSS и DOM.** `display: block`, `inline-block`, логические свойства
+  (`margin-block`, `padding-block-start`, `block-size`), класс Tailwind
+  `block` в списке классов, ключ `block` в `ScrollIntoViewOptions`.
+- **Данные других сайтов в образцах тестов.** Поле `card` в данных X (так X
+  называет превью ссылки в посте) в `extension/lib/x*.live.test.json` и
+  `x*.fixtures.json`, адреса `pbs.twimg.com/card_img/`, `shopify-block`
+  разметки Shopify.
+- **shadcn.** Токены темы `--card`, `--card-foreground`, их отображения
+  `--color-card`, `--color-card-foreground` и утилиты от них (`bg-card`,
+  `text-card-foreground`, `border-card`) это имена shadcn: компоненты,
+  которые ставит `bunx shadcn add`, ссылаются на них. Свои токены Mine со
+  словом (`--radius-card`, `--card-lift`, `--card-frame-*`) переименовываются
+  (ЭН4).
+
+### ЭН4. Карта имён
+
+Правило подстановки: в составном имени `card`, `cards`, `block`, `blocks` в
+смысле сущности заменяются на `element`, `elements` с тем же регистром и
+разделителем. Таблицы ниже называют случаи, где подстановка даёт столкновение
+или неточное имя; остальное следует правилу без перечисления.
+
+**Типы Rust и TypeScript.**
+
+| Было | Стало | Основание |
+|---|---|---|
+| `Block` | `ElementFile` | ЭН1.2: разобранный `.md` |
+| `ParsedMarkdownBlock` | `ParsedElementFile` | это сущность, не Markdown |
+| `BlockError` | `ElementFileError` | ошибка разбора файла |
+| `BlockType`, `block_type` | `FrontmatterType`, `frontmatter_type` | ЭН1.3 |
+| `CardKind`, `card_kind` | `ElementKind`, `element_kind` | подстановка |
+| `derive_card_kind` | `derive_element_kind` | подстановка |
+| `CardFileRole` | `ElementPictureRole` | роль файла картинки |
+| `CardKey` | `ElementFileKey` | устройство и inode файла |
+| `CardRef` | `ElementFileRef` | ЭН1.3: `ElementRef` React |
+| `CardTarget` | `ElementDropTarget` | куда ложится перенос |
+| `Card` в `card_associations.rs` | `AssociationCandidate` | ЭН1.2 |
+| `CardView` | `ElementView` | `full` или `peek` |
+| `PreviewCard` | `PreviewElement` | подстановка |
+
+Про `FrontmatterType`: его значения это значение поля `type` во frontmatter,
+которое комментарий в `mine-core/src/domain/block.rs` называет «legacy source
+metadata». Имя `ElementType` занято React, а пара `ElementType` и
+`ElementKind` различалась бы только синонимом.
+
+**Компоненты и модули интерфейса.**
+
+| Было | Стало |
+|---|---|
+| `Card` (`Card.tsx`) | `FeedElement` (`FeedElement.tsx`) |
+| `MeasureCard` | `MeasureFeedElement` |
+| `CardPeek`, `CardRow`, `CardHoverMenu` | `ElementPeek`, `ElementRow`, `ElementHoverMenu` |
+| `CardViewMenu`, `CardMenuPanel`, `CardPointMenu` | `ElementViewMenu`, `ElementMenuPanel`, `ElementPointMenu` |
+| `DeleteBlockDialog`, `RenameBlockDialog` | `DeleteElementDialog`, `RenameElementDialog` |
+| `NotificationCard` | `NoticePanel` |
+| `src/lib/card*.ts`, `blockDrag.ts`, `blockIdentity.ts` | `src/lib/element*.ts`, `elementDrag.ts`, `elementIdentity.ts` |
+| `src/lib/editing/blocks.ts` | `src/lib/editing/editorBlocks.ts` (ЭН3) |
+| `src/test/blocks.ts` | `src/test/elements.ts` |
+
+`NoticePanel` по образцу `IndexErrorsNotice` и `VaultConflictsNotice`: это
+общий вид уведомления, а не элемент. `FeedElement`: компонент рисует элемент
+в ленте (`Grid.tsx`, `EdgeStatesSection.tsx`, страницы `src/dev/`), имя
+`ElementTile` спорило бы с плитками медиа (`NormalizedFeedPreviewTile`).
+
+**Файлы Rust.** `mine-core/src/domain/block.rs` → `element.rs`,
+`card_association.rs` → `element_association.rs`,
+`src-tauri/src/commands/blocks.rs` → `elements.rs`,
+`storage/block_queries.rs` → `element_queries.rs`,
+`storage/card_associations.rs` → `element_associations.rs`,
+`src-tauri/src/domain/block.rs` → `element.rs`.
+
+**Команды IPC** (21, все в `src-tauri/src/commands/`, вызовы в
+`src/lib/commands.ts`): `create_block` → `create_element`, `get_block` →
+`get_element`, `delete_block`, `delete_blocks` → `delete_element`,
+`delete_elements`, `prepare_delete_block`, `prepare_delete_blocks` →
+`prepare_delete_element`, `prepare_delete_elements`, `list_grid_blocks` →
+`list_grid_elements`, `search_grid_blocks` → `search_grid_elements`,
+`merge_blocks` → `merge_elements`, `rename_block_file` →
+`rename_element_file`, `check_block_rename` → `check_element_rename`,
+`set_blocks_membership` → `set_elements_membership`,
+`create_media_asset_card` → `create_media_asset_element`,
+`remove_media_asset_from_card` → `remove_media_asset_from_element`,
+`list_card_associations` → `list_element_associations`, `answer_card_tabs` →
+`answer_element_tabs`, `begin_card_drag`, `update_card_drag`,
+`end_card_drag` → `begin_element_drag`, `update_element_drag`,
+`end_element_drag`, `first_card_marker_pending` →
+`first_element_marker_pending`, `complete_first_card_marker` →
+`complete_first_element_marker`.
+
+**События.** `block:added`, `block:renamed`, `block:removed` →
+`element:added`, `element:renamed`, `element:removed`; `block-deleted` →
+`element-deleted`; `card-drag-over`, `card-drag-drop`, `card-drag-view` →
+`element-drag-*`; `card-tabs-confirm` → `element-tabs-confirm`; `card-open`
+→ `element-open`; отметка запуска `first_cards_painted` →
+`first_elements_painted`. Идентификаторы узлов графа `card:<slug>` →
+`element:<slug>`.
+
+**Индекс SQLite.** Таблицы `blocks` → `elements`, `block_tags` →
+`element_tags` (`tags` остаётся по п. 7), `blocks_fts` → `elements_fts`;
+столбцы `block_id` → `element_id`, `block_type` → `frontmatter_type`,
+`card_kind` → `element_kind`, `block_count` → `element_count`; индексы
+`idx_blocks_*`, `idx_block_tags_*`, `idx_search_chunks_block` →
+`idx_elements_*`, `idx_element_tags_*`, `idx_search_chunks_element`;
+триггеры `blocks_ai`, `blocks_ad`, `blocks_au`, `projection_blocks_*`,
+`projection_block_tags_*` по тому же правилу. Это новая схема 12 и новое
+поколение `schema-12-semantics-1` ([SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md>),
+«Поколения и восстановление индекса»; SPEC_SYSTEM_RELIABILITY.md, IDX-01 и
+IDX-06): база строится заново из исходников, прежнее поколение уходит по
+общему правилу уборки. Превью в `cache/thumbs/` названы по медиафайлу и не
+перестраиваются.
+
+**Атрибуты, CSS, хранение.** `data-block-slug` → `data-element-slug`,
+`data-card-*` → `data-element-*`, `data-test-card` → `data-test-element`,
+`data-card-association-block` → `data-element-association-section`
+(ЭН1.5), `data-notification-card` → `data-notice-panel`. Переменные CSS
+`--radius-card`, `--card-lift*`, `--card-frame-*`, `--card-hover-overlay`,
+`--card-wash-fade`, `--card-content-pad`, `--spacing-card-row`,
+`--spacing-card-thumb*`, `--graphic-card-focus-*` → `--radius-element`,
+`--element-lift*` и так далее; утилиты Tailwind от них (`rounded-card`,
+`h-card-row`, `pl-card-thumb-inset`) меняются вместе с токенами. Ключи
+хранения и файлы на диске в ЭН5.
+
+**Сценарии и проверки.** `scripts/card-drag-scroll-audit.mjs`,
+`card-open-audit.mjs`, `card-peek-motion-audit.mjs`,
+`clipper-card-render.mjs`, `editing-card-lists.mjs` → те же имена с
+`element`; команды `test:card-drag-scroll`, `test:card-peek-motion`,
+`test:card-open` → `test:element-drag-scroll`, `test:element-peek-motion`,
+`test:element-open`; строки в `scripts/browser-audits.mjs`,
+`scripts/verify-commands.mjs` и `scripts/fixtures/reliability/registry.json`
+меняются вместе с ними. Данные тестов (`alpha-card`, `Cards/Note.md`) тоже
+код и меняются по правилу; прежнее имя папки остаётся только в тестах
+модулей прежних имён (ЭН6).
+
+**Документы.** `SPEC_BLOCK.md` → `SPEC_ELEMENT.md`, `SPEC_CARD_ASSOCIATIONS.md`,
+`SPEC_CARD_MEDIA_GEOMETRY.md`, `SPEC_CARD_MERGE.md`, `SPEC_CARD_PEEK.md`,
+`SPEC_CARD_STATES.md`, `SPEC_CARD_UNIFIED.md` → `SPEC_ELEMENT_*.md` с тем же
+окончанием. Все ссылки на них в документах и комментариях кода меняются в той
+же правке.
+
+### ЭН5. Данные на диске, в настройках и в протоколах
+
+Правило: **новое имя пишется, прежнее читается.** Чтение прежнего имени живёт
+в модуле прежних имён (ЭН6) и не удаляется: данные, записанные прежней
+версией, могут лежать годами. Запись прежнего имени рядом с новым нужна, пока
+прежнюю версию может читать другой процесс, и живёт до конца переходного
+срока (ЭН6.3).
+
+| Что | Где | Новое имя | Как читается прежнее |
+|---|---|---|---|
+| Папка элементов | пространство | `Elements/` | переезд, ЭН7 |
+| Ключ раскладки | `.mine/layout.json` | `elements` | `cards`, ЭН5.1 |
+| Копия раскладки | `vaults/<id>/space-layout.json` | `elements` | `cards` |
+| Открытый элемент вкладки | `windows.json` | `open_element` | `open_card` |
+| Пометка онбординга | `space-onboarding.json` | `had_elements` | `had_cards` |
+| Пометка первого элемента | `vaults/<id>/` | `first-element.json` | `first-card.json` |
+| Скругление элементов | `localStorage` | `mine.elementRadius` | `mine.cardRadius`, ЭН5.2 |
+| Вид открытого элемента | `localStorage` | `mine.detail.elementView` | `mine.detail.cardView` |
+| Запрос сохранения | протокол клиппера | протокол 2, ЭН5.3 | протокол 1 |
+| Журнал операции Save | `chrome.storage.local` | поля протокола 2 | поля протокола 1 |
+| Журнал записи помощника | `vaults/operations/v1/` | пути с `Elements/` | ЭН5.4 |
+| Вывод CLI | `--json` | `contract: 2`, ЭН8 | не читается |
+| Отметки запуска | `startup-trace.log` | новые имена | не читается |
+
+- `config.json` 24.11.2026 не содержит ни одного ключа или значения со
+  словом (проверено по файлу пользователя и `app_config.rs`). Новые ключи
+  получают новое имя сразу.
+- Слаги в `cloud-waits.json` и в резервных копиях CLI это запись прошлого:
+  журнал ожиданий их считает, а не открывает. Они не переписываются;
+  восстановление из резервной копии идёт через ЭН5.4.
+- Устаревший `.mine/file-identity.json` в пространствах (не читается с
+  13.10.2026, SPEC_VAULT_LIFECYCLE.md, П10) не трогается.
+
+**ЭН5.1. Ключ `layout.json`.** `VaultWriteLayout` получает поле `elements`.
+Чтение: `elements`, без него `cards` (`#[serde(alias = "cards")]` в модуле
+прежних имён ядра, общий код для приложения, помощника, CLI и папки браузера
+через WASM). Запись до конца переходного срока: оба ключа с одним значением,
+`{"elements": "Elements", "cards": "Elements", …}`. Прежний Mine на другом
+Маке и прежнее расширение в режиме папки браузера читают `cards` и пишут в
+ту же папку. Без второго ключа прежний Mine прочёл бы пустое значение и стал
+бы писать новые элементы в корень пространства. Прежний Mine, переписавший
+файл, оставит только `cards`; новый прочтёт его по запасному пути. Оба ключа
+есть, но расходятся, только после правки руками; тогда действует `elements`.
+
+**ЭН5.2. Ключи `localStorage`.** При первом чтении настройки в окне: нового
+ключа нет, прежний есть — значение пишется под новым ключом, прежний ключ
+удаляется. Два окна, сделавшие это одновременно, пишут одно значение.
+
+**ЭН5.3. Протокол клиппера.** Помощник объявляет `save_protocols: [1, 2]`.
+Протокол 2 отличается от 1 только именами: действие `save_element` вместо
+`save_block`, поле `frontmatter_type` вместо `block_type`. Новое расширение
+выбирает 2, если помощник его объявил, иначе 1 (существующее согласование
+`negotiateSaveProtocol`, [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>),
+«Журнал операции Save и базовый протокол»). Новый помощник принимает
+протокол 1 от расширения, которое браузер ещё не перезагрузил. Перевод
+протокола 1 в 2 стоит в модуле прежних имён помощника. Запись журнала Save,
+сделанная прежним расширением, читается новым с полями протокола 1.
+
+**ЭН5.4. Путь с прежней папкой.** Одна функция модуля прежних имён ядра,
+`moved_element_path(path, layout, exists)`: путь начинается с `Cards/`, папка
+элементов пространства `Elements`, файла по пути нет, а файл
+`Elements/<остаток>` есть — ответ `Elements/<остаток>`, иначе `None`. Функция
+только ищет и ничего не пишет. Ей пользуются все места, которые открывают
+сохранённый путь: восстановление вкладки (`open_element`, `scroll_anchor`),
+поиск исхода операции Save по журналу помощника и журналу расширения (общее
+решение восстановления в `mine-core/src/save.rs`), `mine restore`, слаг в
+аргументе CLI и MCP. Без неё операция Save, потерявшая ответ до переезда,
+после переезда сочла бы себя незаписанной и создала бы дубль.
+
+### ЭН6. Модули прежних имён и переходный срок
+
+**ЭН6.1.** Прежние имена `card`, `cards`, `block`, `blocks`, `Cards` в коде
+стоят только в модулях прежних имён и их тестах:
+
+| Модуль | Кто пользуется |
+|---|---|
+| `mine-core/src/legacy_names.rs` | ядро, приложение, помощник, CLI, WASM |
+| `src/lib/legacyNames.ts` | страница и окно настроек |
+| `extension/popup/lib/legacyNames.ts` | клиппер |
+
+В каждом модуле у каждого прежнего имени комментарий: какие данные его
+содержат и какой пункт этой спецификации его требует. Код вне модулей
+пользуется константами модуля (`LEGACY_CARDS_DIR`), а не литералами.
+
+**ЭН6.2. Постоянные читатели.** Чтение прежних имён ЭН5 и переезд папки ЭН7
+(случаи А и Г) остаются навсегда: пространство, которое не открывали
+несколько лет, переезжает при первом открытии.
+
+**ЭН6.3. Переходный срок.** Начинается с выпуска части Ч5 (ЭН10). Пока он
+длится, действуют три вещи, которые нужны только прежним версиям:
+
+1. запись ключа `cards` рядом с `elements` (ЭН5.1);
+2. приём протокола 1 помощником и выбор протокола 1 расширением при старом
+   помощнике (ЭН5.3);
+3. повторный переезд папки `Cards/`, которую создал прежний Mine (ЭН7,
+   случай В).
+
+Срок кончается решением пользователя: на всех Маках, где открываются его
+пространства, стоит Mine с частью Ч5, и браузеры перезагрузили расширение.
+Тогда часть Ч8 убирает эти три вещи. Признак срока в коде один:
+`legacy_names::TRANSITION_OPEN` в ядре и его отражение в TypeScript.
+
+### ЭН7. Переезд папки `Cards/` в `Elements/`
+
+**ЭН7.1. Новые пространства.** `DEFAULT_ELEMENTS_DIR = "Elements"` вместо
+`DEFAULT_CARDS_DIR` (`mine-core/src/domain/vault.rs`).
+`VaultWriteLayout::standard()` создаёт `Collections`, `Elements`, `Media`.
+Поле `Elements` раздела `New files` показывает `Elements`.
+
+**ЭН7.2. Кто и когда.** Переезд делает только приложение Mac, как переход
+порядка коллекций ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>),
+КП12): в фоне после сверки открытия пространства (`index_build_state.ready`)
+и по событию наблюдателя, когда приходит содержимое `.mine/layout.json` или
+в корне появляется папка `Cards/`. Помощник клиппера, CLI и папка браузера
+не переезжают: до переезда они пишут туда, куда указывает раскладка, и это
+верно. Человек ничего не видит: окна, уведомления и вопроса нет
+(SPEC_VAULT_LIFECYCLE.md, сквозной принцип). Причины отказа и пропуска идут в
+журнал.
+
+**ЭН7.3. Случаи.** «Цель» это значение `elements` раскладки (или `cards` по
+ЭН5.1).
+
+| Случай | Раскладка | На диске | Что делает переезд |
+|---|---|---|---|
+| А | цель `Cards` | `Cards/`, нет `Elements/` | переименование папки |
+| А′ | цель `Cards` | `Cards/`, пустая `Elements/` | то же поверх пустой |
+| Б | цель `Cards` | `Cards/` и непустая `Elements/` | ничего, строка в журнал |
+| В | цель `Elements` | `Cards/` появилась снова | перенос файлов по одному |
+| Г | цель `Cards` | нет `Cards/` | только раскладка |
+| Д | другая цель или нет файла | любое | ничего |
+| Е | содержимое в iCloud | любое | ждёт файл |
+| Ж | `Cards` ссылка или файл | любое | ничего, строка в журнал |
+
+- **А.** Одно `rename(2)` папки `Cards` в `Elements`: атомарно, без чтения
+  содержимого, поэтому файлы, выгруженные в iCloud, не скачиваются; iCloud
+  получает одно переименование папки, Obsidian одно событие. Вложенные папки
+  едут вместе с ней. Пустую `Elements/` заменяет то же `rename(2)`; папка, в
+  которой только `.DS_Store`, считается пустой, `.DS_Store` уходит в
+  Корзину.
+- **Б.** Непустая `Elements/` при цели `Cards` это папка пользователя: Mine
+  не кладёт свои файлы в чужую папку и не выбирает имя вроде `Elements 2`.
+  Пространство остаётся с `Cards/`; пользователь может указать другую папку в
+  `New files`.
+- **В.** Только в переходный срок. Прежний Mine другого Мака мог записать
+  новый элемент в `Cards/`, пока iCloud не принёс переименование. Каждый
+  файл переносится в то же место внутри `Elements/` своим `rename(2)`;
+  вложенная папка с тем же именем обходится внутрь. Занятое имя не
+  переносится: файл остаётся в `Cards/`, строка в журнал, следующий проход
+  пробует снова. `Cards/` удаляется (`rmdir`, никогда не рекурсивно), когда
+  опустела. Рекурсивного удаления в переезде нет нигде.
+- **Г.** Пространство с целью `Cards`, но без папки (её не создавали или
+  удалили): пишется раскладка с `Elements`, папка появится при первой записи
+  (SPEC_VAULT_LIFECYCLE.md, П4).
+- **Д.** Цель, выбранная пользователем (`Notes/Clips`, корень, `Cards/Sub`),
+  и пространство без `layout.json` не трогаются: имя выбрал человек, а наличие
+  папки `Cards/` без раскладки не делает её целью (SPEC_VAULT_LIFECYCLE.md,
+  П1). Хранилище Obsidian `i_iii` попадает сюда.
+- **Е.** Для записи нужен сам файл, копии этого Мака недостаточно: переезд
+  просит iCloud скачать `layout.json` и ждёт его прихода или следующего
+  открытия. Так сейчас у `NSFV` и `Материлы`.
+- Цель `Cards` записана пользователем руками или осталась от раскладки по
+  умолчанию — различить нельзя; обе считаются раскладкой по умолчанию.
+
+**ЭН7.4. Порядок шагов.**
+
+1. Условия: случай А, А′, В или Г; корень на месте (`root_guard`,
+   SPEC_VAULT_LIFECYCLE.md, П29); в пространстве нет открытого на правку
+   элемента с несохранённой правкой; в журнале операций помощника для этого
+   пространства нет незавершённых записей (у записи есть `relative_path` с
+   прежней папкой). Условие не выполнено — переезд ждёт следующего повода.
+2. Межпроцессная блокировка `vaults/<vault-id>/element-folder.lock`
+   исключительно (ЭН7.5), затем ворота записи процесса
+   (`source_mutation::begin_write`). Условия шага 1 проверяются заново под
+   блокировкой.
+3. Переименование папки (А, А′) или перенос файлов (В).
+4. Запись `.mine/layout.json` с новой целью по ЭН5.1 через
+   `files::write_atomically_if_unchanged`; сохранённая копия этого Мака
+   обновляется (`layout_copy.rs`).
+5. Индекс: строки перенесённых файлов получают новый слаг одной транзакцией
+   (`UPDATE elements SET slug`, как у переименования, `id` сохраняется);
+   лента не перестраивает плитки, потому что `Grid.tsx` ключует их по `id`.
+6. Событие вкладкам пространства `element-folder-moved` с прежним и новым
+   началом пути. Вкладки переводят открытый элемент, якорь прокрутки и
+   выделение; окно сохраняет `windows.json`.
+7. Снятие блокировки.
+8. Сверка истории файлов (`file_identity::reconcile`): `rename(2)` сохраняет
+   физический ключ, поэтому история узнаёт перенос каждого файла
+   (SPEC_VAULT_LIFECYCLE.md, П10 и П11) и обычным путём обновляет ссылки с
+   полным путём (`[[Cards/x]]` → `[[Elements/x]]`). Нового кода переписывания
+   ссылок нет.
+9. Строка в журнал: случай, сколько файлов, сколько осталось из-за занятых
+   имён.
+
+Сбой на любом шаге оставляет состояние, которое следующий проход доводит:
+после шага 3 без шага 4 на диске `Elements/` при цели `Cards`, это случай А′
+или Б, а новые файлы до прохода могут создать `Cards/` заново и дать случай
+В после записи раскладки; после шага 4 без шага 5 индекс находит переносы
+обычной сверкой. Повтор переезда над переехавшим пространством ничего не
+делает.
+
+**ЭН7.5. Запись во время переезда.** Каждый процесс Mac на Rust (приложение,
+помощник клиппера, CLI, импорт Are.na) берёт `element-folder.lock`
+разделяемо на всё время операции, которая создаёт, правит, переименовывает
+или удаляет `.md` элемента: от чтения раскладки до публикации файла. Это
+первая блокировка операции, до `build.lock`, `file-identity.lock` и
+`collection-order.lock`, поэтому порядок блокировок без циклов. Переезд
+держит её исключительно только на шагах 2–7: одно `rename(2)`, одна запись
+`layout.json`, одна транзакция индекса и одно событие, без обхода файлов в
+случае А. Запись в это время ждёт, а не падает. Без
+блокировки запись, которая выбрала путь `Cards/x.md` до переименования,
+публиковала бы временный файл в папку, которой уже нет, и сохранение из
+клиппера закончилось бы ошибкой.
+
+Папка браузера (WASM в браузере) и Obsidian блокировку взять не могут. Их
+запись в `Cards/x.md` после переименования создаёт `Cards/` заново; файл не
+теряется (чтение рекурсивно, SPEC_VAULT_LIFECYCLE.md, П3), а случай В
+переносит его. Поиск исхода их операции идёт через ЭН5.4.
+
+**ЭН7.6. Другой Мак.** Чтение пространства от папок не зависит (П3), поэтому
+любой Mine на другом Маке показывает все элементы и после прихода
+переименования.
+
+- *Mine с частью Ч5:* приход переименования это внешний перенос папки
+  (П11): история этого Мака узнаёт переносы по физическому ключу, индекс
+  переводит слаги, восстановление вкладки идёт через ЭН5.4. Сам он переезда
+  не делает: раскладка уже говорит `Elements`.
+- *Прежний Mine:* читает `cards` = `Elements` (ЭН5.1) и пишет новые элементы
+  в `Elements/`. Запись, сделанная до прихода переименования, попадает в
+  `Cards/` и переезжает по случаю В. Его открытая вкладка с элементом по
+  прежнему пути ведёт себя как при любом внешнем переносе.
+- *Два Мака переезжают одновременно:* оба переименовывают одну папку в одно
+  имя и пишут одинаковую раскладку. Версии `layout.json` с одинаковыми
+  байтами снимаются при проверке конфликтов (`settle`,
+  [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>),
+  ВК5); разных версий быть не может, раскладка зависит только от цели.
+- Заметка со ссылкой по полному пути, которую обновили оба Мака, может дать
+  конфликт iCloud с одинаковым содержимым; его разбирает ВК8. В пространствах
+  пользователя таких ссылок 24.11.2026 нет.
+
+**ЭН7.7. Чего переезд не делает.** Не трогает `Media/`, `Collections/`,
+`.obsidian/`, frontmatter и тела заметок (кроме ссылок с полным путём в шаге
+8), не переименует файлы, не удаляет ничего рекурсивно и не спрашивает
+человека.
+
+### ЭН8. Утилита `mine` и MCP
+
+**ЭН8.1. Новые имена.**
+
+| CLI было | CLI стало | MCP было | MCP стало |
+|---|---|---|---|
+| `mine card <slug>` | `mine element <slug>` | `card` | `element` |
+| `mine cards --collection C` | `mine elements --collection C` | `cards` | `elements` |
+| `mine card body` | `mine element body` | `card_body` | `element_body` |
+| `mine card set-body` | `mine element set-body` | `card_set_body` | `element_set_body` |
+| `mine card set`, `unset` | `mine element set`, `unset` | `card_set`, `card_unset` | `element_set`, `element_unset` |
+| `mine card create` | `mine element create` | `card_create` | `element_create` |
+| `mine card rename` | `mine element rename` | `card_rename` | `element_rename` |
+| `mine card delete` | `mine element delete` | `card_delete` | `element_delete` |
+
+Остальные 10 инструментов (`spaces`, `search`, `collections`,
+`collection_create`, `collection_delete`, `collection_rename`, `connect`,
+`disconnect`, `merge`, `restore`) имён не меняют; описания всех 19
+инструментов и справка CLI говорят «element».
+
+**ЭН8.2. Вывод.** `contract: 2`: поле `cards` списка → `elements`,
+`card_kind` → `element_kind`, текст ошибок и справки без прежних слов.
+Остальные поля и коды возврата контракта 1 не меняются. Контракт 1 больше не
+выдаётся: его читатели это агенты, которые читают вывод заново при каждом
+вызове, и скилл, который правится в той же части.
+
+**ЭН8.3. Синонимов нет.** Прежние имена команд и инструментов не остаются ни
+на какой срок. Причины:
+
+1. Клиент MCP получает имена из `tools/list` при запуске сервера. Сессия,
+   начатая до обновления, держит свой процесс `mine mcp` с прежним
+   бинарником и прежними именами до конца; новая сессия видит только новые.
+   Сессии, которая видела бы прежние имена у нового сервера, нет.
+2. Единственный вызов по имени вне проекта, `mcp__mine__card_create` и
+   `mcp__mine__card` в скилле `manim-composer`, меняется в той же части. В
+   памяти, `CLAUDE.md`, настройках разрешений Claude Code и конфигурации
+   Codex прежних имён нет (проверено 24.11.2026).
+3. Синонимы удвоили бы 9 инструментов из 19. Агент видел бы два имени одного
+   действия и мог бы выбрать прежнее, и слово вернулось бы в его тексты.
+4. Синоним это код с прежним словом и условием удаления, то есть ещё одна
+   вещь переходного срока без читателя.
+
+Прежняя команда CLI отвечает как любая неизвестная: код 2 и список команд.
+
+**ЭН8.4. Скилл.** В `~/.claude/skills/manim-composer/SKILL.md`, шаг 2 и шаг 5
+раздела «Уборка после завершения»: `mcp__mine__card_create` →
+`mcp__mine__element_create`, `mcp__mine__card` → `mcp__mine__element`,
+`derive_card_kind` → `derive_element_kind`, «карточка» во всех формах →
+«элемент» по ЭН11. Правка скилла идёт по скиллу `skill-creator-helper`
+пользователя. Установка нового CLI (`bun run cli:install`) и правка скилла
+идут вместе.
+
+### ЭН9. Проверка, которая не даёт слову вернуться
+
+**ЭН9.1. Где.** `scripts/element-naming.mjs` (правило) и
+`scripts/element-naming.test.mjs` в `test:scripts`, поэтому проверка входит
+в `bun run test` и `verify:core`. Данные проверки в
+`scripts/fixtures/element-naming/`: `foreign.json` (ЭН3), `exceptions.json`,
+`baseline.json` (ЭН9.5).
+
+**ЭН9.2. Что читает.**
+
+- Пути всех отслеживаемых файлов (`git ls-files`): каждый сегмент имени файла
+  и папки.
+- Содержимое отслеживаемых текстовых файлов: код (`.rs`, `.ts`, `.tsx`, `.js`,
+  `.mjs`, `.css`, `.html`, `.json`, `.toml`, `.swift`, `.sh`, `.yml`) и
+  документы `*.md`, включая `DEVLOG.md`, `AUDIT_*.md` и `docs/`.
+- Не читает: `bun.lock`, `Cargo.lock`, вендорный код (`extension/lib/defuddle.js`
+  и вендорные библиотеки в `safari-extension/…/Resources/lib/`: `defuddle.js`,
+  `readability.js`, `readerable.js`), двоичные файлы, сборки вне Git.
+
+**ЭН9.3. Правило слова.**
+
+- *Код и английский текст.* Идентификатор и слово делятся на части по
+  `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, точкам и слэшам.
+  Нарушение: часть `card`, `cards`, `block`, `blocks` в любом регистре.
+  `blocking`, `blocked`, `blockquote`, `cardinal` это другие части и
+  нарушением не считаются.
+- *Русский текст документов.* Нарушение: любая форма слова, включая
+  «карточек» и «карточный». Любая форма
+  «блок», кроме документов о разметке заметки (`SPEC_READING_MODE.md`,
+  `SPEC_EDITING.md`, `SPEC_OBSIDIAN_MARKDOWN_COMPAT.md`,
+  `SPEC_OBSIDIAN_WIKILINKS.md`) и сочетаний с уточнением («блок кода»,
+  «блок формулы», «блок Markdown», «блок HTML», «блок Mermaid»,
+  «блок цитаты»).
+- *Разрешено:* образец из `foreign.json`; модули прежних имён и их тесты
+  (ЭН6.1); эта спецификация; сама проверка, её тест и её данные
+  (`scripts/element-naming.mjs`, `scripts/element-naming.test.mjs`,
+  `scripts/fixtures/element-naming/`), которые называют прежние слова по
+  назначению; запись `exceptions.json`.
+
+**ЭН9.4. Записи.** Каждая запись `foreign.json` это образец (регулярное
+выражение по тексту), при необходимости область путей `files` и причина. Каждая запись `exceptions.json` это файл,
+точный фрагмент текста и причина; запись описывает одно место, а не правило.
+Целиком исключены только файлы ЭН9.3: эта спецификация, проверка с её
+данными и модули прежних имён. Ожидаемые записи
+`exceptions.json`: решение в `ARCHITECTURE.md` и запись `DEVLOG.md` о
+переименовании, где прежние имена названы как прежние.
+
+**ЭН9.5. Пока идут части.** `baseline.json` хранит число нарушений по файлам
+на начало каждой части. Проверка падает, если в файле нарушений больше, чем в
+`baseline.json`, если нарушение появилось в файле, которого там нет, и если
+нарушений стало меньше, а `baseline.json` не обновлён. Так список только
+сокращается. Часть закрывается, когда из `baseline.json` ушли все файлы её
+слоя. После части Ч7 файла нет.
+
+**ЭН9.6. Смысл DOM в TypeScript.** Та же проверка строит программу
+TypeScript по `tsconfig.json` (та, что проверяет `bunx tsc --noEmit`) и для
+каждого своего объявления со словом `element` в имени (переменная, параметр,
+свойство, функция, тип, интерфейс, класс) смотрит тип через `TypeChecker`:
+
+- тип совместим с DOM `Node`, React `ReactElement` или hast `Element` —
+  нарушение ЭН2.1;
+- имя объявления совпадает с глобальным именем `lib.*.d.ts` или с
+  экспортом `react` и `JSX` — нарушение ЭН1.3;
+- объявление вне проекта (ЭН2.2) не проверяется.
+
+**ЭН9.7. Проверка проверки.** Тест первым делом доказывает, что видит то,
+что обещает: в заготовленных образцах каждой формы (`FirstCard`, `card_kind`,
+`data-card-x`, `--radius-card`, `cards.json`, «открытая карточка»,
+`const element: HTMLElement`, `type ElementType`) находит нарушение, а в
+образцах ЭН3 (`CodeBlock`, `display: block`, `bg-card`, `ArenaBlock`,
+`blockquote`, `scrollIntoView({ block: "nearest" })`) не находит. Каждая
+запись `foreign.json` и `exceptions.json` должна совпадать хотя бы с одним
+местом, иначе тест называет её устаревшей.
+
+**ЭН9.8. Проверка видимых строк.** `src/styles/uiVocabulary.test.ts`
+остаётся: она ловит в видимых строках ещё `channel` и `vault`. Меняется её
+вводный комментарий («The old words … stay the names of the code» больше не
+верно для `card` и `block`) и примеры в `OLD_WORD` (`data-block-slug` →
+`data-element-slug`).
+
+### ЭН10. Части работы
+
+Каждая часть начинается с обновления `baseline.json` и кончается полной
+проверкой: `bun run verify` и `cargo +1.88.0 check --workspace --all-targets --locked`,
+плюс проверки из таблицы. Между частями зелёно всё, включая
+`bun run bindings:check` и браузерные проверки.
+
+Сквозное правило частей: **имя, которое связывает слои одной сборки,
+меняется в части своего владельца вместе со всеми читателями.** Команда IPC
+меняется в Rust и в `src/lib/commands.ts` сразу; атрибут `data-*` меняется в
+компоненте и в браузерных проверках сразу; имя функции WASM меняется в ядре и
+в вызовах расширения сразу. Имя, которое связывает разные сборки или лежит на
+диске (протокол клиппера, `layout.json`, `localStorage`, CLI), меняется в
+своей части по ЭН5. Имена файлов, команд и идентификаторов в документах
+меняются в той же части, что код; русский текст документов в Ч7.
+
+| Часть | Объём | Сверх полной проверки |
+|---|---|---|
+| Ч1 | правило, проверка, имена документов | `bun run test:scripts` |
+| Ч2 | ядро и бэкенд | `bun run test:clipper-worker` |
+| Ч3 | интерфейс `src/` | — |
+| Ч4 | клиппер и сценарии | `bun run verify:built-app` |
+| Ч5 | переезд папки | `bun run test:clipper-worker` |
+| Ч6 | утилита `mine`, MCP, скилл | вызов `tools/list` установленного `mine mcp` |
+| Ч7 | русский текст документов | проверка согласования ЭН11.3 |
+| Ч8 | конец переходного срока | `bun run verify:built-app` |
+
+**Ч1. Правило и документы.** Эта спецификация; правило словаря в
+`DESIGN_SYSTEM.md`; решение в `ARCHITECTURE.md`; строка в `PLAN.md`; строка
+в `CLAUDE.md`; `scripts/element-naming.mjs` с тестами и `baseline.json` всех
+текущих нарушений; переименование `SPEC_BLOCK.md` и `SPEC_CARD_*.md` (ЭН4) со
+всеми ссылками в документах и комментариях кода. Текст документов не
+меняется.
+
+**Ч2. Ядро и бэкенд.** `mine-core/`, `src-tauri/src/`: типы, модули, файлы,
+функции, тесты, команды IPC, события, схема 12 и поколение индекса,
+`windows.json`, `space-onboarding.json`, `first-element.json` (ЭН5) с
+читателями в `mine-core/src/legacy_names.rs`. Затем `bun run bindings:generate`.
+В TypeScript только то, чего требует компилятор после новых привязок: имена
+сгенерированных типов и полей DTO (`frontmatter_type`, `element_kind`),
+строки команд в `commands.ts`, имена событий в подписках, вызовы функций
+WASM в расширении. Вместе с командами меняется список команд
+`SPEC_INTEGRATION.md`: его читает `src/lib/commandArguments.test.ts`. Не
+меняются: протокол клиппера, ключ `layout.json` и папка, CLI и MCP снаружи.
+
+**Ч3. Интерфейс.** `src/`: компоненты, хуки, модули, файлы, атрибуты
+`data-*`, переменные CSS и утилиты, ключи `localStorage` (ЭН5.2,
+`src/lib/legacyNames.ts`), переименование DOM-значений по ЭН2 и включение
+проверки ЭН9.6 для `src/`. Селекторы браузерных проверок в `scripts/`
+меняются здесь же.
+
+**Ч4. Клиппер и сценарии.** `extension/`, `safari-extension/` (копия через
+`scripts/verify-extension-mirrors.mjs`), протокол 2 (ЭН5.3) в помощнике и
+расширении, `extension/popup/lib/legacyNames.ts`, ЭН2 и ЭН9.6 для
+расширения; имена файлов сценариев и команд `package.json` (ЭН4) вместе с
+`scripts/verify-commands.mjs`, `browser-audits.mjs`, реестром надёжности и
+списком команд `CLAUDE.md`.
+
+**Ч5. Переезд папки.** ЭН5.1, ЭН5.4, ЭН7: `DEFAULT_ELEMENTS_DIR`, ключ
+`elements`, блокировка `element-folder.lock` во всех процессах записи,
+переезд в приложении, событие вкладкам, отказы и строки журнала. Начало
+переходного срока.
+
+**Ч6. Утилита `mine`, MCP и скилл.** ЭН8. После слияния части:
+`bun run cli:install`, правка скилла, вызов `tools/list` через установленный
+`~/.local/bin/mine mcp` по stdio без окна, сверка списка с ЭН8.1.
+
+**Ч7. Русский текст документов.** Все `*.md` проекта по ЭН11; после неё
+`baseline.json` пуст и удаляется.
+
+**Ч8. Конец переходного срока.** После решения пользователя (ЭН6.3): запись
+ключа `cards`, протокол 1, случай В переезда и `TRANSITION_OPEN` уходят;
+читатели ЭН6.2 остаются.
+
+### ЭН11. Русский текст документов
+
+**ЭН11.1. Формы.** «Карточка» женского рода, «элемент» мужского
+неодушевлённого. Меняется не только существительное, но и всё, что с ним
+согласовано: прилагательные, причастия, местоимения, глаголы прошедшего
+времени, краткие формы.
+
+| Падеж | Было | Стало |
+|---|---|---|
+| И. ед. | открытая карточка | открытый элемент |
+| Р. ед. | у открытой карточки | у открытого элемента |
+| Д. ед. | к открытой карточке | к открытому элементу |
+| В. ед. | открыть карточку | открыть элемент |
+| Т. ед. | карточкой | элементом |
+| П. ед. | в карточке | в элементе |
+| И. мн. | карточки автора | элементы автора |
+| Р. мн. | пять карточек | пять элементов |
+| Д., Т., П. мн. | карточкам, карточками, карточках | элементам, элементами, элементах |
+
+- «карточке» бывает дательным и предложным; падеж решает предлог и глагол
+  («к карточке» → «к элементу», «в карточке» → «в элементе»);
+- «карточки» бывает родительным единственного и именительным
+  множественного («у карточки» → «у элемента», «карточки видны» →
+  «элементы видны»);
+- местоимения: «она, её, ей, ею» → «он, его, ему, им»; «которая, которую,
+  которой» → «который, который, которого или которому или котором»;
+- глаголы и краткие формы: «карточка открылась» → «элемент открылся»,
+  «карточка видна» → «элемент виден»;
+- сочетания через дефис: «карточка-статья» → «элемент-статья»;
+- русское «блок» в смысле сущности → «элемент»; род тот же, меняется только
+  слово. «Блок кода» и другие блоки Markdown остаются;
+- «карточка уведомления», «всплывающая карточка» (вид уведомления, ЭН1.5) →
+  «уведомление».
+
+**ЭН11.2. Как делать.** Документ за документом, чтением каждого предложения,
+а не одной заменой по всем файлам: падеж «карточке» и «карточки» и
+согласованные слова механическая замена не определяет. Имена кода в обратных
+кавычках к этой части уже новые (ЭН10).
+
+**ЭН11.3. Проверка согласования.** После каждого документа поиск типичных
+ошибок рода рядом со словом: женское окончание прилагательного или
+местоимения прямо перед «элемент» (`ая|яя|ую|юю|ой|ей` + « элемент»),
+женский глагол прошедшего времени прямо после («элемент \S+ла\b»),
+«которая» и «которую» в предложении с «элемент». Каждая находка читается и
+исправляется. Проверка входит в `scripts/element-naming.mjs` как отдельная
+функция, её вызывает тест.
+
+**ЭН11.4. Цитаты решений пользователя.** 91 цитата в кавычках «…» содержит
+«карточк». Они меняются так же, как остальной текст. Цитата в документах
+Mine записывает решение о продукте, а не формулировку; решение 24.11.2026
+прямо требует, чтобы слова не было ни в каких документах. Дословный текст
+остаётся в истории Git. Исключение для цитат держало бы слово в 91 месте и
+делало бы проверку ЭН9 бесполезной для документов.
+
+**ЭН11.5. `DEVLOG.md` и датированные аудиты.** Меняются, как остальные
+документы, вместе с именами кода в них. Читатель ищет по ним код, и прежнее
+имя файла или функции ведёт в никуда, а хэш коммита в записи ведёт к
+исходному виду. Предложение, которое сообщает только прежнее название
+(«раньше `Card …`»), удаляется: это знание есть в Git. Остаётся только
+предложение, без прежнего имени которого нельзя прочитать данные (ключ
+`cards` в `layout.json`), и оно получает запись `exceptions.json`.
+
+## Проверка по PRINCIPLES.md
+
+- *Контракт первичен:* части Ч2–Ч8 идут по этой спецификации, тесты ниже
+  пишутся до кода своей части.
+- *Нулевой долг:* прежние имена стоят только в модулях прежних имён с
+  названной причиной (ЭН6.1). Временное в них одно, переходный срок, и у
+  него есть условие конца и часть Ч8, а не пометка «потом».
+- *Типобезопасность:* имена идут из Rust в TypeScript через Specta,
+  `bindings:check` между частями; переименование DOM-значений проверяет
+  компилятор (ЭН2).
+- *Ошибки типизированы:* `ElementFolderMoveError` с вариантами `InCloud`,
+  `TargetTaken`, `NotADirectory`, `Io { path, source }`; все пишутся в
+  журнал, человеку не показываются (ЭН7.2).
+- *Markdown File First:* переезд переносит файлы, не меняя их, кроме ссылок с
+  полным путём по существующему правилу (ЭН7.4, шаг 8).
+- *Идемпотентность:* повтор переезда и миграции ключей ничего не меняет
+  (ЭН7.4, ЭН5.2).
+
+## Ограничения
+
+- Переезд не различает цель `Cards`, введённую руками, и цель по умолчанию
+  (ЭН7.3).
+- Папка `Cards/`, которую пользователь создаст сам в переходный срок в
+  пространстве с целью `Elements`, переедет по случаю В.
+- Пространство с непустой папкой пользователя `Elements/` остаётся с
+  `Cards/` (случай Б).
+- Смысл слова `element` в комментариях проверяется только чтением (ЭН2.3).
+
+## Пересмотр
+
+- Случай Б встретился у пользователя — решить, куда переезжает такое
+  пространство.
+- Переходный срок длится дольше, чем нужно для обновления всех Маков
+  пользователя, — напомнить о решении для Ч8.
+
+## Тесты
+
+Каждый тест падает на коде до своей части.
+
+**Правило (Ч1).**
+
+- ЭН-Т1. Заготовленные образцы каждой формы находятся, образцы ЭН3 не
+  находятся (ЭН9.7).
+- ЭН-Т2. Устаревшая запись `foreign.json` или `exceptions.json` называется
+  (ЭН9.7).
+- ЭН-Т3. Новое нарушение в файле вне `baseline.json`, рост числа и
+  необновлённое уменьшение дают отказ (ЭН9.5).
+- ЭН-Т4. Слово «блок» в `SPEC_EDITING.md` и «блок кода» в любом документе
+  не нарушение, «блок» в смысле сущности в `SPEC_CLIPPER.md` нарушение
+  (ЭН9.3).
+
+**Ядро и бэкенд (Ч2).**
+
+- ЭН-Т5. Индекс схемы 12 строится в `schema-12-semantics-1` из исходников;
+  прежнее поколение не трогается, пока его держит другой процесс.
+- ЭН-Т6. `windows.json` с `open_card` читается, запись идёт с
+  `open_element`; `space-onboarding.json` с `had_cards` и `first-card.json`
+  читаются.
+- ЭН-Т7. Каждая команда `src/lib/commands.ts` зарегистрирована в Rust и
+  названа в `SPEC_INTEGRATION.md` (существующий `commandArguments.test.ts`).
+
+**Интерфейс и клиппер (Ч3, Ч4).**
+
+- ЭН-Т8. `mine.cardRadius` = `4` без `mine.elementRadius`: после чтения
+  значение 4 под новым ключом, прежнего ключа нет; то же для вида открытого
+  элемента (ЭН5.2).
+- ЭН-Т9. Ни одного своего объявления со словом `element` типа DOM `Node`,
+  `ReactElement` или hast `Element` (ЭН9.6); объявление `type ElementType`
+  в проекте даёт отказ.
+- ЭН-Т10. Новый помощник принимает `save_block` с `block_type` по протоколу
+  1 и `save_element` с `frontmatter_type` по протоколу 2 с одинаковым
+  результатом на диске (ЭН5.3).
+- ЭН-Т11. Новое расширение выбирает протокол 2 у помощника с `[1, 2]` и
+  протокол 1 у помощника без списка (ЭН5.3).
+- ЭН-Т12. Запись журнала Save прежнего расширения с полями протокола 1
+  восстанавливается новым (ЭН5.3).
+
+**Переезд (Ч5).**
+
+- ЭН-Т13. Случай А: после переезда `Elements/` с теми же файлами и
+  вложенными папками, `Cards/` нет, `layout.json` с `elements` и `cards`
+  = `Elements`, строки индекса с прежними `id` и новыми слагами, одно
+  событие `element-folder-moved`.
+- ЭН-Т14. Случай А′ и папка только с `.DS_Store` считаются пустыми.
+- ЭН-Т15. Случай Б: ничего не меняется, строка в журнал.
+- ЭН-Т16. Случай В: свободные имена переносятся, занятое остаётся в
+  `Cards/` вместе с папкой, повтор переносит освободившееся; после конца
+  переходного срока случая В нет.
+- ЭН-Т17. Случаи Г, Д, Ж: Г пишет только раскладку, Д и Ж ничего не меняют.
+- ЭН-Т18. Случай Е: `layout.json` без содержимого откладывает переезд, приход
+  файла запускает его.
+- ЭН-Т19. Сбой после каждого шага ЭН7.4 (внедрённая ошибка) и следующий
+  проход дают то же итоговое состояние, что переезд без сбоя.
+- ЭН-Т20. Второй процесс держит `element-folder.lock` разделяемо и пишет
+  `Cards/x.md`: переезд ждёт; запись, начатая во время переезда, ждёт его
+  конца и попадает в `Elements/`. Оба процесса настоящие (помощник и
+  приложение в тестовом окружении `scripts/run-with-disposable-home.mjs`).
+- ЭН-Т21. Незавершённая запись журнала помощника откладывает переезд.
+- ЭН-Т22. `moved_element_path`: восстановление вкладки, исход операции Save,
+  `mine restore` и слаг `Cards/x` в CLI находят `Elements/x`; при цели
+  `Cards` и при существующем `Cards/x` ответ `None` (ЭН5.4).
+- ЭН-Т23. Заметка со ссылкой `[[Cards/x]]` после переезда и сверки истории
+  ссылается на `[[Elements/x]]`, остальной текст байт в байт тот же.
+- ЭН-Т24. Прежняя раскладка с одним `cards` читается ядром нативно и в WASM
+  одинаково (общие примеры `save-fixtures.json`).
+- ЭН-Т25. Новое пространство получает `Collections`, `Elements`, `Media`.
+
+**Утилита и MCP (Ч6).**
+
+- ЭН-Т26. `tools/list` отдаёт ровно 19 инструментов с именами ЭН8.1; вызов
+  `card` даёт ошибку JSON-RPC `-32602`.
+- ЭН-Т27. `mine elements --json` и `mine element --json` отдают
+  `contract: 2` с `elements` и `element_kind`; `mine card` отвечает кодом 2.
+
+**Документы (Ч7).**
+
+- ЭН-Т28. `baseline.json` нет, проверка ЭН9 проходит по всему проекту.
+- ЭН-Т29. Проверка согласования ЭН11.3 находит заготовленные «открытая
+  элемент» и «элемент открылась» и не находит ошибок в документах проекта.
+
+## Проверка на реальных пространствах
+
+До выпуска Ч5 переезд проверяется на копиях пространств пользователя вне
+iCloud (`Mine. Очень дляинноеназвание`: 834 записи и `.obsidian/`): число
+файлов и их байты до и после, раскладка, индекс, вкладка с открытым
+элементом. Для поведения iCloud (переименование папки с выгруженными файлами,
+приход переименования на другой Мак) нужно отдельное тестовое пространство в
+iCloud Drive; создать его в `~/Library/Mobile Documents` решает пользователь.
+
+## Открытые вопросы
+
+- **Есть ли второй Мак, на котором открываются те же пространства?**
+  Рекомендация: переходный срок по ЭН6.3 оставить в любом случае. Даже на
+  одном Маке прежнее расширение в браузере работает до перезагрузки, а запись
+  второго ключа стоит одной строки. Если второго Мака нет, срок можно закрыть
+  сразу после того, как браузер перезагрузит расширение с Ч5.

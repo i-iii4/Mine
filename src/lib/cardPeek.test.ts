@@ -104,7 +104,7 @@ function run(spring: PeekSpring, frameMs: number, untilSettled = true) {
 const WINDOW = { x: 0, y: 0, width: 1000, height: 700 };
 const CARD = { x: -120, y: 260, width: 200, height: 150 };
 
-describe("card peek spring (SPEC_CARD_PEEK.md, «Величины», О12)", () => {
+describe("card peek spring (SPEC_ELEMENT_PEEK.md, «Величины», О12)", () => {
   it("has a response of its own, faster than the interface's spring, its time by the same rule", () => {
     expect(CARD_PEEK_SPRING_RESPONSE_S).toBe(0.25);
     expect(CARD_PEEK_SPRING_MS).toBe(springSettleMs(0.25));

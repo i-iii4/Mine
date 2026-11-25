@@ -1077,7 +1077,7 @@
         "src/components/Card.tsx",
         "src/components/Card.test.tsx"
       ],
-      "requirement": "SPEC_CARD_MEDIA_GEOMETRY.md### Закрыто 15.08.2026: три долга после основной работы",
+      "requirement": "SPEC_ELEMENT_MEDIA_GEOMETRY.md### Закрыто 15.08.2026: три долга после основной работы",
       "tests": [
         "src/lib/cardLayout.test.ts",
         "src/lib/cardHeight.test.ts",
@@ -1614,7 +1614,7 @@
         "src/lib/selectionRing.test.ts",
         "src/lib/appLayout.ts"
       ],
-      "requirement": "SPEC_CARD_STATES.md#### С8. Подъём карточки при наведении",
+      "requirement": "SPEC_ELEMENT_STATES.md#### С8. Подъём карточки при наведении",
       "tests": [
         "src/components/Card.test.tsx",
         "src/components/CardHoverMenu.test.tsx",
@@ -1736,7 +1736,7 @@
         "src/components/Card.tsx",
         "src/components/Card.test.tsx"
       ],
-      "requirement": "SPEC_CARD_MEDIA_GEOMETRY.md### Карточка без превью",
+      "requirement": "SPEC_ELEMENT_MEDIA_GEOMETRY.md### Карточка без превью",
       "tests": [
         "src/lib/cardPreviewState.test.ts",
         "src/components/Card.test.tsx"
@@ -1850,7 +1850,7 @@
         "src/hooks/useHoverIntent.tsx",
         "src/hooks/useHoverIntent.test.tsx"
       ],
-      "requirement": "SPEC_CARD_STATES.md#### С7. Тишина при движении курсора",
+      "requirement": "SPEC_ELEMENT_STATES.md#### С7. Тишина при движении курсора",
       "tests": [
         "src/lib/hoverPreviewTiming.test.ts",
         "src/lib/restingPointer.test.ts",
@@ -2216,7 +2216,7 @@
       "paths": [
         "src-tauri/src/commands/merge_timing.rs"
       ],
-      "requirement": "SPEC_CARD_MERGE.md### Замер слияния",
+      "requirement": "SPEC_ELEMENT_MERGE.md### Замер слияния",
       "tests": [
         "src-tauri/src/commands/merge_timing.rs"
       ],
@@ -2227,7 +2227,7 @@
         "src/lib/mergeTiming.ts",
         "src/lib/mergeTiming.test.ts"
       ],
-      "requirement": "SPEC_CARD_MERGE.md### Замер слияния",
+      "requirement": "SPEC_ELEMENT_MERGE.md### Замер слияния",
       "tests": [
         "src/lib/mergeTiming.test.ts"
       ],
@@ -2383,7 +2383,7 @@
         "extension/popup/hooks/useClipperState.ts",
         "extension/popup/hooks/useClipperState.standalone.test.tsx"
       ],
-      "requirement": "SPEC_CARD_ASSOCIATIONS.md### Клиппер: канал YouTube",
+      "requirement": "SPEC_ELEMENT_ASSOCIATIONS.md### Клиппер: канал YouTube",
       "tests": [
         "extension/lib/youtubeSource.test.ts",
         "extension/background.messaging.test.ts",
@@ -2411,7 +2411,7 @@
         "src-tauri/src/commands/vault.rs",
         "src-tauri/src/lib.rs"
       ],
-      "requirement": "SPEC_CARD_ASSOCIATIONS.md### Модель данных",
+      "requirement": "SPEC_ELEMENT_ASSOCIATIONS.md### Модель данных",
       "tests": [
         "mine-core/src/domain/card_association.rs",
         "mine-core/src/links.rs",
@@ -2429,7 +2429,7 @@
         "src/components/Detail.test.tsx",
         "src/lib/commands.ts"
       ],
-      "requirement": "SPEC_CARD_ASSOCIATIONS.md### Открытая карточка",
+      "requirement": "SPEC_ELEMENT_ASSOCIATIONS.md### Открытая карточка",
       "tests": [
         "src/components/Detail.test.tsx",
         "src/lib/commands.test.ts"
@@ -2454,7 +2454,7 @@
         "src/tabbar/TabBar.test.tsx",
         "src/tabbar/TabBarApp.test.tsx"
       ],
-      "requirement": "SPEC_CARD_ASSOCIATIONS.md### Лента автора",
+      "requirement": "SPEC_ELEMENT_ASSOCIATIONS.md### Лента автора",
       "tests": [
         "src/App.test.tsx",
         "src/lib/tabPage.test.ts",
@@ -3404,7 +3404,7 @@
       "paths": [
         "src-tauri/src/bindings.rs"
       ],
-      "requirement": "SPEC_CARD_ASSOCIATIONS.md### Модель данных",
+      "requirement": "SPEC_ELEMENT_ASSOCIATIONS.md### Модель данных",
       "tests": [
         "src-tauri/src/tooling/export_bindings.rs"
       ],
@@ -3414,7 +3414,7 @@
       "paths": [
         "src-tauri/src/tabs/mod.rs"
       ],
-      "requirement": "SPEC_CARD_ASSOCIATIONS.md### Лента автора",
+      "requirement": "SPEC_ELEMENT_ASSOCIATIONS.md### Лента автора",
       "tests": [
         "src-tauri/src/tabs/mod.rs"
       ],
@@ -3424,7 +3424,7 @@
       "paths": [
         "src/components/TopCollectionSwitcher.tsx"
       ],
-      "requirement": "SPEC_CARD_ASSOCIATIONS.md### Лента автора",
+      "requirement": "SPEC_ELEMENT_ASSOCIATIONS.md### Лента автора",
       "tests": [
         "src/components/TopCollectionSwitcher.test.tsx"
       ],
@@ -4197,6 +4197,36 @@
     },
     {
       "paths": [
+        "src/lib/graphCollectionEntry.ts",
+        "src/lib/graphCollectionEntry.test.ts",
+        "src/components/GraphView.tsx",
+        "src/components/GraphView.test.tsx",
+        "src/settings/GraphSection.tsx",
+        "src/settings/GraphSection.test.tsx",
+        "src/App.tsx",
+        "src/App.test.tsx"
+      ],
+      "requirement": "SPEC_GRAPH_VIEW.md#### Rearranging Around An Opened Collection",
+      "tests": [
+        "src/lib/graphCollectionEntry.test.ts",
+        "src/components/GraphView.test.tsx",
+        "src/settings/GraphSection.test.tsx",
+        "src/App.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/graph-view-audit.mjs"
+      ],
+      "requirement": "SPEC_GRAPH_VIEW.md#### Rearranging Around An Opened Collection",
+      "tests": [
+        "scripts/graph-view-audit.mjs"
+      ],
+      "command": "test:graph"
+    },
+    {
+      "paths": [
         "src/components/GraphView.tsx",
         "src/components/GraphView.test.tsx"
       ],
@@ -4403,7 +4433,7 @@
         "src/lib/cardPeekSource.test.ts",
         "src/lib/cardView.test.ts"
       ],
-      "requirement": "SPEC_CARD_PEEK.md### Правила",
+      "requirement": "SPEC_ELEMENT_PEEK.md### Правила",
       "tests": [
         "src/components/CardPeek.test.tsx",
         "src/components/CardViewMenu.test.tsx",
@@ -4444,7 +4474,7 @@
         "src/lib/storedChoice.ts",
         "src/lib/storedChoice.test.ts"
       ],
-      "requirement": "SPEC_CARD_PEEK.md### Правила",
+      "requirement": "SPEC_ELEMENT_PEEK.md### Правила",
       "tests": [
         "src/lib/storedChoice.test.ts"
       ],
@@ -5216,7 +5246,7 @@
         "src/components/FeedVideoSurface.tsx",
         "src/components/FeedVideoSurface.test.tsx"
       ],
-      "requirement": "SPEC_CARD_MEDIA_GEOMETRY.md### Коробка видео в целых пикселях",
+      "requirement": "SPEC_ELEMENT_MEDIA_GEOMETRY.md### Коробка видео в целых пикселях",
       "tests": [
         "src/lib/feedVideoBox.test.ts",
         "src/components/FeedVideoSurface.test.tsx"
@@ -5230,7 +5260,7 @@
         "src-tauri/src/storage/thumbnails.rs",
         "src-tauri/src/commands/blocks.rs"
       ],
-      "requirement": "SPEC_CARD_MERGE.md#### Preview Tiles",
+      "requirement": "SPEC_ELEMENT_MERGE.md#### Preview Tiles",
       "tests": [
         "src-tauri/src/commands/blocks.rs",
         "src-tauri/src/storage/index.rs"
@@ -5319,7 +5349,7 @@
         "src/components/SidebarCollectionPreview.test.tsx",
         "src/components/sidebarLinkAction.test.ts"
       ],
-      "requirement": "SPEC_CARD_STATES.md#### С7. Тишина при движении курсора",
+      "requirement": "SPEC_ELEMENT_STATES.md#### С7. Тишина при движении курсора",
       "tests": [
         "src/components/CollectionHoverPreview.test.tsx",
         "src/components/SidebarCollectionPreview.test.tsx",
@@ -5710,7 +5740,7 @@
         "scripts/detail-image-geometry-audit.mjs",
         "scripts/audit-vite.mjs"
       ],
-      "requirement": "SPEC_CARD_MEDIA_GEOMETRY.md#### Развёрнутое изображение: стабильная замена превью оригиналом",
+      "requirement": "SPEC_ELEMENT_MEDIA_GEOMETRY.md#### Развёрнутое изображение: стабильная замена превью оригиналом",
       "tests": [
         "scripts/detail-image-geometry-audit.mjs"
       ],
@@ -6228,7 +6258,7 @@
         "src/lib/editing/textEnd.ts",
         "src/lib/editing/textEnd.test.ts"
       ],
-      "requirement": "SPEC_KEYBOARD.md#### Списки карточек открытой карточки",
+      "requirement": "SPEC_KEYBOARD.md#### Списки элементов открытого элемента",
       "tests": [
         "src/hooks/useDetailPanelRowKeys.test.tsx",
         "src/lib/detailPanelRows.test.ts",
@@ -6241,7 +6271,7 @@
       "paths": [
         "scripts/editing-card-lists.mjs"
       ],
-      "requirement": "SPEC_KEYBOARD.md#### Списки карточек открытой карточки",
+      "requirement": "SPEC_KEYBOARD.md#### Списки элементов открытого элемента",
       "tests": [
         "scripts/editing-audit.mjs"
       ],
@@ -6337,6 +6367,31 @@
         "scripts/clipper-worker-smoke.mjs"
       ],
       "command": "test:clipper-worker"
+    },
+    {
+      "command": "test:frontend",
+      "paths": [
+        "src/lib/collectionHover.ts",
+        "src/lib/collectionHover.test.ts"
+      ],
+      "requirement": "SPEC_ELEMENT_STATES.md#### С6. Боковое меню при выделении нескольких карточек",
+      "tests": [
+        "src/lib/collectionHover.test.ts"
+      ]
+    },
+    {
+      "command": "test:scripts",
+      "paths": [
+        "scripts/element-naming.mjs",
+        "scripts/element-naming.test.mjs",
+        "scripts/fixtures/element-naming/foreign.json",
+        "scripts/fixtures/element-naming/exceptions.json",
+        "scripts/fixtures/element-naming/baseline.json"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН9. Проверка, которая не даёт слову вернуться",
+      "tests": [
+        "scripts/element-naming.test.mjs"
+      ]
     }
   ],
   "release": null

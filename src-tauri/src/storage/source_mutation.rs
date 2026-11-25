@@ -624,7 +624,7 @@ impl StagedSourceMutation {
 
     /// [`Self::commit`], telling `observe` how long each file took to
     /// publish, a deletion as [`CommitPhase::Trash`], any other write as
-    /// [`CommitPhase::Write`] (SPEC_CARD_MERGE.md, «Замер слияния»). A
+    /// [`CommitPhase::Write`] (SPEC_ELEMENT_MERGE.md, «Замер слияния»). A
     /// measurement only: the files publish exactly as with `commit`.
     pub fn commit_observed(
         mut self,

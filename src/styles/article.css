@@ -268,7 +268,7 @@
 }
 
 /* Ч11.7. The embed's card is a button with the feed card's states and no
-   values of its own (SPEC_CARD_STATES.md, С1): under the pointer and in
+   values of its own (SPEC_ELEMENT_STATES.md, С1): under the pointer and in
    keyboard focus its frame takes the focus frame `--border-accent`, at the
    pace a frame takes a state; in keyboard focus a picture also takes the
    focus wash, as a focused card of the feed does. */

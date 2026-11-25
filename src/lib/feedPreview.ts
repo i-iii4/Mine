@@ -8,7 +8,7 @@ export interface NormalizedFeedPreviewTile {
   width: number | null;
   height: number | null;
   /// Derived-artifact geometry: the only legitimate input to card layout.
-  /// See SPEC_CARD_MEDIA_GEOMETRY.md.
+  /// See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
   previewWidth: number | null;
   previewHeight: number | null;
   isVideo: boolean;

@@ -1,5 +1,5 @@
 // Which card or sidebar row the pointer is really attending to
-// (SPEC_CARD_STATES.md, С7).
+// (SPEC_ELEMENT_STATES.md, С7).
 //
 // The pointer on its way somewhere crosses a dozen cards and rows. Answering
 // every one of them at once turned the interface into a blinking tree. This

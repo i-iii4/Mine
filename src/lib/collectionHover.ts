@@ -1,5 +1,5 @@
 // Which collections a hovered card is in, and which cards a hovered collection
-// holds (SPEC_CARD_STATES.md, С3 and С4).
+// holds (SPEC_ELEMENT_STATES.md, С3 and С4).
 //
 // The pointer moves across cards and rows far faster than React should
 // re-render the app, so the state lives in a tiny external store. A card or a
@@ -27,7 +27,7 @@ export interface SelectedCard {
 }
 
 /**
- * The feed selection as the sidebar sees it (SPEC_CARD_STATES.md, С6): how many
+ * The feed selection as the sidebar sees it (SPEC_ELEMENT_STATES.md, С6): how many
  * selected cards each collection holds. Rebuilt only when the selection or the
  * memberships change, so a subscriber gets the same object until then.
  */

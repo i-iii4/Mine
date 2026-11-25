@@ -34,7 +34,7 @@
 [SPEC_INLINE_MEDIA_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_INLINE_MEDIA_EXTRACTION.md>),
 [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>),
 [SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_KEYBOARD.md>),
-[SPEC_CARD_STATES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_STATES.md>),
+[SPEC_ELEMENT_STATES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_STATES.md>),
 [SPEC_TABS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TABS.md>),
 [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>),
 [SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md>),
@@ -1740,7 +1740,8 @@ from Element, Rename Media и Delete media пишут заметку после 
 
 **Л11.7. Раскладка.** Редактор стоит в колонке содержимого `W` (680, Р1),
 рядом с панелью и в мобильном виде по Р2 по Р4, с теми же верхним и нижним
-отступами, что статья (`pt-4`, `pb-20`).
+отступами, что статья (`pt-4`, снизу с 25.11.2026 тот же `pad`, что сверху,
+SPEC_FRONTEND.md, Р8).
 
 **Л11.8. Прыжок к блоку.** `scrollAnchor` в редакторе прокручивает к строке с
 `^id` по документу (`lineBlockAt`), а не по DOM статьи.

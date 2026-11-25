@@ -58,7 +58,7 @@ function setup() {
   return { time, intent, changes, glide, arrive, chosenHistory };
 }
 
-describe("the preview window's attending mode (SPEC_CARD_STATES.md, С7.11)", () => {
+describe("the preview window's attending mode (SPEC_ELEMENT_STATES.md, С7.11)", () => {
   it("has one threshold: on at or below it and off above it, going either way", () => {
     const { glide, intent, time } = setup();
     time.advance(HOVER_INTENT.velocityWindowMs);
@@ -114,7 +114,7 @@ describe("the preview window's attending mode (SPEC_CARD_STATES.md, С7.11)", ()
   });
 });
 
-describe("a pointer that stopped after a fast arrival (SPEC_CARD_STATES.md, С8.6)", () => {
+describe("a pointer that stopped after a fast arrival (SPEC_ELEMENT_STATES.md, С8.6)", () => {
   // WebKit's clock is coarsened to milliseconds in seconds' arithmetic, so its
   // times carry rounding noise, and adding the window across a power of two drops
   // it: 2047.0000000000002 + 60 is exactly 2107. The window must read the same at
@@ -130,7 +130,7 @@ describe("a pointer that stopped after a fast arrival (SPEC_CARD_STATES.md, С8.
   });
 });
 
-describe("a menu going away from over a still pointer (SPEC_CARD_STATES.md, С7.8)", () => {
+describe("a menu going away from over a still pointer (SPEC_ELEMENT_STATES.md, С7.8)", () => {
   /** On a card at rest at (1, 100), the point `arrive` reaches first. */
   const onRaisedCard = () => {
     const engine = setup();
@@ -189,7 +189,7 @@ describe("a menu going away from over a still pointer (SPEC_CARD_STATES.md, С7.
   });
 });
 
-describe("hover intent (SPEC_CARD_STATES.md, С7)", () => {
+describe("hover intent (SPEC_ELEMENT_STATES.md, С7)", () => {
   it("С7.1: chooses a target after the pointer rests on it for the dwell", () => {
     const { time, intent, arrive } = setup();
     arrive("a");
@@ -372,7 +372,7 @@ describe("hover intent (SPEC_CARD_STATES.md, С7)", () => {
   });
 });
 
-describe("card lift arrival (SPEC_CARD_STATES.md, С8.6)", () => {
+describe("card lift arrival (SPEC_ELEMENT_STATES.md, С8.6)", () => {
   const raisedHistory = (changes: HoverIntentState[]) =>
     changes.map((state) => state.raised).filter((value, index, all) => index === 0 || value !== all[index - 1]);
 
@@ -457,7 +457,7 @@ describe("card lift arrival (SPEC_CARD_STATES.md, С8.6)", () => {
   });
 });
 
-describe("the lift's speed rule and the other answers (SPEC_CARD_STATES.md, С8.6)", () => {
+describe("the lift's speed rule and the other answers (SPEC_ELEMENT_STATES.md, С8.6)", () => {
   it("lifts nothing on the first report of a pointer entering the surface, until its speed reads", () => {
     const time = fakeClock();
     const intent = new HoverIntent(() => {}, time.clock);

@@ -8,7 +8,7 @@
 // same in both (ПН7).
 //
 // Only `transform` and `opacity` move; at rest the window is back on plain
-// layout with nothing on a layer of its own (SPEC_CARD_STATES.md, С7.11).
+// layout with nothing on a layer of its own (SPEC_ELEMENT_STATES.md, С7.11).
 
 import { SPRING_RESPONSE_S, springSettleMs } from "./spring";
 import { CARD_PEEK_FRAME_STEP_MS, clampUnit, lerp } from "./cardPeek";

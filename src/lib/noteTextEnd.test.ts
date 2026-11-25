@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { noteTextEndWithin, registerNoteTextEnd, type NoteTextEnd } from "./noteTextEnd";
 
-// SPEC_KEYBOARD.md, СК3 and СК5: the open card finds the note editor inside it.
+// SPEC_KEYBOARD.md, СК3 and СК5: the open element finds the note editor inside it.
 
 function editorIn(parent: HTMLElement): NoteTextEnd {
-  const element = document.createElement("div");
-  parent.append(element);
-  return { element, caretAtEnd: () => true, focusAtEnd: () => undefined };
+  const node = document.createElement("div");
+  parent.append(node);
+  return { node, caretAtEnd: () => true, focusAtEnd: () => undefined, caretAtStart: () => false, focusAtStart: () => undefined };
 }
 
 const releases: Array<() => void> = [];
@@ -15,8 +15,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("the note editor of an open card", () => {
-  it("is the one registered inside the card, not one in another card", () => {
+describe("the note editor of an open element", () => {
+  it("is the one registered inside the element, not one in another element", () => {
     const first = document.createElement("section");
     const second = document.createElement("section");
     document.body.append(first, second);
@@ -28,14 +28,14 @@ describe("the note editor of an open card", () => {
   });
 
   it("is none once it is taken away or out of the page", () => {
-    const card = document.createElement("section");
-    document.body.append(card);
-    const editor = editorIn(card);
+    const opened = document.createElement("section");
+    document.body.append(opened);
+    const editor = editorIn(opened);
     const release = registerNoteTextEnd(editor);
     release();
-    expect(noteTextEndWithin(card)).toBeNull();
+    expect(noteTextEndWithin(opened)).toBeNull();
     releases.push(registerNoteTextEnd(editor));
-    card.remove();
-    expect(noteTextEndWithin(card)).toBeNull();
+    opened.remove();
+    expect(noteTextEndWithin(opened)).toBeNull();
   });
 });

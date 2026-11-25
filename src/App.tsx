@@ -168,6 +168,7 @@ import { afterMenuCloses } from "@/lib/openMenus";
 import { MainSecondaryTopBar } from "@/components/MainSecondaryChrome";
 import { CardPeek, CardPeekArea, CardPeekPlate, type CardPeekOpening } from "@/components/CardPeek";
 import { DetailView, useDetailPreload } from "@/components/DetailView";
+import type { RelatedKeys } from "@/hooks/useDetailPanelRowKeys";
 
 function baseRelatedNoteSlug(target: string): string {
   return target.split("#", 1)[0] ?? target;
@@ -438,6 +439,12 @@ import {
   type GraphPreferences,
 } from "@/lib/graphPreferences";
 import {
+  GRAPH_COLLECTION_ENTRY_STORAGE_KEY,
+  reloadGraphCollectionEntry,
+  useGraphCollectionEntry,
+  type GraphCollectionEntry,
+} from "@/lib/graphCollectionEntry";
+import {
   SETTINGS_CHANGED_EVENT,
   adoptSettingsChange,
   broadcastSettingsChange,
@@ -479,7 +486,7 @@ const GRID_PAGE_SIZE = 200;
 const FEED_READ_RETRY_DELAYS_MS = [1_000, 4_000, 15_000] as const;
 /// The full page held unseen while the card's window goes to it: laid out
 /// and loading, so it stands whole in the frame the window hands it over
-/// (SPEC_CARD_PEEK.md, О17).
+/// (SPEC_ELEMENT_PEEK.md, О17).
 const FULL_PAGE_HELD_STYLE: CSSProperties = { visibility: "hidden" };
 /// How many further feed pages a restored tab reads to find the card it was
 /// scrolled to before it starts at the top instead (SPEC_TABS.md, В40):
@@ -1004,7 +1011,7 @@ export function AppWithVault({
   }, [navigate, restoreView]);
 
   // The place the route shows: Everything, a collection or an author's cards
-  // (SPEC_CARD_ASSOCIATIONS.md, «Лента автора»). `currentTag` is the
+  // (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»). `currentTag` is the
   // collection, if the place is one; reads, caches and history go by place.
   const currentLocation = useMemo(() => tabLocationFromPath(location.pathname), [location.pathname]);
   const currentPlaceKey = placeKey(currentLocation);
@@ -1071,6 +1078,9 @@ export function AppWithVault({
   // The graph's Display panel on this page and the Settings window change
   // the same value (SPEC_GRAPH_VIEW.md, «Панель графа»).
   const graphPreferences = useGraphPreferences();
+  // Where a collection the graph on screen does not hold enters it, chosen
+  // in the Settings window (SPEC_GRAPH_VIEW.md, ВК1–ВК8).
+  const graphCollectionEntry = useGraphCollectionEntry();
   // Grid or Graph is the tab's own (SPEC_TABS.md, В78).
   const [mainViewMode, setMainViewMode] = useState<MainViewMode>(() => restoreView?.mode ?? "grid");
   // What the feed area draws: the tab's mode, a grid in an author's feed.
@@ -1215,7 +1225,7 @@ export function AppWithVault({
   const [selectedBlock, setSelectedBlock] = useState<LightBlock | IndexedBlock | null>(null);
   const selectedBlockRef = useRef(selectedBlock);
   selectedBlockRef.current = selectedBlock;
-  // SPEC_CARD_PEEK.md, О1, О9, О16: the «Element view» the open card
+  // SPEC_ELEMENT_PEEK.md, О1, О9, О16: the «Element view» the open card
   // stands by, Full page or Peek: the one chosen when it opened, or the one
   // its own button chose since; whether the right part holds the window.
   // From them the view it stands in (`openCardView`); how its window's
@@ -1234,7 +1244,7 @@ export function AppWithVault({
   detailViewRef.current = detailView;
   const [peekOpening, setPeekOpening] = useState<CardPeekOpening | null>(null);
   const [peekExit, setPeekExit] = useState<CardPeekExit>("return");
-  // SPEC_CARD_PEEK.md, О17: the open card handed between its window
+  // SPEC_ELEMENT_PEEK.md, О17: the open card handed between its window
   // and the full page. On the way to the full page (`toFull`) the full page
   // is laid out unseen while the window's edges go to the right part's, and
   // shows in the frame the window hands it over; back to the window
@@ -1243,7 +1253,7 @@ export function AppWithVault({
   const [cardHandover, setCardHandover] = useState<"toFull" | "toWindow" | null>(null);
   const seenCardView = cardHandover === "toFull" ? "peek" : cardHandover === "toWindow" ? "full" : detailView;
   const peekOpeningSequenceRef = useRef(0);
-  // The right part the card's window stands over (SPEC_CARD_PEEK.md, О3).
+  // The right part the card's window stands over (SPEC_ELEMENT_PEEK.md, О3).
   const peekAreaRef = useRef<HTMLDivElement>(null);
   // With the window the chosen view, the open card's module is loaded after
   // the first frame, before any card opens (О12).
@@ -1459,7 +1469,7 @@ export function AppWithVault({
     restored = false,
   ) => {
     // A card opening while none is open takes the view chosen now; one that
-    // replaces an open card keeps the open card's view (SPEC_CARD_PEEK.md,
+    // replaces an open card keeps the open card's view (SPEC_ELEMENT_PEEK.md,
     // О1, О2). What opened it decides how its window comes (О10).
     if (selectedBlockRef.current === null) {
       // ↵ in the feed or in the search: the top rows come at once (В1).
@@ -1664,6 +1674,9 @@ export function AppWithVault({
   const gridRouteSnapshotReady =
     gridSnapshotIdentity?.routeKey === routeKeyFor(currentLocation);
   const renderedDetailBlock = selectedBlock ?? closingDetailBlock;
+  // The open element's related lists as the bottom bar shows them
+  // (SPEC_KEYBOARD.md, СК9): where they stand and where the keyboard is.
+  const [relatedKeys, setRelatedKeys] = useState<RelatedKeys | null>(null);
   // The menu the bar's Command entry opens, and so the chord it shows: over an
   // open element its own command, in the feed the selection's or the card's.
   const barMenuCommand = commandById(
@@ -1743,7 +1756,7 @@ export function AppWithVault({
     }
     cancelPendingDetailClose();
     // In another place the card's window lands nowhere: it fades down over
-    // the new feed, which stands under it by now (SPEC_CARD_PEEK.md, О5, О11;
+    // the new feed, which stands under it by now (SPEC_ELEMENT_PEEK.md, О5, О11;
     // user's decision of 05.11.2026). A window already closing goes the same
     // way from where it stands.
     if (placeChanged) setPeekExit("switch");
@@ -1861,7 +1874,7 @@ export function AppWithVault({
   // user's decision of 11.11.2026). Full page, an open card's name takes the
   // place's room wherever the sidebar stands, through the name's exit
   // (SPEC_NARROW_WINDOW.md, У15). The card's window leaves its name out of
-  // the row (SPEC_CARD_PEEK.md, О5), and the place's name with it while the
+  // the row (SPEC_ELEMENT_PEEK.md, О5), and the place's name with it while the
   // sidebar is hidden: gone as the window opens, back as it begins to close.
   const topRowDetailBlock = topRowCard(renderedDetailBlock, seenCardView);
   const topRowCardView: TopRowCardView = topRowDetailBlock !== null
@@ -2132,7 +2145,7 @@ export function AppWithVault({
       setTaxonomyLoaded(true);
       setTotalBlocks(snapshot.total_blocks);
       // Kept outside React state: hovering cards and rows reads it on every
-      // pointer move (SPEC_CARD_STATES.md, С3 and С4).
+      // pointer move (SPEC_ELEMENT_STATES.md, С3 and С4).
       setCollectionMemberships(snapshot.memberships ?? []);
       setTaxonomyLoadError(null);
       console.info("[startup] loadTaxonomy:done", {
@@ -2843,7 +2856,7 @@ export function AppWithVault({
       .then((full) => {
         if (cancelled || !full) return;
         // A card that is gone stays closed (В18). It stands at once, in its
-        // window too (SPEC_CARD_PEEK.md, О10).
+        // window too (SPEC_ELEMENT_PEEK.md, О10).
         openDetailBlock(full, null, true);
       })
       .catch((error: unknown) => console.error("Could not reopen the tab's card:", error))
@@ -3602,7 +3615,7 @@ export function AppWithVault({
   feedViewModeRef.current = feedViewMode;
   const handleMainViewModeChange = useCallback((next: MainViewMode) => {
     // The other view takes the place of the feed under the card's window: it
-    // lands nowhere (SPEC_CARD_PEEK.md, О11).
+    // lands nowhere (SPEC_ELEMENT_PEEK.md, О11).
     if (feedViewModeRef.current !== next) setPeekExit("switch");
     if (
       feedViewModeRef.current === "grid"
@@ -3637,6 +3650,8 @@ export function AppWithVault({
         setBottomActionBarHidden(getStoredBottomActionBarHidden());
       } else if (key === GRAPH_PREFERENCES_STORAGE_KEY) {
         reloadGraphPreferences();
+      } else if (key === GRAPH_COLLECTION_ENTRY_STORAGE_KEY) {
+        reloadGraphCollectionEntry();
       } else if (key === CARD_RADIUS_STORAGE_KEY) {
         applyCardRadius(getStoredCardRadius());
       } else if (key === DENSITY_STORAGE_KEY) {
@@ -3645,10 +3660,10 @@ export function AppWithVault({
         // Sort and Show chosen in another tab (SPEC_DEEP_AUDIT.md, Е6.7).
         reloadFeedDisplay();
       } else if (key === CARD_VIEW_STORAGE_KEY) {
-        // SPEC_CARD_PEEK.md, О1: the open card's view chosen in another tab.
+        // SPEC_ELEMENT_PEEK.md, О1: the open card's view chosen in another tab.
         reloadCardView();
       } else if (key === PEEK_WIDTH_STORAGE_KEY) {
-        // SPEC_CARD_PEEK.md, О3: the Peek window's width chosen in another tab.
+        // SPEC_ELEMENT_PEEK.md, О3: the Peek window's width chosen in another tab.
         reloadPeekWidth();
       } else if (key === CONTENT_FONT_STORAGE_KEY) {
         applyContentFont(getStoredContentFont());
@@ -3796,7 +3811,7 @@ export function AppWithVault({
   ]);
   handleDetailCloseRef.current = handleDetailClose;
 
-  // SPEC_CARD_PEEK.md, О5: over the card's window the top row's view
+  // SPEC_ELEMENT_PEEK.md, О5: over the card's window the top row's view
   // switch works as with no card open; the window closes with it and fades
   // down over the other view (О11).
   const handleTopRowViewModeChange = useCallback((next: MainViewMode) => {
@@ -3806,7 +3821,7 @@ export function AppWithVault({
     handleMainViewModeChange(next);
   }, [handleDetailClose, handleMainViewModeChange]);
 
-  // SPEC_CARD_PEEK.md, О9, О16: the open card goes back to its
+  // SPEC_ELEMENT_PEEK.md, О9, О16: the open card goes back to its
   // window, which stands at its place at once.
   const givePeekBack = useCallback((slug: string) => {
     peekOpeningSequenceRef.current += 1;
@@ -3815,7 +3830,7 @@ export function AppWithVault({
     setCardHandover("toWindow");
   }, []);
 
-  // SPEC_CARD_PEEK.md, О17: the window's way to the full page, by
+  // SPEC_ELEMENT_PEEK.md, О17: the window's way to the full page, by
   // its button or the right part's width.
   const sendPeekToFull = useCallback(() => {
     setPeekExit("expand");
@@ -3841,7 +3856,7 @@ export function AppWithVault({
     if (!selectedBlock) setCardHandover(null);
   }, [selectedBlock]);
 
-  // SPEC_CARD_PEEK.md, О1, О9 (user's decision of 30.10.2026): the
+  // SPEC_ELEMENT_PEEK.md, О1, О9 (user's decision of 30.10.2026): the
   // open card's buttons choose «Element view» as the Display panel does, stored
   // and told to every tab and window, and this card follows it at once.
   const chooseOpenCardView = useCallback((next: CardView) => {
@@ -3850,7 +3865,7 @@ export function AppWithVault({
     setDetailCardView(next);
   }, []);
 
-  // SPEC_CARD_PEEK.md, О9, О16, О17: Full page chosen; the window
+  // SPEC_ELEMENT_PEEK.md, О9, О16, О17: Full page chosen; the window
   // goes to the full page, its edges to the right part's, and the same card
   // stands full page at any width of the right part.
   const handlePeekExpand = useCallback(() => {
@@ -3858,7 +3873,7 @@ export function AppWithVault({
     chooseOpenCardView("full");
   }, [chooseOpenCardView, sendPeekToFull]);
 
-  // SPEC_CARD_PEEK.md, О9, О16: Peek chosen; the full page gives the
+  // SPEC_ELEMENT_PEEK.md, О9, О16: Peek chosen; the full page gives the
   // card to its window, and the right part's width decides from now on.
   const handlePeekCollapse = useCallback(() => {
     const open = selectedBlockRef.current;
@@ -3867,7 +3882,7 @@ export function AppWithVault({
     chooseOpenCardView("peek");
   }, [chooseOpenCardView, givePeekBack]);
 
-  // SPEC_CARD_PEEK.md, О16 (user's decision of 30.10.2026): the
+  // SPEC_ELEMENT_PEEK.md, О16 (user's decision of 30.10.2026): the
   // right part's width alone decides whether a card standing by Peek is in
   // its window or full page, live, both ways. Heard as the right part places
   // itself, in the frame its width changes.
@@ -3887,7 +3902,7 @@ export function AppWithVault({
     setDetailAreaHolds(holds);
   }, [givePeekBack, sendPeekToFull]);
 
-  // SPEC_CARD_PEEK.md, О10: the input that opened a card decides how
+  // SPEC_ELEMENT_PEEK.md, О10: the input that opened a card decides how
   // its window comes.
   useEffect(() => listenPeekInput(), []);
 
@@ -3961,7 +3976,7 @@ export function AppWithVault({
   }, [openDetailBlock]);
 
   // The open card's author heading: the feed of that author's cards. Opened
-  // from that feed already, it only closes the card (SPEC_CARD_ASSOCIATIONS.md).
+  // from that feed already, it only closes the card (SPEC_ELEMENT_ASSOCIATIONS.md).
   const handleOpenAuthorFeed = useCallback((author: string) => {
     const target: TabLocation = { kind: "author", author };
     if (placeKey(target) === currentPlaceKeyRef.current) {
@@ -4312,7 +4327,7 @@ export function AppWithVault({
       }
       if (!targetPath || !targetRowKey) return;
       // The card's window closes as the route lands, the new feed under it
-      // (SPEC_CARD_PEEK.md, О11).
+      // (SPEC_ELEMENT_PEEK.md, О11).
       if (selectedBlock && detailViewRef.current !== "peek") handleDetailClose({ byKey: true });
       if (!moveSidebarKeyboardFocus(targetRowKey)) {
         setSidebarKeyboardNavigationFocus((current) => ({
@@ -4549,7 +4564,7 @@ export function AppWithVault({
   // the move (SPEC_NARROW_WINDOW.md, У6); beside the feed closing is a no-op.
   // ⌘-click, the row's menu, renaming and a new collection never reach here.
   // The card's window closes as the route lands, the new feed under it
-  // (SPEC_CARD_PEEK.md, О11). Shown for the keyboard, it goes only as the focus
+  // (SPEC_ELEMENT_PEEK.md, О11). Shown for the keyboard, it goes only as the focus
   // leaves it (SPEC_KEYBOARD.md, М8).
   const handleSidebarNavClick = useCallback(() => {
     if (detailViewRef.current !== "peek") handleDetailClose();
@@ -5177,7 +5192,7 @@ export function AppWithVault({
     async (orderedSlugs: string[]) => {
       if (orderedSlugs.length < 2) return;
       // The measurement of this merge, from the press on Merge to the feed
-      // drawn again: one line in Mine.log (SPEC_CARD_MERGE.md, «Замер
+      // drawn again: one line in Mine.log (SPEC_ELEMENT_MERGE.md, «Замер
       // слияния»). It changes nothing the merge does or waits for.
       const pressed = performance.now();
       let timing: MergeTiming | null = null;
@@ -5516,17 +5531,32 @@ export function AppWithVault({
     : sidebarEnterLabel(sidebarKeyboardFocus.rowKey, sidebarKeyboardFocus.overCard, renderedLinkedTags);
   // An entry of the sidebar's commands: pressable when it has an act, a reference
   // otherwise. ↵ is named by the row's state.
-  const sidebarBarEntry = (id: string, onClick?: () => void, name = commandById(id).name) => (
+  // The related lists' entries take the same shape (СК9); their ⌘K is the
+  // open element's own chord.
+  const sidebarBarEntry = (id: string, onClick?: () => void, name = commandById(id).name, combo = commandById(id).combo) => (
     <span
       data-bar-entry={id}
       className="inline-flex shrink-0 items-center"
       style={hiddenBarEntries.has(id) ? { display: "none" } : undefined}
     >
-      <ActionButton chrome hotkey={commandById(id).combo} readOnly={onClick === undefined} onClick={onClick}>
+      <ActionButton chrome hotkey={combo} readOnly={onClick === undefined} onClick={onClick}>
         {name}
       </ActionButton>
     </span>
   );
+
+  // The keyboard on a row of the open element's related lists, or in its text
+  // or on its root with the lists there to go to (SPEC_KEYBOARD.md, СК9). The
+  // sidebar's rows hold the bar while they hold the keyboard (М6).
+  // The open element reports nothing once it goes (`onRelatedKeys`).
+  const relatedOnScreen = sidebarKeyboardFocus.rowKey === null && relatedKeys !== null && relatedKeys.place !== null;
+  const relatedRowFocused = relatedOnScreen && (relatedKeys.focus === "row" || relatedKeys.focus === "button");
+  const relatedCrossing = relatedOnScreen && (relatedKeys.focus === "text" || relatedKeys.focus === "root")
+    ? relatedKeys
+    : null;
+  const relatedRow = relatedOnScreen && relatedKeys.focus === "row" ? relatedKeys : null;
+  // The buttons under the metadata: ↵ is named by the button in focus (СК10).
+  const relatedButton = relatedOnScreen && relatedKeys.focus === "button" ? relatedKeys : null;
 
   // The bottom bar's commands: in the bar itself outside a narrow window,
   // in one row that scrolls sideways inside it in a narrow one (У13).
@@ -5602,7 +5632,7 @@ export function AppWithVault({
           its card, over an open element in its top menu. The chord shown
           is the one that opens this menu here: each surface's command
           has its own binding (Ф11). */}
-      {(renderedDetailBlock !== null || feedCardMenuAvailable) && sidebarKeyboardFocus.rowKey === null && (
+      {(renderedDetailBlock !== null || feedCardMenuAvailable) && sidebarKeyboardFocus.rowKey === null && !relatedRowFocused && (
         <span
           data-bar-entry="element-menu"
           className="inline-flex shrink-0 items-center"
@@ -5623,7 +5653,7 @@ export function AppWithVault({
           </ActionButton>
         </span>
       )}
-      {renderedDetailBlock !== null && sidebarKeyboardFocus.rowKey === null && (
+      {renderedDetailBlock !== null && sidebarKeyboardFocus.rowKey === null && !relatedRowFocused && (
         <span
           data-bar-entry="close-element"
           className="inline-flex shrink-0 items-center"
@@ -5652,6 +5682,29 @@ export function AppWithVault({
             {commandById("clear-selection").name}
           </ActionButton>
         </span>
+      )}
+      {/* The way into the related lists, under the text or beside it, and the
+          row's own commands while one holds the keyboard; the element's
+          Command and Close have left (SPEC_KEYBOARD.md, СК9). */}
+      {relatedCrossing !== null && sidebarBarEntry(
+        relatedCrossing.place === "below" ? "element-to-related-below" : "element-to-related-beside",
+        relatedCrossing.enter,
+      )}
+      {relatedButton !== null && (
+        <>
+          {sidebarBarEntry("related-buttons-navigate")}
+          {relatedButton.buttonName !== null && sidebarBarEntry("related-open", relatedButton.open, relatedButton.buttonName)}
+          {relatedButton.hasRows && sidebarBarEntry("related-to-list", relatedButton.toRows)}
+          {sidebarBarEntry("related-back", relatedButton.back)}
+        </>
+      )}
+      {relatedRow !== null && (
+        <>
+          {sidebarBarEntry("related-navigate")}
+          {sidebarBarEntry("related-open", relatedRow.open)}
+          {sidebarBarEntry("related-menu", relatedRow.openMenu, commandById("element-menu-open").name, commandById("element-menu-open").combo)}
+          {sidebarBarEntry("related-back", relatedRow.back)}
+        </>
       )}
       {/* The keyboard's focus on a sidebar row (SPEC_KEYBOARD.md, М6): the card's
           commands have left with the card's focus. Everything's row has no menu. */}
@@ -5694,7 +5747,7 @@ export function AppWithVault({
   );
 
   // The open card's body, full page or in its window over the right part
-  // (SPEC_CARD_PEEK.md, О8): the same card sized by the window or its frame.
+  // (SPEC_ELEMENT_PEEK.md, О8): the same card sized by the window or its frame.
   const renderDetail = (
     block: LightBlock | IndexedBlock,
     isClosing: boolean,
@@ -5730,6 +5783,7 @@ export function AppWithVault({
         onTextSelectionDrop={handleTextSelectionDrop}
         onCreateChannelAndTextSelectionCard={handleTextSelectionCreateChannelAndCard}
         onTextSelectionDelete={handleTextSelectionDelete}
+        onRelatedKeys={isClosing ? undefined : setRelatedKeys}
         onTagsChanged={() => {
           void reloadAllSnapshots();
         }}
@@ -5738,7 +5792,7 @@ export function AppWithVault({
   );
 
   return (
-    // Cards tell a preview still being built from a lost file (SPEC_CARD_MEDIA_GEOMETRY.md).
+    // Cards tell a preview still being built from a lost file (SPEC_ELEMENT_MEDIA_GEOMETRY.md).
     <PreviewsPendingContext.Provider value={previewsPending}>
     {/* Every collection picker of the tab checks a new name by the one rule
         (SPEC_DEEP_AUDIT.md, Е6.2). */}
@@ -5923,6 +5977,7 @@ export function AppWithVault({
                 location={currentLocation}
                 viewMode={feedViewMode}
                 graphPreferences={graphPreferences}
+                graphCollectionEntry={graphCollectionEntry}
                 routeSnapshotReady={gridRouteSnapshotReady}
                 scrollToTop={scrollToTopSignal}
                 blockDragActive={blockDragActive}
@@ -6157,7 +6212,7 @@ export function AppWithVault({
       />
     </div>{/* end body */}
 
-        {/* SPEC_CARD_PEEK.md: the card in its window over the right
+        {/* SPEC_ELEMENT_PEEK.md: the card in its window over the right
             part, from the top rows' top to the bottom bar beside the sidebar
             (user's decision of 23.10.2026). It outlives its card while it
             leaves. */}
@@ -6230,7 +6285,7 @@ export function AppWithVault({
       )}
 
       {/* An author's feed is a computed selection a dropped file cannot
-          join: the drop zone stays off there (SPEC_CARD_ASSOCIATIONS.md). */}
+          join: the drop zone stays off there (SPEC_ELEMENT_ASSOCIATIONS.md). */}
       {!onAuthorPlace && (
         <Suspense fallback={null}>
           <DropZone
@@ -6338,10 +6393,11 @@ interface RouteContext {
   thumbVersions: ReadonlyMap<string, number>;
   tags: TagCount[];
   currentTag?: string;
-  /** The place the feed shows (SPEC_CARD_ASSOCIATIONS.md, «Лента автора»). */
+  /** The place the feed shows (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»). */
   location: TabLocation;
   viewMode: MainViewMode;
   graphPreferences: GraphPreferences;
+  graphCollectionEntry: GraphCollectionEntry;
   routeSnapshotReady: boolean;
   scrollToTop: number;
   blockDragActive: boolean;
@@ -6446,6 +6502,7 @@ function AllBlocksPage() {
         loadedBlocks={ctx.blocks}
         thumbVersions={ctx.thumbVersions}
         graphPreferences={ctx.graphPreferences}
+        collectionEntry={ctx.graphCollectionEntry}
         hoverPreviewFrozen={ctx.hoverPreviewFrozen}
         selectedSlug={ctx.selectedBlockSlug}
         detailOpen={ctx.detailOpen}
@@ -6463,7 +6520,7 @@ function AllBlocksPage() {
 }
 
 /** One author's cards: always a grid, no graph is drawn for them
- *  (SPEC_CARD_ASSOCIATIONS.md, «Лента автора»). */
+ *  (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»). */
 function AuthorPage() {
   const ctx = useRouteCtx();
   return <Grid {...ctx} blocks={ctx.blocks} />;
@@ -6480,6 +6537,7 @@ function ChannelPage() {
         loadedBlocks={ctx.blocks}
         thumbVersions={ctx.thumbVersions}
         graphPreferences={ctx.graphPreferences}
+        collectionEntry={ctx.graphCollectionEntry}
         hoverPreviewFrozen={ctx.hoverPreviewFrozen}
         selectedSlug={ctx.selectedBlockSlug}
         detailOpen={ctx.detailOpen}

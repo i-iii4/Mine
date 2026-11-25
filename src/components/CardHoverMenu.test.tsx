@@ -209,7 +209,7 @@ describe("CardHoverMenu", () => {
   ];
   // The bottom row moves with the card's lift, so its layer comes from the
   // lift's own 3D transform in global.css rather than from `transform-gpu`,
-  // which the lift transform would override (SPEC_CARD_STATES.md, С8).
+  // which the lift transform would override (SPEC_ELEMENT_STATES.md, С8).
   const BOTTOM_ROW = "[data-card-hover-bottom-actions]";
 
   it("lifts every hover layer onto its own compositing layer over video", () => {
@@ -609,7 +609,7 @@ describe("CardHoverMenu", () => {
     await user.hover(screen.getByText("Elsewhere"));
 
     // A pointer-opened menu holds the card's buttons and its bottom row,
-    // which carries the lift (SPEC_CARD_STATES.md, С8).
+    // which carries the lift (SPEC_ELEMENT_STATES.md, С8).
     expect(container.querySelector("[data-card-hover-more-action]")).toHaveClass("pointer-events-auto", "opacity-100");
     expect(container.querySelector("[data-card-hover-bottom-actions]")).toHaveClass("pointer-events-auto", "opacity-100");
     expect(screen.getByText("Rename…")).toBeInTheDocument();
@@ -751,7 +751,7 @@ describe("CardHoverMenu", () => {
     });
   });
 
-  // SPEC_CARD_STATES.md, С7.8: WebKit gives `:hover` to the card only once the
+  // SPEC_ELEMENT_STATES.md, С7.8: WebKit gives `:hover` to the card only once the
   // surface is gone, with `pointerover` alone.
   describe("a menu closing under the pointer", () => {
     const renderCard = () => {

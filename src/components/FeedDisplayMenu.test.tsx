@@ -50,7 +50,7 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
     await openMenu();
     // Each group is named by the caption above it, in this order (Д2); media
     // placement is no longer a choice (Д19). The open card's view follows
-    // the feed's groups and ends the panel (SPEC_CARD_PEEK.md, О1).
+    // the feed's groups and ends the panel (SPEC_ELEMENT_PEEK.md, О1).
     const all = screen.getAllByRole("group");
     expect(all.map((group) =>
       document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,

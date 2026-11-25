@@ -12,7 +12,7 @@ describe("topRowShowsPlace (DESIGN_SYSTEM.md, «Одно название в р�
     { sidebar: "hidden", card: "full", shown: false },
     // The card's window: the row under its scrim is as with no card beside
     // the open sidebar, and names nothing with the sidebar hidden
-    // (SPEC_CARD_PEEK.md, О5).
+    // (SPEC_ELEMENT_PEEK.md, О5).
     { sidebar: "beside", card: "window", shown: true },
     { sidebar: "hidden", card: "window", shown: false },
   ])("sidebar $sidebar, card $card: the place shown $shown", ({ shown, ...state }) => {
@@ -20,7 +20,7 @@ describe("topRowShowsPlace (DESIGN_SYSTEM.md, «Одно название в р�
   });
 });
 
-describe("topRowCard (SPEC_CARD_PEEK.md, О5)", () => {
+describe("topRowCard (SPEC_ELEMENT_PEEK.md, О5)", () => {
   it("leaves the card's name out of the row while the card stands in its window", () => {
     expect(topRowCard("card", "peek")).toBeNull();
   });

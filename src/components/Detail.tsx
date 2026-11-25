@@ -173,7 +173,7 @@ import { CardRowActions, cardRowActionsReservePx } from "./CardRowActions";
 import { deriveSearchResultRow } from "@/lib/searchResultRow";
 import { associationHeading, authorFeedHint } from "@/lib/cardAssociations";
 import { useCardAssociations } from "@/hooks/useCardAssociations";
-import { useDetailPanelRowKeys, type PanelRowMenuRequest } from "@/hooks/useDetailPanelRowKeys";
+import { useDetailPanelRowKeys, type PanelRowMenuRequest, type RelatedKeys } from "@/hooks/useDetailPanelRowKeys";
 import type { ImagePreviewRequest, ImagePreviewSibling } from "./ImagePreviewOverlay";
 import { COPY_PATH_FAILED_TITLE, copyTextToClipboard } from "@/lib/clipboard";
 import { mediaAssetSpec, mediaMenuItemId, newCardSpec, type MediaCopyNote } from "@/lib/openCardMenus";
@@ -212,7 +212,10 @@ const DETAIL_ROOT_STYLE = detailMediaMaxHeightStyle();
 /// A medium whose frame knows its size fills the frame exactly (Р6).
 const DETAIL_MEDIA_FILL_CLASSES = "absolute inset-0 size-full object-contain";
 const DETAIL_METADATA_CARD_MIN_WIDTH_PX = 240;
-const DETAIL_BOTTOM_SAFE_SPACE_CLASS = "pb-20";
+/// Under the last of the content, the text's column and the panel beside it or
+/// under it: the inset the same content has above it (decision of 25.11.2026,
+/// SPEC_FRONTEND.md, Р8).
+export const DETAIL_BOTTOM_PAD_CLASS = "pb-[var(--card-content-pad)]";
 const HOVER_CARD_WIDTH = 240;
 const HOVER_CARD_FALLBACK_HEIGHT = 320;
 const HOVER_CARD_GAP = 8;
@@ -246,7 +249,7 @@ interface DetailProps {
   onSourceVideoDownloaded?: () => Promise<void>;
   onOpenImagePreview?: (preview: ImagePreviewRequest) => void;
   onOpenRelatedNote: (slug: string) => void;
-  /** Opens the feed of one author's cards (SPEC_CARD_ASSOCIATIONS.md). */
+  /** Opens the feed of one author's cards (SPEC_ELEMENT_ASSOCIATIONS.md). */
   onOpenAuthorFeed?: (author: string) => void;
   onTextSelectionDrop?: (payload: MineTextSelectionDragPayload, tag: string) => void;
   onCreateChannelAndTextSelectionCard?: (
@@ -256,8 +259,11 @@ interface DetailProps {
   onTextSelectionDelete?: (payload: MineTextSelectionDragPayload) => void | Promise<void>;
   /** What the sizes the layout takes from the window read (Р1, Р3, Р7): the
    *  app window (`window`, full page) or the open card's own frame
-   *  (`frame`, the card's window over the right part, SPEC_CARD_PEEK.md, О8). */
+   *  (`frame`, the card's window over the right part, SPEC_ELEMENT_PEEK.md, О8). */
   sizedBy?: "window" | "frame";
+  /** Hears what the bottom bar shows of the keys of the related lists
+   *  (SPEC_KEYBOARD.md, СК9); `null` once the panel goes. */
+  onRelatedKeys?: (keys: RelatedKeys | null) => void;
 }
 
 function isIndexedBlock(block: LightBlock | IndexedBlock): block is IndexedBlock {
@@ -472,6 +478,7 @@ export function Detail({
   onCreateChannelAndTextSelectionCard = noopTextSelectionCreate,
   onTextSelectionDelete,
   sizedBy = "window",
+  onRelatedKeys,
 }: DetailProps) {
   const [fullBlock, setFullBlock] = useState<IndexedBlock | null>(
     isIndexedBlock(block) ? block : null,
@@ -487,7 +494,7 @@ export function Detail({
   const displayBlock = fullBlock ?? block;
   const currentBlockSlugRef = useRef(block.slug);
   // In the card's window the window's place decides the layout and the
-  // window narrows to the content it is told of (SPEC_CARD_PEEK.md, О3,
+  // window narrows to the content it is told of (SPEC_ELEMENT_PEEK.md, О3,
   // О8); full page the card's own width decides. On its way to the full page
   // the window holds the card as the full page will (О17, п. 5).
   const detailFrame = useDetailFrame();
@@ -783,7 +790,7 @@ export function Detail({
           <div
             // Stacked, the panel's band carries the bottom space, so its
             // fill reaches the card's bottom.
-            className={cn(layoutClasses, !isStackedLayout && DETAIL_BOTTOM_SAFE_SPACE_CLASS)}
+            className={cn(layoutClasses, !isStackedLayout && DETAIL_BOTTOM_PAD_CLASS)}
             style={layoutStyle}
             data-detail-layout-grid="scroll"
           >
@@ -816,17 +823,17 @@ export function Detail({
               />
             </div>
             {isStackedLayout ? (
-              // The panel's cards under the content, centred and no wider
+              // The panel's boxes under the content, centred and no wider
               // than the reading column, whatever the content's width; in a
               // narrower window across the width between the insets (Р4).
-              // Its band runs the card's width under a line, an inset on
+              // Its band runs the element's width under a line, an inset on
               // either side of the line, the sidebar's fill under it, as
               // the panel's column beside the content (Р4; user's decision of
               // 24.10.2026).
               <div
                 className={cn(
                   "col-span-full mt-[var(--card-content-pad)] border-t border-border px-[var(--card-content-pad)] pt-[var(--card-content-pad)]",
-                  DETAIL_BOTTOM_SAFE_SPACE_CLASS,
+                  DETAIL_BOTTOM_PAD_CLASS,
                   "bg-sidebar",
                 )}
                 data-detail-stacked-metadata-row
@@ -846,6 +853,7 @@ export function Detail({
                   onRequestDelete={onRequestDelete}
                   onOpenRelatedNote={onOpenRelatedNote}
                   onOpenAuthorFeed={onOpenAuthorFeed}
+                  onRelatedKeys={onRelatedKeys}
                 />
                 </div>
               </div>
@@ -888,7 +896,7 @@ export function Detail({
                   className="pointer-events-auto min-h-0 overflow-y-auto overflow-x-hidden"
                   data-metadata-scroll
                 >
-                  <div className={cn("pt-[var(--card-content-pad)]", DETAIL_BOTTOM_SAFE_SPACE_CLASS)}>
+                  <div className={cn("pt-[var(--card-content-pad)]", DETAIL_BOTTOM_PAD_CLASS)}>
                     <MetadataPanel
                       block={block}
                       fullBlock={fullBlock}
@@ -903,6 +911,7 @@ export function Detail({
                       onRequestDelete={onRequestDelete}
                       onOpenRelatedNote={onOpenRelatedNote}
                       onOpenAuthorFeed={onOpenAuthorFeed}
+                      onRelatedKeys={onRelatedKeys}
                     />
                   </div>
                 </div>
@@ -931,6 +940,7 @@ interface MetadataPanelProps {
   onRequestDelete: (slug: string) => void;
   onOpenRelatedNote: (slug: string) => void;
   onOpenAuthorFeed?: (author: string) => void;
+  onRelatedKeys?: (keys: RelatedKeys | null) => void;
 }
 
 /** The open card's panel the rows' preview window stands beside: its column,
@@ -954,6 +964,7 @@ function MetadataPanel({
   onRequestDelete,
   onOpenRelatedNote,
   onOpenAuthorFeed,
+  onRelatedKeys,
 }: MetadataPanelProps) {
   const panelSectionsRef = useRef<HTMLDivElement | null>(null);
   // The pointer's speed over the panel's rows, for their preview window.
@@ -990,7 +1001,7 @@ function MetadataPanel({
   );
   const relatedNotesKey = relatedNotes.join("\u0000");
   // The association blocks never repeat a Related note; they wait for the
-  // full card, which knows its Related notes (SPEC_CARD_ASSOCIATIONS.md).
+  // full card, which knows its Related notes (SPEC_ELEMENT_ASSOCIATIONS.md).
   const associationExclusions = useMemo(
     () => (isIndexedBlock(displayBlock) ? relatedNotes.map(baseRelatedNoteSlug) : null),
     [displayBlock, relatedNotes],
@@ -1041,8 +1052,8 @@ function MetadataPanel({
     setPointerRowKey(null);
   }, [restingPointer, rowPointer]);
 
-  // The keys between the text and these rows (SPEC_KEYBOARD.md, СК1–СК8).
-  const rowKeys = useDetailPanelRowKeys(panelSectionsRef);
+  // The keys between the text and these rows (SPEC_KEYBOARD.md, СК1–СК9).
+  const rowKeys = useDetailPanelRowKeys(panelSectionsRef, onRelatedKeys);
 
   const rowMenuOpenChange = useCallback((open: boolean) => {
     rowMenuOpenRef.current = open;
@@ -1404,7 +1415,7 @@ function PanelCardRows({
 }) {
   const related = kind === "related";
   // The row whose menu is open holds its commands and its light; the
-  // pointer on its way to the menu moves nothing (SPEC_CARD_STATES.md, С7.8).
+  // pointer on its way to the menu moves nothing (SPEC_ELEMENT_STATES.md, С7.8).
   const [menuRowKey, setMenuRowKey] = useState<string | null>(null);
 
   // A closed row menu gives focus back to the page, not to its hidden
@@ -1539,7 +1550,7 @@ function RelatedNotesSection({
 }
 
 /**
- * One association block of the open card (SPEC_CARD_ASSOCIATIONS.md): the
+ * One association block of the open card (SPEC_ELEMENT_ASSOCIATIONS.md): the
  * same card of the panel as Related notes, its heading inside, then every
  * row of the group. The author heading opens the author's feed.
  */
@@ -2025,7 +2036,7 @@ function BlockContent({
     [rawPreviewManifest],
   );
   // The record's source decides how the open card shows its media; the feed
-  // card's look does not (SPEC_CARD_UNIFIED.md, Е1). While the editor writes
+  // card's look does not (SPEC_ELEMENT_UNIFIED.md, Е1). While the editor writes
   // the text, the reading mode keeps the card it read (Л14).
   const content = useMemo(() => deriveCardContent(readingCard), [readingCard]);
   // The whole text comes with the card read from its file (`fullBlock`,
@@ -3544,7 +3555,7 @@ const LazyNoteEditor = lazy(async () => ({ default: (await loadNoteEditor()).Not
 
 /** Loads the editor's part of the bundle ahead of its first showing: the
  *  card's window opens a card in it without waiting on the module in the
- *  middle of its motion (SPEC_CARD_PEEK.md, О12). */
+ *  middle of its motion (SPEC_ELEMENT_PEEK.md, О12). */
 export function preloadNoteEditor(): Promise<unknown> {
   return loadNoteEditor();
 }
@@ -4440,7 +4451,7 @@ function DetailImage({
   /// The card's media reference, for asking the system about its download.
   mediaRef?: string | null;
   /// The source file the picture shows, as the card's preview names it: the
-  /// card's window lands in the feed tile of the same file (SPEC_CARD_PEEK.md,
+  /// card's window lands in the feed tile of the same file (SPEC_ELEMENT_PEEK.md,
   /// О10, п. 3).
   mediaSource?: string | null;
   alt: string;

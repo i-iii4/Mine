@@ -286,7 +286,7 @@ available offline` с возможностью повторить. Это сос
 
 **Х27.** Медиа приходят частями. Карточка с медиа стоит с обычной заглушкой
 (Х6) в пропорции из `width` и `height` заметки, когда они есть
-([SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md)), иначе в
+([SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md)), иначе в
 стандартной пропорции, и перерисовывается по готовому превью. Смена высоты
 не перебрасывает карточки между колонками
 ([SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md), «Колонка

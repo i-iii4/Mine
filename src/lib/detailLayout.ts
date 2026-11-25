@@ -34,7 +34,7 @@ export const DETAIL_MEDIA_PROPORTION_TOLERANCE = 0.01;
 
 /** The open card root's style: the height limit as a CSS length, of the
  *  app window's height, or of `frameHeightPx` when the card stands in a
- *  frame of its own (the card's window, SPEC_CARD_PEEK.md, О8). */
+ *  frame of its own (the card's window, SPEC_ELEMENT_PEEK.md, О8). */
 export function detailMediaMaxHeightStyle(frameHeightPx: number | null = null): CSSProperties {
   const limit = frameHeightPx === null
     ? `${DETAIL_MEDIA_MAX_HEIGHT_VH}vh`

@@ -13,7 +13,7 @@ import { MenuSpecView } from "./MenuSpecView";
  * The selection's menu on a selected card, opened by ⌘K: the selection's one
  * description (src/lib/groupSelectionMenu.ts), in the menu panel when the
  * menu mode is `window`, else on the page, out of the chord's plate either
- * way (SPEC_CARD_STATES.md, С8.8; SPEC_MENU_WINDOW.md, МО16).
+ * way (SPEC_ELEMENT_STATES.md, С8.8; SPEC_MENU_WINDOW.md, МО16).
  */
 export function GroupSelectionCardMenu({
   openRequestSequence = 0,
@@ -59,7 +59,7 @@ export function GroupSelectionCardMenu({
           variant="default"
           size="icon-xs"
           // Only an anchor: the menu comes out of the chord's plate at this corner
-          // (SPEC_CARD_STATES.md, С8.8).
+          // (SPEC_ELEMENT_STATES.md, С8.8).
           className="pointer-events-none absolute right-2 top-2 z-[7] opacity-0"
           data-feed-grid-batch-menu-trigger=""
           // The menu is open in the panel: the anchor says so as it does with

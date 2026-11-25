@@ -1,4 +1,4 @@
-// The box a feed video is drawn in (SPEC_CARD_MEDIA_GEOMETRY.md, «Коробка
+// The box a feed video is drawn in (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Коробка
 // видео в целых пикселях»).
 //
 // The slot a video fills is rarely the video's own shape: the layout rounds a

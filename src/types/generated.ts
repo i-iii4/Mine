@@ -612,7 +612,7 @@ export type FeedPreviewManifest = { kind: FeedPreviewKind; primary_preview_path:
  * budgets. `preview_width`/`preview_height` describe the **derived artifact**
  * this tile actually paints and are the only legitimate input to card
  * geometry. For composite previews the two differ by design: collage tiles are
- * cropped to fixed slots. See `SPEC_CARD_MEDIA_GEOMETRY.md`.
+ * cropped to fixed slots. See `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
  */
 export type FeedPreviewTile = { source_path: string; preview_path: string | null; width: number | null; height: number | null; preview_width?: number | null; preview_height?: number | null; is_video: boolean; is_video_poster: boolean }
 
@@ -823,7 +823,7 @@ content_in_cloud?: boolean;
  * A distinct state, not a flavour of "missing": the file exists, passed
  * the readiness check by its header, and gave up no pixels. Without its
  * own name on the card, a damaged cache file looks like a design
- * decision. See SPEC_CARD_MEDIA_GEOMETRY.md.
+ * decision. See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
  */
 preview_unreadable?: boolean;
 /**
@@ -1389,7 +1389,7 @@ export type MergeBlocksError = { kind: "no_vault" } | { kind: "too_few_cards" } 
 
 export type MergeBlocksResult = { block: IndexedBlock; merged_slug: string; removed_slugs: string[];
 /**
- * How long each step took (SPEC_CARD_MERGE.md, «Замер слияния»): the
+ * How long each step took (SPEC_ELEMENT_MERGE.md, «Замер слияния»): the
  * page writes it to the log with its own steps.
  */
 timing: MergeTiming }
@@ -2202,7 +2202,7 @@ export type TabBarTab = { id: TabId;
 space_name: string | null;
 /**
  * The place the tab is in, as its path names it: the collection or the
- * author (SPEC_CARD_ASSOCIATIONS.md); `None` on Everything.
+ * author (SPEC_ELEMENT_ASSOCIATIONS.md); `None` on Everything.
  */
 place: string | null;
 /**
@@ -2261,7 +2261,7 @@ export type TabLocation = { kind: "everything" } | { kind: "collection"; tag: st
 /**
  * The cards of one author, named as written on the card the person came
  * from; compared by `card_association::author_key`
- * (SPEC_CARD_ASSOCIATIONS.md, «Лента автора»).
+ * (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»).
  */
 { kind: "author"; author: string }
 
@@ -2338,7 +2338,7 @@ export type TaskToggleError =
 export type TaxonomySnapshot = { generation: ProjectionRevision; tags: TagCount[]; channels: ChannelDto[]; total_blocks: number;
 /**
  * Which collections each card is in, from the same projection revision
- * as `tags`. See SPEC_CARD_STATES.md, С3 and С4.
+ * as `tags`. See SPEC_ELEMENT_STATES.md, С3 and С4.
  */
 memberships: BlockCollection[] }
 

@@ -85,7 +85,7 @@ describe("detail media frame", () => {
     expect(detailMediaMaxHeightStyle()).toEqual({ [DETAIL_MEDIA_MAX_HEIGHT_VAR]: "85vh" });
   });
 
-  it("takes the limit of the card's own frame in its window (SPEC_CARD_PEEK.md, О8)", () => {
+  it("takes the limit of the card's own frame in its window (SPEC_ELEMENT_PEEK.md, О8)", () => {
     expect(detailMediaMaxHeightStyle(600)).toEqual({ [DETAIL_MEDIA_MAX_HEIGHT_VAR]: "510px" });
   });
 

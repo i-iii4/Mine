@@ -135,7 +135,7 @@ describe("a right click's menu over the page", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("holds the pointer's answers while it is open (SPEC_CARD_STATES.md, С7.8)", async () => {
+  it("holds the pointer's answers while it is open (SPEC_ELEMENT_STATES.md, С7.8)", async () => {
     const user = userEvent.setup();
     const listener = vi.fn();
     const unsubscribe = subscribeContextMenus(listener);

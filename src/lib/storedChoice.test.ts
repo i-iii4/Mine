@@ -5,7 +5,7 @@ import { storedChoice } from "./storedChoice";
 const KEY = "mine.test.storedChoice";
 const SIDES = ["left", "right"] as const;
 
-/// One choice kept in its own localStorage key (SPEC_CARD_PEEK.md, О1: the
+/// One choice kept in its own localStorage key (SPEC_ELEMENT_PEEK.md, О1: the
 /// open card's view keeps its choice this way).
 describe("storedChoice", () => {
   afterEach(() => {

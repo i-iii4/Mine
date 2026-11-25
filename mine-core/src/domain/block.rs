@@ -6,7 +6,7 @@
 // This module contains pure business logic: types, parsing, validation.
 // No dependencies on Tauri, SQLite, or filesystem.
 //
-// Contract: SPEC_BLOCK.md
+// Contract: SPEC_ELEMENT.md
 
 use std::ops::Range;
 

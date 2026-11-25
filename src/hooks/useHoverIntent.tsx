@@ -24,7 +24,7 @@ export interface HoverIntentHandle {
 
 /**
  * One hover-intent engine for one surface, the feed or the sidebar
- * (SPEC_CARD_STATES.md, С7). `onChange` receives the calmed answers; a
+ * (SPEC_ELEMENT_STATES.md, С7). `onChange` receives the calmed answers; a
  * context menu, wherever it opened, clears them and holds new ones until it
  * closes (С7.8). A window without focus keeps answering the pointer, as
  * Safari does (PLAN 46.14, SPEC_TABS.md, В85).

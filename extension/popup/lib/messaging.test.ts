@@ -103,7 +103,7 @@ describe("popup runtime transport", () => {
   });
 });
 
-// SPEC_CARD_ASSOCIATIONS.md, «Клиппер: канал YouTube».
+// SPEC_ELEMENT_ASSOCIATIONS.md, «Клиппер: канал YouTube».
 describe("YouTube channel of a capture", () => {
   const sourceUrl = "https://www.youtube.com/watch?v=9KDDhAOyv9k";
 

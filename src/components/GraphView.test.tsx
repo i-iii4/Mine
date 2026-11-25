@@ -89,6 +89,9 @@ const commandMocks = vi.hoisted(() => ({
 
 // Where the camera stands: graph coordinates times `k`, shifted by `x`, `y`.
 const cameraSpy = vi.hoisted(() => ({ k: 1, x: 0, y: 0 }));
+// Where the camera's centre stands in graph coordinates, as `centerAt()`
+// answers it (SPEC_GRAPH_VIEW.md, ВК3).
+const cameraCentreSpy = vi.hoisted(() => ({ x: 0, y: 0 }));
 
 const graphMethodMocks = vi.hoisted(() => ({
   zoomToFit: vi.fn(),
@@ -229,7 +232,7 @@ vi.mock("react-force-graph-2d", async () => {
         centerAt: (x?: number, y?: number, ms?: number) => {
           // Called without arguments this reads the camera centre; only a call
           // that moves it counts as a camera move.
-          if (x === undefined) return { x: 0, y: 0 };
+          if (x === undefined) return { ...cameraCentreSpy };
           graphMethodMocks.centerAt(x, y, ms);
           return undefined as never;
         },
@@ -545,10 +548,25 @@ function graphCardNode(
   };
 }
 
+function graphCollectionNode(ref: string, degree = 1): GraphNode {
+  return {
+    id: `collection:${ref}`,
+    kind: "collection",
+    label: ref,
+    slug: null,
+    collection_ref: ref,
+    card_kind: null,
+    block_type: null,
+    thumbnail: null,
+    preview_manifest: null,
+    degree,
+  };
+}
+
 /**
  * The pointer's own movement onto a node: two reports at different points, then
  * force-graph telling the node under it. A node arriving with no step answers
- * nothing (SPEC_CARD_STATES.md, С7.5). The graph must have been brought in by
+ * nothing (SPEC_ELEMENT_STATES.md, С7.5). The graph must have been brought in by
  * `renderGraphOnFakeClock`: see there.
  */
 let graphPointerX = 300;
@@ -703,6 +721,7 @@ describe("GraphView", () => {
     commandMocks.collectionPagePath.mockReset();
     commandMocks.collectionPagePath.mockResolvedValue(null);
     Object.assign(cameraSpy, { k: 1, x: 0, y: 0 });
+    Object.assign(cameraCentreSpy, { x: 0, y: 0 });
     graphMethodMocks.zoomToFit.mockReset();
     graphMethodMocks.d3ReheatSimulation.mockReset();
     graphMethodMocks.centerAt.mockReset();
@@ -852,7 +871,7 @@ describe("GraphView", () => {
 
     expect(preview()).toBeInTheDocument();
     // The feed's own card unfolded, no lift, with nothing to press
-    // (SPEC_CARD_STATES.md, С10).
+    // (SPEC_ELEMENT_STATES.md, С10).
     const shown = preview()!;
     expect(shown.querySelector("[data-card-preview]")).toHaveAttribute("data-card-preview-unfolded");
     expect(shown.querySelector("[data-card-preview]")).not.toHaveAttribute("data-card-lift-pinned");
@@ -917,7 +936,7 @@ describe("GraphView", () => {
     expect(preview()).toBeInTheDocument();
   });
 
-  describe("the one preview window (SPEC_CARD_STATES.md, С7.11; SPEC_GRAPH_VIEW.md, «Hover»)", () => {
+  describe("the one preview window (SPEC_ELEMENT_STATES.md, С7.11; SPEC_GRAPH_VIEW.md, «Hover»)", () => {
     const alpha = makeBlock({ slug: "alpha-card", title: "Alpha card" });
     const beta = makeBlock({ id: 2, slug: "beta-card", title: "Beta card" });
     const cardNode = (block: LightBlock): GraphNode => ({
@@ -1326,18 +1345,7 @@ describe("GraphView", () => {
   });
 
   it("recomputes zoom on every navigation instead of inheriting the previous screen's", async () => {
-    const collection = (ref: string): GraphNode => ({
-      id: `collection:${ref}`,
-      kind: "collection",
-      label: ref,
-      slug: null,
-      collection_ref: ref,
-      card_kind: null,
-      block_type: null,
-      thumbnail: null,
-      preview_manifest: null,
-      degree: 1,
-    });
+    const collection = (ref: string) => graphCollectionNode(ref);
     // The mock lays nodes out at 40px intervals, so a bigger collection has a
     // genuinely wider extent — the thing the zoom is supposed to answer to.
     const small = [graphCardNode("a-card", "A card"), collection("Small")];
@@ -1637,18 +1645,7 @@ describe("GraphView", () => {
           : Reflect.get(target, property, target)),
       });
     });
-    const collection = (name: string): GraphNode => ({
-      id: `collection:${name}`,
-      kind: "collection",
-      label: name,
-      slug: null,
-      collection_ref: name,
-      card_kind: null,
-      block_type: null,
-      thumbnail: null,
-      preview_manifest: null,
-      degree: 2,
-    });
+    const collection = (name: string) => graphCollectionNode(name, 2);
     const membership = (name: string, slug: string): GraphLink => ({
       id: `membership:${name}:${slug}`,
       kind: "collection_membership",
@@ -1737,7 +1734,7 @@ describe("GraphView", () => {
       };
 
       // The dimming answers the shared hover intent engine, not the raw hover
-      // (SPEC_CARD_STATES.md, С7; SPEC_GRAPH_VIEW.md, «Hover»).
+      // (SPEC_ELEMENT_STATES.md, С7; SPEC_GRAPH_VIEW.md, «Hover»).
       // A sweep straight across Design dims nothing, on the way or after.
       stepOnto("Design");
       for (let elapsed = 0; elapsed < HOVER_INTENT.dwellMs * 2; elapsed += 16) {
@@ -1904,6 +1901,29 @@ describe("GraphView", () => {
       expect(centerAimSpy.current.x).toBe(restingX);
       expect(centerAimSpy.current.y).toBe(restingY);
     });
+  });
+
+  it("keeps the centring force on the pinned collection after the hand moves it (25.11.2026)", async () => {
+    commandMocks.listGraphSnapshot.mockResolvedValue(
+      makeSnapshotFromNodes([graphCollectionNode("Design"), graphCollectionNode("Lettering")]),
+    );
+    renderGraph({ currentCollection: "Design" });
+    await screen.findByRole("button", { name: "Lettering" });
+    await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
+    const tick = screen.getByTestId("graph-engine-tick");
+    fireEvent.click(tick);
+    const focus = graphDataSpy.current?.nodes.find((node) => node.id === "collection:Design");
+    expect(focus?.fx).toBeDefined();
+
+    // force-graph moves a pinned node under the hand and leaves it pinned
+    // where it was let go.
+    Object.assign(focus!, { x: 640, y: -210, fx: 640, fy: -210 });
+    fireEvent.click(screen.getByTestId("graph-node-drag"));
+    fireEvent.click(tick);
+    fireEvent.click(screen.getByTestId("graph-node-drag-end"));
+    fireEvent.click(tick);
+
+    expect(centerAimSpy.current).toEqual({ x: 640, y: -210 });
   });
 
   it("pins the opened collection where it already stands and never teleports it", async () => {
@@ -2442,18 +2462,7 @@ describe("GraphView", () => {
   });
 
   it("keeps the camera where a gesture left it when a later snapshot of the same route arrives (Г5.1)", async () => {
-    const collection = (ref: string): GraphNode => ({
-      id: `collection:${ref}`,
-      kind: "collection",
-      label: ref,
-      slug: null,
-      collection_ref: ref,
-      card_kind: null,
-      block_type: null,
-      thumbnail: null,
-      preview_manifest: null,
-      degree: 1,
-    });
+    const collection = (ref: string) => graphCollectionNode(ref);
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
       graphCardNode("alpha-card", "Alpha card"),
       collection("Design"),
@@ -2493,18 +2502,7 @@ describe("GraphView", () => {
   });
 
   it("arms the camera again when the person returns to a route they had moved in (Г5.1)", async () => {
-    const collection = (ref: string): GraphNode => ({
-      id: `collection:${ref}`,
-      kind: "collection",
-      label: ref,
-      slug: null,
-      collection_ref: ref,
-      card_kind: null,
-      block_type: null,
-      thumbnail: null,
-      preview_manifest: null,
-      degree: 1,
-    });
+    const collection = (ref: string) => graphCollectionNode(ref);
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
       graphCardNode("alpha-card", "Alpha card"),
       collection("Design"),
@@ -2528,7 +2526,7 @@ describe("GraphView", () => {
   });
 
   // The stuck preview of 16.10.2026 (SPEC_GRAPH_VIEW.md, «Hover»;
-  // SPEC_CARD_STATES.md, С7.10). force-graph reads the node under the pointer
+  // SPEC_ELEMENT_STATES.md, С7.10). force-graph reads the node under the pointer
   // every frame at the last position its container heard (force-graph.mjs:
   // `pointerPos` is set by pointermove/pointerdown and never reset on leave;
   // `_animationCycle` calls `getObjUnderPointer`). So after the pointer leaves
@@ -2628,6 +2626,133 @@ describe("GraphView", () => {
 
   // SPEC_GRAPH_VIEW.md, «Меню коллекции и переименование на месте»: the
   // sidebar row's menu on a pill, and Rename on the pill itself.
+  describe("a collection the graph on screen does not hold (SPEC_GRAPH_VIEW.md, ВК1–ВК8)", () => {
+    // Everything holds Design, Typography and Fonts; Design's graph holds
+    // Design and Lettering; Typography's holds Typography and Fonts. The
+    // position table remembers Typography and Fonts from Everything, so the
+    // table alone cannot tell they are no longer on screen.
+    const snapshots: Record<string, GraphNode[]> = {
+      __library__: ["Design", "Typography", "Fonts"].map((ref) => graphCollectionNode(ref)),
+      Design: ["Design", "Lettering"].map((ref) => graphCollectionNode(ref)),
+      Typography: ["Typography", "Fonts"].map((ref) => graphCollectionNode(ref)),
+    };
+    const canvasNode = (id: string) => graphDataSpy.current?.nodes.find((node) => node.id === id);
+    const nextFrame = () => act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+    /** Everything, then Design, each laid out by one tick; the camera's
+     *  centre then stands at (333, -77), away from every node. */
+    async function openDesignFromEverything(props: Partial<Parameters<typeof GraphView>[0]> = {}) {
+      commandMocks.listGraphSnapshot.mockImplementation(async (scope) => makeSnapshotFromNodes(
+        snapshots[scope.collection_ref ?? "__library__"]!,
+        { current_collection: scope.collection_ref },
+      ));
+      const view = renderGraph(props);
+      await screen.findByRole("button", { name: "Typography" });
+      const tick = screen.getByTestId("graph-engine-tick");
+      fireEvent.click(tick);
+      const remembered = { ...canvasNode("collection:Typography") } as { x: number; y: number };
+      const rememberedFonts = { ...canvasNode("collection:Fonts") } as { x: number; y: number };
+      view.rerenderGraph({ currentCollection: "Design" });
+      await screen.findByRole("button", { name: "Lettering" });
+      await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
+      for (let index = 0; index < 25; index += 1) fireEvent.click(tick);
+      // Every effect of the route and its snapshot has landed, the forces'
+      // frame too, before the counts start.
+      await nextFrame();
+      Object.assign(cameraCentreSpy, { x: 333, y: -77 });
+      graphMethodMocks.centerAt.mockReset();
+      graphMethodMocks.zoom.mockReset();
+      graphMethodMocks.d3ReheatSimulation.mockReset();
+      return { view, tick, remembered, rememberedFonts };
+    }
+
+    async function openTypography(
+      view: ReturnType<typeof renderGraph>,
+      tick: HTMLElement,
+      props: Partial<Parameters<typeof GraphView>[0]> = {},
+    ) {
+      view.rerenderGraph({ currentCollection: "Typography", ...props });
+      await screen.findByRole("button", { name: "Fonts" });
+      await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
+      const first = { ...canvasNode("collection:Typography") };
+      const firstFonts = { ...canvasNode("collection:Fonts") };
+      for (let index = 0; index < 25; index += 1) fireEvent.click(tick);
+      return { first, firstFonts };
+    }
+
+    it("pins it in the middle of the frame, its neighbours enter around it, and the camera only scales (Center)", async () => {
+      const { view, tick, rememberedFonts } = await openDesignFromEverything();
+
+      const { first, firstFonts } = await openTypography(view, tick);
+
+      expect(first).toMatchObject({ x: 333, y: -77, fx: 333, fy: -77 });
+      // Remembered from Everything and not on screen: it enters anew, on the
+      // spiral's first step beside the focus, not at its old place (ВК5).
+      expect(firstFonts).toMatchObject({ x: 333 + 26, y: -77 });
+      expect(firstFonts.x).not.toBe(rememberedFonts.x);
+      // The glide goes where the camera already stands: only the scale moves.
+      expect(graphMethodMocks.centerAt).toHaveBeenCalledExactlyOnceWith(333, -77, 0);
+      expect(graphMethodMocks.zoom).toHaveBeenCalledTimes(1);
+    });
+
+    it("pins one the graph on screen holds where it stands, whatever the way (ВК2)", async () => {
+      commandMocks.listGraphSnapshot.mockImplementation(async (scope) => makeSnapshotFromNodes(
+        snapshots[scope.collection_ref ?? "__library__"]!,
+        { current_collection: scope.collection_ref },
+      ));
+      const view = renderGraph();
+      await screen.findByRole("button", { name: "Typography" });
+      fireEvent.click(screen.getByTestId("graph-engine-tick"));
+      const resting = { ...canvasNode("collection:Design") } as { x: number; y: number };
+      Object.assign(cameraCentreSpy, { x: 333, y: -77 });
+
+      view.rerenderGraph({ currentCollection: "Design" });
+      await screen.findByRole("button", { name: "Lettering" });
+
+      expect(canvasNode("collection:Design")).toMatchObject({
+        x: resting.x, y: resting.y, fx: resting.x, fy: resting.y,
+      });
+    });
+
+    it("keeps the way before the decision under Pan to it (ВК6)", async () => {
+      const { view, tick, remembered, rememberedFonts } = await openDesignFromEverything({ collectionEntry: "pan" });
+
+      const { first, firstFonts } = await openTypography(view, tick);
+
+      expect(first).toMatchObject({ x: remembered.x, y: remembered.y, fx: remembered.x, fy: remembered.y });
+      expect(firstFonts).toMatchObject({ x: rememberedFonts.x, y: rememberedFonts.y });
+      expect(graphMethodMocks.centerAt).toHaveBeenCalledExactlyOnceWith(remembered.x, remembered.y, 0);
+    });
+
+    it("rebuilds nothing on screen when the way changes (ВК7)", async () => {
+      const { view, tick } = await openDesignFromEverything();
+      const shown = graphDataSpy.current;
+
+      view.rerenderGraph({ currentCollection: "Design", collectionEntry: "pan" });
+      await nextFrame();
+
+      expect(graphDataSpy.current).toBe(shown);
+      expect(graphMethodMocks.d3ReheatSimulation).not.toHaveBeenCalled();
+      // The new way is read at the next switch.
+      const { first } = await openTypography(view, tick, { collectionEntry: "pan" });
+      expect(first.fx).not.toBe(333);
+    });
+
+    it("stands in the middle of the canvas on the graph's first opening on a collection (ВК8)", async () => {
+      commandMocks.listGraphSnapshot.mockImplementation(async (scope) => makeSnapshotFromNodes(
+        snapshots[scope.collection_ref ?? "__library__"]!,
+        { current_collection: scope.collection_ref },
+      ));
+
+      renderGraph({ currentCollection: "Typography" });
+      await screen.findByRole("button", { name: "Fonts" });
+
+      expect(canvasNode("collection:Typography")).toMatchObject({ x: 0, y: 0, fx: 0, fy: 0 });
+    });
+  });
+
   describe("the collection's menu and its rename on the pill", () => {
     const pill = (ref: string, position: { x?: number; y?: number } = {}): MockGraphNode => ({
       id: `collection:${ref}`,

@@ -10,9 +10,9 @@ import type { LightBlock } from "@/types";
 /// - `missing`: no preview, and none is on the way. The image card names
 ///   itself and the file to look for on disk (SPEC_VAULT_LIFECYCLE.md, П23).
 /// - `unreadable`: the preview file is on disk but gives up no pixels
-///   (SPEC_CARD_MEDIA_GEOMETRY.md).
+///   (SPEC_ELEMENT_MEDIA_GEOMETRY.md).
 ///
-/// Contract: SPEC_CARD_MEDIA_GEOMETRY.md, «Карточка без превью».
+/// Contract: SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Карточка без превью».
 export type CardPreviewState = "pending" | "missing" | "unreadable";
 
 /// Whether the background pass that builds previews for the open space is

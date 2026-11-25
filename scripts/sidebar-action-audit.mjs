@@ -181,7 +181,7 @@ async function typingOnARow() {
   }
 }
 
-/** What lights up is exactly what a click or a key does (SPEC_CARD_STATES.md, С7.10;
+/** What lights up is exactly what a click or a key does (SPEC_ELEMENT_STATES.md, С7.10;
  *  SPEC_KEYBOARD.md, М5): the name or the button, never both. Computed colours, in the
  *  engine the app runs on. */
 async function eitherPart() {
@@ -338,7 +338,7 @@ async function eitherPart() {
       console.log(`PASS ${look}: the name or the button answers, never both, under the pointer, the keyboard and a selection`);
 
       // Every row's button answers as far left as its word will step, stepped
-      // or not (user's decision of 15.11.2026; SPEC_CARD_STATES.md, С7.10): a
+      // or not (user's decision of 15.11.2026; SPEC_ELEMENT_STATES.md, С7.10): a
       // pointer going straight down or up through the words lights each row's
       // word in turn, a press there reaches the button, and the edge does not
       // flip under a pointer that crosses it slowly.
@@ -851,7 +851,7 @@ try {
 
     // With a card open only the current collection's row stays bright at rest; the
     // other connected rows are muted on the same button, and the pointer brightens them
-    // (SPEC_CARD_STATES.md, С7.10).
+    // (SPEC_ELEMENT_STATES.md, С7.10).
     const colours = (key) => page.evaluate((selector) => {
       const row = document.querySelector(selector);
       const button = row.querySelector("[data-sidebar-link-action]");

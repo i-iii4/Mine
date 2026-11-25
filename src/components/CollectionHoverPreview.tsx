@@ -1,5 +1,5 @@
 // What the sidebar's preview window shows over a collection's name
-// (SPEC_CARD_STATES.md, С7.12; user's decision of 15.11.2026): the window's
+// (SPEC_ELEMENT_STATES.md, С7.12; user's decision of 15.11.2026): the window's
 // second content, beside the card it shows over a thumbnail. Card-like: the
 // preview's frame, 240 px wide; inside, a square grid of the collection's
 // first cards, three to a row and three rows at most, tiles as the row's

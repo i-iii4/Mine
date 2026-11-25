@@ -5,7 +5,7 @@
 // component waits a render for a module it has not met, even a loaded one,
 // and React holds a revealed Suspense boundary back for a moment, so the
 // first window of a session would grow round an empty card and find its
-// picture late (SPEC_CARD_PEEK.md, О12). Once the module is loaded the card
+// picture late (SPEC_ELEMENT_PEEK.md, О12). Once the module is loaded the card
 // renders at once.
 
 import { lazy, useEffect, type ComponentProps } from "react";

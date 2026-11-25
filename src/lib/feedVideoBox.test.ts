@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { feedVideoBox } from "./feedVideoBox";
 
-// The four shapes measured in the real WebKit feed (SPEC_CARD_MEDIA_GEOMETRY.md,
+// The four shapes measured in the real WebKit feed (SPEC_ELEMENT_MEDIA_GEOMETRY.md,
 // «Коробка видео в целых пикселях»): a 226 px column, a 225 px media clip.
 const SHAPES = [
   { name: "16:9", natural: { width: 1920, height: 1080 }, slot: { width: 225, height: 127 }, box: { left: 0, top: 0, width: 226, height: 127 } },

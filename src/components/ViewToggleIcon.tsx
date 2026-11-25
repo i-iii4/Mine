@@ -16,7 +16,7 @@ const ARROWS_STYLE = {
   strokeWidth: ICON_GRID / ARROWS_PX,
 };
 
-/** The card's way between its window and the full page (SPEC_CARD_PEEK.md,
+/** The card's way between its window and the full page (SPEC_ELEMENT_PEEK.md,
  *  О9): arrows out to open full page, arrows in to go back to the window. */
 export function ViewToggleIcon({ to }: { to: "full" | "window" }) {
   const Icon = to === "full" ? Maximize2 : Minimize2;

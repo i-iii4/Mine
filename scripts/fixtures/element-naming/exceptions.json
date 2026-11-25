@@ -1,0 +1,47 @@
+[
+  {
+    "file": "ARCHITECTURE.md",
+    "text": "`card` и `block` остаются только в модулях прежних имён",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "ARCHITECTURE.md",
+    "text": "Запись ключа `cards` в `layout.json`",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "ARCHITECTURE.md",
+    "text": "**Папка `Cards/` переезжает в `Elements/` одним переименованием.**",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "CLAUDE.md",
+    "text": "одно имя сущности `element` на всех слоях вместо `card` и `block`",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "CLAUDE.md",
+    "text": "переезд `Cards/` в `Elements/`, команды `mine` без синонимов",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "DESIGN_SYSTEM.md",
+    "text": "прежние `card` и `block` остаются только в модулях прежних имён и в словах",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "DESIGN_SYSTEM.md",
+    "text": "пространства с `Cards/` переезжают один раз",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "PLAN.md",
+    "text": "Одно имя сущности `element` вместо `card` и `block`",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "PLAN.md",
+    "text": "Ч5 переезд `Cards/` в `Elements/`",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  }
+]

@@ -69,7 +69,7 @@ pub struct TabBarTab {
     /// The space's folder name; `None` for a tab choosing a space.
     pub space_name: Option<String>,
     /// The place the tab is in, as its path names it: the collection or the
-    /// author (SPEC_CARD_ASSOCIATIONS.md); `None` on Everything.
+    /// author (SPEC_ELEMENT_ASSOCIATIONS.md); `None` on Everything.
     pub place: Option<String>,
     /// The title of the card open in the tab; `None` with no card open.
     pub card: Option<String>,

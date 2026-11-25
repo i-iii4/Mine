@@ -435,6 +435,8 @@ async function takeClipperLaunch(sender) {
 chrome.tabs.onRemoved.addListener((tabId) => {
   void forgetClipperLaunch(tabId).catch(() => undefined);
   void clearOpenClip(tabId).catch(() => undefined);
+  // An overlay closes with its tab: a pending update may apply (К4).
+  scheduleReloadCheck();
 });
 
 // ── The clip of an open overlay (SPEC_CLIPPER_DRAFTS_REMOVAL.md, Ч12) ──────
@@ -811,7 +813,11 @@ chrome.windows.onRemoved.addListener(async (windowId) => {
   const ours = await isOurPopup(windowId);
   await forgetPopupWindow(windowId);
   await forgetClipperWindowSource(windowId);
-  if (ours) await reloadIfUpdated();
+  if (!ours) return;
+  await reloadIfUpdated();
+  // The browser may still list the page of the window it is closing; the
+  // check after a moment does not count it (К4, 25.11.2026).
+  scheduleReloadCheck();
 });
 
 // ── Old drafts ────────────────────────────────────────────────────────────
@@ -1218,9 +1224,9 @@ let nativePort = null;
 /** @type {Set<unknown> | null} */
 let nativePortFeatures = null;
 /**
- * A request waiting for the helper's answer: `restart` starts a Save's
- * deadline again on a sign of work.
- * @typedef {{ resolve: (reply: HostReply) => void, timeout: ReturnType<typeof setTimeout>, action: unknown, restart: (() => void) | null }} PendingCall
+ * A request waiting for the helper's answer on `port`: `restart` starts a
+ * Save's deadline again on a sign of work.
+ * @typedef {{ resolve: (reply: HostReply) => void, timeout: ReturnType<typeof setTimeout>, action: unknown, restart: (() => void) | null, port: chrome.runtime.Port }} PendingCall
  */
 /** @type {Map<number, PendingCall>} */
 const pendingCallbacks = new Map();
@@ -1254,6 +1260,100 @@ function cacheScreenshotUpload(dataUrl) {
   return { ok: true, screenshotId: id };
 }
 
+// The journal of the connection to the helper and of the reload into an update
+// (SPEC_CLIPPER.md, К4, «Связь с помощником после его обновления»,
+// 25.11.2026): the last events, with their time and the running build, so
+// that a clipper which said «not connected» or stayed on an old build can be
+// read afterwards. It keeps names of events, requests and builds and the
+// browser's fixed reason of a disconnect, never a page, an address or a path.
+const CONNECTION_JOURNAL_KEY = "mineConnectionJournal";
+const CONNECTION_JOURNAL_SIZE = 50;
+// A repeat of an event among the last entries adds to its count instead of a
+// new entry: a clipper that asks a missing helper every 3 s keeps the journal.
+const CONNECTION_JOURNAL_FOLD = 8;
+let connectionJournalWrites = Promise.resolve();
+
+/// A value the journal keeps as it is: a short name of letters, digits and
+/// `_ . + - :`. Anything else becomes `other`.
+/** @param {unknown} value @returns {string | undefined} */
+function journalName(value) {
+  if (value === undefined || value === null) return undefined;
+  return typeof value === "string" && /^[\w.+:-]{1,80}$/.test(value) ? value : "other";
+}
+
+/// The browser's reason of a disconnect: one of its fixed sentences, never
+/// anything that could name a file or a page.
+/** @param {unknown} value @returns {string | undefined} */
+function journalReason(value) {
+  if (value === undefined || value === null) return undefined;
+  return typeof value === "string" && /^[A-Za-z ,.'-]{1,120}$/.test(value) ? value : "other";
+}
+
+/**
+ * Add `event` to the journal. The returned promise ends once it is stored; a
+ * failure to store loses the entry and nothing else.
+ * @param {string} event
+ * @param {{ action?: unknown, code?: unknown, reason?: unknown, installed?: unknown, ok?: boolean }} [detail]
+ * @returns {Promise<void>}
+ */
+function journalConnection(event, detail = {}) {
+  const area = globalThis.chrome?.storage?.local;
+  if (typeof area?.get !== "function" || typeof area.set !== "function") return Promise.resolve();
+  /** @type {Record<string, unknown>} */
+  const entry = { event, build: globalThis.MineExtensionBuild?.running()?.buildId ?? null };
+  const fields = {
+    action: journalName(detail.action), code: journalName(detail.code),
+    reason: journalReason(detail.reason), installed: journalName(detail.installed),
+  };
+  for (const [name, value] of Object.entries(fields)) if (value !== undefined) entry[name] = value;
+  if (typeof detail.ok === "boolean") entry.ok = detail.ok;
+  const at = new Date().toISOString();
+  const same = JSON.stringify(entry);
+  const write = connectionJournalWrites.then(async () => {
+    const stored = (await area.get(CONNECTION_JOURNAL_KEY))[CONNECTION_JOURNAL_KEY];
+    const entries = asList(stored).filter(isRecord);
+    const recent = entries.slice(-CONNECTION_JOURNAL_FOLD);
+    const repeat = recent.find((old) => {
+      const { at: _at, count: _count, ...rest } = old;
+      return JSON.stringify(rest) === same;
+    });
+    if (repeat) {
+      repeat.at = at;
+      repeat.count = (typeof repeat.count === "number" ? repeat.count : 1) + 1;
+    } else {
+      entries.push({ at, ...entry });
+    }
+    await area.set({ [CONNECTION_JOURNAL_KEY]: entries.slice(-CONNECTION_JOURNAL_SIZE) });
+  });
+  connectionJournalWrites = write.catch(() => undefined);
+  return connectionJournalWrites;
+}
+
+/// Forget `port` as the connection to the helper, if it still is: the next
+/// request connects again. A port that is no longer the connection leaves
+/// the newer one alone.
+/** @param {chrome.runtime.Port} port */
+function dropNativePort(port) {
+  if (nativePort !== port) return;
+  nativePort = null;
+  nativePortFeatures = null;
+}
+
+/// Take every request still waiting on `port`. The others wait on a newer
+/// connection and stay.
+/** @param {chrome.runtime.Port} port @returns {PendingCall[]} */
+function takeCallsOf(port) {
+  /** @type {PendingCall[]} */
+  const taken = [];
+  for (const [id, entry] of pendingCallbacks) {
+    if (entry.port !== port) continue;
+    pendingCallbacks.delete(id);
+    clearTimeout(entry.timeout);
+    taken.push(entry);
+  }
+  return taken;
+}
+
 function getNativePort() {
   if (nativePort) return nativePort;
 
@@ -1267,6 +1367,7 @@ function getNativePort() {
 
   const port = nativePort;
   nativePortFeatures = null;
+  void journalConnection("connect");
   port.onMessage.addListener((/** @type {unknown} */ msg) => {
     // The helper answers objects; anything else matches no request.
     if (!isRecord(msg)) {
@@ -1295,25 +1396,28 @@ function getNativePort() {
         confirmNativeConnection(msg, port);
         void noteInstalledExtension(msg).catch(() => undefined);
       }
-      if (action === "save_block") scheduleReloadCheck();
     } else {
       // An uncorrelated or late response must never acknowledge another save.
       console.warn("[Mine] Ignored uncorrelated native response");
     }
   });
 
-  nativePort.onDisconnect.addListener(() => {
+  // The helper is gone: it ended, crashed, or the browser could not start
+  // it. The connection is dropped at once, and each request still waiting on
+  // it goes once more to a new connection (`sendNativeMessage`). A port the
+  // worker already replaced touches neither the new connection nor its
+  // requests (25.11.2026).
+  port.onDisconnect.addListener(() => {
     const error = chrome.runtime.lastError?.message || "Native host disconnected";
-    for (const [, { resolve, timeout }] of pendingCallbacks) {
-      clearTimeout(timeout);
+    dropNativePort(port);
+    const waiting = takeCallsOf(port);
+    void journalConnection("disconnect", { reason: error });
+    for (const { resolve } of waiting) {
       resolve({ ok: false, error, code: "native_disconnected", outcome: "unknown" });
     }
-    pendingCallbacks.clear();
-    nativePort = null;
-    nativePortFeatures = null;
   });
 
-  return nativePort;
+  return port;
 }
 
 // ── Extension update (SPEC_CLIPPER.md, К4) ───────────────────────────────
@@ -1342,18 +1446,46 @@ function runningBuild() {
 
 /** @param {HostReply} status */
 async function noteInstalledExtension(status) {
-  await globalThis.MineExtensionBuild.noteInstalled(status.extension_build_id);
+  const installed = status.extension_build_id;
+  const before = (await chrome.storage.session.get("mineReloadPending")).mineReloadPending;
+  const pending = await globalThis.MineExtensionBuild.noteInstalled(installed);
+  if (pending && before !== installed) void journalConnection("reload_pending", { installed });
+}
+
+// A reload held by an open clipper is checked again this often, besides at
+// every close the worker hears of: a clipper can also go without a word, with
+// its page left or its window closed while the browser still listed it, and
+// then nothing else would apply the update (25.11.2026).
+const RELOAD_HELD_RECHECK_MS = 5_000;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let reloadHeldTimer = null;
+function recheckHeldReload() {
+  if (reloadHeldTimer !== null) return;
+  reloadHeldTimer = setTimeout(() => {
+    reloadHeldTimer = null;
+    void reloadIfUpdated().catch((error) => console.warn("[Mine] extension reload failed:", failureText(error)));
+  }, RELOAD_HELD_RECHECK_MS);
 }
 
 async function reloadIfUpdated() {
   const activity = clipperActivity;
   const { mineReloadPending } = await chrome.storage.session.get("mineReloadPending");
   if (typeof mineReloadPending !== "string") return;
+  // The reload already brought that build: nothing is left to do.
+  if (mineReloadPending === runningBuild()?.buildId) {
+    await chrome.storage.session.remove("mineReloadPending");
+    return;
+  }
   // A save in flight finishes first; its end checks again.
-  if (reloadWaits(activity)) return;
+  if (reloadWaits(activity)) {
+    void journalConnection("reload_held", { reason: "work", installed: mineReloadPending });
+    return;
+  }
   // Closing one clipper must not take away another one still open. The
   // openings waiting for the reload are told so on their page (19.10.2026).
   if (await anyEditorOpen()) {
+    void journalConnection("reload_held", { reason: "clipper open", installed: mineReloadPending });
+    recheckHeldReload();
     await tellOpeningsHeldByClipper();
     return;
   }
@@ -1362,6 +1494,8 @@ async function reloadIfUpdated() {
   const { mineReloadedFor } = await chrome.storage.local.get("mineReloadedFor");
   await chrome.storage.local.set({ mineReloadedFor: mineReloadPending });
   await chrome.storage.session.remove("mineReloadPending");
+  // Stored before the last check: the reload ends this worker at once.
+  await journalConnection("reload", { installed: mineReloadPending });
   // Checked again with nothing awaited before the reload: a clipper opened,
   // a browser write begun or a save sent while the tabs were asked or storage
   // written would be cut off. The update stays pending, and the end of that
@@ -1373,6 +1507,7 @@ async function reloadIfUpdated() {
     if (mineReloadedFor === undefined) await chrome.storage.local.remove("mineReloadedFor");
     else await chrome.storage.local.set({ mineReloadedFor });
     await dropCarriedClips();
+    void journalConnection("reload_held", { reason: "work", installed: mineReloadPending });
     return;
   }
   // Chromium loads an unpacked extension again only while developer mode is
@@ -1499,19 +1634,16 @@ function overlayOpenIn(tabId, keepsClip) {
 // second card.
 /** @param {chrome.runtime.Port} port @param {HostReply} reply */
 function retireReplacedHost(port, reply) {
-  if (nativePort === port) nativePort = null;
+  dropNativePort(port);
   try {
     port.disconnect();
   } catch {
     // The process may already be gone.
   }
-  // Resending registers new callbacks: settle a snapshot of the old ones.
-  const waiting = [...pendingCallbacks.values()];
-  pendingCallbacks.clear();
-  for (const { resolve, timeout } of waiting) {
-    clearTimeout(timeout);
-    resolve(reply);
-  }
+  // Resending registers new callbacks: settle the old ones of this port.
+  const waiting = takeCallsOf(port);
+  void journalConnection("host_replaced");
+  for (const { resolve } of waiting) resolve(reply);
 }
 
 // A Save waits as long as the helper works: a helper that declares
@@ -1556,13 +1688,32 @@ function confirmNativeConnection(status, port) {
  * @returns {Promise<HostReply>}
  */
 function sendNativeMessage(message, expectedPort = null, afterReplacement = false) {
-  return new Promise((settle) => {
-    // The replaced helper did nothing with the request: it goes once to the
-    // new helper. A check bound to the old connection has nothing to confirm.
+  // A request that is no object carries no fields, as spreading it did.
+  const request = isRecord(message) ? message : {};
+  const action = request.action;
+  const isSave = action === "save_block";
+  /** @type {Promise<HostReply>} */
+  const sent = new Promise((settle) => {
+    // The connection broke under the request: the helper was replaced and did
+    // nothing with it, or it ended, or the request could not be written. The
+    // request goes once more to a new connection; a Save the helper had begun
+    // is answered there from its operation journal, not saved twice
+    // (SPEC_CLIPPER.md, К4, 25.11.2026). Only when that fails too does the
+    // clipper hear it. A check bound to the old connection has nothing to
+    // confirm.
     /** @param {HostReply} reply */
-    const resolve = (reply) => settle(reply.code === "host_replaced" && !expectedPort && !afterReplacement
-      ? sendNativeMessage(message, null, true)
-      : reply);
+    const resolve = (reply) => {
+      const broken = reply.code === "host_replaced" || reply.code === "native_disconnected";
+      if (!broken || expectedPort || afterReplacement) {
+        settle(reply);
+        return;
+      }
+      void journalConnection("retry", { action, code: reply.code });
+      settle(sendNativeMessage(message, null, true).then((again) => {
+        void journalConnection("retry_result", { action, ok: again.ok === true, code: again.ok === true ? undefined : again.code });
+        return again;
+      }));
+    };
     const port = expectedPort
       ? (nativePort === expectedPort ? expectedPort : null)
       : getNativePort();
@@ -1577,10 +1728,6 @@ function sendNativeMessage(message, expectedPort = null, afterReplacement = fals
     }
 
     const id = ++messageId;
-    // A request that is no object carries no fields, as spreading it did.
-    const request = isRecord(message) ? message : {};
-    const action = request.action;
-    const isSave = action === "save_block";
 
     const expire = () => {
       if (pendingCallbacks.has(id)) {
@@ -1589,7 +1736,7 @@ function sendNativeMessage(message, expectedPort = null, afterReplacement = fals
       }
     };
     /** @type {PendingCall} */
-    const entry = { resolve, timeout: setTimeout(expire, timeoutForAction(action)), action, restart: null };
+    const entry = { resolve, timeout: setTimeout(expire, timeoutForAction(action)), action, restart: null, port };
     // Each sign of work starts the Save's deadline again (Н9).
     if (isSave) {
       entry.restart = () => {
@@ -1605,11 +1752,24 @@ function sendNativeMessage(message, expectedPort = null, afterReplacement = fals
       // would take for an answer.
       port.postMessage(isSave ? { ...request, _progress: true, _messageId: id } : { ...request, _messageId: id });
     } catch (error) {
+      // A port that cannot carry a request is dead: the next request, and the
+      // resend below, connect again.
       clearTimeout(entry.timeout);
       pendingCallbacks.delete(id);
+      dropNativePort(port);
+      try {
+        port.disconnect();
+      } catch {
+        // Already closed.
+      }
+      void journalConnection("send_failed", { action });
       resolve({ ok: false, error: failureText(error), code: "native_disconnected", outcome: "unknown" });
     }
   });
+  // A pending update waits for a Save however it ends: an answer, a broken
+  // connection, a deadline (К4). The outer call checks once its resend ended.
+  if (isSave && !afterReplacement) void sent.finally(scheduleReloadCheck);
+  return sent;
 }
 
 /** @param {unknown} tag */
@@ -2335,7 +2495,7 @@ async function readXSyndication(tweetId) {
 // ── YouTube channel ───────────────────────────────────────────────────────
 //
 // The author of a YouTube clip is the channel of the video its address names
-// (SPEC_CARD_ASSOCIATIONS.md, «Клиппер: канал YouTube»). oEmbed answers for
+// (SPEC_ELEMENT_ASSOCIATIONS.md, «Клиппер: канал YouTube»). oEmbed answers for
 // exactly that video id; the page's markup may still describe the video shown
 // before an in-page navigation. Asked here, where <all_urls> reaches YouTube
 // from any page host, and without cookies. Any failure answers no channel:
@@ -2790,3 +2950,16 @@ chrome.runtime.onMessage.addListener((/** @type {unknown} */ message, sender, se
 
   return false;
 });
+
+// ── Worker start (SPEC_CLIPPER.md, К4, 25.11.2026) ───────────────────────
+//
+// A reload an earlier run of this worker made pending and did not do (the
+// browser stopped the worker while a clipper held it) is checked again as
+// soon as the worker runs: no close of a clipper may be left to hear.
+async function resumePendingReload() {
+  const { mineReloadPending } = await chrome.storage.session.get("mineReloadPending");
+  if (typeof mineReloadPending !== "string") return;
+  void journalConnection("reload_resumed", { installed: mineReloadPending });
+  scheduleReloadCheck();
+}
+void resumePendingReload().catch((error) => console.warn("[Mine] the pending update was not checked:", failureText(error)));

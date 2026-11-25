@@ -1144,6 +1144,106 @@ async function checkNativeHelperReplies() {
   }
 }
 
+// A helper whose processes go the ways an update ends one (SPEC_CLIPPER.md,
+// К4, 25.11.2026). Each process counts itself in `countPath`. The first
+// answers its first request and ends on reading the second, without an
+// answer, as a process that is gone. The second answers its first request
+// and refuses the second as a replaced helper does (native_host.rs,
+// `host_replaced`), then ends. Every later one answers everything. An answer
+// names the process that gave it.
+const RECONNECT_HELPER = `import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+const [identityPath, countPath] = process.argv.slice(2);
+const generation = (existsSync(countPath) ? Number(readFileSync(countPath, 'utf8')) : 0) + 1;
+writeFileSync(countPath, String(generation));
+let input = Buffer.alloc(0);
+let read = 0;
+const reply = (answer) => {
+  const bytes = Buffer.from(JSON.stringify(answer));
+  const header = Buffer.alloc(4);
+  header.writeUInt32LE(bytes.length);
+  process.stdout.write(Buffer.concat([header, bytes]));
+};
+process.stdin.on('data', (chunk) => {
+  input = Buffer.concat([input, chunk]);
+  while (input.length >= 4 && input.length >= 4 + input.readUInt32LE(0)) {
+    const length = input.readUInt32LE(0);
+    const request = JSON.parse(input.subarray(4, 4 + length).toString('utf8'));
+    input = input.subarray(4 + length);
+    read += 1;
+    if (generation === 1 && read === 2) process.exit(0);
+    if (generation === 2 && read === 2) {
+      reply({ _messageId: request._messageId, ok: false, code: 'host_replaced', outcome: 'not_committed', error: 'The Mine helper was updated. Reconnecting.' });
+      process.stdout.end(() => process.exit(0));
+      return;
+    }
+    reply({ _messageId: request._messageId, ok: true, connected: true, features: [], generation,
+      extension_build_id: JSON.parse(readFileSync(identityPath, 'utf8')).buildId });
+  }
+});
+`;
+
+// The helper goes under the clipper's request (SPEC_CLIPPER.md, К4,
+// 25.11.2026): the process ends, or a newer helper replaced it. The request
+// goes once more to a new process and gets its answer; the clipper never hears
+// «not connected». The journal of the connection names each step, with no
+// page or path in it. Runs in its own profile with a disposable helper.
+async function checkHelperGoneUnderRequest() {
+  const sandbox = mkdtempSync(join(tmpdir(), 'mine-clipper-reconnect-'));
+  const profile = join(sandbox, 'profile');
+  const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+  let browser;
+  try {
+    const hostName = readFileSync(join(extension, 'background.js'), 'utf8').match(/const HOST_NAME = "([^"]+)";/)?.[1];
+    assert.ok(hostName, 'packaged native host name is unavailable');
+    const helper = join(sandbox, 'helper.mjs');
+    writeFileSync(helper, RECONNECT_HELPER);
+    const launcher = join(sandbox, 'helper');
+    writeFileSync(launcher, `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(helper)} ${quote(join(extension, 'dist/runtime-identity.json'))} ${quote(join(sandbox, 'count'))} "$@"\n`, { mode: 0o700 });
+    mkdirSync(join(profile, 'NativeMessagingHosts'), { recursive: true });
+    writeFileSync(join(profile, `NativeMessagingHosts/${hostName}.json`), JSON.stringify({
+      name: hostName, description: 'Disposable Mine reconnect acceptance', path: launcher,
+      type: 'stdio', allowed_origins: [`chrome-extension://${extensionId}/`],
+    }));
+    browser = await chromium.launchPersistentContext(profile, {
+      channel: 'chromium', headless: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+    const worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker', { timeout: 15_000 });
+    const page = await browser.newPage();
+    await page.route('**/dist/assets/*', (route) => route.abort());
+    await page.goto(`chrome-extension://${extensionId}/dist/index.html`);
+    const ask = (action) => checkedBackgroundMessage(page, { action: 'nativeMessage', payload: { action } });
+
+    assert.equal((await ask('get_status')).generation, 1);
+    // The first process ends on reading the request: the request goes to the second.
+    assert.equal((await ask('list_channels')).generation, 2, 'the request was not sent again after the helper ended');
+    // The second is replaced: the request goes to the third.
+    assert.equal((await ask('get_status')).generation, 3, 'the request was not sent again after the helper was replaced');
+    assert.equal((await ask('list_channels')).generation, 3, 'the next request did not keep the new connection');
+
+    const journal = await pollUntil(async () => {
+      const entries = (await worker.evaluate(() => chrome.storage.local.get('mineConnectionJournal'))).mineConnectionJournal ?? [];
+      return entries.filter((entry) => entry.event === 'retry_result').length === 2 ? entries : undefined;
+    }, 'the journal of the connection did not record both resends');
+    const steps = journal.map(({ event, action, code, ok }) => [event, action ?? null, code ?? null, ok ?? null]);
+    assert.deepEqual(steps.filter(([event]) => event !== 'connect'), [
+      ['disconnect', null, null, null],
+      ['retry', 'list_channels', 'native_disconnected', null],
+      ['retry_result', 'list_channels', null, true],
+      ['host_replaced', null, null, null],
+      ['retry', 'get_status', 'host_replaced', null],
+      ['retry_result', 'get_status', null, true],
+    ], JSON.stringify(journal));
+    assert.equal(journal.every((entry) => entry.build === report.runtimeIdentity.buildId && !Number.isNaN(Date.parse(entry.at))), true,
+      JSON.stringify(journal));
+    assert.equal(JSON.stringify(journal).includes(sandbox), false, 'the journal of the connection names a path');
+  } finally {
+    await browser?.close();
+    // Allocated above for this check only, never a user profile or helper.
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+
 // A server of a check, closed with the connections the browser still holds open:
 // a socket it opened ahead without a request keeps `close` waiting for minutes.
 function closedServer(server) {
@@ -2464,6 +2564,75 @@ async function checkUpdateReloadsWorker() {
   }
 }
 
+// The update waits for the clipper windows and applies once the last one
+// closes (SPEC_CLIPPER.md, К4, 25.11.2026). Two clipper windows are open when
+// the next build is installed; closing one keeps the old worker, closing the
+// other reloads into the new build without anything else asked of the
+// extension. The journal records the reload. Runs on a copy in its own
+// profile.
+async function checkUpdateAfterLastClipperCloses() {
+  const sandbox = mkdtempSync(join(tmpdir(), 'mine-clipper-close-update-'));
+  const installed = join(sandbox, 'extension');
+  const profile = join(sandbox, 'profile');
+  let browser;
+  try {
+    cpSync(extension, installed, { recursive: true });
+    registerUpdateHelper(sandbox, profile, installed);
+    browser = await chromium.launchPersistentContext(profile, {
+      channel: 'chromium', headless: true,
+      args: [`--disable-extensions-except=${installed}`, `--load-extension=${installed}`],
+    });
+    let worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker', { timeout: 15_000 });
+    await enableDeveloperMode(browser);
+    const openWindow = async () => {
+      const source = await browser.newPage();
+      await source.goto('about:blank');
+      const opened = browser.waitForEvent('page', { timeout: 15_000 });
+      await worker.evaluate(async () => {
+        const tab = (await chrome.tabs.query({})).filter((candidate) => candidate.url === 'about:blank').at(-1);
+        if (!tab) throw new Error('No source tab for the clipper window');
+        await openClipperUi(tab);
+      });
+      const popup = await opened;
+      await popup.waitForURL(/\/dist\/index\.html/, { timeout: 15_000 });
+      return popup;
+    };
+    const first = await openWindow();
+    const second = await openWindow();
+
+    const next = installNextBuild(sandbox, installed, { name: 'after-close' });
+    const status = await worker.evaluate(() => sendNativeMessage({ action: 'get_status' }));
+    assert.equal(status.extension_build_id, next.buildId, JSON.stringify(status));
+    await pollUntil(async () => (await worker.evaluate(() => chrome.storage.session.get('mineReloadPending'))).mineReloadPending,
+      'the worker did not see the installed build');
+
+    await first.close();
+    // Longer than the check after a close and the check of a held reload.
+    await new Promise((resolve) => setTimeout(resolve, 6_500));
+    assert.equal(await worker.evaluate(() => globalThis.MineBuildIdentity?.buildId), report.runtimeIdentity.buildId,
+      'the extension reloaded under an open clipper window');
+    assert.equal((await worker.evaluate(() => chrome.storage.session.get('mineReloadPending'))).mineReloadPending, next.buildId);
+
+    const reloaded = browser.waitForEvent('serviceworker', { timeout: 15_000, predicate: (candidate) => candidate.url() === next.workerUrl });
+    // A failure below closes the browser under this wait; it reports nothing.
+    reloaded.catch(() => undefined);
+    await second.close();
+    worker = await reloaded.catch((error) => {
+      throw new Error('the update did not apply once the last clipper window closed', { cause: error });
+    });
+    assert.equal(await worker.evaluate(() => globalThis.MineBuildIdentity?.buildId), next.buildId);
+    const journal = (await worker.evaluate(() => chrome.storage.local.get('mineConnectionJournal'))).mineConnectionJournal ?? [];
+    const reload = journal.find((entry) => entry.event === 'reload');
+    assert.ok(reload, `the journal has no reload: ${JSON.stringify(journal)}`);
+    assert.deepEqual({ build: reload.build, installed: reload.installed }, { build: report.runtimeIdentity.buildId, installed: next.buildId });
+    assert.ok(journal.some((entry) => entry.event === 'reload_held' && entry.reason === 'clipper open'), JSON.stringify(journal));
+  } finally {
+    await browser?.close();
+    // Allocated above for this check only, never a user profile or extension.
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+
 const UPDATE_WAITS_FOR_CLIPPER = 'Mine was updated. Close the open clipper to finish the update, then open Mine again.';
 
 /// Stop the worker at `url` the way the browser stops an idle one.
@@ -2828,10 +2997,12 @@ try {
   context = undefined;
   await checkXPageWorldAfterReload();
   await checkNativeHelperReplies();
+  await checkHelperGoneUnderRequest();
   await checkPageFileRoute();
   await checkBrowserRestartRunsBuildOnDisk();
   await checkUpdateReloadsWorker();
   await checkIconClickAfterUpdate();
+  await checkUpdateAfterLastClipperCloses();
   Object.assign(report, { ok: true, scope: 'chromium-extension-worker-wasm',
     fixtures: fixtures.length, headless: true, temporaryProfile: true,
     persistedHandleBlobReceipt: true, browserRestarts: 3, popupSaveToFile: true,
@@ -2853,6 +3024,8 @@ try {
     pageWorldScriptsPutIntoTabOpenBeforeReload: true,
     iconClickAfterContentScriptUpdateReloads: true, keptClipHoldsNoUpdateAndCrossesReload: true,
     liveClipperHoldsUpdateAndPageSaysSo: true,
+    requestSentAgainAfterHelperEnded: true, requestSentAgainAfterHelperReplaced: true, connectionJournalWithoutPaths: true,
+    updateAppliesAfterLastClipperWindowCloses: true,
     overlayStyledOnPageOnDisk: true, svgPageOpensClipperWindow: true, localStorageKeepsRecordPast10MB: true,
     pictureFileFromBrowserWithoutRequest: true, pictureOutsideCacheLeftToHelper: true,
     pageFileRouteOnTwoDomains: true,

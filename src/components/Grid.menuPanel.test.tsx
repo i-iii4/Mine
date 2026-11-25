@@ -93,7 +93,7 @@ describe("the feed's right click menu in the menu panel", () => {
     expect(invokes("menu_panel_close")).toEqual([expect.objectContaining({ menu: 1, reason: "source" })]);
   });
 
-  // SPEC_CARD_STATES.md, С7.8 (user's decision of 16.11.2026): the card a
+  // SPEC_ELEMENT_STATES.md, С7.8 (user's decision of 16.11.2026): the card a
   // right click opened the menu panel on keeps its hover look while the menu
   // is up, and after it closed until the pointer shows itself off the card.
   it("holds the right-clicked card in its hover look while its menu is up in the panel", async () => {

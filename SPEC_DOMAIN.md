@@ -2,7 +2,7 @@
 
 **Состояние:** реализовано. Источник: PLAN.md, Phase 2. **Сверка с кодом:** 15.11.2026, раздел `domain/vault` и существование названных файлов.
 
-Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_BLOCK.md](SPEC_BLOCK.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)
+Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)
 
 Чистые `block/collection/channel/markdown/search/tag/article_audio` находятся
 в `mine-core/src/domain`; прежние native-модули их переэкспортируют.

@@ -102,13 +102,13 @@ interface CardProps {
   hoverEnabled?: boolean;
   /// Whether the pointer has arrived on this card: only then do its hover
   /// buttons and lift answer `:hover`. The feed arms the card a settling
-  /// pointer reached, never one a sweep crosses (SPEC_CARD_STATES.md, С8.6);
+  /// pointer reached, never one a sweep crosses (SPEC_ELEMENT_STATES.md, С8.6);
   /// outside the feed a card is always armed.
   hoverArmed?: boolean;
   /// A menu a right click opened on this card is up, or has closed and the
   /// pointer has not shown itself off the card since: the card keeps the
   /// look the pointer's hover gives it, though the hover engine answers
-  /// nothing meanwhile (SPEC_CARD_STATES.md, С7.8).
+  /// nothing meanwhile (SPEC_ELEMENT_STATES.md, С7.8).
   menuHeld?: boolean;
   dragBlocks?: readonly LightBlock[];
   clearSelectionOnDragStart?: () => void;
@@ -162,7 +162,7 @@ interface GraphicSurfaceProps extends React.HTMLAttributes<HTMLDivElement> {
   liftOutline?: boolean;
   /** The slot shows a video, playing or as its poster: the window and the
    *  plane keep one compositing layer each for the card's whole life in the
-   *  feed, so a lift only moves them (SPEC_CARD_STATES.md, С8.4). */
+   *  feed, so a lift only moves them (SPEC_ELEMENT_STATES.md, С8.4). */
   videoLayer?: boolean;
 }
 
@@ -208,7 +208,7 @@ function PendingPreviewFallback() {
   return usePreviewState() === "pending" ? <PreviewPendingFill /> : null;
 }
 
-/// An image card whose preview is not built yet (SPEC_CARD_MEDIA_GEOMETRY.md,
+/// An image card whose preview is not built yet (SPEC_ELEMENT_MEDIA_GEOMETRY.md,
 /// «Карточка без превью»): the same box `CardSourcelessSurface` fills, the
 /// quiet fill instead of the card's name and file. Exported so the
 /// design-system showcase draws this state from the product.
@@ -268,7 +268,7 @@ export function CardSourcelessSurface({
 }
 
 /// What a media slot says when its media is not there and not coming: the
-/// file is gone, or its preview cannot be read (SPEC_CARD_UNIFIED.md, Е7).
+/// file is gone, or its preview cannot be read (SPEC_ELEMENT_UNIFIED.md, Е7).
 function SourcelessMessage({
   label,
   mediaFile,
@@ -309,7 +309,7 @@ function SourcelessMessage({
 /// its top and sides and the frame's or the media's outline at its bottom
 /// (SPEC_FEED_DISPLAY.md, Д20), so the media's edge always lies under a line
 /// and its visible corner is the line's inner one, at the bottom as at the
-/// top. On a card lift (SPEC_CARD_STATES.md, С8) the window rises with the
+/// top. On a card lift (SPEC_ELEMENT_STATES.md, С8) the window rises with the
 /// text under it, keeping its corners, while the plane drifts back half that
 /// distance: the clip's top edge holds still, the window shrinks from the
 /// bottom and the picture inside moves up by half the lift. The clip cuts the
@@ -461,7 +461,7 @@ export const Card = memo(function Card({ block, vaultPath, thumbsRootPath, thumb
       style={lifts ? cardLiftStyle(descriptor) : undefined}
       className={cn(
         // The card's keyboard focus is the feed's (`data-feed-grid-item-focused`,
-        // SPEC_CARD_STATES.md, С1). DOM focus lands here only from a press,
+        // SPEC_ELEMENT_STATES.md, С1). DOM focus lands here only from a press,
         // and WebKit turns :focus-visible on at the next key, so the card
         // draws no ring of its own.
         "h-full outline-none",
@@ -509,7 +509,7 @@ function hasTextPart(descriptor: CardLayoutDescriptor): boolean {
 }
 
 /// Whether the lift brings up a caption: the presentation keeps the card's
-/// text for it (`media`), and the card has text (SPEC_CARD_UNIFIED.md, Е12).
+/// text for it (`media`), and the card has text (SPEC_ELEMENT_UNIFIED.md, Е12).
 function hasLiftCaption(descriptor: CardLayoutDescriptor): boolean {
   return descriptor.textShown === "on-lift" && hasCardText(descriptor.text);
 }
@@ -538,7 +538,7 @@ const COLLECTIONS_ROW_REACH_PX = 8 + 24 - 6 + EDGE_VISUAL_GAP_PX;
 /// How far a card rises so the gap from its last line to the row's letters is
 /// the same 14px: the reach less the card's own room under its last letters at
 /// rest, which is that same gap under a text part (Д25) and nothing under
-/// media that fills the card or under an empty card (SPEC_CARD_UNIFIED.md, Е12).
+/// media that fills the card or under an empty card (SPEC_ELEMENT_UNIFIED.md, Е12).
 function collectionsRowLiftStyle(textPart: boolean): CSSProperties {
   const ownSpace = textPart ? EDGE_VISUAL_GAP_PX : 0;
   // `--card-lift`: the CSS custom property the lift rules in global.css read.
@@ -618,8 +618,8 @@ function fitLiftCaption(text: CardLayoutText, capPx: number | null): LiftCaption
 /// `media` shows a card's media alone. A lift reveals the card's own text
 /// under it, rising with the action row: its title, text and author, clamped
 /// shorter than in `cards` (title and author one line, text two) so the media
-/// keeps the card (SPEC_CARD_STATES.md, С8.7). Nothing is put in place of a
-/// text the card does not have (SPEC_CARD_UNIFIED.md, Е12). The lift is as
+/// keeps the card (SPEC_ELEMENT_STATES.md, С8.7). Nothing is put in place of a
+/// text the card does not have (SPEC_ELEMENT_UNIFIED.md, Е12). The lift is as
 /// tall as this caption, so its height is handed to the frame as
 /// `--card-lift`; it never takes more than 60% of the card: past that the
 /// caption keeps the whole lines that fit (`fitLiftCaption`), never a line
@@ -717,7 +717,7 @@ const CARD_SHADOW_CLASS: Record<CardShadow, string | null> = {
 
 /// A card drawn outside the feed is the feed's own card: the presentation the
 /// feed shows now (`Show`), the same title rule, media geometry, surface and
-/// corner (SPEC_CARD_STATES.md, С10). Nothing in it can be pressed.
+/// corner (SPEC_ELEMENT_STATES.md, С10). Nothing in it can be pressed.
 /// `unfolded` shows everything the feed card's lift brings up, without the
 /// lift (07.10.2026): a preview has no further hover to reveal more, so its
 /// content stays whole from its top, a bare media card's caption stands
@@ -818,7 +818,7 @@ function PreviewCollectionsRow({ collections }: { collections: readonly string[]
 }
 
 /// The frame of a preview window's content that is not a card: a
-/// collection over its name in the sidebar (SPEC_CARD_STATES.md, С7.12). The
+/// collection over its name in the sidebar (SPEC_ELEMENT_STATES.md, С7.12). The
 /// unfolded preview's own frame, `StaticCard`'s: the card's line, corner,
 /// fill and shadow, `width` wide, the height its content takes.
 export function PreviewCardFrame({
@@ -1141,7 +1141,7 @@ const CARD_TEXT_CLAMP_CLASS: Readonly<Record<number, string>> = {
   8: "line-clamp-8",
 };
 
-/// The body of every card (SPEC_CARD_UNIFIED.md, Е5, Е8): the shown media on
+/// The body of every card (SPEC_ELEMENT_UNIFIED.md, Е5, Е8): the shown media on
 /// top, across the frame's inner width, and the text part under it. Either
 /// part may be absent: media with no text part under it fills the card, text
 /// without media is the whole body, and a card without content is the frame
@@ -1220,9 +1220,9 @@ const CardBody = memo(function CardBody({
   );
 });
 
-/// A card's media slot (SPEC_CARD_UNIFIED.md, Е5, Е7). Its shape is the
+/// A card's media slot (SPEC_ELEMENT_UNIFIED.md, Е5, Е7). Its shape is the
 /// painted artifact's, the provisional envelope while that is not measured
-/// (SPEC_CARD_MEDIA_GEOMETRY.md), and the layout reserved its height from the
+/// (SPEC_ELEMENT_MEDIA_GEOMETRY.md), and the layout reserved its height from the
 /// same number. Media with no text part under it fills the card, the box the
 /// layout reserved, and the shape only shapes it where no box is given
 /// (measurement). Width is claimed explicitly all the same: with height alone,
@@ -1395,7 +1395,7 @@ function PreviewPicture({
     // A preview on the way is a fill, not a card that names its file: during
     // a space's first preview pass every picture is here, and a file name on
     // each reads as breakage. The name and file stay for a preview that is
-    // not coming (SPEC_CARD_MEDIA_GEOMETRY.md, «Карточка без превью»).
+    // not coming (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Карточка без превью»).
     return previewState === "pending" ? (
       <PreviewPendingFill />
     ) : (
@@ -1426,7 +1426,7 @@ function PreviewPicture({
 
 /// One picture from its own tile: a post's picture paints its tile, never the
 /// card's whole preview, which may be built from another file
-/// (SPEC_CARD_MEDIA_GEOMETRY.md). Without a tile the slot is the pending fill
+/// (SPEC_ELEMENT_MEDIA_GEOMETRY.md). Without a tile the slot is the pending fill
 /// while the preview is on the way and a neutral surface otherwise.
 function TilePicture({
   item,
@@ -1538,7 +1538,7 @@ function GalleryTiles({
             style={tileStyle}
             data-card-media-tile=""
             // The open card's window finds the tile of its own picture by it
-            // (SPEC_CARD_PEEK.md, О10, п. 3).
+            // (SPEC_ELEMENT_PEEK.md, О10, п. 3).
             data-card-media-source={item.sourcePath}
           >
             {!measurementMode && !item.isVideo && (
@@ -1589,7 +1589,7 @@ function textGapsFor(lines: readonly CardTextLine[]) {
 /// The body of every framed card that may stack text under media: posts,
 /// articles, X and Instagram posts, pictures `cards` frames as posts, and
 /// links. Its media, when it has one, comes first; its text part follows and
-/// rises with the lift (SPEC_CARD_STATES.md, С8.2, С8.3). When the card's
+/// rises with the lift (SPEC_ELEMENT_STATES.md, С8.2, С8.3). When the card's
 /// descriptor stands text under the media (`textUnderMedia`), the text part
 /// opens with the media's outline (SPEC_FEED_DISPLAY.md, Д20): outside the
 /// media, hugging its bottom edge and rounded corners, so at the media's

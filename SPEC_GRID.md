@@ -2,7 +2,7 @@
 
 **Состояние:** частично: в коде один путь, виртуализированная раскладка на JS; Path A (CSS Grid Lanes) не реализован. Источник: раздел «Текущий статус rollout» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
-Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PRINCIPLES.md](PRINCIPLES.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_BLOCK.md](SPEC_BLOCK.md) | [DEVLOG.md](DEVLOG.md)
+Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PRINCIPLES.md](PRINCIPLES.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [DEVLOG.md](DEVLOG.md)
 
 ---
 
@@ -237,7 +237,7 @@ export function computeCardHeight(
 ```
 
 Одна формула для всех карточек (06.10.2026,
-[SPEC_CARD_UNIFIED.md](SPEC_CARD_UNIFIED.md), Е13): вид записи на высоту не
+[SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md), Е13): вид записи на высоту не
 влияет, только показанное содержимое из описания карточки
 (`deriveCardLayoutDescriptor`):
 
@@ -248,7 +248,7 @@ export function computeCardHeight(
   клампленную в `1:2 … 2:1`; пока артефакт не создан, пропорция `null` и
   слот берёт предварительный конверт `PROVISIONAL_MEDIA_ASPECT`
   (`data-card-preview-geometry="pending"`), а не выдуманный квадрат. Полный
-  контракт: [SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md);
+  контракт: [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md);
 - текстовая часть, если показана: строки заголовка (до 2), текста (до 3 под
   медиа, до 8 без медиа) и автора (1), перенесённые по ширине
   `innerWidth − 16` через `wordWidths`, с зазорами Д25 из

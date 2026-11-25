@@ -36,7 +36,7 @@ describe("capture result shared by preview and Save", () => {
   });
 });
 
-// SPEC_CARD_ASSOCIATIONS.md, «Клиппер: канал YouTube».
+// SPEC_ELEMENT_ASSOCIATIONS.md, «Клиппер: канал YouTube».
 describe("author written by Save", () => {
   const kinds = ["content", "link", "screenshot", "image", "video"] as const;
   const video: PageMetadata = {

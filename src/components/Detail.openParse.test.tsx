@@ -69,7 +69,7 @@ function articleBody(title: string, embed: (index: number) => string): string {
 beforeAll(async () => {
   installCodeMirrorLayoutStubs();
   // The editor's part of the bundle is loaded before a card opens, as the
-  // card's window loads it (SPEC_CARD_PEEK.md, О12): the editor then comes
+  // card's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
   // when its session opens, not after the module's import, whose time
   // depends on how busy the machine is.
   await preloadNoteEditor();

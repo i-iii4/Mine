@@ -9,7 +9,7 @@ import type { FeedShow } from "@/lib/feedDisplay";
 import { clampCardAspect } from "@/lib/cardAspect";
 import { parseYoutubeSource } from "@/lib/youtubeSource";
 
-// One card (SPEC_CARD_UNIFIED.md). What a card shows is decided by its content
+// One card (SPEC_ELEMENT_UNIFIED.md). What a card shows is decided by its content
 // alone: its media and its text (Е3). The kind of record the content comes
 // from decides only how each part is read from the record's data (a picture's
 // title is only a real heading, an X post has none); the card's look never
@@ -32,7 +32,7 @@ export interface CardLayoutMediaItem {
 /// picture, a link's page picture), one picture from its own tile (a post's
 /// picture), one video (playing or its poster), or several media as a gallery
 /// (Д21). The shape the slot is laid out at always comes from the artifact it
-/// paints (SPEC_CARD_MEDIA_GEOMETRY.md).
+/// paints (SPEC_ELEMENT_MEDIA_GEOMETRY.md).
 export type CardMediaPaint =
   | { kind: "preview" }
   | { kind: "tile"; item: CardLayoutMediaItem | null }
@@ -87,7 +87,7 @@ export interface CardLayoutDescriptor {
   /// with its outline, the frame's ring mirrored under it.
   textUnderMedia: boolean;
   /// The card rises on hover and under keyboard focus, bringing up its row of
-  /// collections (SPEC_CARD_STATES.md, С8). In `media-only` no card does:
+  /// collections (SPEC_ELEMENT_STATES.md, С8). In `media-only` no card does:
   /// hover brings up its top buttons alone (SPEC_FEED_DISPLAY.md, Д31).
   lifts: boolean;
 }
@@ -351,7 +351,7 @@ function mediaItemsFromManifestTiles(
     // downscaled or clamped to a different shape than its original, and laying
     // out from the original then crops what is actually drawn. Null stays null:
     // an unmeasured tile is a state, not a shape.
-    // See SPEC_CARD_MEDIA_GEOMETRY.md.
+    // See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
     aspectRatio: aspectRatioFromDimensions(tile.previewWidth, tile.previewHeight),
     isVideo: tile.isVideo,
     isVideoPoster: tile.isVideoPoster,
@@ -372,7 +372,7 @@ function isEmbeddableVideoUrl(url: string | null): boolean {
 /// by the generator that produced it. No fallback chain — a card whose artifact
 /// geometry is unknown is in a state of its own (see
 /// `previewGeometryState`), not a card with an invented square.
-/// Contract: `SPEC_CARD_MEDIA_GEOMETRY.md`.
+/// Contract: `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
 function imageSurfaceAspectRatio(
   previewManifest: ReturnType<typeof parsePreviewManifest>,
 ): number | null {
@@ -386,7 +386,7 @@ function imageSurfaceAspectRatio(
 /// (the whole preview, else its one tile), clamped into the card range, or null
 /// while that artifact is not measured. Source dimensions are never read.
 /// Shared by videos, a post's or an article's one video, and a link's page
-/// picture. Contract: `SPEC_CARD_MEDIA_GEOMETRY.md`.
+/// picture. Contract: `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
 function singleArtifactAspectRatio(
   previewManifest: ReturnType<typeof parsePreviewManifest>,
   mediaItems: readonly CardLayoutMediaItem[],
@@ -397,7 +397,7 @@ function singleArtifactAspectRatio(
 
 /// Shape of the one media a post or an article paints, read from the image it
 /// paints and clamped into the card range; null while that image is not
-/// measured (SPEC_CARD_MEDIA_GEOMETRY.md; SPEC_AUDIT_FIXES.md, Д1.2, Д1.6).
+/// measured (SPEC_ELEMENT_MEDIA_GEOMETRY.md; SPEC_AUDIT_FIXES.md, Д1.2, Д1.6).
 /// A picture paints its own tile (`GalleryTileImage`), never the card's whole
 /// preview: that one is built from `file`, then `thumbnail`, then the body, so
 /// a page picture or a video poster kept in `thumbnail` has its own shape. A
@@ -472,7 +472,7 @@ function mediaRecordContent(
 
   if (hasVideoMediaSignal(block, previewManifest, items)) {
     // The poster's shape, clamped like any media; the artifact, or nothing:
-    // the source file's size is never read (SPEC_CARD_MEDIA_GEOMETRY.md).
+    // the source file's size is never read (SPEC_ELEMENT_MEDIA_GEOMETRY.md).
     return {
       source: "video",
       media: {

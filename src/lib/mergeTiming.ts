@@ -1,4 +1,4 @@
-// The measurement of one card merge (SPEC_CARD_MERGE.md, «Замер слияния»):
+// The measurement of one card merge (SPEC_ELEMENT_MERGE.md, «Замер слияния»):
 // one line in `Mine.log` per merge, from the press on Merge to the feed drawn
 // again. The command times its own steps and hands them back; the page adds
 // the wait for the answer, the feed's reading and the frame after it. Numbers

@@ -1,4 +1,4 @@
-// The sidebar's preview window over a collection's name (SPEC_CARD_STATES.md,
+// The sidebar's preview window over a collection's name (SPEC_ELEMENT_STATES.md,
 // С7.12; user's decision of 15.11.2026): the window's second content, its
 // trigger and its way to and from a thumbnail's card. jsdom lays nothing
 // out: the boxes the rules read are given.

@@ -1,6 +1,6 @@
 // The expanded card in headless Chromium. The image frame: the original
 // replaces the preview without moving or resizing the frame, both layers fill
-// it, and a smaller window keeps the proportion (SPEC_CARD_MEDIA_GEOMETRY.md).
+// it, and a smaller window keeps the proportion (SPEC_ELEMENT_MEDIA_GEOMETRY.md).
 // The layout (SPEC_FRONTEND.md, «Раскладка открытой карточки»): beside a
 // sidebar the content stands centred between it and the panel's column
 // (the line before the panel, Р2), the view stacks when both margins reach

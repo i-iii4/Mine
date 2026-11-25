@@ -18,6 +18,10 @@ import { useCardPictureVersionsRevision } from "@/lib/pictureVersions";
 import { useHoverIntent } from "@/hooks/useHoverIntent";
 import { RestingPointer } from "@/lib/restingPointer";
 import type { GraphPreferences } from "@/lib/graphPreferences";
+import {
+  DEFAULT_GRAPH_COLLECTION_ENTRY,
+  type GraphCollectionEntry,
+} from "@/lib/graphCollectionEntry";
 import { GRAPH_CONTEXT_OPACITY } from "@/lib/colorLaw";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { HoverPreviewWindowLayer, useHoverPreviewWindow } from "./HoverPreviewWindow";
@@ -106,6 +110,10 @@ export interface GraphViewProps {
   loadedBlocks: LightBlock[];
   thumbVersions: ReadonlyMap<string, number>;
   graphPreferences: GraphPreferences;
+  /// Where a collection opened by a switch enters when the graph on screen
+  /// does not hold it (SPEC_GRAPH_VIEW.md, ВК1–ВК8): the middle of the
+  /// frame, or the place the layout gives it with the camera gliding there.
+  collectionEntry?: GraphCollectionEntry;
   hoverPreviewFrozen?: boolean;
   selectedSlug?: string | null;
   detailOpen?: boolean;
@@ -139,6 +147,18 @@ export interface GraphViewHandle {
 
 const GRAPH_FIT_PADDING_PX = 40;
 
+/// The point of the graph under the middle of the canvas, where the camera
+/// stands now (SPEC_GRAPH_VIEW.md, ВК3). Before the canvas exists its camera
+/// will open on the graph's origin (ВК8).
+function frameCentre(
+  graph: ForceGraphMethods<GraphCanvasNode, GraphCanvasLink> | undefined,
+): { x: number; y: number } {
+  // force-graph answers null until its canvas exists, whatever its typing.
+  const centre: { x: number; y: number } | null = graph ? graph.centerAt() : null;
+  if (!centre || !Number.isFinite(centre.x) || !Number.isFinite(centre.y)) return { x: 0, y: 0 };
+  return { x: centre.x, y: centre.y };
+}
+
 /// The camera that shows the whole graph with `padding` pixels around it,
 /// as the library's own fit does, within the zoom bounds.
 function fitCameraTarget(
@@ -168,6 +188,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   loadedBlocks,
   thumbVersions,
   graphPreferences,
+  collectionEntry = DEFAULT_GRAPH_COLLECTION_ENTRY,
   hoverPreviewFrozen = false,
   selectedSlug = null,
   detailOpen = false,
@@ -198,7 +219,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   // Whether the pointer is over the graph's surface. The graph answers hover
   // only then, and only while no open card covers it (SPEC_GRAPH_VIEW.md,
-  // «Hover»; SPEC_CARD_STATES.md, С7.10). force-graph keeps the last point
+  // «Hover»; SPEC_ELEMENT_STATES.md, С7.10). force-graph keeps the last point
   // its container heard and reads the node under it every frame; it never
   // forgets that point on leave, so a node drifting under it afterwards (the
   // layout cooling after a click, a new snapshot after Connect) opened a
@@ -226,7 +247,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   const loadSequenceRef = useRef(0);
   const acceptedRevisionRef = useRef<ProjectionRevision | null>(null);
   // The collection the pointer attends to, by the shared hover intent rule of
-  // the feed and the sidebar (SPEC_CARD_STATES.md, С7): its dimming waits for
+  // the feed and the sidebar (SPEC_ELEMENT_STATES.md, С7): its dimming waits for
   // the pointer to rest on it, a sweep across the graph dims nothing, and
   // once one has answered a neighbouring collection takes over at once
   // (SPEC_GRAPH_VIEW.md, «Hover»). The same engine gives the preview window its
@@ -275,6 +296,19 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   // collection restarts the whole layout from nothing — which is why the graph
   // used to be replaced rather than rearranged.
   const nodePositionsRef = useRef(new Map<string, { x: number; y: number }>());
+  // The nodes of the graph handed to the canvas, the one drawn on screen.
+  // The table above remembers every node the graph ever showed, so it cannot
+  // tell what the screen holds; this can (SPEC_GRAPH_VIEW.md, ВК1). Updated
+  // after a commit, so the next snapshot's layout reads the graph before it.
+  const shownNodeIdsRef = useRef<ReadonlySet<string>>(new Set());
+  // Collections renamed on their pill whose new node the screen does not
+  // hold yet: each takes the place of the pill it replaces (ВК5, МК6).
+  const renamedNodeIdsRef = useRef(new Set<string>());
+  // Read when a snapshot is laid out, not a dependency of that layout: a
+  // change of the way applies from the next switch and rebuilds nothing on
+  // screen (ВК7).
+  const collectionEntryRef = useRef(collectionEntry);
+  collectionEntryRef.current = collectionEntry;
   const focusPositionRef = useRef<{ x: number; y: number } | null>(null);
   const cameraPlanRef = useRef<GraphCameraPlan>(null);
   // Whether the person has moved the camera on this route. A later snapshot
@@ -463,9 +497,22 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     const snapshot = snapshotRef.current;
     if (!snapshot) return { nodes: [], links: [] };
     const carried = nodePositionsRef.current;
+    // Under `Center` on a collection route only the graph on screen keeps its
+    // places: a node it does not hold enters anew around the focus, whatever
+    // the table remembers of an earlier screen (ВК5). Under `Pan to it` the
+    // table is read as it always was (ВК6).
+    const shown = shownNodeIdsRef.current;
+    const renamed = renamedNodeIdsRef.current;
+    const screenDecides = collectionEntryRef.current === "center" && focusNodeId !== null;
+    const placeOf = (id: string) => (
+      screenDecides && !shown.has(id) && !renamed.has(id) ? undefined : carried.get(id)
+    );
     // Pinning happens only where the node already stands. Inventing a position
     // for it — the origin, the viewport centre — teleports the pill on click.
-    const focus = focusNodeId ? carried.get(focusNodeId) ?? null : null;
+    // A collection the graph on screen does not hold has no pill to teleport:
+    // under `Center` it stands in the middle of the frame (ВК3, ВК4).
+    let focus = focusNodeId ? placeOf(focusNodeId) ?? null : null;
+    if (!focus && screenDecides) focus = frameCentre(graphRef.current);
     focusPositionRef.current = focus;
     const pendingRename = pendingRenameRef.current;
     const renamedFrom = pendingRename && !snapshot.nodes.some((node) => node.id === pendingRename.fromId)
@@ -473,7 +520,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
       : null;
     let entering = 0;
     const nodes = snapshot.nodes.map((node) => {
-      const previous = carried.get(node.id);
+      const previous = placeOf(node.id);
       if (focus && node.id === focusNodeId) {
         return { ...node, x: focus.x, y: focus.y, fx: focus.x, fy: focus.y };
       }
@@ -505,6 +552,16 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     return { nodes, links: snapshot.links.map((link) => ({ ...link })) };
   }, [focusNodeId, linkIdentity, nodeIdentity]);
 
+  // What the canvas now draws is the graph on screen for the next snapshot
+  // (ВК1). A renamed collection's node, once drawn, stands for itself.
+  useLayoutEffect(() => {
+    const shown = new Set(graphData.nodes.map((node) => node.id));
+    shownNodeIdsRef.current = shown;
+    for (const id of renamedNodeIdsRef.current) {
+      if (shown.has(id)) renamedNodeIdsRef.current.delete(id);
+    }
+  }, [graphData]);
+
   const selectedNode = useMemo(
     () => graphData.nodes.find((node) => node.id === selectedNodeId) ?? null,
     [graphData.nodes, selectedNodeId],
@@ -521,7 +578,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
 
   // A layout effect, so the frame after the hover already starts the fade.
   // Dimming arrives at the hover's fade-in speed and leaves at its fade-out
-  // speed (SPEC_CARD_STATES.md, С7.6); the system's "Reduce motion" swaps at
+  // speed (SPEC_ELEMENT_STATES.md, С7.6); the system's "Reduce motion" swaps at
   // once. The graph keeps to the system and not to the Motion setting
   // (SPEC_MOTION_LEVELS.md, УД9).
   useLayoutEffect(() => {
@@ -881,6 +938,19 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
         // pinned here, and until the force follows it the drift is back.
         focusPositionRef.current = { x: node.x, y: node.y };
         if (graphRef.current) aimCenterForce(graphRef.current, focusPositionRef.current);
+      } else if (node.id === focusNodeId && node.fx !== undefined && node.fy !== undefined) {
+        // The hand moved the pinned focus: force-graph keeps a node pinned
+        // before the drag pinned where it was let go. The force follows the
+        // pin on every tick, under the hand and after the release; aimed at
+        // the old place it pulled the free nodes there while the pin stayed,
+        // and they drifted toward the screen's edge (user's report of
+        // 25.11.2026; SPEC_GRAPH_VIEW.md, «Rearranging Around An Opened
+        // Collection»).
+        const aim = focusPositionRef.current;
+        if (!aim || aim.x !== node.fx || aim.y !== node.fy) {
+          focusPositionRef.current = { x: node.fx, y: node.fy };
+          if (graphRef.current) aimCenterForce(graphRef.current, focusPositionRef.current);
+        }
       }
     }
     const graph = graphRef.current;
@@ -915,7 +985,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   const nodesById = useMemo(() => new Map(graphData.nodes.map((node) => [node.id, node])), [graphData.nodes]);
 
   // The one preview window, as the sidebar's and the open card's panel's
-  // (SPEC_CARD_STATES.md, С7.11). It stands by the node and moves with it.
+  // (SPEC_ELEMENT_STATES.md, С7.11). It stands by the node and moves with it.
   const previewWindow = useHoverPreviewWindow<GraphPreviewTarget, LightBlock | IndexedBlock>({
     intent: nodePointer,
     readCard: async (slug) => loadedBlocksBySlug.get(slug) ?? getBlock(slug),
@@ -993,7 +1063,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   }, [previewWindow, reportCollectionUnderPointer]);
 
   // A node being dragged answers nothing, and the answer in place clears at
-  // once (SPEC_CARD_STATES.md, С7.8).
+  // once (SPEC_ELEMENT_STATES.md, С7.8).
   useEffect(() => {
     nodePointer.suspend("drag", dragging);
   }, [dragging, nodePointer]);
@@ -1151,6 +1221,11 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
         if (held && !nodePositionsRef.current.has(renamedId)) {
           nodePositionsRef.current.set(renamedId, held);
         }
+        // The new name's node is the pill on screen under another id: it
+        // keeps that pill's place, not the middle of the frame (ВК5).
+        if (held && !shownNodeIdsRef.current.has(renamedId)) {
+          renamedNodeIdsRef.current.add(renamedId);
+        }
         if (nameTarget.tag === currentCollection) renamedRouteRef.current = renamedTag;
         setSelectedNodeId((selected) => (selected === nameTarget.nodeId ? renamedId : selected));
         void reloadSnapshotRef.current();
@@ -1219,7 +1294,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     ? collectionPillBox(nameTargetNode, 1).width
     : 0;
 
-  // SPEC_CARD_PEEK.md, О14: the card the open card's window grew
+  // SPEC_ELEMENT_PEEK.md, О14: the card the open card's window grew
   // out of leaves its place empty while the window stands for it.
   const peekHiddenSlug = usePeekHiddenSlug();
   // Where a card's node stands and what it draws, for the open card's window

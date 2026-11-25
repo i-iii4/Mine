@@ -12,7 +12,7 @@
 
 Приёмка: старая карточка с транскриптом и миниатюрой; ссылка без транскрипта; обычная статья; локальное видео; галерея; недопустимый домен; отказ внешнего проигрывателя; восстановление превью из прежних исходников; фактическое воспроизведение в WKWebView со страницы на пользовательской схеме: прямое встраивание даёт ошибку 153, через обёртку проигрыватель переходит в состояние «играет».
 
-Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_TABS.md](SPEC_TABS.md)
+Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_TABS.md](SPEC_TABS.md)
 
 ## Overview
 
@@ -438,7 +438,7 @@ After successful deletion:
 |---|---|---|
 | `/` | AllBlocks | Все блоки (по умолчанию после выбора vault) |
 | `/channel/:tag` | ChannelView | Blocks filtered by percent-encoded `CollectionRef` |
-| `/author/:author` | AuthorPage | Карточки одного автора, имя как написано, в процентной записи; только сетка (SPEC_CARD_ASSOCIATIONS.md, «Лента автора») |
+| `/author/:author` | AuthorPage | Карточки одного автора, имя как написано, в процентной записи; только сетка (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора») |
 
 Route params encode `CollectionRef`, derived from the Obsidian wikilink target,
 not a normalized tag. The URL currently keeps `/channel/:tag` for compatibility,
@@ -677,7 +677,7 @@ List и таблицей и окна превью: `src/lib/spring.ts`. Общи
 
 Группа «Element view» той же панели (Full page или Peek, ширина окна Fit element
 или Fill; `CardViewMenu.tsx`, состояние в `src/lib/cardView.ts`) описана в
-[SPEC_CARD_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_PEEK.md>), О1.
+[SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О1.
 
 ### Sidebar
 
@@ -969,11 +969,11 @@ Hover на thumbnail открывает только read-only card preview. Pre
 интерактивен (`pointer-events: none`), не содержит `Source` / `Connect` /
 `More` и не имеет hover bridge. Выделение строки и outline thumbnail остаются
 локальными состояниями trigger'а и не переносятся на popup. Это одно окно на весь
-список, общее с панелью открытой карточки и графом (SPEC_CARD_STATES.md, С7.11, решение
+список, общее с панелью открытой карточки и графом (SPEC_ELEMENT_STATES.md, С7.11, решение
 пользователя 05.11.2026; `HoverPreviewWindow` в `src/lib/hoverPreviewWindow.ts`):
 оно стоит справа от бокового меню, его центр стоит на центре текущей миниатюры, а
 карточка и место меняются вместе только на новой миниатюре в режиме внимания. Время
-первого появления задаёт общее правило превью карточки (SPEC_CARD_STATES.md,
+первого появления задаёт общее правило превью карточки (SPEC_ELEMENT_STATES.md,
 С7.10; `HoverPreviewOpener` в `src/lib/hoverPreviewTiming.ts`): cold open delay
 `500ms`, затем остановившийся указатель; в течение `800ms` warm window после того,
 как preview последний раз был на экране, новое появление идёт с `0ms` delay.
@@ -1005,7 +1005,7 @@ preview в sticky card.
   строки превью не закрывают; карточка, сдвинутая на другое место, считается
   другой миниатюрой.
 - Миниатюра, оказавшаяся под неподвижным указателем, молчит, пока указатель не
-  сменит координаты (решение пользователя 05.11.2026, SPEC_CARD_STATES.md, С7.5).
+  сменит координаты (решение пользователя 05.11.2026, SPEC_ELEMENT_STATES.md, С7.5).
   До этого решения остановившийся указатель получал новое превью сразу, в тёплом
   окне. После реального движения превью открывается по С7.11, и тёплое окно 800 мс
   отсчитывается от закрытия прежнего превью.
@@ -1188,7 +1188,7 @@ preview strip, и только после этого начинает ужима
 
 **Sidebar hover preview.** С 06.10.2026 превью мини-карточки бокового меню
 показывает ту же карточку, что лента, в итоговом виде наведения и без
-активных элементов (SPEC_CARD_STATES.md, С10), с галереей из
+активных элементов (SPEC_ELEMENT_STATES.md, С10), с галереей из
 `preview_manifest.tiles`, как в ленте. Сама полоса мини-карточек берёт уровень
 `micro` подтверждённой миниатюры, `<slug>.micro.jpg`, с `decoding="async"`, а
 не полную миниатюру 640 px ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>), ЛМ4).
@@ -1310,7 +1310,7 @@ article-card без media (8 lines × widest single-column inner width). Fronten
 сохраняет финальное решение за CSS line-clamp/реальной измеренной высотой, так
 что текст не обрезается заранее на уровне SQLite payload.
 
-**CLS prevention**: слот медиа карточки (`CardMediaSlot`, [SPEC_CARD_UNIFIED.md](SPEC_CARD_UNIFIED.md)) получает форму артефакта превью (`aspectRatio`). Картинка через `absolute inset-0 object-cover`. Размер карточки стабилен до загрузки — нет layout shift.
+**CLS prevention**: слот медиа карточки (`CardMediaSlot`, [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md)) получает форму артефакта превью (`aspectRatio`). Картинка через `absolute inset-0 object-cover`. Размер карточки стабилен до загрузки — нет layout shift.
 
 Это даёт быстрый resize и мгновенное переключение между разделами при тысячах блоков, потому что browser layout работает только с окном видимых карточек, а не со всей коллекцией.
 
@@ -1474,7 +1474,7 @@ Read-only hover previews in Sidebar, Search Overlay, Graph View and Detail
 related notes are the feed card itself (`ReadOnlyCardPreview`, one path
 `StaticCard`): the same surface `bg-card` (one card surface for every
 variant in both themes since 06.10.2026), the feed's current `Show`, lifted to the final hover state
-with nothing to press (SPEC_CARD_STATES.md, С10).
+with nothing to press (SPEC_ELEMENT_STATES.md, С10).
 Hover does not change the card frame: no border recolor, outline, inset border,
 shadow, glow, transition, or extra overlay. The feed hover affordance is the
 card action controls. Feed keyboard focus is not Card state: Grid owns
@@ -1509,7 +1509,7 @@ text+media paragraphs remain block `<div>` wrappers to avoid invalid
   адресе) и `…`, снизу ряд коллекций карточки обычным текстом и `Connect`
   плюсом; `Connect` открывает `CollectionPicker` для связи карточки с
   каналами, имя коллекции открывает её. Все кнопки `icon-xs`. Ряд выезжает с
-  подъёмом карточки (SPEC_CARD_STATES.md, С8, С8.8, С8.9).
+  подъёмом карточки (SPEC_ELEMENT_STATES.md, С8, С8.8, С8.9).
 - Overflow `…` menu содержит `Connect` submenu, `Source`, `Reveal in Finder`,
   `Copy Path`, `Rename…`, collection-scoped `Disconnect from “…”` и `Delete`.
   Правый клик (`CardPointMenuHost`, то же описание меню) зеркалит этот контракт.
@@ -1961,7 +1961,7 @@ Image media expansion:
   without changing normal text-entry dialogs.
 - Название места в верхнем ряду (`TopCollectionSwitcher`): `Everything`,
   название открытой коллекции или автор в его ленте (`currentAuthor`,
-  SPEC_CARD_ASSOCIATIONS.md, «Лента автора»), в `font-mono text-sm
+  SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»), в `font-mono text-sm
   text-muted-foreground`, на прежнем месте пути. Меню и стрелки у него нет
   (решение пользователя 31.10.2026; прежде оно открывало выпадающий список
   коллекций с полем `Search collections` и пунктом `Create collection`).
@@ -2120,7 +2120,7 @@ Image media expansion:
   «Element view» значение «Peek», как выбор в панели Display, и открытая
   карточка сразу встаёт в своё окно. Пока правая часть уже 470 px, кнопки
   нет (решения пользователя 30.10.2026;
-  [SPEC_CARD_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_PEEK.md>),
+  [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>),
   О1, О9, О16).
 - Внешний non-compact Detail chrome закрывается как единый top-bar transition,
   а не как серия независимых переключений. `MainSecondaryTopBar` держит main
@@ -2169,7 +2169,7 @@ Image media expansion:
   metadata rail держит тот же верхний отступ внутри своей прокрутки (Р8),
   so left sidebar rows, article body and right rail start on
   the same horizontal line.
-- Scroll/content bottom safe space: `pb-20` lives on the inner content layer, not on `[data-detail-scroll]`, so the final article line does not press against the bottom edge while scrollbar geometry stays unchanged
+- Scroll/content bottom inset: the content's own inset `pad` (16 px, the same as above it; decision of 25.11.2026, before it `pb-20`) lives on the inner content layer, not on `[data-detail-scroll]`, so the final article line does not press against the bottom edge while scrollbar geometry stays unchanged
 - Article content keeps a stable top inset (`pt-4`) even when duplicate
   author/title chrome is removed. The inset belongs to the article content
   wrapper; `ArticleBody` itself does not carry a compensating `mt-*` margin.
@@ -2240,14 +2240,14 @@ Image media expansion:
   диалоги App. Удаление заметки из строки не закрывает открытую карточку:
   App закрывает её, только если удалена она сама. Открытое меню держит свою
   строку и её свет; уход указателя, прокрутка панели и смена карточки прячут
-  команды (SPEC_CARD_STATES.md, С7.5). Закрытое меню
+  команды (SPEC_ELEMENT_STATES.md, С7.5). Закрытое меню
   не возвращает фокус на скрытую кнопку, фокус остаётся у страницы, и
   клавиши открытой карточки работают. `⌘K` в открытой карточке открывает
   меню самой карточки, поэтому подсказка `More` в строке его не называет.
   Нажатие на строку вне команд открывает заметку. Ссылка на заметку, которой
   нет (или ещё не загруженная), показывает одно имя тусклым и не нажимается.
   Hover shows a read-only feed-style card preview in the one window the sidebar
-  and the graph share (SPEC_CARD_STATES.md, С7.11, user's decision 05.11.2026;
+  and the graph share (SPEC_ELEMENT_STATES.md, С7.11, user's decision 05.11.2026;
   `HoverPreviewWindow` in `src/lib/hoverPreviewWindow.ts`). It lives while the
   pointer goes over the rows, is keyed by row identity rather than base slug, and
   stands left of the panel, its centre on the current row's centre, 8 px off the app
@@ -2263,7 +2263,7 @@ Image media expansion:
   (`pointer-events: none`), has no hover bridge, and does not show
   `Source` / `Connect` / `More`. Its first appearance takes the shared card preview
   rule (`HoverPreviewOpener` in `src/lib/hoverPreviewTiming.ts`,
-  SPEC_CARD_STATES.md, С7.10): `500ms` cold open delay, then the attending mode, so
+  SPEC_ELEMENT_STATES.md, С7.10): `500ms` cold open delay, then the attending mode, so
   a pointer passing over the rows opens nothing; `0ms` warm delay inside an `800ms`
   warm window counted from when a preview was last on screen. The association
   blocks' rows share this.
@@ -2279,7 +2279,7 @@ Image media expansion:
   `vault-refreshed`, so a newly added connector/link updates `RELATED NOTES`
   in-place without closing and reopening the page.
 - Блоки связей (с 07.10.2026, контракт
-  [SPEC_CARD_ASSOCIATIONS.md](SPEC_CARD_ASSOCIATIONS.md), «Открытая карточка»):
+  [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md), «Открытая карточка»):
   под Related notes, в обоих видах (рядом и мобильном), каждая связь своей
   коробкой `DetailPanelCard`, той же, что у Related notes, подпись внутри.
   Порядок и предел строк задаёт бэкенд (`CARD_ASSOCIATION_ORDER`,
@@ -2317,7 +2317,7 @@ Image media expansion:
 применяет `src/components/Detail.tsx`.
 
 - **Р1. Полный размер содержимого `W`.** Одно правило для любой карточки
-  (видов карточек нет, SPEC_CARD_UNIFIED.md): колонка чтения `680px`
+  (видов карточек нет, SPEC_ELEMENT_UNIFIED.md): колонка чтения `680px`
   (решение пользователя 16.10.2026: 680 вместо 768, как у Medium; шрифт
   статьи не меняется). Одна постоянная `DETAIL_CONTENT_MAX_WIDTH_PX` в
   `src/lib/detailLayout.ts`: за ней следуют ширина колонки, рамка одной
@@ -2342,7 +2342,7 @@ Image media expansion:
   верхним рядом, затем `pad`, панель `20rem` (`320px`) и `pad` до правого
   края; колонка залита фоном бокового меню `--sidebar` (решения
   пользователя 24.10.2026), в полном виде и в окне карточки
-  ([SPEC_CARD_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_PEEK.md>), О7). Колонка содержимого
+  ([SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О7). Колонка содержимого
   своих боковых отступов не добавляет; содержимое уже `W` (видео в колонке
   чтения, файл без превью) стоит по центру колонки, поэтому тоже по центру
   свободного места. Слой прокрутки и неподвижный слой панели строятся по
@@ -2396,7 +2396,7 @@ Image media expansion:
   файл карточки; у картинки и видео в теле их плитка. Без размера рамку
   задаёт первая загруженная версия (`naturalWidth` картинки, `videoWidth`
   из метаданных видео) и держит её до смены источника. Загрузка картинки
-  рамку не меняет (SPEC_CARD_MEDIA_GEOMETRY.md, «Развёрнутое
+  рамку не меняет (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Развёрнутое
   изображение»), кроме неверного размера ниже. У видео пропорция самого
   файла важнее записи: если метаданные видео дают пропорцию, отличную от
   записи больше чем на 1 % (видео телефона с поворотом), рамка берёт
@@ -2438,7 +2438,10 @@ Image media expansion:
   `data-detail-panel-column` по высоте своих карточек с отступами, но не
   выше открытой карточки; под короткой панелью колёсико по-прежнему
   прокручивает содержимое. Отступы лежат внутри прокрутки, как у
-  содержимого: сверху `pad`, снизу тот же нижний запас `pb-20`. Поэтому
+  содержимого: сверху и снизу `pad`. С 25.11.2026 нижний запас под колонкой
+  текста, под панелью сбоку и под панелью под текстом равен верхнему отступу
+  того же содержимого, `pad` (16 px), а не 80 px (`pb-20`): под последней
+  панелью оставалась пустота (решение пользователя 25.11.2026). Поэтому
   карточки уходят под верхний хром, как статья, а последняя не упирается в
   нижний край.
 - **Р9. Картинка страницы у ссылки** (решение пользователя 16.10.2026):
@@ -2573,7 +2576,7 @@ Image media expansion:
 - Карточка в клавиатурном фокусе показывает значок `data-feed-grid-action-badge`
   с текстом `⌘K` последним в верхнем правом ряду `data-card-top-row` (`absolute
   right-2 top-2`, `gap-1`), `Source` и `More` в клавиатурном режиме скрыты (решения
-  пользователя 05.11.2026; SPEC_CARD_STATES.md, С8.5, С8.8). Значок рендерится только в Grid keyboard
+  пользователя 05.11.2026; SPEC_ELEMENT_STATES.md, С8.5, С8.8). Значок рендерится только в Grid keyboard
   focus mode, не от pointer hover, не перехватывает pointer events и использует
   interface radius `rounded-1` (3px). Меню `Cmd+K` выходит из него (`plateOf` у
   `DropdownMenuContent`, `cardMenuBadgeOf`).
@@ -2654,7 +2657,7 @@ Image media expansion:
   помещаются сами команды. Ошибка действия стоит строкой под рядом; ошибку
   удаления показывает окно удаления.
 - `Merge` opens the reorder-first dialog from
-  [SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md). The dialog reuses the shared
+  [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md). The dialog reuses the shared
   card-reference row (`CardReferenceRow`), lets the user reorder
   selected cards by a drag handle, and commits through one backend
   `mergeBlocks(orderedSlugs)` command. Frontend must not implement merge as

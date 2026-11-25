@@ -1,6 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
 import { sourceVideoDownloadStatus, startSourceVideoDownload, youtubePlayerUrl } from "@/lib/commands";
+import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
+import { resetMenuPanelSourceForTests } from "@/lib/menuPanelSource";
+import { MENU_PANEL_TO_SOURCE_EVENT } from "@/lib/menuPanelProtocol";
 import { parseYoutubeSource } from "@/lib/youtubeSource";
 import { DeleteSourceVideoDialog, YoutubeSourcePlayer } from "./YoutubeSourcePlayer";
 
@@ -89,6 +93,46 @@ describe("YoutubeSourcePlayer", () => {
     const { container } = renderPlayer();
     await act(async () => {});
     expect(container.querySelector("[data-source-video-download]")).toBeNull();
+  });
+});
+
+// SPEC_MEDIA_ASSET_ACTIONS.md, «Download Media»; SPEC_MENU_WINDOW.md, МО33:
+// the menu a right click in the player frame opens is in the menu panel,
+// and its choice reaches the page that starts the download.
+describe("YoutubeSourcePlayer's menu in the menu panel", () => {
+  beforeEach(() => {
+    vi.mocked(sourceVideoDownloadStatus).mockReset();
+    vi.mocked(sourceVideoDownloadStatus).mockResolvedValue(null);
+    vi.mocked(startSourceVideoDownload).mockClear();
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation((command) =>
+      Promise.resolve(command === "menu_panel_close" ? { closed: true, key_returned: true } : null));
+    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "window");
+    resetMenuPanelSourceForTests(true);
+  });
+
+  afterEach(() => {
+    window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
+    resetMenuPanelSourceForTests();
+  });
+
+  it("starts Download Media chosen in the panel after a right click in the frame", async () => {
+    renderPlayer();
+    await act(async () => {});
+    // The shell's word of a right click inside the frame, at a point on it.
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("source-video-context-menu", {
+        detail: { payload: { x: 0, y: 0 } },
+      }));
+    });
+    const opened = vi.mocked(invoke).mock.calls.filter(([command]) => command === "menu_panel_open");
+    expect(opened).toHaveLength(1);
+    act(() => {
+      const payload = { menu: 1, seq: 1, body: { kind: "action", request: 1, action: { kind: "run", id: "download" } } };
+      window.dispatchEvent(new CustomEvent(MENU_PANEL_TO_SOURCE_EVENT, { detail: { event: MENU_PANEL_TO_SOURCE_EVENT, payload } }));
+    });
+    await waitFor(() => expect(startSourceVideoDownload).toHaveBeenCalledWith("film", SOURCE_URL));
+    expect(screen.getByText("Preparing…")).toBeInTheDocument();
   });
 });
 

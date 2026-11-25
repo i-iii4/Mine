@@ -24,15 +24,30 @@
 //!    `source-video-context-menu`. WebKit's own mark of a frame menu, "Open
 //!    Frame in New Window", still counts where WebKit adds it.
 //!
+//! The rules are applied where WebKit offers the UI delegate its proposed
+//! menu (`_webView:getContextMenuFromProposedMenu:forElement:userInfo:
+//! completionHandler:` of `WKUIDelegatePrivate`), before AppKit sees the
+//! menu: a menu left with nothing, or a frame's menu, is answered with no
+//! menu, and WebKit then pops nothing up (`WebContextMenuProxyMac::
+//! showContextMenuWithItems` returns on a nil menu). An emptied menu handed
+//! on to AppKit is still popped up: AppKit inserts its AutoFill item after
+//! `willOpenMenu:withEvent:`, and that menu then tracks the mouse over Mine's
+//! menu, eats its first click, and on closing gives the keyboard back to the
+//! window under it, which closes Mine's menu in the menu panel (decision of
+//! 25.11.2026). `willOpenMenu:withEvent:` still applies the rules to what
+//! the delegate let through.
+//!
 //! Every native menu is written to the app's log by identifiers and tags
 //! only, never by titles, which carry selected text in spelling guesses:
 //! the line confirms on the user's machine which items macOS adds (PLAN
 //! 51.44).
 //!
-//! Wry's WKWebView subclass does not implement `willOpenMenu:withEvent:`, so
-//! the method is added to that class. This relies on wry's view class rather
-//! than on a supported Tauri API, and is rechecked on every Tauri update. See
-//! SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника».
+//! Wry's WKWebView subclass does not implement `willOpenMenu:withEvent:`, and
+//! wry's UI delegate does not answer the proposed menu, so both methods are
+//! added to those classes. This relies on wry's classes and on WebKit's
+//! private delegate method rather than on a supported Tauri API, and is
+//! rechecked on every Tauri update. See SPEC_MEDIA_ASSET_ACTIONS.md «Меню
+//! видео источника».
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -172,6 +187,23 @@ fn plan_menu(items: &[NativeItem], tab: bool, in_video_frame: bool) -> MenuPlan 
     MenuPlan::Remove(remove)
 }
 
+/// Whether anything of WebKit's menu of `count` items is left to show once
+/// `plan` is applied to it.
+#[cfg(any(target_os = "macos", test))]
+fn leaves_items(plan: &MenuPlan, count: usize) -> bool {
+    match plan {
+        MenuPlan::ReplaceWithMineMenu => false,
+        MenuPlan::Remove(indices) => indices.len() < count,
+    }
+}
+
+/// Whether an event of `NSEventType` `kind` is a press that opens a context
+/// menu: the right button, the left with Control, or another button.
+#[cfg(any(target_os = "macos", test))]
+fn opens_menu(kind: usize) -> bool {
+    matches!(kind, 1 | 3 | 25)
+}
+
 /// The items of a menu for the log: identifier and tag, a separator as `|`,
 /// a submenu's items in braces. No titles.
 #[cfg(any(target_os = "macos", test))]
@@ -264,7 +296,9 @@ pub mod native {
     use objc2_foundation::{NSPoint, NSRect, NSString};
     use tauri::{AppHandle, Webview, Wry};
 
-    use super::{css_point, describe, plan_menu, video_pointer_over, MenuPlan, NativeItem, PageViews, EVENT};
+    use super::{
+        css_point, describe, leaves_items, opens_menu, plan_menu, video_pointer_over, MenuPlan, NativeItem, PageViews, EVENT,
+    };
     pub use super::report_video_pointer;
 
     static APP: OnceLock<AppHandle<Wry>> = OnceLock::new();
@@ -279,9 +313,22 @@ pub mod native {
     /// parent would be the hooked class itself, running the hook again
     /// (SPEC_DEEP_AUDIT.md, Е2.16).
     static HOOKED_CLASS: OnceLock<usize> = OnceLock::new();
+    /// The UI delegate classes that answer the proposed menu, by address:
+    /// wry's, which every page's delegate is an instance of.
+    static DELEGATE_CLASSES: Mutex<std::collections::BTreeSet<usize>> = Mutex::new(std::collections::BTreeSet::new());
 
     fn tab_views() -> std::sync::MutexGuard<'static, PageViews> {
         TAB_VIEWS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn delegate_classes() -> std::sync::MutexGuard<'static, std::collections::BTreeSet<usize>> {
+        DELEGATE_CLASSES.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// `WKUIDelegatePrivate`'s question on a context menu, before WebKit
+    /// pops it up.
+    fn proposed_menu_selector() -> Sel {
+        sel!(_webView:getContextMenuFromProposedMenu:forElement:userInfo:completionHandler:)
     }
 
     /// Keep the app for the menu's events. Runs once, on setup.
@@ -314,7 +361,8 @@ pub mod native {
     }
 
     /// The web view `view` is the tab page `label`. The first view also gets
-    /// the hook on its class.
+    /// the hook on its class, and its UI delegate's class the answer to the
+    /// proposed menu.
     ///
     /// # Safety
     ///
@@ -326,6 +374,134 @@ pub mod native {
         if !HOOKED.swap(true, Ordering::SeqCst) {
             add_menu_hook(view);
         }
+        answer_proposed_menus(view);
+    }
+
+    /// The UI delegate of `view` answers WebKit's proposed menu. WebKit
+    /// reads which methods a delegate answers when the delegate is set, so
+    /// the page's own delegate is set again once its class answers.
+    unsafe fn answer_proposed_menus(view: &AnyObject) {
+        let delegate: *mut AnyObject = msg_send![view, UIDelegate];
+        let Some(delegate) = delegate.as_ref() else {
+            log::warn!("native context menu: a tab page has no UI delegate; its menus are judged only as AppKit opens them");
+            return;
+        };
+        let class: *const AnyClass = delegate.class();
+        let selector = proposed_menu_selector();
+        {
+            let mut classes = delegate_classes();
+            if !classes.contains(&(class as usize)) {
+                let answers: Bool = msg_send![delegate, respondsToSelector: selector];
+                if answers.as_bool() {
+                    log::warn!("native context menu: the UI delegate already answers the proposed menu; its menus are judged only as AppKit opens them");
+                    return;
+                }
+                // SAFETY: the signature matches `-(void)_webView:(WKWebView*)
+                // getContextMenuFromProposedMenu:(NSMenu*)forElement:(id)
+                // userInfo:(id)completionHandler:(void(^)(NSMenu*))`, encoded
+                // as "v@:@@@@@?".
+                let imp: Imp = std::mem::transmute::<
+                    unsafe extern "C-unwind" fn(
+                        &AnyObject,
+                        Sel,
+                        &AnyObject,
+                        *mut AnyObject,
+                        *mut AnyObject,
+                        *mut AnyObject,
+                        &block2::Block<dyn Fn(*mut AnyObject)>,
+                    ),
+                    Imp,
+                >(proposed_menu);
+                let added = objc2::ffi::class_addMethod(class.cast_mut(), selector, imp, c"v@:@@@@@?".as_ptr());
+                if !added.as_bool() {
+                    log::warn!("native context menu: the UI delegate's class took no answer to the proposed menu");
+                    return;
+                }
+                classes.insert(class as usize);
+            }
+        }
+        let _: () = msg_send![view, setUIDelegate: delegate];
+    }
+
+    /// WebKit's proposed menu for a right click on `web_view`: the menu the
+    /// rules leave, or none, and then WebKit pops nothing up.
+    unsafe extern "C-unwind" fn proposed_menu(
+        _this: &AnyObject,
+        _cmd: Sel,
+        web_view: &AnyObject,
+        menu: *mut AnyObject,
+        _element: *mut AnyObject,
+        _user_info: *mut AnyObject,
+        completion: &block2::Block<dyn Fn(*mut AnyObject)>,
+    ) {
+        let left = menu
+            .as_ref()
+            .filter(|menu| judge(web_view, menu, click_location(web_view), "proposed"))
+            .map_or(std::ptr::null_mut(), |menu| std::ptr::from_ref(menu).cast_mut());
+        completion.call((left,));
+    }
+
+    /// Where in `view`'s window the right click was: the press AppKit is
+    /// handling when it is one in that window, else the pointer now, a few
+    /// milliseconds after it, while WebKit asks for the menu.
+    unsafe fn click_location(view: &AnyObject) -> NSPoint {
+        let window: *mut AnyObject = msg_send![view, window];
+        let application: *mut AnyObject = msg_send![objc2::class!(NSApplication), sharedApplication];
+        if let Some(application) = application.as_ref() {
+            let event: *mut AnyObject = msg_send![application, currentEvent];
+            if let Some(event) = event.as_ref() {
+                let kind: usize = msg_send![event, type];
+                let of: *mut AnyObject = msg_send![event, window];
+                if opens_menu(kind) && !window.is_null() && std::ptr::eq(of, window) {
+                    return msg_send![event, locationInWindow];
+                }
+            }
+        }
+        window
+            .as_ref()
+            .map_or(NSPoint::new(0.0, 0.0), |window| msg_send![window, mouseLocationOutsideOfEventStream])
+    }
+
+    /// Apply the rules to `menu` of `view` for a right click at `location`
+    /// in its window, at `stage`; whether anything of WebKit's is left to
+    /// show.
+    unsafe fn judge(view: &AnyObject, menu: &AnyObject, location: NSPoint, stage: &str) -> bool {
+        let tab = tab_views()
+            .label_at(std::ptr::from_ref(view) as usize)
+            .map(str::to_owned);
+        let point: NSPoint = msg_send![view, convertPoint: location, fromView: std::ptr::null::<AnyObject>()];
+        let bounds: NSRect = msg_send![view, bounds];
+        let flipped: Bool = msg_send![view, isFlipped];
+        let zoom: f64 = msg_send![view, pageZoom];
+        let payload = css_point(point.x, point.y, bounds.size.height, flipped.as_bool(), zoom);
+        let in_video_frame = tab.as_deref().is_some_and(video_pointer_over);
+        let items = native_items(menu);
+        let plan = plan_menu(&items, tab.is_some(), in_video_frame);
+        log::info!(
+            "native context menu ({stage}): tab {} pointer over video {in_video_frame} {} items [{}]",
+            tab.as_deref().unwrap_or("-"),
+            match &plan {
+                MenuPlan::ReplaceWithMineMenu => "Mine's menu,".to_owned(),
+                MenuPlan::Remove(indices) => format!("keeps {} of", items.len() - indices.len()),
+            },
+            describe(&items),
+        );
+        let shows = leaves_items(&plan, items.len());
+        match plan {
+            MenuPlan::ReplaceWithMineMenu => {
+                let _: () = msg_send![menu, removeAllItems];
+                if let (Some(app), Some(label)) = (APP.get(), tab) {
+                    crate::commands::space_events::emit_to_labels(app, [label], EVENT, payload);
+                }
+            }
+            MenuPlan::Remove(indices) => {
+                for index in indices {
+                    let index = isize::try_from(index).unwrap_or(isize::MAX);
+                    let _: () = msg_send![menu, removeItemAtIndex: index];
+                }
+            }
+        }
+        shows
     }
 
     unsafe fn add_menu_hook(view: &AnyObject) {
@@ -349,41 +525,8 @@ pub mod native {
     }
 
     unsafe extern "C-unwind" fn will_open_menu(this: &AnyObject, _cmd: Sel, menu: &AnyObject, event: &AnyObject) {
-        let tab = tab_views()
-            .label_at(std::ptr::from_ref(this) as usize)
-            .map(str::to_owned);
         let location: NSPoint = msg_send![event, locationInWindow];
-        let point: NSPoint = msg_send![this, convertPoint: location, fromView: std::ptr::null::<AnyObject>()];
-        let bounds: NSRect = msg_send![this, bounds];
-        let flipped: Bool = msg_send![this, isFlipped];
-        let zoom: f64 = msg_send![this, pageZoom];
-        let payload = css_point(point.x, point.y, bounds.size.height, flipped.as_bool(), zoom);
-        let in_video_frame = tab.as_deref().is_some_and(video_pointer_over);
-        let items = native_items(menu);
-        let plan = plan_menu(&items, tab.is_some(), in_video_frame);
-        log::info!(
-            "native context menu: tab {} pointer over video {in_video_frame} {} items [{}]",
-            tab.as_deref().unwrap_or("-"),
-            match &plan {
-                MenuPlan::ReplaceWithMineMenu => "Mine's menu,".to_owned(),
-                MenuPlan::Remove(indices) => format!("keeps {} of", items.len() - indices.len()),
-            },
-            describe(&items),
-        );
-        match plan {
-            MenuPlan::ReplaceWithMineMenu => {
-                let _: () = msg_send![menu, removeAllItems];
-                if let (Some(app), Some(label)) = (APP.get(), tab) {
-                    crate::commands::space_events::emit_to_labels(app, [label], EVENT, payload);
-                }
-            }
-            MenuPlan::Remove(indices) => {
-                for index in indices {
-                    let index = isize::try_from(index).unwrap_or(isize::MAX);
-                    let _: () = msg_send![menu, removeItemAtIndex: index];
-                }
-            }
-        }
+        judge(this, menu, location, "opening");
         // WKWebView's own implementation still runs, as it did before the
         // hook: the parent of the hooked class, whatever class `this` is.
         let hooked = HOOKED_CLASS
@@ -594,6 +737,30 @@ mod tests {
         assert_eq!(plan_menu(&frame_menu(), true, false), MenuPlan::ReplaceWithMineMenu);
         assert_eq!(plan_menu(&frame_menu(), false, false), MenuPlan::Remove(vec![1, 0]));
         assert_eq!(plan_menu(&[autofill()], false, true), MenuPlan::Remove(vec![0]));
+    }
+
+    /// What WebKit gets back for its proposed menu: nothing for a frame's
+    /// menu and for a menu with no command left, so AppKit has no menu to
+    /// add AutoFill to and pop up (decision of 25.11.2026).
+    #[test]
+    fn only_a_menu_with_commands_left_goes_on_to_appkit() {
+        let frame = frame_menu();
+        assert!(!leaves_items(&plan_menu(&frame, true, false), frame.len()));
+        let page = page_menu();
+        assert!(!leaves_items(&plan_menu(&page, true, true), page.len()));
+        assert!(!leaves_items(&plan_menu(&page, true, false), page.len()));
+        assert!(!leaves_items(&plan_menu(&page, false, false), page.len()));
+        let selection = selection_menu();
+        assert!(leaves_items(&plan_menu(&selection, true, false), selection.len()));
+        assert!(!leaves_items(&plan_menu(&[], true, false), 0));
+    }
+
+    #[test]
+    fn a_press_of_any_button_places_the_menu() {
+        // Left (with Control), right, other.
+        assert!(opens_menu(1) && opens_menu(3) && opens_menu(25));
+        // Releases, moves, the wheel.
+        assert!(!opens_menu(2) && !opens_menu(4) && !opens_menu(5) && !opens_menu(22));
     }
 
     #[test]

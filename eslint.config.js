@@ -62,7 +62,7 @@ export default tseslint.config(
       // Falling back to the shared PROVISIONAL_MEDIA_ASPECT is allowed and is
       // the point: it is one named value, read by both the reserving and the
       // painting side, so the two cannot drift apart.
-      // See SPEC_CARD_MEDIA_GEOMETRY.md.
+      // See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
       "no-restricted-syntax": [
         "error",
         {

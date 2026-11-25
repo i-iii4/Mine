@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardPreviewState } from "./cardPreviewState";
 
-describe("cardPreviewState (SPEC_CARD_MEDIA_GEOMETRY.md, «Карточка без превью»)", () => {
+describe("cardPreviewState (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Карточка без превью»)", () => {
   const plain = { content_in_cloud: false, preview_unreadable: false };
 
   it("takes a card without a preview as waiting for it while the preview pass runs", () => {

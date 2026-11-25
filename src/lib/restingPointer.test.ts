@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RestingPointer } from "./restingPointer";
 
-describe("RestingPointer (SPEC_CARD_STATES.md, С7.5)", () => {
+describe("RestingPointer (SPEC_ELEMENT_STATES.md, С7.5)", () => {
   it("is still until the pointer reports a second point", () => {
     const pointer = new RestingPointer();
     expect(pointer.isStill()).toBe(true);

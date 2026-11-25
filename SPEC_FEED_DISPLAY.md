@@ -2,7 +2,7 @@
 
 **Состояние:** реализовано 30.09.2026. Источник: раздел «Статус» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md) | [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
 
 ## Статус
 
@@ -21,7 +21,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 отрисовке ([Card.tsx](src/components/Card.tsx), одно тело `CardBody`). Замер
 шрифта меряет собственный текст карточки, один и тот же во всех положениях.
 С 06.10.2026 карточка одна для всех видов записей
-([SPEC_CARD_UNIFIED.md](SPEC_CARD_UNIFIED.md)).
+([SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md)).
 
 ## Цель
 
@@ -97,7 +97,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 `Media and Text` (по умолчанию), `Text on Hover` и `Media Only` (решение
 пользователя 11.11.2026, решение 16). Все три действуют на все карточки
 одинаково (решение пользователя 06.10.2026: «все правила идентичны для всех
-карточек», [SPEC_CARD_UNIFIED.md](SPEC_CARD_UNIFIED.md), Е11). До 11.11.2026
+карточек», [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md), Е11). До 11.11.2026
 положений было два, `Cards` и `Media`: это нынешние `Media and Text` и
 `Text on Hover`. В коде и в хранилище положения называются значениями
 `cards`, `media` и `media-only` (Д18), а подписи меню записаны один раз, в
@@ -118,7 +118,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 **Д13.** `Text on Hover`: если в карточке есть медиа, показывается только оно,
 на всю карточку; её текст поднимается подписью при подъёме (С8.7). Одно медиа
 целиком, по правилам формы
-([SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md), от 1:2 до 2:1).
+([SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md), от 1:2 до 2:1).
 Несколько медиа обычной галереей. Карточки без медиа остаются такими же, как
 в `Media and Text`.
 
@@ -156,7 +156,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 картинкой страницы в `Text on Hover` и `Media Only` показывает только её, как
 пост показывает только своё медиа; ссылка без картинки остаётся карточкой
 (решение 2, принято 30.09.2026). Картинка страницы во всех положениях в своей
-пропорции, как любая картинка (SPEC_CARD_UNIFIED.md, Е6).
+пропорции, как любая картинка (SPEC_ELEMENT_UNIFIED.md, Е6).
 
 **Д15.** Геометрия однозначна в любом положении: высоту, которую резервирует
 раскладка, и нарисованную карточку считает одно описание карточки с учётом
@@ -167,7 +167,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 **Д16.** Наведение, фокус, выделение, контекстное меню, перетаскивание,
 открытие карточки и автовоспроизведение видео работают одинаково во всех
-положениях ([SPEC_CARD_STATES.md](SPEC_CARD_STATES.md),
+положениях ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md),
 [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md)), кроме подъёма: в `Media Only`
 его нет (Д31). Карточка с медиа на всю карточку ведёт себя одинаково в
 `Media and Text` и `Text on Hover`.
@@ -230,7 +230,7 @@ Instagram, ссылка с картинкой страницы, картинка
 линии рамки (`--card-frame-color`, `--card-frame-fade`), поэтому фокус и
 выделение окрашивают их вместе. Обводку рисует текстовая часть
 (`FramedCardBody`), которая начинается у края медиа и при подъёме карточки
-(С8.3 в [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md)) поднимается вместе с
+(С8.3 в [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md)) поднимается вместе с
 медиа.
 
 Есть ли у карточки текст под медиа, решает описание карточки (поле
@@ -252,7 +252,7 @@ Instagram, ссылка с картинкой страницы, картинка
 
 **Д22.** Удалено 06.10.2026: у всех карточек одна рамка с линией поверх
 содержимого, медиа без текста занимает всю карточку внутри неё
-([SPEC_CARD_UNIFIED.md](SPEC_CARD_UNIFIED.md)).
+([SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md)).
 
 **Д23.** Геометрия однозначна, как Д15: высоту, которую резервирует раскладка,
 и нарисованную карточку считает одно описание. Строки текста переносятся по
@@ -261,7 +261,7 @@ Instagram, ссылка с картинкой страницы, картинка
 
 **Д24.** Наведение, фокус, выделение, меню, перетаскивание, открытие и
 автовоспроизведение видео работают как в остальных карточках; кнопки
-наведения стоят поверх медиа ([SPEC_CARD_STATES.md](SPEC_CARD_STATES.md),
+наведения стоят поверх медиа ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md),
 С8.8).
 
 **Д25.** Вертикальные зазоры текста карточки видны как 14 px от букв до букв:
@@ -277,7 +277,7 @@ Instagram, ссылка с картинкой страницы, картинка
 модуль (`src/lib/cardTypography.ts`, `EDGE_VISUAL_GAP_PX`,
 `EDGE_TEXT_SIDE_PX`): по ним рисует карточка и считает высоту расчёт. Тот же
 зазор 14 px держит ряд коллекций при подъёме карточки (С8.1 в
-SPEC_CARD_STATES.md).
+SPEC_ELEMENT_STATES.md).
 
 ## Spacing
 
@@ -301,18 +301,18 @@ DESIGN_SYSTEM.md, «Плотность интерфейса — настройк
 
 **Д26.** Быстрый курсор карточку не поднимает (решение пользователя 06.11.2026).
 Режим подъёма включается при скорости не выше 3000 px/с и выключается выше 3500 px/с
-(С8.6 в [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md)). Остальные ответы на курсор этот
+(С8.6 в [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md)). Остальные ответы на курсор этот
 порог не меняет.
 
 **Д27.** Подъём идёт на временах Д29 (решение пользователя 06.11.2026). Более медленный
 подъём по замеру записи другого приложения проверялся пробой 05.11.2026 и не принят:
 времена 440 и 300 мс и угасание 270 и 230 мс удалены. Высота подъёма и смещение картинки
-те же ([SPEC_CARD_STATES.md](SPEC_CARD_STATES.md), С8.4).
+те же ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md), С8.4).
 
 **Д28.** Наведение не меняет цвет карточки (решение пользователя 06.11.2026). Отклик всей
 карточки под курсором проверялся пробой 05.11.2026 и не принят: затенения картинки и
 `--accent` в текстовой части при наведении нет. Карточка отвечает подъёмом и кнопками по
-правилу скорости ([SPEC_CARD_STATES.md](SPEC_CARD_STATES.md), С8.6).
+правилу скорости ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md), С8.6).
 
 Значение затенения одно для выделения и клавиатурного фокуса, эти состояния отличает
 обводка (решение пользователя 05.11.2026). Оно равно двум тихим шагам в обеих темах: это
@@ -322,7 +322,7 @@ DESIGN_SYSTEM.md, «Плотность интерфейса — настройк
 
 **Д29.** Все движущиеся части поднимающейся карточки идут на одном времени и одной кривой
 в каждую сторону (решение пользователя 06.11.2026): вверх 200 мс, вниз 150 мс, на кривых
-`--card-lift-curve-up` и `--card-lift-curve-down` ([SPEC_CARD_STATES.md](SPEC_CARD_STATES.md),
+`--card-lift-curve-up` и `--card-lift-curve-down` ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md),
 С8.4).
 
 **Д30.** `ArrowLeft` в левом столбце ленты переводит фокус в боковое меню (решение
@@ -401,7 +401,7 @@ DESIGN_SYSTEM.md, «Плотность интерфейса — настройк
 - В панели Display нет пунктов с галочкой для наведения на карточку и для фокуса в боковом
   меню, панель заканчивается группой `Element view`.
 - Поведение карточки (Д26 по Д29) проверяет приёмка
-  [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md), поведение фокуса (Д30) проверяют тесты
+  [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md), поведение фокуса (Д30) проверяют тесты
   [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md).
 
 ## Не делаем

@@ -1,5 +1,5 @@
 // The one hover preview window of the sidebar, the open card's panel and the
-// graph (SPEC_CARD_STATES.md, С7.11). It lives while the pointer goes over the
+// graph (SPEC_ELEMENT_STATES.md, С7.11). It lives while the pointer goes over the
 // list or the graph. Only a new trigger in the attending mode changes anything,
 // and then its card and its place change together, the place by one motion of a
 // spring. The pointer moving inside a trigger moves nothing; a trigger that moves

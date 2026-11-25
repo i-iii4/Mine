@@ -6,7 +6,7 @@ export const HOVER_PREVIEW_WARM_WINDOW_MS = 800;
 
 /**
  * When a card's hover preview opens, for every surface that shows one
- * (SPEC_CARD_STATES.md, С7.10): after the cold delay, and only once the
+ * (SPEC_ELEMENT_STATES.md, С7.10): after the cold delay, and only once the
  * pointer rests, so a pointer passing over the triggers opens nothing.
  * Within the warm window after a preview was last on screen the next trigger
  * answers a resting pointer at once, as tooltips do. The warm window runs

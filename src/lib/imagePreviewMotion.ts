@@ -66,7 +66,7 @@ export function imagePreviewOpeningKind({
 
 /** How a closing by the button or the background goes (ОУ9): Off at once,
  *  Minimal sinks away whatever opened it; in Full a preview that stood at
- *  once fades in place (SPEC_CARD_PEEK.md, О10), a source on screen takes
+ *  once fades in place (SPEC_ELEMENT_PEEK.md, О10), a source on screen takes
  *  the picture back, and with none it leaves as a dialog. */
 export function imagePreviewClosingKind({
   openedAs,

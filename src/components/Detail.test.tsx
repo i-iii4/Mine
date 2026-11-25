@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  DETAIL_BOTTOM_PAD_CLASS,
   DeleteMediaAssetDialog,
   Detail,
   computeHoverPreviewPosition,
@@ -798,12 +799,12 @@ describe("Detail", () => {
     );
 
     const scrollEl = container.querySelector("[data-detail-scroll]");
-    expect(scrollEl).not.toHaveClass("pb-20");
+    expect(scrollEl).not.toHaveClass(DETAIL_BOTTOM_PAD_CLASS);
     // Beside the panel the grid carries it; stacked, the panel's band does,
     // so the band's fill reaches the bottom.
     const grid = scrollEl?.firstElementChild;
     const stackedBand = grid?.querySelector("[data-detail-stacked-metadata-row]");
-    expect(stackedBand ?? grid).toHaveClass("pb-20");
+    expect(stackedBand ?? grid).toHaveClass(DETAIL_BOTTOM_PAD_CLASS);
   });
 
   it("shows article author only in metadata, not above the opened article body", () => {
@@ -1095,7 +1096,7 @@ describe("Detail", () => {
     const rail = container.querySelector("[data-metadata-scroll]") as HTMLElement;
     const content = container.querySelector("[data-detail-scroll]") as HTMLElement;
     // The same insets as the content's scroll, inside it.
-    expect(rail.firstElementChild).toHaveClass("pt-[var(--card-content-pad)]", "pb-20");
+    expect(rail.firstElementChild).toHaveClass("pt-[var(--card-content-pad)]", DETAIL_BOTTOM_PAD_CLASS);
     expect(container.querySelector("[data-detail-fixed-metadata-layer]")).toHaveClass("z-10");
 
     rail.scrollTop = 120;
@@ -1143,7 +1144,7 @@ describe("Detail", () => {
       "pt-[var(--card-content-pad)]",
       "min-h-full",
     );
-    expect(scrollGrid).not.toHaveClass("pb-20");
+    expect(scrollGrid).not.toHaveClass(DETAIL_BOTTOM_PAD_CLASS);
     // Content centred at its full width; the panel's cards under it centred
     // and no wider than the reading column, in a narrower window across the
     // width between the insets (Р4).
@@ -1157,7 +1158,7 @@ describe("Detail", () => {
       "mt-[var(--card-content-pad)]",
       "pt-[var(--card-content-pad)]",
       "px-[var(--card-content-pad)]",
-      "pb-20",
+      DETAIL_BOTTOM_PAD_CLASS,
     );
     const stackedPanel = container.querySelector("[data-detail-stacked-panel]") as HTMLElement;
     expect(stackedPanel).toHaveClass("mx-auto", "w-full", "min-w-0");
@@ -2957,7 +2958,7 @@ describe("Detail", () => {
     expect(relatedPreview).not.toBeNull();
     expect(relatedPreview).toHaveClass("pointer-events-none");
     expect(relatedPreview?.querySelector("button")).toBeNull();
-    // The feed's own card unfolded, no lift (SPEC_CARD_STATES.md, С10).
+    // The feed's own card unfolded, no lift (SPEC_ELEMENT_STATES.md, С10).
     expect(relatedPreview?.querySelector("[data-card-preview]")).toHaveAttribute("data-card-preview-unfolded");
     expect(relatedPreview?.querySelector("[data-card-preview]")).not.toHaveAttribute("data-card-lift-pinned");
     expect(relatedPreview?.querySelector("[data-card-preview-collections]")).not.toBeNull();
@@ -3647,7 +3648,7 @@ describe("Detail", () => {
   });
 });
 
-// SPEC_CARD_ASSOCIATIONS.md, «Открытая карточка»: blocks of cards related to
+// SPEC_ELEMENT_ASSOCIATIONS.md, «Открытая карточка»: blocks of cards related to
 // the open one by address, author or site, under Related notes, in both views.
 describe("Detail association blocks", () => {
   const initialViewportWidth = window.innerWidth;
@@ -3900,7 +3901,7 @@ describe("Detail association blocks", () => {
 
 // SPEC_DEEP_AUDIT.md, Е6.8: the file `Delete media file?` names may be gone or
 // in iCloud; its preview keeps the tile, never the broken-image icon.
-describe("the panel's rows under a resting pointer (SPEC_CARD_STATES.md, С7.5)", () => {
+describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.5)", () => {
   const listCardAssociationsMock = vi.mocked(listCardAssociations);
   const initialViewportWidth = window.innerWidth;
   const restingPoint = { clientX: 100, clientY: 100 };
@@ -4203,7 +4204,7 @@ describe("an open card's media frame", () => {
     expect(container.querySelectorAll('[class*="85vh"]')).toHaveLength(0);
   });
 
-  it("takes the height limit of its own frame in the card's window (SPEC_CARD_PEEK.md, О8)", async () => {
+  it("takes the height limit of its own frame in the card's window (SPEC_ELEMENT_PEEK.md, О8)", async () => {
     const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
     try {
       const { container } = render(

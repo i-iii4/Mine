@@ -168,7 +168,7 @@ describe("tab view helpers", () => {
     expect(tabLocationOf("x")).toEqual({ kind: "collection", tag: "x" });
   });
 
-  it("maps an author's feed to its route and back (SPEC_CARD_ASSOCIATIONS.md)", () => {
+  it("maps an author's feed to its route and back (SPEC_ELEMENT_ASSOCIATIONS.md)", () => {
     const author = { kind: "author", author: "@kotecinho/x y" } as const;
     expect(tabLocationPath(author)).toBe(`/author/${encodeURIComponent("@kotecinho/x y")}`);
     expect(tabLocationFromPath(tabLocationPath(author))).toEqual(author);

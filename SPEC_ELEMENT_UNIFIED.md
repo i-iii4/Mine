@@ -2,7 +2,7 @@
 
 **Состояние:** реализовано 06.10.2026, живая приёмка за пользователем. Источник: раздел «Статус» ниже; PLAN.md, Phase 36. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
-Related documents: [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md) | [SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
+Related documents: [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
 
 ## Статус
 
@@ -57,7 +57,7 @@ Related documents: [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_CARD_STA
 - **медиа**: картинка, видео (постер), галерея, картинка страницы у ссылки,
   превью файла, если генератор превью его сделал. Источник прежний: артефакты
   превью и манифест (`preview_manifest`,
-  [SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md));
+  [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md));
 - **текст**: заголовок (первый H1 тела, [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md)),
   текст (описание или начало тела, `preview_text`), автор.
 
@@ -65,7 +65,7 @@ Related documents: [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_CARD_STA
 файла, тип записи, ряд коллекций. Имя это имя карточки, адрес это её
 источник (он открывается кнопкой `Source` и в окне карточки), коллекции это
 её связи (ряд коллекций есть в обоих способах, С8.1 и С8.9 в
-[SPEC_CARD_STATES.md](SPEC_CARD_STATES.md)).
+[SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md)).
 
 ## Карточка с содержимым
 
@@ -138,7 +138,7 @@ Related documents: [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_CARD_STA
 картинок и видео (текст только при подъёме, Д11, Д12). Сохранённое значение
 `mixed` (`mine.feed.show`) читается как `cards`.
 
-**Е12.** Подъём (С8 в [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md)) одинаков для
+**Е12.** Подъём (С8 в [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md)) одинаков для
 всех: карточка поднимается на ряд коллекций с зазором 14 px от последних букв.
 В `Text on Hover`, где положение скрыло текстовую часть, подъём показывает её
 подписью (С8.7). Если текста у карточки нет, подписи нет, поднимается только
@@ -241,7 +241,7 @@ interface CardLayoutDescriptor {
 - Ссылка, у которой картинка ещё строится: до прихода превью описание не
   знает, будет ли картинка, и карточка без содержимого или текстовая; с
   приходом превью раскладка пересчитывается один раз, как у картинок сейчас
-  (`thumb:updated`, [SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md)).
+  (`thumb:updated`, [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md)).
 - Картинка страницы крошечная или странной формы (логотип 1:10): кламп формы
   от 1:2 до 2:1, `object-cover`.
 - Поиск нашёл пустую карточку по имени файла: строка выдачи называет её
@@ -261,7 +261,7 @@ interface CardLayoutDescriptor {
    совпадение расчёта и нарисованного по пикселю для всех случаев.
 4. **Э4. Документы.** Д10 по Д14 (два положения `Show`), Д20 и Д22 в
    [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md), С8.1 и С8.7 в
-   [SPEC_CARD_STATES.md](SPEC_CARD_STATES.md), карточки в
+   [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md), карточки в
    [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), [SPEC_GRID.md](SPEC_GRID.md).
 5. **Э5. Приёмка.** Снимки всех прежних видов в обоих положениях, обе темы,
    углы 0 и 4 px, покой и подъём; живая проверка пользователя.

@@ -31,7 +31,7 @@ import {
 
 const FRAME_MS = 16;
 
-describe("the window's geometry (SPEC_CARD_STATES.md, С7.11)", () => {
+describe("the window's geometry (SPEC_ELEMENT_STATES.md, С7.11)", () => {
   const width = HOVER_PREVIEW_WINDOW_WIDTH_PX;
 
   it("takes the card's width of С10.4 and the floating layer's margin", () => {
@@ -179,7 +179,7 @@ async function openAt(context: ReturnType<typeof setup>, slug: string, y: number
   await context.advance(HOVER_INTENT.fadeInMs + FRAME_MS);
 }
 
-describe("one window over the list (SPEC_CARD_STATES.md, С7.11)", () => {
+describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
   beforeEach(() => {
     vi.useFakeTimers({
       toFake: ["setTimeout", "clearTimeout", "performance", "Date", "requestAnimationFrame", "cancelAnimationFrame"],
@@ -626,7 +626,7 @@ function setupTracked(heights: Record<string, number> = {}) {
   return { preview, state, paints, places, reads, advance, last, shown, open };
 }
 
-describe("a window over targets that move on their own (SPEC_CARD_STATES.md, С7.11)", () => {
+describe("a window over targets that move on their own (SPEC_ELEMENT_STATES.md, С7.11)", () => {
   beforeEach(() => {
     vi.useFakeTimers({
       toFake: ["setTimeout", "clearTimeout", "performance", "Date", "requestAnimationFrame", "cancelAnimationFrame"],
@@ -760,7 +760,7 @@ describe("a window over targets that move on their own (SPEC_CARD_STATES.md, С7
   });
 });
 
-describe("one source for all the surfaces (SPEC_CARD_STATES.md, С7.11)", () => {
+describe("one source for all the surfaces (SPEC_ELEMENT_STATES.md, С7.11)", () => {
   it("wires the sidebar, the open card's panel and the graph to the same window", () => {
     const sidebar = readFileSync("src/components/Sidebar.tsx", "utf8");
     const detail = readFileSync("src/components/Detail.tsx", "utf8");

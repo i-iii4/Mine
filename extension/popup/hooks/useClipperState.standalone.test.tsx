@@ -1569,7 +1569,7 @@ describe("a clip lives only in the open clipper (SPEC_CLIPPER_DRAFTS_REMOVAL.md,
   });
 });
 
-describe("the channel is the author of a YouTube clip (SPEC_CARD_ASSOCIATIONS.md, «Клиппер: канал YouTube»)", () => {
+describe("the channel is the author of a YouTube clip (SPEC_ELEMENT_ASSOCIATIONS.md, «Клиппер: канал YouTube»)", () => {
   const sourceUrl = "https://www.youtube.com/watch?v=9KDDhAOyv9k";
   const video: messaging.PageMetadata = { url: sourceUrl, documentUrl: sourceUrl, captureGeneration: "yt:1", title: "Video",
     description: "", image: "https://i.ytimg.com/vi/9KDDhAOyv9k/maxresdefault.jpg", author: null, ogType: null, favicon: null,

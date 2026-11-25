@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GraphView } from "@/components/GraphView";
 import type { GraphPreferences } from "@/lib/graphPreferences";
+import type { GraphCollectionEntry } from "@/lib/graphCollectionEntry";
 import type {
   GraphLink,
   GraphNode,
@@ -239,6 +240,9 @@ export function GraphAuditRoute() {
   const [currentCollection, setCurrentCollection] = useState<string | undefined>(undefined);
   const [activatedSlug, setActivatedSlug] = useState<string | null>(null);
   const [graphPreferences, setGraphPreferences] = useState(AUDIT_GRAPH_PREFERENCES);
+  // Where a collection the graph on screen does not hold enters it, as the
+  // Settings window chooses it (SPEC_GRAPH_VIEW.md, ВК1–ВК8).
+  const [collectionEntry, setCollectionEntry] = useState<GraphCollectionEntry>("center");
   // The collections' names: a rename from a pill's menu changes them, as the
   // backend renames a page (SPEC_GRAPH_VIEW.md, «Меню коллекции и
   // переименование на месте»).
@@ -307,6 +311,7 @@ export function GraphAuditRoute() {
         loadedBlocks={blocks}
         thumbVersions={thumbVersions}
         graphPreferences={graphPreferences}
+        collectionEntry={collectionEntry}
         loadSnapshot={loadSnapshot}
         onOpenBlock={(block) => setActivatedSlug(block.slug)}
         onOpenCardMenu={() => undefined}
@@ -330,6 +335,26 @@ export function GraphAuditRoute() {
         onClick={() => setGraphPreferences(extraLinksShown ? AUDIT_NO_EXTRA_LINKS : AUDIT_GRAPH_PREFERENCES)}
       >
         {extraLinksShown ? "Hide extra links" : "Show extra links"}
+      </button>
+      {/* The next collection by name, as the sidebar or ⌘⌥↓ opens one: from
+          Everything the first, from a collection the one after it. */}
+      <button
+        type="button"
+        className="absolute right-3 bottom-21 z-30 h-7 border bg-chrome px-2 text-sm text-foreground"
+        data-graph-audit-next-collection=""
+        onClick={() => setCurrentCollection((current) => (
+          collections[(current === undefined ? -1 : collections.indexOf(current)) + 1] ?? collections[0]
+        ))}
+      >
+        Next collection
+      </button>
+      <button
+        type="button"
+        className="absolute right-3 bottom-30 z-30 h-7 border bg-chrome px-2 text-sm text-foreground"
+        data-graph-audit-collection-entry={collectionEntry}
+        onClick={() => setCollectionEntry((current) => (current === "center" ? "pan" : "center"))}
+      >
+        {collectionEntry === "center" ? "Enter: center" : "Enter: pan"}
       </button>
     </main>
   );

@@ -7,14 +7,14 @@
 // screenshots — are clamped, because letting them through would hand one card
 // the whole viewport or squash it into a strip.
 //
-// Contract: SPEC_CARD_MEDIA_GEOMETRY.md.
+// Contract: SPEC_ELEMENT_MEDIA_GEOMETRY.md.
 
 /// The envelope a media slot takes while its artifact's geometry is unknown.
 ///
 /// Deterministic, and marked in the markup as provisional so it reads as a
 /// state rather than a measurement. Deliberately not square: a square is a
 /// plausible-looking proportion, so using it here would pass off ignorance as
-/// a fact — exactly what `SPEC_CARD_MEDIA_GEOMETRY.md` forbids. A slot this
+/// a fact — exactly what `SPEC_ELEMENT_MEDIA_GEOMETRY.md` forbids. A slot this
 /// shape is visibly a placeholder, and one `thumb:updated` replaces it.
 ///
 /// Width over height, like every other ratio here: `16 / 9` is the landscape
@@ -27,7 +27,7 @@ export const PROVISIONAL_MEDIA_ASPECT = 16 / 9;
 /// The envelope a media slot takes while its artifact is not measured: the
 /// shape its card's row declares (`width` and `height`, written by the note
 /// or found by the indexer), clamped like any media, or the provisional shape
-/// when the row declares none (SPEC_CARD_MEDIA_GEOMETRY.md, «Пропорция
+/// when the row declares none (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Пропорция
 /// конверта из заметки», user's decision of 08.10.2026). Still a provisional
 /// state: the measured artifact redraws the card. The height the layout
 /// reserves and the shape the surface paints both read it here.

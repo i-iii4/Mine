@@ -23,6 +23,16 @@ globalThis.ResizeObserver = class ResizeObserver {
 // Mock scrollIntoView for keyboard navigation in virtualized UI.
 Element.prototype.scrollIntoView = vi.fn();
 
+// jsdom lays nothing out and gives a range no rectangle: an empty one, as for
+// an element (FadeText measures its text with a range; tests that need a width
+// override it).
+if (!("getBoundingClientRect" in Range.prototype)) {
+  Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+    configurable: true,
+    value: () => new DOMRect(0, 0, 0, 0),
+  });
+}
+
 // JSDOM intentionally omits media playback and Canvas 2D. Production behavior
 // is covered by Playwright; unit tests need deterministic no-op platform APIs
 // so expected capability gaps do not drown actionable warnings.

@@ -295,10 +295,10 @@ interface GridProps {
   /** The place the feed shows; without it, the collection `currentTag` or
    *  Everything. An author's feed is no collection and no Everything: an
    *  empty one shows the empty collection's line, never the onboarding
-   *  (SPEC_CARD_ASSOCIATIONS.md, «Лента автора»). */
+   *  (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»). */
   location?: TabLocation;
   /** Opens a collection, as its sidebar row does; a card's collection pill
-   *  calls it (SPEC_CARD_STATES.md, С9). */
+   *  calls it (SPEC_ELEMENT_STATES.md, С9). */
   onNavigateCollection?: (collectionRef?: string) => void;
   routeSnapshotReady?: boolean;
   scrollToTop: number;
@@ -351,7 +351,7 @@ interface GridProps {
   onScrollAnchorRestored?: () => void;
   /**
    * Whether the card under the pointer marks its collections in the sidebar
-   * (SPEC_CARD_STATES.md, С4). The keyboard-focused card always does.
+   * (SPEC_ELEMENT_STATES.md, С4). The keyboard-focused card always does.
    */
 }
 
@@ -369,7 +369,7 @@ interface GridContext {
   actionMenuRequest: { slug: string; sequence: number } | null;
   selectionBatchMenuRequest: { slug: string; sequence: number } | null;
   hoverEnabled: boolean;
-  /** The card the pointer has arrived on, for its lift (SPEC_CARD_STATES.md, С8.6). */
+  /** The card the pointer has arrived on, for its lift (SPEC_ELEMENT_STATES.md, С8.6). */
   cardLift: CardLiftStore;
   onGridItemPointerMove: (slug: string, event: ReactPointerEvent<HTMLDivElement>) => void;
   onKeyboardActionMenuOpenChange: (slug: string, open: boolean) => void;
@@ -637,7 +637,7 @@ export function Grid({
   // The card a right click opened a menu on keeps the look the pointer's
   // hover gives it, though the context menu holds every hover answer: while
   // the menu is up, and after it closed until the pointer shows itself off
-  // the card (SPEC_CARD_STATES.md, С7.8; user's decision of 16.11.2026).
+  // the card (SPEC_ELEMENT_STATES.md, С7.8; user's decision of 16.11.2026).
   const [menuHeldSlug, setMenuHeldSlug] = useState<string | null>(null);
   const [cardPointMenuOpen, setCardPointMenuOpen] = useState(false);
   const [selectionPointMenuOpen, setSelectionPointMenuOpen] = useState(false);
@@ -657,7 +657,7 @@ export function Grid({
   const horizontalStepRef = useRef<HorizontalStep | null>(null);
   // Which card the pointer attends to reaches the sidebar through the
   // hover-intent engine, which ignores a pointer passing through, a scroll and
-  // cards sliding under a still pointer (SPEC_CARD_STATES.md, С4, С7). Under
+  // cards sliding under a still pointer (SPEC_ELEMENT_STATES.md, С4, С7). Under
   // the arrow keys the sidebar hears about the focused card instead, at once.
   const pointerDrivesCardHoverRef = useRef(true);
   const keyboardAnswerTimerRef = useRef<number | null>(null);
@@ -671,7 +671,7 @@ export function Grid({
     if (!pointerDrivesCardHoverRef.current) return;
     clearKeyboardAnswerTimer();
     // The pointer marks no collections in the sidebar: only the keyboard's
-    // focused card and a selection do (SPEC_CARD_STATES.md, С4).
+    // focused card and a selection do (SPEC_ELEMENT_STATES.md, С4).
     setHoveredCard(null);
   });
   const cardIntentRef = useRef(cardIntent);
@@ -2596,7 +2596,7 @@ export function Grid({
     cardIntent.displace();
   }, [cardIntent, columnCount, columnWidth, routeKey]);
 
-  // The sidebar describes and edits the whole selection (SPEC_CARD_STATES.md, С6).
+  // The sidebar describes and edits the whole selection (SPEC_ELEMENT_STATES.md, С6).
   useEffect(() => {
     setSelectedCards(selectedBlocks.map((block) => ({ id: block.id, slug: block.slug })));
   }, [selectedBlocks]);
@@ -2929,10 +2929,10 @@ const GridItem = memo(function GridItem({
   // Card's memo, so any re-render of GridItem (focus change, gridContext
   // identity churn) would needlessly re-render the whole Card subtree. These
   // deps are all stable during a pure scroll, so scrolling never re-renders Card.
-  // A hovered sidebar row lights the cards of its collection (SPEC_CARD_STATES.md, С3).
+  // A hovered sidebar row lights the cards of its collection (SPEC_ELEMENT_STATES.md, С3).
   const litByCollection = useCardLitByCollection(block.id);
   // Hover answers only on the card a settling pointer reached, so a sweep
-  // across the feed lifts nothing (SPEC_CARD_STATES.md, С8.6).
+  // across the feed lifts nothing (SPEC_ELEMENT_STATES.md, С8.6).
   const hoverArmed = useCardRaised(context.cardLift, block.id);
 
   const dragBlocks = useMemo(

@@ -13,10 +13,10 @@
 // starts with the editor turned off (the reading surface, for comparison),
 // `?open=off` with no card open, `?refuse=in_cloud|read_only|source_not_found|not_a_card`
 // makes `begin_note_edit` refuse the note (Л2.8), `?card=collection` makes
-// the card a collection page (Л2.5). `?rows=on` gives the card Related notes
-// and a block of the same author's cards, `?frame=rail|stacked` shows it in a
-// box of the card's window with that layout instead of the full page
-// (SPEC_KEYBOARD.md, «Списки карточек открытой карточки»).
+// the card a collection page (Л2.5). `?rows=on` gives the element a source,
+// Related notes and a list of the same author's elements, `?frame=rail|stacked`
+// shows it in a box of the element's window with that layout instead of the
+// full page (SPEC_KEYBOARD.md, «Списки элементов открытого элемента»).
 
 import { useContext, useSyncExternalStore, type ReactNode } from "react";
 import { DndContext } from "@dnd-kit/core";
@@ -107,8 +107,9 @@ const NEUTRAL_CARD: Omit<IndexedBlock, "slug" | "body" | "body_hash" | "display_
 /** How many Related notes and cards of the same author `?rows=on` gives:
  *  more author's rows than a window's height holds. */
 const RELATED_ROW_COUNT = 2;
-const AUTHOR_ROW_COUNT = 14;
+const AUTHOR_ROW_COUNT = 20;
 const ROW_AUTHOR = "@konstructivizm";
+const ROW_SOURCE = "https://example.com/source";
 
 /** A card of the lists `?rows=on` gives, by its place among them. */
 function rowCard(kind: "related" | "author", index: number): IndexedBlock {
@@ -197,6 +198,8 @@ interface EditingRecord {
   opened: string[];
   /** How many times the card asked to close. */
   closes: number;
+  /** The addresses the page asked the system's browser to open. */
+  links: string[];
 }
 
 type EventHandler = (event: { event: string; id: number; payload: unknown }) => void;
@@ -244,7 +247,7 @@ function installBackend(initialBody: string): EditingRecord {
   // of the browser check; nothing else of the app reads these names.
   const target = window as unknown as EditingWindow;
   if (target.__editing) return target.__editing.record;
-  const record: EditingRecord = { writes: [], sessions: [], calls: [], clipboard: [], extractions: [], focusReports: [], opened: [], closes: 0 };
+  const record: EditingRecord = { writes: [], sessions: [], calls: [], clipboard: [], extractions: [], focusReports: [], opened: [], closes: 0, links: [] };
   const query = new URLSearchParams(window.location.search);
   const refusal = refusalOf(query.get("refuse"));
   const collection = query.get("card") === "collection";
@@ -252,7 +255,8 @@ function installBackend(initialBody: string): EditingRecord {
   let card: IndexedBlock = {
     ...NEUTRAL_CARD,
     ...(collection ? { block_type: "channel" as const, card_kind: "channel" as const } : {}),
-    ...(rows ? { related_notes: RELATED_ROWS.map((row) => row.slug), author: ROW_AUTHOR } : {}),
+    // A source, so the panel has its two buttons (SPEC_KEYBOARD.md, СК10).
+    ...(rows ? { related_notes: RELATED_ROWS.map((row) => row.slug), author: ROW_AUTHOR, url: ROW_SOURCE } : {}),
     slug: EDITING_PAGE_SLUG,
     display_title: "Проверка просмотрщика",
     fallback_label: "Проверка просмотрщика",
@@ -378,6 +382,9 @@ function installBackend(initialBody: string): EditingRecord {
       case "plugin:clipboard-manager|write_text":
       case "report_source_video_pointer":
         return null;
+      case "plugin:opener|open_url":
+        record.links.push(String(args.url ?? ""));
+        return null;
       case "plugin:clipboard-manager|write_html":
         record.clipboard.push({ html: String(args.html ?? ""), text: String(args.altText ?? "") });
         return null;
@@ -479,7 +486,7 @@ function recordClose() {
 }
 
 /** The card in a box of the card's window with the layout `?frame=` names, as
- *  the window stands it (SPEC_CARD_PEEK.md, О3), or the full page. */
+ *  the window stands it (SPEC_ELEMENT_PEEK.md, О3), or the full page. */
 function CardSurface({ layout, children }: { layout: DetailLayoutMode | null; children: ReactNode }) {
   if (layout === null) return <>{children}</>;
   const frame: DetailFrame = { layout, report: noop };

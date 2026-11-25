@@ -185,7 +185,7 @@ select,
   --motion-scale: 0.95;
   /* The lift's two curves are each a cubic-bezier fitted by least squares to
      the share of the path measured at 10, 25, 50, 75 and 90 percent of the
-     time in a recording of another app (SPEC_CARD_STATES.md, С8.4). */
+     time in a recording of another app (SPEC_ELEMENT_STATES.md, С8.4). */
   --card-lift-curve-up: cubic-bezier(0.45, 0, 0.2, 1);
   --card-lift-curve-down: cubic-bezier(0.61, 0, 0.39, 1);
   --lift-up: 200ms var(--card-lift-curve-up);
@@ -310,7 +310,7 @@ select,
 /* The row under the pointer answers in the feed and in an open card alike:
    the row is a way into its collection from both. Over the row's button the button
    answers instead, and the name stays as at rest: what lights up is what a click does
-   (SPEC_CARD_STATES.md, С7.10; user's decision of 06.11.2026). */
+   (SPEC_ELEMENT_STATES.md, С7.10; user's decision of 06.11.2026). */
 [data-sidebar-scroll][data-sidebar-row-focus-mode="true"] [data-sidebar-row-focused="true"]:not(:has(> [data-sidebar-link-action][data-sidebar-link-pointer])) [data-sidebar-row-text] {
   color: var(--foreground);
   transition-duration: var(--motion-enter);
@@ -341,7 +341,7 @@ select,
 /* The button's words: `Connected` or a share of the selection at rest, `Disconnect` or
    `Connect` once the button itself answers: under the pointer's mark, in DOM focus, or
    under the keyboard's focus, whose Enter presses it (SPEC_KEYBOARD.md, М5). Over the
-   rest of the row they stay at rest (SPEC_CARD_STATES.md, С7.10). */
+   rest of the row they stay at rest (SPEC_ELEMENT_STATES.md, С7.10). */
 [data-sidebar-link-word] {
   transition-duration: var(--motion-exit);
 }
@@ -366,7 +366,7 @@ select,
 
 /* With a card open only the current collection's row stays bright at rest. The other
    connected rows keep a muted name and a muted `Connected`, on the same button; the
-   pointer brightens them as any row (SPEC_CARD_STATES.md, С7.10; user's decision of
+   pointer brightens them as any row (SPEC_ELEMENT_STATES.md, С7.10; user's decision of
    06.11.2026). */
 [data-sidebar-scroll][data-sidebar-link-editor-mode="true"] [data-sidebar-row-linked="true"][data-sidebar-row-active="true"] [data-sidebar-row-text] {
   color: var(--foreground);
@@ -375,7 +375,7 @@ select,
   color: var(--muted-foreground);
 }
 
-/* One card state system (SPEC_CARD_STATES.md). Keyboard focus colours the
+/* One card state system (SPEC_ELEMENT_STATES.md). Keyboard focus colours the
    card's own border in --border-accent and washes a picture; the highlight
    from a collection row the pointer has chosen colours the border only.
    Pointer hover adds nothing but the card's buttons. Selection uses the same border,
@@ -510,7 +510,7 @@ select,
   animation-timing-function: cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
-/* The card lift (SPEC_CARD_STATES.md, С8, С8.7). Every card rises for its
+/* The card lift (SPEC_ELEMENT_STATES.md, С8, С8.7). Every card rises for its
    row of collections waiting under the bottom edge: its text and its media
    window rise together and the window keeps its corners; the picture plane
    inside drifts back all but --card-lift-drift, so the picture itself only
@@ -581,7 +581,7 @@ select,
 
 /* A slot with a video, playing or as its poster, keeps the window and the
    plane on one compositing layer each for the card's whole life in the feed
-   (SPEC_CARD_STATES.md, С8.4). Without it the engine built these layers when
+   (SPEC_ELEMENT_STATES.md, С8.4). Without it the engine built these layers when
    the lift's transition began, rebuilt them when it ended and dropped them
    when the card settled, and every rebuild moved the video's own layer under
    new parents. With it a lift only changes the two layers' transforms. Only
@@ -680,7 +680,7 @@ select,
 }
 
 /* A card preview (hover, search) stands unfolded from its first frame
-   (SPEC_CARD_STATES.md, С10): nothing in it moves, neither when it appears
+   (SPEC_ELEMENT_STATES.md, С10): nothing in it moves, neither when it appears
    nor when it changes cards, with or without reduced motion. */
 [data-card-preview] [data-card-lift],
 [data-card-preview] [data-card-lift-fade],
@@ -1276,7 +1276,7 @@ body {
   /* Strong indicators take text steps: the focus outline of buttons and
      fields is the secondary step, opaque on the canvas; the keyboard focus
      frame of a card and the sidebar seam reach K6 (3:1) on the canvas; the
-     frame of a selected card is the primary step (SPEC_CARD_STATES.md, С2). */
+     frame of a selected card is the primary step (SPEC_ELEMENT_STATES.md, С2). */
   --ring: oklch(0.568 0 0);
   --sidebar-ring: oklch(0.568 0 0);
   --border-accent: oklch(0.669 0 0);
@@ -2207,7 +2207,7 @@ body {
   /* Every row's control reaches as far left as its word will step, whether
      the word has stepped or not, so a pointer going straight down through
      the words lights each row's word in turn, and the word's first letter
-     holds it once stepped (user's decision of 15.11.2026; SPEC_CARD_STATES.md,
+     holds it once stepped (user's decision of 15.11.2026; SPEC_ELEMENT_STATES.md,
      С7.10). Its press, its pointer mark and the collection's window over the
      name share this one edge: Sidebar.tsx reads the reach from this box
      (`linkActionReach`). The name's part of the row ends there. */
@@ -2694,7 +2694,7 @@ button:active:not(:disabled) > .button-depth,
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
-/* SPEC_CARD_PEEK.md, О7, О9: the open card's window over the right
+/* SPEC_ELEMENT_PEEK.md, О7, О9: the open card's window over the right
    part (CardPeek.tsx). While it moves, its frame is drawn in pieces round the
    surface, so the surface keeps only its clip of the content: no line, no
    fill, no shadow of its own. Its plate shows while the pointer is over the
@@ -2717,7 +2717,7 @@ button:active:not(:disabled) > .button-depth,
 [data-card-peek-hidden] {
   opacity: 0 !important;
 }
-/* The hover preview window (SPEC_CARD_STATES.md, С7.11). At rest its card holds
+/* The hover preview window (SPEC_ELEMENT_STATES.md, С7.11). At rest its card holds
    no layer of its own. While a card or a height changes, the frame stands in
    pieces round the cards, as the card's window's does, so each card keeps only
    its content: no line, no fill, no shadow, no clip of its own. */

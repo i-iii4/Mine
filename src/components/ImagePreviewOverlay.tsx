@@ -67,7 +67,7 @@ export type ImagePreviewRequest = {
   /// (SPEC_MEDIA_ASSET_ACTIONS.md, «Движение просмотра изображения»). Omitted
   /// when the caller has none: the viewer then opens and leaves as a dialog.
   source?: HTMLElement | null;
-  /// What opened the viewer: a key stands it at once (SPEC_CARD_PEEK.md, О10).
+  /// What opened the viewer: a key stands it at once (SPEC_ELEMENT_PEEK.md, О10).
   openedBy?: "pointer" | "keyboard";
 };
 
@@ -594,7 +594,7 @@ export function ImagePreviewOverlay({
 
   /** The motion's last frame was written. Open, the clip and the opacities go
    *  a frame later and the picture's layer the frame after, one change a frame
-   *  (SPEC_CARD_PEEK.md, О12). Closed, the picture stays a frame exactly on the
+   *  (SPEC_ELEMENT_PEEK.md, О12). Closed, the picture stays a frame exactly on the
    *  source, the source shows under it the next frame, and the viewer goes the
    *  frame after (О11, п. 4). */
   const finish = useCallback((motion: ImagePreviewMotion) => {
@@ -949,7 +949,7 @@ export function ImagePreviewOverlay({
 
   // The second press of a double click is not a press of its own: the one
   // that closed the viewer is done, and it reaches neither the picture nor
-  // the page under it (SPEC_CARD_PEEK.md, О11).
+  // the page under it (SPEC_ELEMENT_PEEK.md, О11).
   useEffect(() => {
     if (!closing) return;
     const drop = (event: MouseEvent) => {

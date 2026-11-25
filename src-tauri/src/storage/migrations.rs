@@ -663,7 +663,7 @@ fn migrate_v3_to_v4(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Card association columns (SPEC_CARD_ASSOCIATIONS.md, «Модель данных»).
+/// Card association columns (SPEC_ELEMENT_ASSOCIATIONS.md, «Модель данных»).
 /// Existing rows keep them empty until `backfill_association_index` reads
 /// their notes; until then no association is shown, none is wrong.
 fn migrate_v5_to_v6(conn: &Connection) -> Result<()> {

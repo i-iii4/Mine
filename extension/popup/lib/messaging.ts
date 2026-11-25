@@ -165,7 +165,7 @@ export async function getClipperLaunch(): Promise<ClipperLaunch | null> {
 }
 
 /** How long Save waits for a YouTube channel that has not answered yet; the
- *  background request has the same bound (SPEC_CARD_ASSOCIATIONS.md,
+ *  background request has the same bound (SPEC_ELEMENT_ASSOCIATIONS.md,
  *  «Клиппер: канал YouTube»). */
 export const YOUTUBE_CHANNEL_TIMEOUT_MS = globalThis.MineYoutubeSource.YOUTUBE_CHANNEL_TIMEOUT_MS;
 

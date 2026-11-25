@@ -274,7 +274,7 @@ export function useClipperState() {
   const extractionEpochRef = useRef(0);
   // The channel of a YouTube capture: asked once per capture, beside its
   // extraction, for the video its address names; Save awaits the answer for
-  // a bounded time (SPEC_CARD_ASSOCIATIONS.md, «Клиппер: канал YouTube»).
+  // a bounded time (SPEC_ELEMENT_ASSOCIATIONS.md, «Клиппер: канал YouTube»).
   const youtubeChannelRef = useRef<{ sourceUrl: string; answer: Promise<string | null> } | null>(null);
   useEffect(() => {
     mountedRef.current = true;

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HOVER_PREVIEW_COLD_OPEN_DELAY_MS } from "@/lib/hoverPreviewTiming";
 import { useHoverPreviewOpener } from "./useHoverPreviewOpener";
 
-describe("useHoverPreviewOpener (SPEC_CARD_STATES.md, С7.10)", () => {
+describe("useHoverPreviewOpener (SPEC_ELEMENT_STATES.md, С7.10)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });

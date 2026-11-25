@@ -2,7 +2,7 @@
 
 **Состояние:** реализовано. Источник: раздел «Status» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
-Related documents: [SPEC_BLOCK.md](SPEC_BLOCK.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md)
+Related documents: [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md)
 
 ## Status
 
@@ -78,7 +78,7 @@ Card title slot:
    и имя файла в этом слоте не показываются, как их не показывает над
    содержимым развёрнутая карточка (решение пользователя 02.10.2026). Правило
    действует в `Media and Text` и в подписи, которая выезжает при подъёме
-   (SPEC_CARD_STATES.md, С8.7). Без H1 слота нет. Доступным именем карточки
+   (SPEC_ELEMENT_STATES.md, С8.7). Без H1 слота нет. Доступным именем карточки
    остаётся `getNavigationLabel`, с прежней цепочкой запасных вариантов.
 
 Detail:

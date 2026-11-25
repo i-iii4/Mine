@@ -20,7 +20,7 @@ describe("feed display options (SPEC_FEED_DISPLAY.md, Д18)", () => {
     expect(getFeedDisplay()).toEqual({ sort: "newest", show: "cards" });
   });
 
-  it("reads the retired Mixed as Cards (SPEC_CARD_UNIFIED.md, Е11)", () => {
+  it("reads the retired Mixed as Cards (SPEC_ELEMENT_UNIFIED.md, Е11)", () => {
     window.localStorage.setItem(FEED_SHOW_STORAGE_KEY, "mixed");
     reloadFeedDisplay();
     expect(getFeedDisplay()).toEqual({ sort: "newest", show: "cards" });

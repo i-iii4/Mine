@@ -4,7 +4,7 @@
 // will render at a given column width. It is a pure function of the block
 // data and pre-computed font metrics — no DOM access, no measurement.
 //
-// One formula for every card (SPEC_CARD_UNIFIED.md, Е13): the frame's line
+// One formula for every card (SPEC_ELEMENT_UNIFIED.md, Е13): the frame's line
 // above and below, the shown media, the text part under it. It must agree
 // with what Card.tsx renders; if the template changes (padding, line height,
 // font size, aspect ratio), the constants below change with it, otherwise
@@ -49,7 +49,7 @@ function innerWidth(columnWidth: number): number {
 }
 
 /**
- * Minimum card height, the only one (SPEC_CARD_UNIFIED.md, Е9).
+ * Minimum card height, the only one (SPEC_ELEMENT_UNIFIED.md, Е9).
  *
  * Hover actions are absolutely positioned:
  *   top offset 8px + icon button 32px + safe gap 8px +
@@ -69,7 +69,7 @@ const AUTHOR_LINE_HEIGHT = CONTENT_CARD_SINGLE_LINE_HEIGHT_PX;
 /** Title up to two lines (`line-clamp-2`). */
 const TITLE_MAX_LINES = 2;
 /** Text up to three lines under media (`line-clamp-3`), up to eight without
- *  (`line-clamp-8`), SPEC_CARD_UNIFIED.md, Е5. */
+ *  (`line-clamp-8`), SPEC_ELEMENT_UNIFIED.md, Е5. */
 const TEXT_MAX_LINES_UNDER_MEDIA = 3;
 const TEXT_MAX_LINES_ALONE = 8;
 /** Text under media on a card narrower than the feed's column minimum: two
@@ -86,7 +86,7 @@ const TEXT_MAX_LINES_UNDER_MEDIA_NARROW = 2;
 export const FEED_COLUMN_MIN_WIDTH_PX = 220;
 
 /**
- * Lines the text under a card's title may take (SPEC_CARD_UNIFIED.md, Е5;
+ * Lines the text under a card's title may take (SPEC_ELEMENT_UNIFIED.md, Е5;
  * SPEC_NARROW_WINDOW.md, У14): eight without media; under media three, two
  * on a card narrower than `FEED_COLUMN_MIN_WIDTH_PX`. The render clamps by
  * it and the height reserves by it, so both read the same card width.
@@ -180,7 +180,7 @@ export function computeFeedPlaybackSurfaceEnvelope(
 
 /**
  * Compute the exact rendered height of a card at a given column width
- * (SPEC_CARD_UNIFIED.md, Е13): the frame's line above and below, the shown
+ * (SPEC_ELEMENT_UNIFIED.md, Е13): the frame's line above and below, the shown
  * media across the inner width, the text part under it with its gaps read
  * from letter to letter (Д25), and never less than the hover minimum. A card
  * without content is the frame at that minimum (Е8).

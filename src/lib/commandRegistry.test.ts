@@ -25,7 +25,7 @@ describe("command registry", () => {
     // Contexts are mutually exclusive surfaces, so the same combo may mean
     // different things in feed and element — but inside one surface, and
     // against the always-active global set, a combo must mean one thing.
-    for (const context of ["feed", "element", "selection", "sidebar"] as const) {
+    for (const context of ["feed", "element", "selection", "sidebar", "related"] as const) {
       const active = [...commandsForContext("global"), ...commandsForContext(context)];
       // Every chord a command answers to, alternates included.
       const combos = active.flatMap((command) => commandBindings(command).map(bindingId));
@@ -51,6 +51,20 @@ describe("command registry", () => {
       .toEqual(["sidebar-menu"]);
     expect(commandById("sidebar-go").matches?.(keydown({ key: "ArrowRight" }))).toBe(true);
     expect(commandById("sidebar-go").matches?.(keydown({ key: "ArrowRight", shiftKey: true }))).toBe(false);
+  });
+
+  it("holds the related lists' commands as their own context, and the way into them in the element's (SPEC_KEYBOARD.md, СК9)", () => {
+    expect(commandsForContext("related").map((command) => [command.combo, command.name])).toEqual([
+      ["↑↓", "Navigate"],
+      ["←→", "Navigate"],
+      ["↓", "Related"],
+      ["↵", "Open"],
+      ["esc", "Back"],
+    ]);
+    expect(commandsForContext("related").every((command) => command.fixed === "structural")).toBe(true);
+    expect([commandById("element-to-related-below").combo, commandById("element-to-related-beside").combo]).toEqual(["↓", "→"]);
+    expect(commandById("element-to-related-below").name).toBe("Panel");
+    expect(commandById("element-to-related-below").matches?.(keydown({ key: "ArrowDown", shiftKey: true }))).toBe(false);
   });
 
   it("derives the label and the match from one record", () => {

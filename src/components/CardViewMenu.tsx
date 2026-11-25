@@ -1,4 +1,4 @@
-// «Element view» in the Display panel, Full page or Peek (SPEC_CARD_PEEK.md,
+// «Element view» in the Display panel, Full page or Peek (SPEC_ELEMENT_PEEK.md,
 // О1; user's requests of 23.10.2026; src/lib/cardView.ts): the group as
 // data, for the panel's one description (src/lib/displayMenu.ts).
 

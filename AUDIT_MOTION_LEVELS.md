@@ -35,7 +35,7 @@
 4. Анимируются только `transform` и `opacity`, переходами CSS или WAAPI от текущего значения, поэтому разворот идёт с того места, где стоит элемент.
 5. Задержки намерения не меняются: 300 мс покоя у ответов, 500 мс у превью и подсказок, 300 мс у ручки ширины. Это время на решение, а не движение.
 
-Подъём карточки сохраняет свои кривые по замеру С8.4 ([SPEC_CARD_STATES.md][states]). На прежней кривой E подъём, прерванный через 50 мс, возвращался с первым шагом 5,3 и 5,7 px, а части карточки расходились на 54 % пути. На кривых подъёма тот же шаг 0 и 0,08 px, расхождение 0. Кривая E в подъёме вернула бы этот дефект.
+Подъём карточки сохраняет свои кривые по замеру С8.4 ([SPEC_ELEMENT_STATES.md][states]). На прежней кривой E подъём, прерванный через 50 мс, возвращался с первым шагом 5,3 и 5,7 px, а части карточки расходились на 54 % пути. На кривых подъёма тот же шаг 0 и 0,08 px, расхождение 0. Кривая E в подъёме вернула бы этот дефект.
 
 Значения 150 и 100 мс выбраны потому, что это время ответов на наведение, утверждённое пользователем (С7.6), и продукт уже использует его больше чем в десяти местах. Новых длительностей и кривых набор не вводит.
 
@@ -416,7 +416,7 @@ export function scrollBehavior(): ScrollBehavior;    // smooth only in Full
 [root]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer
 [skill]: file:///Users/i_iii/.claude/skills/improve-animations/SKILL.md
 [skillaudit]: file:///Users/i_iii/.claude/skills/improve-animations/AUDIT.md
-[states]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/SPEC_CARD_STATES.md
+[states]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/SPEC_ELEMENT_STATES.md
 [gcss]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/styles/global.css
 [tbcss]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/tabbar/tabbar.css
 [grid]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/Grid.tsx

@@ -692,7 +692,7 @@ describe("Sidebar", () => {
     expect(nav).not.toHaveAttribute("data-sidebar-row-focus-mode");
     expect(alphaRow).not.toHaveAttribute("data-sidebar-row-focused");
 
-    // A slow pointer lights the row under it (SPEC_CARD_STATES.md, С7.10).
+    // A slow pointer lights the row under it (SPEC_ELEMENT_STATES.md, С7.10).
     pointerTo(alphaRow, 10);
     rest();
     expect(nav).toHaveAttribute("data-sidebar-row-focus-mode", "true");
@@ -801,7 +801,7 @@ describe("Sidebar", () => {
     expect(aside).toHaveStyle({ width: "var(--sidebar-width)" });
   });
 
-  // SPEC_CARD_PEEK.md, О11 (user's decision of 05.11.2026): a row of another
+  // SPEC_ELEMENT_PEEK.md, О11 (user's decision of 05.11.2026): a row of another
   // place moves the feed, the row of the place it stands on only closes the
   // open card.
   it.each([
@@ -1300,7 +1300,7 @@ describe("Sidebar", () => {
     expect(hoverPreview).toBeInTheDocument();
     expect(hoverPreview).toHaveClass("pointer-events-none");
     expect(hoverPreview!.querySelector("button")).toBeNull();
-    // The feed's own card unfolded (SPEC_CARD_STATES.md, С10): the post's
+    // The feed's own card unfolded (SPEC_ELEMENT_STATES.md, С10): the post's
     // whole gallery and its text, no lift, with its collections as text at
     // the bottom.
     expect(hoverPreview!.querySelector("[data-card-preview]")).toHaveAttribute("data-card-preview-unfolded");
@@ -1353,7 +1353,7 @@ describe("Sidebar", () => {
 
   it("hands a preview read past the warm window to the next thumbnail at once", async () => {
     // The warm window runs from when the preview left the screen, not from
-    // when it opened (SPEC_CARD_STATES.md, С7.10).
+    // when it opened (SPEC_ELEMENT_STATES.md, С7.10).
     vi.useFakeTimers(INTENT_TIMERS);
     vi.mocked(invoke)
       .mockResolvedValueOnce(previewBlock("alpha-a"))
@@ -1510,7 +1510,7 @@ describe("Sidebar", () => {
 
   // A strip update unmounts the thumbnail under a still pointer, and a node
   // gone from the page never reports the pointer leaving it
-  // (SPEC_FRONTEND.md, «Миниатюра ушла из-под превью»; SPEC_CARD_STATES.md,
+  // (SPEC_FRONTEND.md, «Миниатюра ушла из-под превью»; SPEC_ELEMENT_STATES.md,
   // С7.10).
   describe("a strip update under the open preview", () => {
     function thumb(slug: string, version = 0) {
@@ -1598,7 +1598,7 @@ describe("Sidebar", () => {
       expect(preview()).not.toBeInTheDocument();
 
       // What the browser reports when a thumbnail arrives under a resting
-      // pointer: an enter and the same point again (SPEC_CARD_STATES.md, С7.5).
+      // pointer: an enter and the same point again (SPEC_ELEMENT_STATES.md, С7.5).
       fireEvent.pointerEnter(thumbnails()[0]!);
       repeatPointerOn(thumbnails()[0]!);
       await settlePreview(HOVER_PREVIEW_COLD_OPEN_DELAY_MS);
@@ -2242,7 +2242,7 @@ describe("sidebar rows' previews", () => {
   });
 });
 
-describe("sidebar and the card under the pointer (SPEC_CARD_STATES.md)", () => {
+describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () => {
   beforeEach(() => {
     resetCollectionHover();
     setCollectionMemberships([{ block_id: 7, tag: "alpha" }]);
@@ -2264,7 +2264,7 @@ describe("sidebar and the card under the pointer (SPEC_CARD_STATES.md)", () => {
     expect(screen.getByText("5")).toHaveClass("opacity-100");
     const pill = pillIn(container, "tag:alpha")!;
     expect(pill.tagName).toBe("SPAN");
-    // The bottom bar's reference key (SPEC_CARD_STATES.md, С4): transparent
+    // The bottom bar's reference key (SPEC_ELEMENT_STATES.md, С4): transparent
     // body, the 1px unpressable frame from the surface under it, mono
     // regular, the secondary step, since the link it reports is real.
     expect(pill).toHaveClass("pointer-events-none", "bg-transparent", "outline-1", "outline-inert-frame", "font-mono", "font-normal", "text-muted-foreground");
@@ -2461,7 +2461,7 @@ describe("the keyboard's focus on a row (SPEC_KEYBOARD.md, М5)", () => {
   });
 });
 
-describe("sidebar and the feed selection (SPEC_CARD_STATES.md, С6)", () => {
+describe("sidebar and the feed selection (SPEC_ELEMENT_STATES.md, С6)", () => {
   const selectionProps = {
     ...defaultProps,
     orderedTags: [tag("alpha", 10), tag("beta", 5), tag("gamma", 3)],

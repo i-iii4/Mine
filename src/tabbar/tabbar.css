@@ -42,6 +42,16 @@ html[data-tab-bar-page] {
   transition-duration: var(--motion-enter);
 }
 
+/* A label that fits its tab but runs under the close button
+   (`data-overflow="room"`, FadeText's `room`) would end in a hard cut at
+   the room's edge: its dissolve is 0px. It dissolves there over the same
+   24px as a label that does not fit (В46; 25.11.2026). The dissolve grows
+   with the room, on the room's own transition, so the edge slides in one
+   motion: 0px at rest, 24px (EDGE_FADE_WIDTH) when the room is 30px. */
+[data-tab-label][data-overflow="room"] {
+  --fade-text-ramp: calc(var(--fade-text-room) * 24 / 30);
+}
+
 [data-tab-close] {
   opacity: 0;
   scale: 0.9;

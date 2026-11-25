@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createCardLiftStore, useCardRaised } from "./cardLift";
 
-/// The feed card the pointer has arrived on (SPEC_CARD_STATES.md, С8.6).
+/// The feed card the pointer has arrived on (SPEC_ELEMENT_STATES.md, С8.6).
 describe("the raised card's store", () => {
   it("answers for the raised card alone, by the id the engine keys it with", () => {
     const store = createCardLiftStore();

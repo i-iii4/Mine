@@ -58,7 +58,7 @@ export function FeedVideoSurface({
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   // The slot's layout size (a transform never changes it) and the video's
   // own pixels: together they give the whole-pixel box the video is drawn in
-  // (SPEC_CARD_MEDIA_GEOMETRY.md, «Коробка видео в целых пикселях»).
+  // (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Коробка видео в целых пикселях»).
   const [slotSize, setSlotSize] = useState<FeedVideoSize | null>(null);
   const [naturalSize, setNaturalSize] = useState<FeedVideoSize | null>(null);
 

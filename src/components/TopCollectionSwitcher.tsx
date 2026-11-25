@@ -38,7 +38,7 @@ interface TopCollectionSwitcherProps {
   overlay?: boolean;
   currentTag?: string;
   /// The author whose cards the feed shows, as written on the card the
-  /// person came from: the path names it (SPEC_CARD_ASSOCIATIONS.md,
+  /// person came from: the path names it (SPEC_ELEMENT_ASSOCIATIONS.md,
   /// «Лента автора»).
   currentAuthor?: string;
   /// Renames the collection `oldTag` to the typed name; a refusal rejects,

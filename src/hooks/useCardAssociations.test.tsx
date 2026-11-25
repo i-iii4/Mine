@@ -19,7 +19,7 @@ function answer(slug: string, generation: number, groups: CardAssociationGroup[]
   return { slug, generation, groups };
 }
 
-/** A window that holds every update until it rests (SPEC_CARD_PEEK.md, О12). */
+/** A window that holds every update until it rests (SPEC_ELEMENT_PEEK.md, О12). */
 function movingWindow() {
   const held: (() => void)[] = [];
   const gate: DetailMotionGate = {
@@ -33,7 +33,7 @@ function movingWindow() {
   return { wrapper, rest, held };
 }
 
-/// The open card's association groups (SPEC_CARD_ASSOCIATIONS.md, «Загрузка
+/// The open card's association groups (SPEC_ELEMENT_ASSOCIATIONS.md, «Загрузка
 /// и обновление»), held back while the card's window moves.
 describe("useCardAssociations", () => {
   beforeEach(() => {
@@ -53,7 +53,7 @@ describe("useCardAssociations", () => {
     expect(commands.listCardAssociations).toHaveBeenCalledWith("card", ["related"]);
   });
 
-  it("lands the groups once the card's window rests (SPEC_CARD_PEEK.md, О12)", async () => {
+  it("lands the groups once the card's window rests (SPEC_ELEMENT_PEEK.md, О12)", async () => {
     commands.listCardAssociations.mockResolvedValue(answer("card", 1));
     const peek = movingWindow();
     const { result } = renderHook(() => useCardAssociations("card", []), { wrapper: peek.wrapper });

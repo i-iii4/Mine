@@ -146,7 +146,7 @@ export class OutsidePreviewPage {
   private begin(id: number, area: PageArea, look: OutsideLook): void {
     this.drop();
     // The card is drawn as the source's: its order of collections, the
-    // feed's look from storage (SPEC_CARD_STATES.md, С10.1).
+    // feed's look from storage (SPEC_ELEMENT_STATES.md, С10.1).
     publishCollectionOrder(look.collection_order);
     reloadFeedDisplay();
     const presenter = new HoverPreviewPresenter<OutsidePreviewTarget, PreviewContent>({

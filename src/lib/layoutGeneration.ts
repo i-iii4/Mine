@@ -70,7 +70,7 @@ export function buildBlockLayoutSignature(block: LightBlock): BlockLayoutSignatu
     `urls=${block.media_urls ?? ""}`,
     `dims=${block.media_dimensions ?? ""}`,
     // The row's declared size shapes the envelope of an unmeasured media slot
-    // (SPEC_CARD_MEDIA_GEOMETRY.md, «Пропорция конверта из заметки»).
+    // (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Пропорция конверта из заметки»).
     `size=${block.width ?? ""}x${block.height ?? ""}`,
     `preview=${previewManifestSignature(block)}`,
   ].join(PART_END);

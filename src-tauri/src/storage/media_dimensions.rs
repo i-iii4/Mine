@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 /// decides its profile from the original's pixel budget, so handing it the
 /// dimensions of a downscaled preview would silently lift every limit. Keeping
 /// the two apart makes that mistake fail to compile rather than fail in the
-/// field. See `SPEC_CARD_MEDIA_GEOMETRY.md`.
+/// field. See `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct SourceDimensions {
     pub width: u32,

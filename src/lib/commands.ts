@@ -313,7 +313,7 @@ export const listGridBlocks = (
     reason: reason ?? null,
   });
 
-/** The open card's associations (SPEC_CARD_ASSOCIATIONS.md): `exclude_slugs`
+/** The open card's associations (SPEC_ELEMENT_ASSOCIATIONS.md): `exclude_slugs`
  *  are its Related notes. */
 export const listCardAssociations = (slug: string, exclude_slugs: string[]) =>
   invoke<CardAssociations>("list_card_associations", { slug, exclude_slugs });

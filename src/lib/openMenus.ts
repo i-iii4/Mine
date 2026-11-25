@@ -238,7 +238,7 @@ export function pointerIsOnMenu(): boolean {
 /**
  * Calls `report` at the first pointer event off every menu. WebKit gives `:hover`
  * to what lies under a menu only once its surface is gone, some 200 to 400 ms
- * after it closed, and says so with `pointerover` alone (SPEC_CARD_STATES.md,
+ * after it closed, and says so with `pointerover` alone (SPEC_ELEMENT_STATES.md,
  * С7.8). A closing surface still takes the pointer's events, which say nothing.
  */
 export function onPointerOffMenus(report: (event: Event) => void): () => void {
@@ -408,7 +408,7 @@ function setContextMenuOpen(presence: object, open: boolean): void {
 
 /**
  * Reports a context menu, a menu a right click opened, for as long as it is
- * open. While one is, the pointer's answers hold (SPEC_CARD_STATES.md, С7.8).
+ * open. While one is, the pointer's answers hold (SPEC_ELEMENT_STATES.md, С7.8).
  */
 export function useContextMenuPresence(open: boolean): void {
   useLayoutEffect(() => {

@@ -1,4 +1,4 @@
-// The words of the open card's association blocks (SPEC_CARD_ASSOCIATIONS.md,
+// The words of the open card's association blocks (SPEC_ELEMENT_ASSOCIATIONS.md,
 // «Открытая карточка»). Every visible label lives here; the order of the
 // blocks and their row bound are the backend's (`CARD_ASSOCIATION_ORDER`,
 // `CARD_ASSOCIATION_MAX_ROWS` in storage/card_associations.rs).

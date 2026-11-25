@@ -6,7 +6,7 @@
   const OEMBED_ENDPOINT = "https://www.youtube.com/oembed";
   // How long the clipper waits for a video's channel: the background request
   // and the Save that needs its answer share this bound
-  // (SPEC_CARD_ASSOCIATIONS.md, «Клиппер: канал YouTube»).
+  // (SPEC_ELEMENT_ASSOCIATIONS.md, «Клиппер: канал YouTube»).
   const YOUTUBE_CHANNEL_TIMEOUT_MS = 3000;
 
   /**

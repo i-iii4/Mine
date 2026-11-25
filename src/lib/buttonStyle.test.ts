@@ -214,7 +214,7 @@ describe("buttons.css", () => {
     const entries = (selector: string) => /:is\(([\s\S]*)\)\s*$/.exec(selector)?.[1]?.split(/,\s*\n/).map((entry) => entry.trim()) ?? [];
     // The sidebar row's action answers by the part of the row the pointer is
     // on and under the keyboard focus, not by `:hover` (user's decision of
-    // 06.11.2026; SPEC_CARD_STATES.md, С7.10).
+    // 06.11.2026; SPEC_ELEMENT_STATES.md, С7.10).
     expect(entries(faceHover?.selector ?? "")).toEqual(expect.arrayContaining([
       ".button-depth[data-sidebar-link-pointer]",
       '[data-sidebar-row-keyboard-focus="true"] > .button-depth',

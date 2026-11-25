@@ -1,5 +1,5 @@
 // What the top row over the feed names (DESIGN_SYSTEM.md, «Верхние ряды»,
-// «Одно название в ряду»; SPEC_NARROW_WINDOW.md, У12, У15; SPEC_CARD_PEEK.md,
+// «Одно название в ряду»; SPEC_NARROW_WINDOW.md, У12, У15; SPEC_ELEMENT_PEEK.md,
 // О5; user's decision of 11.11.2026). The row names one place, the one the
 // person is in. With the sidebar open beside the feed the sidebar names the
 // space and the place too, and the row reads as before: the space's segment
@@ -18,7 +18,7 @@ export type TopRowSidebar = "beside" | "hidden";
 
 /** How the open card stands: none open, full page (through its name's exit
  *  from the row), or in its window over the right part (until the window
- *  begins to close, SPEC_CARD_PEEK.md, О5). */
+ *  begins to close, SPEC_ELEMENT_PEEK.md, О5). */
 export type TopRowCardView = "none" | "full" | "window";
 
 /** Whether the place's name stands in the top row: with no card open always;
@@ -35,7 +35,7 @@ export function topRowShowsPlace({
   return card === "window" && sidebar === "beside";
 }
 
-/** The open card the top row shows (SPEC_CARD_PEEK.md, О5): none while the
+/** The open card the top row shows (SPEC_ELEMENT_PEEK.md, О5): none while the
  *  card stands in its window over the right part, whose header names it;
  *  full page, the card itself. */
 export function topRowCard<T>(card: T | null, cardView: "full" | "peek"): T | null {

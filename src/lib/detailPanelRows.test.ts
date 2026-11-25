@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxWithin, firstVisibleRowIndex, panelRowCameIntoView, panelRowsPlace, type PanelBox } from "./detailPanelRows";
+import { boxWithin, firstVisibleRowIndex, panelRowsPlace, type PanelBox } from "./detailPanelRows";
 
 // SPEC_KEYBOARD.md, «Списки карточек открытой карточки», СК2 and СК4.
 
@@ -9,7 +9,7 @@ function box(left: number, top: number, right: number, bottom: number): PanelBox
 
 const TEXT = box(100, 50, 700, 400);
 
-describe("where the card's list stands against its text (СК2)", () => {
+describe("where the element's list stands against its text (СК2)", () => {
   it("is beside the text when its first row starts where the text ends across", () => {
     expect(panelRowsPlace(TEXT, box(740, 100, 1040, 140))).toBe("beside");
   });
@@ -27,7 +27,12 @@ describe("where the card's list stands against its text (СК2)", () => {
     expect(panelRowsPlace(TEXT, box(699.5, 100, 999.5, 140))).toBe("beside");
   });
 
-  it("is neither when the row overlaps the text", () => {
+  it("is neither when a box is not laid out", () => {
+    expect(panelRowsPlace(box(0, 0, 0, 0), box(0, 0, 0, 0))).toBeNull();
+    expect(panelRowsPlace(TEXT, box(740, 100, 740, 100))).toBeNull();
+  });
+
+    it("is neither when the row overlaps the text", () => {
     expect(panelRowsPlace(TEXT, box(300, 200, 600, 240))).toBeNull();
   });
 });
@@ -52,14 +57,5 @@ describe("the first visible row (СК4)", () => {
   it("whole means inside the view, edges a fraction off included", () => {
     expect(boxWithin(box(0, -0.5, 400, 39.5), VIEW)).toBe(true);
     expect(boxWithin(box(0, 170, 400, 210), VIEW)).toBe(false);
-  });
-});
-
-describe("a row coming into view from below (СК4, СК6)", () => {
-  it("has come in once its bottom is no lower than the view's, a fraction of a pixel included", () => {
-    expect(panelRowCameIntoView(12)).toBe(false);
-    expect(panelRowCameIntoView(0.75)).toBe(true);
-    expect(panelRowCameIntoView(0)).toBe(true);
-    expect(panelRowCameIntoView(-300)).toBe(true);
   });
 });

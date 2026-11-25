@@ -2607,7 +2607,7 @@ describe("Card titles differ from their text by color alone (01.10.2026)", () =>
   });
 });
 
-describe("Card lift on hover (SPEC_CARD_STATES.md, С8)", () => {
+describe("Card lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
   const menuProps = {
     tags: [],
     onToggleTag: vi.fn(),
@@ -2787,7 +2787,7 @@ describe("a card with no picture", () => {
   });
 });
 
-describe("the card lift's motion in global.css (SPEC_CARD_STATES.md, С8.4; SPEC_FEED_DISPLAY.md, Д29)", () => {
+describe("the card lift's motion in global.css (SPEC_ELEMENT_STATES.md, С8.4; SPEC_FEED_DISPLAY.md, Д29)", () => {
   const css = readFileSync("src/styles/global.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rules = css.split("}");
   /** The body of the rule whose selector list names exactly `selector`. */
@@ -2945,7 +2945,7 @@ describe("the card lift in every mode (SPEC_MOTION_LEVELS.md, «Режимы», 
   });
 });
 
-describe("a video slot keeps one compositing layer through the lift (SPEC_CARD_STATES.md, С8.4)", () => {
+describe("a video slot keeps one compositing layer through the lift (SPEC_ELEMENT_STATES.md, С8.4)", () => {
   const VIDEO_MANIFEST = JSON.stringify({
     kind: "video_poster",
     primary_preview_path: "video-poster.jpg",
@@ -3014,7 +3014,7 @@ describe("a video slot keeps one compositing layer through the lift (SPEC_CARD_S
   });
 });
 
-describe("Card previews show the feed card in its final hover state (SPEC_CARD_STATES.md, С10)", () => {
+describe("Card previews show the feed card in its final hover state (SPEC_ELEMENT_STATES.md, С10)", () => {
   const menuProps = {
     tags: [],
     onToggleTag: vi.fn(),
@@ -3443,7 +3443,7 @@ describe("Media Only: no lift, the buttons alone answer the pointer (SPEC_FEED_D
   });
 });
 
-describe("Card without a preview: pending, missing, unreadable (SPEC_CARD_MEDIA_GEOMETRY.md, «Карточка без превью»)", () => {
+describe("Card without a preview: pending, missing, unreadable (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Карточка без превью»)", () => {
   const COLUMN = 320;
   const CARD_BORDER = 2;
 

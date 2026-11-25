@@ -1,4 +1,4 @@
-// SPEC_CARD_PEEK.md, О10, О11, О14: where a card and its picture
+// SPEC_ELEMENT_PEEK.md, О10, О11, О14: where a card and its picture
 // stand on screen, read from the page for the open card's window (CardPeek.tsx).
 // The feed's cards are read from their frames (Card.tsx); the graph's from
 // the graph itself (cardPeek.ts, `registerPeekGraphSource`). The open card's
@@ -84,7 +84,7 @@ function compositeOf(pictures: readonly (HTMLImageElement | HTMLVideoElement)[],
 }
 
 /** The clip of a card's media slot: the part the card shows now (a lifted
- *  card shows less of it, SPEC_CARD_STATES.md, С8). */
+ *  card shows less of it, SPEC_ELEMENT_STATES.md, С8). */
 function slotClipOf(slot: HTMLElement): PeekRect {
   const slotRect = rectOf(slot);
   const lift = slot.querySelector("[data-card-lift='window']");

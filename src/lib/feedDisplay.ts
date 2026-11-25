@@ -14,7 +14,7 @@ import type { FeedOrder } from "@/types";
 /// lift's caption. `media-only`: the same cards at rest, its text shown
 /// nowhere, and no card lifts: hover brings up the top buttons alone (Д31).
 /// A card without media stays as in `cards` in every one; each acts on every
-/// card alike (SPEC_CARD_UNIFIED.md, Е11).
+/// card alike (SPEC_ELEMENT_UNIFIED.md, Е11).
 export type FeedShow = "cards" | "media" | "media-only";
 
 /// Every presentation, for reading a stored one.
@@ -49,7 +49,7 @@ function writeKey(key: string, value: string) {
 }
 
 /// An unknown or damaged stored value reads as the default (Д18), and so does
-/// the retired `mixed` (SPEC_CARD_UNIFIED.md, Е11). The renaming of 11.11.2026
+/// the retired `mixed` (SPEC_ELEMENT_UNIFIED.md, Е11). The renaming of 11.11.2026
 /// kept the stored values, so a choice made before it reads as it was.
 export function readStoredFeedDisplay(): FeedDisplay {
   const sort = readKey(FEED_SORT_STORAGE_KEY) === "oldest" ? "oldest" : "newest";
@@ -103,7 +103,7 @@ export function useFeedDisplay(): FeedDisplay {
 /// The feed's presentation for the cards inside it. A card drawn outside the
 /// feed (a hover or search preview, a dragged card) provides the feed's
 /// current presentation itself (`StaticCard` in Card.tsx), so it is the same
-/// card as in the feed (SPEC_CARD_STATES.md, С10).
+/// card as in the feed (SPEC_ELEMENT_STATES.md, С10).
 export const FeedShowContext = createContext<FeedShow>("cards");
 
 /// The width of the column a card stands in: how much text a card keeps under

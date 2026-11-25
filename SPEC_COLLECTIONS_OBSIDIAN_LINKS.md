@@ -347,7 +347,7 @@ notes, групповое выделение, переключатель кол�
 которого не совпадает ни с одной страницей коллекции (К4), Mine:
 
 - не показывает нигде: ни в боковом меню, ни в ряду коллекций карточки
-  ([SPEC_CARD_STATES.md](SPEC_CARD_STATES.md), С8.9), ни в выборе коллекций,
+  ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md), С8.9), ни в выборе коллекций,
   ни в строке `Collections` поиска, ни в графе, ни в выводе CLI и MCP;
 - не считает ни в одном счётчике;
 - не трогает: не переписывает, не удаляет, не переносит. Любая запись
@@ -487,7 +487,7 @@ notes, групповое выделение, переключатель кол�
 - `IndexedBlock.tags` у `get_block`: отметки в выборе коллекций, строка
   `Collections` в поиске, проверка членства при броске, вывод `mine card`;
 - `list_block_collections` (`TaxonomySnapshot.memberships`): подсветка С3 и
-  С4 ([SPEC_CARD_STATES.md](SPEC_CARD_STATES.md));
+  С4 ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md));
 - `list_grid_blocks`, `count_current_collection_cards` и
   `list_preview_blocks_by_tag` для коллекции;
 - фильтр `tag:` в поиске;
@@ -538,7 +538,7 @@ notes, групповое выделение, переключатель кол�
 - Переименование требует страницы и без неё уже отказывает; ошибка
   становится `CollectionNotFound`.
 - Слияние карточек объединяет их `Mine Collections` вместе со ссылками без
-  страницы ([SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md)).
+  страницы ([SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md)).
 
 ### Проверки
 

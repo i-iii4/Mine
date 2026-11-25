@@ -59,7 +59,7 @@ const RELATED = "Cards/Related";
 beforeAll(async () => {
   installCodeMirrorLayoutStubs();
   // The editor's part of the bundle is loaded before a card opens, as the
-  // card's window loads it (SPEC_CARD_PEEK.md, О12): the editor then comes
+  // card's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
   // when its session opens, not after the module's import, whose time
   // depends on how busy the machine is.
   await preloadNoteEditor();
@@ -234,7 +234,7 @@ describe("the open card with the editor mounted (SPEC_EDITING.md, Л11)", () => 
     const row = await screen.findByRole("button", { name: /^Related/ });
     expect(screen.getByText("Related notes")).toBeInTheDocument();
     // The pointer's own movement, then its rest: the window's shared rule
-    // (SPEC_CARD_STATES.md, С7.11), on the real clock its engine reads.
+    // (SPEC_ELEMENT_STATES.md, С7.11), on the real clock its engine reads.
     fireEvent.pointerMove(row, { clientX: 100, clientY: 100 });
     fireEvent.pointerMove(row, { clientX: 101, clientY: 100 });
     await waitFor(() => {

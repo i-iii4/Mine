@@ -23,7 +23,7 @@ export function logFailure(what: string, error: unknown): void {
   });
 }
 
-/** Write a measurement line to Mine's log at info (SPEC_CARD_MERGE.md,
+/** Write a measurement line to Mine's log at info (SPEC_ELEMENT_MERGE.md,
  *  «Замер слияния»). A log that cannot be reached leaves the line to the
  *  console. */
 export function logInfo(message: string): void {

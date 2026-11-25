@@ -54,7 +54,7 @@ async function openMenu() {
   return user;
 }
 
-/// SPEC_CARD_PEEK.md, О1: «Element view» in the Display panel.
+/// SPEC_ELEMENT_PEEK.md, О1: «Element view» in the Display panel.
 describe("the open card's view in the Display panel", () => {
   beforeEach(() => {
     vi.mocked(emit).mockClear();

@@ -849,7 +849,7 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
 
 Каждый запрос команды `search_grid_blocks` пишет в журнал приложения
 `Mine.log` одну строку уровня info, по образцу замера слияния
-([SPEC_CARD_MERGE.md](SPEC_CARD_MERGE.md), «Замер слияния»). В строке только
+([SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md), «Замер слияния»). В строке только
 числа и названия шагов: ни текста запроса, ни путей, ни названий.
 
 ```

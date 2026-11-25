@@ -446,7 +446,7 @@ async function verifyCardHoverOutline(page) {
   let after;
   try {
     // The pointer's own step onto the card: a report at another point. A node
-    // with no step under the pointer answers nothing (SPEC_CARD_STATES.md, С7.5).
+    // with no step under the pointer answers nothing (SPEC_ELEMENT_STATES.md, С7.5).
     await page.mouse.move(box.x + target.x - 1, box.y + target.y);
     await page.mouse.move(box.x + target.x, box.y + target.y);
     await page.waitForSelector("[data-graph-card-hover-preview]", { timeout: 2000 });
@@ -554,7 +554,7 @@ async function verifyCollectionHoverDimming(page) {
   const dimmedTarget = original.slice(0, 3)
     .map((channel, index) => expected.opacity * channel + (1 - expected.opacity) * expected.canvas[index]);
 
-  // The dimming waits for the engine's dwell (SPEC_CARD_STATES.md, С7.1),
+  // The dimming waits for the engine's dwell (SPEC_ELEMENT_STATES.md, С7.1),
   // so each step first waits for the pixel to arrive, then for the fade to end.
   await page.mouse.move(box.x + design.x, box.y + design.y);
   await waitForCanvasPixel(page, target, dimmedTarget, 4);
@@ -835,6 +835,153 @@ async function verifyCollectionMenuAndRename(page) {
   };
 }
 
+/// How far a pill's first frame may stand from the middle of the frame when
+/// it is pinned there, in CSS pixels: rounding of the canvas transform.
+const ENTRY_CENTRE_TOLERANCE_PX = 1.5;
+/// How far the first frame after a switch may move a pill the graph on screen
+/// holds: one tick of the reheated layout, the pill itself pinned.
+const ENTRY_HELD_TOLERANCE_PX = 6;
+/// How far from the middle a collection entering the old way first stands:
+/// another collection's place at least, two collision radii apart.
+const ENTRY_AWAY_FROM_CENTRE_PX = 24;
+
+/** Opens the next collection by the audit route's switch, as the sidebar or
+ *  ⌘⌥↓ does, and reads where its pill was drawn in the first frame and at
+ *  rest, in the canvas's CSS pixels. */
+async function openNextCollection(page, name) {
+  await page.evaluate(() => {
+    window.__MINE_GRAPH_LABEL_FIRST__ = {};
+  });
+  await page.locator("[data-graph-audit-next-collection]").click();
+  await page.waitForSelector(`[data-graph-view][data-graph-snapshot-route="${name}"]`);
+  await page.waitForFunction((label) => window.__MINE_GRAPH_LABEL_FIRST__?.[label] !== undefined, name, { timeout: 3_000 });
+  const first = await page.evaluate((label) => window.__MINE_GRAPH_LABEL_FIRST__[label], name);
+  await waitForCanvasAtRest(page);
+  const rest = (await paintedLabels(page))[name];
+  return { first, rest };
+}
+
+async function verifyCollectionEntry(page) {
+  // SPEC_GRAPH_VIEW.md, «Rearranging Around An Opened Collection», ВК1–ВК8
+  // (user's decision of 25.11.2026). A collection the graph on screen holds
+  // is pinned where it stands and the camera glides to it; one it does not
+  // hold stands in the middle of the frame from the first frame; with the
+  // way before the decision it enters where the layout puts it and the
+  // camera glides there.
+  await waitForCanvasAtRest(page);
+  const origin = await canvasOrigin(page);
+  const centre = { x: origin.width / 2, y: origin.height / 2 };
+  const fromCentre = (point) => Math.hypot(point.x - centre.x, point.y - centre.y);
+  const round = (value) => Number(value.toFixed(2));
+
+  // Everything holds Design.
+  const designBefore = (await paintedLabels(page)).Design;
+  if (!designBefore) throw new Error("The Design pill was not painted in Everything");
+  const design = await openNextCollection(page, "Design");
+  const designHeld = Math.hypot(design.first.x - designBefore.x, design.first.y - designBefore.y);
+  if (designHeld > ENTRY_HELD_TOLERANCE_PX || fromCentre(design.rest) > ENTRY_CENTRE_TOLERANCE_PX) {
+    throw new Error(`A collection the graph on screen holds must stay where it stands and the camera glide to it: ${JSON.stringify({ designBefore, design, centre })}`);
+  }
+
+  // Design's graph holds its members, not Typography.
+  const typography = await openNextCollection(page, "Typography");
+  if (fromCentre(typography.first) > ENTRY_CENTRE_TOLERANCE_PX || fromCentre(typography.rest) > ENTRY_CENTRE_TOLERANCE_PX) {
+    throw new Error(`A collection the graph on screen does not hold must stand in the middle of the frame from the first frame: ${JSON.stringify({ typography, centre })}`);
+  }
+
+  // The way before the decision: Typography's graph does not hold Research.
+  await page.locator("[data-graph-audit-collection-entry]").click();
+  await page.waitForSelector('[data-graph-audit-collection-entry="pan"]');
+  const research = await openNextCollection(page, "Research");
+  if (fromCentre(research.first) < ENTRY_AWAY_FROM_CENTRE_PX || fromCentre(research.rest) > ENTRY_CENTRE_TOLERANCE_PX) {
+    throw new Error(`With Pan to it a collection must enter where the layout puts it and the camera glide to it: ${JSON.stringify({ research, centre })}`);
+  }
+  await page.locator("[data-graph-audit-collection-entry]").click();
+  await page.waitForSelector('[data-graph-audit-collection-entry="center"]');
+
+  await page.getByRole("button", { name: "Library audit" }).click();
+  await page.waitForSelector('[data-graph-view][data-graph-snapshot-route="__library__"]');
+  await waitForCanvasAtRest(page);
+  return {
+    heldDesignMovedPx: round(designHeld),
+    heldDesignRestFromCentrePx: round(fromCentre(design.rest)),
+    enteringFirstFromCentrePx: round(fromCentre(typography.first)),
+    panFirstFromCentrePx: round(fromCentre(research.first)),
+    panRestFromCentrePx: round(fromCentre(research.rest)),
+  };
+}
+
+/// How far the free nodes' centre of mass may move against the pinned
+/// collection between rest before a drag of the pill and rest after it: the
+/// 18 px SPEC_GRAPH_VIEW.md measures once the force follows the anchor.
+const FOCUS_DRAG_MAX_DRIFT_PX = 18;
+/// Where the hand takes the pill, in CSS pixels.
+const FOCUS_DRAG_BY = { x: 150, y: 90 };
+
+/** The centre of mass of the pictures the canvas drew in its latest frame,
+ *  in the canvas's CSS pixels. */
+async function pictureCentre(page) {
+  return page.evaluate(() => {
+    const { images } = window.__MINE_GRAPH_FRAME__;
+    let x = 0;
+    let y = 0;
+    for (const [e, f, a, dx, dy, dw, dh] of images) {
+      x += (e + a * (dx + dw / 2)) / devicePixelRatio;
+      y += (f + a * (dy + dh / 2)) / devicePixelRatio;
+    }
+    return images.length > 0 ? { x: x / images.length, y: y / images.length, count: images.length } : null;
+  });
+}
+
+async function verifyFocusDragKeepsLayout(page) {
+  // SPEC_GRAPH_VIEW.md, «Rearranging Around An Opened Collection» (user's
+  // decision of 25.11.2026): the hand moves the opened collection's pinned
+  // pill, the centring force follows the pin, and the free nodes settle
+  // around it instead of drifting toward the screen's edge.
+  // The route's layout and its camera glide have run, not only begun: the
+  // canvas drew past the glide's ticks and stopped.
+  const framesBefore = await page.evaluate(() => window.__MINE_GRAPH_FRAME__.count);
+  await page.getByRole("button", { name: "Collection audit" }).click();
+  await page.waitForSelector('[data-graph-view][data-graph-snapshot-route="Design"]');
+  await page.waitForFunction((count) => window.__MINE_GRAPH_FRAME__.count > count + 18, framesBefore);
+  await waitForCanvasAtRest(page);
+  const origin = await canvasOrigin(page);
+  const pillBefore = (await paintedLabels(page)).Design;
+  const centreBefore = await pictureCentre(page);
+  if (!pillBefore || !centreBefore) throw new Error("The Design route drew no pill or no pictures");
+
+  await page.mouse.move(origin.x + pillBefore.x, origin.y + pillBefore.y, { steps: 4 });
+  await page.mouse.down();
+  await page.mouse.move(
+    origin.x + pillBefore.x + FOCUS_DRAG_BY.x,
+    origin.y + pillBefore.y + FOCUS_DRAG_BY.y,
+    { steps: 15 },
+  );
+  await page.mouse.up();
+  // Released, the layout settles around the pill for its alpha's length.
+  await page.waitForTimeout(1_000);
+  await waitForCanvasAtRest(page);
+  const pillAfter = (await paintedLabels(page)).Design;
+  const centreAfter = await pictureCentre(page);
+  const pillMoved = Math.hypot(pillAfter.x - pillBefore.x, pillAfter.y - pillBefore.y);
+  const drift = Math.hypot(
+    (centreAfter.x - pillAfter.x) - (centreBefore.x - pillBefore.x),
+    (centreAfter.y - pillAfter.y) - (centreBefore.y - pillBefore.y),
+  );
+  const report = { pillBefore, pillAfter, centreBefore, centreAfter, pillMoved, drift };
+  if (pillMoved < Math.hypot(FOCUS_DRAG_BY.x, FOCUS_DRAG_BY.y) / 2) {
+    throw new Error(`The hand must move the opened collection's pill: ${JSON.stringify(report)}`);
+  }
+  if (drift > FOCUS_DRAG_MAX_DRIFT_PX) {
+    throw new Error(`After the opened collection is dragged its nodes must settle around it, not drift: ${JSON.stringify(report)}`);
+  }
+
+  await page.getByRole("button", { name: "Library audit" }).click();
+  await page.waitForSelector('[data-graph-view][data-graph-snapshot-route="__library__"]');
+  await waitForCanvasAtRest(page);
+  return { pillMovedPx: Number(pillMoved.toFixed(2)), driftPx: Number(drift.toFixed(2)) };
+}
+
 async function runTheme(browser, theme) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.addInitScript(() => {
@@ -932,6 +1079,12 @@ async function runTheme(browser, theme) {
   const collectionRename = theme === "dark"
     ? await verifyCollectionMenuAndRename(page)
     : null;
+  const collectionEntry = theme === "dark"
+    ? await verifyCollectionEntry(page)
+    : null;
+  const focusDrag = theme === "dark"
+    ? await verifyFocusDragKeepsLayout(page)
+    : null;
 
   const canvas = page.locator("[data-graph-view] canvas").first();
   await canvas.evaluate((node) => node.setAttribute("data-audit-canvas-identity", "preserve"));
@@ -993,6 +1146,8 @@ async function runTheme(browser, theme) {
     collectionHoverDimming,
     linkSwitch,
     collectionRename,
+    collectionEntry,
+    focusDrag,
     ...interaction,
   };
 }

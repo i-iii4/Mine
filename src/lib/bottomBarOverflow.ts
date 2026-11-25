@@ -19,10 +19,12 @@
 /// universally known key in any interface, so its entry is a courtesy, not a
 /// lifeline — it leaves before anything the user could only learn here.
 ///
-/// Hide order: Navigate → Navigate in the sidebar → Switch collection → Close →
-/// Clear selection → Unfocus → Settings → Hide Sidebar → New Collection →
-/// Find elements → Commands → Command → the sidebar's Command → the sidebar's → →
-/// Focus → the sidebar's ↵.
+/// Hide order: Navigate → Navigate in the sidebar → Navigate in the related
+/// lists → Navigate along the panel's buttons → Switch collection → Close → Clear selection → Unfocus → the related
+/// lists' Back → Settings → Hide Sidebar → New Collection → Find elements →
+/// Commands → Command → the sidebar's Command → the related lists' Command →
+/// the sidebar's → → Related (↓ from the buttons) → Panel (↓ or →) → Focus → the sidebar's ↵ → the related
+/// lists' ↵ (SPEC_KEYBOARD.md, СК9).
 ///
 /// Only the order lives here. Whether anything must go at all is measured on
 /// the bar itself (`scrollWidth > clientWidth`) rather than computed from
@@ -33,21 +35,29 @@ export const BAR_HIDE_PRIORITIES: Record<string, number> = {
   // Reference entries — nothing to press, so nothing is lost.
   navigate: 1,
   "sidebar-navigate": 2,
-  "switch-collection": 3,
+  "related-navigate": 3,
+  "related-buttons-navigate": 4,
+  "switch-collection": 5,
   // Escape — known everywhere, needs no reminder here.
-  "close-element": 4,
-  "clear-selection": 5,
-  "sidebar-unfocus": 6,
+  "close-element": 6,
+  "clear-selection": 7,
+  "sidebar-unfocus": 8,
+  "related-back": 9,
   // Learned commands — always available, and also in the native menu.
-  settings: 7,
-  "toggle-sidebar": 8,
-  "new-collection": 9,
-  "find-elements": 10,
-  "commands-overlay": 11,
+  settings: 10,
+  "toggle-sidebar": 11,
+  "new-collection": 12,
+  "find-elements": 13,
+  "commands-overlay": 14,
   // Situational commands — the bar is the only place they are ever shown.
-  "element-menu": 12,
-  "sidebar-menu": 13,
-  "sidebar-go": 14,
-  "open-focused": 15,
-  "sidebar-open": 16,
+  "element-menu": 15,
+  "sidebar-menu": 16,
+  "related-menu": 17,
+  "sidebar-go": 18,
+  "related-to-list": 19,
+  "element-to-related-below": 20,
+  "element-to-related-beside": 21,
+  "open-focused": 22,
+  "sidebar-open": 23,
+  "related-open": 24,
 };

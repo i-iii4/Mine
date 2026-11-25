@@ -21,7 +21,7 @@ try {
   await page.goto(url);
   await page.waitForLoadState("networkidle");
   // A result row's commands show for the row under the pointer
-  // (SPEC_CARD_STATES.md, С10); the preview beside the list has none.
+  // (SPEC_ELEMENT_STATES.md, С10); the preview beside the list has none.
   await page.getByRole("option").first().hover();
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   const list = page.locator("[data-quantized-menu-scroll-area]");

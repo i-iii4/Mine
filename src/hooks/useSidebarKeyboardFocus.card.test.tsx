@@ -178,7 +178,7 @@ function Page({ currentRowKey, sidebarHidden, cardOpen, sizedBy, feed, onOpen, o
 beforeAll(async () => {
   installCodeMirrorLayoutStubs();
   // The editor's part of the bundle is loaded before a card opens, as the
-  // card's window loads it (SPEC_CARD_PEEK.md, О12): the editor then comes
+  // card's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
   // when its session opens, not after the module's import, whose time
   // depends on how busy the machine is.
   await preloadNoteEditor();
@@ -446,7 +446,7 @@ describe.each(["window", "frame"] as const)("the open card sized by its %s (SPEC
   });
 });
 
-describe("the card's window at rest (SPEC_CARD_PEEK.md, О11)", () => {
+describe("the card's window at rest (SPEC_ELEMENT_PEEK.md, О11)", () => {
   function inWindow() {
     const area = document.createElement("main");
     document.body.append(area);

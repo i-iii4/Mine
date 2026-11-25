@@ -3,7 +3,7 @@
 // right clicks, keys and pointer moves, and what the person sees after each:
 // where the menu stands, that it holds its rows, what closes it, which card
 // looks hovered (SPEC_MENU_WINDOW.md, sections 3, 6, 7 and 10;
-// SPEC_CARD_STATES.md, С7.8).
+// SPEC_ELEMENT_STATES.md, С7.8).
 //
 // Both places a menu opens:
 //
@@ -326,7 +326,7 @@ async function until(done) {
 async function moveTo(page, to, steps = 12) {
   await page.mouse.move(to.x, to.y, { steps });
   // The pointer comes to rest: a card a fast pass crossed answers a still
-  // pointer within 60 ms (SPEC_CARD_STATES.md, С7.2).
+  // pointer within 60 ms (SPEC_ELEMENT_STATES.md, С7.2).
   await page.waitForTimeout(120);
   await painted(page);
 }

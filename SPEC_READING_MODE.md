@@ -22,7 +22,7 @@
 [SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLOR_RULES.md>),
 [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>),
 [SPEC_TEXT_SELECTION_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TEXT_SELECTION_EXTRACTION.md>),
-[SPEC_CARD_STATES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_STATES.md>),
+[SPEC_ELEMENT_STATES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_STATES.md>),
 [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLOUD_STORAGE.md>),
 правила таблиц Local MD
 [SPEC_TABLE_SIZING.md](</Users/i_iii/Проекты/Личные проекты/localfirst-markdown-editor-workspace/localfirst-markdown-editor/SPEC_TABLE_SIZING.md>)
@@ -306,7 +306,7 @@ HTML (Ч0.2). Конвейер разбирал переписанный тек�
 Правило 15.11.2026 (AUDIT_PERFORMANCE.md, О2; PLAN.md, 51.12). Страница
 вкладки грузит часть сборки `Detail` и часть редактора заранее при любом
 виде открытой карточки, а не только при «Peek», как до 15.11.2026
-([SPEC_CARD_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CARD_PEEK.md>), О12).
+([SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О12).
 Причина: часть, которую `lazy` встречает впервые, приостанавливает отрисовку,
 и React держит раскрытую границу Suspense около 300 мс. Без предзагрузки
 первая карточка вкладки показывала целую статью на 300 мс позже, а редактор
@@ -1124,7 +1124,7 @@ Mermaid на Pele 24.10.2026 (Ч7) эта причина ушла; версия 
 **Ч11.2. Карточка.** `ReadOnlyCardPreview` из
 [Card.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Card.tsx>)
 (строки от 773 до 803): карточка ленты в итоговом виде наведения без
-активных элементов (SPEC_CARD_STATES.md, С10), с текущим видом `Show`,
+активных элементов (SPEC_ELEMENT_STATES.md, С10), с текущим видом `Show`,
 рядом коллекций, без тени (`shadow="none"`: карточка стоит в статье, а не
 над окном). Ширина 240 px, как у превью связанных заметок, графа и бокового
 меню (С10.4, `HOVER_CARD_WIDTH`), в колонке уже 240 px по ширине колонки.
@@ -1174,7 +1174,7 @@ Mermaid на Pele 24.10.2026 (Ч7) эта причина ушла; версия 
 вставки это кнопка `<button type="button">` с подписью `Open <имя
 файла>` (`Open Пример заметки.md`) в порядке Tab, Enter и пробел
 открывают; курсор стрелка. Состояния те, что уже есть у карточки ленты
-(SPEC_CARD_STATES.md, С1), новых значений нет: под указателем и в фокусе
+(SPEC_ELEMENT_STATES.md, С1), новых значений нет: под указателем и в фокусе
 клавиатуры рамка карточки светится `--border-accent` с тем же темпом
 появления (`--hover-intent-fade-in`), в фокусе клавиатуры картинка
 карточки, кроме того, получает затенение фокуса

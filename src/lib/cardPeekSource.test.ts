@@ -55,7 +55,7 @@ afterEach(() => {
 
 const SOURCES = ["Media/a.jpg", "Media/b.jpg", "Media/c.jpg", "Media/d.jpg"];
 
-describe("a gallery card as the window's source (SPEC_CARD_PEEK.md, О10, п. 3)", () => {
+describe("a gallery card as the window's source (SPEC_ELEMENT_PEEK.md, О10, п. 3)", () => {
   it("gives every tile on its own, by its file, cropped as the tile crops it, and no single picture", () => {
     const { frame, tiles } = galleryCard(SOURCES);
     const source = readFeedPeekSource(frame);

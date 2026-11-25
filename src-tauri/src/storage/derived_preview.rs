@@ -64,7 +64,7 @@ pub enum PreviewErrorKind {
     /// with an intact header counts as present. Without a kind of its own such
     /// a preview reported `ready` while carrying no geometry, and a card with
     /// no geometry silently falls back to a placeholder envelope — a defect
-    /// that looks like a design decision. See SPEC_CARD_MEDIA_GEOMETRY.md.
+    /// that looks like a design decision. See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
     UnreadableArtifact,
     Generation,
 }
@@ -1340,7 +1340,7 @@ fn stamp_stored_dimensions(
     // Every publish measures, even a manifest that already carries geometry:
     // an artifact is rewritten in place by this pass and by the thumbnail
     // sweep alike, and a size kept from the file it replaced shaped a 16:9
-    // video as a square (SPEC_CARD_MEDIA_GEOMETRY.md). Measuring reads each
+    // video as a square (SPEC_ELEMENT_MEDIA_GEOMETRY.md). Measuring reads each
     // artifact's header only, about 20 µs warm.
     let Some(stamped) = stamp_preview_dimensions(vault, &manifest)? else {
         // Nothing changed. Where geometry is still missing, every artifact
@@ -1394,7 +1394,7 @@ fn store_stamped_manifest(
 /// Record the geometry of every existing preview artifact in the manifest.
 ///
 /// The feed lays cards out from the artifact it paints, so the artifact's own
-/// size is the authority; see `SPEC_CARD_MEDIA_GEOMETRY.md`. Returns the
+/// size is the authority; see `SPEC_ELEMENT_MEDIA_GEOMETRY.md`. Returns the
 /// re-serialized manifest when anything changed, and `None` when it already
 /// matched — so an unchanged manifest is not rewritten on every reconcile.
 fn stamp_preview_dimensions(

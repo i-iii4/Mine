@@ -90,7 +90,7 @@ function createLeadingFadeMaskStyle(fadeWidth: number, direction: "to bottom" | 
 
 /// Build a mask that fades content out toward the top edge, with the right
 /// edge's curve: a rising text card dissolves past the frame's top instead of
-/// being cut by it (SPEC_CARD_STATES.md, С8.2).
+/// being cut by it (SPEC_ELEMENT_STATES.md, С8.2).
 export function createLiftFadeMaskStyle(fadeWidth: number): CSSProperties {
   return createLeadingFadeMaskStyle(fadeWidth, "to bottom");
 }

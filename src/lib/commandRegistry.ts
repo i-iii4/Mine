@@ -15,7 +15,7 @@ import {
   type CommandGesture,
 } from "./commandBinding";
 
-export type CommandContext = "global" | "feed" | "element" | "selection" | "sidebar";
+export type CommandContext = "global" | "feed" | "element" | "selection" | "sidebar" | "related";
 
 export const COMMAND_CONTEXT_TITLES: Record<CommandContext, string> = {
   global: "Global",
@@ -23,6 +23,7 @@ export const COMMAND_CONTEXT_TITLES: Record<CommandContext, string> = {
   element: "Element",
   selection: "Selection",
   sidebar: "Sidebar",
+  related: "Related",
 };
 
 export interface CommandDefinition {
@@ -274,15 +275,21 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     binding: { key: "ArrowLeft" },
     fixed: "structural",
   },
-  // Out of the very end of the text or off the card's root into the card's
-  // lists of cards: ↓ for a list under the text, → for one beside it
-  // (SPEC_KEYBOARD.md, СК2–СК4). Not on the bottom bar.
+  // Out of the very end of the text or off the element's root into its
+  // panel, onto the buttons under the metadata first: ↓ for the panel under
+  // the text, → for the one beside it (SPEC_KEYBOARD.md, СК2–СК4, СК9, СК10).
   {
-    id: "element-to-card-rows",
-    name: "Element lists",
+    id: "element-to-related-below",
+    name: "Panel",
     context: "element",
     binding: { key: "ArrowDown" },
-    alternates: [{ key: "ArrowRight" }],
+    fixed: "structural",
+  },
+  {
+    id: "element-to-related-beside",
+    name: "Panel",
+    context: "element",
+    binding: { key: "ArrowRight" },
     fixed: "structural",
   },
 
@@ -365,6 +372,46 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     name: "Move down",
     context: "sidebar",
     binding: { key: "ArrowDown", meta: true, shift: true },
+    fixed: "structural",
+  },
+
+  // ── Related (the keyboard on a button or a row of the open element's
+  // panel) ─ The bottom bar's entries while one holds the focus
+  // (SPEC_KEYBOARD.md, СК9, СК10). The row's menu is the element's own chord,
+  // `element-menu-open`; ↵ on a button is named by the button.
+  {
+    id: "related-navigate",
+    name: "Navigate",
+    context: "related",
+    gesture: "up-down-arrows",
+    fixed: "structural",
+  },
+  {
+    id: "related-buttons-navigate",
+    name: "Navigate",
+    context: "related",
+    gesture: "left-right-arrows",
+    fixed: "structural",
+  },
+  {
+    id: "related-to-list",
+    name: "Related",
+    context: "related",
+    binding: { key: "ArrowDown" },
+    fixed: "structural",
+  },
+  {
+    id: "related-open",
+    name: "Open",
+    context: "related",
+    binding: { key: "Enter" },
+    fixed: "structural",
+  },
+  {
+    id: "related-back",
+    name: "Back",
+    context: "related",
+    binding: { key: "Escape" },
     fixed: "structural",
   },
 ];

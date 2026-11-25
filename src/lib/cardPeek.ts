@@ -1,4 +1,4 @@
-// SPEC_CARD_PEEK.md (user's requests of 23.10.2026): the open card's
+// SPEC_ELEMENT_PEEK.md (user's requests of 23.10.2026): the open card's
 // window over the right part, the rules its motion keeps. The component
 // (CardPeek.tsx) measures and writes; these functions decide: where the window
 // and the card's picture stand at a point of the motion, how the spring
@@ -216,7 +216,7 @@ export function peekPoseAt(move: PeekPoseMove, elapsedMs: number): PeekPose {
   return lerpPeekPose(move.from, move.to, peekMotionEase(clampUnit(elapsedMs / move.duration)));
 }
 
-/** The window's spring (SPEC_CARD_PEEK.md, «Величины»): critically damped,
+/** The window's spring (SPEC_ELEMENT_PEEK.md, «Величины»): critically damped,
  *  response 0.25 s (user's decision of 24.10.2026: faster than the
  *  interface's 0.3 s, `SPRING_RESPONSE_S` in spring.ts, which keeps it). */
 export const CARD_PEEK_SPRING_RESPONSE_S = 0.25;
@@ -243,7 +243,7 @@ const DISPLAY_FRAME_MS = 1000 / 60;
 /** The longest step the spring takes from one frame to the next: one frame,
  *  with room for a frame's own jitter. A frame held up longer (a busy main
  *  thread) slows the motion for that frame instead of jumping it ahead
- *  (SPEC_CARD_PEEK.md, О12). */
+ *  (SPEC_ELEMENT_PEEK.md, О12). */
 export const CARD_PEEK_FRAME_STEP_MS = DISPLAY_FRAME_MS * 1.05;
 
 /** How long the window waits, before it starts, for the card it shows to be
@@ -675,7 +675,7 @@ export function mainPeekTile(pairs: readonly number[]): number {
 
 // ─── The spring ─────────────────────────────────────────────────────────
 
-/** The motion's one spring (SPEC_CARD_PEEK.md, «Величины»): critically
+/** The motion's one spring (SPEC_ELEMENT_PEEK.md, «Величины»): critically
  *  damped, `CARD_PEEK_SPRING_RESPONSE_S`, so from rest it lands in
  *  `CARD_PEEK_SPRING_MS`. `position` 0 is the card
  *  (or the place the window comes from), 1 the window at its place. */
@@ -971,7 +971,7 @@ export interface PeekSourceMedia extends PeekMediaPlace {
 }
 
 /** A gallery card's media (viewport px): the part of its slot the card
- *  shows (a lifted card shows less of it, SPEC_CARD_STATES.md, С8), the
+ *  shows (a lifted card shows less of it, SPEC_ELEMENT_STATES.md, С8), the
  *  seams' colour and the tiles the card shows. */
 export interface PeekSourceGallery {
   clip: PeekRect;

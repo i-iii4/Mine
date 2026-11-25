@@ -98,7 +98,7 @@ function pageLink(options: {
 
 const content = (block: LightBlock) => deriveCardContent(block);
 
-describe("deriveCardContent (SPEC_CARD_UNIFIED.md, Е3)", () => {
+describe("deriveCardContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
   it("reads a link without a page picture as its title alone, no media", () => {
     const link = content(makeBlock({
       block_type: "link",
@@ -471,7 +471,7 @@ describe("deriveCardContent (SPEC_CARD_UNIFIED.md, Е3)", () => {
 // Card shape follows the artifact the card paints, never the source file.
 // A preview is downscaled and may be clamped, so the two shapes differ, and
 // laying out from the source crops what is actually drawn.
-// See SPEC_CARD_MEDIA_GEOMETRY.md.
+// See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
 describe("card shape comes from the artifact, not the source", () => {
   /// Source and artifact disagree on purpose: 1000×500 is landscape 2.0,
   /// 320×640 is portrait 0.5. Anything reading the source lands on 2.0.
@@ -581,7 +581,7 @@ describe("video shape (30.09.2026)", () => {
   });
 });
 
-describe("one card in both presentations (SPEC_CARD_UNIFIED.md, Е2, Е8, Е11)", () => {
+describe("one card in both presentations (SPEC_ELEMENT_UNIFIED.md, Е2, Е8, Е11)", () => {
   const picture = (overrides: Partial<LightBlock> = {}) => makeBlock({
     block_type: "image",
     media_file: "Media/Sunset.jpg",

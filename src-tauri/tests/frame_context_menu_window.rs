@@ -5,10 +5,14 @@
 //! holds AppKit's own AutoFill item, as `+[NSMenuItem
 //! _standardAutoFillMenuItem]` makes it for every context menu of a text
 //! input view on macOS 27 (21.11.2026). What is left in the menu is what
-//! AppKit would show.
+//! AppKit would show. Before that, the page's UI delegate answers WebKit's
+//! proposed menu: no menu for a frame's menu and for one with no command
+//! left, so WebKit pops nothing up (25.11.2026).
 //!
 //! The view's class is made here at run time, a subclass of `WKWebView`
-//! without `willOpenMenu:withEvent:` of its own, as wry's `WryWebView` is.
+//! without `willOpenMenu:withEvent:` of its own, as wry's `WryWebView` is;
+//! so is its UI delegate's, a class that answers nothing of the context
+//! menu, as wry's `WryWebViewUIDelegate`.
 //!
 //! No standard harness (`harness = false` in Cargo.toml): AppKit makes a
 //! window on the process's main thread only. Nothing comes to the screen
@@ -18,10 +22,13 @@
 
 #[cfg(target_os = "macos")]
 mod appkit {
+    use std::cell::Cell;
     use std::ffi::c_void;
     use std::panic::AssertUnwindSafe;
+    use std::rc::Rc;
     use std::time::Duration;
 
+    use block2::RcBlock;
     use mine_lib::frame_context_menu_native::{attach, report_video_pointer};
     use objc2::rc::{autoreleasepool, Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject, Sel};
@@ -78,6 +85,37 @@ mod appkit {
         let made = made.as_ref().ok_or("the runtime made no class")?;
         objc2::ffi::objc_registerClassPair(std::ptr::from_ref(made).cast_mut());
         Ok(made)
+    }
+
+    /// A UI delegate class that answers nothing of the context menu, as
+    /// wry's `WryWebViewUIDelegate`.
+    unsafe fn wry_like_delegate_class() -> Result<&'static AnyClass, String> {
+        let made = objc2::ffi::objc_allocateClassPair(class!(NSObject), c"MineTestUIDelegate".as_ptr(), 0);
+        let made = made.as_ref().ok_or("the runtime made no delegate class")?;
+        objc2::ffi::objc_registerClassPair(std::ptr::from_ref(made).cast_mut());
+        Ok(made)
+    }
+
+    /// What WebKit gets back when it offers the delegate `menu`: the number
+    /// of items of the menu it is to pop up, or none for no menu.
+    unsafe fn proposed(delegate: &AnyObject, page: &AnyObject, menu: &AnyObject) -> Result<Option<isize>, String> {
+        let answer: Rc<Cell<Option<Option<isize>>>> = Rc::new(Cell::new(None));
+        let heard = Rc::clone(&answer);
+        let completion = RcBlock::new(move |menu: *mut AnyObject| {
+            // SAFETY: the menu the delegate hands back, alive for the call.
+            let count = unsafe { menu.as_ref().map(|menu| -> isize { msg_send![menu, numberOfItems] }) };
+            heard.set(Some(count));
+        });
+        let nothing: *mut AnyObject = std::ptr::null_mut();
+        let _: () = msg_send![
+            delegate,
+            _webView: page,
+            getContextMenuFromProposedMenu: menu,
+            forElement: nothing,
+            userInfo: nothing,
+            completionHandler: &*completion
+        ];
+        answer.get().ok_or_else(|| "the delegate never answered WebKit".to_string())
     }
 
     /// A window that is never shown, and in it a page of `class`.
@@ -186,7 +224,34 @@ mod appkit {
             "the test class has a menu method of its own",
         )?;
         let (window, page) = window_with_page(class);
+        let delegate: Retained<AnyObject> = msg_send![wry_like_delegate_class()?, new];
+        let _: () = msg_send![&*page, setUIDelegate: &*delegate];
         attach(&page, LABEL);
+
+        // WebKit asks the page's UI delegate for the menu before AppKit sees
+        // it, and pops up nothing when the delegate answers with none
+        // (WebContextMenuProxyMac::showContextMenuWithItems). An emptied
+        // menu handed on to AppKit still pops up with AutoFill, which AppKit
+        // inserts after `willOpenMenu:withEvent:` (25.11.2026).
+        let answers: bool = msg_send![&*delegate, respondsToSelector: sel!(_webView:getContextMenuFromProposedMenu:forElement:userInfo:completionHandler:)];
+        ensure(answers, "the page's UI delegate does not answer WebKit's proposed menu")?;
+        let now: *mut AnyObject = msg_send![&*page, UIDelegate];
+        ensure(std::ptr::eq(now, &*delegate), "the page's UI delegate changed")?;
+        let menu = menu_of(&[webkit_item("WKMenuItemIdentifierReload", 12), separator()]);
+        ensure(proposed(&delegate, &page, &menu)?.is_none(), "a menu of Reload alone went on to AppKit")?;
+        let menu = menu_of(&[webkit_item("WKMenuItemIdentifierOpenFrameInNewWindow", 7), separator()]);
+        ensure(proposed(&delegate, &page, &menu)?.is_none(), "a frame's menu went on to AppKit")?;
+        report_video_pointer(LABEL, true);
+        let menu = menu_of(&[webkit_item("WKMenuItemIdentifierCopy", 8)]);
+        ensure(proposed(&delegate, &page, &menu)?.is_none(), "a click inside the video frame went on to AppKit")?;
+        report_video_pointer(LABEL, false);
+        let menu = menu_of(&[
+            webkit_item("WKMenuItemIdentifierLookUp", 22),
+            webkit_item("WKMenuItemIdentifierReload", 12),
+            webkit_item("WKMenuItemIdentifierCopy", 8),
+        ]);
+        let left = proposed(&delegate, &page, &menu)?;
+        ensure(left == Some(2), &format!("a selection's menu went on to AppKit with {left:?} items"))?;
 
         // Navigation and AutoFill alone: nothing is left, so no menu opens.
         let menu = menu_of(&[webkit_item("WKMenuItemIdentifierReload", 12), separator(), autofill_item()?]);

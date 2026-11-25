@@ -1,4 +1,4 @@
-// SPEC_CARD_PEEK.md (user's requests of 23.10.2026): the open card's
+// SPEC_ELEMENT_PEEK.md (user's requests of 23.10.2026): the open card's
 // window over the right part, the view «Peek» of the Display panel's «Card
 // view» (src/lib/cardView.ts). The page decides which card is open and how
 // the next closing goes; this component owns the window's motion.
@@ -754,7 +754,7 @@ export function CardPeek({ block, opening, exit, placeReady = true, areaRef, onC
   // way and however fast it goes there (О15).
   const steppedRef = useRef(false);
   const recheckPointerRef = useRef<() => void>(() => undefined);
-  // The pointer attends to the scrim (SPEC_CARD_STATES.md, С7.2): a slow
+  // The pointer attends to the scrim (SPEC_ELEMENT_STATES.md, С7.2): a slow
   // pointer there, at once, not one crossing it on its way.
   const attendedRef = useRef(false);
   const scrimIntent = useHoverIntent((state) => {
@@ -1895,7 +1895,7 @@ export function CardPeek({ block, opening, exit, placeReady = true, areaRef, onC
   // stopped on the band, or going along it or up, does, and the step then
   // holds while the pointer stays on the band, any way it goes. A press
   // held down (a selection, a drag) and an open menu take it off
-  // (SPEC_CARD_STATES.md, С7.8, С8.6).
+  // (SPEC_ELEMENT_STATES.md, С7.8, С8.6).
   useEffect(() => {
     if (held === null) return undefined;
     let last: { x: number; y: number } | null = null;

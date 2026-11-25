@@ -13,7 +13,7 @@ function restOn(intent: HoverIntentHandle, target: string, x: number) {
   });
 }
 
-describe("useHoverIntent without window focus (PLAN 46.14, SPEC_CARD_STATES.md, С7.8)", () => {
+describe("useHoverIntent without window focus (PLAN 46.14, SPEC_ELEMENT_STATES.md, С7.8)", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "Date"] });
   });
@@ -46,7 +46,7 @@ describe("useHoverIntent without window focus (PLAN 46.14, SPEC_CARD_STATES.md, 
   });
 });
 
-describe("the lift's speed rule through the hook (SPEC_CARD_STATES.md, С8.6)", () => {
+describe("the lift's speed rule through the hook (SPEC_ELEMENT_STATES.md, С8.6)", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "Date"] });
   });

@@ -197,7 +197,7 @@ describe("computeCardHeight — image", () => {
     expect(computeCardHeight(block, 280, null)).toBe(Math.round(278 / PROVISIONAL_MEDIA_ASPECT) + CARD_BORDER);
   });
 
-  // SPEC_CARD_MEDIA_GEOMETRY.md, «Пропорция конверта из заметки» (08.10.2026):
+  // SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Пропорция конверта из заметки» (08.10.2026):
   // until the artifact is measured, the envelope takes the shape the row
   // declares, clamped like any media; the measured artifact then wins.
   it("reserves the envelope at the shape the row declares while the artifact is not measured", () => {
@@ -299,7 +299,7 @@ describe("computeCardHeight — video / link / file", () => {
     expect(computeCardHeight(strip, 320, null)).toBe(318 * 2 + CARD_BORDER);
   });
 
-  it("lays a link out like any card: its page picture at its own shape, its title under it (SPEC_CARD_UNIFIED.md, Е6)", () => {
+  it("lays a link out like any card: its page picture at its own shape, its title under it (SPEC_ELEMENT_UNIFIED.md, Е6)", () => {
     const link = pageLink({ source: [1200, 630], artifact: [600, 900] });
     expect(computeCardHeight(link, 320, ONE_LINE)).toBe(
       CARD_BORDER + Math.round(318 / (600 / 900)) + TOP_TITLE + 16 + BOTTOM_TITLE,

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-/// Card states (SPEC_CARD_STATES.md): keyboard focus colours the card's own
+/// Card states (SPEC_ELEMENT_STATES.md): keyboard focus colours the card's own
 /// frame (its line and its media's outline, --card-frame-color) with --border-accent and washes a picture; a chosen collection's
 /// highlight colours the border only. Pointer hover adds no border and no wash, only the card's
 /// buttons. Selection uses the brighter --feed-selection-frame, never draws

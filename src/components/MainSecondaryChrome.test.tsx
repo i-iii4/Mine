@@ -279,7 +279,7 @@ describe("MainSecondaryTopBar", () => {
     expect(onRenameFile).not.toHaveBeenCalled();
   });
 
-  // SPEC_CARD_PEEK.md, О9, О16 (user's decision of 30.10.2026).
+  // SPEC_ELEMENT_PEEK.md, О9, О16 (user's decision of 30.10.2026).
   it("holds the way back to the card's window between the menu and the close, only when offered", () => {
     const onDetailCollapse = vi.fn();
     const { rerender } = renderBar(BLOCK, "grid", vi.fn(), vi.fn(() => Promise.resolve(null)), onDetailCollapse);

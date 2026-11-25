@@ -257,7 +257,7 @@ Pipeline обязан удовлетворять **каждому** из эти�
 нет. Размеры источника остаются отдельным полем и отдельным типом
 (`SourceDimensions`) — они питают пиксельные бюджеты autoplay и строку
 `Resolution`. Полный контракт:
-[SPEC_CARD_MEDIA_GEOMETRY.md](SPEC_CARD_MEDIA_GEOMETRY.md).
+[SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md).
 
 Для composite-превью геометрия артефакта описывает готовый коллаж, а не его
 источники: плитки собираются `resize_to_fill` в фиксированные слоты, поэтому

@@ -86,7 +86,7 @@ async function settle(ms = 0) {
   });
 }
 
-describe("HoverPreviewWindowLayer (SPEC_CARD_STATES.md, С7.11)", () => {
+describe("HoverPreviewWindowLayer (SPEC_ELEMENT_STATES.md, С7.11)", () => {
   let controller: Controller;
   let intent: ReturnType<typeof useHoverIntent>;
   let pointerX = 0;

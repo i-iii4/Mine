@@ -80,7 +80,7 @@ describe("The graph's Display panel (SPEC_GRAPH_VIEW.md, «Панель граф
 
   it("offers one Links group with Wikilinks and Related notes, both on by default, and no switch for collections", async () => {
     await openMenu();
-    // The open card's view follows (SPEC_CARD_PEEK.md, О1).
+    // The open card's view follows (SPEC_ELEMENT_PEEK.md, О1).
     const groups = screen.getAllByRole("group");
     expect(groups.map((group) =>
       document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,

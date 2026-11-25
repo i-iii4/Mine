@@ -73,7 +73,7 @@ export function blockHasExactDeterministicHeight(
   // Wrapped lines exist only where the card draws its title or text in the
   // text part: a card with media in `media` and `media-only` draws none, and
   // its caption on a lift takes no room in the layout (SPEC_FEED_DISPLAY.md,
-  // Д15, Д31; SPEC_CARD_UNIFIED.md, Е11, Е12). The author is one line and
+  // Д15, Д31; SPEC_ELEMENT_UNIFIED.md, Е11, Е12). The author is one line and
   // needs no metrics.
   const descriptor = deriveCardLayoutDescriptor(block, show);
   return descriptor.textShown !== "always"

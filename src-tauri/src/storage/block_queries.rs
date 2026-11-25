@@ -223,7 +223,7 @@ pub fn list_grid_blocks(
 }
 
 /// A page of the feed of a place in the person's chosen order: Everything,
-/// a collection, or one author's cards (SPEC_CARD_ASSOCIATIONS.md, «Лента по
+/// a collection, or one author's cards (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента по
 /// месту»). `after` is the place the page starts after, `None` for the
 /// feed's first cards (SPEC_STORAGE.md, «Страница ленты по ключу»). An
 /// author that normalizes to nothing has no cards.
@@ -1033,7 +1033,7 @@ pub fn get_all_tags(conn: &Connection) -> Result<Vec<TagCount>> {
 /// documents excluded, members only ([`collection_membership_join_sql`]).
 /// The interface keeps them to answer, instantly and in both directions,
 /// which collections a hovered card is in and which cards a hovered
-/// collection holds (SPEC_CARD_STATES.md, С3 and С4).
+/// collection holds (SPEC_ELEMENT_STATES.md, С3 and С4).
 pub fn list_block_collections(conn: &Connection) -> Result<Vec<(i64, String)>> {
     let membership = collection_membership_join_sql("bt", "page");
     let mut stmt = conn.prepare(&format!(
