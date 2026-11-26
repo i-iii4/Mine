@@ -273,6 +273,7 @@ fn preview_worker_loop(app: AppHandle) {
         let active_root = work.1.vault.root().to_path_buf();
         let result = db::open_or_create(&work.1.vault.index_db_path()).and_then(|conn| {
             let is_current = || app.state::<AppState>().is_open_root(&active_root);
+            let held = std::cell::RefCell::new(None);
             let mut publish_batch = |report: &PreviewReconcileReport| {
                 if !report.cancelled && is_current() {
                     publish_preview_report(&app, &work.0, report);
@@ -295,7 +296,16 @@ fn preview_worker_loop(app: AppHandle) {
             run_queued_work(
                 &conn,
                 &work.1,
-                &mut || is_current(),
+                &mut || {
+                    // Asked before each element: the hold of the folder of
+                    // elements passes from the element before to this one.
+                    // The folder does not move while a picture is made,
+                    // and an element it moved before is read under its new
+                    // slug (SPEC_ELEMENT_NAMING.md, ЭН7.5).
+                    held.replace(None);
+                    held.replace(crate::storage::element_folder::hold_shared(&work.1.vault).ok());
+                    is_current()
+                },
                 &mut publish_batch,
                 &mut publish_progress,
                 &mut Instant::now,

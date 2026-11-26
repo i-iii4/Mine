@@ -6,6 +6,8 @@
 //! the person's spaces or Mine's data. Two phases, `MINE_MOVE_PHASE`:
 //!
 //! - `index` builds the index of the copy the way the app's opening does;
+//! - `settle` settles a space an earlier build moved, with a copy of its
+//!   derived store: pictures and index paths left in the old folder;
 //! - `move` takes a picture of the files, runs the move as the app runs it
 //!   (the lock alone, steps 3–5, then the history of files, step 8), takes
 //!   the picture again and prints both with what changed.
@@ -92,21 +94,89 @@ fn ids(conn: &rusqlite::Connection) -> BTreeMap<String, i64> {
         .unwrap()
 }
 
+fn walk_count(folder: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(folder) else { return 0 };
+    entries
+        .flatten()
+        .map(|entry| if entry.file_type().is_ok_and(|kind| kind.is_dir()) { walk_count(&entry.path()) } else { 1 })
+        .sum()
+}
+
+/// Every path the previews of the index name in the derived store.
+fn preview_paths(conn: &rusqlite::Connection) -> Vec<String> {
+    let mut statement = conn.prepare("SELECT preview_manifest FROM elements WHERE preview_manifest IS NOT NULL").unwrap();
+    let manifests: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+    let mut paths = Vec::new();
+    for manifest in manifests {
+        let value: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        paths.extend(value["primary_preview_path"].as_str().map(str::to_owned));
+        paths.extend(value["tiles"].as_array().into_iter().flatten().filter_map(|tile| tile["preview_path"].as_str().map(str::to_owned)));
+    }
+    paths
+}
+
 #[test]
 #[ignore = "runs on a copy of a real space named by MINE_MOVE_SPACE"]
 fn move_the_folder_of_a_copy() {
     let vault = vault();
     let read = std::env::var("MINE_MOVE_READ").is_ok_and(|value| value == "1");
     std::fs::create_dir_all(vault.derived_root()).unwrap();
+    // A copy of a derived store keeps the index generation Mine selected.
+    let vault = db::existing_selected_index(&vault).unwrap().unwrap_or(vault);
     let conn = db::open_or_create(&vault.index_db_path()).unwrap();
     match std::env::var("MINE_MOVE_PHASE").as_deref() {
+        // A space a build before the fix moved: its pictures and index paths
+        // go to the new folder, and the preview pass after it makes nothing
+        // again.
+        Ok("settle") => {
+            let thumbs = vault.derived_root().join("cache/thumbs");
+            let count = |folder: &Path| walk_count(folder);
+            let old_paths = preview_paths(&conn).into_iter().filter(|path| path.starts_with(LEGACY_ELEMENTS_DIR)).count();
+            println!(
+                "before: thumbs/{LEGACY_ELEMENTS_DIR} {} files, thumbs/{DEFAULT_ELEMENTS_DIR} {} files, {} preview paths in the old folder, settling needed {}",
+                count(&thumbs.join(LEGACY_ELEMENTS_DIR)),
+                count(&thumbs.join(DEFAULT_ELEMENTS_DIR)),
+                old_paths,
+                mine_lib::storage::element_folder::needs_settling(&vault, &conn)
+            );
+            let hold = hold_exclusive(&vault).unwrap();
+            let settled = mine_lib::storage::element_folder::settle_moved(&hold, &vault, &conn).unwrap();
+            drop(hold);
+            let missing = preview_paths(&conn).into_iter().filter(|path| !thumbs.join(path).is_file()).count();
+            println!("settled: {settled:?}");
+            println!(
+                "after: thumbs/{LEGACY_ELEMENTS_DIR} there {}, thumbs/{DEFAULT_ELEMENTS_DIR} {} files, preview paths missing {}",
+                thumbs.join(LEGACY_ELEMENTS_DIR).exists(),
+                count(&thumbs.join(DEFAULT_ELEMENTS_DIR)),
+                missing
+            );
+            let again = mine_lib::storage::derived_preview::reconcile_all_previews(&conn, &vault).unwrap();
+            println!("preview pass after: checked {} ready {} made again {} failed {}", again.checked, again.ready, again.regenerated, again.failed.len());
+            assert!(!thumbs.join(LEGACY_ELEMENTS_DIR).exists());
+            assert!(!mine_lib::storage::element_folder::needs_settling(&vault, &conn));
+        }
         Ok("index") => {
             let started = std::time::Instant::now();
             let report = reconcile::reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
             println!("indexed in {:?}: {report:?}", started.elapsed());
             println!("index rows: {}", ids(&conn).len());
+            // The previews the app makes after its opening, so that the move
+            // has pictures to take along.
+            let started = std::time::Instant::now();
+            let previews = mine_lib::storage::derived_preview::reconcile_all_previews(&conn, &vault).unwrap();
+            println!(
+                "previews in {:?}: checked {} ready {} made {} failed {}",
+                started.elapsed(),
+                previews.checked,
+                previews.ready,
+                previews.regenerated,
+                previews.failed.len()
+            );
         }
         Ok("move") => {
+            let thumbs = vault.derived_root().join("cache/thumbs");
+            // Previews that failed name no picture before the move either.
+            let missing_before = preview_paths(&conn).into_iter().filter(|path| !thumbs.join(path).is_file()).count();
             let before = picture(vault.root(), read);
             let ids_before = ids(&conn);
             let layout_before = std::fs::read_to_string(vault.write_layout_path()).unwrap_or_default();
@@ -204,8 +274,19 @@ fn move_the_folder_of_a_copy() {
             let found = mine_core::legacy_names::moved_element_slug(&open, &layout, |path| vault.root().join(path).exists());
             println!("a slug kept from before the move, {open}, finds {found:?}");
             assert_eq!(found.as_deref(), Some(view.open_element.as_ref().unwrap().slug.as_str()));
+            // The previews moved with their elements: the rows name them where
+            // they are, no picture stays under the old folder, and the
+            // preview pass after the move makes none again.
+            let missing = preview_paths(&conn).into_iter().filter(|path| !thumbs.join(path).is_file()).count();
+            let in_old = preview_paths(&conn).into_iter().filter(|path| path.starts_with(LEGACY_ELEMENTS_DIR)).count();
+            println!("pictures: whole folder {}, {} moved one by one, {} already in place", report.derived.whole_folder, report.derived.moved, report.derived.dropped);
+            println!("preview paths: {} in the old folder, {} missing (before the move {}); thumbs/{LEGACY_ELEMENTS_DIR} there: {}", in_old, missing, missing_before, thumbs.join(LEGACY_ELEMENTS_DIR).exists());
+            let again = mine_lib::storage::derived_preview::reconcile_all_previews(&conn, &vault).unwrap();
+            println!("preview pass after the move: checked {} ready {} made again {} failed {}", again.checked, again.ready, again.regenerated, again.failed.len());
             assert!(differ.is_empty());
             assert_eq!(kept, ids_before.len());
+            assert_eq!((in_old, missing, again.regenerated), (0, missing_before, 0));
+            assert!(!thumbs.join(LEGACY_ELEMENTS_DIR).exists());
         }
         other => panic!("MINE_MOVE_PHASE is index or move, not {other:?}"),
     }

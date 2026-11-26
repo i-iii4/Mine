@@ -365,6 +365,8 @@ pub struct MoveReport {
     pub left: Vec<String>,
     /// The layout after the move.
     pub layout: VaultWriteLayout,
+    /// What the pictures in this Mac's derived store did.
+    pub derived: DerivedMove,
 }
 
 impl MoveReport {
@@ -475,8 +477,28 @@ pub fn move_locked(
             Some((old_slug.to_string(), format!("{new_prefix}{}", rest.strip_suffix(".md")?)))
         })
         .collect();
-    rename_in_index(conn, vault, &moved_slugs)?;
-    move_derived(vault, case, &moved_slugs);
+    // The paths the rows keep of their pictures and files follow: the whole
+    // folder in case А, each moved file in case В with the pictures named
+    // after its element.
+    let moved_files: std::collections::HashMap<String, String> = moved_paths
+        .iter()
+        .filter_map(|old_path| Some((old_path.clone(), whole_folder_moved(old_path)?)))
+        .collect();
+    let moved_names: Vec<(String, String)> =
+        moved_slugs.iter().map(|(old_slug, new_slug)| (format!("{old_slug}."), format!("{new_slug}."))).collect();
+    let whole = matches!(case, MoveCase::Rename | MoveCase::RenameOverEmpty);
+    let path_now = |path: &str| -> Option<String> {
+        if whole {
+            return whole_folder_moved(path);
+        }
+        moved_files.get(path).cloned().or_else(|| {
+            moved_names
+                .iter()
+                .find_map(|(old_name, new_name)| path.strip_prefix(old_name.as_str()).map(|rest| format!("{new_name}{rest}")))
+        })
+    };
+    rename_in_index(conn, vault, &moved_slugs, &path_now)?;
+    let derived = move_derived(vault, case, &moved_slugs);
     hooks::fail_after(Step::Index)?;
 
     Ok(MoveOutcome::Moved(MoveReport {
@@ -484,6 +506,7 @@ pub fn move_locked(
         files: moved_paths.len(),
         left,
         layout: next,
+        derived,
     }))
 }
 
@@ -610,8 +633,14 @@ const SLUG_COLUMNS: &[(&str, &str)] = &[
 /// Give each moved element its new slug in one transaction, the way a
 /// rename does (`index::rename_slug`): the row and its id stay, so the feed
 /// keeps its tiles. The stamps of the notes follow, so the next pass reads
-/// none of them again.
-fn rename_in_index(conn: &Connection, vault: &VaultLayout, moved: &[(String, String)]) -> Result<(), ElementFolderMoveError> {
+/// none of them again, and so do the paths the rows keep of their files and
+/// pictures ([`rewrite_index_paths`]).
+fn rename_in_index(
+    conn: &Connection,
+    vault: &VaultLayout,
+    moved: &[(String, String)],
+    path_now: &dyn Fn(&str) -> Option<String>,
+) -> Result<(), ElementFolderMoveError> {
     if moved.is_empty() {
         return Ok(());
     }
@@ -635,6 +664,7 @@ fn rename_in_index(conn: &Connection, vault: &VaultLayout, moved: &[(String, Str
                 [format!("{new_slug}.md"), format!("{old_slug}.md")],
             )?;
         }
+        rewrite_index_paths(conn, path_now)?;
         Ok(())
     })();
     match applied.and_then(|()| conn.execute_batch("COMMIT").map_err(anyhow::Error::from)) {
@@ -646,32 +676,275 @@ fn rename_in_index(conn: &Connection, vault: &VaultLayout, moved: &[(String, Str
     }
 }
 
-/// The previews and audio of the moved elements follow them, in this Mac's
-/// derived store. The folder of previews moves by one rename when it can;
-/// otherwise each element's do, and one that does not move is made again.
-fn move_derived(vault: &VaultLayout, case: MoveCase, moved: &[(String, String)]) {
-    if matches!(case, MoveCase::Rename | MoveCase::RenameOverEmpty) {
-        let old = vault.thumbs_dir().join(LEGACY_ELEMENTS_DIR);
-        let new = vault.thumbs_dir().join(DEFAULT_ELEMENTS_DIR);
-        if old.is_dir() && !new.exists() {
-            match std::fs::rename(&old, &new) {
-                Ok(()) => {
-                    for (old_slug, new_slug) in moved {
-                        if let Err(error) = crate::storage::article_audio::rename_all_artifacts(vault, old_slug, new_slug) {
-                            log::warn!("the audio of {old_slug} did not follow it: {error:#}");
-                        }
-                    }
-                    return;
+/// The columns of the index that keep paths in the old folder inside JSON:
+/// the preview of an element names its pictures in the derived store by the
+/// element's path (`<old folder>/x.jpg`, `<old folder>/x.preview-1.jpg`) and its sources in
+/// the space; the stamps name the files a note depends on. A path the move
+/// left behind names a file that is gone: the feed draws an empty frame and
+/// the preview pass makes the picture again. On 26.11.2026 the first move of
+/// the person's space left 827 previews so, and 708 were made again.
+const PATH_COLUMNS: &[(&str, &str, &str)] = &[
+    ("elements", "id", "preview_manifest"),
+    ("elements", "id", "preview_source_stamp"),
+    ("source_index_state", "slug", "source_stamp"),
+];
+
+/// Give every path of [`PATH_COLUMNS`] in the old folder its place now, by
+/// `path_now`: the start of the path for a whole folder that moved (case
+/// А), the file itself for files moved one by one (case В). Part of the
+/// caller's transaction. Returns how many values changed.
+fn rewrite_index_paths(conn: &Connection, path_now: &dyn Fn(&str) -> Option<String>) -> anyhow::Result<usize> {
+    let pattern = format!("%\"{LEGACY_ELEMENTS_DIR}/%");
+    let mut changed = 0;
+    for (table, key, column) in PATH_COLUMNS {
+        let rows: Vec<(rusqlite::types::Value, String)> = {
+            let mut statement =
+                conn.prepare(&format!("SELECT {key}, {column} FROM {table} WHERE {column} LIKE ?1"))?;
+            let rows = statement
+                .query_map([&pattern], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<Result<_, _>>()?;
+            rows
+        };
+        for (id, text) in rows {
+            let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&text) else {
+                continue;
+            };
+            if !rewrite_strings(&mut value, path_now) {
+                continue;
+            }
+            let rewritten = serde_json::to_string(&value)?;
+            if *table == "source_index_state" {
+                // Writing the stamp drops the names kept with it (a trigger
+                // of schema 9): they are the same names, put back.
+                let names: Vec<String> = {
+                    let mut statement = conn.prepare("SELECT name FROM source_dependency_names WHERE slug = ?1")?;
+                    let names = statement
+                        .query_map([&id], |row| row.get(0))?
+                        .collect::<Result<_, _>>()?;
+                    names
+                };
+                conn.execute(&format!("UPDATE {table} SET {column} = ?1 WHERE {key} = ?2"), rusqlite::params![rewritten, id])?;
+                for name in names {
+                    conn.execute(
+                        "INSERT OR IGNORE INTO source_dependency_names (name, slug) VALUES (?1, ?2)",
+                        rusqlite::params![name, id],
+                    )?;
                 }
-                Err(error) => log::warn!("the previews of {} did not move as a folder: {error}", old.display()),
+            } else {
+                conn.execute(&format!("UPDATE {table} SET {column} = ?1 WHERE {key} = ?2"), rusqlite::params![rewritten, id])?;
+            }
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
+/// Every string of `value` that `path_now` moves, moved. Whether any did.
+fn rewrite_strings(value: &mut serde_json::Value, path_now: &dyn Fn(&str) -> Option<String>) -> bool {
+    match value {
+        serde_json::Value::String(text) => match path_now(text) {
+            Some(now) => {
+                *text = now;
+                true
+            }
+            None => false,
+        },
+        serde_json::Value::Array(items) => items.iter_mut().fold(false, |changed, item| rewrite_strings(item, path_now) | changed),
+        serde_json::Value::Object(map) => map.values_mut().fold(false, |changed, item| rewrite_strings(item, path_now) | changed),
+        _ => false,
+    }
+}
+
+/// A path in the old folder of a space whose whole folder moved (case А).
+fn whole_folder_moved(path: &str) -> Option<String> {
+    let rest = path.strip_prefix(LEGACY_ELEMENTS_DIR)?.strip_prefix('/')?;
+    Some(format!("{DEFAULT_ELEMENTS_DIR}/{rest}"))
+}
+
+/// What the move of the pictures in the derived store did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DerivedMove {
+    /// The folder of pictures went whole, by one rename.
+    pub whole_folder: bool,
+    /// Files that went to their new place one by one.
+    pub moved: usize,
+    /// Files whose new place already held one of the same name, made for
+    /// the same element by a pass that ran meanwhile; the old one goes.
+    pub dropped: usize,
+}
+
+/// The previews and audio of the moved elements follow them, in this Mac's
+/// derived store (`cache/thumbs/<path of the element>…`). In case А the
+/// folder of previews moves by one rename, or, when `Elements/` is already
+/// there, file by file into it ([`merge_folder`]). In case В each moved
+/// element takes its picture, its levels, the pictures its preview names
+/// and its audio. Nothing is made again.
+fn move_derived(vault: &VaultLayout, case: MoveCase, moved: &[(String, String)]) -> DerivedMove {
+    let mut report = DerivedMove::default();
+    if matches!(case, MoveCase::Rename | MoveCase::RenameOverEmpty) {
+        report = merge_derived_folder(vault);
+        for (old_slug, new_slug) in moved {
+            if let Err(error) = crate::storage::article_audio::rename_all_artifacts(vault, old_slug, new_slug) {
+                log::warn!("the audio of {old_slug} did not follow it: {error:#}");
             }
         }
+        return report;
     }
     for (old_slug, new_slug) in moved {
+        // The pictures the preview names beyond the thumbnail and its
+        // levels: the tiles of a gallery or an article.
+        let tiles = (1..).map(|index| (crate::storage::preview_plan::tile_preview_path(old_slug, index - 1), crate::storage::preview_plan::tile_preview_path(new_slug, index - 1)));
+        for (old_tile, new_tile) in tiles {
+            let (from, to) = (vault.thumbs_dir().join(&old_tile), vault.thumbs_dir().join(&new_tile));
+            if !from.is_file() {
+                break;
+            }
+            match move_derived_file(&from, &to) {
+                Ok(true) => report.moved += 1,
+                Ok(false) => report.dropped += 1,
+                Err(error) => log::warn!("the preview {} did not follow its element: {error}", from.display()),
+            }
+        }
         if let Err(error) = files::rename_derived_artifacts(vault, old_slug, new_slug) {
             log::warn!("the previews of {old_slug} are made again for {new_slug}: {error:#}");
+        } else {
+            report.moved += 1;
         }
     }
+    report
+}
+
+/// `cache/thumbs/<old folder>` into `cache/thumbs/Elements`: by one rename
+/// when the new folder is not there, file by file otherwise. Empty folders
+/// left behind go (`rmdir`). Returns what moved.
+fn merge_derived_folder(vault: &VaultLayout) -> DerivedMove {
+    let old = vault.thumbs_dir().join(LEGACY_ELEMENTS_DIR);
+    let new = vault.thumbs_dir().join(DEFAULT_ELEMENTS_DIR);
+    if !old.is_dir() {
+        return DerivedMove::default();
+    }
+    if !new.exists() {
+        match std::fs::rename(&old, &new) {
+            Ok(()) => return DerivedMove { whole_folder: true, ..DerivedMove::default() },
+            Err(error) => log::warn!("the previews of {} did not move as a folder: {error}", old.display()),
+        }
+    }
+    let mut report = DerivedMove::default();
+    merge_folder(&old, &new, &mut report);
+    if report.dropped > 0 || report.moved > 0 {
+        log::info!(
+            "the previews of {} went into {} file by file: {} moved, {} already there",
+            old.display(),
+            new.display(),
+            report.moved,
+            report.dropped
+        );
+    }
+    report
+}
+
+/// Every file of `from` to the same place in `to`; one whose place is taken
+/// goes. `from` and its folders go once empty. Derived files only.
+fn merge_folder(from: &Path, to: &Path, report: &mut DerivedMove) {
+    let Ok(entries) = std::fs::read_dir(from) else { return };
+    for entry in entries.flatten() {
+        let source = entry.path();
+        let destination = to.join(entry.file_name());
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() && !kind.is_symlink() => merge_folder(&source, &destination, report),
+            Ok(_) => match move_derived_file(&source, &destination) {
+                Ok(true) => report.moved += 1,
+                Ok(false) => report.dropped += 1,
+                Err(error) => log::warn!("the preview {} did not follow its element: {error}", source.display()),
+            },
+            Err(_) => {}
+        }
+    }
+    if let Err(error) = std::fs::remove_dir(from) {
+        log::warn!("the folder of previews {} stays: {error}", from.display());
+    }
+}
+
+/// One derived file to its new place: `Ok(true)` when it went there,
+/// `Ok(false)` when the place held a file already and this one went away.
+fn move_derived_file(from: &Path, to: &Path) -> std::io::Result<bool> {
+    if std::fs::symlink_metadata(to).is_ok() {
+        std::fs::remove_file(from)?;
+        return Ok(false);
+    }
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::rename(from, to)?;
+    Ok(true)
+}
+
+/// What the settling of a space that moved already did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Settled {
+    pub derived: DerivedMove,
+    /// Values of the index that named the old folder and name the new one now.
+    pub index_paths: usize,
+}
+
+impl Settled {
+    #[must_use]
+    pub fn changed(&self) -> bool {
+        self.derived.whole_folder || self.derived.moved + self.derived.dropped + self.index_paths > 0
+    }
+}
+
+/// Whether [`settle_moved`] has something to do: pictures under the old
+/// folder in this Mac's derived store, or a path of it in the index. Looks
+/// without the lock; the settling looks again under it.
+#[must_use]
+pub fn needs_settling(vault: &VaultLayout, conn: &Connection) -> bool {
+    if vault.thumbs_dir().join(LEGACY_ELEMENTS_DIR).is_dir() {
+        return true;
+    }
+    let pattern = format!("%\"{LEGACY_ELEMENTS_DIR}/%");
+    PATH_COLUMNS.iter().any(|(table, _, column)| {
+        conn.query_row(
+            &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE {column} LIKE ?1)"),
+            [&pattern],
+            |row| row.get::<_, bool>(0),
+        )
+        .unwrap_or(false)
+    })
+}
+
+/// A space that moved (its layout names `Elements`, the old folder is not
+/// there) and still has pictures under the old folder in this Mac's derived
+/// store, or paths of it in the index: they go to the new folder. A move
+/// that ran beside a pass of previews of an earlier build left both on
+/// 26.11.2026: that pass made 801 pictures again under the old paths after
+/// the folder moved. Under the lock held alone (`_hold`) and the session
+/// (`conn`), as the move.
+///
+/// # Errors
+///
+/// When the index cannot be written.
+pub fn settle_moved(_hold: &ElementFolderHold, vault: &VaultLayout, conn: &Connection) -> Result<Settled, ElementFolderMoveError> {
+    let Ok(_write) = crate::storage::source_mutation::begin_write() else {
+        return Ok(Settled::default());
+    };
+    if classify(vault)? != MoveCase::Moved {
+        return Ok(Settled::default());
+    }
+    let derived = merge_derived_folder(vault);
+    let index_path = vault.index_db_path();
+    let failed = |error: anyhow::Error| ElementFolderMoveError::io(&index_path, error);
+    conn.execute_batch("BEGIN IMMEDIATE").map_err(|error| failed(error.into()))?;
+    let index_paths = match rewrite_index_paths(conn, &whole_folder_moved)
+        .and_then(|changed| conn.execute_batch("COMMIT").map(|()| changed).map_err(anyhow::Error::from))
+    {
+        Ok(changed) => changed,
+        Err(error) => {
+            let _ = conn.execute_batch("ROLLBACK");
+            return Err(failed(error));
+        }
+    };
+    Ok(Settled { derived, index_paths })
 }
 
 /// The steps a test can make fail (ЭН-Т19).

@@ -74,26 +74,26 @@ Mine решает это: визуальный букмаркинг с лока�
 ### Ключевые принципы
 
 1. **Файлы — источник правды.** SQLite — только индекс, как Spotlight для macOS
-2. **Всё — Markdown.** Mine-authored blocks используют `.md` с frontmatter; обычные Obsidian `.md` без frontmatter читаются как implicit articles. Медиафайлы рядом. Runtime card kind выводится из Markdown body state и `type: channel`, а не из non-channel `type:` metadata
+2. **Всё — Markdown.** Mine-authored elements используют `.md` с frontmatter; обычные Obsidian `.md` без frontmatter читаются как implicit articles. Медиафайлы рядом. Runtime element kind выводится из Markdown body state и `type: channel`, а не из non-channel `type:` metadata
 3. **Коллекции — это Obsidian-страницы.** Membership хранится в `Mine Collections` как quoted wikilinks на collection pages; `tags` остаётся пользовательским Obsidian-полем
 4. **Свободная структура.** Новое пространство получает три начальные папки. Чтение охватывает весь корень и вложенные папки
 5. **Индекс восстановим.** Удаление local derived `index.db` не приводит к потере данных
 6. **Thumbnail / preview pipeline.** В feed/grid/sidebar показываются preview-артефакты из локального derived store, не оригиналы
-7. **Wikilinks.** Связи между блоками — через `[[wikilinks]]` в Obsidian-стиле
+7. **Wikilinks.** Связи между элементами — через `[[wikilinks]]` в Obsidian-стиле
 
 ## Обновление готовых превью
 
-`thumb:updated` инвалидирует строку карточки независимо от её типа. App передаёт
-загруженные карточки в очередь частичных чтений ленты (`createFeedPatchQueue`,
+`thumb:updated` инвалидирует строку элемента независимо от её типа. App передаёт
+загруженные элементы в очередь частичных чтений ленты (`createFeedPatchQueue`,
 `src/lib/feedChanges.ts`): дедупликация, окно 32 ms, один запрос одновременно.
 `read_feed_changes` читает общий feed read model внутри SQLite snapshot и
-возвращает `FeedPatch`: названные карточки, их места в ленте, ревизию и
+возвращает `FeedPatch`: названные элементы, их места в ленте, ревизию и
 счётчики. Нет повторного сканирования файлов или загрузки всего диапазона
-ленты. Тем же путём страница читает карточки, которые изменила команда своя
+ленты. Тем же путём страница читает элементы, которые изменила команда своя
 или другой вкладки (SPEC_FRONTEND.md, «Обновление ленты»).
 
 App ставит строки на их места с сохранением object identity неизменившихся
-карточек. Чтения списка идут по одному: частичное ждёт идущее полное, а
+элементов. Чтения списка идут по одному: частичное ждёт идущее полное, а
 полное, начатое позже, покрывает частичное в пути, поэтому поздний полный
 snapshot не откатывает новое превью. Очередь сбрасывается при смене
 маршрута/пространства.
@@ -111,12 +111,12 @@ Chrome main/Settings собирается через `ChromeShell` и `ChromeRow
 
 ## Data model
 
-### Блок = `.md` source + медиафайл (опционально)
+### Элемент = `.md` source + медиафайл (опционально)
 
 `type` пока остаётся в frontmatter как compatibility/source hint, но больше не
 является source-of-truth для feed/detail read models. Исключение — collection page с
-`type: channel`: это временный явный маркер коллекции. Для обычных карточек
-runtime/card kind выводится так:
+`type: channel`: это временный явный маркер коллекции. Для обычных элементов
+runtime/element kind выводится так:
 
 - `channel` — collection document (`type: channel`);
 - `article` — body после frontmatter непустой;
@@ -185,7 +185,7 @@ saved_at: 2026-02-26T14:30:00Z
 source: browser-extension
 ---
 ```
-Тело пустое, поэтому runtime card kind — `media`. Рядом лежит
+Тело пустое, поэтому runtime element kind — `media`. Рядом лежит
 `sunset-tokyo.jpg`. На фронте — только картинка. Детальный вид через клик
 показывает атрибуты.
 
@@ -206,15 +206,15 @@ saved_at: 2026-02-26T14:30:00Z
 ```
 Аналогично: `.md` с метаданными + медиафайл рядом.
 
-Visible block title is content, not identity metadata. Mine-authored link,
+Visible element title is content, not identity metadata. Mine-authored link,
 article, and real page/video clips write a visible heading as the first body H1.
-Tweet/text-selection/media/file blocks do not synthesize a title from content,
+Tweet/text-selection/media/file elements do not synthesize a title from content,
 alt text, or filename. Existing `frontmatter.title` is read as a legacy
 fallback only; new write paths do not create it.
 
 ### Коллекции = Obsidian pages
 
-Коллекция — это **динамический вид**, фильтрующий блоки по значениям
+Коллекция — это **динамический вид**, фильтрующий элементы по значениям
 `Mine Collections`, где каждое значение является quoted Obsidian wikilink на
 страницу коллекции.
 
@@ -222,18 +222,18 @@ fallback only; new write paths do not create it.
 (решение пользователя 10.10.2026, решение 055 ниже,
 [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)).
 Ссылку на имя без страницы Mine не показывает, не считает и не трогает;
-появилась страница, и карточки снова в коллекции.
+появилась страница, и элементы снова в коллекции.
 
 | Действие пользователя | Что происходит |
 |---|---|
-| Сохраняет блок в коллекции | `Mine Collections` получает quoted wikilink, например `- "[[Красивый веб]]"` |
-| Добавляет блок в коллекцию | Патчится `Mine Collections` + обновляется SQLite-индекс |
+| Сохраняет элемент в коллекции | `Mine Collections` получает quoted wikilink, например `- "[[Красивый веб]]"` |
+| Добавляет элемент в коллекцию | Патчится `Mine Collections` + обновляется SQLite-индекс |
 | Создаёт коллекцию | Создаётся `.md` page с `type: channel`; filename остаётся человекочитаемым |
-| Открывает коллекцию | Показываются все блоки со ссылкой на эту collection page |
-| Блок в нескольких коллекциях | Несколько wikilinks в `Mine Collections` — никаких симлинков |
+| Открывает коллекцию | Показываются все элементы со ссылкой на эту collection page |
+| Элемент в нескольких коллекциях | Несколько wikilinks в `Mine Collections` — никаких симлинков |
 | Переставляет коллекции | Пишется только `.mine/collection-order.json`; страницы не меняются (решение 24.11.2026, 075) |
-| Присоединяет к имени без страницы | Отказ `CollectionNotFound`, файл карточки не меняется |
-| Удаляет страницу вне Mine | Коллекция пропадает из списков, ссылки в карточках остаются; вернул файл, и членство вернулось |
+| Присоединяет к имени без страницы | Отказ `CollectionNotFound`, файл элемента не меняется |
+| Удаляет страницу вне Mine | Коллекция пропадает из списков, ссылки в элементах остаются; вернул файл, и членство вернулось |
 
 Список коллекций и счётчики восстанавливаются только из collection pages,
 ручной порядок из `.mine/collection-order.json` (075); членство берётся из `Mine Collections` и считается, только если у цели
@@ -247,7 +247,7 @@ fallback only; new write paths do not create it.
 │   ├── vault-id                     ← идентификатор пространства
 │   ├── layout.json                  ← места создания новых файлов
 │   └── file-identity.json           ← история прежнего Mine; с 13.10.2026 только читается один раз
-├── Cards/                           ← начальная папка новых карточек
+├── Elements/                        ← начальная папка новых элементов
 ├── Media/                           ← начальная папка новых медиа
 ├── Collections/                     ← начальная папка новых коллекций
 └── ...                              ← файлы допустимы в любой вложенной папке
@@ -287,14 +287,14 @@ fallback only; new write paths do not create it.
 ### Filesystem-first visibility contract
 
 Наличие `.md` файла в source vault — единственный источник правды для видимости
-карточки. Если Markdown существует на диске, приложение обязано показать его в
+элемента. Если Markdown существует на диске, приложение обязано показать его в
 ленте/поиске/детале после route read, даже если SQLite snapshot устарел,
 watcher пропустил событие или native host сохранял clip при закрытом desktop UI.
 
 Практические инварианты:
 
 - SQLite, FTS, preview manifests, thumbnails и channel previews — только
-  derived read models. Они ускоряют UI, но не решают, существует ли карточка.
+  derived read models. Они ускоряют UI, но не решают, существует ли элемент.
 - Watcher — accelerator, а не гарантия correctness. Потерянное notify-событие
   не может делать `.md` невидимым.
 - The first route generation waits for one committed source reconciliation.
@@ -311,7 +311,7 @@ watcher пропустил событие или native host сохранял cl
 
 [Общее ядро ссылок](</Users/i_iii/Проекты/Личные проекты/local-arena/mine-core/src/links.rs>) принимает снимок путей через `LinkIndex::new`. `resolve(source_path, target, syntax)` возвращает `Resolved`, `Missing` или `Ambiguous`. `shortest_link` формирует кратчайшую ссылку, которая разрешается обратно в выбранную цель. Нативный код и WASM используют этот модуль, без отдельных правил в JavaScript.
 
-`NoteMoves` применяет то же разрешение к переименованию и слиянию: ссылка переписывается, если до операции она разрешалась в перемещённую заметку, включая короткую форму `[[Foo]]` для `Cards/Foo.md`; новый текст ссылки выбирает `shortest_link`.
+`NoteMoves` применяет то же разрешение к переименованию и слиянию: ссылка переписывается, если до операции она разрешалась в перемещённую заметку, включая короткую форму `[[Foo]]` для `Elements/Foo.md`; новый текст ссылки выбирает `shortest_link`.
 
 [Патчер исходника](</Users/i_iii/Проекты/Личные проекты/local-arena/mine-core/src/domain/source_patch.rs>) единственный путь изменения существующей заметки: `apply_element_changes(исходный текст, прочитанная модель, изменённая модель)` переносит в текст только изменённые поля Mine и тело и сверяет результат повторным чтением. `serialize_element` собирает только новые заметки. Запись публикуется со сверкой байтов (SPEC_STORAGE.md, раздел Checked publication).
 
@@ -321,7 +321,7 @@ Obsidian-ссылки сначала проверяются как сущест�
 
 Вспомогательная история в производном хранилище этого Мака (`vaults/<vault-id>/file-identity.json`; до 13.10.2026 в `.mine/file-identity.json`, SPEC_IDENTITY_ROBUSTNESS.md, «История переименований на этом Маке») хранит прежний путь, физический ключ и ранее наблюдавшуюся ссылку. Она применяется только после неуспешного разрешения действующей ссылки. Подтверждённое новое имя записывается в сам Markdown. Отсутствие истории не мешает чтению и перестановке файлов с уникальными именами; произвольное внешнее переименование без истории восстановить нельзя.
 
-Сохранение карточки не зависит от успешной записи истории. Публикация нового файла не перезаписывает существующий, повтор операции сверяется с журналом сохранения. Нативный адаптер повторно проверяет занятость имени перед публикацией.
+Сохранение элемента не зависит от успешной записи истории. Публикация нового файла не перезаписывает существующий, повтор операции сверяется с журналом сохранения. Нативный адаптер повторно проверяет занятость имени перед публикацией.
 
 Исправление существующих ссылок сохраняет посторонние свойства и текст. На macOS атомарный обмен позволяет проверить фактически вытесненную версию при конкурирующем сохранении заменой файла. Конфликтная версия сохраняется для восстановления, а исправление не подтверждается как успешное. Это не межприложенческая блокировка и не обещание защиты от любых записей через давно открытый файловый дескриптор.
 
@@ -336,18 +336,18 @@ Obsidian-ссылки сначала проверяются как сущест�
   `.md` inventory before returning final data, so a stale index cannot hide
   Markdown files;
 - feed/grid/sidebar используют preview-first pipeline;
-- runtime presentation uses `card_kind = article | media | link | channel`.
-  Metadata-only links remain compact link cards and never inherit a media shell;
+- runtime presentation uses `element_kind = article | media | link | channel`.
+  Metadata-only links remain compact link elements and never inherit a media shell;
   visual media cannot become preview-ready from a text placeholder.
 - `Detail` остаётся full-fidelity path и может открывать оригиналы;
 - async asset protocol override убирает синхронный `asset://` hotspot с main thread WebView для оставшихся asset-paths; тело ответа строится в `spawn_blocking`, но сам `responder.respond` обязан уходить через `run_on_main_thread`: `WKURLSchemeTask` — состояние главного потока, и ответ из tokio-воркера гоняется с отменой задачи (NSException → Rust-паника в extern "C" → SIGABRT всего приложения, tauri#12338);
-- протокол медиа открывает установленную цель ссылки. Явный путь проверяется внутри пространства; неоднозначное голое имя не выбирается по близости к корню или порядку обхода. Это правило одинаково для карточки, превью и исходного файла;
+- протокол медиа открывает установленную цель ссылки. Явный путь проверяется внутри пространства; неоднозначное голое имя не выбирается по близости к корню или порядку обхода. Это правило одинаково для элемента, превью и исходного файла;
 - копирование в буфер обмена идёт через `tauri-plugin-clipboard-manager` (`src/lib/clipboard.ts`), а не `navigator.clipboard`: WKWebView отклоняет веб-запись, когда документ теряет фокус, а меню Radix забирает его ровно в момент выбора пункта — «Copy Path» молча ничего не делал.
-- multi-image article/social card preview описывается `preview_manifest` как
+- multi-image article/social element preview описывается `preview_manifest` как
   rich tile set; hot micro-preview asset `<slug>.jpg` остаётся single
   representative media/poster, чтобы sidebar/related thumbnails не тащили
   gallery/composite работу в быстрый path.
-- grid больше не допускает mixed-generation layout: live cards рендерятся только внутри exact `committed` prefix текущего layout generation.
+- grid больше не допускает mixed-generation layout: live elements рендерятся только внутри exact `committed` prefix текущего layout generation.
 - feed video contract больше не определяется render-time эвристиками: autoplay разрешён только при наличии backend-derived `feed_playback`, galleries остаются preview-only, а failure mode feed-video всегда poster-safe.
 
 ## Feed Video Contract
@@ -391,21 +391,21 @@ Backend derivation больше не режет любой non-compact single-vi
 
 Grid держит дополнительный invariant:
 
-- все видимые `standard` video cards могут autoplay'ить одновременно
-- из `heavy` video cards одновременно autoplay'ит пул `FEED_HEAVY_MAX_ACTIVE` (= 2)
+- все видимые `standard` video elements могут autoplay'ить одновременно
+- из `heavy` video elements одновременно autoplay'ит пул `FEED_HEAVY_MAX_ACTIVE` (= 2)
 - autoplay разрешён только для committed prefix текущего generation; `measuring` больше не обнуляет already-committed autoplay path
 - autoplay gating использует expanded autoplay window (`viewport ± 50%` его высоты): playback surface должна быть покрыта этим окном минимум на `50%`, чтобы video успевало стартовать до фактического входа в viewport и гасло только после выхода
 - `heavy` slots выбираются по видимой доле с детерминированным tie-break (`inViewport` → viewport-доля → window-доля → top-most → центр → slug) и гистерезисом `0.1`, который НЕ переносится через границу `inViewport`: инкумбент, ушедший из viewport, не удерживает слот против претендента внутри него
 
-Frontend feed-video runtime теперь использует единый poster contract для single-video cards:
+Frontend feed-video runtime теперь использует единый poster contract для single-video elements:
 
 - `FeedVideoSurface` и poster-only branches share one poster candidate chain
 - candidate order такой:
   - `feed_playback.poster_preview_path`
   - `preview_manifest.primary_preview_path`
   - tile-level preview
-  - block-level thumb
-- autoplay ineligible или delayed card остаётся normal video card с постером и `PlayBadge`, а не отдельной “legacy thumb branch”
+  - element-level thumb
+- autoplay ineligible или delayed element остаётся normal video element с постером и `PlayBadge`, а не отдельной “legacy thumb branch”
 
 Оставшийся следующий шаг здесь уже не про закрытие базового split, а про возможное future hardening:
 
@@ -420,8 +420,8 @@ Frontend feed-video runtime теперь использует единый poste
 │  ┌──────────────────┐    ┌────────────────────────┐  │
 │  │   React Frontend  │◄──►│     Rust Backend       │  │
 │  │                    │    │                        │  │
-│  │  Grid / Cards      │    │  Commands (IPC)        │  │
-│  │  Sidebar           │    │  ├── blocks.rs         │  │
+│  │  Grid / Elements   │    │  Commands (IPC)        │  │
+│  │  Sidebar           │    │  ├── elements.rs       │  │
 │  │  Detail View       │    │  ├── tags.rs           │  │
 │  │  Channel View      │    │  ├── search.rs         │  │
 │  │  Batch Actions     │    │  ├── thumbnails.rs     │  │
@@ -454,7 +454,7 @@ Frontend feed-video runtime теперь использует единый poste
               ┌──────────────────────┐
               │ Source Vault (files) │
               │                      │
-              │  Collections/ Cards/ │
+              │Collections/ Elements/│
               │  Media/              │
               │  *.md + media files  │
               │                      │
@@ -480,8 +480,8 @@ Frontend feed-video runtime теперь использует единый poste
 | Component | Purpose | Technology |
 |---|---|---|
 | Tauri Shell | Нативное окно, IPC между фронтом и бэком | Tauri v2 |
-| React Frontend | Сетка карточек, навигация по коллекциям, поиск | React 19 + Vite + TypeScript |
-| Rust Commands | API для фронтенда: CRUD блоков, коллекции, поиск | Rust, `#[tauri::command]` |
+| React Frontend | Сетка элементов, навигация по коллекциям, поиск | React 19 + Vite + TypeScript |
+| Rust Commands | API для фронтенда: CRUD элементов, коллекции, поиск | Rust, `#[tauri::command]` |
 | Indexer | Сканирование vault, парсинг frontmatter, file watcher | Rust, notify crate |
 | Frontmatter Parser | Извлечение атрибутов из `.md` файлов | Rust (yaml parsing) |
 | DB | Поисковый индекс, collection-ref cache, список каналов | rusqlite + FTS5 + local search chunks/embeddings |
@@ -500,7 +500,7 @@ Frontend feed-video runtime теперь использует единый poste
 > [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md). Раздел ниже описывает
 > контракт включённой функции.
 
-Article audio — отдельный manual pipeline поверх `article` blocks. Это не source-vault feature и не inline markdown mutation.
+Article audio — отдельный manual pipeline поверх `article` elements. Это не source-vault feature и не inline markdown mutation.
 
 Ключевой контракт:
 
@@ -553,8 +553,8 @@ UI contract:
 
 ### Frontend rendering model
 
-- `App.tsx` больше не хранит в памяти весь корпус `LightElement` ради клиентской фильтрации. Горячий путь: `list_grid_elements(current_tag)`, backend сразу отдаёт карточки текущего маршрута и исключает channel-документы. Каждая строка несёт `collections`: ссылки коллекций карточки, у которых есть страница (решение 055), в порядке бокового меню, одним подзапросом на страницу, для ряда коллекций карточки (SPEC_ELEMENT_STATES.md, С8.9). Полный блок догружается через `get_element(slug)` только когда открыт Connect, context menu или Detail.
-- Surface Search имеет отдельный route-facing read model: `Cmd+F` открывает overlay, непустой query идёт в `search_grid_elements`, а обычный `list_grid_elements` и Grid snapshot под overlay не меняются. `SearchSnapshot` несёт `ProjectionRevision`, независимый `SearchRevision` и opaque cursor, связанный также с query fingerprint; несовпадение любой части сбрасывает pagination на offset zero. Retrieval остаётся в `storage::search_engine`: SQLite FTS5 lexical/alias retrieval, searchable metadata chunks (`author`, `url` без видимого highlight), chunk-based fuzzy matching, local multilingual `fastembed` semantic vectors и deterministic fusion/rerank. Single-token Latin queries are strict, bypass semantic embedding work and do not inject semantic-only cards without a visible match; semantic-only retrieval is reserved for Cyrillic cross-language and multi-token semantic queries. Отдельной Search route/palette нет; `Shift+Cmd+F` фильтрует только sidebar taxonomy. Полный контракт: [SPEC_SEARCH.md](SPEC_SEARCH.md).
+- `App.tsx` больше не хранит в памяти весь корпус `LightElement` ради клиентской фильтрации. Горячий путь: `list_grid_elements(current_tag)`, backend сразу отдаёт элементы текущего маршрута и исключает channel-документы. Каждая строка несёт `collections`: ссылки коллекций элемента, у которых есть страница (решение 055), в порядке бокового меню, одним подзапросом на страницу, для ряда коллекций элемента (SPEC_ELEMENT_STATES.md, С8.9). Полный элемент догружается через `get_element(slug)` только когда открыт Connect, context menu или Detail.
+- Surface Search имеет отдельный route-facing read model: `Cmd+F` открывает overlay, непустой query идёт в `search_grid_elements`, а обычный `list_grid_elements` и Grid snapshot под overlay не меняются. `SearchSnapshot` несёт `ProjectionRevision`, независимый `SearchRevision` и opaque cursor, связанный также с query fingerprint; несовпадение любой части сбрасывает pagination на offset zero. Retrieval остаётся в `storage::search_engine`: SQLite FTS5 lexical/alias retrieval, searchable metadata chunks (`author`, `url` без видимого highlight), chunk-based fuzzy matching, local multilingual `fastembed` semantic vectors и deterministic fusion/rerank. Single-token Latin queries are strict, bypass semantic embedding work and do not inject semantic-only elements without a visible match; semantic-only retrieval is reserved for Cyrillic cross-language and multi-token semantic queries. Отдельной Search route/palette нет; `Shift+Cmd+F` фильтрует только sidebar taxonomy. Полный контракт: [SPEC_SEARCH.md](SPEC_SEARCH.md).
 - Открытие vault двухфазное: `select_vault` / `get_vault_path` поднимают SQLite,
   watcher и последний индексированный snapshot сразу, а единый
   `VaultReconciler` выполняет коалесцированный metadata-first catch-up в фоне.
@@ -567,7 +567,7 @@ UI contract:
 - Переключение vault не делает `window.location.reload()`. `App.tsx` remount'ит `AppWithVault` по `key={vaultPath}`, сбрасывает локальное состояние и игнорирует stale async-ответы через `vaultPathRef + requestId`.
 - `App.tsx` держит per-route snapshot cache (`tag -> GridSnapshot`). Повторный переход в уже посещённый канал сначала применяет локальный snapshot синхронно, а taxonomy (`list_taxonomy_snapshot`) не перезапрашивается на чистом route switch. Это убирает лишний IPC round-trip и второй `list_grid_elements` на старте после `setTags/setChannels`.
 - Каждый `GridSnapshot` несёт typed persisted SQLite `ProjectionRevision`. Триггеры на
-  `blocks`, `channels`, `element_tags` и `source_index_state` повышают generation
+  `elements`, `channels`, `element_tags` и `source_index_state` повышают generation
   внутри той же транзакции, где меняется index, preview readiness или route
   membership. `storage::projection::read_grid_snapshot` читает generation,
   rows, total и pagination state одной SQLite snapshot-транзакцией. App
@@ -585,12 +585,12 @@ UI contract:
   не попадёт в Grid/Search от другого source generation.
 - `App.tsx` также держит route/query identity последнего применённого
   `GridSnapshot`. Empty channel UI в Grid разрешён только когда эта identity
-  совпадает с текущим route/search state. `blocks.length === 0` сам по себе не
+  совпадает с текущим route/search state. `elements.length === 0` сам по себе не
   является доказательством пустого канала: во время быстрого uncached route
   switch это может быть pending state предыдущего snapshot.
 - Graph View добавляет отдельный route-facing read model `GraphSnapshot` вместо
   попытки строить связи из `LightElement[]` на фронтенде. M1 projection собирает
-  из SQLite card/collection nodes и
+  из SQLite element/collection nodes и
   collection-membership/wikilink/related-note edges, сохраняет provenance,
   direction и duplicate count. Route автоматически выбирает `current_route`
   для коллекции или `library` для Everything; пользовательского scope switcher
@@ -650,7 +650,7 @@ UI contract:
   границей, а процессный lock не позволяет соединениям Mine столкнуться до неё.
   Миграция может не только менять схему, но и сбрасывать производные значения,
   которые прежняя версия записала неверно: `v3` обнуляет `preview_manifest` у
-  видео-блоков без размеров, чтобы обычный backfill пересобрал их из индекса.
+  видео-элементов без размеров, чтобы обычный backfill пересобрал их из индекса.
   Это дешевле полной переиндексации и не трогает уже корректные записи.
 - Backend request/response DTO и все command errors выводятся из Rust/Specta.
   `src-tauri/src/tooling/export_bindings.rs` генерирует committed
@@ -660,7 +660,7 @@ UI contract:
   `kind`. `src/types/index.ts` содержит только frontend-owned shapes.
 - `commands/state.rs` остаётся composition root. Freshness, preview reconcile и
   thumbnail sweeps имеют отдельных владельцев. `storage/index.rs` владеет
-  block writes/backfills; route/utility query hydration вынесена в
+  element writes/backfills; route/utility query hydration вынесена в
   `element_queries.rs`, channel persistence и vault conflicts — в
   `channel_index.rs` и `vault_conflicts.rs`; DB migrations вынесены из `db.rs`.
 - Frontend composition root `App.tsx` владеет routes/IPC/DnD, а secondary
@@ -687,11 +687,11 @@ UI contract:
   `S_max` (600 px) остался только у меню поверх ленты.
 - Ниже порога компактных строк меню всегда в виде List. Компактная таблица
   удалена по решению пользователя 15.11.2026 (PLAN 51.21), код в истории Git:
-  стопка мини-карточек (`ChannelIcon.tsx`, `channelIcon.ts`), пробы Sidebar
+  стопка мини-элементов (`ChannelIcon.tsx`, `channelIcon.ts`), пробы Sidebar
   style и Compact stack edge (`compactStack.ts`, `CompactStackMenu.tsx`) и
   переход строк в узкие (`sidebarRowsMorph.ts`). Пружина 0,3 с, принятая для
   стопки, живёт в `src/lib/spring.ts`: на ней идут поворот знака строки List,
-  переход List и таблицы и окно превью. Выбор вида открытой карточки
+  переход List и таблицы и окно превью. Выбор вида открытого элемента
   (`elementView.ts`) хранит `storedChoice` (`src/lib/storedChoice.ts`): свой ключ
   `localStorage`, чтение React через `useSyncExternalStore`. Вид List
   постоянный: шаг 24 px и оглавление; столбцы строк всегда Name, Previews,
@@ -700,13 +700,13 @@ UI contract:
   `elementOutline` и `elementHoverOutline` темы холста.
 - Что называет верхний ряд, решает одна функция `topRowShowsPlace`
   (`src/lib/topRowPath.ts`) по положению бокового меню (рядом с лентой или
-  скрыто) и виду открытой карточки (нет, полный вид, окно карточки): ряд
+  скрыто) и виду открытого элемента (нет, полный вид, окно элемента): ряд
   называет одно место (DESIGN_SYSTEM.md, «Одно название в ряду», решение
-  пользователя 11.11.2026). Название места уходит при карточке в полном виде
-  и под окном карточки при скрытом меню, оставаясь в странице вне потока и
+  пользователя 11.11.2026). Название места уходит при элементе в полном виде
+  и под окном элемента при скрытом меню, оставаясь в странице вне потока и
   `inert`. Сегмент меню в ряду стоит, пока меню открыто рядом с лентой и на
   время его ухода (`besideOpenShown` у `useSidebarResize`), его ширина идёт за
-  шириной меню тем же движением. Смену места и открытой карточки страница сообщает памяти вкладки
+  шириной меню тем же движением. Смену места и открытого элемента страница сообщает памяти вкладки
   сразу (`flush` у `createTabViewReporter`), остальное с задержкой 250 мс.
 - Release verification добавляет настоящий native-shell smoke: packaged
   macOS `Mine.app` открывает WKWebView smoke route, выполняет Tauri `invoke`
@@ -715,16 +715,16 @@ UI contract:
 - Locked dependency graph определяет MSRV `1.88`; оба Rust packages объявляют
   его явно, а CI выполняет `cargo +1.88.0 check --workspace --all-targets
   --locked`.
-- `Grid.tsx` использует собственный windowed masonry renderer: карточки позиционируются абсолютно, контейнер получает вычисленную `totalHeight`, в DOM остаются только видимые элементы плюс overscan.
-- Геометрия карточки больше не должна выводиться из независимых эвристик в `FeedElement.tsx` и `elementHeight.ts`. Введён общий descriptor-driven слой (`src/lib/elementLayout.ts`): variant карточки, preview text и media geometry вычисляются один раз и затем используются и для рендера, и для расчёта высоты.
-- Контентные карточки больше не кодируют spacing через variant-specific `mt-*` ветки. Введён slot-based contract: frame карточки задаёт общий inset, media идёт первой, а текстовые слоты живут единым text-stack ниже (`media -> display title/preview -> author`). Внутренние gap'ы появляются только между реально существующими соседними слотами. Это устраняет phantom top gap и сохраняет системный отступ под media.
-- Layout generation теперь keyed by `layoutGenerationKey = route + exact column geometry (cw|cc) + ordered block layout fingerprint`. Ключ строится по точной геометрии колонок (`columnWidth`, `columnCount`), а не по сырому `parentWidth`: masonry — чистая функция от `(columnWidth, columnCount, gap, heights)`, поэтому `layoutCache` переживает sub-column resize (полоса прокрутки, несколько px сайдбара), а не инвалидируется на каждый пиксель. Fingerprint включает layout-relevant content блока, в том числе `preview_manifest`, поэтому same-id content/preview changes не могут reuse stale heights/layout.
-- `VirtualMasonryLayout` не имеет `key={generationKey}`: смена поколения обновляет позиции через React reconciliation по `block.id`, а не размонтирует все смонтированные карточки. Раньше пагинация, `thumb:updated` и каждый пиксель ресайза пересоздавали `<img>` и сбрасывали играющие видео.
-- `reconcileElements` (`src/lib/elementIdentity.ts`) сохраняет object-identity неизменённых блоков и всего массива при рефреше снапшота — снимает каскад «новый массив → пересчёт всего». Word-метрики следствием инкрементальны: `wordWidthsMap` мержится, а не очищается, и прунится до живого множества блоков (отредактированный блок идёт через скелетон до переизмерения).
-- `thumb:updated` в ленте не рефетчит грид: введена per-slug feed thumb-версия (`?v=N` в URL тумба/постера), проброс `App → Grid → GridItem → Card`, инкремент только для slug в текущей ленте. Перезапрашивается WebView-кэшем только затронутая карточка; полный рефетч остаётся для `vault-changed`/`block:added`/`block:removed`/navigation.
+- `Grid.tsx` использует собственный windowed masonry renderer: элементы позиционируются абсолютно, контейнер получает вычисленную `totalHeight`, в DOM остаются только видимые элементы плюс overscan.
+- Геометрия элемента больше не должна выводиться из независимых эвристик в `FeedElement.tsx` и `elementHeight.ts`. Введён общий descriptor-driven слой (`src/lib/elementLayout.ts`): variant элемента, preview text и media geometry вычисляются один раз и затем используются и для рендера, и для расчёта высоты.
+- Контентные элементы больше не кодируют spacing через variant-specific `mt-*` ветки. Введён slot-based contract: frame элемента задаёт общий inset, media идёт первой, а текстовые слоты живут единым text-stack ниже (`media -> display title/preview -> author`). Внутренние gap'ы появляются только между реально существующими соседними слотами. Это устраняет phantom top gap и сохраняет системный отступ под media.
+- Layout generation теперь keyed by `layoutGenerationKey = route + exact column geometry (cw|cc) + ordered element layout fingerprint`. Ключ строится по точной геометрии колонок (`columnWidth`, `columnCount`), а не по сырому `parentWidth`: masonry — чистая функция от `(columnWidth, columnCount, gap, heights)`, поэтому `layoutCache` переживает sub-column resize (полоса прокрутки, несколько px сайдбара), а не инвалидируется на каждый пиксель. Fingerprint включает layout-relevant content элемента, в том числе `preview_manifest`, поэтому same-id content/preview changes не могут reuse stale heights/layout.
+- `VirtualMasonryLayout` не имеет `key={generationKey}`: смена поколения обновляет позиции через React reconciliation по `element.id`, а не размонтирует все смонтированные элементы. Раньше пагинация, `thumb:updated` и каждый пиксель ресайза пересоздавали `<img>` и сбрасывали играющие видео.
+- `reconcileElements` (`src/lib/elementIdentity.ts`) сохраняет object-identity неизменённых элементов и всего массива при рефреше снапшота — снимает каскад «новый массив → пересчёт всего». Word-метрики следствием инкрементальны: `wordWidthsMap` мержится, а не очищается, и прунится до живого множества элементов (отредактированный элемент идёт через скелетон до переизмерения).
+- `thumb:updated` в ленте не рефетчит грид: введена per-slug feed thumb-версия (`?v=N` в URL тумба/постера), проброс `App → Grid → GridItem → FeedElement`, инкремент только для slug в текущей ленте. Перезапрашивается WebView-кэшем только затронутый элемент; полный рефетч остаётся для `vault-changed`/`element:added`/`element:removed`/navigation.
 - Font metrics cache использует тот же принцип: IndexedDB word widths keyed by
   `cacheKey = version + fontHash + elementId + measured textHash`, а не только
-  `elementId`. Поэтому редактирование текста карточки при прежнем id не может
+  `elementId`. Поэтому редактирование текста элемента при прежнем id не может
   вернуть stale Canvas `measureText` metrics и сломать deterministic height.
 - `layoutCache` generation-aware: deterministic layouts кэшируются только для
   текущего generation key, а не просто по `slug` или набору ids. Старый
@@ -734,27 +734,27 @@ UI contract:
   `containerWidth + deterministic heights -> columnCount + positions +
   totalHeight`. `columnWidth` и horizontal positions снапятся к целым
   CSS-пикселям; `GridItem` wrapper получает deterministic `height`, поэтому
-  transformed card controls не получают subpixel jitter.
+  transformed element controls не получают subpixel jitter.
 - `parentWidth` — content-box ширина Grid scrollport. Initial mount и
   `ResizeObserver` updates обязаны использовать один источник ширины; padding
   scrollport относится к chrome spacing и не входит в masonry columns. Это
   предотвращает двухкадровую смену ширины колонок при remount/route switch.
 - Visible contract двуслойный, но live-gate больше не равен только contiguous
   prefix:
-  - `renderReadyElementIds` — карточки, которые можно показывать как real `Card`
+  - `renderReadyElementIds` — элементы, которые можно показывать как real `FeedElement`
     из deterministic geometry (`media`, text word metrics готовы или metrics
     attempt settled with conservative fallback);
   - `committedEndIndex` — contiguous render-ready prefix только для
     diagnostics;
-  - provisional remainder — skeleton cards в conservative deterministic
+  - provisional remainder — skeleton elements в conservative deterministic
     envelope текущего generation до завершения metrics attempt.
-- Старый `stableLayoutSnapshot` больше не участвует в visible live render path. Это устраняет системные bottom clip / white-tail баги, которые возникали, когда live card попадала внутрь stale height envelope.
-- **Direction-aware overscan**: при скролле вниз forward-overscan 2200px, backward 600px. При скролле вверх — зеркально. Это предзагружает больше карточек по направлению scroll'а, уменьшая «пустые зоны» при быстром скролле.
-- **Priority bounds**: зона ±1400px по направлению scroll'а, внутри которой карточки получают `priority=true`. Слот медиа карточки (`ElementMediaSlot`) использует `loading="eager"` вместо `"lazy"` — картинки начинают fetch до того как пользователь до них доскроллит.
+- Старый `stableLayoutSnapshot` больше не участвует в visible live render path. Это устраняет системные bottom clip / white-tail баги, которые возникали, когда live element попадала внутрь stale height envelope.
+- **Direction-aware overscan**: при скролле вниз forward-overscan 2200px, backward 600px. При скролле вверх — зеркально. Это предзагружает больше элементов по направлению scroll'а, уменьшая «пустые зоны» при быстром скролле.
+- **Priority bounds**: зона ±1400px по направлению scroll'а, внутри которого элемента получают `priority=true`. Слот медиа элемента (`ElementMediaSlot`) использует `loading="eager"` вместо `"lazy"` — картинки начинают fetch до того как пользователь до них доскроллит.
 - Feed scroll readiness splits this into adaptive budgets instead of solving
   canvas feel by DOM inflation: a velocity-aware bounded render runway and a
   near image priority window driven by viewport height and scroll velocity. A
-  card prepares its picture with `HTMLImageElement.decode()` as soon as it is
+  element prepares its picture with `HTMLImageElement.decode()` as soon as it is
   mounted (`usePreparedPicture`); the separate preview preloader was removed on
   15.11.2026 ([AUDIT_FEED_IMAGES.md](AUDIT_FEED_IMAGES.md)). `useGridScroll` keeps normal
   scroll RAF-coalesced, but has a two-stage anti-blank commit when a native
@@ -765,19 +765,19 @@ UI contract:
   item runway, so pagination does not become visible loader choreography.
   Full contract:
   [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md).
-- **CLS prevention**: слот медиа карточки (`ElementMediaSlot`) получает форму артефакта превью (`aspectRatio`), картинка через `absolute inset-0 object-cover`. Размер карточки стабилен до загрузки картинки — нет layout shift.
+- **CLS prevention**: слот медиа элемента (`ElementMediaSlot`) получает форму артефакта превью (`aspectRatio`), картинка через `absolute inset-0 object-cover`. Размер элемента стабилен до загрузки картинки — нет layout shift.
 - `computeElementHeight()` остаётся heuristic для scheduling / placeholder geometry, но не имеет права клампить live content. Hard clamp `height + overflow hidden` валиден только внутри exact committed prefix текущего generation.
 - Phase 11 shadow-validation publishes
   `window.__MINE_FEED_SCROLL_DEBUG__.heightDrift`: a batch-local comparison of
   actual `MeasureFeedElement` heights and deterministic `computeElementHeight()`
   estimates. It reports soft/hard budget exceedances, exact-vs-fallback sample
-  counts and grouping by card kind / block type. Browser acceptance requests
+  counts and grouping by element kind / element type. Browser acceptance requests
   this audit explicitly via `window.__MINE_REQUEST_HEIGHT_DRIFT_AUDIT__()` only
   after the scroll performance sample has been recorded, so diagnostic DOM work
   cannot inflate `settleMs`. Measured heights are no longer a production cache
   authority; `MeasureFeedElement` is only an explicit dev audit path. Visible
   GridItems render from deterministic geometry.
-- Gallery fallback contract: если у multi-image карточки нет подтверждённого tile preview asset, feed больше не размножает один block-level thumb на все tiles. Gallery tile падает в свой `source_path`, а block-level `slug.jpg` остаётся только single-preview fallback.
+- Gallery fallback contract: если у multi-image элемента нет подтверждённого tile preview asset, feed больше не размножает один element-level thumb на все tiles. Gallery tile падает в свой `source_path`, а element-level `slug.jpg` остаётся только single-preview fallback.
 - Tile-level `preview_path` должен означать реально существующий derived asset
   в thumbs cache. Synthetic paths вида `<source-stem>.jpg` запрещены: если
   отдельный tile preview не создан, manifest оставляет `preview_path = null`,
@@ -788,14 +788,14 @@ UI contract:
   `![alt](path)` remains strict note-relative Markdown. Detail rendering,
   feed previews, media dimensions, and thumb upgrades consume the same resolved
   vault-root-relative path from the index/manifest.
-- Single-image social fallback contract: одиночная картинка поста X или Instagram (`paint: tile` в описании карточки) больше не имеет права жёстко рендерить block-level `slug.jpg`. Для single-image X/Twitter/Instagram preview frontend сначала берёт tile-level `previewPath`, потом `source_path`, и использует `slug.jpg` только как последний fallback. Это выравнивает single-image path с `preview_manifest` contract и устраняет серый baked-text preview поверх валидной локальной картинки.
+- Single-image social fallback contract: одиночная картинка поста X или Instagram (`paint: tile` в описании элемента) больше не имеет права жёстко рендерить element-level `slug.jpg`. Для single-image X/Twitter/Instagram preview frontend сначала берёт tile-level `previewPath`, потом `source_path`, и использует `slug.jpg` только как последний fallback. Это выравнивает single-image path с `preview_manifest` contract и устраняет серый baked-text preview поверх валидной локальной картинки.
 - Gallery aspect contract: composite/media-grid previews with `3+` items используют квадратный wrapper, а gallery ровно из `2` изображений использует `2:1` wrapper, чтобы две tiles оставались почти квадратными и не деградировали в узкий `1:2` crop.
-- Legacy article fallback contract: если у article-карточки есть `media_urls` / `first_image`, но для строки ещё нет `preview_manifest`, feed всё равно обязан строить реальный tile set из source images. `imageCount > 1` без `mediaItems` больше не допускается, иначе карточка деградирует в пустой серый gallery wrapper.
+- Legacy article fallback contract: если у article-элемента есть `media_urls` / `first_image`, но для строки ещё нет `preview_manifest`, feed всё равно обязан строить реальный tile set из source images. `imageCount > 1` без `mediaItems` больше не допускается, иначе элемент деградирует в пустой серый gallery wrapper.
 
 ### Sidebar preview pipeline
 
 - Sidebar previews больше не строятся через полный `list_elements_light()` с фильтрацией по всем тегам в памяти. Бэкенд отдаёт top-N preview rows отдельными SQL-запросами: один для `__all__`, один window-function запрос для `top N per tag`.
-- Frontend считает previews производным состоянием сервера: `useChannelPreviewsEvents` делает initial refresh и затем коалесцирует `block:added`, `block:removed`, `thumb:updated`, `vault-changed` в повторный `list_channel_previews`, вместо локального patch-state.
+- Frontend считает previews производным состоянием сервера: `useChannelPreviewsEvents` делает initial refresh и затем коалесцирует `element:added`, `element:removed`, `thumb:updated`, `vault-changed` в повторный `list_channel_previews`, вместо локального patch-state.
 - Каждый preview refresh помечается request sequence и root snapshot. Ответ от
   предыдущего `thumbsRootPath`/vault игнорируется, даже если IPC завершился
   позже текущего `openVault`; иначе `__all__` может быть заполнен старым
@@ -803,7 +803,7 @@ UI contract:
 - Recovery refresh запускается на `focus`, `visibilitychange` и внутренний
   `vault-refreshed` с коротким throttle. Это восстанавливает уже устаревший
   in-memory preview map без ручного reload окна.
-- Таблица `blocks` хранит `thumb_format` (`jpeg` / `png`) и `thumb_mtime`. Эти поля синхронизируются в точках записи thumb (`generate_for_element`, `save_thumb`, direct create path) и позволяют `list_channel_previews` отвечать без filesystem syscall-ов на горячем пути.
+- Таблица `elements` хранит `thumb_format` (`jpeg` / `png`) и `thumb_mtime`. Эти поля синхронизируются в точках записи thumb (`generate_for_element`, `save_thumb`, direct create path) и позволяют `list_channel_previews` отвечать без filesystem syscall-ов на горячем пути.
 - Native host после source-vault commit делает best-effort `upsert_element`,
   затем `generate_for_element` и `sync_thumb_metadata`. Поэтому расширение при
   закрытом desktop app оставляет не только `.md` + media, но и подтверждённый
@@ -830,18 +830,18 @@ UI contract:
   а строит micro-preview из тех же подтверждённых metadata, что и sidebar.
   Frontend-компонент `MicroPreviewThumbnail` общий для sidebar strip и Related
   Notes row.
-- Нет файла превью (11.10.2026): карточка сохранена только что или превью ещё
+- Нет файла превью (11.10.2026): элемент сохранён только что или превью ещё
   собирается. Ошибка загрузки прячет картинку, ячейка остаётся с заливкой
-  загрузки, и после `thumb:updated` своей карточки файл грузится снова. Случай
+  загрузки, и после `thumb:updated` своего элемента файл грузится снова. Случай
   держит один общий хук `usePreviewFileRetry` (`src/hooks/usePreviewFileRetry.ts`),
-  им пользуются `MicroPreviewThumbnail` и подложка превью открытой карточки
+  им пользуются `MicroPreviewThumbnail` и подложка превью открытого элемента
   (`Detail.tsx`); подробности в SPEC_THUMBNAILS.md, «Нет файла миниатюры».
-- Превью по наведению на мини-карточку бокового меню с 06.10.2026 рисует ту
-  же карточку, что лента, с галереей из `preview_manifest.tiles`, в итоговом
+- Превью по наведению на мини-элемент бокового меню с 06.10.2026 рисует тот
+  же элемент, что лента, с галереей из `preview_manifest.tiles`, в итоговом
   виде наведения без активных элементов (SPEC_ELEMENT_STATES.md, С10). Сама
-  полоса мини-карточек с 24.10.2026 берёт уровень `micro`, `<slug>.micro.jpg`,
-  и показывает столько карточек полного списка, сколько помещается в её
-  ширину (SPEC_SIDEBAR_STRIP.md). `list_channel_previews` отдаёт все карточки
+  полоса мини-элементов с 24.10.2026 берёт уровень `micro`, `<slug>.micro.jpg`,
+  и показывает столько элементов полного списка, сколько помещается в её
+  ширину (SPEC_SIDEBAR_STRIP.md). `list_channel_previews` отдаёт все элементы
   с миниатюрой каждой коллекции без предела. Ширину каждой ленты один общий
   `ResizeObserver` (`src/lib/sidebarStripWidth.ts`) передаёт в React в том же
   кадре (`flushSync`), поэтому число плиток верно в кадре перетаскивания края,
@@ -859,13 +859,13 @@ UI contract:
 
 ## Data flow
 
-### Добавление блока (drag-and-drop)
+### Добавление элемента (drag-and-drop)
 
 ```
 Пользователь перетаскивает файл в окно
     │
     ▼
-Frontend: drop event → Tauri command `add_block`
+Frontend: drop event → Tauri command `add_element`
     │
     ▼
 Rust: копирует медиафайл в vault root
@@ -874,7 +874,7 @@ Rust: копирует медиафайл в vault root
     │
     ├──► Thumbnail Generator: превью → local derived store `cache/thumbs/`
     │
-    └──► Indexer: парсит Markdown/frontmatter → derives card kind → SQLite (блок, collection refs, FTS)
+    └──► Indexer: парсит Markdown/frontmatter → derives element kind → SQLite (элемент, collection refs, FTS)
     │
     ▼
 Frontend: получает событие → обновляет сетку
@@ -891,14 +891,14 @@ Frontend: MediaAssetActionFrame builds MediaAssetRef
     ├──► Expand image: App-level ImagePreviewOverlay(media_ref, src)
     │       └── fixed below top app bar, readable scrim over body + bottom bar, bounded RAF/ref pan+zoom
     │
-    ├──► Create Card / image drag: create_media_asset_card(media_ref, collection)
-    │       └── always create a new empty-body media card, then optionally connect that card
+    ├──► Create Element / image drag: create_media_asset_element(media_ref, collection)
+    │       └── always create a new empty-body media element, then optionally connect that element
     │
     ├──► Rename: rename_media_asset(media_ref, new_stem)
-    │       └── rename physical media file and rewrite media refs, not card names
+    │       └── rename physical media file and rewrite media refs, not element names
     │
     ├──► Delete: prepare_delete_media_asset(media_ref) → delete_media_asset(media_ref)
-    │       └── show exact media preview + referencing cards, remove refs, delete file, keep .md notes/cards
+    │       └── show exact media preview + referencing elements, remove refs, delete file, keep .md notes/elements
     │
     └──► Reveal / Copy Path / Copy
             └── resolve and act on the media file path, never source .md
@@ -915,19 +915,19 @@ Frontend: TextSelectionActionBar builds MineTextSelectionDragPayload
     ├──► Drag grip to channel: extract_text_selection(source, selection, collection)
     │       └── create a new article snapshot and optionally connect it
     │
-    ├──► Create Card menu: same channel picker as media asset Create Card
+    ├──► Create Element menu: same channel picker as media asset Create Element
     │       └── Everything means no Mine Collections membership
     │
     └──► Delete: delete_text_selection(source, selection)
-            └── validate body hash/range, patch source .md, re-index source block
+            └── validate body hash/range, patch source .md, re-index source element
 ```
 
 Native selected-text drag remains outside Mine: only the explicit bar grip is a
 Mine drag source.
 
-This path is intentionally separate from card-level commands. A body-embedded
+This path is intentionally separate from element-level commands. A body-embedded
 image and a `frontmatter.file` image are the same `MediaAsset` target; the
-visible source card is only context.
+visible source element is only context.
 
 ### Внешнее изменение (файл добавлен через Finder)
 
@@ -937,7 +937,7 @@ File watcher (notify) обнаруживает изменение
     ▼
 Indexer: определяет тип (create/modify/delete)
     │
-    ├──► .md файл создан: парсит Markdown/frontmatter → derives card kind → индексирует
+    ├──► .md файл создан: парсит Markdown/frontmatter → derives element kind → индексирует
     ├──► .md файл изменён: перечитывает Markdown/frontmatter → обновляет индекс
     ├──► медиафайл создан: генерирует thumbnail (ждёт .md для полной индексации)
     └──► файл удалён: удаляет из индекса + thumbnail
@@ -951,7 +951,7 @@ Tauri event → Frontend обновляет UI
 ```
 Пользователь видит список collection pages в sidebar
     │
-    ├──► Клик по коллекции → фильтр: показать все блоки со ссылкой на эту collection page
+    ├──► Клик по коллекции → фильтр: показать все элементы со ссылкой на эту collection page
     │
     ├──► «Создать канал» (только явная команда) → создаётся .md page с type: channel
     │    (отображается в sidebar как постоянный пункт навигации)
@@ -967,16 +967,16 @@ Tauri event → Frontend обновляет UI
 > `vault_conflicts`, `source_index_state`, `projection_state` и search-таблицы
 > `search_document_state` / `search_chunks` / `search_embeddings`) живут в
 > `src-tauri/src/storage/migrations.rs`; pragmas и открытие соединений — в
-> `src-tauri/src/storage/db.rs`. Реальная таблица `blocks` заметно шире
+> `src-tauri/src/storage/db.rs`. Реальная таблица `elements` заметно шире
 > показанной ниже — не полагайтесь на этот блок как на точный список колонок.
 
 ```sql
--- Блоки (файлы)
-CREATE TABLE blocks (
+-- Элементы (файлы)
+CREATE TABLE elements (
     id INTEGER PRIMARY KEY,
     path TEXT UNIQUE NOT NULL,           -- относительный путь .md от vault root
-    block_type TEXT NOT NULL,            -- legacy frontmatter.type
-    card_kind TEXT NOT NULL,             -- derived card kind: article, media, link, channel
+    frontmatter_type TEXT NOT NULL,            -- legacy frontmatter.type
+    element_kind TEXT NOT NULL,             -- derived element kind: article, media, link, channel
     title TEXT,                          -- legacy frontmatter.title fallback
     description TEXT,
     url TEXT,                            -- source URL (для ссылок и статей)
@@ -991,14 +991,14 @@ CREATE TABLE blocks (
 );
 
 -- Collection refs (legacy physical table name)
-CREATE TABLE block_tags (
-    block_id INTEGER REFERENCES blocks(id) ON DELETE CASCADE,
+CREATE TABLE element_tags (
+    element_id INTEGER REFERENCES elements(id) ON DELETE CASCADE,
     tag TEXT NOT NULL,                    -- semantic: CollectionRef
-    PRIMARY KEY (block_id, tag)
+    PRIMARY KEY (element_id, tag)
 );
 
 -- Индекс для быстрого поиска по collection ref
-CREATE INDEX idx_block_tags_tag ON block_tags(tag);
+CREATE INDEX idx_element_tags_tag ON element_tags(tag);
 
 -- Collection pages (legacy physical column name)
 CREATE TABLE channels (
@@ -1013,15 +1013,15 @@ CREATE TABLE channels (
 );
 
 -- Полнотекстовый поиск
-CREATE VIRTUAL TABLE blocks_fts USING fts5(
+CREATE VIRTUAL TABLE elements_fts USING fts5(
     title, description, body,
-    content='blocks',
+    content='elements',
     content_rowid='id'
 );
 
 -- Hybrid search derived state (rebuildable, local app data store):
--- search_document_state(block_id, slug, document_hash, source_stamp)
--- search_chunks(block_id, slug, field, chunk_index, text, offsets, text_hash)
+-- search_document_state(element_id, slug, document_hash, source_stamp)
+-- search_chunks(element_id, slug, field, chunk_index, text, offsets, text_hash)
 -- search_words(chars, word)            -- словарь слов фрагментов (схема 8)
 -- search_word_chunks(words)            -- FTS5: фрагменты каждого слова словаря
 -- search_metadata_terms(terms)         -- FTS5: слова фрагментов автора и адреса
@@ -1029,9 +1029,9 @@ CREATE VIRTUAL TABLE blocks_fts USING fts5(
 -- fastembed model files live outside the repo in app data cache:
 -- ~/Library/Application Support/com.mine.app/cache/fastembed
 
--- Wikilinks между блоками
+-- Wikilinks между элементами
 CREATE TABLE wikilinks (
-    source_id INTEGER REFERENCES blocks(id) ON DELETE CASCADE,
+    source_id INTEGER REFERENCES elements(id) ON DELETE CASCADE,
     target_slug TEXT NOT NULL,            -- [[target]] — имя файла без .md
     PRIMARY KEY (source_id, target_slug)
 );
@@ -1061,10 +1061,10 @@ Rationale: приложение macOS-first, WebKit на macOS стабилен.
 
 | Approach | Problem |
 |---|---|
-| Канал = папка на диске | Блок в нескольких каналах требует симлинков или дубликатов |
+| Канал = папка на диске | Элемент в нескольких каналах требует симлинков или дубликатов |
 | Канал = тег в frontmatter (chosen) | Нужен парсер frontmatter, но один файл — много каналов без дублирования |
 
-Rationale: теговая модель (как Mymind) проще и надёжнее папочной (как Are.na). Блок в 5 каналах — это 5 тегов в одном файле, а не 5 симлинков. Теги редактируются в любом текстовом редакторе.
+Rationale: теговая модель (как Mymind) проще и надёжнее папочной (как Are.na). Элемент в 5 каналах — это 5 тегов в одном файле, а не 5 симлинков. Теги редактируются в любом текстовом редакторе.
 
 Status: historical decision. Obsidian-first collection architecture keeps the
 "not folders" part, but replaces tags with `Mine Collections`
@@ -1092,11 +1092,11 @@ Rationale: пользователь может открыть любой `.md` �
 
 | Approach | Problem |
 |---|---|
-| Навигация по индексу массива (index ± 1 / ± columnCount) | В masonry-сетке с разной высотой карточек визуальный сосед не совпадает с соседом по индексу — стрелка «вправо» перебрасывает в другой конец экрана |
-| Навигация по `getBoundingClientRect()` | Хрупко связывает focus с текущим DOM: виртуализация, preview-card с тем же `data-element-slug`, skeleton/committed phase и clipped wrappers могут оставить state без видимого выделения |
+| Навигация по индексу массива (index ± 1 / ± columnCount) | В masonry-сетке с разной высотой элементов визуальный сосед не совпадает с соседом по индексу — стрелка «вправо» перебрасывает в другой конец экрана |
+| Навигация по `getBoundingClientRect()` | Хрупко связывает focus с текущим DOM: виртуализация, preview-element с тем же `data-element-slug`, skeleton/committed phase и clipped wrappers могут оставить state без видимого выделения |
 | Навигация по `layout.positions` внутри Grid (chosen) | Grid уже владеет masonry geometry, scrollport, committed range и viewport; сосед выбирается из layout positions по расстоянию (`primaryAxis + 3 × crossAxis`) без DOM lookup |
 
-Rationale: masonry-раскладка с round-robin распределением и переменной высотой карточек делает индексную навигацию непредсказуемой. Визуальная навигация должна соответствовать тому, что видит пользователь, но source of truth должен оставаться в Grid layout, а не в DOM. Если ручной scroll уводит прежний `focusedSlug` за пределы viewport, следующее нажатие стрелки сначала ресинхронизирует фокус с текущим viewport по `layout.positions`. App только блокирует Grid keyboard mode для Detail/dialog states и передаёт restore-сигнал после закрытия Detail.
+Rationale: masonry-раскладка с round-robin распределением и переменной высотой элементов делает индексную навигацию непредсказуемой. Визуальная навигация должна соответствовать тому, что видит пользователь, но source of truth должен оставаться в Grid layout, а не в DOM. Если ручной scroll уводит прежний `focusedSlug` за пределы viewport, следующее нажатие стрелки сначала ресинхронизирует фокус с текущим viewport по `layout.positions`. App только блокирует Grid keyboard mode для Detail/dialog states и передаёт restore-сигнал после закрытия Detail.
 
 ### 007: Detail — plain div вместо Radix Dialog
 
@@ -1119,16 +1119,16 @@ Island surface компенсирует правый optical inset (`pl-3 pr-1`)
 иконки живут внутри `size-8` hit area: hit target остаётся 32px, а визуальный
 край совпадает с текстовым краем filename.
 Detail top menu является стабильным chrome текущей Detail-сессии, а не частью
-content subtree конкретного `block.slug`. Enter/exit motion запускается при
-open/close Detail и при смене top-menu mode; переключение активной карточки
+content subtree конкретного `element.slug`. Enter/exit motion запускается при
+open/close Detail и при смене top-menu mode; переключение активного элемента
 внутри уже открытого Detail обновляет только filename/action data без remount
 и без повторного `data-entered=false → true`.
 Sidebar link-editor chrome (`Channels: All / Connected`) следует тому же
 lifecycle contract. Он отражает режим просмотра/линковки, а не identity
-конкретного блока: смена `linkedElementSlug` обновляет связанные каналы в строках,
+конкретного элемента: смена `linkedElementSlug` обновляет связанные каналы в строках,
 но не перезапускает enter motion левой плашки.
 
-Открытая карточка в пути названа именем своего файла (`DetailElementFileName` в
+Открытый элемент в пути назван именем своего файла (`DetailElementFileName` в
 MainSecondaryChrome.tsx) и с 05.10.2026 не перетаскивается: щелчок (с
 16.10.2026, прежде двойной клик) открывает поле имени, и файл
 переименовывается прямо в пути через `onRenameFile` (`handleRenameElement`,
@@ -1137,15 +1137,15 @@ MainSecondaryChrome.tsx) и с 05.10.2026 не перетаскивается: �
 записывая (`requested_rename_slug`, `refuse_taken_name`), и причина отказа
 стоит под именем. Окно сохраняет drag-поверхность на пустых участках top
 chrome. DnD
-payload карточки всегда передаёт `{ type: "block", slug, block }` и попадает в
-`handleElementDrop(slug, tag)`. Drag overlay для block drag
-рендерит feed-card preview фиксированной column width, а не строковый label,
+payload элемента всегда передаёт `{ type: "element", slug, element }` и попадает в
+`handleElementDrop(slug, tag)`. Drag overlay для element drag
+рендерит feed-element preview фиксированной column width, а не строковый label,
 чтобы размер и визуальная модель совпадали с лентой.
 
 Имена, которые набирает пользователь, проверяет одно правило (05.10.2026):
 `normalize_typed_name` и `name_problem` в
 [vault.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs>).
-Ему следуют имя файла карточки (`normalize_requested_stem`) и название
+Ему следуют имя файла элемента (`normalize_requested_stem`) и название
 коллекции. Коллекция отказывает типизированной ошибкой
 `CommandError::NameRefused` (`{ kind: "name_refused", message }`), текст
 которой читает пользователь: общее правило, папка в имени новой коллекции,
@@ -1164,21 +1164,21 @@ payload карточки всегда передаёт `{ type: "block", slug, b
 полю; Enter в фильтре и диалог создания по-прежнему только записывают его в
 журнал.
 
-Когда Detail открыт, sidebar становится link-editor для открытого блока:
+Когда Detail открыт, sidebar становится link-editor для открытого элемента:
 `App.tsx` передаёт `linkedElementSlug`, текущие `linkedTags` и
-`onToggleLinkedTag`. Если выбранный блок пришёл из лёгкого grid DTO без tags,
+`onToggleLinkedTag`. Если выбранный элемент пришёл из лёгкого grid DTO без tags,
 полные tags догружаются через `get_element(slug)`. Верхняя surface sidebar
 показывает `Channels:` + selector `All / Connected`; `Connected` фильтрует
 список до связанных каналов. Строка канала сохраняет обычную навигацию, а
 membership меняется только прямым click/key на checkbox. Optimistic local update
-синхронизирует открытую карточку сразу, затем `reloadAllSnapshots()` обновляет
+синхронизирует открытый элемент сразу, затем `reloadAllSnapshots()` обновляет
 grid/sidebar snapshots.
 
 Sidebar rows не меняют identity при открытии Detail: обычный режим и
 link-editor используют общий `TagNavItem`, а checkbox/more menu являются
 вариантами только правого action slot. Thumbnail strip остаётся стабильным DOM,
 поэтому WebKit не получает новую пачку `<img>` и не мигает при открытии
-карточки.
+элемента.
 
 ### 008: Thumbnail-превью фильтруются на бэкенде
 
@@ -1187,25 +1187,25 @@ link-editor используют общий `TagNavItem`, а checkbox/more menu 
 | Фронтенд генерирует URL из slug'а, `<img onError>` скрывает сломанные | Tauri `asset://` не всегда вызывает `onError` для несуществующих файлов. `<img>` показывает знак вопроса (macOS broken image). `display: none` блокирует `onLoad`. |
 | Rust-команда `list_channel_previews` читает `thumb_format` / `thumb_mtime` из SQLite (chosen) | Горячий path sidebar не делает `exists/open/metadata` по каждому preview, но фронтенд всё равно получает только подтверждённые preview-метаданные с бэкенда. |
 
-Rationale: бэкенд остаётся источником истины для preview-состояния, но хранит его в индексе рядом с блоком, а не вычисляет повторно через filesystem на каждый sidebar refresh. Это убирает линейный syscall-cost при старте и switch vault, не возвращая фронтенду угадывание состояния по `asset://`.
+Rationale: бэкенд остаётся источником истины для preview-состояния, но хранит его в индексе рядом с элементом, а не вычисляет повторно через filesystem на каждый sidebar refresh. Это убирает линейный syscall-cost при старте и switch vault, не возвращая фронтенду угадывание состояния по `asset://`.
 
 ### 009: Micro-preview и rich preview — разные surfaces
 
 | Approach | Problem |
 |---|---|
 | Один `preview_manifest` renderer для feed, sidebar hover и row thumbnails | Sidebar снова наследует multi-image gallery/composite работу, хотя его задача — быстрый representative preview. Это ухудшает визуальный контракт и повышает риск лишнего render/fetch work в плотном меню. |
-| Split contract (chosen): `<slug>.jpg` micro-preview для sidebar/row surfaces, `preview_manifest` для rich feed/hover surfaces | Две поверхности остаются согласованы через `storage::preview_plan`, но быстрый sidebar path не тащит rich-card semantics. |
+| Split contract (chosen): `<slug>.jpg` micro-preview для sidebar/row surfaces, `preview_manifest` для rich feed/hover surfaces | Две поверхности остаются согласованы через `storage::preview_plan`, но быстрый sidebar path не тащит rich-element semantics. |
 
 Rationale: left sidebar optimized for scan speed and dense navigation. Its
-thumbnail strip uses a confirmed single micro-preview asset. Feed cards and
-every card preview remain the rich surfaces that render
+thumbnail strip uses a confirmed single micro-preview asset. Feed elements and
+every element preview remain the rich surfaces that render
 `preview_manifest.tiles`.
 
 Пересмотрено 06.10.2026 по решению пользователя: превью по наведению в
-боковом меню больше не упрощённый быстрый вид, а та же карточка, что лента,
+боковом меню больше не упрощённый быстрый вид, а тот же элемент, что лента,
 в итоговом виде наведения без активных элементов, как превью в поиске, графе
-и связанных заметках (SPEC_ELEMENT_STATES.md, С10). Полоса мини-карточек
-остаётся на `<slug>.jpg`; превью рисуется для одной карточки под указателем,
+и связанных заметках (SPEC_ELEMENT_STATES.md, С10). Полоса мини-элементов
+остаётся на `<slug>.jpg`; превью рисуется для одного элемента под указателем,
 поэтому галерея в нём не нагружает плотное меню.
 
 ### 010: Расширение собирается через Vite (единая дизайн-система)
@@ -1231,7 +1231,7 @@ outputs. Через `Load unpacked` выбирается только этот �
 
 | Approach | Problem |
 |---|---|
-| Нормализация при записи (clipper, create_block) | Ненормализованные теги из ручного редактирования .md или старых данных просачиваются в индекс, rename_channel не находит их (case-sensitive сравнение) |
+| Нормализация при записи (clipper, create_element) | Ненормализованные теги из ручного редактирования .md или старых данных просачиваются в индекс, rename_channel не находит их (case-sensitive сравнение) |
 | Нормализация при чтении из YAML (`parse_tags`) + при записи (chosen) | Двойной барьер: любой тег в любом файле нормализуется при индексации. Файл на диске может содержать `"Япония"` — в индексе будет `"япония"`. Rename сравнивает нормализованные значения. |
 
 Rationale: файлы — источник правды (решение 001), и пользователь может редактировать их вручную. `parse_tags()` — единственная точка входа тегов из файлов в систему. Нормализация здесь гарантирует согласованность `element_tags ↔ channels` в SQLite.
@@ -1263,17 +1263,17 @@ overlay использует отдельный glyph-only `clipper-overlay-32.p
 | CSS masonry / `grid-lanes` с тысячами DOM-узлов | Resize и переключение каналов упираются в relayout всего дерева. `content-visibility` помогает paint, но не убирает стоимость layout |
 | Собственный windowed masonry renderer (chosen) | Сложнее реализация: нужен layout engine, cache высот и absolute positioning |
 
-Rationale: на больших коллекциях bottleneck смещается с IPC на main-thread layout. Когда в DOM находятся только видимые карточки, resize и route switch перестают зависеть от общего числа блоков в разделе.
+Rationale: на больших коллекциях bottleneck смещается с IPC на main-thread layout. Когда в DOM находятся только видимые элементы, resize и route switch перестают зависеть от общего числа элементов в разделе.
 
 ### 012: Generation-safe masonry через committed prefix
 
 | Approach | Problem |
 |---|---|
-| Approximate / stale layout envelope + live card content | Live DOM может оказаться внутри height envelope другого generation → системные bottom clip и white tails |
+| Approximate / stale layout envelope + live element content | Live DOM может оказаться внутри height envelope другого generation → системные bottom clip и white tails |
 | Full-route atomic commit | Корректно, но слишком дорого для больших vault: долгий skeleton-only first paint до измерения всей ленты |
 | **Current-generation provisional layout + contiguous committed prefix** (chosen) | Сложнее state model: generation key, exact/provisional split, frontier management, generation-aware caches |
 
-Rationale: masonry-позиция блока зависит от всех предшествующих блоков, поэтому безопасная единица commit — contiguous prefix. Grid строит provisional layout только для текущего generation, exact heights и exact layouts кэшируются по `layoutGenerationKey`, а live cards разрешены только внутри `committed` prefix текущего generation. Всё вне prefix остаётся skeleton-only. Это убирает mixed-generation envelope bugs без глобального full-route commit и делает resize / route switch deterministic.
+Rationale: masonry-позиция элемента зависит от всех предшествующих элементов, поэтому безопасная единица commit — contiguous prefix. Grid строит provisional layout только для текущего generation, exact heights и exact layouts кэшируются по `layoutGenerationKey`, а live elements разрешены только внутри `committed` prefix текущего generation. Всё вне prefix остаётся skeleton-only. Это убирает mixed-generation envelope bugs без глобального full-route commit и делает resize / route switch deterministic.
 
 Детальная спецификация: [SPEC_GRID.md](SPEC_GRID.md).
 
@@ -1284,7 +1284,7 @@ Rationale: masonry-позиция блока зависит от всех пре
 | Pure Rust pipeline (`image` crate + `openh264` + `mp4`) — текущее состояние | Ограниченная поддержка форматов: `image 0.25` не декодирует VP8X WebP (Meduza, Cloudflare Images), HEIC (iPhone photos), AVIF, многие animated. `openh264` не парсит HEVC / fragmented MP4. Каждый новый формат расширения — риск silent fallback в text placeholder |
 | Upgrade Rust crates до bleeding edge, add libheif / custom webp / FFI wrappers | Dependency bloat (libheif = 40+ MB shared lib), крайне нестабильная dependency tree, всё равно отстаёт от браузерного набора форматов. Endless whack-a-mole |
 | Shell out to system codecs (`sips`, `ffmpeg`, `magick`) | Platform-specific, process spawn overhead (~50ms × 1000 thumbs = неприемлемо для startup), не переносится |
-| **Two-phase: Rust instant placeholder + WebView async upgrade** (chosen) | Две точки входа вместо одной, нужна координация через Tauri events. Но Phase 1 гарантирует мгновенное появление блока в sidebar (<150ms), Phase 2 upgrade'ит до правильного thumb через `createImageBitmap` + `OffscreenCanvas` в Web Worker (~300ms). WebView decoder покрывает **весь** набор форматов которые расширение сохраняет в vault, по определению — если Detail view может отрендерить media, worker может сгенерировать thumb |
+| **Two-phase: Rust instant placeholder + WebView async upgrade** (chosen) | Две точки входа вместо одной, нужна координация через Tauri events. Но Phase 1 гарантирует мгновенное появление элемента в sidebar (<150ms), Phase 2 upgrade'ит до правильного thumb через `createImageBitmap` + `OffscreenCanvas` в Web Worker (~300ms). WebView decoder покрывает **весь** набор форматов которые расширение сохраняет в vault, по определению — если Detail view может отрендерить media, worker может сгенерировать thumb |
 
 Rationale: thumbnail pipeline требует декодирование **того же** набора форматов что браузер умеет рендерить. Попытка дублировать этот набор в Rust — проигрышная битва, мы уже третий раз ловим один класс bugs на разных форматах. WebView native decoder (WKWebView → ImageIO/AVFoundation на macOS) получает поддержку форматов бесплатно от системы. Trade-off — 2-3 hops IPC (Rust event → worker → Rust write) и двухфазная асинхронность, компенсируется guaranteed instant UX через Phase 1 placeholder и self-healing через is_thumb_fresh.
 
@@ -1299,7 +1299,7 @@ Rationale: thumbnail pipeline требует декодирование **тог
 | One-time migration + single canonical wikilink format (chosen) | Requires a careful dry-run/backup/apply migration, but leaves one clear long-term contract |
 
 Rationale: Mine collections should be understandable in Obsidian without a Mine
-runtime. A card should link to `[[Красивый веб]]`, and the collection page
+runtime. A element should link to `[[Красивый веб]]`, and the collection page
 should be `Красивый веб.md`. Legacy encodings are inputs to migration, not a
 second permanent format.
 
@@ -1314,9 +1314,9 @@ second permanent format.
 
 Rationale: browser input is untrusted even when it comes from the extension UI.
 The native host must be authoritative for slug uniqueness, collection refs,
-new-file creation, upload limits, and media-fetch boundaries. New block writes
+new-file creation, upload limits, and media-fetch boundaries. New element writes
 now avoid overwriting existing `.md` or media files, roll back copied media when
-the final block write fails, and validate remote fetch hosts through parsed
+the final element write fails, and validate remote fetch hosts through parsed
 HTTP(S) URLs plus DNS/IP checks before `ureq` runs.
 
 Decision 045 moved document decisions into `mine-core`, keeping trust,
@@ -1365,7 +1365,7 @@ Large clipper uploads use a two-phase commit. The HTTP `/upload` endpoint writes
 binary payloads into the local derived store under `pending_uploads/<upload_id>`
 and returns `pending_uploads_v1` capability data through `get_status`. Only
 `save_element(pre_uploaded_id)` copies that payload into the source vault and
-writes the markdown card. If that second phase fails or the browser loses the
+writes the markdown element. If that second phase fails or the browser loses the
 native-message response, the pending payload is retained and the extension
 checks the same operation ID before any retry. There is no desktop recovery
 surface. Unknown outcomes retain their material; the happy-path HTTP upload
@@ -1384,7 +1384,7 @@ screenshot keeps 25 MiB. Otherwise the native host downloads `image_url`; a
 живая приёмка открыта (PLAN.md, 50.72; [SPEC_CLIPPER.md](SPEC_CLIPPER.md), «Один путь
 файла со страницы», Б4 по Б13).
 Каждый файл, который клиппер берёт со страницы, сначала получает браузер: файл
-карточки-картинки, медиа тела статьи, превью ссылки, превью видео, постер. Файл на
+элемента-картинки, медиа тела статьи, превью ссылки, превью видео, постер. Файл на
 домене страницы берётся из её кэша или обычным запросом самой страницы. Файл на другом
 домене запрашивает фон с `Referer` от сессионного правила `declarativeNetRequest` на
 один этот запрос; cookie идут только на тот же регистрируемый домен. Что запрашивать,
@@ -1423,32 +1423,32 @@ into O(vault size).
 
 | Approach | Problem |
 |---|---|
-| Store selected state in `Card` or infer selection from DOM classes | Virtualized masonry unmounts cards, skeleton/committed phases replace DOM, and hidden hover controls can retain focus independently of visual selection |
-| Range selection by block index or modifier-click anchor | Masonry visual order does not match array order when card heights differ, and modifier modes make single-card selection harder to predict |
+| Store selected state in `FeedElement` or infer selection from DOM classes | Virtualized masonry unmounts elements, skeleton/committed phases replace DOM, and hidden hover controls can retain focus independently of visual selection |
+| Range selection by element index or modifier-click anchor | Masonry visual order does not match array order when element heights differ, and modifier modes make single-element selection harder to predict |
 | Grid-owned selection by slug + `layout.positions` geometry (chosen) | Grid already owns layout, committed range and current route; selection remains stable across virtualization and follows what the user sees |
 
-Rationale: group selection is a feed-level interaction, not a card-level
-property. `Shift+click` toggles only the clicked card. `Cmd+click` toggles it
+Rationale: group selection is a feed-level interaction, not a element-level
+property. `Shift+click` toggles only the clicked element. `Cmd+click` toggles it
 only on a page that is not a tab: с 03.10.2026 в странице вкладки `Cmd+click`
-открывает карточку в новой вкладке, а `Cmd+Shift+click` в новом окне
+открывает элемент в новой вкладке, а `Cmd+Shift+click` в новом окне
 (`onOpenElementElsewhere`, SPEC_TABS.md, В82), и выделение там остаётся за
 `Shift+click` и рамкой. Broader selection uses empty-area marquee drag, and
 Grid computes selected slugs from `layout.positions` rectangle intersection.
-Выделение рисуется по собственному краю карточки, без рамки снаружи (с
+Выделение рисуется по собственному краю элемента, без рамки снаружи (с
 28.09.2026, SPEC_ELEMENT_STATES.md, С2): GridItem несёт
-`data-feed-grid-item-selected="true"`, CSS красит линию рамки карточки в
+`data-feed-grid-item-selected="true"`, CSS красит линию рамки элемента в
 `--feed-selection-frame` через `--element-frame-color` и затеняет картинку;
-текстовая карточка получает только границу. Batch actions live in the secondary
+текстовый элемент получает только границу. Batch actions live in the secondary
 chrome row (`MainSecondaryTopBar`), не в нижнем плавающем островке: островок
 снят 23.08.2026, место уточнено 26.08.2026. Пока выделение есть, команды
 `GroupSelectionCommands` занимают только половину ряда над лентой вместо
 счётчика и переключателя вида; Grid владеет выделением и обработчиками и
 переносит команды в слот ряда через `createPortal`
-(SPEC_GROUP_SELECTION.md, «Selection Commands Row»). When a selected card is dragged, Grid exports the selected
-slug set through the draggable Card payload; App applies channel drops to every
+(SPEC_GROUP_SELECTION.md, «Selection Commands Row»). When a selected element is dragged, Grid exports the selected
+slug set through the draggable FeedElement payload; App applies channel drops to every
 dragged slug and renders a capped macOS-style DragOverlay stack. The stack keeps
-each visible item as a real frozen card preview, not an interactive `Card` and
-not an empty plate; front card stays untransformed, back cards use integer
+each visible item as a real frozen element preview, not an interactive `FeedElement` and
+not an empty plate; front element stays untransformed, back elements use integer
 offsets with small rotations and never use `scale(...)`. DOM state never becomes
 the source of truth for the dragged group.
 
@@ -1456,7 +1456,7 @@ Sidebar channel targeting uses `sidebarPointerWithin`, which answers two
 different questions with two different strategies, chosen by what is being
 dragged.
 
-Dropping a card, media asset or text selection *onto* a collection resolves the
+Dropping a element, media asset or text selection *onto* a collection resolves the
 actual `[data-sidebar-row]` under `pointerCoordinates` via
 `document.elementsFromPoint()`, falling back to dnd-kit `pointerWithin`. The
 rows stand still during such a drag, so the live DOM is the honest source and
@@ -1493,7 +1493,7 @@ A drag whose release never reaches the page is ended by the next press.
 WebKit sometimes keeps the button release from the page (for instance when its
 own native drag takes over an image); dnd-kit then stays active, stops every
 click on the document, and the app keeps its drag state, so collection rows
-stop navigating in the feed and in an open card until restart.
+stop navigating in the feed and in an open element until restart.
 `useStaleDragRecovery` watches for a primary `pointerdown` while any drag
 state is recorded: the button cannot be pressed again while a drag holds it,
 so the press proves the drag is over. It sends dnd-kit its Escape cancel
@@ -1557,7 +1557,7 @@ the window-drag threshold, the trailing click is suppressed and no dropdown is
 opened. This keeps top chrome controls usable as both controls and drag handles
 without relying on overlapping transparent drag regions.
 Reusable dropdown triggers opt into this contract only at their top-chrome call
-site. For example, `ElementMoreMenu` keeps normal card-surface behavior by default,
+site. For example, `ElementMoreMenu` keeps normal element-surface behavior by default,
 but Compact Detail enables top-chrome interaction for the same trigger because
 it sits in the native titlebar replacement.
 
@@ -1589,7 +1589,7 @@ Detail title/actions are animated siblings. This prevents route labels such as
 Отменено решением пользователя 31.10.2026: у звена коллекции нет меню и
 стрелки, место меняют боковое меню и ⌘⌥ ↕. Звено осталось на месте и
 по-прежнему выводит название из маршрута; название коллекции переименовывает
-её щелчком через общий `ChromeNameField`, как имя файла открытой карточки,
+её щелчком через общий `ChromeNameField`, как имя файла открытого элемента,
 командой и проверкой бокового меню (SPEC_FRONTEND.md, «Название места в
 верхнем ряду»; DESIGN_SYSTEM.md, «Верхние ряды»).
 
@@ -1649,7 +1649,7 @@ narrow, so `useHeldMenuWidth` is gone.
 
 | Approach | Problem |
 |---|---|
-| Only increase Grid overscan | Reduces blank DOM gaps but inflates mounted cards, image elements and memory; decoded media can still arrive late |
+| Only increase Grid overscan | Reduces blank DOM gaps but inflates mounted elements, image elements and memory; decoded media can still arrive late |
 | Only set more images to `loading="eager"` | Browser starts fetch earlier, but the feed still has no bounded decode queue or generation-aware cancellation |
 | Separate render window, priority window and media preload/decode window (chosen) | DOM remains bounded while preview media is fetched and decoded ahead of the viewport |
 
@@ -1664,25 +1664,25 @@ is excluded from the preload hot path. The spec also defines a readiness state
 machine, non-negotiable invariants and a tuning protocol so performance work is
 evidence-based instead of a sequence of magic constants. This gives the feed the
 intended infinite-canvas feel without turning virtualization back into "render
-more cards". Full contract: [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md).
+more elements". Full contract: [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md).
 
 Пересмотр 15.11.2026. Замер в WebKit ([AUDIT_FEED_IMAGES.md](AUDIT_FEED_IMAGES.md))
-показал, что отдельный предзагрузчик не готовит картинку для карточки: он
-декодирует свой `Image`, а первое рисование слоя карточки всё равно идёт без
+показал, что отдельный предзагрузчик не готовит картинку для элемента: он
+декодирует свой `Image`, а первое рисование слоя элемента всё равно идёт без
 картинки, а от трети до половины адресов запрашивается дважды. Предзагрузчик, его
-очередь и окно предзагрузки сняты. Картинку готовит сама карточка сразу после
+очередь и окно предзагрузки сняты. Картинку готовит сам элемент сразу после
 монтирования стандартным `decode()` своего `<img>`; окна отрисовки и
 приоритета остались. Решение пользователя: сначала этот путь без приёмов,
 которые опираются на внутренние правила движка; вариант с непрерывной
-анимацией `transform` на контейнере карточек отложен до оценки результата.
+анимацией `transform` на контейнере элементов отложен до оценки результата.
 
 ### 022: Grid layout readiness uses deterministic live geometry
 
 | Approach | Problem |
 |---|---|
-| Keep strict contiguous `committedEndIndex` as the only live-render gate | Deep fast-scroll can land in an unmeasured area and wait for hundreds of earlier cards to measure before current viewport cards become live |
+| Keep strict contiguous `committedEndIndex` as the only live-render gate | Deep fast-scroll can land in an unmeasured area and wait for hundreds of earlier elements to measure before current viewport elements become live |
 | Increase media preload or render overscan again | Media readiness cannot help if Grid still renders the current viewport as skeleton-only; DOM inflation also breaks the bounded renderer contract |
-| Deterministic `renderReadyElementIds` + anti-blank scroll commit (chosen) | More explicit state model: prefix is diagnostics, deterministic viewport cards render live immediately, and native scroll cannot paint a fully empty viewport while waiting for RAF |
+| Deterministic `renderReadyElementIds` + anti-blank scroll commit (chosen) | More explicit state model: prefix is diagnostics, deterministic viewport elements render live immediately, and native scroll cannot paint a fully empty viewport while waiting for RAF |
 
 Rationale: Phase C7 proved that canvas feel has two separate readiness layers.
 The preview decode queue can prepare media ahead of the viewport, but Grid must
@@ -1703,7 +1703,7 @@ dev-only `/__feed-scroll-audit` route plus `bun run test:feed-scroll` provides a
 browser-level acceptance gate for blank viewport, skeleton-only viewport,
 near-blank screenshots, DOM-window inflation, slow settle, frame gaps and long
 tasks without requiring manual reproduction. The route uses a synthetic mixed
-feed with deterministic local preview assets, so it also catches broken Card
+feed with deterministic local preview assets, so it also catches broken FeedElement
 paint/asset mapping in the browser harness. Full contract:
 [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md).
 
@@ -1720,27 +1720,27 @@ structured surfaces with a fixed search header, optional fixed footer and a
 repeated row list. `QuantizedMenuScrollArea` reads Radix available-height
 variables through `--floating-menu-available-height`, subtracts fixed siblings
 and caps the scroll zone to a whole number of shared row tokens (`default`
-32px, `clipper` 40px). This keeps desktop top-chrome dropdowns, card Connect
-pickers, batch Connect, media asset `Create Card` and Web Clipper menus
+32px, `clipper` 40px). This keeps desktop top-chrome dropdowns, element Connect
+pickers, batch Connect, media asset `Create Element` and Web Clipper menus
 visually aligned when row tokens change.
 
 ### 024: Batch Merge is a backend many-to-one Markdown operation
 
 | Approach | Problem |
 |---|---|
-| Frontend creates a new card, then loops over selected `deleteElement` calls | Filesystem writes become partially ordered, media cleanup semantics diverge from card deletion, and relationship rewrites can happen after source cards are already gone |
-| Treat Merge as body concatenation only | Incoming links and `Mine Related Notes` from external excerpt cards keep pointing to deleted source slugs, so the note graph silently breaks |
+| Frontend creates a new element, then loops over selected `deleteElement` calls | Filesystem writes become partially ordered, media cleanup semantics diverge from element deletion, and relationship rewrites can happen after source elements are already gone |
+| Treat Merge as body concatenation only | Incoming links and `Mine Related Notes` from external excerpt elements keep pointing to deleted source slugs, so the note graph silently breaks |
 | One backend `merge_elements(ordered_slugs)` command (chosen) | Backend can plan the whole filesystem mutation, compose one canonical Markdown article, rewrite external references many-to-one, delete source `.md` files only after successful writes, and preserve media binaries |
 
 Rationale: Merge changes identity, content and graph edges at the same time.
 The source of truth is the Markdown vault, so the correct boundary is one
 backend command that owns file reads, slug generation, output body composition,
-external wikilink/`Mine Related Notes` rewrites, source-card deletion, index
+external wikilink/`Mine Related Notes` rewrites, source-element deletion, index
 refresh and preview publication. После commit файлов команда проецирует merged
 Markdown и переписанные внешние заметки вместе с `source_index_state` в одной
 SQLite-транзакции, затем синхронно вызывает канонический `derived_preview`
-reconciler и только после этого возвращает заново hydrated block. Поэтому
-multi-image card попадает уже в первый Grid snapshot с готовым composite
+reconciler и только после этого возвращает заново hydrated element. Поэтому
+multi-image element попадает уже в первый Grid snapshot с готовым composite
 manifest, а не появляется текстовой и не «догружается» через десятки секунд.
 The frontend owns only selection state, dialog ordering and command invocation.
 Output media references reuse existing files; no media file is copied, renamed,
@@ -1794,15 +1794,15 @@ not leak page-level UI into the popup.
 |---|---|
 | Полный рефетч ленты на каждый `thumb:updated` | Во время Phase-2 backlog это тысячи `LightElement` через IPC каждые ~2 с; вдобавок `reconcileElements` (по object-identity) делает такой рефетч no-op'ом — пиксели тайловых постеров не обновляются вовсе |
 | Cache-buster по `thumb_mtime` из БД в feed | `LightElement` не несёт `thumb_mtime`; тянуть его в горячий route read — лишний вес на каждый кадр |
-| Per-slug feed thumb-версия `?v=N` (chosen) | `App` держит `Map<slug, version>`, инкремент в обработчике `thumb:updated` только для slug в текущей ленте; версия прокинута отдельным примитивным пропом `App → Grid → GridItem → Card` и дописана в URL тумба/постера |
+| Per-slug feed thumb-версия `?v=N` (chosen) | `App` держит `Map<slug, version>`, инкремент в обработчике `thumb:updated` только для slug в текущей ленте; версия прокинута отдельным примитивным пропом `App → Grid → GridItem → FeedElement` и дописана в URL тумба/постера |
 
-Rationale: `thumb:updated` — точечное событие про один блок, а не сигнал
-пересобрать ленту. Отдельная версия сбрасывает и React-мемоизацию карточки, и
+Rationale: `thumb:updated` — точечное событие про один элемент, а не сигнал
+пересобрать ленту. Отдельная версия сбрасывает и React-мемоизацию элемента, и
 memory-cache WKWebView (иначе он отдаёт старый тумб по тому же URL), перерисовывая
-ровно затронутую карточку. Это единственный механизм, доводящий генерируемые
-Phase-2 тайловые постеры галерейных видео до уже смонтированной карточки. Полный
+ровно затронутый элемент. Это единственный механизм, доводящий генерируемые
+Phase-2 тайловые постеры галерейных видео до уже смонтированного элемента. Полный
 рефетч ленты остаётся только для событий, реально меняющих корпус
-(`vault-changed`, `block:added/removed`, navigation). Тумбы Rust-стороны подняты
+(`vault-changed`, `element:added/removed`, navigation). Тумбы Rust-стороны подняты
 `480 → 640px` forward-only: `is_thumb_fresh` остаётся stat-only, существующие
 480px апгрейдятся лениво при mtime-дрейфе, без массового регенерационного шторма.
 Полные контракты: [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md),
@@ -1813,7 +1813,7 @@ Phase-2 тайловые постеры галерейных видео до у�
 
 | Approach | Problem |
 |---|---|
-| Build graph from frontend `LightElement[]` | `LightElement` carries only the card's own collection refs, not relation edges; frontend would need hidden refetches or stale ad-hoc joins |
+| Build graph from frontend `LightElement[]` | `LightElement` carries only the element's own collection refs, not relation edges; frontend would need hidden refetches or stale ad-hoc joins |
 | `@xyflow/react` / SVG flow editor | Good for node editors and DAG-like canvases, not dense knowledge graphs with pan/zoom/physics |
 | Sigma.js + Graphology | Strong WebGL graph stack, but custom Mine node rendering would move into shader/WebGL complexity too early |
 | Handwritten D3-force + Canvas | Maximum control, but repeats zoom, pan, hit-testing and pointer-area infrastructure |
@@ -1824,12 +1824,12 @@ purpose-built backend read model, light frontend rendering. The renderer follows
 the Longevity Landscape architecture: Canvas drawing through `nodeCanvasObject`,
 dynamic physics scaled by node count, `ResizeObserver`, stable link widths, and
 backend-owned graph projection. Mine-specific hover opens the same read-only
-card preview as Sidebar thumbnails (the feed card in its final hover state,
+element preview as Sidebar thumbnails (the feed element in its final hover state,
 SPEC_ELEMENT_STATES.md, С10) after the shared sidebar hover delay, without
 changing graph node/link styling. Full contract:
 [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md).
 
-M1 implementation keeps card thumbnails and collection pills in the same Canvas
+M1 implementation keeps element thumbnails and collection pills in the same Canvas
 coordinate system, uses rectangular collection collision with a 2px screen-space
 gap, and keeps hover visual-only. It adds directed wikilink/related-note edges,
 real-target-only projection, automatic route/library scope, one
@@ -1846,7 +1846,7 @@ performance gate.
 
 | Approach | Problem |
 |---|---|
-| Validate only the already-open user space | A warm cache can hide stale card kinds, missing rows and invalid preview manifests |
+| Validate only the already-open user space | A warm cache can hide stale element kinds, missing rows and invalid preview manifests |
 | Delete the real Application Support cache | Destructive, hard to reproduce and unsafe while the user is working |
 | Copy the whole user vault into the repository | Duplicates private media, changes filesystem metadata and quickly becomes stale |
 | Read the real source through isolated derived roots plus a sanitized browser fixture (chosen) | Exercises production storage primitives without source writes, while deterministic UI cases remain versioned and fast |
@@ -1856,7 +1856,7 @@ ownership. `storage::cold_space_audit` fingerprints the source, builds two
 independent derived stores, classifies every Markdown exactly once, and compares
 first, settled and read-only reopened semantic snapshots. The CLI accepts an
 explicit empty derived directory outside the source and retains both cycles for
-inspection. It rejects stale extra rows, metadata-only URL cards projected as
+inspection. It rejects stale extra rows, metadata-only URL elements projected as
 media, empty fallbacks and non-ready preview errors outside the allowed
 missing-source/browser-decode boundary.
 
@@ -1866,7 +1866,7 @@ binary's serialized production `GridSnapshot` DTO plus cycle-1 derived JPEGs to
 the dev-only `/__cold-space-audit` route. There are no handwritten
 `LightElement`s in the browser fixture. Its Playwright gate therefore covers one
 path from real Markdown through parser, SQLite, Rust serialization and the
-frontend DTO into first/settled/deep Grid viewports; it rejects blank cards,
+frontend DTO into first/settled/deep Grid viewports; it rejects blank elements,
 source-vault media requests, semantic media shells and non-advancing projection
 generations. `App.test.tsx` additionally proves obsolete `A -> B -> A -> B`
 opens cannot publish and pagination cannot combine two generations. The common
@@ -1913,12 +1913,12 @@ contract: [SPEC_CLIPPER.md](SPEC_CLIPPER.md).
 
 ### 032: Feed geometry comes from the artifact, not from the source
 
-Лента рисует не оригинал, а превью. Поэтому геометрию карточки описывают
+Лента рисует не оригинал, а превью. Поэтому геометрию элемента описывают
 размеры превью, и записывает их тот, кто превью производит: генератор уже
 возвращает точные размеры записанного файла, а вызывающий код их отбрасывал.
 Индексатор параллельно пытался вывести ту же величину из оригинала по прямому
-пути в корне хранилища — и промахивался на всех блоках, чьи медиа лежат в
-`Media/`, то есть на большинстве. Без пропорции карточка получала фиксированные
+пути в корне хранилища — и промахивался на всех элементах, чьи медиа лежат в
+`Media/`, то есть на большинстве. Без пропорции элемент получал фиксированные
 `240px` и квадрат, а `object-cover` срезал под них реальное изображение.
 
 Размеры источника и размеры артефакта — разные факты, и они остаются разными
@@ -1958,7 +1958,7 @@ Finder рисует свою полосу; он не требует привил
 
 ### 034: Производное состояние живёт в JSON-сайдкарах, а не в схеме индекса
 
-Журнал ожиданий iCloud, отметка о показанной пометке первой карточки и путь
+Журнал ожиданий iCloud, отметка о показанной пометке первого элемента и путь
 владельца пространства — состояние одного устройства. Оно не описывает
 содержимое хранилища и не должно переживать удаление кэша: пересозданный
 derived store обязан вести себя как новый.
@@ -2001,10 +2001,10 @@ Access выдаёт хэндл, хэндл живёт в IndexedDB и переж
 
 ### 036: Занятость имени проверяется по тем путям, куда файл ляжет
 
-Имя карточки и её место в хранилище — разные вещи. Имя голое (`Inspora`), место
-несёт настроенную папку (`Cards/Inspora`), и одно имя порождает сразу два
-занятых места: путь самой карточки и путь медиафайла, названного по ней, —
-медиа папку карточки не наследует.
+Имя элемента и его место в хранилище — разные вещи. Имя голое (`Inspora`), место
+несёт настроенную папку (`Elements/Inspora`), и одно имя порождает сразу два
+занятых места: путь самого элемента и путь медиафайла, названного по нему, —
+медиа папку элемента не наследует.
 
 Отсюда правило: свободным считается имя, свободное во всех местах, куда оно
 ляжет, и проверять их нужно тем же способом, каким они потом строятся. Прямое
@@ -2044,7 +2044,7 @@ maintenance coordinator после первого committed paint. Стабил�
 центр масс графа к заданной точке. Пока эти две точки разные, противоречие
 неразрешимо: каждый такт свободные узлы смещаются к цели, закреплённый узел
 возвращается на якорь, центр масс снова не на месте. Получается постоянный снос
-всей раскладки, который уносит карточки за край экрана — и выглядит как импульс
+всей раскладки, который уносит элементы за край экрана — и выглядит как импульс
 от камеры, хотя камера физику не трогает.
 
 Правило: закрепляя узел, наводить на него и центрирующую силу. Измеримое
@@ -2053,7 +2053,7 @@ maintenance coordinator после первого committed paint. Стабил�
 
 ### 039: Промежуточная область — журнал операции, а не хранилище
 
-Загрузка файла и создание карточки разделены вынужденно: Chrome ограничивает
+Загрузка файла и создание элемента разделены вынужденно: Chrome ограничивает
 сообщение нативному хосту одним мегабайтом, а снимок экрана весит больше.
 Промежуточная запись существует только чтобы соединить две фазы **одного**
 нажатия.
@@ -2066,7 +2066,7 @@ maintenance coordinator после первого committed paint. Стабил�
 
 То, что пережило падение процесса, убирается по возрасту при запуске. Кэш не
 вправе спрашивать состояние пользовательских данных: прежняя уборка держала
-каталог, пока медиафайл карточки лежал в хранилище, и в итоге хранила копии
+каталог, пока медиафайл элемента лежал в хранилище, и в итоге хранила копии
 того, что пользователь удалил.
 
 Следствие, важнее самого правила: **сбой сообщается там, где произошёл**.
@@ -2079,7 +2079,7 @@ maintenance coordinator после первого committed paint. Стабил�
 Один файл миниатюры обслуживал ленту, граф и боковую панель, а выводился в 220,
 32 и 32 пикселя соответственно. Двадцатикратное расхождение по стороне — это
 четырёхсоткратное по площади распакованного изображения, и оно измерялось: 613
-МБ превью в веб-процессе на 572 карточках.
+МБ превью в веб-процессе на 572 элементах.
 
 Уровней три: `full` 640 для ленты, `micro` 64 для обзора графа и боковой
 панели, `zoom` 256 для узлов графа, попавших в кадр при приближении. Мелкие
@@ -2091,22 +2091,22 @@ maintenance coordinator после первого committed paint. Стабил�
 Выигрыш появляется не сразу, а с ростом хранилища: когда кэш переполняется,
 ранние картинки вытесняются, переиспользовать нечего, и граф начинает
 распаковывать 640 ради вывода в 32. Уровни вводятся ради этого случая, а не
-ради нынешних 572 карточек.
+ради нынешних 572 элементов.
 
 Контракт: [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md), раздел «Уровни миниатюр».
 
-### 041: Размер карточки задан в координатах сцены, а не вычисляется
+### 041: Размер элемента задан в координатах сцены, а не вычисляется
 
 Узел графа занимал ровно 32 экранных пикселя при любом масштабе: приближение
 раздвигало связи, но не показывало содержимое крупнее. Дальше три модели
-подряд пытались вычислить **экранный** размер карточки из свойств графа, и
+подряд пытались вычислить **экранный** размер элемента из свойств графа, и
 каждая ломалась по-своему:
 
 | Модель | Что сломалось |
 |---|---|
 | `32 × масштаб` | расстояния множатся тем же масштабом — доля экрана под картинками не менялась |
 | от числа узлов в кадре | вход дискретный; сглаживание ступеней стало запаздыванием за трекпадом |
-| от плотности раскладки | плотность отвечает «как тесно стоят», а нужен ответ «сколько на экране»: в библиотеке из 572 узлов карточки выходили крупнее, чем в коллекции из шести |
+| от плотности раскладки | плотность отвечает «как тесно стоят», а нужен ответ «сколько на экране»: в библиотеке из 572 узлов элементы выходили крупнее, чем в коллекции из шести |
 
 Вокруг третьей наросла машинерия: измерение плотности, её сглаживание, порог
 смены, отмена измерения при новой раскладке, признак «уже измерено», отдельный
@@ -2116,13 +2116,13 @@ maintenance coordinator после первого committed paint. Стабил�
 узлы разлетались.
 
 Решение: **объект на холсте не вычисляют — ему задают размер в координатах
-сцены, а камера масштабирует**. Карточка имеет размер в единицах графа, как
+сцены, а камера масштабирует**. Элемент имеет размер в единицах графа, как
 связь имеет длину; их отношение постоянно по построению, а не поддерживается
 формулой. Жест отображается на размер точно, потому что между ними нет ничего.
 371 строка удалена, 60 добавлено.
 
-Границы: снизу карточка перестаёт уменьшаться на 32 пикселях, и дальше
-расстояния продолжают сжиматься — карточки накладываются. Это принятый размен:
+Границы: снизу элемент перестаёт уменьшаться на 32 пикселях, и дальше
+расстояния продолжают сжиматься — элементы накладываются. Это принятый размен:
 увидеть библиотеку целиком важнее, чем сохранить разреженность на дальнем конце;
 обратный выбор означал бы, что большой граф можно только панорамировать.
 Сверху — 100 пикселей, ровно под уровень миниатюры в 256 px при удвоенной
@@ -2210,18 +2210,18 @@ Canvas перезапускает симуляцию всякий раз, ког
 поведение совпадает с CLI по построению. Требования —
 [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md).
 
-### 044: Ни типов, ни классов карточек — одно решение об отображении
+### 044: Ни типов, ни классов элементов — одно решение об отображении
 
 Принято 27.08.2026 (уточнено в тот же день). Упраздняются и поле `type`, и понятия
-«статья»/«картинка» как классы. Карточка в ленте либо показывает только
+«статья»/«картинка» как классы. Элемент в ленте либо показывает только
 изображение, либо выводит дополнительную информацию, и решает это один
 параметр: содержимое тела за вычетом медиа-вставок. Пусто — только
 изображение; непусто — информация; медиа нет — текст. Поле `type` не пишется
-и не читается для карточек, вычищается из файлов одной перезаписью;
+и не читается для элементов, вычищается из файлов одной перезаписью;
 `type: channel` остаётся маркером страницы коллекции. Контракт —
 [SPEC_ELEMENT.md](SPEC_ELEMENT.md). Реализовано 27.08.2026 (этапы 1–3: тип выводится
 из содержимого, хранилища вычищены, host выводит тип сам). Остаток: производное
-`block_type` ещё живёт в IPC-типах и в мосте iOS.
+`frontmatter_type` ещё живёт в IPC-типах и в мосте iOS.
 
 ### 045: Общее ядро правил и сценариев, два платформенных исполнителя
 
@@ -2268,7 +2268,7 @@ create-if-absent; очередь и WASM этого не исправляют. �
 [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md).
 
 Запуск разделён на два контура. Critical path создаёт окно, открывает local
-SQLite snapshot и публикует карточки. Maintenance path только после первого
+SQLite snapshot и публикует элементы. Maintenance path только после первого
 интерактивного кадра сверяет Markdown, обновляет клиппер, восстанавливает browser
 manifests, проверяет `yt-dlp` и достраивает previews. Ошибка maintenance не
 лишает пользователя сохранённого snapshot.
@@ -2287,7 +2287,7 @@ manifests, проверяет `yt-dlp` и достраивает previews. Ош�
 GUI release bundle содержит только `mine` и обязательный `native-host`;
 developer/migration binaries находятся вне `src/bin` и собираются только с
 feature `tooling`. В release acceptance shell p95 составил 216 мс, первые
-карточки p95 — 584 мс, до карточек не запускалось ни одной maintenance-задачи.
+элементы p95 — 584 мс, до элементов не запускалось ни одной maintenance-задачи.
 
 | Вариант | Результат выбора |
 |---|---|
@@ -2480,7 +2480,7 @@ feature `tooling`. В release acceptance shell p95 составил 216 мс, п
 ### 051: Системные меню (отклонено 06.10.2026)
 
 Эксперимент 06.10.2026: страница описывала меню данными, AppKit показывал его
-как `NSMenu` с живым полем поиска (меню карточки, выбор коллекций,
+как `NSMenu` с живым полем поиска (меню элемента, выбор коллекций,
 переключатель коллекции в пути). Пользователь отклонил его 06.10.2026 после
 живой проверки: меню остаются веб-меню Radix, код эксперимента удалён.
 Причины записаны в [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) («Системные меню:
@@ -2518,33 +2518,33 @@ feature `tooling`. В release acceptance shell p95 составил 216 мс, п
 | Запускать `yt-dlp` из процесса Mine по просьбе помощника | Не выбрано: надёжно, но Mine должен быть запущен, а клиппер работает и без него |
 | Только срок без смены сборки | Не выбрано: клиппер перестал бы висеть, но видео из X не сохранялось бы никогда |
 
-### 053: Связи карточек вычисляются в индексе, исходная ищется по имени
+### 053: Связи элементов вычисляются в индексе, исходная ищется по имени
 
-Решение пользователя 07.10.2026: открытая карточка показывает карточки того же
+Решение пользователя 07.10.2026: открытый элемент показывает элементы того же
 автора, сайта и адреса, у автора своя лента. Контракт:
 [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md).
 
 1. **Ничего в файлах.** Правила это чистые функции общего ядра
-   ([card_association.rs](mine-core/src/domain/element_association.rs)), ключи
-   хранятся столбцами `blocks` (миграция 6) и пересоздаются с индексом.
+   ([element_association.rs](mine-core/src/domain/element_association.rs)), ключи
+   хранятся столбцами `elements` (миграция 6) и пересоздаются с индексом.
 2. **Один путь записи.** Столбцы и унаследованный автор пишут только
    `upsert_element_inner`, `remove_element` и `rename_slug`
-   ([card_associations.rs](src-tauri/src/storage/element_associations.rs)), в
+   ([element_associations.rs](src-tauri/src/storage/element_associations.rs)), в
    своей точке сохранения; наблюдатель, обход и команды получают связи без
-   своего кода, поколение проекции растёт триггерами `blocks`.
+   своего кода, поколение проекции растёт триггерами `elements`.
 3. **Исходная без индекса всех путей.** Ссылка Obsidian разрешается только в
    заметки с тем же последним сегментом пути, поэтому кандидаты выбираются по
    `note_name`, а `LinkIndex` решает среди них; равенство с разрешением среди
    всех путей закреплено тестом (`links.rs`). Унаследованный автор считается
-   проходом цепочки до карточки со своим полем, не чтением сохранённых
+   проходом цепочки до элемента со своим полем, не чтением сохранённых
    промежуточных значений.
 4. **Место ленты одно.** `TabLocation` получил `Author { author }` и стал
    параметром `list_grid_elements`; `windows.json` версии 2.
 
 | Вариант | Результат выбора |
 |---|---|
-| Столбцы `blocks`, пересчёт в трёх функциях записи | Принято: индексируемые запросы, триггеры проекции уже есть, новых путей записи нет |
-| Резолвить исходную при чтении открытой карточки | Не выбрано: индекс всех путей на каждое открытие, полный проход |
+| Столбцы `elements`, пересчёт в трёх функциях записи | Принято: индексируемые запросы, триггеры проекции уже есть, новых путей записи нет |
+| Резолвить исходную при чтении открытого элемента | Не выбрано: индекс всех путей на каждое открытие, полный проход |
 | Хранить унаследованного автора и брать его у исходной | Не выбрано: удалённый в цикле автор оставался бы навсегда |
 | Отдельный тип места ленты рядом с `TabLocation` | Не выбрано: два типа одного понятия |
 
@@ -2585,8 +2585,8 @@ none`, и указатель не доходит ни до чего под ме�
    Obsidian она видна как неразрешённая.
 2. **Членство вычисляется при чтении.** `element_tags` по-прежнему хранит каждую
    ссылку файла; членство это пара с `channels`, одно общее условие запросов.
-   Поэтому появление страницы возвращает карточки в коллекцию без записи в
-   карточки и без их переиндексации, а удаление страницы вне Mine прячет
+   Поэтому появление страницы возвращает элементы в коллекцию без записи в
+   элементы и без их переиндексации, а удаление страницы вне Mine прячет
    коллекцию, ничего не переписывая.
 3. **Страницу создаёт только явная команда.** Перестановка пишет `position`
    только в существующие страницы (с решения 24.11.2026 страниц не пишет
@@ -2597,8 +2597,8 @@ none`, и указатель не доходит ни до чего под ме�
 | Вариант | Результат выбора |
 |---|---|
 | Страница как единственный источник коллекции, членство через пару с `channels` | Принято: один список во всех местах, возврат файла возвращает членство без записи |
-| Показывать имена из карточек без страницы отдельной частью списка (как было) | Не выбрано: коллекция без файла, которой нет в Obsidian; перестановка создавала ей страницу побочным действием |
-| Отбрасывать ссылки без страницы при индексации карточки | Не выбрано: появление страницы потребовало бы переиндексировать все карточки |
+| Показывать имена из элементов без страницы отдельной частью списка (как было) | Не выбрано: коллекция без файла, которой нет в Obsidian; перестановка создавала ей страницу побочным действием |
+| Отбрасывать ссылки без страницы при индексации элемента | Не выбрано: появление страницы потребовало бы переиндексировать все элементы |
 | Удалять или переписывать ссылки без страницы | Не выбрано: Mine не трогает данные пользователя, которые не может показать; ссылка остаётся видимой в Obsidian |
 
 ### 056: Конфликт iCloud определяют версии файла, а не имя
@@ -2617,7 +2617,7 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
 1. **Конфликт это версии одного файла.** Правку одного файла на двух
    устройствах iCloud хранит как неразрешённые версии `NSFileVersion`; в папке
    файл остаётся один. `Имя 2.md` это конфликт нового файла, два отдельных
-   файла, и оба законно видны как карточки (Apple TN2336).
+   файла, и оба законно видны как элементы (Apple TN2336).
 2. **Системный механизм читает Swift-помощник.** `icloud-conflicts-helper`
    рядом с `icloud-progress-helper`, без прав iCloud, через
    `NSFileCoordinator`: `scan`, `read`, `settle`. Rust владеет индексом,
@@ -2639,7 +2639,7 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
 
 Решение 13.10.2026 по [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md), Н7, Н5, Е5.2,
 Е5.5, Е5.7. Живой случай: пространство «Тест» на рабочем столе iCloud,
-заметки `compressed,dataless`, удаление карточки с медиа из CLI минутами
+заметки `compressed,dataless`, удаление элемента с медиа из CLI минутами
 читало чужую выгруженную заметку.
 
 1. **Одно правило облачного файла**
@@ -2724,7 +2724,7 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
 | Одна колонка в узкой ленте | Не выбрано решением пользователя 16.10.2026: проба двух колонок стала правилом |
 | Наследуемая `--sidebar-width` на корне | Не выбрано с 24.10.2026: каждый кадр движения ширины пересчитывал стиль всех элементов страницы; сброс переменной на ленте пересчёт не останавливал |
 
-### 059: Раскладку открытой карточки решает одна чистая функция
+### 059: Раскладку открытого элемента решает одна чистая функция
 
 Решения пользователя 16.10.2026. Контракт:
 [SPEC_FRONTEND.md](SPEC_FRONTEND.md), «Раскладка открытого элемента», Р1 по
@@ -2745,12 +2745,12 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
    Предел 85 % высоты окна задан одной постоянной
    `DETAIL_MEDIA_MAX_HEIGHT_VH` и доходит до рамок через
    `--detail-media-max-height`.
-4. **Колонка панелей прокручивается сама** в пределах высоты открытой
-   карточки (Р8), потому что сетка неподвижного слоя ограничена по высоте.
+4. **Колонка панелей прокручивается сама** в пределах высоты открытого
+   элемента (Р8), потому что сетка неподвижного слоя ограничена по высоте.
 
 | Вариант | Результат выбора |
 |---|---|
-| Одна функция раскладки и одна рамка медиа | Принято: ширина и выравнивание не зависят от того, каким путём медиа попало в карточку |
+| Одна функция раскладки и одна рамка медиа | Принято: ширина и выравнивание не зависят от того, каким путём медиа попало в элемент |
 | Свои правила ширины для каждого вида содержимого (как было) | Не выбрано: картинки в одних случаях стояли по центру, в других слева, панель бывала уже картинки |
 | Выравнивание статьи влево | Не выбрано: Medium и Substack ставят колонку чтения по центру |
 
@@ -2766,9 +2766,9 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
 1. **Часть графа считается один раз.** `graphHoverHighlight` строит
    множества узлов и рёбер наведённой коллекции при смене наведения или
    снимка; кадр задаёт каждому элементу одну проверку множества.
-2. **Коллекции не приглушаются.** Карточки и рёбра вне части рисуются с
-   непрозрачностью 0.25 поверх холста; карточка сначала заливает контур
-   холстом, чтобы линии под ней не проступали. Физика, раскладка, камера и
+2. **Коллекции не приглушаются.** Элементы и рёбра вне части рисуются с
+   непрозрачностью 0.25 поверх холста; элемент сначала заливает контур
+   холстом, чтобы линии под ним не проступали. Физика, раскладка, камера и
    области попадания не меняются.
 3. **Наведение идёт через общий движок намерения** (`HoverIntent`, как у
    ленты и бокового меню): задержка 300 мс, тёплое окно 400 мс, уход 150
@@ -2777,7 +2777,7 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
    узлами уходят в холст без разогрева симуляции; камера и силы зависят
    только от состава узлов, линии сравниваются по идентичности.
 5. **Без указателя нет наведения.** force-graph каждый кадр наводит узел под
-   последней точкой курсора; уход указателя и открытая карточка выключают
+   последней точкой курсора; уход указателя и открытый элемент выключают
    `enablePointerInteraction`, поэтому превью не застревает.
 
 | Вариант | Результат выбора |
@@ -2835,7 +2835,7 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
 5. **Одно дерево тела, один разбор** (15.11.2026, SPEC_READING_MODE.md,
    Ч0.5). Дерево, которое рисует конвейер, хранится по переписанному тексту
    (`readingTree` в `src/lib/reading/tree.ts`); react-markdown получает его
-   вместо своего разбора (`remarkKeptReadingTree`), а открытая карточка
+   вместо своего разбора (`remarkKeptReadingTree`), а открытый элемент
    читает из него видео тела и ведущее видео. Предобработка вики-ссылок
    разбирает тело как написано, и дерево переписанного текста собирается из
    этого разбора (`assembleRenderedTree` в `renderedTree.ts`): блоки с
@@ -2850,7 +2850,7 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
 
 ### 063: Правка заметки поверх исходника: CodeMirror 6, тело как документ, запись тела со сверкой
 
-Команда пользователя 18.10.2026, решение ЛВ1 18.10.2026 (карточка открывается
+Команда пользователя 18.10.2026, решение ЛВ1 18.10.2026 (элемент открывается
 сразу в правке). Контракт: [SPEC_EDITING.md](SPEC_EDITING.md), Л0 по Л17;
 Phase 50 в [PLAN.md](PLAN.md). Источник требований: контракты Local MD
 (Live Preview, живой файл, таблицы, меню `[[`, паритет поверхностей).
@@ -2881,43 +2881,43 @@ Phase 50 в [PLAN.md](PLAN.md). Источник требований: конт�
 | Редакторы с деревом документа и обратной записью Markdown | Не выбрано: переписывают нетронутые части файла |
 | Редактор Local MD на GPUI внутри Mine | Не выбрано: GPUI нельзя встроить в веб-страницу и в цикл событий приложения |
 
-### 064: Окно карточки рисуется по частям и движется одной пружиной
+### 064: Окно элемента рисуется по частям и движется одной пружиной
 
 Требования пользователя 23.10.2026 и 24.10.2026. Контракт:
 [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О1 по О16.
 Вид «Peek» группы «Element view» панели Display рядом с полным видом; функция
 продукта по решению пользователя 15.11.2026 (до него проба). Код:
 `src/components/ElementPeek.tsx` (замеры и запись в DOM), `src/lib/elementPeek.ts`
-(правила движения), `src/lib/elementPeekSource.ts` (где стоят карточка и её
+(правила движения), `src/lib/elementPeekSource.ts` (где стоят элемент и его
 картинка в ленте и на графе), `src/components/detailFrame.ts` и
 `detailMotionGate.ts` (связь окна с `Detail`), `src/components/DetailView.tsx`
-(часть сборки карточки), выбор в `src/lib/elementView.ts`.
+(часть сборки элемента), выбор в `src/lib/elementView.ts`.
 
 1. **Компонент измеряет, функции решают.** Где стоят окно и картинка
-   карточки в точке движения, как идёт пружина, когда показывается
+   элемента в точке движения, как идёт пружина, когда показывается
    содержимое, как идут открытие и закрытие, решают чистые функции
    `elementPeek.ts`; `ElementPeek.tsx` читает замеры и пишет преобразования.
-2. **Рамка по частям.** Окно растёт из карточки другой пропорции, а угол,
+2. **Рамка по частям.** Окно растёт из элемента другой пропорции, а угол,
    линия и тень не переносят неравномерного масштаба. Во время движения рамка
    рисуется полосами заливки, четырьмя линиями и четырьмя углами, каждая
    часть масштабируется только вдоль оси, где масштаб ничего не искажает;
    содержимое обрезается коробкой по рамке и масштабируется обратно, буквы не
-   растягиваются. Картинка карточки идёт в своей обрезке с равномерным
+   растягиваются. Картинка элемента идёт в своей обрезке с равномерным
    масштабом.
 3. **Одна пружина на всё движение** (критическое демпфирование, отклик
    0,25 с): рост, сжатие, появление в центре, смена ширины; любое движение
    разворачивается из текущего положения.
-4. **Работа карточки не попадает в движение** (`detailMotionGate.ts`): то,
-   что открытая карточка узнаёт поздно (файл целиком, сеанс правки, размеры
+4. **Работа элемента не попадает в движение** (`detailMotionGate.ts`): то,
+   что открытый элемент узнаёт поздно (файл целиком, сеанс правки, размеры
    картинок, связи), ждёт покоя окна; до старта окно немного ждёт эту
-   работу. `DetailView.tsx` грузит часть сборки карточки и часть редактора
-   заранее, чтобы первое окно сеанса не росло вокруг пустой карточки: с
-   15.11.2026 после первых карточек ленты при любом виде карточки
+   работу. `DetailView.tsx` грузит часть сборки элемента и часть редактора
+   заранее, чтобы первое окно сеанса не росло вокруг пустого элемента: с
+   15.11.2026 после первых элементов ленты при любом виде элемента
    (SPEC_READING_MODE.md, Ч0.6), прежде только когда выбран Peek.
-5. **Раскладку карточки решает место окна** (`detailFrame.ts`): карточка
-   сообщает окну ширину содержимого, окно сообщает карточке раскладку, и
+5. **Раскладку элемента решает место окна** (`detailFrame.ts`): элемент
+   сообщает окну ширину содержимого, окно сообщает элементу раскладку, и
    окно сужается до содержимого, когда панель уходит под него. Вне окна
-   рамки нет, и карточка решает по своей ширине, как в полном виде.
+   рамки нет, и элемент решает по своей ширине, как в полном виде.
 
 | Вариант | Результат выбора |
 |---|---|
@@ -3000,7 +3000,7 @@ Tauri по умолчанию), приложение и native-host 11.0 (зна
    держит признак в `src/lib/windowLiveResize.ts`, решает
    `sidebarMorphMotion` в `src/lib/sidebarLook.ts` (решения пользователя
    15.11.2026).
-4. **Окно карточки и просмотр в `Minimal` на компоновщике.** Подъём, шаг
+4. **Окно элемента и просмотр в `Minimal` на компоновщике.** Подъём, шаг
    подсказки и уход это одно положение (`PeekPose`, `src/lib/elementPeek.ts`)
    одного элемента; `src/lib/poseMotion.ts` ведёт его анимациями WAAPI и
    знает текущее место по кривой E (`src/lib/cubicBezier.ts`), поэтому
@@ -3009,14 +3009,14 @@ Tauri по умолчанию), приложение и native-host 11.0 (зна
    ухода, и щелчок продолжает ту же прямую без скачка и без остановки.
 5. **Проверки.** `src/test/motionLevel.ts` задаёт уровень в тестах вместо
    подмены `matchMedia`; `scripts/element-peek-motion-audit.mjs`
-   (`bun run test:element-peek-motion`) покадрово проверяет окно карточки на трёх
+   (`bun run test:element-peek-motion`) покадрово проверяет окно элемента на трёх
    уровнях в WebKit.
 
 | Вариант | Результат выбора |
 |---|---|
 | Один модуль и атрибут на корне | Принято: CSS и код читают одно значение, первый кадр новой вкладки идёт с выбранным уровнем |
 | `@media (prefers-reduced-motion)` и отдельный флаг в коде | Не выбрано: системная настройка не даёт выбора из трёх уровней и не перекрывается выбором пользователя |
-| Движение `Minimal` окна карточки кадрами `requestAnimationFrame` | Не выбрано: работа страницы под окном задерживает кадры, а компоновщик ведёт `transform` и `opacity` сам |
+| Движение `Minimal` окна элемента кадрами `requestAnimationFrame` | Не выбрано: работа страницы под окном задерживает кадры, а компоновщик ведёт `transform` и `opacity` сам |
 
 ### 067: Роли движения: время и кривая только из токенов роли
 
@@ -3025,7 +3025,7 @@ Tauri по умолчанию), приложение и native-host 11.0 (зна
 «Роли движения»; токены в [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), «Роли движения».
 
 1. **Четыре роли.** Каждое движение принадлежит роли Отклик, Поверхность,
-   Перемещение или Пружина либо стоит вне ролей (подъём карточки,
+   Перемещение или Пружина либо стоит вне ролей (подъём элемента,
    встряхивание имени, спиннеры, граф, клиппер). Роль задаёт время и кривую
    на каждом уровне.
 2. **Числа в одном месте.** Время и кривые движения стоят только в блоке
@@ -3046,22 +3046,22 @@ Tauri по умолчанию), приложение и native-host 11.0 (зна
 
 Реализация 13.11.2026 (50.88). Пружина знака строки стоит переменными
 `--spring-duration` и `--spring-easing` (`src/lib/spring.ts`; до удаления
-стопки мини-карточек 15.11.2026 `--channel-icon-*`) только в
+стопки мини-элементов 15.11.2026 `--channel-icon-*`) только в
 `Full`; без них CSS берёт токены Перемещения, поэтому уровень и здесь
 меняет только токены. Пружины, которые ведёт код (окно превью, переходы
-списка, смена ширины окна карточки, переход в полный вид), в `Minimal` идут
+списка, смена ширины окна элемента, переход в полный вид), в `Minimal` идут
 кривой перемещения в коде (`cubicBezierCurve`, `src/lib/cubicBezier.ts`).
 
-### 068: Окно карточки и полный вид: передача карточки в одном кадре
+### 068: Окно элемента и полный вид: передача элемента в одном кадре
 
 Решение пользователя 12.11.2026 (SPEC_ELEMENT_PEEK.md, О17;
-SPEC_MOTION_LEVELS.md, ОУ7). Окно карточки переходит в полный вид и обратно
+SPEC_MOTION_LEVELS.md, ОУ7). Окно элемента переходит в полный вид и обратно
 расширением своих краёв, а не угасанием.
 
 1. **Окно в раскладке полного вида.** На пути к полному виду окно
    раскладывается во всю правую часть (`PeekStance` в
    `src/components/ElementPeek.tsx`), его линия на 1 px за каждым краем, где её
-   срезает край правой части; карточка внутри по `DetailFrame.fullPage`
+   срезает край правой части; элемент внутри по `DetailFrame.fullPage`
    раскладывается и измеряет высоту как полный вид. Края рамки окна идут от
    места окна к правой части теми же частями, что при смене ширины (О12),
    место окна каждый кадр читается с невидимой коробки
@@ -3104,7 +3104,7 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 | Вариант | Результат выбора |
 |---|---|
 | Общее состояние в корне меню | Принято: закрывает двойной выбор во всех меню с миганием, страницы и окна меню |
-| Запрет в `NewElementCollectionPicker` (`busy`, `choosingRef`) | Не выбрано: держит только строки коллекций, и только пока карточка создаётся; карточка, созданная до конца второго мигания, снимала запрет |
+| Запрет в `NewElementCollectionPicker` (`busy`, `choosingRef`) | Не выбрано: держит только строки коллекций, и только пока элемент создаётся; элемент, созданный до конца второго мигания, снимал запрет |
 ### 070: Режимы движения: ответы одинаковы, режим меняет только результат щелчка
 
 Решение пользователя 13.11.2026. Контракт:
@@ -3119,7 +3119,7 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
    `src/lib/motion.ts`) и получает значения `Full` в любом режиме.
 2. **`Minimal` не меняет токенов.** Блока `[data-motion="minimal"]` в
    `global.css` нет. Тяжёлые движения по щелчку `Minimal` заменяет в коде:
-   окно карточки и просмотр (`elementPeek.ts`, `imagePreviewMotion.ts`), пружины
+   окно элемента и просмотр (`elementPeek.ts`, `imagePreviewMotion.ts`), пружины
    по щелчку (`springMotion()` даёт `"move"`, время `MOTION_SPRING_MOVE_MS`).
 3. **`Off` обнуляет только результат щелчка.** Блок `[data-motion="off"]`
    даёт 0,01 мс токенам Поверхности и Перемещения, а токенам Отклика только
@@ -3155,17 +3155,17 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
    перемещения.
 
 
-### 072: Меню карточки в отдельном окне (проба 15.11.2026)
+### 072: Меню элемента в отдельном окне (проба 15.11.2026)
 
 Схема согласована с пользователем 15.11.2026, запись о пробе:
-[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), «Меню карточки в отдельном окне:
+[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), «Меню элемента в отдельном окне:
 проба». Переключатель `Menus: Web / Window` в меню логотипа, по умолчанию
 `Web`, был до 24.11.2026: по решению пользователя окно меню стало режимом по
 умолчанию, а выбор ушёл в окно настроек, строка `Menus beyond window edges`
 раздела `Appearance` ([SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md), МО33). В тот же день пользователь решил перевести в отдельное окно все
 меню: требования и план в [SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md), этап 1
 (дефекты пробы и правила расположения), общий механизм этапа 2, этапы 3 и 4
-(меню выделения, меню содержимого открытой карточки) и часть этапа 5
+(меню выделения, меню содержимого открытого элемента) и часть этапа 5
 (`Display`, меню логотипа) реализованы 15.11.2026, этапы 6 и 7 (окно
 настроек, полоса вкладок) 16.11.2026; пункты ниже описывают состояние
 после них.
@@ -3205,10 +3205,10 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
    Описание рисует один компонент
    ([MenuSpecView.tsx](src/components/MenuSpecView.tsx)) и в панели, и на
    странице. Владение меню для компонента даёт хук
-   ([usePanelMenu.ts](src/hooks/usePanelMenu.ts)). Состав меню карточки
+   ([usePanelMenu.ts](src/hooks/usePanelMenu.ts)). Состав меню элемента
    собирает [elementMenuEntries.ts](src/lib/elementMenuEntries.ts), меню выделения
    [groupSelectionMenu.ts](src/lib/groupSelectionMenu.ts), меню содержимого
-   открытой карточки (медиафайл, коллекция новой карточки, встроенное видео)
+   открытого элемента (медиафайл, коллекция нового элемента, встроенное видео)
    [openElementMenus.ts](src/lib/openElementMenus.ts), панели `Display`
    [displayMenu.ts](src/lib/displayMenu.ts), меню полосы вкладок
    [barMenus.ts](src/tabbar/barMenus.ts). Страница настроек и страница
@@ -3262,21 +3262,21 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 
 Решение 15.11.2026 ([AUDIT_CODE_QUALITY.md](AUDIT_CODE_QUALITY.md), О2; [AUDIT_PERFORMANCE.md](AUDIT_PERFORMANCE.md), Пр4). Тест Rust, который утверждает предел времени, называется `…_within_its_limit` и помечен `#[ignore = "asserts a speed limit of an optimised build: bun run test:rust-speed"]`. Обычный `test:rust` собирает тесты без оптимизации и такие тесты пропускает: там предел дал бы ложное падение. Команда `bun run test:rust-speed` собирает тесты библиотеки `mine` с `opt-level = 3` (переменные `CARGO_PROFILE_DEV_OPT_LEVEL` и `CARGO_PROFILE_TEST_OPT_LEVEL`, каталог `target/sidebar-strip`, общий с проверкой ленты миниатюр) и запускает только пропущенные тесты с этим именем, по одному: `--ignored --test-threads=1 within_its_limit`. По одному, чтобы тесты времени не делили процессор и диск. Предел в таком тесте утверждается всегда, переменных окружения для этого нет. Команда входит в `verify`. Новый тест скорости получает то же окончание имени и ту же пометку: тест с пометкой и другим именем не запустит никто, а тест с этим именем без пометки утверждал бы предел в неоптимизированной сборке. До 15.11.2026 три таких теста утверждали предел только при своей переменной окружения, две из них выставляли проверки, которым `test:browser` передаёт `--skip-rust`, третью не выставлял никто.
 
-### 074: Наружное окно для превью и перетаскиваемой карточки
+### 074: Наружное окно для превью и перетаскиваемого элемента
 
-Решения пользователя 16.11.2026 ([SPEC_OUTSIDE_WINDOW.md](SPEC_OUTSIDE_WINDOW.md)): окно превью, которому сбоку нет места внутри окна приложения, встаёт снаружи; карточку перетаскивают за окно, на полосу и в боковое меню любого окна Mine. Обе поверхности рисуются в одном наружном окне (`src-tauri/src/outside_window/`, страница `outside-window.html`, `src/outsideWindow/`), отдельном от окна меню (072).
+Решения пользователя 16.11.2026 ([SPEC_OUTSIDE_WINDOW.md](SPEC_OUTSIDE_WINDOW.md)): окно превью, которому сбоку нет места внутри окна приложения, встаёт снаружи; элемент перетаскивают за окно, на полосу и в боковое меню любого окна Mine. Обе поверхности рисуются в одном наружном окне (`src-tauri/src/outside_window/`, страница `outside-window.html`, `src/outsideWindow/`), отдельном от окна меню (072).
 
 1. **Обычное окно Tauri.** `focusable(false)`: tao сам отвечает «нет» на `canBecomeKeyWindow` и `canBecomeMainWindow`. Класс окна не меняется (МО62а); прозрачность, тень, уровень и поведение в пространствах ставят публичные свойства NSWindow. `ignoresMouseEvents` всегда `YES`: указатель проходит к окну ниже. Риск `setOpaque:` на окне, которое AppKit и WebKit наблюдают через KVO, проверяет `tests/outside_window.rs` на настоящем окне tao со страницей.
-2. **Два назначения, одно окно.** Превью: уровень `NSFloatingWindowLevel` (ниже окна меню), рамка столбцом на показ, движение на странице. Перетаскиваемая карточка: уровень `kCGDraggingWindowLevel`, рамка у указателя, окно движет бэкенд в обработчике движения мыши. Вместе они не бывают: начало перетаскивания закрывает превью.
-3. **Деление окна превью.** Намерение (`HoverPreviewWindow`: указатель, правило открытия, чтение карточки, решение «внутри или снаружи») и показ (`HoverPreviewPresenter`: слои, пружины, растворения, кадры) связаны через `HoverPreviewStage`. Снаружи показ тот же код на странице наружного окна, а намерение ведёт его сообщениями через бэкенд (`OutsidePreviewStage`), с номерами по правилам окна меню (МО34–МО38).
-4. **Перетаскивание карточки.** Перетаскиванием владеет страница (dnd-kit); бэкенд следит за указателем монитором отрыва вкладки и находит окно под ним (`windowNumberAtPoint:belowWindowWithWindowNumber:`). Путь к полосе один для всех окон: прежний путь страницы к своей полосе убран.
+2. **Два назначения, одно окно.** Превью: уровень `NSFloatingWindowLevel` (ниже окна меню), рамка столбцом на показ, движение на странице. Перетаскиваемый элемент: уровень `kCGDraggingWindowLevel`, рамка у указателя, окно движет бэкенд в обработчике движения мыши. Вместе они не бывают: начало перетаскивания закрывает превью.
+3. **Деление окна превью.** Намерение (`HoverPreviewWindow`: указатель, правило открытия, чтение элемента, решение «внутри или снаружи») и показ (`HoverPreviewPresenter`: слои, пружины, растворения, кадры) связаны через `HoverPreviewStage`. Снаружи показ тот же код на странице наружного окна, а намерение ведёт его сообщениями через бэкенд (`OutsidePreviewStage`), с номерами по правилам окна меню (МО34–МО38).
+4. **Перетаскивание элемента.** Перетаскиванием владеет страница (dnd-kit); бэкенд следит за указателем монитором отрыва вкладки и находит окно под ним (`windowNumberAtPoint:belowWindowWithWindowNumber:`). Путь к полосе один для всех окон: прежний путь страницы к своей полосе убран.
 5. **Закрытые зависимости** те же, что у окна меню: `drawsBackground` и `_setWindowOcclusionDetectionEnabled:` у `WKWebView` (МО64, МО65).
 
 | Вариант | Результат выбора |
 |---|---|
 | Отдельное наружное окно на оба случая | Выбрано |
 | Окно меню | Отклонено: оно берёт клавиатуру и щелчки, а меню и превью видны вместе |
-| Два наружных окна, по одному на случай | Не выбрано: вместе они не бывают, вторая страница держала бы вторую копию карточек |
+| Два наружных окна, по одному на случай | Не выбрано: вместе они не бывают, вторая страница держала бы вторую копию элементов |
 | Движение окна превью кадрами через бэкенд | Отклонено: каждый кадр шёл бы через два перехода между процессами |
 
 ### 075: Ручной порядок коллекций в одном файле `.mine/`

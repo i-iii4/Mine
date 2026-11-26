@@ -144,6 +144,18 @@ pub fn save_thumb(
             .vault
             .clone()
     };
+    // The folder of elements does not move between the check below and the
+    // write; a slug the move renamed has no media now, and its decode is
+    // not written (SPEC_ELEMENT_NAMING.md, ЭН7.5).
+    let _hold = crate::storage::element_folder::hold_shared(&vault)
+        .map_err(|error| CommandError::Internal(format!("{error:#}")))?;
+    let known = crate::storage::db::open_or_create(&vault.index_db_path())
+        .and_then(|conn| crate::storage::index::slug_exists(&conn, &slug))
+        .unwrap_or(true);
+    if !known {
+        log::info!("a browser decode of {slug} came for no element of the index; not written");
+        return Ok(());
+    }
     let thumb_path = vault.thumb_path(&slug);
 
     // A decode that started before the element's media changed is not written

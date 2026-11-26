@@ -17,10 +17,10 @@
 
 - [SPEC_SYSTEM_RELIABILITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SYSTEM_RELIABILITY.md>): требования к индексам, проверкам принципов и доставке обновлений; локальная реализация подготовлена, публичная приёмка открыта.
 - [Извлечение товарных страниц](/Users/i_iii/Проекты/Личные%20проекты/local-arena/SPEC_PRODUCT_EXTRACTION.md): обработчик подтверждённых товаров Shopify, галереи изображений, ограничения и проверки.
-- `SPEC_PRD.md` — PRD: модель данных, типы блоков, интерфейс
+- `SPEC_PRD.md` — PRD: модель данных, типы элементов, интерфейс
 - `SPEC_USECASES.md` — юзкейсы и сценарии использования
-- `SPEC_ELEMENT.md` — спецификация domain/block (эталонный модуль)
-- `SPEC_DISPLAY_TITLE.md` — видимый заголовок карточки: body H1 как контент, `frontmatter.title` только как legacy fallback
+- `SPEC_ELEMENT.md` — спецификация domain/element (эталонный модуль)
+- `SPEC_DISPLAY_TITLE.md` — видимый заголовок элемента: body H1 как контент, `frontmatter.title` только как legacy fallback
 - `SPEC_DOMAIN.md` — спецификации domain/tag, channel, vault, search
 - `SPEC_STORAGE.md` — спецификации storage/db, index, files, thumbnails
 - `SPEC_INTEGRATION.md` — спецификации watcher/events, handler, commands
@@ -30,33 +30,33 @@
 - `SPEC_SAVE_CORE.md` — общее Rust/WASM-ядро реализовано; контракт операций и открытая реальная приёмка в docs/save-core-acceptance.md, статусы SC0–SC7 в PLAN.md
 - `SPEC_GRID.md` — спецификация zero-jank masonry grid: Canvas measureText precomputation, dual-path (native grid-lanes + virtualized JS), детерминистические высоты
 - `SPEC_THUMBNAILS.md` — спецификация thumbnail pipeline: two-phase (Rust instant placeholder + WebView async upgrade), event-driven sidebar, виртуализация, поддержка всех форматов расширения через native decoder
-- [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>): лента миниатюр строки бокового меню по ширине: полный список карточек коллекции без предела 20, число плиток по ширине ленты плюс одна обрезанная, дорисовка из известного списка без чтения, уровень `micro` 64 px; требования 24.10.2026, реализация в PLAN 50.41
-- [SPEC_FEED_DISPLAY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FEED_DISPLAY.md>): настройки отображения ленты: кнопка Display, порядок, вид карточек (Media and Text, Text on Hover, Media Only), расстояние; реализовано 30.09.2026, третий вид и новые названия 11.11.2026
-- `SPEC_FEED_SCROLL_PERFORMANCE.md` — контракт canvas-feel бесконечной ленты: velocity-aware render runway, окно приоритета, подготовка картинки карточки сразу после монтирования (15.11.2026, предзагрузчик снят), диагностика, проверка `test:feed-images`
+- [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>): лента миниатюр строки бокового меню по ширине: полный список элементов коллекции без предела 20, число плиток по ширине ленты плюс одна обрезанная, дорисовка из известного списка без чтения, уровень `micro` 64 px; требования 24.10.2026, реализация в PLAN 50.41
+- [SPEC_FEED_DISPLAY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FEED_DISPLAY.md>): настройки отображения ленты: кнопка Display, порядок, вид элементов (Media and Text, Text on Hover, Media Only), расстояние; реализовано 30.09.2026, третий вид и новые названия 11.11.2026
+- `SPEC_FEED_SCROLL_PERFORMANCE.md` — контракт canvas-feel бесконечной ленты: velocity-aware render runway, окно приоритета, подготовка картинки элемента сразу после монтирования (15.11.2026, предзагрузчик снят), диагностика, проверка `test:feed-images`
 - `SPEC_GRID_LAYOUT_READINESS.md` — deterministic live geometry: render-ready gate, committed prefix, skeleton envelope, deep fast-scroll acceptance
-- `SPEC_ELEMENT_MEDIA_GEOMETRY.md` — геометрия медиа-карточки: размеры артефакта пишет генератор превью, размеры источника остаются у autoplay/Resolution, кламп пропорции как единственная точка обрезки; видеокарточка с 30.09.2026 тоже берёт форму постера
+- `SPEC_ELEMENT_MEDIA_GEOMETRY.md` — геометрия медиа-элемента: размеры артефакта пишет генератор превью, размеры источника остаются у autoplay/Resolution, кламп пропорции как единственная точка обрезки; видеоэлемент с 30.09.2026 тоже берёт форму постера
 - `SPEC_FEED_VIDEO.md` — desktop feed video contract: четыре surfaces, `feed_playback` descriptor, autoplay gating standard/heavy
 - `SPEC_GRAPH_VIEW.md` — спецификация Graph View: Canvas force-directed graph на базе решения Longevity Landscape, graph snapshot read model, коллекции/wikilinks/related notes, физика, UX и проверки; панель графа на кнопке Display включает и выключает дополнительные связи, коллекции видны всегда (11.10.2026)
-- `SPEC_GROUP_SELECTION.md` — групповое выделение в Grid: marquee/keyboard selection, batch card actions, selection-scoped меню; полное групповое удаление (одно окно, медиа как у удаления одного элемента) решено и реализовано 11.10.2026 (Phase 45, этапы 45.7 и 45.8), живая приёмка за пользователем
+- `SPEC_GROUP_SELECTION.md` — групповое выделение в Grid: marquee/keyboard selection, batch element actions, selection-scoped меню; полное групповое удаление (одно окно, медиа как у удаления одного элемента) решено и реализовано 11.10.2026 (Phase 45, этапы 45.7 и 45.8), живая приёмка за пользователем
 - [SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AUDIT_FIXES.md>): исправления по повторному аудиту 29.09.2026: контракты сохранения исходного текста, записи со сверкой, привязки операций клиппера, каталог находок А2 по А10 и то, что не делаем; этапы 1 по 12 реализованы 30.09.2026 и 01.10.2026 (этап 9: третий аудит по 836a00c, этапы 10, 11, 12: приёмки по 1f2766e, 792e3de, 8cfb1f34), живая приёмка за пользователем
-- [SPEC_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_UNIFIED.md>): одна карточка: вид задаёт только содержимое, два способа отображения (с содержимым и без), положения ленты (`Media and Text`, `Text on Hover`, с 11.11.2026 и `Media Only`), своих форматов у ссылки, файла и соцпоста нет; реализовано 06.10.2026
-- `SPEC_ELEMENT_STATES.md`: единые состояния карточки (наведение, фокус, выделение) и связи карточки с коллекциями в боковом меню; реализовано 28.09.2026
-- [SPEC_ELEMENT_ASSOCIATIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_ASSOCIATIONS.md>): вычисляемые связи карточек (тот же автор, тот же сайт, тот же адрес) без записи в файлы, блоки под Related notes в открытой карточке, лента автора, канал YouTube в `author`; правила утверждены 07.10.2026, реализация в Phase 41
+- [SPEC_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_UNIFIED.md>): один элемент: вид задаёт только содержимое, два способа отображения (с содержимым и без), положения ленты (`Media and Text`, `Text on Hover`, с 11.11.2026 и `Media Only`), своих форматов у ссылки, файла и соцпоста нет; реализовано 06.10.2026
+- `SPEC_ELEMENT_STATES.md`: единые состояния элемента (наведение, фокус, выделение) и связи элемента с коллекциями в боковом меню; реализовано 28.09.2026
+- [SPEC_ELEMENT_ASSOCIATIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_ASSOCIATIONS.md>): вычисляемые связи элементов (тот же автор, тот же сайт, тот же адрес) без записи в файлы, разделы под Related notes в открытом элементе, лента автора, канал YouTube в `author`; правила утверждены 07.10.2026, реализация в Phase 41
 - `SPEC_ARTICLE_AUDIO.md` — manual article audio renditions: speech prep, derived audio state, controls. **Функция выключена** (Cargo feature `article-audio` вне `default`, `ARTICLE_AUDIO_ENABLED = false`); процедура включения — в самой спецификации
-- `SPEC_TEXT_SELECTION_EXTRACTION.md` — извлечение выделенного текста статьи в отдельный article-блок и удаление фрагмента из source `.md`
+- `SPEC_TEXT_SELECTION_EXTRACTION.md` — извлечение выделенного текста статьи в отдельный article-элемент и удаление фрагмента из source `.md`
 - `SPEC_MEDIA_ASSET_ACTIONS.md` — media-level hover/drag/actions для конкретного local media asset, независимо от frontmatter/body source
-- `SPEC_INLINE_MEDIA_EXTRACTION.md` — спецификация перетаскивания inline-изображений из статьи в отдельный блок с односторонней связью на исходную заметку
-- `SPEC_ELEMENT_MERGE.md` — batch Merge для выбранных карточек: reorder dialog, Markdown composition, media reuse, relationship preservation
+- `SPEC_INLINE_MEDIA_EXTRACTION.md` — спецификация перетаскивания inline-изображений из статьи в отдельный элемент с односторонней связью на исходную заметку
+- `SPEC_ELEMENT_MERGE.md` — batch Merge для выбранных элементов: reorder dialog, Markdown composition, media reuse, relationship preservation
 - `SPEC_IDENTITY_ROBUSTNESS.md` — спецификация укрепления filename-based identity: rename detection через content hash, iCloud conflict UX (заменён SPEC_ICLOUD_CONFLICTS.md 11.10.2026), NFC normalization, semantic filename collision suffix — без служебных id во frontmatter
-- `SPEC_OBSIDIAN_WIKILINKS.md` — inline media в body как Obsidian wikilink `![[name|alt]]`; один canonical syntax на write, оба syntax на read, render preprocessor в frontend, опциональная migration CLI для legacy блоков
+- `SPEC_OBSIDIAN_WIKILINKS.md` — inline media в body как Obsidian wikilink `![[name|alt]]`; один canonical syntax на write, оба syntax на read, render preprocessor в frontend, опциональная migration CLI для legacy элементов
 - `SPEC_OBSIDIAN_MARKDOWN_COMPAT.md` — совместимость с обычными Obsidian `.md` без Mine frontmatter: implicit article read-model, optional metadata overlay, no rewrite on read
-- [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>): полноценный режим чтения статьи открытой карточки: перенос длинных слов, код в строке, маркер `==…==`, HTML с очисткой, таблицы по правилам Local MD, блоки кода с подсветкой и копированием, Mermaid, выноски Obsidian, формулы KaTeX, сноски, вставки заметок карточкой, флажки задач с записью одного знака в `.md`, общие части для будущего редактора; реализован 18.10.2026 (Phase 49), решения В1 по В3 приняты 18.10.2026
-- [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>): редактирование заметки в открытой карточке в духе Obsidian Live Preview по контрактам редактора Local MD: CodeMirror 6, тело как документ, свойства вне редактора, запись тела со сверкой `body_hash` сразу после правки, внешние изменения и конфликты, таблицы с правкой ячеек, строк и столбцов, меню `[[`, общие элементы с режимом чтения; спецификация и план 18.10.2026 (Phase 50), открытые вопросы ЛВ1 по ЛВ8 за пользователем
+- [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>): полноценный режим чтения статьи открытого элемента: перенос длинных слов, код в строке, маркер `==…==`, HTML с очисткой, таблицы по правилам Local MD, блоки кода с подсветкой и копированием, Mermaid, выноски Obsidian, формулы KaTeX, сноски, вставки заметок элементом, флажки задач с записью одного знака в `.md`, общие части для будущего редактора; реализован 18.10.2026 (Phase 49), решения В1 по В3 приняты 18.10.2026
+- [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>): редактирование заметки в открытом элементе в духе Obsidian Live Preview по контрактам редактора Local MD: CodeMirror 6, тело как документ, свойства вне редактора, запись тела со сверкой `body_hash` сразу после правки, внешние изменения и конфликты, таблицы с правкой ячеек, строк и столбцов, меню `[[`, общие элементы с режимом чтения; спецификация и план 18.10.2026 (Phase 50), открытые вопросы ЛВ1 по ЛВ8 за пользователем
 - [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>): коллекции как страницы Obsidian, членство в `Mine Collections` ссылками в кавычках, старые форматы переводит CLI миграции (реализовано); решение 10.10.2026: коллекция существует только как страница с `type: channel`, ссылку на имя без страницы Mine не показывает и не трогает, страницу побочным действием не создаёт, `connect` без страницы отказывает; реализовано 10.10.2026 (Phase 44), живая приёмка за пользователем
 - [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>): ручной порядок коллекций в `.mine/collection-order.json` вместо `position` страниц: формат, правило порядка ядра для всех путей (новая и неизвестная коллекция первой), перестановка только файлом, переименование по `saved_at` и истории, разовый переход со старых `position`, слияние версий iCloud; решение пользователя 24.11.2026, реализовано (PLAN 51.52)
 - [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>): одно имя сущности `element` на всех слоях вместо `card` и `block`: карта имён, DOM-значения через `node`, слова других продуктов, данные на диске и протокол клиппера 2, переезд `Cards/` в `Elements/`, команды `mine` без синонимов, проверка `scripts/element-naming.mjs`, части Ч1–Ч8; решение пользователя 24.11.2026, не реализовано
 - `SPEC_SEARCH.md` — Hybrid Search: FTS5 lexical/alias retrieval, searchable metadata chunks, chunk fuzzy matching, локальные multilingual semantic embeddings (fastembed), deterministic fusion/rerank
-- `SPEC_SEARCH_OVERLAY.md` — поиск по блокам: модальный overlay (`Cmd+F`), список результатов с подсветкой первого совпадения, превью-карточка справа; заменяет невидимый грид-фильтр main search
+- `SPEC_SEARCH_OVERLAY.md` — поиск по элементам: модальный overlay (`Cmd+F`), список результатов с подсветкой первого совпадения, превью-элемент справа; заменяет невидимый грид-фильтр main search
 - `SPEC_SETTINGS_WINDOW.md` — отдельное окно настроек: Appearance / Spaces / Orphans (сироты-медиа с batch delete/convert), межоконная синхронизация
 - [SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLOR_RULES.md>): закон цвета, три роли (зона, высота, сигнал), постоянные и вывод каждого токена единственной палитры; принят пользователем 05.10.2026, проверяется `src/styles/colorLaw.test.ts`
 - `SPEC_DISTRIBUTION.md` — production-контракт подписи, доставки, обновлений, диагностики; статус DEFERRED по явному продуктовому решению
@@ -65,9 +65,9 @@
 - `SPEC_ONBOARDING.md` — онбординг: расширение как самостоятельная точка входа, установка расширения без терминала, первый запуск, пустая лента, импорт Are.na
 - `SPEC_VAULT_LIFECYCLE.md` — жизненный цикл пространства: раскладка трёх папок и настраиваемые целевые папки, детерминированное правило дублей, перемещения, недоступное пространство, удаление и уборка
 - [SPEC_NARROW_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NARROW_WINDOW.md>): узкое окно и выдвижное боковое меню: лента сужается первой, потом меню, потом меню ложится поверх ленты с полосой 40 px, наименьшая ширина окна равна наименьшей ширине меню плюс 40 px, возврат к ширине последнего перетаскивания; требования 15.10.2026, реализация в Phase 47
-- [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>): окно открытой карточки над правой частью (вид «Peek» группы «Element view»): размытие ленты под окном, поля 40 px, плашка по наведению, рост окна из карточки и сжатие обратно на пружине стопки, содержимое как в полном виде; требования 23.10.2026, функция продукта по решению пользователя 15.11.2026
+- [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>): окно открытого элемента над правой частью (вид «Peek» группы «Element view»): размытие ленты под окном, поля 40 px, плашка по наведению, рост окна из элемента и сжатие обратно на пружине стопки, содержимое как в полном виде; требования 23.10.2026, функция продукта по решению пользователя 15.11.2026
 - [SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_KEYBOARD.md>): полная карта клавиатурных команд Mine.
-- [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>): уровни движения Full, Minimal и Off: строка `Motion` в `Appearance`, ключ `mine.motion`, системная настройка выбирает Minimal, с клавиатуры всё сразу на всех уровнях, поведение каждой анимации по уровням, окно карточки и просмотр в Minimal, граф и клиппер вне настройки; роли движения (Отклик, Поверхность, Перемещение, Пружина) и их токены, единственный источник времени и кривой; мигание выбранного пункта меню; требования 11.11.2026, решения 12.11.2026 и 13.11.2026, реализация в PLAN 50.86 и 50.88
+- [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>): уровни движения Full, Minimal и Off: строка `Motion` в `Appearance`, ключ `mine.motion`, системная настройка выбирает Minimal, с клавиатуры всё сразу на всех уровнях, поведение каждой анимации по уровням, окно элемента и просмотр в Minimal, граф и клиппер вне настройки; роли движения (Отклик, Поверхность, Перемещение, Пружина) и их токены, единственный источник времени и кривой; мигание выбранного пункта меню; требования 11.11.2026, решения 12.11.2026 и 13.11.2026, реализация в PLAN 50.86 и 50.88
 - [SPEC_TABS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TABS.md>): вкладки пространств: своя полоса и отдельная страница на вкладку, несколько открытых пространств в одном процессе, сессия между запусками, перестановка и отрыв в новое окно; реализовано 03.10.2026 (этапы Э0 по Э4), живая приёмка за пользователем
 - [SPEC_CLIPPER_DRAFTS_REMOVAL.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER_DRAFTS_REMOVAL.md>): удаление черновиков клиппера: клип живёт только в открытом клиппере, журнал операции Save остаётся, уборка старых данных; анализ случая 04.10.2026, контракт и план; реализовано и установлено 04.10.2026, живая проверка пройдена
 - `SPEC_CLOUD_STORAGE.md` — хранилище в iCloud: неблокирующий интерфейс, честный прогресс, индикаторы загрузки и индексации, встроенная рекомендация вместо форума
@@ -78,8 +78,8 @@
 - `AUDIT_PERFORMANCE.md` — аудит производительности всего приложения: 27 проблем в восьми областях, решение по каждой, план исправлений из 13 пунктов и решения пользователя по плану; заменяет аудит 16.04.2026 (15.11.2026)
 - `AUDIT_FEED_IMAGES.md` — аудит картинок ленты, которые не успевают появиться при прокрутке: замеры в WebKit, причины, варианты исправления, проверка `test:feed-images` (15.11.2026)
 - `AUDIT_CODE_QUALITY.md` — аудит техлида по архитектуре и коду: 28 находок (архитектура, код, минимализм, костыли, обман, документы и проверки), план из 20 пунктов и решения пользователя по плану (15.11.2026)
-- [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>): все меню в отдельном окне с правилами расположения macOS: перечень 22 меню, правила расположения по решениям пользователя 15.11.2026, общий механизм (описание меню данными, действия и ответы через бэкенд), порядок сообщений по номеру меню вместо таймеров, владелец меню, клавиатура и фокус, закрытые методы, отказ на страницу, приёмка и план по этапам; требования 15.11.2026, этапы 1–4 (дефекты пробы и правила расположения, общий механизм и меню карточки, меню выделения, меню содержимого открытой карточки) и часть этапа 5 (`Display`, меню логотипа) реализованы 15.11.2026, этапы 6 и 7 (окно настроек, полоса вкладок) 16.11.2026
-- [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>): наружное окно поверх всего, без клавиатуры и прозрачное для указателя, одно на два случая: окно превью, которому сбоку нет места внутри окна приложения, встаёт снаружи; вид перетаскиваемой карточки виден над полосой вкладок и за окном, карточку принимают полоса и боковое меню любого окна Mine; перечень мест, правила, механизм, отказ, скорость, план по этапам; требования и реализация 16.11.2026, живая приёмка за пользователем
+- [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>): все меню в отдельном окне с правилами расположения macOS: перечень 22 меню, правила расположения по решениям пользователя 15.11.2026, общий механизм (описание меню данными, действия и ответы через бэкенд), порядок сообщений по номеру меню вместо таймеров, владелец меню, клавиатура и фокус, закрытые методы, отказ на страницу, приёмка и план по этапам; требования 15.11.2026, этапы 1–4 (дефекты пробы и правила расположения, общий механизм и меню элемента, меню выделения, меню содержимого открытого элемента) и часть этапа 5 (`Display`, меню логотипа) реализованы 15.11.2026, этапы 6 и 7 (окно настроек, полоса вкладок) 16.11.2026
+- [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>): наружное окно поверх всего, без клавиатуры и прозрачное для указателя, одно на два случая: окно превью, которому сбоку нет места внутри окна приложения, встаёт снаружи; вид перетаскиваемого элемента виден над полосой вкладок и за окном, элемент принимают полоса и боковое меню любого окна Mine; перечень мест, правила, механизм, отказ, скорость, план по этапам; требования и реализация 16.11.2026, живая приёмка за пользователем
 - `AUDIT_MENU_PLACEMENT.md` — исследование правил расположения меню на macOS и рекомендации для Mine, решения за пользователем (15.11.2026)
 - `AUDIT_MOTION_LEVELS.md` — аудит анимации для уровней движения Full, Minimal и Off: опись 55 анимаций, набор Minimal, устройство настройки, решения за пользователем (11.11.2026)
 - `AUDIT.md` — результаты аудитов кодовой базы (01.03.2026 — первый, 03.03.2026 — повторный), план доработки — Phase 9 в PLAN.md
@@ -91,7 +91,7 @@
 |---|---|
 | Tauri v2 | Десктопная оболочка, системные API, файловый доступ; флаг `unstable` для окна без собственной страницы и дочерних страниц окна (полоса вкладок и вкладки, `Window::add_child`) |
 | Rust | Бэкенд: файловые операции, индексирование, thumbnails |
-| rusqlite | SQLite + FTS5 — поисковый индекс и связи между блоками |
+| rusqlite | SQLite + FTS5 — поисковый индекс и связи между элементами |
 | notify | File watcher — отслеживание изменений в vault |
 | image + ab_glyph + imageproc | Генерация thumbnails (изображения — resize, статьи — text-to-image) |
 | mp4 + openh264 | Извлечение видеокадра для thumbnails (H.264 MP4, native decoder) |
@@ -113,19 +113,19 @@
 | lucide-react | Иконки (замена ручных SVG) |
 | class-variance-authority | Варианты компонентов (CVA) |
 | tw-animate-css | CSS-анимации для Tailwind v4 (Dialog, DropdownMenu) |
-| @dnd-kit | Drag-and-drop: сортировка каналов, перетаскивание карточек на теги |
+| @dnd-kit | Drag-and-drop: сортировка каналов, перетаскивание элементов на теги |
 | react-markdown + remark-gfm | Рендеринг markdown статьи (конвейер чтения, SPEC_READING_MODE.md) и popup расширения |
 | rehype-raw + rehype-sanitize | HTML заметок в статье после очистки по своей схеме (SPEC_READING_MODE.md, Ч4) |
 | remark-math + katex | Формулы статьи: `$$` разбирает remark-math, `$…$` своё расширение по правилу Obsidian, рисует KaTeX по требованию (Ч9) |
 | lowlight (highlight.js) | Подсветка блоков кода статьи по требованию, классы `hljs-*` (Ч6) |
 | pele | Диаграммы Mermaid в статье по требованию: свой рендерер SVG без зависимостей, цвета переменными CSS из токенов темы (Ч7) |
-| CodeMirror 6 (`@codemirror/state`, `view`, `commands`, `language`, `lang-markdown`, `autocomplete`) + `@lezer/markdown` | Правка заметки в открытой карточке: Live Preview поверх исходника, грузится через `import()` только при правке (SPEC_EDITING.md) |
+| CodeMirror 6 (`@codemirror/state`, `view`, `commands`, `language`, `lang-markdown`, `autocomplete`) + `@lezer/markdown` | Правка заметки в открытом элементе: Live Preview поверх исходника, грузится через `import()` только при правке (SPEC_EDITING.md) |
 | @tailwindcss/typography | Стилизация prose-контента (статьи) |
 | Defuddle | Извлечение статей + Markdown-конвертация + YouTube-транскрипты (content script) |
 | src/lib/masonryLayout.ts | Кастомный virtualized masonry layout engine |
-| src/lib/elementAspect.ts | Политика кадрирования: кламп пропорции карточки `1:2 … 2:1` |
+| src/lib/elementAspect.ts | Политика кадрирования: кламп пропорции элемента `1:2 … 2:1` |
 | src/lib/motion.ts | Единственный читатель уровня движения `Full`/`Minimal`/`Off` (`mine.motion`) и системной настройки «Уменьшить движение»: уровень на корне страницы (`data-motion`), время и кривая ролей движения (`roleMs`, `roleEasing`, `springMotion`) и прокрутка для кода (SPEC_MOTION_LEVELS.md, «Роли движения») |
-| src/lib/poseMotion.ts + src/lib/cubicBezier.ts | Подъём и уход окна карточки и просмотра изображения в `Minimal` анимациями WAAPI с текущего места; кривая CSS в коде (`cubicBezierCurve`: кривая перемещения пружин в `Minimal`) |
+| src/lib/poseMotion.ts + src/lib/cubicBezier.ts | Подъём и уход окна элемента и просмотра изображения в `Minimal` анимациями WAAPI с текущего места; кривая CSS в коде (`cubicBezierCurve`: кривая перемещения пружин в `Minimal`) |
 | src/lib/motionInput.ts + motionClasses.ts + sortableMotion.ts | Клавиша или указатель начали движение (`data-motion-key`, пункт нативного меню как клавиша); классы ролей для переходов по состоянию; перестановка списков dnd-kit как Перемещение |
 | src/lib/windowLiveResize.ts + src-tauri/src/tabs/live_resize.rs | Край окна в руке: живое изменение размера AppKit событием `window-live-resize` страницам вкладок окна; переход бокового меню через порог идёт тогда на пружине на всех уровнях (SPEC_MOTION_LEVELS.md, С3) |
 | src/lib/menuBlink.ts | Мигание каждого выбранного пункта меню 150 мс на всех уровнях перед командой, ровно один раз; меню закрывается, если выбор его не оставляет (решения 13.11.2026 и 21.11.2026; `DropdownMenuItem`); строки меню пространств с полем поиска через `useMenuRowBlink` (решение 15.11.2026); один выбор в меню: пока пункт мигает, другие пункты меню и подменю не выбираются, закрывающееся меню не выбирает ничего (`MenuBlinkScopeContext` из корня `DropdownMenu`, 21.11.2026) |
@@ -133,13 +133,13 @@
 | src/lib/pointerLeftPage.ts | Указатель покинул страницу: подсказка, открытая указателем, уходит, как бы быстро он ни ушёл (SPEC_MOTION_LEVELS.md, «Подсказка уходит, когда курсор покинул окно») |
 | src/components/CollectionHoverPreview.tsx | Второй вид содержимого окна превью: над названием коллекции в боковом меню сетка до девяти миниатюр, название целиком и число элементов (SPEC_ELEMENT_STATES.md, С7.12) |
 | src/hooks/useImagePreviewCommands.ts | Команды при открытом просмотре изображения: какая команда закрывает картинку и в каком порядке идёт движение, передача подложки поиску (SPEC_MEDIA_ASSET_ACTIONS.md, «Команды при открытом просмотре») |
-| src/lib/elementTabDrop.ts + src/hooks/useElementDragAcrossWindows.ts + src/components/OpenElementTabsDialog.tsx | Бросок карточки в полосу вкладок создаёт вкладку с этой карточкой; группа карточек, подтверждение от 15 вкладок (SPEC_TABS.md, В86, В87) |
-| src/lib/mergeTiming.ts + src-tauri/src/commands/merge_timing.rs | Замер слияния карточек: одна строка журнала с длительностью каждого шага (SPEC_ELEMENT_MERGE.md, «Замер слияния») |
-| src/lib/menuPanel*.ts + src/lib/menuSpec.ts + src/components/MenuSpecView.tsx + src/hooks/usePanelMenu.ts + src/menuPanel/ + src-tauri/src/menu_panel/ | Меню в отдельном прозрачном окне, которое выходит за край окна приложения; режим по умолчанию с 24.11.2026, выбор места меню строкой `Menus beyond window edges` в `Appearance` окна настроек, ключ `mine.menus` (`src/lib/menuMode.ts`; SPEC_MENU_WINDOW.md, МО33); расположение по правилам macOS, порядок сообщений по номеру меню, меню как данные (`MenuSpec` из Rust) и один компонент отрисовки для окна и страницы; в окне пока меню карточки, меню выделения, меню содержимого открытой карточки, `Display` и меню логотипа, меню окна настроек и полосы вкладок (SPEC_MENU_WINDOW.md, этапы 1–7; DESIGN_SYSTEM.md, «Меню элемента в отдельном окне: проба»; ARCHITECTURE.md, 072) |
-| src/lib/hoverPreviewPresenter.ts + src/lib/outsidePreviewSource.ts + src/hooks/useElementDragAcrossWindows.ts + src/outsideWindow/ + outside-window.html + src-tauri/src/outside_window/ | Наружное окно поверх всего, без клавиатуры и прозрачное для указателя: окно превью, которому сбоку нет места внутри окна приложения, и вид перетаскиваемой карточки за окном; показ окна превью отделён от намерения и работает одинаково внутри и снаружи; полоса и боковое меню любого окна Mine принимают карточку (SPEC_OUTSIDE_WINDOW.md; ARCHITECTURE.md, 074) |
+| src/lib/elementTabDrop.ts + src/hooks/useElementDragAcrossWindows.ts + src/components/OpenElementTabsDialog.tsx | Бросок элемента в полосу вкладок создаёт вкладку с этим элементом; группа элементов, подтверждение от 15 вкладок (SPEC_TABS.md, В86, В87) |
+| src/lib/mergeTiming.ts + src-tauri/src/commands/merge_timing.rs | Замер слияния элементов: одна строка журнала с длительностью каждого шага (SPEC_ELEMENT_MERGE.md, «Замер слияния») |
+| src/lib/menuPanel*.ts + src/lib/menuSpec.ts + src/components/MenuSpecView.tsx + src/hooks/usePanelMenu.ts + src/menuPanel/ + src-tauri/src/menu_panel/ | Меню в отдельном прозрачном окне, которое выходит за край окна приложения; режим по умолчанию с 24.11.2026, выбор места меню строкой `Menus beyond window edges` в `Appearance` окна настроек, ключ `mine.menus` (`src/lib/menuMode.ts`; SPEC_MENU_WINDOW.md, МО33); расположение по правилам macOS, порядок сообщений по номеру меню, меню как данные (`MenuSpec` из Rust) и один компонент отрисовки для окна и страницы; в окне пока меню элемента, меню выделения, меню содержимого открытого элемента, `Display` и меню логотипа, меню окна настроек и полосы вкладок (SPEC_MENU_WINDOW.md, этапы 1–7; DESIGN_SYSTEM.md, «Меню элемента в отдельном окне: проба»; ARCHITECTURE.md, 072) |
+| src/lib/hoverPreviewPresenter.ts + src/lib/outsidePreviewSource.ts + src/hooks/useElementDragAcrossWindows.ts + src/outsideWindow/ + outside-window.html + src-tauri/src/outside_window/ | Наружное окно поверх всего, без клавиатуры и прозрачное для указателя: окно превью, которому сбоку нет места внутри окна приложения, и вид перетаскиваемого элемента за окном; показ окна превью отделён от намерения и работает одинаково внутри и снаружи; полоса и боковое меню любого окна Mine принимают элемент (SPEC_OUTSIDE_WINDOW.md; ARCHITECTURE.md, 074) |
 | src/styles/motionRoles.test.ts | Проверка ролей движения (SPEC_MOTION_LEVELS.md, РД8): ни одного числа времени и кривой вне токенов ролей и исключений, правила уровня только в блоке токенов и местах РД6, токены CSS равны постоянным `motion.ts` |
 | src/styles/motionSystem.test.ts | Отношения между значениями движения (SPEC_MOTION_LEVELS.md, «Отношения системы»): по кривой и времени считает долю пути за первый кадр и время основной части пути, сверяет порядок времён, читаемость и `Minimal` не медленнее `Full` |
-| src/lib/feedDisplay.ts | Параметры ленты: порядок и вид карточек (`cards`, `media`, `media-only`), хранение между запусками |
+| src/lib/feedDisplay.ts | Параметры ленты: порядок и вид элементов (`elements`, `media`, `media-only`), хранение между запусками |
 | ESLint 10 + typescript-eslint | Линтинг фронтенда, клиппера и сценариев `scripts/` |
 | Vitest + Testing Library | Frontend-тесты (`bun run test:frontend`) |
 | Playwright + pngjs | Browser acceptance gates: Feed, Graph, cold-space, sidebar reorder |
@@ -186,9 +186,9 @@ local-arena/
 │   │   ├── source_video_download.rs # Download Media: yt-dlp, склейка, прогресс, отмена
 │   │   ├── domain/             # Чистая бизнес-логика (без Tauri, без SQLite)
 │   │   │   ├── mod.rs
-│   │   │   ├── block.rs        # Block, BlockType, frontmatter parsing
+│   │   │   ├── element.rs      # ElementFile, FrontmatterType, frontmatter parsing
 │   │   │   ├── canvas.rs       # Какие файлы пространства называет холст Obsidian (.canvas): медиа, которым пользуется холст
-│   │   │   ├── card_association.rs # Правила связей карточек: автор, сайт, адрес (путь к mine-core)
+│   │   │   ├── element_association.rs # Правила связей элементов: автор, сайт, адрес (путь к mine-core)
 │   │   │   ├── channel.rs      # Channel: страница коллекции (type: channel); коллекция существует только как страница
 │   │   │   ├── collection.rs   # Collection helpers
 │   │   │   ├── markdown.rs     # Чистые Markdown-трансформации body
@@ -210,8 +210,8 @@ local-arena/
 │   │   │   ├── note_write.rs   # Общие проверки записи исходника: iCloud, только чтение, сверка тела (SPEC_EDITING.md, Л3)
 │   │   │   ├── note_edit.rs    # Правка тела: begin_note_edit, save_note_body, note_body_state, отложенное превью (Л2, Л3, Л4)
 │   │   │   ├── note_links.rs   # Подсказки меню `[[`: заметки, заголовки, блоки; вставленная ссылка ведёт на выбранное (Л10)
-│   │   │   ├── block_queries.rs # Block read models + row hydration
-│   │   │   ├── card_associations.rs # Столбцы связей, унаследованный автор, группы открытой карточки
+│   │   │   ├── element_queries.rs # Element read models + row hydration
+│   │   │   ├── element_associations.rs # Столбцы связей, унаследованный автор, группы открытого элемента
 │   │   │   ├── channel_index.rs # Collection persistence owner
 │   │   │   ├── vault_conflicts.rs # Таблица vault_conflicts: пути заметок с конфликтом iCloud и время находки, уборка conflicts-archive
 │   │   │   ├── icloud_conflicts.rs # Конфликты iCloud (SPEC_ICLOUD_CONFLICTS.md): какие пространства, помощник, проход проверки, список окна, решение
@@ -225,7 +225,7 @@ local-arena/
 │   │   │   ├── clipper_uploads.rs # Pending uploads расширения
 │   │   │   ├── article_audio.rs # Article audio sidecar persistence
 │   │   │   ├── cloud_waits.rs  # Журнал ожиданий iCloud по сессиям (рекомендация Keep Downloaded)
-│   │   │   ├── vault_stats.rs  # Число карточек места ленты: Everything или коллекция
+│   │   │   ├── vault_stats.rs  # Число элементов места ленты: Everything или коллекция
 │   │   │   ├── files.rs        # File operations (copy, move, delete)
 │   │   │   ├── cloud_files.rs  # Одно правило iCloud: выгрузка по флагу SF_DATALESS, принадлежность по isUbiquitousItem
 │   │   │   ├── layout_copy.rs  # Копия раскладки .mine/layout.json на этом Маке: действия не ждут iCloud
@@ -242,7 +242,7 @@ local-arena/
 │   │   ├── import/             # Импорт из внешних сервисов
 │   │   │   ├── mod.rs
 │   │   │   ├── arena_api.rs    # Are.na HTTP-клиент (ureq)
-│   │   │   └── importer.rs     # Маппинг Are.na → local blocks
+│   │   │   └── importer.rs     # Маппинг Are.na → local elements
 │   │   └── commands/           # Tauri commands (тонкий слой, без логики)
 │   │       ├── mod.rs
 │   │       ├── state.rs        # AppState, VaultState, CommandError (composition root)
@@ -257,8 +257,8 @@ local-arena/
 │   │       ├── thumbnails.rs   # Thumbnail commands (Phase 2 upgrades)
 │   │       ├── native_shell_smoke.rs # Packaged WKWebView IPC smoke report
 │   │       ├── window_chrome.rs # Заголовок пункта View по боковому меню последнего окна
-│   │       ├── blocks.rs       # → вызывает domain + storage
-│   │       ├── card_associations.rs # list_card_associations: связи открытой карточки
+│   │       ├── elements.rs     # → вызывает domain + storage
+│   │       ├── element_associations.rs # list_element_associations: связи открытого элемента
 │   │       ├── channels.rs     # list/create/rename/delete channels
 │   │       ├── collection_order.rs # move_collection, порядок после открытия, событие файла, слияние версий
 │   │       ├── conflicts.rs    # Конфликты iCloud: list_vault_conflict_paths, list_vault_conflicts, resolve_vault_conflict, проверки в фоне, событие vault-conflicts-changed
@@ -309,29 +309,29 @@ local-arena/
 │   │   ├── DisplayMenu.tsx     # Кнопка Display и её панель, общие для Grid и Graph
 │   │   ├── FeedDisplayMenu.tsx # Панель ленты: Sort, Show, Spacing (SPEC_FEED_DISPLAY)
 │   │   ├── GraphDisplayMenu.tsx # Панель графа: Wikilinks, Related notes; коллекции всегда (SPEC_GRAPH_VIEW, «Панель графа»)
-│   │   ├── FeedElement.tsx            # Одна карточка для всех видов записей: слот медиа и текстовая часть (SPEC_ELEMENT_UNIFIED.md)
-│   │   ├── ElementRow.tsx         # Карточка одной строкой списка: строки поиска и Related notes; команды строки в ElementRowActions.tsx
+│   │   ├── FeedElement.tsx            # Один элемент для всех видов записей: слот медиа и текстовая часть (SPEC_ELEMENT_UNIFIED.md)
+│   │   ├── ElementRow.tsx         # Элемент одной строкой списка: строки поиска и Related notes; команды строки в ElementRowActions.tsx
 │   │   ├── Sidebar.tsx         # Каналы, счётчики, навигация
 │   │   ├── Detail.tsx          # Lightbox: просмотр, коллекции, навигация стрелками
-│   │   ├── DetailView.tsx      # Открытая карточка отдельной частью сборки: она и часть редактора грузятся после первых карточек ленты при любом виде карточки (SPEC_READING_MODE.md, Ч0.6)
-│   │   ├── ElementPeek.tsx        # Вид «Peek» группы «Element view»: окно открытой карточки над правой частью, размытие вокруг, рост из карточки на пружине (SPEC_ELEMENT_PEEK.md); правила движения в src/lib/elementPeek.ts, места карточек в src/lib/elementPeekSource.ts
-│   │   ├── detailFrame.ts, detailMotionGate.ts # Окно карточки для Detail: раскладка по месту окна (О3, О8) и отложенная работа карточки на время движения окна (О12)
+│   │   ├── DetailView.tsx      # Открытый элемент отдельной частью сборки: она и часть редактора грузятся после первых элементов ленты при любом виде элемента (SPEC_READING_MODE.md, Ч0.6)
+│   │   ├── ElementPeek.tsx        # Вид «Peek» группы «Element view»: окно открытого элемента над правой частью, размытие вокруг, рост из элемента на пружине (SPEC_ELEMENT_PEEK.md); правила движения в src/lib/elementPeek.ts, места элементов в src/lib/elementPeekSource.ts
+│   │   ├── detailFrame.ts, detailMotionGate.ts # Окно элемента для Detail: раскладка по месту окна (О3, О8) и отложенная работа элемента на время движения окна (О12)
 │   │   ├── ElementViewMenu.tsx    # Группа «Element view» (SPEC_ELEMENT_PEEK.md, О1): панели Display, Full page или Peek и ширина окна; состояние в src/lib/elementView.ts
 │   │   ├── VaultPicker.tsx     # Выбор vault через нативный диалог
-│   │   ├── DropZone.tsx        # Drag-and-drop файлов для создания блоков
+│   │   ├── DropZone.tsx        # Drag-and-drop файлов для создания элементов
 │   │   ├── DeleteElementDialog.tsx, DeleteSelectedElementsDialog.tsx # Окна Delete element? и Delete selected elements? (одно у Grid)
 │   │   ├── DeleteWindowParts.tsx # Общее у окон удаления: описание, превью медиа, уведомление Media kept
 │   │   ├── SidebarResizeHandle.tsx # Линия между меню и лентой как ручка ширины (вид рельса shadcn SidebarRail)
 │   │   ├── SidebarOverlay.tsx  # Меню поверх ленты в узком окне: подложка с полосой 40 px, панель-диалог, Escape, фокус, движение (SPEC_NARROW_WINDOW.md, У4 по У7)
 │   │   ├── FadeScrollRow.tsx   # Ряд с горизонтальной прокруткой и растворением скрытых краёв маской полосы вкладок: нижняя панель узкого окна (SPEC_NARROW_WINDOW.md, У13)
 │   │   ├── NoticePanel.tsx # Единый вид уведомления: правый нижний угол, bg-popover
-│   │   ├── FirstElementMarker.tsx # Одноразовая пометка первой карточки (О19)
+│   │   ├── FirstElementMarker.tsx # Одноразовая пометка первого элемента (О19)
 │   │   ├── CloudRecommendation.tsx # Рекомендация Keep Downloaded по журналу ожиданий
 │   │   ├── VaultConflictsNotice.tsx # Уведомление ведущей вкладки о конфликтах iCloud и окно Resolve iCloud sync conflicts
 │   │   ├── ActionFailureNotices.tsx, IndexErrorsNotice.tsx # Уведомления сбоев действий вкладки; заметки, которые проход пространства не прочитал
 │   │   ├── CreateCollectionDialog.tsx, RemoveSpaceDialog.tsx # Окно New collection для всех путей; вопрос Remove … from the list? для переключателя и настроек
 │   │   ├── MissingAwareImage.tsx # Картинка файла, которого может не быть: заливка вместо значка битой картинки
-│   │   ├── CloudBadge.tsx      # Метка «содержимое в iCloud» в левом верхнем углу карточки
+│   │   ├── CloudBadge.tsx      # Метка «содержимое в iCloud» в левом верхнем углу элемента
 │   │   ├── IndexingProgress.tsx # Уведомление о ходе индексации в правом нижнем углу
 │   │   ├── SpaceUnavailable.tsx # Экран недоступной папки: missing и access_denied
 │   │   ├── ScreenState.tsx     # Общая раскладка полноэкранных состояний: колонка, заголовок, текст, кнопки
@@ -339,11 +339,11 @@ local-arena/
 │   │   └── EdgeStatesSection.tsx # Витрина краевых состояний (гейт test:edge-states)
 │   ├── hooks/                  # useSidebarKeyboardFocus (где клавиатурный фокус: строка бокового меню или страница, SPEC_KEYBOARD.md, «Sidebar»), useSidebarResize (ширина последнего перетаскивания, сжатие окном в CSS), useHiddenEdges (какие края прокручиваемого ряда скрывают содержимое: нижняя панель узкого окна и таблицы статьи, DESIGN_SYSTEM.md, «Растворение кромок»), useSidebarOverlay (открытость меню поверх ленты у страницы, команды бэкенда, зеркало для полосы и View, SPEC_NARROW_WINDOW.md, У4 по У8), useTopRowWrap (действия выделения во втором ряду, когда верхний ряд их не вмещает, SPEC_NARROW_WINDOW.md, У10), useImagePreviewCommands (команды страницы при открытом просмотре изображения: картинка уходит до команды, положение бокового меню ждёт её растворения, SPEC_MEDIA_ASSET_ACTIONS.md, «Команды при открытом просмотре»), useGridScroll, useChannelPreviewsEvents, useProjectionRevisionOwner, useThumbnailUpgrade, usePreviewFileRetry (нет файла превью: заливка вместо битой картинки, повтор по thumb:updated) и др.
 │   ├── types/                  # generated.ts from Rust/Specta + frontend-owned index.ts
-│   ├── lib/                    # commands.ts (IPC), masonryLayout.ts, elementLayout.ts, elementHeight.ts, elementAspect.ts (политика обрезки), assets.ts, clipboard.ts, utils.ts (cn()), pageEvents.ts (события своей страницы), tabPage.ts (память вкладки), tabVisibility.ts (показ и пауза медиа), spring.ts (пружина интерфейса 0,3 с: поворот знака строки List, переход List и таблицы, окно превью; компактная таблица бокового меню со стопкой мини-карточек удалена по решению пользователя 15.11.2026, код в истории Git), storedChoice.ts (выбор из названных значений в своём ключе localStorage, им хранится вид открытой карточки), sidebarWidth.ts (ширина меню ненаследуемой переменной на корне и на элементах, которые по ней раскладываются), sidebarStripWidth.ts и stripPictures.ts (число плиток ленты миниатюр по её ширине в том же кадре, кэш её картинок, SPEC_SIDEBAR_STRIP.md), elementView.ts (выбор вида открытой карточки: полный вид или окно, SPEC_ELEMENT_PEEK.md), textClip.ts (растворение края только у не помещающегося текста), controlCharGuard.ts, floatingLayer.ts (ширина меню, зазор от плашки кнопки), deleteFailure.ts (уведомления о сбое удаления), actionFailures.ts (уведомления о сбоях действий вкладки), createElements.ts (очередь новых элементов из броска и ⌘V), systemActions.ts (ссылка в браузер, файл в Finder), tabBarFailure.ts (сбой полосы вкладок видимой вкладке), errorMessage.ts (слова ошибки), sidebarPlacement.ts (меню рядом с лентой, сжатое или поверх неё по ширине окна, пределы перетаскивания), sidebarKeyboardFocus.ts (ходьба по строкам меню и действия над строкой под клавиатурным фокусом), topRowFit.ts (обрезает ли верхний ряд действия выделения), topRowPath.ts (одно название в верхнем ряду: место или открытая карточка по положению меню и виду карточки), detailLayout.ts (раскладка открытой карточки и рамка её медиа, один предел высоты), imagePreviewMotion.ts (путь картинки просмотра из рамки медиа и обратно, SPEC_MEDIA_ASSET_ACTIONS.md) и др.
+│   ├── lib/                    # commands.ts (IPC), masonryLayout.ts, elementLayout.ts, elementHeight.ts, elementAspect.ts (политика обрезки), assets.ts, clipboard.ts, utils.ts (cn()), pageEvents.ts (события своей страницы), tabPage.ts (память вкладки), tabVisibility.ts (показ и пауза медиа), spring.ts (пружина интерфейса 0,3 с: поворот знака строки List, переход List и таблицы, окно превью; компактная таблица бокового меню со стопкой мини-элементов удалена по решению пользователя 15.11.2026, код в истории Git), storedChoice.ts (выбор из названных значений в своём ключе localStorage, им хранится вид открытого элемента), sidebarWidth.ts (ширина меню ненаследуемой переменной на корне и на элементах, которые по ней раскладываются), sidebarStripWidth.ts и stripPictures.ts (число плиток ленты миниатюр по её ширине в том же кадре, кэш её картинок, SPEC_SIDEBAR_STRIP.md), elementView.ts (выбор вида открытого элемента: полный вид или окно, SPEC_ELEMENT_PEEK.md), textClip.ts (растворение края только у не помещающегося текста), controlCharGuard.ts, floatingLayer.ts (ширина меню, зазор от плашки кнопки), deleteFailure.ts (уведомления о сбое удаления), actionFailures.ts (уведомления о сбоях действий вкладки), createElements.ts (очередь новых элементов из броска и ⌘V), systemActions.ts (ссылка в браузер, файл в Finder), tabBarFailure.ts (сбой полосы вкладок видимой вкладке), errorMessage.ts (слова ошибки), sidebarPlacement.ts (меню рядом с лентой, сжатое или поверх неё по ширине окна, пределы перетаскивания), sidebarKeyboardFocus.ts (ходьба по строкам меню и действия над строкой под клавиатурным фокусом), topRowFit.ts (обрезает ли верхний ряд действия выделения), topRowPath.ts (одно название в верхнем ряду: место или открытый элемент по положению меню и виду элемента), detailLayout.ts (раскладка открытого элемента и рамка его медиа, один предел высоты), imagePreviewMotion.ts (путь картинки просмотра из рамки медиа и обратно, SPEC_MEDIA_ASSET_ACTIONS.md) и др.
 │   ├── workers/                # fontMetrics.worker.ts (Canvas measureText), thumbWorker.ts
 │   ├── dev/                    # Dev-only Feed, Graph, ColdSpace and SidebarReorder acceptance routes; страницы сравнения на dev-сервере: /__buttons (кнопки shadcn), /__cloud-open (первое открытие пространства из облака), /__onboarding (онбординг по экранам), /__popups (модальные окна приложения по кнопкам)
 │   ├── components/reading/     # Элементы статьи (SPEC_READING_MODE.md, Ч13): ArticleMarkdown, CodeBlock, MermaidDiagram, MathView, Callout, Disclosure, NoteEmbed, TaskCheckbox, ArticleTable
-│   ├── lib/reading/            # Конвейер чтения без React и Tauri (правило ESLint): pipeline.ts, syntax.ts, remarkMark.ts, remarkObsidianInlineMath.ts, remarkObsidianCallouts.ts, remarkNoteEmbeds.ts, callouts.ts, tableLayout.ts, highlight.ts, math.ts, mermaid.ts, hast.ts, anchors.ts (место после `#` ссылки по правилам Obsidian), tree.ts (хранимое дерево чтения: одно дерево тела для конвейера и для открытой карточки) и renderedTree.ts (дерево переписанного текста из разбора исходного тела, SPEC_READING_MODE.md, Ч0.5)
+│   ├── lib/reading/            # Конвейер чтения без React и Tauri (правило ESLint): pipeline.ts, syntax.ts, remarkMark.ts, remarkObsidianInlineMath.ts, remarkObsidianCallouts.ts, remarkNoteEmbeds.ts, callouts.ts, tableLayout.ts, highlight.ts, math.ts, mermaid.ts, hast.ts, anchors.ts (место после `#` ссылки по правилам Obsidian), tree.ts (хранимое дерево чтения: одно дерево тела для конвейера и для открытого элемента) и renderedTree.ts (дерево переписанного текста из разбора исходного тела, SPEC_READING_MODE.md, Ч0.5)
 │   ├── components/editing/     # Редактор заметки (SPEC_EDITING.md): NoteEditor, EditorWidgets (блоки через элементы чтения), TableEditor, сообщения правки
 │   ├── lib/editing/            # Модули редактора без React: переводы строк и BOM, синтаксис Obsidian на Lezer, блоки, показ разметки, живой просмотр, списки, очередь записи, внешние изменения, ссылки и меню `[[`, модель и редактор таблиц, правило «в правке или в чтении» (noteSurface)
 │   ├── test/                   # Vitest setup, readingPipeline.ts (деревья конвейера чтения для тестов), sidebarStrip.ts (ширина лент миниатюр в JSDOM)
@@ -362,9 +362,9 @@ local-arena/
 │   ├── audit-vite.mjs          # Свой Vite браузерной проверки: свободный порт, кэш зависимостей во временной папке
 │   ├── selection-menu-audit.mjs, sidebar-action-audit.mjs, detail-image-geometry-audit.mjs, top-row-wrap-audit.mjs, narrow-window-audit.mjs, reading-mode-audit.mjs, paste-feed-audit.mjs, element-drag-scroll-audit.mjs # Самостоятельные браузерные проверки на audit-vite.mjs
 │   ├── sidebar-strip-audit.mjs # Лента миниатюр меню: своя сборка для продакшена, перетаскивание края, полное чтение (SPEC_SIDEBAR_STRIP.md)
-│   ├── element-open-audit.mjs     # Открытие карточки со статьёй 100 КБ в WebKit: страница src/dev/ElementOpenAuditRoute.tsx, собранная для продакшена, время от щелчка до кадра с целой статьёй (SPEC_READING_MODE.md, Ч14)
+│   ├── element-open-audit.mjs     # Открытие элемента со статьёй 100 КБ в WebKit: страница src/dev/ElementOpenAuditRoute.tsx, собранная для продакшена, время от щелчка до кадра с целой статьёй (SPEC_READING_MODE.md, Ч14)
 │   ├── fixtures/reading-mode.md # Заметка проверки режима чтения: код, Mermaid, таблицы, выноски, формулы, HTML, сноски, вставки, задачи
-│   ├── fixtures/list-of-images.md, fixtures/media-shapes.md, picture-rows.mjs # Заметки картинок (тело карточки клиппера байт в байт; картинки в списках, абзацах, цитатах) и их замеры для test:reading-mode и test:editing (SPEC_READING_MODE.md, Ч15)
+│   ├── fixtures/list-of-images.md, fixtures/media-shapes.md, picture-rows.mjs # Заметки картинок (тело элемента клиппера байт в байт; картинки в списках, абзацах, цитатах) и их замеры для test:reading-mode и test:editing (SPEC_READING_MODE.md, Ч15)
 │   ├── x-thread-smoke.mjs      # Собранное расширение: цепочка автора X во временном Chromium, сеть перехвачена
 │   ├── fetch-ytdlp.mjs         # Загрузка распакованной сборки yt-dlp (onedir, сумма SHA-256) в ресурсы бандла
 │   ├── disposable-app-home.mjs # Свой HOME в папке прогона для скриптов, которые запускают помощника
@@ -420,7 +420,7 @@ local-arena/
 │   └── collection-order.json       # Ручной порядок коллекций (SPEC_COLLECTION_ORDER.md, PLAN 51.52)
 ├── Collections/
 │   └── Красивый веб.md             # Коллекция (frontmatter type: channel)
-├── Cards/
+├── Elements/
 │   ├── sunset-tokyo.md             # Метаданные (frontmatter + wikilinks)
 │   ├── stripe-homepage.md          # Ссылка (frontmatter, тело пустое)
 │   └── crdt-article.md             # Статья (frontmatter + текст)
@@ -437,8 +437,8 @@ local-arena/
 ~/Library/Application Support/com.mine.app/vaults/<vault-id>/  # Local derived store
 ├── index.db
 ├── cloud-waits.json                # Журнал ожиданий iCloud по сессиям
-├── first-element.json                 # Пометка первой карточки показана
-├── space-onboarding.json           # В пространстве была карточка: онбординг ленты не возвращается
+├── first-element.json                 # Пометка первого элемента показана
+├── space-onboarding.json           # В пространстве был элемент: онбординг ленты не возвращается
 ├── owner-path.json                 # Владелец папки: копия пространства vs переезд
 ├── collection-order-copy.json      # Копия порядка коллекций этого Мака (SPEC_COLLECTION_ORDER.md)
 ├── collection-order.lock           # Межпроцессная запись порядка коллекций
@@ -448,7 +448,7 @@ local-arena/
     └── audio/
 ```
 
-Коллекции = `.md` файлы с `type: channel` (метаданные в frontmatter: color, icon; ручной порядок в `.mine/collection-order.json` по решению 24.11.2026, `SPEC_COLLECTION_ORDER.md`, PLAN 51.52; старый `position` страницы читается только для разового перехода). Блок = `.md` файл + опциональный медиафайл. Collection membership — через `Mine Collections` с quoted Obsidian wikilinks, например `- "[[Красивый веб]]"`; `tags` остаётся пользовательским Obsidian-полем.
+Коллекции = `.md` файлы с `type: channel` (метаданные в frontmatter: color, icon; ручной порядок в `.mine/collection-order.json` по решению 24.11.2026, `SPEC_COLLECTION_ORDER.md`, PLAN 51.52; старый `position` страницы читается только для разового перехода). Элемент = `.md` файл + опциональный медиафайл. Collection membership — через `Mine Collections` с quoted Obsidian wikilinks, например `- "[[Красивый веб]]"`; `tags` остаётся пользовательским Obsidian-полем.
 
 ## Git
 
@@ -494,7 +494,7 @@ local-arena/
 
 ## Test data
 
-Тестовый vault: `~/Desktop/Тест/` — сохранённые блоки из расширения (статьи, Twitter, Instagram, YouTube).
+Тестовый vault: `~/Desktop/Тест/` — сохранённые элементы из расширения (статьи, Twitter, Instagram, YouTube).
 
 ## Development
 
@@ -529,19 +529,19 @@ bun run test:edge-states       # Browser edge-states showcase acceptance (requir
 bun run test:sidebar-reorder   # Browser sidebar collection reorder gesture acceptance (requires running dev server)
 bun run test:selection-menu    # Меню Connect поиска и меню выделения Detail в Chromium без окна (свой Vite)
 bun run test:sidebar-actions   # Кнопка Connect строки бокового меню: поля 8px и ширина во всех состояниях (свой Vite)
-bun run test:top-row           # Действия выделения во втором ряду только при нехватке места, карточка, лента и граф всегда в одном ряду, сжатие меню (свой Vite)
+bun run test:top-row           # Действия выделения во втором ряду только при нехватке места, элемент, лента и граф всегда в одном ряду, сжатие меню (свой Vite)
 bun run test:narrow-window     # Узкое окно: меню рядом с лентой и поверх неё на ширинах 1200, 750, 749, 740, 739, 700, 670 рядом с лентой и 669, 400, 390 поверх неё, низ панели у низа окна, закрытие, движение, переходы через порог (свой Vite)
-bun run test:sidebar-strip     # Лента миниатюр меню: край от 280 до 2170 px в окне 2560 px, плитки по ширине в каждом кадре, ноль чтений превью и повторных картинок, кадры до 16,7 мс; полное чтение 10 000 карточек (страница для продакшена, Rust-тест оптимизированный); переход List и таблицы под перетаскиванием края на пружине в Full, Minimal и Off
-bun run test:detail-image-geometry # Рамка изображения Detail: подмена превью оригиналом, contain, resize; раскладка открытой карточки: содержимое по центру между меню и панелью, переход в мобильный вид, панель в нём не шире колонки чтения по центру, медиа в теле по центру, коробка видео равна рамке, своя прокрутка панели до последней карточки (свой Vite)
+bun run test:sidebar-strip     # Лента миниатюр меню: край от 280 до 2170 px в окне 2560 px, плитки по ширине в каждом кадре, ноль чтений превью и повторных картинок, кадры до 16,7 мс; полное чтение 10 000 элементов (страница для продакшена, Rust-тест оптимизированный); переход List и таблицы под перетаскиванием края на пружине в Full, Minimal и Off
+bun run test:detail-image-geometry # Рамка изображения Detail: подмена превью оригиналом, contain, resize; раскладка открытого элемента: содержимое по центру между меню и панелью, переход в мобильный вид, панель в нём не шире колонки чтения по центру, медиа в теле по центру, коробка видео равна рамке, своя прокрутка панели до последнего элемента (свой Vite)
 bun run test:x-thread          # Сборка расширения, цепочка автора X и сценарии новой версии веб-приложения X (x-web-smoke) во временном Chromium, сеть перехвачена
 bun run test:reading-mode      # Режим чтения статьи: фикстура scripts/fixtures/reading-mode.md в Detail, обе темы, 1600 и 900 в ширину, перенос, код, маркер, HTML, таблицы, Mermaid, выноски, KaTeX, сноски, вставки, флажки, без сетевых запросов (свой Vite)
 bun run test:browser           # Сам собирает фикстуру холодного пространства, поднимает Vite и запускает браузерные проверки по списку scripts/browser-audits.mjs: все test:* с браузером
 bun run test:focus-ring        # WebKit: ни одной рамки фокуса браузера в главном окне (свой Vite)
-bun run test:paste-feed        # WebKit: настоящий ⌘V над лентой вставляет один раз в каждом её состоянии, в поле, меню, оверлее и при открытой карточке не вставляет (свой Vite)
-bun run test:element-drag-scroll  # WebKit: карточка у верхнего и нижнего края ленты и за ними ленту не прокручивает, список бокового меню у своего края прокручивается, нажатие отдаёт карточке фокус (свой Vite)
+bun run test:paste-feed        # WebKit: настоящий ⌘V над лентой вставляет один раз в каждом её состоянии, в поле, меню, оверлее и при открытом элементе не вставляет (свой Vite)
+bun run test:element-drag-scroll  # WebKit: элемент у верхнего и нижнего края ленты и за ними ленту не прокручивает, список бокового меню у своего края прокручивается, нажатие отдаёт элементу фокус (свой Vite)
 bun run test:image-preview     # WebKit: движение просмотра изображения покадрово: первый и последний кадр на источнике, разворот, клавиатура, Off и Minimal (`mine.motion`, системная настройка без ключа), ввод во время движения, оригинал ещё в загрузке; с IMAGE_PREVIEW_STRIP_DIR пишет полосы кадров (свой Vite)
-bun run test:element-peek-motion  # WebKit: окно карточки на трёх уровнях движения покадрово: подъём и уход Minimal, подсказка закрытия на прямой ухода (ОУ4), Off сразу, Full из карточки и обратно, переход в полный вид и обратно на трёх уровнях (О17, ОУ7), уровень на корне до первого рендера (свой Vite)
-bun run test:element-open         # WebKit: открытие карточки со статьёй 100 КБ на заново загруженной странице: части сборки открытой карточки загружены до щелчка, время от щелчка до кадра с целой статьёй (предел 100 мс, известное исключение с потолком в 1,3 наибольшего замера, сейчас 340 мс, SPEC_READING_MODE.md, Ч14); своя сборка для продакшена
+bun run test:element-peek-motion  # WebKit: окно элемента на трёх уровнях движения покадрово: подъём и уход Minimal, подсказка закрытия на прямой ухода (ОУ4), Off сразу, Full из элемента и обратно, переход в полный вид и обратно на трёх уровнях (О17, ОУ7), уровень на корне до первого рендера (свой Vite)
+bun run test:element-open         # WebKit: открытие элемента со статьёй 100 КБ на заново загруженной странице: части сборки открытого элемента загружены до щелчка, время от щелчка до кадра с целой статьёй (предел 100 мс, известное исключение с потолком в 1,3 наибольшего замера, сейчас 340 мс, SPEC_READING_MODE.md, Ч14); своя сборка для продакшена
 bun run test:tooltip-motion    # WebKit: подсказки ряда кнопок покадрово на трёх уровнях: первая после задержки со своим появлением, следующая сразу целиком на своём месте, прежняя уходит в том же кадре, никогда двух, текст в каждом кадре внутри подложки, уход с кнопок и из окна своим уходом, Tab сразу, зазор 4 px от видимой плашки кнопки в рядах 40 и 30 и после переворота (свой Vite)
 bun run test:swipe-scroller    # WebKit: жест над элементом с горизонтальной прокруткой: ответ страницы и настоящее колесо над таблицей статьи и блоком кода, в том числе на краю (свой Vite)
 bun run test:native-shell      # Packaged macOS WKWebView + real Tauri invoke smoke

@@ -113,6 +113,10 @@ fn run(app: &AppHandle, vault: &VaultLayout, reason: &str) {
     let root = vault.root().display().to_string();
     match folder::classify(vault) {
         Ok(case) if case.moves() => {}
+        Ok(MoveCase::Moved) => {
+            settle_space(app, vault, reason);
+            return;
+        }
         Ok(case) => {
             log_case(&root, case, reason);
             return;
@@ -135,11 +139,14 @@ fn run(app: &AppHandle, vault: &VaultLayout, reason: &str) {
             }
             // Step 9.
             log::info!(
-                "the folder of elements of {root} moved (case {}, {}): {} files, {} left in {LEGACY_ELEMENTS_DIR}/ under a taken name",
+                "the folder of elements of {root} moved (case {}, {}): {} files, {} left in {LEGACY_ELEMENTS_DIR}/ under a taken name; pictures: folder whole {}, {} files moved, {} already in place",
                 report.case.letter(),
                 reason,
                 report.files,
-                report.left.len()
+                report.left.len(),
+                report.derived.whole_folder,
+                report.derived.moved,
+                report.derived.dropped
             );
             for path in &report.left {
                 log::info!("the folder of elements of {root}: {path} stays, its name is taken");
@@ -212,6 +219,48 @@ fn move_space(app: &AppHandle, vault: &VaultLayout) -> Result<Option<MoveReport>
     drop(session);
     drop(hold);
     Ok(Some(report))
+}
+
+/// A space that moved already: pictures and index paths left under the old
+/// folder go to the new one, under the lock alone and the session, and the
+/// tabs read the feed again ([`folder::settle_moved`]).
+fn settle_space(app: &AppHandle, vault: &VaultLayout, reason: &str) {
+    let root = vault.root().display().to_string();
+    let state = app.state::<AppState>();
+    let Some(space) = state.spaces.by_root(vault.root()) else { return };
+    if !index_ready(vault) {
+        return;
+    }
+    let needed = db::open_or_create(&vault.index_db_path()).is_ok_and(|conn| folder::needs_settling(vault, &conn));
+    if !needed {
+        return;
+    }
+    let settled = folder::hold_exclusive(vault).and_then(|hold| {
+        let session = space.vault_state.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(vs) = session.as_ref().filter(|vs| vs.vault.root() == vault.root()) else {
+            return Ok(None);
+        };
+        folder::settle_moved(&hold, &vs.vault, &vs.conn).map(Some)
+    });
+    match settled {
+        Ok(Some(settled)) if settled.changed() => {
+            log::info!(
+                "the folder of elements of {root} settled ({reason}): pictures: folder whole {}, {} files moved, {} already in place; {} index paths now in Elements/",
+                settled.derived.whole_folder,
+                settled.derived.moved,
+                settled.derived.dropped,
+                settled.index_paths
+            );
+            crate::commands::space_events::emit_to_space_root(
+                app,
+                vault.root(),
+                "vault-changed",
+                VaultChangedPayload::from_outside(vault.root().to_string_lossy().into_owned()),
+            );
+        }
+        Ok(_) => {}
+        Err(error) => log::warn!("the folder of elements of {root} was not settled: {error}"),
+    }
 }
 
 fn log_case(root: &str, case: MoveCase, reason: &str) {

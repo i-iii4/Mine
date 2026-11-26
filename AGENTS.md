@@ -16,10 +16,10 @@
 - `ARCHITECTURE.md` — архитектура, компоненты, ключевые решения
 - `PLAN.md` — план реализации по фазам
 - `DEVLOG.md` — история изменений и принятые решения
-- `SPEC_PRD.md` — PRD: модель данных, типы блоков, интерфейс
+- `SPEC_PRD.md` — PRD: модель данных, типы элементов, интерфейс
 - `SPEC_USECASES.md` — юзкейсы и сценарии использования
-- `SPEC_ELEMENT.md` — спецификация domain/block (эталонный модуль)
-- `SPEC_DISPLAY_TITLE.md` — видимый заголовок карточки: body H1 как контент, `frontmatter.title` только как legacy fallback
+- `SPEC_ELEMENT.md` — спецификация domain/element (эталонный модуль)
+- `SPEC_DISPLAY_TITLE.md` — видимый заголовок элемента: body H1 как контент, `frontmatter.title` только как legacy fallback
 - `SPEC_DOMAIN.md` — спецификации domain/tag, channel, vault, search
 - `SPEC_STORAGE.md` — спецификации storage/db, index, files, thumbnails
 - `SPEC_INTEGRATION.md` — спецификации watcher/events, handler, commands
@@ -29,26 +29,26 @@
 - `SPEC_SAVE_CORE.md` — общее Rust/WASM-ядро реализовано; контракт операций и открытая реальная приёмка в docs/save-core-acceptance.md, статусы SC0–SC7 в PLAN.md
 - `SPEC_GRID.md` — спецификация zero-jank masonry grid: Canvas measureText precomputation, dual-path (native grid-lanes + virtualized JS), детерминистические высоты
 - `SPEC_THUMBNAILS.md` — спецификация thumbnail pipeline: two-phase (Rust instant placeholder + WebView async upgrade), event-driven sidebar, виртуализация, поддержка всех форматов расширения через native decoder
-- [SPEC_FEED_DISPLAY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FEED_DISPLAY.md>): настройки отображения ленты: кнопка Display, порядок, вид карточек (Media and Text, Text on Hover, Media Only), расстояние; реализовано 30.09.2026, третий вид и новые названия 11.11.2026
-- `SPEC_FEED_SCROLL_PERFORMANCE.md` — контракт canvas-feel бесконечной ленты: velocity-aware render runway, окно приоритета, подготовка картинки карточки сразу после монтирования (15.11.2026, предзагрузчик снят), диагностика, проверка `test:feed-images`
+- [SPEC_FEED_DISPLAY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FEED_DISPLAY.md>): настройки отображения ленты: кнопка Display, порядок, вид элементов (Media and Text, Text on Hover, Media Only), расстояние; реализовано 30.09.2026, третий вид и новые названия 11.11.2026
+- `SPEC_FEED_SCROLL_PERFORMANCE.md` — контракт canvas-feel бесконечной ленты: velocity-aware render runway, окно приоритета, подготовка картинки элемента сразу после монтирования (15.11.2026, предзагрузчик снят), диагностика, проверка `test:feed-images`
 - `SPEC_GRID_LAYOUT_READINESS.md` — deterministic live geometry: render-ready gate, committed prefix, skeleton envelope, deep fast-scroll acceptance
-- `SPEC_ELEMENT_MEDIA_GEOMETRY.md` — геометрия медиа-карточки: размеры артефакта пишет генератор превью, размеры источника остаются у autoplay/Resolution, кламп пропорции как единственная точка обрезки; видеокарточка с 30.09.2026 тоже берёт форму постера
+- `SPEC_ELEMENT_MEDIA_GEOMETRY.md` — геометрия медиа-элемента: размеры артефакта пишет генератор превью, размеры источника остаются у autoplay/Resolution, кламп пропорции как единственная точка обрезки; видеоэлемент с 30.09.2026 тоже берёт форму постера
 - `SPEC_FEED_VIDEO.md` — desktop feed video contract: четыре surfaces, `feed_playback` descriptor, autoplay gating standard/heavy
 - `SPEC_GRAPH_VIEW.md` — спецификация Graph View: Canvas force-directed graph на базе решения Longevity Landscape, graph snapshot read model, коллекции/wikilinks/related notes, физика, UX и проверки
-- `SPEC_GROUP_SELECTION.md` — групповое выделение в Grid: marquee/keyboard selection, batch card actions, selection-scoped меню
+- `SPEC_GROUP_SELECTION.md` — групповое выделение в Grid: marquee/keyboard selection, batch element actions, selection-scoped меню
 - [SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AUDIT_FIXES.md>): исправления по повторному аудиту 29.09.2026: контракты сохранения исходного текста, записи со сверкой, привязки операций клиппера, каталог находок А2 по А10 и то, что не делаем; этапы 1 по 12 реализованы 30.09.2026 и 01.10.2026 (этап 9: третий аудит по 836a00c, этапы 10, 11, 12: приёмки по 1f2766e, 792e3de, 8cfb1f34), живая приёмка за пользователем
-- `SPEC_ELEMENT_STATES.md`: единые состояния карточки (наведение, фокус, выделение) и связи карточки с коллекциями в боковом меню; реализовано 28.09.2026
+- `SPEC_ELEMENT_STATES.md`: единые состояния элемента (наведение, фокус, выделение) и связи элемента с коллекциями в боковом меню; реализовано 28.09.2026
 - `SPEC_ARTICLE_AUDIO.md` — manual article audio renditions: speech prep, derived audio state, controls. **Функция выключена** (Cargo feature `article-audio` вне `default`, `ARTICLE_AUDIO_ENABLED = false`); процедура включения — в самой спецификации
-- `SPEC_TEXT_SELECTION_EXTRACTION.md` — извлечение выделенного текста статьи в отдельный article-блок и удаление фрагмента из source `.md`
+- `SPEC_TEXT_SELECTION_EXTRACTION.md` — извлечение выделенного текста статьи в отдельный article-элемент и удаление фрагмента из source `.md`
 - `SPEC_MEDIA_ASSET_ACTIONS.md` — media-level hover/drag/actions для конкретного local media asset, независимо от frontmatter/body source
-- `SPEC_INLINE_MEDIA_EXTRACTION.md` — спецификация перетаскивания inline-изображений из статьи в отдельный блок с односторонней связью на исходную заметку
-- `SPEC_ELEMENT_MERGE.md` — batch Merge для выбранных карточек: reorder dialog, Markdown composition, media reuse, relationship preservation
+- `SPEC_INLINE_MEDIA_EXTRACTION.md` — спецификация перетаскивания inline-изображений из статьи в отдельный элемент с односторонней связью на исходную заметку
+- `SPEC_ELEMENT_MERGE.md` — batch Merge для выбранных элементов: reorder dialog, Markdown composition, media reuse, relationship preservation
 - `SPEC_IDENTITY_ROBUSTNESS.md` — спецификация укрепления filename-based identity: rename detection через content hash, iCloud conflict UX, NFC normalization, semantic filename collision suffix — без служебных id во frontmatter
-- `SPEC_OBSIDIAN_WIKILINKS.md` — inline media в body как Obsidian wikilink `![[name|alt]]`; один canonical syntax на write, оба syntax на read, render preprocessor в frontend, опциональная migration CLI для legacy блоков
+- `SPEC_OBSIDIAN_WIKILINKS.md` — inline media в body как Obsidian wikilink `![[name|alt]]`; один canonical syntax на write, оба syntax на read, render preprocessor в frontend, опциональная migration CLI для legacy элементов
 - `SPEC_OBSIDIAN_MARKDOWN_COMPAT.md` — совместимость с обычными Obsidian `.md` без Mine frontmatter: implicit article read-model, optional metadata overlay, no rewrite on read
 - `SPEC_COLLECTIONS_OBSIDIAN_LINKS.md` — implemented migration: collections as Obsidian pages, `Mine Collections` values as quoted wikilinks, legacy formats handled by CLI migration
 - `SPEC_SEARCH.md` — Hybrid Search: FTS5 lexical/alias retrieval, searchable metadata chunks, chunk fuzzy matching, локальные multilingual semantic embeddings (fastembed), deterministic fusion/rerank
-- `SPEC_SEARCH_OVERLAY.md` — поиск по блокам: модальный overlay (`Cmd+F`), список результатов с подсветкой первого совпадения, превью-карточка справа; заменяет невидимый грид-фильтр main search
+- `SPEC_SEARCH_OVERLAY.md` — поиск по элементам: модальный overlay (`Cmd+F`), список результатов с подсветкой первого совпадения, превью-элемент справа; заменяет невидимый грид-фильтр main search
 - `SPEC_SETTINGS_WINDOW.md` — отдельное окно настроек: Appearance / Spaces / Orphans (сироты-медиа с batch delete/convert), межоконная синхронизация
 - `SPEC_DISTRIBUTION.md` — production-контракт подписи, доставки, обновлений, диагностики; статус DEFERRED по явному продуктовому решению
 - `SPEC_STARTUP_PERFORMANCE.md` — принятый контракт мгновенного запуска: окно и local snapshot образуют отдельный critical path, а клиппер/freshness/preview maintenance выполняются после первого интерактивного кадра
@@ -68,7 +68,7 @@
 |---|---|
 | Tauri v2 | Десктопная оболочка, системные API, файловый доступ |
 | Rust | Бэкенд: файловые операции, индексирование, thumbnails |
-| rusqlite | SQLite + FTS5 — поисковый индекс и связи между блоками |
+| rusqlite | SQLite + FTS5 — поисковый индекс и связи между элементами |
 | notify | File watcher — отслеживание изменений в vault |
 | image + ab_glyph + imageproc | Генерация thumbnails (изображения — resize, статьи — text-to-image) |
 | mp4 + openh264 | Извлечение видеокадра для thumbnails (H.264 MP4, native decoder) |
@@ -89,14 +89,14 @@
 | lucide-react | Иконки (замена ручных SVG) |
 | class-variance-authority | Варианты компонентов (CVA) |
 | tw-animate-css | CSS-анимации для Tailwind v4 (Dialog, DropdownMenu, ContextMenu) |
-| @dnd-kit | Drag-and-drop: сортировка каналов, перетаскивание карточек на теги |
+| @dnd-kit | Drag-and-drop: сортировка каналов, перетаскивание элементов на теги |
 | react-markdown + remark-gfm | Рендеринг markdown в Detail.tsx и popup расширения |
 | @tailwindcss/typography | Стилизация prose-контента (статьи) |
 | Defuddle | Извлечение статей + Markdown-конвертация + YouTube-транскрипты (content script) |
 | src/lib/masonryLayout.ts | Кастомный virtualized masonry layout engine |
-| src/lib/elementAspect.ts | Политика кадрирования: кламп пропорции карточки `1:2 … 2:1` |
+| src/lib/elementAspect.ts | Политика кадрирования: кламп пропорции элемента `1:2 … 2:1` |
 | src/lib/motion.ts | Единая настройка уменьшения движения для программных анимаций и прокрутки |
-| src/lib/feedDisplay.ts | Параметры ленты: порядок и вид карточек (`cards`, `media`, `media-only`), хранение между запусками |
+| src/lib/feedDisplay.ts | Параметры ленты: порядок и вид элементов (`elements`, `media`, `media-only`), хранение между запусками |
 | ESLint 10 + typescript-eslint | Линтинг фронтенда (TypeScript) |
 | Vitest + Testing Library | Frontend-тесты (`bun run test:frontend`) |
 | Playwright + pngjs | Browser acceptance gates: Feed, Graph, cold-space, sidebar reorder |
@@ -131,7 +131,7 @@ local-arena/
 │   │   ├── source_video_download.rs # Download Media: yt-dlp, склейка, прогресс, отмена
 │   │   ├── domain/             # Чистая бизнес-логика (без Tauri, без SQLite)
 │   │   │   ├── mod.rs
-│   │   │   ├── block.rs        # Block, BlockType, frontmatter parsing
+│   │   │   ├── element.rs      # ElementFile, FrontmatterType, frontmatter parsing
 │   │   │   ├── channel.rs      # Channel (promoted tag)
 │   │   │   ├── collection.rs   # Collection helpers
 │   │   │   ├── markdown.rs     # Чистые Markdown-трансформации body
@@ -148,7 +148,7 @@ local-arena/
 │   │   │   ├── reconcile.rs    # Filesystem-first реконсиляция source vault ↔ индекс
 │   │   │   ├── root_guard.rs   # Страж корня: массовые удаления только при живом корне с тем же vault_id
 │   │   │   ├── source_mutation.rs # Атомарные multi-file мутации source с rollback
-│   │   │   ├── block_queries.rs # Block read models + row hydration
+│   │   │   ├── element_queries.rs # Element read models + row hydration
 │   │   │   ├── channel_index.rs # Collection persistence owner
 │   │   │   ├── vault_conflicts.rs # Vault filename conflict queries
 │   │   │   ├── projection.rs   # ProjectionRevision + atomic route snapshots
@@ -173,7 +173,7 @@ local-arena/
 │   │   ├── import/             # Импорт из внешних сервисов
 │   │   │   ├── mod.rs
 │   │   │   ├── arena_api.rs    # Are.na HTTP-клиент (ureq)
-│   │   │   └── importer.rs     # Маппинг Are.na → local blocks
+│   │   │   └── importer.rs     # Маппинг Are.na → local elements
 │   │   └── commands/           # Tauri commands (тонкий слой, без логики)
 │   │       ├── mod.rs
 │   │       ├── state.rs        # AppState, VaultState, CommandError (composition root)
@@ -183,7 +183,7 @@ local-arena/
 │   │       ├── thumbnails.rs   # Thumbnail commands (Phase 2 upgrades)
 │   │       ├── native_shell_smoke.rs # Packaged WKWebView IPC smoke report
 │   │       ├── window_chrome.rs # Native View-menu projection for Sidebar state
-│   │       ├── blocks.rs       # → вызывает domain + storage
+│   │       ├── elements.rs     # → вызывает domain + storage
 │   │       ├── channels.rs     # list/create/delete/reorder channels
 │   │       ├── conflicts.rs    # Vault conflict resolution
 │   │       ├── clipper_setup.rs # Установка помощника клиппера и его самопочинка во время работы
@@ -219,17 +219,17 @@ local-arena/
 │   │   ├── grid/               # Grid interaction geometry/controllers
 │   │   ├── MainSecondaryChrome.tsx # Main route secondary chrome
 │   │   ├── FeedDisplayMenu.tsx # Кнопка Display и панель: Sort, Show, Spacing (SPEC_FEED_DISPLAY)
-│   │   ├── FeedElement.tsx            # Адаптивная карточка по типу блока (5 типов)
+│   │   ├── FeedElement.tsx            # Адаптивный элемент по типу элемента (5 типов)
 │   │   ├── Sidebar.tsx         # Каналы, счётчики, навигация
 │   │   ├── Detail.tsx          # Lightbox: просмотр, коллекции, навигация стрелками
 │   │   ├── VaultPicker.tsx     # Выбор vault через нативный диалог
-│   │   ├── DropZone.tsx        # Drag-and-drop файлов для создания блоков
-│   │   ├── ElementContextMenu.tsx # Контекстное меню карточки: коллекции, удаление
+│   │   ├── DropZone.tsx        # Drag-and-drop файлов для создания элементов
+│   │   ├── ElementContextMenu.tsx # Контекстное меню элемента: коллекции, удаление
 │   │   ├── SidebarResizeHandle.tsx # Ресайз-ручка сайдбара (pill-стиль)
 │   │   ├── NoticePanel.tsx # Единый вид уведомления: правый нижний угол, bg-popover
-│   │   ├── FirstElementMarker.tsx # Одноразовая пометка первой карточки (О19)
+│   │   ├── FirstElementMarker.tsx # Одноразовая пометка первого элемента (О19)
 │   │   ├── CloudRecommendation.tsx # Рекомендация Keep Downloaded по журналу ожиданий
-│   │   ├── CloudBadge.tsx      # Метка «содержимое в iCloud» в левом верхнем углу карточки
+│   │   ├── CloudBadge.tsx      # Метка «содержимое в iCloud» в левом верхнем углу элемента
 │   │   ├── IndexingProgress.tsx # Уведомление о ходе индексации в правом нижнем углу
 │   │   ├── SpaceUnavailable.tsx # Экран недоступной папки: missing и access_denied
 │   │   ├── ScreenState.tsx     # Общая раскладка полноэкранных состояний: колонка, заголовок, текст, кнопки
@@ -295,7 +295,7 @@ local-arena/
 │   └── layout.json                 # Целевые папки записи (читают и приложение, и расширение)
 ├── Collections/
 │   └── Красивый веб.md             # Коллекция (frontmatter type: channel)
-├── Cards/
+├── Elements/
 │   ├── sunset-tokyo.md             # Метаданные (frontmatter + wikilinks)
 │   ├── stripe-homepage.md          # Ссылка (frontmatter, тело пустое)
 │   └── crdt-article.md             # Статья (frontmatter + текст)
@@ -311,15 +311,15 @@ local-arena/
 ~/Library/Application Support/com.mine.app/vaults/<vault-id>/  # Local derived store
 ├── index.db
 ├── cloud-waits.json                # Журнал ожиданий iCloud по сессиям
-├── first-element.json                 # Пометка первой карточки показана
-├── space-onboarding.json           # В пространстве была карточка: онбординг ленты не возвращается
+├── first-element.json                 # Пометка первого элемента показана
+├── space-onboarding.json           # В пространстве был элемент: онбординг ленты не возвращается
 ├── owner-path.json                 # Владелец папки: копия пространства vs переезд
 └── cache/
     ├── thumbs/
     └── audio/
 ```
 
-Коллекции = `.md` файлы с `type: channel` (метаданные в frontmatter: position, color, icon). Блок = `.md` файл + опциональный медиафайл. Collection membership — через `Mine Collections` с quoted Obsidian wikilinks, например `- "[[Красивый веб]]"`; `tags` остаётся пользовательским Obsidian-полем.
+Коллекции = `.md` файлы с `type: channel` (метаданные в frontmatter: position, color, icon). Элемент = `.md` файл + опциональный медиафайл. Collection membership — через `Mine Collections` с quoted Obsidian wikilinks, например `- "[[Красивый веб]]"`; `tags` остаётся пользовательским Obsidian-полем.
 
 ## Git
 
@@ -353,7 +353,7 @@ local-arena/
 
 ## Test data
 
-Тестовый vault: `~/Desktop/Тест/` — сохранённые блоки из расширения (статьи, Twitter, Instagram, YouTube).
+Тестовый vault: `~/Desktop/Тест/` — сохранённые элементы из расширения (статьи, Twitter, Instagram, YouTube).
 
 ## Development
 

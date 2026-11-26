@@ -523,3 +523,203 @@ fn a_new_space_gets_the_three_folders_with_elements() {
         ["Collections", NEW, "Media"]
     );
 }
+
+// ─── The pictures in the derived store (26.11.2026) ─────────────────────────
+
+/// A space laid out by an earlier Mine whose previews are made: a gallery
+/// of three pictures, a picture in a folder of its own inside the old
+/// folder, and a text.
+fn earlier_with_previews() -> Space {
+    use crate::storage::derived_preview::fixtures::{picture, Colour};
+    let space = Space::earlier();
+    picture(&space.vault.root().join("Media/red.jpg"), Colour::Red);
+    picture(&space.vault.root().join("Media/green.jpg"), Colour::Green);
+    picture(&space.vault.root().join(format!("{OLD}/Sub/blue.jpg")), Colour::Blue);
+    space.write(
+        &format!("{OLD}/Gallery.md"),
+        "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nText.\n\n![[red.jpg]]\n\n![[green.jpg]]\n\n![[blue.jpg]]\n",
+    );
+    space.write(&format!("{OLD}/Sub/Blue.md"), "---\nsaved_at: 2026-04-21T00:00:00Z\n---\n![[blue.jpg]]\n");
+    space.write(&format!("{OLD}/Words.md"), &note("Words"));
+    space.reconcile();
+    let made = crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
+    assert!(made.regenerated >= 2 && made.failed.is_empty(), "{made:?}");
+    space
+}
+
+/// Every path the previews of the index name in the derived store, and
+/// whether the file is there.
+fn preview_files(space: &Space) -> Vec<(String, bool)> {
+    let mut statement = space.conn.prepare("SELECT preview_manifest FROM elements WHERE preview_manifest IS NOT NULL").unwrap();
+    let manifests: Vec<String> = statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+    let mut files = Vec::new();
+    for manifest in manifests {
+        let value: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        let mut paths = vec![value["primary_preview_path"].as_str().map(str::to_owned)];
+        paths.extend(value["tiles"].as_array().into_iter().flatten().map(|tile| tile["preview_path"].as_str().map(str::to_owned)));
+        for path in paths.into_iter().flatten() {
+            let there = space.vault.thumbs_dir().join(&path).is_file();
+            files.push((path, there));
+        }
+    }
+    files.sort();
+    files
+}
+
+/// ЭН7.4, step 5: the previews follow their elements, and the rows name
+/// them where they are: the next preview pass makes nothing again and no
+/// picture stays under the old folder. On 26.11.2026 the rows kept the old
+/// paths: the feed drew empty frames and the pass made 708 previews again.
+#[test]
+fn the_previews_follow_their_elements_and_nothing_is_made_again() {
+    let space = earlier_with_previews();
+    let before = preview_files(&space);
+    assert!(before.iter().all(|(path, there)| *there && path.starts_with(&format!("{OLD}/"))), "{before:?}");
+
+    moved(space.run());
+
+    let after = preview_files(&space);
+    assert_eq!(after.len(), before.len());
+    assert!(after.iter().all(|(path, there)| *there && path.starts_with(&format!("{NEW}/"))), "{after:?}");
+    assert!(!space.vault.thumbs_dir().join(OLD).exists());
+    let again = crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
+    assert_eq!(again.regenerated, 0, "{again:?}");
+    assert!(again.failed.is_empty(), "{again:?}");
+    assert!(!space.vault.thumbs_dir().join(OLD).exists());
+}
+
+/// ЭН7.5: a sweep of thumbnails that listed the elements before the move
+/// and makes their pictures after it makes nothing under the old paths:
+/// its element is under a new slug now, with its picture. On 26.11.2026 the
+/// sweep of the opening made 801 pictures again in a new folder of
+/// pictures named as the old folder.
+#[test]
+fn a_sweep_listed_before_the_move_makes_nothing_under_the_old_folder() {
+    use crate::watcher::handler::{thumb_job_hooks, thumb_sweep};
+    let space = earlier_with_previews();
+    // The sweep waits at its first element until the folder moved.
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = std::sync::Mutex::new(Some(released));
+    thumb_job_hooks::before_job_in(space.vault.root(), move |_| {
+        if let Some(released) = released.lock().unwrap().take() {
+            released.recv().unwrap();
+        }
+    });
+    let (finished, generated) = std::sync::mpsc::channel();
+    thumb_job_hooks::on_finished_in(space.vault.root(), finished);
+    // A picture the folder took with it: the sweep finds none at the old path.
+    let listed = thumb_sweep(&space.conn, &space.vault, None, None).unwrap();
+    assert!(listed >= 3);
+
+    moved(space.run());
+    release.send(()).unwrap();
+
+    assert_eq!(generated.recv_timeout(std::time::Duration::from_secs(20)).unwrap(), 0);
+    assert!(!space.vault.thumbs_dir().join(OLD).exists(), "the sweep made pictures under the old folder");
+    let again = crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
+    assert_eq!(again.regenerated, 0, "{again:?}");
+}
+
+/// A writer of pictures that holds the lock for its element holds the move
+/// off until its picture is written; the picture then moves with the folder.
+#[test]
+fn a_picture_being_made_holds_the_move_until_it_is_written() {
+    let space = earlier_with_previews();
+    let making = hold_shared(&space.vault).unwrap();
+    let late = space.vault.thumb_path(&format!("{OLD}/Words"));
+    std::fs::write(&late, b"made during the move").unwrap();
+    let vault = space.vault.clone();
+    let (done, finished) = std::sync::mpsc::channel();
+    let mover = std::thread::spawn(move || {
+        let conn = db::open_or_create(&vault.index_db_path()).unwrap();
+        let hold = hold_exclusive(&vault).unwrap();
+        let outcome = move_locked(&hold, &vault, &conn, &NO_EDITS).unwrap();
+        done.send(()).unwrap();
+        outcome
+    });
+    assert!(finished.recv_timeout(std::time::Duration::from_millis(300)).is_err());
+    drop(making);
+    finished.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+    assert!(matches!(mover.join().unwrap(), MoveOutcome::Moved(_)));
+    assert_eq!(std::fs::read(space.vault.thumb_path(&format!("{NEW}/Words"))).unwrap(), b"made during the move");
+    assert!(!space.vault.thumbs_dir().join(OLD).exists());
+}
+
+/// A new `thumbs/Elements/` made by a pass while the move ran takes the
+/// moved pictures file by file; a picture of the same name already there
+/// stays and the old one goes.
+#[test]
+fn pictures_go_file_by_file_into_a_new_folder_made_meanwhile() {
+    let space = earlier_with_previews();
+    let made_meanwhile = space.vault.thumb_path(&format!("{NEW}/Gallery"));
+    std::fs::create_dir_all(made_meanwhile.parent().unwrap()).unwrap();
+    std::fs::write(&made_meanwhile, b"made meanwhile").unwrap();
+
+    let report = moved(space.run());
+
+    assert!(!report.derived.whole_folder);
+    assert!(report.derived.moved > 0 && report.derived.dropped == 1, "{:?}", report.derived);
+    assert_eq!(std::fs::read(&made_meanwhile).unwrap(), b"made meanwhile");
+    assert!(!space.vault.thumbs_dir().join(OLD).exists());
+    assert!(preview_files(&space).iter().all(|(_, there)| *there));
+}
+
+/// A space a build before this one moved: pictures made again under the
+/// old folder and rows naming them there. Its next opening puts both in the
+/// new folder; nothing is made again, and a second settling does nothing.
+#[test]
+fn a_space_moved_by_an_earlier_build_is_settled_at_its_next_opening() {
+    let space = earlier_with_previews();
+    moved(space.run());
+    // What the build of 26.11.2026 left.
+    let stray = space.vault.thumb_path(&format!("{OLD}/Gallery"));
+    std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
+    std::fs::write(&stray, b"made again under the old path").unwrap();
+    space
+        .conn
+        .execute(
+            &format!("UPDATE elements SET preview_manifest = replace(preview_manifest, '\"{NEW}/', '\"{OLD}/')"),
+            [],
+        )
+        .unwrap();
+    assert!(preview_files(&space).iter().any(|(_, there)| !there));
+    assert!(needs_settling(&space.vault, &space.conn));
+
+    let hold = hold_exclusive(&space.vault).unwrap();
+    let settled = settle_moved(&hold, &space.vault, &space.conn).unwrap();
+    drop(hold);
+
+    assert!(settled.changed());
+    assert!(settled.index_paths >= 2, "{settled:?}");
+    assert_eq!(settled.derived.dropped, 1, "{settled:?}");
+    assert!(!space.vault.thumbs_dir().join(OLD).exists());
+    assert!(preview_files(&space).iter().all(|(path, there)| *there && path.starts_with(&format!("{NEW}/"))));
+    let again = crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
+    assert_eq!(again.regenerated, 0, "{again:?}");
+    assert!(!needs_settling(&space.vault, &space.conn));
+    let hold = hold_exclusive(&space.vault).unwrap();
+    assert!(!settle_moved(&hold, &space.vault, &space.conn).unwrap().changed());
+}
+
+/// Case В: an element moved alone takes its pictures and its preview's
+/// tiles, and its row names them where they are.
+#[test]
+fn case_b_moves_the_pictures_of_each_element_it_moves() {
+    use crate::storage::derived_preview::fixtures::{picture, Colour};
+    let space = Space::earlier();
+    space.write_layout(NEW);
+    std::fs::remove_dir(space.vault.root().join(OLD)).unwrap();
+    picture(&space.vault.root().join("Media/red.jpg"), Colour::Red);
+    picture(&space.vault.root().join("Media/green.jpg"), Colour::Green);
+    space.write(&format!("{OLD}/Late.md"), "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nText.\n\n![[red.jpg]]\n\n![[green.jpg]]\n");
+    space.reconcile();
+    crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
+    assert!(preview_files(&space).iter().all(|(path, there)| *there && path.starts_with(&format!("{OLD}/"))));
+
+    assert_eq!(moved(space.run()).case, MoveCase::MoveBack);
+
+    let after = preview_files(&space);
+    assert!(!after.is_empty() && after.iter().all(|(path, there)| *there && path.starts_with(&format!("{NEW}/"))), "{after:?}");
+    let again = crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
+    assert_eq!(again.regenerated, 0, "{again:?}");
+}

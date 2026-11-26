@@ -315,6 +315,20 @@ fn spawn_thumb_jobs_worker(
                         cancelled = true;
                         break;
                     }
+                    #[cfg(test)]
+                    thumb_job_hooks::before_job(vault.root(), &job.element.slug);
+                    // The folder of elements does not move while this
+                    // element's picture is made, and an element a move took
+                    // elsewhere after the list was taken has no note at its
+                    // old path: its pictures went with it, and nothing is
+                    // made again under the old path (SPEC_ELEMENT_NAMING.md,
+                    // ЭН7.5). On 26.11.2026 a sweep listed before the move
+                    // made 801 pictures again under the old folder.
+                    let _hold = crate::storage::element_folder::hold_shared(&vault).ok();
+                    if std::fs::symlink_metadata(&job.source_path).is_err() {
+                        skipped += 1;
+                        continue;
+                    }
                     let thumb_path = vault.thumb_path(&job.element.slug);
 
                     let fresh = thumbnails::is_thumb_fresh_with_resolver(
@@ -465,6 +479,8 @@ fn spawn_thumb_jobs_worker(
                     "thumb-gen({label}): {} generated, {} skipped (fresh), {} levels made, {} metadata updates, {} total, cancelled={}",
                     generated, skipped, levels_made, metadata_updates, total, cancelled
                 );
+                #[cfg(test)]
+                thumb_job_hooks::finished(vault.root(), generated);
                 (generated + levels_made + metadata_updates, cancelled)
             }));
             match result {
@@ -480,6 +496,52 @@ fn spawn_thumb_jobs_worker(
         }) {
         Ok(_handle) => {}
         Err(e) => log::error!("failed to spawn thumb-gen-{label} thread: {e}"),
+    }
+}
+
+/// What a test sees of the thumbnail worker of one space: a call before
+/// each job, and the count it generated when it finished.
+#[cfg(test)]
+pub(crate) mod thumb_job_hooks {
+    use std::path::{Path, PathBuf};
+    use std::sync::{mpsc::Sender, Mutex, PoisonError};
+
+    type BeforeJob = std::sync::Arc<Mutex<dyn FnMut(&str) + Send>>;
+    static BEFORE: Mutex<Vec<(PathBuf, BeforeJob)>> = Mutex::new(Vec::new());
+    static FINISHED: Mutex<Vec<(PathBuf, Sender<usize>)>> = Mutex::new(Vec::new());
+
+    /// `hook` runs before each job of the worker of the space at `root`.
+    pub(crate) fn before_job_in(root: &Path, hook: impl FnMut(&str) + Send + 'static) {
+        BEFORE.lock().unwrap_or_else(PoisonError::into_inner).push((root.to_path_buf(), std::sync::Arc::new(Mutex::new(hook))));
+    }
+
+    /// `sender` hears the count each worker of the space at `root` generated.
+    pub(crate) fn on_finished_in(root: &Path, sender: Sender<usize>) {
+        FINISHED.lock().unwrap_or_else(PoisonError::into_inner).push((root.to_path_buf(), sender));
+    }
+
+    pub(super) fn before_job(root: &Path, slug: &str) {
+        // Run outside the list's lock: a hook may wait, and the workers of
+        // other tests go on.
+        let hooks: Vec<BeforeJob> = BEFORE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|(space, _)| space == root)
+            .map(|(_, hook)| hook.clone())
+            .collect();
+        for hook in hooks {
+            (hook.lock().unwrap_or_else(PoisonError::into_inner))(slug);
+        }
+    }
+
+    pub(super) fn finished(root: &Path, generated: usize) {
+        let hooks = FINISHED.lock().unwrap_or_else(PoisonError::into_inner);
+        for (space, sender) in hooks.iter() {
+            if space == root {
+                let _ = sender.send(generated);
+            }
+        }
     }
 }
 

@@ -8,13 +8,13 @@
 
 ## Why
 
-- **You own your data.** Every block is a Markdown file plus an optional media file on your disk. Open it in Obsidian, grep it, back it up, sync it through iCloud — it is just files.
-- **Built for scale.** A custom virtualized masonry grid stays smooth at 10,000+ blocks.
+- **You own your data.** Every element is a Markdown file plus an optional media file on your disk. Open it in Obsidian, grep it, back it up, sync it through iCloud — it is just files.
+- **Built for scale.** A custom virtualized masonry grid stays smooth at 10,000+ elements.
 - **Capture anywhere.** A Chrome/Safari web clipper saves pages, articles, tweets, and YouTube transcripts straight into your vault.
 
 ## Features
 
-- Visual masonry grid with five adaptive card types: image, link, article, video, social
+- Visual masonry grid with five adaptive element types: image, link, article, video, social
 - Channels (collections) as Obsidian pages — counts, colors, drag-to-sort
 - Web clipper (Chrome + Safari) with article extraction (Defuddle) over native messaging
 - Full-text search across the vault (SQLite FTS5)

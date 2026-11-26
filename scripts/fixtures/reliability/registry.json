@@ -5022,7 +5022,7 @@
         "extension/popup/lib/postSourceUrl.ts",
         "extension/popup/lib/postSourceUrl.test.ts"
       ],
-      "requirement": "SPEC_CLIPPER.md### Ссылка карточки при сохранении фото (25.08.2026)",
+      "requirement": "SPEC_CLIPPER.md### Ссылка элемента при сохранении фото (25.08.2026)",
       "tests": [
         "extension/popup/lib/postSourceUrl.test.ts"
       ],
