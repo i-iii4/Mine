@@ -42,11 +42,11 @@ function move(movementX: number, movementY: number): void {
 
 /** A surface as Radix marks it: `data-state` open or closed. */
 function surface(state: "open" | "closed" = "open"): HTMLElement {
-  const element = document.createElement("div");
-  element.setAttribute("data-state", state);
-  document.body.append(element);
-  removals.push(() => element.remove());
-  return element;
+  const node = document.createElement("div");
+  node.setAttribute("data-state", state);
+  document.body.append(node);
+  removals.push(() => node.remove());
+  return node;
 }
 
 /** MutationObserver reports in a microtask. */
@@ -110,111 +110,111 @@ describe("followMotionKey", () => {
   it("marks a surface a key opened, from its first frame", () => {
     install();
     key();
-    const element = surface();
-    removals.push(followMotionKey(element));
-    expect(element).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    const node = surface();
+    removals.push(followMotionKey(node));
+    expect(node).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
   });
 
   it("leaves a surface the pointer opened unmarked, and its closing by a click", async () => {
     install();
     press();
-    const element = surface();
-    removals.push(followMotionKey(element));
-    expect(element).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    const node = surface();
+    removals.push(followMotionKey(node));
+    expect(node).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
     press();
-    element.setAttribute("data-state", "closed");
+    node.setAttribute("data-state", "closed");
     await settle();
-    expect(element).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    expect(node).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
   });
 
   it("marks a surface the pointer opened when a key starts closing it", async () => {
     install();
     press();
-    const element = surface();
-    removals.push(followMotionKey(element));
+    const node = surface();
+    removals.push(followMotionKey(node));
     key();
-    element.setAttribute("data-state", "closed");
+    node.setAttribute("data-state", "closed");
     await settle();
-    expect(element).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    expect(node).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
   });
 
   it("keeps a surface a key opened marked whatever closes it", async () => {
     install();
     key();
-    const element = surface();
-    removals.push(followMotionKey(element));
+    const node = surface();
+    removals.push(followMotionKey(node));
     move(5, 5);
     press();
-    element.setAttribute("data-state", "closed");
+    node.setAttribute("data-state", "closed");
     await settle();
-    expect(element).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    expect(node).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
   });
 
   it("takes an opening again during the leaving as a new opening", async () => {
     install();
     key();
-    const element = surface();
-    removals.push(followMotionKey(element));
-    element.setAttribute("data-state", "closed");
+    const node = surface();
+    removals.push(followMotionKey(node));
+    node.setAttribute("data-state", "closed");
     await settle();
     press();
-    element.setAttribute("data-state", "open");
+    node.setAttribute("data-state", "open");
     await settle();
-    expect(element).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    expect(node).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
   });
 
   it("does not take a surface followed again for a new opening", () => {
     install();
     press();
-    const element = surface();
-    followMotionKey(element)();
+    const node = surface();
+    followMotionKey(node)();
     key();
-    removals.push(followMotionKey(element));
-    expect(element).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    removals.push(followMotionKey(node));
+    expect(node).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
   });
 
   it("does not mark a tooltip's change between its open states", async () => {
     install();
     press();
-    const element = surface();
-    element.setAttribute("data-state", "delayed-open");
-    removals.push(followMotionKey(element));
+    const node = surface();
+    node.setAttribute("data-state", "delayed-open");
+    removals.push(followMotionKey(node));
     key();
-    element.setAttribute("data-state", "instant-open");
+    node.setAttribute("data-state", "instant-open");
     await settle();
-    expect(element).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    expect(node).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
   });
 });
 
 describe("useMotionKeyRef", () => {
-  it("follows its element and passes it on to the caller's ref", () => {
+  it("follows its node and passes it on to the caller's ref", () => {
     install();
     key();
     const objectRef = createRef<HTMLDivElement>();
     const { result } = renderHook(() => useMotionKeyRef(objectRef));
-    const element = document.createElement("div");
-    result.current(element);
-    expect(objectRef.current).toBe(element);
-    expect(element).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    const node = document.createElement("div");
+    result.current(node);
+    expect(objectRef.current).toBe(node);
+    expect(node).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
     result.current(null);
     expect(objectRef.current).toBeNull();
 
     const callback = vi.fn();
     const { result: withCallback } = renderHook(() => useMotionKeyRef(callback));
-    withCallback.current(element);
-    expect(callback).toHaveBeenCalledWith(element);
+    withCallback.current(node);
+    expect(callback).toHaveBeenCalledWith(node);
   });
 
-  it("stops following the element it let go", async () => {
+  it("stops following the node it let go", async () => {
     install();
     press();
     const { result } = renderHook(() => useMotionKeyRef<HTMLElement>());
-    const element = surface();
-    result.current(element);
+    const node = surface();
+    result.current(node);
     result.current(null);
     key();
-    element.setAttribute("data-state", "closed");
+    node.setAttribute("data-state", "closed");
     await settle();
-    expect(element).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    expect(node).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
   });
 });

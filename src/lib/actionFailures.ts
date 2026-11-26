@@ -3,7 +3,7 @@
 //
 // An action whose menu or window has already closed has nowhere of its own to
 // say that it failed, and before 13.10.2026 such failures went to the console
-// only: a Disconnect of a selection, a Connect of one card, ⌘V, a drop of
+// only: a Disconnect of a selection, a Connect of one element, ⌘V, a drop of
 // files. They report here; the tab's notice stack shows them
 // (`ActionFailureNotices`). Source, Reveal in Finder, Copy Path, Copy Link
 // and the commands of the tab bar go to the log instead (`appLog.ts`,

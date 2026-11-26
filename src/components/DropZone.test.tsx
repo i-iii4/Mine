@@ -19,7 +19,7 @@ type TabFileDragPayload =
   | { kind: "leave" };
 
 const mocks = vi.hoisted(() => ({
-  createBlock: vi.fn(),
+  createElementFile: vi.fn(),
   dragHandler: null as null | ((event: { payload: TabFileDragPayload }) => void),
   listen: vi.fn(),
   unlisten: vi.fn(),
@@ -37,7 +37,7 @@ vi.mock("@tauri-apps/api/webview", () => ({
 }));
 
 vi.mock("@/lib/commands", () => ({
-  createBlock: mocks.createBlock,
+  createElementFile: mocks.createElementFile,
 }));
 
 /** A drag as the window saw it, delivered as the backend routes it. */
@@ -64,7 +64,7 @@ describe("DropZone", () => {
   });
 
   it("ignores non-file drag over events", async () => {
-    render(<DropZone onBlocksCreated={vi.fn()} />);
+    render(<DropZone onElementsCreated={vi.fn()} />);
     await waitFor(() => expect(mocks.dragHandler).not.toBeNull());
 
     emitDrag({ type: "over", position: { x: 10, y: 10 } });
@@ -73,9 +73,9 @@ describe("DropZone", () => {
   });
 
   it("shows the overlay only after file enter and imports on drop", async () => {
-    const onBlocksCreated = vi.fn();
-    mocks.createBlock.mockResolvedValue(undefined);
-    render(<DropZone currentTag="Inbox" onBlocksCreated={onBlocksCreated} />);
+    const onElementsCreated = vi.fn();
+    mocks.createElementFile.mockResolvedValue(undefined);
+    render(<DropZone currentTag="Inbox" onElementsCreated={onElementsCreated} />);
     await waitFor(() => expect(mocks.dragHandler).not.toBeNull());
 
     emitDrag({
@@ -93,7 +93,7 @@ describe("DropZone", () => {
     });
 
     await waitFor(() => {
-      expect(mocks.createBlock).toHaveBeenCalledWith({
+      expect(mocks.createElementFile).toHaveBeenCalledWith({
         frontmatter_type: "image",
         title: "example",
         url: null,
@@ -101,12 +101,12 @@ describe("DropZone", () => {
         file_path: "/tmp/example.png",
       });
     });
-    expect(onBlocksCreated).toHaveBeenCalledOnce();
+    expect(onElementsCreated).toHaveBeenCalledOnce();
   });
 
   it("imports a duplicated native path only once", async () => {
-    mocks.createBlock.mockResolvedValue(undefined);
-    render(<DropZone onBlocksCreated={vi.fn()} />);
+    mocks.createElementFile.mockResolvedValue(undefined);
+    render(<DropZone onElementsCreated={vi.fn()} />);
     await waitFor(() => expect(mocks.dragHandler).not.toBeNull());
 
     emitDrag({
@@ -115,14 +115,14 @@ describe("DropZone", () => {
       position: { x: 10, y: 10 },
     });
 
-    await waitFor(() => expect(mocks.createBlock).toHaveBeenCalledOnce());
+    await waitFor(() => expect(mocks.createElementFile).toHaveBeenCalledOnce());
   });
 
   it("does not resubscribe when its completion callback changes", async () => {
-    const view = render(<DropZone onBlocksCreated={vi.fn()} />);
+    const view = render(<DropZone onElementsCreated={vi.fn()} />);
     await waitFor(() => expect(mocks.listen).toHaveBeenCalledOnce());
 
-    view.rerender(<DropZone onBlocksCreated={vi.fn()} />);
+    view.rerender(<DropZone onElementsCreated={vi.fn()} />);
 
     expect(mocks.listen).toHaveBeenCalledOnce();
   });
@@ -137,7 +137,7 @@ describe("DropZone", () => {
         });
       },
     );
-    const view = render(<DropZone onBlocksCreated={vi.fn()} />);
+    const view = render(<DropZone onElementsCreated={vi.fn()} />);
     await waitFor(() => expect(mocks.listen).toHaveBeenCalledOnce());
 
     view.unmount();
@@ -147,7 +147,7 @@ describe("DropZone", () => {
   });
 
   it("hides the file overlay on Escape", async () => {
-    render(<DropZone onBlocksCreated={vi.fn()} />);
+    render(<DropZone onElementsCreated={vi.fn()} />);
     await waitFor(() => expect(mocks.dragHandler).not.toBeNull());
 
     emitDrag({
@@ -167,13 +167,13 @@ describe("DropZone", () => {
   /// in; before, the drop stopped at the first failure and said nothing of
   /// what was already created.
   it("keeps adding past a file that fails and names it in the tab's notice", async () => {
-    mocks.createBlock.mockImplementation(async ({ file_path }: { file_path: string }) => {
+    mocks.createElementFile.mockImplementation(async ({ file_path }: { file_path: string }) => {
       if (file_path.endsWith("b.png")) throw new Error("The disk is full.");
     });
-    const onBlocksCreated = vi.fn();
+    const onElementsCreated = vi.fn();
     render(
       <>
-        <DropZone onBlocksCreated={onBlocksCreated} />
+        <DropZone onElementsCreated={onElementsCreated} />
         <ActionFailureNoticeStack />
       </>,
     );
@@ -182,32 +182,32 @@ describe("DropZone", () => {
     emitDrag({ type: "drop", paths: ["/tmp/a.png", "/tmp/b.png", "/tmp/c.png"], position: { x: 0, y: 0 } });
 
     expect(await screen.findByText("Could not create an element")).toBeInTheDocument();
-    expect(mocks.createBlock).toHaveBeenCalledTimes(3);
+    expect(mocks.createElementFile).toHaveBeenCalledTimes(3);
     expect(screen.getByText("2 other elements were created.")).toBeInTheDocument();
     expect(screen.getByText("“b.png”: The disk is full.")).toBeInTheDocument();
-    expect(onBlocksCreated).toHaveBeenCalledOnce();
+    expect(onElementsCreated).toHaveBeenCalledOnce();
   });
 
   /// Е6.5: a drop that arrives while the last one is still being added
   /// waits its turn; before, it was thrown away.
   it("adds a second drop that arrives during the first", async () => {
     let finishFirst!: () => void;
-    mocks.createBlock.mockImplementation(({ file_path }: { file_path: string }) => (
+    mocks.createElementFile.mockImplementation(({ file_path }: { file_path: string }) => (
       file_path.endsWith("first.png")
         ? new Promise<void>((resolve) => { finishFirst = resolve; })
         : Promise.resolve()
     ));
-    const onBlocksCreated = vi.fn();
-    render(<DropZone onBlocksCreated={onBlocksCreated} />);
+    const onElementsCreated = vi.fn();
+    render(<DropZone onElementsCreated={onElementsCreated} />);
     await waitFor(() => expect(mocks.dragHandler).not.toBeNull());
 
     emitDrag({ type: "drop", paths: ["/tmp/first.png"], position: { x: 0, y: 0 } });
-    await waitFor(() => expect(mocks.createBlock).toHaveBeenCalledOnce());
+    await waitFor(() => expect(mocks.createElementFile).toHaveBeenCalledOnce());
     emitDrag({ type: "drop", paths: ["/tmp/second.png"], position: { x: 0, y: 0 } });
     await act(async () => finishFirst());
 
-    await waitFor(() => expect(mocks.createBlock).toHaveBeenCalledTimes(2));
-    expect(mocks.createBlock).toHaveBeenLastCalledWith(expect.objectContaining({ file_path: "/tmp/second.png" }));
-    await waitFor(() => expect(onBlocksCreated).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.createElementFile).toHaveBeenCalledTimes(2));
+    expect(mocks.createElementFile).toHaveBeenLastCalledWith(expect.objectContaining({ file_path: "/tmp/second.png" }));
+    await waitFor(() => expect(onElementsCreated).toHaveBeenCalledTimes(2));
   });
 });

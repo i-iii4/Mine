@@ -8,7 +8,7 @@ import { beginNoteEdit, noteBodyState, saveNoteBody } from "@/lib/commands";
 import { NoteEmbedLookups } from "@/components/reading/NoteEmbed";
 import { editorTableMenu } from "@/lib/editorTableMenu";
 import { activeTable } from "@/lib/editing/tableEditor";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import { NoteEditor } from "./NoteEditor";
 import { TABLE_WINDOW_MIN_ROWS } from "./TableEditor";
@@ -21,7 +21,7 @@ vi.mock("@/lib/commands", () => ({
   reportNoteEdits: vi.fn(async () => undefined),
   reportFocusedEditor: vi.fn(async () => undefined),
   saveNoteBody: vi.fn(() => new Promise(() => undefined)),
-  getBlock: vi.fn(async () => null),
+  getElement: vi.fn(async () => null),
   resolveNoteLink: vi.fn(async () => null),
   toggleTaskItem: vi.fn(),
 }));
@@ -31,7 +31,7 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: vi.fn(async () => undefined),
 }));
 
-const SLUG = "Cards/Tables";
+const SLUG = "Elements/Tables";
 
 const TABLE = [
   "| Ключ | Значение |",
@@ -60,7 +60,7 @@ function TestImage({ src, alt }: ComponentProps<"img"> & ExtraProps) {
 }
 
 async function renderEditor(body = BODY) {
-  vi.mocked(beginNoteEdit).mockResolvedValue(indexedBlock({ slug: SLUG, body, body_hash: "hash-0" }));
+  vi.mocked(beginNoteEdit).mockResolvedValue(indexedElement({ slug: SLUG, body, body_hash: "hash-0" }));
   // The writes never answer: the file keeps the body the session read.
   vi.mocked(noteBodyState).mockResolvedValue({ body, body_hash: "hash-0" });
   const result = render(
@@ -193,7 +193,7 @@ describe("the table in the editor (SPEC_EDITING.md, Л9)", () => {
     expect(view.state.doc.toString()).toContain("| z |  |\n|  |  |");
   });
 
-  it("offers its row's and column's commands to the open card's Table menu and runs them", async () => {
+  it("offers its row's and column's commands to the open element's Table menu and runs them", async () => {
     const { container } = await renderEditor();
     fireEvent.mouseDown(cell(container, 1, 0), { button: 0 });
     fireEvent.mouseUp(window);

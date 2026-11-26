@@ -14,7 +14,7 @@ import {
   sameMediaProportion,
 } from "./detailLayout";
 
-// SPEC_FRONTEND.md, «Раскладка открытой карточки».
+// SPEC_FRONTEND.md, «Раскладка открытого элемента».
 describe("detailLayout", () => {
   const pad = 32;
 
@@ -47,7 +47,7 @@ describe("detailLayout", () => {
 
   it("builds the rail columns as two equal flexible tracks round the content (Р2)", () => {
     expect(detailRailGridTemplate(544)).toBe(
-      "minmax(var(--card-content-pad),1fr) 544px minmax(var(--card-content-pad),1fr) calc(321px + 2 * var(--card-content-pad))",
+      "minmax(var(--element-content-pad),1fr) 544px minmax(var(--element-content-pad),1fr) calc(321px + 2 * var(--element-content-pad))",
     );
   });
 });
@@ -85,7 +85,7 @@ describe("detail media frame", () => {
     expect(detailMediaMaxHeightStyle()).toEqual({ [DETAIL_MEDIA_MAX_HEIGHT_VAR]: "85vh" });
   });
 
-  it("takes the limit of the card's own frame in its window (SPEC_ELEMENT_PEEK.md, О8)", () => {
+  it("takes the limit of the element's own frame in its window (SPEC_ELEMENT_PEEK.md, О8)", () => {
     expect(detailMediaMaxHeightStyle(600)).toEqual({ [DETAIL_MEDIA_MAX_HEIGHT_VAR]: "510px" });
   });
 

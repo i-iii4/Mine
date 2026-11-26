@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
-import { cardSlugOfPreviewPath, mediaUrl, previewAssetUrl } from "@/lib/assets";
+import { elementSlugOfPreviewPath, mediaUrl, previewAssetUrl } from "@/lib/assets";
 import { feedVideoBox, type FeedVideoSize } from "@/lib/feedVideoBox";
-import { useCardPicturesVersion } from "@/lib/pictureVersions";
+import { useElementPicturesVersion } from "@/lib/pictureVersions";
 import type { NormalizedFeedPlaybackDescriptor } from "@/lib/feedPlayback";
 import { FeedVideoPoster } from "./FeedVideoPoster";
 import { PlayBadge } from "./PlayBadge";
@@ -17,7 +17,7 @@ export const FEED_VIDEO_BLOB_TIMEOUT_MS = 1800;
 // budget is generous — a large but valid clip can take several seconds — so it
 // only trips on a genuinely stuck request.
 export const FEED_VIDEO_FETCH_TIMEOUT_MS = 20000;
-// A card that degraded to poster-only is not necessarily broken: iCloud
+// An element that degraded to poster-only is not necessarily broken: iCloud
 // dataless files can take several seconds to materialize, so a valid clip can
 // miss both the direct and blob budgets on first mount. While the surface stays
 // mounted and playback-eligible it retries autoplay from scratch a bounded
@@ -113,9 +113,9 @@ export function FeedVideoSurface({
     () => mediaUrl(vaultPath, playback.sourcePath),
     [playback.sourcePath, vaultPath],
   );
-  // A new version of the card's pictures is a new poster address
+  // A new version of the element's pictures is a new poster address
   // (SPEC_THUMBNAILS.md, «Адрес картинки»).
-  const picturesVersion = useCardPicturesVersion(cardSlugOfPreviewPath(playback.posterPreviewPath));
+  const picturesVersion = useElementPicturesVersion(elementSlugOfPreviewPath(playback.posterPreviewPath));
   const posterSrc = useMemo(
     () => previewAssetUrl(thumbsRootPath, playback.posterPreviewPath),
     // The address reads the version itself; it is listed so that a new one
@@ -412,7 +412,7 @@ export function FeedVideoSurface({
 
       {/* Poster-visible phases (poster, loading_direct, loading_blob,
           failed_poster_only) keep the play affordance above the poster so a
-          not-yet-playing or degraded clip stays a recognizable video card. It
+          not-yet-playing or degraded clip stays a recognizable video element. It
           is never shown over an actually playing surface. */}
       {posterVisible && <PlayBadge className="z-20" />}
     </div>

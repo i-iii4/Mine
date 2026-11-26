@@ -21,7 +21,7 @@ import {
 } from "@/lib/actionFailures";
 import { NoteEmbedLookups } from "@/components/reading/NoteEmbed";
 import { taskInCloudLine, taskReadOnlyLine } from "@/components/reading/TaskCheckbox";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import type { IndexedElement, NoteBodyState, NoteSaveError, SavedNoteBody, SaveNoteBodyParams } from "@/types";
 import { NoteEditor } from "./NoteEditor";
@@ -42,7 +42,7 @@ vi.mock("@/lib/commands", () => ({
   reportNoteEdits: vi.fn(async () => undefined),
   reportFocusedEditor: vi.fn(async () => undefined),
   saveNoteBody: vi.fn(),
-  getBlock: vi.fn(async () => null),
+  getElement: vi.fn(async () => null),
   resolveNoteLink: vi.fn(async () => null),
   toggleTaskItem: vi.fn(),
 }));
@@ -52,7 +52,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
   renderMermaid: vi.fn(() => new Promise(() => undefined)),
 }));
 
-const SLUG = "Cards/Note";
+const SLUG = "Elements/Note";
 
 beforeAll(() => {
   installCodeMirrorLayoutStubs();
@@ -62,18 +62,18 @@ function TestImage({ src, alt }: ComponentProps<"img"> & ExtraProps) {
   return <img data-test-image="" src={src} alt={alt} />;
 }
 
-function card(body: string, hash: string): IndexedElement {
-  return indexedBlock({ slug: SLUG, body, body_hash: hash });
+function element(body: string, hash: string): IndexedElement {
+  return indexedElement({ slug: SLUG, body, body_hash: hash });
 }
 
 /** What the note's file holds: the body the session opened on, then each
  *  write's. `note_body_state` reads it, as the backend reads the file. */
 let file: NoteBodyState = { body: "", body_hash: "hash-0" };
 
-/** The session opens on `block`, which the file holds. */
-function opensOn(block: IndexedElement) {
-  file = { body: block.body, body_hash: block.body_hash ?? "" };
-  return block;
+/** The session opens on `element`, which the file holds. */
+function opensOn(element: IndexedElement) {
+  file = { body: element.body, body_hash: element.body_hash ?? "" };
+  return element;
 }
 
 /** A save that answers when the test says. */
@@ -91,7 +91,7 @@ function pendingSaves() {
       hashes += 1;
       file = { body: call.params.body, body_hash: `hash-${hashes}` };
       await act(async () => {
-        call.resolve({ element: card(call.params.body, `hash-${hashes}`), split_changed: false, unchanged: false });
+        call.resolve({ element: element(call.params.body, `hash-${hashes}`), split_changed: false, unchanged: false });
       });
     },
     async refuse(error: NoteSaveError) {
@@ -111,7 +111,7 @@ function FailureProbe() {
 }
 
 function renderEditor(body = "# Title\n\nFirst paragraph.\n", onSaved = vi.fn()) {
-  vi.mocked(beginNoteEdit).mockResolvedValue(opensOn(card(body, "hash-0")));
+  vi.mocked(beginNoteEdit).mockResolvedValue(opensOn(element(body, "hash-0")));
   const result = render(
     <>
       <FailureProbe />
@@ -172,7 +172,7 @@ beforeEach(() => {
 
 describe("NoteEditor (SPEC_EDITING.md, Л2.8, Л3)", () => {
   it("opens the session first and shows the reading article until it opens", async () => {
-    let open: (block: IndexedElement) => void = () => undefined;
+    let open: (element: IndexedElement) => void = () => undefined;
     vi.mocked(beginNoteEdit).mockImplementation(() => new Promise((resolve) => { open = resolve; }));
     render(
       <NoteEditor
@@ -192,7 +192,7 @@ describe("NoteEditor (SPEC_EDITING.md, Л2.8, Л3)", () => {
     );
     expect(beginNoteEdit).toHaveBeenCalledWith(SLUG);
     expect(screen.getByTestId("reading")).toBeInTheDocument();
-    await act(async () => open(opensOn(card("Text from disk", "hash-disk"))));
+    await act(async () => open(opensOn(element("Text from disk", "hash-disk"))));
     const view = await editorView();
     expect(view.state.doc.toString()).toBe("Text from disk");
     expect(screen.queryByTestId("reading")).toBeNull();
@@ -392,7 +392,7 @@ describe("NoteEditor's accessibility (SPEC_EDITING.md, Л16)", () => {
   }
 
   it("is a multiline text box labelled by the note's file, and the label follows a rename", async () => {
-    vi.mocked(beginNoteEdit).mockResolvedValue(opensOn(card("- [ ] Задача из списка\n\nАбзац.", "hash-0")));
+    vi.mocked(beginNoteEdit).mockResolvedValue(opensOn(element("- [ ] Задача из списка\n\nАбзац.", "hash-0")));
     const { rerender } = render(editorWith("Note.md"));
     const view = await editorView();
     expect(view.contentDOM).toHaveAttribute("role", "textbox");
@@ -403,7 +403,7 @@ describe("NoteEditor's accessibility (SPEC_EDITING.md, Л16)", () => {
   });
 
   it("labels a task's box by the task's text (Ч12.7)", async () => {
-    vi.mocked(beginNoteEdit).mockResolvedValue(opensOn(card("- [ ] Задача из списка\n\nАбзац.", "hash-0")));
+    vi.mocked(beginNoteEdit).mockResolvedValue(opensOn(element("- [ ] Задача из списка\n\nАбзац.", "hash-0")));
     render(editorWith("Note.md"));
     await editorView();
     const box = await screen.findByRole("checkbox");
@@ -412,7 +412,7 @@ describe("NoteEditor's accessibility (SPEC_EDITING.md, Л16)", () => {
   });
 
   it("gives Tab to the text, and after an Escape with nothing to close lets Tab move the focus (CodeMirror's rule)", async () => {
-    vi.mocked(beginNoteEdit).mockResolvedValue(opensOn(card("- [ ] Задача из списка\n\nАбзац.", "hash-0")));
+    vi.mocked(beginNoteEdit).mockResolvedValue(opensOn(element("- [ ] Задача из списка\n\nАбзац.", "hash-0")));
     pendingSaves();
     render(editorWith("Note.md"));
     const view = await editorView();

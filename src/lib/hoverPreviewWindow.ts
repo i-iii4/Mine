@@ -1,17 +1,17 @@
-// The one hover preview window of the sidebar, the open card's panel and the
+// The one hover preview window of the sidebar, the open element's panel and the
 // graph (SPEC_ELEMENT_STATES.md, С7.11). It lives while the pointer goes over the
 // list or the graph. Only a new trigger in the attending mode changes anything,
-// and then its card and its place change together, the place by one motion of a
+// and then its element and its place change together, the place by one motion of a
 // spring. The pointer moving inside a trigger moves nothing; a trigger that moves
 // on its own, a node of the graph, takes the window with it every frame, with no
 // lag. All three surfaces get the same timing and the same gating from here.
 //
 // This module is the pointer's part (SPEC_OUTSIDE_WINDOW.md, НО6): which
-// trigger is under the pointer, when the window opens, which card it holds and
+// trigger is under the pointer, when the window opens, which element it holds and
 // where each trigger has it stand. The window itself, its layers, springs and
 // fades, is `HoverPreviewPresenter` (hoverPreviewPresenter.ts), which this
 // drives through `HoverPreviewStage`. The component (HoverPreviewWindow.tsx)
-// renders the cards, measures them once at a change and writes what `paint`
+// renders the elements, measures them once at a change and writes what `paint`
 // gives it. A showing with no room beside its panel inside the app window
 // goes to the outside window (SPEC_OUTSIDE_WINDOW.md, ПН2): the same calls
 // drive `OutsidePreviewStage` (outsidePreviewSource.ts) instead.
@@ -112,20 +112,20 @@ export function hoverPreviewWindowRowTop(row: VerticalSpan, height: number, view
 // ─── The window ─────────────────────────────────────────────────────────
 
 /** A trigger on the page: the window stands by its box. */
-export interface HoverPreviewElementTarget extends HoverPreviewTarget {
-  /** Read once, when its card comes on. */
-  element: Element;
+export interface HoverPreviewNodeTarget extends HoverPreviewTarget {
+  /** Read once, when its element comes on. */
+  node: Element;
 }
 
 /** A showing of a surface beside `panel` goes outside when neither side of
  *  the panel has room inside the app window (ПН1, ПН2): the plan of that
  *  showing, or `null` when it stays inside. */
-export function hoverPreviewOutsideBesidePanel<TTarget extends HoverPreviewElementTarget, TCard>(options: {
+export function hoverPreviewOutsideBesidePanel<TTarget extends HoverPreviewNodeTarget, TElement>(options: {
   panel: () => DOMRect | null;
   side: HoverPreviewSide;
-  look: () => OutsidePreviewPlan<TTarget, TCard>["look"] | null;
-  content: OutsidePreviewPlan<TTarget, TCard>["content"];
-}): (target: TTarget) => OutsidePreviewPlan<TTarget, TCard> | null {
+  look: () => OutsidePreviewPlan<TTarget, TElement>["look"] | null;
+  content: OutsidePreviewPlan<TTarget, TElement>["content"];
+}): (target: TTarget) => OutsidePreviewPlan<TTarget, TElement> | null {
   return () => {
     if (!outsideWindowAnswers()) return null;
     const panel = options.panel();
@@ -137,8 +137,8 @@ export function hoverPreviewOutsideBesidePanel<TTarget extends HoverPreviewEleme
       side: options.side,
       look,
       trigger: (target) => {
-        if (!target.element.isConnected) return null;
-        const box = target.element.getBoundingClientRect();
+        if (!target.node.isConnected) return null;
+        const box = target.node.getBoundingClientRect();
         return { x: box.left, y: box.top, width: box.width, height: box.height };
       },
       content: options.content,
@@ -146,16 +146,16 @@ export function hoverPreviewOutsideBesidePanel<TTarget extends HoverPreviewEleme
   };
 }
 
-/** The sidebar's and the open card's panel's place: beside the panel, centred on
+/** The sidebar's and the open element's panel's place: beside the panel, centred on
  *  the trigger; with no room there, under the row or over it. */
-export function hoverPreviewBesidePanel<TTarget extends HoverPreviewElementTarget>(
+export function hoverPreviewBesidePanel<TTarget extends HoverPreviewNodeTarget>(
   panel: () => HorizontalSpan | null,
   side: HoverPreviewSide,
 ): HoverPreviewPlacer<TTarget> {
   return (target, height) => {
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-    const trigger = target.element.getBoundingClientRect();
+    const trigger = target.node.getBoundingClientRect();
     const span = panel();
     const beside = span ? hoverPreviewWindowLeft(span, viewportWidth, side) : null;
     return beside === null
@@ -170,11 +170,11 @@ export function hoverPreviewBesidePanel<TTarget extends HoverPreviewElementTarge
   };
 }
 
-export interface HoverPreviewWindowOptions<TTarget extends HoverPreviewTarget, TCard> {
+export interface HoverPreviewWindowOptions<TTarget extends HoverPreviewTarget, TElement> {
   /** The shared cold delay, resting pointer and warm window (С7.10). */
   opener: HoverPreviewOpener;
   isAttending(): boolean;
-  readCard(slug: string): Promise<TCard | null>;
+  readElement(slug: string): Promise<TElement | null>;
   place: HoverPreviewPlacer<TTarget>;
   /** The target moves on its own: its place is read every frame the window is up. */
   tracksTarget?: boolean;
@@ -182,18 +182,18 @@ export interface HoverPreviewWindowOptions<TTarget extends HoverPreviewTarget, T
   area?: () => HoverPreviewArea;
   /** The plan of a showing outside the app window for its first target, or
    *  `null` when it stays inside (SPEC_OUTSIDE_WINDOW.md, ПН1, ПН2). */
-  outside?(target: TTarget): OutsidePreviewPlan<TTarget, TCard> | null;
-  /** The card now shown, or `null`: a row may mark its own. */
+  outside?(target: TTarget): OutsidePreviewPlan<TTarget, TElement> | null;
+  /** The element now shown, or `null`: a row may mark its own. */
   onShown?(target: TTarget | null): void;
 }
 
-export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard> implements HoverPreviewDrawn<TCard> {
-  private readonly options: HoverPreviewWindowOptions<TTarget, TCard>;
+export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TElement> implements HoverPreviewDrawn<TElement> {
+  private readonly options: HoverPreviewWindowOptions<TTarget, TElement>;
   /** The window in this page; the component draws it. */
-  private readonly presenter: HoverPreviewPresenter<TTarget, TCard>;
+  private readonly presenter: HoverPreviewPresenter<TTarget, TElement>;
   /** The window this drives now: this page's, or the outside window's for
    *  a showing that goes there. */
-  private stage: HoverPreviewStage<TTarget, TCard>;
+  private stage: HoverPreviewStage<TTarget, TElement>;
 
   private frozen = false;
   private underPointer: TTarget | null = null;
@@ -203,9 +203,9 @@ export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard> imple
   private wantedKey: string | null = null;
   private readToken = 0;
 
-  constructor(options: HoverPreviewWindowOptions<TTarget, TCard>) {
+  constructor(options: HoverPreviewWindowOptions<TTarget, TElement>) {
     this.options = options;
-    this.presenter = new HoverPreviewPresenter<TTarget, TCard>({
+    this.presenter = new HoverPreviewPresenter<TTarget, TElement>({
       place: options.place,
       tracksTarget: options.tracksTarget,
       area: options.area,
@@ -218,7 +218,7 @@ export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard> imple
 
   subscribe = (listener: () => void): (() => void) => this.presenter.subscribe(listener);
 
-  getView = (): HoverPreviewWindowView<TCard> | null => this.presenter.getView();
+  getView = (): HoverPreviewWindowView<TElement> | null => this.presenter.getView();
 
   setPainter(painter: ((paint: HoverPreviewWindowPaint) => void) | null): void {
     this.presenter.setPainter(painter);
@@ -229,7 +229,7 @@ export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard> imple
     this.presenter.repaint();
   }
 
-  /** The pending card is laid out and decoded, or out of time. */
+  /** The pending element is laid out and decoded, or out of time. */
   prepared(id: number, measure: HoverPreviewMeasure): void {
     this.presenter.prepared(id, measure);
   }
@@ -282,7 +282,7 @@ export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard> imple
     }
   }
 
-  /** While a card menu holds the window nothing replaces it (SPEC_FRONTEND.md). */
+  /** While an element menu holds the window nothing replaces it (SPEC_FRONTEND.md). */
   setFrozen(frozen: boolean): void {
     this.frozen = frozen;
     if (!frozen) return;
@@ -388,14 +388,14 @@ export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard> imple
       if (token !== this.readToken) return;
       this.wantedKey = this.stage.shownKey();
     };
-    void this.options.readCard(target.slug).then((card) => {
+    void this.options.readElement(target.slug).then((element) => {
       if (token !== this.readToken) return;
-      if (!card) {
+      if (!element) {
         gaveNothing();
         return;
       }
       this.chooseStage(target);
-      this.stage.offer(target, card);
+      this.stage.offer(target, element);
     }, gaveNothing);
   }
 
@@ -405,7 +405,7 @@ export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard> imple
     if (this.stage !== this.presenter || this.presenter.phase() !== "closed" || this.presenter.pendingKey() !== null) return;
     const plan = this.options.outside?.(target) ?? null;
     if (!plan) return;
-    const stage: OutsidePreviewStage<TTarget, TCard> = new OutsidePreviewStage<TTarget, TCard>({
+    const stage: OutsidePreviewStage<TTarget, TElement> = new OutsidePreviewStage<TTarget, TElement>({
       plan,
       host: this.host,
       onEnd: (end, offered) => this.outsideEnded(stage, end, offered),
@@ -415,9 +415,9 @@ export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard> imple
 
   /** The outside window handed its showing back. */
   private outsideEnded(
-    stage: HoverPreviewStage<TTarget, TCard>,
+    stage: HoverPreviewStage<TTarget, TElement>,
     end: OutsideStageEnd,
-    offered: { target: TTarget; card: TCard } | null,
+    offered: { target: TTarget; element: TElement } | null,
   ): void {
     if (this.stage !== stage) return;
     this.stage = this.presenter;
@@ -426,7 +426,7 @@ export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard> imple
         return;
       case "refused":
         // The showing stays inside, as before the decision (НО9).
-        if (offered && this.underPointer?.key === offered.target.key) this.presenter.offer(offered.target, offered.card);
+        if (offered && this.underPointer?.key === offered.target.key) this.presenter.offer(offered.target, offered.element);
         else this.wantedKey = null;
         return;
       case "ended":
@@ -442,7 +442,7 @@ export class HoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard> imple
     }
   }
 
-  /** A read on the way is forgotten, a card laid out unseen goes. */
+  /** A read on the way is forgotten, an element laid out unseen goes. */
   private dropPending(): void {
     this.readToken += 1;
     this.stage.dropPending();

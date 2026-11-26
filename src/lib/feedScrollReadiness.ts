@@ -21,7 +21,7 @@ export interface FeedScrollReadinessWindows {
   renderAfterPx: number;
   priorityBeforePx: number;
   priorityAfterPx: number;
-  commitLookaheadBlocks: number;
+  commitLookaheadElements: number;
 }
 
 export const FEED_FAST_SCROLL_ENTER_VELOCITY_PX_MS = 2.4;
@@ -39,7 +39,7 @@ export const FEED_PAGE_PREFETCH_MIN_REMAINING_ITEMS = 96;
 export const FEED_PAGE_PREFETCH_VISIBLE_MULTIPLIER = 4;
 // Backward render runway floor as a fraction of the viewport. It guarantees the
 // window behind the scroll cursor never drops below the linger contract
-// (SPEC_FEED_VIDEO.md: keep already-committed cards mounted when the scroll
+// (SPEC_FEED_VIDEO.md: keep already-committed elements mounted when the scroll
 // direction reverses).
 export const FEED_RENDER_RUNWAY_BACKWARD_VIEWPORT_RATIO = 0.5;
 
@@ -119,7 +119,7 @@ export function computeFeedScrollReadinessWindows({
     FEED_RENDER_RUNWAY_MAX_FORWARD_PX,
   );
   // Backward runway floor honors the linger contract: keep at least half a
-  // viewport of already-committed cards mounted behind the scroll cursor so a
+  // viewport of already-committed elements mounted behind the scroll cursor so a
   // direction reversal never lands on an unmounted (blank) region. The 800px
   // cap keeps backward DOM bounded; it holds the >= 0.5 * vh floor for every
   // viewport up to 1600px, which covers the full realistic desktop feed range.
@@ -146,7 +146,7 @@ export function computeFeedScrollReadinessWindows({
     renderAfterPx: Math.round(render.afterPx),
     priorityBeforePx: Math.round(priority.beforePx),
     priorityAfterPx: Math.round(priority.afterPx),
-    commitLookaheadBlocks: Math.max(48, Math.max(0, visibleItemCount) * 2),
+    commitLookaheadElements: Math.max(48, Math.max(0, visibleItemCount) * 2),
   };
 }
 
@@ -165,10 +165,10 @@ export interface RenderEdgeHold {
  *
  * The runway ahead shrinks with the velocity in steps of
  * `FEED_SCROLL_WINDOW_VELOCITY_QUANTUM_PX`. A step can take back more than the
- * scroll went on in that frame: the edge ahead then moved back, the cards just
+ * scroll went on in that frame: the edge ahead then moved back, the elements just
  * mounted there left the page and came back a few frames later, and WebKit
  * asked for their pictures again (test:feed-images, 22.11.2026). Held, the
- * edge stays until the scroll catches up with it, so a card mounted ahead
+ * edge stays until the scroll catches up with it, so an element mounted ahead
  * stays mounted for the whole pass.
  *
  * The hold is dropped when the direction reverses; idle keeps it. The
@@ -203,7 +203,7 @@ export function heldRenderOverscan({
 }
 
 /** The feed a render edge hold was taken in: its view
- *  (`buildLayoutViewKey`) and the signature of its cards. */
+ *  (`buildLayoutViewKey`) and the signature of its elements. */
 export interface RenderEdgeHoldScope {
   view: string;
   signature: FeedSignature;
@@ -212,8 +212,8 @@ export interface RenderEdgeHoldScope {
 /**
  * The hold a feed of `next` goes on with: the one `kept` was taken in, while
  * the feed is the same view and its list has only grown at the end. A page
- * that arrives leaves every card where it stood, so the edge stays; another
- * route, order, column geometry or presentation, or a changed card among those
+ * that arrives leaves every element where it stood, so the edge stays; another
+ * route, order, column geometry or presentation, or a changed element among those
  * laid out, lays the feed out anew, and it starts without a hold.
  */
 export function carriedRenderEdgeHold(

@@ -25,9 +25,9 @@ export function sidebarDropIdFromPoint(
     return null;
   }
 
-  for (const element of document.elementsFromPoint(pointerCoordinates.x, pointerCoordinates.y)) {
-    if (element.closest("[data-sidebar-search-drop]")) return SIDEBAR_SEARCH_DROP_ID;
-    const row = element.closest<HTMLElement>("[data-sidebar-row]");
+  for (const node of document.elementsFromPoint(pointerCoordinates.x, pointerCoordinates.y)) {
+    if (node.closest("[data-sidebar-search-drop]")) return SIDEBAR_SEARCH_DROP_ID;
+    const row = node.closest<HTMLElement>("[data-sidebar-row]");
     if (!row) continue;
 
     const rowKey = row.dataset.sidebarRowKey ?? null;

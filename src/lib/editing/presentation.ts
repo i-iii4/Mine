@@ -1,15 +1,15 @@
-// How each element of the note is shown in Live Preview (SPEC_EDITING.md,
+// How each part of the note is shown in Live Preview (SPEC_EDITING.md,
 // Л5.1, Л6, Л7): a pure function of the document, its tree, the window being
 // drawn and what is revealed, so the same input always gives the same items
 // (Л5.4). Only syntax is hidden; the visible text stays text of the document
-// (Local MD, 22.05.2026). Blocks drawn as widgets are the business of their
+// (Local MD, 22.05.2026). Editor blocks drawn as widgets are the business of their
 // own field (`livePreview.ts`); here they are only skipped, or, when shown as
 // source, styled as source.
 
 import type { EditorState, Text } from "@codemirror/state";
 import type { SyntaxNode, SyntaxNodeRef, Tree } from "@lezer/common";
-import { collectBlocks, type EditorBlock } from "./blocks";
-import { isBlockRevealed, isRevealed, type RevealState } from "./reveal";
+import { collectEditorBlocks, type EditorBlock } from "./editorBlocks";
+import { isEditorBlockRevealed, isRevealed, type RevealState } from "./reveal";
 import { calloutOpener, NODE } from "./syntax";
 
 /** The class of muted syntax: `--muted-foreground` (Л15). */
@@ -22,10 +22,10 @@ export const LIST_CONTINUATION_CLASS = "cm-md-li-more";
 export const LIST_SOURCE_CLASS = "cm-md-li-source";
 /** The text of a done task: struck and secondary, as in the reading mode. */
 export const TASK_DONE_CLASS = "cm-md-task-done";
-/** A line of a block shown as source on the code's zone (Л6, Л15). */
-export const SOURCE_BLOCK_CLASS = "cm-md-source";
-export const SOURCE_BLOCK_FIRST_CLASS = "cm-md-source-first";
-export const SOURCE_BLOCK_LAST_CLASS = "cm-md-source-last";
+/** A line of an editor block shown as source on the code's zone (Л6, Л15). */
+export const SOURCE_EDITOR_BLOCK_CLASS = "cm-md-source";
+export const SOURCE_EDITOR_BLOCK_FIRST_CLASS = "cm-md-source-first";
+export const SOURCE_EDITOR_BLOCK_LAST_CLASS = "cm-md-source-last";
 /** A wikilink to a note that is not there: dim (Л6). */
 export const MISSING_LINK_CLASS = "cm-md-link-missing";
 /** The heading of the first level, as the article's H1 (Л6). */
@@ -90,7 +90,7 @@ const EMPHASIS_MARKS: Record<string, string> = {
   [NODE.Strikethrough]: NODE.StrikethroughMark,
   [NODE.Highlight]: NODE.HighlightMark,
 };
-const SOURCE_STYLED_BLOCKS = new Set(["code", "mermaid", "math"]);
+const SOURCE_STYLED_EDITOR_BLOCKS = new Set(["code", "mermaid", "math"]);
 /** Containers whose depth sets the rank of a wrapper. */
 const CONTAINERS = new Set(["Blockquote", "BulletList", "OrderedList"]);
 
@@ -256,7 +256,7 @@ function presentWikilink(out: Collector, node: SyntaxNode, cx: PresentationConte
   }
 }
 
-/** The inline HTML of a block: pairs of tags draw their element, a lone tag
+/** The inline HTML of an editor block: pairs of tags draw their HTML element, a lone tag
  *  stays muted source (Ч4). */
 function presentHtmlTags(out: Collector, parent: SyntaxNode, cx: PresentationContext) {
   const doc = cx.state.doc;
@@ -289,7 +289,7 @@ function presentListItem(out: Collector, item: SyntaxNode, cx: PresentationConte
   const mark = item.getChild("ListMark");
   if (!mark) return;
   const first = doc.lineAt(mark.from);
-  // An item whose first line is a block drawn as a widget: the widget takes
+  // An item whose first line is an editor block drawn as a widget: the widget takes
   // the line, marker and all.
   if (insideAny(skip, first.from, first.to)) return;
   const task = item.getChild("Task");
@@ -309,7 +309,7 @@ function presentListItem(out: Collector, item: SyntaxNode, cx: PresentationConte
       out.syntax(indentStart, mark.from, false);
       out.widget(mark.from, end, { kind: "task", checked, item: mark.from });
     }
-    // The task's text is its `Task` block, which may go on over lines.
+    // The task's text is its `Task` editor block, which may go on over lines.
     if (checked) out.mark(end, Math.max(end, task ? task.to : first.to), "span", TASK_DONE_CLASS);
   } else {
     const end = mark.to + spacesAfter(doc, mark.to, 4);
@@ -318,7 +318,7 @@ function presentListItem(out: Collector, item: SyntaxNode, cx: PresentationConte
     if (revealed) out.mute(indentStart, end);
     else out.syntax(indentStart, end, false);
   }
-  // Further lines of the item, outside its nested lists and its blocks:
+  // Further lines of the item, outside its nested lists and its editor blocks:
   // their indentation is the item's, which the wrapper draws.
   const nested = [...item.getChildren("BulletList"), ...item.getChildren("OrderedList")];
   const lastLine = lastLineOf(doc, item).number;
@@ -334,27 +334,27 @@ function presentListItem(out: Collector, item: SyntaxNode, cx: PresentationConte
   }
 }
 
-/** The lines of a block shown as source (Л5.3): code, Mermaid and formulas
+/** The lines of an editor block shown as source (Л5.3): code, Mermaid and formulas
  *  on the code's zone with their fences muted; the markers of a callout
  *  muted; a table, HTML and media as written. */
-function presentRevealedBlock(out: Collector, block: EditorBlock, cx: PresentationContext) {
+function presentRevealedEditorBlock(out: Collector, editorBlock: EditorBlock, cx: PresentationContext) {
   const doc = cx.state.doc;
-  const styled = SOURCE_STYLED_BLOCKS.has(block.kind);
+  const styled = SOURCE_STYLED_EDITOR_BLOCKS.has(editorBlock.kind);
   if (styled) {
-    const first = doc.lineAt(block.from).number;
-    const last = doc.lineAt(block.to).number;
+    const first = doc.lineAt(editorBlock.from).number;
+    const last = doc.lineAt(editorBlock.to).number;
     for (let number = first; number <= last; number += 1) {
-      const classes = [SOURCE_BLOCK_CLASS];
-      if (number === first) classes.push(SOURCE_BLOCK_FIRST_CLASS);
-      if (number === last) classes.push(SOURCE_BLOCK_LAST_CLASS);
+      const classes = [SOURCE_EDITOR_BLOCK_CLASS];
+      if (number === first) classes.push(SOURCE_EDITOR_BLOCK_FIRST_CLASS);
+      if (number === last) classes.push(SOURCE_EDITOR_BLOCK_LAST_CLASS);
       out.line(doc.line(number).from, classes.join(" "), { spellcheck: "false" });
     }
   }
   cx.tree.iterate({
-    from: block.from,
-    to: block.to,
+    from: editorBlock.from,
+    to: editorBlock.to,
     enter(node) {
-      if (node.from < block.from || node.to > block.to) return undefined;
+      if (node.from < editorBlock.from || node.to > editorBlock.to) return undefined;
       switch (node.name) {
         case "CodeMark":
         case "CodeInfo":
@@ -507,7 +507,7 @@ function presentNode(
       return false;
     }
     case NODE.FootnoteDefinitionMark:
-    case NODE.BlockId:
+    case NODE.ObsidianBlockId:
     case "Comment":
     case "CommentBlock":
     case "ProcessingInstruction":
@@ -523,29 +523,29 @@ function presentNode(
 
 /**
  * What the presentation does in the window of `cx` (Л5.1, Л6, Л7): the
- * items, in no particular order. Blocks drawn as widgets are skipped, blocks
+ * items, in no particular order. Editor blocks drawn as widgets are skipped, editor blocks
  * shown as source get their source styling, the `\r` that ends a line of a
  * mixed body is hidden (Л0.3).
  */
 export function presentationItems(cx: PresentationContext): PresentationItem[] {
   const doc = cx.state.doc;
   const out = new Collector(doc);
-  const blocks = collectBlocks(cx.tree, doc, cx.from, cx.to);
-  const widgets = blocks.filter((block) => !isBlockRevealed(cx.reveal, block));
-  const revealed = blocks.filter((block) => isBlockRevealed(cx.reveal, block));
-  for (const block of revealed) presentRevealedBlock(out, block, cx);
+  const editorBlocks = collectEditorBlocks(cx.tree, doc, cx.from, cx.to);
+  const widgets = editorBlocks.filter((editorBlock) => !isEditorBlockRevealed(cx.reveal, editorBlock));
+  const revealed = editorBlocks.filter((editorBlock) => isEditorBlockRevealed(cx.reveal, editorBlock));
+  for (const editorBlock of revealed) presentRevealedEditorBlock(out, editorBlock, cx);
   const skip = [...widgets, ...revealed];
   cx.tree.iterate({
     from: cx.from,
     to: cx.to,
     enter(ref) {
       if (ref.name === "Document") return undefined;
-      const block = insideAny(skip, ref.from, ref.to);
-      if (!block) return presentNode(out, ref, cx, skip);
-      // A quote or a list whose whole content is one drawn block (a quote
+      const editorBlock = insideAny(skip, ref.from, ref.to);
+      if (!editorBlock) return presentNode(out, ref, cx, skip);
+      // A quote or a list whose whole content is one drawn editor block (a quote
       // of pictures, a list of one picture) still stands round it, as the
       // reading mode's does (Л8.6).
-      if (doc.lineAt(ref.from).from !== block.from || wrapperEnd(doc, ref.node) !== block.to) return false;
+      if (doc.lineAt(ref.from).from !== editorBlock.from || wrapperEnd(doc, ref.node) !== editorBlock.to) return false;
       if (ref.name === "ListItem") return undefined;
       if (!CONTAINERS.has(ref.name)) return false;
       presentNode(out, ref, cx, skip);

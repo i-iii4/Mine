@@ -1,4 +1,4 @@
-// TRIAL (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню карточки в отдельном
+// TRIAL (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню элемента в отдельном
 // окне: проба»): a page's side of the menu panel. The page opens one menu
 // there at a time, described as data (`MenuSpec`), runs each choice made in
 // it with its own handlers, and keeps the rules of an open menu on its page

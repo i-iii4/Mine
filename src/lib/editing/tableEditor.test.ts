@@ -76,16 +76,16 @@ function makeEditor(body: string) {
   return { view, body: () => bodyOfState(view.state, loaded.bom) };
 }
 
-function tableBlock(view: EditorView) {
+function tableEditorBlock(view: EditorView) {
   const pos = view.state.doc.toString().indexOf("|");
-  const block = topLevelTableAt(view.state, pos);
-  if (!block) throw new Error("no table");
-  return block;
+  const editorBlock = topLevelTableAt(view.state, pos);
+  if (!editorBlock) throw new Error("no table");
+  return editorBlock;
 }
 
 /** Open the cell `row`, `col` and its editor, as a press on it does. */
 function openCell(view: EditorView, row: number, col: number, caret: "start" | "end" = "end") {
-  expect(enterTableCell(view, tableBlock(view), { row, col }, { kind: caret })).toBe(true);
+  expect(enterTableCell(view, tableEditorBlock(view), { row, col }, { kind: caret })).toBe(true);
   const parent = document.createElement("div");
   document.body.appendChild(parent);
   closers.push(openCellEditor(view, parent));
@@ -125,7 +125,7 @@ describe("the active cell (Л9.2, Л9.5)", () => {
     const cell = openCell(view, 1, 0);
     const active = activeTable(view.state);
     expect(active?.owner).toEqual({ kind: "cell", cell: { row: 1, col: 0 } });
-    expect(view.state.selection.main.head).toBe(tableBlock(view).from);
+    expect(view.state.selection.main.head).toBe(tableEditorBlock(view).from);
     expect(cell.state.doc.toString()).toBe("a");
     expect(cell.contentDOM.getAttribute("aria-label")).toBe("Row 2, column 1");
   });
@@ -236,7 +236,7 @@ describe("keys of a table (Л9.6)", () => {
     cell = reopen(view);
     expect(press(cell, "Tab", { shiftKey: true })).toBe(true);
     expect(activeTable(view.state)).toBeNull();
-    expect(view.state.selection.main.head).toBe(tableBlock(view).from - 1);
+    expect(view.state.selection.main.head).toBe(tableEditorBlock(view).from - 1);
   });
 
   it("← and → cross cells at their edges and leave the table past its first and last cell", () => {
@@ -253,7 +253,7 @@ describe("keys of a table (Л9.6)", () => {
     cell.dispatch({ selection: EditorSelection.cursor(cell.state.doc.length) });
     expect(press(cell, "ArrowRight")).toBe(true);
     expect(activeTable(view.state)?.owner).toEqual({ kind: "cell", cell: { row: 0, col: 1 } });
-    const table = tableBlock(view);
+    const table = tableEditorBlock(view);
     enterTableCell(view, table, { row: 2, col: 1 }, { kind: "end" });
     cell = reopen(view);
     expect(press(cell, "ArrowRight")).toBe(true);
@@ -274,7 +274,7 @@ describe("keys of a table (Л9.6)", () => {
     expect(press(cell, "ArrowUp")).toBe(true);
     expect(activeTable(view.state)).toBeNull();
     expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(2);
-    const table = tableBlock(view);
+    const table = tableEditorBlock(view);
     enterTableCell(view, table, { row: 2, col: 1 }, { kind: "end" });
     cell = reopen(view);
     expect(press(cell, "ArrowDown")).toBe(true);
@@ -286,10 +286,10 @@ describe("keys of a table (Л9.6)", () => {
     // jsdom lays nothing out, so the arrows' move between lines is the
     // browser check's; here the entry they lead to.
     const { view } = makeEditor(`Above.\n\n${TABLE}\n\nBelow.`);
-    expect(enterTableFromText(view, tableBlock(view), true, null)).toBe(true);
+    expect(enterTableFromText(view, tableEditorBlock(view), true, null)).toBe(true);
     expect(activeTable(view.state)?.owner).toEqual({ kind: "cell", cell: { row: 0, col: 0 } });
     expect(activeTable(view.state)?.caret).toEqual({ kind: "start" });
-    expect(enterTableFromText(view, tableBlock(view), false, null)).toBe(true);
+    expect(enterTableFromText(view, tableEditorBlock(view), false, null)).toBe(true);
     expect(activeTable(view.state)?.owner).toEqual({ kind: "cell", cell: { row: 2, col: 0 } });
   });
 
@@ -298,7 +298,7 @@ describe("keys of a table (Л9.6)", () => {
     const cell = openCell(view, 1, 1);
     expect(press(cell, "Escape")).toBe(true);
     expect(activeTable(view.state)).toBeNull();
-    expect(view.state.selection.main.head).toBe(tableBlock(view).to + 1);
+    expect(view.state.selection.main.head).toBe(tableEditorBlock(view).to + 1);
   });
 
   it("a press elsewhere in the main text ends the active table", () => {
@@ -405,7 +405,7 @@ describe("structure commands (Л9.8, Л9.11)", () => {
     openCell(view, 1, 0);
     expect(runTableCommand(view, "edit-as-markdown")).toBe(true);
     expect(activeTable(view.state)).toBeNull();
-    expect(view.state.field(revealField).blocks).toEqual([0]);
+    expect(view.state.field(revealField).editorBlocks).toEqual([0]);
   });
 });
 
@@ -426,7 +426,7 @@ describe("the edges of a table in the main text (Л9.2)", () => {
 
   it("Backspace at the line after a table chooses the table instead of joining the line to it", () => {
     const { view, body: current } = makeEditor(`${TABLE}\n\nText`);
-    const table = tableBlock(view);
+    const table = tableEditorBlock(view);
     view.dispatch({ changes: { from: table.to, to: table.to + 1 }, userEvent: "delete.backward" });
     expect(current()).toBe(`${TABLE}\n\nText`);
     expect(view.state.selection.main).toMatchObject({ from: table.from, to: table.to });
@@ -451,7 +451,7 @@ describe("large tables (Л9.12)", () => {
     const text = `Intro.\n\n${bigTable(5000, 5)}\n\nEnd.`;
     // The same keystrokes in plain CodeMirror with the note's language: what
     // the parser costs, which reads the whole table again on every edit of
-    // it (one leaf block of @lezer/markdown).
+    // it (one leaf editor block of @lezer/markdown).
     const parent = document.createElement("div");
     document.body.appendChild(parent);
     const plain = new EditorView({

@@ -364,8 +364,8 @@ type TextSelectionDragPayload = {
   type: "text_selection";
   sourceSlug: string;
   selectedText: string;
-  firstBlockStart: number;
-  firstBlockEnd: number;
+  firstMarkdownBlockStart: number;
+  firstMarkdownBlockEnd: number;
   sourceBodyHash: string;
 };
 ```

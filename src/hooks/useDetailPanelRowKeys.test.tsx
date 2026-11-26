@@ -6,11 +6,11 @@ import { EditorView } from "@codemirror/view";
 import { Detail, preloadNoteEditor } from "@/components/Detail";
 import { NoteEditingSwitch } from "@/components/editing/noteEditingSwitch";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { beginNoteEdit, getBlock, listCardAssociations, noteBodyState } from "@/lib/commands";
+import { beginNoteEdit, getElement, listElementAssociations, noteBodyState } from "@/lib/commands";
 import { panelOwnsArrowLeft } from "@/lib/detailPanelRows";
 import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
 import { sidebarRowDomId } from "@/lib/sidebarSearch";
-import { indexedBlock, lightBlock } from "@/test/blocks";
+import { indexedElement, lightElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import { useDetailPanelRowKeys, type DetailPanelRowKeys, type RelatedKeys } from "./useDetailPanelRowKeys";
 import { useSidebarKeyboardFocus } from "./useSidebarKeyboardFocus";
@@ -32,7 +32,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
 }));
 vi.mock("@/lib/commands", () => ({
   reportSourceVideoPointer: vi.fn(async () => undefined),
-  getBlock: vi.fn(async () => null),
+  getElement: vi.fn(async () => null),
   resolveNoteLink: vi.fn(async () => null),
   toggleTaskItem: vi.fn(),
   beginNoteEdit: vi.fn(),
@@ -44,15 +44,15 @@ vi.mock("@/lib/commands", () => ({
   saveNoteBody: vi.fn(() => new Promise(() => undefined)),
   suggestNoteLinks: vi.fn(async () => []),
   icloudDownloadProgress: vi.fn(async () => ({ status: "unknown", percent: null })),
-  listCardAssociations: vi.fn(),
+  listElementAssociations: vi.fn(),
 }));
 
 const BODY = "First line of the note.\n\nLast line.";
-const RELATED = ["Cards/Related one", "Cards/Related two"];
-const AUTHOR = ["Cards/Post one", "Cards/Post two", "Cards/Post three"];
+const RELATED = ["Elements/Related one", "Elements/Related two"];
+const AUTHOR = ["Elements/Post one", "Elements/Post two", "Elements/Post three"];
 const ROW_COUNT = RELATED.length + AUTHOR.length;
 const SOURCE = "https://example.com/source";
-const opened = indexedBlock({ slug: "Cards/Open", body: BODY, body_hash: "hash-0", related_notes: RELATED, author: "@konstructivizm", url: SOURCE });
+const opened = indexedElement({ slug: "Elements/Open", body: BODY, body_hash: "hash-0", related_notes: RELATED, author: "@konstructivizm", url: SOURCE });
 
 // ─── The boxes ──────────────────────────────────────────────────────────────
 
@@ -125,13 +125,13 @@ beforeEach(() => {
   window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
   vi.mocked(beginNoteEdit).mockImplementation(async () => opened);
   vi.mocked(noteBodyState).mockImplementation(async () => ({ body: BODY, body_hash: "hash-0" }));
-  vi.mocked(getBlock).mockImplementation(async (slug: string) => (
-    RELATED.includes(slug) ? indexedBlock({ slug, body: `Text of ${slug}.` }) : null
+  vi.mocked(getElement).mockImplementation(async (slug: string) => (
+    RELATED.includes(slug) ? indexedElement({ slug, body: `Text of ${slug}.` }) : null
   ));
-  vi.mocked(listCardAssociations).mockImplementation(async (slug: string) => ({
+  vi.mocked(listElementAssociations).mockImplementation(async (slug: string) => ({
     generation: 1,
     slug,
-    groups: [{ kind: "author", label: "@konstructivizm", elements: AUTHOR.map((author, index) => lightBlock({ id: 10 + index, slug: author })) }],
+    groups: [{ kind: "author", label: "@konstructivizm", elements: AUTHOR.map((author, index) => lightElement({ id: 10 + index, slug: author })) }],
   }));
 });
 
@@ -152,7 +152,7 @@ async function open(sizedBy: "window" | "frame") {
       <DndContext>
         <NoteEditingSwitch.Provider value={true}>
           <Detail
-            block={opened}
+            element={opened}
             vaultPath="/vault"
             thumbsRootPath="/thumbs"
             tags={[]}
@@ -530,7 +530,7 @@ function SidebarFirst({ children }: { children: ReactNode }) {
     rows: SIDEBAR_ROWS,
     currentRowKey: "tag:alpha",
     feedOnScreen: true,
-    cardOpen: true,
+    elementOpen: true,
     sidebarShown: true,
     openedForKeyboard: shownForKeys,
     setOpenedForKeyboard: setShownForKeys,
@@ -564,7 +564,7 @@ describe("the sidebar's ← beside the element's panel (М9, СК5, СК10)", ()
           <DndContext>
             <NoteEditingSwitch.Provider value={true}>
               <Detail
-                block={opened}
+                element={opened}
                 vaultPath="/vault"
                 thumbsRootPath="/thumbs"
                 tags={[]}

@@ -178,7 +178,7 @@ model, что обычная лента, в одном SQLite snapshot.
 папки внутри пространства.
 
 Проверки: `gives every tile of a card a new address once its pictures were
-rebuilt` (`Card.test.tsx`) падала до исправления: тот же адрес у всех
+rebuilt` (`FeedElement.test.tsx`) падала до исправления: тот же адрес у всех
 четырёх плиток после события. `an_outside_edit_that_drops_a_picture_redraws_the_element_at_once`
 (`watcher/handler.rs`) падала: первая плитка рисовала удалённую картинку.
 Окно удаления проверяет `shows delete media preview, affected cards, and
@@ -717,7 +717,7 @@ iCloud, ни на одном пути: картинка, которая уже �
 │  │                                                                   │
 │  │ 1. localize_body_images — download inline media to vault          │
 │  │ 2. write_block_file — .md frontmatter + body                      │
-│  │ 3. upsert_block → SQLite                                          │
+│  │ 3. upsert_element → SQLite                                          │
 │  │ 4. PHASE 1: generate instant thumb                                │
 │  │    ├─ sniff first 3 bytes of media file                           │
 │  │    ├─ if JPEG/PNG magic → generate_thumbnail (Rust decode, fast)  │
@@ -781,7 +781,7 @@ storm во время Phase-2 backlog. Вместо этого введена pe
 Полный рефетч ленты — и вместе с ним height re-fit по `preview_manifest` /
 `media_dimensions` для свежей карточки, впервые проиндексированной до того, как его
 изображение стало декодируемым (квадратный fallback-аспект даёт серый хвост под
-`computeCardHeight`, см. `SPEC_GRID.md`), — остаётся только для реальных событий
+`computeElementHeight`, см. `SPEC_GRID.md`), — остаётся только для реальных событий
 изменения ленты: `vault-changed`, `block:added`, `block:removed` и навигации.
 Покрыто `src/App.test.tsx` («bumps only the affected card's thumb version on
 thumb:updated without reloading the feed», «does not bump the thumb version or
@@ -856,11 +856,11 @@ type WorkerState = {
 };
 
 // Channel preview state (App.tsx)
-type PreviewCard = {
+type PreviewElement = {
   url: string;  // asset:// URL with optional ?v=<timestamp> cache buster
   text: boolean;
 };
-type ChannelPreviews = Map<string, PreviewCard[]>;
+type ChannelPreviews = Map<string, PreviewElement[]>;
 ```
 
 `concurrency: 4` относится только к image-worker (`src/workers/thumbWorker.ts`,
@@ -1155,7 +1155,7 @@ Cache-buster заставляет browser refetch thumb from disk (new JPEG cont
 меткой `retry=<n>`: без неё браузер мог бы повторить неудачу из своего кэша в
 памяти. Боковое меню на то же событие само меняет адрес (`?v=`), и новый адрес
 снимает ошибку и без события. Свои обработчики ошибки у вызывающих (строки
-`ElementRow` и `CardReferenceRow` прятали картинку навсегда через `display: none`)
+`ElementRow` и `ElementReferenceRow` прятали картинку навсегда через `display: none`)
 убраны: случай принадлежит компоненту.
 
 Превью-подложка под оригиналом в открытой карточке (`data-detail-preview-backing`
@@ -1327,7 +1327,7 @@ type ThumbUpgradeRequest = {
 Emitted after `watcher::index_md_file` completes `upsert_element`.
 
 ```typescript
-type BlockAddedEvent = {
+type ElementAddedEvent = {
   slug: string;
   tags: string[];     // all tags this block belongs to
   is_text: boolean;   // true if list_channel_previews would classify as text
@@ -1341,7 +1341,7 @@ Frontend: add `PreviewElement` to `channelPreviews` for each tag and `__all__`.
 Emitted after `watcher::handle_event(ElementDeleted)`.
 
 ```typescript
-type BlockRemovedEvent = {
+type ElementRemovedEvent = {
   slug: string;
   tags: string[];
 };

@@ -23,7 +23,7 @@ describe("density", () => {
   });
 
   it("publishes one variable for every spacing to read", () => {
-    // Feed edges and the gap between cards follow this; chrome is pinned to
+    // Feed edges and the gap between elements follow this; chrome is pinned to
     // its own 16px pad and stays put.
     applyDensity(24);
     expect(document.documentElement.style.getPropertyValue("--edge-rhythm")).toBe("24px");
@@ -75,12 +75,12 @@ describe("density", () => {
     const css = readFileSync("src/styles/global.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toMatch(/--shell-rhythm:\s*var\(--spacing-s3\);/);
     expect(css).toMatch(/--spacing-s3:\s*16px;/);
-    expect(css).toMatch(/--card-content-pad:\s*var\(--shell-rhythm\);/);
+    expect(css).toMatch(/--element-content-pad:\s*var\(--shell-rhythm\);/);
     for (const step of DENSITY_STEPS) {
       applyDensity(step);
       expect(document.documentElement.style.getPropertyValue("--edge-rhythm")).toBe(`${step}px`);
       expect(document.documentElement.style.getPropertyValue("--shell-rhythm")).toBe("");
-      expect(document.documentElement.style.getPropertyValue("--card-content-pad")).toBe("");
+      expect(document.documentElement.style.getPropertyValue("--element-content-pad")).toBe("");
     }
   });
 });

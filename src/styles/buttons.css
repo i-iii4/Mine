@@ -2,7 +2,7 @@
    SPEC_COLOR_RULES.md, 3.3 and 3.6): its face, the same in every style, and
    the edges of its three styles, macOS (the default), Retro and Linear,
    chosen per window (src/lib/buttonStyle.ts, root attribute `data-buttons`).
-   The face tokens live in the theme blocks of global.css.
+   The face tokens live in the theme rules of global.css.
 
    Every rule is anchored on the root as `html:root`: a type and a
    pseudo-class rank it above the base button rules of global.css whatever
@@ -24,7 +24,7 @@ html:root .bg-component-fill-inner {
   box-shadow: var(--button-depth);
 }
 
-/* Hover and an open menu are a state layer on every element, a button with
+/* Hover and an open menu are a state layer on every control, a button with
    depth included: the face stays, the layer lies over it. */
 html:root :is(
   .button-depth:not(:disabled, :disabled > *, [data-selected="true"] > *, [data-sidebar-link-action]):hover,
@@ -81,7 +81,7 @@ html:root :is(.bg-depth-fill, .bg-component-fill-inner):is(:disabled, :disabled 
    button's own face (light ΔL 0.045 darker, dark 0.0643 lighter; half a
    step up for legibility, user's decision of 07.10.2026), and nothing over
    it: the bottom edge and the dark highlight went, so it is even all round
-   (05.10.2026). Set on the element, so
+   (05.10.2026). Set on the button, so
    `var(--surface)` is the surface under this button. Hover, an open menu
    and a selected key work the outline out from the face with the state
    layer, so it rises with the face, as in Linear (decision 05.10.2026).
@@ -145,7 +145,7 @@ html:root:not([data-buttons]) :is(
    layers on every depth carrier, no drop shadow. A 0.5px hairline drawn
    first, a lit top line 1.5px under it and a dark bottom line 1.5px, all
    lightness steps from the button's fill F; the hairline goes from the darker
-   of the zone and the fill. Set on the element, so `var(--surface)` is the
+   of the zone and the fill. Set on the button, so `var(--surface)` is the
    surface under this button. Disabled carriers keep the disabled frame. The
    selected segment faces are carriers too. Hover, press and selection change
    the face or move it, not these edges. */
@@ -191,7 +191,7 @@ html:root[data-buttons="retro"][data-theme="dark"] :is(
    depth carrier: a face, a 0.5px outline inside the box lit from above, and
    a minimal contact shadow. The face follows the zone and stays lighter
    than it in the light theme (the zone mixed with white 60%: page 255,
-   sidebar 254, card and chrome 253, bottom panel 251); in the dark theme it
+   sidebar 254, element and chrome 253, bottom panel 251); in the dark theme it
    is the face of every style, three zone steps brighter. The outline is a
    line two line steps brighter than the brighter of zone and face at the
    top, one more step at the bottom in light and one fewer in dark. Disabled

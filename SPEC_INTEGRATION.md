@@ -662,8 +662,8 @@ enum CommandError {
 новую article-карточку. Детальный продуктовый и файловый контракт описан в
 [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md).
 
-Интеграционный инвариант: frontend не собирает Merge из `createBlock` и N
-`deleteBlock` вызовов. Это один command, потому что операция одновременно
+Интеграционный инвариант: frontend не собирает Merge из `createElementFile` и N
+`deleteElement` вызовов. Это один command, потому что операция одновременно
 создаёт новый Markdown, удаляет source `.md`, переписывает внешние ссылки и
 обновляет индекс.
 
@@ -707,12 +707,12 @@ targets:
 3. Фронтенд открывает окно, когда пришёл план или ошибка; до этого окна нет. Ширина задаётся сразу: `content`, если в плане есть медиа к удалению, иначе `question`. Закрытое окно хранит свой план до следующего запроса и уходит в той же ширине.
 4. `delete_element(..., delete_unused_media=true)` строит план заново (`build_delete_element_plan`): индекс сначала приводится к файлам (`bring_index_up_to_files`, сверка читает только заметки, изменившиеся после прошлой, и не читает заметку, содержимое которой в iCloud: она остаётся фоновому проходу, SPEC_CLOUD_STORAGE.md, Х12), затем план из индекса, затем каждый файл, который индекс считает неиспользуемым, сверяется с заметками на диске и холстами (`media_users_on_disk`). С диска читаются только кандидаты: заметки, у которых в индексе `media_file`, `thumbnail` или ссылка тела содержат имя одного из файлов, и страницы коллекций (`notes_that_may_name`, SPEC_DEEP_AUDIT.md, Н5, Е5.5). Заметка вне кандидатов не читается: выгруженная из iCloud не скачивается, нечитаемая ничего не останавливает. Живой случай 13.10.2026: `mine card delete … --delete-unused-media` на пространстве «Тест» минутами читал чужую выгруженную заметку. Файл, которым пользуется другая заметка (индекс отстал), не удаляется и переходит в shared media. Удаляются `.md` и только оставшиеся unused media. Окно передаёт `offered_media`, пути файлов, которые оно предложило удалить (`unused_media` своего плана), и удаление берёт ровно их (решение пользователя 13.10.2026, SPEC_DEEP_AUDIT.md, Е1.12). Файл, ставший ненужным, пока окно было открыто (заметка, которая им пользовалась, его отпустила), остаётся на месте, его покажет раздел Orphans. Показанный файл, которым за это время стала пользоваться другая заметка, остаётся и попадает в `kept_media`, окно говорит о нём уведомлением `Media kept`. Показанный файл, о котором свежий план уже не знает (карточка перестала на него ссылаться), тоже остаётся. Отказа при этом нет. Без `offered_media` (CLI) удаление идёт по свежему плану.
 5. `delete_element` возвращает `DeleteElementOutcome { removed, kept_media }`. `kept_media` перечисляет медиа карточки, которые остались, потому что ими пользуется другая заметка; список заполняется только при `delete_unused_media=true`.
-6. Фронтенд сверяет `kept_media` с файлами, которые окно предлагало удалить (`unused_media` плана окна). Если такой файл остался, лента показывает уведомление `NotificationCard` в правом нижнем углу, как остальные уведомления ленты (DESIGN_SYSTEM.md, «Уведомления»): заголовок `Media kept`, текст `photo.jpg is used by another element and stayed in the space.` для одного файла и `N media files are used by other elements and stayed in the space.` для нескольких. Уведомление закрывается кнопкой и сбрасывается при новом запросе удаления или смене пространства. Файлы, о которых окно уже сказало, что они останутся, в уведомлении не упоминаются.
+6. Фронтенд сверяет `kept_media` с файлами, которые окно предлагало удалить (`unused_media` плана окна). Если такой файл остался, лента показывает уведомление `NoticePanel` в правом нижнем углу, как остальные уведомления ленты (DESIGN_SYSTEM.md, «Уведомления»): заголовок `Media kept`, текст `photo.jpg is used by another element and stayed in the space.` для одного файла и `N media files are used by other elements and stayed in the space.` для нескольких. Уведомление закрывается кнопкой и сбрасывается при новом запросе удаления или смене пространства. Файлы, о которых окно уже сказало, что они останутся, в уведомлении не упоминаются.
 7. `delete_element(..., delete_unused_media=false)` удаляет только `.md` и derived artifacts.
 8. Legacy-вызов без `delete_unused_media` сохраняет старый режим: удаляет `.md` и только slug-owned primary media.
 9. Индекс удаляется только после успешного file cleanup; если удаление файлов упало, карточка не получает ложный successful delete.
 
-Проверки: `the_delete_window_plan_comes_from_the_index_alone` и `delete_keeps_a_file_the_stale_index_called_unused_and_names_it` в `commands/elements.rs`; открытие окна и уведомление в `DeleteBlockDialog.test.tsx` и `App.test.tsx`.
+Проверки: `the_delete_window_plan_comes_from_the_index_alone` и `delete_keeps_a_file_the_stale_index_called_unused_and_names_it` в `commands/elements.rs`; открытие окна и уведомление в `DeleteElementDialog.test.tsx` и `App.test.tsx`.
 
 ### Поведение batch delete
 
@@ -779,7 +779,7 @@ Delete».
 `group_delete_keeps_a_file_the_stale_index_called_unused`,
 `group_plan_skips_an_element_the_index_no_longer_holds`,
 `group_delete_with_media_failure_restores_elements_and_media`; окно в
-`DeleteSelectedCardsDialog.test.tsx`, точки входа в `Grid.test.tsx`,
+`DeleteSelectedElementsDialog.test.tsx`, точки входа в `Grid.test.tsx`,
 уведомление в `App.test.tsx`.
 
 ### Поведение rename_element_file

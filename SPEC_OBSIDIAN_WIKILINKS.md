@@ -187,7 +187,7 @@ source файле. Пользователь, смотрящий raw `.md` в Obs
 `<ReactMarkdown>`, memoized per body. `decodeLocalMarkdownUrl` живёт в
 `src/lib/markdownUrl.ts` (модуль реэкспортирует её): лента декодирует
 локальные адреса без разборщика чтения в первой части сборки.
-Card preview (`stripMarkdown` в `cardLayout.ts`) отдельно
+Card preview (`stripMarkdown` в `elementLayout.ts`) отдельно
 обрабатывает wikilinks — embed strip'ается полностью (не prose),
 text link collapse'ится в display text.
 

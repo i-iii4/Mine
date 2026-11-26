@@ -68,7 +68,7 @@ export interface Metaphor {
   meaning: string;
   /** Candidates for the Connect action itself. */
   connect: readonly NamedIcon[];
-  /** The matching icon for a card already in the collection, where lucide has one. */
+  /** The matching icon for an element already in the collection, where lucide has one. */
   connected?: readonly NamedIcon[];
   /** The matching icon for Disconnect, where lucide has one. */
   disconnect?: readonly NamedIcon[];
@@ -87,11 +87,11 @@ export const CURRENT_CONNECT: NamedIcon = icon("ListPlus", ListPlus);
 
 /** Where Connect is today and what it draws. */
 export const CONNECT_PLACES: readonly Place[] = [
-  { what: "Карточка в ленте: кнопка ListPlus при наведении (raised, 24 px, значок 13 px)", where: "CardHoverMenu.tsx:629" },
-  { what: "Меню ⋯ карточки: пункт Connect с ListPlus и подменю коллекций", where: "CardHoverMenu.tsx:280" },
-  { what: "Контекстное меню карточки: Connect с ListPlus; Disconnect уже с Unlink", where: "CardContextMenu.tsx:71, 119" },
-  { what: "Открытая карточка: кнопка «Connect» с ListPlus после слова (default, 32 px)", where: "Detail.tsx:974" },
-  { what: "Групповое выделение: кнопка «Connect» с ListPlus перед словом и пункты меню Connect", where: "GroupSelectionCommands.tsx:161, GroupSelectionCardMenu.tsx:127, GroupSelectionContextMenu.tsx:79" },
+  { what: "Элемент в ленте: кнопка ListPlus при наведении (raised, 24 px, значок 13 px)", where: "ElementHoverMenu.tsx:629" },
+  { what: "Меню ⋯ элемента: пункт Connect с ListPlus и подменю коллекций", where: "ElementHoverMenu.tsx:280" },
+  { what: "Контекстное меню элемента: Connect с ListPlus; Disconnect уже с Unlink", where: "ElementContextMenu.tsx:71, 119" },
+  { what: "Открытый элемент: кнопка «Connect» с ListPlus после слова (default, 32 px)", where: "Detail.tsx:974" },
+  { what: "Групповое выделение: кнопка «Connect» с ListPlus перед словом и пункты меню Connect", where: "GroupSelectionCommands.tsx:161, GroupSelectionElementMenu.tsx:127, GroupSelectionContextMenu.tsx:79" },
   { what: "Строка коллекции в боковом меню: плашка Connect / Connected / Disconnect, только слово", where: "Sidebar.tsx:1537" },
   { what: "Клиппер: значка Connect нет, коллекции выбираются в списке", where: "extension/popup" },
 ];
@@ -109,27 +109,27 @@ export const PLUS_ELSEWHERE: readonly Place[] = [
 export const METAPHORS: readonly Metaphor[] = [
   {
     title: "Связь",
-    meaning: "Карточка связывается с коллекцией, и связь можно разорвать; Disconnect в меню уже рисует Unlink, так что пара готова.",
+    meaning: "Элемент связывается с коллекцией, и связь можно разорвать; Disconnect в меню уже рисует Unlink, так что пара готова.",
     connect: [icon("Link", Link), icon("Link2", Link2)],
     disconnect: [icon("Unlink", Unlink), icon("Unlink2", Unlink2), icon("Link2Off", Link2Off)],
   },
   {
     title: "Подключение",
-    meaning: "Карточку подключают к коллекции, как вилку к розетке; Plug и Unplug прямо называют Connect и Disconnect.",
+    meaning: "Элемент подключают к коллекции, как вилку к розетке; Plug и Unplug прямо называют Connect и Disconnect.",
     connect: [icon("Plug", Plug), icon("Cable", Cable)],
     connected: [icon("PlugZap", PlugZap)],
     disconnect: [icon("Unplug", Unplug)],
   },
   {
     title: "Закладка",
-    meaning: "Карточку сохраняют в коллекцию, как в закладки; у закладки есть все три состояния.",
+    meaning: "Элемент сохраняют в коллекцию, как в закладки; у закладки есть все три состояния.",
     connect: [icon("BookmarkPlus", BookmarkPlus), icon("Bookmark", Bookmark)],
     connected: [icon("BookmarkCheck", BookmarkCheck)],
     disconnect: [icon("BookmarkMinus", BookmarkMinus), icon("BookmarkX", BookmarkX)],
   },
   {
     title: "Папка",
-    meaning: "Карточку кладут в коллекцию, как файл в папку.",
+    meaning: "Элемент кладут в коллекцию, как файл в папку.",
     connect: [icon("FolderPlus", FolderPlus), icon("FolderInput", FolderInput)],
     connected: [icon("FolderCheck", FolderCheck)],
     disconnect: [icon("FolderMinus", FolderMinus), icon("FolderX", FolderX), icon("FolderOutput", FolderOutput)],
@@ -137,37 +137,37 @@ export const METAPHORS: readonly Metaphor[] = [
   },
   {
     title: "Список",
-    meaning: "Карточку добавляют в список, а коллекция в боковом меню и есть список.",
+    meaning: "Элемент добавляют в список, а коллекция в боковом меню и есть список.",
     connect: [icon("ListPlus", ListPlus)],
     connected: [icon("ListCheck", ListCheck)],
     disconnect: [icon("ListMinus", ListMinus), icon("ListX", ListX)],
   },
   {
     title: "Собрание",
-    meaning: "Карточку ставят на полку собрания; состояний у этих значков нет.",
+    meaning: "Элемент ставят на полку собрания; состояний у этих значков нет.",
     connect: [icon("Library", Library), icon("LibraryBig", LibraryBig), icon("SquareLibrary", SquareLibrary), icon("Album", Album)],
   },
   {
     title: "Стопка",
-    meaning: "Карточку кладут в стопку к остальным карточкам коллекции; состояний нет.",
+    meaning: "Элемент кладут в стопку к остальным элементам коллекции; состояний нет.",
     connect: [icon("Layers", Layers), icon("Layers2", Layers2), icon("SquareStack", SquareStack)],
   },
   {
     title: "Метка",
-    meaning: "Карточку помечают именем коллекции; состояний нет.",
+    meaning: "Элемент помечают именем коллекции; состояний нет.",
     connect: [icon("Tag", Tag), icon("Tags", Tags), icon("Hash", Hash)],
-    caveat: "В Mine у карточки есть и обычные теги Obsidian (поле tags): метка может читаться как они.",
+    caveat: "В Mine у элемента есть и обычные теги Obsidian (поле tags): метка может читаться как они.",
   },
   {
     title: "Крепление",
-    meaning: "Карточку прикрепляют к коллекции булавкой или скрепкой.",
+    meaning: "Элемент прикрепляют к коллекции булавкой или скрепкой.",
     connect: [icon("Pin", Pin), icon("Paperclip", Paperclip)],
     disconnect: [icon("PinOff", PinOff)],
     caveat: "Булавка обычно значит «закрепить наверху», скрепка значит вложение.",
   },
   {
     title: "Граф",
-    meaning: "Карточка становится узлом в связях коллекции, как в виде Graph; состояний нет.",
+    meaning: "Элемент становится узлом в связях коллекции, как в виде Graph; состояний нет.",
     connect: [icon("Waypoints", Waypoints), icon("Network", Network), icon("Spline", Spline)],
   },
   {
@@ -179,7 +179,7 @@ export const METAPHORS: readonly Metaphor[] = [
   },
   {
     title: "Внутрь",
-    meaning: "Карточку кладут внутрь коллекции, как во входящие; состояний нет.",
+    meaning: "Элемент кладут внутрь коллекции, как во входящие; состояний нет.",
     connect: [icon("Inbox", Inbox), icon("ArrowDownToLine", ArrowDownToLine)],
   },
 ];

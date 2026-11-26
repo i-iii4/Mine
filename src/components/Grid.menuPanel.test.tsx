@@ -9,7 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
 import { resetMenuPanelSourceForTests } from "@/lib/menuPanelSource";
 import { MENU_PANEL_TO_SOURCE_EVENT } from "@/lib/menuPanelProtocol";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 import { Grid } from "./Grid";
 
 class FiringResizeObserver {
@@ -23,20 +23,20 @@ class FiringResizeObserver {
 }
 
 const PROPS = {
-  blocks: [lightBlock({ id: 1, slug: "alpha-block", frontmatter_type: "article", title: "Alpha", body: "Body text" })],
+  elements: [lightElement({ id: 1, slug: "alpha-element", frontmatter_type: "article", title: "Alpha", body: "Body text" })],
   vaultPath: "/tmp/vault",
   tags: [],
   scrollToTop: 0,
   routeSnapshotReady: true,
-  onBlockClick: vi.fn(),
+  onElementClick: vi.fn(),
   onToggleTag: vi.fn(),
   onCreateAndAssign: vi.fn(),
-  onLoadBlockTags: vi.fn(async () => new Map<string, string[]>()),
+  onLoadElementTags: vi.fn(async () => new Map<string, string[]>()),
   onBatchSetTag: vi.fn(),
   onCreateAndAssignBatch: vi.fn(),
-  onPrepareDeleteSelectedBlocks: vi.fn(async (slugs: string[]) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })),
-  onDeleteSelectedBlocks: vi.fn(async () => undefined),
-  onMergeSelectedBlocks: vi.fn(),
+  onPrepareDeleteSelectedElements: vi.fn(async (slugs: string[]) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })),
+  onDeleteSelectedElements: vi.fn(async () => undefined),
+  onMergeSelectedElements: vi.fn(),
   onRequestRename: vi.fn(),
   onRequestDelete: vi.fn(),
 };
@@ -56,7 +56,7 @@ async function settle() {
 describe("the feed's right click menu in the menu panel", () => {
   beforeEach(() => {
     vi.stubGlobal("ResizeObserver", FiringResizeObserver);
-    // jsdom does not implement Element.scrollTo.
+    // jsdom does not implement `Element.scrollTo`.
     Element.prototype.scrollTo = vi.fn();
     vi.mocked(invoke).mockReset();
     vi.mocked(invoke).mockImplementation((command) =>
@@ -78,43 +78,43 @@ describe("the feed's right click menu in the menu panel", () => {
       </StrictMode>,
     );
     await settle();
-    const card = document.querySelector('[data-block-slug="alpha-block"]');
-    expect(card).not.toBeNull();
-    fireEvent.contextMenu(card as HTMLElement, { clientX: 300, clientY: 200 });
+    const node = document.querySelector('[data-element-slug="alpha-element"]');
+    expect(node).not.toBeNull();
+    fireEvent.contextMenu(node as HTMLElement, { clientX: 300, clientY: 200 });
     await settle();
     // Asked for in the click's own handler, at the point of the click.
     expect(invokes("menu_panel_open")).toEqual([
       { request: expect.objectContaining({ menu: 1, opener: { kind: "point" }, anchor: { x: 300, y: 200, width: 0, height: 0 } }) },
     ]);
-    // The component that follows the card mounted, and StrictMode ran its
+    // The component that follows the element mounted, and StrictMode ran its
     // effects' cleanups: none of them closed the menu.
     expect(invokes("menu_panel_close")).toEqual([]);
     unmount();
     expect(invokes("menu_panel_close")).toEqual([expect.objectContaining({ menu: 1, reason: "source" })]);
   });
 
-  // SPEC_ELEMENT_STATES.md, С7.8 (user's decision of 16.11.2026): the card a
+  // SPEC_ELEMENT_STATES.md, С7.8 (user's decision of 16.11.2026): the element a
   // right click opened the menu panel on keeps its hover look while the menu
-  // is up, and after it closed until the pointer shows itself off the card.
-  it("holds the right-clicked card in its hover look while its menu is up in the panel", async () => {
+  // is up, and after it closed until the pointer shows itself off the element.
+  it("holds the right-clicked element in its hover look while its menu is up in the panel", async () => {
     render(<Grid {...PROPS} />);
     await settle();
-    const card = document.querySelector('[data-block-slug="alpha-block"]') as HTMLElement;
-    const frame = () => card.closest("[data-feed-card-frame]") ?? card;
-    fireEvent.contextMenu(card, { clientX: 300, clientY: 200 });
+    const node = document.querySelector('[data-element-slug="alpha-element"]') as HTMLElement;
+    const frame = () => node.closest("[data-feed-element-frame]") ?? node;
+    fireEvent.contextMenu(node, { clientX: 300, clientY: 200 });
     await settle();
-    expect(frame()).toHaveAttribute("data-card-lift-pinned");
+    expect(frame()).toHaveAttribute("data-element-lift-pinned");
     // The panel took the pointer: the page hears it leave.
     fireEvent.pointerLeave(document.querySelector("[data-grid-scroll]")!);
-    expect(frame()).toHaveAttribute("data-card-lift-pinned");
+    expect(frame()).toHaveAttribute("data-element-lift-pinned");
     act(() => {
       const payload = { menu: 1, seq: 1, body: { kind: "closed", reason: "outside", key_returned: true } };
       window.dispatchEvent(new CustomEvent(MENU_PANEL_TO_SOURCE_EVENT, { detail: { event: MENU_PANEL_TO_SOURCE_EVENT, payload } }));
     });
     await settle();
-    expect(frame()).toHaveAttribute("data-card-lift-pinned");
-    // The pointer comes back off the card: the look goes.
+    expect(frame()).toHaveAttribute("data-element-lift-pinned");
+    // The pointer comes back off the element: the look goes.
     fireEvent.pointerOver(document.querySelector("[data-grid-scroll]")!);
-    expect(frame()).not.toHaveAttribute("data-card-lift-pinned");
+    expect(frame()).not.toHaveAttribute("data-element-lift-pinned");
   });
 });

@@ -1,7 +1,7 @@
 // Edge treatments. Every edge Mine softens *masks* content with one curve:
 // text and previews become transparent as they approach the edge, hiding an
 // overflow. The right edge of sidebar rows, both ends of a horizontally
-// scrolled row and the top of a rising text card share it.
+// scrolled row and the top of a rising text element share it.
 //
 // No edge uses `box-shadow`; that is reserved for floating menus (see
 // DESIGN_SYSTEM.md).
@@ -89,7 +89,7 @@ function createLeadingFadeMaskStyle(fadeWidth: number, direction: "to bottom" | 
 }
 
 /// Build a mask that fades content out toward the top edge, with the right
-/// edge's curve: a rising text card dissolves past the frame's top instead of
+/// edge's curve: a rising text element dissolves past the frame's top instead of
 /// being cut by it (SPEC_ELEMENT_STATES.md, С8.2).
 export function createLiftFadeMaskStyle(fadeWidth: number): CSSProperties {
   return createLeadingFadeMaskStyle(fadeWidth, "to bottom");

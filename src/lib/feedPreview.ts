@@ -4,10 +4,10 @@ import { decodeLocalMarkdownUrl } from "@/lib/markdownUrl";
 export interface NormalizedFeedPreviewTile {
   sourcePath: string;
   previewPath: string | null;
-  /// Source-file geometry. Feeds playback budgets, never card layout.
+  /// Source-file geometry. Feeds playback budgets, never element layout.
   width: number | null;
   height: number | null;
-  /// Derived-artifact geometry: the only legitimate input to card layout.
+  /// Derived-artifact geometry: the only legitimate input to element layout.
   /// See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
   previewWidth: number | null;
   previewHeight: number | null;
@@ -18,10 +18,10 @@ export interface NormalizedFeedPreviewTile {
 export interface NormalizedFeedPreviewManifest {
   kind: FeedPreviewKind;
   primaryPreviewPath: string | null;
-  /// Source-file geometry. Feeds playback budgets, never card layout.
+  /// Source-file geometry. Feeds playback budgets, never element layout.
   width: number | null;
   height: number | null;
-  /// Derived-artifact geometry: the only legitimate input to card layout.
+  /// Derived-artifact geometry: the only legitimate input to element layout.
   /// Absent means "not known yet", which callers must handle as a state of its
   /// own rather than substituting a default aspect.
   previewWidth: number | null;

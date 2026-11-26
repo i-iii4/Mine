@@ -1,4 +1,4 @@
-// The units a line of card text can break between, for the font-metrics
+// The units a line of element text can break between, for the font-metrics
 // worker (SPEC_GRID.md). Pure: no DOM, testable on the main thread.
 
 /** Characters the browser may break between even without spaces. */
@@ -28,7 +28,7 @@ export interface MeasuredWords {
  * no space. A paragraph of Japanese used to count as one word as soon as the
  * text held a single space or line break elsewhere, so a three-line preview
  * was sized as one line; a long link with a hyphen in it took one line more on
- * screen than in the count, and its card cut its author line off (03.10.2026).
+ * screen than in the count, and its element cut its author line off (03.10.2026).
  */
 export function splitWords(text: string): MeasuredWords {
   const words: string[] = [];

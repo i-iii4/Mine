@@ -43,5 +43,40 @@
     "file": "PLAN.md",
     "text": "Ч5 переезд `Cards/` в `Elements/`",
     "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "src/styles/uiVocabulary.test.ts",
+    "text": "(?:cards?|blocks?|channels?|vaults?)",
+    "reason": "the check of visible strings names the old words of an element to keep them off the screen (SPEC_ELEMENT_NAMING.md, ЭН9.8)"
+  },
+  {
+    "file": "src/styles/uiVocabulary.test.ts",
+    "text": "(?:code|HTML|math|quote) blocks?",
+    "reason": "the check of visible strings names the old words of an element to keep them off the screen (SPEC_ELEMENT_NAMING.md, ЭН9.8)"
+  },
+  {
+    "file": "src/styles/uiVocabulary.test.ts",
+    "text": "display:\\s*block",
+    "reason": "the check of visible strings names the old words of an element to keep them off the screen (SPEC_ELEMENT_NAMING.md, ЭН9.8)"
+  },
+  {
+    "file": "src/styles/uiVocabulary.test.ts",
+    "text": "expect(oldWord(\"Card actions\")).toBe(\"Card\");",
+    "reason": "the check of visible strings names the old words of an element to keep them off the screen (SPEC_ELEMENT_NAMING.md, ЭН9.8)"
+  },
+  {
+    "file": "src/styles/uiVocabulary.test.ts",
+    "text": "expect(oldWord(\"Delete 3 cards?\")).toBe(\"cards\");",
+    "reason": "the check of visible strings names the old words of an element to keep them off the screen (SPEC_ELEMENT_NAMING.md, ЭН9.8)"
+  },
+  {
+    "file": "src/styles/uiVocabulary.test.ts",
+    "text": "expect(oldWord(\"Cards/Example.md\")).toBeNull();",
+    "reason": "the check of visible strings names the old words of an element to keep them off the screen (SPEC_ELEMENT_NAMING.md, ЭН9.8)"
+  },
+  {
+    "file": "src/styles/colorLaw.test.ts",
+    "text": "{ sidebar: 1 / 3, card: 1,",
+    "reason": "the zone of shadcn's theme token `--card`, whose lightness the colour rules set (ЭН3)"
   }
 ]

@@ -4,20 +4,20 @@ import type { LightElement } from "@/types";
 
 /// The feed of `bun run test:feed-images` (scripts/feed-images-audit.mjs;
 /// SPEC_FEED_SCROLL_PERFORMANCE.md, «Проверка картинок при прокрутке»): the
-/// real Grid over cards whose every picture has an address of its own, as in
+/// real Grid over elements whose every picture has an address of its own, as in
 /// a space. The engine keeps a picture by its address, so a feed of six
 /// shared pictures (the route of test:feed-scroll) prepares each of them once
 /// and can never show a picture that is late.
 ///
-/// The audit's server answers every `/thumbs/c<card>_<shape>.jpg` with the one
+/// The audit's server answers every `/thumbs/c<element>_<shape>.jpg` with the one
 /// bright JPEG of that shape (scripts/fixtures/feed-images), so a slot without
 /// its picture is told from a slot with one by its brightness in the dark
 /// theme.
 
-const AUDIT_BLOCK_COUNT = 800;
+const AUDIT_ELEMENT_COUNT = 800;
 /// The feed arrives by pages as in the app (`GRID_PAGE_SIZE` in App.tsx): the
 /// first page, then the next one each time the feed asks for it. A page
-/// added to the end must leave the cards on the page as they were.
+/// added to the end must leave the elements on the page as they were.
 const AUDIT_PAGE_SIZE = 200;
 
 /// The audit holds a page the feed asked for and gives it when it chooses
@@ -50,7 +50,7 @@ const PREVIEW_SHAPES = [
 ] as const;
 
 const AUDIT_BODIES = [
-  "A compact article card with enough text to exercise normal feed wrapping.",
+  "A compact article element with enough text to exercise normal feed wrapping.",
   "A taller research note. It uses repeated prose, different word lengths and predictable text so the route produces real masonry height variation.",
   "Short reference.",
 ] as const;
@@ -60,16 +60,16 @@ function forbiddenSource(index: number): string {
   return `/__mine_forbidden_source__/original-${index}.png`;
 }
 
-function baseBlock(index: number): LightElement {
+function baseElement(index: number): LightElement {
   return {
     id: 100_000 + index,
     slug: `feed-images-audit-${index}`,
     element_kind: "article",
     frontmatter_type: "article",
-    title: `Card ${index + 1}`,
+    title: `Element ${index + 1}`,
     content_heading: null,
     display_title: null,
-    fallback_label: `Card ${index + 1}`,
+    fallback_label: `Element ${index + 1}`,
     url: `https://example.test/feed-images-audit/${index}`,
     media_file: null,
     thumbnail: null,
@@ -89,10 +89,10 @@ function baseBlock(index: number): LightElement {
   };
 }
 
-function pictureCard(index: number): LightElement {
+function pictureElement(index: number): LightElement {
   const [shape, width, height] = PREVIEW_SHAPES[index % PREVIEW_SHAPES.length]!;
   return {
-    ...baseBlock(index),
+    ...baseElement(index),
     element_kind: "media",
     frontmatter_type: "image",
     title: null,
@@ -120,7 +120,7 @@ function articleWithPicture(index: number): LightElement {
   const source = forbiddenSource(index);
   const body = AUDIT_BODIES[index % AUDIT_BODIES.length]!;
   return {
-    ...baseBlock(index),
+    ...baseElement(index),
     body,
     preview_text: body,
     first_image: source,
@@ -161,7 +161,7 @@ function articleWithTiles(index: number): LightElement {
     is_video_poster: false,
   }));
   return {
-    ...baseBlock(index),
+    ...baseElement(index),
     body,
     preview_text: body,
     first_image: tiles[0]!.source_path,
@@ -182,22 +182,22 @@ function articleWithTiles(index: number): LightElement {
   };
 }
 
-function textCard(index: number): LightElement {
+function textElement(index: number): LightElement {
   const body = Array.from(
     { length: 1 + (index % 4) },
     () => AUDIT_BODIES[index % AUDIT_BODIES.length]!,
   ).join(" ");
-  return { ...baseBlock(index), body, preview_text: body };
+  return { ...baseElement(index), body, preview_text: body };
 }
 
-/// Six picture cards, two articles with a picture, one with four tiles and
+/// Six picture elements, two articles with a picture, one with four tiles and
 /// one of text in every ten.
-function makeAuditBlock(index: number): LightElement {
+function makeAuditElement(index: number): LightElement {
   const kind = index % 10;
-  if (kind <= 5) return pictureCard(index);
+  if (kind <= 5) return pictureElement(index);
   if (kind <= 7) return articleWithPicture(index);
   if (kind === 8) return articleWithTiles(index);
-  return textCard(index);
+  return textElement(index);
 }
 
 function noop() {
@@ -205,17 +205,17 @@ function noop() {
 }
 
 export function FeedImagesAuditRoute() {
-  const allBlocks = useMemo(
-    () => Array.from({ length: AUDIT_BLOCK_COUNT }, (_, index) => makeAuditBlock(index)),
+  const allElements = useMemo(
+    () => Array.from({ length: AUDIT_ELEMENT_COUNT }, (_, index) => makeAuditElement(index)),
     [],
   );
   const [loadedCount, setLoadedCount] = useState(AUDIT_PAGE_SIZE);
   const [loadingMore, setLoadingMore] = useState(false);
-  const blocks = useMemo(() => allBlocks.slice(0, loadedCount), [allBlocks, loadedCount]);
+  const elements = useMemo(() => allElements.slice(0, loadedCount), [allElements, loadedCount]);
   const [pages] = useState(() => {
     let held: (() => void) | null = null;
     const give = () => {
-      setLoadedCount((count) => Math.min(AUDIT_BLOCK_COUNT, count + AUDIT_PAGE_SIZE));
+      setLoadedCount((count) => Math.min(AUDIT_ELEMENT_COUNT, count + AUDIT_PAGE_SIZE));
       setLoadingMore(false);
     };
     return {
@@ -250,28 +250,28 @@ export function FeedImagesAuditRoute() {
     <main
       className="h-screen w-screen overflow-hidden bg-background text-foreground"
       data-feed-images-audit-route=""
-      data-feed-images-audit-block-count={blocks.length}
+      data-feed-images-audit-element-count={elements.length}
     >
       <Grid
-        blocks={blocks}
-        hasMoreBlocks={loadedCount < AUDIT_BLOCK_COUNT}
-        loadingMoreBlocks={loadingMore}
-        onLoadMoreBlocks={loadMore}
+        elements={elements}
+        hasMoreElements={loadedCount < AUDIT_ELEMENT_COUNT}
+        loadingMoreElements={loadingMore}
+        onLoadMoreElements={loadMore}
         vaultPath={AUDIT_VAULT_PATH}
         thumbsRootPath={AUDIT_THUMBS_ROOT}
         tags={[]}
         currentTag={undefined}
         scrollToTop={0}
         keyboardNavigationDisabled
-        onBlockClick={noop}
+        onElementClick={noop}
         onToggleTag={noop}
         onCreateAndAssign={noop}
-        onLoadBlockTags={async () => new Map()}
+        onLoadElementTags={async () => new Map()}
         onBatchSetTag={noop}
         onCreateAndAssignBatch={noop}
-        onPrepareDeleteSelectedBlocks={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
-        onDeleteSelectedBlocks={async () => undefined}
-        onMergeSelectedBlocks={noop}
+        onPrepareDeleteSelectedElements={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
+        onDeleteSelectedElements={async () => undefined}
+        onMergeSelectedElements={noop}
         onRequestRename={noop}
         onRequestDelete={noop}
       />

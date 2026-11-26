@@ -1,4 +1,4 @@
-// The measurement of one card merge (SPEC_ELEMENT_MERGE.md, «Замер слияния»):
+// The measurement of one element merge (SPEC_ELEMENT_MERGE.md, «Замер слияния»):
 // one line in `Mine.log` per merge, from the press on Merge to the feed drawn
 // again. The command times its own steps and hands them back; the page adds
 // the wait for the answer, the feed's reading and the frame after it. Numbers
@@ -22,11 +22,11 @@ export interface MergePageTiming {
 const ms = (value: number) => (Math.round(value * 10) / 10).toFixed(1);
 
 /** The log line of one merge. `backend` is the command's timing, `null`
- *  when the command failed; `cards` then counts the cards asked for. */
-export function mergeTimingLine(backend: MergeTiming | null, page: MergePageTiming, cards: number): string {
+ *  when the command failed; `elements` then counts the elements asked for. */
+export function mergeTimingLine(backend: MergeTiming | null, page: MergePageTiming, elements: number): string {
   const head = [
     `merge timing: ${backend === null ? "failed" : "done"}`,
-    `cards=${backend?.elements ?? cards}`,
+    `elements=${backend?.elements ?? elements}`,
     `pictures=${backend === null ? "unknown" : backend.pictures}`,
     `total_ms=${ms(page.totalMs)}`,
     `command_ms=${ms(page.commandMs)}`,
@@ -47,6 +47,6 @@ export function mergeTimingLine(backend: MergeTiming | null, page: MergePageTimi
 }
 
 /** Write the line of one merge to `Mine.log`. */
-export function logMergeTiming(backend: MergeTiming | null, page: MergePageTiming, cards: number): void {
-  logInfo(mergeTimingLine(backend, page, cards));
+export function logMergeTiming(backend: MergeTiming | null, page: MergePageTiming, elements: number): void {
+  logInfo(mergeTimingLine(backend, page, elements));
 }

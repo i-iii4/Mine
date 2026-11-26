@@ -1,20 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { LightElement } from "@/types";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 import { feedElementIds, indexFeed, listGrowth, type FeedIndex } from "./feedIndex";
 
 const row = (id: number, overrides: Partial<LightElement> = {}): LightElement =>
-  lightBlock({ id, slug: `element-${id}`, ...overrides });
+  lightElement({ id, slug: `element-${id}`, ...overrides });
 
 /** The index holds exactly the elements of the list. */
 function expectIndexOf(index: FeedIndex, list: LightElement[]): void {
-  expect(index.blocks).toBe(list);
+  expect(index.elements).toBe(list);
   expect([...index.ids].sort((a, b) => a - b)).toEqual(list.map((element) => element.id).sort((a, b) => a - b));
   expect(index.bySlug.size).toBe(list.length);
   for (const element of list) expect(index.bySlug.get(element.slug)).toBe(element);
 }
 
-// SPEC_GRID.md, «Кэш при карточке и продолжение раскладки».
+// SPEC_GRID.md, «Кэш при элементе и продолжение раскладки».
 describe("listGrowth", () => {
   const held = [row(1), row(2), row(3)];
 

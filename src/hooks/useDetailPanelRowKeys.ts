@@ -135,8 +135,8 @@ export function useDetailPanelRowKeys(
     const sections = sectionsRef.current;
     const detail = sections?.closest<HTMLElement>("[data-detail-root]") ?? null;
     if (!sections || !detail) return undefined;
-    const elementRoot = () => detail.querySelector<HTMLElement>("[data-detail-scroll]");
-    const focusElementRoot = () => elementRoot()?.focus({ preventScroll: true });
+    const rootNode = () => detail.querySelector<HTMLElement>("[data-detail-scroll]");
+    const focusRootNode = () => rootNode()?.focus({ preventScroll: true });
     const text = (): NoteTextEnd | null => noteTextEndWithin(detail);
     // The last place the keyboard stood inside the element: a press on the
     // bar takes the focus to the bar's entry first.
@@ -148,7 +148,7 @@ export function useDetailPanelRowKeys(
     const goBack = () => {
       const note = originRef.current === "text" ? text() : null;
       if (note) note.focusAtEnd({ scroll: true });
-      else focusElementRoot();
+      else focusRootNode();
     };
 
     const panelNow = (): PanelNow | null => {
@@ -189,14 +189,14 @@ export function useDetailPanelRowKeys(
     let heldFromText: "start" | "end" | null = null;
     const handTextToRoot = (edge: "start" | "end") => {
       heldFromText = edge;
-      focusElementRoot();
+      focusRootNode();
       document.getSelection()?.removeAllRanges();
     };
     const endHoldFromText = () => {
       const edge = heldFromText;
       if (edge === null) return;
       heldFromText = null;
-      if (document.activeElement !== elementRoot()) return;
+      if (document.activeElement !== rootNode()) return;
       if (edge === "end") text()?.focusAtEnd({ scroll: false });
       else text()?.focusAtStart({ scroll: false });
     };
@@ -240,7 +240,7 @@ export function useDetailPanelRowKeys(
           return;
         case "Escape":
           take(event);
-          focusElementRoot();
+          focusRootNode();
           return;
       }
     };
@@ -288,7 +288,7 @@ export function useDetailPanelRowKeys(
           return;
         case "Escape":
           take(event);
-          focusElementRoot();
+          focusRootNode();
           return;
       }
     };
@@ -313,7 +313,7 @@ export function useDetailPanelRowKeys(
         return;
       }
       if (hasModifier(event)) return;
-      const onRoot = active === elementRoot();
+      const onRoot = active === rootNode();
       const note = onRoot ? null : text();
       const inText = note !== null && note.node.contains(active);
       if (!onRoot && !inText) return;
@@ -386,7 +386,7 @@ export function useDetailPanelRowKeys(
       if (target === null || !detail.contains(target)) return "other";
       if (isPanelButton(target)) return "button";
       if (isPanelRowItem(target)) return "row";
-      if (target === elementRoot()) return "root";
+      if (target === rootNode()) return "root";
       return text()?.node.contains(target) ? "text" : "other";
     };
     const onFocusIn = (event: FocusEvent) => {
@@ -446,7 +446,7 @@ export function useDetailPanelRowKeys(
         const from = panel && lastItem ? panel.buttons.indexOf(lastItem) : -1;
         if (panel) toRows(panel, Math.max(0, from));
       },
-      back: focusElementRoot,
+      back: focusRootNode,
     };
 
     window.addEventListener("keydown", onKeyDown, { capture: true });

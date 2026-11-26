@@ -153,11 +153,11 @@ function gradientColor(image: string): string | null {
 }
 
 /** What lies under and on `from`, bottom first, down to the first opaque
- *  fill: the element's own fill and layer included. */
+ *  fill: the node's own fill and layer included. */
 function layersUnder(from: Element, sampler: Sampler): string[] | null {
   const layers: string[] = [];
-  for (let element: Element | null = from; element; element = element.parentElement) {
-    const style = getComputedStyle(element);
+  for (let node: Element | null = from; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
     const image = gradientColor(style.backgroundImage);
     if (image && sampler.alpha(image) > 0) layers.push(image);
     const alpha = sampler.alpha(style.backgroundColor);
@@ -192,8 +192,8 @@ function isProbeKind(value: string | undefined): value is ProbeKind {
   return value !== undefined && PROBE_KINDS.has(value);
 }
 
-/** Every probe of a column. A probe marks an element (`data-probe`) or, with
- *  `data-probe-target`, an element inside it that the app's components draw
+/** Every probe of a column. A probe marks a node (`data-probe`) or, with
+ *  `data-probe-target`, a node inside it that the app's components draw
  *  and the page cannot tag. Null until every probe is in place. */
 function measureColumn(root: HTMLElement, sampler: Sampler): Readings | null {
   const readings: Record<string, Rgb> = {};
@@ -374,7 +374,7 @@ const CHROME_GLYPHS: readonly ChromeGlyph[] = [
   { label: "Hide Sidebar", Icon: Columns2 },
   { label: "Back", Icon: ChevronLeft },
   { label: "Search", Icon: Search },
-  { label: "Card actions", Icon: MoreHorizontal },
+  { label: "Element actions", Icon: MoreHorizontal },
 ];
 
 /** A chrome icon button; `hovered` shows the hover look without the
@@ -409,12 +409,12 @@ function ChromeIconsPiece() {
   );
 }
 
-function CardMenuPiece() {
+function ElementMenuPiece() {
   return (
     <div className={cn(ROW_PIECE, "bg-background p-2")}>
       <StaticMenu
         trigger={
-          <Button type="button" variant="chrome" size="chrome-icon" aria-label="Card actions" tooltip={false}>
+          <Button type="button" variant="chrome" size="chrome-icon" aria-label="Element actions" tooltip={false}>
             <MoreHorizontal />
           </Button>
         }
@@ -564,8 +564,8 @@ const SAMPLES: readonly Sample[] = [
   },
   {
     id: "menu",
-    title: "Меню карточки: Source под указателем, Download Media недоступен",
-    Piece: CardMenuPiece,
+    title: "Меню элемента: Source под указателем, Download Media недоступен",
+    Piece: ElementMenuPiece,
     facts: [
       { label: "пункт под указателем", probe: "itemHover", against: "menu" },
       { label: "значок пункта в покое", probe: "itemIcon", against: "menu", text: true },

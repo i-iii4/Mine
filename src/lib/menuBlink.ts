@@ -7,7 +7,7 @@
 // as the shake of a refused name is a refusal: no motion, outside the roles,
 // the same on every level, Off included, and from the keyboard too. Every
 // chosen item blinks, one whose own select keeps the menu open too: Copy
-// Media and the rows of a new card's collection (decisions of 20.11.2026 and
+// Media and the rows of a new element's collection (decisions of 20.11.2026 and
 // 21.11.2026). A check and a choice of a value, which show the result in
 // place, are other components and do not blink; neither does an item that
 // opens a submenu or a disabled one.
@@ -23,7 +23,7 @@
 // and neither does an item of a menu that is closing, whether it is pressed
 // then or its blink ends then. Otherwise a second item pressed during the
 // first one's blink ran its command too, once the first had closed the menu
-// and the menu's closing motion still held the second item: two cards from
+// and the menu's closing motion still held the second item: two elements from
 // one Create Element. The menu's root (`DropdownMenu`) keeps the scope the
 // items share (`MenuBlinkScopeContext`).
 //

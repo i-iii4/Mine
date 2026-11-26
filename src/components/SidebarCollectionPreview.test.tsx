@@ -1,6 +1,6 @@
 // The sidebar's preview window over a collection's name (SPEC_ELEMENT_STATES.md,
 // С7.12; user's decision of 15.11.2026): the window's second content, its
-// trigger and its way to and from a thumbnail's card. jsdom lays nothing
+// trigger and its way to and from a thumbnail's element. jsdom lays nothing
 // out: the boxes the rules read are given.
 
 import { act, fireEvent, render } from "@testing-library/react";
@@ -13,11 +13,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { HOVER_PREVIEW_COLD_OPEN_DELAY_MS } from "@/lib/hoverPreviewTiming";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import type { MotionLevel } from "@/lib/motion";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import { setMotionLevel } from "@/test/motionLevel";
 import { installSidebarStripWidth } from "@/test/sidebarStrip";
-import type { PreviewCard, TagCount } from "@/types";
+import type { PreviewElement, TagCount } from "@/types";
 import { Sidebar } from "./Sidebar";
 
 installSidebarStripWidth(1893);
@@ -30,7 +30,7 @@ function tag(name: string, count: number): TagCount {
   return { tag: name, count };
 }
 
-function cards(prefix: string, count: number): PreviewCard[] {
+function elements(prefix: string, count: number): PreviewElement[] {
   return Array.from({ length: count }, (_, index) => ({
     slug: `${prefix}-${index}`,
     url: `asset://localhost/thumbs/${prefix}-${index}.micro.jpg`,
@@ -46,12 +46,12 @@ const props: ComponentProps<typeof Sidebar> = {
   thumbsRootPath: "/vault/.mine/cache/thumbs",
   orderedTags: [tag("alpha", 12), tag("beta", 4), tag("empty", 0)],
   channelPreviews: new Map([
-    ["__all__", cards("all", 20)],
-    ["alpha", cards("alpha", 12)],
-    ["beta", cards("beta", 4)],
+    ["__all__", elements("all", 20)],
+    ["alpha", elements("alpha", 12)],
+    ["beta", elements("beta", 4)],
     ["empty", []],
   ]),
-  totalBlocks: 20,
+  totalElements: 20,
   isDropDragging: false,
   isCreatingChannel: false,
   onSetCreatingChannel: vi.fn(),
@@ -72,8 +72,8 @@ function tree(overrides: Partial<ComponentProps<typeof Sidebar>> = {}) {
   );
 }
 
-function box(element: Element, rect: { left: number; top: number; width: number; height: number }) {
-  Object.defineProperty(element, "getBoundingClientRect", {
+function box(node: Element, rect: { left: number; top: number; width: number; height: number }) {
+  Object.defineProperty(node, "getBoundingClientRect", {
     configurable: true,
     value: () => DOMRect.fromRect({ x: rect.left, y: rect.top, width: rect.width, height: rect.height }),
   });
@@ -95,9 +95,9 @@ async function settle(ms = 0) {
  *  neither a custom property's length nor a pseudo-element. */
 function withReach(button: HTMLElement, reach: number) {
   const real = window.getComputedStyle;
-  vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
-    const style = real(element, pseudo);
-    if (element !== button) return style;
+  vi.spyOn(window, "getComputedStyle").mockImplementation((node, pseudo) => {
+    const style = real(node, pseudo);
+    if (node !== button) return style;
     return new Proxy(style, {
       get(target, property) {
         if (property === "getPropertyValue") {
@@ -134,7 +134,7 @@ beforeEach(() => {
   vi.useFakeTimers(INTENT_TIMERS);
   vi.mocked(invoke).mockClear();
   vi.mocked(invoke).mockImplementation(async (command, args) => (
-    command === "get_element" ? indexedBlock({ slug: (args as { slug: string }).slug }) : null
+    command === "get_element" ? indexedElement({ slug: (args as { slug: string }).slug }) : null
   ));
 });
 afterEach(() => {
@@ -145,7 +145,7 @@ afterEach(() => {
 describe.each<MotionLevel>(["full", "minimal", "off"])("the window over a collection's name at %s (Р1)", (level) => {
   beforeEach(() => setMotionLevel(level));
 
-  it("opens after the rest, beside the menu, with the collection's first nine cards, its whole name and count", async () => {
+  it("opens after the rest, beside the menu, with the collection's first nine elements, its whole name and count", async () => {
     const { container } = render(tree());
     restOn(nameOf(container, "tag:alpha"));
     // The rest counts from the pointer's last step, a velocity window ago.
@@ -154,10 +154,10 @@ describe.each<MotionLevel>(["full", "minimal", "off"])("the window over a collec
     await settle(100);
     const shown = collectionShown();
     expect(shown).toHaveAttribute("data-collection-preview", "tag:alpha");
-    expect(shown?.querySelectorAll('[data-collection-preview-tile="card"]')).toHaveLength(9);
+    expect(shown?.querySelectorAll('[data-collection-preview-tile="element"]')).toHaveLength(9);
     expect(shown?.querySelector("[data-collection-preview-name]")).toHaveTextContent("alpha");
     expect(shown?.querySelector("[data-collection-preview-count]")).toHaveTextContent("12 elements");
-    // The collection's window reads nothing: no card is asked for.
+    // The collection's window reads nothing: no element is asked for.
     expect(invoke).not.toHaveBeenCalledWith("get_element", expect.anything());
   });
 
@@ -165,7 +165,7 @@ describe.each<MotionLevel>(["full", "minimal", "off"])("the window over a collec
     const { container } = render(tree());
     restOn(nameOf(container, "tag:beta"));
     await settle(HOVER_PREVIEW_COLD_OPEN_DELAY_MS + 100);
-    expect(collectionShown()?.querySelectorAll('[data-collection-preview-tile="card"]')).toHaveLength(4);
+    expect(collectionShown()?.querySelectorAll('[data-collection-preview-tile="element"]')).toHaveLength(4);
     restOn(nameOf(container, "all"));
     await settle(100);
     const all = collectionShown();
@@ -181,19 +181,19 @@ describe.each<MotionLevel>(["full", "minimal", "off"])("the window over a collec
     expect(theWindow()).toBeNull();
   });
 
-  it("goes from a thumbnail's card to the collection and back in the one window", async () => {
+  it("goes from a thumbnail's element to the collection and back in the one window", async () => {
     const { container } = render(tree());
     const thumbnail = container.querySelector('[data-sidebar-row-key="tag:alpha"] [data-sidebar-preview-thumbnail="trigger"]')!;
     restOn(thumbnail);
     await settle(HOVER_PREVIEW_COLD_OPEN_DELAY_MS + 100);
     const window = theWindow();
-    expect(window?.querySelector('[data-hover-preview-layer-role="current"] [data-card-preview]')).not.toBeNull();
+    expect(window?.querySelector('[data-hover-preview-layer-role="current"] [data-element-preview]')).not.toBeNull();
     expect(collectionShown()).toBeFalsy();
     restOn(nameOf(container, "tag:alpha"));
     await settle(10);
-    // The same window: the card goes out as the collection comes in.
+    // The same window: the element goes out as the collection comes in.
     expect(theWindow()).toBe(window);
-    expect(window?.querySelector('[data-hover-preview-layer-role="outgoing"] [data-card-preview]')).not.toBeNull();
+    expect(window?.querySelector('[data-hover-preview-layer-role="outgoing"] [data-element-preview]')).not.toBeNull();
     expect(collectionShown()).toHaveAttribute("data-collection-preview", "tag:alpha");
     expect(window).toHaveAttribute("data-frame-moving");
     restOn(thumbnail);
@@ -204,7 +204,7 @@ describe.each<MotionLevel>(["full", "minimal", "off"])("the window over a collec
   });
 
   it("leaves the count, a thumbnail and the row's button to their own answers", async () => {
-    const { container } = render(tree({ linkedBlockSlug: "open-card", linkedTags: ["alpha"], onToggleLinkedTag: vi.fn() }));
+    const { container } = render(tree({ linkedElementSlug: "open-element", linkedTags: ["alpha"], onToggleLinkedTag: vi.fn() }));
     const row = container.querySelector('[data-sidebar-row-key="tag:alpha"]')!;
     const count = row.querySelector("[data-sidebar-meta-count]")!;
     restOn(count);
@@ -227,7 +227,7 @@ describe.each<MotionLevel>(["full", "minimal", "off"])("the window over a collec
   });
 
   it("stops at the button's area as far left as its word will step, the edge its mark answers at (user's decision of 15.11.2026)", async () => {
-    const { container } = render(tree({ linkedBlockSlug: "open-card", linkedTags: ["alpha"], onToggleLinkedTag: vi.fn() }));
+    const { container } = render(tree({ linkedElementSlug: "open-element", linkedTags: ["alpha"], onToggleLinkedTag: vi.fn() }));
     const row = container.querySelector('[data-sidebar-row-key="tag:alpha"]')!;
     const button = row.querySelector<HTMLElement>("[data-sidebar-link-action]")!;
     box(button, { left: 200, top: 0, width: 80, height: 32 });
@@ -250,7 +250,7 @@ describe.each<MotionLevel>(["full", "minimal", "off"])("the window over a collec
     expect(collectionShown()).toHaveAttribute("data-collection-preview", "tag:alpha");
   });
 
-  it("goes at once when its row is pressed, as a thumbnail's card goes", async () => {
+  it("goes at once when its row is pressed, as a thumbnail's element goes", async () => {
     const { container } = render(tree());
     const name = nameOf(container, "tag:alpha");
     restOn(name);

@@ -7,9 +7,9 @@ import {
 } from "react";
 import { usePreviewFileRetry } from "@/hooks/usePreviewFileRetry";
 import { thumbnailLevelUrl, withQueryParam } from "@/lib/assets";
-import { parsePreviewManifest } from "@/lib/cardLayout";
+import { parsePreviewManifest } from "@/lib/elementLayout";
 import { cn } from "@/lib/utils";
-import type { IndexedElement, LightElement, PreviewCard } from "@/types";
+import type { IndexedElement, LightElement, PreviewElement } from "@/types";
 
 export interface MicroPreviewModel {
   slug?: string;
@@ -18,27 +18,27 @@ export interface MicroPreviewModel {
   hasThumb: boolean;
 }
 
-export function microPreviewFromPreviewCard(card: PreviewCard): MicroPreviewModel {
-  return card;
+export function microPreviewFromPreviewElement(element: PreviewElement): MicroPreviewModel {
+  return element;
 }
 
-export function microPreviewFromIndexedBlock(
-  block: Pick<IndexedElement, "slug" | "thumb_format" | "thumb_mtime" | "preview_manifest">,
+export function microPreviewFromIndexedElement(
+  element: Pick<IndexedElement, "slug" | "thumb_format" | "thumb_mtime" | "preview_manifest">,
   thumbsRootPath: string,
 ): MicroPreviewModel {
-  const micro = thumbnailLevelUrl(thumbsRootPath, block.slug, "micro");
-  const manifest = parsePreviewManifest(block);
+  const micro = thumbnailLevelUrl(thumbsRootPath, element.slug, "micro");
+  const manifest = parsePreviewManifest(element);
   return {
-    slug: block.slug,
+    slug: element.slug,
     // The strip draws 32 logical pixels; the micro level is exactly that at
     // double density, where the full thumbnail is 640 on its long side.
-    url: block.thumb_mtime > 0 ? withQueryParam(micro, "m", block.thumb_mtime) : micro,
+    url: element.thumb_mtime > 0 ? withQueryParam(micro, "m", element.thumb_mtime) : micro,
     // Text-thumb detection drives dark:invert. preview_manifest is stable
     // across the indexing→thumb-generation window; thumb_format is briefly null
     // right after a fresh clip, which would mis-flag a text thumb as media.
-    // Fall back to thumb_format only for legacy blocks without a manifest.
-    text: manifest ? manifest.kind === "text" : block.thumb_format === "png",
-    // Always attempt the image (matches microPreviewFromLightBlock):
+    // Fall back to thumb_format only for legacy elements without a manifest.
+    text: manifest ? manifest.kind === "text" : element.thumb_format === "png",
+    // Always attempt the image (matches microPreviewFromLightElement):
     // thumb_format being momentarily null must not hide an already-present
     // thumbnail. A file that is not there yet is MicroPreviewThumbnail's own
     // case: it shows the loading fill and asks again once the preview is ready.
@@ -48,22 +48,22 @@ export function microPreviewFromIndexedBlock(
 
 /**
  * LightElement carries no thumb metadata (`thumb_format`/`thumb_mtime`), but the
- * thumbnail pipeline guarantees a thumb file per block (SPEC_THUMBNAILS Phase
+ * thumbnail pipeline guarantees a thumb file per element (SPEC_THUMBNAILS Phase
  * 1) and the preview manifest tells text apart from media: `kind: "text"`
- * thumbs are dark-ink PNGs that need `dark:invert`. Legacy blocks without a
+ * thumbs are dark-ink PNGs that need `dark:invert`. Legacy elements without a
  * manifest fall back to "no media signals → text".
  */
-export function microPreviewFromLightBlock(
-  block: LightElement,
+export function microPreviewFromLightElement(
+  element: LightElement,
   thumbsRootPath: string,
 ): MicroPreviewModel {
-  const manifest = parsePreviewManifest(block);
+  const manifest = parsePreviewManifest(element);
   const text = manifest
     ? manifest.kind === "text"
-    : !(block.media_file || block.thumbnail || block.first_image || block.media_urls);
+    : !(element.media_file || element.thumbnail || element.first_image || element.media_urls);
   return {
-    slug: block.slug,
-    url: thumbnailLevelUrl(thumbsRootPath, block.slug, "micro"),
+    slug: element.slug,
+    url: thumbnailLevelUrl(thumbsRootPath, element.slug, "micro"),
     text,
     hasThumb: true,
   };
@@ -91,11 +91,11 @@ export interface MicroPreviewPicture {
 
 /** A preview's picture, for a box of the caller's: MicroPreviewThumbnail
  *  wraps it in its own, a sidebar strip's tile stands it in the tile itself
- *  (Sidebar.tsx), one element fewer per tile. */
+ *  (Sidebar.tsx), one node fewer per tile. */
 export function useMicroPreviewPicture(preview: MicroPreviewModel): MicroPreviewPicture {
   const imageRef = useRef<HTMLImageElement>(null);
   // A thumbnail file that is not there yet keeps the slot's loading fill and
-  // is asked again when this card's preview is ready.
+  // is asked again when this element's preview is ready.
   const { src, missing, markMissing } = usePreviewFileRetry(preview.url, preview.slug);
   // Whether the picture is in. Stays true when the URL is cache-busted: the
   // browser keeps painting the old picture until the new one has loaded.
@@ -146,7 +146,7 @@ export function MicroPreviewThumbnail({
   ...imgProps
 }: Omit<ComponentPropsWithoutRef<"img">, "src"> & {
   preview: MicroPreviewModel;
-  /** Fill the slot instead of the strip's 32px: a stack's card, which the
+  /** Fill the slot instead of the strip's 32px: a stack's element, which the
    *  trial's large stack makes 40 (PLAN 50.38). */
   fill?: boolean;
 }) {
@@ -159,15 +159,15 @@ export function MicroPreviewThumbnail({
   // Text thumbs are dark-ink PNGs on a transparent background, so whatever
   // sits behind them shows through. That background belongs here rather than
   // to each caller: every consumer used to pick its own, and they drifted
-  // apart. A text thumb reads as a small feed card, so it gets the feed's
+  // apart. A text thumb reads as a small feed element, so it gets the feed's
   // `bg-card`. The fill lives on the wrapper, not on the image, because
-  // `dark:invert` applies to the element it is on — a fill on the image would
+  // `dark:invert` applies to the node it is on — a fill on the image would
   // invert along with the ink and turn white.
   //
-  // The card fill arrives with its ink, not before it. Until the picture has
+  // The element fill arrives with its ink, not before it. Until the picture has
   // decoded the slot shows the caller's own fill (the sidebar's placeholder
   // tile, a result row's component fill), the same as a media thumb that is
-  // still on the way; an early card fill would read as a blank tile.
+  // still on the way; an early element fill would read as a blank tile.
   return (
     <span
       className={cn("block overflow-hidden", fill ? "size-full" : "size-8", preview.text && picture.loaded && "bg-card")}

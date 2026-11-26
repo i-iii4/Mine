@@ -12,7 +12,7 @@
 // table of many rows draws the rows in view and a stand-in height for the
 // others (Л9.12).
 //
-// The active cell, the range and the chosen block carry attributes only
+// The active cell, the range and the chosen editor block carry attributes only
 // (`data-table-cell-active`, `data-table-range`): how they look waits for
 // the user's decision ЛВ7 (в), (г).
 
@@ -76,14 +76,14 @@ export const TABLE_WINDOW_OVERSCAN_ROWS = 40;
 /** The log line of a copy of cells that did not reach the clipboard. */
 export const TABLE_COPY_FAILED_TITLE = "Could not copy the cells";
 
-/** Where an element's controls keep their own presses: a link in a drawn
+/** Where a cell's controls keep their own presses: a link in a drawn
  *  cell opens as a drawn link does (Л9.4, Л10.1). */
 const CELL_CONTROLS = "a, button, summary, input, label, [role='checkbox']";
 /** Presses there leave the active table as it is: the menus, and the
- *  buttons that open them (the open card's `…`, Л9.8). */
+ *  buttons that open them (the open element's `…`, Л9.8). */
 const KEEPS_TABLE = "[role='menu'], [role='menuitem'], [aria-haspopup='menu']";
 
-type HostedBlock = Extract<HostedWidget, { type: "block" }>;
+type HostedEditorBlock = Extract<HostedWidget, { type: "editorBlock" }>;
 
 /** The active table of `view`, followed. */
 function useActiveTable(view: EditorView): ActiveTable | null {
@@ -91,7 +91,7 @@ function useActiveTable(view: EditorView): ActiveTable | null {
   return useSyncExternalStore(subscribe, () => activeTable(view.state), () => null);
 }
 
-/** What the elements of a drawn table read. */
+/** What the components of a drawn table read. */
 interface TableViewState {
   view: EditorView;
   /** The logical row of each line of the drawn source past the delimiter
@@ -102,7 +102,7 @@ interface TableViewState {
   range: CellRect | null;
   freezeKey: number | null;
   columns: ReturnType<typeof tableColumnText> | null;
-  scrollRef: (element: HTMLDivElement | null) => void;
+  scrollRef: (node: HTMLDivElement | null) => void;
   /** Rows not drawn before and between the drawn ones, and after the last:
    *  their stand-in heights. */
   gapBefore: (row: number) => number;
@@ -113,7 +113,7 @@ interface TableViewState {
 const TableViewContext = createContext<TableViewState | null>(null);
 const TableRowContext = createContext<{ row: number; cells: readonly HastElement[] } | null>(null);
 
-function TableElement({ node, ...props }: ComponentProps<"table"> & ExtraProps) {
+function TableTag({ node, ...props }: ComponentProps<"table"> & ExtraProps) {
   const state = useContext(TableViewContext);
   return (
     <ArticleTable
@@ -190,9 +190,9 @@ function TableCell({ node, children, ...props }: ComponentProps<"td"> & ExtraPro
   );
 }
 
-/** The elements the editor draws a table with, one object for every table. */
+/** The components the editor draws a table with, one object for every table. */
 const TABLE_COMPONENTS: Components = {
-  table: TableElement,
+  table: TableTag,
   tbody: TableBody,
   tr: TableRow,
   td: TableCell,
@@ -224,15 +224,15 @@ function carryOutCellIntent(intent: NoteInteractionIntent, enterCell: () => void
       enterCell();
       return true;
     // A cell's links and boxes act inside it as drawn ones do; a cell is no
-    // block to choose or reveal, and the caret it takes is its editor's.
+    // editor block to choose or reveal, and the caret it takes is its editor's.
     case "OpenNote":
     case "OpenExternal":
     case "JumpToAnchor":
     case "ToggleTask":
     case "OpenImagePreview":
     case "OpenEmbed":
-    case "SelectBlock":
-    case "RevealBlock":
+    case "SelectEditorBlock":
+    case "RevealEditorBlock":
     case "PlaceCaret":
     case "Nothing":
       return false;
@@ -243,22 +243,22 @@ function carryOutCellIntent(intent: NoteInteractionIntent, enterCell: () => void
   }
 }
 
-/** The nearest box that scrolls `element` up and down: the open card's
+/** The nearest box that scrolls `start` up and down: the open element's
  *  scroll, or the page. */
-function verticalScroller(element: HTMLElement): HTMLElement | null {
-  for (let node = element.parentElement; node; node = node.parentElement) {
+function verticalScroller(start: HTMLElement): HTMLElement | null {
+  for (let node = start.parentElement; node; node = node.parentElement) {
     const overflow = getComputedStyle(node).overflowY;
     if (overflow === "auto" || overflow === "scroll") return node;
   }
   return null;
 }
 
-/** The cell an element stands in, inside `dom`. */
-function cellOf(dom: HTMLElement, target: EventTarget | null): { element: HTMLElement; ref: TableCellRef } | null {
+/** The cell `target` stands in, inside `dom`. */
+function cellOf(dom: HTMLElement, target: EventTarget | null): { node: HTMLElement; ref: TableCellRef } | null {
   if (!(target instanceof Element)) return null;
-  const element = target.closest<HTMLElement>("[data-table-row][data-table-col]");
-  if (!element || !dom.contains(element)) return null;
-  return { element, ref: { row: Number(element.dataset.tableRow), col: Number(element.dataset.tableCol) } };
+  const node = target.closest<HTMLElement>("[data-table-row][data-table-col]");
+  if (!node || !dom.contains(node)) return null;
+  return { node, ref: { row: Number(node.dataset.tableRow), col: Number(node.dataset.tableCol) } };
 }
 
 /** The offset of the drawn text of `cell` under the point, if the page can
@@ -288,7 +288,7 @@ function renderedOffsetAt(cell: HTMLElement, x: number, y: number): number | nul
   return before.toString().length;
 }
 
-/** The commands the open card's `Table` menu offers for an active table:
+/** The commands the open element's `Table` menu offers for an active table:
  *  offered again when its owner or structure changes, not on every key
  *  typed in a cell. */
 function useTableMenu(view: EditorView, active: ActiveTable | null, slug: string | null) {
@@ -324,20 +324,20 @@ function rowHeightOf(table: HTMLElement | null): number {
   return Number.isFinite(token) && token > 0 ? token : 0;
 }
 
-export interface TableBlockViewProps {
+export interface TableEditorBlockViewProps {
   view: EditorView;
   dom: HTMLElement;
-  widget: HostedBlock;
-  /** The card the note is of, for the `Table` menu (Л9.8). */
+  widget: HostedEditorBlock;
+  /** The element the note is of, for the `Table` menu (Л9.8). */
   sourceSlug: string | null;
   /** Draws a table's source as the widget's article does, with the table's
-   *  own elements; `toDocument` maps an offset of the source to the
+   *  own components; `toDocument` maps an offset of the source to the
    *  document. */
   renderArticle(text: string, toDocument: (offset: number) => number | null, components: Components): ReactNode;
 }
 
 /** A table of the note's top level in the editor (Л9). */
-export function TableBlockView({ view, dom, widget, sourceSlug, renderArticle }: TableBlockViewProps) {
+export function TableEditorBlockView({ view, dom, widget, sourceSlug, renderArticle }: TableEditorBlockViewProps) {
   const active = useActiveTable(view);
   const from = dom.isConnected ? view.posAtDOM(dom) : -1;
   const mine = active !== null && active.from === from ? active : null;
@@ -351,9 +351,9 @@ export function TableBlockView({ view, dom, widget, sourceSlug, renderArticle }:
   const windowed = bodyRows > TABLE_WINDOW_MIN_ROWS;
   const [span, setSpan] = useState({ start: 0, end: TABLE_WINDOW_OVERSCAN_ROWS * 2 });
   const [rowHeight, setRowHeight] = useState(0);
-  const scrollBlock = useRef<HTMLDivElement | null>(null);
-  const scrollRef = useCallback((element: HTMLDivElement | null) => {
-    scrollBlock.current = element;
+  const scrollBox = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useCallback((node: HTMLDivElement | null) => {
+    scrollBox.current = node;
   }, []);
   const editingRow = mine?.owner.kind === "cell" ? mine.owner.cell.row : null;
   const owner = mine?.owner ?? null;
@@ -492,10 +492,10 @@ export function TableBlockView({ view, dom, widget, sourceSlug, renderArticle }:
       const elapsed = drag.last === 0 ? 0 : (time - drag.last) / 1000;
       drag.last = time;
       if (drag.ranging && elapsed > 0) {
-        const block = scrollBlock.current;
-        if (block) {
-          const rect = block.getBoundingClientRect();
-          block.scrollLeft += marqueeAutoScrollVelocity(drag.x, rect.left, rect.right) * elapsed;
+        const markdownBlockNode = scrollBox.current;
+        if (markdownBlockNode) {
+          const rect = markdownBlockNode.getBoundingClientRect();
+          markdownBlockNode.scrollLeft += marqueeAutoScrollVelocity(drag.x, rect.left, rect.right) * elapsed;
         }
         const rect = scroller?.getBoundingClientRect();
         const top = rect ? rect.top : 0;
@@ -551,19 +551,19 @@ export function TableBlockView({ view, dom, widget, sourceSlug, renderArticle }:
         begin(hit.ref, event.clientX, event.clientY, true);
         return;
       }
-      const block = topLevelTableAt(view.state, tableFrom);
-      if (!block) return;
+      const editorBlock = topLevelTableAt(view.state, tableFrom);
+      if (!editorBlock) return;
       // What a press on a cell means is decided with the reading mode's
       // (Л11.1).
-      const intent = noteInteractionIntent({ surface: "editing", element: { kind: "table-cell" }, event: "click" });
+      const intent = noteInteractionIntent({ surface: "editing", part: { kind: "table-cell" }, event: "click" });
       if (!carryOutCellIntent(intent, () => {
-        const table = tableModel(tableTextAt(view.state, block.from, block.to));
+        const table = tableModel(tableTextAt(view.state, editorBlock.from, editorBlock.to));
         const shown = table ? decodeCell(cellSource(table, hit.ref)).text : "";
-        const rendered = renderedOffsetAt(hit.element, event.clientX, event.clientY);
+        const rendered = renderedOffsetAt(hit.node, event.clientX, event.clientY);
         const caret: CellCaret = rendered === null
           ? { kind: "end" }
-          : { kind: "offset", offset: shownOffsetOfRendered(hit.element.textContent ?? "", shown, rendered) };
-        enterTableCell(view, block, hit.ref, caret);
+          : { kind: "offset", offset: shownOffsetOfRendered(hit.node.textContent ?? "", shown, rendered) };
+        enterTableCell(view, editorBlock, hit.ref, caret);
       })) return;
       begin(hit.ref, event.clientX, event.clientY, false);
     };

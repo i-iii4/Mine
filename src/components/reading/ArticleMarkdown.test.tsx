@@ -5,12 +5,12 @@ import type { ExtraProps } from "react-markdown";
 import { ArticleMarkdown } from "./ArticleMarkdown";
 import { NoteEmbedLookups } from "./NoteEmbed";
 import { markdownSourceByteOffset, preprocessWikilinks } from "@/lib/markdownWikilinks";
-import { getBlock, resolveNoteLink } from "@/lib/commands";
+import { getElement, resolveNoteLink } from "@/lib/commands";
 import { findArticleAnchor, parseArticleAnchor } from "@/lib/reading/anchors";
 import { setMotionLevel } from "@/test/motionLevel";
 
 vi.mock("@/lib/commands", () => ({
-  getBlock: vi.fn(),
+  getElement: vi.fn(),
   resolveNoteLink: vi.fn(),
   toggleTaskItem: vi.fn(),
 }));
@@ -20,7 +20,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
   renderMermaid: vi.fn(() => new Promise(() => undefined)),
 }));
 
-const SOURCE = "Cards/Source";
+const SOURCE = "Elements/Source";
 
 /** The host's picture: a plain image, stable across renders. */
 function TestImage({ src, alt }: ComponentProps<"img"> & ExtraProps) {
@@ -45,43 +45,43 @@ function renderArticle(body: string, onOpenNote = vi.fn()) {
   return { ...view, root, onOpenNote };
 }
 
-/** What the element's `data-mine-md-*` range holds of the rendered body. */
-function blockSource(body: string, element: Element | null): string {
-  const start = Number(element?.getAttribute("data-mine-md-start"));
-  const end = Number(element?.getAttribute("data-mine-md-end"));
+/** What the node's `data-mine-md-*` range holds of the rendered body. */
+function markdownBlockSource(body: string, node: Element | null): string {
+  const start = Number(node?.getAttribute("data-mine-md-start"));
+  const end = Number(node?.getAttribute("data-mine-md-end"));
   return preprocessWikilinks(body).slice(start, end);
 }
 
 beforeEach(() => {
-  vi.mocked(getBlock).mockReset();
+  vi.mocked(getElement).mockReset();
   vi.mocked(resolveNoteLink).mockReset();
   vi.mocked(Element.prototype.scrollIntoView).mockClear();
 });
 
-// SPEC_READING_MODE.md, Ч0.3: the places of blocks survive the new plugins.
+// SPEC_READING_MODE.md, Ч0.3: the places of Markdown blocks survive the new plugins.
 describe("ArticleMarkdown positions", () => {
   const body = "First paragraph\n\n- item one\n- item two\n\n> A quote\n\n> [!note] Title\n> Callout body\n>\n> - callout item";
 
   it("keeps the place of a paragraph, a list item and a quote", () => {
     const { root } = renderArticle(body);
-    expect(blockSource(body, root.querySelector("p"))).toBe("First paragraph");
-    expect([...root.querySelectorAll("li")].slice(0, 2).map((item) => blockSource(body, item))).toEqual(["- item one", "- item two"]);
-    expect(blockSource(body, root.querySelector("blockquote"))).toBe("> A quote");
+    expect(markdownBlockSource(body, root.querySelector("p"))).toBe("First paragraph");
+    expect([...root.querySelectorAll("li")].slice(0, 2).map((item) => markdownBlockSource(body, item))).toEqual(["- item one", "- item two"]);
+    expect(markdownBlockSource(body, root.querySelector("blockquote"))).toBe("> A quote");
   });
 
   it("keeps the place of a callout's paragraph and list item", () => {
     const { root } = renderArticle(body);
     const callout = root.querySelector("[data-callout]")!;
-    expect(blockSource(body, callout.querySelector("[data-callout-body] p"))).toBe("Callout body");
-    expect(blockSource(body, callout.querySelector("[data-callout-body] li"))).toBe("- callout item");
+    expect(markdownBlockSource(body, callout.querySelector("[data-callout-body] p"))).toBe("Callout body");
+    expect(markdownBlockSource(body, callout.querySelector("[data-callout-body] li"))).toBe("- callout item");
   });
 
   it("names the same source bytes for a selection in a callout as in a paragraph", () => {
     const callout = "Lead\n\n> [!note] Title\n> Alpha beta";
     const plain = "Lead\n\nAlpha beta";
-    const byteRange = (source: string, element: Element | null) => [
-      markdownSourceByteOffset(source, Number(element?.getAttribute("data-mine-md-start"))),
-      markdownSourceByteOffset(source, Number(element?.getAttribute("data-mine-md-end"))),
+    const byteRange = (source: string, node: Element | null) => [
+      markdownSourceByteOffset(source, Number(node?.getAttribute("data-mine-md-start"))),
+      markdownSourceByteOffset(source, Number(node?.getAttribute("data-mine-md-end"))),
     ];
     const inCallout = byteRange(callout, renderArticle(callout).root.querySelector("[data-callout-body] p"));
     const inParagraph = byteRange(plain, renderArticle(plain).root.querySelectorAll("p")[1] ?? null);
@@ -91,7 +91,7 @@ describe("ArticleMarkdown positions", () => {
   });
 });
 
-describe("ArticleMarkdown elements", () => {
+describe("ArticleMarkdown components", () => {
   it("draws code in a line as code, without backtick text", () => {
     const { root } = renderArticle("Use `npm test` here");
     expect(root.querySelector("p > code")?.textContent).toBe("npm test");
@@ -131,7 +131,7 @@ describe("ArticleMarkdown elements", () => {
     expect(resolveNoteLink).toHaveBeenCalledWith(SOURCE, "Peer");
   });
 
-  it("draws code blocks, diagrams, formulas, tables and callouts by their own elements", () => {
+  it("draws code blocks, diagrams, formulas, tables and callouts by their own components", () => {
     const { root } = renderArticle("```ts\nconst a = 1\n```\n\n```mermaid\ngraph A\n```\n\n$$\nx^2\n$$\n\n| A |\n|---|\n| 1 |\n\n> [!tip]- Folded\n> Body");
     expect(root.querySelector("[data-code-block][data-code-language='ts']")).not.toBeNull();
     expect(root.querySelector("[data-mermaid]")).not.toBeNull();
@@ -240,14 +240,14 @@ describe("ArticleMarkdown anchors", () => {
     expect(find(body, "Shown")?.tagName).toBe("H2");
   });
 
-  it("finds the block whose ^id ends it, in any letter case", () => {
+  it("finds the Markdown block whose ^id ends it, in any letter case", () => {
     const body = "First ^other\n\nThe paragraph ^c0ffee\n\n- an item ^Item-1\n- next";
     expect(find(body, "^c0ffee")?.textContent).toBe("The paragraph ^c0ffee");
     expect(find(body, "^C0FFEE")?.tagName).toBe("P");
     expect(find(body, "^item-1")?.tagName).toBe("LI");
   });
 
-  it("takes the block before a lone ^id, as Obsidian names a list, a quote or a table", () => {
+  it("takes the Markdown block before a lone ^id, as Obsidian names a list, a quote or a table", () => {
     const body = "- one\n- two\n\n^list-id\n\n> quoted\n\n^quote-id";
     expect(find(body, "^list-id")?.tagName).toBe("UL");
     expect(find(body, "^quote-id")?.tagName).toBe("BLOCKQUOTE");

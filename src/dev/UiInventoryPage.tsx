@@ -200,15 +200,15 @@ const GROUPS: readonly Group[] = [
         ),
       },
       {
-        name: "Вид ленты, действия карточки, закрыть",
+        name: "Вид ленты, действия элемента, закрыть",
         spec: "chrome, chrome-icon 24 px, значок 13 px",
-        where: "Ряд страницы: Display, ⋯ открытой карточки, крестик открытой карточки",
+        where: "Ряд страницы: Display, ⋯ открытого элемента, крестик открытого элемента",
         zone: "bg-chrome",
         render: () => (
           <div className="flex gap-1">
             {chromeIcon("Display options", Settings2)}
-            {chromeIcon("Card actions", MoreHorizontal)}
-            {chromeIcon("Card actions", MoreHorizontal, { "data-state": "open" })}
+            {chromeIcon("Element actions", MoreHorizontal)}
+            {chromeIcon("Element actions", MoreHorizontal, { "data-state": "open" })}
             <ChromeCloseButton tooltip={false} />
           </div>
         ),
@@ -270,18 +270,18 @@ const GROUPS: readonly Group[] = [
     ],
   },
   {
-    title: "Карточка",
+    title: "Элемент",
     samples: [
       {
         name: "Source, действия, Connect",
         spec: "raised, icon-xs 24 px, значок 13 px",
-        where: "Кнопки карточки в ленте при наведении",
+        where: "Кнопки элемента в ленте при наведении",
         zone: "bg-card",
         render: () => (
           <div className="flex gap-1">
             <Button type="button" variant="raised" size="icon-xs" aria-label="Source" tooltip={false}><ExternalLink /></Button>
-            <Button type="button" variant="raised" size="icon-xs" aria-label="Card actions" tooltip={false}><MoreHorizontal /></Button>
-            <Button type="button" variant="raised" size="icon-xs" aria-label="Card actions" tooltip={false} data-state="open"><MoreHorizontal /></Button>
+            <Button type="button" variant="raised" size="icon-xs" aria-label="Element actions" tooltip={false}><MoreHorizontal /></Button>
+            <Button type="button" variant="raised" size="icon-xs" aria-label="Element actions" tooltip={false} data-state="open"><MoreHorizontal /></Button>
             <Button type="button" variant="raised" size="icon-xs" aria-label="Connect" tooltip={false}><Plus /></Button>
           </div>
         ),
@@ -289,7 +289,7 @@ const GROUPS: readonly Group[] = [
       {
         name: "Source и Connect с текстом",
         spec: "default, 32 px, значок 13 px",
-        where: "Ряд действий открытой карточки",
+        where: "Ряд действий открытого элемента",
         zone: "bg-card",
         render: () => (
           <div className="flex gap-2">
@@ -301,7 +301,7 @@ const GROUPS: readonly Group[] = [
       {
         name: "Медиа: развернуть и действия",
         spec: "default, icon 32 px, значок 13 px",
-        where: "Картинка в открытой карточке",
+        where: "Картинка в открытом элементе",
         zone: "bg-card",
         render: () => (
           <div className="flex gap-1">
@@ -345,7 +345,7 @@ const GROUPS: readonly Group[] = [
       {
         name: "Те же в выборе коллекций",
         spec: "объёмная плашка 84 × 24 px",
-        where: "Меню Connect у карточки и в открытой карточке",
+        where: "Меню Connect у элемента и в открытом элементе",
         zone: "bg-popover",
         render: () => (
           <div className="flex gap-2">
@@ -393,7 +393,7 @@ const GROUPS: readonly Group[] = [
       {
         name: "Удалить",
         spec: "destructive, 32 px",
-        where: "Настройки: удаление медиа без карточек",
+        where: "Настройки: удаление медиа без элементов",
         zone: "bg-background",
         render: () => <Button type="button" variant="destructive">Delete</Button>,
       },
@@ -407,7 +407,7 @@ const GROUPS: readonly Group[] = [
       {
         name: "Малые",
         spec: "default и secondary sm, 28 px",
-        where: "Пометка первой карточки, рекомендация iCloud, экран недоступной папки, видео YouTube",
+        where: "Пометка первого элемента, рекомендация iCloud, экран недоступной папки, видео YouTube",
         zone: "bg-popover",
         render: () => (
           <div className="flex gap-2">
@@ -419,7 +419,7 @@ const GROUPS: readonly Group[] = [
       {
         name: "Самые малые",
         spec: "default, secondary, destructive, ghost xs, 24 px, текст 12 px",
-        where: "Действия выделенных карточек, конфликты имён, граф, импорт",
+        where: "Действия выделенных элементов, конфликты имён, граф, импорт",
         zone: "bg-chrome",
         render: () => (
           <div className="flex items-center gap-2">
@@ -445,7 +445,7 @@ const GROUPS: readonly Group[] = [
       {
         name: "Переключатель в настройках",
         spec: "пилюля panel",
-        where: "Настройки: тема и углы карточек",
+        where: "Настройки: тема и углы элементов",
         zone: "bg-background",
         render: () => (
           <Tabs value="system" className="gap-0">
@@ -490,7 +490,7 @@ const GROUPS: readonly Group[] = [
         ),
       },
       {
-        name: "Действия выделенных карточек",
+        name: "Действия выделенных элементов",
         spec: "default, icon-xs 24 px; ghost icon 32 px",
         where: "Панель выделения: меню и сброс выделения",
         zone: "bg-chrome",
@@ -581,7 +581,7 @@ const ICON_GROUPS: readonly IconGroup[] = [
     ],
   },
   {
-    title: "Карточки и их меню",
+    title: "Элементы и их меню",
     icons: [
       { Icon: ExternalLink, name: "ExternalLink", size: 13 },
       { Icon: Plus, name: "Plus, Connect", size: 13 },
@@ -594,7 +594,7 @@ const ICON_GROUPS: readonly IconGroup[] = [
     ],
   },
   {
-    title: "Открытая карточка и просмотр",
+    title: "Открытый элемент и просмотр",
     icons: [
       { Icon: Expand, name: "Expand", size: 13 },
       { Icon: Minus, name: "Minus", size: 13 },

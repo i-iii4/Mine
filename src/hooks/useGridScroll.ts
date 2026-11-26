@@ -9,11 +9,11 @@
 //     the returned visible items are freshly computed in the same render,
 //     not a frame later. This fixes stale-snapshot bugs where the old
 //     channel's positions would paint briefly on top of the new channel's
-//     block list.
+//     element list.
 //
 //  2. Scroll events don't trigger React re-renders unless the visible set
 //     actually changes. scrollTop lives in a ref. A requestAnimationFrame
-//     loop checks whether the visible set has changed by element-wise
+//     loop checks whether the visible set has changed by item-by-item
 //     reference comparison, and only bumps a tick state when it has. Within
 //     the overscan window, scrolling is completely free of React work.
 //
@@ -50,7 +50,7 @@ export interface UseGridScrollOptions {
   viewportHeight?: number;
 }
 
-/** Element-wise reference equality for two arrays of positions. */
+/** Item-by-item reference equality for two arrays of positions. */
 function samePositions(
   a: readonly MasonryPosition[],
   b: readonly MasonryPosition[],
@@ -73,13 +73,13 @@ function viewportHasRenderedItem(
   return items.some((item) => item.bottom >= scrollTop && item.top <= viewportBottom);
 }
 
-function resolveViewportHeight(element: HTMLElement, measuredViewportHeight?: number): number {
-  if (element.clientHeight > 0) return element.clientHeight;
+function resolveViewportHeight(node: HTMLElement, measuredViewportHeight?: number): number {
+  if (node.clientHeight > 0) return node.clientHeight;
   return measuredViewportHeight && measuredViewportHeight > 0 ? measuredViewportHeight : 0;
 }
 
 /**
- * Attach to a scrollable element and return the currently-visible items.
+ * Attach to a scrollable node and return the currently-visible items.
  *
  * Synchronous in two directions:
  *  - When `getVisibleItems` changes (layout change), the returned items
@@ -91,7 +91,7 @@ function resolveViewportHeight(element: HTMLElement, measuredViewportHeight?: nu
  *    paint.
  */
 export function useGridScroll(
-  scrollElementRef: React.RefObject<HTMLElement | null>,
+  scrollNodeRef: React.RefObject<HTMLElement | null>,
   {
     getVisibleItems,
     getEmergencyVisibleItems = getVisibleItems,
@@ -128,7 +128,7 @@ export function useGridScroll(
   }, [viewportHeight]);
 
   useEffect(() => {
-    const el = scrollElementRef.current;
+    const el = scrollNodeRef.current;
     const scrollTop = el?.scrollTop ?? 0;
     scrollTopRef.current = scrollTop;
     // getVisibleItems changes identity on every layout change AND on every
@@ -142,7 +142,7 @@ export function useGridScroll(
       lastVisibleRef.current = next;
       setScrollTick((t) => t + 1);
     }
-  }, [getVisibleItems, resetKey, scrollElementRef]);
+  }, [getVisibleItems, resetKey, scrollNodeRef]);
 
   // Synchronous compute during render. Recomputes when:
   //   - getVisibleItems identity changes (layout / visibility function changed)
@@ -169,7 +169,7 @@ export function useGridScroll(
   //   - anti-blank path: synchronous state bump when native scroll jumped to
   //     a viewport that has no currently mounted item.
   useEffect(() => {
-    const el = scrollElementRef.current;
+    const el = scrollNodeRef.current;
     if (!el) return;
 
     let rafId: number | null = null;
@@ -219,7 +219,7 @@ export function useGridScroll(
       el.removeEventListener("scroll", handleScroll);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [scrollElementRef]);
+  }, [scrollNodeRef]);
 
   return visibleItems;
 }

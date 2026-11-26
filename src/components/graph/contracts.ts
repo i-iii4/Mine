@@ -14,13 +14,13 @@ export type GraphCanvasData = {
   links: GraphCanvasLink[];
 };
 
-/** A card's node as the preview window's trigger; its key is the node's id. */
+/** An element's node as the preview window's trigger; its key is the node's id. */
 export type GraphPreviewTarget = {
   key: string;
   slug: string;
 };
 
-export type GraphCardMenuPoint = {
+export type GraphElementMenuPoint = {
   x: number;
   y: number;
 };
@@ -30,19 +30,19 @@ export type GraphPalette = {
 };
 
 export type GraphCanvasTheme = GraphPalette & {
-  /// `--chrome`: the collection pills, and a card with a text thumbnail or
+  /// `--chrome`: the collection pills, and an element with a text thumbnail or
   /// with no picture (09.10.2026).
   chromeFill: string;
   border: string;
   mutedText: string;
   foregroundText: string;
   hoverOutline: string;
-  /// A card's edge, the buttons' (SPEC_COLOR_RULES.md, К10; user's decision
-  /// of 22.10.2026): a step and a half of the quiet line off the card's face
+  /// An element's edge, the buttons' (SPEC_COLOR_RULES.md, К10; user's decision
+  /// of 22.10.2026): a step and a half of the quiet line off the element's face
   /// (`--chrome`), and under the pointer or selected the same step off the
   /// face with the state layer.
-  cardOutline: string;
-  cardHoverOutline: string;
+  elementOutline: string;
+  elementHoverOutline: string;
   /// `--background`, the canvas under the graph: a dimmed node covers its
   /// footprint with it first, so nothing beneath shows through.
   canvasFill: string;
@@ -68,21 +68,21 @@ export interface GraphForce {
   initialize?: (nodes: GraphCanvasNode[], ...args: unknown[]) => void;
 }
 
-export const CARD_THUMBNAIL_SIZE = 32;
-export const CARD_COLLISION_RADIUS = 22;
+export const ELEMENT_THUMBNAIL_SIZE = 32;
+export const ELEMENT_COLLISION_RADIUS = 22;
 
-// A card node grows with the zoom and stops here. Not a taste: the collision
-// force holds card centres 2 * CARD_COLLISION_RADIUS apart, so at the zoom
-// where a card reaches 120 screen pixels its neighbours are exactly touching.
+// An element node grows with the zoom and stops here. Not a taste: the collision
+// force holds element centres 2 * ELEMENT_COLLISION_RADIUS apart, so at the zoom
+// where an element reaches 120 screen pixels its neighbours are exactly touching.
 // 100 leaves a fifth of the size as air. See SPEC_GRAPH_VIEW.md, «Размер узла».
-// A card's size in graph coordinates — the same system link lengths live in,
-// which is what keeps the ratio between a card and the gap beside it constant
+// An element's size in graph coordinates — the same system link lengths live in,
+// which is what keeps the ratio between an element and the gap beside it constant
 // at every zoom.
-export const CARD_GRAPH_SIZE = 40;
+export const ELEMENT_GRAPH_SIZE = 40;
 
-// Bounds on what that becomes on screen. Below the minimum a card would be
+// Bounds on what that becomes on screen. Below the minimum an element would be
 // unreadable, so it stops shrinking there — and from that point on the
-// distances around it keep shrinking, so cards overlap. That is deliberate:
+// distances around it keep shrinking, so elements overlap. That is deliberate:
 // seeing a whole library at once is worth more than keeping it uncluttered at
 // the far end of the zoom.
 export const GRAPH_NODE_MIN_PX = 32;
@@ -99,14 +99,14 @@ export const GRAPH_ZOOM_OUT_LIMIT = 0.05;
 
 
 // Corner radius per pixel of growth above the floor size, capped at the radius
-// the rest of the interface uses. Measured from the floor so that a card at 32
+// the rest of the interface uses. Measured from the floor so that an element at 32
 // pixels has square corners: a radius there is three physical pixels on a
 // retina screen, which reads as a blurred edge, not as rounding.
-export const GRAPH_CARD_RADIUS_RATIO = 0.075;
-// --radius-1 = 3px, the radius the design system gives cards. 5 is --radius-2,
-// which belongs to other components; taking it made a fully approached card
-// visibly rounder than a card anywhere else in the interface.
-export const GRAPH_CARD_RADIUS_MAX_PX = 3;
+export const GRAPH_ELEMENT_RADIUS_RATIO = 0.075;
+// --radius-1 = 3px, the radius the design system gives elements. 5 is --radius-2,
+// which belongs to other components; taking it made a fully approached element
+// visibly rounder than an element anywhere else in the interface.
+export const GRAPH_ELEMENT_RADIUS_MAX_PX = 3;
 
 
 // How often the layout's actual spacing is remeasured, in engine ticks. It

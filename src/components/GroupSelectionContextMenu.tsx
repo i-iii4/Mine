@@ -9,10 +9,10 @@ const SELECTION_MENU_SURFACE = { "data-feed-grid-selection-context-menu": "" } a
 /// description (src/lib/groupSelectionMenu.ts), opened at the point of the
 /// click.
 ///
-/// Every command here acts on the whole selection, so the single-card commands
+/// Every command here acts on the whole selection, so the single-element commands
 /// are absent by construction rather than disabled: `Reveal in Finder`,
 /// `Copy Path` and `Rename…` address one file, and `Source` opens one URL.
-/// Applying them to a selection would either pick a card silently or spray the
+/// Applying them to a selection would either pick an element silently or spray the
 /// desktop with windows, and a menu that offers neither is the honest one.
 ///
 /// The delete confirmation lives in the grid, not here: the menu is gone the
@@ -51,7 +51,7 @@ export function GroupSelectionPointMenuHost({
   useImperativeHandle(handleRef, () => ({ open: (at) => pointMenu.current?.open(at) }), []);
 
   // The selection emptied under an open menu: nothing is left to act on.
-  const empty = props.selectedBlocks.length === 0;
+  const empty = props.selectedElements.length === 0;
   useEffect(() => {
     if (empty) pointMenu.current?.close();
   }, [empty]);

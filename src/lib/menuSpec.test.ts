@@ -1,18 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cardConnectSpec, cardMenuSpec, type CardMenuPicker } from "./cardMenuEntries";
+import { elementConnectSpec, elementMenuSpec, type ElementMenuPicker } from "./elementMenuEntries";
 import { FLOATING_LAYER_EDGE_PX, MENU_PLATE_GAP_PX, MENU_POINT_OFFSET_PX } from "./floatingLayer";
 import { groupConnectSpec, groupSelectionSpec } from "./groupSelectionMenu";
 import { COLLECTION_PICKER_MAX_HEIGHT_PX, MENU_SHADOW_FIELD_PX, MENU_WIDTH_PX, SPACE_LIST_MAX_HEIGHT_PX, menuActionCloses, menuItem, menuSpecSize, menuSubmenu } from "./menuSpec";
 import type { MenuSpec, MenuWidgetAction } from "@/types";
 
-const PICKER: CardMenuPicker = { card: "card", selected: [], tags: [{ tag: "Web", count: 1 }], currentTag: null };
+const PICKER: ElementMenuPicker = { element: "element", selected: [], tags: [{ tag: "Web", count: 1 }], currentTag: null };
 
 describe("menuSpecSize", () => {
   it("counts a menu of commands from its rows, separators, inset and border", () => {
     // Connect, Table, Source, Copy Link, Reveal, Copy Path, Rename,
     // Disconnect and Delete: nine rows; three separators.
-    const full = cardMenuSpec({
+    const full = elementMenuSpec({
       hasUrl: true,
       disconnectFrom: "Web",
       tableCommands: [{ id: "a", label: "A", destructive: false, separatorBefore: false }],
@@ -21,12 +21,12 @@ describe("menuSpecSize", () => {
     expect(menuSpecSize(full).size).toEqual({ width: 240, height: 9 * 32 + 3 * 9 + 2 * 5 });
     // The browser check measures the same menus (scripts/menu-panel-audit.mjs).
     expect(menuSpecSize(full).size.height).toBe(325);
-    const bare = cardMenuSpec({ hasUrl: false, disconnectFrom: null, tableCommands: [], picker: PICKER });
+    const bare = elementMenuSpec({ hasUrl: false, disconnectFrom: null, tableCommands: [], picker: PICKER });
     expect(menuSpecSize(bare).size).toEqual({ width: 240, height: 188 });
   });
 
   it("counts each submenu and the row it opens off", () => {
-    const spec = cardMenuSpec({
+    const spec = elementMenuSpec({
       hasUrl: false,
       disconnectFrom: null,
       tableCommands: [
@@ -47,11 +47,11 @@ describe("menuSpecSize", () => {
   it("counts a list under a search field at its tallest, to the surface's border", () => {
     // The search field 41, eight rows of 32, the list's own inset 4.
     expect(COLLECTION_PICKER_MAX_HEIGHT_PX).toBe(41 + 8 * 32 + 4);
-    expect(menuSpecSize(cardConnectSpec(PICKER))).toEqual({ size: { width: 300, height: 303 }, submenus: [] });
+    expect(menuSpecSize(elementConnectSpec(PICKER))).toEqual({ size: { width: 300, height: 303 }, submenus: [] });
   });
 
-  it("counts a caption and a line of text as one line each, and a selection's picker as a card's", () => {
-    const picker = { cards: ["one", "two"], tags: [{ tag: "Web", count: 1 }], lookup: new Map<string, string[]>() };
+  it("counts a caption and a line of text as one line each, and a selection's picker as an element's", () => {
+    const picker = { elements: ["one", "two"], tags: [{ tag: "Web", count: 1 }], lookup: new Map<string, string[]>() };
     const plain = groupSelectionSpec({ count: 2, inCollection: true, error: null, picker });
     // The caption 28, a separator 9, Connect, Disconnect, Merge and Delete.
     expect(menuSpecSize(plain).size).toEqual({ width: 240, height: 10 + 28 + 9 + 4 * 32 });

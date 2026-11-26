@@ -38,12 +38,12 @@ describe("SidebarResizeHandle", () => {
     expect(top.style.bottom).toBe("-1px");
     expect(body.style.top).toBe("0px");
     expect(body.style.bottom).toBe("0px");
-    for (const element of [top, body]) {
-      expect(element.style.width).toBe("16px");
-      expect(element.style.left).toBe("calc(var(--sidebar-width) - 9px)");
-      expect(element).toHaveClass("absolute", "cursor-col-resize", "after:left-1/2", "after:w-[2px]");
-      expect(element.childElementCount).toBe(0);
-      expect(element).not.toHaveClass("after:bg-sidebar-border-hover");
+    for (const node of [top, body]) {
+      expect(node.style.width).toBe("16px");
+      expect(node.style.left).toBe("calc(var(--sidebar-width) - 9px)");
+      expect(node).toHaveClass("absolute", "cursor-col-resize", "after:left-1/2", "after:w-[2px]");
+      expect(node.childElementCount).toBe(0);
+      expect(node).not.toHaveClass("after:bg-sidebar-border-hover");
     }
   });
 
@@ -51,13 +51,13 @@ describe("SidebarResizeHandle", () => {
     const { container } = render(<SidebarResizeHandle {...props()} />);
     const { top, body } = parts(container);
     fireEvent.pointerEnter(top);
-    for (const element of [top, body]) {
-      expect(element).toHaveClass("after:bg-sidebar-border-hover", "after:delay-300");
+    for (const node of [top, body]) {
+      expect(node).toHaveClass("after:bg-sidebar-border-hover", "after:delay-300");
     }
     fireEvent.pointerLeave(top);
-    for (const element of [top, body]) {
-      expect(element).not.toHaveClass("after:bg-sidebar-border-hover");
-      expect(element).not.toHaveClass("after:delay-300");
+    for (const node of [top, body]) {
+      expect(node).not.toHaveClass("after:bg-sidebar-border-hover");
+      expect(node).not.toHaveClass("after:delay-300");
     }
   });
 
@@ -86,9 +86,9 @@ describe("SidebarResizeHandle", () => {
       const { container } = render(<SidebarResizeHandle {...props()} />);
       const { top, body } = parts(container);
       fireEvent.pointerEnter(top);
-      const lit = [top, body].map((element) => element.className);
+      const lit = [top, body].map((node) => node.className);
       fireEvent.pointerLeave(top);
-      const out = [top, body].map((element) => element.className);
+      const out = [top, body].map((node) => node.className);
       return { lit, out };
     };
     const has = (classNames: string[], name: string) => classNames.every((className) => className.split(" ").includes(name));
@@ -114,9 +114,9 @@ describe("SidebarResizeHandle", () => {
   it("points the cursor back at a bound", () => {
     const { container, rerender } = render(<SidebarResizeHandle {...props()} width={280} />);
     const { top, body } = parts(container);
-    for (const element of [top, body]) expect(element).toHaveClass("cursor-e-resize");
+    for (const node of [top, body]) expect(node).toHaveClass("cursor-e-resize");
     rerender(<SidebarResizeHandle {...props()} width={634} />);
-    for (const element of [top, body]) expect(element).toHaveClass("cursor-w-resize");
+    for (const node of [top, body]) expect(node).toHaveClass("cursor-w-resize");
   });
 
   it("resizes on a drag past the threshold and does nothing on a click", () => {
@@ -173,7 +173,7 @@ describe("SidebarResizeHandle", () => {
       const { top, body: line } = parts(container);
       expect(line).toHaveAttribute("aria-valuenow", "410");
       expect(line).toHaveAttribute("aria-valuemax", "410");
-      for (const element of [top, line]) expect(element).toHaveClass("cursor-w-resize");
+      for (const node of [top, line]) expect(node).toHaveClass("cursor-w-resize");
 
       line.setPointerCapture = vi.fn();
       line.releasePointerCapture = vi.fn();
@@ -199,7 +199,7 @@ describe("SidebarResizeHandle", () => {
     }
   });
 
-  it("lets nothing through while a card or a collection is dragged", () => {
+  it("lets nothing through while an element or a collection is dragged", () => {
     const p = { ...props(), disabled: true };
     const { container } = render(<SidebarResizeHandle {...p} />);
     const { body: line } = parts(container);

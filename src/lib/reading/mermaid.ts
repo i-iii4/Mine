@@ -19,11 +19,11 @@ export type MermaidRender =
  *  the width at drawing time, so these are part of the drawing, unlike the
  *  colours. */
 export interface MermaidLayout {
-  /** The article's font, as the page computes it on the diagram's block. */
+  /** The article's font, as the page computes it on the diagram's Markdown block. */
   fontFamily: string;
   /** The font of code in the article (`--article-code-font`). */
   fontFamilyMono: string;
-  /** The width of the block the diagram stands in. */
+  /** The width of the Markdown block the diagram stands in. */
   width: number;
 }
 
@@ -41,7 +41,7 @@ const MERMAID_FONT_SIZE = 14;
 const MERMAID_SLICE_MS = 8;
 
 /** The settings Pele draws every diagram with (Ч7, «Настройка»): the
- *  article's fonts at `--text-base`, fitted to the block, and no links or
+ *  article's fonts at `--text-base`, fitted to the Markdown block, and no links or
  *  pictures of any kind: a link would leave the app from a diagram, a picture
  *  would ask for a file. `safeDiagramSvg` holds the drawing to that again. */
 export function mermaidOptions(layout: MermaidLayout): RenderOptions {
@@ -59,14 +59,14 @@ export function mermaidOptions(layout: MermaidLayout): RenderOptions {
 }
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
-/** The elements of a drawing: shapes, text and their groups. Anything else
+/** The SVG nodes of a drawing: shapes, text and their groups. Anything else
  *  Pele could write (a picture, embedded HTML) is taken out with what it
  *  holds. */
-const DRAWING_ELEMENTS = new Set([
+const DRAWING_TAGS = new Set([
   "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "title", "desc",
 ]);
 /** A link: its contents stay, the link goes. */
-const LINK_ELEMENT = "a";
+const LINK_TAG = "a";
 /** Attributes that run code or ask for a resource. */
 const UNSAFE_ATTRIBUTE = /^(?:on|href$|xlink:href$|src$)/i;
 
@@ -83,18 +83,18 @@ export function safeDiagramSvg(svg: string): string | null {
   const root = parsed.documentElement;
   const broken = parsed.getElementsByTagName("parsererror").length > 0;
   if (broken || root.namespaceURI !== SVG_NAMESPACE || root.localName !== "svg") return null;
-  // From the last element to the first, so that a link's contents are seen
+  // From the last node to the first, so that a link's contents are seen
   // before the link gives them to its parent.
-  for (const element of [...root.querySelectorAll("*")].reverse()) {
-    if (element.namespaceURI === SVG_NAMESPACE && element.localName === LINK_ELEMENT) {
-      element.replaceWith(...element.childNodes);
-    } else if (element.namespaceURI !== SVG_NAMESPACE || !DRAWING_ELEMENTS.has(element.localName)) {
-      element.remove();
+  for (const node of [...root.querySelectorAll("*")].reverse()) {
+    if (node.namespaceURI === SVG_NAMESPACE && node.localName === LINK_TAG) {
+      node.replaceWith(...node.childNodes);
+    } else if (node.namespaceURI !== SVG_NAMESPACE || !DRAWING_TAGS.has(node.localName)) {
+      node.remove();
     }
   }
-  for (const element of [root, ...root.querySelectorAll("*")]) {
-    for (const attribute of [...element.attributes]) {
-      if (UNSAFE_ATTRIBUTE.test(attribute.name)) element.removeAttribute(attribute.name);
+  for (const node of [root, ...root.querySelectorAll("*")]) {
+    for (const attribute of [...node.attributes]) {
+      if (UNSAFE_ATTRIBUTE.test(attribute.name)) node.removeAttribute(attribute.name);
     }
   }
   return new XMLSerializer().serializeToString(root);
@@ -102,7 +102,7 @@ export function safeDiagramSvg(svg: string): string | null {
 
 /**
  * The layout of a diagram inside `host`: the fonts the page computes there,
- * the code font read from a probe, and the block's width.
+ * the code font read from a probe, and the Markdown block's width.
  */
 export function readMermaidLayout(host: HTMLElement): MermaidLayout {
   const probe = host.ownerDocument.createElement("code");

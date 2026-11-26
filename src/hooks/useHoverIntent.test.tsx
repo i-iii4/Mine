@@ -65,7 +65,7 @@ describe("the lift's speed rule through the hook (SPEC_ELEMENT_STATES.md, С8.6)
     });
   }
 
-  it("lifts nothing under a sweep and lifts the card the pointer stops on", () => {
+  it("lifts nothing under a sweep and lifts the element the pointer stops on", () => {
     const { result } = renderHook(() => useHoverIntent());
     sweep(result.current, "a", 0);
     expect(result.current.current().raised).toBeNull();

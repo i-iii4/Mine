@@ -47,9 +47,9 @@ describe("remarkObsidianInlineMath", () => {
     expect(formulas("Inline $$a+b$$ here")).toEqual(["a+b"]);
   });
 
-  it("reads `$$` on lines of their own as a block", () => {
-    const blocks = mdastNodesOfType<MathNode>(parseReadingSyntax("$$\n\\int x\n$$"), "math");
-    expect(blocks.map((node) => node.value)).toEqual(["\\int x"]);
+  it("reads `$$` on lines of their own as a Markdown block", () => {
+    const mathBlocks = mdastNodesOfType<MathNode>(parseReadingSyntax("$$\n\\int x\n$$"), "math");
+    expect(mathBlocks.map((node) => node.value)).toEqual(["\\int x"]);
   });
 
   it("knows where the formula stands", () => {

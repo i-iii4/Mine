@@ -8,12 +8,12 @@ import { cn } from "@/lib/utils";
 
 interface ArticleAudioControlsProps {
   slug: string;
-  blockType: string;
+  frontmatterType: string;
   url: string | null;
 }
 
-function supportsArticleAudio(blockType: string, url: string | null): boolean {
-  if (blockType !== "article") {
+function supportsArticleAudio(frontmatterType: string, url: string | null): boolean {
+  if (frontmatterType !== "article") {
     return false;
   }
   if (!url) {
@@ -41,7 +41,7 @@ function formatAudioTime(ms: number | null): string {
 
 export function ArticleAudioControls({
   slug,
-  blockType,
+  frontmatterType,
   url,
 }: ArticleAudioControlsProps) {
   const pendingPlayRef = useRef(false);
@@ -66,7 +66,7 @@ export function ArticleAudioControls({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const articleAudio = useArticleAudioGateway();
 
-  const isSupported = supportsArticleAudio(blockType, url);
+  const isSupported = supportsArticleAudio(frontmatterType, url);
   const playbackSource = useMemo(
     () => (audioState ? articleAudio.resolvePlaybackSource(audioState) : null),
     [articleAudio, audioState],

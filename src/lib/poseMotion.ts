@@ -1,11 +1,11 @@
 // Minimal's motion of a window over the page (SPEC_MOTION_LEVELS.md, ОУ2–ОУ5,
-// ОУ9): the card's window and the image preview rise into place and sink
+// ОУ9): the element's window and the image preview rise into place and sink
 // away as one transform and one opacity per moving part, their scrim at the
 // same opacity. The parts run on the compositor, so the work on the page
 // under them does not hold them up; the runner knows where they stand at any
 // moment, so the next motion starts there with no jump (УД8).
 
-import { PEEK_POSE_REST, peekPoseAt, peekPoseKeyframes, type PeekPose, type PeekPoseMove } from "./cardPeek";
+import { PEEK_POSE_REST, peekPoseAt, peekPoseKeyframes, type PeekPose, type PeekPoseMove } from "./elementPeek";
 import { MOTION_SURFACE_EASE } from "./motion";
 
 /** What moves: the window's parts, each about its own centre, and the scrim,

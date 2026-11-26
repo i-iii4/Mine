@@ -2,15 +2,15 @@
 // pre-processing has made `![](Note)`, and `![](Note.md)` name a note, not a
 // picture, when their target is local, has no scheme and no extension of
 // media. Such an image becomes a note embed (`span[data-mine-note-embed]`),
-// which `NoteEmbed` draws as the note's card; in a table cell it becomes a
-// wikilink to the note, because a 240 px card would set the column's width
+// which `NoteEmbed` draws as the note's element; in a table cell it becomes a
+// wikilink to the note, because a 240 px element would set the column's width
 // (Ч11.3).
 
 import type { Image, Link, Nodes, PhrasingContent, Root } from "mdast";
 import { decodeLocalMarkdownUrl, wikilinkHref } from "@/lib/markdownWikilinks";
 
 declare module "mdast" {
-  /** A note drawn as its card inside the article. */
+  /** A note drawn as its element inside the article. */
   interface NoteEmbed extends Node {
     type: "noteEmbed";
   }
@@ -25,7 +25,7 @@ declare module "mdast" {
 }
 
 /** Extensions that end a file name inside a link target, as the core lists
- *  them (`mine_core::domain::block::IMAGE_MEDIA_EXTS`, `VIDEO_MEDIA_EXTS`,
+ *  them (`mine_core::domain::element::IMAGE_MEDIA_EXTS`, `VIDEO_MEDIA_EXTS`,
  *  `mine_core::links::FILE_EXTENSIONS` without `md`); `remarkNoteEmbeds.test.ts`
  *  keeps the lists equal. */
 export const MEDIA_LINK_EXTENSIONS: readonly string[] = [
@@ -48,11 +48,11 @@ export const NOTE_EMBED_PROPERTY = "dataMineNoteEmbed";
 export const NOTE_EMBED_FRAGMENT_PROPERTY = "dataMineNoteEmbedFragment";
 export const NOTE_EMBED_LABEL_PROPERTY = "dataMineNoteEmbedLabel";
 
-/** What a note embed names: the note, and the heading or block after `#`. */
+/** What a note embed names: the note, and the heading or Markdown block after `#`. */
 export interface NoteEmbedTarget {
   /** The note as written, without its fragment. */
   note: string;
-  /** `Heading` of `Note#Heading`, `^block` of `Note#^block`. */
+  /** `Heading` of `Note#Heading`, `^id` of `Note#^id`. */
   fragment: string | null;
 }
 

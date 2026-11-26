@@ -234,7 +234,7 @@ async function readingWhenNotEditable(label, theme) {
   const cases = [
     { query: '&refuse=read_only', name: 'a read-only note', line: '“Проверка просмотрщика.md” is read-only.', asks: true },
     { query: '&refuse=in_cloud', name: 'a note in iCloud not downloaded', line: '“Проверка просмотрщика.md” is downloading from iCloud. Try again when it has arrived.', asks: true },
-    { query: '&card=collection', name: 'a collection page', line: null, asks: false },
+    { query: '&element=collection', name: 'a collection page', line: null, asks: false },
   ];
   for (const { query, name, line, asks } of cases) {
     const page = await browser.newPage({ viewport: WIDE });
@@ -248,7 +248,7 @@ async function readingWhenNotEditable(label, theme) {
       article: document.querySelector('[data-article-body]') !== null,
       editor: document.querySelector('.mine-note-editor') !== null,
       asked: window.__editing.record.sessions.filter((entry) => entry.startsWith('begin ')).length,
-      notices: [...document.querySelectorAll('[data-notification-card]')].map((card) => card.textContent),
+      notices: [...document.querySelectorAll('[data-notice-panel]')].map((card) => card.textContent),
     }));
     const said = line === null ? state.notices.length === 0 : state.notices.some((text) => text.includes('Could not edit the note') && text.includes(line));
     check(label, `${name} stays in the reading mode${line ? ' and the notice says why' : ', the backend is not asked'} (Л2)`, state.article && !state.editor && (asks ? state.asked >= 1 : state.asked === 0) && said && errors.length === 0, JSON.stringify({ ...state, errors }));
@@ -404,17 +404,17 @@ async function livePreview(label, page) {
   check(label, 'a press on a code block shows its source lines (Л5.3)', source > 3, `${source}`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
-  const chosen = await page.evaluate(() => document.querySelector("[data-editor-block='code'][data-block-selected]") !== null);
+  const chosen = await page.evaluate(() => document.querySelector("[data-editor-block='code'][data-editor-block-selected]") !== null);
   check(label, 'Escape from its source chooses the block, drawn again', chosen);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
-  const left = await page.evaluate(() => document.querySelector('[data-block-selected]') === null && document.querySelectorAll('.mine-note-editor .cm-line.cm-md-source').length === 0);
+  const left = await page.evaluate(() => document.querySelector('[data-editor-block-selected]') === null && document.querySelectorAll('.mine-note-editor .cm-line.cm-md-source').length === 0);
   check(label, 'Escape again leaves the block drawn', left);
   // ↓ from the line above a callout chooses it, Enter shows its source.
   await caretAfter(page, '> Второй абзац цитаты.');
   for (let index = 0; index < 4; index += 1) await page.keyboard.press('ArrowDown');
   await page.waitForTimeout(150);
-  const arrowed = await page.evaluate(() => document.querySelector("[data-editor-block='callout'][data-block-selected]")?.textContent?.slice(0, 40) ?? null);
+  const arrowed = await page.evaluate(() => document.querySelector("[data-editor-block='callout'][data-editor-block-selected]")?.textContent?.slice(0, 40) ?? null);
   check(label, '↓ from the text above chooses the callout as a block (Л5.3)', arrowed !== null && arrowed.includes('Заметка'), arrowed ?? 'nothing chosen');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
@@ -647,7 +647,7 @@ async function externalChanges(label, theme) {
   const overwritten = await page.evaluate(() => window.__editing.record.writes.some((write, index, all) => write.accepted && index === all.length - 1 && write.body.includes('✎')));
   check(label, 'with an unsaved edit the text and the changed file both stay, nothing written over the file (Л4.3)', kept && fileKept && !overwritten, JSON.stringify({ kept, fileKept, overwritten }));
   // Until the user decides ЛВ2 (а), the tab's notice says it (Л4.3).
-  const notice = await page.evaluate(() => [...document.querySelectorAll('[data-notification-card]')].map((card) => card.textContent));
+  const notice = await page.evaluate(() => [...document.querySelectorAll('[data-notice-panel]')].map((card) => card.textContent));
   check(label, 'the conflict shows the notice Not saved, the text kept, the file changed (Л4.3)', notice.some((text) => text.startsWith('Not saved') && text.includes('Your text is kept here.') && text.includes('The file changed on disk while you were editing.')), JSON.stringify(notice));
   check(label, 'external changes: no page errors', errors.length === 0, errors.join(' | '));
   await page.close();
@@ -670,7 +670,7 @@ async function linkMenu(label, page) {
 
 /** Л11: the selection bar without `Delete Text`, the jumps to a heading and a
  *  block. */
-async function openCard(label, page) {
+async function openElement(label, page) {
   const from = await caretAfter(page, 'Очень длинный абзац для проверки');
   await page.evaluate((anchor) => window.__editing.editor.select(anchor - 'Очень длинный абзац для проверки'.length, anchor), from);
   await page.waitForTimeout(250);
@@ -810,7 +810,7 @@ try {
       await livePreview(label, page);
       await listsAndTasks(label, page);
       await linkMenu(label, page);
-      await openCard(label, page);
+      await openElement(label, page);
       await composition(label, page);
       await keyboardUndo(label, page);
       await editMenu(label, page);

@@ -113,7 +113,7 @@
 - **Исправление:** `Map<messageId, callback>` с ID в каждом сообщении
 
 ### HIGH-9. Хардкод-цвета вне дизайн-системы
-- **Файлы:** `Card.tsx:111—114` (`bg-blue-900`, `bg-emerald-900`...), `ImportDialog.tsx:355` (`bg-green-50`), `VaultPicker.tsx:54` (`text-amber-600`)
+- **Файлы:** `FeedElement.tsx:111—114` (`bg-blue-900`, `bg-emerald-900`...), `ImportDialog.tsx:355` (`bg-green-50`), `VaultPicker.tsx:54` (`text-amber-600`)
 - **Принцип:** семантические токены, единая палитра
 - **Исправление:** заменить на `bg-primary/80`, `bg-muted`, `text-destructive`
 
@@ -256,7 +256,7 @@
 | 11 | Исправить утечку слушателя в ImportDialog | ImportDialog.tsx | 15 мин |
 | 12 | Добавить `console.error` в пустые catch | Detail.tsx, App.tsx | 10 мин |
 | 13 | Заменить FIFO на Map в background.js | extension/background.js | 1 час |
-| 14 | Заменить хардкод-цвета на токены | Card.tsx, ImportDialog.tsx, VaultPicker.tsx | 30 мин |
+| 14 | Заменить хардкод-цвета на токены | FeedElement.tsx, ImportDialog.tsx, VaultPicker.tsx | 30 мин |
 | 15 | `.expect()` → `Result` в lib.rs | lib.rs, main.rs | 15 мин |
 
 ### Этап 3 — Средние исправления
@@ -341,7 +341,7 @@
   - `handleDeleteTagFromAll()` (198—205) — частично
   - `handleCreateChannel()` (281—287)
   - `handleReorderTag()` (289—302)
-  - `handleCardDrop()` (306—312)
+  - `handleElementDrop()` (306—312)
   - `handleToggleTag()` (363—374)
   - `handleCreateTagFromMenu()` (376—383)
   - `handleDeleteBlock()` (385—391)
@@ -395,7 +395,7 @@
 ## Новые средние находки
 
 ### MED-13. Дублирование `titleFromTag()` в 3 файлах
-- **Файлы:** `App.tsx:26`, `Sidebar.tsx:33`, `CardContextMenu.tsx:22`
+- **Файлы:** `App.tsx:26`, `Sidebar.tsx:33`, `ElementContextMenu.tsx:22`
 - **Исправление:** вынести в `lib/utils.ts`
 
 ### MED-14. Отсутствие стратегии миграции БД
@@ -457,7 +457,7 @@
 | import/importer | 4 | Слабо |
 | **bin/native_host** | **0** | **Нет тестов** |
 | Frontend (Card, Sidebar, Search, VaultPicker, assets) | 49 | Среднее |
-| **App.tsx, Detail.tsx, Grid.tsx, DropZone.tsx, ImportDialog.tsx, CardContextMenu.tsx** | **0** | **Нет тестов** |
+| **App.tsx, Detail.tsx, Grid.tsx, DropZone.tsx, ImportDialog.tsx, ElementContextMenu.tsx** | **0** | **Нет тестов** |
 | **lib/commands.ts** | **0** | **Нет тестов** |
 
 ### Критические пробелы (Tier 1 — без этих тестов релиз невозможен)
@@ -541,11 +541,11 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 
 ### HIGH-25. 9 IPC-вызовов без try/catch в App.tsx
 - **Файл:** `App.tsx`
-- **Суть:** `loadData`, `handleRenameTag`, `handleCreateChannel`, `handleReorderTag`, `handleCardDrop`, `handleToggleTag`, `handleCreateTagFromMenu`, `handleDeleteBlock` — ошибка бэкенда оставляет UI в неопределённом состоянии
+- **Суть:** `loadData`, `handleRenameTag`, `handleCreateChannel`, `handleReorderTag`, `handleElementDrop`, `handleToggleTag`, `handleCreateTagFromMenu`, `handleDeleteBlock` — ошибка бэкенда оставляет UI в неопределённом состоянии
 - **Перекрытие:** подтверждает HIGH-11 из повторного аудита
 
 ### HIGH-26. Card не обёрнут в React.memo
-- **Файл:** `Card.tsx`
+- **Файл:** `FeedElement.tsx`
 - **Суть:** каждое изменение `focusedBlockId` перерисовывает все карточки в Grid
 - **Исправление:** `React.memo` на `Card` + `useCallback` на `handleClick`/`handleKeyDown`
 
@@ -614,7 +614,7 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 - **Исправление:** заменить на `bg-glass`
 
 ### MED-29. LINK_COLORS нарушают монохром
-- **Файл:** `Card.tsx:121-124`
+- **Файл:** `FeedElement.tsx:121-124`
 - **Суть:** `bg-blue-900`, `bg-emerald-900` и т.д. — цветные фоны в монохромной палитре
 - **Исправление:** заменить на оттенки серого или семантические токены
 
@@ -665,7 +665,7 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 
 ### MED-39. Неиспользуемые экспорты в commands.ts
 - **Файл:** `src/lib/commands.ts`
-- **Суть:** `rebuildIndex`, `getBlock`, `createBlock`, `renameChannel` экспортируются, но не импортируются
+- **Суть:** `rebuildIndex`, `getElement`, `createElementFile`, `renameChannel` экспортируются, но не импортируются
 - **Исправление:** удалить неиспользуемые или подключить
 
 ### MED-40. `dark:` модификаторы конфликтуют с dark-first стратегией
@@ -697,14 +697,14 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 | **bin/native_host** | **0** | **Нет тестов** |
 | **util.rs** | **0** | **Нет тестов** |
 | Frontend (Card, Sidebar, Search, VaultPicker, assets) | 37 | Среднее |
-| **App.tsx, Detail.tsx, Grid.tsx, DropZone.tsx, ImportDialog.tsx, CardContextMenu.tsx** | **0** | **Нет тестов** |
+| **App.tsx, Detail.tsx, Grid.tsx, DropZone.tsx, ImportDialog.tsx, ElementContextMenu.tsx** | **0** | **Нет тестов** |
 
 ### Критические пробелы
 1. `commands/*` — 0 тестов на 21 публичную функцию IPC-слоя
 2. `import/arena_api.rs` — 0 тестов (4 pub fn)
 3. `watcher/watch.rs` — 0 тестов
 4. `util.rs` — 0 тестов (`days_to_ymd` — сложная математика)
-5. Frontend: Detail.tsx, Grid.tsx, App.tsx, CardContextMenu.tsx — 0 тестов
+5. Frontend: Detail.tsx, Grid.tsx, App.tsx, ElementContextMenu.tsx — 0 тестов
 
 ## Что работает хорошо
 

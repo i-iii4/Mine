@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { cardConnectSpec, cardMenuSpec, type CardMenuPicker } from "@/lib/cardMenuEntries";
+import { elementConnectSpec, elementMenuSpec, type ElementMenuPicker } from "@/lib/elementMenuEntries";
 import { MENU_PANEL_TO_PAGE_EVENT } from "@/lib/menuPanelProtocol";
 import { MENU_SHADOW_FIELD_PX, menuSpecSize } from "@/lib/menuSpec";
 import { displayChoice, displaySpec } from "@/lib/displayMenu";
-import { mediaAssetSpec } from "@/lib/openCardMenus";
+import { mediaAssetSpec } from "@/lib/openElementMenus";
 import type { MenuPanelPageRequest, MenuPanelProgress, MenuPanelToPage, MenuSpec } from "@/types";
 import { MenuPanelApp } from "./MenuPanelApp";
 
-const PICKER: CardMenuPicker = { card: "card", selected: [], tags: [{ tag: "Web", count: 1 }], currentTag: null };
-const SPEC: MenuSpec = cardMenuSpec({ hasUrl: false, disconnectFrom: null, tableCommands: [], picker: PICKER });
-const WITH_LINK: MenuSpec = cardMenuSpec({ hasUrl: true, disconnectFrom: null, tableCommands: [], picker: PICKER });
+const PICKER: ElementMenuPicker = { element: "element", selected: [], tags: [{ tag: "Web", count: 1 }], currentTag: null };
+const SPEC: MenuSpec = elementMenuSpec({ hasUrl: false, disconnectFrom: null, tableCommands: [], picker: PICKER });
+const WITH_LINK: MenuSpec = elementMenuSpec({ hasUrl: true, disconnectFrom: null, tableCommands: [], picker: PICKER });
 
 const SOURCE = "tab-source";
 
@@ -239,7 +239,7 @@ describe("the menu panel's page", () => {
   });
 
   it("draws a list under a search field as a menu, and sends its choices without closing", async () => {
-    const picker = cardConnectSpec({ ...PICKER, tags: [{ tag: "Web", count: 1 }, { tag: "Read", count: 4 }] });
+    const picker = elementConnectSpec({ ...PICKER, tags: [{ tag: "Web", count: 1 }, { tag: "Read", count: 4 }] });
     window.innerWidth = frameOf(picker).width;
     window.innerHeight = frameOf(picker).height;
     render(<MenuPanelApp />);

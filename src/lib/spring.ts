@@ -4,8 +4,8 @@
 // (SPEC_MOTION_LEVELS.md, РД4): the turn of the Contents list's mark
 // (Sidebar.tsx), the rows' move between the List and the table
 // (sidebarListMorph.ts), the preview window (hoverPreviewWindow.ts). The
-// card's window has a spring of its own response and takes the settling rule
-// from here (cardPeek.ts).
+// element's window has a spring of its own response and takes the settling rule
+// from here (elementPeek.ts).
 //
 // The step response is x(t) = 1 − (1 + ωt)·e^(−ωt), ω = 2π / response; it
 // lasts until it is within 0.1% of the target, (1 + ωt)·e^(−ωt) = 0.001, and
@@ -43,8 +43,8 @@ const OMEGA = (2 * Math.PI) / SPRING_RESPONSE_S;
 export const SPRING_MS = Math.round((SETTLE_OMEGA_T / OMEGA) * 1000);
 
 /** The settling time, ms, of a critically damped spring of `responseS`,
- *  by the same rule: within 0.1% of its target (the card's window,
- *  cardPeek.ts, has a spring of its own). */
+ *  by the same rule: within 0.1% of its target (the element's window,
+ *  elementPeek.ts, has a spring of its own). */
 export function springSettleMs(responseS: number): number {
   return Math.round((SETTLE_OMEGA_T / ((2 * Math.PI) / responseS)) * 1000);
 }

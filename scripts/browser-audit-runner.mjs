@@ -45,11 +45,24 @@ export function failureReport(failures) {
  * code: 1 when an audit failed, 0 when none did, and an interrupted run's
  * own code without a summary, which the interrupt does not owe.
  */
-export function createAuditRunner({ stdout = process.stdout, stderr = process.stderr } = {}) {
+/** Whether a run leaves the speed audits out: between the parts of a long
+ *  piece of work, never in the run before a push (user's decision of
+ *  26.11.2026). Load on the machine moves the speed audits; a change of
+ *  names does not. */
+export function skipsSpeedAudits(env = process.env) {
+  return env.MINE_BROWSER_AUDITS_SKIP_SPEED === "1";
+}
+
+export function createAuditRunner({ stdout = process.stdout, stderr = process.stderr, skipSpeed = false } = {}) {
   const failures = [];
   let stoppedWith = null;
-  function runAudit(script, env = {}, onChildChange = () => {}, args = []) {
+  /** `speed`: the audit measures time (page work, frames of a motion). */
+  function runAudit(script, env = {}, onChildChange = () => {}, args = [], { speed = false } = {}) {
     if (stoppedWith !== null) return Promise.resolve();
+    if (speed && skipSpeed) {
+      stdout.write(`SKIP ${script}: a speed audit, left for the run before the push\n`);
+      return Promise.resolve();
+    }
     return new Promise((resolve) => {
       const child = spawn(process.execPath, [script, ...args], {
         cwd: process.cwd(),

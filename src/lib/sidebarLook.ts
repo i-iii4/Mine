@@ -62,39 +62,39 @@ export function sidebarLookOfPanel(panelWidth: number, gutter: number): SidebarL
   return sidebarLookAt(sidebarRowsWidthPx(panelWidth) - gutter);
 }
 
-/** The look `element` stands in, if it has one. */
-export function sidebarLookOf(element: Element): SidebarLook | null {
-  const look = element.getAttribute(SIDEBAR_LOOK_ATTRIBUTE);
+/** The look `node` stands in, if it has one. */
+export function sidebarLookOf(node: Element): SidebarLook | null {
+  const look = node.getAttribute(SIDEBAR_LOOK_ATTRIBUTE);
   return look === "compact" || look === "table" ? look : null;
 }
 
-/** Puts `element` in `look`, touching nothing when it is in it already. */
-export function setSidebarLook(element: Element, look: SidebarLook): void {
-  if (element.getAttribute(SIDEBAR_LOOK_ATTRIBUTE) !== look) element.setAttribute(SIDEBAR_LOOK_ATTRIBUTE, look);
+/** Puts `node` in `look`, touching nothing when it is in it already. */
+export function setSidebarLook(node: Element, look: SidebarLook): void {
+  if (node.getAttribute(SIDEBAR_LOOK_ATTRIBUTE) !== look) node.setAttribute(SIDEBAR_LOOK_ATTRIBUTE, look);
 }
 
-/** The width of `element`'s content as it is laid out now, px: its box less
+/** The width of `node`'s content as it is laid out now, px: its box less
  *  its borders, padding and scrollbar, as a resize observer reports it. */
-export function sidebarContentWidth(element: HTMLElement): number {
-  const style = getComputedStyle(element);
+export function sidebarContentWidth(node: HTMLElement): number {
+  const style = getComputedStyle(node);
   const sides = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"] as const;
   const around = sides.reduce((sum, side) => sum + (parseFloat(style[side]) || 0), 0);
-  const scrollbar = element.offsetWidth - element.clientWidth - (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0);
-  return element.getBoundingClientRect().width - around - Math.max(0, scrollbar);
+  const scrollbar = node.offsetWidth - node.clientWidth - (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0);
+  return node.getBoundingClientRect().width - around - Math.max(0, scrollbar);
 }
 
-/** Keeps `element`'s look by its own width, at once: the lifted copy of a
+/** Keeps `node`'s look by its own width, at once: the lifted copy of a
  *  row, which is compact where its row is. It takes its look when it is
  *  laid out first, before it is painted. Returns the teardown. */
-export function observeSidebarLook(element: HTMLElement): () => void {
-  const width = sidebarContentWidth(element);
-  if (width > 0) setSidebarLook(element, sidebarLookAt(width));
+export function observeSidebarLook(node: HTMLElement): () => void {
+  const width = sidebarContentWidth(node);
+  if (width > 0) setSidebarLook(node, sidebarLookAt(width));
   if (typeof ResizeObserver === "undefined") return () => {};
   const observer = new ResizeObserver((entries) => {
     const entry = entries[entries.length - 1];
     const next = entry?.contentBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width ?? 0;
-    if (next > 0) setSidebarLook(element, sidebarLookAt(next));
+    if (next > 0) setSidebarLook(node, sidebarLookAt(next));
   });
-  observer.observe(element);
+  observer.observe(node);
   return () => observer.disconnect();
 }

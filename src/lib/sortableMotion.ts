@@ -1,6 +1,6 @@
 // src/lib/sortableMotion.ts: how the rows of a reorderable list make room
 // (SPEC_MOTION_LEVELS.md, М8): the spaces in Settings, the sidebar's columns
-// menu, the cards of Merge. One value for the three lists: Перемещение (РД1).
+// menu, the elements of Merge. One value for the three lists: Перемещение (РД1).
 
 import { useDndContext } from "@dnd-kit/core";
 import type { UseSortableArguments } from "@dnd-kit/sortable";

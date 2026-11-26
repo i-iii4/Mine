@@ -424,13 +424,13 @@ function mountList(width = 400) {
 }
 
 interface Played {
-  element: Element;
+  node: Element;
   keyframes: Keyframe[];
   options: KeyframeAnimationOptions;
 }
 
 describe("the List's copy for the read", () => {
-  it("copies an element deep without the subtrees a selector matches, the original whole", () => {
+  it("copies a node deep without the subtrees a selector matches, the original whole", () => {
     const root = document.createElement("div");
     root.innerHTML = "<p>a<span data-skip><img></span><b>c</b></p><i data-skip></i>text";
     expect(cloneWithout(root, "[data-skip]").outerHTML).toBe("<div><p>a<b>c</b></p>text</div>");
@@ -488,7 +488,7 @@ describe("the scrollport", () => {
       currentTime = 0;
       startTime: number | null = null;
       constructor(effect: { target: Element; frames: Keyframe[]; options: KeyframeAnimationOptions }) {
-        played.push({ element: effect.target, keyframes: effect.frames, options: effect.options });
+        played.push({ node: effect.target, keyframes: effect.frames, options: effect.options });
         order.push("animation");
       }
       play() {}
@@ -496,7 +496,7 @@ describe("the scrollport", () => {
       cancel() {}
     });
     Element.prototype.animate = function animate(this: Element, keyframes, options) {
-      played.push({ element: this, keyframes: keyframes as Keyframe[], options: options as KeyframeAnimationOptions });
+      played.push({ node: this, keyframes: keyframes as Keyframe[], options: options as KeyframeAnimationOptions });
       return {
         finished: new Promise(() => {}),
         currentTime: 0,
@@ -513,7 +513,7 @@ describe("the scrollport", () => {
     document.body.innerHTML = "";
   });
 
-  const moves = (rows: HTMLElement[]) => played.filter((play) => rows.includes(play.element as HTMLElement) && play.keyframes.some((frame) => frame.transform !== undefined));
+  const moves = (rows: HTMLElement[]) => played.filter((play) => rows.includes(play.node as HTMLElement) && play.keyframes.some((frame) => frame.transform !== undefined));
 
   it("puts the scrollport in its look before it is first painted, and keeps the table while it is the look", () => {
     const { nav, state, threshold } = mountList(sidebarCompactRowsBelowPx() + 10);
@@ -562,10 +562,10 @@ describe("the scrollport", () => {
     }
     nextFrame();
     const moved = moves(rows);
-    expect(moved.map((play) => rows.indexOf(play.element as HTMLElement))).toEqual(shown);
+    expect(moved.map((play) => rows.indexOf(play.node as HTMLElement))).toEqual(shown);
     const curve = moveCurve(segmentToward(1, 0, 0));
     for (const play of moved) {
-      const index = rows.indexOf(play.element as HTMLElement);
+      const index = rows.indexOf(play.node as HTMLElement);
       // From the List's place (List-ness 1) to the table's, on the spring's
       // samples, linear between them; the written place gives way to it.
       expect(play.keyframes).toHaveLength(curve.length);
@@ -578,7 +578,7 @@ describe("the scrollport", () => {
       expect(rows[index]!.style.transform).toBe("");
     }
     // The rows' lines fade by animations of their own.
-    expect(played.some((play) => rows.includes(play.element as HTMLElement) && play.options.pseudoElement === "::after")).toBe(true);
+    expect(played.some((play) => rows.includes(play.node as HTMLElement) && play.options.pseudoElement === "::after")).toBe(true);
     stop();
   });
 
@@ -677,7 +677,7 @@ describe("the scrollport", () => {
   });
 
   it("copies the list for the read without its strips, which the List does not lay out, and keeps them on the list", () => {
-    // A strip's cell holds a tile and its picture per card: copying them
+    // A strip's cell holds a tile and its picture per element: copying them
     // and taking them off cost the frame that crosses 2 ms (ЛМ5).
     const { nav, rows, state, threshold } = mountList(sidebarCompactRowsBelowPx() - 20);
     for (const row of rows) {
@@ -774,7 +774,7 @@ describe("the scrollport", () => {
     });
     return cells;
   };
-  const slideOf = (cell: HTMLElement) => played.find((play) => play.element === cell && play.keyframes.some((frame) => "--sidebar-name-q" in frame));
+  const slideOf = (cell: HTMLElement) => played.find((play) => play.node === cell && play.keyframes.some((frame) => "--sidebar-name-q" in frame));
 
   it("slides the visible end of a name one look cuts, on the rows' spring; a name that fits both stays", () => {
     vi.stubGlobal("CSS", { registerProperty: () => {} });
@@ -1048,20 +1048,20 @@ describe("the scrollport", () => {
     expect(mark.style.getPropertyValue("--sidebar-list-count-right")).toBe(`${LIST_COUNT.inset}px`);
     expect(leader.style.getPropertyValue("--sidebar-list-count-top")).toBe(`${top}px`);
     expect(body.getAttribute("style")).toBeNull();
-    // Both marks fade as elements, not as pseudo-elements of the body.
+    // Both marks fade as nodes of their own, not as pseudo-elements of the body.
     for (const part of [mark, leader]) {
-      const fade = played.find((play) => play.element === part)!;
+      const fade = played.find((play) => play.node === part)!;
       expect(fade.options.pseudoElement).toBeUndefined();
       expect(fade.options.duration).toBe(LIST_MORPH_FADE_OUT_MS);
       expect(fade.keyframes.map((frame) => frame.opacity)).toEqual([1, 0]);
     }
-    expect(played.some((play) => play.element === body)).toBe(false);
+    expect(played.some((play) => play.node === body)).toBe(false);
     // The table's count, the count itself, from nothing from halfway on; it
     // does not slide.
-    const tableCount = played.find((play) => play.element === count)!;
+    const tableCount = played.find((play) => play.node === count)!;
     expect(tableCount.options.duration).toBe(LIST_MORPH_SETTLE_MS);
     expect(tableCount.keyframes.map((frame) => frame.opacity)).toEqual([0, 0, 1]);
-    expect(played.some((play) => play.element === count && play.keyframes.some((frame) => frame.transform !== undefined))).toBe(false);
+    expect(played.some((play) => play.node === count && play.keyframes.some((frame) => frame.transform !== undefined))).toBe(false);
     stop();
     expect(mark.style.getPropertyValue("--sidebar-list-count-top")).toBe("");
     expect(leader.style.getPropertyValue("--sidebar-list-count-top")).toBe("");

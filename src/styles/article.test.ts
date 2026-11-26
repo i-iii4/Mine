@@ -62,7 +62,7 @@ describe("article.css", () => {
     expect(rule(".mine-article table")).toContain("width: auto;");
   });
 
-  it("colours highlighting from --code-* variables and the block's own text only (Ч6.4)", () => {
+  it("colours highlighting from --code-* variables and the code block's own text only (Ч6.4)", () => {
     const highlight = article.match(/\[data-code-block\][^{]*\{ color: [^}]+\}/g) ?? [];
     expect(highlight.length).toBeGreaterThan(10);
     for (const line of highlight) {
@@ -70,10 +70,10 @@ describe("article.css", () => {
     }
   });
 
-  it("gives a note embed's button the feed card's frame under the pointer and in focus (Ч11.7)", () => {
-    expect(rule(".mine-article [data-note-embed-open]:is(:hover, :focus-visible) [data-feed-card-frame]"))
-      .toContain("--card-frame-color: var(--border-accent);");
-    expect(rule(".mine-article [data-note-embed-open]:focus-visible [data-card-media-clip] > [data-card-lift=\"window\"]::after"))
+  it("gives a note embed's button the feed element's frame under the pointer and in focus (Ч11.7)", () => {
+    expect(rule(".mine-article [data-note-embed-open]:is(:hover, :focus-visible) [data-feed-element-frame]"))
+      .toContain("--element-frame-color: var(--border-accent);");
+    expect(rule(".mine-article [data-note-embed-open]:focus-visible [data-element-media-clip] > [data-element-lift=\"window\"]::after"))
       .toContain("opacity: 1;");
   });
 

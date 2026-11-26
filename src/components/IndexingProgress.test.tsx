@@ -1,4 +1,4 @@
-// Numbers, a moving bar, and no lies at the edges; one card for the whole
+// Numbers, a moving bar, and no lies at the edges; one notice for the whole
 // opening of a space (О13).
 
 import { describe, expect, it, vi } from "vitest";
@@ -76,9 +76,9 @@ describe("IndexingProgress", () => {
     expect(fill?.style.transform).toBe("translateX(-100%)");
   });
 
-  it("is a notification card in the corner that cannot be closed, digits in the interface's font", () => {
+  it("is a notice in the corner that cannot be closed, digits in the interface's font", () => {
     const { container } = render(<IndexingProgress spaceName="Mine" step={notes(1284, 3000)} />);
-    expect(container.querySelector("[data-notification-card]")).not.toBeNull();
+    expect(container.querySelector("[data-notice-panel]")).not.toBeNull();
     const count = screen.getByText("1284 / 3000");
     expect(count).toHaveClass("text-sm", "text-muted-foreground", "tabular-nums");
     expect(count).not.toHaveClass("font-mono");
@@ -170,7 +170,7 @@ describe("openingStep", () => {
   });
 });
 
-// The notice as App composes it: one opening, two phases, one card.
+// The notice as App composes it: one opening, two phases, one notice.
 interface OpeningState {
   notes: IndexingCount | null;
   previewsPending: boolean;
@@ -191,13 +191,13 @@ function Opening({ notes: notesCount, previewsPending, previews }: OpeningState)
 
 const idle: OpeningState = { notes: null, previewsPending: false, previews: null };
 
-function cards(): NodeListOf<Element> {
-  return screen.getByTestId("corner").querySelectorAll("[data-notification-card]");
+function notices(): NodeListOf<Element> {
+  return screen.getByTestId("corner").querySelectorAll("[data-notice-panel]");
 }
 
-// The phase of the one card in the corner; null when there is none, or more than one.
+// The phase of the one notice in the corner; null when there is none, or more than one.
 function shownPhase(): string | null {
-  const shown = cards();
+  const shown = notices();
   return shown.length === 1 ? shown[0]!.querySelector("[data-indexing-progress]")?.getAttribute("data-indexing-phase") ?? null : null;
 }
 
@@ -211,29 +211,29 @@ describe("the opening notice across both phases", () => {
     }
   }
 
-  it("passes from notes to previews in one card that never leaves the corner", () => {
+  it("passes from notes to previews in one notice that never leaves the corner", () => {
     withFakeTimers(() => {
       const { rerender } = render(<Opening {...idle} notes={{ processed: 10, total: 643 }} />);
       act(() => vi.advanceTimersByTime(INDEXING_NOTICE_DELAY_MS));
       expect(screen.getByText("Indexing “Mine”")).toBeInTheDocument();
-      expect(cards()).toHaveLength(1);
+      expect(notices()).toHaveLength(1);
 
       // The preview pass is queued while the last notes are counted.
       rerender(<Opening notes={{ processed: 643, total: 643 }} previewsPending previews={null} />);
       expect(shownPhase()).toBe("notes");
 
-      // The notes are done; the previews have not counted their cards yet.
+      // The notes are done; the previews have not counted their elements yet.
       rerender(<Opening notes={null} previewsPending previews={null} />);
       expect(shownPhase()).toBe("previews");
       expect(screen.getByRole("progressbar", { name: "Preparing previews" })).toBeInTheDocument();
       expect(screen.queryByText("Indexing “Mine”")).toBeNull();
 
       rerender(<Opening notes={null} previewsPending previews={{ processed: 120, total: 643 }} />);
-      expect(cards()).toHaveLength(1);
+      expect(notices()).toHaveLength(1);
       expect(screen.getByText("120 / 643")).toBeInTheDocument();
 
       rerender(<Opening {...idle} />);
-      expect(cards()).toHaveLength(0);
+      expect(notices()).toHaveLength(0);
     });
   });
 
@@ -241,7 +241,7 @@ describe("the opening notice across both phases", () => {
     withFakeTimers(() => {
       const { rerender } = render(<Opening {...idle} notes={{ processed: 1, total: 643 }} />);
       act(() => vi.advanceTimersByTime(INDEXING_NOTICE_DELAY_MS * 0.6));
-      expect(cards()).toHaveLength(0);
+      expect(notices()).toHaveLength(0);
 
       // Indexing ends short of the delay; the previews carry the opening on.
       rerender(<Opening notes={null} previewsPending previews={{ processed: 0, total: 643 }} />);
@@ -258,7 +258,7 @@ describe("the opening notice across both phases", () => {
       act(() => vi.advanceTimersByTime(INDEXING_NOTICE_DELAY_MS * 0.4));
       rerender(<Opening {...idle} />);
       act(() => vi.advanceTimersByTime(INDEXING_NOTICE_DELAY_MS));
-      expect(cards()).toHaveLength(0);
+      expect(notices()).toHaveLength(0);
     });
   });
 
@@ -269,7 +269,7 @@ describe("the opening notice across both phases", () => {
       expect(shownPhase()).toBe("notes");
 
       rerender(<Opening {...idle} />);
-      expect(cards()).toHaveLength(0);
+      expect(notices()).toHaveLength(0);
 
       rerender(<Opening notes={null} previewsPending previews={{ processed: 1, total: 643 }} />);
       act(() => vi.advanceTimersByTime(INDEXING_NOTICE_DELAY_MS));

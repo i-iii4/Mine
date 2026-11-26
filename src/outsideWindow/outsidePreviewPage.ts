@@ -5,7 +5,7 @@
 // order, and tells back what the window did. So the window moves outside as
 // it moves inside (ПН7).
 
-import { publishCollectionOrder } from "@/lib/cardCollections";
+import { publishCollectionOrder } from "@/lib/elementCollections";
 import { reloadFeedDisplay } from "@/lib/feedDisplay";
 import {
   HoverPreviewPresenter,
@@ -32,7 +32,7 @@ export interface OutsidePreviewTarget extends HoverPreviewTarget {
   trigger: ScreenRect;
 }
 
-/** One showing: the window, where it may stand, what its cards need. */
+/** One showing: the window, where it may stand, what its elements need. */
 export interface OutsidePreviewSession {
   id: number;
   area: PageArea;
@@ -40,7 +40,7 @@ export interface OutsidePreviewSession {
   presenter: HoverPreviewPresenter<OutsidePreviewTarget, PreviewContent>;
 }
 
-/** A dragged card (SPEC_OUTSIDE_WINDOW.md, ПК1): its front card's top left on
+/** A dragged element (SPEC_OUTSIDE_WINDOW.md, ПК1): its front element's top left on
  *  the page and what it is drawn of. */
 export interface OutsideDrag {
   id: number;
@@ -50,7 +50,7 @@ export interface OutsideDrag {
 
 interface Running extends OutsidePreviewSession {
   steps: MessageRow<PreviewStep>;
-  /** The trigger the source's pointer is on: a card ready for another is a flash. */
+  /** The trigger the source's pointer is on: an element ready for another is a flash. */
   wanted: string | null;
   reports: number;
   /** The number of the last step taken. */
@@ -95,10 +95,10 @@ export class OutsidePreviewPage {
   /** The showing on this page now, or none. */
   current = (): OutsidePreviewSession | null => this.running;
 
-  /** The dragged card on this page now, or none. */
+  /** The dragged element on this page now, or none. */
   drag = (): OutsideDrag | null => this.dragging;
 
-  /** The dragged card is drawn, its pictures in or out of time (ПК2). */
+  /** The dragged element is drawn, its pictures in or out of time (ПК2). */
   dragDrawn(id: number): void {
     if (this.dragging?.id === id) this.tell({ kind: "drag_shown", session: id });
   }
@@ -145,7 +145,7 @@ export class OutsidePreviewPage {
 
   private begin(id: number, area: PageArea, look: OutsideLook): void {
     this.drop();
-    // The card is drawn as the source's: its order of collections, the
+    // The element is drawn as the source's: its order of collections, the
     // feed's look from storage (SPEC_ELEMENT_STATES.md, С10.1).
     publishCollectionOrder(look.collection_order);
     reloadFeedDisplay();

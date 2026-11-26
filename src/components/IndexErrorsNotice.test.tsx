@@ -27,7 +27,7 @@ function pass(state: "fresh" | "degraded" | "failed", errorFiles: ReconcileFileE
 
 function broken(count: number): ReconcileFileError[] {
   return Array.from({ length: count }, (_, index) => ({
-    path: `Cards/Note ${index + 1}.md`,
+    path: `Elements/Note ${index + 1}.md`,
     kind: "read",
     message: "iCloud did not bring the file",
   }));

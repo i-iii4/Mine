@@ -126,7 +126,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [ARCHIT
 | Е1.4 | Переименование коллекции берёт участников из несверенного индекса и теряет их (воспроизведено); ссылки в тексте и `Mine Related Notes` остаются битыми | `commands/channels.rs:468-498`, `commands/tags.rs:303, 341`, `cli.rs:759` | Н2 |
 | Е1.5 | `card rename` по странице коллекции разрывает членство | `commands/elements.rs:4495, 3224-3245, 4601` | Н2 |
 | Е1.6 | `card set` на странице коллекции записывает её в `blocks` как карточку, ошибки переиндексации глушатся | `cli.rs:739-757` | Н1 |
-| Е1.7 | Окно Merge сбрасывает порядок карточек при любом изменении ленты, пока окно открыто | `src/components/MergeCardsDialog.tsx:68`, `src/components/Grid.tsx:1716, 2614` | |
+| Е1.7 | Окно Merge сбрасывает порядок карточек при любом изменении ленты, пока окно открыто | `src/components/MergeElementsDialog.tsx:68`, `src/components/Grid.tsx:1716, 2614` | |
 | Е1.8 | Склейка теряет `thumbnail`, `Mine Source Media` и свойства Obsidian исходников | `commands/elements.rs:3151-3175, 3282-3317` | |
 | Е1.9 | `restore` и записи CLI пишут без сверки с прочитанным; копия привязана к имени карточки | `cli_mutations.rs:133, 141-173, 372-389` | Н1 |
 | Е1.10 | Удаление с медиа пересчитывает список и может отправить в Корзину файл, который окно назвало остающимся | `commands/elements.rs:2329-2344`, `src/App.tsx:4393` | |
@@ -238,7 +238,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [ARCHIT
 
 | # | Находка | Где | Контракт |
 |---|---|---|---|
-| Е6.1 | Disconnect у выделения снимает выделение до ответа, ошибку показать негде, пакет применяется частично | `src/components/GroupSelectionCommands.tsx:106-110`, `GroupSelectionCardMenu.tsx:76-80`, `GroupSelectionContextMenu.tsx:62`, `src/App.tsx:4233-4275` | Н11 |
+| Е6.1 | Disconnect у выделения снимает выделение до ответа, ошибку показать негде, пакет применяется частично | `src/components/GroupSelectionCommands.tsx:106-110`, `GroupSelectionElementMenu.tsx:76-80`, `GroupSelectionContextMenu.tsx:62`, `src/App.tsx:4233-4275` | Н11 |
 | Е6.2 | Пять путей создания коллекции с разными проверками, сбоями, местом и переходом; запрещённые слова в `TopCollectionSwitcher`; `reorderChannels` переписывает все страницы | `src/components/CreateCollectionDialog.tsx:47-51`, `src/App.tsx:3276, 3467, 3545, 3663, 4203`, `src/components/TopCollectionSwitcher.tsx:180-204` | Н2, Н11 |
 | Е6.3 | Connect и Disconnect одной карточки падают молча, выбор коллекций показывает Connected | `src/components/CollectionPicker.tsx:166-231`, `src/App.tsx:3722, 3754, 3778, 4193`, `src/components/Sidebar.tsx:470-477` | Н11 |
 | Е6.4 | ⌘V падает молча, вторая вставка игнорируется | `src/App.tsx:3331-3346` | Н11 |
@@ -249,11 +249,11 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [ARCHIT
 | Е6.9 | Remove Space в настройках без подтверждения, в VaultSwitcher с ним | `src/settings/SpacesSection.tsx:143, 265-273` | |
 | Е6.10 | Полоса вкладок падает молча, порядок после отклонённой перестановки не откатывается | `src/tabbar/TabBar.tsx:96-100, 395-401` | Н11 |
 | Е6.11 | `ui/tabs.tsx` без `activationMode="manual"` | `src/components/ui/tabs.tsx` | |
-| Е6.12 | Меню карточки до ответа `getBlock` показывает пустое членство, `getBlock` без `catch` | `src/components/CardHoverMenu.tsx:270-284`, `src/components/CardContextMenu.tsx:53-63` | |
+| Е6.12 | Меню карточки до ответа `getElement` показывает пустое членство, `getElement` без `catch` | `src/components/ElementHoverMenu.tsx:270-284`, `src/components/ElementContextMenu.tsx:53-63` | |
 | Е6.13 | Полный текст не загрузился, показан обрезанный как полный | `src/components/Detail.tsx:450-461, 1716-1734` | Н11 |
 | Е6.14 | Мёртвая команда `toggle-connections`, Tab в открытой карточке гасится впустую; `ChannelIcon.classic.tsx` никто не импортирует | `src/lib/commandRegistry.ts:263`, `src/App.tsx:3297` | Н14 |
-| Е6.15 | Запрещённые слова в видимых строках; Orphans говорит «space root»; ошибки через `String(e)` | `src/App.tsx:4445`, `src/lib/commands.ts:121`, `src/components/VaultPicker.tsx:47`, `src/components/FirstCardMarker.tsx:20`, `src/components/CloudRecommendation.tsx:82`, `src/settings/OrphansSection.tsx:35` | |
-| Е6.16 | `openUrl`, `revealItemInDir`, Copy Path и Copy Link без отклика при сбое | `src/components/Detail.tsx:1091, 2443`, `src/components/CardHoverMenu.tsx:322, 332`, `src/components/CardContextMenu.tsx:91, 99`, `src/lib/clipboard.ts` | Н11 |
+| Е6.15 | Запрещённые слова в видимых строках; Orphans говорит «space root»; ошибки через `String(e)` | `src/App.tsx:4445`, `src/lib/commands.ts:121`, `src/components/VaultPicker.tsx:47`, `src/components/FirstElementMarker.tsx:20`, `src/components/CloudRecommendation.tsx:82`, `src/settings/OrphansSection.tsx:35` | |
+| Е6.16 | `openUrl`, `revealItemInDir`, Copy Path и Copy Link без отклика при сбое | `src/components/Detail.tsx:1091, 2443`, `src/components/ElementHoverMenu.tsx:322, 332`, `src/components/ElementContextMenu.tsx:91, 99`, `src/lib/clipboard.ts` | Н11 |
 | Е6.17 | Файлы с ошибкой индексации не видны пользователю | `commands/freshness.rs:410` | Н6 |
 
 ### Е7. Проверки
@@ -276,7 +276,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [ARCHIT
 
 | # | Находка | Где | Контракт |
 |---|---|---|---|
-| Е8.1 | Флаги, которые всегда `false`, и мёртвые ветки: `SIDEBAR_ROW_HOVER_SEAM_ENABLED`, `CARD_COLLECTION_PILLS_ENABLED`, `compactDetailTopMenuEnabled`, `compact`, `alt2` (`useDesignMode`); `ARTICLE_AUDIO_ENABLED` остаётся, это описанный выключатель функции | `src/lib/featureFlags.ts:10`, `src/lib/cardCollections.ts:26`, `src/App.tsx:957`, `src/components/Sidebar.tsx:454`, `src/lib/designMode.ts:25` | Н14 |
+| Е8.1 | Флаги, которые всегда `false`, и мёртвые ветки: `SIDEBAR_ROW_HOVER_SEAM_ENABLED`, `CARD_COLLECTION_PILLS_ENABLED`, `compactDetailTopMenuEnabled`, `compact`, `alt2` (`useDesignMode`); `ARTICLE_AUDIO_ENABLED` остаётся, это описанный выключатель функции | `src/lib/featureFlags.ts:10`, `src/lib/elementCollections.ts:26`, `src/App.tsx:957`, `src/components/Sidebar.tsx:454`, `src/lib/designMode.ts:25` | Н14 |
 | Е8.2 | Команды без вызовов: `rebuild_index`, `search`, `extract_inline_media`, `organize_vault_layout`, `list_elements`, `list_tags`, `list_channels`, `rename_tag`, `set_sidebar_menu_collapsed`; удаляются по правилу Н14, импорт Are.na остаётся | `lib.rs:145-226`, `src/lib/commands.ts` | Н14 |
 | Е8.3 | Документы расходятся с кодом: SPEC_GRID (`grid-lanes`), PLAN R2 и 21.5, заголовок Phase 44, CLAUDE.md (ImportDialog, кнопка импорта), SPEC_USECASES:227 | | Н14 |
 | Е8.4 | `create_channel` принимает `title` и выбрасывает | `commands/channels.rs:154` | |

@@ -22,11 +22,11 @@ import {
   HOVER_PREVIEW_WARM_WINDOW_MS,
 } from "@/lib/hoverPreviewTiming";
 import { sidebarStripTileCount } from "@/lib/appLayout";
-import { isCardLitByCollection, resetCollectionHover, setCollectionMemberships, setHoveredCard, setSelectedCards } from "@/lib/collectionHover";
+import { isElementLitByCollection, resetCollectionHover, setCollectionMemberships, setHoveredElement, setSelectedElements } from "@/lib/collectionHover";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { installMotionInput } from "@/lib/motionInput";
 import { NAME_REFUSAL_NOTICE_MS, NAME_REFUSED_SHAKE_MS } from "@/hooks/useNameEdit";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import { installSidebarStripWidth, setSidebarStripWidth } from "@/test/sidebarStrip";
 
 /** Every strip is as wide as the widest panel's (SPEC_SIDEBAR_STRIP.md,
@@ -68,7 +68,7 @@ function repeatPointerOn(target: Element, clientY = 110) {
   fireEvent.pointerMove(target, { clientX: thumbnailPointerX + 1, clientY });
 }
 
-/** Runs `ms` and lets the preview read, measure and show its card. */
+/** Runs `ms` and lets the preview read, measure and show its element. */
 async function settlePreview(ms = 0) {
   await act(async () => {
     vi.advanceTimersByTime(ms);
@@ -83,10 +83,10 @@ const INTENT_TIMERS = {
   toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date", "requestAnimationFrame", "cancelAnimationFrame"],
 } satisfies Parameters<typeof vi.useFakeTimers>[0];
 
-/** A pointer step to `x` over `element`, `ms` after the previous one. */
-function pointerTo(element: Element, x: number, ms = 20) {
+/** A pointer step to `x` over `node`, `ms` after the previous one. */
+function pointerTo(node: Element, x: number, ms = 20) {
   act(() => { vi.advanceTimersByTime(ms); });
-  fireEvent.pointerMove(element, { clientX: x, clientY: 10 });
+  fireEvent.pointerMove(node, { clientX: x, clientY: 10 });
 }
 
 /** Let a resting pointer's speed settle to zero. */
@@ -120,7 +120,7 @@ const defaultProps = {
   widthAnimating: false,
   orderedTags: [tag("alpha", 10), tag("beta", 5)],
   channelPreviews: new Map(),
-  totalBlocks: 17,
+  totalElements: 17,
   isDropDragging: false,
   isCreatingChannel: false,
   onSetCreatingChannel: vi.fn(),
@@ -145,8 +145,8 @@ function renderSidebar(props: ComponentProps<typeof Sidebar> = defaultProps, ini
   return render(sidebarTree(props, initialEntries));
 }
 
-function previewBlock(slug: string, overrides: Partial<IndexedElement> = {}): IndexedElement {
-  return indexedBlock({
+function previewElement(slug: string, overrides: Partial<IndexedElement> = {}): IndexedElement {
+  return indexedElement({
     id: 101,
     slug,
     element_kind: "media",
@@ -189,7 +189,7 @@ describe("Sidebar", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("renders Everything link with total block count", () => {
+  it("renders Everything link with total element count", () => {
     renderSidebar();
     const everythingLink = screen.getByRole("link", { name: /Everything/ });
     expect(everythingLink).toBeInTheDocument();
@@ -228,7 +228,7 @@ describe("Sidebar", () => {
     expect(container.querySelector('[data-sidebar-row-key="create-channel"]')).toBeNull();
   });
 
-  it("never shows the creation row under a drag: a card dropped on the filter founds a collection (decision of 16.11.2026)", () => {
+  it("never shows the creation row under a drag: an element dropped on the filter founds a collection (decision of 16.11.2026)", () => {
     const { container } = renderSidebar({ ...defaultProps, isDropDragging: true });
     expect(container.querySelector("[data-sidebar-new-channel-row]")).toBeNull();
     expect(container.querySelector('[data-sidebar-row-key="create-channel"]')).toBeNull();
@@ -462,7 +462,7 @@ describe("Sidebar", () => {
     });
   });
 
-  // A collection's name is edited as the card's name in the path is
+  // A collection's name is edited as the element's name in the path is
   // (05.10.2026): the reason under the field, a shake on a refused save.
   describe("a collection name refused", () => {
     const reason = "A collection named \"beta\" already exists.";
@@ -743,7 +743,7 @@ describe("Sidebar", () => {
     expect(betaRow).not.toHaveAttribute("data-sidebar-row-focused");
   });
 
-  it("uses the normal row hover state for card drag-over targets", () => {
+  it("uses the normal row hover state for element drag-over targets", () => {
     dndContextState.over = { id: "tag:alpha" };
     const { container } = renderSidebar({ ...defaultProps, isDropDragging: true });
 
@@ -766,7 +766,7 @@ describe("Sidebar", () => {
     expect(screen.getByText("10")).not.toHaveClass("group-hover:opacity-0");
   });
 
-  it("does not treat native selected-text drops as Mine card creation", () => {
+  it("does not treat native selected-text drops as Mine element creation", () => {
     renderSidebar();
     const alphaLink = screen.getByRole("link", { name: /alpha/ });
     const alphaRow = alphaLink.parentElement!;
@@ -803,37 +803,37 @@ describe("Sidebar", () => {
 
   // SPEC_ELEMENT_PEEK.md, О11 (user's decision of 05.11.2026): a row of another
   // place moves the feed, the row of the place it stands on only closes the
-  // open card.
+  // open element.
   it.each([
     ["Everything", /Everything/, "/"],
     ["a collection", /alpha/, "/channel/alpha"],
-  ])("tells a press on the row of the current place, %s, from a move over an open card", (_name, row, route) => {
+  ])("tells a press on the row of the current place, %s, from a move over an open element", (_name, row, route) => {
     const onNavClick = vi.fn();
-    const onCardClose = vi.fn();
+    const onElementClose = vi.fn();
     const onScrollToTop = vi.fn();
     renderSidebar({
       ...defaultProps,
-      linkedBlockSlug: "open-block",
+      linkedElementSlug: "open-element",
       linkedTags: [],
       onToggleLinkedTag: vi.fn(),
       onNavClick,
-      onCardClose,
+      onElementClose,
       onScrollToTop,
     }, [route]);
 
     fireEvent.click(screen.getByRole("link", { name: row }));
 
-    expect(onCardClose).toHaveBeenCalledOnce();
+    expect(onElementClose).toHaveBeenCalledOnce();
     expect(onNavClick).not.toHaveBeenCalled();
     expect(onScrollToTop).not.toHaveBeenCalled();
   });
 
-  it("renders link editor when a block is open", async () => {
+  it("renders link editor when an element is open", async () => {
     const onToggleLinkedTag = vi.fn();
     const onNavClick = vi.fn();
     const { container } = renderSidebar({
       ...defaultProps,
-      linkedBlockSlug: "open-block",
+      linkedElementSlug: "open-element",
       linkedTags: ["alpha"],
       onToggleLinkedTag,
       onNavClick,
@@ -876,7 +876,7 @@ describe("Sidebar", () => {
     expect(alphaAction.querySelector(".text-detach")).toHaveTextContent("Disconnect");
 
     fireEvent.click(alphaAction);
-    expect(onToggleLinkedTag).toHaveBeenCalledWith("open-block", "alpha", true);
+    expect(onToggleLinkedTag).toHaveBeenCalledWith("open-element", "alpha", true);
     expect(onNavClick).not.toHaveBeenCalled();
     onToggleLinkedTag.mockClear();
 
@@ -885,13 +885,13 @@ describe("Sidebar", () => {
     expect(onToggleLinkedTag).not.toHaveBeenCalled();
 
     fireEvent.click(betaAction);
-    expect(onToggleLinkedTag).toHaveBeenCalledWith("open-block", "beta", false);
+    expect(onToggleLinkedTag).toHaveBeenCalledWith("open-element", "beta", false);
   });
 
   it("turns the mark at once when a key pressed the button, by the level when the pointer did (SPEC_MOTION_LEVELS.md, С7)", () => {
     const linked = (tags: string[]) => ({
       ...defaultProps,
-      linkedBlockSlug: "open-block",
+      linkedElementSlug: "open-element",
       linkedTags: tags,
       onToggleLinkedTag: vi.fn(),
     });
@@ -937,7 +937,7 @@ describe("Sidebar", () => {
   it("removes link editor row actions immediately while detail chrome is closing", () => {
     renderSidebar({
       ...defaultProps,
-      linkedBlockSlug: "open-block",
+      linkedElementSlug: "open-element",
       linkedTags: ["alpha"],
       onToggleLinkedTag: vi.fn(),
       detailChromeClosing: true,
@@ -949,7 +949,7 @@ describe("Sidebar", () => {
     expect(screen.getByText("5")).not.toHaveClass("opacity-0");
   });
 
-  it("keeps preview images mounted when switching to the open-card link editor", () => {
+  it("keeps preview images mounted when switching to the open-element link editor", () => {
     const previews = new Map([
       ["alpha", [{ url: "asset://localhost/thumbs/alpha-a.jpg", text: false, hasThumb: true }]],
       ["beta", [{ url: "asset://localhost/thumbs/beta-a.jpg", text: false, hasThumb: true }]],
@@ -963,7 +963,7 @@ describe("Sidebar", () => {
 
     rerender(sidebarTree({
       ...props,
-      linkedBlockSlug: "open-block",
+      linkedElementSlug: "open-element",
       linkedTags: ["alpha"],
       onToggleLinkedTag: vi.fn(),
     }));
@@ -1000,9 +1000,9 @@ describe("Sidebar", () => {
     expect(container.querySelectorAll("[data-sidebar-preview-thumbnail]")).toHaveLength(1);
   });
 
-  it("opens the shared card menu from a thumbnail context click", async () => {
-    const onOpenCardMenu = vi.fn();
-    vi.mocked(invoke).mockResolvedValue(previewBlock("alpha-a"));
+  it("opens the shared element menu from a thumbnail context click", async () => {
+    const onOpenElementMenu = vi.fn();
+    vi.mocked(invoke).mockResolvedValue(previewElement("alpha-a"));
     const previews = new Map([
       ["alpha", [{
         url: "asset://localhost/thumbs/alpha-a.jpg",
@@ -1014,7 +1014,7 @@ describe("Sidebar", () => {
     const { container } = renderSidebar({
       ...defaultProps,
       channelPreviews: previews,
-      onOpenCardMenu,
+      onOpenElementMenu,
     });
 
     const thumbnail = container.querySelector(
@@ -1023,7 +1023,7 @@ describe("Sidebar", () => {
     fireEvent.contextMenu(thumbnail, { clientX: 144, clientY: 188 });
 
     await waitFor(() => {
-      expect(onOpenCardMenu).toHaveBeenCalledWith(
+      expect(onOpenElementMenu).toHaveBeenCalledWith(
         expect.objectContaining({ slug: "alpha-a" }),
         { x: 144, y: 188 },
       );
@@ -1043,7 +1043,7 @@ describe("Sidebar", () => {
     const { container } = renderSidebar({
       ...defaultProps,
       channelPreviews: previews,
-      onOpenCardMenu: vi.fn(),
+      onOpenElementMenu: vi.fn(),
     });
 
     const row = container.querySelector('[data-sidebar-row-key="tag:alpha"]') as HTMLElement;
@@ -1154,9 +1154,9 @@ describe("Sidebar", () => {
     }
   });
 
-  it("closes a frozen thumbnail hover preview when the card menu closes away from the thumbnail", async () => {
+  it("closes a frozen thumbnail hover preview when the element menu closes away from the thumbnail", async () => {
     vi.useFakeTimers(INTENT_TIMERS);
-    vi.mocked(invoke).mockResolvedValue(previewBlock("alpha-a"));
+    vi.mocked(invoke).mockResolvedValue(previewElement("alpha-a"));
     const previews = new Map([
       ["alpha", [{
         url: "asset://localhost/thumbs/alpha-a.jpg",
@@ -1246,7 +1246,7 @@ describe("Sidebar", () => {
     });
 
     vi.mocked(invoke)
-      .mockResolvedValueOnce(previewBlock("alpha-a", {
+      .mockResolvedValueOnce(previewElement("alpha-a", {
         tags: ["alpha"],
         element_kind: "article",
         frontmatter_type: "article",
@@ -1260,8 +1260,8 @@ describe("Sidebar", () => {
         preview_manifest: compositeManifest,
         thumb_mtime: 123,
       }))
-      .mockResolvedValueOnce(previewBlock("alpha-b"))
-      .mockResolvedValueOnce(previewBlock("alpha-a"));
+      .mockResolvedValueOnce(previewElement("alpha-b"))
+      .mockResolvedValueOnce(previewElement("alpha-a"));
     const previews = new Map([
       ["alpha", [
         {
@@ -1300,19 +1300,19 @@ describe("Sidebar", () => {
     expect(hoverPreview).toBeInTheDocument();
     expect(hoverPreview).toHaveClass("pointer-events-none");
     expect(hoverPreview!.querySelector("button")).toBeNull();
-    // The feed's own card unfolded (SPEC_ELEMENT_STATES.md, С10): the post's
+    // The feed's own element unfolded (SPEC_ELEMENT_STATES.md, С10): the post's
     // whole gallery and its text, no lift, with its collections as text at
     // the bottom.
-    expect(hoverPreview!.querySelector("[data-card-preview]")).toHaveAttribute("data-card-preview-unfolded");
-    expect(hoverPreview!.querySelector("[data-card-preview]")).not.toHaveAttribute("data-card-lift-pinned");
-    const hoverImages = hoverPreview!.querySelectorAll("[data-card-media-tile] img");
+    expect(hoverPreview!.querySelector("[data-element-preview]")).toHaveAttribute("data-element-preview-unfolded");
+    expect(hoverPreview!.querySelector("[data-element-preview]")).not.toHaveAttribute("data-element-lift-pinned");
+    const hoverImages = hoverPreview!.querySelectorAll("[data-element-media-tile] img");
     expect(Array.from(hoverImages, (image) => image.getAttribute("src"))).toEqual([
       "asset://localhost//vault/.mine/cache/thumbs/alpha-a.preview-1.jpg",
       "asset://localhost//vault/.mine/cache/thumbs/alpha-a.preview-2.jpg",
       "asset://localhost//vault/.mine/cache/thumbs/alpha-a.preview-3.jpg",
     ]);
     expect(hoverPreview).toHaveTextContent("Alpha preview text");
-    expect(hoverPreview!.querySelector("[data-card-preview-collections]")).toHaveTextContent("alpha");
+    expect(hoverPreview!.querySelector("[data-element-preview-collections]")).toHaveTextContent("alpha");
     expect(container.querySelector("[data-sidebar-thumbnail-hover-bridge]")).not.toBeInTheDocument();
     expect(container.querySelector("[data-sidebar-scroll]")).toHaveAttribute(
       "data-sidebar-row-focus-mode",
@@ -1356,8 +1356,8 @@ describe("Sidebar", () => {
     // when it opened (SPEC_ELEMENT_STATES.md, С7.10).
     vi.useFakeTimers(INTENT_TIMERS);
     vi.mocked(invoke)
-      .mockResolvedValueOnce(previewBlock("alpha-a"))
-      .mockResolvedValueOnce(previewBlock("alpha-b"));
+      .mockResolvedValueOnce(previewElement("alpha-a"))
+      .mockResolvedValueOnce(previewElement("alpha-b"));
     const previews = new Map([
       ["alpha", ["alpha-a", "alpha-b"].map((slug) => ({
         url: `asset://localhost/thumbs/${slug}.jpg`,
@@ -1391,9 +1391,9 @@ describe("Sidebar", () => {
     expect(secondThumbnail).toHaveAttribute("data-sidebar-preview-active", "true");
   });
 
-  it("changes the card in one window as the pointer goes on to the next thumbnail", async () => {
+  it("changes the element in one window as the pointer goes on to the next thumbnail", async () => {
     vi.useFakeTimers(INTENT_TIMERS);
-    vi.mocked(invoke).mockImplementation(async (_command, args) => previewBlock((args as { slug: string }).slug));
+    vi.mocked(invoke).mockImplementation(async (_command, args) => previewElement((args as { slug: string }).slug));
     const previews = new Map([
       ["alpha", ["alpha-a", "alpha-b"].map((slug) => ({
         url: `asset://localhost/thumbs/${slug}.jpg`,
@@ -1471,7 +1471,7 @@ describe("Sidebar", () => {
 
   it("closes an already-open sidebar hover preview when a drag begins", async () => {
     vi.useFakeTimers(INTENT_TIMERS);
-    vi.mocked(invoke).mockResolvedValue(previewBlock("alpha-a"));
+    vi.mocked(invoke).mockResolvedValue(previewElement("alpha-a"));
     const previews = new Map([
       ["alpha", [{
         url: "asset://localhost/thumbs/alpha-a.jpg",
@@ -1537,7 +1537,7 @@ describe("Sidebar", () => {
     async function openFirstPreview(props: ComponentProps<typeof Sidebar> = stripProps) {
       vi.useFakeTimers(INTENT_TIMERS);
       vi.mocked(invoke).mockImplementation(async (_command, args) => (
-        previewBlock((args as { slug: string }).slug)
+        previewElement((args as { slug: string }).slug)
       ));
       const view = renderSidebar(props);
       movePointerOnto(thumbnails()[0]!);
@@ -1547,10 +1547,10 @@ describe("Sidebar", () => {
     }
 
     it.each([
-      ["a newer card takes its place", {
+      ["a newer element takes its place", {
         channelPreviews: new Map([["alpha", [thumb("alpha-new"), thumb("alpha-a"), thumb("alpha-b")]]]),
       }],
-      ["its card leaves the strip", {
+      ["its element leaves the strip", {
         channelPreviews: new Map([["alpha", [thumb("alpha-b")]]]),
       }],
       ["its row leaves the list", { orderedTags: [tag("beta", 5)] }],
@@ -1569,7 +1569,7 @@ describe("Sidebar", () => {
     it("keeps the preview while its thumbnail stays in place", async () => {
       const { rerender } = await openFirstPreview();
 
-      // The same card's thumbnail rebuilt (`thumb:updated`), another row's
+      // The same element's thumbnail rebuilt (`thumb:updated`), another row's
       // strip refreshed.
       await act(async () => {
         rerender(sidebarTree({
@@ -1613,7 +1613,7 @@ describe("Sidebar", () => {
       expect(invoke).toHaveBeenLastCalledWith("get_element", { slug: "alpha-new" });
     });
 
-    it("holds a preview frozen by the card menu until the menu closes", async () => {
+    it("holds a preview frozen by the element menu until the menu closes", async () => {
       const { rerender } = await openFirstPreview();
       const replaced = {
         ...stripProps,
@@ -1708,10 +1708,10 @@ describe("Sidebar", () => {
     expect(rail.childElementCount).toBe(1);
   });
 
-  it("lists every collection for an open card, with no filter bar (07.10.2026)", () => {
+  it("lists every collection for an open element, with no filter bar (07.10.2026)", () => {
     const { container } = renderSidebar({
       ...defaultProps,
-      linkedBlockSlug: "open-block",
+      linkedElementSlug: "open-element",
       linkedTags: ["alpha"],
       onToggleLinkedTag: vi.fn(),
     });
@@ -1739,7 +1739,7 @@ describe("Sidebar", () => {
 
   it("marks the scrollport and refuses hover previews while a collection is being reordered", async () => {
     vi.useFakeTimers();
-    vi.mocked(invoke).mockResolvedValue(previewBlock("alpha-a"));
+    vi.mocked(invoke).mockResolvedValue(previewElement("alpha-a"));
     const previews = new Map([
       ["alpha", [{
         url: "asset://localhost/thumbs/alpha-a.jpg",
@@ -1777,19 +1777,19 @@ describe("Sidebar", () => {
   });
 
   it("carries the row's media into the drag preview without its behaviour", () => {
-    const cards = [
+    const elements = [
       { slug: "a", url: "/thumbs/a.jpg", text: false, hasThumb: true },
       { slug: "b", url: "/thumbs/b.jpg", text: false, hasThumb: true },
     ];
     const { container } = render(
-      <SidebarTagRowDragPreview label="Красивый веб" count={31} cards={cards} />,
+      <SidebarTagRowDragPreview label="Красивый веб" count={31} elements={elements} />,
     );
 
     const preview = container.querySelector("[data-sidebar-tag-drag-preview]") as HTMLElement;
     expect(preview).toHaveTextContent("Красивый веб");
     expect(preview).toHaveTextContent("31");
     // The picked-up row is the row, media included: the copy renders the real
-    // thumbnail strip, one thumbnail per preview card.
+    // thumbnail strip, one thumbnail per preview element.
     expect(preview.querySelectorAll("[data-sidebar-preview-thumbnail]")).toHaveLength(2);
     // …but none of the row's behaviour: no links, no buttons, no hover
     // triggers. A copy inside the DragOverlay can never be interacted with.
@@ -1801,7 +1801,7 @@ describe("Sidebar", () => {
 });
 
 describe("dragging a thumbnail (SPEC_FRONTEND.md, «Перетаскивание миниатюры»)", () => {
-  /// The app's drag threshold (App.tsx): a thumbnail starts where a feed card does.
+  /// The app's drag threshold (App.tsx): a thumbnail starts where a feed element does.
   const DRAG_DISTANCE_PX = 8;
 
   function ThumbnailDragTree({
@@ -1848,8 +1848,8 @@ describe("dragging a thumbnail (SPEC_FRONTEND.md, «Перетаскивание
     return { ...view, onDragStart, onDragEnd, thumbnailOf };
   }
 
-  function press(element: Element, button = 0) {
-    fireEvent.pointerDown(element, { isPrimary: true, button, clientX: 100, clientY: 100 });
+  function press(node: Element, button = 0) {
+    fireEvent.pointerDown(node, { isPrimary: true, button, clientX: 100, clientY: 100 });
   }
 
   function moveBy(dx: number) {
@@ -1872,7 +1872,7 @@ describe("dragging a thumbnail (SPEC_FRONTEND.md, «Перетаскивание
     });
   });
 
-  it("carries its card, not the row it stands in, once moved past the feed's threshold", () => {
+  it("carries its element, not the row it stands in, once moved past the feed's threshold", () => {
     const { container, onDragStart, onDragEnd, thumbnailOf } = renderDragTree();
     const thumbnail = thumbnailOf("tag:alpha");
 
@@ -1884,8 +1884,8 @@ describe("dragging a thumbnail (SPEC_FRONTEND.md, «Перетаскивание
     expect(onDragStart).toHaveBeenCalledOnce();
     const { active } = onDragStart.mock.calls[0]![0];
     expect(String(active.id)).toBe("sidebar-thumbnail:tag:alpha:alpha-a:0");
-    expect(active.data.current).toEqual({ type: "block", slug: "alpha-a", sourceTag: "alpha" });
-    // The source dims like a dragged feed card; its row stays where it is.
+    expect(active.data.current).toEqual({ type: "element", slug: "alpha-a", sourceTag: "alpha" });
+    // The source dims like a dragged feed element; its row stays where it is.
     expect(thumbnail).toHaveAttribute("data-sidebar-preview-dragging", "true");
     expect(thumbnail).toHaveClass("opacity-30");
     const row = container.querySelector('[data-sidebar-row-key="tag:alpha"]') as HTMLElement;
@@ -1896,23 +1896,23 @@ describe("dragging a thumbnail (SPEC_FRONTEND.md, «Перетаскивание
     expect(thumbnail).not.toHaveAttribute("data-sidebar-preview-dragging");
   });
 
-  it("names no collection for a card taken from Everything", () => {
+  it("names no collection for an element taken from Everything", () => {
     const { onDragStart, thumbnailOf } = renderDragTree();
 
     press(thumbnailOf("all"));
     moveBy(DRAG_DISTANCE_PX + 4);
 
     expect(onDragStart.mock.calls[0]![0].active.data.current).toEqual({
-      type: "block",
+      type: "element",
       slug: "all-a",
       sourceTag: undefined,
     });
   });
 
-  it("stays a click below the threshold and opens the card", async () => {
-    vi.mocked(invoke).mockResolvedValue(previewBlock("alpha-a"));
-    const onOpenBlock = vi.fn();
-    const { onDragStart, thumbnailOf } = renderDragTree({ onOpenBlock });
+  it("stays a click below the threshold and opens the element", async () => {
+    vi.mocked(invoke).mockResolvedValue(previewElement("alpha-a"));
+    const onOpenElement = vi.fn();
+    const { onDragStart, thumbnailOf } = renderDragTree({ onOpenElement });
     const thumbnail = thumbnailOf("tag:alpha");
 
     press(thumbnail);
@@ -1922,14 +1922,14 @@ describe("dragging a thumbnail (SPEC_FRONTEND.md, «Перетаскивание
 
     expect(onDragStart).not.toHaveBeenCalled();
     await waitFor(() => {
-      expect(onOpenBlock).toHaveBeenCalledWith(expect.objectContaining({ slug: "alpha-a" }));
+      expect(onOpenElement).toHaveBeenCalledWith(expect.objectContaining({ slug: "alpha-a" }));
     });
   });
 
-  it("starts nothing on a right press, which still opens the card's menu", async () => {
-    vi.mocked(invoke).mockResolvedValue(previewBlock("alpha-a"));
-    const onOpenCardMenu = vi.fn();
-    const { onDragStart, thumbnailOf } = renderDragTree({ onOpenCardMenu });
+  it("starts nothing on a right press, which still opens the element's menu", async () => {
+    vi.mocked(invoke).mockResolvedValue(previewElement("alpha-a"));
+    const onOpenElementMenu = vi.fn();
+    const { onDragStart, thumbnailOf } = renderDragTree({ onOpenElementMenu });
     const thumbnail = thumbnailOf("tag:alpha");
 
     press(thumbnail, 2);
@@ -1938,7 +1938,7 @@ describe("dragging a thumbnail (SPEC_FRONTEND.md, «Перетаскивание
 
     expect(onDragStart).not.toHaveBeenCalled();
     await waitFor(() => {
-      expect(onOpenCardMenu).toHaveBeenCalledWith(
+      expect(onOpenElementMenu).toHaveBeenCalledWith(
         expect.objectContaining({ slug: "alpha-a" }),
         { x: 100, y: 100 },
       );
@@ -1979,12 +1979,12 @@ describe("sidebar thumbnail placeholders while previews load", () => {
   const STRIP_TILES = sidebarStripTileCount(STRIP_PX);
   afterEach(() => setSidebarStripWidth(WIDE_STRIP_PX));
 
-  it("fills each slot with a placeholder, one per card up to what the strip holds", () => {
+  it("fills each slot with a placeholder, one per element up to what the strip holds", () => {
     setSidebarStripWidth(STRIP_PX);
     const { container } = renderSidebar({
       ...defaultProps,
       orderedTags: [tag("alpha", 3), tag("crowded", STRIP_TILES + 15)],
-      totalBlocks: 17,
+      totalElements: 17,
     });
 
     expect(stripOf(container, "tag:alpha")).toHaveAttribute("data-sidebar-previews", "pending");
@@ -1994,11 +1994,11 @@ describe("sidebar thumbnail placeholders while previews load", () => {
     expect(tilesIn(container, "tag:alpha")).toHaveLength(0);
   });
 
-  it("draws no placeholder for a collection with no cards", () => {
+  it("draws no placeholder for a collection with no elements", () => {
     const { container } = renderSidebar({
       ...defaultProps,
       orderedTags: [tag("empty", 0)],
-      totalBlocks: 0,
+      totalElements: 0,
     });
 
     expect(placeholdersIn(container, "tag:empty")).toHaveLength(0);
@@ -2032,7 +2032,7 @@ describe("sidebar thumbnail placeholders while previews load", () => {
       channelPreviews: new Map([["alpha", [thumb("alpha-a"), thumb("alpha-b", true)]]]),
     }));
 
-    // The strip is the same element with the same box and fade: only its
+    // The strip is the same node with the same box and fade: only its
     // children change, so the row around it cannot move.
     expect(stripOf(container, "tag:alpha")).toBe(strip);
     expect(strip.className).toBe(stripClass);
@@ -2060,14 +2060,14 @@ describe("sidebar thumbnail placeholders while previews load", () => {
     expect(image.parentElement).toBe(tile);
 
     // Until the picture is in, only the placeholder fill shows: the text
-    // card's own fill would read as a blank tile.
+    // element's own fill would read as a blank tile.
     expect(tile).toHaveClass("bg-accent");
     expect(tile).toHaveAttribute("data-micro-preview-state", "loading");
     expect(tile).not.toHaveClass("bg-card");
 
     fireEvent.load(image);
 
-    // The card's fill arrives with its ink, in place of the tile's.
+    // The element's fill arrives with its ink, in place of the tile's.
     expect(tile).toHaveAttribute("data-micro-preview-state", "loaded");
     expect(tile).toHaveClass("bg-card");
     expect(tile).not.toHaveClass("bg-accent");
@@ -2080,11 +2080,11 @@ describe("sidebar thumbnail placeholders while previews load", () => {
         child.hasAttribute("data-sidebar-preview-placeholder") ? "placeholder" : "thumbnail",
       );
 
-    it("puts the real thumbnails first and fills the rest of the cards' slots with placeholders", () => {
+    it("puts the real thumbnails first and fills the rest of the elements' slots with placeholders", () => {
       const { container } = renderSidebar({
         ...defaultProps,
         orderedTags: [tag("alpha", 5)],
-        totalBlocks: 5,
+        totalElements: 5,
         channelPreviews: new Map([
           ["alpha", [thumb("alpha-a"), thumb("alpha-b")]],
           ["__all__", []],
@@ -2096,7 +2096,7 @@ describe("sidebar thumbnail placeholders while previews load", () => {
       expect(slotsIn(container, "tag:alpha")).toEqual([
         "thumbnail", "thumbnail", "placeholder", "placeholder", "placeholder",
       ]);
-      // The read answered with nothing yet: every card's slot is a placeholder.
+      // The read answered with nothing yet: every element's slot is a placeholder.
       expect(placeholdersIn(container, "all")).toHaveLength(5);
     });
 
@@ -2171,7 +2171,7 @@ describe("sidebar thumbnail placeholders while previews load", () => {
 
     it("keeps the row's placeholders in the copy a reorder lifts", () => {
       const { container } = render(
-        <SidebarTagRowDragPreview label="alpha" count={4} cards={[thumb("alpha-a")]} previewsPending />,
+        <SidebarTagRowDragPreview label="alpha" count={4} elements={[thumb("alpha-a")]} previewsPending />,
       );
       const strip = container.querySelector("[data-sidebar-thumbnail-strip]") as HTMLElement;
       expect(strip.querySelectorAll("[data-sidebar-preview-thumbnail]")).toHaveLength(1);
@@ -2226,7 +2226,7 @@ describe("sidebar rows' previews", () => {
     hasThumb: true,
   });
 
-  // The narrow table's stack of mini-cards is gone (user's decision of
+  // The narrow table's stack of mini-elements is gone (user's decision of
   // 15.11.2026): a row draws each thumbnail once, in its strip.
   it("draws a row's thumbnails in its strip alone and keeps the count one node", () => {
     const { container } = renderSidebar({
@@ -2242,7 +2242,7 @@ describe("sidebar rows' previews", () => {
   });
 });
 
-describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () => {
+describe("sidebar and the element under the pointer (SPEC_ELEMENT_STATES.md)", () => {
   beforeEach(() => {
     resetCollectionHover();
     setCollectionMemberships([{ element_id: 7, tag: "alpha" }]);
@@ -2253,10 +2253,10 @@ describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () =
   const pillIn = (container: HTMLElement, rowKey: string) =>
     container.querySelector(`[data-sidebar-row-key="${rowKey}"] [data-sidebar-row-connected-pill][data-state="on"]`);
 
-  it("shows reference Connected pills instead of counts for the hovered card's collections and Everything", () => {
+  it("shows reference Connected pills instead of counts for the hovered element's collections and Everything", () => {
     const { container } = renderSidebar(defaultProps);
     expect(pillIn(container, "all")).toBeNull();
-    act(() => setHoveredCard(7));
+    act(() => setHoveredElement(7));
     expect(pillIn(container, "all")).toHaveTextContent("Connected");
     expect(pillIn(container, "tag:alpha")).toHaveTextContent("Connected");
     expect(pillIn(container, "tag:beta")).toBeNull();
@@ -2271,15 +2271,15 @@ describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () =
     expect(pill).not.toHaveClass("text-tertiary-foreground");
     expect(pill).not.toHaveClass("font-semibold");
     expect(pill).not.toHaveClass("text-foreground");
-    act(() => setHoveredCard(null));
+    act(() => setHoveredElement(null));
     expect(pillIn(container, "tag:alpha")).toBeNull();
     expect(screen.getByText("10")).toHaveClass("opacity-100");
   });
 
-  it("marks Everything as connected in an expanded card, without a button", () => {
+  it("marks Everything as connected in an expanded element, without a button", () => {
     const { container } = renderSidebar({
       ...defaultProps,
-      linkedBlockSlug: "open-block",
+      linkedElementSlug: "open-element",
       linkedTags: ["alpha"],
       onToggleLinkedTag: vi.fn(),
     });
@@ -2296,7 +2296,7 @@ describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () =
       setCollectionMemberships([{ element_id: 7, tag: "alpha" }, { element_id: 7, tag: "beta" }]);
     });
 
-    it("lights a collection's cards once the pointer rests on its row, anywhere on it", () => {
+    it("lights a collection's elements once the pointer rests on its row, anywhere on it", () => {
       const { container } = renderSidebar(defaultProps);
       const nav = container.querySelector("[data-sidebar-scroll]")!;
       const row = container.querySelector('[data-sidebar-row-key="tag:alpha"]')!;
@@ -2305,15 +2305,15 @@ describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () =
       // What the click reaches shows at once under a slow pointer (С7.10)...
       expect(row).toHaveAttribute("data-sidebar-row-intent", "true");
       // ...the lit feed waits for the dwell.
-      expect(isCardLitByCollection(7)).toBe(false);
+      expect(isElementLitByCollection(7)).toBe(false);
       rest(HOVER_INTENT.dwellMs);
-      expect(isCardLitByCollection(7)).toBe(true);
+      expect(isElementLitByCollection(7)).toBe(true);
       // Moving slowly onto another part of the row does not leave it.
       pointerTo(row.querySelector("a")!, 12);
-      expect(isCardLitByCollection(7)).toBe(true);
+      expect(isElementLitByCollection(7)).toBe(true);
       fireEvent.pointerLeave(nav);
       rest(HOVER_INTENT.leaveGraceMs + 10);
-      expect(isCardLitByCollection(7)).toBe(false);
+      expect(isElementLitByCollection(7)).toBe(false);
       expect(row).not.toHaveAttribute("data-sidebar-row-intent");
     });
 
@@ -2323,11 +2323,11 @@ describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () =
       const beta = container.querySelector('[data-sidebar-row-key="tag:beta"]')!;
       pointerTo(alpha, 10);
       rest(HOVER_INTENT.velocityWindowMs + HOVER_INTENT.dwellMs + 20);
-      expect(isCardLitByCollection(7)).toBe(false);
+      expect(isElementLitByCollection(7)).toBe(false);
       // Its row still answers the pointer itself.
       expect(alpha).toHaveAttribute("data-sidebar-row-intent", "true");
       pointerTo(beta, 12);
-      expect(isCardLitByCollection(7)).toBe(true);
+      expect(isElementLitByCollection(7)).toBe(true);
     });
 
     it("lights nothing in the feed for Everything", () => {
@@ -2335,7 +2335,7 @@ describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () =
       const everything = container.querySelector('[data-sidebar-row-key="all"]')!;
       pointerTo(everything, 10);
       rest(HOVER_INTENT.velocityWindowMs + HOVER_INTENT.dwellMs + 20);
-      expect(isCardLitByCollection(7)).toBe(false);
+      expect(isElementLitByCollection(7)).toBe(false);
     });
 
     it("once warm, a neighbour reached slowly takes over with no dark frame", () => {
@@ -2345,15 +2345,15 @@ describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () =
       pointerTo(alpha, 10);
       rest(HOVER_INTENT.velocityWindowMs + HOVER_INTENT.dwellMs + 20);
       pointerTo(beta, 12);
-      expect(isCardLitByCollection(7)).toBe(true);
+      expect(isElementLitByCollection(7)).toBe(true);
       expect(beta).toHaveAttribute("data-sidebar-row-intent", "true");
       expect(alpha).not.toHaveAttribute("data-sidebar-row-intent");
     });
 
-    it("a fast sweep lights each row it crosses at once, but no card (02.10.2026)", () => {
+    it("a fast sweep lights each row it crosses at once, but no element (02.10.2026)", () => {
       const { container } = renderSidebar({
         ...defaultProps,
-        linkedBlockSlug: "open-block",
+        linkedElementSlug: "open-element",
         linkedTags: [],
         onToggleLinkedTag: vi.fn(),
       });
@@ -2370,7 +2370,7 @@ describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () =
           expect(row).toHaveAttribute("data-sidebar-row-intent", "true");
         }
         // What the row lights elsewhere still waits for attention (С7.1).
-        expect(isCardLitByCollection(7)).toBe(false);
+        expect(isElementLitByCollection(7)).toBe(false);
       }
     });
 
@@ -2381,13 +2381,13 @@ describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () =
       const beta = container.querySelector('[data-sidebar-row-key="tag:beta"]')!;
       pointerTo(alpha, 10);
       rest(HOVER_INTENT.velocityWindowMs + HOVER_INTENT.dwellMs + 20);
-      expect(isCardLitByCollection(7)).toBe(true);
+      expect(isElementLitByCollection(7)).toBe(true);
       fireEvent.scroll(nav);
-      expect(isCardLitByCollection(7)).toBe(false);
+      expect(isElementLitByCollection(7)).toBe(false);
       // WebKit repeats the still pointer's point over the row now under it.
       fireEvent.pointerMove(beta, { clientX: 10, clientY: 10 });
       rest(2000);
-      expect(isCardLitByCollection(7)).toBe(false);
+      expect(isElementLitByCollection(7)).toBe(false);
       expect(nav).not.toHaveAttribute("data-sidebar-row-focus-mode");
     });
   });
@@ -2469,7 +2469,7 @@ describe("sidebar and the feed selection (SPEC_ELEMENT_STATES.md, С6)", () => {
 
   beforeEach(() => {
     resetCollectionHover();
-    // Cards 1 and 2 are selected: both in alpha, one in beta, none in gamma.
+    // Elements 1 and 2 are selected: both in alpha, one in beta, none in gamma.
     setCollectionMemberships([
       { element_id: 1, tag: "alpha" },
       { element_id: 2, tag: "alpha" },
@@ -2488,7 +2488,7 @@ describe("sidebar and the feed selection (SPEC_ELEMENT_STATES.md, С6)", () => {
   it("shows the selection's membership as active buttons: all, part, none", () => {
     const { container } = renderSidebar({ ...selectionProps, onBatchSetTag: vi.fn() });
     expect(container.querySelector("[data-sidebar-link-action]")).toBeNull();
-    act(() => setSelectedCards([{ id: 1, slug: "one" }, { id: 2, slug: "two" }]));
+    act(() => setSelectedElements([{ id: 1, slug: "one" }, { id: 2, slug: "two" }]));
 
     const alpha = screen.getByRole("button", { name: "Disconnect alpha" });
     expect(alpha).toHaveTextContent("Connected");
@@ -2503,7 +2503,7 @@ describe("sidebar and the feed selection (SPEC_ELEMENT_STATES.md, С6)", () => {
     expect(gamma).toHaveClass("opacity-0", "group-data-[sidebar-row-intent=true]:opacity-100");
     expect(screen.getByText("3")).toHaveClass("opacity-100");
 
-    // Everything holds every card: a reference pill, not a button.
+    // Everything holds every element: a reference pill, not a button.
     expect(rowIn(container, "all").querySelector('[data-sidebar-row-connected-pill][data-state="on"]')).toHaveTextContent("Connected");
     expect(rowIn(container, "all").querySelector("button")).toBeNull();
   });
@@ -2512,7 +2512,7 @@ describe("sidebar and the feed selection (SPEC_ELEMENT_STATES.md, С6)", () => {
     vi.useFakeTimers();
     const onBatchSetTag = vi.fn();
     renderSidebar({ ...selectionProps, onBatchSetTag });
-    act(() => setSelectedCards([{ id: 1, slug: "one" }, { id: 2, slug: "two" }]));
+    act(() => setSelectedElements([{ id: 1, slug: "one" }, { id: 2, slug: "two" }]));
 
     fireEvent.click(screen.getByRole("button", { name: "Connect beta" }));
     // The row answers before the files change.
@@ -2526,11 +2526,11 @@ describe("sidebar and the feed selection (SPEC_ELEMENT_STATES.md, С6)", () => {
     expect(onBatchSetTag).toHaveBeenLastCalledWith(["one", "two"], "beta", false);
   });
 
-  it("ignores the hovered card while cards are selected", () => {
+  it("ignores the hovered element while elements are selected", () => {
     const { container } = renderSidebar({ ...selectionProps, onBatchSetTag: vi.fn() });
     act(() => {
-      setSelectedCards([{ id: 1, slug: "one" }]);
-      setHoveredCard(3);
+      setSelectedElements([{ id: 1, slug: "one" }]);
+      setHoveredElement(3);
     });
     expect(rowIn(container, "tag:gamma").querySelector('[data-sidebar-row-connected-pill][data-state="on"]')).toBeNull();
     expect(screen.getByRole("button", { name: "Connect gamma" })).toHaveClass("opacity-0");
@@ -2538,28 +2538,28 @@ describe("sidebar and the feed selection (SPEC_ELEMENT_STATES.md, С6)", () => {
 
   it("keeps the rows reorderable while the selection edits them", () => {
     const { container } = renderSidebar({ ...selectionProps, onBatchSetTag: vi.fn() });
-    act(() => setSelectedCards([{ id: 1, slug: "one" }]));
+    act(() => setSelectedElements([{ id: 1, slug: "one" }]));
     expect(rowIn(container, "tag:alpha")).toHaveAttribute("aria-roledescription", "sortable");
   });
 
-  it("belongs to the expanded card when one is open", () => {
+  it("belongs to the expanded element when one is open", () => {
     renderSidebar({
       ...selectionProps,
       onBatchSetTag: vi.fn(),
-      linkedBlockSlug: "open-block",
+      linkedElementSlug: "open-element",
       linkedTags: ["gamma"],
       onToggleLinkedTag: vi.fn(),
     });
-    act(() => setSelectedCards([{ id: 1, slug: "one" }, { id: 2, slug: "two" }]));
+    act(() => setSelectedElements([{ id: 1, slug: "one" }, { id: 2, slug: "two" }]));
     expect(screen.getByRole("button", { name: "Disconnect gamma" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Connect alpha" })).toBeInTheDocument();
   });
 
   it("returns to counts when the selection ends", () => {
     renderSidebar({ ...selectionProps, onBatchSetTag: vi.fn() });
-    act(() => setSelectedCards([{ id: 1, slug: "one" }]));
+    act(() => setSelectedElements([{ id: 1, slug: "one" }]));
     expect(screen.getByRole("button", { name: "Disconnect alpha" })).toBeInTheDocument();
-    act(() => setSelectedCards([]));
+    act(() => setSelectedElements([]));
     expect(screen.queryByRole("button", { name: "Disconnect alpha" })).toBeNull();
     expect(screen.getByText("10")).toHaveClass("opacity-100");
   });

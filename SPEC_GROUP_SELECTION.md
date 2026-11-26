@@ -162,7 +162,7 @@ are separate states. A card can be focused, hovered, pinned, selected, or any
 compatible combination of those states.
 
 While `selectedSlugs.size > 0`, Grid suppresses feed card hover actions for all
-cards: `CardHoverMenu` does not receive CSS `group-hover` affordances and hidden
+cards: `ElementHoverMenu` does not receive CSS `group-hover` affordances and hidden
 action layers stay non-interactive. Batch actions are exposed through the
 selection commands row for pointer users and through a focused-card
 `Cmd+K` batch menu for keyboard users.
@@ -275,7 +275,7 @@ Implementation contract:
   position: absolute;
   inset: calc(-1 * var(--feed-selection-ring));
   box-shadow: inset 0 0 0 var(--feed-selection-ring) var(--feed-selection-frame);
-  border-radius: calc(var(--radius-card) + var(--feed-selection-ring));
+  border-radius: calc(var(--radius-element) + var(--feed-selection-ring));
 }
 ```
 
@@ -339,8 +339,8 @@ Payload contract:
 
 - `Card` remains the draggable surface, but the dnd payload includes
   `dragSlugs` for the whole selected set;
-- the card under the pointer is the first/front block in `dragBlocks`;
-- the rest of `dragBlocks` follow the current Grid `blocks` order, deduped by
+- the card under the pointer is the first/front block in `dragElements`;
+- the rest of `dragElements` follow the current Grid `blocks` order, deduped by
   slug;
 - if the pointer starts drag from a non-selected card, the operation is a
   normal single-card drag and any old selection is cleared on drag start;
@@ -410,7 +410,7 @@ Implementation markers:
 - each layer: `data-feed-drag-stack-layer` with
   `data-feed-drag-stack-layer-index`.
 - front real card wrapper: `data-feed-drag-stack-front`;
-- visible card preview wrapper: `data-feed-drag-stack-card`;
+- visible card preview wrapper: `data-feed-drag-stack-element`;
 - overflow badge for hidden dragged items:
   `data-feed-drag-stack-count-badge`.
 
@@ -501,8 +501,8 @@ arrives ([SPEC_KEYBOARD.md](SPEC_KEYBOARD.md)).
   элемента предлагает удалить медиа, которыми пользуется только он.
 - Одна выделенная карточка по Backspace идёт групповым путём и теряет это
   предложение.
-- Окно существует в трёх экземплярах: `DeleteSelectedCardsDialog` у Grid (меню
-  правого щелчка и Backspace), он же в `GroupSelectionCardMenu` (меню ⌘K) и
+- Окно существует в трёх экземплярах: `DeleteSelectedElementsDialog` у Grid (меню
+  правого щелчка и Backspace), он же в `GroupSelectionElementMenu` (меню ⌘K) и
   отдельная копия разметки в `GroupSelectionCommands` (кнопка ряда команд).
   Копия в ряду при сбое остаётся открытой, а ошибку пишет строкой под рядом,
   за затемнением окна.
@@ -519,9 +519,9 @@ arrives ([SPEC_KEYBOARD.md](SPEC_KEYBOARD.md)).
   (правило «disappearing selected blocks are removed from selection»);
 - выделено два и более: открывается окно группового удаления.
 
-Окно группового удаления одно: `DeleteSelectedCardsDialog`, один экземпляр у
+Окно группового удаления одно: `DeleteSelectedElementsDialog`, один экземпляр у
 Grid (`DeleteSelectionWindow`, новый на каждый запрос). Своё окно в
-`GroupSelectionCommands` и экземпляр в `GroupSelectionCardMenu` удалены
+`GroupSelectionCommands` и экземпляр в `GroupSelectionElementMenu` удалены
 11.10.2026; меню и ряд только вызывают `requestDeleteSelection()`.
 
 ### План
@@ -605,7 +605,7 @@ CommandError>`, одна команда вне потока интерфейса
 
 ### Окно
 
-`DeleteSelectedCardsDialog` повторяет `DeleteBlockDialog` и берёт у него части:
+`DeleteSelectedElementsDialog` повторяет `DeleteElementDialog` и берёт у него части:
 сетку превью медиа (`DeleteMediaPreviewGrid`; постер видео берётся у первой
 карточки из `referenced_by`), счёт файлов и уведомление `Media kept`
 (`DeleteKeptMediaNotice`, `keptOfferedMedia`). Общие части, вместе с
@@ -763,7 +763,7 @@ Frontend tests must cover:
 - `Merge` opens the reorder-first merge dialog from
   [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md);
 - кнопка ряда, пункт меню ⌘K, пункт меню правого щелчка и Backspace открывают
-  один и тот же экземпляр `DeleteSelectedCardsDialog`; при одном выделенном
+  один и тот же экземпляр `DeleteSelectedElementsDialog`; при одном выделенном
   элементе все четыре открывают `Delete element?` этого элемента;
 - окно без медиа к удалению: ширина `question`, кнопки `Cancel` и `Delete`;
   с медиа: ширина `content`, превью, `Keep media`; общие медиа к удалению не
@@ -775,7 +775,7 @@ Frontend tests must cover:
 - непустой `kept_media` показывает уведомление `Media kept`;
 - Disconnect ряда команд, меню ⌘K и правого щелчка ждёт ответа: сделанный
   снимает выделение, несделанный оставляет его (`GroupSelectionCommands.test.tsx`);
-- Connect и Disconnect выделения идут одной командой `setBlocksMembership`, а
+- Connect и Disconnect выделения идут одной командой `setElementsMembership`, а
   сбой показывает уведомление вкладки (`App.test.tsx`); строка выбора
   коллекций выделения после ответа `false` возвращается к прежнему виду
   (`CollectionPicker.test.tsx`).
@@ -798,7 +798,7 @@ Rust tests (`commands/elements.rs`) must cover `prepare_delete_elements` and
   when removed cards are scattered above and below the current viewport;
 - stale keyboard focus does not override delete scroll anchoring;
 - selected-card draggable data exposes the whole selected group as
-  `data-feed-card-drag-count`/`data-feed-card-drag-slugs`;
+  `data-feed-element-drag-count`/`data-feed-element-drag-slugs`;
 - block drag hides the bottom action island without clearing selected frames;
 - group drag stack renders at most four real frozen card-preview layers;
 - stack layers use no `scale(...)`, front layer has no transform, back layers

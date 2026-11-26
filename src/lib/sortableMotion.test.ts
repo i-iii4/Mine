@@ -4,7 +4,7 @@ import { setMotionLevel } from "@/test/motionLevel";
 import { sortableMove } from "./sortableMotion";
 
 // SPEC_MOTION_LEVELS.md, М8: the spaces in Settings, the sidebar's columns,
-// the cards of Merge make room as Перемещение (РД1): 200 ms on the move
+// the elements of Merge make room as Перемещение (РД1): 200 ms on the move
 // curve. The rows answer a drag in hand, so they move the same in every mode
 // («Режимы»; user's decision of 13.11.2026).
 describe("sortableMove", () => {

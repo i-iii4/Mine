@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { CARD_VIEW_STORAGE_KEY, getCardView, reloadCardView } from "@/lib/cardView";
+import { ELEMENT_VIEW_STORAGE_KEY, getElementView, reloadElementView } from "@/lib/elementView";
 import { applyDensity, getStoredDensity } from "@/lib/density";
 import { getFeedDisplay, reloadFeedDisplay } from "@/lib/feedDisplay";
 import { getGraphPreferences, reloadGraphPreferences } from "@/lib/graphPreferences";
@@ -73,7 +73,7 @@ afterEach(() => {
   resetMenuPanelSourceForTests();
   act(() => {
     reloadFeedDisplay();
-    reloadCardView();
+    reloadElementView();
     reloadGraphPreferences();
     applyDensity(32);
   });
@@ -86,7 +86,7 @@ describe("the feed's Display panel in the menu panel", () => {
     fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
     expect(opens()).toHaveLength(1);
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
-    expect(ids(opens()[0]!.spec)).toEqual(["caption", "sort", "separator", "caption", "show", "separator", "caption", "spacing", "separator", "caption", "card-view"]);
+    expect(ids(opens()[0]!.spec)).toEqual(["caption", "sort", "separator", "caption", "show", "separator", "caption", "spacing", "separator", "caption", "element-view"]);
     // Sort and Element view two rows, Show three, Spacing five, four captions,
     // three separators; and the Peek width's caption and two rows more.
     const rows = 2 + 3 + 5 + 2;
@@ -113,10 +113,10 @@ describe("the feed's Display panel in the menu panel", () => {
 
     // Peek brings its width's group into the menu, inside the frame set at
     // the opening.
-    choice(4, { kind: "choose", id: "card-view", value: "peek" });
-    await waitFor(() => expect(getCardView()).toBe("peek"));
-    await waitFor(() => expect(ids(updates().at(-1)!).slice(-4)).toEqual(["caption", "card-view", "caption", "peek-width"]));
-    expect(window.localStorage.getItem(CARD_VIEW_STORAGE_KEY)).toBe("peek");
+    choice(4, { kind: "choose", id: "element-view", value: "peek" });
+    await waitFor(() => expect(getElementView()).toBe("peek"));
+    await waitFor(() => expect(ids(updates().at(-1)!).slice(-4)).toEqual(["caption", "element-view", "caption", "peek-width"]));
+    expect(window.localStorage.getItem(ELEMENT_VIEW_STORAGE_KEY)).toBe("peek");
 
     // A value the group does not offer changes nothing.
     choice(5, { kind: "choose", id: "sort", value: "random" });
@@ -128,11 +128,11 @@ describe("the feed's Display panel in the menu panel", () => {
 });
 
 describe("the graph's Display panel in the menu panel", () => {
-  it("asks the panel for its switches and the open card's view, and applies a switch", async () => {
+  it("asks the panel for its switches and the open element's view, and applies a switch", async () => {
     render(<GraphDisplayMenu />);
     fireEvent.pointerDown(screen.getByRole("button", { name: "Display options" }), { button: 0, ctrlKey: false });
     expect(opens()).toHaveLength(1);
-    expect(ids(opens()[0]!.spec)).toEqual(["caption", "links.include_wikilinks", "links.include_related_notes", "separator", "caption", "card-view"]);
+    expect(ids(opens()[0]!.spec)).toEqual(["caption", "links.include_wikilinks", "links.include_related_notes", "separator", "caption", "element-view"]);
     expect(valueOf(opens()[0]!.spec, "links.include_wikilinks")).toBe(true);
 
     choice(1, { kind: "check", id: "links.include_wikilinks", checked: false });

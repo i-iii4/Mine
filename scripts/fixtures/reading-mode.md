@@ -118,7 +118,7 @@ const veryLongLine = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta
 Блок без языка:
 
 ```
-plain text block
+plain text code block
     with indentation
 ```
 

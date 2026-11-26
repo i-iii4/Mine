@@ -22,12 +22,12 @@ vi.mock("./outsideWindowCommands", () => ({
 
 const { HOVER_PREVIEW_COLD_OPEN_DELAY_MS, HoverPreviewOpener } = await import("./hoverPreviewTiming");
 const { HoverPreviewWindow, hoverPreviewBesidePanel, hoverPreviewOutsideBesidePanel } = await import("./hoverPreviewWindow");
-type HoverPreviewElementTarget = import("./hoverPreviewWindow").HoverPreviewElementTarget;
-const { publishCollectionOrder } = await import("./cardCollections");
+type HoverPreviewNodeTarget = import("./hoverPreviewWindow").HoverPreviewNodeTarget;
+const { publishCollectionOrder } = await import("./elementCollections");
 const {
   followOutsideWindow,
   hearOutsideWindow,
-  outsideCardContent,
+  outsideElementContent,
   outsideCollectionContent,
   outsideLook,
   outsideWindowAnswers,
@@ -36,18 +36,18 @@ const {
 followOutsideWindow();
 await Promise.resolve();
 
-type Card = LightElement;
+type FeedElement = LightElement;
 
 function box(left: number, top: number, width: number, height: number): DOMRect {
   return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => null } as DOMRect;
 }
 
 /** A row the pointer can be on: a box at `y`, on the page. */
-function row(slug: string, y: number): HoverPreviewElementTarget {
-  const element = document.createElement("div");
-  document.body.append(element);
-  element.getBoundingClientRect = () => box(0, y, 350, 40);
-  return { key: `row:${slug}`, slug, element };
+function row(slug: string, y: number): HoverPreviewNodeTarget {
+  const node = document.createElement("div");
+  document.body.append(node);
+  node.getBoundingClientRect = () => box(0, y, 350, 40);
+  return { key: `row:${slug}`, slug, node };
 }
 
 /** The sidebar over the feed in a narrow window: 350 of 390, no room beside
@@ -56,24 +56,24 @@ function setup(options: { wide?: boolean } = {}) {
   const shown: (string | null)[] = [];
   const panel = () => (options.wide ? box(0, 0, 280, 800) : box(0, 0, 350, 800));
   const opener = new HoverPreviewOpener(() => true);
-  const preview = new HoverPreviewWindow<HoverPreviewElementTarget, Card>({
+  const preview = new HoverPreviewWindow<HoverPreviewNodeTarget, FeedElement>({
     opener,
     isAttending: () => true,
-    // Only the slug is read here: the card is sent on, never drawn.
-    readCard: async (slug) => ({ slug }) as unknown as Card,
+    // Only the slug is read here: the element is sent on, never drawn.
+    readElement: async (slug) => ({ slug }) as unknown as FeedElement,
     place: hoverPreviewBesidePanel(panel, "after"),
-    outside: hoverPreviewOutsideBesidePanel<HoverPreviewElementTarget, Card>({
+    outside: hoverPreviewOutsideBesidePanel<HoverPreviewNodeTarget, FeedElement>({
       panel,
       side: "after",
       look: () => ({ vault_path: "/vault", thumbs_root_path: null, collection_order: [] }),
-      content: (card) => outsideCardContent(card),
+      content: (element) => outsideElementContent(element),
     }),
     onShown: (target) => shown.push(target?.slug ?? null),
   });
   const flush = async () => {
     for (let index = 0; index < 8; index += 1) await Promise.resolve();
   };
-  const open = async (target: HoverPreviewElementTarget) => {
+  const open = async (target: HoverPreviewNodeTarget) => {
     preview.pointer(target);
     vi.advanceTimersByTime(HOVER_PREVIEW_COLD_OPEN_DELAY_MS);
     await flush();
@@ -113,7 +113,7 @@ describe("a preview with no room beside its panel goes outside (SPEC_OUTSIDE_WIN
     document.body.innerHTML = "";
   });
 
-  it("opens a showing outside with the panel, the trigger and the side, and sends the card after the opening", async () => {
+  it("opens a showing outside with the panel, the trigger and the side, and sends the element after the opening", async () => {
     const context = setup();
     const a = row("a", 200);
     await context.open(a);
@@ -139,7 +139,7 @@ describe("a preview with no room beside its panel goes outside (SPEC_OUTSIDE_WIN
       rowKey: "tag:Reading",
       name: "Reading",
       count: 3,
-      cards: [{ url: "asset://a", text: false, hasThumb: true }],
+      elements: [{ url: "asset://a", text: false, hasThumb: true }],
       placeholders: 2,
     })).toEqual({
       kind: "collection",
@@ -156,7 +156,7 @@ describe("a preview with no room beside its panel goes outside (SPEC_OUTSIDE_WIN
     context.preview.dispose();
   });
 
-  it("shows the card inside, under the row, when the backend refuses the showing (НО9)", async () => {
+  it("shows the element inside, under the row, when the backend refuses the showing (НО9)", async () => {
     backend.refuse = "not_ready";
     const context = setup();
     await context.open(row("a", 200));
@@ -171,7 +171,7 @@ describe("a preview with no room beside its panel goes outside (SPEC_OUTSIDE_WIN
     await context.open(a);
     context.report({ phase: "open", shown_key: "row:a", event: { kind: "settled", key: "row:a" } });
     expect(context.shown).toEqual(["a"]);
-    // The pointer goes on to the next row: its card goes to the same showing.
+    // The pointer goes on to the next row: its element goes to the same showing.
     const b = row("b", 240);
     context.preview.pointer(b);
     await context.flush();
@@ -206,7 +206,7 @@ describe("a preview with no room beside its panel goes outside (SPEC_OUTSIDE_WIN
     context.preview.dispose();
   });
 
-  it("draws the card inside at once when the outside window drew nothing in time", async () => {
+  it("draws the element inside at once when the outside window drew nothing in time", async () => {
     const context = setup();
     await context.open(row("a", 200));
     backend.refuse = "not_ready";
@@ -233,7 +233,7 @@ describe("a preview with no room beside its panel goes outside (SPEC_OUTSIDE_WIN
     context.preview.dispose();
   });
 
-  it("sends nothing while a card menu holds the window (С7.8)", async () => {
+  it("sends nothing while an element menu holds the window (С7.8)", async () => {
     const context = setup();
     await context.open(row("a", 200));
     context.report({ phase: "open", shown_key: "row:a", event: { kind: "settled", key: "row:a" } });

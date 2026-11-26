@@ -11,7 +11,7 @@ import { NoteEmbedLookups } from "./NoteEmbed";
 
 // SPEC_READING_MODE.md, Ч0.5: the article draws the kept tree of its body.
 // Drawing it again parses nothing, and no drawing changes the tree, which
-// the open card reads too.
+// the open element reads too.
 
 vi.mock("@/lib/reading/syntax", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/reading/syntax")>();
@@ -19,7 +19,7 @@ vi.mock("@/lib/reading/syntax", async (importOriginal) => {
 });
 
 vi.mock("@/lib/commands", () => ({
-  getBlock: vi.fn(async () => null),
+  getElement: vi.fn(async () => null),
   resolveNoteLink: vi.fn(async () => null),
   toggleTaskItem: vi.fn(),
 }));
@@ -29,7 +29,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
   renderMermaid: vi.fn(() => new Promise(() => undefined)),
 }));
 
-const SOURCE = "Cards/Source";
+const SOURCE = "Elements/Source";
 const noop = () => undefined;
 
 function TestImage({ src, alt }: ComponentProps<"img"> & ExtraProps) {

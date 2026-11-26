@@ -5,13 +5,13 @@ import { deleteCollectionKeptLinksText } from "./deleteFailure";
 // element the deletion could not change is named.
 describe("deleteCollectionKeptLinksText", () => {
   it("names the one element by its file name", () => {
-    expect(deleteCollectionKeptLinksText("Typography", ["Cards/Locked"])).toBe(
+    expect(deleteCollectionKeptLinksText("Typography", ["Elements/Locked"])).toBe(
       "“Locked” could not be changed and still links to “Typography”.",
     );
   });
 
   it("counts several elements", () => {
-    expect(deleteCollectionKeptLinksText("Typography", ["Cards/One", "Two"])).toBe(
+    expect(deleteCollectionKeptLinksText("Typography", ["Elements/One", "Two"])).toBe(
       "2 elements could not be changed and still link to “Typography”.",
     );
   });

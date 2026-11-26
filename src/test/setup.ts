@@ -7,7 +7,7 @@ vi.spyOn(console, "info").mockImplementation(() => undefined);
 // A browser stamps a frame on the clock of `performance.now()`. jsdom counts from the
 // window's creation, while `performance` here is Node's, counted from the process's start,
 // so code comparing the two saw a gap as long as the process took to start: a second and
-// more on a busy machine, longer than a test waits (the card's window, CardPeek.tsx).
+// more on a busy machine, longer than a test waits (the element's window, ElementPeek.tsx).
 const jsdomRequestAnimationFrame = window.requestAnimationFrame;
 window.requestAnimationFrame = (callback) => (
   jsdomRequestAnimationFrame(() => callback(performance.now()))
@@ -24,7 +24,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 Element.prototype.scrollIntoView = vi.fn();
 
 // jsdom lays nothing out and gives a range no rectangle: an empty one, as for
-// an element (FadeText measures its text with a range; tests that need a width
+// a node (FadeText measures its text with a range; tests that need a width
 // override it).
 if (!("getBoundingClientRect" in Range.prototype)) {
   Object.defineProperty(Range.prototype, "getBoundingClientRect", {
@@ -150,14 +150,14 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
   open: vi.fn().mockResolvedValue(null),
 }));
 
-// The page hears `thumb:updated` for the versions of card pictures as the
+// The page hears `thumb:updated` for the versions of element pictures as the
 // app does (main.tsx), and every case starts with none
 // (SPEC_THUMBNAILS.md, «Адрес картинки»). Loaded once the test file has
 // declared its own mocks: a file that mocks the page's webview hears its
 // events through its mock.
 beforeAll(async () => {
-  const { startCardPictureVersions } = await import("@/lib/pictureVersions");
-  void startCardPictureVersions();
+  const { startElementPictureVersions } = await import("@/lib/pictureVersions");
+  void startElementPictureVersions();
   // A chosen menu item blinks for 150 ms before its command runs
   // (menuBlink.ts). Tests that are not about the blink choose at once; the
   // blink's own tests put its length back (menuBlink.test.tsx). Loaded late,
@@ -166,8 +166,8 @@ beforeAll(async () => {
   setMenuBlinkMsForTests(0);
 });
 afterEach(async () => {
-  const { forgetCardPictureVersions } = await import("@/lib/pictureVersions");
-  forgetCardPictureVersions();
+  const { forgetElementPictureVersions } = await import("@/lib/pictureVersions");
+  forgetElementPictureVersions();
   // Every case starts at Full (SPEC_MOTION_LEVELS.md, «Тесты»). Loaded late
   // for the same reason: a file that mocks the motion module gets its mock.
   const { resetMotionLevel } = await import("./motionLevel");

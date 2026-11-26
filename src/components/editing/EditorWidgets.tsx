@@ -1,8 +1,8 @@
-// The widgets of the editor drawn by the reading pipeline's own elements
-// (SPEC_EDITING.md, Л8.1): CodeMirror makes a container for every block and
+// The widgets of the editor drawn by the reading pipeline's own components
+// (SPEC_EDITING.md, Л8.1): CodeMirror makes a container for every editor block and
 // widget in a line, and this tree of React draws into the containers through
 // portals, so the article's context (its media, its note embeds, the theme)
-// is the reading mode's. A block's source goes through `ArticleMarkdown` as a
+// is the reading mode's. An editor block's source goes through `ArticleMarkdown` as a
 // whole article would, so a table, code, Mermaid, a formula, a callout, HTML,
 // a picture and a note embed look as they do when reading (решение 062, Ч13).
 
@@ -27,14 +27,14 @@ import { MathView } from "@/components/reading/MathView";
 import type { NoteEmbedLookups } from "@/components/reading/NoteEmbed";
 import { TaskCheckbox, type TaskBoxes } from "@/components/reading/TaskCheckbox";
 import { positionOfByteOffset } from "@/lib/editing/lineEndings";
-import { activateBlockWidget, blockElement, toggleTaskWidget, type EditorWidgetHost, type HostedWidget } from "@/lib/editing/livePreview";
-import { noteInteractionIntent, type NoteElement, type NoteInteractionIntent } from "@/lib/reading/intents";
+import { activateEditorBlockWidget, editorBlockPart, toggleTaskWidget, type EditorWidgetHost, type HostedWidget } from "@/lib/editing/livePreview";
+import { noteInteractionIntent, type NotePart, type NoteInteractionIntent } from "@/lib/reading/intents";
 import { toggleTaskSpec } from "@/lib/editing/lists";
 import { markdownSourceOffset } from "@/lib/markdownWikilinks";
-import { TableBlockView } from "./TableEditor";
+import { TableEditorBlockView } from "./TableEditor";
 import { EditorImagePlacementContext, imageOccurrenceBefore, type EditorImagePlacement } from "./editorImagePlacement";
 
-type HostedBlock = Extract<HostedWidget, { type: "block" }>;
+type HostedEditorBlock = Extract<HostedWidget, { type: "editorBlock" }>;
 
 interface PortalEntry {
   key: number;
@@ -95,7 +95,7 @@ export interface EditorArticleHost {
 
 const ArticleHostContext = createContext<EditorArticleHost | null>(null);
 
-/** The source a widget's elements are drawn from and the way back to the
+/** The source a widget's nodes are drawn from and the way back to the
  *  document. */
 interface WidgetSource {
   text: string;
@@ -108,22 +108,22 @@ const WidgetSourceContext = createContext<WidgetSource | null>(null);
 const WidgetViewContext = createContext<EditorView | null>(null);
 
 /** Controls inside a widget keep their own clicks: links, buttons, folds,
- *  boxes. A note embed's card opens its note at a click, as the intent
+ *  boxes. A note embed's element opens its note at a click, as the intent
  *  decides (Л11.5), while the focus stays in the editor. */
 const WIDGET_CONTROLS = "a, button:not([data-note-embed-open]), summary, input, label, [role='checkbox']";
 
 /** The room of a widget of pictures, or of a picture among words, beside
  *  and under them: the line of their source, where a click puts the caret
  *  (Л5.3). */
-const PICTURE_LINE_ELEMENT: NoteElement = { kind: "text" };
+const PICTURE_LINE_PART: NotePart = { kind: "text" };
 
 function isControl(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(WIDGET_CONTROLS) !== null;
 }
 
-/** The document position of offset `offset` of a block's source, from where
+/** The document position of offset `offset` of an editor block's source, from where
  *  its container stands now. */
-function blockDocumentPosition(view: EditorView, dom: HTMLElement, widget: HostedBlock, offset: number): number | null {
+function editorBlockDocumentPosition(view: EditorView, dom: HTMLElement, widget: HostedEditorBlock, offset: number): number | null {
   if (!dom.isConnected) return null;
   const from = view.posAtDOM(dom);
   let line = widget.lineStarts.length - 1;
@@ -159,7 +159,7 @@ class WidgetTaskBoxes implements TaskBoxes {
 }
 
 /** The host's picture, told how to find where it stands in the note: a
- *  widget draws its own source, whose positions start at the block, and
+ *  widget draws its own source, whose positions start at the editor block, and
  *  the place among the body's pictures is counted from the document only
  *  when an action asks (Л11.3, Л14). */
 function EditorWidgetImage({ node, ...props }: ComponentProps<"img"> & ExtraProps) {
@@ -186,7 +186,7 @@ function EditorWidgetImage({ node, ...props }: ComponentProps<"img"> & ExtraProp
 }
 
 /** A widget's article: the source as `ArticleMarkdown` draws a body; a
- *  table of the top level with the table editor's elements (Л9). */
+ *  table of the top level with the table editor's components (Л9). */
 function WidgetArticle({ view, source, components }: { view: EditorView; source: WidgetSource; components?: Components }) {
   const host = useContext(ArticleHostContext);
   const tasks = useMemo(() => new WidgetTaskBoxes(view, source), [source, view]);
@@ -210,22 +210,22 @@ function WidgetArticle({ view, source, components }: { view: EditorView; source:
   );
 }
 
-/** The element of the note a click in a widget hit (Л11.1). */
-function widgetElement(target: EventTarget | null, fallback: NoteElement): NoteElement {
+/** The part of the note a click in a widget hit (Л11.1). */
+function widgetPart(target: EventTarget | null, fallback: NotePart): NotePart {
   if (!(target instanceof Element)) return fallback;
-  // A note embed is its card: the room round the card is the line's.
+  // A note embed is its element: the room round the element is the line's.
   if (target.closest("[data-note-embed-open]")) return { kind: "embed" };
   if (target.closest("[data-detail-media-action-frame], img, video")) return { kind: "image" };
   return fallback;
 }
 
-/** Who carries out an intent decided on a widget: the editor (the block's
- *  choice, its source, the caret, a task's sign), the reading element under
+/** Who carries out an intent decided on a widget: the editor (the editor block's
+ *  choice, its source, the caret, a task's sign), the reading node under
  *  the pointer, which opens itself as it does when reading, or nobody. */
-function widgetIntentOwner(intent: NoteInteractionIntent): "editor" | "element" | "none" {
+function widgetIntentOwner(intent: NoteInteractionIntent): "editor" | "node" | "none" {
   switch (intent.kind) {
-    case "SelectBlock":
-    case "RevealBlock":
+    case "SelectEditorBlock":
+    case "RevealEditorBlock":
     case "EnterTableCell":
     case "PlaceCaret":
     case "ToggleTask":
@@ -235,7 +235,7 @@ function widgetIntentOwner(intent: NoteInteractionIntent): "editor" | "element" 
     case "OpenNote":
     case "OpenExternal":
     case "JumpToAnchor":
-      return "element";
+      return "node";
     case "Nothing":
       return "none";
     default: {
@@ -245,17 +245,17 @@ function widgetIntentOwner(intent: NoteInteractionIntent): "editor" | "element" 
   }
 }
 
-/** Clicks on a widget's own content are the editor's (Л5.3): the block's
+/** Clicks on a widget's own content are the editor's (Л5.3): the editor block's
  *  source, its choice, the caret; its controls keep theirs, and a click on a
  *  picture or an embed opens it as when reading (Л10.1, Л11.1, Л11.5). The
- *  listener runs in the capture phase, before the elements' own handlers;
+ *  listener runs in the capture phase, before the nodes' own handlers;
  *  the press keeps the caret and the focus in the editor in every case, so
  *  a picture opened does not first take the caret to its line. */
-function useWidgetClicks(dom: HTMLElement, element: NoteElement, activate: (intent: NoteInteractionIntent) => void) {
+function useWidgetClicks(dom: HTMLElement, part: NotePart, activate: (intent: NoteInteractionIntent) => void) {
   useEffect(() => {
     const intentOf = (event: MouseEvent) => noteInteractionIntent({
       surface: "editing",
-      element: widgetElement(event.target, element),
+      part: widgetPart(event.target, part),
       event: event.metaKey || event.ctrlKey ? "command-click" : "click",
     });
     const onMouseDown = (event: MouseEvent) => {
@@ -267,7 +267,7 @@ function useWidgetClicks(dom: HTMLElement, element: NoteElement, activate: (inte
       if (event.button !== 0 || isControl(event.target)) return;
       const intent = intentOf(event);
       const owner = widgetIntentOwner(intent);
-      if (owner === "element") return;
+      if (owner === "node") return;
       event.preventDefault();
       event.stopPropagation();
       if (owner === "editor") activate(intent);
@@ -278,20 +278,20 @@ function useWidgetClicks(dom: HTMLElement, element: NoteElement, activate: (inte
       dom.removeEventListener("mousedown", onMouseDown, true);
       dom.removeEventListener("click", onClick, true);
     };
-  }, [activate, dom, element]);
+  }, [activate, dom, part]);
 }
 
-function BlockWidgetView({ view, dom, widget }: { view: EditorView; dom: HTMLElement; widget: HostedBlock }) {
+function EditorBlockWidgetView({ view, dom, widget }: { view: EditorView; dom: HTMLElement; widget: HostedEditorBlock }) {
   const source = useMemo<WidgetSource>(() => ({
     text: widget.source,
-    toDocument: (offset) => blockDocumentPosition(view, dom, widget, offset),
+    toDocument: (offset) => editorBlockDocumentPosition(view, dom, widget, offset),
   }), [dom, view, widget]);
   const activate = useMemo(() => (intent: NoteInteractionIntent) => {
-    activateBlockWidget(view, dom, intent);
+    activateEditorBlockWidget(view, dom, intent);
   }, [dom, view]);
   // Beside its pictures a widget of pictures is the line of their source.
-  const element = useMemo(() => (widget.kind === "media" ? PICTURE_LINE_ELEMENT : blockElement(widget.kind)), [widget.kind]);
-  useWidgetClicks(dom, element, activate);
+  const part = useMemo(() => (widget.kind === "media" ? PICTURE_LINE_PART : editorBlockPart(widget.kind)), [widget.kind]);
+  useWidgetClicks(dom, part, activate);
   return <WidgetArticle view={view} source={source} />;
 }
 
@@ -307,7 +307,7 @@ function InlineMediaView({ view, dom, source: text }: { view: EditorView; dom: H
     view.dispatch({ selection: EditorSelection.cursor(view.posAtDOM(dom)), userEvent: "select" });
     view.focus();
   }, [dom, view]);
-  useWidgetClicks(dom, PICTURE_LINE_ELEMENT, activate);
+  useWidgetClicks(dom, PICTURE_LINE_PART, activate);
   return <WidgetArticle view={view} source={source} />;
 }
 
@@ -327,7 +327,7 @@ function TaskBoxView({ view, dom, checked, labelledBy }: { view: EditorView; dom
       onToggle={() => {
         // A click or Space on the box, decided with the reading mode's
         // (Л7.4, Л11.1).
-        const intent = noteInteractionIntent({ surface: "editing", element: { kind: "task" }, event: "click" });
+        const intent = noteInteractionIntent({ surface: "editing", part: { kind: "task" }, event: "click" });
         if (widgetIntentOwner(intent) === "editor") toggleTaskWidget(view, dom);
       }}
     />
@@ -335,21 +335,21 @@ function TaskBoxView({ view, dom, checked, labelledBy }: { view: EditorView; dom
 }
 
 /** A table of the top level: the table editor draws and edits it (Л9). */
-function TableWidgetView({ view, dom, widget }: { view: EditorView; dom: HTMLElement; widget: HostedBlock }) {
+function TableWidgetView({ view, dom, widget }: { view: EditorView; dom: HTMLElement; widget: HostedEditorBlock }) {
   const host = useContext(ArticleHostContext);
   const renderArticle = useCallback((text: string, toDocument: (offset: number) => number | null, components: Components) => (
     <WidgetArticle view={view} source={{ text, toDocument }} components={components} />
   ), [view]);
-  return <TableBlockView view={view} dom={dom} widget={widget} sourceSlug={host?.sourceSlug ?? null} renderArticle={renderArticle} />;
+  return <TableEditorBlockView view={view} dom={dom} widget={widget} sourceSlug={host?.sourceSlug ?? null} renderArticle={renderArticle} />;
 }
 
 /** One widget; a widget whose entry did not change is not drawn again when
  *  another one is, as a table is on every key typed in its cell. */
 const WidgetView = memo(function WidgetView({ view, dom, widget }: { view: EditorView; dom: HTMLElement; widget: HostedWidget }): ReactNode {
   switch (widget.type) {
-    case "block":
+    case "editorBlock":
       if (widget.kind === "table" && !widget.nested) return <TableWidgetView view={view} dom={dom} widget={widget} />;
-      return <BlockWidgetView view={view} dom={dom} widget={widget} />;
+      return <EditorBlockWidgetView view={view} dom={dom} widget={widget} />;
     case "media":
       return <InlineMediaView view={view} dom={dom} source={widget.source} />;
     case "math":

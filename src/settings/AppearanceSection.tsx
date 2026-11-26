@@ -12,12 +12,12 @@ import {
   getStoredBottomActionBarHidden,
 } from "@/lib/bottomActionBarVisibility";
 import {
-  CARD_RADIUS_OPTIONS,
-  CARD_RADIUS_STORAGE_KEY,
-  applyCardRadius,
-  getStoredCardRadius,
-  type CardRadius,
-} from "@/lib/cardRadius";
+  ELEMENT_RADIUS_OPTIONS,
+  ELEMENT_RADIUS_STORAGE_KEY,
+  applyElementRadius,
+  getStoredElementRadius,
+  type ElementRadius,
+} from "@/lib/elementRadius";
 import {
   broadcastSettingsChange,
 } from "@/lib/settingsChanged";
@@ -45,7 +45,7 @@ const MOTION_LABELS: Record<MotionLevel, string> = {
 };
 
 // The pill is keyed by strings; the radius stays numeric everywhere else.
-const CARD_RADIUS_CONTROL_OPTIONS = CARD_RADIUS_OPTIONS.map((value) => ({
+const ELEMENT_RADIUS_CONTROL_OPTIONS = ELEMENT_RADIUS_OPTIONS.map((value) => ({
   value: String(value),
   label: value === 0 ? "Square" : String(value),
 }));
@@ -55,7 +55,7 @@ export function AppearanceSection() {
   const [bottomActionBarHidden, setBottomActionBarHidden] = useState(
     getStoredBottomActionBarHidden,
   );
-  const [cardRadius, setCardRadius] = useState<CardRadius>(getStoredCardRadius);
+  const [elementRadius, setElementRadius] = useState<ElementRadius>(getStoredElementRadius);
   // On means the menus' own window, off the page (SPEC_MENU_WINDOW.md, МО33).
   const [menusBeyondEdges, setMenusBeyondEdges] = useState(() => menuMode() === "window");
   // The level in force, the system's choice included, heard as it changes
@@ -90,11 +90,11 @@ export function AppearanceSection() {
     chooseMenuMode(checked ? "window" : "web");
   };
 
-  const handleCardRadiusChange = (raw: string) => {
-    const value = Number(raw) as CardRadius;
-    setCardRadius(value);
-    applyCardRadius(value);
-    broadcastSettingsChange(CARD_RADIUS_STORAGE_KEY);
+  const handleElementRadiusChange = (raw: string) => {
+    const value = Number(raw) as ElementRadius;
+    setElementRadius(value);
+    applyElementRadius(value);
+    broadcastSettingsChange(ELEMENT_RADIUS_STORAGE_KEY);
   };
 
   return (
@@ -125,9 +125,9 @@ export function AppearanceSection() {
         label="Element corners"
         caption="Corner radius of elements and their images, in pixels"
       >
-        <Tabs value={String(cardRadius)} onValueChange={handleCardRadiusChange} className="gap-0">
+        <Tabs value={String(elementRadius)} onValueChange={handleElementRadiusChange} className="gap-0">
           <TabsList variant="chrome" size="panel" aria-label="Element corners">
-            {CARD_RADIUS_CONTROL_OPTIONS.map((option) => (
+            {ELEMENT_RADIUS_CONTROL_OPTIONS.map((option) => (
               <TabsTrigger key={option.value} value={option.value}>{option.label}</TabsTrigger>
             ))}
           </TabsList>

@@ -129,7 +129,7 @@ async function importBlock(
 ): Promise<void> {
   const titleText = block.title || `arena-${block.id}`;
   const slug = uniqueSlug(slugify(titleText), existingSlugs);
-  const blockType = mapBlockType(block.class);
+  const frontmatterType = mapBlockType(block.class);
 
   let mediaFile: string | null = null;
   let thumbnailFile: string | null = null;
@@ -162,7 +162,7 @@ async function importBlock(
   }
 
   // Build frontmatter
-  const fm: Record<string, unknown> = { type: blockType };
+  const fm: Record<string, unknown> = { type: frontmatterType };
   if (block.title) fm.title = block.title;
   if (block.description) fm.description = block.description;
   if (block.source?.url) fm.url = block.source.url;
@@ -205,7 +205,7 @@ async function main() {
   console.log("");
 
   const existingSlugs = new Set<string>();
-  let totalBlocks = 0;
+  let totalElements = 0;
   let totalDownloads = 0;
 
   for (const [slug, title] of Object.entries(CHANNELS)) {
@@ -227,7 +227,7 @@ async function main() {
     for (const block of blocks) {
       try {
         await importBlock(block, [tag], existingSlugs);
-        totalBlocks++;
+        totalElements++;
         if (block.class === "Image" || block.class === "Attachment") totalDownloads++;
       } catch (e) {
         console.log(`  Error importing block ${block.id}: ${e}`);
@@ -242,7 +242,7 @@ async function main() {
     console.log("");
   }
 
-  console.log(`Done! Total: ${totalBlocks} blocks, ${totalDownloads} media files`);
+  console.log(`Done! Total: ${totalElements} blocks, ${totalDownloads} media files`);
   console.log(`Run the app and select vault: ${VAULT_PATH}`);
 }
 

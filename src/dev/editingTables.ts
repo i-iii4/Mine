@@ -60,7 +60,7 @@ export interface EditingTableHandle {
   cellText(): Promise<string>;
   /** What the cells of the range show, row by row. */
   rangeCells(): Promise<string[][]>;
-  /** The commands the open card's `Table` menu offers now. */
+  /** The commands the open element's `Table` menu offers now. */
   menu(): Promise<string[]>;
   /** Run a command of the active table, as its menu does. */
   command(id: string): Promise<boolean>;

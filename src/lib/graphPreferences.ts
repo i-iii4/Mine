@@ -1,4 +1,4 @@
-// Which extra links between cards the graph draws (SPEC_GRAPH_VIEW.md,
+// Which extra links between elements the graph draws (SPEC_GRAPH_VIEW.md,
 // «Панель графа»).
 //
 // One value for every tab and window, kept between launches in one object
@@ -17,9 +17,9 @@ import { broadcastSettingsChange } from "@/lib/settingsChanged";
 
 export const GRAPH_PREFERENCES_STORAGE_KEY = "mine.graphPreferences";
 
-/** The links between cards the graph may leave out. */
+/** The links between elements the graph may leave out. */
 export interface GraphPreferences {
-  /** Body wikilinks between cards, and from a card to a collection page. */
+  /** Body wikilinks between elements, and from an element to a collection page. */
   include_wikilinks: boolean;
   /** Related-note provenance links recorded by Mine. */
   include_related_notes: boolean;

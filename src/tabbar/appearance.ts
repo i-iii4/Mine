@@ -1,7 +1,7 @@
 // The bar's look and motion follow the app's settings: applied before the first render,
 // as the settings window does (src/settings/main.tsx), and again whenever the
 // settings window changes one (src/lib/settingsChanged.ts). The bar shows no
-// cards, so only the settings that reach the chrome matter here.
+// elements, so only the settings that reach the chrome matter here.
 
 import { useEffect } from "react";
 import {

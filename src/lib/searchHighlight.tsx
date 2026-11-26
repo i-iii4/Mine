@@ -1,4 +1,4 @@
-// Shared search-highlight rendering for feed cards and the search overlay.
+// Shared search-highlight rendering for feed elements and the search overlay.
 //
 // The backend returns plain excerpt text plus char ranges (SPEC_SEARCH.md →
 // Match Metadata). Rendering draws the design-system search marker — a real

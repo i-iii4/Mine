@@ -11,14 +11,14 @@ import { useCallback, useEffect, useState } from "react";
 import { revealInFinder } from "@/lib/systemActions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { NotificationAnchor, NotificationCard } from "@/components/NotificationCard";
+import { NotificationAnchor, NoticePanel } from "@/components/NoticePanel";
 import {
   cloudRecommendationState,
   dismissCloudRecommendation,
 } from "@/lib/commands";
 
 interface CloudRecommendationProps {
-  /** The active space; the card re-evaluates when it changes. */
+  /** The active space; the notice re-evaluates when it changes. */
   vaultPath: string;
   /** Bumped by the app when a sync pass lands — waits may have just repeated. */
   refreshToken?: number;
@@ -35,7 +35,7 @@ export function CloudRecommendation({ vaultPath, refreshToken = 0 }: CloudRecomm
         if (!cancelled) setDue(state.due);
       })
       .catch(() => {
-        // No answer, no card: the advice must never surface as an error.
+        // No answer, no notice: the advice must never surface as an error.
       });
     return () => {
       cancelled = true;
@@ -52,7 +52,7 @@ export function CloudRecommendation({ vaultPath, refreshToken = 0 }: CloudRecomm
   return (
     <NotificationAnchor>
       <div data-cloud-recommendation="">
-        <CloudRecommendationCard
+        <CloudRecommendationNotice
           neverAgain={neverAgain}
           onNeverAgainChange={setNeverAgain}
           onReveal={() => revealInFinder(vaultPath)}
@@ -63,9 +63,9 @@ export function CloudRecommendation({ vaultPath, refreshToken = 0 }: CloudRecomm
   );
 }
 
-/// The card itself, free of IPC, so the design-system showcase can draw it
+/// The notice itself, free of IPC, so the design-system showcase can draw it
 /// with fixed inputs — the same split every other drawn state uses.
-export function CloudRecommendationCard({
+export function CloudRecommendationNotice({
   neverAgain,
   onNeverAgainChange,
   onReveal,
@@ -77,8 +77,8 @@ export function CloudRecommendationCard({
   onClose: () => void;
 }) {
   return (
-    <div data-cloud-recommendation-card="">
-      <NotificationCard
+    <div data-cloud-recommendation-notice="">
+      <NoticePanel
         title="Elements are loading slowly"
         onClose={onClose}
         closeLabel="Dismiss recommendation"
@@ -107,7 +107,7 @@ export function CloudRecommendationCard({
           />
           Don’t show again
         </label>
-      </NotificationCard>
+      </NoticePanel>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { ChromeNameField, type ChromeNameFieldHandle } from "./ChromeNameField";
 import { TooltipProvider } from "./ui/tooltip";
 
 // The one way a name in the top row's path is renamed in place: the open
-// card's file and, since 31.10.2026, the collection the feed shows.
+// element's file and, since 31.10.2026, the collection the feed shows.
 describe("ChromeNameField", () => {
   function field(save: (typed: string) => Promise<void>, resetKey = "one") {
     const element = (key: string) => (
@@ -25,7 +25,7 @@ describe("ChromeNameField", () => {
     return { ...view, rerenderWith: (key: string) => view.rerender(element(key)) };
   }
 
-  // SPEC_FRONTEND.md, «RenameBlockDialog»: the open card's `Rename…` comes in
+  // SPEC_FRONTEND.md, «RenameElementDialog»: the open element's `Rename…` comes in
   // by the click's own way.
   it("opens from elsewhere as a click does: cursor at the end, Enter saves, Escape keeps the name", async () => {
     const save = vi.fn(async () => undefined);

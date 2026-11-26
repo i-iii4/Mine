@@ -78,7 +78,17 @@ const MARKDOWN_DOCUMENTS = new Set([
 
 /** The areas where the DOM sense check runs over the repository (ЭН9.6):
  *  part Ч3 adds `src/`, part Ч4 adds `extension/` (ЭН10). */
-export const DOM_CHECK_ROOTS = [];
+export const DOM_CHECK_ROOTS = ['src/'];
+
+/** The program `bunx tsc --noEmit` checks (tsconfig.json), and the findings
+ *  of the DOM sense check in the areas of DOM_CHECK_ROOTS. */
+export function repositoryDomFindings(root = repositoryRoot) {
+  const config = ts.readConfigFile(join(root, 'tsconfig.json'), ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+  const program = ts.createProgram(parsed.fileNames, parsed.options);
+  const own = (file) => !file.includes('/node_modules/') && DOM_CHECK_ROOTS.some((area) => file.startsWith(join(root, area)));
+  return domSenseFindings(program, own).map((finding) => ({ ...finding, file: finding.file.slice(root.length + 1) }));
+}
 
 // ─── Words ──────────────────────────────────────────────────────────────────
 
@@ -180,7 +190,13 @@ export function loadExceptions(path = exceptionsPath) {
 export function fileWords(file, text, { foreign, exceptions }, used = { foreign: new Map(), exceptions: new Map() }) {
   const found = [];
   for (const segment of file.split('/')) {
-    for (const word of englishWords(segment)) found.push({ ...word, line: 0, place: 'path' });
+    // A path names a word of another product as a text does: `CodeBlock.tsx`.
+    let name = segment;
+    for (const entry of foreign) {
+      if (entry.scope) continue;
+      name = name.replace(entry.expression, (match) => ' '.repeat(match.length));
+    }
+    for (const word of englishWords(name)) found.push({ ...word, line: 0, place: 'path' });
   }
   if (OWN_FILES.has(file) || text === null) return found;
 
@@ -320,8 +336,9 @@ function platformElementNames(program) {
   return names;
 }
 
-/** Whether `type` is a DOM node, a React element or a node of hast. */
-function domSenseType(type, checker, nodeType) {
+/** Whether `type` is a DOM node, a React element or a node of hast.
+ *  `react: false` leaves React elements out. */
+function domSenseType(type, checker, nodeType, { react = true } = {}) {
   const NOT_A_TYPE = ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never;
   const parts = type.isUnion() ? type.types : [type];
   return parts.some((part) => {
@@ -331,7 +348,7 @@ function domSenseType(type, checker, nodeType) {
     const declaration = symbol?.declarations?.[0];
     if (!declaration) return false;
     const where = declaration.getSourceFile().fileName;
-    if (/\/node_modules\/@types\/react\//.test(where)) return ['ReactElement', 'ReactNode', 'ReactPortal', 'Element'].includes(symbol.name);
+    if (/\/node_modules\/@types\/react\//.test(where)) return react && ['ReactElement', 'ReactNode', 'ReactPortal', 'Element'].includes(symbol.name);
     if (/\/node_modules\/@types\/hast\//.test(where)) return true;
     return false;
   });
@@ -368,10 +385,13 @@ export function domSenseFindings(program, isOwnFile) {
             findings.push({ file: source.fileName, line: at, name, reason: `holds ${checker.typeToString(type)}: a DOM node is \`node\` (ЭН2.1)` });
           }
         } else if (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) {
+          // A function that gives a React element is a component or draws
+          // one: its name says what it draws, `FeedElement` (ЭН4). A function
+          // that gives a DOM node or a node of hast says `node`.
           const signature = checker.getSignatureFromDeclaration(node);
           const predicate = signature && checker.getTypePredicateOfSignature(signature);
           const returned = predicate?.type ?? (signature && checker.getReturnTypeOfSignature(signature));
-          if (returned && domSenseType(returned, checker, nodeType)) {
+          if (returned && domSenseType(returned, checker, nodeType, { react: false })) {
             findings.push({ file: source.fileName, line: at, name, reason: `gives ${checker.typeToString(returned)}: a DOM node is \`node\` (ЭН2.1)` });
           }
         } else if (kind && domSenseType(checker.getDeclaredTypeOfSymbol(checker.getSymbolAtLocation(node.name)), checker, nodeType)) {
@@ -442,7 +462,9 @@ function main(argv) {
     }
   }
   for (const line of stale) console.error(line);
-  return problems.length || stale.length ? 1 : 0;
+  const dom = repositoryDomFindings();
+  for (const finding of dom) console.error(`${finding.file}:${finding.line} ${finding.name}: ${finding.reason}`);
+  return problems.length || stale.length || dom.length ? 1 : 0;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

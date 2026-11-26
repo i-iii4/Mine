@@ -1,4 +1,4 @@
-// The feed's spacing, Display's Spacing: the gap between the feed's cards and
+// The feed's spacing, Display's Spacing: the gap between the feed's elements and
 // the feed's insets, nothing else (user's decision of 15.11.2026). The shell
 // outside the feed keeps its own interval, 16px (`--shell-rhythm`,
 // global.css), and the chrome its 8px inset (`--chrome-edge-pad`).
@@ -54,7 +54,7 @@ function readVar(): DensityStep {
 }
 
 function subscribe(onChange: () => void): () => void {
-  // The value lives in the root element's inline style.
+  // The value lives in the root node's inline style.
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, {
     attributes: true,

@@ -31,13 +31,13 @@ Phase 11 закрыта как доказуемая миграция, а не к
 `Grid.tsx`. Production-код содержит весь целевой deterministic stack:
 
 - `src/workers/fontMetrics.worker.ts` и `src/lib/fontMetrics.ts`;
-- `src/lib/wordWrap.ts` и `src/lib/cardHeight.ts`;
+- `src/lib/wordWrap.ts` и `src/lib/elementHeight.ts`;
 - bucket visibility index в `src/lib/masonryLayout.ts`;
 - generation-aware `src/lib/layoutCache.ts`;
 - `src/hooks/useGridScroll.ts` с RAF path и bounded anti-blank sync commit.
 
 Production Grid больше не использует DOM-measured heights как источник layout.
-`computeCardHeight()` является source of truth для masonry geometry; media
+`computeElementHeight()` является source of truth для masonry geometry; media
 dimensions дают точные media envelopes, word metrics дают deterministic text
 envelopes, а отсутствие worker metrics деградирует в conservative fallback
 после завершения попытки загрузки metrics. DOM measurement сохранён только как
@@ -121,15 +121,15 @@ src/
 ├── lib/
 │   ├── fontMetrics.ts              # Worker client: postMessage protocol, IndexedDB cache
 │   ├── wordWrap.ts                 # Чистая функция word-wrap: (widths, maxWidth) → lineCount
-│   ├── cardHeight.ts               # computeCardHeight(block, columnWidth, metrics) → height
-│   ├── cardHeightDrift.ts          # Shadow-validation measured vs deterministic height report
+│   ├── elementHeight.ts               # computeElementHeight(block, columnWidth, metrics) → height
+│   ├── elementHeightDrift.ts          # Shadow-validation measured vs deterministic height report
 │   ├── masonryLayout.ts            # Extended: + bucket visibility index
 │   └── layoutCache.ts              # LRU cache для layout'ов каналов
 ├── hooks/
 │   └── useGridScroll.ts            # RAF-coalesced scroll state + anti-blank sync commit
 ├── components/
 │   ├── Grid.tsx                    # Переписан: виртуализированная JS-раскладка, без measurement
-│   └── Card.tsx                    # Минорные правки: will-change, фикс line-heights
+│   └── FeedElement.tsx                    # Минорные правки: will-change, фикс line-heights
 └── types/
     └── fontMetrics.ts              # WordWidths, FontHash, WorkerMessage protocol
 ```
@@ -171,7 +171,7 @@ export interface WordWidths {
 /** Кэшированные word widths для блока, версии шрифта и measured text fingerprint */
 export interface CachedWordWidths {
   cacheKey: string;
-  blockId: number;
+  elementId: number;
   fontHash: FontHash;
   textHash: string;
   widths: WordWidths;
@@ -179,7 +179,7 @@ export interface CachedWordWidths {
 
 /** Main-thread cache identity; IndexedDB keyed by cacheKey, worker keyed by id */
 export interface FontMetricsCacheIdentity {
-  blockId: number;
+  elementId: number;
   fontHash: FontHash;
   textHash: string;
   cacheKey: string;
@@ -211,7 +211,7 @@ export function countLines(
 
 Реализация: greedy word-wrap loop. Для каждого слова проверяется влезает ли `currentLineWidth + spaceWidth + wordWidth <= maxWidth`. Если нет — инкремент lineCount, начать новую строку. O(word_count).
 
-### `src/lib/cardHeight.ts`
+### `src/lib/elementHeight.ts`
 
 ```ts
 import type { LightBlock } from "@/types";
@@ -229,7 +229,7 @@ export const GAP = 32;
  * @param wordWidths   — pre-computed word metrics из Canvas measureText,
  *                       или null если ещё не вычислены (использует fallback)
  */
-export function computeCardHeight(
+export function computeElementHeight(
   block: LightBlock,
   columnWidth: number,
   wordWidths: WordWidths | null,
@@ -239,7 +239,7 @@ export function computeCardHeight(
 Одна формула для всех карточек (06.10.2026,
 [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md), Е13): вид записи на высоту не
 влияет, только показанное содержимое из описания карточки
-(`deriveCardLayoutDescriptor`):
+(`deriveElementLayoutDescriptor`):
 
 - линия рамки: 1 px сверху и снизу;
 - медиа, если показано: `round(innerWidth / aspectRatio)`, где `innerWidth`
@@ -247,13 +247,13 @@ export function computeCardHeight(
   источник, форму артефакта превью (`preview_width / preview_height`),
   клампленную в `1:2 … 2:1`; пока артефакт не создан, пропорция `null` и
   слот берёт предварительный конверт `PROVISIONAL_MEDIA_ASPECT`
-  (`data-card-preview-geometry="pending"`), а не выдуманный квадрат. Полный
+  (`data-element-preview-geometry="pending"`), а не выдуманный квадрат. Полный
   контракт: [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md);
 - текстовая часть, если показана: строки заголовка (до 2), текста (до 3 под
   медиа, до 8 без медиа) и автора (1), перенесённые по ширине
   `innerWidth − 16` через `wordWidths`, с зазорами Д25 из
-  [cardTypography.ts](src/lib/cardTypography.ts);
-- не меньше `CARD_HOVER_ACTION_MIN_HEIGHT` (90 px). Карточка без содержимого
+  [elementTypography.ts](src/lib/elementTypography.ts);
+- не меньше `ELEMENT_HOVER_ACTION_MIN_HEIGHT` (90 px). Карточка без содержимого
   ровно такой высоты.
 
 Отдельных правил у ссылки (прежний подвал и слот 16:9), файла (прежняя
@@ -330,7 +330,7 @@ export function getVisibleItemsFromIndex(
 /**
  * Получить word widths для набора блоков.
  * Сначала читает из IndexedDB, недостающее вычисляет в Worker.
- * Возвращает Map<blockId, WordWidths>.
+ * Возвращает Map<elementId, WordWidths>.
  *
  * Ожидает что document.fonts.ready уже resolved перед первым вызовом.
  */
@@ -350,8 +350,8 @@ export async function invalidateFontCache(): Promise<void>;
 1. Проверить `document.fonts.ready` (если первый вызов)
 2. Вычислить `fontHash` (кэширован после первого вычисления)
 3. Открыть IndexedDB database `arena-font-metrics`, object store `wordWidths`
-4. Для каждого блока построить `FontMetricsCacheIdentity`: `(blockId, fontHash, textHash, cacheKey)`
-5. Проверить наличие в кэше по `cacheKey`, дополнительно сверяя `blockId`, `fontHash` и `textHash`
+4. Для каждого блока построить `FontMetricsCacheIdentity`: `(elementId, fontHash, textHash, cacheKey)`
+5. Проверить наличие в кэше по `cacheKey`, дополнительно сверяя `elementId`, `fontHash` и `textHash`
 6. Собрать список `missing` блоков
 7. Если `missing.length === 0` → вернуть Map из кэша
 8. Иначе — отправить `missing` в worker через `postMessage`
@@ -377,7 +377,7 @@ render-ready-статус и идёт через скелетон до прих�
 Grid передаёт в `fetchWordWidths` только блоки со сменившейся font-metrics cache
 identity (`createFontMetricsCacheIdentity`, `src/components/Grid.tsx`) — новые или
 отредактированные, а не весь массив. `wordWidthsMap` и `wordWidthsIdentityRef`
-мержатся инкрементально по мере ответов worker'а: no-op refresh (`reconcileBlocks`
+мержатся инкрементально по мере ответов worker'а: no-op refresh (`reconcileElements`
 вернул тот же контент в новом массиве) не роняет уже вычисленные метрики и не
 заставляет worker пересчитывать весь корпус. Обе структуры прунятся до живого
 множества блоков — удаляются id вне текущего `blocks` и записи с несовпавшим
@@ -491,13 +491,13 @@ export function Grid({ blocks, parentWidth, ... }: GridProps) {
 
 Никакого `measuredHeights`, `pendingHeightsRef`, `isScrolling`, `flushPendingHeights`, `useLayoutEffect` для anchoring — всё удалено. Единственное состояние связанное со scroll — через `useGridScroll` hook, который использует `useSyncExternalStore` для минимизации ре-рендеров.
 
-### `src/components/Card.tsx` — правки
+### `src/components/FeedElement.tsx` — правки
 
 - Каждая card-wrapper `div` получает `className="will-change-transform"` (через Tailwind)
 - Inline стиль: `transform: translate3d(${x}px, ${y}px, 0)` (force 3d для GPU layer)
-- Фиксация line-height и font-size на `cardHeight.ts` константы (20px для display title, 18px для preview, 14px base)
-- Контейнеры с текстом получают `line-clamp-N` с фиксированным N соответствующим `computeCardHeight` максимальным значениям
-- Число строк текста под медиа зависит от ширины колонки: до 3, в колонке уже `FEED_COLUMN_MIN_WIDTH_PX` (220 px) до 2 (SPEC_NARROW_WINDOW.md, У14, решение пользователя 16.10.2026). Его даёт одна функция `cardTextMaxLines` в `cardHeight.ts` и для `line-clamp-N`, и для `computeCardHeight`; лента передаёт ширину колонки карточкам через `CardColumnWidthContext`, `MeasurementPass` лежит под тем же контекстом. Ширина колонки входит в `LayoutGenerationKey`, поэтому переход через 220 px пересчитывает высоты
+- Фиксация line-height и font-size на `elementHeight.ts` константы (20px для display title, 18px для preview, 14px base)
+- Контейнеры с текстом получают `line-clamp-N` с фиксированным N соответствующим `computeElementHeight` максимальным значениям
+- Число строк текста под медиа зависит от ширины колонки: до 3, в колонке уже `FEED_COLUMN_MIN_WIDTH_PX` (220 px) до 2 (SPEC_NARROW_WINDOW.md, У14, решение пользователя 16.10.2026). Его даёт одна функция `elementTextMaxLines` в `elementHeight.ts` и для `line-clamp-N`, и для `computeElementHeight`; лента передаёт ширину колонки карточкам через `ElementColumnWidthContext`, `MeasurementPass` лежит под тем же контекстом. Ширина колонки входит в `LayoutGenerationKey`, поэтому переход через 220 px пересчитывает высоты
 
 ---
 
@@ -512,10 +512,10 @@ export function Grid({ blocks, parentWidth, ... }: GridProps) {
 4.   Недостающие блоки отправляются в Worker
 5.   Worker вычисляет word widths через OffscreenCanvas.measureText
 6.   Результаты записываются в IndexedDB
-7.   Возврат Map<blockId, WordWidths>
+7.   Возврат Map<elementId, WordWidths>
 8. Grid.tsx: computeMasonryLayout(blocks, parentWidth, wordWidthsMap)
 9.   LayoutCache.get(blocks, parentWidth) — если hit, возврат
-10.  Иначе вычисление через computeCardHeight для каждого блока
+10.  Иначе вычисление через computeElementHeight для каждого блока
 11.  LayoutCache.set(...)
 12. Grid.tsx: createVisibilityIndex(layout)
 13. Первый render: visibleItems = items в initial viewport
@@ -576,7 +576,7 @@ export function Grid({ blocks, parentWidth, ... }: GridProps) {
 
 1. **Никакого DOM measurement на hot path.** `getBoundingClientRect`, `clientHeight`, `offsetHeight` запрещены в Grid.tsx и всех его descendant'ах после mount'а. Исключение — `ResizeObserver` на parentRef для измерения width/height scrollport.
 
-2. **Pure functions для layout computation.** `computeCardHeight`, `computeMasonryLayout`, `createVisibilityIndex`, `getVisibleItemsFromIndex` — все pure, без side effects, без DOM зависимостей. Тестируемы без jsdom.
+2. **Pure functions для layout computation.** `computeElementHeight`, `computeMasonryLayout`, `createVisibilityIndex`, `getVisibleItemsFromIndex` — все pure, без side effects, без DOM зависимостей. Тестируемы без jsdom.
 
 3. **Scroll не триггерит React state change на каждый pixel.** `scrollTop`
 живёт в ref; ordinary scroll coalesced через RAF и обновляет React только при
@@ -637,17 +637,17 @@ Phase 11 закрыта через доказуемые вертикальные
 
 ### Шаг 1: Cache correctness hardening
 
-- `fontMetrics` cache key включает `blockId`, `fontHash` и measured text
+- `fontMetrics` cache key включает `elementId`, `fontHash` и measured text
   fingerprint.
-- IndexedDB store мигрирует на `cacheKey`; старый `blockId`-only кэш
+- IndexedDB store мигрирует на `cacheKey`; старый `elementId`-only кэш
   пересоздаётся, потому что это derived artifact.
 - Unit tests доказывают: same-id text edit меняет cache key; изменения вне
   measured preview prefix не инвалидируют кэш.
 
 ### Шаг 2: Deterministic geometry proof gate
 
-- Добавить shadow-validation между `computeCardHeight()` и фактической высотой
-  `MeasureCard` для текущего generation.
+- Добавить shadow-validation между `computeElementHeight()` и фактической высотой
+  `MeasureFeedElement` для текущего generation.
 - Собирать drift по типам карточек: max, p95, mean, count.
 - Публиковать отчёт в `window.__MINE_FEED_SCROLL_DEBUG__.heightDrift`:
   `status`, `softBudgetPx`, `hardBudgetPx`, `exactSampleCount`,
@@ -678,7 +678,7 @@ Phase 11 закрыта через доказуемые вертикальные
 - Live layout переключён на fully deterministic path.
 - Production measurement infrastructure removed: no `heightCache`, no
   production `MeasurementPass`, no cached measured height authority.
-- `MeasureCard` remains only for explicit height-drift audit.
+- `MeasureFeedElement` remains only for explicit height-drift audit.
 - Browser acceptance: `bun run test:feed-scroll` passes with no blank viewport,
   no skeleton-only viewport and `p95/max heightDrift = 0`.
 
@@ -697,14 +697,14 @@ Phase 11 закрыта через доказуемые вертикальные
    предварительный конверт `PROVISIONAL_MEDIA_ASPECT` (с 06.10.2026 и у
    картинки, прежде у неё была своя высота 240 px), изображение заполняет его
    через `object-cover`, поэтому пустой полосы нет. Поверхность помечается
-   `data-card-preview-geometry="pending"`: конверт это состояние, а не
+   `data-element-preview-geometry="pending"`: конверт это состояние, а не
    измерение, и квадрат здесь выдал бы незнание за факт. Graphic surface обязана занимать полную
    ширину (`w-full`), а не выводить ширину из выданной ей высоты: при
    `aspect-ratio` с одной лишь заданной высотой любое расхождение между
    committed height и render ratio сжимает графику от края карточки. Полная
    ширина плюс `object-cover` поглощают расхождение по той оси, которой владеет
    layout. Браузерный feed-аудит меряет это: ширина
-   `[data-card-graphic-surface]` не может быть меньше контентной ширины своего
+   `[data-element-graphic-surface]` не может быть меньше контентной ширины своего
    контейнера. Если загруженная image-карточка ещё не
    имела детерминированной геометрии, первое `thumb:updated` немедленно
    обновляет текущий Grid snapshot; карточки с уже известными размерами
@@ -738,8 +738,8 @@ Phase 11 закрыта через доказуемые вертикальные
 ### Unit tests (vitest)
 
 - `wordWrap.test.ts` — countLines для разных входов
-- `cardHeight.test.ts` — computeCardHeight для каждого block_type, edge cases
-- `cardHeightDrift.test.ts` — drift aggregation, p95/max, fallback gating
+- `elementHeight.test.ts` — computeElementHeight для каждого block_type, edge cases
+- `elementHeightDrift.test.ts` — drift aggregation, p95/max, fallback gating
 - `masonryLayout.test.ts` — уже существует, добавить тесты для visibility index; минимум двух колонок («Число колонок»)
 - `fontMetrics.test.ts` — cache identity и, отдельно, IndexedDB/Worker client mocks
 - `layoutCache.test.ts` — LRU eviction, key hashing
@@ -827,11 +827,11 @@ Rationale: после C8 мы знаем, что «больше DOM» и «бы�
 
 | Approach | Problem |
 |---|---|
-| Use deterministic height immediately after adding `cardHeight.ts` | Any mismatch becomes a visual product regression: clip, overlap, white tail or scroll jump |
+| Use deterministic height immediately after adding `elementHeight.ts` | Any mismatch becomes a visual product regression: clip, overlap, white tail or scroll jump |
 | **Publish `heightDrift` diagnostics while keeping measured cache authority** (chosen) | Adds a proof layer without changing the exact-height source of truth |
 
-Rationale: `MeasureCard` remains the source of truth for exact cached heights
-while `computeCardHeight()` is being proven. The drift report is a gate, not a
+Rationale: `MeasureFeedElement` remains the source of truth for exact cached heights
+while `computeElementHeight()` is being proven. The drift report is a gate, not a
 second unbounded layout engine. It must be cheap, request-based in browser
 audit, low-priority and bounded to hidden measurement batches. Report
 aggregation is scheduled outside the scroll performance sample so diagnostics
@@ -848,8 +848,8 @@ cannot add latency to the scroll-readiness path.
 Rationale: once word metrics are ready, article/social/channel card envelopes are
 deterministic enough to render the visible Card. Media cards do not need word
 metrics. After the final production switch, hidden measurement no longer writes
-an exact height cache and no longer participates in layout. `MeasureCard` exists
-only as a requested dev audit for validating `computeCardHeight()` drift.
+an exact height cache and no longer participates in layout. `MeasureFeedElement` exists
+only as a requested dev audit for validating `computeElementHeight()` drift.
 
 ### 009: Production Grid uses deterministic layout only
 
@@ -857,7 +857,7 @@ only as a requested dev audit for validating `computeCardHeight()` drift.
 |---|---|
 | Keep exact measured heights as a background authority | Still preserves a second geometry source and can reintroduce stale/cache races |
 | Increase overscan/preload to hide white states | Does not remove the root cause and inflates DOM work |
-| **Use deterministic `computeCardHeight()` as the only production geometry source** (chosen) | One source of truth; scroll, resize, channel switch and layout cache all read the same pure geometry |
+| **Use deterministic `computeElementHeight()` as the only production geometry source** (chosen) | One source of truth; scroll, resize, channel switch and layout cache all read the same pure geometry |
 
 Rationale: Phase 11 drift audit showed `p95/max heightDrift = 0` on the
 synthetic browser gate. Keeping measured heights after that point would be
@@ -898,7 +898,7 @@ uses DOM measurement only when a developer explicitly requests drift validation.
 - Извлечение image dimensions на Rust backend при индексации — отдельный PR, независим
 - Оптимизация запроса ленты (`list_grid_elements`) для 10000+ блоков — возможно отдельная работа на SQLite индексы
 - Drag-and-drop карточек на теги — текущая `useDraggable` интеграция сохраняется as-is
-- Context menu, Detail view, CardHoverMenu — не трогаем
+- Context menu, Detail view, ElementHoverMenu — не трогаем
 - Sidebar resize (уже починен в отдельном PR — CSS variable path)
 
 ---
@@ -923,21 +923,21 @@ uses DOM measurement only when a developer explicitly requests drift validation.
 
 Находка Л1 [AUDIT_PERFORMANCE.md](AUDIT_PERFORMANCE.md), вариант (а), пункт 5 плана. Раньше любое изменение списка карточек заново считало подпись, содержимое и высоту каждой загруженной карточки и раскладывало ленту с первой карточки. Это правило меняет только объём работы: лента стоит так же, как стояла бы при раскладке с первой карточки.
 
-**Условие кэша.** Строка карточки (`LightElement`) это значение. Карточка, которая не изменилась, остаётся тем же объектом, изменившаяся получает новый объект. Так список собирают все три пути `App.tsx`: полное чтение и строка превью идут через `reconcileBlocks` (`src/lib/blockIdentity.ts`), страница дописывает новые объекты в конец. Объект строки после создания не правится. Поэтому всё, что прочитано из строки, хранится по объекту строки и живёт столько же, сколько объект.
+**Условие кэша.** Строка карточки (`LightElement`) это значение. Карточка, которая не изменилась, остаётся тем же объектом, изменившаяся получает новый объект. Так список собирают все три пути `App.tsx`: полное чтение и строка превью идут через `reconcileElements` (`src/lib/elementIdentity.ts`), страница дописывает новые объекты в конец. Объект строки после создания не правится. Поэтому всё, что прочитано из строки, хранится по объекту строки и живёт столько же, сколько объект.
 
 **Что хранится при карточке.**
 
 | Что | Где | От чего ещё зависит |
 |---|---|---|
-| Разобранный манифест превью и содержимое карточки (`parsePreviewManifest`, `deriveCardContent`) | `src/lib/cardLayout.ts` | ни от чего |
-| Описание карточки в виде ленты (`deriveCardLayoutDescriptor`) | `src/lib/cardLayout.ts` | вид `Show` |
-| Отметка текста для замера слов (`cardTextIdentity`) | `src/lib/cardTextIdentity.ts` | хэш шрифта |
-| Хэш подписи раскладки (`blockLayoutSignatureHash`) | `src/lib/layoutGeneration.ts` | ни от чего |
-| Высота (`computeCardHeight`) | `src/lib/cardHeight.ts` | ширина колонки, вид `Show`, ширины слов карточки |
+| Разобранный манифест превью и содержимое карточки (`parsePreviewManifest`, `deriveElementContent`) | `src/lib/elementLayout.ts` | ни от чего |
+| Описание карточки в виде ленты (`deriveElementLayoutDescriptor`) | `src/lib/elementLayout.ts` | вид `Show` |
+| Отметка текста для замера слов (`elementTextIdentity`) | `src/lib/elementTextIdentity.ts` | хэш шрифта |
+| Хэш подписи раскладки (`elementLayoutSignatureHash`) | `src/lib/layoutGeneration.ts` | ни от чего |
+| Высота (`computeElementHeight`) | `src/lib/elementHeight.ts` | ширина колонки, вид `Show`, ширины слов карточки |
 
 Высота хранится одна, последняя: для другой ширины колонки, другого вида или других ширин слов она считается заново и заменяет прежнюю. Ширины слов сравниваются как объект: новый замер это новый объект.
 
-**Подпись карточки.** `buildBlockLayoutSignature` собирает поля строки, от которых зависит раскладка, и хэшируется целиком один раз. Заголовок и текст входят в неё хэшем текста, для которого замеряются слова (`textHash` отметки `cardTextIdentity`): высота читает заголовок и текст только через ширины этих слов и через то, пусты ли они. Так текст строки проходится один раз и для подписи, и для замера слов; раньше его хэшировали дважды. Остальные поля входят как есть: `id`, `block_type`, `card_kind`, автор, адрес, файл, миниатюра, первая картинка, размеры из строки и разобранный манифест превью.
+**Подпись карточки.** `buildElementLayoutSignature` собирает поля строки, от которых зависит раскладка, и хэшируется целиком один раз. Заголовок и текст входят в неё хэшем текста, для которого замеряются слова (`textHash` отметки `elementTextIdentity`): высота читает заголовок и текст только через ширины этих слов и через то, пусты ли они. Так текст строки проходится один раз и для подписи, и для замера слов; раньше его хэшировали дважды. Остальные поля входят как есть: `id`, `block_type`, `card_kind`, автор, адрес, файл, миниатюра, первая картинка, размеры из строки и разобранный манифест превью.
 
 **Ключ поколения.** `buildFeedSignature` (`src/lib/layoutGeneration.ts`) сворачивает хэши подписей карточек по порядку в один хэш списка и хранит значение свёртки после каждой карточки. Для нового списка свёртка продолжается с первой карточки, которая отличается от прежнего списка: дозагрузка сворачивает только новые карточки. Хэш списка не зависит от ширины колонки, вида и расстояния между карточками: `buildLayoutGenerationKey` добавляет их к ключу отдельными полями, и смена ширины не трогает ни одной подписи. Поле `edge` (хэш шести крайних подписей) из ключа убрано: хэш списка покрывает все карточки по порядку.
 
@@ -958,12 +958,12 @@ uses DOM measurement only when a developer explicitly requests drift validation.
 
 **Проверки.**
 
-- `src/lib/blockIdentity.test.ts`: изменение каждого поля строки даёт новый объект, неизменившаяся строка остаётся прежним объектом. Тест перебирает поля по образцу строки; поле, добавленное в `LightElement`, обязано появиться в образце (иначе файл не проходит проверку типов), и без сравнения в `lightBlockContentEqual` тест падает.
+- `src/lib/elementIdentity.test.ts`: изменение каждого поля строки даёт новый объект, неизменившаяся строка остаётся прежним объектом. Тест перебирает поля по образцу строки; поле, добавленное в `LightElement`, обязано появиться в образце (иначе файл не проходит проверку типов), и без сравнения в `lightElementContentEqual` тест падает.
 - `src/components/grid/feedLayout.test.ts`: после дозагрузки, изменения карточки, прихода ширин слов, ухода и перестановки карточек, смены ширины, расстояния и вида раскладка равна раскладке прежним способом: каждая высота заново, каждая карточка с первой. Изменённая карточка получает новую высоту, а не высоту из кэша; неизменившиеся карточки сохраняют объекты позиций.
 - `src/components/Grid.feedGrowth.test.tsx`: то же на странице: высота и место изменённой карточки, места и число перерисовок остальных после изменения, дозагрузки и ухода карточки, ключ поколения.
 - `src/lib/masonryLayout.test.ts`: продолжение раскладки равно раскладке с первой карточки на случайных списках, с памятью колонок и без неё, включая отказ от памяти по правилу формы ленты.
 - `src/lib/layoutGeneration.test.ts`: хэш списка при продолжении равен хэшу, посчитанному заново; часть ключа о карточках не меняется с шириной.
-- `src/lib/cardLayout.test.ts`, `src/lib/cardHeight.test.ts`, `src/lib/cardTextIdentity.test.ts`: строка читается один раз, изменённая строка читается заново, высота не переходит между шириной, видом и наборами ширин слов.
+- `src/lib/elementLayout.test.ts`, `src/lib/elementHeight.test.ts`, `src/lib/elementTextIdentity.test.ts`: строка читается один раз, изменённая строка читается заново, высота не переходит между шириной, видом и наборами ширин слов.
 - `src/components/grid/wordMetrics.test.ts`, `src/components/grid/feedIndex.test.ts`: план замера слов и словари при дозагрузке, замене строки, уходе и перестановке карточек.
 - `bun run test:feed-growth`: [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md), «Проверка роста ленты».
 

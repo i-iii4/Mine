@@ -10,16 +10,16 @@ import {
   type MenuPanelHandlers,
 } from "./menuPanelSource";
 import { MENU_PANEL_STATUS_EVENT, MENU_PANEL_TO_SOURCE_EVENT } from "./menuPanelProtocol";
-import { cardMenuSpec, type CardMenuPicker } from "./cardMenuEntries";
+import { elementMenuSpec, type ElementMenuPicker } from "./elementMenuEntries";
 import { menuSpecSize } from "./menuSpec";
 import { MENU_MODE_STORAGE_KEY } from "./menuMode";
 import { SETTINGS_CHANGED_EVENT } from "./settingsChanged";
 import type { MenuAction, MenuOpener, MenuPanelCloseOutcome, MenuPanelToSource, MenuSpec } from "@/types";
 
-const PICKER: CardMenuPicker = { card: "card", selected: [], tags: [{ tag: "Web", count: 2 }], currentTag: null };
-const SPEC: MenuSpec = cardMenuSpec({ hasUrl: true, disconnectFrom: null, tableCommands: [], picker: PICKER });
-/** The same menu after the card joined a collection. */
-const CHANGED: MenuSpec = cardMenuSpec({ hasUrl: true, disconnectFrom: null, tableCommands: [], picker: { ...PICKER, selected: ["Web"] } });
+const PICKER: ElementMenuPicker = { element: "element", selected: [], tags: [{ tag: "Web", count: 2 }], currentTag: null };
+const SPEC: MenuSpec = elementMenuSpec({ hasUrl: true, disconnectFrom: null, tableCommands: [], picker: PICKER });
+/** The same menu after the element joined a collection. */
+const CHANGED: MenuSpec = elementMenuSpec({ hasUrl: true, disconnectFrom: null, tableCommands: [], picker: { ...PICKER, selected: ["Web"] } });
 const TOGGLE: MenuAction = { kind: "widget", id: "connect.picker", action: { kind: "toggle_collection", collection: "Web", connected: false } };
 const ANCHOR = { x: 100, y: 100, width: 24, height: 24 };
 const PLATE: MenuOpener = { kind: "plate" };

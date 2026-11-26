@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CARD_PEEK_SPRING_MS, CARD_PEEK_SPRING_RESPONSE_S } from "@/lib/cardPeek";
+import { ELEMENT_PEEK_SPRING_MS, ELEMENT_PEEK_SPRING_RESPONSE_S } from "@/lib/elementPeek";
 import { SPRING_RESPONSE_S } from "@/lib/spring";
 import {
   MOTION_EASE,
@@ -92,12 +92,12 @@ const token = (name: string): string => {
   return value;
 };
 
-/** The card's lift, the product's own compact motion with a path (С8.4): its
+/** The element's lift, the product's own compact motion with a path (С8.4): its
  *  time and curve, read from the tokens. */
-const liftUp = /^(\d+)ms var\(--card-lift-curve-up\)$/.exec(token("--lift-up"));
-const LIFT = curveProfile(token("--card-lift-curve-up"), Number(liftUp?.[1]));
-/** The card window's spring in Full: how a window moves when it flies. */
-const WINDOW_SPRING = springProfile(CARD_PEEK_SPRING_RESPONSE_S);
+const liftUp = /^(\d+)ms var\(--element-lift-curve-up\)$/.exec(token("--lift-up"));
+const LIFT = curveProfile(token("--element-lift-curve-up"), Number(liftUp?.[1]));
+/** The element window's spring in Full: how a window moves when it flies. */
+const WINDOW_SPRING = springProfile(ELEMENT_PEEK_SPRING_RESPONSE_S);
 /** The interface's spring in Full: the List and the table, the mark. */
 const INTERFACE_SPRING = springProfile(SPRING_RESPONSE_S);
 
@@ -108,7 +108,7 @@ describe("the system of motion values (SPEC_MOTION_LEVELS.md, «Отношени
     expect(WINDOW_SPRING.mainMs).toBeGreaterThan(LIFT.mainMs);
   });
 
-  it("moves a surface readably: no sharper than the card's lift, no slower than the window's flight", () => {
+  it("moves a surface readably: no sharper than the element's lift, no slower than the window's flight", () => {
     const surface = curveProfile(MOTION_SURFACE_EASE, MOTION_SURFACE_MS);
     // The main part of the path lasts at least as long as the lift's, the
     // most compact motion of the product, and the first frame takes no more
@@ -118,7 +118,7 @@ describe("the system of motion values (SPEC_MOTION_LEVELS.md, «Отношени
     // Minimal's window is this surface (ОУ2, ОУ3): more compact than Full's
     // flight, never slower.
     expect(surface.mainMs).toBeLessThanOrEqual(WINDOW_SPRING.mainMs);
-    expect(MOTION_SURFACE_MS).toBeLessThanOrEqual(CARD_PEEK_SPRING_MS);
+    expect(MOTION_SURFACE_MS).toBeLessThanOrEqual(ELEMENT_PEEK_SPRING_MS);
   });
 
   it("keeps the response curve off the surfaces: on it a window's leaving is a cut", () => {

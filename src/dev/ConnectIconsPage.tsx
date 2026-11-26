@@ -92,8 +92,8 @@ function Zone({ zone, children, className }: { zone: string; children: ReactNode
   return <div className={cn("inline-flex items-center gap-1.5 rounded-1 px-2 py-1.5", zone, className)}>{children}</div>;
 }
 
-/** The card's hover Connect: raised, 24 px, glyph 13 px (CardHoverMenu.tsx). */
-function CardConnect({ icon }: { icon: NamedIcon }) {
+/** The element's hover Connect: raised, 24 px, glyph 13 px (ElementHoverMenu.tsx). */
+function ElementConnect({ icon }: { icon: NamedIcon }) {
   return (
     <Button type="button" variant="raised" size="icon-xs" aria-label="Connect" tooltip={false}>
       <icon.Icon aria-hidden="true" />
@@ -101,7 +101,7 @@ function CardConnect({ icon }: { icon: NamedIcon }) {
   );
 }
 
-/** The open card's Connect: default, 32 px, word then glyph (Detail.tsx). */
+/** The open element's Connect: default, 32 px, word then glyph (Detail.tsx). */
 function DetailConnect({ icon }: { icon: NamedIcon }) {
   return (
     <Button type="button" variant="default" size="default" style={{ width: 150 }} tooltip={false}>
@@ -141,7 +141,7 @@ function CandidateCells({ icon }: { icon: NamedIcon }) {
         <Button type="button" variant="raised" size="icon-xs" aria-label="More" tooltip={false}>
           <MoreHorizontal aria-hidden="true" />
         </Button>
-        <CardConnect icon={icon} />
+        <ElementConnect icon={icon} />
       </Zone>
       <Zone zone="bg-background" className="border border-border">
         <DetailConnect icon={icon} />
@@ -151,7 +151,7 @@ function CandidateCells({ icon }: { icon: NamedIcon }) {
       </Zone>
       <Zone zone="bg-sidebar">
         <NewCollectionPlus />
-        <CardConnect icon={icon} />
+        <ElementConnect icon={icon} />
       </Zone>
     </div>
   );
@@ -230,7 +230,7 @@ function MetaphorSection({ group, tokens }: { group: Metaphor; tokens: Tokens })
 
 const CURRENT: Metaphor = {
   title: "Сейчас",
-  meaning: "ListPlus: карточку добавляют в список, которым коллекция стоит в боковом меню; голый плюс в Mine остаётся за созданием нового (New Collection, New Tab).",
+  meaning: "ListPlus: элемент добавляют в список, которым коллекция стоит в боковом меню; голый плюс в Mine остаётся за созданием нового (New Collection, New Tab).",
   connect: [CURRENT_CONNECT],
   disconnect: [{ name: "Unlink", Icon: Unlink }],
 };
@@ -249,7 +249,7 @@ function MagnifiedGrid() {
           <Zone zone="bg-card" className="p-2">
             {/* `zoom` scales layout too, so the button keeps its own proportions. */}
             <div style={{ zoom: 4 }}>
-              <CardConnect icon={icon} />
+              <ElementConnect icon={icon} />
             </div>
           </Zone>
           <span className="font-mono text-[10px] leading-3 text-muted-foreground">{icon.name}</span>
@@ -286,7 +286,7 @@ export function ConnectIconsPage() {
         <header className="grid gap-1">
           <h1 className="text-lg text-foreground">Значок для Connect</h1>
           <p className="text-sm text-muted-foreground">
-            Значки lucide по смыслу «связать карточку с коллекцией», сгруппированные по метафорам. Каждый нарисован настоящими компонентами на местах Connect в натуральную величину: кнопка карточки рядом с ⋯, кнопка открытой карточки, плашка бокового меню со значком перед словом и кнопка карточки рядом с New Collection. Слева светлая тема, справа тёмная. Ниже все кнопки карточки крупно, в 4 раза.
+            Значки lucide по смыслу «связать элемент с коллекцией», сгруппированные по метафорам. Каждый нарисован настоящими компонентами на местах Connect в натуральную величину: кнопка элемента рядом с ⋯, кнопка открытого элемента, плашка бокового меню со значком перед словом и кнопка элемента рядом с New Collection. Слева светлая тема, справа тёмная. Ниже все кнопки элемента крупно, в 4 раза.
           </p>
           <p className="text-xs text-tertiary-foreground">
             Плашка бокового меню сейчас без значка, шириной {SIDEBAR_ROW_ACTION_BUTTON_PX} px. Со значком Connect помещается в {SIDEBAR_ROW_ACTION_BUTTON_PX} px, а Connected и Disconnect нет (93 и 95 px), здесь плашка растёт по содержимому.
@@ -306,7 +306,7 @@ export function ConnectIconsPage() {
           <MetaphorSection key={group.title} group={group} tokens={tokens} />
         ))}
         <section className="grid gap-2">
-          <h2 className="text-sm text-foreground">Кнопка карточки крупно, в 4 раза</h2>
+          <h2 className="text-sm text-foreground">Кнопка элемента крупно, в 4 раза</h2>
           <div className="grid grid-cols-2 gap-3">
             <ThemePanel theme="light" tokens={tokens.light}>
               <MagnifiedGrid />

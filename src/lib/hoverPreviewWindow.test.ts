@@ -22,7 +22,7 @@ import {
   hoverPreviewWindowRowTop,
   hoverPreviewWindowTop,
   stepHoverPreviewSpring,
-  type HoverPreviewElementTarget,
+  type HoverPreviewNodeTarget,
   type HoverPreviewMeasure,
   type HoverPreviewPlace,
   type HoverPreviewTarget,
@@ -34,12 +34,12 @@ const FRAME_MS = 16;
 describe("the window's geometry (SPEC_ELEMENT_STATES.md, С7.11)", () => {
   const width = HOVER_PREVIEW_WINDOW_WIDTH_PX;
 
-  it("takes the card's width of С10.4 and the floating layer's margin", () => {
+  it("takes the element's width of С10.4 and the floating layer's margin", () => {
     expect(width).toBe(240);
     expect(FLOATING_LAYER_EDGE_PX).toBe(8);
   });
 
-  it("stands beside the panel: after the sidebar, before the open card's panel", () => {
+  it("stands beside the panel: after the sidebar, before the open element's panel", () => {
     expect(hoverPreviewWindowLeft({ left: 0, right: 280 }, 1400, "after")).toBe(280 + HOVER_PREVIEW_WINDOW_GAP_PX);
     expect(hoverPreviewWindowLeft({ left: 1100, right: 1400 }, 1400, "before")).toBe(1100 - HOVER_PREVIEW_WINDOW_GAP_PX - width);
   });
@@ -66,7 +66,7 @@ describe("the window's geometry (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     expect(hoverPreviewWindowRowTop({ top: 600, bottom: 640 }, 200, 800)).toBe(600 - HOVER_PREVIEW_WINDOW_GAP_PX - 200);
   });
 
-  it("fills a frame taller than the card by growing its media uniformly, never below 1", () => {
+  it("fills a frame taller than the element by growing its media uniformly, never below 1", () => {
     expect(hoverPreviewCoverScale(100, 200, 170)).toBe(1);
     expect(hoverPreviewCoverScale(200, 200, 170)).toBe(1);
     expect(hoverPreviewCoverScale(370, 200, 170)).toBe(2);
@@ -119,7 +119,7 @@ function triggerAt(centerY: number, span = { left: 0, right: 280 }): Element {
   } as unknown as Element;
 }
 
-/** What the component does: reads the measure, then says the card is ready. */
+/** What the component does: reads the measure, then says the element is ready. */
 function setup(options: {
   hold?: boolean;
   attending?: boolean;
@@ -136,11 +136,11 @@ function setup(options: {
     radius: 0,
   });
   const opener = new HoverPreviewOpener(() => state.attending);
-  const readCard = vi.fn(async (slug: string) => ({ slug }));
-  const preview = new HoverPreviewWindow<HoverPreviewElementTarget, { slug: string }>({
+  const readElement = vi.fn(async (slug: string) => ({ slug }));
+  const preview = new HoverPreviewWindow<HoverPreviewNodeTarget, { slug: string }>({
     opener,
     isAttending: () => state.attending,
-    readCard,
+    readElement,
     place: hoverPreviewBesidePanel(() => options.panel ?? { left: 0, right: 280 }, "after"),
     onShown: (target) => shown.push(target?.slug ?? null),
   });
@@ -151,13 +151,13 @@ function setup(options: {
     const pending = preview.getView()?.layers.find((layer) => layer.role === "pending");
     if (!pending || seen.has(pending.id)) return;
     seen.add(pending.id);
-    if (options.hold) held.push({ id: pending.id, slug: pending.card.slug });
-    else queueMicrotask(() => preview.prepared(pending.id, measureOf(pending.card.slug)));
+    if (options.hold) held.push({ id: pending.id, slug: pending.element.slug });
+    else queueMicrotask(() => preview.prepared(pending.id, measureOf(pending.element.slug)));
   });
-  const target = (slug: string, centerY = 400): HoverPreviewElementTarget => ({
+  const target = (slug: string, centerY = 400): HoverPreviewNodeTarget => ({
     key: `row:${slug}`,
     slug,
-    element: triggerAt(centerY),
+    node: triggerAt(centerY),
   });
   const flush = async () => {
     for (let index = 0; index < 8; index += 1) await Promise.resolve();
@@ -166,10 +166,10 @@ function setup(options: {
     vi.advanceTimersByTime(ms);
     await flush();
   };
-  const current = () => preview.getView()?.layers.filter((layer) => layer.role === "current").map((layer) => layer.card.slug);
+  const current = () => preview.getView()?.layers.filter((layer) => layer.role === "current").map((layer) => layer.element.slug);
   const last = () => paints[paints.length - 1]!;
   const shownTop = () => last().laidTop + last().translateY;
-  return { preview, state, paints, shown, readCard, held, target, flush, advance, current, last, shownTop, measureOf };
+  return { preview, state, paints, shown, readElement, held, target, flush, advance, current, last, shownTop, measureOf };
 }
 
 /** The first window, on `slug`'s trigger centred on `y`, its fade done. */
@@ -216,7 +216,7 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     const context = setup();
     await openAt(context, "a", 400);
     const painted = context.paints.length;
-    context.readCard.mockClear();
+    context.readElement.mockClear();
     for (let step = 0; step < 6; step += 1) {
       context.preview.pointer(context.target("a", 400));
       await context.advance(FRAME_MS);
@@ -225,11 +225,11 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     await context.advance(FRAME_MS * 4);
     expect(context.paints.length).toBe(painted);
     expect(context.last().moving).toBe(false);
-    expect(context.readCard).not.toHaveBeenCalled();
+    expect(context.readElement).not.toHaveBeenCalled();
     context.preview.dispose();
   });
 
-  it("goes to the next trigger with its card in one motion by the spring, and rests with no layer", async () => {
+  it("goes to the next trigger with its element in one motion by the spring, and rests with no layer", async () => {
     const context = setup();
     await openAt(context, "a", 200);
     const left = context.last().left;
@@ -294,7 +294,7 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     context.preview.dispose();
   });
 
-  it("on a fast pass changes neither its card nor its place, and both together when attending resumes", async () => {
+  it("on a fast pass changes neither its element nor its place, and both together when attending resumes", async () => {
     const context = setup({ hold: true });
     context.preview.pointer(context.target("a", 200));
     await context.advance(HOVER_PREVIEW_COLD_OPEN_DELAY_MS);
@@ -302,14 +302,14 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     await context.advance(HOVER_INTENT.fadeInMs + FRAME_MS);
     const painted = context.paints.length;
     const top = context.shownTop();
-    context.readCard.mockClear();
+    context.readElement.mockClear();
 
     context.state.attending = false;
     for (const [slug, y] of [["b", 300], ["c", 400], ["d", 500]] as const) {
       context.preview.pointer(context.target(slug, y));
       await context.advance(FRAME_MS);
     }
-    expect(context.readCard).not.toHaveBeenCalled();
+    expect(context.readElement).not.toHaveBeenCalled();
     expect(context.current()).toEqual(["a"]);
     expect(context.paints.length).toBe(painted);
 
@@ -317,8 +317,8 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     context.state.attending = true;
     context.preview.attendingChanged();
     await context.flush();
-    expect(context.readCard).toHaveBeenCalledWith("d");
-    // Until the card is ready the window stands where it stood.
+    expect(context.readElement).toHaveBeenCalledWith("d");
+    // Until the element is ready the window stands where it stood.
     await context.advance(FRAME_MS * 3);
     expect(context.current()).toEqual(["a"]);
     expect(context.shownTop()).toBe(top);
@@ -332,7 +332,7 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     context.preview.dispose();
   });
 
-  it("fades the old card out over the fade-out and the new one in over the fade-in, frame whole", async () => {
+  it("fades the old element out over the fade-out and the new one in over the fade-in, frame whole", async () => {
     const context = setup();
     await openAt(context, "a", 200);
     context.preview.pointer(context.target("b", 200));
@@ -356,7 +356,7 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     context.preview.dispose();
   });
 
-  it("keeps the old card until the new one is decoded, and drops a card the pointer has left", async () => {
+  it("keeps the old element until the new one is decoded, and drops an element the pointer has left", async () => {
     const context = setup({ hold: true });
     context.preview.pointer(context.target("a", 200));
     await context.advance(HOVER_PREVIEW_COLD_OPEN_DELAY_MS);
@@ -384,7 +384,7 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     context.preview.dispose();
   });
 
-  it("takes the new card's height by the spring, about the trigger's centre", async () => {
+  it("takes the new element's height by the spring, about the trigger's centre", async () => {
     const context = setup({ heights: { a: 200, b: 400 } });
     await openAt(context, "a", 400);
     context.preview.pointer(context.target("b", 400));
@@ -475,10 +475,10 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
 
   it("with no room beside the panel stands under the row, or over it, and goes to the next by the spring", async () => {
     const context = setup({ panel: { left: 100, right: 1300 } });
-    const rowAt = (slug: string, centerY: number): HoverPreviewElementTarget => ({
+    const rowAt = (slug: string, centerY: number): HoverPreviewNodeTarget => ({
       key: `row:${slug}`,
       slug,
-      element: triggerAt(centerY, { left: 100, right: 1300 }),
+      node: triggerAt(centerY, { left: 100, right: 1300 }),
     });
     context.preview.pointer(rowAt("a", 120));
     await context.advance(HOVER_PREVIEW_COLD_OPEN_DELAY_MS);
@@ -509,7 +509,7 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     context.preview.dispose();
   });
 
-  it("holds its card while frozen, and forgets a trigger that left the page", async () => {
+  it("holds its element while frozen, and forgets a trigger that left the page", async () => {
     const context = setup();
     await openAt(context, "a", 400);
     context.preview.setFrozen(true);
@@ -574,7 +574,7 @@ describe("one window over the list (SPEC_ELEMENT_STATES.md, С7.11)", () => {
       await context.advance(HOVER_PREVIEW_WINDOW_SETTLE_MS);
       expect(context.shownTop()).toBe(to);
       expect(context.last().height).toBe(400);
-      // At rest the new card alone stays, whole.
+      // At rest the new element alone stays, whole.
       expect(context.current()).toEqual(["b"]);
       context.preview.dispose();
     });
@@ -591,7 +591,7 @@ function setupTracked(heights: Record<string, number> = {}) {
   const preview = new HoverPreviewWindow<HoverPreviewTarget, { slug: string }>({
     opener,
     isAttending: () => state.attending,
-    readCard: async (slug) => ({ slug }),
+    readElement: async (slug) => ({ slug }),
     place: (target, _height, moment) => {
       reads.push(moment);
       return places.get(target.key) ?? null;
@@ -605,7 +605,7 @@ function setupTracked(heights: Record<string, number> = {}) {
     if (!pending || seen.has(pending.id)) return;
     seen.add(pending.id);
     queueMicrotask(() => preview.prepared(pending.id, {
-      height: heights[pending.card.slug] ?? 200,
+      height: heights[pending.element.slug] ?? 200,
       mediaHeight: 0,
       radius: 0,
     }));
@@ -676,7 +676,7 @@ describe("a window over targets that move on their own (SPEC_ELEMENT_STATES.md, 
     context.preview.dispose();
   });
 
-  it("goes to another target by springs in both axes, in one motion, with its card", async () => {
+  it("goes to another target by springs in both axes, in one motion, with its element", async () => {
     const context = setupTracked();
     await context.open("a", { left: 300, top: 200, side: "below" });
     context.places.set("b", { left: 700, top: 500, side: "below" });
@@ -761,7 +761,7 @@ describe("a window over targets that move on their own (SPEC_ELEMENT_STATES.md, 
 });
 
 describe("one source for all the surfaces (SPEC_ELEMENT_STATES.md, С7.11)", () => {
-  it("wires the sidebar, the open card's panel and the graph to the same window", () => {
+  it("wires the sidebar, the open element's panel and the graph to the same window", () => {
     const sidebar = readFileSync("src/components/Sidebar.tsx", "utf8");
     const detail = readFileSync("src/components/Detail.tsx", "utf8");
     const graph = readFileSync("src/components/GraphView.tsx", "utf8");
@@ -770,13 +770,13 @@ describe("one source for all the surfaces (SPEC_ELEMENT_STATES.md, С7.11)", () 
       expect(source).toContain("new RestingPointer()");
     }
     for (const source of [detail, graph]) expect(source).toContain("<HoverPreviewWindowLayer");
-    expect(detail).toContain("readCard: getBlock");
-    // The sidebar's window shows a card or a collection over its name
-    // (С7.12): the same window, its content drawn by the sidebar, the card
+    expect(detail).toContain("readElement: getElement");
+    // The sidebar's window shows an element or a collection over its name
+    // (С7.12): the same window, its content drawn by the sidebar, the element
     // still read through `get_element`.
     expect(sidebar).toContain("<HoverPreviewWindowSurface");
-    expect(sidebar).toContain("readCard: readPreviewContent");
-    expect(sidebar).toContain("await getBlock(slug)");
+    expect(sidebar).toContain("readElement: readPreviewContent");
+    expect(sidebar).toContain("await getElement(slug)");
     expect(graph).not.toContain("useHoverPreviewOpener");
     expect(sidebar).not.toContain("useHoverPreviewOpener");
     expect(sidebar).not.toContain("onPreviewEnter");

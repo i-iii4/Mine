@@ -116,8 +116,8 @@ export function SidebarOverlay({ open, byKey = false, onClose, header, children 
     if (target?.isConnected && focusLeftWithPanel) target.focus({ preventScroll: true });
   }, [open]);
 
-  // Escape closes the panel (У6). It is heard before the open card under
-  // the panel hears it, and taken from it: the card stays open. A field, a
+  // Escape closes the panel (У6). It is heard before the open element under
+  // the panel hears it, and taken from it: the element stays open. A field, a
   // menu, a listbox or another dialog keeps its own Escape.
   useEffect(() => {
     if (!open) return undefined;

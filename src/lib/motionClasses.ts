@@ -1,7 +1,7 @@
 // src/lib/motionClasses.ts: the roles' time and curve as Tailwind classes,
 // for a transition whose start a component's own state decides
 // (SPEC_MOTION_LEVELS.md, РД1, РД3). Each class reads a role's token, so the
-// level changes it in global.css's level blocks and nowhere else (РД6).
+// level changes it in global.css's level rules and nowhere else (РД6).
 
 /** Отклик, an appearance or a move to a new state: `--motion-enter` on the
  *  response curve. */

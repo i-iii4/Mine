@@ -37,13 +37,13 @@ export function routeEntry({ module, name, assetAddress, setup = "" }) {
     import { TooltipProvider } from "/src/components/ui/tooltip.tsx";
     import { applyTheme, getStoredTheme } from "/src/lib/themeMode.ts";
     import { installMotionLevel } from "/src/lib/motion.ts";
-    import { applyCardRadius, getStoredCardRadius } from "/src/lib/cardRadius.ts";
+    import { applyElementRadius, getStoredElementRadius } from "/src/lib/elementRadius.ts";
     import { applyDensity, getStoredDensity } from "/src/lib/density.ts";
     import { applyContentFont, applyInterfaceFont, getStoredContentFont, getStoredInterfaceFont } from "/src/lib/fontChoice.ts";
     import { ${name} } from ${JSON.stringify(module)};
     applyTheme(getStoredTheme());
     installMotionLevel();
-    applyCardRadius(getStoredCardRadius());
+    applyElementRadius(getStoredElementRadius());
     applyDensity(getStoredDensity());
     applyInterfaceFont(getStoredInterfaceFont());
     applyContentFont(getStoredContentFont());

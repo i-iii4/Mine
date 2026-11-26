@@ -71,7 +71,7 @@ describe("ActionButton presentation", () => {
   it("leaves the label unchanged on hover", () => {
     render(<ActionButton hotkey="⌘F">Search</ActionButton>);
 
-    // Lighting both halves at once reads as a blinking block, not one control.
+    // Lighting both halves at once reads as one blinking patch, not one control.
     const label = screen.getByText("Search");
     expect(label.className).toContain("text-muted-foreground");
     expect(label.className).not.toContain("group-hover:");

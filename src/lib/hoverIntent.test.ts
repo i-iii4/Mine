@@ -119,53 +119,53 @@ describe("a pointer that stopped after a fast arrival (SPEC_ELEMENT_STATES.md, �
   // times carry rounding noise, and adding the window across a power of two drops
   // it: 2047.0000000000002 + 60 is exactly 2107. The window must read the same at
   // both ends, or the last sample stays fresh with no moment left to age it out.
-  it("raises the card when the sample's age is read at a rounded moment", () => {
+  it("raises the element when the sample's age is read at a rounded moment", () => {
     const { time, intent } = setup();
     time.advance(2047.0000000000002 - time.now);
     expect(time.now).toBe(2047.0000000000002);
-    intent.move("card", 500, 100);
+    intent.move("element", 500, 100);
     expect(intent.state.raised).toBeNull();
     time.advance(200);
-    expect(intent.state.raised).toBe("card");
+    expect(intent.state.raised).toBe("element");
   });
 });
 
 describe("a menu going away from over a still pointer (SPEC_ELEMENT_STATES.md, С7.8)", () => {
-  /** On a card at rest at (1, 100), the point `arrive` reaches first. */
-  const onRaisedCard = () => {
+  /** On an element at rest at (1, 100), the point `arrive` reaches first. */
+  const onRaisedElement = () => {
     const engine = setup();
-    engine.arrive("card");
+    engine.arrive("element");
     engine.time.advance(HOVER_INTENT.velocityWindowMs + 10);
-    expect(engine.intent.state.raised).toBe("card");
+    expect(engine.intent.state.raised).toBe("element");
     return engine;
   };
 
-  it("raises the card at once when the point comes back after a leave, with no movement", () => {
-    const { time, intent } = onRaisedCard();
+  it("raises the element at once when the point comes back after a leave, with no movement", () => {
+    const { time, intent } = onRaisedElement();
     // A right click: the menu opens under the pointer, and WebKit says it left.
     intent.setSuspended(true);
     intent.leave();
     time.advance(500);
     intent.setSuspended(false);
     expect(intent.state.raised).toBeNull();
-    // The menu is gone, and WebKit tells the card under the same point.
-    intent.move("card", 1, 100);
-    expect(intent.state.raised).toBe("card");
+    // The menu is gone, and WebKit tells the element under the same point.
+    intent.move("element", 1, 100);
+    expect(intent.state.raised).toBe("element");
   });
 
-  it("raises the card at once when the menu lay over it and the point never changed", () => {
-    const { time, intent } = onRaisedCard();
+  it("raises the element at once when the menu lay over it and the point never changed", () => {
+    const { time, intent } = onRaisedElement();
     intent.setSuspended(true);
     intent.move(null, 1, 100);
     time.advance(500);
     intent.setSuspended(false);
     expect(intent.state.raised).toBeNull();
-    intent.move("card", 1, 100);
-    expect(intent.state.raised).toBe("card");
+    intent.move("element", 1, 100);
+    expect(intent.state.raised).toBe("element");
   });
 
-  it("С7.5: the same point after a leave does not lift the silence of a card that slid under the pointer", () => {
-    const { time, intent } = onRaisedCard();
+  it("С7.5: the same point after a leave does not lift the silence of an element that slid under the pointer", () => {
+    const { time, intent } = onRaisedElement();
     intent.displace();
     intent.leave();
     time.advance(HOVER_INTENT.scrollSettleMs + 10);
@@ -179,13 +179,13 @@ describe("a menu going away from over a still pointer (SPEC_ELEMENT_STATES.md, �
   });
 
   it("still reads entering at another point as unknown speed", () => {
-    const { time, intent } = onRaisedCard();
+    const { time, intent } = onRaisedElement();
     intent.leave();
     time.advance(500);
-    intent.move("card", 40, 100);
+    intent.move("element", 40, 100);
     expect(intent.state.raised).toBeNull();
     time.advance(HOVER_INTENT.velocityWindowMs + 10);
-    expect(intent.state.raised).toBe("card");
+    expect(intent.state.raised).toBe("element");
   });
 });
 
@@ -260,7 +260,7 @@ describe("hover intent (SPEC_ELEMENT_STATES.md, С7)", () => {
     const { time, intent, arrive, glide } = setup();
     arrive("a");
     time.advance(HOVER_INTENT.dwellMs + 10);
-    // Leaves the card fast and stops in the gap.
+    // Leaves the element fast and stops in the gap.
     glide(null, 1.5, 24);
     time.advance(HOVER_INTENT.velocityWindowMs + HOVER_INTENT.leaveGraceMs - 20);
     expect(intent.state.chosen).toBe("a");
@@ -269,7 +269,7 @@ describe("hover intent (SPEC_ELEMENT_STATES.md, С7)", () => {
     expect(time.now).toBeLessThan(HOVER_INTENT.warmMs + 400);
   });
 
-  it("С7.4: a gap crossed slowly between two cards does not blink the answer", () => {
+  it("С7.4: a gap crossed slowly between two elements does not blink the answer", () => {
     const { time, intent, arrive, glide, chosenHistory } = setup();
     arrive("a");
     time.advance(HOVER_INTENT.dwellMs + 10);
@@ -291,7 +291,7 @@ describe("hover intent (SPEC_ELEMENT_STATES.md, С7)", () => {
     expect(intent.state.chosen).toBeNull();
   });
 
-  it("С7.5: a scroll clears the answer once and a card that slides under a still pointer never answers", () => {
+  it("С7.5: a scroll clears the answer once and an element that slides under a still pointer never answers", () => {
     const { time, intent, arrive, changes } = setup();
     arrive("a");
     time.advance(HOVER_INTENT.dwellMs + 10);
@@ -299,7 +299,7 @@ describe("hover intent (SPEC_ELEMENT_STATES.md, С7)", () => {
     for (let step = 0; step < 20; step += 1) {
       time.advance(16);
       intent.displace();
-      // WebKit reports the same point over whatever card is now under it.
+      // WebKit reports the same point over whatever element is now under it.
       intent.move(`slid-${step}`, 301, 100);
     }
     time.advance(2000);
@@ -356,14 +356,14 @@ describe("hover intent (SPEC_ELEMENT_STATES.md, С7)", () => {
   // SPEC_MOTION_LEVELS.md, Р4, УД9: the level never changes the values, which
   // the graph reads as they are; the preview window takes Отклик's time
   // through `roleMs`, and CSS lands the answers at once at Off alone.
-  it("keeps its fades in every mode: no mode's block sets Отклик's times for what answers the pointer", () => {
+  it("keeps its fades in every mode: no mode's rule sets Отклик's times for what answers the pointer", () => {
     for (const level of MOTION_LEVELS) {
       setMotionLevel(level);
       expect(HOVER_INTENT.fadeInMs).toBe(MOTION_ENTER_MS);
       expect(HOVER_INTENT.fadeOutMs).toBe(MOTION_EXIT_MS);
     }
     const css = readFileSync("src/styles/global.css", "utf8");
-    // Off's own block leaves Отклик alone; it zeroes it only on what a press
+    // Off's own rule leaves Отклик alone; it zeroes it only on what a press
     // shows, a list of its own (SPEC_MOTION_LEVELS.md, «Режимы»).
     const off = /\[data-motion="off"\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(off).toMatch(/--motion-move:\s*0\.01ms/);
@@ -372,11 +372,11 @@ describe("hover intent (SPEC_ELEMENT_STATES.md, С7)", () => {
   });
 });
 
-describe("card lift arrival (SPEC_ELEMENT_STATES.md, С8.6)", () => {
+describe("element lift arrival (SPEC_ELEMENT_STATES.md, С8.6)", () => {
   const raisedHistory = (changes: HoverIntentState[]) =>
     changes.map((state) => state.raised).filter((value, index, all) => index === 0 || value !== all[index - 1]);
 
-  it("lifts nothing while the pointer sweeps across cards", () => {
+  it("lifts nothing while the pointer sweeps across elements", () => {
     const { glide, changes } = setup();
     // The first step after a rest is timed as one frame: 9 px/ms reads 4.5.
     glide("a", 9, 80);
@@ -385,14 +385,14 @@ describe("card lift arrival (SPEC_ELEMENT_STATES.md, С8.6)", () => {
     expect(changes.some((state) => state.raised !== null)).toBe(false);
   });
 
-  it("lifts the card at once when the pointer arrives at lifting speed, with no dwell", () => {
+  it("lifts the element at once when the pointer arrives at lifting speed, with no dwell", () => {
     const { glide, intent } = setup();
     glide("a", HOVER_INTENT.liftEntrySpeed * 0.8, 8);
     expect(intent.state.raised).toBe("a");
     expect(intent.state.chosen).toBeNull();
   });
 
-  it("keeps the lift mode on up to the exit speed: the next card lifts at a speed the entry would not allow", () => {
+  it("keeps the lift mode on up to the exit speed: the next element lifts at a speed the entry would not allow", () => {
     const { glide, arrive, intent } = setup();
     arrive("a");
     expect(intent.state.raised).toBe("a");
@@ -418,7 +418,7 @@ describe("card lift arrival (SPEC_ELEMENT_STATES.md, С8.6)", () => {
     expect(HOVER_INTENT.previewSpeed).toBe(0.5);
   });
 
-  it("lifts the card a fast pointer stops on within the velocity window", () => {
+  it("lifts the element a fast pointer stops on within the velocity window", () => {
     const { glide, time, intent } = setup();
     glide("a", 9, 80);
     expect(intent.state.raised).toBeNull();
@@ -426,7 +426,7 @@ describe("card lift arrival (SPEC_ELEMENT_STATES.md, С8.6)", () => {
     expect(intent.state.raised).toBe("a");
   });
 
-  it("keeps the card raised while the pointer moves fast on it", () => {
+  it("keeps the element raised while the pointer moves fast on it", () => {
     const { glide, arrive, intent } = setup();
     arrive("a");
     expect(intent.state.raised).toBe("a");
@@ -434,7 +434,7 @@ describe("card lift arrival (SPEC_ELEMENT_STATES.md, С8.6)", () => {
     expect(intent.state.raised).toBe("a");
   });
 
-  it("drops the lift the moment the pointer leaves the card", () => {
+  it("drops the lift the moment the pointer leaves the element", () => {
     const { arrive, intent, changes } = setup();
     arrive("a");
     arrive(null);
@@ -467,7 +467,7 @@ describe("the lift's speed rule and the other answers (SPEC_ELEMENT_STATES.md, �
     expect(intent.state.raised).toBe("a");
   });
 
-  it("С7.5: a card sliding under a still pointer does not lift until the pointer really moves", () => {
+  it("С7.5: an element sliding under a still pointer does not lift until the pointer really moves", () => {
     const { time, intent, arrive, changes } = setup();
     arrive("a");
     expect(intent.state.raised).toBe("a");
@@ -475,7 +475,7 @@ describe("the lift's speed rule and the other answers (SPEC_ELEMENT_STATES.md, �
     for (let step = 0; step < 20; step += 1) {
       time.advance(16);
       intent.displace();
-      // WebKit reports the same point over whatever card is now under it.
+      // WebKit reports the same point over whatever element is now under it.
       intent.move(`slid-${step}`, 1, 100);
     }
     time.advance(2000);

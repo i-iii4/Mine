@@ -46,7 +46,7 @@ export interface TableColumnMetrics {
 export interface TableLayout {
   widths: number[];
   width: number;
-  /** Wider than its budget: it scrolls inside its own block (Ч5.3). */
+  /** Wider than its budget: it scrolls inside its own box (Ч5.3). */
   scrolls: boolean;
 }
 
@@ -136,7 +136,7 @@ export function measureTableColumns(
  * 2. They do not: only text columns wider than `TABLE_NO_SHRINK_CH` shrink,
  *    each by its share of the room it can give (its `nat` less its floor,
  *    the larger of the threshold and its `min`), never below that floor.
- * 3. Still wider: the table keeps those widths and scrolls in its block.
+ * 3. Still wider: the table keeps those widths and scrolls in its box.
  */
 export function layoutTableColumns(
   columns: readonly TableColumnMetrics[],

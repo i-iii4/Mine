@@ -228,7 +228,7 @@ Commit lookahead is block-based because it is a diagnostics/readiness frontier,
 not a live-render gate:
 
 ```ts
-commitLookaheadBlocks = Math.max(48, visibleItemCount * 2)
+commitLookaheadElements = Math.max(48, visibleItemCount * 2)
 ```
 
 Rationale: render overscan is deliberately small. Grid mounts only the current
@@ -416,7 +416,7 @@ window.__MINE_FEED_SCROLL_DEBUG__ = {
   priorityWindowPx: { forward: number; backward: number };
   layout?: GridLayoutReadinessDiagnostics;
   viewport?: GridViewportPaintDiagnostics;
-  heightDrift?: CardHeightDriftReport;
+  heightDrift?: ElementHeightDriftReport;
 };
 ```
 
@@ -476,7 +476,7 @@ check passed at the current product level.
   640 px, плитка 320 px). Окно 1440×900, плотность 2, тёмная тема: слот без
   картинки отличается от слота с картинкой по яркости. С 23.11.2026 лента
   приходит страницами по 200 карточек, как в приложении: следующая страница
-  дописывается, когда лента её просит (`onLoadMoreBlocks`). Линейка
+  дописывается, когда лента её просит (`onLoadMoreElements`). Линейка
   дорисовывается до новой высоты ленты.
 - **Прокрутка.** События колеса каждые 8 мс без ожидания ответа страницы:
   прокрутку ведёт поток прокрутки движка, как от трекпада. Четыре сценария:
@@ -596,7 +596,7 @@ check passed at the current product level.
   это работа страницы проверки, а не ленты (аудит, З2).
 - **Как меняется список.** Теми же двумя обновлениями, что в `App.tsx`:
   пришедшая страница дописывается к уже загруженным карточкам, а изменённая
-  строка заменяет свою карточку через `reconcileBlocks`. С 26.11.2026 строки
+  строка заменяет свою карточку через `reconcileElements`. С 26.11.2026 строки
   пришедшей страницы приложение читает в задаче ответа, до смены списка
   (`prepareArrivingElements`), а смену списка React рисует следующей задачей;
   проверка делает так же (`arrivePage`, затем `appendPage` через сообщение

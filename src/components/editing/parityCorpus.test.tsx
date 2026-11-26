@@ -5,18 +5,18 @@ import { EditorView } from "@codemirror/view";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Detail, preloadNoteEditor } from "@/components/Detail";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { beginNoteEdit, getBlock, noteBodyState, resolveNoteLink, saveNoteBody, toggleTaskItem } from "@/lib/commands";
+import { beginNoteEdit, getElement, noteBodyState, resolveNoteLink, saveNoteBody, toggleTaskItem } from "@/lib/commands";
 import { revealField } from "@/lib/editing/reveal";
 import { observeNoteIntents, type NoteInteractionIntent, type NoteSurface } from "@/lib/reading/intents";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import { READING_FIXTURE_BODY } from "@/test/editingFixture";
 import type { IndexedElement, SaveNoteBodyParams } from "@/types";
 import { NoteEditingSwitch } from "./noteEditingSwitch";
 
 // The parity corpus (SPEC_EDITING.md, Л11.1; Local MD, SPEC_SURFACE_PARITY):
-// the same note in the open card's reading mode and in its editor, the same
-// real pointer and key events on each kind of element, and the intent each
+// the same note in the open element's reading mode and in its editor, the same
+// real pointer and key events on each kind of node, and the intent each
 // surface decided for them, heard as the shared decision makes it. Where the
 // two differ, the difference is named below with its rule.
 
@@ -34,7 +34,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
 
 vi.mock("@/lib/commands", () => ({
   reportSourceVideoPointer: vi.fn(async () => undefined),
-  getBlock: vi.fn(),
+  getElement: vi.fn(),
   resolveNoteLink: vi.fn(),
   toggleTaskItem: vi.fn(),
   beginNoteEdit: vi.fn(),
@@ -52,11 +52,11 @@ vi.mock("@/lib/commands", () => ({
   startSourceVideoDownload: vi.fn(async () => null),
   cancelSourceVideoDownload: vi.fn(async () => null),
   sourceVideoDownloadStatus: vi.fn(async () => null),
-  listCardAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
+  listElementAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
 }));
 
-const SLUG = "Cards/Проверка просмотрщика";
-const EMBED_SLUG = "Cards/Пример заметки";
+const SLUG = "Elements/Проверка просмотрщика";
+const EMBED_SLUG = "Elements/Пример заметки";
 
 /** A part of the fixture, as it stands in it: the corpus is the fixture's,
  *  cut to what jsdom's editor draws at once (it lays nothing out). */
@@ -76,7 +76,7 @@ const CORPUS_PARTS = [
     piece(FIRST_PARAGRAPH),
     piece("- [ ] Невыполненная задача\n- [x] Выполненная задача"),
     piece("> [!note] Заметка\n> Выноска Obsidian типа note."),
-    piece("```\nplain text block\n    with indentation\n```"),
+    piece("```\nplain text code block\n    with indentation\n```"),
     piece("```mermaid\nflowchart LR\n  A[[Подпрограмма]] --> B\n```"),
     piece("[^1]: Текст сноски с [ссылкой](https://example.com)."),
   ].join("\n\n"),
@@ -91,7 +91,7 @@ const CORPUS_PARTS = [
 ];
 const [FIRST_PART = "", SECOND_PART = ""] = CORPUS_PARTS;
 
-const EMBEDDED: IndexedElement = indexedBlock({
+const EMBEDDED: IndexedElement = indexedElement({
   slug: EMBED_SLUG,
   display_title: "Пример заметки",
   body: "Текст примера заметки.",
@@ -101,8 +101,8 @@ const EMBEDDED: IndexedElement = indexedBlock({
 
 beforeAll(async () => {
   installCodeMirrorLayoutStubs();
-  // The editor's part of the bundle is loaded before a card opens, as the
-  // card's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
+  // The editor's part of the bundle is loaded before an element opens, as the
+  // element's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
   // when its session opens, not after the module's import, whose time
   // depends on how busy the machine is.
   await preloadNoteEditor();
@@ -110,18 +110,18 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.mocked(resolveNoteLink).mockImplementation(async (_source, target) => (target.split("#")[0] === "Пример заметки" ? EMBED_SLUG : null));
-  vi.mocked(getBlock).mockImplementation(async (slug) => (slug === EMBED_SLUG ? EMBEDDED : null));
-  vi.mocked(toggleTaskItem).mockImplementation(async () => indexedBlock({ slug: SLUG, body: FIRST_PART, body_hash: "hash-0" }));
+  vi.mocked(getElement).mockImplementation(async (slug) => (slug === EMBED_SLUG ? EMBEDDED : null));
+  vi.mocked(toggleTaskItem).mockImplementation(async () => indexedElement({ slug: SLUG, body: FIRST_PART, body_hash: "hash-0" }));
   // The file holds the body the session opened on, then each write's;
   // `note_body_state` reads it, as the backend reads the file.
   let file = { body: openedBody, body_hash: "hash-0" };
   vi.mocked(beginNoteEdit).mockImplementation(async () => {
     file = { body: openedBody, body_hash: "hash-0" };
-    return indexedBlock({ slug: SLUG, ...file });
+    return indexedElement({ slug: SLUG, ...file });
   });
   vi.mocked(saveNoteBody).mockImplementation(async (params: SaveNoteBodyParams) => {
     file = { body: params.body, body_hash: "hash-1" };
-    return { element: indexedBlock({ slug: SLUG, ...file }), split_changed: false, unchanged: false };
+    return { element: indexedElement({ slug: SLUG, ...file }), split_changed: false, unchanged: false };
   });
   vi.mocked(noteBodyState).mockImplementation(async () => file);
   vi.mocked(openUrl).mockClear();
@@ -151,13 +151,13 @@ async function open(surface: NoteSurface, body: string): Promise<Surface> {
   stopObserving = observeNoteIntents((interaction, intent) => decided.push({ surface: interaction.surface, intent }));
   const onOpenRelatedNote = vi.fn();
   const onOpenImagePreview = vi.fn();
-  const card = indexedBlock({ slug: SLUG, body, body_hash: "hash-0", display_title: "Проверка просмотрщика" });
+  const element = indexedElement({ slug: SLUG, body, body_hash: "hash-0", display_title: "Проверка просмотрщика" });
   const { container } = render(
     <TooltipProvider>
       <DndContext>
         <NoteEditingSwitch.Provider value={surface === "editing"}>
           <Detail
-            block={card}
+            element={element}
             vaultPath="/vault"
             thumbsRootPath="/thumbs"
             tags={[]}
@@ -184,7 +184,7 @@ async function open(surface: NoteSurface, body: string): Promise<Surface> {
     view = content ? EditorView.findFromDOM(content) : null;
     if (!view) throw new Error("no editor once the session opened");
   }
-  // The embeds have answered and drawn their cards.
+  // The embeds have answered and drawn their elements.
   if (body.includes("![[Пример заметки]]")) {
     await waitFor(() => expect(container.querySelector("[data-note-embed-open]")).not.toBeNull());
   }
@@ -192,25 +192,25 @@ async function open(surface: NoteSurface, body: string): Promise<Surface> {
 }
 
 /** A press and a click of the pointer, as a person makes them. */
-async function click(element: Element, modifiers: { metaKey?: boolean } = {}) {
+async function click(node: Element, modifiers: { metaKey?: boolean } = {}) {
   const init = { bubbles: true, cancelable: true, button: 0, ...modifiers };
   await act(async () => {
-    element.dispatchEvent(new PointerEvent("pointerdown", { ...init, pointerType: "mouse" }));
-    element.dispatchEvent(new MouseEvent("mousedown", init));
-    element.dispatchEvent(new PointerEvent("pointerup", { ...init, pointerType: "mouse" }));
-    element.dispatchEvent(new MouseEvent("mouseup", init));
+    node.dispatchEvent(new PointerEvent("pointerdown", { ...init, pointerType: "mouse" }));
+    node.dispatchEvent(new MouseEvent("mousedown", init));
+    node.dispatchEvent(new PointerEvent("pointerup", { ...init, pointerType: "mouse" }));
+    node.dispatchEvent(new MouseEvent("mouseup", init));
     // A link the browser would follow stays on this page.
     const stay = (event: Event) => event.preventDefault();
     window.addEventListener("click", stay, { once: true });
-    element.dispatchEvent(new MouseEvent("click", init));
+    node.dispatchEvent(new MouseEvent("click", init));
     window.removeEventListener("click", stay);
   });
 }
 
-async function press(element: Element, key: string) {
+async function press(node: Element, key: string) {
   await act(async () => {
-    element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-    element.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true, cancelable: true }));
+    node.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    node.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true, cancelable: true }));
   });
 }
 
@@ -219,17 +219,17 @@ function firstDecided(on: Surface, surface: NoteSurface): NoteInteractionIntent[
   return on.decided.find((entry) => entry.surface === surface)?.intent.kind ?? "none";
 }
 
-function must<T extends Element>(element: T | null | undefined, what: string): T {
-  if (!element) throw new Error(`no ${what}`);
-  return element;
+function must<T extends Element>(node: T | null | undefined, what: string): T {
+  if (!node) throw new Error(`no ${what}`);
+  return node;
 }
 
-/** Where each kind of element stands on each surface: in the editor, the
- *  drawn text outside widgets, or the widget of the block. */
+/** Where each kind of node stands on each surface: in the editor, the
+ *  drawn text outside widgets, or the widget of the editor block. */
 const FIND: Record<string, Record<NoteSurface, (root: HTMLElement) => Element | null>> = {
   "note link": {
     reading: (root) => [...root.querySelectorAll("[data-article-body] a")].find((a) => a.textContent === "Пример заметки") ?? null,
-    editing: (root) => [...root.querySelectorAll(".cm-content a")].find((a) => a.textContent === "Пример заметки" && !a.closest(".cm-md-block")) ?? null,
+    editing: (root) => [...root.querySelectorAll(".cm-content a")].find((a) => a.textContent === "Пример заметки" && !a.closest(".cm-md-editor-block")) ?? null,
   },
   "external link": {
     reading: (root) => [...root.querySelectorAll("[data-article-body] a")].find((a) => a.textContent === "внешней ссылкой") ?? null,
@@ -283,47 +283,47 @@ const FIND: Record<string, Record<NoteSurface, (root: HTMLElement) => Element | 
 
 type Expected = NoteInteractionIntent["kind"] | "none";
 
-/** The corpus: an element, an event, and what each surface decides. Rows
+/** The corpus: a node, an event, and what each surface decides. Rows
  *  whose two columns differ are the named differences of the rules. */
-const CORPUS_ROWS: Array<{ element: keyof typeof FIND; event: "click" | "command-click"; reading: Expected; editing: Expected; rule?: string }> = [
-  { element: "note link", event: "click", reading: "OpenNote", editing: "OpenNote" },
-  { element: "note link", event: "command-click", reading: "OpenNote", editing: "OpenNote" },
-  { element: "external link", event: "click", reading: "OpenExternal", editing: "OpenExternal" },
-  { element: "footnote", event: "click", reading: "JumpToAnchor", editing: "JumpToAnchor" },
-  { element: "task", event: "click", reading: "ToggleTask", editing: "ToggleTask" },
-  { element: "embed", event: "command-click", reading: "OpenEmbed", editing: "OpenEmbed" },
-  { element: "picture", event: "command-click", reading: "OpenImagePreview", editing: "OpenImagePreview" },
+const CORPUS_ROWS: Array<{ part: keyof typeof FIND; event: "click" | "command-click"; reading: Expected; editing: Expected; rule?: string }> = [
+  { part: "note link", event: "click", reading: "OpenNote", editing: "OpenNote" },
+  { part: "note link", event: "command-click", reading: "OpenNote", editing: "OpenNote" },
+  { part: "external link", event: "click", reading: "OpenExternal", editing: "OpenExternal" },
+  { part: "footnote", event: "click", reading: "JumpToAnchor", editing: "JumpToAnchor" },
+  { part: "task", event: "click", reading: "ToggleTask", editing: "ToggleTask" },
+  { part: "embed", event: "command-click", reading: "OpenEmbed", editing: "OpenEmbed" },
+  { part: "picture", event: "command-click", reading: "OpenImagePreview", editing: "OpenImagePreview" },
   // A click opens a picture and an embed in the editor too; their source is
   // the caret's (Л5.3, the user's decision of 27.10.2026).
-  { element: "embed", event: "click", reading: "OpenEmbed", editing: "OpenEmbed" },
-  { element: "picture", event: "click", reading: "OpenImagePreview", editing: "OpenImagePreview" },
+  { part: "embed", event: "click", reading: "OpenEmbed", editing: "OpenEmbed" },
+  { part: "picture", event: "click", reading: "OpenImagePreview", editing: "OpenImagePreview" },
   // Л5.3, Л11.1: code, a diagram, a formula, a callout and HTML show their
   // source at a click, which only the editor has.
-  { element: "code", event: "click", reading: "none", editing: "RevealBlock", rule: "RevealBlock" },
-  { element: "mermaid", event: "click", reading: "none", editing: "RevealBlock", rule: "RevealBlock" },
-  { element: "formula", event: "click", reading: "none", editing: "RevealBlock", rule: "RevealBlock" },
-  { element: "callout", event: "click", reading: "none", editing: "RevealBlock", rule: "RevealBlock" },
-  { element: "html", event: "click", reading: "none", editing: "RevealBlock", rule: "RevealBlock" },
+  { part: "code", event: "click", reading: "none", editing: "RevealEditorBlock", rule: "RevealEditorBlock" },
+  { part: "mermaid", event: "click", reading: "none", editing: "RevealEditorBlock", rule: "RevealEditorBlock" },
+  { part: "formula", event: "click", reading: "none", editing: "RevealEditorBlock", rule: "RevealEditorBlock" },
+  { part: "callout", event: "click", reading: "none", editing: "RevealEditorBlock", rule: "RevealEditorBlock" },
+  { part: "html", event: "click", reading: "none", editing: "RevealEditorBlock", rule: "RevealEditorBlock" },
   // Л9.2: a table opens a cell, which only the editor has.
-  { element: "table", event: "click", reading: "none", editing: "EnterTableCell", rule: "EnterTableCell" },
+  { part: "table", event: "click", reading: "none", editing: "EnterTableCell", rule: "EnterTableCell" },
   // Text takes the caret in the editor: CodeMirror places it, nothing is
   // decided (PlaceCaret); the reading mode does nothing.
-  { element: "text", event: "click", reading: "none", editing: "none", rule: "PlaceCaret" },
+  { part: "text", event: "click", reading: "none", editing: "none", rule: "PlaceCaret" },
 ];
 
-describe("the parity corpus of the open card (SPEC_EDITING.md, Л11.1)", () => {
+describe("the parity corpus of the open element (SPEC_EDITING.md, Л11.1)", () => {
   it("decides the same intent on both surfaces for the same events, the named rules apart", async () => {
     const results: Record<NoteSurface, Map<number, string>> = { reading: new Map(), editing: new Map() };
     for (const surface of ["reading", "editing"] as const) {
       for (const body of CORPUS_PARTS) {
         const on = await open(surface, body);
         for (const [index, row] of CORPUS_ROWS.entries()) {
-          const target = FIND[row.element]?.[surface](on.container);
+          const target = FIND[row.part]?.[surface](on.container);
           if (!target || results[surface].has(index)) continue;
           on.decided.length = 0;
           await click(target, { metaKey: row.event === "command-click" });
-          results[surface].set(index, `${row.element} ${row.event}: ${firstDecided(on, surface)}`);
-          // Each row starts from a card that shows its text, nothing chosen.
+          results[surface].set(index, `${row.part} ${row.event}: ${firstDecided(on, surface)}`);
+          // Each row starts from an element that shows its text, nothing chosen.
           if (on.view) {
             const view = on.view;
             act(() => view.dispatch({ selection: { anchor: 0 } }));
@@ -336,8 +336,8 @@ describe("the parity corpus of the open card (SPEC_EDITING.md, Л11.1)", () => {
       }
     }
     const inOrder = (found: Map<number, string>) => CORPUS_ROWS.map((_row, index) => found.get(index) ?? "not found");
-    expect(inOrder(results.reading)).toEqual(CORPUS_ROWS.map((row) => `${row.element} ${row.event}: ${row.reading}`));
-    expect(inOrder(results.editing)).toEqual(CORPUS_ROWS.map((row) => `${row.element} ${row.event}: ${row.editing}`));
+    expect(inOrder(results.reading)).toEqual(CORPUS_ROWS.map((row) => `${row.part} ${row.event}: ${row.reading}`));
+    expect(inOrder(results.editing)).toEqual(CORPUS_ROWS.map((row) => `${row.part} ${row.event}: ${row.editing}`));
     // Every difference is named by its rule.
     for (const row of CORPUS_ROWS) {
       if (row.reading !== row.editing) expect(row.rule).toBeDefined();
@@ -374,7 +374,7 @@ describe("the parity corpus of the open card (SPEC_EDITING.md, Л11.1)", () => {
     await waitFor(() => expect(saveNoteBody).toHaveBeenCalled());
     // A click on code shows its source.
     await click(must(FIND.code?.editing(editing.container), "code"));
-    expect(view.state.field(revealField).blocks.length).toBe(1);
+    expect(view.state.field(revealField).editorBlocks.length).toBe(1);
     stopObserving?.();
     cleanup();
 

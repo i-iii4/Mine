@@ -21,7 +21,7 @@ import { useSpecMenu } from "@/hooks/useSpecMenu";
 type GroupSelectionCommandsProps = GroupSelectionMenuInput;
 
 export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
-  const { selectedBlocks, currentTag, onRequestDeleteSelection, onMergeSelectedBlocks, onClearSelection } = props;
+  const { selectedElements, currentTag, onRequestDeleteSelection, onMergeSelectedElements, onClearSelection } = props;
   // Connect's picker: the selection's collections as a list under a search
   // field, in the menu panel when the menu mode is `window`, else on the
   // page (src/lib/groupSelectionMenu.ts; SPEC_MENU_WINDOW.md, Б3).
@@ -36,7 +36,7 @@ export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
     void menu.act({ kind: "run", id: "disconnect" });
   };
 
-  if (selectedBlocks.length === 0) return null;
+  if (selectedElements.length === 0) return null;
 
   return (
     <div
@@ -62,7 +62,7 @@ export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
             className="w-0 min-w-0 flex-1 truncate px-2 font-mono text-sm text-muted-foreground"
             data-feed-selection-count=""
           >
-            {`${selectedElementCountLabel(selectedBlocks.length)} selected`}
+            {`${selectedElementCountLabel(selectedElements.length)} selected`}
           </div>
 
           <ChromeActions data-feed-selection-actions="">
@@ -116,13 +116,13 @@ export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
               </Button>
             )}
 
-            {selectedBlocks.length >= 2 && (
+            {selectedElements.length >= 2 && (
               <Button
                 type="button"
                 variant="default"
                 size="xs"
                 className="shrink-0"
-                onClick={onMergeSelectedBlocks}
+                onClick={onMergeSelectedElements}
               >
                 Merge
               </Button>

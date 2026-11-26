@@ -1,6 +1,6 @@
 // The light theme's tokens that follow its canvas, derived by the colour
 // rules (SPEC_COLOR_RULES.md, sections 2 and 3) from the canvas's lightness.
-// The canvas of 1 gives the light block of global.css (colorLaw.test.ts
+// The canvas of 1 gives the light rule of global.css (colorLaw.test.ts
 // holds the two equal). The dark theme is carried from the canvas of 1 and
 // does not follow.
 
@@ -98,7 +98,7 @@ export function deriveLightLadder(canvas: number): Record<string, string> {
     "--ring": ring,
     "--sidebar-ring": ring,
     "--border-accent": grey(greyForContrast(canvas, K6)),
-    "--graphic-card-focus-alpha": share(alphaForDelta(LIGHT_FOREGROUND, canvas, 2 * QUIET)),
+    "--graphic-element-focus-alpha": share(alphaForDelta(LIGHT_FOREGROUND, canvas, 2 * QUIET)),
     "--destructive-fill-alpha": share(destructiveRest),
     "--destructive-fill-hover-alpha": share(destructiveHover),
     // Down, never up: the text must keep K5 once written with four digits.

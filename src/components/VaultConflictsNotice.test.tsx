@@ -46,7 +46,7 @@ function send(event: string) {
 }
 
 const NOTE: VaultConflict = {
-  path: "Cards/Note.md",
+  path: "Elements/Note.md",
   name: "Note",
   detected_at: "2026-10-11T09:00:00Z",
   current: { token: null, modified: "2026-10-11T08:00:00Z", device: null },
@@ -68,7 +68,7 @@ const OTHER: VaultConflict = {
 
 /** A recorded conflict iCloud did not answer about this time (Е5.12). */
 const UNANSWERED: VaultConflict = {
-  path: "Cards/Busy.md",
+  path: "Elements/Busy.md",
   name: "Busy",
   detected_at: "2026-10-08T09:00:00Z",
   current: { token: null, modified: null, device: null },
@@ -85,11 +85,11 @@ beforeEach(() => {
 
 describe("the notice's words", () => {
   it("names the note of one conflict and counts several", () => {
-    expect(conflictNoticeText(["Cards/Note.md"])).toEqual({
+    expect(conflictNoticeText(["Elements/Note.md"])).toEqual({
       title: "iCloud sync conflict",
       text: "“Note” has versions from more than one device.",
     });
-    expect(conflictNoticeText(["Cards/Note.md", "Journal/Day.md"])).toEqual({
+    expect(conflictNoticeText(["Elements/Note.md", "Journal/Day.md"])).toEqual({
       title: "2 iCloud sync conflicts",
       text: "2 notes have versions from more than one device.",
     });
@@ -125,15 +125,15 @@ describe("the version rows", () => {
     const words = (error: VaultConflictError) => conflictErrorText(error, "Note");
     expect(words({ kind: "no_vault" })).toBe("No space is open.");
     expect(words({ kind: "invalid_path", path: "../x.md" })).toBe("Mine cannot use the path “../x.md”.");
-    expect(words({ kind: "not_pending", path: "Cards/Note.md" })).toBeNull();
-    expect(words({ kind: "versions_changed", path: "Cards/Note.md" })).toBe(
+    expect(words({ kind: "not_pending", path: "Elements/Note.md" })).toBeNull();
+    expect(words({ kind: "versions_changed", path: "Elements/Note.md" })).toBe(
       "The versions of “Note” changed. The list shows them again.",
     );
-    expect(words({ kind: "source_changed", path: "Cards/Note.md" })).toBe(
+    expect(words({ kind: "source_changed", path: "Elements/Note.md" })).toBe(
       "“Note” changed outside Mine; nothing was changed. Try again.",
     );
     expect(words({ kind: "helper_failed", message: "timeout" })).toBe("iCloud did not answer: timeout");
-    expect(words({ kind: "trash_failed", paths: ["Cards/Note (iPhone 2026-10-09 10-05).md"] })).toBe(
+    expect(words({ kind: "trash_failed", paths: ["Elements/Note (iPhone 2026-10-09 10-05).md"] })).toBe(
       "The other versions stayed next to the note as separate notes: the Trash refused them.",
     );
     expect(words({ kind: "internal", message: "disk full" })).toBe("disk full");
@@ -142,7 +142,7 @@ describe("the version rows", () => {
 
 describe("VaultConflictsNotice", () => {
   it("shows the count, closes, and returns only for a new path", async () => {
-    pathsMock.mockResolvedValue(["Cards/Note.md", "Journal/Day.md"]);
+    pathsMock.mockResolvedValue(["Elements/Note.md", "Journal/Day.md"]);
     render(<VaultConflictsNotice vaultReady />);
     expect(await screen.findByText("2 iCloud sync conflicts")).toBeInTheDocument();
 
@@ -150,19 +150,19 @@ describe("VaultConflictsNotice", () => {
     expect(screen.queryByText("2 iCloud sync conflicts")).toBeNull();
 
     // The same paths, or fewer: the notice stays closed.
-    pathsMock.mockResolvedValue(["Cards/Note.md"]);
+    pathsMock.mockResolvedValue(["Elements/Note.md"]);
     send(VAULT_CONFLICTS_CHANGED_EVENT);
     await waitFor(() => expect(pathsMock).toHaveBeenCalledTimes(2));
     expect(document.querySelector("[data-vault-conflicts-notice]")).toBeNull();
 
     // A path that was not there when it was closed brings it back.
-    pathsMock.mockResolvedValue(["Cards/Note.md", "Inbox/New.md"]);
+    pathsMock.mockResolvedValue(["Elements/Note.md", "Inbox/New.md"]);
     send(VAULT_CONFLICTS_CHANGED_EVENT);
     expect(await screen.findByText("2 iCloud sync conflicts")).toBeInTheDocument();
   });
 
   it("reads nothing before the space is ready", () => {
-    pathsMock.mockResolvedValue(["Cards/Note.md"]);
+    pathsMock.mockResolvedValue(["Elements/Note.md"]);
     render(<VaultConflictsNotice vaultReady={false} />);
     expect(pathsMock).not.toHaveBeenCalled();
   });
@@ -177,9 +177,9 @@ async function openWindow(conflicts: VaultConflict[]) {
 }
 
 function group(path: string) {
-  const element = document.querySelector(`[data-conflict-group="${path}"]`);
-  if (!(element instanceof HTMLElement)) throw new Error(`no group for ${path}`);
-  return element;
+  const node = document.querySelector(`[data-conflict-group="${path}"]`);
+  if (!(node instanceof HTMLElement)) throw new Error(`no group for ${path}`);
+  return node;
 }
 
 describe("the window", () => {
@@ -219,7 +219,7 @@ describe("the window", () => {
     fireEvent.click(within(group(NOTE.path)).getAllByRole("button", { name: "Keep" })[1]!);
 
     expect(resolveMock).toHaveBeenCalledWith(
-      "Cards/Note.md",
+      "Elements/Note.md",
       { kind: "keep_version", token: "tok-a" },
       ["tok-a", "tok-b"],
     );
@@ -242,7 +242,7 @@ describe("the window", () => {
     fireEvent.click(within(group(NOTE.path)).getAllByRole("button", { name: "Keep" })[0]!);
     await waitFor(() => expect(document.querySelector(`[data-conflict-group="${NOTE.path}"]`)).toBeNull());
     expect(resolveMock).toHaveBeenLastCalledWith(
-      "Cards/Note.md",
+      "Elements/Note.md",
       { kind: "keep_version", token: null },
       ["tok-a", "tok-b"],
     );
@@ -299,7 +299,7 @@ describe("the window", () => {
   });
 
   it("keeps a group the Trash refused with its words until the window is closed", async () => {
-    resolveMock.mockRejectedValue({ kind: "trash_failed", paths: ["Cards/Note (iPhone 2026-10-09 10-05).md"] });
+    resolveMock.mockRejectedValue({ kind: "trash_failed", paths: ["Elements/Note (iPhone 2026-10-09 10-05).md"] });
     await openWindow([NOTE]);
     await waitFor(() => expect(group(NOTE.path)).toBeInTheDocument());
 
@@ -337,7 +337,7 @@ describe("a failed check of the space for conflicts", () => {
 
     await waitFor(() => expect(pathsMock).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/Could not check/)).toBeNull();
-    expect(document.querySelector("[data-notification-card]")).toBeNull();
+    expect(document.querySelector("[data-notice-panel]")).toBeNull();
   });
 });
 

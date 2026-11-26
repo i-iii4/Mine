@@ -9,7 +9,7 @@ import {
   type ImagePreviewRequest,
 } from "./ImagePreviewOverlay";
 import { copyMediaAssetToClipboard } from "@/lib/commands";
-import { peekPoseAt, peekPoseKeyframes, PEEK_POSE_REST, PEEK_POSE_RISE_FROM, PEEK_POSE_SUNK } from "@/lib/cardPeek";
+import { peekPoseAt, peekPoseKeyframes, PEEK_POSE_REST, PEEK_POSE_RISE_FROM, PEEK_POSE_SUNK } from "@/lib/elementPeek";
 import { MOTION_SURFACE_EASE, MOTION_SURFACE_MS } from "@/lib/motion";
 import { setMotionLevel } from "@/test/motionLevel";
 
@@ -19,11 +19,11 @@ vi.mock("@/lib/commands", () => ({
 
 const copyMediaAssetToClipboardMock = vi.mocked(copyMediaAssetToClipboard);
 
-function setElementBox(
-  element: Element,
+function setNodeBox(
+  node: Element,
   box: { left: number; top: number; width: number; height: number },
 ) {
-  Object.defineProperty(element, "getBoundingClientRect", {
+  Object.defineProperty(node, "getBoundingClientRect", {
     configurable: true,
     value: () => ({
       ...box,
@@ -52,11 +52,11 @@ function readImageNumber(image: Element, attribute: string) {
   return Number(image.getAttribute(attribute));
 }
 
-/** The dialogs' animation ended on `element`. jsdom has no AnimationEvent:
+/** The dialogs' animation ended on `node`. jsdom has no AnimationEvent:
  *  React hears the event under the name it found, whichever that is. */
-function finishAnimation(element: Element) {
-  fireEvent.animationEnd(element);
-  fireEvent(element, new Event("webkitAnimationEnd", { bubbles: true }));
+function finishAnimation(node: Element) {
+  fireEvent.animationEnd(node);
+  fireEvent(node, new Event("webkitAnimationEnd", { bubbles: true }));
 }
 
 describe("ImagePreviewOverlay", () => {
@@ -119,7 +119,7 @@ describe("ImagePreviewOverlay", () => {
 
     const stage = container.querySelector("[data-image-preview-stage]");
     const image = container.querySelector("[data-image-preview-image]");
-    setElementBox(stage!, { left: 0, top: 0, width: 800, height: 600 });
+    setNodeBox(stage!, { left: 0, top: 0, width: 800, height: 600 });
     setImageLayout(image!, {
       offsetLeft: 300,
       offsetTop: 200,
@@ -245,7 +245,7 @@ describe("ImagePreviewOverlay", () => {
     );
     const stage = container.querySelector("[data-image-preview-stage]");
     const image = container.querySelector("[data-image-preview-image]") as HTMLElement;
-    setElementBox(stage!, { left: 0, top: 0, width: 800, height: 600 });
+    setNodeBox(stage!, { left: 0, top: 0, width: 800, height: 600 });
     setImageLayout(image, { offsetLeft: 300, offsetTop: 200, offsetWidth: 200, offsetHeight: 100 });
 
     // An animated zoom to 150% starts; mid-way the image shows 120%.
@@ -315,7 +315,7 @@ describe("ImagePreviewOverlay", () => {
       );
       const stage = container.querySelector("[data-image-preview-stage]");
       const image = container.querySelector("[data-image-preview-image]") as HTMLElement;
-      setElementBox(stage!, { left: 0, top: 0, width: 800, height: 600 });
+      setNodeBox(stage!, { left: 0, top: 0, width: 800, height: 600 });
       setImageLayout(image, { offsetLeft: 300, offsetTop: 200, offsetWidth: 200, offsetHeight: 100 });
       runFrames();
 
@@ -349,7 +349,7 @@ describe("ImagePreviewOverlay", () => {
     }
   });
 
-  it("steps through a card's images with the arrow keys, starting at the clicked one", () => {
+  it("steps through an element's images with the arrow keys, starting at the clicked one", () => {
     const { container } = render(
       <ImagePreviewOverlay preview={gallery} onClose={vi.fn()} />,
     );
@@ -383,8 +383,8 @@ describe("ImagePreviewOverlay", () => {
     });
   });
 
-  it("leaves the arrow keys alone when the card holds a single image", () => {
-    // Card-to-card navigation lives on the same keys, so a lone image must not
+  it("leaves the arrow keys alone when the element holds a single image", () => {
+    // Element-to-element navigation lives on the same keys, so a lone image must not
     // claim them just because the viewer happens to be open.
     const onClose = vi.fn();
     render(
@@ -465,17 +465,17 @@ describe("ImagePreviewOverlay motion", () => {
   }
 
   function sourceFrame(box: Box = SOURCE, fit = "contain") {
-    const element = document.createElement("div");
+    const node = document.createElement("div");
     const picture = document.createElement("img");
     picture.src = "asset://localhost/source.jpg";
     picture.style.objectFit = fit;
     Object.defineProperty(picture, "naturalWidth", { configurable: true, value: 800 });
     Object.defineProperty(picture, "naturalHeight", { configurable: true, value: 600 });
-    element.append(picture);
-    document.body.append(element);
-    setElementBox(element, box);
-    setElementBox(picture, box);
-    return { element, picture };
+    node.append(picture);
+    document.body.append(node);
+    setNodeBox(node, box);
+    setNodeBox(picture, box);
+    return { node, picture };
   }
 
   /** Renders the preview with a picture of known size at `LAID`. */
@@ -489,8 +489,8 @@ describe("ImagePreviewOverlay motion", () => {
     const result = render(<ImagePreviewOverlay preview={preview} onClose={onClose} />);
     const image = result.container.querySelector<HTMLImageElement>("[data-image-preview-image]")!;
     const stage = result.container.querySelector<HTMLElement>("[data-image-preview-stage]")!;
-    setElementBox(image, LAID);
-    setElementBox(stage, { left: 0, top: 0, width: 1200, height: 800 });
+    setNodeBox(image, LAID);
+    setNodeBox(stage, { left: 0, top: 0, width: 1200, height: 800 });
     setImageLayout(image, { offsetLeft: LAID.left, offsetTop: LAID.top, offsetWidth: LAID.width, offsetHeight: LAID.height });
     return {
       ...result,
@@ -550,8 +550,8 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("shows nothing until the motion starts, and the first frame stands exactly on the source", () => {
-    const { element } = sourceFrame();
-    const { image, scrim, controls } = open({ source: element });
+    const { node } = sourceFrame();
+    const { image, scrim, controls } = open({ source: node });
     // Before anything is painted: nothing on screen has changed.
     expect(scrim.style.opacity).toBe("0");
     expect(controls.style.opacity).toBe("0");
@@ -564,15 +564,15 @@ describe("ImagePreviewOverlay motion", () => {
     expectBox(shownBox(image), SOURCE);
     expect(image.style.clipPath).toBe("inset(0px 0px 0px 0px round 0px)");
     // Under a picture that lies on it, the source is still there this frame.
-    expect(element.style.visibility).toBe("");
+    expect(node.style.visibility).toBe("");
     frame();
-    expect(element.style.visibility).toBe("hidden");
+    expect(node.style.visibility).toBe("hidden");
   });
 
   it("opens the crop continuously out of a source that covers with the picture", () => {
     const box = { left: 40, top: 400, width: 200, height: 200 };
-    const { element } = sourceFrame(box, "cover");
-    const { image } = open({ source: element });
+    const { node } = sourceFrame(box, "cover");
+    const { image } = open({ source: node });
     frame();
     // The whole picture, 4:3, covers the 200 px square, centred.
     expectBox(shownBox(image), { left: 40 - (800 / 3 - 200) / 2, top: 400, width: 800 / 3, height: 200 });
@@ -590,8 +590,8 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("lands on the preview's place on the spring, the scrim with it and the toolbar in the second half", () => {
-    const { element } = sourceFrame();
-    const { image, scrim, controls } = open({ source: element });
+    const { node } = sourceFrame();
+    const { image, scrim, controls } = open({ source: node });
     frame();
     let previousLeft = shownBox(image).left;
     let previousScrim = 0;
@@ -625,16 +625,16 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("closes the same way back: toolbar in the first third, last frame on the source, the source shown before it goes", () => {
-    const { element } = sourceFrame();
-    const { image, scrim, controls, onClose } = open({ source: element });
+    const { node } = sourceFrame();
+    const { image, scrim, controls, onClose } = open({ source: node });
     frame(WHOLE_MOTION_FRAMES);
-    expect(element.style.visibility).toBe("hidden");
+    expect(node.style.visibility).toBe("hidden");
 
     fireEvent.click(screen.getByLabelText("Collapse image preview"));
     expect(onClose).not.toHaveBeenCalled();
     expect(shownBox(image).left).toBeCloseTo(LAID.left, 2);
     let elapsed = 0;
-    for (let index = 0; index < WHOLE_MOTION_FRAMES && element.style.visibility === "hidden"; index += 1) {
+    for (let index = 0; index < WHOLE_MOTION_FRAMES && node.style.visibility === "hidden"; index += 1) {
       frame();
       elapsed += FRAME_MS;
       if (elapsed > 125) expect(controls.style.opacity).toBe("0");
@@ -648,20 +648,20 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("returns to the source wherever it stands at the moment of closing", () => {
-    const { element, picture } = sourceFrame();
-    const { image } = open({ source: element });
+    const { node, picture } = sourceFrame();
+    const { image } = open({ source: node });
     frame(WHOLE_MOTION_FRAMES);
     const moved = { left: 300, top: 40, width: 200, height: 150 };
-    setElementBox(picture, moved);
-    setElementBox(element, moved);
+    setNodeBox(picture, moved);
+    setNodeBox(node, moved);
     fireEvent.click(screen.getByLabelText("Collapse image preview"));
-    frameUntilSourceShows(element);
+    frameUntilSourceShows(node);
     expectBox(shownBox(image), moved);
   });
 
   it("starts a closing from the zoom and the pan the preview shows", () => {
-    const { element } = sourceFrame();
-    const { image } = open({ source: element });
+    const { node } = sourceFrame();
+    const { image } = open({ source: node });
     frame(WHOLE_MOTION_FRAMES);
     fireEvent.click(screen.getByLabelText("Zoom in"));
     frame();
@@ -673,13 +673,13 @@ describe("ImagePreviewOverlay motion", () => {
     frame();
     // The first step is a small one, not a jump back to 100 %.
     expect(shownBox(image).width).toBeGreaterThan(LAID.width * 1.1);
-    frameUntilSourceShows(element);
+    frameUntilSourceShows(node);
     expectBox(shownBox(image), SOURCE);
   });
 
   it("turns back mid-way from where it stands, keeping its speed", () => {
-    const { element } = sourceFrame();
-    const { image, overlay, onClose } = open({ source: element });
+    const { node } = sourceFrame();
+    const { image, overlay, onClose } = open({ source: node });
     frame();
     const widths: number[] = [];
     for (let index = 0; index < 3; index += 1) {
@@ -711,14 +711,14 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("opens at once from the keyboard and closes at once by Escape", () => {
-    const { element } = sourceFrame();
-    const { image, scrim, controls, onClose } = open({ source: element, openedBy: "keyboard" });
+    const { node } = sourceFrame();
+    const { image, scrim, controls, onClose } = open({ source: node, openedBy: "keyboard" });
     // Standing in the frame of the key press, nothing asked for later.
     expect(scrim.style.opacity).toBe("");
     expect(controls.style.opacity).toBe("");
     expect(image.style.visibility).toBe("");
     expect(image.style.clipPath).toBe("");
-    expect(element.style.visibility).toBe("");
+    expect(node.style.visibility).toBe("");
     frame();
     expect(image.style.clipPath).toBe("");
 
@@ -728,8 +728,8 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("fades in place on closing by the button after a keyboard opening, no way back to the source", () => {
-    const { element } = sourceFrame();
-    const { image, scrim, onClose } = open({ source: element, openedBy: "keyboard" });
+    const { node } = sourceFrame();
+    const { image, scrim, onClose } = open({ source: node, openedBy: "keyboard" });
     frame();
     fireEvent.click(screen.getByLabelText("Collapse image preview"));
     frame(5);
@@ -742,32 +742,32 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("closes at once by Escape mid-way, the source shown again", () => {
-    const { element } = sourceFrame();
-    const { onClose } = open({ source: element });
+    const { node } = sourceFrame();
+    const { onClose } = open({ source: node });
     frame(6);
-    expect(element.style.visibility).toBe("hidden");
+    expect(node.style.visibility).toBe("hidden");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(element.style.visibility).toBe("");
+    expect(node.style.visibility).toBe("");
     expect(pending.size).toBe(0);
   });
 
   it("opens and closes at once at Off, with no wait for the original and no way to the source (ОУ9)", () => {
     setMotionLevel("off");
-    const { element } = sourceFrame();
-    const { image, scrim, controls, stage, onClose } = open({ source: element });
+    const { node } = sourceFrame();
+    const { image, scrim, controls, stage, onClose } = open({ source: node });
     // In the frame of the press: nothing waits, nothing is hidden.
     for (const part of [scrim, controls, stage]) expect(part.style.opacity).toBe("");
     expect(image.style.visibility).toBe("");
-    expect(element.style.visibility).toBe("");
+    expect(node.style.visibility).toBe("");
     fireEvent.click(screen.getByLabelText("Collapse image preview"));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(element.style.visibility).toBe("");
+    expect(node.style.visibility).toBe("");
   });
 
   describe("in Minimal (SPEC_MOTION_LEVELS.md, ОУ9)", () => {
     interface Heard {
-      element: Element;
+      node: Element;
       keyframes: Keyframe[];
       timing: KeyframeAnimationOptions;
       animation: { currentTime: number; startTime: number | null; onfinish: (() => void) | null; cancel: ReturnType<typeof vi.fn> };
@@ -782,7 +782,7 @@ describe("ImagePreviewOverlay motion", () => {
         configurable: true,
         value(this: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
           const animation = { currentTime: 0, startTime: null, onfinish: null as (() => void) | null, cancel: vi.fn() };
-          heard.push({ element: this, keyframes, timing: options, animation });
+          heard.push({ node: this, keyframes, timing: options, animation });
           return animation;
         },
       });
@@ -798,26 +798,26 @@ describe("ImagePreviewOverlay motion", () => {
     });
 
     it("rises the stage and the buttons, each about its own centre, with the scrim, the source left on the page", () => {
-      const { element } = sourceFrame();
-      const { stage, controls, scrim } = open({ source: element });
+      const { node } = sourceFrame();
+      const { stage, controls, scrim } = open({ source: node });
       // Unseen while the original decodes, 100 ms at most.
       expect(stage.style.opacity).toBe("0");
       frame(7);
-      expect(heard.map(({ element: part, keyframes, timing: heardTiming }) => ({ part, keyframes, heardTiming }))).toEqual([
+      expect(heard.map(({ node: part, keyframes, timing: heardTiming }) => ({ part, keyframes, heardTiming }))).toEqual([
         { part: stage, keyframes: [peekPoseKeyframes(PEEK_POSE_RISE_FROM).window, peekPoseKeyframes(PEEK_POSE_REST).window], heardTiming: timing(MOTION_SURFACE_MS) },
         { part: controls, keyframes: [peekPoseKeyframes(PEEK_POSE_RISE_FROM).window, peekPoseKeyframes(PEEK_POSE_REST).window], heardTiming: timing(MOTION_SURFACE_MS) },
         { part: scrim, keyframes: [{ opacity: 0 }, { opacity: 1 }], heardTiming: timing(MOTION_SURFACE_MS) },
       ]);
       for (const part of [scrim, controls, stage]) expect(part.style.opacity).toBe("");
       // Nothing flies: the source stays where it stands.
-      expect(element.style.visibility).toBe("");
+      expect(node.style.visibility).toBe("");
       finish(heard[0]!);
       expect(heard[0]!.animation.cancel).toHaveBeenCalled();
     });
 
     it("sinks the stage from where it stands on the button on Поверхность's time, the zoomed picture with its zoom, and goes the frame after", () => {
-      const { element } = sourceFrame();
-      const { image, onClose } = open({ source: element });
+      const { node } = sourceFrame();
+      const { image, onClose } = open({ source: node });
       frame(7);
       heard[0]!.animation.currentTime = 50;
       const midway = peekPoseAt({ from: PEEK_POSE_RISE_FROM, to: PEEK_POSE_REST, duration: MOTION_SURFACE_MS }, 50);
@@ -834,8 +834,8 @@ describe("ImagePreviewOverlay motion", () => {
     });
 
     it("turns the leaving back on Поверхность's time when zoom takes it over, and the viewer stays", () => {
-      const { element } = sourceFrame();
-      const { overlay, onClose } = open({ source: element });
+      const { node } = sourceFrame();
+      const { overlay, onClose } = open({ source: node });
       frame(7);
       finish(heard[0]!);
       fireEvent.click(screen.getByLabelText("Collapse image preview"));
@@ -852,8 +852,8 @@ describe("ImagePreviewOverlay motion", () => {
     });
 
     it("opens at once by a key and closes at once by Escape", () => {
-      const { element } = sourceFrame();
-      const { stage, onClose } = open({ source: element, openedBy: "keyboard" });
+      const { node } = sourceFrame();
+      const { stage, onClose } = open({ source: node, openedBy: "keyboard" });
       expect(stage.style.opacity).toBe("");
       fireEvent.keyDown(document, { key: "Escape" });
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -879,31 +879,31 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("opens as a dialog from a source off screen", () => {
-    const { element } = sourceFrame({ left: 40, top: 5000, width: 200, height: 150 });
-    const { stage, scrim, image } = open({ source: element });
+    const { node } = sourceFrame({ left: 40, top: 5000, width: 200, height: 150 });
+    const { stage, scrim, image } = open({ source: node });
     frame();
     expect(stage).toHaveClass("animate-in", "zoom-in-95");
     expect(scrim.style.opacity).toBe("");
     expect(image.style.visibility).toBe("");
-    expect(element.style.visibility).toBe("");
+    expect(node.style.visibility).toBe("");
   });
 
   it("leaves as a dialog when the source left the screen or the page, and the source shows again", () => {
-    const { element, picture } = sourceFrame();
-    const { stage, onClose } = open({ source: element });
+    const { node, picture } = sourceFrame();
+    const { stage, onClose } = open({ source: node });
     frame(WHOLE_MOTION_FRAMES);
-    expect(element.style.visibility).toBe("hidden");
-    setElementBox(picture, { left: 40, top: 5000, width: 200, height: 150 });
+    expect(node.style.visibility).toBe("hidden");
+    setNodeBox(picture, { left: 40, top: 5000, width: 200, height: 150 });
     fireEvent.click(screen.getByLabelText("Collapse image preview"));
     expect(stage).toHaveClass("animate-out", "zoom-out-95", "duration-(--motion-surface-exit)");
-    expect(element.style.visibility).toBe("");
+    expect(node.style.visibility).toBe("");
     finishAnimation(stage);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("keeps zoom, pan and the buttons working during the opening, the motion landing where they say", () => {
-    const { element } = sourceFrame();
-    const { image, overlay } = open({ source: element });
+    const { node } = sourceFrame();
+    const { image, overlay } = open({ source: node });
     frame(6);
 
     fireEvent.click(screen.getByLabelText("Zoom in"));
@@ -941,8 +941,8 @@ describe("ImagePreviewOverlay motion", () => {
       (image: HTMLElement) => fireEvent.pointerDown(image, { pointerId: 1, button: 0, clientX: 600, clientY: 400 }),
       (_image: HTMLElement, overlay: HTMLElement) => fireEvent.wheel(overlay, { deltaY: -40, clientX: 600, clientY: 400 }),
     ]) {
-      const { element } = sourceFrame();
-      const { image, overlay, onClose, scrim, unmount } = open({ source: element });
+      const { node } = sourceFrame();
+      const { image, overlay, onClose, scrim, unmount } = open({ source: node });
       frame(WHOLE_MOTION_FRAMES);
       fireEvent.click(screen.getByLabelText("Collapse image preview"));
       expect(overlay).toHaveClass("pointer-events-none");
@@ -958,19 +958,19 @@ describe("ImagePreviewOverlay motion", () => {
       expect(scrim.style.opacity).toBe("");
       expect(image.style.clipPath).toBe("");
       unmount();
-      element.remove();
+      node.remove();
     }
   });
 
   it("waits for the original at most 100 ms, then starts from what the source already draws", async () => {
-    const { element } = sourceFrame();
+    const { node } = sourceFrame();
     let finishDecode = () => undefined as void;
     const decode = vi.fn(() => new Promise<void>((resolve) => {
       finishDecode = resolve;
     }));
     Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: decode });
     try {
-      const { image } = open({ source: element });
+      const { image } = open({ source: node });
       expect(decode).toHaveBeenCalledTimes(1);
       frame(5);
       expect(image.style.visibility).toBe("hidden");
@@ -993,12 +993,12 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("asks no decoding of an original the source draws already: WebKit would blank it on the page", () => {
-    const { element, picture } = sourceFrame();
+    const { node, picture } = sourceFrame();
     picture.src = "asset://localhost/photo.jpg";
     const decode = vi.fn(() => Promise.resolve());
     Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: decode });
     try {
-      const { image } = open({ source: element });
+      const { image } = open({ source: node });
       frame();
       expect(decode).not.toHaveBeenCalled();
       // It starts at once, and the same picture stands behind nothing.
@@ -1011,10 +1011,10 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("starts as soon as the original is decoded", async () => {
-    const { element } = sourceFrame();
+    const { node } = sourceFrame();
     Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: () => Promise.resolve() });
     try {
-      const { image } = open({ source: element });
+      const { image } = open({ source: node });
       await act(async () => {
         await Promise.resolve();
       });
@@ -1029,8 +1029,8 @@ describe("ImagePreviewOverlay motion", () => {
   it("holds the place of an original not loaded yet, sized from the source's picture", () => {
     vi.restoreAllMocks();
     vi.spyOn(performance, "now").mockImplementation(() => now);
-    const { element } = sourceFrame();
-    const { image } = open({ source: element });
+    const { node } = sourceFrame();
+    const { image } = open({ source: node });
     image.style.maxWidth = "1000px";
     image.style.maxHeight = "600px";
     frame();
@@ -1043,27 +1043,27 @@ describe("ImagePreviewOverlay motion", () => {
     const first = sourceFrame();
     const second = sourceFrame({ left: 700, top: 500, width: 200, height: 150 });
     const siblings = [
-      { src: "asset://localhost/a.jpg", mediaRef: "a.jpg", source: first.element },
-      { src: "asset://localhost/b.jpg", mediaRef: "b.jpg", source: second.element },
+      { src: "asset://localhost/a.jpg", mediaRef: "a.jpg", source: first.node },
+      { src: "asset://localhost/b.jpg", mediaRef: "b.jpg", source: second.node },
     ];
     const { container } = open({
       src: "asset://localhost/a.jpg",
       mediaRef: "a.jpg",
-      source: first.element,
+      source: first.node,
       siblings,
     });
     frame(WHOLE_MOTION_FRAMES);
-    expect(first.element.style.visibility).toBe("hidden");
+    expect(first.node.style.visibility).toBe("hidden");
 
     fireEvent.keyDown(document, { key: "ArrowRight" });
-    expect(first.element.style.visibility).toBe("");
-    expect(second.element.style.visibility).toBe("hidden");
+    expect(first.node.style.visibility).toBe("");
+    expect(second.node.style.visibility).toBe("hidden");
     const shownImage = container.querySelector<HTMLImageElement>("[data-image-preview-image]")!;
     expect(shownImage.getAttribute("src")).toBe("asset://localhost/b.jpg");
-    setElementBox(shownImage, LAID);
+    setNodeBox(shownImage, LAID);
 
     fireEvent.click(screen.getByLabelText("Collapse image preview"));
-    frameUntilSourceShows(second.element);
+    frameUntilSourceShows(second.node);
     expectBox(shownBox(shownImage), { left: 700, top: 500, width: 200, height: 150 });
   });
 
@@ -1072,22 +1072,22 @@ describe("ImagePreviewOverlay motion", () => {
     const { stage } = open({
       src: "asset://localhost/a.jpg",
       mediaRef: "a.jpg",
-      source: first.element,
+      source: first.node,
       siblings: [
-        { src: "asset://localhost/a.jpg", mediaRef: "a.jpg", source: first.element },
+        { src: "asset://localhost/a.jpg", mediaRef: "a.jpg", source: first.node },
         { src: "asset://localhost/c.jpg", mediaRef: "c.jpg" },
       ],
     });
     frame(WHOLE_MOTION_FRAMES);
     fireEvent.keyDown(document, { key: "ArrowRight" });
-    expect(first.element.style.visibility).toBe("");
+    expect(first.node.style.visibility).toBe("");
     fireEvent.click(screen.getByLabelText("Collapse image preview"));
     expect(stage).toHaveClass("animate-out", "zoom-out-95");
   });
 
   it("does not take the second press of a double click for a press of its own", () => {
-    const { element } = sourceFrame();
-    const { overlay, image, onClose } = open({ source: element });
+    const { node } = sourceFrame();
+    const { overlay, image, onClose } = open({ source: node });
     frame(4);
     // The press that opened it lands on the background on its way.
     fireEvent.click(overlay, { detail: 2 });
@@ -1112,12 +1112,12 @@ describe("ImagePreviewOverlay motion", () => {
   });
 
   it("gives everything back when it is taken off the page mid-way", () => {
-    const { element } = sourceFrame();
-    const { unmount } = open({ source: element });
+    const { node } = sourceFrame();
+    const { unmount } = open({ source: node });
     frame(6);
-    expect(element.style.visibility).toBe("hidden");
+    expect(node.style.visibility).toBe("hidden");
     unmount();
-    expect(element.style.visibility).toBe("");
+    expect(node.style.visibility).toBe("");
     expect(pending.size).toBe(0);
   });
 
@@ -1125,7 +1125,7 @@ describe("ImagePreviewOverlay motion", () => {
   // «Команды при открытом просмотре»; user's decision of 15.11.2026).
   describe("leaving for a command of the page", () => {
     interface Heard {
-      element: Element;
+      node: Element;
       keyframes: Keyframe[];
       timing: KeyframeAnimationOptions;
       animation: { onfinish: (() => void) | null; cancel: ReturnType<typeof vi.fn> };
@@ -1138,7 +1138,7 @@ describe("ImagePreviewOverlay motion", () => {
         configurable: true,
         value(this: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
           const animation = { onfinish: null as (() => void) | null, cancel: vi.fn(), commitStyles: vi.fn() };
-          heard.push({ element: this, keyframes, timing: options, animation });
+          heard.push({ node: this, keyframes, timing: options, animation });
           return animation;
         },
       });
@@ -1186,10 +1186,10 @@ describe("ImagePreviewOverlay motion", () => {
         const order: string[] = [];
         const { handle, overlay, stage, controls, scrim } = openAtRest(vi.fn(() => order.push("closed")));
         act(() => handle.current!.leave("fade", () => order.push("command")));
-        expect(heard.map(({ element, keyframes, timing }) => ({ element, keyframes, timing }))).toEqual([
-          { element: stage, keyframes: [{ opacity: 1 }, { opacity: 0 }], timing: fadeTiming },
-          { element: controls, keyframes: [{ opacity: 1 }, { opacity: 0 }], timing: fadeTiming },
-          { element: scrim, keyframes: [{ opacity: 1 }, { opacity: 0 }], timing: fadeTiming },
+        expect(heard.map(({ node, keyframes, timing }) => ({ node, keyframes, timing }))).toEqual([
+          { node: stage, keyframes: [{ opacity: 1 }, { opacity: 0 }], timing: fadeTiming },
+          { node: controls, keyframes: [{ opacity: 1 }, { opacity: 0 }], timing: fadeTiming },
+          { node: scrim, keyframes: [{ opacity: 1 }, { opacity: 0 }], timing: fadeTiming },
         ]);
         // Nothing runs before the picture is gone, and the page takes the
         // pointer meanwhile.
@@ -1206,7 +1206,7 @@ describe("ImagePreviewOverlay motion", () => {
     it("keeps the scrim standing for the search to take it over", () => {
       const { handle, scrim } = openAtRest();
       act(() => handle.current!.leave("keep-scrim", vi.fn()));
-      const scrimFade = heard.find(({ element }) => element === scrim)!;
+      const scrimFade = heard.find(({ node }) => node === scrim)!;
       expect(scrimFade.keyframes).toEqual([{ opacity: 1 }, { opacity: 1 }]);
       expect(heard.filter(({ keyframes }) => keyframes.at(-1)?.opacity === 0)).toHaveLength(2);
     });

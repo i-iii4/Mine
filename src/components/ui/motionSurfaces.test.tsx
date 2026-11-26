@@ -203,7 +203,7 @@ describe("a window and its scrim (М5)", () => {
 
 describe("the surfaces' rules in global.css", () => {
   it("has no rule of the level for the surfaces: their classes read the roles' tokens (РД6)", () => {
-    // The one place the level may stand outside the token block is checked
+    // The one place the level may stand outside the rule of tokens is checked
     // whole by motionRoles.test.ts; here, the surfaces' old Minimal rule.
     expect(css).not.toContain('[data-motion="minimal"] :is(\n  [data-slot="dropdown-menu-content"]');
     expect(css).not.toMatch(/animation-duration: var\(--motion-enter\);/);

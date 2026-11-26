@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Grid } from "@/components/Grid";
 import { feedElementIds } from "@/components/grid/feedIndex";
-import { reconcileBlocks } from "@/lib/blockIdentity";
+import { reconcileElements } from "@/lib/elementIdentity";
 import { prepareArrivingElements } from "@/lib/layoutGeneration";
 import type { DeleteElementsPlan, LightElement, TagCount } from "@/types";
 
@@ -12,8 +12,8 @@ import type { DeleteElementsPlan, LightElement, TagCount } from "@/types";
 /// the page works on each change without a break.
 ///
 /// The list changes by the app's own two updates (src/App.tsx): a page that
-/// arrives is appended past the cards already held, and a row that arrives
-/// changed replaces its card through `reconcileBlocks`. Both are timed with
+/// arrives is appended past the elements already held, and a row that arrives
+/// changed replaces its element through `reconcileElements`. Both are timed with
 /// the feed's work on them. A page's rows are read when the page arrives,
 /// in the task before the list changes (`prepareArrivingElements`, as in
 /// `loadNextPage`): `arrivePage` times that reading apart.
@@ -27,20 +27,20 @@ export interface FeedGrowthMeasure {
 }
 
 export interface FeedGrowthAuditHandle {
-  /// Shows the first `count` cards as a feed just read: every card anew.
+  /// Shows the first `count` elements as a feed just read: every element anew.
   load: (count: number) => void;
-  /// Keeps the first `count` cards as they are and drops the rest.
+  /// Keeps the first `count` elements as they are and drops the rest.
   truncate: (count: number) => void;
-  /// The next `count` cards arrive as a page of the feed: the app reads
+  /// The next `count` elements arrive as a page of the feed: the app reads
   /// their rows (`prepareArrivingElements`). Resolves to the milliseconds of
   /// that reading; `appendPage` then adds this page.
   arrivePage: (count: number) => number;
-  /// The next `count` cards, the page that arrived when there is one, are
+  /// The next `count` elements, the page that arrived when there is one, are
   /// added to the list.
   appendPage: (count: number) => FeedGrowthMeasure;
-  /// The row of the card at `index` arrives changed: its preview is built,
+  /// The row of the element at `index` arrives changed: its preview is built,
   /// or lost again when it was built.
-  changeCard: (index: number) => FeedGrowthMeasure;
+  changeElement: (index: number) => FeedGrowthMeasure;
   loaded: () => number;
 }
 
@@ -54,7 +54,7 @@ const AUDIT_VAULT_PATH = "/tmp/mine-feed-growth-audit";
 const AUDIT_SAVED_AT = "2026-05-24T00:00:00.000Z";
 const FIRST_ID = 500_000;
 /// The pictures of the feed scroll audit (public/feed-scroll-audit): what a
-/// card paints is not what this audit measures.
+/// element paints is not what this audit measures.
 const PICTURES = Array.from({ length: 6 }, (_, index) => `/feed-scroll-audit/audit-${index}.svg`);
 /// The shapes of a 640 px preview.
 const PREVIEW_SHAPES = [
@@ -73,7 +73,7 @@ const WORDS = [
   "страницы", "длинный", "текст", "короткая", "подпись", "коллекция", "ссылок", "по", "теме",
 ] as const;
 
-/// The same words for the same card on every run.
+/// The same words for the same element on every run.
 function words(seed: number, count: number): string {
   let state = (seed * 2654435761) >>> 0;
   const picked: string[] = [];
@@ -84,7 +84,7 @@ function words(seed: number, count: number): string {
   return picked.join(" ");
 }
 
-function baseBlock(index: number): LightElement {
+function baseElement(index: number): LightElement {
   return {
     id: FIRST_ID + index,
     slug: `feed-growth-audit-${index}`,
@@ -93,7 +93,7 @@ function baseBlock(index: number): LightElement {
     title: null,
     content_heading: null,
     display_title: null,
-    fallback_label: `Card ${index + 1}`,
+    fallback_label: `Element ${index + 1}`,
     url: null,
     media_file: null,
     thumbnail: null,
@@ -114,12 +114,12 @@ function baseBlock(index: number): LightElement {
 }
 
 /// A picture with a file of its own. `built` is whether its preview exists:
-/// without it the card stands on the envelope of the size its row declares.
-function pictureCard(index: number, built: boolean): LightElement {
+/// without it the element stands on the envelope of the size its row declares.
+function pictureElement(index: number, built: boolean): LightElement {
   const [width, height] = PREVIEW_SHAPES[index % PREVIEW_SHAPES.length]!;
   const picture = PICTURES[index % PICTURES.length]!;
   return {
-    ...baseBlock(index),
+    ...baseElement(index),
     element_kind: "media",
     frontmatter_type: "image",
     media_file: `/__mine_forbidden_source__/original-${index}.png`,
@@ -142,11 +142,11 @@ function pictureCard(index: number, built: boolean): LightElement {
 }
 
 /// A saved page: its picture, title and description.
-function linkCard(index: number): LightElement {
+function linkElement(index: number): LightElement {
   const [width, height] = PREVIEW_SHAPES[index % 2]!;
   const picture = PICTURES[index % PICTURES.length]!;
   return {
-    ...baseBlock(index),
+    ...baseElement(index),
     element_kind: "link",
     frontmatter_type: "link",
     title: words(index, 3 + (index % 9)),
@@ -166,13 +166,13 @@ function linkCard(index: number): LightElement {
 }
 
 /// An article: its title and text, every third one with a picture.
-function articleCard(index: number): LightElement {
+function articleElement(index: number): LightElement {
   const text = words(index + 2, 30 + (index % 35));
   const source = `/__mine_forbidden_source__/original-${index}.png`;
   const picture = PICTURES[index % PICTURES.length]!;
   const withPicture = index % 3 === 0;
   return {
-    ...baseBlock(index),
+    ...baseElement(index),
     title: words(index, 4 + (index % 8)),
     author: index % 2 === 0 ? "Mine audit" : null,
     body: text,
@@ -203,7 +203,7 @@ function articleCard(index: number): LightElement {
 }
 
 /// A post: its author, its text and, in every second one, four pictures.
-function postCard(index: number): LightElement {
+function postElement(index: number): LightElement {
   const text = words(index + 3, 10 + (index % 40));
   const tiles = Array.from({ length: 4 }, (_, tile) => ({
     source_path: `/__mine_forbidden_source__/original-${index}-${tile}.png`,
@@ -216,7 +216,7 @@ function postCard(index: number): LightElement {
     is_video_poster: false,
   }));
   return {
-    ...baseBlock(index),
+    ...baseElement(index),
     title: `Post ${index + 1}`,
     url: `https://x.com/mine/status/${1_000_000 + index}`,
     author: "Mine audit",
@@ -237,24 +237,24 @@ function postCard(index: number): LightElement {
   };
 }
 
-/// Whether the card at `index` is a picture: the cards `changeCard` changes.
+/// Whether the element at `index` is a picture: the elements `changeElement` changes.
 function isPictureIndex(index: number): boolean {
   return index % 20 < 10;
 }
 
 /// Ten pictures, five saved pages, three articles and two posts in every
 /// twenty: the mix of the spaces AUDIT_PERFORMANCE.md measured (раздел 2).
-function makeAuditBlock(index: number, built = true): LightElement {
+function makeAuditElement(index: number, built = true): LightElement {
   const kind = index % 20;
-  if (kind < 10) return pictureCard(index, built);
-  if (kind < 15) return linkCard(index);
-  if (kind < 18) return articleCard(index);
-  return postCard(index);
+  if (kind < 10) return pictureElement(index, built);
+  if (kind < 15) return linkElement(index);
+  if (kind < 18) return articleElement(index);
+  return postElement(index);
 }
 
 // What the feed is given besides its list stays the same from render to
 // render, as in the app: a list or a function made anew on every render
-// reaches every card on the page and draws each of them again, which is the
+// reaches every element on the page and draws each of them again, which is the
 // route's work, not the feed's (AUDIT_PERFORMANCE.md, З2).
 const NO_TAGS: TagCount[] = [];
 
@@ -262,7 +262,7 @@ function noop() {
   return undefined;
 }
 
-async function noBlockTags(): Promise<Map<string, string[]>> {
+async function noElementTags(): Promise<Map<string, string[]>> {
   return new Map();
 }
 
@@ -275,33 +275,33 @@ async function deleteNothing() {
 }
 
 export function FeedGrowthAuditRoute() {
-  const [blocks, setBlocks] = useState<LightElement[]>([]);
-  const blocksRef = useRef(blocks);
-  blocksRef.current = blocks;
+  const [elements, setElements] = useState<LightElement[]>([]);
+  const elementsRef = useRef(elements);
+  elementsRef.current = elements;
   /// The page `arrivePage` read, until `appendPage` adds it.
   const arrivedRef = useRef<LightElement[] | null>(null);
 
   useEffect(() => {
     /// The `count` rows after the ones the feed holds.
     const nextPage = (count: number): LightElement[] => {
-      const from = blocksRef.current.length;
-      return Array.from({ length: count }, (_, index) => makeAuditBlock(from + index));
+      const from = elementsRef.current.length;
+      return Array.from({ length: count }, (_, index) => makeAuditElement(from + index));
     };
     /// The time of `update` on the list held now, then of the feed on its
     /// result: `flushSync` returns after the render and every effect of it.
     const measured = (update: (current: LightElement[]) => LightElement[]): FeedGrowthMeasure => {
       const started = performance.now();
-      const next = update(blocksRef.current);
+      const next = update(elementsRef.current);
       const listed = performance.now();
-      flushSync(() => setBlocks(next));
+      flushSync(() => setElements(next));
       return { listMs: listed - started, feedMs: performance.now() - listed };
     };
     window.__MINE_FEED_GROWTH_AUDIT__ = {
       load: (count) => {
-        flushSync(() => setBlocks(Array.from({ length: count }, (_, index) => makeAuditBlock(index))));
+        flushSync(() => setElements(Array.from({ length: count }, (_, index) => makeAuditElement(index))));
       },
       truncate: (count) => {
-        flushSync(() => setBlocks((current) => current.slice(0, count)));
+        flushSync(() => setElements((current) => current.slice(0, count)));
       },
       // The app's page as it arrives (src/App.tsx, `loadNextPage`): its rows
       // are read in the task of the answer, before the list changes.
@@ -326,19 +326,19 @@ export function FeedGrowthAuditRoute() {
         });
       },
       // The app's update by a changed row (src/App.tsx, the queue of preview
-      // rows): the row replaces its card, every other card stays the object
+      // rows): the row replaces its element, every other element stays the object
       // it was.
-      changeCard: (index) => {
-        const card = blocksRef.current[index];
-        if (!card || !isPictureIndex(index)) throw new Error(`No picture card at ${index}`);
-        const row = makeAuditBlock(index, card.preview_manifest === null);
+      changeElement: (index) => {
+        const element = elementsRef.current[index];
+        if (!element || !isPictureIndex(index)) throw new Error(`No picture element at ${index}`);
+        const row = makeAuditElement(index, element.preview_manifest === null);
         const replacements = new Map([[row.slug, row]]);
-        return measured((current) => reconcileBlocks(
+        return measured((current) => reconcileElements(
           current,
-          current.map((block) => replacements.get(block.slug) ?? block),
+          current.map((element) => replacements.get(element.slug) ?? element),
         ));
       },
-      loaded: () => blocksRef.current.length,
+      loaded: () => elementsRef.current.length,
     };
     return () => {
       delete window.__MINE_FEED_GROWTH_AUDIT__;
@@ -349,25 +349,25 @@ export function FeedGrowthAuditRoute() {
     <main
       className="h-screen w-screen overflow-hidden bg-background text-foreground"
       data-feed-growth-audit-route=""
-      data-feed-growth-audit-block-count={blocks.length}
+      data-feed-growth-audit-element-count={elements.length}
     >
       <Grid
-        blocks={blocks}
+        elements={elements}
         vaultPath={AUDIT_VAULT_PATH}
         thumbsRootPath=""
         tags={NO_TAGS}
         currentTag={undefined}
         scrollToTop={0}
         keyboardNavigationDisabled
-        onBlockClick={noop}
+        onElementClick={noop}
         onToggleTag={noop}
         onCreateAndAssign={noop}
-        onLoadBlockTags={noBlockTags}
+        onLoadElementTags={noElementTags}
         onBatchSetTag={noop}
         onCreateAndAssignBatch={noop}
-        onPrepareDeleteSelectedBlocks={wholeDeletePlan}
-        onDeleteSelectedBlocks={deleteNothing}
-        onMergeSelectedBlocks={noop}
+        onPrepareDeleteSelectedElements={wholeDeletePlan}
+        onDeleteSelectedElements={deleteNothing}
+        onMergeSelectedElements={noop}
         onRequestRename={noop}
         onRequestDelete={noop}
       />

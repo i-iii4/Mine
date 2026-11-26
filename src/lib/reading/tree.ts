@@ -1,8 +1,8 @@
 // The tree the reading pipeline draws, kept (SPEC_READING_MODE.md, Ч0.5):
-// one tree of a body for everything that reads it on the card's way to the
-// page. The pipeline draws it, and the open card reads its lead video, its
+// one tree of a body for everything that reads it on the element's way to the
+// page. The pipeline draws it, and the open element reads its lead video, its
 // body's videos and whether the body holds more than an embed from the same
-// tree, so what the card decides is what the article shows.
+// tree, so what the element decides is what the article shows.
 //
 // The tree is the rendered text's syntax tree (`parseRenderedBody`, one
 // parse of the body) after the pipeline's transforms: callouts and note

@@ -8,7 +8,7 @@ import {
   shouldPrefetchNextFeedPage,
 } from "./feedScrollReadiness";
 import { buildFeedSignature, buildLayoutViewKey } from "./layoutGeneration";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 
 describe("computeFeedScrollReadinessWindows", () => {
   it("computes adaptive forward windows for normal downward scroll", () => {
@@ -24,7 +24,7 @@ describe("computeFeedScrollReadinessWindows", () => {
       renderAfterPx: 720,
       priorityBeforePx: 990,
       priorityAfterPx: 3200,
-      commitLookaheadBlocks: 48,
+      commitLookaheadElements: 48,
     });
   });
 
@@ -39,7 +39,7 @@ describe("computeFeedScrollReadinessWindows", () => {
     expect(windows.renderAfterPx).toBe(1300);
     // 5 px/ms * 350 = 1750 velocity contribution, quantized up to 1800.
     expect(windows.priorityAfterPx).toBe(5400);
-    expect(windows.commitLookaheadBlocks).toBe(80);
+    expect(windows.commitLookaheadElements).toBe(80);
   });
 
   it("mirrors forward budgets when scrolling backward", () => {
@@ -131,7 +131,7 @@ describe("heldRenderOverscan", () => {
 
   it("keeps the edge ahead where it reached when the runway shrinks by more than the scroll went on", () => {
     // test:feed-images, 22.11.2026: the runway went from 1075 to 875 px while
-    // the scroll went on 84 px, and the cards just mounted at the edge left.
+    // the scroll went on 84 px, and the elements just mounted at the edge left.
     const first = at(null, 12371, 1075);
     expect(first.hold).toEqual({ travel: "forward", edge: 12371 + VH + 1075 });
     const next = at(first.hold, 12455, 875);
@@ -170,30 +170,30 @@ describe("heldRenderOverscan", () => {
 });
 
 describe("carriedRenderEdgeHold", () => {
-  const cards = Array.from({ length: 6 }, (_, index) => lightBlock({ id: index + 1, slug: `card-${index + 1}`, title: `Card ${index + 1}` }));
-  const view = buildLayoutViewKey({ routeKey: "everything", columnWidth: 300, columnCount: 3, layoutGap: 32, show: "cards" });
+  const elements = Array.from({ length: 6 }, (_, index) => lightElement({ id: index + 1, slug: `element-${index + 1}`, title: `Element ${index + 1}` }));
+  const view = buildLayoutViewKey({ routeKey: "everything", columnWidth: 300, columnCount: 3, layoutGap: 32, show: "elements" });
   const hold = { travel: "forward" as const, edge: 9000 };
-  const kept = { scope: { view, signature: buildFeedSignature(cards.slice(0, 4)) }, hold };
+  const kept = { scope: { view, signature: buildFeedSignature(elements.slice(0, 4)) }, hold };
 
   it("goes on over a page added to the end", () => {
-    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(cards) })).toBe(hold);
-    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(cards.slice(0, 4)) })).toBe(hold);
+    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(elements) })).toBe(hold);
+    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(elements.slice(0, 4)) })).toBe(hold);
   });
 
-  it("ends with another order, a changed card or a shorter list", () => {
-    const reordered = [cards[1]!, cards[0]!, ...cards.slice(2)];
+  it("ends with another order, a changed element or a shorter list", () => {
+    const reordered = [elements[1]!, elements[0]!, ...elements.slice(2)];
     expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(reordered) })).toBeNull();
-    const changed = [...cards.slice(0, 3), lightBlock({ id: 4, slug: "card-4", title: "Card 4, renamed" }), ...cards.slice(4)];
+    const changed = [...elements.slice(0, 3), lightElement({ id: 4, slug: "element-4", title: "Element 4, renamed" }), ...elements.slice(4)];
     expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(changed) })).toBeNull();
-    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(cards.slice(0, 3)) })).toBeNull();
+    expect(carriedRenderEdgeHold(kept, { view, signature: buildFeedSignature(elements.slice(0, 3)) })).toBeNull();
   });
 
   it("ends with another collection, column geometry or presentation", () => {
-    const signature = buildFeedSignature(cards);
+    const signature = buildFeedSignature(elements);
     for (const other of [
-      buildLayoutViewKey({ routeKey: "collection", columnWidth: 300, columnCount: 3, layoutGap: 32, show: "cards" }),
-      buildLayoutViewKey({ routeKey: "everything", columnWidth: 280, columnCount: 3, layoutGap: 32, show: "cards" }),
-      buildLayoutViewKey({ routeKey: "everything", columnWidth: 300, columnCount: 4, layoutGap: 32, show: "cards" }),
+      buildLayoutViewKey({ routeKey: "collection", columnWidth: 300, columnCount: 3, layoutGap: 32, show: "elements" }),
+      buildLayoutViewKey({ routeKey: "everything", columnWidth: 280, columnCount: 3, layoutGap: 32, show: "elements" }),
+      buildLayoutViewKey({ routeKey: "everything", columnWidth: 300, columnCount: 4, layoutGap: 32, show: "elements" }),
       buildLayoutViewKey({ routeKey: "everything", columnWidth: 300, columnCount: 3, layoutGap: 32, show: "media" }),
     ]) {
       expect(carriedRenderEdgeHold(kept, { view: other, signature })).toBeNull();

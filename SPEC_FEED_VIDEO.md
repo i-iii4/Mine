@@ -155,7 +155,7 @@ specta — см. [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md
 
 ## Frontend render contract
 
-### `CardLayoutDescriptor.mediaItems`
+### `ElementLayoutDescriptor.mediaItems`
 
 `mediaItems` остаётся layout-only:
 

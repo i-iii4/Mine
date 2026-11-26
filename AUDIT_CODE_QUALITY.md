@@ -126,15 +126,15 @@
 
 **К1. Четыре функции страницы и расширения длиннее тысячи строк.**
 
-- Что: `Grid` 2 257 строк ([Grid.tsx:563](src/components/Grid.tsx)), `CardPeek` 2 081 ([CardPeek.tsx:653](src/components/CardPeek.tsx)), `useClipperState` 1 976 ([useClipperState.ts:153](extension/popup/hooks/useClipperState.ts)), `ImagePreviewOverlay` 1 033 ([ImagePreviewOverlay.tsx:258](src/components/ImagePreviewOverlay.tsx)). Всего 28 функций длиннее 250 строк. На бэкенде то же по файлам: `native_host.rs` в одном файле держит протокол, очередь загрузок, сервер приёма файлов и сценарий Save.
+- Что: `Grid` 2 257 строк ([Grid.tsx:563](src/components/Grid.tsx)), `ElementPeek` 2 081 ([ElementPeek.tsx:653](src/components/ElementPeek.tsx)), `useClipperState` 1 976 ([useClipperState.ts:153](extension/popup/hooks/useClipperState.ts)), `ImagePreviewOverlay` 1 033 ([ImagePreviewOverlay.tsx:258](src/components/ImagePreviewOverlay.tsx)). Всего 28 функций длиннее 250 строк. На бэкенде то же по файлам: `native_host.rs` в одном файле держит протокол, очередь загрузок, сервер приёма файлов и сценарий Save.
 - Нарушает: минимализм.
-- Чем грозит: тем же, что А3, в меньшем размере. В `CardPeek` 11 из 47 предупреждений о зависимостях хуков.
+- Чем грозит: тем же, что А3, в меньшем размере. В `ElementPeek` 11 из 47 предупреждений о зависимостях хуков.
 - Как исправить: не делить ради размера. При следующей правке области выносить автомат, который правится, в модуль без React. `native_host.rs` разделить на модули по тем четырём обязанностям.
 - Объём: С на каждую. **Решение: стоит исправить, попутно с правками областей.**
 
 **К2. У настроек нет общего места.**
 
-- Что: у каждой настройки свой ключ `localStorage`, свои функции чтения, применения и перечитывания и своя ветка в цепочке из 15 `if` в [App.tsx:3437](src/App.tsx). Ключей 17. Способов написать настройку два: общий `trialChoice` ([compactStack.ts:13](src/lib/compactStack.ts)) и ручной. Общий лежит в модуле пробы бокового меню, и его оттуда импортирует модуль вида карточки ([cardView.ts:12](src/lib/cardView.ts)).
+- Что: у каждой настройки свой ключ `localStorage`, свои функции чтения, применения и перечитывания и своя ветка в цепочке из 15 `if` в [App.tsx:3437](src/App.tsx). Ключей 17. Способов написать настройку два: общий `trialChoice` ([compactStack.ts:13](src/lib/compactStack.ts)) и ручной. Общий лежит в модуле пробы бокового меню, и его оттуда импортирует модуль вида карточки ([elementView.ts:12](src/lib/elementView.ts)).
 - Нарушает: минимализм («два механизма для одного дела»), антипаттерн «скопируем и поправим».
 - Чем грозит: новая настройка требует правок в трёх местах; забытая ветка в `App.tsx` даёт настройку, которая не доходит до других вкладок.
 - Как исправить: один реестр настроек (ключ, значения, применение), из которого строятся и перечитывание, и рассылка. `trialChoice` уже почти он: перенести в свой модуль и перевести на него остальные настройки.
@@ -143,7 +143,7 @@
 **К3. Правила из PRINCIPLES, которые никто не проверяет автоматически.**
 
 - Что: чеклист [PRINCIPLES.md](PRINCIPLES.md) называет 12 условий коммита. Автоматически проверяются `any`, пустые `catch`, неиспользуемые имена и типы. Не проверяются:
-  - зависимости хуков React: плагина в проекте нет; отдельный запуск дал 47 предупреждений, из них 35 о пропущенной зависимости (`CardPeek.tsx` 11, `GraphView.tsx` 7, `Grid.tsx` 6);
+  - зависимости хуков React: плагина в проекте нет; отдельный запуск дал 47 предупреждений, из них 35 о пропущенной зависимости (`ElementPeek.tsx` 11, `GraphView.tsx` 7, `Grid.tsx` 6);
   - приведения `as` без объяснения: около 150 в рабочем коде страницы, например `activatorEvent as PointerEvent` без пояснения ([App.tsx:217](src/App.tsx), это MED-12 прежнего аудита);
   - магические числа: `BATCH_TAG_REFRESH_DELAY_MS = 750` без основания (Х4);
   - `cargo clippy` (О3);
@@ -175,7 +175,7 @@
 
 - Что: три набора кода живут с пометками `TRIAL` и `POSTPONED`:
   - компактная таблица бокового меню отложена 23.10.2026 константой `COMPACT_TABLE_POSTPONED = true` ([compactStack.ts:86](src/lib/compactStack.ts)): вне работы остаются [sidebarRowsMorph.ts](src/lib/sidebarRowsMorph.ts) (609 строк), две настройки и блоки CSS; тест утверждает само значение константы ([CompactStackMenu.test.tsx:71](src/components/CompactStackMenu.test.tsx));
-  - окно карточки помечено пробой с 25.10.2026: около 4 300 строк (`CardPeek.tsx`, `cardPeek.ts`, `cardPeekSource.ts` и другие), 13 мест в `App.tsx`; у него есть спецификация и проверка в `test:browser`;
+  - окно карточки помечено пробой с 25.10.2026: около 4 300 строк (`ElementPeek.tsx`, `elementPeek.ts`, `elementPeekSource.ts` и другие), 13 мест в `App.tsx`; у него есть спецификация и проверка в `test:browser`;
   - меню карточки в отдельном окне, проба 15.11.2026: около 2 800 строк на Rust и TypeScript (часть незакоммичена).
 - Нарушает: минимализм («два механизма для одного дела», «переключатели без применения»), принцип 2.
 - Чем грозит: каждая проба это второй путь того же действия, который нужно держать в рабочем состоянии при каждой правке первого.
@@ -294,8 +294,8 @@
 **О6. Тесты, которые проверяют текст исходника, а не поведение.**
 
 - Что: 68 тестовых файлов читают исходные файлы. Для CSS это оправдано: `jsdom` не вычисляет стили, и тест сверяет значения токенов. Для кода нет:
-  - [Grid.test.tsx:1709](src/components/Grid.test.tsx) утверждает, что в `CardHoverMenu.tsx` есть строка `COLLECTIONS_ROW_FADE_STYLE = createRightFadeMaskStyle(EDGE_FADE_WIDTH, 0)`;
-  - [Card.test.tsx:2773](src/components/Card.test.tsx) утверждает, что в том же файле нет слова `transition-opacity`;
+  - [Grid.test.tsx:1709](src/components/Grid.test.tsx) утверждает, что в `ElementHoverMenu.tsx` есть строка `COLLECTIONS_ROW_FADE_STYLE = createRightFadeMaskStyle(EDGE_FADE_WIDTH, 0)`;
+  - [FeedElement.test.tsx:2773](src/components/FeedElement.test.tsx) утверждает, что в том же файле нет слова `transition-opacity`;
   - [mergeTiming.test.ts:57](src/lib/mergeTiming.test.ts) читает список шагов слияния регулярным выражением из исходника Rust; константа, которую он читает, рабочему коду Rust не нужна (М6);
   - 29 тестов утверждают значение константы, например `expect(COMPACT_TABLE_POSTPONED).toBe(true)`.
 - Нарушает: принцип 6 («тесты описывают поведение, не реализацию»), принцип 4 для списка шагов.

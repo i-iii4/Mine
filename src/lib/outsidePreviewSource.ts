@@ -6,13 +6,13 @@
 // the pointer asks as numbered steps, and holds the window's state as the
 // outside window's page reports it, in the order of the reports.
 //
-// The state a call changes at once in a window of this page (a card offered,
+// The state a call changes at once in a window of this page (an element offered,
 // a fade begun) changes here at once too; a report replaces it only once it
 // has taken every step sent, so a report on its way never undoes a later step.
 
 import type { CollectionPreviewContent } from "@/components/CollectionHoverPreview";
-import { lightBlockFromIndexed } from "./blockDrag";
-import { currentCollectionOrder } from "./cardCollections";
+import { lightElementFromIndexed } from "./elementDrag";
+import { currentCollectionOrder } from "./elementCollections";
 import { listenPage } from "./pageEvents";
 import { MessageRow } from "./menuPanelProtocol";
 import {
@@ -89,15 +89,15 @@ export function outsideWindowAnswers(): boolean {
   return answered;
 }
 
-/** What a card outside needs that only this page knows: its space and the
- *  sidebar's order of collections, as the card here is drawn with. */
+/** What an element outside needs that only this page knows: its space and the
+ *  sidebar's order of collections, as the element here is drawn with. */
 export function outsideLook(vaultPath: string, thumbsRootPath: string | null): OutsideLook {
   return { vault_path: vaultPath, thumbs_root_path: thumbsRootPath, collection_order: [...currentCollectionOrder()] };
 }
 
-/** A card as the outside window draws it: the feed's record of it. */
-export function outsideCardContent(block: LightElement | IndexedElement, thumbVersion: number | null = null): PreviewContent {
-  return { kind: "element", element: "related_notes" in block ? lightBlockFromIndexed(block) : block, thumb_version: thumbVersion };
+/** An element as the outside window draws it: the feed's record of it. */
+export function outsideElementContent(element: LightElement | IndexedElement, thumbVersion: number | null = null): PreviewContent {
+  return { kind: "element", element: "related_notes" in element ? lightElementFromIndexed(element) : element, thumb_version: thumbVersion };
 }
 
 /** A collection's window as the outside window draws it (С7.12). */
@@ -108,22 +108,22 @@ export function outsideCollectionContent(content: CollectionPreviewContent): Pre
       row_key: content.rowKey,
       name: content.name,
       count: content.count,
-      elements: content.cards.map((card) => ({ slug: card.slug ?? null, url: card.url, text: card.text, has_thumb: card.hasThumb })),
+      elements: content.elements.map((element) => ({ slug: element.slug ?? null, url: element.url, text: element.text, has_thumb: element.hasThumb })),
       placeholders: content.placeholders,
     },
   };
 }
 
 /** What a showing outside needs of its surface, read when it opens. */
-export interface OutsidePreviewPlan<TTarget, TCard> {
+export interface OutsidePreviewPlan<TTarget, TElement> {
   /** The panel the window stands beside, in this page's points. */
   panel: ScreenRect;
   side: PreviewSide;
   look: OutsideLook;
   /** A trigger's box in this page's points, or `null` when it is gone. */
   trigger(target: TTarget): ScreenRect | null;
-  /** A card as the outside window draws it, or `null` when it cannot. */
-  content(card: TCard): PreviewContent | null;
+  /** An element as the outside window draws it, or `null` when it cannot. */
+  content(element: TElement): PreviewContent | null;
 }
 
 /** The backend's commands a stage uses; a test gives its own. */
@@ -138,21 +138,21 @@ const BACKEND: OutsidePreviewCommands = { open: openPreviewOutside, step: sendPr
 export type OutsideStageEnd =
   /** Its window was on screen and closed: the showing is over. */
   | { kind: "closed" }
-  /** The backend refused the showing: `target` and `card` go inside. */
+  /** The backend refused the showing: `target` and `element` go inside. */
   | { kind: "refused" }
   /** The backend ended it. */
   | { kind: "ended"; reason: OutsideCloseReason };
 
-export interface OutsidePreviewStageOptions<TTarget extends HoverPreviewTarget, TCard> {
-  plan: OutsidePreviewPlan<TTarget, TCard>;
+export interface OutsidePreviewStageOptions<TTarget extends HoverPreviewTarget, TElement> {
+  plan: OutsidePreviewPlan<TTarget, TElement>;
   host: HoverPreviewStageHost<TTarget>;
-  /** The showing is over or was refused; a refused card is `offered`. */
-  onEnd(end: OutsideStageEnd, offered: { target: TTarget; card: TCard } | null): void;
+  /** The showing is over or was refused; a refused element is `offered`. */
+  onEnd(end: OutsideStageEnd, offered: { target: TTarget; element: TElement } | null): void;
   commands?: OutsidePreviewCommands;
 }
 
-export class OutsidePreviewStage<TTarget extends HoverPreviewTarget, TCard> implements HoverPreviewStage<TTarget, TCard> {
-  private readonly options: OutsidePreviewStageOptions<TTarget, TCard>;
+export class OutsidePreviewStage<TTarget extends HoverPreviewTarget, TElement> implements HoverPreviewStage<TTarget, TElement> {
+  private readonly options: OutsidePreviewStageOptions<TTarget, TElement>;
   private readonly commands: OutsidePreviewCommands;
   private readonly show = ++lastShow;
   private readonly reports = new MessageRow<OutsideSourceMessage>();
@@ -160,8 +160,8 @@ export class OutsidePreviewStage<TTarget extends HoverPreviewTarget, TCard> impl
   /** The opening was asked for; `opened` once the backend took it. */
   private opening = false;
   private opened = false;
-  /** The card offered last and not dropped since: a refusal hands it inside. */
-  private lastOffer: { target: TTarget; card: TCard } | null = null;
+  /** The element offered last and not dropped since: a refusal hands it inside. */
+  private lastOffer: { target: TTarget; element: TElement } | null = null;
   private ended = false;
   /** Steps waiting for the backend's answer to the opening. */
   private held: PreviewStep[] = [];
@@ -175,7 +175,7 @@ export class OutsidePreviewStage<TTarget extends HoverPreviewTarget, TCard> impl
     pending: null,
   };
 
-  constructor(options: OutsidePreviewStageOptions<TTarget, TCard>) {
+  constructor(options: OutsidePreviewStageOptions<TTarget, TElement>) {
     this.options = options;
     this.commands = options.commands ?? BACKEND;
     showings.set(this.show, (message) => this.hear(message));
@@ -202,17 +202,17 @@ export class OutsidePreviewStage<TTarget extends HoverPreviewTarget, TCard> impl
     return this.state.pending;
   }
 
-  offer(target: TTarget, card: TCard): void {
-    const content = this.options.plan.content(card);
+  offer(target: TTarget, element: TElement): void {
+    const content = this.options.plan.content(element);
     const trigger = this.options.plan.trigger(target);
     if (this.ended || content === null || trigger === null) {
-      this.refuse({ target, card });
+      this.refuse({ target, element });
       return;
     }
     this.targets.set(target.key, target);
     this.state.pending = target.key;
     this.pointerKey = target.key;
-    this.lastOffer = { target, card };
+    this.lastOffer = { target, element };
     if (!this.opening) this.open(trigger);
     this.send({ kind: "offer", key: target.key, trigger, content });
   }
@@ -286,11 +286,11 @@ export class OutsidePreviewStage<TTarget extends HoverPreviewTarget, TCard> impl
     this.commands.step({ page: PAGE, show: this.show, number: this.sent, step }).catch((error: unknown) => logFailure(`the step ${step.kind} did not reach the backend`, error));
   }
 
-  private refuse(offered: { target: TTarget; card: TCard } | null): void {
+  private refuse(offered: { target: TTarget; element: TElement } | null): void {
     this.finish({ kind: "refused" }, offered);
   }
 
-  private finish(end: OutsideStageEnd, offered: { target: TTarget; card: TCard } | null): void {
+  private finish(end: OutsideStageEnd, offered: { target: TTarget; element: TElement } | null): void {
     if (this.ended) return;
     this.ended = true;
     this.held = [];

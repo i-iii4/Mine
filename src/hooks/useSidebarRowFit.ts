@@ -37,16 +37,16 @@ export interface SidebarRowFitResult {
 }
 
 /** Fit the row that takes `rowRef` so `field` keeps its minimum width;
- *  `contentKey` names what is in the row now (a card open, a query, the
+ *  `contentKey` names what is in the row now (an element open, a query, the
  *  space), so a change of it measures again. */
 export function useSidebarRowFit(
   fieldRef: RefObject<HTMLElement | null>,
   contentKey: string,
 ): SidebarRowFitResult {
   const [fit, setFit] = useState<SidebarRowFit>("full");
-  const rowElementRef = useRef<HTMLElement | null>(null);
+  const rowNodeRef = useRef<HTMLElement | null>(null);
   const measure = useCallback(() => {
-    const row = rowElementRef.current;
+    const row = rowNodeRef.current;
     const field = fieldRef.current;
     if (!row || !field) return;
     let chosen: SidebarRowFit = "name";
@@ -71,12 +71,12 @@ export function useSidebarRowFit(
   // observing it cannot loop.
   const rowRef = useCallback<RefCallback<HTMLElement>>((row) => {
     if (!row) return;
-    rowElementRef.current = row;
+    rowNodeRef.current = row;
     const observer = new ResizeObserver(() => measure());
     observer.observe(row);
     return () => {
       observer.disconnect();
-      if (rowElementRef.current === row) rowElementRef.current = null;
+      if (rowNodeRef.current === row) rowNodeRef.current = null;
     };
   }, [measure]);
 

@@ -18,7 +18,7 @@ function send(message: OutsidePageMessage) {
   act(() => heard.get("outside-window-message")?.({ payload: message }));
 }
 
-const CARD = {
+const ELEMENT = {
   id: 1,
   slug: "a-note",
   frontmatter_type: "article",
@@ -50,7 +50,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
     heard.clear();
   });
 
-  it("says it listens once it is subscribed, and draws a showing's card where the backend says", async () => {
+  it("says it listens once it is subscribed, and draws a showing's element where the backend says", async () => {
     const told: OutsidePageReport[] = [];
     render(<OutsideWindowApp tell={(report) => told.push(report)} />);
     await waitFor(() => expect(told).toContainEqual({ kind: "ready" }));
@@ -61,7 +61,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
       kind: "preview_step",
       session: 1,
       number: 1,
-      step: { kind: "offer", key: "row", trigger: { x: -300, y: 380, width: 280, height: 40 }, content: { kind: "element", element: CARD, thumb_version: null } },
+      step: { kind: "offer", key: "row", trigger: { x: -300, y: 380, width: 280, height: 40 }, content: { kind: "element", element: ELEMENT, thumb_version: null } },
     });
     await waitFor(() => expect(told.some((report) => report.kind === "preview" && report.report.event?.kind === "settled")).toBe(true));
     expect(screen.getByText("A note kept for later")).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
     expect(document.querySelector("[data-hover-preview-window]")).toBeNull();
   });
 
-  it("draws the dragged card at the frame's spot, says when it is drawn, and drops it at the drag's end (ПК1, ПК2)", async () => {
+  it("draws the dragged element at the frame's spot, says when it is drawn, and drops it at the drag's end (ПК1, ПК2)", async () => {
     const told: OutsidePageReport[] = [];
     render(<OutsideWindowApp tell={(report) => told.push(report)} />);
     await waitFor(() => expect(told).toContainEqual({ kind: "ready" }));
@@ -79,12 +79,12 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
       kind: "drag",
       session: 7,
       at: { x: 34, y: 44 },
-      stack: { elements: [CARD], thumb_versions: [null], look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
+      stack: { elements: [ELEMENT], thumb_versions: [null], look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
     });
-    const card = document.querySelector<HTMLElement>("[data-outside-drag]");
-    expect(card).not.toBeNull();
-    expect(card!.style.left).toBe("34px");
-    expect(card!.style.top).toBe("44px");
+    const node = document.querySelector<HTMLElement>("[data-outside-drag]");
+    expect(node).not.toBeNull();
+    expect(node!.style.left).toBe("34px");
+    expect(node!.style.top).toBe("44px");
     expect(screen.getByText("A note kept for later")).toBeInTheDocument();
     await waitFor(() => expect(told).toContainEqual({ kind: "drag_shown", session: 7 }));
     send({ kind: "drag_end", session: 6 });
@@ -105,7 +105,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
       rowKey: "tag:Reading",
       name: "Reading",
       count: 2,
-      cards: [{ slug: undefined, url: "asset://a", text: true, hasThumb: false }],
+      elements: [{ slug: undefined, url: "asset://a", text: true, hasThumb: false }],
       placeholders: 1,
     });
   });

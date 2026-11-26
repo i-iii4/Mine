@@ -18,7 +18,7 @@ import {
 import { SearchMenuInput } from "@/components/SearchMenuInput";
 import type { TagCount } from "@/types";
 
-/** A collection with its card count; `null` when the count is not known yet
+/** A collection with its element count; `null` when the count is not known yet
  *  (the clipper while a space is being indexed). */
 export type PickerTag = Omit<TagCount, "count"> & { count: number | null };
 import { CONNECT_ACTION_BUTTON_CLASS, SIDEBAR_ROW_ACTION_BUTTON_PX } from "@/lib/appLayout";
@@ -27,12 +27,12 @@ import { isPrintableKeyboardKey } from "@/lib/keyboardTargets";
 import { cn } from "@/lib/utils";
 
 interface CollectionPickerProps {
-  blockSlug: string;
+  elementSlug: string;
   selectedTags: string[];
   tags: PickerTag[];
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => MembershipAnswer;
-  onCreateAndAssign: (tag: string, blockSlug: string) => void | Promise<unknown>;
+  onCreateAndAssign: (tag: string, elementSlug: string) => void | Promise<unknown>;
   /** The check of a new collection's name as it is typed (Е6.2). */
   onCheckName?: CollectionNameCheck;
   /** Prevent parent menu typeahead from capturing keystrokes */
@@ -198,7 +198,7 @@ function isSamePointerPosition(
  * Used in both ContextMenu and DropdownMenu.
  */
 export function CollectionPicker({
-  blockSlug,
+  elementSlug,
   selectedTags,
   tags,
   onToggleTag,
@@ -214,9 +214,9 @@ export function CollectionPicker({
   const [activeIndex, setActiveIndex] = useState(0);
   const [interactionMode, setInteractionMode] = useState<MembershipInteractionMode>("keyboard");
   const [pendingMembership, setPendingMembership] = useState<{
-    blockSlug: string;
+    elementSlug: string;
     states: Map<string, boolean>;
-  }>(() => ({ blockSlug, states: new Map() }));
+  }>(() => ({ elementSlug, states: new Map() }));
   const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
@@ -224,7 +224,7 @@ export function CollectionPicker({
   const blockedPointerPositionRef = useRef<PointerPosition | null>(null);
   usePickerEscape(rootRef, search, () => setSearch(""), onRequestClose);
   const selectedTagsKey = selectedTags.join("\0");
-  const pendingStates = pendingMembership.blockSlug === blockSlug
+  const pendingStates = pendingMembership.elementSlug === elementSlug
     ? pendingMembership.states
     : new Map<string, boolean>();
   const optimisticTags = useMemo(
@@ -234,13 +234,13 @@ export function CollectionPicker({
 
   useEffect(() => {
     setPendingMembership((current) => (
-      current.blockSlug === blockSlug ? current : { blockSlug, states: new Map() }
+      current.elementSlug === elementSlug ? current : { elementSlug, states: new Map() }
     ));
-  }, [blockSlug]);
+  }, [elementSlug]);
 
   useEffect(() => {
     setPendingMembership((current) => {
-      if (current.blockSlug !== blockSlug || current.states.size === 0) return current;
+      if (current.elementSlug !== elementSlug || current.states.size === 0) return current;
       let changed = false;
       const nextStates = new Map(current.states);
       for (const [tag, connected] of current.states) {
@@ -249,9 +249,9 @@ export function CollectionPicker({
           changed = true;
         }
       }
-      return changed ? { blockSlug, states: nextStates } : current;
+      return changed ? { elementSlug, states: nextStates } : current;
     });
-  }, [blockSlug, selectedTags, selectedTagsKey]);
+  }, [elementSlug, selectedTags, selectedTagsKey]);
 
   const lc = search.toLowerCase();
   const filtered = lc
@@ -297,21 +297,21 @@ export function CollectionPicker({
   const toggleTag = (tag: string, hasTag: boolean) => {
     const nextConnected = !hasTag;
     setPendingMembership((current) => {
-      const states = current.blockSlug === blockSlug
+      const states = current.elementSlug === elementSlug
         ? new Map(current.states)
         : new Map<string, boolean>();
       states.set(tag, nextConnected);
-      return { blockSlug, states };
+      return { elementSlug, states };
     });
-    void Promise.resolve(onToggleTag(blockSlug, tag, hasTag)).then((applied) => {
+    void Promise.resolve(onToggleTag(elementSlug, tag, hasTag)).then((applied) => {
       if (applied !== false) return;
-      // Not made: the row shows the card as it is (Е6.3), unless a later
+      // Not made: the row shows the element as it is (Е6.3), unless a later
       // press asked for something else meanwhile.
       setPendingMembership((current) => {
-        if (current.blockSlug !== blockSlug || current.states.get(tag) !== nextConnected) return current;
+        if (current.elementSlug !== elementSlug || current.states.get(tag) !== nextConnected) return current;
         const states = new Map(current.states);
         states.delete(tag);
-        return { blockSlug, states };
+        return { elementSlug, states };
       });
     });
   };
@@ -319,13 +319,13 @@ export function CollectionPicker({
   const createAndAssign = () => {
     if (!canCreate) return;
     setPendingMembership((current) => {
-      const states = current.blockSlug === blockSlug
+      const states = current.elementSlug === elementSlug
         ? new Map(current.states)
         : new Map<string, boolean>();
       states.set(trimmed, true);
-      return { blockSlug, states };
+      return { elementSlug, states };
     });
-    void onCreateAndAssign(trimmed, blockSlug);
+    void onCreateAndAssign(trimmed, elementSlug);
     setSearch("");
   };
 

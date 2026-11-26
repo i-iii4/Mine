@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));
 
-const BLOCK: LightElement = {
+const ELEMENT: LightElement = {
   id: 1,
   slug: "nogal-house",
   frontmatter_type: "article",
@@ -38,16 +38,16 @@ const BLOCK: LightElement = {
 };
 
 function bar(
-  detailBlock: LightElement | null,
+  detailElement: LightElement | null,
   viewMode: MainViewMode = "grid",
-  onRenameFile: (block: LightElement | IndexedElement, newStem: string) => Promise<void> = vi.fn(),
-  onCheckFileName: (block: LightElement | IndexedElement, newStem: string) => Promise<RenameElementError | null> =
+  onRenameFile: (element: LightElement | IndexedElement, newStem: string) => Promise<void> = vi.fn(),
+  onCheckFileName: (element: LightElement | IndexedElement, newStem: string) => Promise<RenameElementError | null> =
     vi.fn(() => Promise.resolve(null)),
   onDetailCollapse?: () => void,
 ) {
   return (
     <MainSecondaryTopBar
-      detailBlock={detailBlock}
+      detailElement={detailElement}
       detailEntered
       viewMode={viewMode}
       onViewModeChange={vi.fn()}
@@ -71,29 +71,29 @@ function renderBar(...args: Parameters<typeof bar>) {
 }
 
 describe("MainSecondaryTopBar", () => {
-  it("shows the open card's name, menu and close control in the path", () => {
-    renderBar(BLOCK);
+  it("shows the open element's name, menu and close control in the path", () => {
+    renderBar(ELEMENT);
 
     expect(document.querySelector("[data-secondary-detail-top-menu]")).toBeInTheDocument();
-    // The path names the card by its file (05.10.2026).
+    // The path names the element by its file (05.10.2026).
     expect(screen.getByTitle("nogal-house")).toHaveTextContent("nogal-house");
   });
 
-  // The open card's name never stands with the place's name in the row, so
-  // no line stands before it, with a card or without (DESIGN_SYSTEM.md, «Одно
+  // The open element's name never stands with the place's name in the row, so
+  // no line stands before it, with an element or without (DESIGN_SYSTEM.md, «Одно
   // название в ряду»; user's decision of 11.11.2026).
-  it("draws no line before an open card's name, which takes the half on the place's padding", () => {
+  it("draws no line before an open element's name, which takes the half on the place's padding", () => {
     const { rerender } = renderBar(null);
     const segment = document.querySelector("[data-main-secondary-top-bar-content-segment]") as HTMLElement;
     const lineFree = () => {
-      expect(segment).not.toHaveAttribute("data-path-card-line");
+      expect(segment).not.toHaveAttribute("data-path-element-line");
       expect(segment).not.toHaveClass("border-l");
       expect(segment).not.toHaveClass("ml-[var(--top-collection-pad-x)]");
       expect(document.querySelectorAll(".border-sidebar-border")).toHaveLength(0);
     };
     lineFree();
 
-    rerender(bar(BLOCK));
+    rerender(bar(ELEMENT));
     lineFree();
     // The name's layer spans the half, its pill on the outer padding the
     // place's name keeps from the window's edge or the segment's line, the
@@ -109,10 +109,10 @@ describe("MainSecondaryTopBar", () => {
     lineFree();
   });
 
-  it("renames the card's file in place: leaving the field saves, Escape keeps the name", async () => {
-    const onRenameFile = vi.fn<(block: LightElement | IndexedElement, newStem: string) => Promise<void>>()
+  it("renames the element's file in place: leaving the field saves, Escape keeps the name", async () => {
+    const onRenameFile = vi.fn<(element: LightElement | IndexedElement, newStem: string) => Promise<void>>()
       .mockResolvedValue(undefined);
-    renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", onRenameFile);
+    renderBar({ ...ELEMENT, slug: "Elements/Nogal House" }, "grid", onRenameFile);
 
     const name = screen.getByTitle("Nogal House");
     expect(name).toHaveTextContent("Nogal House");
@@ -134,14 +134,14 @@ describe("MainSecondaryTopBar", () => {
       fireEvent.blur(field);
     });
     expect(onRenameFile).toHaveBeenCalledTimes(1);
-    expect(onRenameFile).toHaveBeenLastCalledWith(expect.objectContaining({ slug: "Cards/Nogal House" }), "Casa Nogal");
+    expect(onRenameFile).toHaveBeenLastCalledWith(expect.objectContaining({ slug: "Elements/Nogal House" }), "Casa Nogal");
     expect(screen.queryByRole("textbox", { name: "Rename file" })).toBeNull();
   });
 
-  // The card's name opens by a single click and shows no hover plate: under
+  // The element's name opens by a single click and shows no hover plate: under
   // the pointer only its text brightens, with a text cursor (16.10.2026).
   it("opens the name's field with a single click, the name under the pointer brighter with a text cursor and no plate", () => {
-    renderBar({ ...BLOCK, slug: "Cards/Nogal House" });
+    renderBar({ ...ELEMENT, slug: "Elements/Nogal House" });
 
     const name = screen.getByTitle("Nogal House");
     expect(name).toHaveClass("cursor-text", "text-muted-foreground", "hover:text-foreground");
@@ -158,14 +158,14 @@ describe("MainSecondaryTopBar", () => {
     expect(field).toHaveClass("state-active");
   });
 
-  // The rename field follows its text up to the card's commands, as the name
+  // The rename field follows its text up to the element's commands, as the name
   // at rest does (user's decision of 01.11.2026): the name's box shrinks in
   // the layer's row, the commands do not.
-  it("caps the name's field by the room up to the card's commands", () => {
-    const { container } = renderBar({ ...BLOCK, slug: "Cards/Nogal House" });
+  it("caps the name's field by the room up to the element's commands", () => {
+    const { container } = renderBar({ ...ELEMENT, slug: "Elements/Nogal House" });
     fireEvent.click(screen.getByTitle("Nogal House"));
     const field = screen.getByRole("textbox", { name: "Rename file" });
-    const anchor = container.querySelector("[data-secondary-detail-card-name-anchor]")!;
+    const anchor = container.querySelector("[data-secondary-detail-element-name-anchor]")!;
     expect(anchor).toContainElement(field);
     expect(anchor).toHaveClass("min-w-0");
     const layer = container.querySelector("[data-secondary-detail-top-menu]")!;
@@ -177,8 +177,8 @@ describe("MainSecondaryTopBar", () => {
   });
 
   it("does nothing more on the rest of a double click than open the field", () => {
-    const onRenameFile = vi.fn<(block: LightElement | IndexedElement, newStem: string) => Promise<void>>();
-    renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", onRenameFile);
+    const onRenameFile = vi.fn<(element: LightElement | IndexedElement, newStem: string) => Promise<void>>();
+    renderBar({ ...ELEMENT, slug: "Elements/Nogal House" }, "grid", onRenameFile);
 
     const name = screen.getByTitle("Nogal House");
     fireEvent.mouseDown(name, { detail: 1 });
@@ -206,12 +206,12 @@ describe("MainSecondaryTopBar", () => {
   });
 
   it("says under the name why a typed name would be refused", async () => {
-    const onCheckFileName = vi.fn((_block: LightElement | IndexedElement, stem: string) => Promise.resolve<RenameElementError | null>(
+    const onCheckFileName = vi.fn((_element: LightElement | IndexedElement, stem: string) => Promise.resolve<RenameElementError | null>(
       stem.includes("#")
         ? { kind: "invalid_filename", reason: "A name cannot contain \\ : # ^ | [ or ]." }
         : null,
     ));
-    renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", vi.fn(), onCheckFileName);
+    renderBar({ ...ELEMENT, slug: "Elements/Nogal House" }, "grid", vi.fn(), onCheckFileName);
     fireEvent.click(screen.getByTitle("Nogal House"));
     const field = screen.getByRole("textbox", { name: "Rename file" });
 
@@ -229,9 +229,9 @@ describe("MainSecondaryTopBar", () => {
   });
 
   it("keeps the field, the cursor and the typed name when Enter is refused", async () => {
-    const onRenameFile = vi.fn<(block: LightElement | IndexedElement, newStem: string) => Promise<void>>()
-      .mockRejectedValue({ kind: "name_taken", requested: "Cards/Taken" });
-    renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", onRenameFile);
+    const onRenameFile = vi.fn<(element: LightElement | IndexedElement, newStem: string) => Promise<void>>()
+      .mockRejectedValue({ kind: "name_taken", requested: "Elements/Taken" });
+    renderBar({ ...ELEMENT, slug: "Elements/Nogal House" }, "grid", onRenameFile);
     fireEvent.click(screen.getByTitle("Nogal House"));
     const field = screen.getByRole("textbox", { name: "Rename file" });
     fireEvent.change(field, { target: { value: "Taken" } });
@@ -246,13 +246,13 @@ describe("MainSecondaryTopBar", () => {
     expect(field).toHaveValue("Taken");
     expect(field).toHaveFocus();
     expect(field).not.toHaveAttribute("readonly");
-    expect(screen.getAllByText('A file named "Cards/Taken.md" already exists.')).not.toHaveLength(0);
+    expect(screen.getAllByText('A file named "Elements/Taken.md" already exists.')).not.toHaveLength(0);
   });
 
   it("returns the old name when a refused name is left, its reason staying a moment", async () => {
-    const onRenameFile = vi.fn<(block: LightElement | IndexedElement, newStem: string) => Promise<void>>()
-      .mockRejectedValue({ kind: "name_taken", requested: "Cards/Taken" });
-    renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", onRenameFile);
+    const onRenameFile = vi.fn<(element: LightElement | IndexedElement, newStem: string) => Promise<void>>()
+      .mockRejectedValue({ kind: "name_taken", requested: "Elements/Taken" });
+    renderBar({ ...ELEMENT, slug: "Elements/Nogal House" }, "grid", onRenameFile);
     fireEvent.click(screen.getByTitle("Nogal House"));
     const field = screen.getByRole("textbox", { name: "Rename file" });
     fireEvent.change(field, { target: { value: "Taken" } });
@@ -264,25 +264,25 @@ describe("MainSecondaryTopBar", () => {
 
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Rename file" })).toBeNull());
     expect(screen.getByTitle("Nogal House")).toHaveTextContent("Nogal House");
-    expect(screen.getAllByText('A file named "Cards/Taken.md" already exists.')).not.toHaveLength(0);
+    expect(screen.getAllByText('A file named "Elements/Taken.md" already exists.')).not.toHaveLength(0);
   });
 
-  it("ends the edit when another card takes the path, saving nothing", () => {
-    const onRenameFile = vi.fn<(block: LightElement | IndexedElement, newStem: string) => Promise<void>>();
-    const { rerender } = renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", onRenameFile);
+  it("ends the edit when another element takes the path, saving nothing", () => {
+    const onRenameFile = vi.fn<(element: LightElement | IndexedElement, newStem: string) => Promise<void>>();
+    const { rerender } = renderBar({ ...ELEMENT, slug: "Elements/Nogal House" }, "grid", onRenameFile);
     fireEvent.click(screen.getByTitle("Nogal House"));
     fireEvent.change(screen.getByRole("textbox", { name: "Rename file" }), { target: { value: "Casa" } });
 
-    rerender(bar({ ...BLOCK, slug: "Cards/Casa Blanca" }, "grid", onRenameFile));
+    rerender(bar({ ...ELEMENT, slug: "Elements/Casa Blanca" }, "grid", onRenameFile));
     expect(screen.queryByRole("textbox", { name: "Rename file" })).toBeNull();
     expect(screen.getByTitle("Casa Blanca")).toHaveTextContent("Casa Blanca");
     expect(onRenameFile).not.toHaveBeenCalled();
   });
 
   // SPEC_ELEMENT_PEEK.md, О9, О16 (user's decision of 30.10.2026).
-  it("holds the way back to the card's window between the menu and the close, only when offered", () => {
+  it("holds the way back to the element's window between the menu and the close, only when offered", () => {
     const onDetailCollapse = vi.fn();
-    const { rerender } = renderBar(BLOCK, "grid", vi.fn(), vi.fn(() => Promise.resolve(null)), onDetailCollapse);
+    const { rerender } = renderBar(ELEMENT, "grid", vi.fn(), vi.fn(() => Promise.resolve(null)), onDetailCollapse);
     const menu = document.querySelector<HTMLElement>("[data-secondary-detail-top-menu]")!;
     const group = menu.querySelector<HTMLElement>("[data-chrome-actions]")!;
     const buttons = within(group).getAllByRole("button");
@@ -296,23 +296,23 @@ describe("MainSecondaryTopBar", () => {
     fireEvent.click(collapse);
     expect(onDetailCollapse).toHaveBeenCalledTimes(1);
     // Not offered (Full page, or a right part too narrow for the window): absent.
-    rerender(bar(BLOCK));
+    rerender(bar(ELEMENT));
     expect(screen.queryByRole("button", { name: "Collapse to window" })).toBeNull();
     expect(within(group).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Element actions", "Close"]);
   });
 
-  it("brings no collections switch with an open card", () => {
+  it("brings no collections switch with an open element", () => {
     // The All / Connected switch left every mode (03.10.2026).
-    renderBar(BLOCK);
+    renderBar(ELEMENT);
     expect(screen.queryByText("Collections:")).not.toBeInTheDocument();
   });
 
   // The place's name before the half takes the row up to the feed's controls
   // (user's decision of 15.11.2026): the half is never narrower than they
-  // are and 4 px before them, the open card's gap between its name and
+  // are and 4 px before them, the open element's gap between its name and
   // commands. The other layers lie over that one.
   it("is never narrower than the feed's controls, 4 px before them", () => {
-    const { container } = renderBar(BLOCK);
+    const { container } = renderBar(ELEMENT);
     const half = container.querySelector("[data-top-row-bar]")!;
     expect(half).toHaveClass("min-w-min", "flex-1");
     expect(half).not.toHaveClass("min-w-0");

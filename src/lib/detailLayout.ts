@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
-// The open card's layout and its one media frame (SPEC_FRONTEND.md,
-// «Раскладка открытой карточки»; user's decisions of 07.10.2026 and
+// The open element's layout and its one media frame (SPEC_FRONTEND.md,
+// «Раскладка открытого элемента»; user's decisions of 07.10.2026 and
 // 16.10.2026). The component measures; these rules decide.
 
 /** The reading column, `680px` (user's decision of 16.10.2026: 680 instead
@@ -15,10 +15,10 @@ export const DETAIL_RAIL_WIDTH_PX = 320;
 
 /** The line before the panel (Р2; user's decisions of 24.10.2026): the
  *  panel's column is the panel with an inset on either side and this line at
- *  its left, full page and in the card's window alike. */
+ *  its left, full page and in the element's window alike. */
 export const DETAIL_RAIL_LINE_PX = 1;
 
-/** A picture or a video in the open card is at most this share of the
+/** A picture or a video in the open element is at most this share of the
  *  window's height, in `vh` (Р7; user's decision of 16.10.2026: the limit
  *  stays). The one owner of the limit: the content's width is computed from
  *  it, and every media frame reads it through `DETAIL_MEDIA_MAX_HEIGHT_VAR`. */
@@ -32,9 +32,9 @@ export const DETAIL_MEDIA_MAX_HEIGHT_VAR = "--detail-media-max-height";
  *  within it, a turned phone video does not (Р6). */
 export const DETAIL_MEDIA_PROPORTION_TOLERANCE = 0.01;
 
-/** The open card root's style: the height limit as a CSS length, of the
- *  app window's height, or of `frameHeightPx` when the card stands in a
- *  frame of its own (the card's window, SPEC_ELEMENT_PEEK.md, О8). */
+/** The open element root's style: the height limit as a CSS length, of the
+ *  app window's height, or of `frameHeightPx` when the element stands in a
+ *  frame of its own (the element's window, SPEC_ELEMENT_PEEK.md, О8). */
 export function detailMediaMaxHeightStyle(frameHeightPx: number | null = null): CSSProperties {
   const limit = frameHeightPx === null
     ? `${DETAIL_MEDIA_MAX_HEIGHT_VH}vh`
@@ -77,7 +77,7 @@ export function detailMediaFrameWidth(size: DetailMediaSize, viewportHeight: num
 
 /** The frame's CSS (Р6): the width of `detailMediaFrameWidth`, never wider
  *  than its column, in the medium's own proportion. The medium fills the
- *  frame (`absolute inset-0 size-full`), so the element's box is the drawn
+ *  frame (`absolute inset-0 size-full`), so the medium's box is the drawn
  *  picture: no bars, and a video's own controls no wider than it. */
 export function detailMediaFrameStyle(size: DetailMediaSize): CSSProperties {
   return {
@@ -93,12 +93,12 @@ export interface DetailLayout {
   mode: DetailLayoutMode;
   /** Beside the panel, the free space on each side of the content: the
    *  same on both sides, so the content stands centred between the open
-   *  card's left edge (the sidebar) and the panel. `null` when stacked. */
+   *  element's left edge (the sidebar) and the panel. `null` when stacked. */
   sideMarginPx: number | null;
 }
 
 /**
- * The open card's layout for the width it has (Р2, Р3): the content beside
+ * The open element's layout for the width it has (Р2, Р3): the content beside
  * the panel while the equal margins on either side of it are at least the
  * content inset `contentPadPx`; once they would be narrower, the panel goes
  * under the content at once. `contentWidth` is the drawn content's full
@@ -121,5 +121,5 @@ export function detailLayout(
  *  two flexible tracks round the content, the panel an inset off the right
  *  edge. The scroll layer and the fixed panel layer share it. */
 export function detailRailGridTemplate(contentWidth: number): string {
-  return `minmax(var(--card-content-pad),1fr) ${contentWidth}px minmax(var(--card-content-pad),1fr) calc(${DETAIL_RAIL_WIDTH_PX + DETAIL_RAIL_LINE_PX}px + 2 * var(--card-content-pad))`;
+  return `minmax(var(--element-content-pad),1fr) ${contentWidth}px minmax(var(--element-content-pad),1fr) calc(${DETAIL_RAIL_WIDTH_PX + DETAIL_RAIL_LINE_PX}px + 2 * var(--element-content-pad))`;
 }

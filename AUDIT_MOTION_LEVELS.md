@@ -20,9 +20,9 @@
 | Появление и движение | 150 мс | `--hover-intent-fade-in`, `--lift-down`, `TAB_REORDER_MOTION_MS` |
 | Уход | 100 мс | `--hover-intent-fade-out`, кнопка закрытия вкладки |
 | Кривая | `cubic-bezier(0.22, 1, 0.36, 1)` | ответы на наведение, верхние ряды, меню поверх ленты |
-| Кривые подъёма карточки | свои, `--card-lift-curve-up` и `--card-lift-curve-down` | подъём карточки, С8.4 |
-| Сдвиг окна | 6,67 px | `CARD_PEEK_NUDGE_OFFSET_PX`, уход при смене коллекции |
-| Масштаб окна | 95 % | `zoom-95` диалоговых окон, `CARD_PEEK_CENTER_SCALE` |
+| Кривые подъёма карточки | свои, `--element-lift-curve-up` и `--element-lift-curve-down` | подъём карточки, С8.4 |
+| Сдвиг окна | 6,67 px | `ELEMENT_PEEK_NUDGE_OFFSET_PX`, уход при смене коллекции |
+| Масштаб окна | 95 % | `zoom-95` диалоговых окон, `ELEMENT_PEEK_CENTER_SCALE` |
 | Меню и подсказки | 95 % и сдвиг 8 px от кнопки | как сейчас |
 
 Ниже в таблицах «150/100» значит появление за 150 мс и уход за 100 мс, E значит кривую `cubic-bezier(0.22, 1, 0.36, 1)`, «сразу» значит в кадре события, как с клавиатуры сегодня.
@@ -51,13 +51,13 @@
 
 | Событие | Minimal |
 |---|---|
-| Щелчок по карточке, открытие из поиска или бокового меню | Окно и подложка появляются на месте окна: прозрачность от 0, подъём с 6,67 px, масштаб от 95 % по центру окна, 150 мс, E. Содержимое видно с первого кадра. Карточка в ленте не скрывается (О14 не действует), как при открытии с клавиатуры. Ожидание готовности карточки до 100 мс (`CARD_PEEK_PREPARE_MAX_MS`) остаётся, чтобы содержимое не появлялось вторым шагом. |
+| Щелчок по карточке, открытие из поиска или бокового меню | Окно и подложка появляются на месте окна: прозрачность от 0, подъём с 6,67 px, масштаб от 95 % по центру окна, 150 мс, E. Содержимое видно с первого кадра. Карточка в ленте не скрывается (О14 не действует), как при открытии с клавиатуры. Ожидание готовности карточки до 100 мс (`ELEMENT_PEEK_PREPARE_MAX_MS`) остаётся, чтобы содержимое не появлялось вторым шагом. |
 | `×`, щелчок по подложке, смена коллекции или вида, карточки нет на экране | Один уход для всех случаев: прозрачность до 0, сдвиг вниз на 6,67 px, масштаб до 95 %, 100 мс, E. Подложка гаснет за те же 100 мс. Лента и меню отвечают с начала ухода, как в О11. |
 | ↵ и Escape | Сразу, как сейчас. |
 | Шаг назад над подложкой (О15) | 150/100, E, к тем же 99,2 % и 6,67 px. Шаг составляет шестую часть масштаба ухода и весь его сдвиг, поэтому показывает, каким будет уход. |
 | Смена ширины окна | Сразу, как сегодня при «Уменьшить движение». |
 
-Уход при смене коллекции сегодня уже почти такой ([cardPeek.ts:115][cpl]): 200 мс, сдвиг 6,67 px, без масштаба. `Minimal` добавляет масштаб и сокращает время до 100 мс.
+Уход при смене коллекции сегодня уже почти такой ([elementPeek.ts:115][cpl]): 200 мс, сдвиг 6,67 px, без масштаба. `Minimal` добавляет масштаб и сокращает время до 100 мс.
 
 ## 3. Опись и поведение по уровням
 
@@ -67,13 +67,13 @@
 
 | № | Что движется | Где | Время и кривая | Запуск | В день | Ветка | Род |
 |---|---|---|---|---|---|---|---|
-| Л1 | Подъём карточки: текст, окно медиа, сдвиг картинки, обводка медиа, маска текста, ряд коллекций, подпись `Media`, кнопки сверху и значок ⌘K | [global.css:445][gcss], [Card.tsx:436][card] | вверх 200 мс `(0.45, 0, 0.2, 1)`, вниз 150 мс `(0.61, 0, 0.39, 1)` | указатель до 3000 px/с, клавиатурный фокус (С8.5), открытое меню | сотни | сразу | смысл |
+| Л1 | Подъём карточки: текст, окно медиа, сдвиг картинки, обводка медиа, маска текста, ряд коллекций, подпись `Media`, кнопки сверху и значок ⌘K | [global.css:445][gcss], [FeedElement.tsx:436][card] | вверх 200 мс `(0.45, 0, 0.2, 1)`, вниз 150 мс `(0.61, 0, 0.39, 1)` | указатель до 3000 px/с, клавиатурный фокус (С8.5), открытое меню | сотни | сразу | смысл |
 | Л2 | Цвет рамки карточки и обводки медиа | [global.css:308][gcss] | 150/100, E | клавиатурный фокус, выделение, строка меню под указателем | сотни | сразу | украшение |
 | Л3 | Затенение картинки | [global.css:392][gcss] | 180 мс, E | клавиатурный фокус, выделение | сотни | сразу | украшение |
 | Л4 | Сдвиг карточек на новое место в том же виде (К3), до 120 карточек | [Grid.tsx:417][grid], [Grid.tsx:1157][grid] | 200 мс `(0.37, 0, 0.63, 1)`, WAAPI | данные: правка, удаление, новая карточка | десятки | без сдвига | смысл |
 | Л5 | Поля ленты | [Grid.tsx:2642][grid] | 200 мс, ease, свойство `padding` | настройка Spacing | редко | сразу | украшение |
 | Л6 | Смена постера и видео растворением | [FeedVideoSurface.tsx:308][fvs] | 150 мс, кривая Tailwind по умолчанию | данные: видео готово | сотни | сразу | украшение |
-| Л7 | Команды строк поиска и Related notes | [CardRowActions.tsx:104][cra] | 150/100 | указатель | десятки | сразу | украшение |
+| Л7 | Команды строк поиска и Related notes | [ElementRowActions.tsx:104][cra] | 150/100 | указатель | десятки | сразу | украшение |
 | Л8 | Растворение верхней кромки при прокрутке; удалено 12.11.2026 (SPEC_MOTION_LEVELS.md, решение 9) | `TopFadeScrim.tsx:76` | 150 мс, кривая Tailwind по умолчанию | прокрутка от верха | десятки | сразу | украшение |
 | Л9 | Плавная прокрутка к карточке в клавиатурном фокусе | [interaction.ts:377][gint], [Grid.tsx:1686][grid] | время WebKit | стрелки | сотни у клавиатуры | сразу | смысл |
 
@@ -89,7 +89,7 @@
 | Л8 | удалено 12.11.2026 | | |
 | Л9 | как сейчас | сразу | сразу |
 
-Скелетоны ленты неподвижны ([Card.tsx:184][card]), выделение рамкой движения не имеет.
+Скелетоны ленты неподвижны ([FeedElement.tsx:184][card]), выделение рамкой движения не имеет.
 
 ### 3.2 Верхние ряды и полный вид карточки
 
@@ -115,13 +115,13 @@
 
 | № | Что движется | Где | Время и кривая | Запуск | В день | Ветка | Род |
 |---|---|---|---|---|---|---|---|
-| О1 | Рост из карточки и сжатие обратно: окно кусками рамки, картинка с раскрытием кадра, плитки галереи, содержимое, подложка, тень | [CardPeek.tsx:1894][cp], [cardPeek.ts:136][cpl] | пружина 0,25 с, 367 мс; содержимое с 183,5 мс при открытии, до 122 мс при закрытии | щелчок по карточке ленты или графа, `×`, подложка | десятки | на месте прозрачностью по той же пружине ([cardPeek.ts:686][cpl]) | смысл |
-| О2 | Появление из центра правой части с 95 % и уход туда | [cardPeek.ts:91][cpl] | та же пружина | поиск, боковое меню, карточка за краем | десятки | на месте прозрачностью | смысл |
-| О3 | Уход как диалог, когда карточки нет на экране | [CardPeek.tsx:2220][cp] | 200 мс, ease, прозрачность и 95 % | закрытие | единицы | на месте прозрачностью | украшение |
-| О4 | Уход при смене коллекции или вида | [cardPeek.ts:115][cpl], [CardPeek.tsx:1813][cp] | 200 мс, ease, прозрачность и сдвиг 6,67 px, WAAPI | строка меню, ⌥⌘↑↓, Grid или Graph | десятки | только прозрачность, те же 200 мс | смысл |
-| О5 | Шаг окна назад при покое указателя на подложке (О15) | [cardPeek.ts:97][cpl], [CardPeek.tsx:1523][cp] | пружина 0,25 с к 99,2 % и 6,67 px | указатель | десятки | шага нет | смысл |
+| О1 | Рост из карточки и сжатие обратно: окно кусками рамки, картинка с раскрытием кадра, плитки галереи, содержимое, подложка, тень | [ElementPeek.tsx:1894][cp], [elementPeek.ts:136][cpl] | пружина 0,25 с, 367 мс; содержимое с 183,5 мс при открытии, до 122 мс при закрытии | щелчок по карточке ленты или графа, `×`, подложка | десятки | на месте прозрачностью по той же пружине ([elementPeek.ts:686][cpl]) | смысл |
+| О2 | Появление из центра правой части с 95 % и уход туда | [elementPeek.ts:91][cpl] | та же пружина | поиск, боковое меню, карточка за краем | десятки | на месте прозрачностью | смысл |
+| О3 | Уход как диалог, когда карточки нет на экране | [ElementPeek.tsx:2220][cp] | 200 мс, ease, прозрачность и 95 % | закрытие | единицы | на месте прозрачностью | украшение |
+| О4 | Уход при смене коллекции или вида | [elementPeek.ts:115][cpl], [ElementPeek.tsx:1813][cp] | 200 мс, ease, прозрачность и сдвиг 6,67 px, WAAPI | строка меню, ⌥⌘↑↓, Grid или Graph | десятки | только прозрачность, те же 200 мс | смысл |
+| О5 | Шаг окна назад при покое указателя на подложке (О15) | [elementPeek.ts:97][cpl], [ElementPeek.tsx:1523][cp] | пружина 0,25 с к 99,2 % и 6,67 px | указатель | десятки | шага нет | смысл |
 | О6 | Подсказка закрытия над окном | [global.css:2805][gcss] | 150/100, E | указатель | десятки | сразу | украшение |
-| О7 | Смена ширины окна | [CardPeek.tsx:1501][cp] | та же пружина | данные, ширина правой части | единицы | сразу | смысл |
+| О7 | Смена ширины окна | [ElementPeek.tsx:1501][cp] | та же пружина | данные, ширина правой части | единицы | сразу | смысл |
 
 | № | Full | Minimal | Off |
 |---|---|---|---|
@@ -202,7 +202,7 @@
 | М5 | Окна: удаление, переименование, новая коллекция, Merge, конфликты iCloud; их подложка | [modal-window.ts:9][mw] | окно 200 мс, подложка 150 мс, ease, прозрачность и 95 % | кнопки и клавиши | единицы | сразу | украшение |
 | М6 | Поиск ⌘F на подложке окон | [SearchOverlay.tsx:588][so] | как М5 | ⌘F | десятки | сразу | украшение |
 | М7 | Пилюля-переключатель: Theme, Card corners, панель Display, клиппер | [tabs.tsx:174][tabs] | 200 мс `(0.37, 0, 0.63, 1)`, сдвиг и ширина | указатель, стрелки | единицы | сразу | смысл |
-| М8 | Перестановка списков: пространства в настройках, столбцы меню, Merge | [SpacesSection.tsx:92][ss], [SidebarColumnsMenu.tsx:65][scm], [MergeCardsDialog.tsx:160][merge] | 250 мс, ease (dnd-kit) | перетаскивание | редко | сразу | смысл |
+| М8 | Перестановка списков: пространства в настройках, столбцы меню, Merge | [SpacesSection.tsx:92][ss], [SidebarColumnsMenu.tsx:65][scm], [MergeElementsDialog.tsx:160][merge] | 250 мс, ease (dnd-kit) | перетаскивание | редко | сразу | смысл |
 
 | № | Full | Minimal | Off |
 |---|---|---|---|
@@ -215,7 +215,7 @@
 | М7 | как сейчас | 150, E | сразу |
 | М8 | как сейчас | 150, E | сразу |
 
-Уведомления ([NotificationCard.tsx][notice]), кнопки и нижняя панель команд не движутся: состояние меняется сразу (DESIGN_SYSTEM.md, «Интерактивные состояния»). Окно настроек своего движения не имеет, в нём работают только М7 и М8.
+Уведомления ([NoticePanel.tsx][notice]), кнопки и нижняя панель команд не движутся: состояние меняется сразу (DESIGN_SYSTEM.md, «Интерактивные состояния»). Окно настроек своего движения не имеет, в нём работают только М7 и М8.
 
 ### 3.8 Полоса вкладок
 
@@ -299,7 +299,7 @@
 
 В `Minimal` и `Off` раскладка доходит до покоя до первого кадра нового экрана, а на экране не устраивается. При `alphaDecay = 0.045` покой наступает примерно через 150 тактов: `ln(0,001) / ln(0,955) ≈ 150`. Сегодня разогрев до первого кадра длится 80 тактов ([physics.ts:34][gph]) и только на первом показе. Перетаскивание узла остаётся живым во всех уровнях, потому что соседи следуют за рукой.
 
-Рекомендация зависит от неизвестного факта: сколько занимают 150 тактов на самом большом пространстве пользователя. Если меньше 100 мс (тот же предел ожидания, что у окна карточки, `CARD_PEEK_PREPARE_MAX_MS`), считать раскладку до кадра. Если дольше, в `Minimal` оставить живое устройство как смысловое движение, а в `Off` показать состояние после разогрева и один раз поставить раскладку в покой, когда расчёт закончится.
+Рекомендация зависит от неизвестного факта: сколько занимают 150 тактов на самом большом пространстве пользователя. Если меньше 100 мс (тот же предел ожидания, что у окна карточки, `ELEMENT_PEEK_PREPARE_MAX_MS`), считать раскладку до кадра. Если дольше, в `Minimal` оставить живое устройство как смысловое движение, а в `Off` показать состояние после разогрева и один раз поставить раскладку в покой, когда расчёт закончится.
 
 ### 4.7 Одно значение в коде
 
@@ -328,8 +328,8 @@ export function scrollBehavior(): ScrollBehavior;    // smooth only in Full
   --motion-scale: 0.95;
 }
 :root[data-motion="minimal"] {
-  --lift-up: var(--motion-enter) var(--card-lift-curve-up);
-  --lift-down: var(--motion-exit) var(--card-lift-curve-down);
+  --lift-up: var(--motion-enter) var(--element-lift-curve-up);
+  --lift-down: var(--motion-exit) var(--element-lift-curve-down);
 }
 :root[data-motion="off"] {
   --hover-intent-fade-in: 0ms;
@@ -348,7 +348,7 @@ export function scrollBehavior(): ScrollBehavior;    // smooth only in Full
 ```
 
 - Общие классы меню, подсказок и окон ([modal-window.ts][mw], [dropdown-menu.tsx][dd], [context-menu.tsx][cm], [tooltip.tsx][tt]) получают длительности из переменных (`data-[state=open]:duration-(--motion-surface-enter)` и подобные). Тогда уровень меняет одну переменную, а не каждый компонент.
-- Вид движения окна карточки и просмотра выбирается по уровню, а не по флагу: `peekOpeningKind` и `imagePreviewOpeningKind` получают `level` вместо `reducedMotion` и новый вид `rise` для `Minimal` ([cardPeek.ts:686][cpl], [imagePreviewMotion.ts:48][ipm]).
+- Вид движения окна карточки и просмотра выбирается по уровню, а не по флагу: `peekOpeningKind` и `imagePreviewOpeningKind` получают `level` вместо `reducedMotion` и новый вид `rise` для `Minimal` ([elementPeek.ts:686][cpl], [imagePreviewMotion.ts:48][ipm]).
 - Проверка в духе `global.test.ts`: строка `prefers-reduced-motion` встречается только в `motion.ts`, а `matchMedia` с этим запросом нигде больше. Так новые разбросанные проверки не появятся.
 - `Full` после переноса на токены даёт те же значения, что сегодня.
 
@@ -385,17 +385,17 @@ export function scrollBehavior(): ScrollBehavior;    // smooth only in Full
 
 ### 6.2 Код, который ждёт конца анимации
 
-- **События конца.** [CardHoverMenu.tsx:673][chm] снимает клавиатурный вид ряда коллекций по `transitionend` прозрачности. [ImagePreviewOverlay.tsx:960][ipo] и [CardPeek.tsx:2221][cp] убирают слой по `animationend`. С `transition: none` или `animation: none` эти события не приходят: ряд коллекций останется только именами, невидимый просмотр или окно останутся на странице. Поэтому `Off` и мгновенные клавиатурные ветки `Minimal` должны держать 0,01 мс, как общее правило сегодня, или эти места должны перестать ждать события.
-- **WAAPI, до которого CSS не дотягивается.** Л4 ([Grid.tsx:1157][grid]), О4 ([CardPeek.tsx:1819][cp]), С3 ([sidebarListMorph.ts:793][slm]), С4 ([sidebarRowsMorph.ts:422][srm]), посадка С9 (dnd-kit). Каждое место должно читать уровень. Уход О4 при «Уменьшить движение» сегодня намеренно держит 200 мс (О13), поэтому его ветку нужно переписать, а не только переименовать флаг.
+- **События конца.** [ElementHoverMenu.tsx:673][chm] снимает клавиатурный вид ряда коллекций по `transitionend` прозрачности. [ImagePreviewOverlay.tsx:960][ipo] и [ElementPeek.tsx:2221][cp] убирают слой по `animationend`. С `transition: none` или `animation: none` эти события не приходят: ряд коллекций останется только именами, невидимый просмотр или окно останутся на странице. Поэтому `Off` и мгновенные клавиатурные ветки `Minimal` должны держать 0,01 мс, как общее правило сегодня, или эти места должны перестать ждать события.
+- **WAAPI, до которого CSS не дотягивается.** Л4 ([Grid.tsx:1157][grid]), О4 ([ElementPeek.tsx:1819][cp]), С3 ([sidebarListMorph.ts:793][slm]), С4 ([sidebarRowsMorph.ts:422][srm]), посадка С9 (dnd-kit). Каждое место должно читать уровень. Уход О4 при «Уменьшить движение» сегодня намеренно держит 200 мс (О13), поэтому его ветку нужно переписать, а не только переименовать флаг.
 - **Таймеры, равные времени движения.** 190 мс снимка полного вида ([App.tsx:458][app]) и 200 мс перехода через порог ширины ([useSidebarResize.ts:193][usr]) записаны без `motionDuration`. Конец масштаба просмотра считается как `now + 160` ([ImagePreviewOverlay.tsx:321][ipo]). Если CSS сократится, а таймер нет, слой провисит лишние десятки миллисекунд; если наоборот, слой исчезнет посреди движения.
 - **Движение в JS со своими длительностями.** `HOVER_INTENT.fadeInMs` и `fadeOutMs` ([hoverIntent.ts:78][hint]) ведут окно превью и приглушение графа, а тест держит их равными токенам CSS. В `Off` нулём должны стать и токены, и значения движка.
 - **Скрытая карточка О14** привязана к виду `card`. Новый вид `rise` в `Minimal` не должен её скрывать, иначе в ленте останется пустое место на время окна.
-- **Ожидание готовности карточки** до 100 мс в `Off` нужно пропускать, как при открытии с клавиатуры ([CardPeek.tsx:1900][cp]), иначе мгновенное окно появится с задержкой.
+- **Ожидание готовности карточки** до 100 мс в `Off` нужно пропускать, как при открытии с клавиатуры ([ElementPeek.tsx:1900][cp]), иначе мгновенное окно появится с задержкой.
 
 ### 6.3 Тесты, которые предполагают движение
 
-- 13 файлов тестов подменяют `matchMedia` с `prefers-reduced-motion`: [motion.test.ts][mott] (ожидает `motionDuration(400) === 0` при системной настройке; при рекомендации 4.3 там станет 150), `CardPeek.test.tsx`, `cardPeek.test.ts`, `ImagePreviewOverlay.test.tsx`, `imagePreviewMotion.test.ts`, `hoverPreviewWindow.test.ts`, `sidebarListMorph.test.ts`, `SidebarOverlay.test.tsx`, `useSidebarResize.test.tsx`, `tagRowDragOverlay.test.ts`, `TabBar.test.tsx`, `GraphView.test.tsx`, `GraphAuditRoute.test.tsx`.
-- 28 файлов тестов проверяют длительности, кривые или правила переходов, среди них `Card.test.tsx` (правила подъёма), `tabs.test.tsx`, `ChannelIcon.test.tsx`, `hoverIntent.test.ts`.
+- 13 файлов тестов подменяют `matchMedia` с `prefers-reduced-motion`: [motion.test.ts][mott] (ожидает `motionDuration(400) === 0` при системной настройке; при рекомендации 4.3 там станет 150), `ElementPeek.test.tsx`, `elementPeek.test.ts`, `ImagePreviewOverlay.test.tsx`, `imagePreviewMotion.test.ts`, `hoverPreviewWindow.test.ts`, `sidebarListMorph.test.ts`, `SidebarOverlay.test.tsx`, `useSidebarResize.test.tsx`, `tagRowDragOverlay.test.ts`, `TabBar.test.tsx`, `GraphView.test.tsx`, `GraphAuditRoute.test.tsx`.
+- 28 файлов тестов проверяют длительности, кривые или правила переходов, среди них `FeedElement.test.tsx` (правила подъёма), `tabs.test.tsx`, `ChannelIcon.test.tsx`, `hoverIntent.test.ts`.
 - `useSidebarResize.test.tsx` закрепляет, что меню для клавиатуры показывается с движением открытия (SPEC_KEYBOARD.md, раздел Tests). В `Minimal` по пункту 1 раздела 5 ожидание изменится.
 - Браузерные проверки: [image-preview-motion-audit.mjs:265][ipma] и [narrow-window-audit.mjs:166][nwa] включают системную настройку через Playwright и ждут мгновенности; [sidebar-action-audit.mjs:385][saa] и [selection-menu-audit.mjs:29][sma] ждут конца анимаций; [sidebar-reorder-audit.mjs:161][sra] рассчитан на посадку 200 мс; [settings-menu-audit.mjs:99][sma2] гасит анимацию меню сам.
 
@@ -421,18 +421,18 @@ export function scrollBehavior(): ScrollBehavior;    // smooth only in Full
 [tbcss]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/tabbar/tabbar.css
 [grid]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/Grid.tsx
 [gint]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/grid/interaction.ts
-[card]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/Card.tsx
-[chm]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/CardHoverMenu.tsx
+[card]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/FeedElement.tsx
+[chm]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/ElementHoverMenu.tsx
 [fvs]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/FeedVideoSurface.tsx
-[cra]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/CardRowActions.tsx
+[cra]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/ElementRowActions.tsx
 [vs]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/VaultSwitcher.tsx
 [une]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/hooks/useNameEdit.ts
 [app]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/App.tsx
 [det]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/Detail.tsx
 [mc]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/reading/mediaControls.ts
 [am]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/reading/ArticleMarkdown.tsx
-[cp]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/CardPeek.tsx
-[cpl]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/lib/cardPeek.ts
+[cp]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/ElementPeek.tsx
+[cpl]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/lib/elementPeek.ts
 [ipo]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/ImagePreviewOverlay.tsx
 [ipm]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/lib/imagePreviewMotion.ts
 [hpw]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/lib/hoverPreviewWindow.ts
@@ -457,8 +457,8 @@ export function scrollBehavior(): ScrollBehavior;    // smooth only in Full
 [tabs]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/ui/tabs.tsx
 [ss]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/settings/SpacesSection.tsx
 [scm]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/SidebarColumnsMenu.tsx
-[merge]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/MergeCardsDialog.tsx
-[notice]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/NotificationCard.tsx
+[merge]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/MergeElementsDialog.tsx
+[notice]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/components/NoticePanel.tsx
 [tb]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/tabbar/TabBar.tsx
 [tbc]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/tabbar/constants.ts
 [tbapp]: file:///Users/i_iii/Проекты/Личные%20проекты/local-arena/.claude/worktrees/youtube-referer/src/tabbar/appearance.ts

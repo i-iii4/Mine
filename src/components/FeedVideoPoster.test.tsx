@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { installPictureDecode } from "@/test/pictureDecode";
 import { FeedVideoPoster } from "./FeedVideoPoster";
 
-/// SPEC_FEED_SCROLL_PERFORMANCE.md, «Подготовка картинки карточки».
+/// SPEC_FEED_SCROLL_PERFORMANCE.md, «Подготовка картинки элемента».
 describe("FeedVideoPoster", () => {
   const poster = (container: HTMLElement) =>
     container.querySelector<HTMLImageElement>("[data-feed-video-poster]");

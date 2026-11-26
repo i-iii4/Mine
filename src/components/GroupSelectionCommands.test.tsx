@@ -5,9 +5,9 @@ import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
 import { resetMenuPanelSourceForTests } from "@/lib/menuPanelSource";
 import type { LightElement, MenuSpec, TagCount } from "@/types";
 import { GroupSelectionCommands } from "./GroupSelectionCommands";
-import { GroupSelectionCardMenu } from "./GroupSelectionCardMenu";
+import { GroupSelectionElementMenu } from "./GroupSelectionElementMenu";
 
-function block(slug: string): LightElement {
+function element(slug: string): LightElement {
   return {
     id: 1,
     slug,
@@ -31,7 +31,7 @@ function block(slug: string): LightElement {
   } as LightElement;
 }
 
-const selection = [block("one"), block("two")];
+const selection = [element("one"), element("two")];
 const tags: TagCount[] = [{ tag: "alpha", count: 2 }];
 
 /** A membership command on its way, answered by the test. */
@@ -52,14 +52,14 @@ describe("the selection's Disconnect", () => {
       const onClearSelection = vi.fn();
       render(
         <GroupSelectionCommands
-          selectedBlocks={selection}
+          selectedElements={selection}
           tags={tags}
           currentTag="alpha"
-          onLoadBlockTags={vi.fn(async () => new Map())}
+          onLoadElementTags={vi.fn(async () => new Map())}
           onBatchSetTag={onBatchSetTag}
           onCreateAndAssignBatch={vi.fn()}
           onRequestDeleteSelection={vi.fn()}
-          onMergeSelectedBlocks={vi.fn()}
+          onMergeSelectedElements={vi.fn()}
           onClearSelection={onClearSelection}
         />,
       );
@@ -80,16 +80,16 @@ describe("the selection's Disconnect", () => {
       const { onBatchSetTag, answer } = pendingAnswer();
       const onClearSelection = vi.fn();
       render(
-        <GroupSelectionCardMenu
-          selectedBlocks={selection}
+        <GroupSelectionElementMenu
+          selectedElements={selection}
           tags={tags}
           currentTag="alpha"
           openRequestSequence={1}
-          onLoadBlockTags={vi.fn(async () => new Map())}
+          onLoadElementTags={vi.fn(async () => new Map())}
           onBatchSetTag={onBatchSetTag}
           onCreateAndAssignBatch={vi.fn()}
           onRequestDeleteSelection={vi.fn()}
-          onMergeSelectedBlocks={vi.fn()}
+          onMergeSelectedElements={vi.fn()}
           onClearSelection={onClearSelection}
         />,
       );
@@ -114,14 +114,14 @@ describe("the selection's menus in the menu panel", () => {
   }
 
   const props = {
-    selectedBlocks: selection,
+    selectedElements: selection,
     tags,
     currentTag: "alpha",
-    onLoadBlockTags: vi.fn(async () => new Map([["one", ["alpha"]], ["two", ["alpha"]]])),
+    onLoadElementTags: vi.fn(async () => new Map([["one", ["alpha"]], ["two", ["alpha"]]])),
     onBatchSetTag: vi.fn(async () => true),
     onCreateAndAssignBatch: vi.fn(),
     onRequestDeleteSelection: vi.fn(),
-    onMergeSelectedBlocks: vi.fn(),
+    onMergeSelectedElements: vi.fn(),
     onClearSelection: vi.fn(),
   };
 
@@ -151,10 +151,10 @@ describe("the selection's menus in the menu panel", () => {
     expect(screen.queryByPlaceholderText("Search collections...")).toBeNull();
   });
 
-  it("asks the panel for the selection's menu on ⌘K, out of the card's corner", async () => {
-    const view = render(<GroupSelectionCardMenu {...props} openRequestSequence={0} />);
+  it("asks the panel for the selection's menu on ⌘K, out of the element's corner", async () => {
+    const view = render(<GroupSelectionElementMenu {...props} openRequestSequence={0} />);
     expect(opens()).toHaveLength(0);
-    view.rerender(<GroupSelectionCardMenu {...props} openRequestSequence={1} />);
+    view.rerender(<GroupSelectionElementMenu {...props} openRequestSequence={1} />);
     await waitFor(() => expect(opens()).toHaveLength(1));
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
     expect(opens()[0]?.spec.entries.map((entry) => ("id" in entry ? entry.id : entry.kind))).toEqual(
@@ -163,7 +163,7 @@ describe("the selection's menus in the menu panel", () => {
     expect(document.querySelector("[data-feed-grid-batch-menu]")).toBeNull();
     await waitFor(() => expect(document.querySelector("[data-feed-grid-batch-menu-trigger]")?.getAttribute("data-state")).toBe("open"));
     // The chord again takes the menu away.
-    view.rerender(<GroupSelectionCardMenu {...props} openRequestSequence={2} />);
+    view.rerender(<GroupSelectionElementMenu {...props} openRequestSequence={2} />);
     await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([command]) => command === "menu_panel_close")).toBe(true));
   });
 });

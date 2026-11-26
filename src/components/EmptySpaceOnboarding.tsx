@@ -3,7 +3,7 @@
 // An empty Everything route used to render an empty area: no hint that a
 // clipper exists, no mention of dragging files in. The two ways to fill a
 // space are the two things worth saying, and they are said once — the state
-// disappears with the first card and does not come back.
+// disappears with the first element and does not come back.
 //
 // Icon economy: the one icon lives inside the install button, where it names
 // the action; the paths themselves are words. Content is left-aligned in two

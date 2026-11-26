@@ -1,7 +1,7 @@
-// Which card or sidebar row the pointer is really attending to
+// Which element or sidebar row the pointer is really attending to
 // (SPEC_ELEMENT_STATES.md, С7).
 //
-// The pointer on its way somewhere crosses a dozen cards and rows. Answering
+// The pointer on its way somewhere crosses a dozen elements and rows. Answering
 // every one of them at once turned the interface into a blinking tree. This
 // engine turns raw pointer movement into two calmer answers:
 //
@@ -11,8 +11,8 @@
 // - `chosen`: the target the pointer has attended to, after a short dwell at
 //   slow speed. The collection links (pills, the lit feed, a row's button)
 //   answer this one.
-// - `raised`: the card the pointer has arrived on, at once while the lift mode
-//   is on, and held while the pointer stays on it at any speed. A card lifts
+// - `raised`: the element the pointer has arrived on, at once while the lift mode
+//   is on, and held while the pointer stays on it at any speed. An element lifts
 //   and shows its buttons for this one (С8.6), so a fast sweep across the feed
 //   lifts nothing.
 // - `isAttending`: the hover preview window's attending mode (С7.11). The
@@ -41,13 +41,13 @@ export const HOVER_INTENT = {
   /**
    * С7.11: the preview window attends at or below this, in px/ms, and not
    * above it (user's decision of 05.11.2026). A normal hand move to the next
-   * row peaks near it; a separate, lower entry left the card on the row before.
+   * row peaks near it; a separate, lower entry left the element on the row before.
    */
   previewSpeed: 0.5,
   /**
-   * С8.6, only the feed's cards (user's decision of 05.11.2026): the lift mode
+   * С8.6, only the feed's elements (user's decision of 05.11.2026): the lift mode
    * turns on at or below `liftEntrySpeed` and off above `liftExitSpeed`, in
-   * px/ms. A card is a large target and the lift must answer the moment the
+   * px/ms. An element is a large target and the lift must answer the moment the
    * hand settles, so these sit far above `maxSpeed`.
    */
   liftEntrySpeed: 3,
@@ -64,7 +64,7 @@ export const HOVER_INTENT = {
   /**
    * С7.4: a pointer that leaves the feed or the sidebar, or slows down or
    * stops over empty space, clears the answer after this. It still bridges a
-   * gap between two cards crossed at attending speed.
+   * gap between two elements crossed at attending speed.
    */
   leaveGraceMs: 150,
   /** С7.5: quiet after the last scroll or reflow step. */
@@ -148,7 +148,7 @@ export class HoverIntent {
   private slow: string | null = null;
   private lastEmittedChosen: string | null = null;
   private raised: string | null = null;
-  /** С8.6: another card takes the lift only in this mode. */
+  /** С8.6: another element takes the lift only in this mode. */
   private liftMode = false;
   /** С7.11: what the preview window last told its listener. */
   private previewAttending = false;
@@ -282,7 +282,7 @@ export class HoverIntent {
    * One sum for the speed, the trim and the timer. The clock's times carry
    * rounding noise, and `now - window` can read a sample as fresh at the very
    * moment `t + window` says it is due: the timer found no moment left, and the
-   * card stayed down under a resting pointer.
+   * element stayed down under a resting pointer.
    */
   private agedOut(sample: Sample, now: number): boolean {
     return sample.t + this.timing.velocityWindowMs <= now;
@@ -302,8 +302,8 @@ export class HoverIntent {
     const attending = this.answers(now);
     const slow = attending && this.under !== null && speed <= maxSpeed ? this.under : null;
 
-    // С8.6: a card stays raised while the pointer is on it, however fast it
-    // moves there; another card takes the lift only in the lift mode.
+    // С8.6: an element stays raised while the pointer is on it, however fast it
+    // moves there; another element takes the lift only in the lift mode.
     const keepsRaised = attending && this.raised !== null && this.under === this.raised;
     const raised = keepsRaised
       ? this.raised
@@ -372,7 +372,7 @@ export class HoverIntent {
     const moments: number[] = [];
     // Speed decays as samples age out: a resting pointer becomes slow. The
     // reading changes each time the oldest sample in the window ages out, so
-    // a pointer settling on a card lifts it the moment it is slow enough.
+    // a pointer settling on an element lifts it the moment it is slow enough.
     if (speed > 0) {
       const oldest = this.samples.find((sample) => !this.agedOut(sample, now));
       if (oldest) moments.push(oldest.t + velocityWindowMs);

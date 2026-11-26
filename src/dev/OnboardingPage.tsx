@@ -15,7 +15,7 @@ import { ChromeRow, ChromeShell } from "@/components/ChromeRow";
 import { Grid } from "@/components/Grid";
 import { IndexingProgress, type IndexingStep } from "@/components/IndexingProgress";
 import { MainSecondaryTopBar } from "@/components/MainSecondaryChrome";
-import { NotificationAnchor } from "@/components/NotificationCard";
+import { NotificationAnchor } from "@/components/NoticePanel";
 import { Sidebar } from "@/components/Sidebar";
 import { TopCollectionSwitcher } from "@/components/TopCollectionSwitcher";
 import { VaultPicker } from "@/components/VaultPicker";
@@ -23,13 +23,13 @@ import { VaultSwitcher } from "@/components/VaultSwitcher";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { APP_MAIN_MIN_WIDTH_PX } from "@/lib/appLayout";
-import { PreviewsPendingContext } from "@/lib/cardPreviewState";
+import { PreviewsPendingContext } from "@/lib/elementPreviewState";
 import { commandById } from "@/lib/commandRegistry";
 import { EDGE_FADE_WIDTH, createRightFadeMaskStyle } from "@/lib/edgeFade";
 import { SEARCH_INPUT_SUPPRESSION_PROPS } from "@/lib/searchInputSuppression";
 import { TabBar } from "@/tabbar/TabBar";
 import "@/tabbar/tabbar.css";
-import type { LightElement, PreviewCard, TabBarState } from "@/types";
+import type { LightElement, PreviewElement, TabBarState } from "@/types";
 import { publishNotificationBottom } from "@/lib/notificationPlacement";
 import { sidebarWidthHost, writeSidebarWidth } from "@/lib/sidebarWidth";
 
@@ -94,7 +94,7 @@ const SHAPES: (Size | "text")[] = [
   PORTRAIT, SQUARE, "text", WIDE, PORTRAIT, LANDSCAPE,
 ];
 
-function baseBlock(id: number, overrides: Partial<LightElement>): LightElement {
+function baseElement(id: number, overrides: Partial<LightElement>): LightElement {
   return {
     id,
     slug: `onboarding-${id}`,
@@ -125,9 +125,9 @@ function baseBlock(id: number, overrides: Partial<LightElement>): LightElement {
 }
 
 interface Note {
-  /** Before its preview: what the index gives a card. */
-  block: LightElement;
-  /** After: the card with its preview, or the same text card. */
+  /** Before its preview: what the index gives an element. */
+  element: LightElement;
+  /** After: the element with its preview, or the same text element. */
   previewed: LightElement;
   picture: string | null;
 }
@@ -137,7 +137,7 @@ const NOTES: Note[] = SHAPES.map((shape, index) => {
   const id = index + 1;
   if (shape === "text") {
     const [title, text] = TEXTS[textIndex++ % TEXTS.length]!;
-    const block = baseBlock(id, {
+    const element = baseElement(id, {
       element_kind: "article",
       frontmatter_type: "article",
       title,
@@ -146,14 +146,14 @@ const NOTES: Note[] = SHAPES.map((shape, index) => {
       preview_text: text,
       body: text,
     });
-    return { block, previewed: block, picture: null };
+    return { element, previewed: element, picture: null };
   }
   const picture = PICTURES[index % PICTURES.length]!;
   const [width, height] = shape;
   // A folder on the disk: the index reads each picture's size.
-  const block = baseBlock(id, { media_file: picture, width, height });
+  const element = baseElement(id, { media_file: picture, width, height });
   const previewed: LightElement = {
-    ...block,
+    ...element,
     preview_manifest: JSON.stringify({
       kind: "image",
       primary_preview_path: picture,
@@ -165,26 +165,26 @@ const NOTES: Note[] = SHAPES.map((shape, index) => {
       overflow_count: 0,
     }),
   };
-  return { block, previewed, picture };
+  return { element, previewed, picture };
 });
 
-/** The cards whose previews are ready while the pass runs: scattered. */
+/** The elements whose previews are ready while the pass runs: scattered. */
 const ARRIVED = new Set([0, 3, 5, 9, 12, 13, 17, 20, 24, 28]);
 
-const FEED_PREVIEWS_PENDING = NOTES.map((note, index) => (ARRIVED.has(index) ? note.previewed : note.block));
+const FEED_PREVIEWS_PENDING = NOTES.map((note, index) => (ARRIVED.has(index) ? note.previewed : note.element));
 const FEED_READY = NOTES.map((note) => note.previewed);
 
-/** The Everything row's strip: the newest cards that have a thumbnail. */
-function everythingPreviews(ready: (index: number) => boolean): Map<string, PreviewCard[]> {
-  const cards = NOTES.flatMap((note, index) => (
+/** The Everything row's strip: the newest elements that have a thumbnail. */
+function everythingPreviews(ready: (index: number) => boolean): Map<string, PreviewElement[]> {
+  const elements = NOTES.flatMap((note, index) => (
     note.picture !== null && ready(index)
-      ? [{ slug: note.block.slug, url: note.picture, text: false, hasThumb: true }]
+      ? [{ slug: note.element.slug, url: note.picture, text: false, hasThumb: true }]
       : []
   ));
-  return new Map([["__all__", cards.slice(0, 20)]]);
+  return new Map([["__all__", elements.slice(0, 20)]]);
 }
 
-const NO_PREVIEWS = new Map<string, PreviewCard[]>([["__all__", []]]);
+const NO_PREVIEWS = new Map<string, PreviewElement[]>([["__all__", []]]);
 
 // ── The window ─────────────────────────────────────────────────────────────
 
@@ -217,8 +217,8 @@ function Window({ spaceName, children }: { spaceName: string | null; children: R
       <div className="bg-accent" style={{ "--surface": "var(--accent)" } as CSSProperties}>
         <TabBar bar={tabBarState(spaceName)} dropHover={null} />
       </div>
-      {/* The transform makes the page the containing block of the fixed
-          notice anchor, so the notice stands in this page, as in a tab. */}
+      {/* The transform makes the page what the fixed notice anchor is placed
+          against, so the notice stands in this page, as in a tab. */}
       <div
         data-onboarding-page=""
         className="relative w-full [transform:translateZ(0)]"
@@ -232,10 +232,10 @@ function Window({ spaceName, children }: { spaceName: string | null; children: R
 
 interface SpacePageProps {
   path: string;
-  blocks: LightElement[];
-  /** The space's card count, the Everything row's number. */
-  totalBlocks: number;
-  previews: Map<string, PreviewCard[]>;
+  elements: LightElement[];
+  /** The space's element count, the Everything row's number. */
+  totalElements: number;
+  previews: Map<string, PreviewElement[]>;
   /** The first index pass is running, with its count. */
   indexing: { processed: number; total: number } | null;
   /** The full preview pass is queued or running. */
@@ -245,7 +245,7 @@ interface SpacePageProps {
 }
 
 /** A tab with a space open, as App.tsx lays it out on Everything. */
-function SpacePage({ path, blocks, totalBlocks, previews, indexing, previewsPending, notice }: SpacePageProps) {
+function SpacePage({ path, elements, totalElements, previews, indexing, previewsPending, notice }: SpacePageProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
   // The page publishes where its bottom bar stands for the notice, as App does.
@@ -335,7 +335,7 @@ function SpacePage({ path, blocks, totalBlocks, previews, indexing, previewsPend
                 tags={[]}
                 orderedTags={[]}
                 channelPreviews={previews}
-                totalBlocks={totalBlocks}
+                totalElements={totalElements}
                 isDropDragging={false}
                 isCreatingChannel={false}
                 onSetCreatingChannel={noop}
@@ -345,7 +345,7 @@ function SpacePage({ path, blocks, totalBlocks, previews, indexing, previewsPend
               />
               <main className="relative isolate min-h-0 flex-1 overflow-hidden" style={{ minWidth: APP_MAIN_MIN_WIDTH_PX }}>
                 <Grid
-                  blocks={blocks}
+                  elements={elements}
                   vaultPath={path}
                   thumbsRootPath=""
                   tags={[]}
@@ -355,15 +355,15 @@ function SpacePage({ path, blocks, totalBlocks, previews, indexing, previewsPend
                   spaceOnboardingOwed
                   firstIndexProgress={indexing}
                   vaultIndexing={indexing !== null}
-                  onBlockClick={noop}
+                  onElementClick={noop}
                   onToggleTag={noop}
                   onCreateAndAssign={noop}
-                  onLoadBlockTags={async () => new Map()}
+                  onLoadElementTags={async () => new Map()}
                   onBatchSetTag={noop}
                   onCreateAndAssignBatch={noop}
-                  onPrepareDeleteSelectedBlocks={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
-                  onDeleteSelectedBlocks={async () => undefined}
-                  onMergeSelectedBlocks={noop}
+                  onPrepareDeleteSelectedElements={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
+                  onDeleteSelectedElements={async () => undefined}
+                  onMergeSelectedElements={noop}
                   onRequestRename={noop}
                   onRequestDelete={noop}
                 />
@@ -386,7 +386,7 @@ function SpacePage({ path, blocks, totalBlocks, previews, indexing, previewsPend
               <ActionButton chrome hotkey={commandById("new-collection").combo}>
                 {commandById("new-collection").name}
               </ActionButton>
-              {blocks.length > 0 && (
+              {elements.length > 0 && (
                 <ActionButton chrome hotkey={commandById("navigate").combo} readOnly>
                   {commandById("navigate").name}
                 </ActionButton>
@@ -453,8 +453,8 @@ export function OnboardingPage() {
           <Window spaceName={folderName(NOTES_FOLDER)}>
             <SpacePage
               path={NOTES_FOLDER}
-              blocks={[]}
-              totalBlocks={0}
+              elements={[]}
+              totalElements={0}
               previews={NO_PREVIEWS}
               indexing={{ processed: 284, total: NOTE_COUNT }}
               previewsPending={false}
@@ -467,8 +467,8 @@ export function OnboardingPage() {
           <Window spaceName={folderName(NOTES_FOLDER)}>
             <SpacePage
               path={NOTES_FOLDER}
-              blocks={FEED_PREVIEWS_PENDING}
-              totalBlocks={NOTE_COUNT}
+              elements={FEED_PREVIEWS_PENDING}
+              totalElements={NOTE_COUNT}
               previews={everythingPreviews((index) => ARRIVED.has(index))}
               indexing={null}
               previewsPending
@@ -481,8 +481,8 @@ export function OnboardingPage() {
           <Window spaceName={folderName(NOTES_FOLDER)}>
             <SpacePage
               path={NOTES_FOLDER}
-              blocks={FEED_READY}
-              totalBlocks={NOTE_COUNT}
+              elements={FEED_READY}
+              totalElements={NOTE_COUNT}
               previews={everythingPreviews(() => true)}
               indexing={null}
               previewsPending={false}
@@ -496,8 +496,8 @@ export function OnboardingPage() {
           <Window spaceName={folderName(EMPTY_FOLDER)}>
             <SpacePage
               path={EMPTY_FOLDER}
-              blocks={[]}
-              totalBlocks={0}
+              elements={[]}
+              totalElements={0}
               previews={NO_PREVIEWS}
               indexing={null}
               previewsPending={false}

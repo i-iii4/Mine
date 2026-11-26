@@ -145,8 +145,8 @@ describe("SettingsApp", () => {
     expect(heading).toHaveClass("text-base", "font-semibold");
     expect(heading).not.toHaveClass("text-lg");
     const offSize = Array.from(document.querySelectorAll("main .text-sm, main .text-xs, main .text-lg"))
-      .filter((element) => !element.closest("[data-slot='button']"))
-      .map((element) => element.className);
+      .filter((node) => !node.closest("[data-slot='button']"))
+      .map((node) => node.className);
     expect(offSize).toEqual([]);
   });
 

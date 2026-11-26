@@ -8,13 +8,13 @@ import {
   type PositionedGraphCanvasNode,
 } from "./contracts";
 
-/// How much of a linked card's repulsion an unlinked one carries.
+/// How much of a linked element's repulsion an unlinked one carries.
 const UNLINKED_CHARGE_RATIO = 0.4;
 
 /// Velocity damping while a node is under the hand.
 ///
 /// At the resting 0.36 a node keeps 64% of its speed each tick and overshoots
-/// its balance point, so the layout swings around the dragged card. At 0.7 it
+/// its balance point, so the layout swings around the dragged element. At 0.7 it
 /// keeps 30% — the movement is about half as long and settles without
 /// oscillating. Higher still and neighbours stop following at all, which brings
 /// back the stretched links this was introduced to fix.
@@ -35,9 +35,9 @@ export function graphPhysics(nodeCount: number) {
     cooldownTime: 8000,
     chargeDistanceMax: 220 * scale,
     centerStrength: 0.035 / scale,
-    cardCharge: -72 * scale,
+    elementCharge: -72 * scale,
     collectionCharge: -115 * scale,
-    cardLinkDistance: 56 * scale,
+    elementLinkDistance: 56 * scale,
     collectionLinkDistance: 76 * scale,
   };
 }
@@ -45,19 +45,19 @@ export function graphPhysics(nodeCount: number) {
 /**
  * Repulsion for a single node.
  *
- * A card tied to a collection is pulled towards it by the link force, which is
- * what packs those clusters. A card with no links has nothing pulling it back —
+ * An element tied to a collection is pulled towards it by the link force, which is
+ * what packs those clusters. An element with no links has nothing pulling it back —
  * only repulsion pushing it out and a very weak centring force returning it — so
  * it settles far from its neighbours and the free area of the library reads as
- * empty. Unlinked cards therefore repel less; the collision radius still keeps
+ * empty. Unlinked elements therefore repel less; the collision radius still keeps
  * them from touching, exactly as it does inside a cluster.
  */
-export function cardChargeFor(
+export function elementChargeFor(
   node: GraphCanvasNode,
   physics: ReturnType<typeof graphPhysics>,
 ): number {
   if (node.kind === "collection") return physics.collectionCharge;
-  return node.degree > 0 ? physics.cardCharge : physics.cardCharge * UNLINKED_CHARGE_RATIO;
+  return node.degree > 0 ? physics.elementCharge : physics.elementCharge * UNLINKED_CHARGE_RATIO;
 }
 
 export function collectionLabelCollisionForce(getScale: () => number): GraphForce {

@@ -38,8 +38,8 @@ function contextAt(doc: string) {
 }
 
 const NOTES: LinkSuggestion[] = [
-  { label: "Пример заметки", detail: "Cards", target: "Пример заметки", slug: "Cards/Пример заметки", matches: [{ start: 0, end: 6 }] },
-  { label: "Проверка просмотрщика", detail: "Cards", target: "Проверка просмотрщика", slug: "Cards/Проверка просмотрщика", matches: [] },
+  { label: "Пример заметки", detail: "Elements", target: "Пример заметки", slug: "Elements/Пример заметки", matches: [{ start: 0, end: 6 }] },
+  { label: "Проверка просмотрщика", detail: "Elements", target: "Проверка просмотрщика", slug: "Elements/Проверка просмотрщика", matches: [] },
 ];
 
 function makeView(doc: string, suggest: (query: LinkQuery) => Promise<readonly LinkSuggestion[]>) {
@@ -76,7 +76,7 @@ describe("the context of the `[[` menu (SPEC_EDITING.md, Л10.2)", () => {
     expect(contextAt("[[‸")?.query).toEqual({ kind: "notes", text: "" });
   });
 
-  it("switches to headings after `#` and to blocks after `^`, and ends at `|`", () => {
+  it("switches to headings after `#` and to editor blocks after `^`, and ends at `|`", () => {
     expect(contextAt("[[Пример заметки#Раз‸")?.query).toEqual({ kind: "headings", note: "Пример заметки", text: "Раз" });
     expect(contextAt("[[Пример заметки#Раз#Два‸")?.query).toEqual({ kind: "headings", note: "Пример заметки", text: "Два" });
     expect(contextAt("[[Пример заметки#^abc‸")?.query).toEqual({ kind: "obsidian_blocks", note: "Пример заметки", text: "abc" });
@@ -126,7 +126,7 @@ describe("the `[[` menu in the editor (Л10.2)", () => {
     const menu = view.dom.querySelector(".mine-link-menu");
     expect(menu).toHaveAttribute("data-floating-menu", "search");
     expect(menu?.querySelector(".cm-completionMatchedText")?.textContent).toBe("Пример");
-    expect(menu?.querySelector(".cm-completionDetail")?.textContent).toBe("Cards");
+    expect(menu?.querySelector(".cm-completionDetail")?.textContent).toBe("Elements");
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(press(view, "Enter")).toBe(true);
     expect(view.state.doc.toString()).toBe("Текст [[Пример заметки]]");
@@ -153,9 +153,9 @@ describe("the `[[` menu in the editor (Л10.2)", () => {
     view.destroy();
   });
 
-  it("asks for headings and blocks of the note before `#` and `^`", async () => {
+  it("asks for headings and editor blocks of the note before `#` and `^`", async () => {
     const suggest = vi.fn(async (query: LinkQuery): Promise<LinkSuggestion[]> => (query.kind === "headings"
-      ? [{ label: "Раздел", detail: "H2", target: "Пример заметки#Раздел", slug: "Cards/Пример заметки", matches: [] }]
+      ? [{ label: "Раздел", detail: "H2", target: "Пример заметки#Раздел", slug: "Elements/Пример заметки", matches: [] }]
       : []));
     const view = makeView("", suggest);
     typeText(view, "[[Пример заметки#Ра");

@@ -1,4 +1,4 @@
-// How the feed shows cards: order and presentation (SPEC_FEED_DISPLAY.md).
+// How the feed shows elements: order and presentation (SPEC_FEED_DISPLAY.md).
 //
 // Shared by the whole feed and every collection, kept between launches in the
 // main window. Spacing is the app-wide rhythm and lives in density.ts; the
@@ -9,16 +9,16 @@ import type { FeedOrder } from "@/types";
 
 /// The feed's presentation, as code and storage name it; the menu's labels
 /// live in one place, `SHOW_CHOICES` in FeedDisplayMenu.tsx
-/// (SPEC_FEED_DISPLAY.md, Д10). `cards`: every card shows all its content.
-/// `media`: a card with media shows only its media and keeps its text for the
-/// lift's caption. `media-only`: the same cards at rest, its text shown
-/// nowhere, and no card lifts: hover brings up the top buttons alone (Д31).
-/// A card without media stays as in `cards` in every one; each acts on every
-/// card alike (SPEC_ELEMENT_UNIFIED.md, Е11).
-export type FeedShow = "cards" | "media" | "media-only";
+/// (SPEC_FEED_DISPLAY.md, Д10). `elements`: every element shows all its content.
+/// `media`: an element with media shows only its media and keeps its text for the
+/// lift's caption. `media-only`: the same elements at rest, its text shown
+/// nowhere, and no element lifts: hover brings up the top buttons alone (Д31).
+/// An element without media stays as in `elements` in every one; each acts on every
+/// element alike (SPEC_ELEMENT_UNIFIED.md, Е11).
+export type FeedShow = "elements" | "media" | "media-only";
 
 /// Every presentation, for reading a stored one.
-const FEED_SHOWS: readonly FeedShow[] = ["cards", "media", "media-only"];
+const FEED_SHOWS: readonly FeedShow[] = ["elements", "media", "media-only"];
 
 function isFeedShow(value: string | null): value is FeedShow {
   return FEED_SHOWS.some((show) => show === value);
@@ -54,7 +54,7 @@ function writeKey(key: string, value: string) {
 export function readStoredFeedDisplay(): FeedDisplay {
   const sort = readKey(FEED_SORT_STORAGE_KEY) === "oldest" ? "oldest" : "newest";
   const storedShow = readKey(FEED_SHOW_STORAGE_KEY);
-  const show: FeedShow = isFeedShow(storedShow) ? storedShow : "cards";
+  const show: FeedShow = isFeedShow(storedShow) ? storedShow : "elements";
   return { sort, show };
 }
 
@@ -100,15 +100,15 @@ export function useFeedDisplay(): FeedDisplay {
   return useSyncExternalStore(subscribe, getFeedDisplay, getFeedDisplay);
 }
 
-/// The feed's presentation for the cards inside it. A card drawn outside the
-/// feed (a hover or search preview, a dragged card) provides the feed's
-/// current presentation itself (`StaticCard` in Card.tsx), so it is the same
-/// card as in the feed (SPEC_ELEMENT_STATES.md, С10).
-export const FeedShowContext = createContext<FeedShow>("cards");
+/// The feed's presentation for the elements inside it. An element drawn outside the
+/// feed (a hover or search preview, a dragged element) provides the feed's
+/// current presentation itself (`StaticElement` in FeedElement.tsx), so it is the same
+/// element as in the feed (SPEC_ELEMENT_STATES.md, С10).
+export const FeedShowContext = createContext<FeedShow>("elements");
 
-/// The width of the column a card stands in: how much text a card keeps under
+/// The width of the column an element stands in: how much text an element keeps under
 /// its media depends on it (SPEC_NARROW_WINDOW.md, У14). The feed provides its
-/// column width, a card drawn outside the feed (`StaticCard`) its own width,
-/// and the reserved height reads the same number. Null outside both: the card
+/// column width, an element drawn outside the feed (`StaticElement`) its own width,
+/// and the reserved height reads the same number. Null outside both: the element
 /// keeps the text of a column at least the feed's minimum wide.
-export const CardColumnWidthContext = createContext<number | null>(null);
+export const ElementColumnWidthContext = createContext<number | null>(null);

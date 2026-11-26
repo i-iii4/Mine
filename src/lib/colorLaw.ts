@@ -16,7 +16,7 @@ export const FORM_RATIO = { line: 0.7, area: 0.51 } as const;
 export type SignalForm = keyof typeof FORM_RATIO;
 
 /**
- * How opaque the cards and links outside a hovered collection's part are
+ * How opaque the elements and links outside a hovered collection's part are
  * drawn in the graph (K13 of SPEC_COLOR_RULES.md, user's decision of
  * 16.10.2026). Pictures keep their own contrast, so the secondary share 0.6
  * left them nearly unchanged; the tertiary tier dims them for real: macOS

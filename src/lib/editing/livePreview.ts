@@ -1,14 +1,14 @@
 // Live Preview on CodeMirror 6 (SPEC_EDITING.md, Л5, Л6, Л8): the presentation
-// of `presentation.ts` as decorations of the window being drawn, blocks drawn
-// as widgets from a state field (CodeMirror takes block decorations only from
-// there), the containers of quotes and lists as block wrappers, and the
+// of `presentation.ts` as decorations of the window being drawn, editor blocks drawn
+// as widgets from a state field (CodeMirror takes editor block decorations only from
+// there), the containers of quotes and lists as editor block wrappers, and the
 // rules of the stable frame: what an update does not change it does not
 // touch; what changes the layout waits while the mouse button is pressed over
 // a selection, during a composition and while an external change is applied,
 // and decorations are then only carried through the changes (Л5.5).
 //
 // Widgets draw nothing themselves: the host (the editor's React side) mounts
-// the reading pipeline's own elements into their containers.
+// the reading pipeline's own components into their containers.
 
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import {
@@ -34,8 +34,8 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
-import { noteInteractionIntent, type NoteElement, type NoteInteractionIntent } from "@/lib/reading/intents";
-import { blockSource, blocksOf, collectBlocks, type BlockKind, type EditorBlock } from "./blocks";
+import { noteInteractionIntent, type NotePart, type NoteInteractionIntent } from "@/lib/reading/intents";
+import { editorBlockSource, editorBlocksOf, collectEditorBlocks, type EditorBlockKind, type EditorBlock } from "./editorBlocks";
 import {
   footnoteNumbers,
   MUTED_SYNTAX_CLASS,
@@ -45,9 +45,9 @@ import {
 } from "./presentation";
 import { externalChange } from "./reloadDiff";
 import {
-  concealBlockEffect,
-  isBlockRevealed,
-  revealBlockEffect,
+  concealEditorBlockEffect,
+  isEditorBlockRevealed,
+  revealEditorBlockEffect,
   revealField,
   revealWaitEffect,
   type RevealWait,
@@ -61,22 +61,22 @@ export const PRESENTATION_WINDOW_MARGIN_LINES = 150;
 /** How long the first frame may parse, so it is drawn without raw markup
  *  (Л5.4). */
 export const INITIAL_PARSE_BUDGET_MS = 100;
-/** The height of a line of the article, `leading-5`: a block not yet
- *  measured is as tall as its source until a block of its kind has been
+/** The height of a line of the article, `leading-5`: an editor block not yet
+ *  measured is as tall as its source until an editor block of its kind has been
  *  measured at the column's width (Л8.2). */
 export const SOURCE_LINE_HEIGHT_PX = 20;
-/** Measured heights kept for blocks not drawn now (Л8.2). */
-export const BLOCK_HEIGHT_CACHE_LIMIT = 512;
+/** Measured heights kept for editor blocks not drawn now (Л8.2). */
+export const EDITOR_BLOCK_HEIGHT_CACHE_LIMIT = 512;
 
 /** What a widget's host draws. */
 export type HostedWidget =
   | {
-    type: "block";
-    kind: BlockKind;
-    /** The block's own source, as the reading pipeline draws it. */
+    type: "editorBlock";
+    kind: EditorBlockKind;
+    /** The editor block's own source, as the reading pipeline draws it. */
     source: string;
     /** Where each line of `source` starts, and where its text starts in the
-     *  document, counted from the block's start (`blockSource`). */
+     *  document, counted from the editor block's start (`editorBlockSource`). */
     lineStarts: readonly number[];
     lineOffsets: readonly number[];
     /** Whether it stands in a quote or a list item: a table there is edited
@@ -103,7 +103,7 @@ export interface EditorLinkStatus {
 }
 
 /** What one editor shares with its widgets: the host, the width of its
- *  column for measured heights, the prefix of its element ids. */
+ *  column for measured heights, the prefix of its DOM ids. */
 export interface EditorEnvironment {
   host: EditorWidgetHost | null;
   links: EditorLinkStatus | null;
@@ -158,18 +158,18 @@ export const omittedEmbedField = StateField.define<number | null>({
   },
 });
 
-/** A measured block: its height, and what it says of the blocks of its
+/** A measured editor block: its height, and what it says of the editor blocks of its
  *  kind. */
-interface MeasuredBlock {
+interface MeasuredEditorBlock {
   height: number;
-  kind: BlockKind;
+  kind: EditorBlockKind;
   lines: number;
   width: number;
 }
 
 // Measured heights by column width and source (Л8.2).
-const blockHeights = new Map<string, MeasuredBlock>();
-// The measured blocks of each kind at each column width, summed: how tall a
+const editorBlockHeights = new Map<string, MeasuredEditorBlock>();
+// The measured editor blocks of each kind at each column width, summed: how tall a
 // line of their source is drawn. A long note of tables or diagrams keeps
 // its height when they are drawn, and its scroll does not jump (Л8.2).
 const kindHeights = new Map<string, { height: number; lines: number }>();
@@ -187,50 +187,50 @@ function heightKey(width: number, source: string): string {
   return `${Math.round(width)}|${source.length}|${hashText(source)}`;
 }
 
-function kindKey(width: number, kind: BlockKind): string {
+function kindKey(width: number, kind: EditorBlockKind): string {
   return `${Math.round(width)}|${kind}`;
 }
 
-/** Add a measured block to the sums of its kind, or take it away. */
-function countKind(block: MeasuredBlock, sign: 1 | -1) {
-  const key = kindKey(block.width, block.kind);
+/** Add a measured editor block to the sums of its kind, or take it away. */
+function countKind(editorBlock: MeasuredEditorBlock, sign: 1 | -1) {
+  const key = kindKey(editorBlock.width, editorBlock.kind);
   const sums = kindHeights.get(key) ?? { height: 0, lines: 0 };
-  const next = { height: sums.height + sign * block.height, lines: sums.lines + sign * block.lines };
+  const next = { height: sums.height + sign * editorBlock.height, lines: sums.lines + sign * editorBlock.lines };
   if (next.lines > 0) kindHeights.set(key, next);
   else kindHeights.delete(key);
 }
 
-/** The height a block with `source` measured at `width`, if known. */
-export function knownBlockHeight(width: number, source: string): number | null {
-  return blockHeights.get(heightKey(width, source))?.height ?? null;
+/** The height an editor block with `source` measured at `width`, if known. */
+export function knownEditorBlockHeight(width: number, source: string): number | null {
+  return editorBlockHeights.get(heightKey(width, source))?.height ?? null;
 }
 
-/** The height a block of `kind` with `lines` lines of source is expected to
+/** The height an editor block of `kind` with `lines` lines of source is expected to
  *  take at `width` before it is measured: its lines at the height a line of
- *  the measured blocks of its kind takes, else at the article's line. */
-export function expectedBlockHeight(width: number, kind: BlockKind, lines: number): number {
+ *  the measured editor blocks of its kind takes, else at the article's line. */
+export function expectedEditorBlockHeight(width: number, kind: EditorBlockKind, lines: number): number {
   const sums = kindHeights.get(kindKey(width, kind));
   const perLine = sums && sums.lines > 0 ? sums.height / sums.lines : SOURCE_LINE_HEIGHT_PX;
   return Math.round(lines * perLine);
 }
 
-/** Keep the measured height of a block of `kind` with `lines` lines of
- *  source for when it is drawn again, and for the blocks of its kind not
+/** Keep the measured height of an editor block of `kind` with `lines` lines of
+ *  source for when it is drawn again, and for the editor blocks of its kind not
  *  measured yet. */
-export function rememberBlockHeight(width: number, source: string, height: number, kind: BlockKind, lines: number): void {
+export function rememberEditorBlockHeight(width: number, source: string, height: number, kind: EditorBlockKind, lines: number): void {
   const key = heightKey(width, source);
-  const previous = blockHeights.get(key);
+  const previous = editorBlockHeights.get(key);
   if (previous) {
     countKind(previous, -1);
-    blockHeights.delete(key);
+    editorBlockHeights.delete(key);
   }
-  const measured: MeasuredBlock = { height, kind, lines, width };
-  blockHeights.set(key, measured);
+  const measured: MeasuredEditorBlock = { height, kind, lines, width };
+  editorBlockHeights.set(key, measured);
   countKind(measured, 1);
-  while (blockHeights.size > BLOCK_HEIGHT_CACHE_LIMIT) {
-    const oldest = blockHeights.entries().next().value;
+  while (editorBlockHeights.size > EDITOR_BLOCK_HEIGHT_CACHE_LIMIT) {
+    const oldest = editorBlockHeights.entries().next().value;
     if (oldest === undefined) break;
-    blockHeights.delete(oldest[0]);
+    editorBlockHeights.delete(oldest[0]);
     countKind(oldest[1], -1);
   }
 }
@@ -255,11 +255,11 @@ function unmountHosted(dom: HTMLElement) {
   drawnObservers.delete(dom);
 }
 
-/** Until the host has drawn into a block's container, the container keeps
- *  the height the block is expected to take. CodeMirror measures a new
- *  widget in the frame it makes it, before the host's elements are in it:
- *  an empty container would tell it the block has no height, and a note of
- *  many blocks would jump as they enter the view (Л5.6, Л8.2). */
+/** Until the host has drawn into an editor block's container, the container keeps
+ *  the height the editor block is expected to take. CodeMirror measures a new
+ *  widget in the frame it makes it, before the host's nodes are in it:
+ *  an empty container would tell it the editor block has no height, and a note of
+ *  many editor blocks would jump as they enter the view (Л5.6, Л8.2). */
 function holdExpectedHeight(dom: HTMLElement, height: number) {
   if (height <= 0 || typeof MutationObserver === "undefined") return;
   dom.style.minHeight = `${height}px`;
@@ -279,7 +279,7 @@ function sameNumbers(left: readonly number[], right: readonly number[]): boolean
 
 /** How a widget of pictures stands among the lines (SPEC_READING_MODE.md,
  *  Ч15; SPEC_EDITING.md, Л8.6). Lines have no margins, a blank line is what
- *  parts blocks: a widget keeps the distance of a paragraph of media,
+ *  parts editor blocks: a widget keeps the distance of a paragraph of media,
  *  `my-5`, from a line above or below it that is not blank, once between
  *  two such widgets, and shows the marker of the list item it starts. */
 export interface MediaPlacement {
@@ -291,13 +291,13 @@ export interface MediaPlacement {
 const NO_PLACEMENT: MediaPlacement = { spaceBefore: false, spaceAfter: false, listItem: false };
 
 /** Whether line `number` of `doc` shows nothing but quote markers: a blank
- *  line, a line's height between blocks. */
+ *  line, a line's height between editor blocks. */
 function blankLine(doc: Text, number: number): boolean {
   return /^[ \t>\r]*$/.test(doc.line(number).text);
 }
 
 /**
- * Where a widget of pictures `block` keeps its distance (Л8.6): above,
+ * Where a widget of pictures `editorBlock` keeps its distance (Л8.6): above,
  * unless it starts the note, the line above is blank or its source shows
  * above it; below, unless it ends the note, the line below is blank or
  * starts another widget of pictures, which keeps the distance itself.
@@ -306,27 +306,27 @@ function blankLine(doc: Text, number: number): boolean {
  */
 export function mediaPlacement(
   doc: Text,
-  block: EditorBlock,
+  editorBlock: EditorBlock,
   revealed: boolean,
   widgetOfPicturesAt: (pos: number) => boolean,
 ): MediaPlacement {
-  if (block.kind !== "media") return NO_PLACEMENT;
-  const first = doc.lineAt(block.from).number;
-  const last = doc.lineAt(block.to).number;
+  if (editorBlock.kind !== "media") return NO_PLACEMENT;
+  const first = doc.lineAt(editorBlock.from).number;
+  const last = doc.lineAt(editorBlock.to).number;
   const spaceBefore = !revealed && first > 1 && !blankLine(doc, first - 1);
   const spaceAfter = last < doc.lines && !blankLine(doc, last + 1) && !widgetOfPicturesAt(doc.line(last + 1).from);
   // A revealed item shows its marker in its source line.
-  return { spaceBefore, spaceAfter, listItem: block.startsItem && !revealed };
+  return { spaceBefore, spaceAfter, listItem: editorBlock.startsItem && !revealed };
 }
 
 function samePlacement(left: MediaPlacement, right: MediaPlacement): boolean {
   return left.spaceBefore === right.spaceBefore && left.spaceAfter === right.spaceAfter && left.listItem === right.listItem;
 }
 
-/** A block drawn by the reading pipeline in place of its lines (Л8.1). */
-export class BlockWidget extends WidgetType {
+/** An editor block drawn by the reading pipeline in place of its lines (Л8.1). */
+export class EditorBlockWidget extends WidgetType {
   constructor(
-    readonly widget: Extract<HostedWidget, { type: "block" }>,
+    readonly widget: Extract<HostedWidget, { type: "editorBlock" }>,
     readonly environment: EditorEnvironment,
     readonly lines: number,
     readonly inList: boolean,
@@ -335,7 +335,7 @@ export class BlockWidget extends WidgetType {
     super();
   }
 
-  eq(other: BlockWidget): boolean {
+  eq(other: EditorBlockWidget): boolean {
     return other.widget.kind === this.widget.kind
       && other.widget.source === this.widget.source
       && other.inList === this.inList
@@ -352,7 +352,7 @@ export class BlockWidget extends WidgetType {
 
   toDOM(view: EditorView): HTMLElement {
     const dom = document.createElement("div");
-    dom.className = "cm-md-block";
+    dom.className = "cm-md-editor-block";
     dom.setAttribute("data-editor-block", this.widget.kind);
     if (this.inList) dom.setAttribute("data-in-list", "");
     if (this.placement.spaceBefore) dom.setAttribute("data-space-before", "");
@@ -366,7 +366,7 @@ export class BlockWidget extends WidgetType {
       const { environment, lines } = this;
       const observer = new ResizeObserver(() => {
         const height = dom.getBoundingClientRect().height;
-        if (height > 0) rememberBlockHeight(environment.columnWidth, source, height, kind, lines);
+        if (height > 0) rememberEditorBlockHeight(environment.columnWidth, source, height, kind, lines);
         view.requestMeasure();
       });
       observer.observe(dom);
@@ -375,9 +375,9 @@ export class BlockWidget extends WidgetType {
     return dom;
   }
 
-  /** A table of the top level keeps its element through edits: its editor,
+  /** A table of the top level keeps its DOM node through edits: its editor,
    *  its sideways scroll and its frozen widths live there (Л9.2, Л9.5). */
-  updateDOM(dom: HTMLElement, view: EditorView, from: BlockWidget): boolean {
+  updateDOM(dom: HTMLElement, view: EditorView, from: EditorBlockWidget): boolean {
     if (this.widget.kind !== "table" || this.widget.nested || from.widget.kind !== "table" || from.widget.nested) return false;
     (mountedHosts.get(dom) ?? view.state.facet(editorEnvironment).host)?.update(dom, this.widget);
     return true;
@@ -385,7 +385,7 @@ export class BlockWidget extends WidgetType {
 
   get estimatedHeight(): number {
     const width = this.environment.columnWidth;
-    return knownBlockHeight(width, this.heightSource) ?? expectedBlockHeight(width, this.widget.kind, this.lines);
+    return knownEditorBlockHeight(width, this.heightSource) ?? expectedEditorBlockHeight(width, this.widget.kind, this.lines);
   }
 
   ignoreEvent(): boolean {
@@ -400,7 +400,7 @@ export class BlockWidget extends WidgetType {
 /** A widget in a line drawn by the host: a task's box, a formula, a
  *  picture or a note embed among words. */
 class HostedInlineWidget extends WidgetType {
-  constructor(readonly widget: Exclude<HostedWidget, { type: "block" }>) {
+  constructor(readonly widget: Exclude<HostedWidget, { type: "editorBlock" }>) {
     super();
   }
 
@@ -550,44 +550,44 @@ export function itemsToDecorations(items: readonly PresentationItem[], state: Ed
   };
 }
 
-/** The decorations of the blocks drawn as widgets (Л8): a block in place of
+/** The decorations of the editor blocks drawn as widgets (Л8): an editor block in place of
  *  its lines; a revealed picture or embed under its source line (Л6).
- *  `blocks` are every block that touches the document up to `coveredTo`. */
-function blockDecorations(state: EditorState, blocks: readonly EditorBlock[], coveredTo = state.doc.length): Range<Decoration>[] {
+ *  `editorBlocks` are every editor block that touches the document up to `coveredTo`. */
+function editorBlockDecorations(state: EditorState, editorBlocks: readonly EditorBlock[], coveredTo = state.doc.length): Range<Decoration>[] {
   const reveal = state.field(revealField);
   const environment = state.facet(editorEnvironment);
   const ranges: Range<Decoration>[] = [];
-  const picturesAt = new Set(blocks.filter((block) => block.kind === "media" && !isBlockRevealed(reveal, block)).map((block) => block.from));
+  const picturesAt = new Set(editorBlocks.filter((editorBlock) => editorBlock.kind === "media" && !isEditorBlockRevealed(reveal, editorBlock)).map((editorBlock) => editorBlock.from));
   const widgetOfPicturesAt = (pos: number) => (pos <= coveredTo
     ? picturesAt.has(pos)
-    : blocksOf(state, pos, pos).some((block) => block.kind === "media" && block.from === pos && !isBlockRevealed(reveal, block)));
-  for (const block of blocks) {
-    const revealed = isBlockRevealed(reveal, block);
-    if (revealed && block.kind !== "media") continue;
-    const source = blockSource(state.doc, block);
+    : editorBlocksOf(state, pos, pos).some((editorBlock) => editorBlock.kind === "media" && editorBlock.from === pos && !isEditorBlockRevealed(reveal, editorBlock)));
+  for (const editorBlock of editorBlocks) {
+    const revealed = isEditorBlockRevealed(reveal, editorBlock);
+    if (revealed && editorBlock.kind !== "media") continue;
+    const source = editorBlockSource(state.doc, editorBlock);
     const lineStarts: number[] = [];
     const lineOffsets: number[] = [];
     let offset = 0;
     for (const line of source.text.split("\n")) {
       lineStarts.push(offset);
-      lineOffsets.push(source.toDocument(offset) - block.from);
+      lineOffsets.push(source.toDocument(offset) - editorBlock.from);
       offset += line.length + 1;
     }
-    const widget = new BlockWidget(
-      { type: "block", kind: block.kind, source: source.text, lineStarts, lineOffsets, nested: block.containers.length > 0 },
+    const widget = new EditorBlockWidget(
+      { type: "editorBlock", kind: editorBlock.kind, source: source.text, lineStarts, lineOffsets, nested: editorBlock.containers.length > 0 },
       environment,
-      state.doc.lineAt(block.to).number - state.doc.lineAt(block.from).number + 1,
-      block.containers.some((container) => container.kind === "item"),
-      mediaPlacement(state.doc, block, revealed, widgetOfPicturesAt),
+      state.doc.lineAt(editorBlock.to).number - state.doc.lineAt(editorBlock.from).number + 1,
+      editorBlock.containers.some((container) => container.kind === "item"),
+      mediaPlacement(state.doc, editorBlock, revealed, widgetOfPicturesAt),
     );
-    if (revealed) ranges.push(Decoration.widget({ widget, block: true, side: 1 }).range(block.to));
-    else ranges.push(Decoration.replace({ widget, block: true }).range(block.from, block.to));
+    if (revealed) ranges.push(Decoration.widget({ widget, block: true, side: 1 }).range(editorBlock.to));
+    else ranges.push(Decoration.replace({ widget, block: true }).range(editorBlock.from, editorBlock.to));
   }
   return ranges;
 }
 
 /** The changed range of a transaction in the new document, grown to whole
- *  top-level blocks. */
+ *  top-level editor blocks. */
 function changedRegion(tr: Transaction): { from: number; to: number } | null {
   let from = Infinity;
   let to = -Infinity;
@@ -627,14 +627,14 @@ function countWidgets(before: DecorationSet, after: DecorationSet, counters: Pre
   }
 }
 
-/** The block widgets and whether they wait for a rebuild: changes made
+/** The editor block widgets and whether they wait for a rebuild: changes made
  *  while the presentation waited were only carried through (Л5.5). */
-interface BlockWidgets {
+interface EditorBlockWidgets {
   set: DecorationSet;
   stale: boolean;
 }
 
-/** The region where the revealed blocks changed between `before` and
+/** The region where the revealed editor blocks changed between `before` and
  *  `after`. */
 function revealRegion(state: EditorState, before: readonly number[], after: readonly number[]): { from: number; to: number } | null {
   const changed = [...before.filter((start) => !after.includes(start)), ...after.filter((start) => !before.includes(start))]
@@ -642,8 +642,8 @@ function revealRegion(state: EditorState, before: readonly number[], after: read
   if (changed.length === 0) return null;
   const from = Math.min(...changed);
   const last = Math.max(...changed);
-  const block = blocksOf(state, last, last).find((candidate) => candidate.from <= last && last <= candidate.to);
-  return { from: state.doc.lineAt(from).from, to: Math.max(state.doc.lineAt(last).to, block?.to ?? 0) };
+  const editorBlock = editorBlocksOf(state, last, last).find((candidate) => candidate.from <= last && last <= candidate.to);
+  return { from: state.doc.lineAt(from).from, to: Math.max(state.doc.lineAt(last).to, editorBlock?.to ?? 0) };
 }
 
 /** Rebuild the widgets of `region` and of the lines next to it: a widget of
@@ -654,23 +654,23 @@ function rebuildRegion(state: EditorState, set: DecorationSet, changed: { from: 
     from: doc.lineAt(Math.max(0, doc.lineAt(changed.from).from - 1)).from,
     to: doc.lineAt(Math.min(doc.length, doc.lineAt(changed.to).to + 1)).to,
   };
-  const blocks = collectBlocks(syntaxTree(state), doc, region.from, region.to);
+  const editorBlocks = collectEditorBlocks(syntaxTree(state), doc, region.from, region.to);
   return set.update({
     filterFrom: region.from,
     filterTo: region.to,
     filter: (from, to) => to < region.from || from > region.to,
-    add: blockDecorations(state, blocks, region.to),
+    add: editorBlockDecorations(state, editorBlocks, region.to),
     sort: true,
   });
 }
 
-/** The blocks drawn as widgets (Л5.6, Л8): built from the tree, kept through
+/** The editor blocks drawn as widgets (Л5.6, Л8): built from the tree, kept through
  *  edits and rebuilt only where the document changed and where what is
  *  revealed changed; whole again when the parse reaches further or after a
  *  wait. */
-export const blockField = StateField.define<BlockWidgets>({
+export const editorBlockField = StateField.define<EditorBlockWidgets>({
   create(state) {
-    return { set: Decoration.set(blockDecorations(state, blocksOf(state)), true), stale: false };
+    return { set: Decoration.set(editorBlockDecorations(state, editorBlocksOf(state)), true), stale: false };
   },
   update(value, tr) {
     const before = tr.startState.field(revealField);
@@ -680,21 +680,21 @@ export const blockField = StateField.define<BlockWidgets>({
     const counters = tr.state.facet(counterSink);
     const mapped = tr.docChanged ? value.set.map(tr.changes) : value.set;
     if (waits) {
-      if (!tr.docChanged && before.blocks === after.blocks && before.pictures === after.pictures) return value;
+      if (!tr.docChanged && before.editorBlocks === after.editorBlocks && before.pictures === after.pictures) return value;
       return { set: mapped, stale: true };
     }
-    const revealChanged = before.blocks !== after.blocks || before.pictures !== after.pictures;
+    const revealChanged = before.editorBlocks !== after.editorBlocks || before.pictures !== after.pictures;
     if (!value.stale && !tr.docChanged && !revealChanged && !treeChanged) return value;
     let next: DecorationSet;
     if (value.stale || (treeChanged && !tr.docChanged)) {
-      next = Decoration.set(blockDecorations(tr.state, blocksOf(tr.state)), true);
+      next = Decoration.set(editorBlockDecorations(tr.state, editorBlocksOf(tr.state)), true);
       if (counters) counters.fullClears += 1;
     } else {
       next = mapped;
       const changed = tr.docChanged ? changedRegion(tr) : null;
       if (changed) next = rebuildRegion(tr.state, next, changed);
       const revealed = revealChanged
-        ? revealRegion(tr.state, [...before.blocks, ...before.pictures], [...after.blocks, ...after.pictures])
+        ? revealRegion(tr.state, [...before.editorBlocks, ...before.pictures], [...after.editorBlocks, ...after.pictures])
         : null;
       if (revealed) next = rebuildRegion(tr.state, next, revealed);
     }
@@ -800,8 +800,8 @@ class PresentationView {
     }
     const treeChanged = syntaxTree(state) !== syntaxTree(update.startState);
     const linksChanged = update.transactions.some((tr) => tr.effects.some((effect) => effect.is(linksAnswered)));
-    const blocksChanged = state.field(blockField).set !== update.startState.field(blockField).set;
-    if (this.pending || outside || update.docChanged || treeChanged || reveal !== before || linksChanged || blocksChanged) {
+    const editorBlocksChanged = state.field(editorBlockField).set !== update.startState.field(editorBlockField).set;
+    if (this.pending || outside || update.docChanged || treeChanged || reveal !== before || linksChanged || editorBlocksChanged) {
       this.pending = false;
       this.build(state);
     }
@@ -846,22 +846,22 @@ export const presentationPlugin = ViewPlugin.fromClass(PresentationView, {
   decorations: (plugin) => plugin.decorations,
 });
 
-/** The block whose widget stands in `[from, to]` of the block field. */
-function widgetBlockAt(state: EditorState, pos: number, side: "starts" | "ends"): EditorBlock | null {
-  const blocks = blocksOf(state, Math.max(0, pos - 1), Math.min(state.doc.length, pos + 1));
+/** The editor block whose widget stands in `[from, to]` of the editor block field. */
+function widgetEditorBlockAt(state: EditorState, pos: number, side: "starts" | "ends"): EditorBlock | null {
+  const editorBlocks = editorBlocksOf(state, Math.max(0, pos - 1), Math.min(state.doc.length, pos + 1));
   const reveal = state.field(revealField);
-  return blocks.find((block) => !isBlockRevealed(reveal, block) && (side === "starts" ? block.from === pos : block.to === pos)) ?? null;
+  return editorBlocks.find((editorBlock) => !isEditorBlockRevealed(reveal, editorBlock) && (side === "starts" ? editorBlock.from === pos : editorBlock.to === pos)) ?? null;
 }
 
-/** The block the main selection holds exactly, if it does (Л5.3). */
-export function selectedBlock(state: EditorState): EditorBlock | null {
+/** The editor block the main selection holds exactly, if it does (Л5.3). */
+export function selectedEditorBlock(state: EditorState): EditorBlock | null {
   const main = state.selection.main;
   if (main.empty) return null;
-  return blocksOf(state, main.from, main.to).find((block) => block.from === main.from && block.to === main.to) ?? null;
+  return editorBlocksOf(state, main.from, main.to).find((editorBlock) => editorBlock.from === main.from && editorBlock.to === main.to) ?? null;
 }
 
-function selectBlock(view: EditorView, block: EditorBlock): boolean {
-  view.dispatch({ selection: EditorSelection.range(block.from, block.to), scrollIntoView: true, userEvent: "select" });
+function selectEditorBlock(view: EditorView, editorBlock: EditorBlock): boolean {
+  view.dispatch({ selection: EditorSelection.range(editorBlock.from, editorBlock.to), scrollIntoView: true, userEvent: "select" });
   return true;
 }
 
@@ -870,8 +870,8 @@ function placeCaret(view: EditorView, pos: number): boolean {
   return true;
 }
 
-/** What a block widget is as an element of the note (Л11.1). */
-export function blockElement(kind: BlockKind): NoteElement {
+/** What an editor block widget is as a part of the note (Л11.1). */
+export function editorBlockPart(kind: EditorBlockKind): NotePart {
   switch (kind) {
     case "code":
       return { kind: "code" };
@@ -891,16 +891,16 @@ export function blockElement(kind: BlockKind): NoteElement {
 }
 
 /**
- * The editor carries out what an event on a block means (Л11.1): the block's
+ * The editor carries out what an event on an editor block means (Л11.1): the editor block's
  * source, its choice or the caret. Every intent is handled; the ones the
  * editor has no part in say why.
  */
-export function carryOutBlockIntent(view: EditorView, block: EditorBlock, intent: NoteInteractionIntent): boolean {
+export function carryOutEditorBlockIntent(view: EditorView, editorBlock: EditorBlock, intent: NoteInteractionIntent): boolean {
   switch (intent.kind) {
-    case "RevealBlock":
+    case "RevealEditorBlock":
       view.dispatch({
-        selection: EditorSelection.cursor(block.from),
-        effects: revealBlockEffect.of(block.from),
+        selection: EditorSelection.cursor(editorBlock.from),
+        effects: revealEditorBlockEffect.of(editorBlock.from),
         scrollIntoView: true,
         userEvent: "select",
       });
@@ -908,16 +908,16 @@ export function carryOutBlockIntent(view: EditorView, block: EditorBlock, intent
     // A table of the top level opens its first cell in the table editor;
     // one in a quote or a list item shows its source (Л9.1, Л9.2).
     case "EnterTableCell":
-      if (block.kind === "table" && block.containers.length === 0) {
-        return enterTableCell(view, block, { row: 0, col: 0 }, { kind: "start" });
+      if (editorBlock.kind === "table" && editorBlock.containers.length === 0) {
+        return enterTableCell(view, editorBlock, { row: 0, col: 0 }, { kind: "start" });
       }
-      return carryOutBlockIntent(view, block, { kind: "RevealBlock" });
-    case "SelectBlock":
-      return selectBlock(view, block);
+      return carryOutEditorBlockIntent(view, editorBlock, { kind: "RevealEditorBlock" });
+    case "SelectEditorBlock":
+      return selectEditorBlock(view, editorBlock);
     case "PlaceCaret":
-      return placeCaret(view, block.from);
-    // A block's own links, boxes and buttons act inside it: their events
-    // never reach the editor as a block's.
+      return placeCaret(view, editorBlock.from);
+    // An editor block's own links, boxes and buttons act inside it: their events
+    // never reach the editor as an editor block's.
     case "OpenNote":
     case "OpenExternal":
     case "JumpToAnchor":
@@ -933,15 +933,15 @@ export function carryOutBlockIntent(view: EditorView, block: EditorBlock, intent
   }
 }
 
-/** A click on a block widget's own content carries out what it means
- *  (Л5.3): the block's source, its choice, a table's cell, or the caret on
+/** A click on an editor block widget's own content carries out what it means
+ *  (Л5.3): the editor block's source, its choice, a table's cell, or the caret on
  *  the line of pictures beside them. */
-export function activateBlockWidget(view: EditorView, dom: HTMLElement, intent: NoteInteractionIntent): boolean {
+export function activateEditorBlockWidget(view: EditorView, dom: HTMLElement, intent: NoteInteractionIntent): boolean {
   const pos = view.posAtDOM(dom);
-  const block = blocksOf(view.state, pos, pos).find((candidate) => candidate.from === pos)
-    ?? blocksOf(view.state, pos, pos).find((candidate) => candidate.from <= pos && pos <= candidate.to);
-  if (!block) return false;
-  const handled = carryOutBlockIntent(view, block, intent);
+  const editorBlock = editorBlocksOf(view.state, pos, pos).find((candidate) => candidate.from === pos)
+    ?? editorBlocksOf(view.state, pos, pos).find((candidate) => candidate.from <= pos && pos <= candidate.to);
+  if (!editorBlock) return false;
+  const handled = carryOutEditorBlockIntent(view, editorBlock, intent);
   view.focus();
   return handled;
 }
@@ -959,28 +959,28 @@ export function toggleTaskWidget(view: EditorView, dom: HTMLElement): boolean {
  *  source over them (Л5.3): its first line coming from above, its last
  *  from below, at `column` of that line, or at the line's start from above
  *  and its end from below. */
-function placeCaretOnPictures(view: EditorView, block: EditorBlock, fromAbove: boolean, column: number | null): boolean {
-  const line = view.state.doc.lineAt(fromAbove ? block.from : block.to);
+function placeCaretOnPictures(view: EditorView, editorBlock: EditorBlock, fromAbove: boolean, column: number | null): boolean {
+  const line = view.state.doc.lineAt(fromAbove ? editorBlock.from : editorBlock.to);
   const offset = column ?? (fromAbove ? 0 : line.length);
   return placeCaret(view, line.from + Math.min(offset, line.length));
 }
 
-/** ↑ and ↓ onto a block widget choose it, and onto pictures put the caret
- *  on their line; from a chosen block they go on to the line beyond it
+/** ↑ and ↓ onto an editor block widget choose it, and onto pictures put the caret
+ *  on their line; from a chosen editor block they go on to the line beyond it
  *  (Л5.3). */
 function verticalMove(forward: boolean) {
   return (view: EditorView): boolean => {
     const state = view.state;
-    const chosen = selectedBlock(state);
+    const chosen = selectedEditorBlock(state);
     if (chosen && chosen.kind !== "media") {
       if (forward) {
         if (chosen.to >= state.doc.length) return placeCaret(view, chosen.to);
-        const next = widgetBlockAt(state, chosen.to + 1, "starts");
-        return next ? arriveAtBlock(view, next, true, 0) : placeCaret(view, chosen.to + 1);
+        const next = widgetEditorBlockAt(state, chosen.to + 1, "starts");
+        return next ? arriveAtEditorBlock(view, next, true, 0) : placeCaret(view, chosen.to + 1);
       }
       if (chosen.from === 0) return placeCaret(view, 0);
-      const previous = widgetBlockAt(state, chosen.from - 1, "ends");
-      return previous ? arriveAtBlock(view, previous, false, null) : placeCaret(view, chosen.from - 1);
+      const previous = widgetEditorBlockAt(state, chosen.from - 1, "ends");
+      return previous ? arriveAtEditorBlock(view, previous, false, null) : placeCaret(view, chosen.from - 1);
     }
     const main = state.selection.main;
     if (!main.empty) return false;
@@ -989,32 +989,32 @@ function verticalMove(forward: boolean) {
     const target = view.moveVertically(main, forward);
     if (forward) {
       if (line.to >= state.doc.length || target.head <= line.to) return false;
-      const next = widgetBlockAt(state, line.to + 1, "starts");
-      return next ? arriveAtBlock(view, next, true, column) : false;
+      const next = widgetEditorBlockAt(state, line.to + 1, "starts");
+      return next ? arriveAtEditorBlock(view, next, true, column) : false;
     }
     if (line.from === 0 || target.head >= line.from) return false;
-    const previous = widgetBlockAt(state, line.from - 1, "ends");
-    return previous ? arriveAtBlock(view, previous, false, column) : false;
+    const previous = widgetEditorBlockAt(state, line.from - 1, "ends");
+    return previous ? arriveAtEditorBlock(view, previous, false, column) : false;
   };
 }
 
-/** ↑ ↓ onto a block: pictures take the caret on their line, at `column`
+/** ↑ ↓ onto an editor block: pictures take the caret on their line, at `column`
  *  of the line the caret leaves (Л5.3); a table of the top level opens its
  *  header or its last row in the cell under the caret (Л9.6); any other
- *  block is chosen (Л5.3). */
-function arriveAtBlock(view: EditorView, block: EditorBlock, fromAbove: boolean, column: number | null): boolean {
-  if (block.kind === "media") return placeCaretOnPictures(view, block, fromAbove, column);
-  if (block.kind !== "table" || block.containers.length > 0) return selectBlock(view, block);
+ *  editor block is chosen (Л5.3). */
+function arriveAtEditorBlock(view: EditorView, editorBlock: EditorBlock, fromAbove: boolean, column: number | null): boolean {
+  if (editorBlock.kind === "media") return placeCaretOnPictures(view, editorBlock, fromAbove, column);
+  if (editorBlock.kind !== "table" || editorBlock.containers.length > 0) return selectEditorBlock(view, editorBlock);
   const x = view.coordsAtPos(view.state.selection.main.head)?.left ?? null;
-  return enterTableFromText(view, block, fromAbove, x);
+  return enterTableFromText(view, editorBlock, fromAbove, x);
 }
 
-/** ← and → at the edge of a line next to a block widget choose it, and
+/** ← and → at the edge of a line next to an editor block widget choose it, and
  *  next to pictures put the caret at the near end of their line (Л5.3). */
 function horizontalMove(forward: boolean) {
   return (view: EditorView): boolean => {
     const state = view.state;
-    const chosen = selectedBlock(state);
+    const chosen = selectedEditorBlock(state);
     if (chosen && chosen.kind !== "media") {
       if (forward) return placeCaret(view, Math.min(state.doc.length, chosen.to + (chosen.to < state.doc.length ? 1 : 0)));
       return placeCaret(view, Math.max(0, chosen.from - (chosen.from > 0 ? 1 : 0)));
@@ -1023,63 +1023,63 @@ function horizontalMove(forward: boolean) {
     if (!main.empty) return false;
     const line = state.doc.lineAt(main.head);
     if (forward && main.head === line.to && line.to < state.doc.length) {
-      const next = widgetBlockAt(state, line.to + 1, "starts");
+      const next = widgetEditorBlockAt(state, line.to + 1, "starts");
       if (!next) return false;
-      return next.kind === "media" ? placeCaretOnPictures(view, next, true, null) : selectBlock(view, next);
+      return next.kind === "media" ? placeCaretOnPictures(view, next, true, null) : selectEditorBlock(view, next);
     }
     if (!forward && main.head === line.from && line.from > 0) {
-      const previous = widgetBlockAt(state, line.from - 1, "ends");
+      const previous = widgetEditorBlockAt(state, line.from - 1, "ends");
       if (!previous) return false;
-      return previous.kind === "media" ? placeCaretOnPictures(view, previous, false, null) : selectBlock(view, previous);
+      return previous.kind === "media" ? placeCaretOnPictures(view, previous, false, null) : selectEditorBlock(view, previous);
     }
     return false;
   };
 }
 
-/** Enter on a chosen block shows its source with the caret at its start. */
-function enterBlock(view: EditorView): boolean {
-  const chosen = selectedBlock(view.state);
+/** Enter on a chosen editor block shows its source with the caret at its start. */
+function enterEditorBlock(view: EditorView): boolean {
+  const chosen = selectedEditorBlock(view.state);
   if (!chosen) return false;
-  const intent = noteInteractionIntent({ surface: "editing", element: blockElement(chosen.kind), event: "enter", selected: true });
-  return carryOutBlockIntent(view, chosen, intent);
+  const intent = noteInteractionIntent({ surface: "editing", part: editorBlockPart(chosen.kind), event: "enter", selected: true });
+  return carryOutEditorBlockIntent(view, chosen, intent);
 }
 
-/** Escape from a block's source chooses the block; from a chosen block it
+/** Escape from an editor block's source chooses the editor block; from a chosen editor block it
  *  puts the caret after it (Л5.3). Pictures show their source by the caret
  *  alone, as text does: Escape there is not the editor's. */
-function escapeBlock(view: EditorView): boolean {
+function escapeEditorBlock(view: EditorView): boolean {
   const state = view.state;
   const reveal = state.field(revealField);
   const head = state.selection.main.head;
-  for (const start of reveal.blocks) {
-    const block = blocksOf(state, start, start).find((candidate) => candidate.from === start);
-    if (block && block.from <= head && head <= block.to) {
+  for (const start of reveal.editorBlocks) {
+    const editorBlock = editorBlocksOf(state, start, start).find((candidate) => candidate.from === start);
+    if (editorBlock && editorBlock.from <= head && head <= editorBlock.to) {
       view.dispatch({
-        selection: EditorSelection.range(block.from, block.to),
-        effects: concealBlockEffect.of(block.from),
+        selection: EditorSelection.range(editorBlock.from, editorBlock.to),
+        effects: concealEditorBlockEffect.of(editorBlock.from),
         userEvent: "select",
       });
       return true;
     }
   }
-  const chosen = selectedBlock(state);
+  const chosen = selectedEditorBlock(state);
   if (!chosen || chosen.kind === "media") return false;
   return placeCaret(view, Math.min(state.doc.length, chosen.to + (chosen.to < state.doc.length ? 1 : 0)));
 }
 
-/** The keys of blocks (Л5.3). */
-export const blockKeymap = [
+/** The keys of editor blocks (Л5.3). */
+export const editorBlockKeymap = [
   { key: "ArrowDown", run: verticalMove(true) },
   { key: "ArrowUp", run: verticalMove(false) },
   { key: "ArrowRight", run: horizontalMove(true) },
   { key: "ArrowLeft", run: horizontalMove(false) },
-  { key: "Enter", run: enterBlock },
-  { key: "Escape", run: escapeBlock },
+  { key: "Enter", run: enterEditorBlock },
+  { key: "Escape", run: escapeEditorBlock },
 ];
 
-/** The chosen block wears `data-block-selected` (Л8.4); its frame waits for
+/** The chosen editor block wears `data-editor-block-selected` (Л8.4); its frame waits for
  *  the user's decision ЛВ7 (д). */
-const selectedBlockMarker = ViewPlugin.fromClass(class {
+const selectedEditorBlockMarker = ViewPlugin.fromClass(class {
   constructor(view: EditorView) {
     this.mark(view);
   }
@@ -1091,14 +1091,14 @@ const selectedBlockMarker = ViewPlugin.fromClass(class {
   private mark(view: EditorView) {
     view.requestMeasure({
       read: () => {
-        const chosen = selectedBlock(view.state);
+        const chosen = selectedEditorBlock(view.state);
         return [...view.contentDOM.querySelectorAll<HTMLElement>("[data-editor-block]")].map((dom) => {
           const pos = view.posAtDOM(dom);
           return { dom, selected: chosen !== null && chosen.from === pos };
         });
       },
       write: (marks) => {
-        for (const { dom, selected } of marks) dom.toggleAttribute("data-block-selected", selected);
+        for (const { dom, selected } of marks) dom.toggleAttribute("data-editor-block-selected", selected);
       },
     });
   }
@@ -1168,19 +1168,19 @@ const safeMoments = EditorView.domEventHandlers({
   },
 });
 
-/** Live Preview: reveal, blocks, presentation, wrappers and their keys. */
+/** Live Preview: reveal, editor blocks, presentation, wrappers and their keys. */
 export function livePreview(): Extension {
   return [
     revealField,
     omittedEmbedField,
-    blockField,
+    editorBlockField,
     presentationPlugin,
     EditorView.blockWrappers.of((view) => view.plugin(presentationPlugin)?.wrappers ?? RangeSet.empty),
     EditorView.atomicRanges.of((view) => view.plugin(presentationPlugin)?.atomic ?? Decoration.none),
-    selectedBlockMarker,
+    selectedEditorBlockMarker,
     columnWidthTracker,
     safeMoments,
-    Prec.high(keymap.of(blockKeymap)),
+    Prec.high(keymap.of(editorBlockKeymap)),
     tableEditor(),
   ];
 }

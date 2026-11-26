@@ -69,7 +69,7 @@ try {
     storage: { "mine.motion": "off", theme: "light" },
   });
   await page.goto(`${app.origin}${PAGES.tab}`);
-  await page.waitForSelector("[data-block-slug]", { timeout: 60_000 });
+  await page.waitForSelector("[data-element-slug]", { timeout: 60_000 });
   await painted(page, 4);
 
   const field = page.getByRole("textbox", { name: "Find or create collection" });
@@ -102,7 +102,7 @@ try {
   check(typed === "", "the field empties once the collection is made", JSON.stringify(typed));
 
   // A card dragged onto the field.
-  const card = page.locator("[data-block-slug='card-4']");
+  const card = page.locator("[data-element-slug='element-4']");
   const from = await card.boundingBox();
   const to = await field.boundingBox();
   const brightness = () => page.evaluate(() => {
@@ -127,7 +127,7 @@ try {
   const made = rowsNamed(rows, "Untitled Collection (3)");
   check(made.length === 1, "a card dropped on the field makes the next untitled collection", JSON.stringify(rows));
   check(made[0] === 1, "the new collection's count is 1", JSON.stringify(made));
-  const holds = await page.evaluate(() => window.__auditState.cards.find((item) => item.slug === "card-4").collections);
+  const holds = await page.evaluate(() => window.__auditState.cards.find((item) => item.slug === "element-4").collections);
   check(holds.includes("Untitled Collection (3)"), "the dropped card is in the new collection", JSON.stringify(holds));
   const opened = await page.evaluate(() => window.__auditCommands.filter(({ command }) => command === "begin_note_edit").length);
   check(opened === 0, "the drop opens no card");

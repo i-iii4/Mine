@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cardOpenArticle } from "@/dev/cardOpenArticle";
+import { elementOpenArticle } from "@/dev/elementOpenArticle";
 import { preprocessWikilinksWithMap } from "@/lib/markdownWikilinks";
 import { assembleRenderedTree } from "./renderedTree";
 import { parseReadingSyntax } from "./syntax";
@@ -56,7 +56,7 @@ describe("the rendered text's tree made of the body's parse", () => {
     expect(assembleRenderedTree(source, body, text, rewrites)).toBe(source);
   });
 
-  // Where a block read alone may not be what the whole text gives, the tree
+  // Where a Markdown block read alone may not be what the whole text gives, the tree
   // is not made and the rendered text is parsed.
   it.each([
     ["a link defined elsewhere", "[[a]] and [ref]\n\n[ref]: https://example.com\n"],
@@ -64,7 +64,7 @@ describe("the rendered text's tree made of the body's parse", () => {
     ["an empty wikilink, which leaves its line", "Before ![[]] after\n\nNext."],
     ["a list before an indented line", "10. [[one]]\n\n   three spaces in\n"],
     ["a list before another list", "- [[one]]\n\n* other\n"],
-    ["code after the rewritten block, in its group", "See [[a]]:\n```\ncode\n```\n\nAfter."],
+    ["code after the rewritten Markdown block, in its group", "See [[a]]:\n```\ncode\n```\n\nAfter."],
   ])("is not made for %s", (_what, body) => {
     expect(made(body)).toBeNull();
   });
@@ -76,17 +76,17 @@ describe("the rendered text's tree made of the body's parse", () => {
   });
 
   it("is made for an article as the clipper saves it", () => {
-    const body = cardOpenArticle(100 * 1024);
+    const body = elementOpenArticle(100 * 1024);
     const tree = made(body);
     expect(tree).not.toBeNull();
     expect(tree).toEqual(parsed(body));
   });
 
-  // Bodies put together from blocks of every kind, with and without
+  // Bodies put together from Markdown blocks of every kind, with and without
   // wikilinks, parted by one line ending or by a blank line: whatever the
   // order, the tree made is the parsed one or none.
   it("equals the parsed tree for generated bodies, or is not made", () => {
-    const blocks = [
+    const markdownBlocks = [
       "Plain paragraph with **bold** and `code`.",
       "A paragraph with [[link]] and [[other|label]] in it.",
       "![[picture one.jpg]]",
@@ -131,9 +131,9 @@ describe("the rendered text's tree made of the body's parse", () => {
       const count = 1 + Math.floor(next() * 7);
       let body = "";
       for (let position = 0; position < count; position += 1) {
-        const block = blocks[Math.floor(next() * blocks.length)] ?? "";
+        const markdownBlock = markdownBlocks[Math.floor(next() * markdownBlocks.length)] ?? "";
         const separator = position === 0 ? "" : next() < 0.75 ? "\n\n" : next() < 0.5 ? "\n" : "\n\n\n";
-        body += separator + block;
+        body += separator + markdownBlock;
       }
       if (next() < 0.5) body += "\n";
       if (next() < 0.1) body = body.replace(/\n/g, "\r\n");

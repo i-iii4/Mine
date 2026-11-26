@@ -132,7 +132,7 @@ describe("safeDiagramSvg", () => {
       .toBe(`<svg ${SVG}><g><rect width="2"/><text>A</text></g></svg>`);
   });
 
-  it("takes out pictures, scripts, embedded HTML and other elements with what they hold", () => {
+  it("takes out pictures, scripts, embedded HTML and other SVG nodes with what they hold", () => {
     const svg = safeDiagramSvg(`<svg ${SVG}><image href="x.png"/><script>alert(1)</script><foreignObject><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject><use xlink:href="#a"/><style>@import url(x.css);</style><rect/></svg>`);
     expect(svg).toBe(`<svg ${SVG}><rect/></svg>`);
   });
@@ -182,7 +182,7 @@ describe("withoutDiagramSettings", () => {
 });
 
 describe("readMermaidLayout", () => {
-  it("reads the block's font, the article's code font and the block's width", () => {
+  it("reads the Markdown block's font, the article's code font and the Markdown block's width", () => {
     const host = document.createElement("div");
     host.style.fontFamily = "Inter";
     document.body.appendChild(host);

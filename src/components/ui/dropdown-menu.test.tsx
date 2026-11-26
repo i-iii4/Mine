@@ -106,7 +106,7 @@ describe("DropdownMenu", () => {
     );
   });
 
-  it("uses the feed card surface for floating menu content", () => {
+  it("uses the feed element surface for floating menu content", () => {
     render(
       <DropdownMenu open modal={false}>
         <DropdownMenuTrigger>Open menu</DropdownMenuTrigger>
@@ -228,7 +228,7 @@ describe("DropdownMenu off its button's plate", () => {
     }
   });
 
-  function placeBoxes(boxes: (element: HTMLElement) => Rect | null) {
+  function placeBoxes(boxes: (node: HTMLElement) => Rect | null) {
     const original = HTMLElement.prototype.getBoundingClientRect;
     return vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       const box = boxes(this);
@@ -248,9 +248,9 @@ describe("DropdownMenu off its button's plate", () => {
 
   it("opens 4px under a chrome button's plate, not under its row-tall box, flush with the plate's left edge", async () => {
     // A 40px chrome row: the button's box fills it, its 24px plate is centred.
-    const rect = placeBoxes((element) => {
-      if (element.hasAttribute("data-chrome-plate")) return { top: 8, right: 124, bottom: 32, left: 100 };
-      if (element.getAttribute("data-slot") === "dropdown-menu-trigger") return { top: 0, right: 124, bottom: 40, left: 100 };
+    const rect = placeBoxes((node) => {
+      if (node.hasAttribute("data-chrome-plate")) return { top: 8, right: 124, bottom: 32, left: 100 };
+      if (node.getAttribute("data-slot") === "dropdown-menu-trigger") return { top: 0, right: 124, bottom: 40, left: 100 };
       return null;
     });
     try {
@@ -278,8 +278,8 @@ describe("DropdownMenu off its button's plate", () => {
   // the window's right edge leaves the menu no room, it turns onto the
   // plate's right edge.
   it("turns onto the plate's right edge where the window's right edge leaves no room", async () => {
-    const rect = placeBoxes((element) => (
-      element.getAttribute("data-slot") === "dropdown-menu-trigger" ? { top: 10, right: 724, bottom: 34, left: 700 } : null
+    const rect = placeBoxes((node) => (
+      node.getAttribute("data-slot") === "dropdown-menu-trigger" ? { top: 10, right: 724, bottom: 34, left: 700 } : null
     ));
     // The surface is its role's 240 px; Radix measures nothing in jsdom.
     const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
@@ -313,8 +313,8 @@ describe("DropdownMenu off its button's plate", () => {
   });
 
   it("opens 4px under a button that is its own plate, flush with its left edge", async () => {
-    const rect = placeBoxes((element) => (
-      element.getAttribute("data-slot") === "dropdown-menu-trigger" ? { top: 10, right: 90, bottom: 42, left: 30 } : null
+    const rect = placeBoxes((node) => (
+      node.getAttribute("data-slot") === "dropdown-menu-trigger" ? { top: 10, right: 90, bottom: 42, left: 30 } : null
     ));
     try {
       render(
@@ -338,8 +338,8 @@ describe("DropdownMenu off its button's plate", () => {
   // a right click opened stands with its corner on the point of the click,
   // right of it and with no offset, as the menu in the menu panel does.
   it("stands with its corner on the point of a click, with no offset", async () => {
-    const rect = placeBoxes((element) => (
-      element.getAttribute("data-slot") === "dropdown-menu-trigger" ? { top: 200, right: 300, bottom: 200, left: 300 } : null
+    const rect = placeBoxes((node) => (
+      node.getAttribute("data-slot") === "dropdown-menu-trigger" ? { top: 200, right: 300, bottom: 200, left: 300 } : null
     ));
     try {
       render(
@@ -362,9 +362,9 @@ describe("DropdownMenu off its button's plate", () => {
   });
 
   it("opens 4px over a plate inside a taller box when it opens upward", async () => {
-    const rect = placeBoxes((element) => {
-      if (element.hasAttribute("data-chrome-plate")) return { top: 508, right: 224, bottom: 532, left: 200 };
-      if (element.getAttribute("data-slot") === "dropdown-menu-trigger") return { top: 500, right: 224, bottom: 540, left: 200 };
+    const rect = placeBoxes((node) => {
+      if (node.hasAttribute("data-chrome-plate")) return { top: 508, right: 224, bottom: 532, left: 200 };
+      if (node.getAttribute("data-slot") === "dropdown-menu-trigger") return { top: 500, right: 224, bottom: 540, left: 200 };
       return null;
     });
     try {
@@ -510,7 +510,7 @@ describe("DropdownMenu over the page", () => {
   });
 });
 
-// SPEC_FRONTEND.md, «RenameBlockDialog»: a menu's command that moves the focus
+// SPEC_FRONTEND.md, «RenameElementDialog»: a menu's command that moves the focus
 // out of the menu hands it over once the closing surface is gone.
 describe("afterMenuCloses", () => {
   const CLOSING_ANIMATION = "menu-closing";

@@ -136,7 +136,7 @@ function SpaceRow({ path, isOpen, stats, available, onOpen, onRemove }: SpaceRow
           {isOpen && <span className="sr-only">, open in a tab</span>}
         </p>
         {/* Fixed-size slot: ⋯ fades in on hover/focus, geometry never jumps
-            (opacity canon of card hover actions). Clicks must not bubble into
+            (opacity canon of element hover actions). Clicks must not bubble into
             the row's open action. */}
         <div
           className="flex size-8 shrink-0 items-center justify-center"

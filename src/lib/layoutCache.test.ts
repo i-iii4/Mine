@@ -7,10 +7,10 @@ import {
 } from "./masonryLayout";
 import type { LightElement } from "@/types";
 import { buildLayoutGenerationKey } from "./layoutGeneration";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 
-function mkBlock(id: number): LightElement {
-  return lightBlock({
+function mkElement(id: number): LightElement {
+  return lightElement({
     id,
     slug: `slug-${id}`,
     frontmatter_type: "image",
@@ -33,9 +33,9 @@ function mkBlock(id: number): LightElement {
 
 const sampleLayout = computeMasonryLayout([100, 200, 300], 1000, 240, 32);
 
-function generationKey(blocks: LightElement[], parentWidth: number): string {
+function generationKey(elements: LightElement[], parentWidth: number): string {
   return buildLayoutGenerationKey({
-    blocks,
+    elements,
     routeKey: "__all__",
     columnWidth: getMasonryColumnWidth(parentWidth, 220, 32),
     columnCount: getMasonryColumnCount(parentWidth, 220, 32),
@@ -43,25 +43,25 @@ function generationKey(blocks: LightElement[], parentWidth: number): string {
 }
 
 describe("buildLayoutGenerationKey", () => {
-  it("differs for different block lists", () => {
-    const a = generationKey([mkBlock(1), mkBlock(2)], 1000);
-    const b = generationKey([mkBlock(3), mkBlock(4)], 1000);
+  it("differs for different element lists", () => {
+    const a = generationKey([mkElement(1), mkElement(2)], 1000);
+    const b = generationKey([mkElement(3), mkElement(4)], 1000);
     expect(a).not.toBe(b);
   });
 
   it("differs for different parentWidth buckets", () => {
-    const a = generationKey([mkBlock(1)], 1000);
-    const b = generationKey([mkBlock(1)], 1200);
+    const a = generationKey([mkElement(1)], 1000);
+    const b = generationKey([mkElement(1)], 1200);
     expect(a).not.toBe(b);
   });
 
-  it("differs when only middle blocks change", () => {
-    const a = generationKey([mkBlock(1), mkBlock(2), mkBlock(3), mkBlock(4)], 1000);
-    const b = generationKey([mkBlock(1), mkBlock(9), mkBlock(8), mkBlock(4)], 1000);
+  it("differs when only middle elements change", () => {
+    const a = generationKey([mkElement(1), mkElement(2), mkElement(3), mkElement(4)], 1000);
+    const b = generationKey([mkElement(1), mkElement(9), mkElement(8), mkElement(4)], 1000);
     expect(a).not.toBe(b);
   });
 
-  it("handles empty blocks array", () => {
+  it("handles empty elements array", () => {
     expect(() => generationKey([], 1000)).not.toThrow();
   });
 });
@@ -69,20 +69,20 @@ describe("buildLayoutGenerationKey", () => {
 describe("LayoutCache", () => {
   it("returns null on miss", () => {
     const cache = new LayoutCache();
-    expect(cache.get(generationKey([mkBlock(1)], 1000))).toBeNull();
+    expect(cache.get(generationKey([mkElement(1)], 1000))).toBeNull();
   });
 
   it("returns stored layout on hit", () => {
     const cache = new LayoutCache();
-    const key = generationKey([mkBlock(1), mkBlock(2)], 1000);
+    const key = generationKey([mkElement(1), mkElement(2)], 1000);
     cache.set(key, sampleLayout);
     expect(cache.get(key)).toBe(sampleLayout);
   });
 
   it("different keys do not collide", () => {
     const cache = new LayoutCache();
-    const a = generationKey([mkBlock(1)], 1000);
-    const b = generationKey([mkBlock(2)], 1000);
+    const a = generationKey([mkElement(1)], 1000);
+    const b = generationKey([mkElement(2)], 1000);
     const layoutA = computeMasonryLayout([100], 1000, 240, 32);
     const layoutB = computeMasonryLayout([200], 1000, 240, 32);
     cache.set(a, layoutA);
@@ -93,10 +93,10 @@ describe("LayoutCache", () => {
 
   it("evicts least-recently-used entry when full", () => {
     const cache = new LayoutCache(3);
-    const b1 = generationKey([mkBlock(1)], 1000);
-    const b2 = generationKey([mkBlock(2)], 1000);
-    const b3 = generationKey([mkBlock(3)], 1000);
-    const b4 = generationKey([mkBlock(4)], 1000);
+    const b1 = generationKey([mkElement(1)], 1000);
+    const b2 = generationKey([mkElement(2)], 1000);
+    const b3 = generationKey([mkElement(3)], 1000);
+    const b4 = generationKey([mkElement(4)], 1000);
     cache.set(b1, sampleLayout);
     cache.set(b2, sampleLayout);
     cache.set(b3, sampleLayout);
@@ -110,10 +110,10 @@ describe("LayoutCache", () => {
 
   it("get refreshes LRU position", () => {
     const cache = new LayoutCache(3);
-    const b1 = generationKey([mkBlock(1)], 1000);
-    const b2 = generationKey([mkBlock(2)], 1000);
-    const b3 = generationKey([mkBlock(3)], 1000);
-    const b4 = generationKey([mkBlock(4)], 1000);
+    const b1 = generationKey([mkElement(1)], 1000);
+    const b2 = generationKey([mkElement(2)], 1000);
+    const b3 = generationKey([mkElement(3)], 1000);
+    const b4 = generationKey([mkElement(4)], 1000);
     cache.set(b1, sampleLayout);
     cache.set(b2, sampleLayout);
     cache.set(b3, sampleLayout);
@@ -127,8 +127,8 @@ describe("LayoutCache", () => {
 
   it("set on existing key refreshes LRU position without growing", () => {
     const cache = new LayoutCache(2);
-    const b1 = generationKey([mkBlock(1)], 1000);
-    const b2 = generationKey([mkBlock(2)], 1000);
+    const b1 = generationKey([mkElement(1)], 1000);
+    const b2 = generationKey([mkElement(2)], 1000);
     cache.set(b1, sampleLayout);
     cache.set(b2, sampleLayout);
     expect(cache.size).toBe(2);
@@ -139,11 +139,11 @@ describe("LayoutCache", () => {
 
   it("clear removes all entries", () => {
     const cache = new LayoutCache();
-    cache.set(generationKey([mkBlock(1)], 1000), sampleLayout);
-    cache.set(generationKey([mkBlock(2)], 1000), sampleLayout);
+    cache.set(generationKey([mkElement(1)], 1000), sampleLayout);
+    cache.set(generationKey([mkElement(2)], 1000), sampleLayout);
     cache.clear();
     expect(cache.size).toBe(0);
-    expect(cache.get(generationKey([mkBlock(1)], 1000))).toBeNull();
+    expect(cache.get(generationKey([mkElement(1)], 1000))).toBeNull();
   });
 
   it("throws on non-positive maxSize", () => {

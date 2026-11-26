@@ -12,7 +12,7 @@ import type { MenuSpec } from "@/types";
 
 const TAGS = [{ tag: "Web", count: 3 }, { tag: "Read", count: 1 }, { tag: "Later", count: 0 }];
 const PICKER: GroupMenuPicker = {
-  cards: ["one", "two"],
+  elements: ["one", "two"],
   tags: TAGS,
   lookup: new Map([["one", ["Web", "Read"]], ["two", ["Web"]]]),
 };
@@ -36,7 +36,7 @@ describe("groupSelectionSpec", () => {
     expect(rows(groupSelectionSpec({ count: 2, inCollection: false, error: null, picker: PICKER }))).toEqual(
       ["caption", "separator", "connect", "merge", "delete"],
     );
-    const one = groupSelectionSpec({ count: 1, inCollection: true, error: null, picker: { ...PICKER, cards: ["one"] } });
+    const one = groupSelectionSpec({ count: 1, inCollection: true, error: null, picker: { ...PICKER, elements: ["one"] } });
     expect(rows(one)).toEqual(["caption", "separator", "connect", "disconnect", "delete"]);
     expect(one.entries[0]).toEqual({ kind: "caption", text: "1 element" });
   });
@@ -63,17 +63,17 @@ describe("groupSelectionSpec", () => {
     });
   });
 
-  it("ticks a collection only when every selected card is in it", () => {
+  it("ticks a collection only when every selected element is in it", () => {
     expect(groupPickerWidget(PICKER)).toEqual({
       kind: "batch_collection_picker",
       elements: ["one", "two"],
-      // Web is both cards'; Read is one card's alone.
+      // Web is both elements'; Read is one element's alone.
       in_all: ["Web"],
       collections: [{ name: "Web", count: 3 }, { name: "Read", count: 1 }, { name: "Later", count: 0 }],
     });
-    // A card whose collections are not read yet is in none: nothing is ticked.
+    // An element whose collections are not read yet is in none: nothing is ticked.
     expect(groupPickerWidget({ ...PICKER, lookup: new Map([["one", ["Web"]]]) })).toMatchObject({ in_all: [] });
-    expect(groupPickerWidget({ ...PICKER, cards: [] })).toMatchObject({ in_all: [] });
+    expect(groupPickerWidget({ ...PICKER, elements: [] })).toMatchObject({ in_all: [] });
   });
 
   it("tells its items by their ids", () => {

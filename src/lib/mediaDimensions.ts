@@ -1,36 +1,36 @@
-// Helper to parse the `media_dimensions` JSON blob stored per block.
+// Helper to parse the `media_dimensions` JSON blob stored per element.
 //
 // The Rust indexer (see storage/media_dimensions.rs) produces strings like:
 //   {"photo.jpg":[1920,1080],"diagram.png":[800,600]}
 //
-// Card templates use `getMediaAspectRatio(block, filename, fallback)` to get
+// Element templates use `getMediaAspectRatio(element, filename, fallback)` to get
 // a deterministic aspect-ratio value for a wrapper div. When dimensions are
 // known, the wrapper sizes itself to the exact media ratio so `object-cover`
-// can fill the card without cropping or letterboxing. When unknown (block not
+// can fill the element without cropping or letterboxing. When unknown (element not
 // yet re-indexed, remote URL, corrupt file), the caller passes a sensible
 // fallback ratio.
 
 import type { LightElement, IndexedElement } from "@/types";
 
-type BlockWithDimensions = Pick<LightElement | IndexedElement, "media_dimensions">;
+type ElementWithDimensions = Pick<LightElement | IndexedElement, "media_dimensions">;
 
 interface ParsedDimensions {
   [filename: string]: [number, number];
 }
 
 /**
- * Parse a block's media_dimensions string once and return a map.
+ * Parse an element's media_dimensions string once and return a map.
  * Returns null if the string is null/empty/malformed.
  *
- * Callers should memoize per block — parseMediaDimensions is cheap but
+ * Callers should memoize per element — parseMediaDimensions is cheap but
  * recomputing on every render is wasteful for large grids.
  */
 export function parseMediaDimensions(
-  block: BlockWithDimensions,
+  element: ElementWithDimensions,
 ): ParsedDimensions | null {
-  if (!block.media_dimensions) return null;
+  if (!element.media_dimensions) return null;
   try {
-    const parsed = JSON.parse(block.media_dimensions) as unknown;
+    const parsed = JSON.parse(element.media_dimensions) as unknown;
     if (typeof parsed !== "object" || parsed === null) return null;
     // Shallow validation: each value must be a [number, number] array
     const result: ParsedDimensions = {};
@@ -53,20 +53,20 @@ export function parseMediaDimensions(
 }
 
 /**
- * Get the CSS aspect-ratio string for a specific media filename in a block.
+ * Get the CSS aspect-ratio string for a specific media filename in an element.
  *
- * @param block      Block containing media_dimensions
+ * @param element      Element containing media_dimensions
  * @param filename   Filename to look up (matches keys stored by the indexer)
  * @param fallback   CSS aspect-ratio string used when the filename is not
  *                   found in media_dimensions (e.g. "16 / 9", "1 / 1")
  */
 export function getMediaAspectRatio(
-  block: BlockWithDimensions,
+  element: ElementWithDimensions,
   filename: string | null | undefined,
   fallback: string,
 ): string {
   if (!filename) return fallback;
-  const dims = parseMediaDimensions(block);
+  const dims = parseMediaDimensions(element);
   if (!dims) return fallback;
   const entry = dims[filename];
   if (!entry) return fallback;
@@ -74,12 +74,12 @@ export function getMediaAspectRatio(
 }
 
 /**
- * Directly return the pre-parsed dimensions map for a block, or null.
- * Use when a component needs to look up multiple files (e.g. SocialCard
+ * Directly return the pre-parsed dimensions map for an element, or null.
+ * Use when a component needs to look up multiple files (e.g. SocialElement
  * with several media items).
  */
 export function getMediaDimensionsMap(
-  block: BlockWithDimensions,
+  element: ElementWithDimensions,
 ): ParsedDimensions | null {
-  return parseMediaDimensions(block);
+  return parseMediaDimensions(element);
 }

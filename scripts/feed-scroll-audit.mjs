@@ -379,7 +379,7 @@ async function runViewportAudit(browser, viewport) {
   ).first();
   await metadataLink.waitFor({ state: "visible" });
   const metadataLinkProbe = {
-    graphicSurfaceCount: await metadataLink.locator("[data-card-graphic-surface]").count(),
+    graphicSurfaceCount: await metadataLink.locator("[data-element-graphic-surface]").count(),
     text: (await metadataLink.textContent()) ?? "",
   };
 
@@ -402,7 +402,7 @@ async function runViewportAudit(browser, viewport) {
   const narrowGraphicSurfaces = await page.evaluate(() => {
     const narrow = [];
     for (const item of document.querySelectorAll("[data-feed-grid-item-slug]")) {
-      const surface = item.querySelector("[data-card-graphic-surface]");
+      const surface = item.querySelector("[data-element-graphic-surface]");
       const holder = surface?.parentElement;
       if (!(surface instanceof HTMLElement) || !(holder instanceof HTMLElement)) continue;
       const style = getComputedStyle(holder);
@@ -452,9 +452,9 @@ async function runViewportAudit(browser, viewport) {
     for (const item of document.querySelectorAll("[data-feed-grid-item-slug]")) {
       const slug = item.getAttribute("data-feed-grid-item-slug") ?? "";
       if (!slug.includes("audit-ratio-") && !slug.includes("audit-article-ratio-")) continue;
-      const surface = item.querySelector("[data-card-graphic-surface]");
+      const surface = item.querySelector("[data-element-graphic-surface]");
       if (!(surface instanceof HTMLElement)) continue;
-      if (surface.getAttribute("data-card-preview-geometry") === "pending") {
+      if (surface.getAttribute("data-element-preview-geometry") === "pending") {
         pending.push(slug);
         measured += 1;
         continue;
@@ -506,7 +506,7 @@ async function runViewportAudit(browser, viewport) {
   const collageTileShapes = await page.evaluate(() => {
     const shapes = [];
     for (const item of document.querySelectorAll("[data-feed-grid-item-slug]")) {
-      const tiles = item.querySelectorAll("[data-card-media-tile]");
+      const tiles = item.querySelectorAll("[data-element-media-tile]");
       // Only the 2x2 grid: with three tiles the first one deliberately spans
       // both rows, so its slot is not square by design.
       if (tiles.length !== 4) continue;
@@ -695,13 +695,13 @@ const entryPlugin = {
       import { TooltipProvider } from "/src/components/ui/tooltip.tsx";
       import { applyTheme, getStoredTheme } from "/src/lib/themeMode.ts";
       import { installMotionLevel } from "/src/lib/motion.ts";
-      import { applyCardRadius, getStoredCardRadius } from "/src/lib/cardRadius.ts";
+      import { applyElementRadius, getStoredElementRadius } from "/src/lib/elementRadius.ts";
       import { applyDensity, getStoredDensity } from "/src/lib/density.ts";
       import { applyContentFont, applyInterfaceFont, getStoredContentFont, getStoredInterfaceFont } from "/src/lib/fontChoice.ts";
       import { FeedScrollAuditRoute } from "/src/dev/FeedScrollAuditRoute.tsx";
       applyTheme(getStoredTheme());
       installMotionLevel();
-      applyCardRadius(getStoredCardRadius());
+      applyElementRadius(getStoredElementRadius());
       applyDensity(getStoredDensity());
       applyInterfaceFont(getStoredInterfaceFont());
       applyContentFont(getStoredContentFont());

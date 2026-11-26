@@ -42,7 +42,7 @@ describe("YoutubeSourcePlayer", () => {
     vi.mocked(sourceVideoDownloadStatus).mockReset();
   });
 
-  it("shows why a download failed while the card was closed (Г4.4)", async () => {
+  it("shows why a download failed while the element was closed (Г4.4)", async () => {
     // The failure event fired with no player mounted; the shell still holds it.
     const message = "Could not download the video.";
     vi.mocked(sourceVideoDownloadStatus).mockResolvedValue({ state: "failed", message });
@@ -86,9 +86,9 @@ describe("YoutubeSourcePlayer", () => {
   it.each([
     ["finished", { state: "done" } as const],
     ["cancelled", { state: "cancelled" } as const],
-    // The card vanished meanwhile: the video is kept for the next opening.
+    // The element vanished meanwhile: the video is kept for the next opening.
     ["was kept for the next opening", { state: "kept" } as const],
-  ])("shows nothing for a download that %s while the card was closed", async (_case, status) => {
+  ])("shows nothing for a download that %s while the element was closed", async (_case, status) => {
     vi.mocked(sourceVideoDownloadStatus).mockResolvedValue(status);
     const { container } = renderPlayer();
     await act(async () => {});

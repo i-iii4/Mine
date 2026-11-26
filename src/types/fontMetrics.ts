@@ -17,16 +17,16 @@ export type FontHash = string;
 export const FONT_METRICS_PREVIEW_MAX_CHARS = 480;
 
 /**
- * Per-block word widths, in pixels, computed via Canvas measureText.
+ * Per-element word widths, in pixels, computed via Canvas measureText.
  * These are pure font metrics — they don't depend on columnWidth.
  * Word-wrap at any columnWidth is a pure function of these widths.
  *
- * Title and preview are measured with their own font specs (in our card
+ * Title and preview are measured with their own font specs (in our element
  * template both are regular text-sm; the title differs by color alone), so
  * each keeps its own space width and word wrap reads the matching one.
  */
 export interface WordWidths {
-  /** Pixel widths of each word in the block's title (measured with title font) */
+  /** Pixel widths of each word in the element's title (measured with title font) */
   title: number[];
   /** Pixel widths of each word in the preview (measured with preview font) */
   preview: number[];
@@ -44,25 +44,25 @@ export interface WordWidths {
 }
 
 /**
- * IndexedDB record: word widths for one block at a specific font hash.
- * Stored by a generation-aware cache key. The key includes block id, font hash
+ * IndexedDB record: word widths for one element at a specific font hash.
+ * Stored by a generation-aware cache key. The key includes element id, font hash
  * and the measured text fingerprint so same-id text edits cannot reuse stale
  * metrics.
  */
 export interface CachedWordWidths {
   cacheKey: string;
-  blockId: number;
+  elementId: number;
   fontHash: FontHash;
   textHash: string;
   widths: WordWidths;
 }
 
 /**
- * Main-thread cache identity for one block. The worker still correlates results
- * by block id; IndexedDB persistence uses cacheKey.
+ * Main-thread cache identity for one element. The worker still correlates results
+ * by element id; IndexedDB persistence uses cacheKey.
  */
 export interface FontMetricsCacheIdentity {
-  blockId: number;
+  elementId: number;
   fontHash: FontHash;
   textHash: string;
   cacheKey: string;
@@ -70,15 +70,15 @@ export interface FontMetricsCacheIdentity {
   preview: string;
 }
 
-/** Input data the worker needs for each block — only text fields. */
-export interface WorkerBlockInput {
+/** Input data the worker needs for each element — only text fields. */
+export interface WorkerElementInput {
   id: number;
   title: string;
   body: string;
 }
 
-/** Output the worker produces per block. */
-export interface WorkerBlockResult {
+/** Output the worker produces per element. */
+export interface WorkerElementResult {
   id: number;
   widths: WordWidths;
 }
@@ -96,10 +96,10 @@ export type WorkerInMessage =
       font: { family: string; buffer: ArrayBuffer } | null;
     }
   | {
-      /** Compute word widths for a batch of blocks. */
+      /** Compute word widths for a batch of elements. */
       type: "compute";
       requestId: number;
-      blocks: WorkerBlockInput[];
+      elements: WorkerElementInput[];
       fontHash: FontHash;
       /** Font spec used to measure titles (e.g., "400 12px system-ui, ..."). */
       titleFontSpec: string;
@@ -115,17 +115,17 @@ export type WorkerOutMessage =
       requestId: number;
     }
   | {
-      /** Progress during a compute batch. Sent every 500 blocks. */
+      /** Progress during a compute batch. Sent every 500 elements. */
       type: "progress";
       requestId: number;
       done: number;
       total: number;
     }
   | {
-      /** Final batch result. All blocks measured. */
+      /** Final batch result. All elements measured. */
       type: "result";
       requestId: number;
-      results: WorkerBlockResult[];
+      results: WorkerElementResult[];
       fontHash: FontHash;
     }
   | {

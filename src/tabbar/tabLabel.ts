@@ -7,7 +7,7 @@ import type { TabBarTab } from "@/types";
 /** Label of a tab with no space to show. */
 export const CHOOSE_SPACE_LABEL = "Choose Space";
 
-/** The open card, else the place (a collection or an author), else the
+/** The open element, else the place (a collection or an author), else the
  *  space on Everything; a tab without a space asks for one. */
 export function tabLabel(tab: Pick<TabBarTab, "space_name" | "place" | "element">): string {
   if (tab.space_name === null) return CHOOSE_SPACE_LABEL;

@@ -5,7 +5,7 @@ export const HOVER_PREVIEW_WARM_OPEN_DELAY_MS = 0;
 export const HOVER_PREVIEW_WARM_WINDOW_MS = 800;
 
 /**
- * When a card's hover preview opens, for every surface that shows one
+ * When an element's hover preview opens, for every surface that shows one
  * (SPEC_ELEMENT_STATES.md, С7.10): after the cold delay, and only once the
  * pointer rests, so a pointer passing over the triggers opens nothing.
  * Within the warm window after a preview was last on screen the next trigger

@@ -4,17 +4,17 @@ import { EditorView, runScopeHandlers, type DecorationSet } from "@codemirror/vi
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import { lineEndingExtensions } from "./lineEndings";
 import {
-  activateBlockWidget,
-  blockField,
+  activateEditorBlockWidget,
+  editorBlockField,
   counterSink,
   editorEnvironment,
-  expectedBlockHeight,
-  knownBlockHeight,
+  expectedEditorBlockHeight,
+  knownEditorBlockHeight,
   livePreview,
   presentationCounters,
   presentationPlugin,
-  rememberBlockHeight,
-  selectedBlock,
+  rememberEditorBlockHeight,
+  selectedEditorBlock,
   SOURCE_LINE_HEIGHT_PX,
   type EditorWidgetHost,
   type HostedWidget,
@@ -102,7 +102,7 @@ describe("the stable frame (SPEC_EDITING.md, Л5.4)", () => {
     view.destroy();
   });
 
-  it("changes only the elements the caret enters and leaves as it moves over 50 lines", () => {
+  it("changes only the Markdown spans the caret enters and leaves as it moves over 50 lines", () => {
     const { view, counters } = makeView(paragraphs.join("\n"));
     view.dispatch({ selection: EditorSelection.cursor(0), userEvent: "select" });
     reset(counters);
@@ -110,7 +110,7 @@ describe("the stable frame (SPEC_EDITING.md, Л5.4)", () => {
       const target = view.state.doc.line(line);
       view.dispatch({ selection: EditorSelection.cursor(target.from + 1), userEvent: "select" });
     }
-    // The caret stands in no element at the start of a line: nothing
+    // The caret stands in no Markdown span at the start of a line: nothing
     // reveals, nothing changes.
     expect(counters.added).toBe(0);
     expect(counters.removed).toBe(0);
@@ -172,17 +172,17 @@ describe("the safe moments (Л5.5, Л13.1)", () => {
   });
 });
 
-describe("blocks (Л5.3, Л8)", () => {
+describe("editor blocks (Л5.3, Л8)", () => {
   const BODY = "Before\n```js\nlet x;\n```\nAfter";
 
-  it("draws a block as one widget the host mounts with the block's source", () => {
+  it("draws an editor block as one widget the host mounts with the editor block's source", () => {
     const { view, host } = makeView(BODY);
     const widgets = [...host.mounted.values()];
-    expect(widgets).toEqual([expect.objectContaining({ type: "block", kind: "code", source: "```js\nlet x;\n```" })]);
+    expect(widgets).toEqual([expect.objectContaining({ type: "editorBlock", kind: "code", source: "```js\nlet x;\n```" })]);
     view.destroy();
   });
 
-  it("keeps a block's container at its expected height until the host draws into it (Л5.6, Л8.2)", async () => {
+  it("keeps an editor block's container at its expected height until the host draws into it (Л5.6, Л8.2)", async () => {
     const { view, host } = makeView(BODY);
     const [dom] = [...host.mounted.keys()];
     if (!dom) throw new Error("one widget");
@@ -194,29 +194,29 @@ describe("blocks (Л5.3, Л8)", () => {
     view.destroy();
   });
 
-  it("chooses a block with ↓ from the line above, shows its source with Enter, chooses it again with Escape and leaves it with Escape", () => {
+  it("chooses an editor block with ↓ from the line above, shows its source with Enter, chooses it again with Escape and leaves it with Escape", () => {
     const { view, host } = makeView(BODY);
     view.dispatch({ selection: EditorSelection.cursor(2), userEvent: "select" });
     expect(press(view, "ArrowDown")).toBe(true);
-    const chosen = selectedBlock(view.state);
+    const chosen = selectedEditorBlock(view.state);
     expect(chosen).toMatchObject({ kind: "code", from: 7 });
     expect(press(view, "Enter")).toBe(true);
-    expect(view.state.field(revealField).blocks).toEqual([7]);
+    expect(view.state.field(revealField).editorBlocks).toEqual([7]);
     expect(view.state.selection.main.head).toBe(7);
     expect(host.mounted.size).toBe(0);
     expect(press(view, "Escape")).toBe(true);
-    expect(view.state.field(revealField).blocks).toEqual([]);
-    expect(selectedBlock(view.state)).toMatchObject({ kind: "code" });
+    expect(view.state.field(revealField).editorBlocks).toEqual([]);
+    expect(selectedEditorBlock(view.state)).toMatchObject({ kind: "code" });
     expect(press(view, "Escape")).toBe(true);
     expect(view.state.selection.main.head).toBe(view.state.doc.line(5).from);
     view.destroy();
   });
 
-  it("chooses a block with ↑ from the line below and goes on past it", () => {
+  it("chooses an editor block with ↑ from the line below and goes on past it", () => {
     const { view } = makeView(BODY);
     view.dispatch({ selection: EditorSelection.cursor(view.state.doc.line(5).from + 2), userEvent: "select" });
     expect(press(view, "ArrowUp")).toBe(true);
-    expect(selectedBlock(view.state)).toMatchObject({ kind: "code" });
+    expect(selectedEditorBlock(view.state)).toMatchObject({ kind: "code" });
     expect(press(view, "ArrowUp")).toBe(true);
     expect(view.state.selection.main.head).toBe(6);
     view.destroy();
@@ -225,7 +225,7 @@ describe("blocks (Л5.3, Л8)", () => {
   /** The widget of pictures and where it stands: in place of its lines, or
    *  under them while they show as source. */
   function pictureWidget(view: EditorView) {
-    const cursor = view.state.field(blockField).set.iter();
+    const cursor = view.state.field(editorBlockField).set.iter();
     return { from: cursor.from, to: cursor.to };
   }
 
@@ -247,7 +247,7 @@ describe("blocks (Л5.3, Л8)", () => {
     view.dispatch({ selection: EditorSelection.cursor(above.to), userEvent: "select" });
     expect(press(view, "ArrowDown")).toBe(true);
     expect(view.state.selection.main.head).toBe(firstLine.from + Math.min(above.length, firstLine.length));
-    expect(selectedBlock(view.state)).toBeNull();
+    expect(selectedEditorBlock(view.state)).toBeNull();
     expect(view.state.field(revealField).pictures).toEqual([from]);
     // The source stands over the pictures, which stay drawn.
     expect(pictureWidget(view)).toEqual({ from: to, to });
@@ -261,7 +261,7 @@ describe("blocks (Л5.3, Л8)", () => {
     expect(press(view, "ArrowUp")).toBe(true);
     expect(view.state.selection.main.head).toBe(lastLine.from);
     expect(view.state.field(revealField).pictures).toEqual([from]);
-    // Enter there is the text's, not a block's.
+    // Enter there is the text's, not an editor block's.
     view.dispatch({ selection: EditorSelection.range(from, to), userEvent: "select" });
     expect(press(view, "Enter")).toBe(false);
     view.destroy();
@@ -284,7 +284,7 @@ describe("blocks (Л5.3, Л8)", () => {
     const { view } = makeView("![[a.png]]\n```js\nlet x;\n```");
     view.dispatch({ selection: EditorSelection.cursor(2), userEvent: "select" });
     expect(press(view, "ArrowDown")).toBe(true);
-    expect(selectedBlock(view.state)).toMatchObject({ kind: "code" });
+    expect(selectedEditorBlock(view.state)).toMatchObject({ kind: "code" });
     view.destroy();
   });
 
@@ -294,9 +294,9 @@ describe("blocks (Л5.3, Л8)", () => {
     const [dom] = [...host.mounted.keys()];
     if (!dom) throw new Error("one widget");
     view.dispatch({ selection: EditorSelection.cursor(1), userEvent: "select" });
-    expect(activateBlockWidget(view, dom, { kind: "OpenImagePreview" })).toBe(false);
+    expect(activateEditorBlockWidget(view, dom, { kind: "OpenImagePreview" })).toBe(false);
     expect(view.state.selection.main.head).toBe(1);
-    expect(activateBlockWidget(view, dom, { kind: "PlaceCaret" })).toBe(true);
+    expect(activateEditorBlockWidget(view, dom, { kind: "PlaceCaret" })).toBe(true);
     const from = doc.indexOf("- ![[");
     expect(view.state.selection.main.head).toBe(from);
     expect(view.state.field(revealField).pictures).toEqual([from]);
@@ -312,23 +312,23 @@ describe("blocks (Л5.3, Л8)", () => {
   });
 });
 
-describe("the expected height of a block not yet drawn (Л8.2)", () => {
+describe("the expected height of an editor block not yet drawn (Л8.2)", () => {
   // A width no other test measures at: the sums are the module's own.
   const WIDTH = 613;
 
-  it("takes a block's own measured height, else its lines at the height a line of its kind was measured at", () => {
-    expect(expectedBlockHeight(WIDTH, "table", 22)).toBe(22 * SOURCE_LINE_HEIGHT_PX);
-    rememberBlockHeight(WIDTH, "| a |\n|---|\n| 1 |", 90, "table", 3);
-    rememberBlockHeight(WIDTH, "| b |\n|---|\n| 2 |\n| 3 |", 120, "table", 4);
-    expect(knownBlockHeight(WIDTH, "| a |\n|---|\n| 1 |")).toBe(90);
+  it("takes an editor block's own measured height, else its lines at the height a line of its kind was measured at", () => {
+    expect(expectedEditorBlockHeight(WIDTH, "table", 22)).toBe(22 * SOURCE_LINE_HEIGHT_PX);
+    rememberEditorBlockHeight(WIDTH, "| a |\n|---|\n| 1 |", 90, "table", 3);
+    rememberEditorBlockHeight(WIDTH, "| b |\n|---|\n| 2 |\n| 3 |", 120, "table", 4);
+    expect(knownEditorBlockHeight(WIDTH, "| a |\n|---|\n| 1 |")).toBe(90);
     // (90 + 120) / (3 + 4) = 30 a line of a table.
-    expect(expectedBlockHeight(WIDTH, "table", 22)).toBe(660);
+    expect(expectedEditorBlockHeight(WIDTH, "table", 22)).toBe(660);
     // Another kind and another width know nothing of tables at this width.
-    expect(expectedBlockHeight(WIDTH, "code", 10)).toBe(10 * SOURCE_LINE_HEIGHT_PX);
-    expect(expectedBlockHeight(WIDTH + 1, "table", 22)).toBe(22 * SOURCE_LINE_HEIGHT_PX);
-    // A block measured again counts once, at its new height.
-    rememberBlockHeight(WIDTH, "| a |\n|---|\n| 1 |", 120, "table", 3);
-    expect(expectedBlockHeight(WIDTH, "table", 7)).toBe(240);
+    expect(expectedEditorBlockHeight(WIDTH, "code", 10)).toBe(10 * SOURCE_LINE_HEIGHT_PX);
+    expect(expectedEditorBlockHeight(WIDTH + 1, "table", 22)).toBe(22 * SOURCE_LINE_HEIGHT_PX);
+    // An editor block measured again counts once, at its new height.
+    rememberEditorBlockHeight(WIDTH, "| a |\n|---|\n| 1 |", 120, "table", 3);
+    expect(expectedEditorBlockHeight(WIDTH, "table", 7)).toBe(240);
   });
 });
 
@@ -370,7 +370,7 @@ describe("pictures among lines (SPEC_EDITING.md, Л8.6; SPEC_READING_MODE.md, Ч
 
   it("leaves the marker and the space above to the source line of a picture that shows its source", () => {
     const { view } = makeView("- text\n- ![[a.png]]\n- ![[b.png]]");
-    const first = view.state.field(blockField).set.iter();
+    const first = view.state.field(editorBlockField).set.iter();
     view.dispatch({ selection: EditorSelection.cursor(first.from + 4), userEvent: "select" });
     // The revealed picture stands right under its source line, no marker of
     // its own; the next picture keeps the one space between them.

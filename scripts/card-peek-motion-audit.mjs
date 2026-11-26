@@ -2,9 +2,9 @@
 // of Mine's window (SPEC_MOTION_LEVELS.md, «Новая браузерная проверка окна
 // карточки»): real layout, real compositor animations and real frames, which
 // the jsdom tests cannot see. A stand page holds a feed of two cards and the
-// real `CardPeek`; the level is written as `mine.motion` before the page
+// real `ElementPeek`; the level is written as `mine.motion` before the page
 // loads. Every frame records the transform and the opacity of the window
-// (`[data-card-peek-nudge]`, the one element Minimal moves) and of its scrim,
+// (`[data-element-peek-nudge]`, the one element Minimal moves) and of its scrim,
 // read after the frame was produced. It checks the rise (ОУ2), the sink for
 // each way of closing (ОУ3), the hint's step as the leaving's start with a
 // press at rest, in the step and midway through it (ОУ4, rules 1–5), Off
@@ -18,15 +18,15 @@ import { webkit } from "playwright";
 import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
 
 const VIEWPORT = { width: 1200, height: 800 };
-/** CARD_PEEK_MARGIN_PX and CARD_PEEK_CENTER_SCALE (cardPeek.ts): the
+/** ELEMENT_PEEK_MARGIN_PX and ELEMENT_PEEK_CENTER_SCALE (elementPeek.ts): the
  *  leaving's end, 40 px down at 95 %. */
 const MARGIN_PX = 40;
 const CENTER_SCALE = 0.95;
 /** The hint's step, a sixth of the leaving. */
 const NUDGE_SHARE = 1 / 6;
-/** CARD_PEEK_NUDGE_OFFSET_PX: how far down the step carries the window. */
+/** ELEMENT_PEEK_NUDGE_OFFSET_PX: how far down the step carries the window. */
 const NUDGE_PX = MARGIN_PX / 6;
-/** CARD_PEEK_SPRING_MS: the window's spring from rest to rest. The step
+/** ELEMENT_PEEK_SPRING_MS: the window's spring from rest to rest. The step
  *  answers the pointer on it in every mode («Режимы»). */
 const SPRING_SETTLE_MS = 367;
 /** --motion-surface-enter and --motion-surface-exit: Minimal's window comes
@@ -53,10 +53,10 @@ const STAND_PAGE = `
   import React from 'react';
   import {createRoot} from 'react-dom/client';
   import {flushSync} from 'react-dom';
-  import {CardPeek} from '/src/components/CardPeek.tsx';
+  import {ElementPeek} from '/src/components/ElementPeek.tsx';
   import {installMotionLevel} from '/src/lib/motion.ts';
-  import {listenPeekInput} from '/src/lib/cardPeekSource.ts';
-  import {lastPeekInput, peekOpeningFrom} from '/src/lib/cardPeek.ts';
+  import {listenPeekInput} from '/src/lib/elementPeekSource.ts';
+  import {lastPeekInput, peekOpeningFrom} from '/src/lib/elementPeek.ts';
   import '/src/styles/global.css';
   installMotionLevel();
   listenPeekInput();
@@ -79,7 +79,7 @@ const STAND_PAGE = `
     // show the page as it was before it, and the audit would read that
     // frame as the motion's first.
     window.__switchPlace=()=>flushSync(()=>setState((s)=>({...s,block:null,exit:'switch',place:s.place==='one'?'two':'one'})));
-    window.__hideCards=()=>{for(const card of document.querySelectorAll('[data-feed-card-frame]'))card.style.display='none';};
+    window.__hideCards=()=>{for(const card of document.querySelectorAll('[data-feed-element-frame]'))card.style.display='none';};
     // The page's side of the way to the full page and back (App.tsx, О17):
     // the full page laid out unseen until the window hands it over, and
     // shown until the window comes to take it.
@@ -94,14 +94,14 @@ const STAND_PAGE = `
       h('button',{id:id?undefined:'close',onClick:close,style:{width:32,height:32}},'×'),
       h('h1',{style:{fontSize:24}},block.slug),
       h('p',null,'The card in its window.'));
-    const fullBlock=state.full??(state.handover==='toWindow'?state.block:null);
+    const fullElement=state.full??(state.handover==='toWindow'?state.block:null);
     return h('div',{style:{display:'flex',height:'100vh',background:'#eef2f7'}},
       h('main',{ref:areaRef,style:{position:'relative',flex:'1',minWidth:0,overflow:'hidden'}},
-        fullBlock&&h('div',{'data-full-page':'',style:{position:'absolute',inset:0,zIndex:5,background:'white',visibility:state.handover==='toFull'?'hidden':'visible'}},content(fullBlock,'full-root')),
+        fullElement&&h('div',{'data-full-page':'',style:{position:'absolute',inset:0,zIndex:5,background:'white',visibility:state.handover==='toFull'?'hidden':'visible'}},content(fullElement,'full-root')),
         h('div',{'data-grid-scroll':'',id:'feed','data-place':state.place,style:{position:'absolute',inset:0}},
-          SLUGS.map((slug,index)=>h('div',{key:slug,'data-feed-card-frame':'','data-block-slug':slug,id:'card-'+index,onClick:()=>open(slug),
+          SLUGS.map((slug,index)=>h('div',{key:slug,'data-feed-element-frame':'','data-element-slug':slug,id:'element-'+index,onClick:()=>open(slug),
             style:{position:'absolute',left:80+index*300,top:220,width:240,height:180,borderRadius:4,background:'#c9d6ea',border:'1px solid #9fb1c9'}},slug))),
-        h(CardPeek,{block:state.block,opening:state.opening,exit:state.exit,placeReady:true,areaRef,onClose:close,onReopen:(block)=>open(block.slug),onHandOver:handOver},
+        h(ElementPeek,{element:state.block,opening:state.opening,exit:state.exit,placeReady:true,areaRef,onClose:close,onReopen:(block)=>open(block.slug),onHandOver:handOver},
           (block)=>content(block,undefined))));
   }
   createRoot(document.getElementById('root')).render(h(Stand));
@@ -120,12 +120,12 @@ function installRecorder() {
   window.__clicks = [];
   window.__recording = false;
   const read = () => {
-    const nudge = document.querySelector("[data-card-peek-nudge]");
-    const scrim = document.querySelector("[data-card-peek-scrim]");
-    const surface = document.querySelector("[data-card-peek-surface]");
-    const content = document.querySelector("[data-card-peek-content]");
-    const anchor = document.querySelector("[data-card-peek-window]");
-    const card = document.querySelector("#card-0");
+    const nudge = document.querySelector("[data-element-peek-nudge]");
+    const scrim = document.querySelector("[data-element-peek-scrim]");
+    const surface = document.querySelector("[data-element-peek-surface]");
+    const content = document.querySelector("[data-element-peek-content]");
+    const anchor = document.querySelector("[data-element-peek-window]");
+    const card = document.querySelector("#element-0");
     const full = document.querySelector("[data-full-page]");
     const fullRoot = full?.querySelector("[data-detail-root]");
     const boxOf = (element) => {
@@ -138,7 +138,7 @@ function installRecorder() {
       const element = anchor.querySelector(selector);
       return element ? Number(getComputedStyle(element).opacity) : null;
     };
-    const root = document.querySelector("[data-card-peek-content] [data-detail-root]");
+    const root = document.querySelector("[data-element-peek-content] [data-detail-root]");
     const style = getComputedStyle(nudge);
     const matrix = /^matrix\(([^)]+)\)$/.exec(style.transform);
     const values = matrix ? matrix[1].split(",").map(Number) : [1, 0, 0, 1, 0, 0];
@@ -154,8 +154,8 @@ function installRecorder() {
       scrim: Number(getComputedStyle(scrim).opacity),
       content: content ? Number(getComputedStyle(content).opacity) : 1,
       surface: { x: box.left, y: box.top, width: box.width, height: box.height },
-      cardShown: card ? getComputedStyle(card).visibility !== "hidden" && !card.hasAttribute("data-card-peek-hidden") : false,
-      preparing: document.querySelector("[data-card-peek-preparing]") !== null,
+      cardShown: card ? getComputedStyle(card).visibility !== "hidden" && !card.hasAttribute("data-element-peek-hidden") : false,
+      preparing: document.querySelector("[data-element-peek-preparing]") !== null,
       // The way to and from the full page (О17): the frame's line, shadow
       // and the window's corner by their shares, the card's box, the full
       // page's box while it shows.
@@ -251,7 +251,7 @@ try {
     }, level);
     await page.addInitScript(installRecorder);
     await page.goto(new URL("/__card-peek-motion-audit", vite.origin).href, { timeout: COLD_START_MS });
-    await page.waitForSelector("#card-0", { timeout: COLD_START_MS });
+    await page.waitForSelector("#element-0", { timeout: COLD_START_MS });
     await page.waitForTimeout(300);
     return { page, errors };
   };
@@ -282,8 +282,8 @@ try {
 
   /** Opens the first card with a click and lets the window come to rest. */
   const openToRest = async (page) => {
-    await page.click("#card-0");
-    await page.waitForSelector("[data-card-peek]:not([data-card-peek-preparing])");
+    await page.click("#element-0");
+    await page.waitForSelector("[data-element-peek]:not([data-element-peek-preparing])");
     await frames(page, 30);
   };
 
@@ -353,7 +353,7 @@ try {
     const { page, errors } = await fresh({ level: "minimal" });
     assert.equal(await level(page), "minimal", "the stored level");
     await record(page);
-    await page.click("#card-0");
+    await page.click("#element-0");
     await frames(page, 30);
     const run = await recorded(page);
     // Read once the frame's callbacks ran: the rise starts in one of them.
@@ -437,14 +437,14 @@ try {
     // every mode («Режимы»), so it is read from the window's own transform.
     const pressedMidway = typeof wait === "number" ? page.evaluate(({ percent, stepPx }) => new Promise((resolve) => {
       const watch = () => {
-        const nudge = document.querySelector("[data-card-peek-nudge]");
+        const nudge = document.querySelector("[data-element-peek-nudge]");
         const moved = Number(/translateY\(([\d.]+)px\)/.exec(nudge?.style.transform ?? "")?.[1] ?? 0);
         if (moved < (stepPx * percent) / 100) {
           requestAnimationFrame(watch);
           return;
         }
         setTimeout(() => {
-          document.querySelector("[data-card-peek-scrim]").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 606, clientY: 26, detail: 1 }));
+          document.querySelector("[data-element-peek-scrim]").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 606, clientY: 26, detail: 1 }));
           resolve(moved);
         }, 2);
       };
@@ -458,7 +458,7 @@ try {
         await page.waitForTimeout(16);
       }
       if (wait === "settled") {
-        await page.waitForSelector("[data-card-peek-hint][data-shown]");
+        await page.waitForSelector("[data-element-peek-hint][data-shown]");
         // The window's spring settles in 367 ms.
         await page.waitForTimeout(SPRING_SETTLE_MS + 80);
       }
@@ -491,7 +491,7 @@ try {
   {
     const { page, errors } = await fresh({ level: "off" });
     await record(page);
-    await page.click("#card-0");
+    await page.click("#element-0");
     await frames(page, 3);
     const opened = await recorded(page);
     const firstAfter = opened.frames.find((frame) => frame.index >= opened.clicks[0]);
@@ -515,11 +515,11 @@ try {
   {
     const { page, errors } = await fresh({ level: "full" });
     const card = await page.evaluate(() => {
-      const box = document.querySelector("#card-0").getBoundingClientRect();
+      const box = document.querySelector("#element-0").getBoundingClientRect();
       return { x: box.left, y: box.top, width: box.width, height: box.height };
     });
     await record(page);
-    await page.click("#card-0");
+    await page.click("#element-0");
     await frames(page, 40);
     const opened = await recorded(page);
     // Full's spring writes in its own frame callback: read once they ran.
@@ -564,7 +564,7 @@ try {
    *  spring from rest moves 7 % in a frame, the move curve less. The frame's
    *  box is read once the frame's callbacks ran, the first step included. */
   const FIRST_STEP_SHARE = 0.1;
-  /** CARD_PEEK_SPRING_MS (cardPeek.ts): the window's spring from rest to rest. */
+  /** ELEMENT_PEEK_SPRING_MS (elementPeek.ts): the window's spring from rest to rest. */
   const SPRING_MS = 367;
   for (const motionName of ["full", "minimal"]) {
     const { page, errors } = await fresh({ level: motionName });

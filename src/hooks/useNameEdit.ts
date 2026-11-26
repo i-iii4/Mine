@@ -46,7 +46,7 @@ export interface NameEdit {
   cancel: () => void;
 }
 
-/// A name edited in place, the way the open card's name in the path is
+/// A name edited in place, the way the open element's name in the path is
 /// (user's decisions of 05.10.2026), for every name the user types in place.
 /// While the typed name would be refused, the reason stands under it. A
 /// refused save shakes the field once: after Enter the field stays as it was;

@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listChannelPreviews } from "@/lib/commands";
-import type { ChannelPreviewsSnapshot, PreviewCard } from "@/types";
+import type { ChannelPreviewsSnapshot, PreviewElement } from "@/types";
 import { useChannelPreviewsEvents } from "./useChannelPreviewsEvents";
 import {
   createProjectionRevisionOwner,
@@ -39,7 +39,7 @@ function Probe({
 }
 
 /** What the last render of `Holder` returned, for identity checks. */
-const held = { previews: new Map<string, PreviewCard[]>(), refresh: async () => {} };
+const held = { previews: new Map<string, PreviewElement[]>(), refresh: async () => {} };
 
 function Holder() {
   const { channelPreviews, refresh } = useChannelPreviewsEvents({ thumbsRootPath: "/thumbs" });
@@ -72,7 +72,7 @@ describe("useChannelPreviewsEvents", () => {
         generation: 2,
         previews: {
           "__all__": [{ slug: "new-all", text: false, mtime: 2, has_thumb: true }],
-          "new-channel": [{ slug: "new-card", text: false, mtime: 2, has_thumb: true }],
+          "new-channel": [{ slug: "new-element", text: false, mtime: 2, has_thumb: true }],
         },
       });
       await newSnapshot.promise;
@@ -87,7 +87,7 @@ describe("useChannelPreviewsEvents", () => {
         generation: 1,
         previews: {
           "__all__": [{ slug: "old-all", text: false, mtime: 1, has_thumb: true }],
-          "old-channel": [{ slug: "old-card", text: false, mtime: 1, has_thumb: true }],
+          "old-channel": [{ slug: "old-element", text: false, mtime: 1, has_thumb: true }],
         },
       });
       await oldSnapshot.promise;
@@ -110,7 +110,7 @@ describe("useChannelPreviewsEvents", () => {
         generation: 2,
         previews: {
           "__all__": [{ slug: "new-all", text: false, mtime: 2, has_thumb: true }],
-          "new-channel": [{ slug: "new-card", text: false, mtime: 2, has_thumb: true }],
+          "new-channel": [{ slug: "new-element", text: false, mtime: 2, has_thumb: true }],
         },
       });
 
@@ -147,7 +147,7 @@ describe("useChannelPreviewsEvents", () => {
     expect(screen.getByTestId("previews")).not.toHaveTextContent("stale");
   });
 
-  it("reads the whole list, with no limit, and points each card at its micro level", async () => {
+  it("reads the whole list, with no limit, and points each element at its micro level", async () => {
     vi.mocked(listChannelPreviews).mockResolvedValue({
       generation: 1,
       previews: { "__all__": [{ slug: "photo", text: false, mtime: 3, has_thumb: true }] },
@@ -161,11 +161,11 @@ describe("useChannelPreviewsEvents", () => {
   });
 
   it("keeps the lists, and the map, a read did not change", async () => {
-    const card = (slug: string, mtime = 1) => ({ slug, text: false, mtime, has_thumb: true });
+    const element = (slug: string, mtime = 1) => ({ slug, text: false, mtime, has_thumb: true });
     vi.mocked(listChannelPreviews)
-      .mockResolvedValueOnce({ generation: 1, previews: { "__all__": [card("a"), card("b")], Art: [card("a")], City: [card("b")] } })
-      .mockResolvedValueOnce({ generation: 2, previews: { "__all__": [card("a"), card("b")], Art: [card("a")], City: [card("b")] } })
-      .mockResolvedValueOnce({ generation: 3, previews: { "__all__": [card("a"), card("b", 2)], Art: [card("a")], City: [card("b", 2)] } });
+      .mockResolvedValueOnce({ generation: 1, previews: { "__all__": [element("a"), element("b")], Art: [element("a")], City: [element("b")] } })
+      .mockResolvedValueOnce({ generation: 2, previews: { "__all__": [element("a"), element("b")], Art: [element("a")], City: [element("b")] } })
+      .mockResolvedValueOnce({ generation: 3, previews: { "__all__": [element("a"), element("b", 2)], Art: [element("a")], City: [element("b", 2)] } });
 
     render(<Holder />);
     await waitFor(() => expect(held.previews.size).toBe(3));
@@ -178,7 +178,7 @@ describe("useChannelPreviewsEvents", () => {
     expect(held.previews).not.toBe(first);
     expect(held.previews.get("Art")).toBe(first.get("Art"));
     expect(held.previews.get("City")).not.toBe(first.get("City"));
-    // One card object per card, shared by every row it stands in.
+    // One element object per element, shared by every row it stands in.
     expect(held.previews.get("__all__")?.[0]).toBe(held.previews.get("Art")?.[0]);
     expect(held.previews.get("City")?.[0]?.url).toMatch(/b\.micro\.jpg\?m=2$/);
   });

@@ -245,7 +245,7 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     fixed: "structural",
   },
 
-  // ── Element (open card) ───────────────────────────────────────────────
+  // ── Element (open element) ───────────────────────────────────────────────
   {
     id: "close-element",
     name: "Close",
@@ -265,7 +265,7 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     context: "element",
     binding: { key: "l", meta: true },
   },
-  // Out of the card and into the sidebar's rows, with the keyboard not in text
+  // Out of the element and into the sidebar's rows, with the keyboard not in text
   // (SPEC_KEYBOARD.md, М9). Not on the bottom bar.
   // The graph's ArrowLeft is this key too (SPEC_KEYBOARD.md, М10).
   {
@@ -324,7 +324,7 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
 
   // ── Sidebar (the keyboard's focus on the collections' rows) ───────────
   // SPEC_KEYBOARD.md, «Sidebar». Excludes the feed: while a row holds the
-  // focus no card does. The bar names ↵ by the row's state (М6).
+  // focus no element does. The bar names ↵ by the row's state (М6).
   {
     id: "sidebar-navigate",
     name: "Navigate",

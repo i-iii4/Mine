@@ -10,7 +10,7 @@ import { clearActionFailures, NOTE_NOT_SAVED_TITLE, NOTE_SAVE_FAILED_TITLE, useA
 import { followNoteRename, isNoteHeldForEditing, noteMissingFromIndex } from "@/lib/noteEditSessions";
 import { NoteEmbedLookups } from "@/components/reading/NoteEmbed";
 import { TASK_NOTE_GONE, taskInCloudLine } from "@/components/reading/TaskCheckbox";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import type { IndexedElement, NoteBodyState, NoteEditError, NoteSaveError, SavedNoteBody, SaveNoteBodyParams } from "@/types";
 import { NoteEditor } from "./NoteEditor";
@@ -28,7 +28,7 @@ vi.mock("@/lib/commands", () => ({
   reportFocusedEditor: vi.fn(async () => undefined),
   saveNoteBody: vi.fn(),
   suggestNoteLinks: vi.fn(async () => []),
-  getBlock: vi.fn(async () => null),
+  getElement: vi.fn(async () => null),
   resolveNoteLink: vi.fn(async () => null),
   toggleTaskItem: vi.fn(),
 }));
@@ -38,7 +38,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
   renderMermaid: vi.fn(() => new Promise(() => undefined)),
 }));
 
-const SLUG = "Cards/Note";
+const SLUG = "Elements/Note";
 
 beforeAll(() => {
   installCodeMirrorLayoutStubs();
@@ -48,8 +48,8 @@ function TestImage({ src, alt }: ComponentProps<"img"> & ExtraProps) {
   return <img src={src} alt={alt} />;
 }
 
-function card(slug: string, body: string, hash: string): IndexedElement {
-  return indexedBlock({ slug, body, body_hash: hash });
+function element(slug: string, body: string, hash: string): IndexedElement {
+  return indexedElement({ slug, body, body_hash: hash });
 }
 
 let failures: ReturnType<typeof useActionFailures> = [];
@@ -92,7 +92,7 @@ function fakeDisk(initial: string) {
       hash = hashFor(params.body);
       body = params.body;
     }
-    return { element: card(params.source_slug, body, hash), split_changed: false, unchanged };
+    return { element: element(params.source_slug, body, hash), split_changed: false, unchanged };
   };
   vi.mocked(saveNoteBody).mockImplementation((params) => {
     writes.push(params);
@@ -129,7 +129,7 @@ function fakeDisk(initial: string) {
     if (gone) throw { kind: "source_not_found", source_slug: SLUG } satisfies NoteEditError;
     return { body_hash: hash, body };
   });
-  vi.mocked(beginNoteEdit).mockImplementation(async (slug) => card(slug, body, hash));
+  vi.mocked(beginNoteEdit).mockImplementation(async (slug) => element(slug, body, hash));
   return {
     writes,
     get body() {
@@ -280,7 +280,7 @@ describe("the file's own changes (SPEC_EDITING.md, Л4.1, Л4.2)", () => {
     expect(view.state.doc.toString()).toBe("Body!?.");
   });
 
-  it("does not take back its text for an older card of the open card", async () => {
+  it("does not take back its text for an older element of the open element", async () => {
     const disk = fakeDisk("Body");
     const props = editorProps(SLUG, disk.body, disk.hash);
     const { rerender } = render(<NoteEditor {...props} />);
@@ -397,20 +397,20 @@ describe("a rename during the session (Л4.8)", () => {
     type(view, 4, "!");
     await waitFor(() => expect(disk.body).toBe("Body!"));
     expect(isNoteHeldForEditing(SLUG)).toBe(true);
-    act(() => followNoteRename(SLUG, "Cards/Renamed"));
+    act(() => followNoteRename(SLUG, "Elements/Renamed"));
     await settle();
-    expect(noteBodyState).toHaveBeenLastCalledWith("Cards/Renamed");
-    // The open card still shows the old name for a moment, then the new one.
+    expect(noteBodyState).toHaveBeenLastCalledWith("Elements/Renamed");
+    // The open element still shows the old name for a moment, then the new one.
     rerender(<NoteEditor {...props} />);
-    rerender(<NoteEditor {...props} slug="Cards/Renamed" />);
+    rerender(<NoteEditor {...props} slug="Elements/Renamed" />);
     await settle();
     expect(await editorView()).toBe(view);
     expect(beginNoteEdit).toHaveBeenCalledTimes(1);
     type(view, 5, "?");
-    await waitFor(() => expect(disk.writes.at(-1)?.source_slug).toBe("Cards/Renamed"));
-    expect(reportNoteEdits).toHaveBeenLastCalledWith("Cards/Renamed", false);
+    await waitFor(() => expect(disk.writes.at(-1)?.source_slug).toBe("Elements/Renamed"));
+    expect(reportNoteEdits).toHaveBeenLastCalledWith("Elements/Renamed", false);
     // The rename rewrote a link of the note itself: it comes in by itself.
-    disk.writeFromOutside("Body!? [[Renamed]]", "Cards/Renamed");
+    disk.writeFromOutside("Body!? [[Renamed]]", "Elements/Renamed");
     await waitFor(() => expect(view.state.doc.toString()).toBe("Body!? [[Renamed]]"));
     // The history went on through the rename: ⌘Z takes back the session's
     // own typing (one step, typed in a row), not the file's change.
@@ -420,19 +420,19 @@ describe("a rename during the session (Л4.8)", () => {
     expect(view.state.doc.toString()).toBe("Body [[Renamed]]");
   });
 
-  it("is another session when the card goes to another note", async () => {
+  it("is another session when the element goes to another note", async () => {
     const disk = fakeDisk("Body");
     const props = editorProps(SLUG, disk.body, disk.hash);
     const { rerender } = render(<NoteEditor {...props} />);
     const view = await editorView();
-    rerender(<NoteEditor {...props} slug="Cards/Other" />);
+    rerender(<NoteEditor {...props} slug="Elements/Other" />);
     const next = await waitFor(async () => {
       const found = await editorView();
       if (found === view) throw new Error("still the first session");
       return found;
     });
     expect(next).not.toBe(view);
-    expect(beginNoteEdit).toHaveBeenLastCalledWith("Cards/Other");
+    expect(beginNoteEdit).toHaveBeenLastCalledWith("Elements/Other");
     await waitFor(() => expect(endNoteEdit).toHaveBeenCalledWith(SLUG));
     // Back to the first note: a session of its own, opened anew.
     rerender(<NoteEditor {...props} />);
@@ -559,7 +559,7 @@ describe("news the session could not hear (Л4.1)", () => {
   it("takes an outside edit made after the session read the file and before it listened", async () => {
     const disk = fakeDisk("Body A");
     vi.mocked(beginNoteEdit).mockImplementation(async (slug) => {
-      const read = card(slug, disk.body, disk.hash);
+      const read = element(slug, disk.body, disk.hash);
       // Obsidian writes right after the read: the backend has no session to
       // tell yet, the page no handler.
       disk.writeFromOutside("Body B");

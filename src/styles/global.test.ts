@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const css = readFileSync(path.join(process.cwd(), "src/styles/global.css"), "utf8");
 
 describe("surface tokens", () => {
-  it("keeps the dark card surface visibly lifted from the page background", () => {
+  it("keeps the dark `--card` surface visibly lifted from the page background", () => {
     expect(css).toMatch(/--background:\s*oklch\(0\.14 0 0\);/);
     expect(css).toMatch(/--card:\s*oklch\(0\.17 0 0\);/);
     expect(css).not.toMatch(/--card:\s*oklch\(0\.14 0 0\);/);
@@ -37,7 +37,7 @@ describe("surface tokens", () => {
   });
 
   it("keeps one opaque line colour per theme, field frames equal to it", () => {
-    // Opaque: no alpha in any theme block; the values are pinned by the
+    // Opaque: no alpha in any theme rule; the values are pinned by the
     // colour rules (colorLaw.test.ts).
     expect(css.match(/--border:\s*oklch\([\d.]+ 0 0\);/g)).toHaveLength(4);
     for (const line of ["0\\.9394", "0\\.243"]) {
@@ -122,7 +122,7 @@ describe("menu width roles", () => {
 // «Плотность»).
 describe("menus and the chrome inset", () => {
 
-  it("keeps one chrome inset, the card's 8px round its buttons", () => {
+  it("keeps one chrome inset, the element's 8px round its buttons", () => {
     expect(css.match(/--chrome-edge-pad:\s*[^;]+;/g)).toEqual(["--chrome-edge-pad: 8px;"]);
     expect(css).not.toMatch(/--chrome-icon-edge-pad/);
     expect(css).toMatch(/--top-collection-pad-x: var\(--chrome-edge-pad\);/);
@@ -140,14 +140,14 @@ describe("menus and the chrome inset", () => {
 // decision of 07.10.2026): in the light theme the cell's edge simply cuts
 // the previews; the dark theme keeps its dissolve.
 describe("the previews' right edge", () => {
-  const block = (selector: string) => {
+  const element = (selector: string) => {
     const start = css.indexOf(`${selector} {`);
     expect(start, selector).toBeGreaterThan(-1);
     return css.slice(start, css.indexOf("}", start));
   };
 
   it("runs the light theme's previews to the guideline with no gap and no effect", () => {
-    expect(block("[data-sidebar-preview-rail]")).toMatch(/--preview-edge-gap: 0px;/);
+    expect(element("[data-sidebar-preview-rail]")).toMatch(/--preview-edge-gap: 0px;/);
     // The mask is applied only under the dark theme's selectors.
     expect(css).not.toMatch(/(?:^|\n)\[data-sidebar-thumbnail-strip\] \{[^}]*mask-image/);
     for (const gone of ["--preview-edge-alpha", "--preview-edge-blur", "--preview-edge-wash", "--preview-edge-width", "data-sidebar-preview-edge-"]) {
@@ -157,8 +157,8 @@ describe("the previews' right edge", () => {
 
   it("keeps the dark theme's dissolve and its 4px of air", () => {
     for (const theme of [':root:not([data-theme="light"])', ':root[data-theme="dark"]']) {
-      expect(block(`${theme} [data-sidebar-preview-rail]`)).toMatch(/--preview-edge-gap: 4px;/);
-      expect(block(`${theme} [data-sidebar-thumbnail-strip]`)).toMatch(/mask-image: var\(--sidebar-preview-mask\);/);
+      expect(element(`${theme} [data-sidebar-preview-rail]`)).toMatch(/--preview-edge-gap: 4px;/);
+      expect(element(`${theme} [data-sidebar-thumbnail-strip]`)).toMatch(/mask-image: var\(--sidebar-preview-mask\);/);
     }
   });
 });

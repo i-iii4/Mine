@@ -43,7 +43,7 @@ export const MENU_TEXT_LINE_HEIGHT_PX = 16 + 2 * 6;
 /** A collection picker at its tallest: the search field and a list of the
  *  most rows a menu's list shows, with the list's own inset. A typed name's
  *  refusal shows over a list of one row, and is lower than this; the words
- *  of a card that could not be made stand under the list, which gives them
+ *  of an element that could not be made stand under the list, which gives them
  *  its rows (`QuantizedMenuScrollArea` counts what stands beside it). */
 export const COLLECTION_PICKER_MAX_HEIGHT_PX =
   MENU_SEARCH_FIELD_HEIGHT_PX + MENU_MAX_VISIBLE_ROWS * MENU_ROW_HEIGHT_PX + MENU_LIST_PADDING_Y_PX.compact;
@@ -171,9 +171,9 @@ export function menuActionCloses(spec: MenuSpec, action: MenuAction): boolean {
   if (action.kind === "widget") {
     // The list of spaces: going to a space, the question about taking one
     // off the list and the three pinned actions end the menu; showing a
-    // space's folder leaves it for the next folder. A new card's collection
-    // leaves it for the card being made: the source closes the menu once
-    // the card is made, or says in it why the card could not be.
+    // space's folder leaves it for the next folder. A new element's collection
+    // leaves it for the element being made: the source closes the menu once
+    // the element is made, or says in it why the element could not be.
     switch (action.action.kind) {
       case "switch_space":
       case "forget_space":

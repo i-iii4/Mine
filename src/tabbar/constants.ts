@@ -7,7 +7,7 @@
 // restated here once and constants.test.ts reads the Rust source to keep the
 // two equal.
 
-/** A tab's label and the card gap's title: one line of the chrome's mono
+/** A tab's label and the element gap's title: one line of the chrome's mono
  *  text that dissolves at its right edge (В46; `FadeText`). */
 export const TAB_LABEL_CLASS = "flex-1 font-mono text-sm leading-none";
 
@@ -43,8 +43,8 @@ export const DROP_MARKER_WIDTH_PX = 2;
  *  gesture (`DEFAULT_CHROME_DRAG_THRESHOLD_PX` in usePressDragGesture.ts, В60). */
 export const CHROME_DRAG_THRESHOLD_PX = 4;
 
-/** Cards dropped on the bar that open this many tabs or more ask first
+/** Elements dropped on the bar that open this many tabs or more ask first
  *  (В86): Firefox asks at the same count before opening tabs together
  *  (`browser.tabs.maxOpenBeforeWarn`, 15), and a 1440 px window holds about
  *  16 tabs of `TAB_MIN_WIDTH_PX` before the strip scrolls. */
-export const CONFIRM_CARD_TABS_FROM = 15;
+export const CONFIRM_ELEMENT_TABS_FROM = 15;

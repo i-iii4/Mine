@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { MODAL_DETAIL_CLASS, MODAL_ERROR_CLASS } from "@/components/ui/modal-window";
-import { NotificationCard } from "@/components/NotificationCard";
+import { NoticePanel } from "@/components/NoticePanel";
 
 /** The space's set of conflict paths changed (ВК6). */
 export const VAULT_CONFLICTS_CHANGED_EVENT = "vault-conflicts-changed";
@@ -46,7 +46,7 @@ export const VAULT_CONFLICTS_DESCRIPTION =
 export const CONFLICT_UNANSWERED_TEXT =
   "iCloud did not answer about this note. Mine asks again when you come back to the window.";
 
-/** The note's name from its path: `Cards/Note.md` is `Note`. */
+/** The note's name from its path: `Elements/Note.md` is `Note`. */
 function noteName(path: string): string {
   const file = path.slice(path.lastIndexOf("/") + 1);
   return file.endsWith(".md") ? file.slice(0, -".md".length) : file;
@@ -75,7 +75,7 @@ export function noticeVisible(paths: readonly string[], closedWith: ReadonlySet<
   return paths.some((path) => !closedWith.has(path));
 }
 
-/** `{date}, {HH:MM}` of a version, the date as the open card shows it. */
+/** `{date}, {HH:MM}` of a version, the date as the open element shows it. */
 function versionTime(modified: string | null | undefined): string | null {
   if (!modified) return null;
   const date = new Date(modified);
@@ -159,14 +159,14 @@ export function VaultConflictsNotice({ vaultReady }: { vaultReady: boolean }) {
     <>
       {noticeVisible(paths, closedWith) && (
         <div data-vault-conflicts-notice="">
-          <NotificationCard title={title} onClose={() => setClosedWith(new Set(paths))}>
+          <NoticePanel title={title} onClose={() => setClosedWith(new Set(paths))}>
             <p className="text-sm text-muted-foreground">{text}</p>
             <div>
               <Button size="sm" onClick={() => setOpen(true)}>
                 Review
               </Button>
             </div>
-          </NotificationCard>
+          </NoticePanel>
         </div>
       )}
       {open && <VaultConflictsWindow onClose={() => setOpen(false)} />}

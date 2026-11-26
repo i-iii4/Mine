@@ -4,14 +4,14 @@ import { DndContext } from "@dnd-kit/core";
 import { Detail, preloadNoteEditor } from "@/components/Detail";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { TASK_NOTE_GONE, taskInCloudLine, taskReadOnlyLine } from "@/components/reading/TaskCheckbox";
-import { beginNoteEdit, getBlock, noteBodyState } from "@/lib/commands";
+import { beginNoteEdit, getElement, noteBodyState } from "@/lib/commands";
 import { clearActionFailures, NOTE_EDIT_FAILED_TITLE, useActionFailures } from "@/lib/actionFailures";
-import { indexedBlock, lightBlock } from "@/test/blocks";
+import { indexedElement, lightElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import type { IndexedElement, LightElement, NoteEditError } from "@/types";
 
 // SPEC_EDITING.md, Л1, Л2 (row 50.12, the user's decision of 18.10.2026 on
-// ЛВ1): the open card opens straight in the editor, with nothing turned on
+// ЛВ1): the open element opens straight in the editor, with nothing turned on
 // by the page; a body that cannot be edited stays in the reading mode, with
 // the reason the backend gives in the tab's notice.
 
@@ -22,7 +22,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
 
 vi.mock("@/lib/commands", () => ({
   reportSourceVideoPointer: vi.fn(async () => undefined),
-  getBlock: vi.fn(async () => null),
+  getElement: vi.fn(async () => null),
   resolveNoteLink: vi.fn(async () => null),
   toggleTaskItem: vi.fn(),
   beginNoteEdit: vi.fn(),
@@ -38,16 +38,16 @@ vi.mock("@/lib/commands", () => ({
   startSourceVideoDownload: vi.fn(async () => null),
   cancelSourceVideoDownload: vi.fn(async () => null),
   sourceVideoDownloadStatus: vi.fn(async () => null),
-  listCardAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
+  listElementAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
 }));
 
-const SLUG = "Cards/Note";
+const SLUG = "Elements/Note";
 const BODY = "# Note\n\nThe text of the note.";
 
 beforeAll(async () => {
   installCodeMirrorLayoutStubs();
-  // The editor's part of the bundle is loaded before a card opens, as the
-  // card's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
+  // The editor's part of the bundle is loaded before an element opens, as the
+  // element's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
   // when its session opens, not after the module's import, whose time
   // depends on how busy the machine is.
   await preloadNoteEditor();
@@ -60,16 +60,16 @@ function FailureProbe() {
 }
 
 function whole(overrides: Partial<IndexedElement> = {}): IndexedElement {
-  return indexedBlock({ slug: SLUG, body: BODY, body_hash: "hash-0", display_title: "Note", ...overrides });
+  return indexedElement({ slug: SLUG, body: BODY, body_hash: "hash-0", display_title: "Note", ...overrides });
 }
 
-function openCard(block: LightElement | IndexedElement) {
+function openElement(element: LightElement | IndexedElement) {
   return render(
     <TooltipProvider>
       <DndContext>
         <FailureProbe />
         <Detail
-          block={block}
+          element={element}
           vaultPath="/vault"
           thumbsRootPath="/thumbs"
           tags={[]}
@@ -87,7 +87,7 @@ function openCard(block: LightElement | IndexedElement) {
   );
 }
 
-/** The editor's text box once it stands in the open card. */
+/** The editor's text box once it stands in the open element. */
 async function editorIn(container: HTMLElement): Promise<HTMLElement> {
   // The session opens on the backend's answer: the editor stands once those
   // promises have settled.
@@ -109,14 +109,14 @@ beforeEach(() => {
   vi.mocked(beginNoteEdit).mockImplementation(async (slug) => whole({ slug }));
   vi.mocked(noteBodyState).mockReset();
   vi.mocked(noteBodyState).mockResolvedValue({ body: BODY, body_hash: "hash-0" });
-  vi.mocked(getBlock).mockReset();
-  vi.mocked(getBlock).mockResolvedValue(null);
+  vi.mocked(getElement).mockReset();
+  vi.mocked(getElement).mockResolvedValue(null);
   clearActionFailures();
 });
 
-describe("which card opens in the editor (Л1, Л2)", () => {
-  it("opens a card with its whole body straight in the editor, nothing turned on (Л1, Л2.1)", async () => {
-    const { container } = openCard(whole());
+describe("which element opens in the editor (Л1, Л2)", () => {
+  it("opens an element with its whole body straight in the editor, nothing turned on (Л1, Л2.1)", async () => {
+    const { container } = openElement(whole());
     const content = await editorIn(container);
     expect(beginNoteEdit).toHaveBeenCalledWith(SLUG);
     expect(content).toHaveAttribute("aria-label", "Text of Note.md");
@@ -125,22 +125,22 @@ describe("which card opens in the editor (Л1, Л2)", () => {
     expect(container.querySelector("button[aria-label='Edit'], button[aria-label='Done']")).toBeNull();
   });
 
-  it("opens a media card's body under its media in the editor (Л2.7)", async () => {
+  it("opens a media element's body under its media in the editor (Л2.7)", async () => {
     const body = "Text under the video.";
     const media = whole({ element_kind: "media", frontmatter_type: "video", media_file: "Media/clip.mp4", body, preview_text: body });
     vi.mocked(beginNoteEdit).mockResolvedValue(media);
-    const { container } = openCard(media);
+    const { container } = openElement(media);
     const content = await editorIn(container);
     expect(beginNoteEdit).toHaveBeenCalledWith(SLUG);
     expect(content.textContent).toContain(body);
     expect(container.querySelector("video")).not.toBeNull();
   });
 
-  it("keeps the feed's start of the body in the reading mode, and opens the editor once the whole card comes (Л2.1)", async () => {
-    let read: (block: IndexedElement) => void = () => undefined;
-    vi.mocked(getBlock).mockImplementation(() => new Promise((resolve) => { read = resolve; }));
-    const light = lightBlock({ slug: SLUG, body: BODY, display_title: "Note" });
-    const { container } = openCard(light);
+  it("keeps the feed's start of the body in the reading mode, and opens the editor once the whole element comes (Л2.1)", async () => {
+    let read: (element: IndexedElement) => void = () => undefined;
+    vi.mocked(getElement).mockImplementation(() => new Promise((resolve) => { read = resolve; }));
+    const light = lightElement({ slug: SLUG, body: BODY, display_title: "Note" });
+    const { container } = openElement(light);
     await settle();
     expect(container.querySelector("[data-article-body]")).not.toBeNull();
     expect(beginNoteEdit).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe("which card opens in the editor (Л1, Л2)", () => {
   });
 
   it("never opens a collection page in the editor and never asks the backend (Л2.5)", async () => {
-    const { container } = openCard(whole({ element_kind: "channel", frontmatter_type: "channel" }));
+    const { container } = openElement(whole({ element_kind: "channel", frontmatter_type: "channel" }));
     await settle();
     expect(container.querySelector("[data-article-body]")).not.toBeNull();
     expect(container.querySelector(".mine-note-editor")).toBeNull();
@@ -158,8 +158,8 @@ describe("which card opens in the editor (Л1, Л2)", () => {
     expect(failures).toEqual([]);
   });
 
-  it("asks nothing for a link card, whose page has no body to edit", async () => {
-    const { container } = openCard(whole({ element_kind: "link", frontmatter_type: "link", url: "https://example.com", body: "" }));
+  it("asks nothing for a link element, whose page has no body to edit", async () => {
+    const { container } = openElement(whole({ element_kind: "link", frontmatter_type: "link", url: "https://example.com", body: "" }));
     await settle();
     expect(container.querySelector(".mine-note-editor")).toBeNull();
     expect(beginNoteEdit).not.toHaveBeenCalled();
@@ -174,7 +174,7 @@ describe("which card opens in the editor (Л1, Л2)", () => {
   for (const [what, refusal, line] of refusals) {
     it(`shows a note ${what} in the reading mode, ${line ? "saying why" : "with nothing to say"} (Л2.8)`, async () => {
       vi.mocked(beginNoteEdit).mockRejectedValue(refusal);
-      const { container } = openCard(whole());
+      const { container } = openElement(whole());
       await waitFor(() => expect(beginNoteEdit).toHaveBeenCalledWith(SLUG), { timeout: 5000 });
       await settle();
       expect(container.querySelector("[data-article-body]")).not.toBeNull();

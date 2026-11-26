@@ -449,7 +449,7 @@ async function verifyCardHoverOutline(page) {
     // with no step under the pointer answers nothing (SPEC_ELEMENT_STATES.md, С7.5).
     await page.mouse.move(box.x + target.x - 1, box.y + target.y);
     await page.mouse.move(box.x + target.x, box.y + target.y);
-    await page.waitForSelector("[data-graph-card-hover-preview]", { timeout: 2000 });
+    await page.waitForSelector("[data-graph-element-hover-preview]", { timeout: 2000 });
     after = await canvasScreenshot(page);
   } finally {
     probe = await page.evaluate(() => window.__MINE_GRAPH_HOVER_PROBE__?.finish());
@@ -1156,7 +1156,7 @@ async function runTheme(browser, theme) {
  *  for the dev route (installAuditTauriMocks). */
 function graphAssetAddress(path) {
   if (path.startsWith("/feed-scroll-audit/")) return path;
-  const card = path.match(/\/graph-audit\/thumbs\/graph-card-(\d+)(?:\.(?:micro|zoom|preview-\d+))?\.jpg$/);
+  const card = path.match(/\/graph-audit\/thumbs\/graph-element-(\d+)(?:\.(?:micro|zoom|preview-\d+))?\.jpg$/);
   return card ? `/feed-scroll-audit/audit-${Number(card[1]) % 6}.svg` : null;
 }
 

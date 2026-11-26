@@ -51,7 +51,7 @@ describe("createTabViewReporter (SPEC_TABS.md, В31)", () => {
     let offset = 0;
     const send = vi.fn(async (_view: TabView) => {});
     const reporter = createTabViewReporter({
-      read: () => view({ scroll_anchor: { slug: "card", offset_px: offset } }),
+      read: () => view({ scroll_anchor: { slug: "element", offset_px: offset } }),
       send,
       lastReported: view(),
     });

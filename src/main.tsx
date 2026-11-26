@@ -7,7 +7,7 @@ import { installMotionLevel } from "@/lib/motion";
 import { installMotionInput } from "@/lib/motionInput";
 import { installFocusRingLog } from "@/lib/focusRingLog";
 import { followWindowLiveResize } from "@/lib/windowLiveResize";
-import { applyCardRadius, getStoredCardRadius } from "@/lib/cardRadius";
+import { applyElementRadius, getStoredElementRadius } from "@/lib/elementRadius";
 import { applyDensity, getStoredDensity } from "@/lib/density";
 import { followWindowButtonStyle } from "@/lib/buttonStyle";
 import {
@@ -19,7 +19,7 @@ import {
 import { App } from "./App";
 import { getVaultPath, recordStartupMilestone, reportNativeShellSmoke, tabPainted } from "@/lib/commands";
 import { installControlCharGuard } from "@/lib/controlCharGuard";
-import { startCardPictureVersions } from "@/lib/pictureVersions";
+import { startElementPictureVersions } from "@/lib/pictureVersions";
 import { answerSwipeQuestion } from "@/lib/horizontalScroller";
 import { scheduleAfterNextPaint } from "@/lib/startup";
 import { followMenuPanel } from "@/lib/menuPanelSource";
@@ -35,10 +35,10 @@ document.documentElement.dataset.appStarted = "";
 // control characters into fields (SPEC_TABS.md, В80): one guard for the page.
 installControlCharGuard();
 
-// Every picture made from a card takes a new address once the card's
+// Every picture made from an element takes a new address once the element's
 // pictures are written again, before the page draws one
 // (SPEC_THUMBNAILS.md, «Адрес картинки»).
-void startCardPictureVersions();
+void startElementPictureVersions();
 
 // The two-finger swipe asks the page what stands under the pointer
 // (SPEC_NARROW_WINDOW.md, У17).
@@ -59,7 +59,7 @@ installFocusRingLog();
 // The person holding the window's edge: the sidebar crosses its threshold
 // on the spring at every level (SPEC_MOTION_LEVELS.md, С3).
 followWindowLiveResize();
-applyCardRadius(getStoredCardRadius());
+applyElementRadius(getStoredElementRadius());
 applyDensity(getStoredDensity());
 applyInterfaceFont(getStoredInterfaceFont());
 applyContentFont(getStoredContentFont());
@@ -129,8 +129,8 @@ function StartupPaintReporter() {
 void hydrateCommandOverrides();
 watchCommandOverrides();
 
-const rootElement = document.getElementById("root");
-if (!rootElement) {
+const rootNode = document.getElementById("root");
+if (!rootNode) {
   throw new Error("Root element not found. Check index.html for div#root.");
 }
 
@@ -154,13 +154,13 @@ const connectIconsRoute = import.meta.env.DEV && window.location.pathname === "/
 const textLadderRoute = import.meta.env.DEV && window.location.pathname === "/__text-ladder";
 // One slice of the window with macOS buttons and with the retro tile, in both themes.
 const buttonsDecisionRoute = import.meta.env.DEV && window.location.pathname === "/__buttons-decision";
-// The first opening of a space from iCloud: notice, cards and feed, for acceptance.
+// The first opening of a space from iCloud: notice, elements and feed, for acceptance.
 const cloudOpenRoute = import.meta.env.DEV && window.location.pathname === "/__cloud-open";
 // The onboarding screen by screen: first launch, opening a folder, an empty one.
 const onboardingRoute = import.meta.env.DEV && window.location.pathname === "/__onboarding";
 // Every modal window of the app open at once, one frame each.
 const popupsRoute = import.meta.env.DEV && window.location.pathname === "/__popups";
-// The open card in the editor over a made-up backend (SPEC_EDITING.md, Л17).
+// The open element in the editor over a made-up backend (SPEC_EDITING.md, Л17).
 const editingRoute = import.meta.env.DEV && window.location.pathname === "/__editing";
 const nativeShellSmokeRoute = new URLSearchParams(window.location.search)
   .has("mine-native-shell-smoke");
@@ -188,9 +188,9 @@ function installAuditTauriMocks() {
     if (normalizedPath.startsWith("/feed-scroll-audit/")) {
       return normalizedPath;
     }
-    const graphCardMatch = normalizedPath.match(/\/graph-audit\/thumbs\/graph-card-(\d+)(?:\.(?:micro|zoom|preview-\d+))?\.jpg$/);
-    if (graphCardMatch) {
-      const assetIndex = Number(graphCardMatch[1]) % 6;
+    const graphElementMatch = normalizedPath.match(/\/graph-audit\/thumbs\/graph-element-(\d+)(?:\.(?:micro|zoom|preview-\d+))?\.jpg$/);
+    if (graphElementMatch) {
+      const assetIndex = Number(graphElementMatch[1]) % 6;
       return `/feed-scroll-audit/audit-${assetIndex}.svg`;
     }
     if (auditRoute === "cold-space") {
@@ -408,7 +408,7 @@ function NativeShellSmokeRoute() {
   return <div data-native-shell-smoke={status}>{status}</div>;
 }
 
-ReactDOM.createRoot(rootElement).render(
+ReactDOM.createRoot(rootNode).render(
   <React.StrictMode>
     <ErrorBoundary>
       <TooltipProvider>

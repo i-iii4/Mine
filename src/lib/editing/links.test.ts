@@ -36,17 +36,17 @@ function makeView(doc: string) {
   return { view, host };
 }
 
-/** A press and a click on `element`, as the pointer makes them. */
-function click(element: Element, init: MouseEventInit = {}) {
+/** A press and a click on `node`, as the pointer makes them. */
+function click(node: Element, init: MouseEventInit = {}) {
   const options = { bubbles: true, cancelable: true, button: 0, ...init };
-  const pressed = element.dispatchEvent(new MouseEvent("mousedown", options));
-  element.dispatchEvent(new MouseEvent("mouseup", options));
-  const clicked = element.dispatchEvent(new MouseEvent("click", options));
+  const pressed = node.dispatchEvent(new MouseEvent("mousedown", options));
+  node.dispatchEvent(new MouseEvent("mouseup", options));
+  const clicked = node.dispatchEvent(new MouseEvent("click", options));
   return { pressDefault: pressed, clickDefault: clicked };
 }
 
 function drawnLink(view: EditorView, text: string): HTMLElement {
-  const found = [...view.contentDOM.querySelectorAll<HTMLElement>("a")].find((element) => element.textContent === text);
+  const found = [...view.contentDOM.querySelectorAll<HTMLElement>("a")].find((node) => node.textContent === text);
   if (!found) throw new Error(`no drawn link “${text}”`);
   return found;
 }

@@ -472,7 +472,7 @@ Frontend feed-video runtime теперь использует единый poste
               │  cache/audio/        │
               │  manifests/          │
               │  cloud-waits.json    │
-              │  first-card.json     │
+              │  first-element.json     │
               │  owner-path.json     │
               └──────────────────────┘
 ```
@@ -692,12 +692,12 @@ UI contract:
   переход строк в узкие (`sidebarRowsMorph.ts`). Пружина 0,3 с, принятая для
   стопки, живёт в `src/lib/spring.ts`: на ней идут поворот знака строки List,
   переход List и таблицы и окно превью. Выбор вида открытой карточки
-  (`cardView.ts`) хранит `storedChoice` (`src/lib/storedChoice.ts`): свой ключ
+  (`elementView.ts`) хранит `storedChoice` (`src/lib/storedChoice.ts`): свой ключ
   `localStorage`, чтение React через `useSyncExternalStore`. Вид List
   постоянный: шаг 24 px и оглавление; столбцы строк всегда Name, Previews,
   Count (решение пользователя 15.11.2026). Обводку миниатюр меню рисует CSS по атрибуту
   `data-thumb-edge`, граф рисует ту же обводку на холсте цветами
-  `cardOutline` и `cardHoverOutline` темы холста.
+  `elementOutline` и `elementHoverOutline` темы холста.
 - Что называет верхний ряд, решает одна функция `topRowShowsPlace`
   (`src/lib/topRowPath.ts`) по положению бокового меню (рядом с лентой или
   скрыто) и виду открытой карточки (нет, полный вид, окно карточки): ряд
@@ -716,15 +716,15 @@ UI contract:
   его явно, а CI выполняет `cargo +1.88.0 check --workspace --all-targets
   --locked`.
 - `Grid.tsx` использует собственный windowed masonry renderer: карточки позиционируются абсолютно, контейнер получает вычисленную `totalHeight`, в DOM остаются только видимые элементы плюс overscan.
-- Геометрия карточки больше не должна выводиться из независимых эвристик в `Card.tsx` и `cardHeight.ts`. Введён общий descriptor-driven слой (`src/lib/cardLayout.ts`): variant карточки, preview text и media geometry вычисляются один раз и затем используются и для рендера, и для расчёта высоты.
+- Геометрия карточки больше не должна выводиться из независимых эвристик в `FeedElement.tsx` и `elementHeight.ts`. Введён общий descriptor-driven слой (`src/lib/elementLayout.ts`): variant карточки, preview text и media geometry вычисляются один раз и затем используются и для рендера, и для расчёта высоты.
 - Контентные карточки больше не кодируют spacing через variant-specific `mt-*` ветки. Введён slot-based contract: frame карточки задаёт общий inset, media идёт первой, а текстовые слоты живут единым text-stack ниже (`media -> display title/preview -> author`). Внутренние gap'ы появляются только между реально существующими соседними слотами. Это устраняет phantom top gap и сохраняет системный отступ под media.
 - Layout generation теперь keyed by `layoutGenerationKey = route + exact column geometry (cw|cc) + ordered block layout fingerprint`. Ключ строится по точной геометрии колонок (`columnWidth`, `columnCount`), а не по сырому `parentWidth`: masonry — чистая функция от `(columnWidth, columnCount, gap, heights)`, поэтому `layoutCache` переживает sub-column resize (полоса прокрутки, несколько px сайдбара), а не инвалидируется на каждый пиксель. Fingerprint включает layout-relevant content блока, в том числе `preview_manifest`, поэтому same-id content/preview changes не могут reuse stale heights/layout.
 - `VirtualMasonryLayout` не имеет `key={generationKey}`: смена поколения обновляет позиции через React reconciliation по `block.id`, а не размонтирует все смонтированные карточки. Раньше пагинация, `thumb:updated` и каждый пиксель ресайза пересоздавали `<img>` и сбрасывали играющие видео.
-- `reconcileBlocks` (`src/lib/blockIdentity.ts`) сохраняет object-identity неизменённых блоков и всего массива при рефреше снапшота — снимает каскад «новый массив → пересчёт всего». Word-метрики следствием инкрементальны: `wordWidthsMap` мержится, а не очищается, и прунится до живого множества блоков (отредактированный блок идёт через скелетон до переизмерения).
+- `reconcileElements` (`src/lib/elementIdentity.ts`) сохраняет object-identity неизменённых блоков и всего массива при рефреше снапшота — снимает каскад «новый массив → пересчёт всего». Word-метрики следствием инкрементальны: `wordWidthsMap` мержится, а не очищается, и прунится до живого множества блоков (отредактированный блок идёт через скелетон до переизмерения).
 - `thumb:updated` в ленте не рефетчит грид: введена per-slug feed thumb-версия (`?v=N` в URL тумба/постера), проброс `App → Grid → GridItem → Card`, инкремент только для slug в текущей ленте. Перезапрашивается WebView-кэшем только затронутая карточка; полный рефетч остаётся для `vault-changed`/`block:added`/`block:removed`/navigation.
 - Font metrics cache использует тот же принцип: IndexedDB word widths keyed by
-  `cacheKey = version + fontHash + blockId + measured textHash`, а не только
-  `blockId`. Поэтому редактирование текста карточки при прежнем id не может
+  `cacheKey = version + fontHash + elementId + measured textHash`, а не только
+  `elementId`. Поэтому редактирование текста карточки при прежнем id не может
   вернуть stale Canvas `measureText` metrics и сломать deterministic height.
 - `layoutCache` generation-aware: deterministic layouts кэшируются только для
   текущего generation key, а не просто по `slug` или набору ids. Старый
@@ -741,7 +741,7 @@ UI contract:
   предотвращает двухкадровую смену ширины колонок при remount/route switch.
 - Visible contract двуслойный, но live-gate больше не равен только contiguous
   prefix:
-  - `renderReadyBlockIds` — карточки, которые можно показывать как real `Card`
+  - `renderReadyElementIds` — карточки, которые можно показывать как real `Card`
     из deterministic geometry (`media`, text word metrics готовы или metrics
     attempt settled with conservative fallback);
   - `committedEndIndex` — contiguous render-ready prefix только для
@@ -750,7 +750,7 @@ UI contract:
     envelope текущего generation до завершения metrics attempt.
 - Старый `stableLayoutSnapshot` больше не участвует в visible live render path. Это устраняет системные bottom clip / white-tail баги, которые возникали, когда live card попадала внутрь stale height envelope.
 - **Direction-aware overscan**: при скролле вниз forward-overscan 2200px, backward 600px. При скролле вверх — зеркально. Это предзагружает больше карточек по направлению scroll'а, уменьшая «пустые зоны» при быстром скролле.
-- **Priority bounds**: зона ±1400px по направлению scroll'а, внутри которой карточки получают `priority=true`. Слот медиа карточки (`CardMediaSlot`) использует `loading="eager"` вместо `"lazy"` — картинки начинают fetch до того как пользователь до них доскроллит.
+- **Priority bounds**: зона ±1400px по направлению scroll'а, внутри которой карточки получают `priority=true`. Слот медиа карточки (`ElementMediaSlot`) использует `loading="eager"` вместо `"lazy"` — картинки начинают fetch до того как пользователь до них доскроллит.
 - Feed scroll readiness splits this into adaptive budgets instead of solving
   canvas feel by DOM inflation: a velocity-aware bounded render runway and a
   near image priority window driven by viewport height and scroll velocity. A
@@ -765,17 +765,17 @@ UI contract:
   item runway, so pagination does not become visible loader choreography.
   Full contract:
   [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md).
-- **CLS prevention**: слот медиа карточки (`CardMediaSlot`) получает форму артефакта превью (`aspectRatio`), картинка через `absolute inset-0 object-cover`. Размер карточки стабилен до загрузки картинки — нет layout shift.
-- `computeCardHeight()` остаётся heuristic для scheduling / placeholder geometry, но не имеет права клампить live content. Hard clamp `height + overflow hidden` валиден только внутри exact committed prefix текущего generation.
+- **CLS prevention**: слот медиа карточки (`ElementMediaSlot`) получает форму артефакта превью (`aspectRatio`), картинка через `absolute inset-0 object-cover`. Размер карточки стабилен до загрузки картинки — нет layout shift.
+- `computeElementHeight()` остаётся heuristic для scheduling / placeholder geometry, но не имеет права клампить live content. Hard clamp `height + overflow hidden` валиден только внутри exact committed prefix текущего generation.
 - Phase 11 shadow-validation publishes
   `window.__MINE_FEED_SCROLL_DEBUG__.heightDrift`: a batch-local comparison of
-  actual `MeasureCard` heights and deterministic `computeCardHeight()`
+  actual `MeasureFeedElement` heights and deterministic `computeElementHeight()`
   estimates. It reports soft/hard budget exceedances, exact-vs-fallback sample
   counts and grouping by card kind / block type. Browser acceptance requests
   this audit explicitly via `window.__MINE_REQUEST_HEIGHT_DRIFT_AUDIT__()` only
   after the scroll performance sample has been recorded, so diagnostic DOM work
   cannot inflate `settleMs`. Measured heights are no longer a production cache
-  authority; `MeasureCard` is only an explicit dev audit path. Visible
+  authority; `MeasureFeedElement` is only an explicit dev audit path. Visible
   GridItems render from deterministic geometry.
 - Gallery fallback contract: если у multi-image карточки нет подтверждённого tile preview asset, feed больше не размножает один block-level thumb на все tiles. Gallery tile падает в свой `source_path`, а block-level `slug.jpg` остаётся только single-preview fallback.
 - Tile-level `preview_path` должен означать реально существующий derived asset
@@ -1093,7 +1093,7 @@ Rationale: пользователь может открыть любой `.md` �
 | Approach | Problem |
 |---|---|
 | Навигация по индексу массива (index ± 1 / ± columnCount) | В masonry-сетке с разной высотой карточек визуальный сосед не совпадает с соседом по индексу — стрелка «вправо» перебрасывает в другой конец экрана |
-| Навигация по `getBoundingClientRect()` | Хрупко связывает focus с текущим DOM: виртуализация, preview-card с тем же `data-block-slug`, skeleton/committed phase и clipped wrappers могут оставить state без видимого выделения |
+| Навигация по `getBoundingClientRect()` | Хрупко связывает focus с текущим DOM: виртуализация, preview-card с тем же `data-element-slug`, skeleton/committed phase и clipped wrappers могут оставить state без видимого выделения |
 | Навигация по `layout.positions` внутри Grid (chosen) | Grid уже владеет masonry geometry, scrollport, committed range и viewport; сосед выбирается из layout positions по расстоянию (`primaryAxis + 3 × crossAxis`) без DOM lookup |
 
 Rationale: masonry-раскладка с round-robin распределением и переменной высотой карточек делает индексную навигацию непредсказуемой. Визуальная навигация должна соответствовать тому, что видит пользователь, но source of truth должен оставаться в Grid layout, а не в DOM. Если ручной scroll уводит прежний `focusedSlug` за пределы viewport, следующее нажатие стрелки сначала ресинхронизирует фокус с текущим viewport по `layout.positions`. App только блокирует Grid keyboard mode для Detail/dialog states и передаёт restore-сигнал после закрытия Detail.
@@ -1125,20 +1125,20 @@ open/close Detail и при смене top-menu mode; переключение �
 и без повторного `data-entered=false → true`.
 Sidebar link-editor chrome (`Channels: All / Connected`) следует тому же
 lifecycle contract. Он отражает режим просмотра/линковки, а не identity
-конкретного блока: смена `linkedBlockSlug` обновляет связанные каналы в строках,
+конкретного блока: смена `linkedElementSlug` обновляет связанные каналы в строках,
 но не перезапускает enter motion левой плашки.
 
-Открытая карточка в пути названа именем своего файла (`DetailCardFileName` в
+Открытая карточка в пути названа именем своего файла (`DetailElementFileName` в
 MainSecondaryChrome.tsx) и с 05.10.2026 не перетаскивается: щелчок (с
 16.10.2026, прежде двойной клик) открывает поле имени, и файл
-переименовывается прямо в пути через `onRenameFile` (`handleRenameBlock`,
+переименовывается прямо в пути через `onRenameFile` (`handleRenameElement`,
 команда `rename_element_file`). Пока имя набирается, команда `check_element_rename`
 отвечает теми же правилами и той же проверкой занятого имени, ничего не
 записывая (`requested_rename_slug`, `refuse_taken_name`), и причина отказа
 стоит под именем. Окно сохраняет drag-поверхность на пустых участках top
 chrome. DnD
 payload карточки всегда передаёт `{ type: "block", slug, block }` и попадает в
-`handleCardDrop(slug, tag)`. Drag overlay для block drag
+`handleElementDrop(slug, tag)`. Drag overlay для block drag
 рендерит feed-card preview фиксированной column width, а не строковый label,
 чтобы размер и визуальная модель совпадали с лентой.
 
@@ -1165,7 +1165,7 @@ payload карточки всегда передаёт `{ type: "block", slug, b
 журнал.
 
 Когда Detail открыт, sidebar становится link-editor для открытого блока:
-`App.tsx` передаёт `linkedBlockSlug`, текущие `linkedTags` и
+`App.tsx` передаёт `linkedElementSlug`, текущие `linkedTags` и
 `onToggleLinkedTag`. Если выбранный блок пришёл из лёгкого grid DTO без tags,
 полные tags догружаются через `get_element(slug)`. Верхняя surface sidebar
 показывает `Channels:` + selector `All / Connected`; `Connected` фильтрует
@@ -1431,13 +1431,13 @@ Rationale: group selection is a feed-level interaction, not a card-level
 property. `Shift+click` toggles only the clicked card. `Cmd+click` toggles it
 only on a page that is not a tab: с 03.10.2026 в странице вкладки `Cmd+click`
 открывает карточку в новой вкладке, а `Cmd+Shift+click` в новом окне
-(`onOpenBlockElsewhere`, SPEC_TABS.md, В82), и выделение там остаётся за
+(`onOpenElementElsewhere`, SPEC_TABS.md, В82), и выделение там остаётся за
 `Shift+click` и рамкой. Broader selection uses empty-area marquee drag, and
 Grid computes selected slugs from `layout.positions` rectangle intersection.
 Выделение рисуется по собственному краю карточки, без рамки снаружи (с
 28.09.2026, SPEC_ELEMENT_STATES.md, С2): GridItem несёт
 `data-feed-grid-item-selected="true"`, CSS красит линию рамки карточки в
-`--feed-selection-frame` через `--card-frame-color` и затеняет картинку;
+`--feed-selection-frame` через `--element-frame-color` и затеняет картинку;
 текстовая карточка получает только границу. Batch actions live in the secondary
 chrome row (`MainSecondaryTopBar`), не в нижнем плавающем островке: островок
 снят 23.08.2026, место уточнено 26.08.2026. Пока выделение есть, команды
@@ -1513,7 +1513,7 @@ before moving the row made every drop read as a snap-back followed by a jump.
 Backspace) идёт в одну функцию Grid `requestDeleteSelection()`: один
 выделенный элемент открывает `Delete element?`, два и более единственное окно
 группового удаления у Grid (`DeleteSelectionWindow` в
-`DeleteSelectedCardsDialog.tsx`). Части, общие с `Delete element?` (описание,
+`DeleteSelectedElementsDialog.tsx`). Части, общие с `Delete element?` (описание,
 превью медиа, уведомление `Media kept`), живут в одном модуле
 `src/components/DeleteWindowParts.tsx`. Бэкенд строит план всего выделения
 только из индекса (`prepare_delete_elements`), а удаление (`delete_elements`)
@@ -1557,7 +1557,7 @@ the window-drag threshold, the trailing click is suppressed and no dropdown is
 opened. This keeps top chrome controls usable as both controls and drag handles
 without relying on overlapping transparent drag regions.
 Reusable dropdown triggers opt into this contract only at their top-chrome call
-site. For example, `CardMoreMenu` keeps normal card-surface behavior by default,
+site. For example, `ElementMoreMenu` keeps normal card-surface behavior by default,
 but Compact Detail enables top-chrome interaction for the same trigger because
 it sits in the native titlebar replacement.
 
@@ -1682,7 +1682,7 @@ more cards". Full contract: [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_P
 |---|---|
 | Keep strict contiguous `committedEndIndex` as the only live-render gate | Deep fast-scroll can land in an unmeasured area and wait for hundreds of earlier cards to measure before current viewport cards become live |
 | Increase media preload or render overscan again | Media readiness cannot help if Grid still renders the current viewport as skeleton-only; DOM inflation also breaks the bounded renderer contract |
-| Deterministic `renderReadyBlockIds` + anti-blank scroll commit (chosen) | More explicit state model: prefix is diagnostics, deterministic viewport cards render live immediately, and native scroll cannot paint a fully empty viewport while waiting for RAF |
+| Deterministic `renderReadyElementIds` + anti-blank scroll commit (chosen) | More explicit state model: prefix is diagnostics, deterministic viewport cards render live immediately, and native scroll cannot paint a fully empty viewport while waiting for RAF |
 
 Rationale: Phase C7 proved that canvas feel has two separate readiness layers.
 The preview decode queue can prepare media ahead of the viewport, but Grid must
@@ -1690,7 +1690,7 @@ also make the current viewport renderable ahead of skipped history.
 `src/lib/gridLayoutReadiness.ts` keeps the diagnostic frontier pure and
 testable. `committedEndIndex` remains visible in developer diagnostics, but
 keyboard focus, marquee selection, autoplay and actual `GridItem` live rendering
-now use generation-safe `renderReadyBlockIds`. `useGridScroll` keeps the cheap RAF path
+now use generation-safe `renderReadyElementIds`. `useGridScroll` keeps the cheap RAF path
 for ordinary scrolling and performs a synchronous visible-window commit only
 when the current viewport would otherwise have no mounted item. The anti-blank
 check uses the scroll element's `clientHeight` when available and Grid's
@@ -1728,7 +1728,7 @@ visually aligned when row tokens change.
 
 | Approach | Problem |
 |---|---|
-| Frontend creates a new card, then loops over selected `deleteBlock` calls | Filesystem writes become partially ordered, media cleanup semantics diverge from card deletion, and relationship rewrites can happen after source cards are already gone |
+| Frontend creates a new card, then loops over selected `deleteElement` calls | Filesystem writes become partially ordered, media cleanup semantics diverge from card deletion, and relationship rewrites can happen after source cards are already gone |
 | Treat Merge as body concatenation only | Incoming links and `Mine Related Notes` from external excerpt cards keep pointing to deleted source slugs, so the note graph silently breaks |
 | One backend `merge_elements(ordered_slugs)` command (chosen) | Backend can plan the whole filesystem mutation, compose one canonical Markdown article, rewrite external references many-to-one, delete source `.md` files only after successful writes, and preserve media binaries |
 
@@ -1792,7 +1792,7 @@ not leak page-level UI into the popup.
 
 | Approach | Problem |
 |---|---|
-| Полный рефетч ленты на каждый `thumb:updated` | Во время Phase-2 backlog это тысячи `LightElement` через IPC каждые ~2 с; вдобавок `reconcileBlocks` (по object-identity) делает такой рефетч no-op'ом — пиксели тайловых постеров не обновляются вовсе |
+| Полный рефетч ленты на каждый `thumb:updated` | Во время Phase-2 backlog это тысячи `LightElement` через IPC каждые ~2 с; вдобавок `reconcileElements` (по object-identity) делает такой рефетч no-op'ом — пиксели тайловых постеров не обновляются вовсе |
 | Cache-buster по `thumb_mtime` из БД в feed | `LightElement` не несёт `thumb_mtime`; тянуть его в горячий route read — лишний вес на каждый кадр |
 | Per-slug feed thumb-версия `?v=N` (chosen) | `App` держит `Map<slug, version>`, инкремент в обработчике `thumb:updated` только для slug в текущей ленте; версия прокинута отдельным примитивным пропом `App → Grid → GridItem → Card` и дописана в URL тумба/постера |
 
@@ -1967,7 +1967,7 @@ derived store обязан вести себя как новый.
 не жалко потерять, и связывать их срок жизни со сроком жизни индекса. Поэтому
 каждое состояние — отдельный JSON в derived store: `cloud-waits.json`
 (сессии ожиданий, из которых выводится рекомендация Keep Downloaded),
-`first-card.json` (пометка показана), `owner-path.json` (кто владелец папки —
+`first-element.json` (пометка показана), `owner-path.json` (кто владелец папки —
 из него берётся отличие копии пространства от переезда). Файлы пишутся
 атомарно тем же путём, что и остальные производные артефакты.
 
@@ -2709,7 +2709,7 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
 4. **В ленте не меньше двух колонок** (`MASONRY_MIN_COLUMN_COUNT = 2`,
    [SPEC_GRID.md](SPEC_GRID.md), «Число колонок»): 220 px решают, когда
    добавить колонку, но не делают ленту одноколоночной; узкая колонка
-   ограничивает текст под медиа двумя строками (`cardTextMaxLines`, У14).
+   ограничивает текст под медиа двумя строками (`elementTextMaxLines`, У14).
 5. **Ширина меню не наследуется** (24.10.2026, SPEC_SIDEBAR_STRIP.md, ЛМ2).
    `--sidebar-width` зарегистрирована без наследования и стоит на корне и
    на элементах, которые раскладываются по ней (`src/lib/sidebarWidth.ts`):
@@ -2887,16 +2887,16 @@ Phase 50 в [PLAN.md](PLAN.md). Источник требований: конт�
 [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О1 по О16.
 Вид «Peek» группы «Element view» панели Display рядом с полным видом; функция
 продукта по решению пользователя 15.11.2026 (до него проба). Код:
-`src/components/CardPeek.tsx` (замеры и запись в DOM), `src/lib/cardPeek.ts`
-(правила движения), `src/lib/cardPeekSource.ts` (где стоят карточка и её
+`src/components/ElementPeek.tsx` (замеры и запись в DOM), `src/lib/elementPeek.ts`
+(правила движения), `src/lib/elementPeekSource.ts` (где стоят карточка и её
 картинка в ленте и на графе), `src/components/detailFrame.ts` и
 `detailMotionGate.ts` (связь окна с `Detail`), `src/components/DetailView.tsx`
-(часть сборки карточки), выбор в `src/lib/cardView.ts`.
+(часть сборки карточки), выбор в `src/lib/elementView.ts`.
 
 1. **Компонент измеряет, функции решают.** Где стоят окно и картинка
    карточки в точке движения, как идёт пружина, когда показывается
    содержимое, как идут открытие и закрытие, решают чистые функции
-   `cardPeek.ts`; `CardPeek.tsx` читает замеры и пишет преобразования.
+   `elementPeek.ts`; `ElementPeek.tsx` читает замеры и пишет преобразования.
 2. **Рамка по частям.** Окно растёт из карточки другой пропорции, а угол,
    линия и тень не переносят неравномерного масштаба. Во время движения рамка
    рисуется полосами заливки, четырьмя линиями и четырьмя углами, каждая
@@ -3001,7 +3001,7 @@ Tauri по умолчанию), приложение и native-host 11.0 (зна
    `sidebarMorphMotion` в `src/lib/sidebarLook.ts` (решения пользователя
    15.11.2026).
 4. **Окно карточки и просмотр в `Minimal` на компоновщике.** Подъём, шаг
-   подсказки и уход это одно положение (`PeekPose`, `src/lib/cardPeek.ts`)
+   подсказки и уход это одно положение (`PeekPose`, `src/lib/elementPeek.ts`)
    одного элемента; `src/lib/poseMotion.ts` ведёт его анимациями WAAPI и
    знает текущее место по кривой E (`src/lib/cubicBezier.ts`), поэтому
    следующее движение начинается с него, а часы нового движения стоят на
@@ -3060,13 +3060,13 @@ SPEC_MOTION_LEVELS.md, ОУ7). Окно карточки переходит в �
 
 1. **Окно в раскладке полного вида.** На пути к полному виду окно
    раскладывается во всю правую часть (`PeekStance` в
-   `src/components/CardPeek.tsx`), его линия на 1 px за каждым краем, где её
+   `src/components/ElementPeek.tsx`), его линия на 1 px за каждым краем, где её
    срезает край правой части; карточка внутри по `DetailFrame.fullPage`
    раскладывается и измеряет высоту как полный вид. Края рамки окна идут от
    места окна к правой части теми же частями, что при смене ширины (О12),
    место окна каждый кадр читается с невидимой коробки
-   `[data-card-peek-place]`.
-2. **Передача.** Страница (`src/App.tsx`, `cardHandover`) держит полный вид
+   `[data-element-peek-place]`.
+2. **Передача.** Страница (`src/App.tsx`, `elementHandover`) держит полный вид
    невидимым, пока окно идёт к нему, и показывает его в кадре, о котором
    окно сообщает `onHandOver("full")`; на обратном пути показывает полный
    вид, пока окно готовится, и убирает его в кадре `onHandOver("window")`.
@@ -3104,7 +3104,7 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 | Вариант | Результат выбора |
 |---|---|
 | Общее состояние в корне меню | Принято: закрывает двойной выбор во всех меню с миганием, страницы и окна меню |
-| Запрет в `NewCardCollectionPicker` (`busy`, `choosingRef`) | Не выбрано: держит только строки коллекций, и только пока карточка создаётся; карточка, созданная до конца второго мигания, снимала запрет |
+| Запрет в `NewElementCollectionPicker` (`busy`, `choosingRef`) | Не выбрано: держит только строки коллекций, и только пока карточка создаётся; карточка, созданная до конца второго мигания, снимала запрет |
 ### 070: Режимы движения: ответы одинаковы, режим меняет только результат щелчка
 
 Решение пользователя 13.11.2026. Контракт:
@@ -3119,7 +3119,7 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
    `src/lib/motion.ts`) и получает значения `Full` в любом режиме.
 2. **`Minimal` не меняет токенов.** Блока `[data-motion="minimal"]` в
    `global.css` нет. Тяжёлые движения по щелчку `Minimal` заменяет в коде:
-   окно карточки и просмотр (`cardPeek.ts`, `imagePreviewMotion.ts`), пружины
+   окно карточки и просмотр (`elementPeek.ts`, `imagePreviewMotion.ts`), пружины
    по щелчку (`springMotion()` даёт `"move"`, время `MOTION_SPRING_MOVE_MS`).
 3. **`Off` обнуляет только результат щелчка.** Блок `[data-motion="off"]`
    даёт 0,01 мс токенам Поверхности и Перемещения, а токенам Отклика только
@@ -3131,7 +3131,7 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
    командой не считается: правила клавиатурного режима ленты в «сразу» нет.
 5. **Шаг окна над подложкой** идёт на пружине окна во всех режимах; уход
    `Minimal` берёт место пружины как своё начало (`sinkPose` в
-   `CardPeek.tsx`), поэтому щелчок из шага продолжает его без скачка.
+   `ElementPeek.tsx`), поэтому щелчок из шага продолжает его без скачка.
 
 ### 071: Значения движения: основание своего вида и отношения системы
 
@@ -3206,10 +3206,10 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
    ([MenuSpecView.tsx](src/components/MenuSpecView.tsx)) и в панели, и на
    странице. Владение меню для компонента даёт хук
    ([usePanelMenu.ts](src/hooks/usePanelMenu.ts)). Состав меню карточки
-   собирает [cardMenuEntries.ts](src/lib/cardMenuEntries.ts), меню выделения
+   собирает [elementMenuEntries.ts](src/lib/elementMenuEntries.ts), меню выделения
    [groupSelectionMenu.ts](src/lib/groupSelectionMenu.ts), меню содержимого
    открытой карточки (медиафайл, коллекция новой карточки, встроенное видео)
-   [openCardMenus.ts](src/lib/openCardMenus.ts), панели `Display`
+   [openElementMenus.ts](src/lib/openElementMenus.ts), панели `Display`
    [displayMenu.ts](src/lib/displayMenu.ts), меню полосы вкладок
    [barMenus.ts](src/tabbar/barMenus.ts). Страница настроек и страница
    полосы вкладок такие же источники меню, как страница вкладки; у полосы

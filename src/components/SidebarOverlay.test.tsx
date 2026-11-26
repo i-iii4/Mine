@@ -59,18 +59,18 @@ describe("SidebarOverlay: the sidebar over the feed (SPEC_NARROW_WINDOW.md, У4 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("closes on Escape and takes it from the card under it (У6)", () => {
+  it("closes on Escape and takes it from the element under it (У6)", () => {
     const onClose = vi.fn();
     render(<Overlay open onClose={onClose} />);
-    // The open card hears Escape on the document's capture phase.
-    const card = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
-    document.addEventListener("keydown", card, true);
+    // The open element hears Escape on the document's capture phase.
+    const element = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
+    document.addEventListener("keydown", element, true);
     try {
       fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(card).toHaveReturnedWith(true);
+      expect(element).toHaveReturnedWith(true);
     } finally {
-      document.removeEventListener("keydown", card, true);
+      document.removeEventListener("keydown", element, true);
     }
   });
 

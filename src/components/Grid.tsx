@@ -1,4 +1,4 @@
-import { reportCardsRendered, scheduleAfterNextPaint } from "@/lib/startup";
+import { reportElementsRendered, scheduleAfterNextPaint } from "@/lib/startup";
 import {
   useRef,
   useState,
@@ -22,23 +22,23 @@ import { placeKey } from "@/lib/tabPage";
 import { onPointerOffMenus } from "@/lib/openMenus";
 import { useTabVisible } from "@/lib/tabVisibility";
 import { useDensity } from "@/lib/density";
-import { CardColumnWidthContext, FeedShowContext, useFeedDisplay, type FeedShow } from "@/lib/feedDisplay";
-import { Card, CardSkeleton } from "./Card";
+import { ElementColumnWidthContext, FeedShowContext, useFeedDisplay, type FeedShow } from "@/lib/feedDisplay";
+import { FeedElement, ElementSkeleton } from "./FeedElement";
 import { EmptySpaceOnboarding } from "./EmptySpaceOnboarding";
-import { MeasureCard } from "./MeasureCard";
-import { CardPointMenuHost, type CardPointMenuHandle } from "./CardHoverMenu";
+import { MeasureFeedElement } from "./MeasureFeedElement";
+import { ElementPointMenuHost, type ElementPointMenuHandle } from "./ElementHoverMenu";
 import { createPortal } from "react-dom";
 import { GroupSelectionCommands } from "./GroupSelectionCommands";
 import type { MembershipAnswer } from "./CollectionPicker";
-import { GroupSelectionCardMenu } from "./GroupSelectionCardMenu";
+import { GroupSelectionElementMenu } from "./GroupSelectionElementMenu";
 import { GroupSelectionPointMenuHost, type GroupSelectionPointMenuHandle } from "./GroupSelectionContextMenu";
 import {
   DeleteSelectionWindow,
   type DeleteSelectionAction,
   type DeleteSelectionRequest,
-} from "./DeleteSelectedCardsDialog";
+} from "./DeleteSelectedElementsDialog";
 import { roleEasing, roleMs } from "@/lib/motion";
-import { MergeCardsDialog } from "./MergeCardsDialog";
+import { MergeElementsDialog } from "./MergeElementsDialog";
 import {
   createVisibilityIndex,
   getMasonryColumnCount,
@@ -47,8 +47,8 @@ import {
   type MasonryPosition,
   type MasonryLayout,
 } from "@/lib/masonryLayout";
-import { FEED_COLUMN_MIN_WIDTH_PX, computeCardHeight } from "@/lib/cardHeight";
-import { computeFeedPlaybackSurfaceEnvelope } from "@/lib/cardHeight";
+import { FEED_COLUMN_MIN_WIDTH_PX, computeElementHeight } from "@/lib/elementHeight";
+import { computeFeedPlaybackSurfaceEnvelope } from "@/lib/elementHeight";
 import { LayoutCache } from "@/lib/layoutCache";
 import { fetchWordWidths, measureTopFirst } from "@/lib/fontMetrics";
 import { useGridScroll } from "@/hooks/useGridScroll";
@@ -79,7 +79,7 @@ import {
   collectViewportFirstMeasurementBatch,
   computeCommittedEndIndex,
   createGridLayoutReadinessDiagnostics,
-  blockHasExactDeterministicHeight,
+  elementHasExactDeterministicHeight,
   type GridLayoutReadinessDiagnostics,
 } from "@/lib/gridLayoutReadiness";
 import {
@@ -87,29 +87,29 @@ import {
   type GridViewportPaintDiagnostics,
 } from "@/lib/gridViewportDiagnostics";
 import {
-  createCardHeightDriftReport,
-  type CardHeightDriftObservation,
-  type CardHeightDriftReport,
-} from "@/lib/cardHeightDrift";
+  createElementHeightDriftReport,
+  type ElementHeightDriftObservation,
+  type ElementHeightDriftReport,
+} from "@/lib/elementHeightDrift";
 import {
   isDialogKeyboardTarget,
   isEditableKeyboardTarget,
   isOverlayKeyboardTarget,
 } from "@/lib/keyboardTargets";
 import { commandById } from "@/lib/commandRegistry";
-import { setHoveredCard, setSelectedCards, useCardLitByCollection } from "@/lib/collectionHover";
+import { setHoveredElement, setSelectedElements, useElementLitByCollection } from "@/lib/collectionHover";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { HoverIntentDragWatch, useHoverIntent } from "@/hooks/useHoverIntent";
-import { createCardLiftStore, useCardRaised, type CardLiftStore } from "@/lib/cardLift";
-import { CardCollectionsContext, type CardCollectionsNavigation } from "@/lib/cardCollections";
+import { createElementLiftStore, useElementRaised, type ElementLiftStore } from "@/lib/elementLift";
+import { ElementCollectionsContext, type ElementCollectionsNavigation } from "@/lib/elementCollections";
 import {
-  blockCanRenderFromDeterministicHeight,
-  blockSlugFromKeyboardTarget,
+  elementCanRenderFromDeterministicHeight,
+  elementSlugFromKeyboardTarget,
   clampedScrollTopForAnchor,
   feedPointerPosition,
   findLayoutNeighborSlug,
   findMarqueeSelectionSlugs,
-  findFirstCardAtOrBelowTop,
+  findFirstElementAtOrBelowTop,
   findPositionForSlug,
   findViewportPreservationAnchor,
   firstVisibleSlug,
@@ -163,7 +163,7 @@ interface FeedScrollDebug {
   priorityWindowPx: { forward: number; backward: number };
   layout?: GridLayoutReadinessDiagnostics;
   viewport?: GridViewportPaintDiagnostics;
-  heightDrift?: CardHeightDriftReport;
+  heightDrift?: ElementHeightDriftReport;
 }
 
 declare global {
@@ -186,16 +186,16 @@ function windowByDirection(
 
 // ─── Layout constants ───────────────────────────────────────────────────────
 
-// One number with the card's narrow text (SPEC_NARROW_WINDOW.md, У14).
+// One number with the element's narrow text (SPEC_NARROW_WINDOW.md, У14).
 const COLUMN_MIN_WIDTH = FEED_COLUMN_MIN_WIDTH_PX;
 const EMPTY_WORD_WIDTHS: ReadonlyMap<number, WordWidths> = new Map();
-const NO_SELECTED_BLOCKS: LightElement[] = [];
-const NO_BLOCK_IDS: ReadonlySet<number> = new Set();
-// Card gap and container insets both follow the app-wide spacing setting; they
+const NO_SELECTED_ELEMENTS: LightElement[] = [];
+const NO_ELEMENT_IDS: ReadonlySet<number> = new Set();
+// Element gap and container insets both follow the app-wide spacing setting; they
 // used to be design-variant constants baked into the alt design. See
 // src/lib/density.ts.
 const MEASUREMENT_BATCH_SIZE = 24;
-const INITIAL_COMMIT_BLOCKS = 48;
+const INITIAL_COMMIT_ELEMENTS = 48;
 const EMERGENCY_RENDER_OVERSCAN_PX = 128;
 const FEED_AUTOPLAY_MIN_VISIBLE_FRACTION = 0.5;
 const FEED_AUTOPLAY_VIEWPORT_MARGIN_RATIO = 0.5;
@@ -212,7 +212,7 @@ export const FEED_HEAVY_HYSTERESIS_FRACTION = 0.1;
 // At (or within a sub-pixel of) the very top of the feed the viewport must keep
 // showing the newest content: a prepend (new clip via clipper/import → watcher
 // refresh; feed is saved_at DESC) or any batch insert at the head should reveal
-// the new cards, not anchor the old first card and push the fresh rows above the
+// the new elements, not anchor the old first element and push the fresh rows above the
 // viewport. Above this threshold the anchor behaves normally.
 const TOP_OF_FEED_SCROLL_EPSILON_PX = 0.5;
 const EMPTY_CHANNEL_PLACEHOLDER_TEXT =
@@ -251,12 +251,12 @@ function EmptyChannelPlaceholder({
 // ─── Types ─────────────────────────────────────────────────────────────────
 
 interface GridProps {
-  blocks: LightElement[];
-  /// Reports whether a card currently holds keyboard focus, and how to open
+  elements: LightElement[];
+  /// Reports whether an element currently holds keyboard focus, and how to open
   /// it, so the bottom bar can offer Focus only when there is something to
   /// open — and act on it when pressed.
   onKeyboardFocusChange?: (activate: (() => void) | null) => void;
-  onCardMenuShortcutChange?: (activate: (() => void) | null) => void;
+  onElementMenuShortcutChange?: (activate: (() => void) | null) => void;
   onSelectionCommandChange?: (clear: (() => void) | null) => void;
   /// ArrowLeft at the feed's left edge (SPEC_KEYBOARD.md, М1). True when the
   /// sidebar took the keyboard's focus; the feed then holds none.
@@ -268,7 +268,7 @@ interface GridProps {
   thumbsRootPath?: string;
   /// Start the clipper setup flow from the empty-space onboarding.
   onInstallClipper?: () => void | Promise<void>;
-  /// Whether the space never had a card (О14): its empty feed introduces the
+  /// Whether the space never had an element (О14): its empty feed introduces the
   /// clipper. `false` once it had one: an emptied feed says so plainly and
   /// the introduction never returns (О15). `null` while unknown.
   spaceOnboardingOwed?: boolean | null;
@@ -280,13 +280,13 @@ interface GridProps {
   /// before it. Its progress arrives by event, possibly after the first paint,
   /// so an empty feed is final only once the feed is read after the pass:
   /// until then it may be a space that is still being read. Neither the
-  /// first-cards mark nor the empty-space onboarding takes it as final
+  /// first-elements mark nor the empty-space onboarding takes it as final
   /// (SPEC_AUDIT_FIXES.md, Б5.4, В5.6).
   vaultIndexing?: boolean;
   /// Open the Are.na import from the empty-space onboarding.
   /**
    * Per-slug thumbnail cache-buster. Bumped by App on a `thumb:updated` event
-   * so the affected card re-renders and refetches its regenerated
+   * so the affected element re-renders and refetches its regenerated
    * poster/thumbnail without a full grid reload. Slugs absent from the map are
    * version 0 (unversioned URLs).
    */
@@ -298,97 +298,97 @@ interface GridProps {
    *  empty one shows the empty collection's line, never the onboarding
    *  (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»). */
   location?: TabLocation;
-  /** Opens a collection, as its sidebar row does; a card's collection pill
+  /** Opens a collection, as its sidebar row does; an element's collection pill
    *  calls it (SPEC_ELEMENT_STATES.md, С9). */
   onNavigateCollection?: (collectionRef?: string) => void;
   routeSnapshotReady?: boolean;
   scrollToTop: number;
-  blockDragActive?: boolean;
+  elementDragActive?: boolean;
   detailOpen?: boolean;
   keyboardNavigationDisabled?: boolean;
   restoreFocusSlug?: string | null;
   restoreFocusSequence?: number;
-  onBlockClick: (block: LightElement) => void;
-  /// ⇧⌘-click opens the card in a new window (SPEC_TABS.md, В82). Absent on a
+  onElementClick: (element: LightElement) => void;
+  /// ⇧⌘-click opens the element in a new window (SPEC_TABS.md, В82). Absent on a
   /// page that is not a tab. ⌘-click selects on every page, as ⇧-click does.
-  onOpenBlockElsewhere?: (block: LightElement, newWindow: boolean) => void;
+  onOpenElementElsewhere?: (element: LightElement, newWindow: boolean) => void;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
-  onCreateAndAssign: (tag: string, blockSlug: string) => void;
-  onLoadBlockTags: (slugs: string[]) => Promise<Map<string, string[]>>;
+  onCreateAndAssign: (tag: string, elementSlug: string) => void;
+  onLoadElementTags: (slugs: string[]) => Promise<Map<string, string[]>>;
   onBatchSetTag: (slugs: string[], tag: string, connected: boolean) => MembershipAnswer;
   onCreateAndAssignBatch: (tag: string, slugs: string[]) => void | Promise<unknown>;
   /// The group delete window's plan, read from the index alone
   /// (SPEC_GROUP_SELECTION.md, «Batch Delete», «План»).
-  onPrepareDeleteSelectedBlocks: (slugs: string[]) => Promise<DeleteElementsPlan>;
+  onPrepareDeleteSelectedElements: (slugs: string[]) => Promise<DeleteElementsPlan>;
   /// Deletes the selection in one batch; rejects when nothing was deleted.
-  onDeleteSelectedBlocks: DeleteSelectionAction;
-  onMergeSelectedBlocks: (orderedSlugs: string[]) => void | Promise<void>;
+  onDeleteSelectedElements: DeleteSelectionAction;
+  onMergeSelectedElements: (orderedSlugs: string[]) => void | Promise<void>;
   onGroupSelectionStart?: () => void;
-  /// A card's action menu opened or closed. The feed above needs this to keep
-  /// the card in place while its menu is open, even after an edit drops it out
+  /// An element's action menu opened or closed. The feed above needs this to keep
+  /// the element in place while its menu is open, even after an edit drops it out
   /// of the current collection.
-  onCardMenuOpenChange?: (slug: string, open: boolean) => void;
-  onRequestRename: (block: LightElement) => void;
+  onElementMenuOpenChange?: (slug: string, open: boolean) => void;
+  onRequestRename: (element: LightElement) => void;
   onRequestDelete: (slug: string) => void;
   onColumnCountChange?: (count: number) => void;
   heightDriftAuditMode?: boolean;
-  hasMoreBlocks?: boolean;
-  loadingMoreBlocks?: boolean;
-  onLoadMoreBlocks?: () => void;
+  hasMoreElements?: boolean;
+  loadingMoreElements?: boolean;
+  onLoadMoreElements?: () => void;
   /**
    * The feed scrolled or reflowed. `read` tells where it stands now: the
-   * first card whose top edge is at or below the feed's top edge and that
+   * first element whose top edge is at or below the feed's top edge and that
    * distance, or null at the very top. Read on demand, so a scroll costs the
    * caller nothing until it reports (SPEC_TABS.md, В31).
    */
   onScrollPositionChange?: (read: () => TabScrollAnchor | null) => void;
   /**
-   * Where a restored tab stood (В40): once that card and every card above it
-   * have their height, the feed scrolls so the card's top sits `offset_px`
+   * Where a restored tab stood (В40): once that element and every element above it
+   * have their height, the feed scrolls so the element's top sits `offset_px`
    * below the feed's top, once per request. The caller hands it over only
-   * when the card is in `blocks`.
+   * when the element is in `elements`.
    */
   restoreScrollAnchor?: TabScrollAnchor | null;
   onScrollAnchorRestored?: () => void;
   /**
-   * Whether the card under the pointer marks its collections in the sidebar
-   * (SPEC_ELEMENT_STATES.md, С4). The keyboard-focused card always does.
+   * Whether the element under the pointer marks its collections in the sidebar
+   * (SPEC_ELEMENT_STATES.md, С4). The keyboard-focused element always does.
    */
 }
 
 interface GridContext {
   vaultPath: string;
   thumbsRootPath?: string;
-  /** Design-variant top inset between the chrome and the first card row. */
+  /** Design-variant top inset between the chrome and the first element row. */
   gridTopInset: number;
   focusedSlug: string | null;
   pinnedActionMenuSlug: string | null;
-  /** The card a right click's menu holds in its hover look (С7.8). */
+  /** The element a right click's menu holds in its hover look (С7.8). */
   menuHeldSlug: string | null;
   selectedSlugs: ReadonlySet<string>;
-  selectedBlocks: readonly LightElement[];
+  selectedElements: readonly LightElement[];
   actionMenuRequest: { slug: string; sequence: number } | null;
   selectionBatchMenuRequest: { slug: string; sequence: number } | null;
   hoverEnabled: boolean;
-  /** The card the pointer has arrived on, for its lift (SPEC_ELEMENT_STATES.md, С8.6). */
-  cardLift: CardLiftStore;
+  /** The element the pointer has arrived on, for its lift (SPEC_ELEMENT_STATES.md, С8.6). */
+  elementLift: ElementLiftStore;
   onGridItemPointerMove: (slug: string, event: ReactPointerEvent<HTMLDivElement>) => void;
   onKeyboardActionMenuOpenChange: (slug: string, open: boolean) => void;
-  onCardMenuOpenChange?: (slug: string, open: boolean) => void;
+  onElementMenuOpenChange?: (slug: string, open: boolean) => void;
   onClearSelection: () => void;
-  onModifiedCardClick: (block: LightElement, event: ReactMouseEvent<HTMLDivElement>) => boolean;
-  onBlockClick: (block: LightElement) => void;
+  onModifiedElementClick: (element: LightElement, event: ReactMouseEvent<HTMLDivElement>) => boolean;
+  onElementClick: (element: LightElement) => void;
   tags: TagCount[];
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
-  onCreateAndAssign: (tag: string, blockSlug: string) => void;
-  onLoadBlockTags: (slugs: string[]) => Promise<Map<string, string[]>>;
+  onCreateAndAssign: (tag: string, elementSlug: string) => void;
+  onLoadElementTags: (slugs: string[]) => Promise<Map<string, string[]>>;
   onBatchSetTag: (slugs: string[], tag: string, connected: boolean) => MembershipAnswer;
   onCreateAndAssignBatch: (tag: string, slugs: string[]) => void | Promise<unknown>;
   /** `requestDeleteSelection()` of the feed: the ⌘K menu's `Delete`. */
   onRequestDeleteSelection: () => void;
-  onMergeSelectedBlocks: () => void;
-  onRequestRename: (block: LightElement) => void;
+  onMergeSelectedElements: () => void;
+  onRequestRename: (element: LightElement) => void;
   onRequestDelete: (slug: string) => void;
 }
 
@@ -423,8 +423,8 @@ function cancelIdleTask(handle: number): void {
  *  SPEC_MOTION_LEVELS.md, РД1): the role's tokens, Off at once by them. */
 const FEED_INSET_TRANSITION =
   "padding-left var(--motion-move) var(--motion-move-ease), padding-right var(--motion-move) var(--motion-move-ease)";
-/** At most this many cards move smoothly at once; past it they jump. */
-const CARD_MOVE_LIMIT = 120;
+/** At most this many elements move smoothly at once; past it they jump. */
+const ELEMENT_MOVE_LIMIT = 120;
 
 // ─── Heavy autoplay pool arbitration ───────────────────────────────────────
 
@@ -533,9 +533,9 @@ export function selectActiveHeavyPlaybackSlugs(
 // ─── Grid component ────────────────────────────────────────────────────────
 
 export function Grid({
-  blocks,
+  elements,
   onKeyboardFocusChange,
-  onCardMenuShortcutChange,
+  onElementMenuShortcutChange,
   onKeyboardFocusLeave,
   onKeyboardFocusReturnChange,
   onSelectionCommandChange,
@@ -553,30 +553,30 @@ export function Grid({
   onNavigateCollection,
   routeSnapshotReady = true,
   scrollToTop,
-  blockDragActive = false,
+  elementDragActive = false,
   detailOpen = false,
   keyboardNavigationDisabled = false,
   restoreFocusSlug = null,
   restoreFocusSequence = 0,
-  onBlockClick,
-  onOpenBlockElsewhere,
+  onElementClick,
+  onOpenElementElsewhere,
   onToggleTag,
   onCreateAndAssign,
-  onLoadBlockTags,
+  onLoadElementTags,
   onBatchSetTag,
   onCreateAndAssignBatch,
-  onPrepareDeleteSelectedBlocks,
-  onDeleteSelectedBlocks,
-  onMergeSelectedBlocks,
+  onPrepareDeleteSelectedElements,
+  onDeleteSelectedElements,
+  onMergeSelectedElements,
   onGroupSelectionStart,
-  onCardMenuOpenChange,
+  onElementMenuOpenChange,
   onRequestRename,
   onRequestDelete,
   onColumnCountChange,
   heightDriftAuditMode = false,
-  hasMoreBlocks = false,
-  loadingMoreBlocks = false,
-  onLoadMoreBlocks,
+  hasMoreElements = false,
+  loadingMoreElements = false,
+  onLoadMoreElements,
   onScrollPositionChange,
   restoreScrollAnchor = null,
   onScrollAnchorRestored,
@@ -590,8 +590,8 @@ export function Grid({
   const tabVisible = useTabVisible();
   const spacing = useDensity();
   const layoutGap = spacing;
-  // Presentation of the cards (SPEC_FEED_DISPLAY.md, Д10 to Д16): read by the
-  // layout, the heights and every card below.
+  // Presentation of the elements (SPEC_FEED_DISPLAY.md, Д10 to Д16): read by the
+  // layout, the heights and every element below.
   const { show } = useFeedDisplay();
   const gridXInset = spacing;
   const gridTopInset = spacing;
@@ -602,13 +602,13 @@ export function Grid({
   const [feedScrollSignal, setFeedScrollSignal] = useState<FeedScrollSignal>(
     INITIAL_FEED_SCROLL_SIGNAL,
   );
-  /// The menus a right click opens, a card's and the selection's: each is a
+  /// The menus a right click opens, an element's and the selection's: each is a
   /// permanent owner opened through its handle in the click's own handler,
   /// in the menu panel or on the page, the menu's corner on the point either
   /// way (SPEC_MENU_WINDOW.md, МО10, МО19, МО41, МО68; А2, Б1). Which of the
   /// two opens is decided when the menu is summoned: that is the only moment
-  /// the clicked card and the selection are both known.
-  const cardPointMenuRef = useRef<CardPointMenuHandle<LightElement>>(null);
+  /// the clicked element and the selection are both known.
+  const elementPointMenuRef = useRef<ElementPointMenuHandle<LightElement>>(null);
   const selectionPointMenuRef = useRef<GroupSelectionPointMenuHandle>(null);
   /// The group delete window: the request it answers, and whether it is open.
   /// A closed window keeps its request while it leaves.
@@ -635,59 +635,59 @@ export function Grid({
     sequence: number;
   } | null>(null);
   const [pinnedActionMenuSlug, setPinnedActionMenuSlug] = useState<string | null>(null);
-  // The card a right click opened a menu on keeps the look the pointer's
+  // The element a right click opened a menu on keeps the look the pointer's
   // hover gives it, though the context menu holds every hover answer: while
   // the menu is up, and after it closed until the pointer shows itself off
-  // the card (SPEC_ELEMENT_STATES.md, С7.8; user's decision of 16.11.2026).
+  // the element (SPEC_ELEMENT_STATES.md, С7.8; user's decision of 16.11.2026).
   const [menuHeldSlug, setMenuHeldSlug] = useState<string | null>(null);
-  const [cardPointMenuOpen, setCardPointMenuOpen] = useState(false);
+  const [elementPointMenuOpen, setElementPointMenuOpen] = useState(false);
   const [selectionPointMenuOpen, setSelectionPointMenuOpen] = useState(false);
-  const pointMenuOpen = cardPointMenuOpen || selectionPointMenuOpen;
+  const pointMenuOpen = elementPointMenuOpen || selectionPointMenuOpen;
   useEffect(() => {
     if (menuHeldSlug === null || pointMenuOpen) return;
     return onPointerOffMenus((event) => {
-      const under = event.target instanceof Element ? event.target.closest("[data-block-slug]") : null;
-      if (under?.getAttribute("data-block-slug") !== menuHeldSlug) setMenuHeldSlug(null);
+      const under = event.target instanceof Element ? event.target.closest("[data-element-slug]") : null;
+      if (under?.getAttribute("data-element-slug") !== menuHeldSlug) setMenuHeldSlug(null);
     });
   }, [menuHeldSlug, pointMenuOpen]);
   const lastRestoreFocusSequenceRef = useRef(0);
   const lastPointerPositionRef = useRef<FeedPointerPosition | null>(null);
   const blockedPointerPositionRef = useRef<FeedPointerPosition | null>(null);
-  // The card the focus left for the sidebar, until the collection changes (М4).
+  // The element the focus left for the sidebar, until the collection changes (М4).
   const sidebarReturnSlugRef = useRef<string | null>(null);
   const horizontalStepRef = useRef<HorizontalStep | null>(null);
-  // Which card the pointer attends to reaches the sidebar through the
+  // Which element the pointer attends to reaches the sidebar through the
   // hover-intent engine, which ignores a pointer passing through, a scroll and
-  // cards sliding under a still pointer (SPEC_ELEMENT_STATES.md, С4, С7). Under
-  // the arrow keys the sidebar hears about the focused card instead, at once.
-  const pointerDrivesCardHoverRef = useRef(true);
+  // elements sliding under a still pointer (SPEC_ELEMENT_STATES.md, С4, С7). Under
+  // the arrow keys the sidebar hears about the focused element instead, at once.
+  const pointerDrivesElementHoverRef = useRef(true);
   const keyboardAnswerTimerRef = useRef<number | null>(null);
   const clearKeyboardAnswerTimer = useCallback(() => {
     if (keyboardAnswerTimerRef.current !== null) window.clearTimeout(keyboardAnswerTimerRef.current);
     keyboardAnswerTimerRef.current = null;
   }, []);
-  const [cardLift] = useState(createCardLiftStore);
-  const cardIntent = useHoverIntent(({ raised }) => {
-    cardLift.set(raised);
-    if (!pointerDrivesCardHoverRef.current) return;
+  const [elementLift] = useState(createElementLiftStore);
+  const elementIntent = useHoverIntent(({ raised }) => {
+    elementLift.set(raised);
+    if (!pointerDrivesElementHoverRef.current) return;
     clearKeyboardAnswerTimer();
     // The pointer marks no collections in the sidebar: only the keyboard's
-    // focused card and a selection do (SPEC_ELEMENT_STATES.md, С4).
-    setHoveredCard(null);
+    // focused element and a selection do (SPEC_ELEMENT_STATES.md, С4).
+    setHoveredElement(null);
   });
-  const cardIntentRef = useRef(cardIntent);
-  cardIntentRef.current = cardIntent;
+  const elementIntentRef = useRef(elementIntent);
+  elementIntentRef.current = elementIntent;
   const latestScrollTopRef = useRef(0);
   const scrollSignalSampleRef = useRef<FeedScrollSignalSample | null>(null);
   const scrollAnchorSnapshotRef = useRef<ScrollAnchorSnapshot | null>(null);
   const pendingScrollAnchorRef = useRef<PendingScrollAnchor | null>(null);
   const suppressedFocusedScrollSlugRef = useRef<string | null>(null);
   const lastViewportBlankWarningRef = useRef<string | null>(null);
-  const heightDriftReportRef = useRef<CardHeightDriftReport | null>(null);
+  const heightDriftReportRef = useRef<ElementHeightDriftReport | null>(null);
   const heightDriftIdleTaskRef = useRef<number | null>(null);
   const heightDriftAuditInputRef = useRef<{
     canMeasure: boolean;
-    blocks: readonly LightElement[];
+    elements: readonly LightElement[];
     positions: readonly MasonryPosition[];
     visibleItems: readonly MasonryPosition[];
     scrollTop: number;
@@ -695,31 +695,31 @@ export function Grid({
     targetEndIndex: number;
   } | null>(null);
 
-  // Grid production geometry is deterministic: layout is derived from block
+  // Grid production geometry is deterministic: layout is derived from element
   // data, the current column width and precomputed word metrics. DOM
-  // measurement is no longer a production source of card height; it exists
+  // measurement is no longer a production source of element height; it exists
   // only as an explicit drift-audit probe in development.
   const [wordWidthsMap, setWordWidthsMap] = useState<Map<number, WordWidths>>(new Map());
-  const [wordMetricsSettled, setWordMetricsSettled] = useState(blocks.length === 0);
+  const [wordMetricsSettled, setWordMetricsSettled] = useState(elements.length === 0);
   const [heightDriftAuditBatch, setHeightDriftAuditBatch] = useState<LightElement[]>([]);
   // Which measured text each entry of the map was computed for, and which
-  // cards still wait for theirs (src/components/grid/wordMetrics.ts). Lets the
-  // metrics effect ask only for genuinely new or edited blocks, and look only
-  // at the cards that are new objects.
+  // elements still wait for theirs (src/components/grid/wordMetrics.ts). Lets the
+  // metrics effect ask only for genuinely new or edited elements, and look only
+  // at the elements that are new objects.
   const wordMetricsLedgerRef = useRef<WordMetricsLedger | null>(null);
 
   const readGridScrollMetrics = useCallback((
-    element: HTMLElement,
+    node: HTMLElement,
     fallbackContentRect?: DOMRectReadOnly,
   ) => {
-    const style = window.getComputedStyle(element);
+    const style = window.getComputedStyle(node);
     const paddingLeft = Number.parseFloat(style.paddingLeft) || 0;
     const paddingRight = Number.parseFloat(style.paddingRight) || 0;
-    const layoutWidth = element.clientWidth > 0
-      ? Math.max(0, element.clientWidth - paddingLeft - paddingRight)
+    const layoutWidth = node.clientWidth > 0
+      ? Math.max(0, node.clientWidth - paddingLeft - paddingRight)
       : Math.max(0, fallbackContentRect?.width ?? 0);
-    const measuredViewportHeight = element.clientHeight > 0
-      ? element.clientHeight
+    const measuredViewportHeight = node.clientHeight > 0
+      ? node.clientHeight
       : Math.max(0, fallbackContentRect?.height ?? 0);
     return {
       layoutWidth,
@@ -730,7 +730,7 @@ export function Grid({
   // Scroll to top on explicit signal or channel change. A feed just mounted
   // already stands at its top, so mounting is neither: only a signal or a
   // place that changed since moves it, and nothing at mount can undo a return
-  // to a remembered card (SPEC_GRAPH_VIEW.md, «Возврат из графа»).
+  // to a remembered element (SPEC_GRAPH_VIEW.md, «Возврат из графа»).
   const scrollToTopSeenRef = useRef({ scrollToTop, routeKey });
   useEffect(() => {
     const seen = scrollToTopSeenRef.current;
@@ -794,8 +794,8 @@ export function Grid({
     };
 
     const handleScroll = () => {
-      // Cards slide under the pointer: nothing answers until they settle (С7.5).
-      cardIntentRef.current.displace();
+      // Elements slide under the pointer: nothing answers until they settle (С7.5).
+      elementIntentRef.current.displace();
       latestScrollTopRef.current = el.scrollTop;
       if (rafId !== null) return;
       rafId = requestAnimationFrame(updateScrollTop);
@@ -823,20 +823,20 @@ export function Grid({
   useEffect(() => {
     let cancelled = false;
 
-    // A block needs (re)measuring only when we have no word widths recorded for
+    // An element needs (re)measuring only when we have no word widths recorded for
     // its id, or the recorded widths were computed for a different text slice
-    // (cacheKey mismatch after an in-place edit). Blocks whose widths are still
+    // (cacheKey mismatch after an in-place edit). Elements whose widths are still
     // valid keep their exact height and stay rendered — no map reset, no
     // skeleton flash, no O(N) IndexedDB re-query on every pagination page.
     const ledger = (wordMetricsLedgerRef.current ??= createWordMetricsLedger());
-    const plan = planWordMetrics(ledger, blocks);
+    const plan = planWordMetrics(ledger, elements);
 
     // Drop the widths that no longer apply, before the early return so a
-    // removal-only change still frees the entries: the card left the feed
+    // removal-only change still frees the entries: the element left the feed
     // (channel switch, pagination reset) or was edited in place. Dropping the
-    // stale entry makes the edited block fall back to the skeleton until its
+    // stale entry makes the edited element fall back to the skeleton until its
     // recomputed widths arrive instead of being laid out at its pre-edit
-    // height, and bounds the map to the live block set across a long session.
+    // height, and bounds the map to the live element set across a long session.
     if (plan.dropped.length > 0) {
       setWordWidthsMap((prev) => {
         let next: Map<number, WordWidths> | null = null;
@@ -856,7 +856,7 @@ export function Grid({
       };
     }
 
-    // New or edited blocks have no exact height yet; hold them in the skeleton
+    // New or edited elements have no exact height yet; hold them in the skeleton
     // state until their widths arrive rather than flashing a fallback height.
     setWordMetricsSettled(false);
     const publish = (computed: Map<number, WordWidths>) => {
@@ -879,10 +879,10 @@ export function Grid({
     return () => {
       cancelled = true;
     };
-  }, [blocks]);
+  }, [elements]);
 
   // Exact masonry column geometry. The layout is a pure function of these plus
-  // the gap and block heights, so the generation key changes only when the
+  // the gap and element heights, so the generation key changes only when the
   // layout would actually change — not on every pixel of a sidebar/scrollbar
   // resize. That keeps VirtualMasonryLayout mounted and the module-level
   // layoutCache warm across sub-column-width width changes.
@@ -894,18 +894,18 @@ export function Grid({
     () => getMasonryColumnCount(parentWidth, COLUMN_MIN_WIDTH, layoutGap),
     [layoutGap, parentWidth],
   );
-  // The cards' signatures folded in order, continued from the list before:
-  // a page added to the end hashes its own cards alone, and a new width
-  // hashes none (SPEC_GRID.md, «Кэш при карточке и продолжение раскладки»).
+  // The elements' signatures folded in order, continued from the list before:
+  // a page added to the end hashes its own elements alone, and a new width
+  // hashes none (SPEC_GRID.md, «Кэш при элементе и продолжение раскладки»).
   const feedSignatureRef = useRef<FeedSignature | null>(null);
   const feedSignature = useMemo(
-    () => buildFeedSignature(blocks, feedSignatureRef.current),
-    [blocks],
+    () => buildFeedSignature(elements, feedSignatureRef.current),
+    [elements],
   );
   feedSignatureRef.current = feedSignature;
   const generationKey = useMemo<LayoutGenerationKey>(
     () => buildLayoutGenerationKey({
-      blocks,
+      elements,
       signature: feedSignature,
       routeKey,
       columnWidth,
@@ -915,27 +915,27 @@ export function Grid({
       layoutGap,
       show,
     }),
-    [blocks, columnCount, columnWidth, feedSignature, routeKey, layoutGap, show],
+    [elements, columnCount, columnWidth, feedSignature, routeKey, layoutGap, show],
   );
   const layoutViewKey = useMemo(
     () => buildLayoutViewKey({ routeKey, columnWidth, columnCount, layoutGap, show }),
     [columnCount, columnWidth, routeKey, layoutGap, show],
   );
   const heightDriftContextRef = useRef<{
-    blocks: readonly LightElement[];
+    elements: readonly LightElement[];
     generationKey: LayoutGenerationKey;
     parentWidth: number;
     wordWidthsMap: Map<number, WordWidths>;
     show: FeedShow;
   }>({
-    blocks,
+    elements,
     generationKey,
     parentWidth,
     wordWidthsMap,
     show,
   });
   heightDriftContextRef.current = {
-    blocks,
+    elements,
     generationKey,
     parentWidth,
     wordWidthsMap,
@@ -955,63 +955,63 @@ export function Grid({
   );
 
   // Exactness is stricter than "settled": after the metrics promise resolves,
-  // every block becomes render-ready (fallback heights keep the feed usable),
-  // but a generation is only cacheable when no block sits on the worst-clamped
+  // every element becomes render-ready (fallback heights keep the feed usable),
+  // but a generation is only cacheable when no element sits on the worst-clamped
   // text fallback — otherwise the oversized fallback layout gets pinned in the
   // module-level cache and survives the later arrival of exact word widths.
-  const allBlocksHaveExactHeights = useMemo(
-    () => everyHeightIsExact(blocks, wordWidthsMap, show),
-    [blocks, show, wordWidthsMap],
+  const allElementsHaveExactHeights = useMemo(
+    () => everyHeightIsExact(elements, wordWidthsMap, show),
+    [elements, show, wordWidthsMap],
   );
 
-  // The feed's cards by id and by slug, grown out of the index of the list
+  // The feed's elements by id and by slug, grown out of the index of the list
   // before (src/components/grid/feedIndex.ts).
   const feedIndexRef = useRef<FeedIndex | null>(null);
-  const feedIndex = useMemo(() => indexFeed(blocks, feedIndexRef.current), [blocks]);
+  const feedIndex = useMemo(() => indexFeed(elements, feedIndexRef.current), [elements]);
   feedIndexRef.current = feedIndex;
-  // Every card of the feed. While all of them can render it is the set of
+  // Every element of the feed. While all of them can render it is the set of
   // the render-ready ones itself, the same object whatever else changes.
-  const allBlockIds = feedIndex.ids;
-  const blocksBySlug = feedIndex.bySlug;
-  const blocksBySlugRef = useRef(blocksBySlug);
-  blocksBySlugRef.current = blocksBySlug;
-  const renderReadyBlockIds = useMemo(() => {
-    if (parentWidth <= 0) return NO_BLOCK_IDS;
-    if (wordMetricsSettled || allBlocksHaveExactHeights) return allBlockIds;
+  const allElementIds = feedIndex.ids;
+  const elementsBySlug = feedIndex.bySlug;
+  const elementsBySlugRef = useRef(elementsBySlug);
+  elementsBySlugRef.current = elementsBySlug;
+  const renderReadyElementIds = useMemo(() => {
+    if (parentWidth <= 0) return NO_ELEMENT_IDS;
+    if (wordMetricsSettled || allElementsHaveExactHeights) return allElementIds;
     const ids = new Set<number>();
-    for (const block of blocks) {
-      if (blockCanRenderFromDeterministicHeight(block, wordWidthsMap, wordMetricsSettled, show)) {
-        ids.add(block.id);
+    for (const element of elements) {
+      if (elementCanRenderFromDeterministicHeight(element, wordWidthsMap, wordMetricsSettled, show)) {
+        ids.add(element.id);
       }
     }
     return ids;
-  }, [allBlockIds, allBlocksHaveExactHeights, blocks, parentWidth, show, wordMetricsSettled, wordWidthsMap]);
+  }, [allElementIds, allElementsHaveExactHeights, elements, parentWidth, show, wordMetricsSettled, wordWidthsMap]);
 
   const committedEndIndex = useMemo(
-    () => (parentWidth > 0 && renderReadyBlockIds === allBlockIds
-      ? blocks.length - 1
-      : computeCommittedEndIndex(blocks, renderReadyBlockIds, parentWidth > 0)),
-    [allBlockIds, blocks, parentWidth, renderReadyBlockIds],
+    () => (parentWidth > 0 && renderReadyElementIds === allElementIds
+      ? elements.length - 1
+      : computeCommittedEndIndex(elements, renderReadyElementIds, parentWidth > 0)),
+    [allElementIds, elements, parentWidth, renderReadyElementIds],
   );
 
-  // The first real cards on screen: the startup milestone waits for them,
+  // The first real elements on screen: the startup milestone waits for them,
   // not for the skeletons painted while word widths are measured. An empty
   // feed is the final picture only once no index pass can still fill it: a
   // new space or a reset cache shows an empty snapshot, then the first index
   // (SPEC_AUDIT_FIXES.md, Б5.4).
-  const hasRenderedCards = committedEndIndex >= 0
-    || (routeSnapshotReady && blocks.length === 0 && !vaultIndexing);
+  const hasRenderedElements = committedEndIndex >= 0
+    || (routeSnapshotReady && elements.length === 0 && !vaultIndexing);
   useEffect(() => {
-    if (!hasRenderedCards || typeof window === "undefined") return;
-    return scheduleAfterNextPaint(reportCardsRendered);
-  }, [hasRenderedCards]);
+    if (!hasRenderedElements || typeof window === "undefined") return;
+    return scheduleAfterNextPaint(reportElementsRendered);
+  }, [hasRenderedElements]);
 
   const allCurrentGenerationDeterministic =
     wordMetricsSettled &&
     parentWidth > 0 &&
-    blocks.length > 0 &&
-    committedEndIndex === blocks.length - 1 &&
-    allBlocksHaveExactHeights;
+    elements.length > 0 &&
+    committedEndIndex === elements.length - 1 &&
+    allElementsHaveExactHeights;
 
   const publishHeightDriftReport = useCallback(
     (results: Array<{ id: number; height: number }>) => {
@@ -1034,25 +1034,25 @@ export function Grid({
           // generationKey embeds the gap, so a matching driftContext is
           // guaranteed to have been built with the current layoutGap.
           const columnWidth = deriveColumnWidth(driftContext.parentWidth, layoutGap);
-          const observations: CardHeightDriftObservation[] = [];
-          const blocksById = new Map(driftContext.blocks.map((block) => [block.id, block]));
+          const observations: ElementHeightDriftObservation[] = [];
+          const elementsById = new Map(driftContext.elements.map((element) => [element.id, element]));
           for (const result of measuredResults) {
-            const block = blocksById.get(result.id);
-            if (!block) continue;
+            const element = elementsById.get(result.id);
+            if (!element) continue;
             const wordWidths = driftContext.wordWidthsMap.get(result.id) ?? null;
-            const wordMetricsRequired = !blockHasExactDeterministicHeight(block, EMPTY_WORD_WIDTHS, driftContext.show);
+            const wordMetricsRequired = !elementHasExactDeterministicHeight(element, EMPTY_WORD_WIDTHS, driftContext.show);
             observations.push({
-              block,
+              element,
               measuredHeight: result.height,
               deterministicHeight: Math.ceil(
-                computeCardHeight(block, columnWidth, wordWidths, driftContext.show),
+                computeElementHeight(element, columnWidth, wordWidths, driftContext.show),
               ),
               wordMetricsReady: !wordMetricsRequired || wordWidths !== null,
             });
           }
           if (observations.length === 0) return;
 
-          const report = createCardHeightDriftReport({
+          const report = createElementHeightDriftReport({
             layoutGenerationKey: generationKey,
             columnWidth,
             observations,
@@ -1065,25 +1065,25 @@ export function Grid({
     [generationKey],
   );
 
-  // The columns of the layout on screen: a card keeps its column while the
+  // The columns of the layout on screen: an element keeps its column while the
   // view is the same, so a height change moves only its own column (К1).
   const columnMemoryRef = useRef<ColumnMemory | null>(null);
   const columns = useMemo(
-    () => rememberedColumns(columnMemoryRef.current, blocks, routeKey, parentWidth, show),
-    [blocks, parentWidth, routeKey, show],
+    () => rememberedColumns(columnMemoryRef.current, elements, routeKey, parentWidth, show),
+    [elements, parentWidth, routeKey, show],
   );
-  // The layout made last: a card that comes out where it stands in it keeps
+  // The layout made last: an element that comes out where it stands in it keeps
   // its position object, so it is not drawn again.
   const lastLayoutRef = useRef<MasonryLayout | null>(null);
   // The visible layout always belongs to the current generation. Production
-  // heights come from deterministic card geometry only; measured DOM heights
+  // heights come from deterministic element geometry only; measured DOM heights
   // are never fed back into layout because that feedback loop is what caused
   // scroll jumps and blank/skeleton windows during fast scroll.
   const layout = useMemo((): MasonryLayout => {
     // Nothing to place, or no width yet (before the first measure): no
     // positions, and the column geometry the rule gives this width, so the
     // reported count is never below the two-column minimum.
-    if (parentWidth <= 0 || blocks.length === 0) {
+    if (parentWidth <= 0 || elements.length === 0) {
       return {
         columnCount,
         columnWidth,
@@ -1093,7 +1093,7 @@ export function Grid({
     }
 
     const layFeed = () => layFeedOut({
-      blocks,
+      elements,
       parentWidth,
       layoutGap,
       show,
@@ -1111,21 +1111,21 @@ export function Grid({
     const fresh = layFeed();
     layoutCache.set(generationKey, fresh);
     return fresh;
-  }, [allCurrentGenerationDeterministic, blocks, columnCount, columns, columnWidth, generationKey, layoutGap, parentWidth, show, wordWidthsMap]);
+  }, [allCurrentGenerationDeterministic, elements, columnCount, columns, columnWidth, generationKey, layoutGap, parentWidth, show, wordWidthsMap]);
   lastLayoutRef.current = layout;
-  // A layout of the same view moves the mounted cards that shifted over
+  // A layout of the same view moves the mounted elements that shifted over
   // 200ms, each from where it stood; a new view stands at once (К3). Only
-  // those cards are touched: switching a transition on for the whole feed
-  // made every change restyle every card, and cost the scroll its frames.
+  // those elements are touched: switching a transition on for the whole feed
+  // made every change restyle every element, and cost the scroll its frames.
   const layoutMovesSmoothly = columns !== null;
   // The items this render mounts (`visibleItems` below), for the effect
-  // that moves them: it asks the page for their elements only when one of
+  // that moves them: it asks the page for their nodes only when one of
   // them stands elsewhere than it stood.
   const mountedItemsRef = useRef<readonly MasonryPosition[]>([]);
   useLayoutEffect(() => {
     const previous = columnMemoryRef.current;
-    const scrollElement = parentRef.current;
-    // A card moves to its new place as Перемещение (К3, Л4), by the level
+    const scrollNode = parentRef.current;
+    // An element moves to its new place as Перемещение (К3, Л4), by the level
     // whoever changed the data, a key included: the same move comes of an
     // outside edit, which has no key (УД4, п. 6).
     const moveMs = roleMs("move", "enter");
@@ -1133,41 +1133,41 @@ export function Grid({
     if (
       previous !== null
       && layoutMovesSmoothly
-      && scrollElement !== null
+      && scrollNode !== null
       && moveMs > 0
       && previous.layout.positions !== layout.positions
       // A page added to the end moves no mounted element: asking the page
-      // for their elements cost each such change 0.5 ms in WebKit
+      // for their nodes cost each such change 0.5 ms in WebKit
       // (SPEC_FEED_SCROLL_PERFORMANCE.md, «Проверка роста ленты»).
       && mountedItemsRef.current.some(({ index }) => {
         const position = layout.positions[index];
         if (position === undefined) return false;
-        const was = rememberedPositionAt(previous, columns, blocks, index)?.top;
+        const was = rememberedPositionAt(previous, columns, elements, index)?.top;
         return was !== undefined && was !== position.top;
       })
     ) {
       const moveEasing = roleEasing("move");
-      // Only a card on the page can move before the eyes: the shown cards,
+      // Only an element on the page can move before the eyes: the shown elements,
       // in the feed's order.
-      const shown = [...scrollElement.querySelectorAll<HTMLElement>("[data-feed-grid-item-slug]")]
-        .map((element) => ({ element, index: Number(element.dataset.feedGridItemIndex) }))
+      const shown = [...scrollNode.querySelectorAll<HTMLElement>("[data-feed-grid-item-slug]")]
+        .map((node) => ({ node, index: Number(node.dataset.feedGridItemIndex) }))
         .sort((first, second) => first.index - second.index);
-      // A card that changed its column means the feed was laid out anew in
+      // An element that changed its column means the feed was laid out anew in
       // spite of the memory: it stands at once, like any new view (SPEC_GRID.md,
-      // «Форма ленты»). Asked once, when the first shown card has moved.
+      // «Форма ленты»). Asked once, when the first shown element has moved.
       let kept: boolean | null = null;
       let moving = 0;
-      for (const { element, index } of shown) {
-        if (moving >= CARD_MOVE_LIMIT) break;
+      for (const { node, index } of shown) {
+        if (moving >= ELEMENT_MOVE_LIMIT) break;
         const position = layout.positions[index];
         if (position === undefined) continue;
-        const was = rememberedPositionAt(previous, columns, blocks, index)?.top;
+        const was = rememberedPositionAt(previous, columns, elements, index)?.top;
         if (was === undefined || was === position.top) continue;
-        kept ??= columnsKept(previous, columns, blocks, layout);
+        kept ??= columnsKept(previous, columns, elements, layout);
         if (!kept) break;
-        if (typeof element.animate !== "function") continue;
+        if (typeof node.animate !== "function") continue;
         moving += 1;
-        element.animate(
+        node.animate(
           [
             { transform: `translate3d(${position.left}px, ${was}px, 0)` },
             { transform: `translate3d(${position.left}px, ${position.top}px, 0)` },
@@ -1181,19 +1181,19 @@ export function Grid({
       parentWidth,
       layoutGap,
       show,
-      blocks,
+      elements,
       layout,
       wordWidths: wordWidthsMap,
       exact: allCurrentGenerationDeterministic,
     };
-  }, [allCurrentGenerationDeterministic, blocks, columns, layout, layoutGap, layoutMovesSmoothly, parentWidth, routeKey, routeSnapshotReady, show, wordWidthsMap]);
+  }, [allCurrentGenerationDeterministic, elements, columns, layout, layoutGap, layoutMovesSmoothly, parentWidth, routeKey, routeSnapshotReady, show, wordWidthsMap]);
 
   useEffect(() => {
     onColumnCountChange?.(layout.columnCount);
   }, [layout.columnCount, onColumnCountChange]);
 
   // By the positions, not by the layout object: a layout made anew whose
-  // cards did not move keeps its array of positions.
+  // elements did not move keeps its array of positions.
   const { positions: layoutPositions, totalHeight: layoutTotalHeight } = layout;
   const visibilityIndex = useMemo(
     () => createVisibilityIndex({ positions: layoutPositions, totalHeight: layoutTotalHeight }),
@@ -1215,7 +1215,7 @@ export function Grid({
 
   // The render window's edge ahead of the scroll, held while the scroll keeps
   // its direction (heldRenderOverscan). A page added to the end keeps it;
-  // another view or a changed card among those laid out drops it
+  // another view or a changed element among those laid out drops it
   // (carriedRenderEdgeHold).
   const renderEdgeHoldScope = useMemo<RenderEdgeHoldScope>(
     () => ({ view: layoutViewKey, signature: feedSignature }),
@@ -1291,19 +1291,19 @@ export function Grid({
   );
 
   const targetCommittedEndIndex = useMemo(() => {
-    if (blocks.length === 0) return -1;
-    const commitLookaheadBlocks = Math.max(
-      scrollReadinessWindows.commitLookaheadBlocks,
+    if (elements.length === 0) return -1;
+    const commitLookaheadElements = Math.max(
+      scrollReadinessWindows.commitLookaheadElements,
       visibleItems.length * 2,
     );
     const baseEnd = maxVisibleIndex >= 0
-      ? maxVisibleIndex + commitLookaheadBlocks
-      : INITIAL_COMMIT_BLOCKS - 1;
-    return Math.min(blocks.length - 1, baseEnd);
+      ? maxVisibleIndex + commitLookaheadElements
+      : INITIAL_COMMIT_ELEMENTS - 1;
+    return Math.min(elements.length - 1, baseEnd);
   }, [
-    blocks.length,
+    elements.length,
     maxVisibleIndex,
-    scrollReadinessWindows.commitLookaheadBlocks,
+    scrollReadinessWindows.commitLookaheadElements,
     visibleItems.length,
   ]);
 
@@ -1312,8 +1312,8 @@ export function Grid({
       heightDriftAuditMode &&
       wordMetricsSettled &&
       targetCommittedEndIndex >= 0 &&
-      renderReadyBlockIds.size > 0,
-    blocks,
+      renderReadyElementIds.size > 0,
+    elements,
     positions: layout.positions,
     visibleItems,
     scrollTop,
@@ -1333,10 +1333,10 @@ export function Grid({
       if (!input?.canMeasure) return;
       setHeightDriftAuditBatch(
         collectViewportFirstMeasurementBatch({
-          blocks: input.blocks,
+          elements: input.elements,
           positions: input.positions,
           visibleItems: input.visibleItems,
-          measuredBlockIds: new Set<number>(),
+          measuredElementIds: new Set<number>(),
           scrollTop: input.scrollTop,
           viewportHeight: input.viewportHeight,
           targetEndIndex: input.targetEndIndex,
@@ -1349,7 +1349,7 @@ export function Grid({
     };
   }, [
     heightDriftAuditMode,
-    renderReadyBlockIds.size,
+    renderReadyElementIds.size,
     targetCommittedEndIndex,
     wordMetricsSettled,
     wordWidthsMap.size,
@@ -1358,7 +1358,7 @@ export function Grid({
   const showEmptyChannelPlaceholder = Boolean(
     !onEverything &&
     routeSnapshotReady &&
-    blocks.length === 0,
+    elements.length === 0,
   );
   // Everything with nothing in it is a new space, not an empty filter: it is
   // the first screen a new user sees and the only place the clipper can be
@@ -1366,49 +1366,49 @@ export function Grid({
   const showEmptySpaceOnboarding = Boolean(
     onEverything &&
     routeSnapshotReady &&
-    blocks.length === 0 &&
+    elements.length === 0 &&
     !firstIndexProgress &&
     !vaultIndexing &&
     spaceOnboardingOwed === true &&
     onInstallClipper,
   );
-  // The space had cards and they are all gone: an empty feed, not a new space.
+  // The space had elements and they are all gone: an empty feed, not a new space.
   const showEmptyFeedPlaceholder = Boolean(
     onEverything &&
     routeSnapshotReady &&
-    blocks.length === 0 &&
+    elements.length === 0 &&
     !firstIndexProgress &&
     spaceOnboardingOwed === false,
   );
 
   useLayoutEffect(() => {
-    const scrollElement = parentRef.current;
+    const scrollNode = parentRef.current;
     const previous = scrollAnchorSnapshotRef.current;
 
     if (
-      scrollElement &&
+      scrollNode &&
       previous &&
       previous.routeKey === routeKey &&
       Math.abs(previous.parentWidth - parentWidth) <= 0.5 &&
       viewportHeight > 0 &&
       // At the very top of the feed, do not anchor: a head insert must reveal the
-      // new cards. Anchoring the old first card here (a batch insert of
-      // >= columnCount cards) fixes it in place and hides the fresh rows above
+      // new elements. Anchoring the old first element here (a batch insert of
+      // >= columnCount elements) fixes it in place and hides the fresh rows above
       // the viewport. Away from the top this guard is inactive and
-      // anchoring keeps the first visible card fixed when content above it moves.
+      // anchoring keeps the first visible element fixed when content above it moves.
       latestScrollTopRef.current > TOP_OF_FEED_SCROLL_EPSILON_PX &&
       // The layout object is a new one whenever the layout is made anew
-      // (blocks added/removed, a block's height changed after a preview
+      // (elements added/removed, an element's height changed after a preview
       // upgrade, word widths arrived). Re-anchoring on every layout made — not
-      // just removals — keeps the first visible card fixed when content above
+      // just removals — keeps the first visible element fixed when content above
       // the viewport grows or shrinks. When nothing above shifted, the anchor
       // resolves to the current scrollTop and the apply step below is a no-op.
       previous.layout !== layout
     ) {
       const scrollTopNow = latestScrollTopRef.current;
-      const viewportNow = scrollElement.clientHeight || viewportHeight;
-      // The anchor is a card on screen whenever one of them is still in the
-      // feed: every such card comes before any card off screen. Only without
+      const viewportNow = scrollNode.clientHeight || viewportHeight;
+      // The anchor is an element on screen whenever one of them is still in the
+      // feed: every such element comes before any element off screen. Only without
       // one is the whole previous layout read.
       const onScreen = getVisibleItemsFromIndex(
         previous.visibility,
@@ -1419,15 +1419,15 @@ export function Grid({
       ).sort((first, second) => first.index - second.index);
       const anchor = findViewportPreservationAnchor(
         onScreen,
-        previous.blocks,
-        blocksBySlug,
+        previous.elements,
+        elementsBySlug,
         scrollTopNow,
         viewportNow,
         gridTopInset,
       ) ?? findViewportPreservationAnchor(
         previous.positions,
-        previous.blocks,
-        blocksBySlug,
+        previous.elements,
+        elementsBySlug,
         scrollTopNow,
         viewportNow,
         gridTopInset,
@@ -1438,28 +1438,28 @@ export function Grid({
     }
 
     const pending = pendingScrollAnchorRef.current;
-    if (scrollElement && pending) {
+    if (scrollNode && pending) {
       if (pending.routeKey !== routeKey) {
         pendingScrollAnchorRef.current = null;
       } else {
-        const nextPosition = findPositionForSlug(layout.positions, blocks, pending.anchor.slug, pending.anchor.place);
+        const nextPosition = findPositionForSlug(layout.positions, elements, pending.anchor.slug, pending.anchor.place);
         if (!nextPosition) {
           pendingScrollAnchorRef.current = null;
-        } else if (renderReadyBlockIds.has(blocks[nextPosition.index]?.id ?? -1)) {
+        } else if (renderReadyElementIds.has(elements[nextPosition.index]?.id ?? -1)) {
           const nextScrollTop = clampedScrollTopForAnchor(
             layout,
-            scrollElement.clientHeight || viewportHeight,
+            scrollNode.clientHeight || viewportHeight,
             nextPosition,
             pending.anchor,
             gridTopInset,
           );
           pendingScrollAnchorRef.current = null;
           suppressedFocusedScrollSlugRef.current = focusedSlug;
-          if (Math.abs(scrollElement.scrollTop - nextScrollTop) > 0.5) {
-            scrollElement.scrollTop = nextScrollTop;
+          if (Math.abs(scrollNode.scrollTop - nextScrollTop) > 0.5) {
+            scrollNode.scrollTop = nextScrollTop;
             latestScrollTopRef.current = nextScrollTop;
             setScrollTop(nextScrollTop);
-            scrollElement.dispatchEvent(new Event("scroll"));
+            scrollNode.dispatchEvent(new Event("scroll"));
           }
         }
       }
@@ -1468,19 +1468,19 @@ export function Grid({
     scrollAnchorSnapshotRef.current = {
       routeKey,
       parentWidth,
-      blocks,
+      elements,
       positions: layout.positions,
       layout,
       visibility: visibilityIndex,
     };
   }, [
-    blocks,
-    blocksBySlug,
+    elements,
+    elementsBySlug,
     routeKey,
     focusedSlug,
     layout,
     parentWidth,
-    renderReadyBlockIds,
+    renderReadyElementIds,
     viewportHeight,
     visibilityIndex,
   ]);
@@ -1488,53 +1488,53 @@ export function Grid({
   // Where the feed stands, for the tab's memory. The reader works from the
   // latest geometry whenever the caller asks, so no anchor is computed per
   // scroll frame.
-  const scrollPositionInputRef = useRef({ positions: layout.positions, blocks, gridTopInset });
-  scrollPositionInputRef.current = { positions: layout.positions, blocks, gridTopInset };
+  const scrollPositionInputRef = useRef({ positions: layout.positions, elements, gridTopInset });
+  scrollPositionInputRef.current = { positions: layout.positions, elements, gridTopInset };
   const readScrollPosition = useCallback((): TabScrollAnchor | null => {
     const scrollTopNow = latestScrollTopRef.current;
     if (scrollTopNow <= TOP_OF_FEED_SCROLL_EPSILON_PX) return null;
     const input = scrollPositionInputRef.current;
-    const anchor = findFirstCardAtOrBelowTop(input.positions, input.blocks, scrollTopNow, input.gridTopInset);
+    const anchor = findFirstElementAtOrBelowTop(input.positions, input.elements, scrollTopNow, input.gridTopInset);
     return anchor ? { slug: anchor.slug, offset_px: anchor.offsetTop } : null;
   }, []);
   const onScrollPositionChangeRef = useRef(onScrollPositionChange);
   onScrollPositionChangeRef.current = onScrollPositionChange;
   useEffect(() => {
     onScrollPositionChangeRef.current?.(readScrollPosition);
-  }, [blocks, layout.positions, readScrollPosition, scrollTop]);
+  }, [elements, layout.positions, readScrollPosition, scrollTop]);
 
-  // A restored tab returns to its card (SPEC_TABS.md, В40). It waits until
-  // the card and every card above it have their height, so the cards above
+  // A restored tab returns to its element (SPEC_TABS.md, В40). It waits until
+  // the element and every element above it have their height, so the elements above
   // do not move it again, then scrolls once for this request.
   const handledScrollRestoreRef = useRef<TabScrollAnchor | null>(null);
   const onScrollAnchorRestoredRef = useRef(onScrollAnchorRestored);
   onScrollAnchorRestoredRef.current = onScrollAnchorRestored;
   useLayoutEffect(() => {
     const request = restoreScrollAnchor;
-    const scrollElement = parentRef.current;
-    if (!request || handledScrollRestoreRef.current === request || !scrollElement || viewportHeight <= 0) {
+    const scrollNode = parentRef.current;
+    if (!request || handledScrollRestoreRef.current === request || !scrollNode || viewportHeight <= 0) {
       return;
     }
-    const position = findPositionForSlug(layout.positions, blocks, request.slug);
+    const position = findPositionForSlug(layout.positions, elements, request.slug);
     if (!position || committedEndIndex < position.index) return;
     handledScrollRestoreRef.current = request;
     const nextScrollTop = clampedScrollTopForAnchor(
       layout,
-      scrollElement.clientHeight || viewportHeight,
+      scrollNode.clientHeight || viewportHeight,
       position,
       { slug: request.slug, offsetTop: request.offset_px },
       gridTopInset,
     );
-    if (Math.abs(scrollElement.scrollTop - nextScrollTop) > 0.5) {
-      scrollElement.scrollTop = nextScrollTop;
+    if (Math.abs(scrollNode.scrollTop - nextScrollTop) > 0.5) {
+      scrollNode.scrollTop = nextScrollTop;
       latestScrollTopRef.current = nextScrollTop;
       setScrollTop(nextScrollTop);
-      scrollElement.dispatchEvent(new Event("scroll"));
+      scrollNode.dispatchEvent(new Event("scroll"));
     }
     onScrollAnchorRestoredRef.current?.();
-  }, [blocks, committedEndIndex, gridTopInset, layout, restoreScrollAnchor, viewportHeight]);
+  }, [elements, committedEndIndex, gridTopInset, layout, restoreScrollAnchor, viewportHeight]);
 
-  // Priority zone — cards in this range get eager image loading.
+  // Priority zone — elements in this range get eager image loading.
   const priorityBounds = useMemo(() => {
     return {
       start: Math.max(0, scrollTop - scrollReadinessWindows.priorityBeforePx),
@@ -1590,9 +1590,9 @@ export function Grid({
   const layoutReadinessDiagnostics = useMemo(
     () => createGridLayoutReadinessDiagnostics({
       layoutGenerationKey: generationKey,
-      blocks,
+      elements,
       visibleItems,
-      measuredBlockIds: renderReadyBlockIds,
+      measuredElementIds: renderReadyElementIds,
       committedEndIndex,
       targetCommittedEndIndex,
       maxVisibleIndex,
@@ -1601,12 +1601,12 @@ export function Grid({
       measurementBatchSize: heightDriftAuditBatch.length,
     }),
     [
-      blocks,
+      elements,
       committedEndIndex,
       generationKey,
       heightDriftAuditBatch.length,
       maxVisibleIndex,
-      renderReadyBlockIds,
+      renderReadyElementIds,
       scrollTop,
       targetCommittedEndIndex,
       viewportHeight,
@@ -1624,17 +1624,17 @@ export function Grid({
 
   const publishViewportPaintDiagnostics = useCallback(() => {
     if (typeof window === "undefined") return;
-    const scrollElement = parentRef.current;
-    if (!scrollElement) return;
+    const scrollNode = parentRef.current;
+    if (!scrollNode) return;
 
     const diagnostics = createGridViewportPaintDiagnostics({
       layoutGenerationKey: generationKey,
       positions: layout.positions,
       visibleItemCount: visibleItems.length,
-      scrollTop: scrollElement.scrollTop,
-      viewportHeight: scrollElement.clientHeight || viewportHeight,
+      scrollTop: scrollNode.scrollTop,
+      viewportHeight: scrollNode.clientHeight || viewportHeight,
       layoutTotalHeight: layout.totalHeight,
-      scrollElement,
+      scrollNode,
       visibility: visibilityIndex,
     });
 
@@ -1678,11 +1678,11 @@ export function Grid({
   }, [publishViewportPaintDiagnostics]);
 
   useEffect(() => {
-    const scrollElement = parentRef.current;
-    if (!scrollElement) return;
-    scrollElement.addEventListener("scroll", publishViewportPaintDiagnostics, { passive: true });
+    const scrollNode = parentRef.current;
+    if (!scrollNode) return;
+    scrollNode.addEventListener("scroll", publishViewportPaintDiagnostics, { passive: true });
     return () => {
-      scrollElement.removeEventListener("scroll", publishViewportPaintDiagnostics);
+      scrollNode.removeEventListener("scroll", publishViewportPaintDiagnostics);
     };
   }, [publishViewportPaintDiagnostics]);
 
@@ -1697,18 +1697,18 @@ export function Grid({
   }, [routeKey]);
 
   useEffect(() => {
-    if (focusedSlug && !blocksBySlug.has(focusedSlug)) {
+    if (focusedSlug && !elementsBySlug.has(focusedSlug)) {
       suppressedFocusedScrollSlugRef.current = null;
       setFocusedSlug(null);
     }
-    if (pinnedActionMenuSlug && !blocksBySlug.has(pinnedActionMenuSlug)) {
+    if (pinnedActionMenuSlug && !elementsBySlug.has(pinnedActionMenuSlug)) {
       setPinnedActionMenuSlug(null);
     }
     setSelectedSlugs((current) => {
       let changed = false;
       const next = new Set<string>();
       for (const slug of current) {
-        if (blocksBySlug.has(slug)) {
+        if (elementsBySlug.has(slug)) {
           next.add(slug);
         } else {
           changed = true;
@@ -1716,21 +1716,21 @@ export function Grid({
       }
       return changed ? next : current;
     });
-  }, [blocksBySlug, focusedSlug, pinnedActionMenuSlug]);
+  }, [elementsBySlug, focusedSlug, pinnedActionMenuSlug]);
 
   useEffect(() => {
     if (!restoreFocusSlug || restoreFocusSequence <= lastRestoreFocusSequenceRef.current) {
       return;
     }
     lastRestoreFocusSequenceRef.current = restoreFocusSequence;
-    // The closed card takes the keyboard's focus back only while the feed is
-    // worked with the keyboard: a card opened and closed with the pointer
+    // The closed element takes the keyboard's focus back only while the feed is
+    // worked with the keyboard: an element opened and closed with the pointer
     // lands unlit (user's decision of 26.10.2026).
     if (feedInteractionMode !== "keyboard") return;
-    if (blocksBySlug.has(restoreFocusSlug)) {
+    if (elementsBySlug.has(restoreFocusSlug)) {
       setFocusedSlug(restoreFocusSlug);
     }
-  }, [blocksBySlug, feedInteractionMode, restoreFocusSequence, restoreFocusSlug]);
+  }, [elementsBySlug, feedInteractionMode, restoreFocusSequence, restoreFocusSlug]);
 
   useEffect(() => {
     if (feedInteractionMode !== "keyboard") return;
@@ -1740,23 +1740,23 @@ export function Grid({
       if (suppressedFocusedScrollSlugRef.current === focusedSlug) return;
       suppressedFocusedScrollSlugRef.current = null;
     }
-    const scrollElement = parentRef.current;
-    if (!scrollElement) return;
-    const position = findPositionForSlug(layout.positions, blocks, focusedSlug);
+    const scrollNode = parentRef.current;
+    if (!scrollNode) return;
+    const position = findPositionForSlug(layout.positions, elements, focusedSlug);
     if (!position) return;
-    const scheduledScrollTop = scrollElement.scrollTop;
+    const scheduledScrollTop = scrollNode.scrollTop;
     const rafId = requestAnimationFrame(() => {
       if (pendingScrollAnchorRef.current) return;
-      if (Math.abs(scrollElement.scrollTop - scheduledScrollTop) > 0.5) return;
+      if (Math.abs(scrollNode.scrollTop - scheduledScrollTop) > 0.5) return;
       if (suppressedFocusedScrollSlugRef.current) {
         if (suppressedFocusedScrollSlugRef.current === focusedSlug) return;
         suppressedFocusedScrollSlugRef.current = null;
       }
-      scrollPositionIntoView(scrollElement, position, gridTopInset);
+      scrollPositionIntoView(scrollNode, position, gridTopInset);
     });
     return () => cancelAnimationFrame(rafId);
     // By the layout object, a new one whenever the layout is made anew.
-  }, [blocks, feedInteractionMode, focusedSlug, layout]);
+  }, [elements, feedInteractionMode, focusedSlug, layout]);
 
   const handleGridItemPointerMove = useCallback((
     slug: string,
@@ -1784,35 +1784,35 @@ export function Grid({
     setFocusedSlug(slug);
   }, [feedInteractionMode]);
 
-  /** The live card under the pointer, as the hover-intent target key. */
+  /** The live element under the pointer, as the hover-intent target key. */
   const intentTargetAt = useCallback((target: EventTarget | null): string | null => {
     if (!(target instanceof Element)) return null;
     const item = target.closest<HTMLElement>('[data-feed-grid-item-live="true"]');
     const slug = item?.dataset.feedGridItemSlug;
-    const id = slug ? blocksBySlugRef.current.get(slug)?.id : undefined;
+    const id = slug ? elementsBySlugRef.current.get(slug)?.id : undefined;
     return id === undefined ? null : String(id);
   }, []);
 
   const handleIntentPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    cardIntent.move(intentTargetAt(event.target), event.clientX, event.clientY);
-  }, [cardIntent, intentTargetAt]);
+    elementIntent.move(intentTargetAt(event.target), event.clientX, event.clientY);
+  }, [elementIntent, intentTargetAt]);
 
   const handleIntentPointerLeave = useCallback(() => {
-    cardIntent.leave();
-  }, [cardIntent]);
+    elementIntent.leave();
+  }, [elementIntent]);
 
-  const handleCardMenuOpenChange = useCallback((slug: string, open: boolean) => {
-    cardIntent.suspend("menu", open);
-    onCardMenuOpenChange?.(slug, open);
-  }, [cardIntent, onCardMenuOpenChange]);
+  const handleElementMenuOpenChange = useCallback((slug: string, open: boolean) => {
+    elementIntent.suspend("menu", open);
+    onElementMenuOpenChange?.(slug, open);
+  }, [elementIntent, onElementMenuOpenChange]);
 
   const handleKeyboardActionMenuOpenChange = useCallback((slug: string, open: boolean) => {
     setPinnedActionMenuSlug((current) => {
       if (open) return slug;
       return current === slug ? null : current;
     });
-    onCardMenuOpenChange?.(slug, open);
-  }, [onCardMenuOpenChange]);
+    onElementMenuOpenChange?.(slug, open);
+  }, [onElementMenuOpenChange]);
 
   const clearSelection = useCallback(() => {
     setSelectedSlugs(new Set());
@@ -1820,19 +1820,19 @@ export function Grid({
   }, []);
 
   // Without a selection the list is the same empty one: a change of the feed
-  // then reaches no card through it.
-  const selectedBlocks = useMemo(
-    () => (selectedSlugs.size === 0 ? NO_SELECTED_BLOCKS : blocks.filter((block) => selectedSlugs.has(block.slug))),
-    [blocks, selectedSlugs],
+  // then reaches no element through it.
+  const selectedElements = useMemo(
+    () => (selectedSlugs.size === 0 ? NO_SELECTED_ELEMENTS : elements.filter((element) => selectedSlugs.has(element.slug))),
+    [elements, selectedSlugs],
   );
 
   /// Every `Delete` of the selection comes here: the selection bar's button,
   /// the ⌘K menu, the right-click menu and Backspace (SPEC_GROUP_SELECTION.md,
   /// «Точки входа»). One selected element opens its own `Delete element?`,
-  /// as the card's `Delete` does; the selection clears itself once the card
+  /// as the element's `Delete` does; the selection clears itself once the element
   /// leaves the feed. Two or more open the one group delete window.
   const requestDeleteSelection = useCallback(() => {
-    const slugs = selectedBlocks.map((block) => block.slug);
+    const slugs = selectedElements.map((element) => element.slug);
     const [only, ...rest] = slugs;
     if (only === undefined) return;
     if (rest.length === 0) {
@@ -1844,7 +1844,7 @@ export function Grid({
       request: { slugs, sequence: deleteSelectionSequenceRef.current },
       open: true,
     });
-  }, [onRequestDelete, selectedBlocks]);
+  }, [onRequestDelete, selectedElements]);
 
   useEffect(() => {
     if (selectedSlugs.size > 0) {
@@ -1869,10 +1869,10 @@ export function Grid({
     });
   }, []);
 
-  const handleBlockClick = useCallback((block: LightElement) => {
+  const handleElementClick = useCallback((element: LightElement) => {
     clearSelection();
-    onBlockClick(block);
-  }, [clearSelection, onBlockClick]);
+    onElementClick(element);
+  }, [clearSelection, onElementClick]);
 
   // Reported upward rather than lifted: the focus belongs to the grid, and the
   // bar receives only the one thing it needs — a way to open what is focused,
@@ -1880,56 +1880,56 @@ export function Grid({
   //
   // Keyboard focus only. Moving the pointer across the feed also sets
   // `focusedSlug` — that is how hover works here — and reporting that put an
-  // Enter entry in the bar for a card the user was merely passing over, with
+  // Enter entry in the bar for an element the user was merely passing over, with
   // no keyboard focus ring to explain it.
   useEffect(() => {
     if (detailOpen || feedInteractionMode !== "keyboard" || !focusedSlug) {
       onKeyboardFocusChange?.(null);
       return;
     }
-    const block = blocks.find((candidate) => candidate.slug === focusedSlug);
-    onKeyboardFocusChange?.(block ? () => handleBlockClick(block) : null);
+    const element = elements.find((candidate) => candidate.slug === focusedSlug);
+    onKeyboardFocusChange?.(element ? () => handleElementClick(element) : null);
   }, [
-    blocks,
+    elements,
     detailOpen,
     feedInteractionMode,
     focusedSlug,
-    handleBlockClick,
+    handleElementClick,
     onKeyboardFocusChange,
   ]);
 
   // A grid that goes away takes its commands with it: without this the bar keeps
-  // offering Focus and the card menu after the feed is replaced by the graph.
+  // offering Focus and the element menu after the feed is replaced by the graph.
   useEffect(() => () => {
     onKeyboardFocusChange?.(null);
-    onCardMenuShortcutChange?.(null);
+    onElementMenuShortcutChange?.(null);
     onSelectionCommandChange?.(null);
     onKeyboardFocusReturnChange?.(null);
-  }, [onCardMenuShortcutChange, onKeyboardFocusChange, onKeyboardFocusReturnChange, onSelectionCommandChange]);
+  }, [onElementMenuShortcutChange, onKeyboardFocusChange, onKeyboardFocusReturnChange, onSelectionCommandChange]);
 
-  const handleModifiedCardClick = useCallback((
-    block: LightElement,
+  const handleModifiedElementClick = useCallback((
+    element: LightElement,
     event: ReactMouseEvent<HTMLDivElement>,
   ): boolean => {
-    // In a tab ⇧⌘ opens the card in a new window (В82); ⌘ alone selects it
+    // In a tab ⇧⌘ opens the element in a new window (В82); ⌘ alone selects it
     // (user's decision of 06.11.2026).
-    if (event.metaKey && event.shiftKey && onOpenBlockElsewhere) {
+    if (event.metaKey && event.shiftKey && onOpenElementElsewhere) {
       event.preventDefault();
       event.stopPropagation();
-      onOpenBlockElsewhere(block, true);
+      onOpenElementElsewhere(element, true);
       return true;
     }
     if (event.metaKey || event.shiftKey || selectedSlugs.size > 0) {
       event.preventDefault();
       event.stopPropagation();
-      toggleSelectedSlug(block.slug);
+      toggleSelectedSlug(element.slug);
       setFeedInteractionMode("pointer");
-      setFocusedSlug(block.slug);
+      setFocusedSlug(element.slug);
       return true;
     }
 
     return false;
-  }, [onOpenBlockElsewhere, selectedSlugs.size, toggleSelectedSlug]);
+  }, [onOpenElementElsewhere, selectedSlugs.size, toggleSelectedSlug]);
 
   const marqueeRect = useMemo(
     () => marqueeSelection?.active
@@ -1944,12 +1944,12 @@ export function Grid({
     setSelectedSlugs(new Set(
       findMarqueeSelectionSlugs(
         layout.positions,
-        blocks,
+        elements,
         rect,
-        renderReadyBlockIds,
+        renderReadyElementIds,
       ),
     ));
-  }, [blocks, layout.positions, renderReadyBlockIds]);
+  }, [elements, layout.positions, renderReadyElementIds]);
 
   const handleGridPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (
@@ -2027,8 +2027,8 @@ export function Grid({
 
   useEffect(() => {
     if (!marqueeAutoScrollActive) return;
-    const scrollElement = parentRef.current;
-    if (!scrollElement) return;
+    const scrollNode = parentRef.current;
+    if (!scrollNode) return;
 
     let frame = 0;
     let previousTimestamp: number | null = null;
@@ -2042,21 +2042,21 @@ export function Grid({
       const pointer = marqueePointerClientRef.current;
       if (!pointer) return;
 
-      const viewport = scrollElement.getBoundingClientRect();
+      const viewport = scrollNode.getBoundingClientRect();
       const velocity = marqueeAutoScrollVelocity(pointer.y, viewport.top, viewport.bottom);
       if (velocity === 0) return;
 
-      const maxScrollTop = Math.max(0, scrollElement.scrollHeight - scrollElement.clientHeight);
-      const previousScrollTop = scrollElement.scrollTop;
+      const maxScrollTop = Math.max(0, scrollNode.scrollHeight - scrollNode.clientHeight);
+      const previousScrollTop = scrollNode.scrollTop;
       const nextScrollTop = Math.min(
         maxScrollTop,
         Math.max(0, previousScrollTop + (velocity * elapsedMs) / 1000),
       );
       if (nextScrollTop === previousScrollTop) return;
 
-      scrollElement.scrollTop = nextScrollTop;
+      scrollNode.scrollTop = nextScrollTop;
 
-      const current = layoutPointFromClientPoint(scrollElement, pointer.x, pointer.y);
+      const current = layoutPointFromClientPoint(scrollNode, pointer.x, pointer.y);
       if (!current) return;
 
       const selection = marqueeSelectionRef.current;
@@ -2073,19 +2073,19 @@ export function Grid({
 
   // Opens the menu of the focused element — the same act whether it arrives as
   // ⌘K or as a press on the bar's Command entry. Guards match the keydown path:
-  // the menu opens at the card, so the card must be live and on screen.
+  // the menu opens at the element, so the element must be live and on screen.
   const openFocusedElementMenu = useCallback((): boolean => {
     if (keyboardNavigationDisabled) return false;
     if (feedInteractionMode !== "keyboard" || !focusedSlug) return false;
-    const scrollElement = parentRef.current;
-    const currentScrollTop = scrollElement?.scrollTop ?? scrollTop;
-    const currentViewportHeight = scrollElement?.clientHeight || viewportHeight;
-    const focusedPosition = findPositionForSlug(layout.positions, blocks, focusedSlug);
-    const focusedBlock = focusedPosition ? blocks[focusedPosition.index] : null;
+    const scrollNode = parentRef.current;
+    const currentScrollTop = scrollNode?.scrollTop ?? scrollTop;
+    const currentViewportHeight = scrollNode?.clientHeight || viewportHeight;
+    const focusedPosition = findPositionForSlug(layout.positions, elements, focusedSlug);
+    const focusedElement = focusedPosition ? elements[focusedPosition.index] : null;
     if (
       !focusedPosition
-      || !focusedBlock
-      || !renderReadyBlockIds.has(focusedBlock.id)
+      || !focusedElement
+      || !renderReadyElementIds.has(focusedElement.id)
       || !isPositionVisibleInViewport(
         focusedPosition,
         currentScrollTop,
@@ -2108,13 +2108,13 @@ export function Grid({
     }
     return true;
   }, [
-    blocks,
+    elements,
     feedInteractionMode,
     focusedSlug,
     gridTopInset,
     keyboardNavigationDisabled,
     layout.positions,
-    renderReadyBlockIds,
+    renderReadyElementIds,
     scrollTop,
     selectedSlugs.size,
     viewportHeight,
@@ -2125,15 +2125,15 @@ export function Grid({
   // the bar's Command entry opens the same menu the keystroke would.
   useEffect(() => {
     const available = !detailOpen && feedInteractionMode === "keyboard" && focusedSlug !== null;
-    onCardMenuShortcutChange?.(available ? () => { openFocusedElementMenu(); } : null);
-  }, [detailOpen, feedInteractionMode, focusedSlug, onCardMenuShortcutChange, openFocusedElementMenu]);
+    onElementMenuShortcutChange?.(available ? () => { openFocusedElementMenu(); } : null);
+  }, [detailOpen, feedInteractionMode, focusedSlug, onElementMenuShortcutChange, openFocusedElementMenu]);
 
   // Selection reports its one bar command — clearing — while it exists.
   useEffect(() => {
     onSelectionCommandChange?.(selectedSlugs.size > 0 ? clearSelection : null);
   }, [clearSelection, onSelectionCommandChange, selectedSlugs.size]);
 
-  // How the focus comes back from the sidebar (SPEC_KEYBOARD.md, М4): to the card
+  // How the focus comes back from the sidebar (SPEC_KEYBOARD.md, М4): to the element
   // it left on, or to the first visible one of a feed it has not been on. Reported
   // into a ref upward, so a layout change costs no render there.
   useEffect(() => {
@@ -2141,16 +2141,16 @@ export function Grid({
       take: () => {
         if (!routeSnapshotReady) return false;
         const remembered = sidebarReturnSlugRef.current;
-        const scrollElement = parentRef.current;
+        const scrollNode = parentRef.current;
         const slug = remembered !== null
-          && isLiveSlug(layout.positions, blocks, remembered, renderReadyBlockIds)
+          && isLiveSlug(layout.positions, elements, remembered, renderReadyElementIds)
           ? remembered
           : firstVisibleSlug(
               layout.positions,
-              blocks,
-              scrollElement?.scrollTop ?? scrollTop,
-              scrollElement?.clientHeight || viewportHeight,
-              renderReadyBlockIds,
+              elements,
+              scrollNode?.scrollTop ?? scrollTop,
+              scrollNode?.clientHeight || viewportHeight,
+              renderReadyElementIds,
               gridTopInset,
             );
         if (!slug) return false;
@@ -2166,11 +2166,11 @@ export function Grid({
       },
     });
   }, [
-    blocks,
+    elements,
     gridTopInset,
     layout.positions,
     onKeyboardFocusReturnChange,
-    renderReadyBlockIds,
+    renderReadyElementIds,
     routeSnapshotReady,
     scrollTop,
     viewportHeight,
@@ -2194,12 +2194,12 @@ export function Grid({
       // command, otherwise the element menu (SPEC_AUDIT_FIXES.md, Ф11).
       const menuCommand = selectedSlugs.size > 0 ? "batch-menu" : "element-menu";
       const commandK = commandById(menuCommand).matches?.(event) ?? false;
-      const scrollElement = parentRef.current;
-      const currentScrollTop = scrollElement?.scrollTop ?? scrollTop;
-      const currentViewportHeight = scrollElement?.clientHeight || viewportHeight;
+      const scrollNode = parentRef.current;
+      const currentScrollTop = scrollNode?.scrollTop ?? scrollTop;
+      const currentViewportHeight = scrollNode?.clientHeight || viewportHeight;
 
       if (commandK) {
-        // A text field or a dialog above the feed owns the chord. The card's own
+        // A text field or a dialog above the feed owns the chord. The element's own
         // menu does not: ⌘K pressed inside it closes it again, so popper
         // content stays allowed here (SPEC_AUDIT_FIXES.md, Г4.2).
         if (
@@ -2252,13 +2252,13 @@ export function Grid({
 
       if (event.key === "Enter") {
         if (selectedSlugs.size > 0) {
-          const targetSlug = blockSlugFromKeyboardTarget(event.target);
+          const targetSlug = elementSlugFromKeyboardTarget(event.target);
           const keyboardSlug =
             feedInteractionMode === "keyboard" ? focusedSlug : null;
           const pointerSlug =
             feedInteractionMode === "pointer"
               ? targetSlug ?? (
-                isPassiveGridKeyboardTarget(event.target, scrollElement ?? null)
+                isPassiveGridKeyboardTarget(event.target, scrollNode ?? null)
                   ? focusedSlug
                   : null
               )
@@ -2268,9 +2268,9 @@ export function Grid({
             !selectionSlug ||
             !isLiveSlug(
               layout.positions,
-              blocks,
+              elements,
               selectionSlug,
-              renderReadyBlockIds,
+              renderReadyElementIds,
             )
           ) {
             return;
@@ -2283,14 +2283,14 @@ export function Grid({
         }
         if (feedInteractionMode !== "keyboard") return;
         if (!focusedSlug) return;
-        const block = blocksBySlug.get(focusedSlug);
-        if (!block) return;
+        const element = elementsBySlug.get(focusedSlug);
+        if (!element) return;
         event.preventDefault();
         if (event.shiftKey || selectedSlugs.size > 0) {
           toggleSelectedSlug(focusedSlug);
           return;
         }
-        handleBlockClick(block);
+        handleElementClick(element);
         return;
       }
 
@@ -2298,15 +2298,15 @@ export function Grid({
       event.preventDefault();
       blockedPointerPositionRef.current = lastPointerPositionRef.current;
       setFeedInteractionMode("keyboard");
-      if (renderReadyBlockIds.size === 0) return;
+      if (renderReadyElementIds.size === 0) return;
 
       if (!focusedSlug) {
         const firstSlug = firstVisibleSlug(
           layout.positions,
-          blocks,
+          elements,
           currentScrollTop,
           currentViewportHeight,
-          renderReadyBlockIds,
+          renderReadyElementIds,
           gridTopInset,
         );
         if (firstSlug) {
@@ -2317,14 +2317,14 @@ export function Grid({
 
       const focusedPosition = findPositionForSlug(
         layout.positions,
-        blocks,
+        elements,
         focusedSlug,
       );
-      const focusedBlock = focusedPosition ? blocks[focusedPosition.index] : null;
+      const focusedElement = focusedPosition ? elements[focusedPosition.index] : null;
       if (
         !focusedPosition ||
-        !focusedBlock ||
-        !renderReadyBlockIds.has(focusedBlock.id) ||
+        !focusedElement ||
+        !renderReadyElementIds.has(focusedElement.id) ||
         !isPositionVisibleInViewport(
           focusedPosition,
           currentScrollTop,
@@ -2334,10 +2334,10 @@ export function Grid({
       ) {
         const firstSlug = firstVisibleSlug(
           layout.positions,
-          blocks,
+          elements,
           currentScrollTop,
           currentViewportHeight,
-          renderReadyBlockIds,
+          renderReadyElementIds,
           gridTopInset,
         );
         if (firstSlug) {
@@ -2349,17 +2349,17 @@ export function Grid({
       const stepBackSlug = horizontalStepBackSlug(
         horizontalStepRef.current,
         layout.positions,
-        blocks,
+        elements,
         focusedSlug,
         event.key,
-        renderReadyBlockIds,
+        renderReadyElementIds,
       );
       const nextSlug = stepBackSlug ?? findLayoutNeighborSlug(
         layout.positions,
-        blocks,
+        elements,
         focusedSlug,
         event.key,
-        renderReadyBlockIds,
+        renderReadyElementIds,
       );
       horizontalStepRef.current =
         stepBackSlug === null && nextSlug !== null && (event.key === "ArrowLeft" || event.key === "ArrowRight")
@@ -2368,8 +2368,8 @@ export function Grid({
       if (nextSlug) {
         setFocusedSlug(nextSlug);
       } else if (event.key === "ArrowLeft" && selectedSlugs.size === 0 && onKeyboardFocusLeave?.()) {
-        // No card holds the focus while the sidebar does (М1). The mode stays
-        // the keyboard's, so the card under a still pointer does not rise.
+        // No element holds the focus while the sidebar does (М1). The mode stays
+        // the keyboard's, so the element under a still pointer does not rise.
         sidebarReturnSlugRef.current = focusedSlug;
         setFocusedSlug(null);
       }
@@ -2378,17 +2378,17 @@ export function Grid({
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [
-    blocks,
-    blocksBySlug,
+    elements,
+    elementsBySlug,
     clearSelection,
     feedInteractionMode,
     focusedSlug,
-    handleBlockClick,
+    handleElementClick,
     keyboardNavigationDisabled,
     layout.positions,
     onKeyboardFocusLeave,
     openFocusedElementMenu,
-    renderReadyBlockIds,
+    renderReadyElementIds,
     requestDeleteSelection,
     selectedSlugs.size,
     scrollTop,
@@ -2399,7 +2399,7 @@ export function Grid({
   const activeHeavyPlaybackRef = useRef<ReadonlySet<string>>(new Set<string>());
 
   const activePlaybackSlugs = useMemo(() => {
-    if (!tabVisible || renderReadyBlockIds.size === 0 || viewportHeight <= 0) {
+    if (!tabVisible || renderReadyElementIds.size === 0 || viewportHeight <= 0) {
       return new Set<string>();
     }
 
@@ -2415,14 +2415,14 @@ export function Grid({
     const heavyCandidates: HeavyPlaybackCandidate[] = [];
 
     for (const item of visibleItems) {
-      const block = blocks[item.index];
-      if (!block) continue;
-      if (!renderReadyBlockIds.has(block.id)) continue;
-      const playback = autoplayPlaybackOf(block);
+      const element = elements[item.index];
+      if (!element) continue;
+      if (!renderReadyElementIds.has(element.id)) continue;
+      const playback = autoplayPlaybackOf(element);
       if (!playback) continue;
 
       const playbackSurface = computeFeedPlaybackSurfaceEnvelope(
-        block,
+        element,
         item.width,
         show,
       );
@@ -2445,13 +2445,13 @@ export function Grid({
       // Standard clips buffer through a size-capped blob, so any number of them
       // may play at once.
       if (playback.profile === "standard") {
-        active.add(block.slug);
+        active.add(element.slug);
         continue;
       }
 
       // Heavy clips compete for the bounded heavy pool.
       heavyCandidates.push({
-        slug: block.slug,
+        slug: element.slug,
         inViewport: viewportVisiblePx > 0,
         viewportVisibleFraction: Math.max(viewportVisiblePx, 0) / safeSurfaceHeight,
         windowVisibleFraction,
@@ -2471,8 +2471,8 @@ export function Grid({
 
     return active;
   }, [
-    blocks,
-    renderReadyBlockIds,
+    elements,
+    renderReadyElementIds,
     scrollTop,
     show,
     tabVisible,
@@ -2485,56 +2485,56 @@ export function Grid({
   useEffect(() => {
     const heavy = new Set<string>();
     for (const slug of activePlaybackSlugs) {
-      const row = blocksBySlug.get(slug);
+      const row = elementsBySlug.get(slug);
       if (row !== undefined && autoplayPlaybackOf(row)?.profile === "heavy") {
         heavy.add(slug);
       }
     }
     activeHeavyPlaybackRef.current = heavy;
-  }, [activePlaybackSlugs, blocksBySlug]);
+  }, [activePlaybackSlugs, elementsBySlug]);
 
   useEffect(() => {
-    if (!hasMoreBlocks || loadingMoreBlocks || !onLoadMoreBlocks) {
+    if (!hasMoreElements || loadingMoreElements || !onLoadMoreElements) {
       return;
     }
     if (shouldPrefetchNextFeedPage({
-      loadedItemCount: blocks.length,
+      loadedItemCount: elements.length,
       maxVisibleIndex,
       visibleItemCount: visibleItems.length,
     })) {
-      onLoadMoreBlocks();
+      onLoadMoreElements();
     }
   }, [
-    blocks.length,
-    hasMoreBlocks,
-    loadingMoreBlocks,
+    elements.length,
+    hasMoreElements,
+    loadingMoreElements,
     maxVisibleIndex,
-    onLoadMoreBlocks,
+    onLoadMoreElements,
     visibleItems.length,
   ]);
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
       // The menu is asked for here, in the click's handler: the page's own
-      // context menu never opens, on a card or off one.
+      // context menu never opens, on an element or off one.
       e.preventDefault();
-      const el = (e.target as HTMLElement).closest("[data-block-slug]");
+      const el = (e.target as HTMLElement).closest("[data-element-slug]");
       if (!el) return;
-      const slug = el.getAttribute("data-block-slug")!;
+      const slug = el.getAttribute("data-element-slug")!;
       const point = { x: e.clientX, y: e.clientY };
       setMenuHeldSlug(slug);
-      // Right-clicking a card that is part of the selection addresses the whole
+      // Right-clicking an element that is part of the selection addresses the whole
       // selection, the way Finder does. Right-clicking outside it stays a
-      // single-card menu and leaves the selection alone.
+      // single-element menu and leaves the selection alone.
       if (selectedSlugs.has(slug)) {
-        cardPointMenuRef.current?.close();
+        elementPointMenuRef.current?.close();
         selectionPointMenuRef.current?.open(point);
         return;
       }
-      const block = blocksBySlug.get(slug);
-      if (block) cardPointMenuRef.current?.open(block, point);
+      const element = elementsBySlug.get(slug);
+      if (element) elementPointMenuRef.current?.open(element, point);
     },
-    [blocksBySlug, selectedSlugs],
+    [elementsBySlug, selectedSlugs],
   );
 
   const handleRequestDelete = useCallback((slug: string) => {
@@ -2557,54 +2557,54 @@ export function Grid({
 
   const handleConfirmMerge = useCallback(
     async (orderedSlugs: string[]) => {
-      await onMergeSelectedBlocks(orderedSlugs);
+      await onMergeSelectedElements(orderedSlugs);
       clearSelection();
     },
-    [clearSelection, onMergeSelectedBlocks],
+    [clearSelection, onMergeSelectedElements],
   );
 
   const keyboardFocusedSlug = feedInteractionMode === "keyboard" ? focusedSlug : null;
-  const keyboardFocusedBlockId =
-    keyboardFocusedSlug === null ? null : blocksBySlug.get(keyboardFocusedSlug)?.id ?? null;
+  const keyboardFocusedElementId =
+    keyboardFocusedSlug === null ? null : elementsBySlug.get(keyboardFocusedSlug)?.id ?? null;
 
-  // Under the arrow keys the focused card answers at once (С4, С7.7). Back in
-  // pointer mode the keyboard's answer holds until the pointer chooses a card,
+  // Under the arrow keys the focused element answers at once (С4, С7.7). Back in
+  // pointer mode the keyboard's answer holds until the pointer chooses an element,
   // or for the warm window, instead of blinking off on the first mouse move.
   useEffect(() => {
     const keyboard = feedInteractionMode === "keyboard";
-    pointerDrivesCardHoverRef.current = !keyboard;
+    pointerDrivesElementHoverRef.current = !keyboard;
     clearKeyboardAnswerTimer();
     if (keyboard) {
-      setHoveredCard(keyboardFocusedBlockId);
+      setHoveredElement(keyboardFocusedElementId);
       return;
     }
-    const { chosen } = cardIntent.current();
+    const { chosen } = elementIntent.current();
     if (chosen !== null) {
-      setHoveredCard(null);
+      setHoveredElement(null);
       return;
     }
     keyboardAnswerTimerRef.current = window.setTimeout(() => {
       keyboardAnswerTimerRef.current = null;
-      if (cardIntent.current().chosen === null) setHoveredCard(null);
+      if (elementIntent.current().chosen === null) setHoveredElement(null);
     }, HOVER_INTENT.warmMs);
-  }, [cardIntent, clearKeyboardAnswerTimer, feedInteractionMode, keyboardFocusedBlockId]);
+  }, [elementIntent, clearKeyboardAnswerTimer, feedInteractionMode, keyboardFocusedElementId]);
 
 
   useEffect(() => () => {
     clearKeyboardAnswerTimer();
-    setHoveredCard(null);
+    setHoveredElement(null);
   }, [clearKeyboardAnswerTimer]);
 
-  // A new column count or collection moves every card under the pointer (С7.5).
+  // A new column count or collection moves every element under the pointer (С7.5).
   useEffect(() => {
-    cardIntent.displace();
-  }, [cardIntent, columnCount, columnWidth, routeKey]);
+    elementIntent.displace();
+  }, [elementIntent, columnCount, columnWidth, routeKey]);
 
   // The sidebar describes and edits the whole selection (SPEC_ELEMENT_STATES.md, С6).
   useEffect(() => {
-    setSelectedCards(selectedBlocks.map((block) => ({ id: block.id, slug: block.slug })));
-  }, [selectedBlocks]);
-  useEffect(() => () => setSelectedCards([]), []);
+    setSelectedElements(selectedElements.map((element) => ({ id: element.id, slug: element.slug })));
+  }, [selectedElements]);
+  useEffect(() => () => setSelectedElements([]), []);
   const visualFocusActive = keyboardFocusedSlug !== null || pinnedActionMenuSlug !== null;
 
   const gridContext: GridContext = useMemo(
@@ -2616,26 +2616,26 @@ export function Grid({
       pinnedActionMenuSlug,
       menuHeldSlug,
       selectedSlugs,
-      selectedBlocks,
+      selectedElements,
       actionMenuRequest,
       selectionBatchMenuRequest,
       hoverEnabled: feedInteractionMode !== "keyboard" && selectedSlugs.size === 0,
-      cardLift,
+      elementLift,
       onGridItemPointerMove: handleGridItemPointerMove,
       onKeyboardActionMenuOpenChange: handleKeyboardActionMenuOpenChange,
-      onCardMenuOpenChange: handleCardMenuOpenChange,
+      onElementMenuOpenChange: handleElementMenuOpenChange,
       onClearSelection: clearSelection,
-      onModifiedCardClick: handleModifiedCardClick,
-      onBlockClick: handleBlockClick,
+      onModifiedElementClick: handleModifiedElementClick,
+      onElementClick: handleElementClick,
       tags,
       currentTag,
       onToggleTag,
       onCreateAndAssign,
-      onLoadBlockTags,
+      onLoadElementTags,
       onBatchSetTag,
       onCreateAndAssignBatch,
       onRequestDeleteSelection: requestDeleteSelection,
-      onMergeSelectedBlocks: openMergeDialog,
+      onMergeSelectedElements: openMergeDialog,
       onRequestRename,
       onRequestDelete: handleRequestDelete,
     }),
@@ -2647,22 +2647,22 @@ export function Grid({
       pinnedActionMenuSlug,
       menuHeldSlug,
       selectedSlugs,
-      selectedBlocks,
+      selectedElements,
       actionMenuRequest,
       selectionBatchMenuRequest,
       feedInteractionMode,
-      cardLift,
+      elementLift,
       handleGridItemPointerMove,
       handleKeyboardActionMenuOpenChange,
-      handleCardMenuOpenChange,
+      handleElementMenuOpenChange,
       clearSelection,
-      handleModifiedCardClick,
-      handleBlockClick,
+      handleModifiedElementClick,
+      handleElementClick,
       tags,
       currentTag,
       onToggleTag,
       onCreateAndAssign,
-      onLoadBlockTags,
+      onLoadElementTags,
       onBatchSetTag,
       onCreateAndAssignBatch,
       requestDeleteSelection,
@@ -2672,20 +2672,20 @@ export function Grid({
     ],
   );
 
-  // The open collection marks its pill on every card, and a pill opens its
+  // The open collection marks its pill on every element, and a pill opens its
   // collection (С9).
-  const cardCollections = useMemo<CardCollectionsNavigation>(() => ({
+  const elementCollections = useMemo<ElementCollectionsNavigation>(() => ({
     currentTag: currentTag ?? null,
     open: (tag: string) => onNavigateCollection?.(tag),
   }), [currentTag, onNavigateCollection]);
 
   return (
     <FeedShowContext.Provider value={show}>
-    <CardColumnWidthContext.Provider value={columnWidth}>
-    <CardCollectionsContext.Provider value={cardCollections}>
+    <ElementColumnWidthContext.Provider value={columnWidth}>
+    <ElementCollectionsContext.Provider value={elementCollections}>
     <div className="relative h-full">
-    {/* An open right-click menu holds the pointer's answers like the card's
-        own menus do (С7.8, useHoverIntent): the card under it drops its hover
+    {/* An open right-click menu holds the pointer's answers like the element's
+        own menus do (С7.8, useHoverIntent): the element under it drops its hover
         and its lift at once, though WebKit keeps `:hover` until the pointer
         moves. Its owners below report it (src/lib/openMenus.ts). */}
     <div
@@ -2713,14 +2713,14 @@ export function Grid({
       data-feed-grid-interaction-mode={feedInteractionMode}
       data-feed-grid-focus-mode={visualFocusActive ? "true" : undefined}
     >
-      <HoverIntentDragWatch intent={cardIntent} />
-      {parentWidth > 0 && blocks.length > 0 && (
+      <HoverIntentDragWatch intent={elementIntent} />
+      {parentWidth > 0 && elements.length > 0 && (
         <VirtualMasonryLayout
-          blocks={blocks}
+          elements={elements}
           visibleItems={visibleItems}
           totalHeight={layout.totalHeight}
           priorityBounds={priorityBounds}
-          liveBlockIds={renderReadyBlockIds}
+          liveElementIds={renderReadyElementIds}
           activePlaybackSlugs={activePlaybackSlugs}
           thumbVersions={thumbVersions}
           marqueeRect={marqueeRect}
@@ -2744,7 +2744,7 @@ export function Grid({
       )}
       {parentWidth > 0 && heightDriftAuditBatch.length > 0 && (
         <MeasurementPass
-          blocks={heightDriftAuditBatch}
+          elements={heightDriftAuditBatch}
           columnWidth={deriveColumnWidth(parentWidth, layoutGap)}
           vaultPath={vaultPath}
           thumbsRootPath={resolvedThumbsRootPath}
@@ -2756,17 +2756,17 @@ export function Grid({
     {/* The selection's commands render in the secondary chrome row — the
         selection itself stays owned here, presentation moves. Without a host
         (unit renders) the row mounts in place. */}
-    {!blockDragActive && (() => {
+    {!elementDragActive && (() => {
       const commands = (
         <GroupSelectionCommands
-          selectedBlocks={selectedBlocks}
+          selectedElements={selectedElements}
           tags={tags}
           currentTag={currentTag}
-          onLoadBlockTags={onLoadBlockTags}
+          onLoadElementTags={onLoadElementTags}
           onBatchSetTag={onBatchSetTag}
           onCreateAndAssignBatch={onCreateAndAssignBatch}
           onRequestDeleteSelection={requestDeleteSelection}
-          onMergeSelectedBlocks={openMergeDialog}
+          onMergeSelectedElements={openMergeDialog}
           onClearSelection={clearSelection}
         />
       );
@@ -2783,16 +2783,16 @@ export function Grid({
         slugs={deleteSelection.request.slugs}
         vaultPath={vaultPath}
         thumbsRootPath={resolvedThumbsRootPath}
-        onPrepare={onPrepareDeleteSelectedBlocks}
-        onDelete={onDeleteSelectedBlocks}
+        onPrepare={onPrepareDeleteSelectedElements}
+        onDelete={onDeleteSelectedElements}
         onClose={closeDeleteSelection}
         onDeleted={handleSelectionDeleted}
       />
     )}
 
-    <MergeCardsDialog
+    <MergeElementsDialog
       open={mergeDialogOpen}
-      selectedBlocks={selectedBlocks}
+      selectedElements={selectedElements}
       thumbsRootPath={resolvedThumbsRootPath}
       onOpenChange={setMergeDialogOpen}
       onConfirm={handleConfirmMerge}
@@ -2800,19 +2800,19 @@ export function Grid({
     <GroupSelectionPointMenuHost
       handleRef={selectionPointMenuRef}
       onOpenChange={setSelectionPointMenuOpen}
-      selectedBlocks={selectedBlocks}
+      selectedElements={selectedElements}
       tags={tags}
       currentTag={currentTag}
-      onLoadBlockTags={onLoadBlockTags}
+      onLoadElementTags={onLoadElementTags}
       onBatchSetTag={onBatchSetTag}
       onCreateAndAssignBatch={onCreateAndAssignBatch}
       onRequestDeleteSelection={requestDeleteSelection}
-      onMergeSelectedBlocks={openMergeDialog}
+      onMergeSelectedElements={openMergeDialog}
       onClearSelection={clearSelection}
     />
-    <CardPointMenuHost
-      handleRef={cardPointMenuRef}
-      onOpenChange={setCardPointMenuOpen}
+    <ElementPointMenuHost
+      handleRef={elementPointMenuRef}
+      onOpenChange={setElementPointMenuOpen}
       vaultPath={vaultPath}
       tags={tags}
       currentTag={currentTag}
@@ -2822,8 +2822,8 @@ export function Grid({
       onRequestDelete={onRequestDelete}
     />
     </div>
-    </CardCollectionsContext.Provider>
-    </CardColumnWidthContext.Provider>
+    </ElementCollectionsContext.Provider>
+    </ElementColumnWidthContext.Provider>
     </FeedShowContext.Provider>
   );
 }
@@ -2863,21 +2863,21 @@ function feedItemsLayerStyle(topInset: number): CSSProperties {
 }
 
 function VirtualMasonryLayout({
-  blocks,
+  elements,
   visibleItems,
   totalHeight,
   priorityBounds,
-  liveBlockIds,
+  liveElementIds,
   activePlaybackSlugs,
   thumbVersions,
   marqueeRect,
   context,
 }: {
-  blocks: LightElement[];
+  elements: LightElement[];
   visibleItems: MasonryPosition[];
   totalHeight: number;
   priorityBounds: { start: number; end: number };
-  liveBlockIds: ReadonlySet<number>;
+  liveElementIds: ReadonlySet<number>;
   activePlaybackSlugs: Set<string>;
   thumbVersions?: ReadonlyMap<string, number>;
   marqueeRect: LayoutRect | null;
@@ -2887,25 +2887,25 @@ function VirtualMasonryLayout({
     <>
       <div style={feedItemsLayerStyle(context.gridTopInset)} data-grid-items-layer="">
       {visibleItems.map((item) => {
-        const block = blocks[item.index];
-        if (!block) return null;
-        const isLive = liveBlockIds.has(block.id);
+        const element = elements[item.index];
+        if (!element) return null;
+        const isLive = liveElementIds.has(element.id);
         return (
           <GridItem
-            key={block.id}
-            block={block}
+            key={element.id}
+            element={element}
             item={item}
             priority={
               item.top <= priorityBounds.end && item.bottom >= priorityBounds.start
             }
             isCommitted={isLive}
-            allowPlayback={activePlaybackSlugs.has(block.slug)}
-            thumbVersion={thumbVersions?.get(block.slug) ?? 0}
+            allowPlayback={activePlaybackSlugs.has(element.slug)}
+            thumbVersion={thumbVersions?.get(element.slug) ?? 0}
             isFocused={
-              block.slug === context.focusedSlug ||
-              block.slug === context.pinnedActionMenuSlug
+              element.slug === context.focusedSlug ||
+              element.slug === context.pinnedActionMenuSlug
             }
-            isSelected={context.selectedSlugs.has(block.slug)}
+            isSelected={context.selectedSlugs.has(element.slug)}
             context={context}
           />
         );
@@ -2936,7 +2936,7 @@ function VirtualMasonryLayout({
 }
 
 const GridItem = memo(function GridItem({
-  block,
+  element,
   item,
   priority,
   isCommitted,
@@ -2946,7 +2946,7 @@ const GridItem = memo(function GridItem({
   isSelected,
   context,
 }: {
-  block: LightElement;
+  element: LightElement;
   item: MasonryPosition;
   priority: boolean;
   isCommitted: boolean;
@@ -2957,35 +2957,35 @@ const GridItem = memo(function GridItem({
   context: GridContext;
 }) {
   const openMoreMenuRequestSequence =
-    context.actionMenuRequest?.slug === block.slug
+    context.actionMenuRequest?.slug === element.slug
       ? context.actionMenuRequest.sequence
       : 0;
   const openSelectionBatchMenuRequestSequence =
-    context.selectionBatchMenuRequest?.slug === block.slug
+    context.selectionBatchMenuRequest?.slug === element.slug
       ? context.selectionBatchMenuRequest.sequence
       : 0;
-  const isPinnedActionMenuAnchor = block.slug === context.pinnedActionMenuSlug;
+  const isPinnedActionMenuAnchor = element.slug === context.pinnedActionMenuSlug;
 
-  // Stabilize the reference-identity props handed to the memoized Card. A fresh
-  // dragBlocks array or a fresh inline callback on every GridItem render defeats
-  // Card's memo, so any re-render of GridItem (focus change, gridContext
-  // identity churn) would needlessly re-render the whole Card subtree. These
-  // deps are all stable during a pure scroll, so scrolling never re-renders Card.
-  // A hovered sidebar row lights the cards of its collection (SPEC_ELEMENT_STATES.md, С3).
-  const litByCollection = useCardLitByCollection(block.id);
-  // Hover answers only on the card a settling pointer reached, so a sweep
+  // Stabilize the reference-identity props handed to the memoized FeedElement. A fresh
+  // dragElements array or a fresh inline callback on every GridItem render defeats
+  // FeedElement's memo, so any re-render of GridItem (focus change, gridContext
+  // identity churn) would needlessly re-render the whole FeedElement subtree. These
+  // deps are all stable during a pure scroll, so scrolling never re-renders FeedElement.
+  // A hovered sidebar row lights the elements of its collection (SPEC_ELEMENT_STATES.md, С3).
+  const litByCollection = useElementLitByCollection(element.id);
+  // Hover answers only on the element a settling pointer reached, so a sweep
   // across the feed lifts nothing (SPEC_ELEMENT_STATES.md, С8.6).
-  const hoverArmed = useCardRaised(context.cardLift, block.id);
+  const hoverArmed = useElementRaised(context.elementLift, element.id);
 
-  const dragBlocks = useMemo(
+  const dragElements = useMemo(
     () =>
       isSelected
         ? [
-            block,
-            ...context.selectedBlocks.filter((other) => other.slug !== block.slug),
+            element,
+            ...context.selectedElements.filter((other) => other.slug !== element.slug),
           ]
-        : [block],
-    [block, isSelected, context.selectedBlocks],
+        : [element],
+    [element, isSelected, context.selectedElements],
   );
   const clearSelectionOnDragStart =
     !isSelected && context.selectedSlugs.size > 0
@@ -2993,18 +2993,18 @@ const GridItem = memo(function GridItem({
       : undefined;
   const handleKeyboardMoreMenuOpenChange = useCallback(
     (open: boolean) => {
-      context.onKeyboardActionMenuOpenChange(block.slug, open);
+      context.onKeyboardActionMenuOpenChange(element.slug, open);
     },
-    [context.onKeyboardActionMenuOpenChange, block.slug],
+    [context.onKeyboardActionMenuOpenChange, element.slug],
   );
 
-  // Fires for every menu of the card, opened by pointer or keyboard, unlike the
+  // Fires for every menu of the element, opened by pointer or keyboard, unlike the
   // handler above which only covers the keyboard-driven overflow menu.
   const handleMenuOpenChange = useCallback(
     (open: boolean) => {
-      context.onCardMenuOpenChange?.(block.slug, open);
+      context.onElementMenuOpenChange?.(element.slug, open);
     },
-    [context.onCardMenuOpenChange, block.slug],
+    [context.onElementMenuOpenChange, element.slug],
   );
 
   return (
@@ -3016,7 +3016,7 @@ const GridItem = memo(function GridItem({
         // Enforce the measured layout envelope in the visible render path.
         // Without an explicit wrapper height, even a small post-measurement
         // drift (font wrapping, media readiness, browser rounding) lets the
-        // card's natural height spill into the next masonry slot and appear
+        // element's natural height spill into the next masonry slot and appear
         // as vertical overlap. Heights are already ceil()'d during hidden
         // measurement, so clamping the wrapper here is the safer invariant.
         height: item.height,
@@ -3031,17 +3031,17 @@ const GridItem = memo(function GridItem({
       data-feed-grid-item-focused={isCommitted && isFocused ? "true" : undefined}
       data-feed-grid-item-selected={isCommitted && isSelected ? "true" : undefined}
       data-feed-grid-item-collection-lit={isCommitted && litByCollection ? "true" : undefined}
-      data-feed-grid-item-slug={block.slug}
+      data-feed-grid-item-slug={element.slug}
       onPointerMove={(event) => {
         if (isCommitted) {
-          context.onGridItemPointerMove(block.slug, event);
+          context.onGridItemPointerMove(element.slug, event);
         }
       }}
     >
-      <div className="relative h-full overflow-hidden" data-feed-grid-card-clip="">
+      <div className="relative h-full overflow-hidden" data-feed-grid-element-clip="">
         {isCommitted ? (
-          <Card
-            block={block}
+          <FeedElement
+            element={element}
             vaultPath={context.vaultPath}
             thumbsRootPath={context.thumbsRootPath}
             thumbVersion={thumbVersion}
@@ -3049,16 +3049,16 @@ const GridItem = memo(function GridItem({
             allowPlayback={allowPlayback}
             openMoreMenuRequestSequence={openMoreMenuRequestSequence}
             hoverEnabled={context.hoverEnabled && !isPinnedActionMenuAnchor}
-            menuHeld={block.slug === context.menuHeldSlug}
+            menuHeld={element.slug === context.menuHeldSlug}
             hoverArmed={hoverArmed}
             menuBadge={isFocused ? (context.selectedSlugs.size > 0 ? "batch-menu" : "element-menu") : null}
             keyboardLift={isFocused && !isSelected}
-            dragBlocks={dragBlocks}
+            dragElements={dragElements}
             clearSelectionOnDragStart={clearSelectionOnDragStart}
             onKeyboardMoreMenuOpenChange={handleKeyboardMoreMenuOpenChange}
             onMenuOpenChange={handleMenuOpenChange}
-            onModifiedClick={context.onModifiedCardClick}
-            onClick={context.onBlockClick}
+            onModifiedClick={context.onModifiedElementClick}
+            onClick={context.onElementClick}
             tags={context.tags}
             currentTag={context.currentTag}
             onToggleTag={context.onToggleTag}
@@ -3067,21 +3067,21 @@ const GridItem = memo(function GridItem({
             onRequestDelete={context.onRequestDelete}
           />
         ) : (
-          <CardSkeleton block={block} />
+          <ElementSkeleton element={element} />
         )}
         {isCommitted &&
           context.selectedSlugs.size > 0 &&
-          (block.slug === context.focusedSlug || openSelectionBatchMenuRequestSequence > 0) && (
-          <GroupSelectionCardMenu
-            selectedBlocks={context.selectedBlocks}
+          (element.slug === context.focusedSlug || openSelectionBatchMenuRequestSequence > 0) && (
+          <GroupSelectionElementMenu
+            selectedElements={context.selectedElements}
             tags={context.tags}
             currentTag={context.currentTag}
             openRequestSequence={openSelectionBatchMenuRequestSequence}
-            onLoadBlockTags={context.onLoadBlockTags}
+            onLoadElementTags={context.onLoadElementTags}
             onBatchSetTag={context.onBatchSetTag}
             onCreateAndAssignBatch={context.onCreateAndAssignBatch}
             onRequestDeleteSelection={context.onRequestDeleteSelection}
-            onMergeSelectedBlocks={context.onMergeSelectedBlocks}
+            onMergeSelectedElements={context.onMergeSelectedElements}
             onClearSelection={context.onClearSelection}
           />
         )}
@@ -3092,19 +3092,19 @@ const GridItem = memo(function GridItem({
 
 // ─── DOM measurement pass ──────────────────────────────────────────────────
 //
-// Renders MeasureCards into a hidden off-screen container, reads each
-// card's actual pixel height via getBoundingClientRect, and reports the
+// Renders MeasureFeedElements into a hidden off-screen container, reads each
+// element's actual pixel height via getBoundingClientRect, and reports the
 // results through `onMeasured`. The container is positioned off-screen
-// (left: -99999px) so the browser still computes layout but the cards
+// (left: -99999px) so the browser still computes layout but the elements
 // are never visible to the user.
 //
-// Measurement waits for fonts only. It must not wait for images: feed card
+// Measurement waits for fonts only. It must not wait for images: feed element
 // media slots reserve deterministic aspect-ratio boxes and hidden image loads
 // can take seconds or fail. Waiting for image load would turn layout readiness
 // into media readiness and recreate the fast-scroll blank-viewport problem.
 
 interface MeasurementPassProps {
-  blocks: LightElement[];
+  elements: LightElement[];
   columnWidth: number;
   vaultPath: string;
   thumbsRootPath?: string;
@@ -3112,7 +3112,7 @@ interface MeasurementPassProps {
 }
 
 function MeasurementPass({
-  blocks,
+  elements,
   columnWidth,
   vaultPath,
   thumbsRootPath,
@@ -3141,7 +3141,7 @@ function MeasurementPass({
 
       // 2. Force a synchronous layout read. By now fonts are loaded and media
       //    boxes have deterministic aspect-ratio envelopes, so the heights we
-      //    read here match what the real visible Cards will render.
+      //    read here match what the real visible FeedElements will render.
       const results: Array<{ id: number; height: number }> = [];
       const children = container.children;
       for (let i = 0; i < children.length; i += 1) {
@@ -3153,7 +3153,7 @@ function MeasurementPass({
         if (!Number.isFinite(id)) continue;
         // Ceil to the nearest integer pixel so the visible wrapper never
         // has a fractional height that the browser rounds down, which would
-        // otherwise clip the last row of pixels of the rendered card.
+        // otherwise clip the last row of pixels of the rendered element.
         const rect = child.getBoundingClientRect();
         results.push({ id, height: Math.ceil(rect.height) });
       }
@@ -3164,9 +3164,9 @@ function MeasurementPass({
     return () => {
       cancelled = true;
     };
-    // Deps intentionally covers the full measurement input: a new block
+    // Deps intentionally covers the full measurement input: a new element
     // list or new columnWidth means we need to re-measure.
-  }, [blocks, columnWidth, onMeasured]);
+  }, [elements, columnWidth, onMeasured]);
 
   return (
     <div
@@ -3184,14 +3184,14 @@ function MeasurementPass({
         pointerEvents: "none",
       }}
     >
-      {blocks.map((block) => (
+      {elements.map((element) => (
         <div
-          key={block.id}
-          data-measure-id={block.id}
+          key={element.id}
+          data-measure-id={element.id}
           style={{ width: Math.max(1, columnWidth) }}
         >
-          <MeasureCard
-            block={block}
+          <MeasureFeedElement
+            element={element}
             vaultPath={vaultPath}
             thumbsRootPath={thumbsRootPath}
           />

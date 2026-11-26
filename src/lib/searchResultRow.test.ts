@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { LightElement, SearchMatch } from "@/types";
 import { deriveSearchResultRow, windowNameAroundMark, windowTextAroundMark } from "./searchResultRow";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 
-function makeBlock(overrides: Partial<LightElement> = {}): LightElement {
-  return lightBlock({
+function makeElement(overrides: Partial<LightElement> = {}): LightElement {
+  return lightElement({
     id: 1,
-    slug: "test-block",
+    slug: "test-element",
     element_kind: "article",
     frontmatter_type: "article",
-    title: "Card title",
+    title: "Element title",
     url: null,
     media_file: null,
     thumbnail: null,
@@ -43,25 +43,25 @@ function makeMatch(overrides: Partial<SearchMatch> = {}): SearchMatch {
 
 describe("deriveSearchResultRow", () => {
   it("names the result by its file name, never the visible title (05.10.2026)", () => {
-    const block = makeBlock({
-      slug: "Cards/Шуховская башня",
+    const element = makeElement({
+      slug: "Elements/Шуховская башня",
       title: "Legacy title",
       content_heading: "Radio tower",
       display_title: "Radio tower",
       fallback_label: "Шуховская башня",
     });
-    expect(deriveSearchResultRow(block).title).toBe("Шуховская башня");
-    expect(deriveSearchResultRow(makeBlock({ slug: "Flat card" })).title).toBe("Flat card");
+    expect(deriveSearchResultRow(element).title).toBe("Шуховская башня");
+    expect(deriveSearchResultRow(makeElement({ slug: "Flat element" })).title).toBe("Flat element");
   });
 
   it("title match highlights the file name and keeps the plain preview snippet", () => {
-    const block = makeBlock({
-      slug: "Cards/Card name",
+    const element = makeElement({
+      slug: "Elements/Element name",
       content_heading: "Visible heading",
-      search_match: makeMatch({ field: "title", excerpt: "Card name", ranges: [{ start: 0, end: 4 }] }),
+      search_match: makeMatch({ field: "title", excerpt: "Element name", ranges: [{ start: 0, end: 4 }] }),
     });
-    const row = deriveSearchResultRow(block);
-    expect(row.title).toBe("Card name");
+    const row = deriveSearchResultRow(element);
+    expect(row.title).toBe("Element name");
     expect(row.titleMatch?.excerpt).toBe(row.title);
     expect(row.titleMatch?.ranges).toEqual([{ start: 0, end: 4 }]);
     expect(row.snippet).toBe("Normal preview text");
@@ -70,7 +70,7 @@ describe("deriveSearchResultRow", () => {
 
   it("body match renders the backend excerpt with mark ranges", () => {
     const match = makeMatch({ field: "body" });
-    const row = deriveSearchResultRow(makeBlock({ search_match: match }));
+    const row = deriveSearchResultRow(makeElement({ search_match: match }));
     expect(row.titleMatch).toBeNull();
     expect(row.snippet).toBe(match.excerpt);
     expect(row.snippetMatch).toBe(match);
@@ -78,21 +78,21 @@ describe("deriveSearchResultRow", () => {
 
   it("description match renders the backend excerpt with mark ranges", () => {
     const match = makeMatch({ field: "description" });
-    const row = deriveSearchResultRow(makeBlock({ search_match: match }));
+    const row = deriveSearchResultRow(makeElement({ search_match: match }));
     expect(row.snippet).toBe(match.excerpt);
     expect(row.snippetMatch).toBe(match);
   });
 
   it("semantic match renders the excerpt without highlight ranges", () => {
     const match = makeMatch({ field: "semantic", kind: "semantic", ranges: [] });
-    const row = deriveSearchResultRow(makeBlock({ search_match: match }));
+    const row = deriveSearchResultRow(makeElement({ search_match: match }));
     expect(row.snippet).toBe(match.excerpt);
     expect(row.snippetMatch?.ranges).toEqual([]);
   });
 
   it("author match keeps the normal preview and never leaks matched metadata", () => {
     const match = makeMatch({ field: "author", excerpt: "@matched-author", ranges: [] });
-    const row = deriveSearchResultRow(makeBlock({ search_match: match }));
+    const row = deriveSearchResultRow(makeElement({ search_match: match }));
     expect(row.snippet).toBe("Normal preview text");
     expect(row.snippet).not.toContain("@matched-author");
     expect(row.snippetMatch).toBeNull();
@@ -100,13 +100,13 @@ describe("deriveSearchResultRow", () => {
 
   it("url match keeps the normal preview without highlight", () => {
     const match = makeMatch({ field: "url", excerpt: "https://example.com/x", ranges: [] });
-    const row = deriveSearchResultRow(makeBlock({ search_match: match }));
+    const row = deriveSearchResultRow(makeElement({ search_match: match }));
     expect(row.snippet).toBe("Normal preview text");
     expect(row.snippetMatch).toBeNull();
   });
 
-  it("media block without any text yields a single-line row without snippet", () => {
-    const block = makeBlock({
+  it("media element without any text yields a single-line row without snippet", () => {
+    const element = makeElement({
       element_kind: "media",
       frontmatter_type: "image",
       title: null,
@@ -115,15 +115,15 @@ describe("deriveSearchResultRow", () => {
       media_file: "photo.jpg",
       search_match: makeMatch({ field: "title", excerpt: "photo", ranges: [] }),
     });
-    const row = deriveSearchResultRow(block);
+    const row = deriveSearchResultRow(element);
     expect(row.title.length).toBeGreaterThan(0);
     expect(row.snippet).toBeNull();
   });
 
   it("an H1 match in the body names the result by file name and shows the heading in the snippet", () => {
     const match = makeMatch({ field: "body", excerpt: "Шуховская башня Гиперболоидная конструкция", ranges: [{ start: 0, end: 9 }] });
-    const row = deriveSearchResultRow(makeBlock({
-      slug: "Cards/tower-notes",
+    const row = deriveSearchResultRow(makeElement({
+      slug: "Elements/tower-notes",
       content_heading: "Шуховская башня",
       search_match: match,
     }));
@@ -133,8 +133,8 @@ describe("deriveSearchResultRow", () => {
     expect(row.snippetMatch).toBe(match);
   });
 
-  it("block without search_match renders plain title and preview", () => {
-    const row = deriveSearchResultRow(makeBlock());
+  it("element without search_match renders plain title and preview", () => {
+    const row = deriveSearchResultRow(makeElement());
     expect(row.titleMatch).toBeNull();
     expect(row.snippet).toBe("Normal preview text");
     expect(row.snippetMatch).toBeNull();
@@ -148,8 +148,8 @@ describe("deriveSearchResultRow", () => {
 // does not repeat it. The cut changes only what the row shows.
 describe("deriveSearchResultRow: the line after the name", () => {
   function lineOf(slug: string, previewText: string | null, match?: SearchMatch) {
-    return deriveSearchResultRow(makeBlock({
-      slug: `Cards/${slug}`,
+    return deriveSearchResultRow(makeElement({
+      slug: `Elements/${slug}`,
       preview_text: previewText,
       ...(match ? { search_match: match } : {}),
     }));

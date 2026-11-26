@@ -12,7 +12,7 @@ import { MENU_PANEL_TO_SOURCE_EVENT } from "@/lib/menuPanelProtocol";
 import { afterMenuCloses, subscribeContextMenus } from "@/lib/openMenus";
 import { resetMenuPanelSourceForTests } from "@/lib/menuPanelSource";
 import { menuSpecSize } from "@/lib/menuSpec";
-import { sourceVideoSpec } from "@/lib/openCardMenus";
+import { sourceVideoSpec } from "@/lib/openElementMenus";
 import type { MenuAnswer, MenuPanelToSource, MenuSpec } from "@/types";
 import { SpecPointMenu, type SpecPointMenuHandle } from "./SpecPointMenu";
 
@@ -151,7 +151,7 @@ describe("a right click's menu over the page", () => {
     }
   });
 
-  // SPEC_FRONTEND.md, «RenameBlockDialog»: a command that moves the focus out
+  // SPEC_FRONTEND.md, «RenameElementDialog»: a command that moves the focus out
   // of the menu keeps it from going back where it was before the menu.
   it("hands the focus over instead of giving it back", async () => {
     const { handle } = renderOver({}, () => afterMenuCloses(() => screen.getByLabelText("Field").focus()));

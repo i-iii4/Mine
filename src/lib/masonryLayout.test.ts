@@ -60,7 +60,7 @@ describe("masonryLayout", () => {
     expect(getMasonryColumnWidth(GAP + 4, MIN_COL, GAP)).toBe(2);
   });
 
-  it("places cards into the shortest column", () => {
+  it("places elements into the shortest column", () => {
     const layout = computeMasonryLayout([100, 120, 80, 90], 900, MIN_COL, GAP);
 
     expect(layout.columnCount).toBe(3);
@@ -73,10 +73,10 @@ describe("masonryLayout", () => {
     expect(layout.totalHeight).toBe(202);
   });
 
-  // SPEC_GRID_LAYOUT_READINESS.md, К1: a card that grows moves only the
-  // cards under it in its own column; without the memory the whole feed
+  // SPEC_GRID_LAYOUT_READINESS.md, К1: an element that grows moves only the
+  // elements under it in its own column; without the memory the whole feed
   // reshuffles into other columns.
-  it("keeps every card in its column when one card's height changes", () => {
+  it("keeps every element in its column when one element's height changes", () => {
     const heights = [100, 120, 80, 90, 110, 70, 60];
     const before = computeMasonryLayout(heights, 900, MIN_COL, GAP);
     const columns = before.positions.map((position) => position.column);
@@ -98,7 +98,7 @@ describe("masonryLayout", () => {
     }
   });
 
-  it("puts a card the memory does not name, or names past the columns, into the shortest column", () => {
+  it("puts an element the memory does not name, or names past the columns, into the shortest column", () => {
     const layout = computeMasonryLayout([100, 120, 80, 90], 900, MIN_COL, GAP, (index) =>
       index === 3 ? 7 : index === 2 ? undefined : index,
     );
@@ -116,22 +116,22 @@ describe("masonryLayout", () => {
       expect(used).toEqual(used.map((_, index) => index));
     }
 
-    it("puts a lone card into the first column, not the one it stood in", () => {
+    it("puts a lone element into the first column, not the one it stood in", () => {
       const layout = computeMasonryLayout([100], FOUR_COLUMNS, MIN_COL, GAP, () => 3);
       expect(layout.positions.map((position) => position.column)).toEqual([0]);
       expect(layout.positions[0]!.left).toBe(0);
     });
 
-    it("leaves no column empty with a card to its right", () => {
-      // The cards of columns 1 and 2 left; those of 0 and 3 stay.
+    it("leaves no column empty with an element to its right", () => {
+      // The elements of columns 1 and 2 left; those of 0 and 3 stay.
       const remembered = [0, 3, 0, 3];
       const layout = computeMasonryLayout([100, 100, 100, 100], FOUR_COLUMNS, MIN_COL, GAP, (index) => remembered[index]);
       expectShape(layout.positions.map((position) => position.column));
     });
 
-    it("lays the feed out anew when the first card does not stand in the first column", () => {
-      // The first card left: the new first one stood in column 1, and a later
-      // card holds column 0.
+    it("lays the feed out anew when the first element does not stand in the first column", () => {
+      // The first element left: the new first one stood in column 1, and a later
+      // element holds column 0.
       const remembered = [1, 2, 0];
       const heights = [100, 120, 80];
       const layout = computeMasonryLayout(heights, 900, MIN_COL, GAP, (index) => remembered[index]);
@@ -139,8 +139,8 @@ describe("masonryLayout", () => {
       expect(layout).toEqual(fresh);
     });
 
-    it("keeps every column when the cards that left do not break the shape", () => {
-      // Column 1 still has a card after one of its two left.
+    it("keeps every column when the elements that left do not break the shape", () => {
+      // Column 1 still has an element after one of its two left.
       const remembered = [0, 1, 2, 0, 2];
       const layout = computeMasonryLayout([100, 90, 80, 70, 60], 900, MIN_COL, GAP, (index) => remembered[index]);
       expect(layout.positions.map((position) => position.column)).toEqual(remembered);
@@ -154,25 +154,25 @@ describe("masonryLayout", () => {
       };
       for (const width of [326, 700, 1000, 1400, 2200]) {
         for (let run = 0; run < 40; run += 1) {
-          let cards = Array.from({ length: 1 + Math.floor(next() * 30) }, (_, id) => ({
+          let elements = Array.from({ length: 1 + Math.floor(next() * 30) }, (_, id) => ({
             id,
             height: 40 + Math.floor(next() * 500),
           }));
           const column = new Map<number, number>();
-          while (cards.length > 0) {
+          while (elements.length > 0) {
             const layout = computeMasonryLayout(
-              cards.map((card) => card.height),
+              elements.map((element) => element.height),
               width,
               MIN_COL,
               GAP,
-              (index) => column.get(cards[index]!.id),
+              (index) => column.get(elements[index]!.id),
             );
             expectShape(layout.positions.map((position) => position.column));
-            layout.positions.forEach((position) => column.set(cards[position.index]!.id, position.column));
-            // A card changes its height, and some cards leave the list.
-            const changed = cards[Math.floor(next() * cards.length)]!;
+            layout.positions.forEach((position) => column.set(elements[position.index]!.id, position.column));
+            // An element changes its height, and some elements leave the list.
+            const changed = elements[Math.floor(next() * elements.length)]!;
             changed.height = 40 + Math.floor(next() * 500);
-            cards = cards.filter(() => next() > 0.3);
+            elements = elements.filter(() => next() > 0.3);
           }
         }
       }
@@ -327,7 +327,7 @@ describe("getVisibleItemsFromIndex — matches brute force filter", () => {
   });
 
   // Spacing 8 and 2 (user's decision of 15.11.2026): the gap and the edges
-  // stay the token, cards never touch, and a column comes in only where its
+  // stay the token, elements never touch, and a column comes in only where its
   // minimum width and one more gap fit.
   describe.each([8, 2])("at Spacing %i", (gap) => {
     it.each([390, 470, 850, 1200, 1800])("lays a feed of %i px out with gaps of exactly the token", (feed) => {
@@ -346,18 +346,18 @@ describe("getVisibleItemsFromIndex — matches brute force filter", () => {
       const last = byColumn.get(columns.at(-1)!)![0]!;
       expect(last.left + last.width).toBe(width);
       for (const [index, column] of columns.entries()) {
-        const cards = byColumn.get(column)!;
-        for (let i = 1; i < cards.length; i += 1) expect(cards[i]!.top - cards[i - 1]!.bottom).toBe(gap);
+        const elements = byColumn.get(column)!;
+        for (let i = 1; i < elements.length; i += 1) expect(elements[i]!.top - elements[i - 1]!.bottom).toBe(gap);
         if (index > 0) {
           const before = byColumn.get(columns[index - 1]!)![0]!;
-          expect(cards[0]!.left - (before.left + before.width)).toBe(gap);
+          expect(elements[0]!.left - (before.left + before.width)).toBe(gap);
         }
       }
     });
   });
 });
 
-// SPEC_GRID.md, «Кэш при карточке и продолжение раскладки»: a layout that
+// SPEC_GRID.md, «Кэш при элементе и продолжение раскладки»: a layout that
 // goes on from another one is the layout made from the first item.
 describe("computeMasonryLayout going on from a layout", () => {
   /** The same numbers for the same seed on every run. */

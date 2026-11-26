@@ -25,8 +25,8 @@ function logged(): string[] {
 describe("copyTextToClipboard", () => {
   it("writes the text through the native clipboard", async () => {
     vi.mocked(writeText).mockResolvedValueOnce(undefined);
-    act(() => copyTextToClipboard("/space/Cards/note.md", COPY_PATH_FAILED_TITLE));
-    expect(writeText).toHaveBeenCalledWith("/space/Cards/note.md");
+    act(() => copyTextToClipboard("/space/Elements/note.md", COPY_PATH_FAILED_TITLE));
+    expect(writeText).toHaveBeenCalledWith("/space/Elements/note.md");
     await Promise.resolve();
     expect(logged()).toEqual([]);
   });

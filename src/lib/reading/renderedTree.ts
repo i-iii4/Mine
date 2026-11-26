@@ -4,13 +4,13 @@
 // text, the body with its wikilinks rewritten. These are two texts, and
 // parsing both parsed every body with a wikilink twice. The rewrites touch
 // few lines, so the rendered text's tree is made of the first parse: the
-// blocks that hold a rewrite are read again from the rendered text, the rest
+// Markdown blocks that hold a rewrite are read again from the rendered text, the rest
 // keep their nodes and move to their places in it.
 //
 // The tree made here equals `parseReadingSyntax(text)` node for node, places
 // included, or the function gives `null` and the caller parses the text. It
-// rests on what Markdown's block structure is: lines read in order, and a
-// top-level block that a blank line has ended owes nothing to the lines
+// rests on how Markdown blocks are structured: lines read in order, and a
+// top-level Markdown block that a blank line has ended owes nothing to the lines
 // after it. The conditions below keep to the cases where that holds, each
 // with its reason; `renderedTree.test.ts` compares the made tree with the
 // parsed one over the fixtures and over generated bodies.
@@ -28,10 +28,10 @@ export interface BodyRewrite {
 }
 
 /** Nodes a document reads as a whole: a reference anywhere resolves by
- *  them, so a block read alone would not see them. */
+ *  them, so a Markdown block read alone would not see them. */
 const DEFINITION_TYPES: ReadonlySet<string> = new Set(["definition", "footnoteDefinition"]);
 
-/** Top-level blocks a blank line ends whatever stands after it. A list goes
+/** Top-level Markdown blocks a blank line ends whatever stands after it. A list goes
  *  on past a blank line when the next line continues it, and code, math and
  *  HTML may run to their own closing line. */
 const ENDED_BY_BLANK_LINE: ReadonlySet<string> = new Set([
@@ -52,9 +52,9 @@ const BLANK_LINES = /^[ \t]*(?:(?:\r\n|\n|\r)[ \t]*){2,}$/;
 const LINE_FEED = 10;
 const CARRIAGE_RETURN = 13;
 
-/** Top-level blocks with only blank lines round them: `from` to `to` are
+/** Top-level Markdown blocks with only blank lines round them: `from` to `to` are
  *  whole lines of the body as written. */
-interface BlockGroup {
+interface MarkdownBlockGroup {
   nodes: RootContent[];
   from: number;
   to: number;
@@ -69,7 +69,7 @@ function holdsDefinition(node: Nodes): boolean {
 }
 
 /** Moves `node` and all under it by `offset` characters and `lines` lines.
- *  Columns stay: a moved block keeps its lines as they are. */
+ *  Columns stay: a moved Markdown block keeps its lines as they are. */
 function move(node: Nodes, offset: number, lines: number): void {
   const position = node.position;
   if (position) {
@@ -99,13 +99,13 @@ function lineEnd(text: string, offset: number): number {
   return end;
 }
 
-/** The top-level blocks of `source` in groups parted by blank lines; `null`
- *  when something other than space stands between two blocks or round them,
+/** The top-level Markdown blocks of `source` in groups parted by blank lines; `null`
+ *  when something other than space stands between two Markdown blocks or round them,
  *  which the tree does not account for. */
-function blockGroups(source: Root, body: string): BlockGroup[] | null {
-  const groups: BlockGroup[] = [];
+function markdownBlockGroups(source: Root, body: string): MarkdownBlockGroup[] | null {
+  const groups: MarkdownBlockGroup[] = [];
   let previousEnd = 0;
-  let current: BlockGroup | null = null;
+  let current: MarkdownBlockGroup | null = null;
   for (const node of source.children) {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
@@ -114,7 +114,7 @@ function blockGroups(source: Root, body: string): BlockGroup[] | null {
     const gap = body.slice(previousEnd, start);
     if (current && !BLANK_LINES.test(gap)) {
       // The next line of the same group: nothing but its line ending and
-      // indentation parts the two blocks.
+      // indentation parts the two Markdown blocks.
       if (!ONLY_SPACE.test(gap)) return null;
       current.nodes.push(node);
       current.to = lineEnd(body, end);
@@ -128,10 +128,10 @@ function blockGroups(source: Root, body: string): BlockGroup[] | null {
   return ONLY_SPACE.test(body.slice(previousEnd)) ? groups : null;
 }
 
-/** Whether the block that follows a list read alone surely ends it: the
+/** Whether the Markdown block that follows a list read alone surely ends it: the
  *  line starts at its first column with what neither continues an item (it
  *  would be indented) nor begins one. */
-function endsList(body: string, next: BlockGroup): boolean {
+function endsList(body: string, next: MarkdownBlockGroup): boolean {
   const start = next.nodes[0]?.position?.start.offset;
   return start === next.from && !LIST_MARKER_START.test(body.slice(start, start + 1));
 }
@@ -146,18 +146,18 @@ function endsList(body: string, next: BlockGroup): boolean {
  *
  * - A rewrite stays on its line and its replacement starts with the same
  *   sign as the wikilink (`[` or `!`), so every line keeps its indentation
- *   and its first sign: what continues or ends the block above it does not
+ *   and its first sign: what continues or ends the Markdown block above it does not
  *   change. An empty replacement would break this, and gives `null`.
- * - A group of blocks with blank lines round it and no rewrite in it reads
+ * - A group of Markdown blocks with blank lines round it and no rewrite in it reads
  *   the same in both texts and keeps its nodes, moved by the length the
  *   rewrites before it added.
  * - Groups with a rewrite, and the blank lines between neighbours of them,
  *   are read again from the rendered text alone. That is what the whole
- *   text gives there, provided the block above had ended (the blank line
- *   and the unchanged first sign) and the last block read ends before what
+ *   text gives there, provided the Markdown block above had ended (the blank line
+ *   and the unchanged first sign) and the last Markdown block read ends before what
  *   follows: it is one a blank line ends, or a list before a line that
  *   surely ends it, or the text's last.
- * - No block of either text defines a link or a footnote: references
+ * - No Markdown block of either text defines a link or a footnote: references
  *   resolve across the whole document, and a part read alone would miss
  *   them.
  */
@@ -170,7 +170,7 @@ export function assembleRenderedTree(
   if (rewrites.length === 0) return source;
   if (rewrites.some((rewrite) => rewrite.renderedEnd === rewrite.renderedStart)) return null;
   if (holdsDefinition(source)) return null;
-  const groups = blockGroups(source, body);
+  const groups = markdownBlockGroups(source, body);
   const sourceEnd = source.position?.end;
   if (!groups || !sourceEnd) return null;
 

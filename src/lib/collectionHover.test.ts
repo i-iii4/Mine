@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   applySelectionMembership,
-  getCardSelectionSummary,
-  isCardLitByCollection,
-  isRowConnectedToHoveredCard,
+  getElementSelectionSummary,
+  isElementLitByCollection,
+  isRowConnectedToHoveredElement,
   resetCollectionHover,
   setCollectionMemberships,
-  setHoveredCard,
+  setHoveredElement,
   setHoveredCollectionRow,
-  setSelectedCards,
+  setSelectedElements,
 } from "./collectionHover";
 
 describe("collection hover", () => {
@@ -21,37 +21,37 @@ describe("collection hover", () => {
     ]);
   });
 
-  it("lights exactly the cards of the chosen collection, and none for Everything", () => {
+  it("lights exactly the elements of the chosen collection, and none for Everything", () => {
     setHoveredCollectionRow("tag:Аниме");
-    expect([1, 2, 3].map(isCardLitByCollection)).toEqual([true, true, false]);
+    expect([1, 2, 3].map(isElementLitByCollection)).toEqual([true, true, false]);
     setHoveredCollectionRow("tag:Интерфейсы");
-    expect([1, 2, 3].map(isCardLitByCollection)).toEqual([true, false, false]);
-    // Everything holds every card: lighting the whole feed would say nothing.
+    expect([1, 2, 3].map(isElementLitByCollection)).toEqual([true, false, false]);
+    // Everything holds every element: lighting the whole feed would say nothing.
     setHoveredCollectionRow("all");
-    expect([1, 2, 3].map(isCardLitByCollection)).toEqual([false, false, false]);
+    expect([1, 2, 3].map(isElementLitByCollection)).toEqual([false, false, false]);
     setHoveredCollectionRow(null);
-    expect([1, 2, 3].map(isCardLitByCollection)).toEqual([false, false, false]);
+    expect([1, 2, 3].map(isElementLitByCollection)).toEqual([false, false, false]);
   });
 
   it("ignores rows that are not collections", () => {
     setHoveredCollectionRow("create");
-    expect(isCardLitByCollection(1)).toBe(false);
+    expect(isElementLitByCollection(1)).toBe(false);
   });
 
-  it("shows the chosen card's collections and Everything as connected", () => {
-    setHoveredCard(1);
-    expect(["all", "tag:Аниме", "tag:Интерфейсы", "tag:Другое"].map(isRowConnectedToHoveredCard))
+  it("shows the chosen element's collections and Everything as connected", () => {
+    setHoveredElement(1);
+    expect(["all", "tag:Аниме", "tag:Интерфейсы", "tag:Другое"].map(isRowConnectedToHoveredElement))
       .toEqual([true, true, true, false]);
-    setHoveredCard(2);
-    expect(isRowConnectedToHoveredCard("tag:Интерфейсы")).toBe(false);
-    setHoveredCard(null);
-    expect(isRowConnectedToHoveredCard("all")).toBe(false);
+    setHoveredElement(2);
+    expect(isRowConnectedToHoveredElement("tag:Интерфейсы")).toBe(false);
+    setHoveredElement(null);
+    expect(isRowConnectedToHoveredElement("all")).toBe(false);
   });
 
   it("follows the memberships of the latest snapshot", () => {
     setHoveredCollectionRow("tag:Интерфейсы");
     setCollectionMemberships([{ element_id: 2, tag: "Интерфейсы" }]);
-    expect([1, 2].map(isCardLitByCollection)).toEqual([false, true]);
+    expect([1, 2].map(isElementLitByCollection)).toEqual([false, true]);
   });
 });
 
@@ -65,10 +65,10 @@ describe("feed selection summary (SPEC_ELEMENT_STATES.md, С6)", () => {
     ]);
   });
 
-  it("counts the selected cards each collection holds", () => {
-    expect(getCardSelectionSummary()).toBeNull();
-    setSelectedCards([{ id: 1, slug: "one" }, { id: 2, slug: "two" }]);
-    const summary = getCardSelectionSummary()!;
+  it("counts the selected elements each collection holds", () => {
+    expect(getElementSelectionSummary()).toBeNull();
+    setSelectedElements([{ id: 1, slug: "one" }, { id: 2, slug: "two" }]);
+    const summary = getElementSelectionSummary()!;
     expect(summary.total).toBe(2);
     expect(summary.slugs).toEqual(["one", "two"]);
     expect(summary.connectedByTag.get("Аниме")).toBe(2);
@@ -77,29 +77,29 @@ describe("feed selection summary (SPEC_ELEMENT_STATES.md, С6)", () => {
   });
 
   it("keeps the same summary object until the selection or memberships change", () => {
-    setSelectedCards([{ id: 1, slug: "one" }]);
-    const first = getCardSelectionSummary();
-    setSelectedCards([{ id: 1, slug: "one" }]);
-    expect(getCardSelectionSummary()).toBe(first);
+    setSelectedElements([{ id: 1, slug: "one" }]);
+    const first = getElementSelectionSummary();
+    setSelectedElements([{ id: 1, slug: "one" }]);
+    expect(getElementSelectionSummary()).toBe(first);
     setCollectionMemberships([{ element_id: 1, tag: "Музыка" }]);
-    expect(getCardSelectionSummary()).not.toBe(first);
-    expect(getCardSelectionSummary()!.connectedByTag.get("Музыка")).toBe(1);
+    expect(getElementSelectionSummary()).not.toBe(first);
+    expect(getElementSelectionSummary()!.connectedByTag.get("Музыка")).toBe(1);
   });
 
-  it("applies a connect or disconnect to every selected card at once", () => {
-    setSelectedCards([{ id: 1, slug: "one" }, { id: 2, slug: "two" }]);
+  it("applies a connect or disconnect to every selected element at once", () => {
+    setSelectedElements([{ id: 1, slug: "one" }, { id: 2, slug: "two" }]);
     applySelectionMembership("Интерфейсы", true);
-    expect(getCardSelectionSummary()!.connectedByTag.get("Интерфейсы")).toBe(2);
+    expect(getElementSelectionSummary()!.connectedByTag.get("Интерфейсы")).toBe(2);
     setHoveredCollectionRow("tag:Интерфейсы");
-    expect(isCardLitByCollection(1)).toBe(true);
+    expect(isElementLitByCollection(1)).toBe(true);
     applySelectionMembership("Интерфейсы", false);
-    expect(getCardSelectionSummary()!.connectedByTag.get("Интерфейсы")).toBeUndefined();
-    expect(isCardLitByCollection(2)).toBe(false);
+    expect(getElementSelectionSummary()!.connectedByTag.get("Интерфейсы")).toBeUndefined();
+    expect(isElementLitByCollection(2)).toBe(false);
   });
 
   it("ends with an empty selection", () => {
-    setSelectedCards([{ id: 1, slug: "one" }]);
-    setSelectedCards([]);
-    expect(getCardSelectionSummary()).toBeNull();
+    setSelectedElements([{ id: 1, slug: "one" }]);
+    setSelectedElements([]);
+    expect(getElementSelectionSummary()).toBeNull();
   });
 });

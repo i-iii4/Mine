@@ -1,51 +1,51 @@
 // GridItem memo-boundary test.
 //
-// The visible GridItem wraps a memoized <Card>. If GridItem hands Card a fresh
-// dragBlocks array or a fresh inline callback on every render, Card's memo is
-// defeated and unrelated Cards re-render whenever gridContext identity changes
-// (for example when keyboard focus moves between two other cards). This test
-// mocks Card with a per-slug render counter and asserts that moving focus does
-// not re-render a Card that was neither focused before nor after.
+// The visible GridItem wraps a memoized <FeedElement>. If GridItem hands FeedElement a fresh
+// dragElements array or a fresh inline callback on every render, FeedElement's memo is
+// defeated and unrelated FeedElements re-render whenever gridContext identity changes
+// (for example when keyboard focus moves between two other elements). This test
+// mocks FeedElement with a per-slug render counter and asserts that moving focus does
+// not re-render a FeedElement that was neither focused before nor after.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, act } from "@testing-library/react";
 import type { LightElement } from "@/types";
 
-const { cardRenderCounts } = vi.hoisted(() => ({
-  cardRenderCounts: new Map<string, number>(),
+const { elementRenderCounts } = vi.hoisted(() => ({
+  elementRenderCounts: new Map<string, number>(),
 }));
 
-vi.mock("./Card", async () => {
+vi.mock("./FeedElement", async () => {
   const React = await import("react");
-  const Card = React.memo(function MockCard(props: { block: { slug: string } }) {
-    cardRenderCounts.set(
-      props.block.slug,
-      (cardRenderCounts.get(props.block.slug) ?? 0) + 1,
+  const FeedElement = React.memo(function MockElement(props: { element: { slug: string } }) {
+    elementRenderCounts.set(
+      props.element.slug,
+      (elementRenderCounts.get(props.element.slug) ?? 0) + 1,
     );
     return React.createElement("div", {
-      "data-block-slug": props.block.slug,
-      "data-mock-card": "",
+      "data-element-slug": props.element.slug,
+      "data-mock-element": "",
     });
   });
-  const CardSkeleton = function MockCardSkeleton(props: { block: { slug: string } }) {
+  const ElementSkeleton = function MockElementSkeleton(props: { element: { slug: string } }) {
     return React.createElement("div", {
-      "data-block-slug": props.block.slug,
+      "data-element-slug": props.element.slug,
       "data-mock-skeleton": "",
     });
   };
-  return { Card, CardSkeleton };
+  return { FeedElement, ElementSkeleton };
 });
 
 import { Grid } from "./Grid";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 
-function makeImageBlock(id: number): LightElement {
-  return lightBlock({
+function makeImageElement(id: number): LightElement {
+  return lightElement({
     id,
-    slug: `block-${id}`,
+    slug: `element-${id}`,
     frontmatter_type: "image",
     element_kind: "media",
-    title: `Block ${id}`,
+    title: `Element ${id}`,
     url: null,
     media_file: `image-${id}.jpg`,
     thumbnail: null,
@@ -150,21 +150,21 @@ const BASE_PROPS = {
   vaultPath: "/tmp/vault",
   tags: [],
   scrollToTop: 0,
-  onBlockClick: vi.fn(),
+  onElementClick: vi.fn(),
   onToggleTag: vi.fn(),
   onCreateAndAssign: vi.fn(),
-  onLoadBlockTags: vi.fn(async (slugs: string[]) => new Map(slugs.map((s) => [s, ["test"]]))),
+  onLoadElementTags: vi.fn(async (slugs: string[]) => new Map(slugs.map((s) => [s, ["test"]]))),
   onBatchSetTag: vi.fn(),
   onCreateAndAssignBatch: vi.fn(),
-  onPrepareDeleteSelectedBlocks: vi.fn(async (slugs: string[]) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })),
-  onDeleteSelectedBlocks: vi.fn(async () => undefined),
-  onMergeSelectedBlocks: vi.fn(),
+  onPrepareDeleteSelectedElements: vi.fn(async (slugs: string[]) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })),
+  onDeleteSelectedElements: vi.fn(async () => undefined),
+  onMergeSelectedElements: vi.fn(),
   onRequestRename: vi.fn(),
   onRequestDelete: vi.fn(),
 };
 
 beforeEach(() => {
-  cardRenderCounts.clear();
+  elementRenderCounts.clear();
   mockViewport = { width: 280, height: 2000 };
   resizeObservers.clear();
   globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
@@ -177,48 +177,48 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("GridItem — Card memo boundary", () => {
-  it("does not re-render an unrelated Card when keyboard focus moves between other cards", async () => {
-    const blocks = [
-      makeImageBlock(1),
-      makeImageBlock(2),
-      makeImageBlock(3),
-      makeImageBlock(4),
+describe("GridItem — FeedElement memo boundary", () => {
+  it("does not re-render an unrelated FeedElement when keyboard focus moves between other elements", async () => {
+    const elements = [
+      makeImageElement(1),
+      makeImageElement(2),
+      makeImageElement(3),
+      makeImageElement(4),
     ];
 
-    // Focus block-1 via restoreFocus; this also enters keyboard interaction
-    // mode, flipping hoverEnabled for every card. Establish the baseline AFTER
+    // Focus element-1 via restoreFocus; this also enters keyboard interaction
+    // mode, flipping hoverEnabled for every element. Establish the baseline AFTER
     // that so the later focus move is the only variable.
     const { rerender } = render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
+        elements={elements}
         currentTag="memo-test"
-        restoreFocusSlug="block-1"
+        restoreFocusSlug="element-1"
         restoreFocusSequence={1}
       />,
     );
     await flushAsync();
 
-    const baseline = cardRenderCounts.get("block-4") ?? 0;
+    const baseline = elementRenderCounts.get("element-4") ?? 0;
     expect(baseline).toBeGreaterThan(0);
 
-    // Move keyboard focus from block-1 to block-2. gridContext identity changes
-    // (focusedSlug), so every GridItem re-renders — but block-4's Card props are
-    // all referentially stable, so its memoized Card must be skipped.
+    // Move keyboard focus from element-1 to element-2. gridContext identity changes
+    // (focusedSlug), so every GridItem re-renders — but element-4's FeedElement props are
+    // all referentially stable, so its memoized FeedElement must be skipped.
     await act(async () => {
       rerender(
         <Grid
           {...BASE_PROPS}
-          blocks={blocks}
+          elements={elements}
           currentTag="memo-test"
-          restoreFocusSlug="block-2"
+          restoreFocusSlug="element-2"
           restoreFocusSequence={2}
         />,
       );
     });
     await flushAsync();
 
-    expect(cardRenderCounts.get("block-4")).toBe(baseline);
+    expect(elementRenderCounts.get("element-4")).toBe(baseline);
   });
 });

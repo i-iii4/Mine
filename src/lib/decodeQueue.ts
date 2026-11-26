@@ -2,7 +2,7 @@
 //
 // The image thumbnail path runs off-main-thread inside a Web Worker with
 // its own MAX_CONCURRENCY. Video frame extraction, by contrast, has to run
-// on the main thread — a `<video>` element is unavailable inside a
+// on the main thread — `<video>` is unavailable inside a
 // Dedicated Worker on WKWebView. Without a governor, a startup backlog of
 // videos fires every decode at once, floods the browser's media-decoder
 // pool, and the tail starves out on timeouts.
@@ -13,7 +13,7 @@
 // giving up for the session.
 //
 // It is deliberately generic: a task is just `() => Promise<void>` keyed by
-// an opaque string, so the same primitive serves both block-thumb and
+// an opaque string, so the same primitive serves both element-thumb and
 // tile-poster decodes. See SPEC_THUMBNAILS.md#concurrency.
 
 export interface DecodeQueueOptions {

@@ -1,5 +1,5 @@
-// The `Table` submenu of the open card's menu (SPEC_EDITING.md, Л9.8, Л16):
-// while a table of the card's note is active in the editor, the menu offers
+// The `Table` submenu of the open element's menu (SPEC_EDITING.md, Л9.8, Л16):
+// while a table of the element's note is active in the editor, the menu offers
 // the commands of its row and column. The editor is its own part of the
 // bundle (Л0.6), so the menu, in the first screen, hears it through this
 // small store of plain data and never imports it.
@@ -13,9 +13,9 @@ export interface EditorTableMenuCommand {
   separatorBefore: boolean;
 }
 
-/** What the editor offers the menu of one card. */
+/** What the editor offers the menu of one element. */
 export interface EditorTableMenu {
-  /** The card whose note's table is active. */
+  /** The element whose note's table is active. */
   slug: string;
   commands: readonly EditorTableMenuCommand[];
   /** Runs a command; the editor takes the focus back after it. */

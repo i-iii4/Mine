@@ -20,7 +20,7 @@ describe("the caret at the text's very end (СК3)", () => {
     expect(caretAtTextEnd(state(EditorSelection.single(0)))).toBe(false);
   });
 
-  it("is not a selection that ends there, as a chosen block at the end is", () => {
+  it("is not a selection that ends there, as a chosen editor block at the end is", () => {
     expect(caretAtTextEnd(state(EditorSelection.single(TEXT.length - 5, TEXT.length)))).toBe(false);
   });
 

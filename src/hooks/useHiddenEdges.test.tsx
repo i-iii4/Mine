@@ -3,14 +3,14 @@ import { useRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useHiddenEdges } from "./useHiddenEdges";
 
-/** Give jsdom, which lays out nothing, the block's scroll geometry. */
+/** Give jsdom, which lays out nothing, the box's scroll geometry. */
 function geometry(
-  block: HTMLElement,
+  node: HTMLElement,
   { scrollLeft, clientWidth, scrollWidth }: { scrollLeft: number; clientWidth: number; scrollWidth: number },
 ) {
-  Object.defineProperty(block, "clientWidth", { configurable: true, value: clientWidth });
-  Object.defineProperty(block, "scrollWidth", { configurable: true, value: scrollWidth });
-  block.scrollLeft = scrollLeft;
+  Object.defineProperty(node, "clientWidth", { configurable: true, value: clientWidth });
+  Object.defineProperty(node, "scrollWidth", { configurable: true, value: scrollWidth });
+  node.scrollLeft = scrollLeft;
 }
 
 const observers = new Set<FakeResizeObserver>();
@@ -39,18 +39,18 @@ function deliverResizes() {
   });
 }
 
-function Block({ children }: { children: ReactNode }) {
+function Scroller({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const { edges, sync } = useHiddenEdges(ref);
   return (
-    <div ref={ref} data-block="" onScroll={sync} data-left={String(edges.left)} data-right={String(edges.right)}>
+    <div ref={ref} data-scroller="" onScroll={sync} data-left={String(edges.left)} data-right={String(edges.right)}>
       {children}
     </div>
   );
 }
 
-function edgesOf(block: HTMLElement) {
-  return { left: block.dataset.left === "true", right: block.dataset.right === "true" };
+function edgesOf(node: HTMLElement) {
+  return { left: node.dataset.left === "true", right: node.dataset.right === "true" };
 }
 
 // DESIGN_SYSTEM.md, «Растворение кромок».
@@ -64,47 +64,47 @@ describe("useHiddenEdges", () => {
     observers.clear();
   });
 
-  it("follows the block's scroll", () => {
-    const { container } = render(<Block>content</Block>);
-    const block = container.querySelector<HTMLElement>("[data-block]")!;
-    expect(edgesOf(block)).toEqual({ left: false, right: false });
+  it("follows the box's scroll", () => {
+    const { container } = render(<Scroller>content</Scroller>);
+    const node = container.querySelector<HTMLElement>("[data-scroller]")!;
+    expect(edgesOf(node)).toEqual({ left: false, right: false });
 
-    geometry(block, { scrollLeft: 0, clientWidth: 400, scrollWidth: 960 });
-    fireEvent.scroll(block);
-    expect(edgesOf(block)).toEqual({ left: false, right: true });
+    geometry(node, { scrollLeft: 0, clientWidth: 400, scrollWidth: 960 });
+    fireEvent.scroll(node);
+    expect(edgesOf(node)).toEqual({ left: false, right: true });
 
-    geometry(block, { scrollLeft: 560, clientWidth: 400, scrollWidth: 960 });
-    fireEvent.scroll(block);
-    expect(edgesOf(block)).toEqual({ left: true, right: false });
+    geometry(node, { scrollLeft: 560, clientWidth: 400, scrollWidth: 960 });
+    fireEvent.scroll(node);
+    expect(edgesOf(node)).toEqual({ left: true, right: false });
   });
 
-  it("follows the sizes of the block and of what it holds", () => {
-    const { container } = render(<Block><span data-child="">content</span></Block>);
-    const block = container.querySelector<HTMLElement>("[data-block]")!;
+  it("follows the sizes of the box and of what it holds", () => {
+    const { container } = render(<Scroller><span data-child="">content</span></Scroller>);
+    const node = container.querySelector<HTMLElement>("[data-scroller]")!;
     const [observer] = observers;
-    expect([...observer!.targets]).toEqual([block, container.querySelector("[data-child]")]);
+    expect([...observer!.targets]).toEqual([node, container.querySelector("[data-child]")]);
 
-    geometry(block, { scrollLeft: 0, clientWidth: 400, scrollWidth: 960 });
+    geometry(node, { scrollLeft: 0, clientWidth: 400, scrollWidth: 960 });
     deliverResizes();
-    expect(edgesOf(block)).toEqual({ left: false, right: true });
+    expect(edgesOf(node)).toEqual({ left: false, right: true });
 
-    geometry(block, { scrollLeft: 0, clientWidth: 960, scrollWidth: 960 });
+    geometry(node, { scrollLeft: 0, clientWidth: 960, scrollWidth: 960 });
     deliverResizes();
-    expect(edgesOf(block)).toEqual({ left: false, right: false });
+    expect(edgesOf(node)).toEqual({ left: false, right: false });
   });
 
   it("follows a change of its content", async () => {
-    const { container, rerender } = render(<Block>short</Block>);
-    const block = container.querySelector<HTMLElement>("[data-block]")!;
-    geometry(block, { scrollLeft: 0, clientWidth: 400, scrollWidth: 960 });
-    rerender(<Block>a longer text</Block>);
+    const { container, rerender } = render(<Scroller>short</Scroller>);
+    const node = container.querySelector<HTMLElement>("[data-scroller]")!;
+    geometry(node, { scrollLeft: 0, clientWidth: 400, scrollWidth: 960 });
+    rerender(<Scroller>a longer text</Scroller>);
     // MutationObserver delivers in a microtask.
     await act(async () => {});
-    expect(edgesOf(block)).toEqual({ left: false, right: true });
+    expect(edgesOf(node)).toEqual({ left: false, right: true });
   });
 
-  it("stops observing when the block goes", () => {
-    const { unmount } = render(<Block>content</Block>);
+  it("stops observing when the box goes", () => {
+    const { unmount } = render(<Scroller>content</Scroller>);
     expect(observers.size).toBe(1);
     unmount();
     expect(observers.size).toBe(0);

@@ -1,20 +1,20 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getBlock, resolveNoteLink } from "@/lib/commands";
-import { indexedBlock } from "@/test/blocks";
+import { getElement, resolveNoteLink } from "@/lib/commands";
+import { indexedElement } from "@/test/elements";
 import { NOTE_EMBED_WIDTH_PX, NoteEmbed, NoteEmbedLookups } from "./NoteEmbed";
 
-vi.mock("@/lib/commands", () => ({ getBlock: vi.fn(), resolveNoteLink: vi.fn() }));
+vi.mock("@/lib/commands", () => ({ getElement: vi.fn(), resolveNoteLink: vi.fn() }));
 vi.mock("@/lib/appLog", () => ({ logFailure: vi.fn() }));
-vi.mock("@/components/Card", () => ({
-  ReadOnlyCardPreview: ({ block, width, shadow }: { block: { slug: string; body: string }; width: number; shadow: string }) => (
-    <div data-test-card={block.slug} data-width={width} data-shadow={shadow}>{block.slug}</div>
+vi.mock("@/components/FeedElement", () => ({
+  ReadOnlyElementPreview: ({ element, width, shadow }: { element: { slug: string; body: string }; width: number; shadow: string }) => (
+    <div data-test-element={element.slug} data-width={width} data-shadow={shadow}>{element.slug}</div>
   ),
 }));
 
-const SOURCE = "Cards/Source";
-const notes: Record<string, string> = { Peer: "Cards/Peer", Source: SOURCE, Ring: "Cards/Ring" };
+const SOURCE = "Elements/Source";
+const notes: Record<string, string> = { Peer: "Elements/Peer", Source: SOURCE, Ring: "Elements/Ring" };
 
 const openNote = vi.fn();
 
@@ -36,18 +36,18 @@ function embed(lookups: NoteEmbedLookups, target: string, label: string | null =
 beforeEach(() => {
   openNote.mockReset();
   vi.mocked(resolveNoteLink).mockReset().mockImplementation(async (_source, target) => notes[target] ?? null);
-  vi.mocked(getBlock).mockReset().mockImplementation(async (slug) => indexedBlock({ slug, body: `![[${slug === "Cards/Ring" ? "Source" : "Ring"}]]` }));
+  vi.mocked(getElement).mockReset().mockImplementation(async (slug) => indexedElement({ slug, body: `![[${slug === "Elements/Ring" ? "Source" : "Ring"}]]` }));
 });
 
 // SPEC_READING_MODE.md, Ч11.
 describe("NoteEmbed", () => {
-  it("takes no room until its lookup answers, then shows the note's card 240 wide without a shadow", async () => {
+  it("takes no room until its lookup answers, then shows the note's element 240 wide without a shadow", async () => {
     const lookups = new NoteEmbedLookups(SOURCE);
     const { container } = render(embed(lookups, "Peer"));
     expect(container.querySelector("[data-note-embed]")).toBeNull();
-    await waitFor(() => expect(container.querySelector("[data-test-card='Cards/Peer']")).not.toBeNull());
-    expect(container.querySelector("[data-test-card]")).toHaveAttribute("data-width", String(NOTE_EMBED_WIDTH_PX));
-    expect(container.querySelector("[data-test-card]")).toHaveAttribute("data-shadow", "none");
+    await waitFor(() => expect(container.querySelector("[data-test-element='Elements/Peer']")).not.toBeNull());
+    expect(container.querySelector("[data-test-element]")).toHaveAttribute("data-width", String(NOTE_EMBED_WIDTH_PX));
+    expect(container.querySelector("[data-test-element]")).toHaveAttribute("data-shadow", "none");
     expect(resolveNoteLink).toHaveBeenCalledWith(SOURCE, "Peer");
   });
 
@@ -60,21 +60,21 @@ describe("NoteEmbed", () => {
     expect(gone).toHaveAttribute("title", "No note named “Gone”");
     expect(gone).toHaveClass("text-muted-foreground");
     expect(lost).toHaveTextContent("A caption");
-    expect(getBlock).not.toHaveBeenCalled();
+    expect(getElement).not.toHaveBeenCalled();
   });
 
-  it("shows a note embedding itself and a ring of two as one card each, never unfolding", async () => {
+  it("shows a note embedding itself and a ring of two as one element each, never unfolding", async () => {
     const lookups = new NoteEmbedLookups(SOURCE);
     const { container } = render(<>{embed(lookups, "Source")}{embed(lookups, "Ring")}</>);
-    await waitFor(() => expect(container.querySelectorAll("[data-test-card]")).toHaveLength(2));
-    expect([...container.querySelectorAll("[data-test-card]")].map((card) => card.getAttribute("data-test-card"))).toEqual([SOURCE, "Cards/Ring"]);
+    await waitFor(() => expect(container.querySelectorAll("[data-test-element]")).toHaveLength(2));
+    expect([...container.querySelectorAll("[data-test-element]")].map((node) => node.getAttribute("data-test-element"))).toEqual([SOURCE, "Elements/Ring"]);
     expect(resolveNoteLink).toHaveBeenCalledTimes(2);
   });
 
   it("looks a target written several times up once, all in one pass", async () => {
     const lookups = new NoteEmbedLookups(SOURCE);
     const { container } = render(<>{embed(lookups, "Peer")}{embed(lookups, "Peer")}{embed(lookups, "Source")}</>);
-    await waitFor(() => expect(container.querySelectorAll("[data-test-card]")).toHaveLength(3));
+    await waitFor(() => expect(container.querySelectorAll("[data-test-element]")).toHaveLength(3));
     expect(vi.mocked(resolveNoteLink).mock.calls.map((call) => call[1])).toEqual(["Peer", "Source"]);
     await lookups.settled();
   });
@@ -82,7 +82,7 @@ describe("NoteEmbed", () => {
   it("looks targets up again on vault-refreshed and changes the embed", async () => {
     const lookups = new NoteEmbedLookups(SOURCE);
     const { container } = render(embed(lookups, "Peer"));
-    await waitFor(() => expect(container.querySelector("[data-test-card]")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[data-test-element]")).not.toBeNull());
     vi.mocked(resolveNoteLink).mockResolvedValue(null);
     await act(async () => {
       lookups.refresh();
@@ -117,7 +117,7 @@ describe("NoteEmbed", () => {
     expect(open).toHaveAttribute("data-note-embed-open");
     expect(open).toHaveClass("cursor-default");
     fireEvent.click(open);
-    expect(openNote).toHaveBeenCalledWith("Cards/Peer");
+    expect(openNote).toHaveBeenCalledWith("Elements/Peer");
   });
 
   it("is in the Tab order and opens by Enter and Space", async () => {
@@ -133,20 +133,20 @@ describe("NoteEmbed", () => {
     expect(openNote).toHaveBeenCalledTimes(2);
   });
 
-  it("opens the note at the heading or the block after its #", async () => {
+  it("opens the note at the heading or the Markdown block after its #", async () => {
     const lookups = new NoteEmbedLookups(SOURCE);
     render(<>{embed(lookups, "Peer", null, "Plan#Steps")}{embed(lookups, "Ring", null, "^c0ffee")}</>);
-    const [heading, block] = await screen.findAllByRole("button");
+    const [heading, markdownBlockNode] = await screen.findAllByRole("button");
     fireEvent.click(heading!);
-    fireEvent.click(block!);
-    expect(openNote.mock.calls).toEqual([["Cards/Peer#Plan#Steps"], ["Cards/Ring#^c0ffee"]]);
+    fireEvent.click(markdownBlockNode!);
+    expect(openNote.mock.calls).toEqual([["Elements/Peer#Plan#Steps"], ["Elements/Ring#^c0ffee"]]);
     expect(resolveNoteLink).toHaveBeenCalledWith(SOURCE, "Peer");
   });
 
   it("does not press a note embedding itself, nor a missing one", async () => {
     const lookups = new NoteEmbedLookups(SOURCE);
     const { container } = render(<>{embed(lookups, "Source")}{embed(lookups, "Gone")}</>);
-    await waitFor(() => expect(container.querySelector("[data-test-card='Cards/Source']")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector("[data-test-element='Elements/Source']")).not.toBeNull());
     await waitFor(() => expect(container.querySelector("[data-note-embed='missing']")).not.toBeNull());
     expect(screen.queryByRole("button")).toBeNull();
   });

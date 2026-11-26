@@ -17,8 +17,8 @@ Related documents: [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_ELEMENT_
 ## Проблема
 
 Карточка ленты сейчас выбирает вид по типу записи, а не по тому, что в ней
-есть. Описание карточки (`src/lib/cardLayout.ts`) знает 10 вариантов, их
-рисуют 6 разных компонентов в `src/components/Card.tsx`, и у каждого свои
+есть. Описание карточки (`src/lib/elementLayout.ts`) знает 10 вариантов, их
+рисуют 6 разных компонентов в `src/components/FeedElement.tsx`, и у каждого свои
 поля, свои элементы и свои правила высоты:
 
 | Вариант | Компонент | Свои отклонения |
@@ -98,7 +98,7 @@ Related documents: [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_ELEMENT_
 **Е7.** Состояния слота медиа это состояния, а не форматы: готово; превью в
 пути (тихая заливка `bg-accent` в предварительной форме); недоступно (файла
 нет или превью не читается: сообщение внутри слота, как сейчас у
-`CardSourcelessSurface`); в iCloud (метка); видео играет. Слот и его форма
+`ElementSourcelessSurface`); в iCloud (метка); видео играет. Слот и его форма
 заданы описанием карточки до загрузки картинки, ошибка загрузки во время
 показа раскладку не меняет.
 
@@ -113,7 +113,7 @@ Related documents: [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_ELEMENT_
 расширение, ни заглушка.
 
 **Е9.** Минимальная высота любой карточки прежняя, 90 px
-(`CARD_HOVER_ACTION_MIN_HEIGHT`): кнопки наведения не должны наезжать друг на
+(`ELEMENT_HOVER_ACTION_MIN_HEIGHT`): кнопки наведения не должны наезжать друг на
 друга. Других минимумов нет, в том числе у медиа (Е13).
 
 **Е10.** Пустые карточки на экране неотличимы друг от друга: что это,
@@ -164,30 +164,30 @@ Related documents: [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_ELEMENT_
 
 ## Описание карточки
 
-**Е15.** Описание карточки в [cardLayout.ts](src/lib/cardLayout.ts) делится
-на две ступени. `deriveCardContent` читает содержимое записи (Е3) по правилам
+**Е15.** Описание карточки в [elementLayout.ts](src/lib/elementLayout.ts) делится
+на две ступени. `deriveElementContent` читает содержимое записи (Е3) по правилам
 данных её вида: у картинки, видео и файла заголовок только настоящий H1, у
 поста X и Instagram заголовка нет, у ссылки текст это описание страницы. Вид
 записи (`source`) остаётся в содержимом только для окна карточки (Detail),
 которому нужно знать, проигрывать ли видео или показывать страницу.
-`deriveCardLayoutDescriptor` из содержимого и положения ленты строит то, что
+`deriveElementLayoutDescriptor` из содержимого и положения ленты строит то, что
 рисует карточка, и перечня вариантов в нём нет:
 
 ```ts
-interface CardLayoutMedia {
-  items: CardLayoutMediaItem[];
+interface ElementLayoutMedia {
+  items: ElementLayoutMediaItem[];
   aspectRatio: number | null; // форма артефакта, null до замера
   visibleCount: number;
   totalCount: number;
   // что рисует слот: всё превью (картинка, картинка страницы), свою плитку
   // (картинка поста), видео или галерею (Д21)
-  paint: { kind: "preview" } | { kind: "tile"; item: CardLayoutMediaItem | null }
+  paint: { kind: "preview" } | { kind: "tile"; item: ElementLayoutMediaItem | null }
     | { kind: "video" } | { kind: "gallery" };
 }
 
-interface CardLayoutDescriptor {
+interface ElementLayoutDescriptor {
   mode: "content" | "empty";          // Е2, Е8
-  media: CardLayoutMedia | null;       // показанное медиа
+  media: ElementLayoutMedia | null;       // показанное медиа
   text: { title: string; text: string; author: string }; // Е3
   textShown: "always" | "on-lift" | "never"; // Е11: текстовая часть, подпись
                                        // в `Text on Hover` или нигде в `Media Only`
@@ -196,12 +196,12 @@ interface CardLayoutDescriptor {
 }
 ```
 
-`getRuntimeCardKind` остаётся там, где вид записи нужен вне ленты (окно
+`getRuntimeElementKind` остаётся там, где вид записи нужен вне ленты (окно
 карточки, поиск, CLI, MCP).
 
-**Е16.** В `Card.tsx` одно тело карточки `CardBody` вместо `ImageCard`,
+**Е16.** В `FeedElement.tsx` одно тело карточки `ElementBody` вместо `ImageCard`,
 `VideoCard`, `ArticleElement`, `SocialElement`, `LinkCard`, `FileCard` и
-`PostMediaSurface`: слот медиа `CardMediaSlot` (картинка, видео, галерея,
+`PostMediaSurface`: слот медиа `ElementMediaSlot` (картинка, видео, галерея,
 картинка страницы и превью файла одним кодом, по `paint`) и текстовая часть.
 Одни правила и в мелочах:
 
@@ -251,7 +251,7 @@ interface CardLayoutDescriptor {
 
 ## Этапы
 
-1. **Э1. Описание.** Новый `CardLayoutDescriptor` (Е15) и его тесты на все
+1. **Э1. Описание.** Новый `ElementLayoutDescriptor` (Е15) и его тесты на все
    прежние виды и положения: что видно, форма медиа, `textUnderMedia`.
 2. **Э2. Тело карточки.** Один компонент (Е16), пустая карточка (Е8);
    прежние компоненты удаляются. Переключатель `Show` с двумя положениями

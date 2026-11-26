@@ -1,4 +1,4 @@
-// The feed's Display options: order, card presentation and spacing. The
+// The feed's Display options: order, element presentation and spacing. The
 // standard Display panel (DisplayMenu.tsx) with one radio group per option,
 // each described as data (src/lib/displayMenu.ts); new options arrive as
 // new groups (SPEC_FEED_DISPLAY.md, Д1 to Д3, Д19).
@@ -37,7 +37,7 @@ const SORT_CHOICES: DisplayChoice<FeedOrder>[] = [
 /// (SPEC_FEED_DISPLAY.md, Д10): a new name is one line here. The values stay
 /// what storage holds (Д18).
 const SHOW_CHOICES: DisplayChoice<FeedShow>[] = [
-  { value: "cards", label: "Media and Text" },
+  { value: "elements", label: "Media and Text" },
   { value: "media", label: "Text on Hover" },
   { value: "media-only", label: "Media Only" },
 ];

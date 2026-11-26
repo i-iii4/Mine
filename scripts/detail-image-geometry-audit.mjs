@@ -50,7 +50,7 @@ const vite=await startAuditVite([{
       };
       const block=card?cards[card]:{...base,slug:'image',title:'Image',display_title:'Image',fallback_label:'Image',media_file:'image.jpg',width:params.has('legacy')?null:width,height:params.has('legacy')?null:height};
       const noop=()=>{};
-      const detail=React.createElement(Detail,{block,vaultPath:'/vault',thumbsRootPath:'/thumbs',tags:[],onClose:noop,onToggleTag:noop,onCreateAndAssign:noop,onRequestRename:noop,onRequestDelete:noop});
+      const detail=React.createElement(Detail,{element:block,vaultPath:'/vault',thumbsRootPath:'/thumbs',tags:[],onClose:noop,onToggleTag:noop,onCreateAndAssign:noop,onRequestRename:noop,onRequestDelete:noop});
       const shell=card?React.createElement('div',{style:{display:'flex',height:'100vh'}},React.createElement('aside',{'data-audit-sidebar':'',style:{width:'${SIDEBAR}px',flex:'none'}}),React.createElement('main',{style:{position:'relative',flex:'1',minWidth:0}},detail)):detail;
       createRoot(document.getElementById('root')).render(React.createElement(TooltipProvider,null,React.createElement(DndContext,null,shell)));`;
     },
@@ -74,7 +74,7 @@ function contentWidth([width,height]){return Math.min(COLUMN,width,LIMIT*width/h
 function lastWidthBesidePanel(pad,content){return Math.ceil(SIDEBAR+4*pad+content+RAIL+RAIL_LINE);}
 
 /** The open card's geometry as the reader sees it. `pad` is
- *  `--card-content-pad` from the page's computed styles, in pixels. */
+ *  `--element-content-pad` from the page's computed styles, in pixels. */
 async function measure(page){
   return page.evaluate(()=>{
     const box=node=>{if(!node)return null;const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
@@ -82,7 +82,7 @@ async function measure(page){
     const card=document.querySelector('[data-detail-layout-mode]');
     // The token as the page resolves it, whatever its unit: a ruler of its width.
     const ruler=document.createElement('div');
-    ruler.style.cssText=`position:absolute;visibility:hidden;width:${getComputedStyle(card).getPropertyValue('--card-content-pad').trim()}`;
+    ruler.style.cssText=`position:absolute;visibility:hidden;width:${getComputedStyle(card).getPropertyValue('--element-content-pad').trim()}`;
     card.append(ruler);
     const pad=parseFloat(getComputedStyle(ruler).width);
     ruler.remove();
@@ -93,7 +93,7 @@ async function measure(page){
       column:box(document.querySelector('[data-detail-article-column]')),
       scroll:box(document.querySelector('[data-detail-scroll]')),
       panel:box(document.querySelector('[data-metadata-scroll]')),
-      panelCards:all('[data-detail-panel-card]'),
+      panelCards:all('[data-detail-panel-section]'),
       image:box(document.querySelector('[data-detail-image]')),
       bodyMedia:all('[data-article-media-stack] > [data-detail-media-action-frame]'),
       videos:[...document.querySelectorAll('[data-detail-video]')].map(frame=>({frame:box(frame),video:box(frame.querySelector('video'))})),
@@ -174,7 +174,7 @@ try{
   // 1080 × 1920 at the height limit. With pad 16 they are 1305, 1169 and
   // 1008, the first whole pixel past 1007.5.
   const images={'photo.png':[880,1100],'small.png':[600,300],'link.jpg':[400,300],'wide.png':[1920,1080]};
-  async function openCard(card,width,height=HEIGHT){
+  async function openElement(card,width,height=HEIGHT){
     const page=await browser.newPage({viewport:{width,height}});
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/media/*',async route=>{
@@ -192,7 +192,7 @@ try{
   }
 
   {
-    const {page,errors,resize}=await openCard('article',1600);
+    const {page,errors,resize}=await openElement('article',1600);
     const beside=lastWidthBesidePanel((await resize(1600)).pad,COLUMN),stacked=beside-1;
     for(const width of [1600,beside,stacked,900]){
       const geometry=await resize(width);
@@ -217,7 +217,7 @@ try{
   }
 
   {
-    const {page,errors,resize}=await openCard('image',1600);
+    const {page,errors,resize}=await openElement('image',1600);
     const content=contentWidth(images['photo.png']);
     const beside=lastWidthBesidePanel((await resize(1600)).pad,content),stacked=beside-1;
     for(const width of [1600,beside,stacked]){
@@ -237,7 +237,7 @@ try{
   }
 
   {
-    const {page,errors,resize}=await openCard('video',1600);
+    const {page,errors,resize}=await openElement('video',1600);
     const beside=lastWidthBesidePanel((await resize(1600)).pad,contentWidth([1080,1920])),stacked=beside-1;
     for(const width of [1600,beside,stacked]){
       const geometry=await resize(width);
@@ -261,7 +261,7 @@ try{
   // one media frame at its own size, centred in the reading column, the
   // title under it, ⤢ at its corner; no 16:9 box.
   {
-    const {page,errors}=await openCard('link',1600);
+    const {page,errors}=await openElement('link',1600);
     await page.waitForFunction(()=>document.querySelector('[data-detail-link-picture] [data-detail-image]')?.style.aspectRatio==='400 / 300',null,{timeout:COLD_START_MS});
     await page.waitForTimeout(100);
     const geometry=await page.evaluate(()=>{
@@ -295,7 +295,7 @@ try{
   // height limit of a 800 tall window) and the controls stand at the
   // picture's corner, not over empty space.
   {
-    const {page,errors}=await openCard('wrong',1600);
+    const {page,errors}=await openElement('wrong',1600);
     await page.waitForFunction(()=>document.querySelector('[data-detail-image]')?.style.aspectRatio==='1920 / 1080',null,{timeout:COLD_START_MS});
     await page.waitForTimeout(150);
     const geometry=await measure(page);
@@ -314,7 +314,7 @@ try{
   // column is as tall as the open card and scrolls under the pointer to its
   // last card.
   {
-    const {page,errors}=await openCard('panel',1600,SHORT);
+    const {page,errors}=await openElement('panel',1600,SHORT);
     await page.waitForFunction(()=>document.querySelectorAll('[data-related-note-item]').length===16,null,{timeout:COLD_START_MS});
     const rest=await measure(page);
     assert.equal(rest.mode,'rail','panel: beside the content');
@@ -334,7 +334,7 @@ try{
     const end=await measure(page),lastAtEnd=end.panelCards.at(-1);
     assert(lastAtEnd.bottom>end.panel.top&&lastAtEnd.bottom<=end.panel.bottom,`panel: the end of the last card in view at the end (${lastAtEnd.bottom} in ${end.panel.top} to ${end.panel.bottom})`);
     assert(await page.evaluate(()=>{
-      const last=[...document.querySelectorAll('[data-detail-panel-card]')].at(-1),box=last.getBoundingClientRect();
+      const last=[...document.querySelectorAll('[data-detail-panel-section]')].at(-1),box=last.getBoundingClientRect();
       const top=Math.max(box.top,document.querySelector('[data-metadata-scroll]').getBoundingClientRect().top);
       return last.contains(document.elementFromPoint(box.left+box.width/2,(top+box.bottom)/2));
     }),'panel: the pointer reaches the last card');

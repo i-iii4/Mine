@@ -1,7 +1,7 @@
 // The `[[` menu (SPEC_EDITING.md, Л10.2; Local MD, SPEC_WIKILINK_AUTOCOMPLETE):
 // while the caret stands in an open `[[…` of its line, outside code and
 // formulas, the backend suggests notes, a note's headings after `#` or its
-// blocks after `^`; `|` ends the suggestion and leaves the alias to the
+// Editor blocks after `^`; `|` ends the suggestion and leaves the alias to the
 // person. The context is read from the line, not from a word, so the menu
 // lives on through spaces. The backend ranks and highlights; the menu keeps
 // its order. A choice replaces the whole construct from `[[` to `]]`, the
@@ -189,7 +189,7 @@ const SINGLE_LINE_OPTION_CLASS = "mine-link-option-single";
 export const LINK_MENU_VISIBLE_ROWS = 8;
 
 /** The menu takes the width of a list a search makes (DESIGN_SYSTEM.md,
- *  «Ширина», role `search`): the role's attribute on its element. */
+ *  «Ширина», role `search`): the role's attribute on its DOM node. */
 const menuWidthRole = ViewPlugin.fromClass(class {
   update(update: ViewUpdate) {
     const menu = update.view.dom.querySelector(`.${LINK_MENU_CLASS}`);

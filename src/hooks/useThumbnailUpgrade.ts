@@ -4,13 +4,13 @@
 // connects it to two sources of work:
 //
 //   1. `thumb:upgrade-requested` Tauri events (fired by the watcher when
-//      Phase 1 produced a text placeholder for an upgradable block)
+//      Phase 1 produced a text placeholder for an upgradable element)
 //   2. `list_pending_thumb_upgrades` command at app startup (drains the
 //      backlog of placeholders left over from previous sessions, from
 //      the clipper running while the main app was closed, etc.)
 //
 // Images decode off-main-thread in the worker (`createImageBitmap`).
-// Videos have to decode on the main thread — a `<video>` element is
+// Videos have to decode on the main thread — `<video>` is
 // unavailable inside a Dedicated Worker — so they run through a
 // `DecodeQueue` that bounds parallelism, deduplicates by target, and
 // retries a failed decode once per session. Both paths dedup the startup
@@ -104,9 +104,9 @@ function extractVideoFrame(url: string, maxSize: number): Promise<ArrayBuffer> {
     let candidateIdx = 0;
     let lastBlob: ArrayBuffer | null = null;
 
-    // Two honest budgets: waiting for metadata (element created →
+    // Two honest budgets: waiting for metadata (`<video>` created →
     // loadedmetadata) and decoding a usable frame (loadedmetadata → captured
-    // frame). A single timer started at element creation would charge time
+    // frame). A single timer started at the `<video>`'s creation would charge time
     // spent merely queued in the browser's media-decoder pool against the
     // decode budget, timing out slow-to-start videos before they ever decode.
     let metadataTimer: ReturnType<typeof setTimeout> | null = setTimeout(

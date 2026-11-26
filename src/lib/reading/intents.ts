@@ -1,4 +1,4 @@
-// What an event on an element of a note means, decided once for both
+// What an event on a part of a note means, decided once for both
 // surfaces of the note: the reading mode and the editor (SPEC_EDITING.md,
 // Л11.1; Local MD, SPEC_SURFACE_PARITY). The surfaces only carry the intent
 // out, each with an exhaustive `switch` checked by `never`: a new intent does
@@ -14,8 +14,8 @@ export type NoteLinkTarget =
   | { kind: "external"; href: string }
   | { kind: "anchor"; fragment: string };
 
-/** The element an event happened on, by its place in the note. */
-export type NoteElement =
+/** The part an event happened on, by its place in the note. */
+export type NotePart =
   | { kind: "link"; to: NoteLinkTarget }
   | { kind: "task" }
   | { kind: "image" }
@@ -35,11 +35,11 @@ export type NoteEvent = "click" | "command-click" | "enter" | "space";
 
 export interface NoteInteraction {
   surface: NoteSurface;
-  element: NoteElement;
+  part: NotePart;
   event: NoteEvent;
-  /** In the editor: the element shows its source now (Л5.2). */
+  /** In the editor: the part shows its source now (Л5.2). */
   revealed?: boolean;
-  /** In the editor: the block is selected (Л5.3, Л8.4). */
+  /** In the editor: the Markdown block is selected (Л5.3, Л8.4). */
   selected?: boolean;
 }
 
@@ -52,8 +52,8 @@ export type NoteInteractionIntent =
   | { kind: "OpenImagePreview" }
   | { kind: "OpenEmbed" }
   | { kind: "EnterTableCell" }
-  | { kind: "SelectBlock" }
-  | { kind: "RevealBlock" }
+  | { kind: "SelectEditorBlock" }
+  | { kind: "RevealEditorBlock" }
   | { kind: "PlaceCaret" }
   | { kind: "Nothing" };
 
@@ -70,10 +70,10 @@ function follow(to: NoteLinkTarget): NoteInteractionIntent {
   }
 }
 
-/** A block the editor draws as a widget: what a click and Enter mean
+/** A Markdown block the editor draws as a widget: what a click and Enter mean
  *  there (Л5.3). */
-function editorBlock(element: NoteElement, interaction: NoteInteraction): NoteInteractionIntent {
-  switch (element.kind) {
+function editorBlock(part: NotePart, interaction: NoteInteraction): NoteInteractionIntent {
+  switch (part.kind) {
     // A picture and a note embed open at a click and a ⌘-click, as when
     // reading; their source shows while the caret stands on their line, so
     // Enter is the text's (the user's decision of 27.10.2026; Л5.3, Л10.1,
@@ -81,7 +81,7 @@ function editorBlock(element: NoteElement, interaction: NoteInteraction): NoteIn
     case "image":
     case "embed":
       if (interaction.event === "click" || interaction.event === "command-click") {
-        return element.kind === "image" ? { kind: "OpenImagePreview" } : { kind: "OpenEmbed" };
+        return part.kind === "image" ? { kind: "OpenImagePreview" } : { kind: "OpenEmbed" };
       }
       return NOTHING;
     // A table opens a cell: its editor, not its source (Л9.2).
@@ -91,8 +91,8 @@ function editorBlock(element: NoteElement, interaction: NoteInteraction): NoteIn
     // Code, a diagram, a formula, a callout and HTML show their source at
     // once.
     default:
-      if (interaction.event === "click") return { kind: "RevealBlock" };
-      return interaction.event === "enter" && interaction.selected ? { kind: "RevealBlock" } : NOTHING;
+      if (interaction.event === "click") return { kind: "RevealEditorBlock" };
+      return interaction.event === "enter" && interaction.selected ? { kind: "RevealEditorBlock" } : NOTHING;
   }
 }
 
@@ -130,12 +130,12 @@ export function observeNoteIntents(observer: IntentObserver): () => void {
 }
 
 function decide(interaction: NoteInteraction): NoteInteractionIntent {
-  const { surface, element, event } = interaction;
-  if (element.kind === "task") return event === "click" || event === "space" ? { kind: "ToggleTask" } : NOTHING;
+  const { surface, part, event } = interaction;
+  if (part.kind === "task") return event === "click" || event === "space" ? { kind: "ToggleTask" } : NOTHING;
   if (surface === "reading") {
-    switch (element.kind) {
+    switch (part.kind) {
       case "link":
-        return event === "click" || event === "command-click" || event === "enter" ? follow(element.to) : NOTHING;
+        return event === "click" || event === "command-click" || event === "enter" ? follow(part.to) : NOTHING;
       case "image":
         return event === "click" || event === "command-click" ? { kind: "OpenImagePreview" } : NOTHING;
       case "embed":
@@ -144,10 +144,10 @@ function decide(interaction: NoteInteraction): NoteInteractionIntent {
         return NOTHING;
     }
   }
-  switch (element.kind) {
+  switch (part.kind) {
     case "link":
-      if (event === "command-click") return follow(element.to);
-      if (event === "click") return interaction.revealed ? { kind: "PlaceCaret" } : follow(element.to);
+      if (event === "command-click") return follow(part.to);
+      if (event === "click") return interaction.revealed ? { kind: "PlaceCaret" } : follow(part.to);
       return NOTHING;
     case "table-cell":
       return event === "click" ? { kind: "EnterTableCell" } : NOTHING;
@@ -155,6 +155,6 @@ function decide(interaction: NoteInteraction): NoteInteractionIntent {
     case "text":
       return event === "click" || event === "command-click" ? { kind: "PlaceCaret" } : NOTHING;
     default:
-      return editorBlock(element, interaction);
+      return editorBlock(part, interaction);
   }
 }

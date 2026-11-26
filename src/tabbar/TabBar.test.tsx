@@ -279,7 +279,7 @@ describe("tab bar row (В43)", () => {
 });
 
 describe("tab labels (В46, В47)", () => {
-  it("names the space on Everything, the collection inside one and the open card deepest of all", () => {
+  it("names the space on Everything, the collection inside one and the open element deepest of all", () => {
     renderBar(barState([
       tab("a", "Mine"),
       tab("b", "Mine", "Beautiful web"),
@@ -1020,19 +1020,19 @@ describe("a tab from another window (В63)", () => {
   });
 });
 
-/** Cards of this window's visible tab held over the bar at `x` (В86). */
-function cards(x: number | null, dropped = false): DropHover {
+/** Elements of this window's visible tab held over the bar at `x` (В86). */
+function elements(x: number | null, dropped = false): DropHover {
   return { x, item: { kind: "elements", title: "Jacket", dropped } };
 }
 
-/** How the row opens and closes the gap for cards: Перемещение, the same
+/** How the row opens and closes the gap for elements: Перемещение, the same
  *  200 ms on the move curve as a dragged tab's neighbours. */
-const CARD_GAP_TABS = `transform ${MOTION_MOVE_MS}ms ${MOTION_MOVE_EASE}, width ${MOTION_MOVE_MS}ms ${MOTION_MOVE_EASE}`;
-const CARD_GAP_STRIP = `width ${MOTION_MOVE_MS}ms ${MOTION_MOVE_EASE}`;
+const ELEMENT_GAP_TABS = `transform ${MOTION_MOVE_MS}ms ${MOTION_MOVE_EASE}, width ${MOTION_MOVE_MS}ms ${MOTION_MOVE_EASE}`;
+const ELEMENT_GAP_STRIP = `width ${MOTION_MOVE_MS}ms ${MOTION_MOVE_EASE}`;
 
-describe("cards held over the bar (В86)", () => {
+describe("elements held over the bar (В86)", () => {
   const placeholder = (container: HTMLElement) =>
-    container.querySelector<HTMLElement>("[data-tab-card-placeholder]");
+    container.querySelector<HTMLElement>("[data-tab-element-placeholder]");
   const shifts = () => tabsShown().map(transformOf);
 
   it("parts the tabs at the slot under the pointer and stands a muted placeholder there", () => {
@@ -1041,9 +1041,9 @@ describe("cards held over the bar (В86)", () => {
     expect(placeholder(container)).toBeNull();
 
     // Over the left half of b: before it.
-    update(barState(tabs), cards(TAB_MAX_WIDTH_PX + TAB_MAX_WIDTH_PX / 4));
+    update(barState(tabs), elements(TAB_MAX_WIDTH_PX + TAB_MAX_WIDTH_PX / 4));
     const shown = placeholder(container);
-    expect(shown).toHaveAttribute("data-tab-card-placeholder", "1");
+    expect(shown).toHaveAttribute("data-tab-element-placeholder", "1");
     expect(shown).toHaveAttribute("aria-hidden", "true");
     expect(shown).toHaveTextContent("Jacket");
     expect(shown?.className).toContain("text-muted-foreground");
@@ -1055,24 +1055,24 @@ describe("cards held over the bar (В86)", () => {
     expect(strip().style.width).toBe(`${4 * TAB_MAX_WIDTH_PX}px`);
     // Neighbours, the strip with + after it, and the placeholder move on the
     // same curve as tabs parting for a dragged tab.
-    for (const node of tabsShown()) expect(node.style.transition).toBe(CARD_GAP_TABS);
-    expect(strip().style.transition).toBe(CARD_GAP_STRIP);
-    expect(shown?.style.transition).toBe(CARD_GAP_TABS);
+    for (const node of tabsShown()) expect(node.style.transition).toBe(ELEMENT_GAP_TABS);
+    expect(strip().style.transition).toBe(ELEMENT_GAP_STRIP);
+    expect(shown?.style.transition).toBe(ELEMENT_GAP_TABS);
 
     // Over the right half of b: after it.
-    update(barState(tabs), cards(TAB_MAX_WIDTH_PX + (3 * TAB_MAX_WIDTH_PX) / 4));
-    expect(placeholder(container)).toHaveAttribute("data-tab-card-placeholder", "2");
+    update(barState(tabs), elements(TAB_MAX_WIDTH_PX + (3 * TAB_MAX_WIDTH_PX) / 4));
+    expect(placeholder(container)).toHaveAttribute("data-tab-element-placeholder", "2");
     expect(shifts()).toEqual(["", "", `translateX(${TAB_MAX_WIDTH_PX}px)`]);
 
     // Over + and past the last tab: at the end, nothing parts.
-    update(barState(tabs), cards(4 * TAB_MAX_WIDTH_PX + 10));
-    expect(placeholder(container)).toHaveAttribute("data-tab-card-placeholder", "3");
+    update(barState(tabs), elements(4 * TAB_MAX_WIDTH_PX + 10));
+    expect(placeholder(container)).toHaveAttribute("data-tab-element-placeholder", "3");
     expect(placeholder(container)?.style.transform).toBe(`translateX(${3 * TAB_MAX_WIDTH_PX}px)`);
     expect(shifts()).toEqual(["", "", ""]);
 
     // Over the first tab's left half: first, with the row's left line.
-    update(barState(tabs), cards(10));
-    expect(placeholder(container)).toHaveAttribute("data-tab-card-placeholder", "0");
+    update(barState(tabs), elements(10));
+    expect(placeholder(container)).toHaveAttribute("data-tab-element-placeholder", "0");
     expect(placeholder(container)?.className).toContain("border-l");
 
     // Tabs under the pointer are not shown, and no slot goes back before the
@@ -1089,7 +1089,7 @@ describe("cards held over the bar (В86)", () => {
     const { update } = renderBar(barState(tabs));
     expect(widthOf(tabById("a"))).toBe(TAB_MAX_WIDTH_PX);
 
-    update(barState(tabs), cards(10));
+    update(barState(tabs), elements(10));
     const shared = Math.floor(available() / 4);
     for (const node of tabsShown()) expect(widthOf(node)).toBe(shared);
     expect(strip().style.width).toBe(`${4 * shared}px`);
@@ -1098,28 +1098,28 @@ describe("cards held over the bar (В86)", () => {
   it("follows the strip when it is scrolled under the held pointer", () => {
     const tabs = [tab("a"), tab("b"), tab("c")];
     const { container, update } = renderBar(barState(tabs));
-    update(barState(tabs), cards(TAB_MAX_WIDTH_PX + TAB_MAX_WIDTH_PX / 4));
-    expect(placeholder(container)).toHaveAttribute("data-tab-card-placeholder", "1");
+    update(barState(tabs), elements(TAB_MAX_WIDTH_PX + TAB_MAX_WIDTH_PX / 4));
+    expect(placeholder(container)).toHaveAttribute("data-tab-element-placeholder", "1");
 
     Object.defineProperty(strip(), "scrollLeft", { configurable: true, writable: true, value: TAB_MAX_WIDTH_PX });
     fireEvent.scroll(strip());
     // b's centre now stands a width further left, under the pointer's left.
-    expect(placeholder(container)).toHaveAttribute("data-tab-card-placeholder", "2");
+    expect(placeholder(container)).toHaveAttribute("data-tab-element-placeholder", "2");
   });
 
-  it("closes the gap on the same curve when the cards leave or the drag is cancelled", () => {
+  it("closes the gap on the same curve when the elements leave or the drag is cancelled", () => {
     vi.useFakeTimers();
     try {
       const tabs = [tab("a"), tab("b")];
-      const { container, update } = renderBar(barState(tabs), cards(10));
+      const { container, update } = renderBar(barState(tabs), elements(10));
       expect(shifts()).toEqual([`translateX(${TAB_MAX_WIDTH_PX}px)`, `translateX(${TAB_MAX_WIDTH_PX}px)`]);
 
       update(barState(tabs), null);
       expect(placeholder(container)).toBeNull();
       expect(shifts()).toEqual(["", ""]);
       expect(strip().style.width).toBe(`${2 * TAB_MAX_WIDTH_PX}px`);
-      for (const node of tabsShown()) expect(node.style.transition).toBe(CARD_GAP_TABS);
-      expect(strip().style.transition).toBe(CARD_GAP_STRIP);
+      for (const node of tabsShown()) expect(node.style.transition).toBe(ELEMENT_GAP_TABS);
+      expect(strip().style.transition).toBe(ELEMENT_GAP_STRIP);
 
       act(() => {
         vi.advanceTimersByTime(MOTION_MOVE_MS);
@@ -1135,17 +1135,17 @@ describe("cards held over the bar (В86)", () => {
   it("answers a drop with the slot under it, and the tabs stand where the placeholder stood", () => {
     const tabs = [tab("a"), tab("b"), tab("c")];
     const x = TAB_MAX_WIDTH_PX + TAB_MAX_WIDTH_PX / 4;
-    const view = render(<TabBar bar={barState(tabs)} dropHover={cards(x)} />);
-    const dropped = cards(x, true);
+    const view = render(<TabBar bar={barState(tabs)} dropHover={elements(x)} />);
+    const dropped = elements(x, true);
 
-    view.rerender(<TabBar bar={barState(tabs)} dropHover={cards(x)} landing={dropped} />);
+    view.rerender(<TabBar bar={barState(tabs)} dropHover={elements(x)} landing={dropped} />);
     expect(commands.reportDropSlot).toHaveBeenCalledTimes(1);
     expect(commands.reportDropSlot).toHaveBeenCalledWith(1);
     // The room holds still until the tabs come.
-    expect(placeholder(view.container)).toHaveAttribute("data-tab-card-placeholder", "1");
+    expect(placeholder(view.container)).toHaveAttribute("data-tab-element-placeholder", "1");
     for (const node of tabsShown()) expect(node.style.transition).toBe("");
 
-    // The state with the card's tab ends the gap in the same frame: nothing
+    // The state with the element's tab ends the gap in the same frame: nothing
     // left to move.
     const landed = barState([tab("a"), tab("n", "Mine", null, { element: "Jacket" }), tab("b"), tab("c")], { active_tab: "n" });
     view.rerender(<TabBar bar={landed} dropHover={null} landing={dropped} />);
@@ -1165,9 +1165,9 @@ describe("cards held over the bar (В86)", () => {
   // Р1, Т4).
   it.each(["full", "minimal", "off"] as const)("opens the gap at %s as Перемещение, the same in every mode", (level) => {
     setMotionLevel(level);
-    renderBar(barState([tab("a"), tab("b")]), cards(10));
-    expect(tabById("b").style.transition).toBe(CARD_GAP_TABS);
-    expect(strip().style.transition).toBe(CARD_GAP_STRIP);
+    renderBar(barState([tab("a"), tab("b")]), elements(10));
+    expect(tabById("b").style.transition).toBe(ELEMENT_GAP_TABS);
+    expect(strip().style.transition).toBe(ELEMENT_GAP_STRIP);
   });
 
   it("moves the neighbours of a landing group to their places, widths too, and stands the rest of it", () => {
@@ -1187,11 +1187,11 @@ describe("cards held over the bar (В86)", () => {
     try {
       const tabs = [tab("a"), tab("b"), tab("c")];
       const x = TAB_MAX_WIDTH_PX + TAB_MAX_WIDTH_PX / 4;
-      const dropped = cards(x, true);
-      const view = render(<TabBar bar={barState(tabs)} dropHover={cards(x)} />);
-      view.rerender(<TabBar bar={barState(tabs)} dropHover={cards(x)} landing={dropped} />);
+      const dropped = elements(x, true);
+      const view = render(<TabBar bar={barState(tabs)} dropHover={elements(x)} />);
+      view.rerender(<TabBar bar={barState(tabs)} dropHover={elements(x)} landing={dropped} />);
 
-      // В, А, Б: the grabbed card's tab first, on the placeholder's slot.
+      // В, А, Б: the grabbed element's tab first, on the placeholder's slot.
       const landed = barState(
         [tab("a"), tab("v"), tab("a1"), tab("b1"), tab("b"), tab("c")],
         { active_tab: "v" },
@@ -1206,7 +1206,7 @@ describe("cards held over the bar (В86)", () => {
       expect(start.get("b")?.transform).toBe(`translateX(${2 * before - 4 * after}px)`);
       expect(start.get("c")?.transform).toBe(`translateX(${3 * before - 5 * after}px)`);
       expect(start.get("b")?.width).toBe(`${before}px`);
-      // The grabbed card's tab starts on the placeholder.
+      // The grabbed element's tab starts on the placeholder.
       expect(start.get("v")?.transform).toBe(`translateX(${before - after}px)`);
       // The rest of the group stand in their places from the start.
       expect(start.get("a1")).toEqual({ id: "a1", transform: "", width: `${after}px`, transition: "" });
@@ -1216,12 +1216,12 @@ describe("cards held over the bar (В86)", () => {
       for (const id of ["a", "v", "b", "c"]) {
         expect(tabById(id).style.transform).toBe("");
         expect(tabById(id).style.width).toBe(`${after}px`);
-        expect(tabById(id).style.transition).toBe(CARD_GAP_TABS);
+        expect(tabById(id).style.transition).toBe(ELEMENT_GAP_TABS);
       }
       expect(tabById("b").className).toContain("z-10");
       for (const id of ["a1", "b1"]) expect(tabById(id).style.transition).toBe("");
       expect(strip().style.width).toBe(`${6 * after}px`);
-      expect(strip().style.transition).toBe(CARD_GAP_STRIP);
+      expect(strip().style.transition).toBe(ELEMENT_GAP_STRIP);
 
       act(() => {
         vi.advanceTimersByTime(MOTION_MOVE_MS);
@@ -1237,32 +1237,32 @@ describe("cards held over the bar (В86)", () => {
   it("moves the neighbours aside for a group asked about first, with no placeholder to start from", () => {
     // Open N tabs? closed the room before the tabs came (В86, п. 6).
     const tabs = [tab("a"), tab("b")];
-    const dropped = cards(10, true);
+    const dropped = elements(10, true);
     const view = render(<TabBar bar={barState(tabs)} dropHover={null} />);
     view.rerender(<TabBar bar={barState(tabs)} dropHover={null} landing={dropped} />);
     const group = Array.from({ length: 15 }, (_, index) => tab(`n${index}`));
     view.rerender(<TabBar bar={barState([...group, ...tabs], { active_tab: "n0" })} dropHover={null} landing={dropped} />);
-    expect(tabById("a").style.transition).toBe(CARD_GAP_TABS);
-    expect(tabById("b").style.transition).toBe(CARD_GAP_TABS);
-    // The group's tabs, the grabbed card's too, stand in their places.
+    expect(tabById("a").style.transition).toBe(ELEMENT_GAP_TABS);
+    expect(tabById("b").style.transition).toBe(ELEMENT_GAP_TABS);
+    // The group's tabs, the grabbed element's too, stand in their places.
     for (const node of group) expect(tabById(node.id).style.transition).toBe("");
   });
 
   it.each(["full", "minimal", "off"] as const)("moves a landing group at %s the same as at Full", (level) => {
     setMotionLevel(level);
     const tabs = [tab("a"), tab("b")];
-    const dropped = cards(10, true);
-    const view = render(<TabBar bar={barState(tabs)} dropHover={cards(10)} />);
-    view.rerender(<TabBar bar={barState(tabs)} dropHover={cards(10)} landing={dropped} />);
+    const dropped = elements(10, true);
+    const view = render(<TabBar bar={barState(tabs)} dropHover={elements(10)} />);
+    view.rerender(<TabBar bar={barState(tabs)} dropHover={elements(10)} landing={dropped} />);
     view.rerender(<TabBar bar={barState([tab("v"), tab("w"), ...tabs], { active_tab: "v" })} dropHover={null} landing={dropped} />);
-    expect(tabById("a").style.transition).toBe(CARD_GAP_TABS);
+    expect(tabById("a").style.transition).toBe(ELEMENT_GAP_TABS);
   });
 
   it("answers a drop after the question with the slot of the row as it stands", () => {
     // Open N tabs? closed the room first (В86, п. 6).
     const tabs = [tab("a"), tab("b")];
     const view = render(<TabBar bar={barState(tabs)} dropHover={null} />);
-    view.rerender(<TabBar bar={barState(tabs)} dropHover={null} landing={cards(3 * TAB_MAX_WIDTH_PX, true)} />);
+    view.rerender(<TabBar bar={barState(tabs)} dropHover={null} landing={elements(3 * TAB_MAX_WIDTH_PX, true)} />);
     expect(placeholder(view.container)).toBeNull();
     expect(commands.reportDropSlot).toHaveBeenCalledWith(2);
   });

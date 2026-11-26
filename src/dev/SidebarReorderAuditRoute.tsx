@@ -17,7 +17,7 @@ import {
   tagRowDropAnimation,
   TAG_ROW_OVERLAY_MODIFIERS,
 } from "@/lib/tagRowDragOverlay";
-import type { PreviewCard, TagCount } from "@/types";
+import type { PreviewElement, TagCount } from "@/types";
 
 /// Browser-audit route for the collection-reorder gesture.
 ///
@@ -41,11 +41,11 @@ const AUDIT_TAGS: TagCount[] = Array.from({ length: 12 }, (_, index) => ({
   count: (index * 7) % 43,
 }));
 
-const AUDIT_PREVIEWS = new Map<string, PreviewCard[]>(
+const AUDIT_PREVIEWS = new Map<string, PreviewElement[]>(
   AUDIT_TAGS.map((tc, index) => [
     tc.tag,
     Array.from({ length: 3 }, (_, slot) => ({
-      slug: `${tc.tag}-block-${slot}`,
+      slug: `${tc.tag}-element-${slot}`,
       url: `/feed-scroll-audit/audit-${(index + slot) % 6}.svg`,
       text: false,
       hasThumb: true,
@@ -114,7 +114,7 @@ function SidebarReorderAuditScene() {
           vaultPath="/tmp/mine-sidebar-reorder-audit"
           orderedTags={tags}
           channelPreviews={AUDIT_PREVIEWS}
-          totalBlocks={AUDIT_TAGS.reduce((sum, tc) => sum + tc.count, 0)}
+          totalElements={AUDIT_TAGS.reduce((sum, tc) => sum + tc.count, 0)}
           isDropDragging={false}
           isTagDragging={activeDragTag !== null}
           isCreatingChannel={false}
@@ -134,7 +134,7 @@ function SidebarReorderAuditScene() {
           <SidebarTagRowDragPreview
             label={activeDragTag}
             count={tags.find((tc) => tc.tag === activeDragTag)?.count ?? 0}
-            cards={AUDIT_PREVIEWS.get(activeDragTag) ?? []}
+            elements={AUDIT_PREVIEWS.get(activeDragTag) ?? []}
           />
         )}
       </DragOverlay>

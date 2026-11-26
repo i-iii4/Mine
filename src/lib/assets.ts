@@ -3,9 +3,9 @@
 // that the WebView can load securely.
 
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { cardPicturesVersion } from "@/lib/pictureVersions";
+import { elementPicturesVersion } from "@/lib/pictureVersions";
 
-/** The query parameter that carries the version of a card's pictures. */
+/** The query parameter that carries the version of an element's pictures. */
 const PICTURE_VERSION_PARAM = "pv";
 
 export function fallbackThumbsRoot(vaultPath: string): string {
@@ -24,25 +24,25 @@ export function withQueryParam(url: string, key: string, value: string | number)
   return `${url}${url.includes("?") ? "&" : "?"}${key}=${value}`;
 }
 
-/// The address of a picture made from the card `slug`, carrying the version
-/// of the card's pictures (`pictureVersions.ts`): the same address never
+/// The address of a picture made from the element `slug`, carrying the version
+/// of the element's pictures (`pictureVersions.ts`): the same address never
 /// names two versions of a file within a page (SPEC_THUMBNAILS.md, «Адрес
 /// картинки»).
-function cardPictureUrl(path: string, slug: string): string {
-  const version = cardPicturesVersion(slug);
+function elementPictureUrl(path: string, slug: string): string {
+  const version = elementPicturesVersion(slug);
   const url = convertFileSrc(path);
   return version ? withQueryParam(url, PICTURE_VERSION_PARAM, version) : url;
 }
 
-/// The card a derived preview belongs to, from the name the backend gives
+/// The element a derived preview belongs to, from the name the backend gives
 /// it: `<slug>.jpg` for the primary preview, `<slug>.preview-<n>.jpg` for a
 /// tile (`storage/preview_plan.rs`).
-export function cardSlugOfPreviewPath(previewPath: string): string {
+export function elementSlugOfPreviewPath(previewPath: string): string {
   return previewPath.replace(/\.jpg$/i, "").replace(/\.preview-\d+$/, "");
 }
 
 export function thumbnailUrl(thumbsRootPath: string, slug: string): string {
-  return cardPictureUrl(`${thumbsRootPath}/${slug}.jpg`, slug);
+  return elementPictureUrl(`${thumbsRootPath}/${slug}.jpg`, slug);
 }
 
 export function thumbnailLevelUrl(
@@ -50,18 +50,18 @@ export function thumbnailLevelUrl(
   slug: string,
   level: ThumbLevel,
 ): string {
-  return cardPictureUrl(`${thumbsRootPath}/${slug}.${level}.jpg`, slug);
+  return elementPictureUrl(`${thumbsRootPath}/${slug}.${level}.jpg`, slug);
 }
 
 /// The address of the same thumbnail at another level, its version marks
-/// kept: a surface drawing a card larger than the strip does takes the level
+/// kept: a surface drawing an element larger than the strip does takes the level
 /// its size needs (SPEC_THUMBNAILS.md, «Уровни миниатюр»).
 export function thumbnailUrlAtLevel(url: string, level: ThumbLevel): string {
   return url.replace(/\.(?:micro|zoom)\.jpg(?=$|[?#])/, `.${level}.jpg`);
 }
 
 export function previewAssetUrl(thumbsRootPath: string, previewPath: string): string {
-  return cardPictureUrl(`${thumbsRootPath}/${previewPath}`, cardSlugOfPreviewPath(previewPath));
+  return elementPictureUrl(`${thumbsRootPath}/${previewPath}`, elementSlugOfPreviewPath(previewPath));
 }
 
 /// The address of a request made after a failed one. The retry mark makes the

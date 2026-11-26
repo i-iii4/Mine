@@ -93,7 +93,7 @@ import {
   fallbackThumbsRoot,
   withRetry,
 } from "@/lib/assets";
-import { useCardPicturesVersion } from "@/lib/pictureVersions";
+import { useElementPicturesVersion } from "@/lib/pictureVersions";
 import {
   CLOUD_BADGE_DELAY_MS,
   CLOUD_DOWNLOADING_LABEL,
@@ -104,18 +104,18 @@ import { usePreviewFileRetry } from "@/hooks/usePreviewFileRetry";
 import { mediaAssetErrorMessage } from "@/lib/mediaAssetErrors";
 import { MissingAwareImage } from "./MissingAwareImage";
 import { getDisplayTitle, getFallbackLabel, getNavigationLabel } from "@/lib/displayTitle";
-import { copyMediaAssetToClipboard, getBlock, icloudDownloadProgress, prepareDeleteMediaAsset } from "@/lib/commands";
+import { copyMediaAssetToClipboard, getElement, icloudDownloadProgress, prepareDeleteMediaAsset } from "@/lib/commands";
 import { menuPlateOf } from "@/lib/floatingLayer";
 import { useHoverIntent, type HoverIntentHandle } from "@/hooks/useHoverIntent";
 import { useHoverPreviewOpener } from "@/hooks/useHoverPreviewOpener";
-import { hoverPreviewBesidePanel, hoverPreviewOutsideBesidePanel, type HoverPreviewElementTarget } from "@/lib/hoverPreviewWindow";
-import { outsideCardContent, outsideLook } from "@/lib/outsidePreviewSource";
+import { hoverPreviewBesidePanel, hoverPreviewOutsideBesidePanel, type HoverPreviewNodeTarget } from "@/lib/hoverPreviewWindow";
+import { outsideElementContent, outsideLook } from "@/lib/outsidePreviewSource";
 import { RestingPointer } from "@/lib/restingPointer";
 import {
   findPreviewTileForSource,
   normalizeDetailPreviewManifest,
 } from "@/lib/feedPreview";
-import { deriveCardContent, type CardContent } from "@/lib/cardLayout";
+import { deriveElementContent, type ElementContentParts } from "@/lib/elementLayout";
 import {
   DETAIL_CONTENT_MAX_WIDTH_PX,
   detailLayout,
@@ -143,15 +143,15 @@ import {
 import { VideoFromBlob } from "./VideoFromBlob";
 import { ArticleAudioControls } from "./ArticleAudioControls";
 import { ARTICLE_AUDIO_ENABLED } from "@/lib/featureFlags";
-import { CardConnectMenu, CardMoreMenu } from "./CardHoverMenu";
+import { ElementConnectMenu, ElementMoreMenu } from "./ElementHoverMenu";
 import { noFocusBackAfterPress } from "@/lib/openMenus";
 import {
-  CARD_REFERENCE_ROW_ESTIMATED_HEIGHT_PX,
-  CARD_REFERENCE_ROW_GAP_PX,
-  CardReferenceButton,
-  CardReferenceRow,
-} from "./CardReferenceRow";
-import { ReadOnlyCardPreview } from "./Card";
+  ELEMENT_REFERENCE_ROW_ESTIMATED_HEIGHT_PX,
+  ELEMENT_REFERENCE_ROW_GAP_PX,
+  ElementReferenceButton,
+  ElementReferenceRow,
+} from "./ElementReferenceRow";
+import { ReadOnlyElementPreview } from "./FeedElement";
 import { findArticleAnchor, parseArticleAnchor } from "@/lib/reading/anchors";
 import { noteSurface } from "@/lib/editing/noteSurface";
 import { ArticleMarkdown } from "./reading/ArticleMarkdown";
@@ -163,20 +163,20 @@ import { useDetailMotionGate } from "./detailMotionGate";
 import { useDetailFrame } from "./detailFrame";
 import type { EditorTextSelection } from "./editing/NoteEditor";
 import { EditorImagePlacementContext } from "./editing/editorImagePlacement";
-import { actOnReadingElement, clickEvent } from "./reading/readingIntents";
+import { actOnReadingPart, clickEvent } from "./reading/readingIntents";
 import { MenuSpecView, menuSurfaceClass } from "./MenuSpecView";
 import { SpecPointMenu, type SpecPointMenuHandle } from "./SpecPointMenu";
-import { microPreviewFromIndexedBlock, microPreviewFromLightBlock } from "./MicroPreviewThumbnail";
-import { CardRow } from "./CardRow";
+import { microPreviewFromIndexedElement, microPreviewFromLightElement } from "./MicroPreviewThumbnail";
+import { ElementRow } from "./ElementRow";
 import { HoverPreviewWindowLayer, useHoverPreviewWindow } from "./HoverPreviewWindow";
-import { CardRowActions, cardRowActionsReservePx } from "./CardRowActions";
+import { ElementRowActions, elementRowActionsReservePx } from "./ElementRowActions";
 import { deriveSearchResultRow } from "@/lib/searchResultRow";
-import { associationHeading, authorFeedHint } from "@/lib/cardAssociations";
-import { useCardAssociations } from "@/hooks/useCardAssociations";
+import { associationHeading, authorFeedHint } from "@/lib/elementAssociations";
+import { useElementAssociations } from "@/hooks/useElementAssociations";
 import { useDetailPanelRowKeys, type PanelRowMenuRequest, type RelatedKeys } from "@/hooks/useDetailPanelRowKeys";
 import type { ImagePreviewRequest, ImagePreviewSibling } from "./ImagePreviewOverlay";
 import { COPY_PATH_FAILED_TITLE, copyTextToClipboard } from "@/lib/clipboard";
-import { mediaAssetSpec, mediaMenuItemId, newCardSpec, type MediaCopyNote } from "@/lib/openCardMenus";
+import { mediaAssetSpec, mediaMenuItemId, newElementSpec, type MediaCopyNote } from "@/lib/openElementMenus";
 import { useSpecMenu } from "@/hooks/useSpecMenu";
 import {
   READ_ELEMENT_FAILED_TITLE,
@@ -185,93 +185,93 @@ import {
 } from "@/lib/actionFailures";
 import { openLinkInBrowser, revealInFinder } from "@/lib/systemActions";
 
-// The open card's layout (SPEC_FRONTEND.md, «Раскладка открытой карточки»;
+// The open element's layout (SPEC_FRONTEND.md, «Раскладка открытого элемента»;
 // user's decisions of 07.10.2026 and 16.10.2026): the side panel never takes
 // space from the content. The content stands at its full width centred
 // between the sidebar and the fixed 20rem panel while the equal margins on
 // either side of it are at least one inset; past that the view stacks at
-// once, content centred and the panel's cards under it, centred and no wider
+// once, content centred and the panel's sections under it, centred and no wider
 // than the reading column. Scroll content and fixed metadata share one grid's
 // columns; insets and the top offset are the shell's interval (global.css,
-// `--card-content-pad`).
-const DETAIL_RAIL_GRID_CLASSES = "grid w-full pt-[var(--card-content-pad)]";
-/// The fixed panel layer's grid: one row as tall as the open card, so the
-/// panel's column is bounded by it and scrolls its own cards (Р8). The top
+// `--element-content-pad`).
+const DETAIL_RAIL_GRID_CLASSES = "grid w-full pt-[var(--element-content-pad)]";
+/// The fixed panel layer's grid: one row as tall as the open element, so the
+/// panel's column is bounded by it and scrolls its own sections (Р8). The top
 /// inset lives inside the panel's scroll, as the content's does.
 const DETAIL_PANEL_LAYER_GRID_CLASSES = "grid h-full w-full grid-rows-[minmax(0,1fr)]";
-/// Stacked, the panel's band fills the rest of the card's height.
+/// Stacked, the panel's band fills the rest of the element's height.
 const DETAIL_STACKED_LAYOUT_CLASSES =
-  "grid min-h-full w-full grid-cols-[var(--card-content-pad)_minmax(0,1fr)_var(--card-content-pad)] grid-rows-[auto_1fr] pt-[var(--card-content-pad)]";
-/// Stacked, the panel's cards are no wider than the reading column (Р4).
+  "grid min-h-full w-full grid-cols-[var(--element-content-pad)_minmax(0,1fr)_var(--element-content-pad)] grid-rows-[auto_1fr] pt-[var(--element-content-pad)]";
+/// Stacked, the panel's sections are no wider than the reading column (Р4).
 const DETAIL_STACKED_PANEL_STYLE: CSSProperties = { maxWidth: DETAIL_CONTENT_MAX_WIDTH_PX };
-/// `--card-content-pad` until its probe is measured: the shell's interval
+/// `--element-content-pad` until its probe is measured: the shell's interval
 /// (global.css, `--shell-rhythm`).
 const DETAIL_CONTENT_PAD_FALLBACK_PX = 16;
-/// The height limit every media frame of the open card reads (Р7).
+/// The height limit every media frame of the open element reads (Р7).
 const DETAIL_ROOT_STYLE = detailMediaMaxHeightStyle();
 /// A medium whose frame knows its size fills the frame exactly (Р6).
 const DETAIL_MEDIA_FILL_CLASSES = "absolute inset-0 size-full object-contain";
-const DETAIL_METADATA_CARD_MIN_WIDTH_PX = 240;
+const DETAIL_METADATA_PANEL_MIN_WIDTH_PX = 240;
 /// Under the last of the content, the text's column and the panel beside it or
 /// under it: the inset the same content has above it (decision of 25.11.2026,
 /// SPEC_FRONTEND.md, Р8).
-export const DETAIL_BOTTOM_PAD_CLASS = "pb-[var(--card-content-pad)]";
-const HOVER_CARD_WIDTH = 240;
-const HOVER_CARD_FALLBACK_HEIGHT = 320;
-const HOVER_CARD_GAP = 8;
-const HOVER_CARD_VIEWPORT_MARGIN = 16;
+export const DETAIL_BOTTOM_PAD_CLASS = "pb-[var(--element-content-pad)]";
+const HOVER_PREVIEW_WIDTH = 240;
+const HOVER_PREVIEW_FALLBACK_HEIGHT = 320;
+const HOVER_PREVIEW_GAP = 8;
+const HOVER_PREVIEW_VIEWPORT_MARGIN = 16;
 const TEXT_SELECTION_ACTION_BAR_FALLBACK_WIDTH_PX = 296;
 
 interface DetailProps {
-  block: LightElement | IndexedElement;
+  element: LightElement | IndexedElement;
   scrollAnchor?: string | null;
   vaultPath: string;
   thumbsRootPath?: string;
   isClosing?: boolean;
   topChromeMode?: "classic" | "external";
-  /** Closes the card; `byKey` when Escape closed it, so the top rows land at
+  /** Closes the element; `byKey` when Escape closed it, so the top rows land at
    *  once at every level (SPEC_MOTION_LEVELS.md, УД4, В1). */
   onClose: (options?: MotionOptions) => void;
   onNavigate: (direction: "prev" | "next" | "up" | "down") => void;
   tags: TagCount[];
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
-  onCreateAndAssign: (tag: string, blockSlug: string) => void;
+  onCreateAndAssign: (tag: string, elementSlug: string) => void;
   onTagsChanged: () => void;
-  onRequestRename: (block: LightElement | IndexedElement) => void;
+  onRequestRename: (element: LightElement | IndexedElement) => void;
   onRequestDelete: (slug: string) => void;
-  onCreateMediaAssetCard?: (asset: MediaAssetRef, tag: string) => Promise<void>;
-  onCreateChannelAndMediaAssetCard?: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateMediaAssetElement?: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateChannelAndMediaAssetElement?: (asset: MediaAssetRef, tag: string) => Promise<void>;
   onRenameMediaAsset?: (asset: MediaAssetRef, newStem: string) => Promise<void>;
-  onRemoveMediaAssetFromCard?: (asset: MediaAssetRef) => Promise<void>;
+  onRemoveMediaAssetFromElement?: (asset: MediaAssetRef) => Promise<void>;
   onDeleteMediaAsset?: (asset: MediaAssetRef) => Promise<void>;
   onDeleteSourceVideo?: (slug: string) => Promise<void>;
   onSourceVideoDownloaded?: () => Promise<void>;
   onOpenImagePreview?: (preview: ImagePreviewRequest) => void;
   onOpenRelatedNote: (slug: string) => void;
-  /** Opens the feed of one author's cards (SPEC_ELEMENT_ASSOCIATIONS.md). */
+  /** Opens the feed of one author's elements (SPEC_ELEMENT_ASSOCIATIONS.md). */
   onOpenAuthorFeed?: (author: string) => void;
   onTextSelectionDrop?: (payload: MineTextSelectionDragPayload, tag: string) => void;
-  onCreateChannelAndTextSelectionCard?: (
+  onCreateChannelAndTextSelectionElement?: (
     payload: MineTextSelectionDragPayload,
     tag: string,
   ) => Promise<void>;
   onTextSelectionDelete?: (payload: MineTextSelectionDragPayload) => void | Promise<void>;
   /** What the sizes the layout takes from the window read (Р1, Р3, Р7): the
-   *  app window (`window`, full page) or the open card's own frame
-   *  (`frame`, the card's window over the right part, SPEC_ELEMENT_PEEK.md, О8). */
+   *  app window (`window`, full page) or the open element's own frame
+   *  (`frame`, the element's window over the right part, SPEC_ELEMENT_PEEK.md, О8). */
   sizedBy?: "window" | "frame";
   /** Hears what the bottom bar shows of the keys of the related lists
    *  (SPEC_KEYBOARD.md, СК9); `null` once the panel goes. */
   onRelatedKeys?: (keys: RelatedKeys | null) => void;
 }
 
-function isIndexedBlock(block: LightElement | IndexedElement): block is IndexedElement {
-  return "tags" in block;
+function isIndexedElement(element: LightElement | IndexedElement): element is IndexedElement {
+  return "tags" in element;
 }
 
-/// A light card's body this long may be the start the feed carries: the
-/// index cuts it at `LIGHT_BLOCK_BODY_PREVIEW_CHARS` (220) characters
+/// A light element's body this long may be the start the feed carries: the
+/// index cuts it at `LIGHT_ELEMENT_BODY_PREVIEW_CHARS` (220) characters
 /// (storage/index.rs); counted here in UTF-16 units, with room for a cut
 /// that ends inside a pair.
 const LIGHT_BODY_PREVIEW_MIN_LENGTH = 218;
@@ -280,15 +280,15 @@ function mayBeLightBodyPreview(body: string): boolean {
   return body.length >= LIGHT_BODY_PREVIEW_MIN_LENGTH;
 }
 
-/** The quiet line of the notice when the card shows only the feed's start
+/** The quiet line of the notice when the element shows only the feed's start
  *  of its text (Е6.13). */
 export const ONLY_TEXT_BEGINNING_SHOWN = "The open element shows only the beginning of its text.";
 
-/// Only the feed's light shape carries this: a block fetched by slug does not
+/// Only the feed's light shape carries this: an element fetched by slug does not
 /// know where its media currently lives, and absence means nothing claims it
 /// is in the cloud. See SPEC_CLOUD_STORAGE.md Х5.
-function isContentInCloud(block: LightElement | IndexedElement): boolean {
-  return "content_in_cloud" in block && block.content_in_cloud === true;
+function isContentInCloud(element: LightElement | IndexedElement): boolean {
+  return "content_in_cloud" in element && element.content_in_cloud === true;
 }
 
 type HoverPreviewPosition = {
@@ -316,13 +316,13 @@ const noopSourceVideoDownloaded = async () => {};
 const noopTextSelectionCreate = async (_payload: MineTextSelectionDragPayload, _tag: string) => {};
 const noopOpenImagePreview = (_preview: ImagePreviewRequest) => {};
 
-/// Collect every image of the card that `origin` belongs to, in reading order.
+/// Collect every image of the element that `origin` belongs to, in reading order.
 ///
-/// Read from the rendered card rather than from a prepared list: the body is
-/// Markdown turned into elements, so document order *is* reading order, and no
+/// Read from the rendered element rather than from a prepared list: the body is
+/// Markdown turned into DOM nodes, so document order *is* reading order, and no
 /// separate index can be more authoritative than what the reader sees. Frames
 /// without a loaded image are skipped — the viewer has nothing to show for them.
-function collectCardImages(origin: HTMLElement | null): ImagePreviewSibling[] {
+function collectElementImages(origin: HTMLElement | null): ImagePreviewSibling[] {
   const column = origin?.closest("[data-detail-article-column]");
   if (!column) return [];
   const found: ImagePreviewSibling[] = [];
@@ -352,63 +352,63 @@ function imagePreviewRequest(
   };
 }
 
-function getElementLayoutWidth(node: HTMLElement): number {
+function getNodeLayoutWidth(node: HTMLElement): number {
   const measuredWidth = node.getBoundingClientRect().width;
   if (measuredWidth > 0) return measuredWidth;
   return window.innerWidth;
 }
 
 /**
- * The content's full width in the open card (SPEC_FRONTEND.md, «Раскладка
- * открытой карточки», Р1): the reading column, or the frame width of a lone
+ * The content's full width in the open element (SPEC_FRONTEND.md, «Раскладка
+ * открытого элемента», Р1): the reading column, or the frame width of a lone
  * picture or a lone video when it is narrower (its own width, or the width
  * it takes at the height limit, as its media frame draws it). One rule for
- * every card: what decides is the content, not a kind. `pictureOwnSize` is
+ * every element: what decides is the content, not a kind. `pictureOwnSize` is
  * the lone picture's own size once it has corrected a recorded size of
  * another proportion (Р6): the width follows the frame the reader sees.
  */
 export function detailContentFullWidth(
-  block: LightElement | IndexedElement,
+  element: LightElement | IndexedElement,
   viewportHeight: number,
   pictureOwnSize: DetailMediaSize | null = null,
 ): number {
-  const size = loneMediaSize(block, pictureOwnSize);
+  const size = loneMediaSize(element, pictureOwnSize);
   if (!size || viewportHeight <= 0) return DETAIL_CONTENT_MAX_WIDTH_PX;
   const frameWidth = detailMediaFrameWidth(size, viewportHeight);
   return Math.max(1, Math.round(Math.min(DETAIL_CONTENT_MAX_WIDTH_PX, frameWidth)));
 }
 
 /** A lone picture's own size, reported when it corrected its record's size
- *  (Р6), with the card and the file it belongs to. */
+ *  (Р6), with the element and the file it belongs to. */
 interface LonePictureOwnSize {
   slug: string;
   mediaRef: string | null;
   size: DetailMediaSize;
 }
 
-/** The size of the one picture or the one video the card's content is: the
+/** The size of the one picture or the one video the element's content is: the
  *  record's, or a lone picture's own once it corrected the record's;
  *  `null` when the content is anything else (text, a video with text under
  *  it, the YouTube player) or the record has no size. */
 function loneMediaSize(
-  block: LightElement | IndexedElement,
+  element: LightElement | IndexedElement,
   pictureOwnSize: DetailMediaSize | null,
 ): DetailMediaSize | null {
-  const content = deriveCardContent(block);
-  const manifest = normalizeDetailPreviewManifest(block.preview_manifest);
+  const content = deriveElementContent(element);
+  const manifest = normalizeDetailPreviewManifest(element.preview_manifest);
   if (content.source === "image") {
-    const recorded = detailMediaSize(block.width ?? manifest?.width, block.height ?? manifest?.height);
+    const recorded = detailMediaSize(element.width ?? manifest?.width, element.height ?? manifest?.height);
     return recorded && (pictureOwnSize ?? recorded);
   }
   if (content.source !== "video") return null;
-  const bodyVideoReferences = localBodyVideoReferences(block.body, manifest);
-  if (playsYoutubeSource(block, bodyVideoReferences)) return null;
-  const lead = videoCardLead(block, content, block.body, manifest, bodyVideoReferences);
+  const bodyVideoReferences = localBodyVideoReferences(element.body, manifest);
+  if (playsYoutubeSource(element, bodyVideoReferences)) return null;
+  const lead = videoElementLead(element, content, element.body, manifest, bodyVideoReferences);
   return lead.sourcePath && !lead.showBody ? lead.size : null;
 }
 
-/** The open card's container width, `--card-content-pad` and the window's
- *  height (or the container's own, when the card is sized by its frame),
+/** The open element's container width, `--element-content-pad` and the window's
+ *  height (or the container's own, when the element is sized by its frame),
  *  kept current as the window and the edge rhythm change. */
 function useDetailLayoutMetrics(sizedBy: "window" | "frame") {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -423,7 +423,7 @@ function useDetailLayoutMetrics(sizedBy: "window" | "frame") {
     const measure = () => {
       const pad = padProbeRef.current?.getBoundingClientRect().width ?? 0;
       const next = {
-        width: getElementLayoutWidth(node),
+        width: getNodeLayoutWidth(node),
         pad: pad > 0 ? pad : DETAIL_CONTENT_PAD_FALLBACK_PX,
         viewportHeight: sizedBy === "frame" ? node.clientHeight : window.innerHeight,
       };
@@ -451,7 +451,7 @@ function useDetailLayoutMetrics(sizedBy: "window" | "frame") {
 }
 
 export function Detail({
-  block,
+  element,
   scrollAnchor = null,
   vaultPath,
   thumbsRootPath,
@@ -464,10 +464,10 @@ export function Detail({
   onCreateAndAssign,
   onRequestRename,
   onRequestDelete,
-  onCreateMediaAssetCard = noopMediaAssetConnect,
-  onCreateChannelAndMediaAssetCard = noopMediaAssetConnect,
+  onCreateMediaAssetElement = noopMediaAssetConnect,
+  onCreateChannelAndMediaAssetElement = noopMediaAssetConnect,
   onRenameMediaAsset = noopMediaAssetRename,
-  onRemoveMediaAssetFromCard = noopMediaAssetDelete,
+  onRemoveMediaAssetFromElement = noopMediaAssetDelete,
   onDeleteMediaAsset = noopMediaAssetDelete,
   onDeleteSourceVideo = noopSourceVideoDelete,
   onSourceVideoDownloaded = noopSourceVideoDownloaded,
@@ -475,28 +475,28 @@ export function Detail({
   onOpenRelatedNote,
   onOpenAuthorFeed,
   onTextSelectionDrop,
-  onCreateChannelAndTextSelectionCard = noopTextSelectionCreate,
+  onCreateChannelAndTextSelectionElement = noopTextSelectionCreate,
   onTextSelectionDelete,
   sizedBy = "window",
   onRelatedKeys,
 }: DetailProps) {
-  const [fullBlock, setFullBlock] = useState<IndexedElement | null>(
-    isIndexedBlock(block) ? block : null,
+  const [fullElement, setFullElement] = useState<IndexedElement | null>(
+    isIndexedElement(element) ? element : null,
   );
-  // The card the reading mode's derivations read (SPEC_EDITING.md, Л14):
-  // every card the note is read with, but not the cards of the editor's own
+  // The element the reading mode's derivations read (SPEC_EDITING.md, Л14):
+  // every element the note is read with, but not the elements of the editor's own
   // writes, which come on every keystroke while the editor holds the text.
   // The lead media, the content's kind and width and the article's own data
   // are derived from it, so a keystroke goes through none of the body.
-  const [readingCard, setReadingCard] = useState<LightElement | IndexedElement>(block);
+  const [readingElement, setReadingElement] = useState<LightElement | IndexedElement>(element);
   const [topMenuRequestSequence, setTopMenuRequestSequence] = useState(0);
   const [topMenuOpen, setTopMenuOpen] = useState(false);
-  const displayBlock = fullBlock ?? block;
-  const currentBlockSlugRef = useRef(block.slug);
-  // In the card's window the window's place decides the layout and the
+  const displayElement = fullElement ?? element;
+  const currentElementSlugRef = useRef(element.slug);
+  // In the element's window the window's place decides the layout and the
   // window narrows to the content it is told of (SPEC_ELEMENT_PEEK.md, О3,
-  // О8); full page the card's own width decides. On its way to the full page
-  // the window holds the card as the full page will (О17, п. 5).
+  // О8); full page the element's own width decides. On its way to the full page
+  // the window holds the element as the full page will (О17, п. 5).
   const detailFrame = useDetailFrame();
   const framedAsFullPage = sizedBy === "frame" && detailFrame?.fullPage === true;
   const {
@@ -507,16 +507,16 @@ export function Detail({
   const viewportHeight = detailLayoutMetrics?.viewportHeight ?? window.innerHeight;
   // A lone picture whose record has a wrong size corrects its frame when the
   // original loads (Р6); the content's width follows (Р1), for that picture
-  // of that card only.
+  // of that element only.
   const [lonePictureOwnSize, setLonePictureOwnSize] = useState<LonePictureOwnSize | null>(null);
   const pictureOwnSize = lonePictureOwnSize
-    && lonePictureOwnSize.slug === displayBlock.slug
-    && lonePictureOwnSize.mediaRef === displayBlock.media_file
+    && lonePictureOwnSize.slug === displayElement.slug
+    && lonePictureOwnSize.mediaRef === displayElement.media_file
     ? lonePictureOwnSize.size
     : null;
   const contentWidth = useMemo(
-    () => detailContentFullWidth(readingCard, viewportHeight, pictureOwnSize),
-    [readingCard, viewportHeight, pictureOwnSize],
+    () => detailContentFullWidth(readingElement, viewportHeight, pictureOwnSize),
+    [readingElement, viewportHeight, pictureOwnSize],
   );
   const frameLayout = sizedBy === "frame" && !framedAsFullPage ? detailFrame?.layout ?? null : null;
   const isStackedLayout = frameLayout !== null
@@ -525,9 +525,9 @@ export function Detail({
       && detailLayout(detailLayoutMetrics.width, detailLayoutMetrics.pad, contentWidth).mode === "stacked";
   const reportToFrame = sizedBy === "frame" ? detailFrame?.report : undefined;
   // Told once the frame's height is measured, the width follows it (Р7),
-  // and again for every card the frame shows.
+  // and again for every element the frame shows.
   const framePad = detailLayoutMetrics?.pad ?? null;
-  const framedSlug = displayBlock.slug;
+  const framedSlug = displayElement.slug;
   useLayoutEffect(() => {
     if (reportToFrame && framePad !== null) reportToFrame(contentWidth, framePad);
   }, [contentWidth, framePad, framedSlug, reportToFrame]);
@@ -548,15 +548,15 @@ export function Detail({
     : undefined;
 
   useEffect(() => {
-    setFullBlock(isIndexedBlock(block) ? block : null);
-    setReadingCard(block);
-  }, [block]);
+    setFullElement(isIndexedElement(element) ? element : null);
+    setReadingElement(element);
+  }, [element]);
 
   useEffect(() => {
-    currentBlockSlugRef.current = block.slug;
-    // Another card: its picture reports its own size when its original loads.
+    currentElementSlugRef.current = element.slug;
+    // Another element: its picture reports its own size when its original loads.
     setLonePictureOwnSize(null);
-  }, [block.slug]);
+  }, [element.slug]);
 
   // The top bar fades in as Отклик one frame after it mounts; at Off, where
   // Отклик takes no time, it stands entered from its first frame
@@ -579,75 +579,75 @@ export function Detail({
     return () => window.cancelAnimationFrame(frame);
   }, [isClosing]);
 
-  // The card's file, read whole: the feed's light card carries only the start
+  // The element's file, read whole: the feed's light element carries only the start
   // of its text. A read that fails is the tab's notice, which says when the
   // text shown is only that start (SPEC_DEEP_AUDIT.md, Н11, Е6.13).
-  // In the card's window the whole file lands once the window rests, and the
+  // In the element's window the whole file lands once the window rests, and the
   // window waits a moment for it before it starts (detailMotionGate.ts).
   const motionGate = useDetailMotionGate();
-  const refreshFullBlock = useCallback((slug: string, shown: LightElement | IndexedElement) => {
-    void motionGate.track(getBlock(slug)).then(
+  const refreshFullElement = useCallback((slug: string, shown: LightElement | IndexedElement) => {
+    void motionGate.track(getElement(slug)).then(
       (full) => {
-        if (!full || currentBlockSlugRef.current !== slug) {
+        if (!full || currentElementSlugRef.current !== slug) {
           return;
         }
         motionGate.defer(() => {
-          if (currentBlockSlugRef.current !== slug) return;
+          if (currentElementSlugRef.current !== slug) return;
           dismissActionFailure("read-element");
-          setFullBlock(full);
-          setReadingCard(full);
+          setFullElement(full);
+          setReadingElement(full);
         });
       },
       (error: unknown) => {
-        if (currentBlockSlugRef.current !== slug) return;
+        if (currentElementSlugRef.current !== slug) return;
         reportActionError(
           "read-element",
           READ_ELEMENT_FAILED_TITLE,
           error,
-          !isIndexedBlock(shown) && mayBeLightBodyPreview(shown.body) ? ONLY_TEXT_BEGINNING_SHOWN : undefined,
+          !isIndexedElement(shown) && mayBeLightBodyPreview(shown.body) ? ONLY_TEXT_BEGINNING_SHOWN : undefined,
         );
       },
     );
   }, [motionGate]);
 
   useEffect(() => {
-    if (isIndexedBlock(block)) return;
-    refreshFullBlock(block.slug, block);
-  }, [block, refreshFullBlock]);
+    if (isIndexedElement(element)) return;
+    refreshFullElement(element.slug, element);
+  }, [element, refreshFullElement]);
 
-  // A task box wrote the file: the card read anew carries the new body and
+  // A task box wrote the file: the element read anew carries the new body and
   // its hash (SPEC_READING_MODE.md, Ч12.3). A write that found the file
   // changed reads it again.
   const handleBodyWritten = useCallback((written: IndexedElement) => {
-    if (currentBlockSlugRef.current !== written.slug) return;
-    setFullBlock(written);
-    setReadingCard(written);
+    if (currentElementSlugRef.current !== written.slug) return;
+    setFullElement(written);
+    setReadingElement(written);
   }, []);
-  // The editor wrote its text: the card's fields follow it (the panel, the
-  // chrome, Л3.7); the reading mode's derivations keep the card they read
+  // The editor wrote its text: the element's fields follow it (the panel, the
+  // chrome, Л3.7); the reading mode's derivations keep the element they read
   // (Л14), the editor holds the text.
   const handleEditedBodyWritten = useCallback((written: IndexedElement) => {
-    if (currentBlockSlugRef.current === written.slug) setFullBlock(written);
+    if (currentElementSlugRef.current === written.slug) setFullElement(written);
   }, []);
-  // A check of the reading surface turned the editor off: the card is the
+  // A check of the reading surface turned the editor off: the element is the
   // reading mode's again.
   const editingSwitch = useContext(NoteEditingSwitch);
   useEffect(() => {
-    if (!editingSwitch && fullBlock) setReadingCard(fullBlock);
-  }, [editingSwitch, fullBlock]);
+    if (!editingSwitch && fullElement) setReadingElement(fullElement);
+  }, [editingSwitch, fullElement]);
   const handleBodyStale = useCallback(() => {
-    refreshFullBlock(block.slug, block);
-  }, [block, refreshFullBlock]);
+    refreshFullElement(element.slug, element);
+  }, [element, refreshFullElement]);
 
   useEffect(() => {
     const handleVaultRefreshed = () => {
-      refreshFullBlock(block.slug, block);
+      refreshFullElement(element.slug, element);
     };
     window.addEventListener("vault-refreshed", handleVaultRefreshed);
     return () => {
       window.removeEventListener("vault-refreshed", handleVaultRefreshed);
     };
-  }, [block, refreshFullBlock]);
+  }, [element, refreshFullElement]);
 
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -664,8 +664,8 @@ export function Detail({
     return () => document.removeEventListener("keydown", handler, true);
   }, [onClose]);
 
-  // Escape the editor did not take for itself leaves the text: the card's root takes
-  // the focus, with no caret, and the next Escape closes the card (SPEC_EDITING.md,
+  // Escape the editor did not take for itself leaves the text: the element's root takes
+  // the focus, with no caret, and the next Escape closes the element (SPEC_EDITING.md,
   // Л16). After the editor's own keys, which mark what they took; a table cell's first
   // Escape goes to the main editor that way.
   useEffect(() => {
@@ -696,13 +696,13 @@ export function Detail({
   // Auto-focus the panel so keyboard events work immediately
   useEffect(() => {
     panelRef.current?.focus({ preventScroll: true });
-  }, [block]);
+  }, [element]);
 
-  // The header names the file; the folder it sits in (Cards/, Media/) only
+  // The header names the file; the folder it sits in (Elements/, Media/) only
   // in the hint. Paths are relative to the space root.
-  const filePath = displayBlock.media_file ?? `${displayBlock.slug}.md`;
+  const filePath = displayElement.media_file ?? `${displayElement.slug}.md`;
   const filename = filePath.slice(filePath.lastIndexOf("/") + 1);
-  const formattedDate = new Date(displayBlock.saved_at).toLocaleDateString("ru-RU", {
+  const formattedDate = new Date(displayElement.saved_at).toLocaleDateString("ru-RU", {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -734,18 +734,18 @@ export function Detail({
           data-detail-top-menu="classic"
         >
           <div
-            // The card's name is not dragged: a double click renames the
-            // card (05.10.2026).
-            onDoubleClick={() => onRequestRename(displayBlock)}
+            // The element's name is not dragged: a double click renames the
+            // element (05.10.2026).
+            onDoubleClick={() => onRequestRename(displayElement)}
             className="min-w-0 flex-1 select-none truncate font-mono text-sm text-muted-foreground"
-            data-detail-card-name
+            data-detail-element-name
             title={filePath}
           >
             {filename}
           </div>
           <ChromeActions>
-          <CardMoreMenu
-            block={displayBlock}
+          <ElementMoreMenu
+            element={displayElement}
             vaultPath={vaultPath}
             tags={tags}
             currentTag={currentTag}
@@ -756,7 +756,7 @@ export function Detail({
             triggerVariant="chrome"
             openRequestSequence={topMenuRequestSequence}
             onOpenChange={setTopMenuOpen}
-            // As in the card's window: no tooltip brought up by a focus the
+            // As in the element's window: no tooltip brought up by a focus the
             // closing menu gives back after a press (12.11.2026).
             onCloseAutoFocus={noFocusBackAfterPress}
           />
@@ -773,11 +773,11 @@ export function Detail({
         data-detail-layout-mode={isStackedLayout ? "stacked" : "rail"}
         data-detail-content-width={contentWidth}
       >
-        {/* Measures `--card-content-pad` for the stacking rule. */}
+        {/* Measures `--element-content-pad` for the stacking rule. */}
         <div
           ref={detailPadProbeRef}
           aria-hidden="true"
-          className="pointer-events-none invisible absolute top-0 left-0 h-0 w-[var(--card-content-pad)]"
+          className="pointer-events-none invisible absolute top-0 left-0 h-0 w-[var(--element-content-pad)]"
           data-detail-pad-probe
         />
         {/* Layer 1: Scrollable content + invisible spacer */}
@@ -789,34 +789,34 @@ export function Detail({
         >
           <div
             // Stacked, the panel's band carries the bottom space, so its
-            // fill reaches the card's bottom.
+            // fill reaches the element's bottom.
             className={cn(layoutClasses, !isStackedLayout && DETAIL_BOTTOM_PAD_CLASS)}
             style={layoutStyle}
             data-detail-layout-grid="scroll"
           >
             <div className={articleColumnClasses} style={stackedColumnStyle} data-detail-article-column>
-              <BlockContent
-                block={block}
-                fullBlock={fullBlock}
+              <DetailElementContent
+                element={element}
+                fullElement={fullElement}
                 scrollAnchor={scrollAnchor}
                 vaultPath={vaultPath}
                 thumbsRootPath={thumbsRootPath}
                 tags={tags}
                 currentTag={currentTag}
-                onCreateMediaAssetCard={onCreateMediaAssetCard}
-                onCreateChannelAndMediaAssetCard={onCreateChannelAndMediaAssetCard}
+                onCreateMediaAssetElement={onCreateMediaAssetElement}
+                onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
                 onRenameMediaAsset={onRenameMediaAsset}
-                onRemoveMediaAssetFromCard={onRemoveMediaAssetFromCard}
+                onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
                 onDeleteMediaAsset={onDeleteMediaAsset}
                 onDeleteSourceVideo={onDeleteSourceVideo}
                 onSourceVideoDownloaded={onSourceVideoDownloaded}
                 onOpenImagePreview={onOpenImagePreview}
                 onOpenRelatedNote={onOpenRelatedNote}
                 onTextSelectionDrop={onTextSelectionDrop}
-                onCreateChannelAndTextSelectionCard={onCreateChannelAndTextSelectionCard}
+                onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
                 onTextSelectionDelete={onTextSelectionDelete}
                 onLonePictureOwnSize={setLonePictureOwnSize}
-                readingCard={readingCard}
+                readingElement={readingElement}
                 onBodyWritten={handleBodyWritten}
                 onEditedBodyWritten={handleEditedBodyWritten}
                 onBodyStale={handleBodyStale}
@@ -832,7 +832,7 @@ export function Detail({
               // 24.10.2026).
               <div
                 className={cn(
-                  "col-span-full mt-[var(--card-content-pad)] border-t border-border px-[var(--card-content-pad)] pt-[var(--card-content-pad)]",
+                  "col-span-full mt-[var(--element-content-pad)] border-t border-border px-[var(--element-content-pad)] pt-[var(--element-content-pad)]",
                   DETAIL_BOTTOM_PAD_CLASS,
                   "bg-sidebar",
                 )}
@@ -840,8 +840,8 @@ export function Detail({
               >
                 <div className="mx-auto w-full min-w-0" style={DETAIL_STACKED_PANEL_STYLE} data-detail-stacked-panel>
                 <MetadataPanel
-                  block={block}
-                  fullBlock={fullBlock}
+                  element={element}
+                  fullElement={fullElement}
                   formattedDate={formattedDate}
                   vaultPath={vaultPath}
                   thumbsRootPath={thumbsRootPath}
@@ -869,7 +869,7 @@ export function Detail({
 
         {!isStackedLayout && (
           /* Layer 2: the panel, fixed while the content scrolls, with its own
-             scroll when its cards are taller than the open card (Р8). Above
+             scroll when its sections are taller than the open element (Р8). Above
              the scrolled content. */
           <div
             className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
@@ -885,21 +885,21 @@ export function Detail({
                 className={cn(
                   // The line before the panel, an inset on either side, the
                   // sidebar's fill (Р2).
-                  "relative col-start-4 flex min-w-0 flex-col border-l border-border bg-sidebar px-[var(--card-content-pad)]",
+                  "relative col-start-4 flex min-w-0 flex-col border-l border-border bg-sidebar px-[var(--element-content-pad)]",
                 )}
                 data-detail-panel-column
               >
-                {/* As tall as its cards and insets, up to the open card's
+                {/* As tall as its sections and insets, up to the open element's
                     height; under a short panel the content scrolls as
                     before. */}
                 <div
                   className="pointer-events-auto min-h-0 overflow-y-auto overflow-x-hidden"
                   data-metadata-scroll
                 >
-                  <div className={cn("pt-[var(--card-content-pad)]", DETAIL_BOTTOM_PAD_CLASS)}>
+                  <div className={cn("pt-[var(--element-content-pad)]", DETAIL_BOTTOM_PAD_CLASS)}>
                     <MetadataPanel
-                      block={block}
-                      fullBlock={fullBlock}
+                      element={element}
+                      fullElement={fullElement}
                       formattedDate={formattedDate}
                       vaultPath={vaultPath}
                       thumbsRootPath={thumbsRootPath}
@@ -927,23 +927,23 @@ export function Detail({
 // ─── Metadata panel ─────────────────────────────────────────────────────────
 
 interface MetadataPanelProps {
-  block: LightElement | IndexedElement;
-  fullBlock: IndexedElement | null;
+  element: LightElement | IndexedElement;
+  fullElement: IndexedElement | null;
   formattedDate: string;
   vaultPath: string;
   thumbsRootPath?: string;
   tags: TagCount[];
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
-  onCreateAndAssign: (tag: string, blockSlug: string) => void;
-  onRequestRename: (block: LightElement | IndexedElement) => void;
+  onCreateAndAssign: (tag: string, elementSlug: string) => void;
+  onRequestRename: (element: LightElement | IndexedElement) => void;
   onRequestDelete: (slug: string) => void;
   onOpenRelatedNote: (slug: string) => void;
   onOpenAuthorFeed?: (author: string) => void;
   onRelatedKeys?: (keys: RelatedKeys | null) => void;
 }
 
-/** The open card's panel the rows' preview window stands beside: its column,
+/** The open element's panel the rows' preview window stands beside: its column,
  *  or the stacked panel under the content. */
 function detailPanelBox(sections: HTMLElement | null): DOMRect | null {
   const panel = sections?.closest("[data-detail-panel-column]") ?? sections?.closest("[data-detail-stacked-panel]");
@@ -951,8 +951,8 @@ function detailPanelBox(sections: HTMLElement | null): DOMRect | null {
 }
 
 function MetadataPanel({
-  block,
-  fullBlock,
+  element,
+  fullElement,
   formattedDate,
   vaultPath,
   thumbsRootPath,
@@ -970,17 +970,17 @@ function MetadataPanel({
   // The pointer's speed over the panel's rows, for their preview window.
   const rowPointer = useHoverIntent();
   // The one preview window over the rows, as the sidebar's (С7.11).
-  const rowPreview = useHoverPreviewWindow<HoverPreviewElementTarget, LightElement | IndexedElement>({
+  const rowPreview = useHoverPreviewWindow<HoverPreviewNodeTarget, LightElement | IndexedElement>({
     intent: rowPointer,
-    readCard: getBlock,
+    readElement: getElement,
     place: hoverPreviewBesidePanel(() => detailPanelBox(panelSectionsRef.current), "before"),
-    // No room beside the panel inside the window, as in the stacked card of
+    // No room beside the panel inside the window, as in the stacked element of
     // a narrow window: the window stands outside (SPEC_OUTSIDE_WINDOW.md, ПН2).
     outside: hoverPreviewOutsideBesidePanel({
       panel: () => detailPanelBox(panelSectionsRef.current),
       side: "before",
       look: () => outsideLook(vaultPath, resolvedThumbsRoot),
-      content: (card) => outsideCardContent(card),
+      content: (element) => outsideElementContent(element),
     }),
   });
   // A row's menu holds the panel: no preview while it is open (С7.8).
@@ -988,46 +988,46 @@ function MetadataPanel({
   // Rows that arrive under a resting pointer stay silent until it moves (С7.5).
   const [restingPointer] = useState(() => new RestingPointer());
   // The row the pointer is on, by row identity: a note linked twice is two
-  // rows, one card in two lists too.
+  // rows, one element in two lists too.
   const [pointerRowKey, setPointerRowKey] = useState<string | null>(null);
-  const displayBlock = fullBlock ?? block;
-  const indexWarning = getIndexWarning(displayBlock);
+  const displayElement = fullElement ?? element;
+  const indexWarning = getIndexWarning(displayElement);
   const relatedNotes = useMemo(
     () =>
-      isIndexedBlock(displayBlock) && Array.isArray(displayBlock.related_notes)
-        ? displayBlock.related_notes
+      isIndexedElement(displayElement) && Array.isArray(displayElement.related_notes)
+        ? displayElement.related_notes
         : [],
-    [displayBlock],
+    [displayElement],
   );
   const relatedNotesKey = relatedNotes.join("\u0000");
-  // The association blocks never repeat a Related note; they wait for the
-  // full card, which knows its Related notes (SPEC_ELEMENT_ASSOCIATIONS.md).
+  // The association sections never repeat a Related note; they wait for the
+  // full element, which knows its Related notes (SPEC_ELEMENT_ASSOCIATIONS.md).
   const associationExclusions = useMemo(
-    () => (isIndexedBlock(displayBlock) ? relatedNotes.map(baseRelatedNoteSlug) : null),
-    [displayBlock, relatedNotes],
+    () => (isIndexedElement(displayElement) ? relatedNotes.map(baseRelatedNoteSlug) : null),
+    [displayElement, relatedNotes],
   );
-  const associationGroups = useCardAssociations(displayBlock.slug, associationExclusions);
+  const associationGroups = useElementAssociations(displayElement.slug, associationExclusions);
   const resolvedThumbsRoot = thumbsRootPath ?? fallbackThumbsRoot(vaultPath);
-  const [relatedNoteBlocks, setRelatedNoteBlocks] = useState<Map<string, IndexedElement | null> | null>(null);
+  const [relatedNoteElements, setRelatedNoteElements] = useState<Map<string, IndexedElement | null> | null>(null);
   const motionGate = useDetailMotionGate();
 
   useEffect(() => {
     if (relatedNotes.length === 0) {
-      setRelatedNoteBlocks(null);
+      setRelatedNoteElements(null);
       return;
     }
     let cancelled = false;
-    setRelatedNoteBlocks(null);
+    setRelatedNoteElements(null);
     void Promise.all(
       relatedNotes.map(async (slug) => {
         const baseSlug = baseRelatedNoteSlug(slug);
-        return { slug: baseSlug, block: await getBlock(baseSlug) };
+        return { slug: baseSlug, element: await getElement(baseSlug) };
       }),
     ).then((results) => {
       motionGate.defer(() => {
         if (cancelled) return;
-        setRelatedNoteBlocks(
-          new Map(results.map(({ slug, block }) => [slug, block])),
+        setRelatedNoteElements(
+          new Map(results.map(({ slug, element }) => [slug, element])),
         );
       });
     });
@@ -1061,15 +1061,15 @@ function MetadataPanel({
     if (open) rowPreview.dismiss();
   }, [rowPointer, rowPreview]);
 
-  // What the rows stand on: the open card, whether it is read in full (its
-  // metadata above the rows), and each row with whether its card has arrived.
+  // What the rows stand on: the open element, whether it is read in full (its
+  // metadata above the rows), and each row with whether its element has arrived.
   // A removed row reports no leave, so any change lets go here, before paint.
   const panelRowsKey = useMemo(() => [
-    displayBlock.slug,
-    isIndexedBlock(displayBlock),
-    ...relatedNotes.map((note) => `${note}:${relatedNoteBlocks?.get(baseRelatedNoteSlug(note)) ? 1 : 0}`),
+    displayElement.slug,
+    isIndexedElement(displayElement),
+    ...relatedNotes.map((note) => `${note}:${relatedNoteElements?.get(baseRelatedNoteSlug(note)) ? 1 : 0}`),
     ...associationGroups.flatMap((group) => [group.kind, ...group.elements.map((associated) => associated.slug)]),
-  ].join("\u0000"), [associationGroups, displayBlock, relatedNoteBlocks, relatedNotes]);
+  ].join("\u0000"), [associationGroups, displayElement, relatedNoteElements, relatedNotes]);
 
   useLayoutEffect(() => {
     quietPanelRows();
@@ -1118,15 +1118,15 @@ function MetadataPanel({
       <div className="min-w-0 overflow-x-hidden">
         {ARTICLE_AUDIO_ENABLED && (
           <ArticleAudioControls
-            slug={displayBlock.slug}
-            blockType={displayBlock.element_kind === "article" ? "article" : displayBlock.element_kind}
-            url={displayBlock.url}
+            slug={displayElement.slug}
+            frontmatterType={displayElement.element_kind === "article" ? "article" : displayElement.element_kind}
+            url={displayElement.url}
           />
         )}
 
         <div
           ref={panelSectionsRef}
-          // The boxes stand the shell's interval apart, as the card's insets
+          // The boxes stand the shell's interval apart, as the element's insets
           // do; Display's Spacing is the feed's alone (user's decision of
           // 15.11.2026).
           className="flex min-w-0 flex-col gap-[var(--shell-rhythm)]"
@@ -1139,7 +1139,7 @@ function MetadataPanel({
               ? event.target.closest<HTMLElement>("[data-panel-row-key]")
               : null;
             rowPreview.pointer(
-              row ? { key: row.dataset.panelRowKey!, slug: row.dataset.panelRowSlug!, element: row } : null,
+              row ? { key: row.dataset.panelRowKey!, slug: row.dataset.panelRowSlug!, node: row } : null,
             );
           }}
           onPointerLeave={() => {
@@ -1149,15 +1149,15 @@ function MetadataPanel({
           }}
           data-metadata-sections
         >
-          <DetailPanelCard data-detail-metadata-card>
-            {/* 8 px off the frame across, like the feed card's text (user's
-                decision of 08.10.2026): the card's 4 and this 4. */}
-            <div className="px-surface" data-detail-metadata-card-content>
+          <DetailPanelSection data-detail-metadata-panel>
+            {/* 8 px off the frame across, like the feed element's text (user's
+                decision of 08.10.2026): the section's 4 and this 4. */}
+            <div className="px-surface" data-detail-metadata-panel-content>
               <MetadataTable>
-                {displayBlock.width != null && displayBlock.height != null && (
+                {displayElement.width != null && displayElement.height != null && (
                   <MetadataField
                     label="Resolution"
-                    value={`${displayBlock.width} \u00d7 ${displayBlock.height}`}
+                    value={`${displayElement.width} \u00d7 ${displayElement.height}`}
                   />
                 )}
                 <MetadataField label="Date" value={formattedDate} />
@@ -1170,39 +1170,39 @@ function MetadataPanel({
                   />
                 )}
 
-                {displayBlock.url && isSafeUrl(displayBlock.url) && (
+                {displayElement.url && isSafeUrl(displayElement.url) && (
                   <MetadataRow label="Source">
                     <MetadataLinkValue
-                      value={domainFromUrl(displayBlock.url)}
-                      onClick={() => openLinkInBrowser(displayBlock.url!)}
+                      value={domainFromUrl(displayElement.url)}
+                      onClick={() => openLinkInBrowser(displayElement.url!)}
                     />
                   </MetadataRow>
                 )}
 
-                {displayBlock.author && (
-                  <MetadataField label="Author" value={displayBlock.author} />
+                {displayElement.author && (
+                  <MetadataField label="Author" value={displayElement.author} />
                 )}
               </MetadataTable>
             </div>
 
             <DetailActionRow
-              block={displayBlock}
+              element={displayElement}
               tags={tags}
               currentTag={currentTag}
               onToggleTag={onToggleTag}
               onCreateAndAssign={onCreateAndAssign}
             />
-          </DetailPanelCard>
+          </DetailPanelSection>
 
           {relatedNotes.length > 0 && (
             <RelatedNotesSection
               relatedNotes={relatedNotes}
-              relatedNoteBlocks={relatedNoteBlocks}
+              relatedNoteElements={relatedNoteElements}
               {...panelRowProps}
             />
           )}
           {associationGroups.map((group) => (
-            <CardAssociationSection
+            <ElementAssociationSection
               key={group.kind}
               group={group}
               onOpenAuthorFeed={onOpenAuthorFeed}
@@ -1215,27 +1215,27 @@ function MetadataPanel({
   );
 }
 
-const DELETE_MEDIA_CONNECTED_CARDS_VISIBLE_COUNT = 5;
-const DELETE_MEDIA_CONNECTED_CARDS_MAX_HEIGHT_PX =
-  DELETE_MEDIA_CONNECTED_CARDS_VISIBLE_COUNT * CARD_REFERENCE_ROW_ESTIMATED_HEIGHT_PX
-  + (DELETE_MEDIA_CONNECTED_CARDS_VISIBLE_COUNT - 1) * CARD_REFERENCE_ROW_GAP_PX;
+const DELETE_MEDIA_CONNECTED_ELEMENTS_VISIBLE_COUNT = 5;
+const DELETE_MEDIA_CONNECTED_ELEMENTS_MAX_HEIGHT_PX =
+  DELETE_MEDIA_CONNECTED_ELEMENTS_VISIBLE_COUNT * ELEMENT_REFERENCE_ROW_ESTIMATED_HEIGHT_PX
+  + (DELETE_MEDIA_CONNECTED_ELEMENTS_VISIBLE_COUNT - 1) * ELEMENT_REFERENCE_ROW_GAP_PX;
 
 type MetadataValueMode = "truncate" | "wrap";
 
 /**
- * A card of the open card's panel: the metadata with its buttons, the
- * Related notes, the association blocks. The card's surface, the level of
+ * A section of the open element's panel: the metadata with its buttons, the
+ * Related notes, the association sections. The section's surface, the level of
  * the second chrome row, in both themes (user's decision of 06.10.2026).
  * Its plates (row lights, buttons) stand the surface's inset off the frame,
  * and what has no plate under it stands the plate's inset further in
  * (DESIGN_SYSTEM.md, «Система отступов поверхностей»).
  */
-function DetailPanelCard({ className, style, ...props }: HTMLAttributes<HTMLElement>) {
+function DetailPanelSection({ className, style, ...props }: HTMLAttributes<HTMLElement>) {
   return (
     <section
-      className={cn("overflow-hidden rounded-[var(--radius-card)] border border-border bg-card p-surface", className)}
-      style={{ minWidth: DETAIL_METADATA_CARD_MIN_WIDTH_PX, ...style }}
-      data-detail-panel-card
+      className={cn("overflow-hidden rounded-[var(--radius-element)] border border-border bg-card p-surface", className)}
+      style={{ minWidth: DETAIL_METADATA_PANEL_MIN_WIDTH_PX, ...style }}
+      data-detail-panel-section
       {...props}
     />
   );
@@ -1288,25 +1288,25 @@ function MetadataTextValue({
 }
 
 function DetailActionRow({
-  block,
+  element,
   tags,
   currentTag,
   onToggleTag,
   onCreateAndAssign,
 }: {
-  block: LightElement | IndexedElement;
+  element: LightElement | IndexedElement;
   tags: TagCount[];
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
-  onCreateAndAssign: (tag: string, blockSlug: string) => void;
+  onCreateAndAssign: (tag: string, elementSlug: string) => void;
 }) {
   return (
     // Buttons standing on the box, not in a row, keep 8 px off its edge like
-    // the feed card's and the chrome's buttons (user's decision of
+    // the feed element's and the chrome's buttons (user's decision of
     // 08.10.2026): the box's 4 plus their own 4. Still 4 apart and 4 under
     // the last row.
     <div className="m-surface flex min-w-0 items-center gap-surface" data-detail-action-row>
-      {block.url && isSafeUrl(block.url) && (
+      {element.url && isSafeUrl(element.url) && (
         <Button
           type="button"
           variant="default"
@@ -1314,19 +1314,19 @@ function DetailActionRow({
           // Opens the browser, so it carries the pointing hand; every other
           // control in this bar acts inside Mine and keeps the arrow.
           className="min-w-0 flex-1 cursor-pointer"
-          onClick={() => openLinkInBrowser(block.url!)}
+          onClick={() => openLinkInBrowser(element.url!)}
         >
           Source
           <ExternalLink className="size-[13px]" />
         </Button>
       )}
 
-      {/* The card's collections: the picker the feed card's plus opens, the
-          card's collections ticked as the card knows them and then as its
-          file says (`useCardMembership`), in the menu panel when the menu
+      {/* The element's collections: the picker the feed element's plus opens, the
+          element's collections ticked as the element knows them and then as its
+          file says (`useElementMembership`), in the menu panel when the menu
           mode is `window` (SPEC_MENU_WINDOW.md, А6). */}
-      <CardConnectMenu
-        block={block}
+      <ElementConnectMenu
+        element={element}
         tags={tags}
         currentTag={currentTag}
         onToggleTag={onToggleTag}
@@ -1341,22 +1341,22 @@ function DetailActionRow({
           Connect
           <Plus className="size-[13px]" />
         </Button>
-      </CardConnectMenu>
+      </ElementConnectMenu>
     </div>
   );
 }
 
-/** What every row list of the panel needs from the open card. */
+/** What every row list of the panel needs from the open element. */
 interface PanelRowsProps {
   resolvedThumbsRoot: string;
   vaultPath: string;
   tags: TagCount[];
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
-  onCreateAndAssign: (tag: string, blockSlug: string) => void;
-  onRequestRename: (block: LightElement | IndexedElement) => void;
+  onCreateAndAssign: (tag: string, elementSlug: string) => void;
+  onRequestRename: (element: LightElement | IndexedElement) => void;
   onRequestDelete: (slug: string) => void;
-  /** Opens the card of a row. */
+  /** Opens the element of a row. */
   onOpenRow: (slug: string) => void;
   /** The row the pointer is on, across all the panel's lists. */
   pointerRowKey: string | null;
@@ -1372,22 +1372,22 @@ interface PanelRowsProps {
   onRowMenuClosed: (rowKey: string) => void;
 }
 
-/** One row of a panel list: the slug it opens and its card, `null` while the
- *  card is not read or when the link names no card. */
+/** One row of a panel list: the slug it opens and its element, `null` while the
+ *  element is not read or when the link names no element. */
 interface PanelRow {
   slug: string;
-  block: LightElement | IndexedElement | null;
+  element: LightElement | IndexedElement | null;
 }
 
 /**
- * The rows of a card of the panel: the search's own rows (`CardRow`, user's
+ * The rows of a section of the panel: the search's own rows (`ElementRow`, user's
  * decision of 07.10.2026), shared by Related notes and the association
- * blocks. Under the pointer a row lights up and shows the card's commands
+ * sections. Under the pointer a row lights up and shows the element's commands
  * (Connect, Source, More) at its right end, as a search result does; a press
- * elsewhere on the row opens the card. Row keys carry `listKey`, so one card
+ * elsewhere on the row opens the element. Row keys carry `listKey`, so one element
  * in two lists is two rows for the pointer, the menu and the preview.
  */
-function PanelCardRows({
+function PanelElementRows({
   listKey,
   rows,
   kind,
@@ -1419,7 +1419,7 @@ function PanelCardRows({
   const [menuRowKey, setMenuRowKey] = useState<string | null>(null);
 
   // A closed row menu gives focus back to the page, not to its hidden
-  // button: the open card's own keys keep working. A menu ⌘K opened gives
+  // button: the open element's own keys keep working. A menu ⌘K opened gives
   // it back to its row (SPEC_KEYBOARD.md, СК5).
   const menuClosedOn = useCallback((rowKey: string) => (event: Event) => {
     event.preventDefault();
@@ -1427,28 +1427,28 @@ function PanelCardRows({
   }, [onRowMenuClosed]);
 
   return (
-    // Rows flush one under the other; the card's own inset keeps their
+    // Rows flush one under the other; the section's own inset keeps their
     // light off the frame.
     <div
       className="flex w-full min-w-0 flex-col"
       data-related-notes-list={related ? "" : undefined}
-      data-card-association-list={related ? undefined : ""}
+      data-element-association-list={related ? undefined : ""}
     >
-      {rows.map(({ slug, block }, index) => {
+      {rows.map(({ slug, element }, index) => {
         const rowKey = `${listKey}:${index}:${slug}`;
 
-        if (!block) {
+        if (!element) {
           // Still loading, or a link to a note that is gone: the name
           // alone, dimmed, nothing to open.
           return (
-            <CardRow
+            <ElementRow
               key={rowKey}
               row={deriveSearchResultRow({ slug, preview_text: null })}
               preview={null}
               active={false}
               item={{ as: "static" }}
               data-related-note-item={related ? "placeholder" : undefined}
-              data-card-association-item={related ? undefined : "placeholder"}
+              data-element-association-item={related ? undefined : "placeholder"}
             />
           );
         }
@@ -1456,14 +1456,14 @@ function PanelCardRows({
         const holdsMenu = menuRowKey === rowKey;
         const actionsShown = holdsMenu || (menuRowKey === null && pointerRowKey === rowKey);
         return (
-          <CardRow
+          <ElementRow
             key={rowKey}
-            row={deriveSearchResultRow(block)}
-            preview={isIndexedBlock(block)
-              ? microPreviewFromIndexedBlock(block, resolvedThumbsRoot)
-              : microPreviewFromLightBlock(block, resolvedThumbsRoot)}
+            row={deriveSearchResultRow(element)}
+            preview={isIndexedElement(element)
+              ? microPreviewFromIndexedElement(element, resolvedThumbsRoot)
+              : microPreviewFromLightElement(element, resolvedThumbsRoot)}
             active={actionsShown}
-            actionsReservePx={actionsShown ? cardRowActionsReservePx(block) : 0}
+            actionsReservePx={actionsShown ? elementRowActionsReservePx(element) : 0}
             onPointerMove={() => {
               if (menuRowKey === null && pointerRowKey !== rowKey) onRowPointerEnter(rowKey);
             }}
@@ -1484,8 +1484,8 @@ function PanelCardRows({
             // The keyboard's row holds its hidden commands too: ⌘K opens
             // its menu from its `⋯` (СК5).
             actions={(actionsShown || pointerRowKey === rowKey || keyboardRowKey === rowKey) && (
-              <CardRowActions
-                block={block}
+              <ElementRowActions
+                element={element}
                 vaultPath={vaultPath}
                 tags={tags}
                 currentTag={currentTag}
@@ -1505,7 +1505,7 @@ function PanelCardRows({
             data-panel-row-key={rowKey}
             data-panel-row-slug={slug}
             data-related-note-item={related ? "button" : undefined}
-            data-card-association-item={related ? undefined : "button"}
+            data-element-association-item={related ? undefined : "button"}
           />
         );
       })}
@@ -1514,47 +1514,47 @@ function PanelCardRows({
 }
 
 /**
- * The heading of a card of the panel: a row of the card at its top, the
- * text 8 px off the frame across like the feed card's text and the metadata
+ * The heading of a section of the panel: a row of the section at its top, the
+ * text 8 px off the frame across like the feed element's text and the metadata
  * labels (user's decision of 08.10.2026), over the rows' thumbnails.
  */
-const PANEL_CARD_HEADING_CLASSES = "flex h-row min-w-0 items-center px-surface";
+const PANEL_SECTION_HEADING_CLASSES = "flex h-row min-w-0 items-center px-surface";
 
 /**
- * The open card's Related notes in a card of the panel, like the metadata
+ * The open element's Related notes in a section of the panel, like the metadata
  * above it: the label inside, then the panel's rows.
  */
 function RelatedNotesSection({
   relatedNotes,
-  relatedNoteBlocks,
+  relatedNoteElements,
   ...rowProps
 }: PanelRowsProps & {
   relatedNotes: string[];
-  relatedNoteBlocks: Map<string, IndexedElement | null> | null;
+  relatedNoteElements: Map<string, IndexedElement | null> | null;
 }) {
   const rows = relatedNotes.map((note) => {
     const slug = baseRelatedNoteSlug(note);
-    return { slug, block: relatedNoteBlocks?.get(slug) ?? null };
+    return { slug, element: relatedNoteElements?.get(slug) ?? null };
   });
   return (
-    <DetailPanelCard data-related-notes-block>
-      <div className={cn(METADATA_LABEL_CLASSES, PANEL_CARD_HEADING_CLASSES)}>Related notes</div>
-      <PanelCardRows
+    <DetailPanelSection data-related-notes-element>
+      <div className={cn(METADATA_LABEL_CLASSES, PANEL_SECTION_HEADING_CLASSES)}>Related notes</div>
+      <PanelElementRows
         listKey="related"
         rows={rows}
         kind="related"
         {...rowProps}
       />
-    </DetailPanelCard>
+    </DetailPanelSection>
   );
 }
 
 /**
- * One association block of the open card (SPEC_ELEMENT_ASSOCIATIONS.md): the
- * same card of the panel as Related notes, its heading inside, then every
+ * One association section of the open element (SPEC_ELEMENT_ASSOCIATIONS.md): the
+ * same section of the panel as Related notes, its heading inside, then every
  * row of the group. The author heading opens the author's feed.
  */
-function CardAssociationSection({
+function ElementAssociationSection({
   group,
   onOpenAuthorFeed,
   ...rowProps
@@ -1567,8 +1567,8 @@ function CardAssociationSection({
     ? () => onOpenAuthorFeed(group.label)
     : null;
   return (
-    <DetailPanelCard aria-label={heading} data-card-association-block={group.kind}>
-      <div className={PANEL_CARD_HEADING_CLASSES}>
+    <DetailPanelSection aria-label={heading} data-element-association-section={group.kind}>
+      <div className={PANEL_SECTION_HEADING_CLASSES}>
         {openFeed ? (
           // A label that acts, like the metadata's Source value: no face of
           // its own, underlined under the pointer, the arrow cursor of an
@@ -1578,7 +1578,7 @@ function CardAssociationSection({
             onClick={openFeed}
             title={authorFeedHint(group.label)}
             className={cn(METADATA_LABEL_CLASSES, "min-w-0 truncate text-left hover:underline")}
-            data-card-association-heading=""
+            data-element-association-heading=""
           >
             {heading}
           </button>
@@ -1586,29 +1586,29 @@ function CardAssociationSection({
           <div
             className={cn(METADATA_LABEL_CLASSES, "min-w-0 truncate")}
             title={heading}
-            data-card-association-heading=""
+            data-element-association-heading=""
           >
             {heading}
           </div>
         )}
       </div>
-      <PanelCardRows
+      <PanelElementRows
         listKey={group.kind}
-        rows={group.elements.map((block) => ({ slug: block.slug, block }))}
+        rows={group.elements.map((element) => ({ slug: element.slug, element }))}
         kind="association"
         {...rowProps}
       />
-    </DetailPanelCard>
+    </DetailPanelSection>
   );
 }
 
 /**
- * Cards that reference a media file, in its delete confirmation: compact
- * card-reference rows that open the card.
+ * Elements that reference a media file, in its delete confirmation: compact
+ * element-reference rows that open the element.
  */
-function CardReferenceList({
+function ElementReferenceList({
   references,
-  referenceBlocks,
+  referenceElements,
   fallbackLabels,
   resolvedThumbsRoot,
   onOpenReference,
@@ -1618,7 +1618,7 @@ function CardReferenceList({
   referencePointer,
 }: {
   references: string[];
-  referenceBlocks: Map<string, IndexedElement | null> | null;
+  referenceElements: Map<string, IndexedElement | null> | null;
   fallbackLabels: Map<string, string>;
   resolvedThumbsRoot: string;
   onOpenReference: (slug: string) => void;
@@ -1633,33 +1633,33 @@ function CardReferenceList({
       className="flex w-full min-w-0 flex-col gap-1"
       onPointerMove={(event) => referencePointer.move(null, event.clientX, event.clientY)}
       onPointerLeave={() => referencePointer.leave()}
-      data-card-reference-list
+      data-element-reference-list
     >
       {references.map((slug, index) => {
         const baseSlug = baseRelatedNoteSlug(slug);
         const rowKey = `${index}:${slug}`;
-        const referenceBlock = referenceBlocks?.get(baseSlug) ?? null;
-        const rowLabel = referenceBlock
-          ? getFallbackLabel(referenceBlock)
+        const referenceElement = referenceElements?.get(baseSlug) ?? null;
+        const rowLabel = referenceElement
+          ? getFallbackLabel(referenceElement)
           : fallbackLabels.get(baseSlug) ?? baseSlug;
 
-        if (!referenceBlock) {
+        if (!referenceElement) {
           return (
-            <CardReferenceRow
+            <ElementReferenceRow
               key={slug}
               label={rowLabel}
               preview={null}
               className="text-muted-foreground"
-              data-card-reference-item="placeholder"
+              data-element-reference-item="placeholder"
             />
           );
         }
 
         return (
-          <CardReferenceButton
+          <ElementReferenceButton
             key={rowKey}
             label={rowLabel}
-            preview={microPreviewFromIndexedBlock(referenceBlock, resolvedThumbsRoot)}
+            preview={microPreviewFromIndexedElement(referenceElement, resolvedThumbsRoot)}
             onPointerDown={(event) => {
               event.stopPropagation();
             }}
@@ -1678,7 +1678,7 @@ function CardReferenceList({
             }}
             onMouseEnter={() => onReferencePreviewEnter({ rowKey, slug: baseSlug })}
             onMouseLeave={onReferencePreviewLeave}
-            data-card-reference-item="button"
+            data-element-reference-item="button"
           />
         );
       })}
@@ -1686,8 +1686,8 @@ function CardReferenceList({
   );
 }
 
-function getIndexWarning(block: LightElement | IndexedElement): string | null {
-  return "index_warning" in block ? block.index_warning ?? null : null;
+function getIndexWarning(element: LightElement | IndexedElement): string | null {
+  return "index_warning" in element ? element.index_warning ?? null : null;
 }
 
 function baseRelatedNoteSlug(target: string): string {
@@ -1695,9 +1695,9 @@ function baseRelatedNoteSlug(target: string): string {
 }
 
 /**
- * Where a row's card preview may stand: the open card's own area. Beyond it
+ * Where a row's element preview may stand: the open element's own area. Beyond it
  * the sidebar and the window's chrome cover the preview. A row outside an
- * open card (a dialog over the window) has the whole window.
+ * open element (a dialog over the window) has the whole window.
  */
 export function hoverPreviewBounds(anchor: Element): HoverPreviewBounds {
   const area = anchor.closest("[data-detail-root]");
@@ -1719,29 +1719,29 @@ export function computeHoverPreviewPosition(
   previewHeight: number,
   bounds: HoverPreviewBounds,
 ): HoverPreviewPosition {
-  const minLeft = bounds.left + HOVER_CARD_VIEWPORT_MARGIN;
-  const maxRight = bounds.right - HOVER_CARD_VIEWPORT_MARGIN;
-  const minTop = bounds.top + HOVER_CARD_VIEWPORT_MARGIN;
-  const maxBottom = bounds.bottom - HOVER_CARD_VIEWPORT_MARGIN;
-  const fitsRight = triggerRect.right + HOVER_CARD_GAP + HOVER_CARD_WIDTH <= maxRight;
-  const fitsLeft = triggerRect.left - HOVER_CARD_GAP - HOVER_CARD_WIDTH >= minLeft;
+  const minLeft = bounds.left + HOVER_PREVIEW_VIEWPORT_MARGIN;
+  const maxRight = bounds.right - HOVER_PREVIEW_VIEWPORT_MARGIN;
+  const minTop = bounds.top + HOVER_PREVIEW_VIEWPORT_MARGIN;
+  const maxBottom = bounds.bottom - HOVER_PREVIEW_VIEWPORT_MARGIN;
+  const fitsRight = triggerRect.right + HOVER_PREVIEW_GAP + HOVER_PREVIEW_WIDTH <= maxRight;
+  const fitsLeft = triggerRect.left - HOVER_PREVIEW_GAP - HOVER_PREVIEW_WIDTH >= minLeft;
   if (fitsRight || fitsLeft) {
     const canOpenDown = triggerRect.top + previewHeight <= maxBottom;
     return {
       left: fitsRight
-        ? triggerRect.right + HOVER_CARD_GAP
-        : triggerRect.left - HOVER_CARD_GAP - HOVER_CARD_WIDTH,
+        ? triggerRect.right + HOVER_PREVIEW_GAP
+        : triggerRect.left - HOVER_PREVIEW_GAP - HOVER_PREVIEW_WIDTH,
       top: canOpenDown
         ? Math.max(minTop, triggerRect.top)
         : Math.max(minTop, triggerRect.bottom - previewHeight),
     };
   }
-  const fitsBelow = triggerRect.bottom + HOVER_CARD_GAP + previewHeight <= maxBottom;
+  const fitsBelow = triggerRect.bottom + HOVER_PREVIEW_GAP + previewHeight <= maxBottom;
   return {
-    left: Math.max(minLeft, Math.min(triggerRect.right - HOVER_CARD_WIDTH, maxRight - HOVER_CARD_WIDTH)),
+    left: Math.max(minLeft, Math.min(triggerRect.right - HOVER_PREVIEW_WIDTH, maxRight - HOVER_PREVIEW_WIDTH)),
     top: fitsBelow
-      ? triggerRect.bottom + HOVER_CARD_GAP
-      : Math.max(minTop, triggerRect.top - HOVER_CARD_GAP - previewHeight),
+      ? triggerRect.bottom + HOVER_PREVIEW_GAP
+      : Math.max(minTop, triggerRect.top - HOVER_PREVIEW_GAP - previewHeight),
   };
 }
 
@@ -1786,7 +1786,7 @@ function localBodyVideoReferences(body: string, manifest: ReturnType<typeof norm
  *  text, code, a formula. */
 const TEXT_NODE_TYPES: ReadonlySet<string> = new Set(["text", "inlineCode", "code", "inlineMath", "math"]);
 /** The nodes that show something with no text of their own in the tree: a
- *  note's card, a footnote's number. */
+ *  note's element, a footnote's number. */
 const SHOWN_NODE_TYPES: ReadonlySet<string> = new Set(["noteEmbed", "footnoteReference"]);
 
 /** Whether the body holds anything besides one embed of `source`: text, or
@@ -1820,28 +1820,28 @@ function bodyHasMoreThanEmbed(
   return more;
 }
 
-/** The card's own file when it is a local video. */
-function primaryLocalVideoRef(block: LightElement | IndexedElement): string | null {
-  return block.media_file
-    && !isSafeUrl(block.media_file)
-    && /\.(?:mp4|webm|m4v|mov)$/i.test(block.media_file)
-    ? block.media_file
+/** The element's own file when it is a local video. */
+function primaryLocalVideoRef(element: LightElement | IndexedElement): string | null {
+  return element.media_file
+    && !isSafeUrl(element.media_file)
+    && /\.(?:mp4|webm|m4v|mov)$/i.test(element.media_file)
+    ? element.media_file
     : null;
 }
 
-/** Whether the open card plays its YouTube source in the player: the card
+/** Whether the open element plays its YouTube source in the player: the element
  *  has neither a local video file nor a video in its body. */
 function playsYoutubeSource(
-  block: LightElement | IndexedElement,
+  element: LightElement | IndexedElement,
   bodyVideoReferences: string[],
 ): boolean {
-  return parseYoutubeSource(block.url) !== null
-    && primaryLocalVideoRef(block) === null
+  return parseYoutubeSource(element.url) !== null
+    && primaryLocalVideoRef(element) === null
     && bodyVideoReferences.length === 0;
 }
 
-/** What a media card whose content is a video leads with. */
-interface VideoCardLead {
+/** What a media element whose content is a video leads with. */
+interface VideoElementLead {
   /** Its file, or the body's first video embed. */
   sourcePath: string | null;
   /** The lead when it is the body's embed, which the body then leaves out. */
@@ -1852,42 +1852,42 @@ interface VideoCardLead {
   size: DetailMediaSize | null;
 }
 
-function videoCardLead(
-  block: LightElement | IndexedElement,
-  content: CardContent,
+function videoElementLead(
+  element: LightElement | IndexedElement,
+  content: ElementContentParts,
   body: string,
   manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
   bodyVideoReferences: string[],
-): VideoCardLead {
+): VideoElementLead {
   const sourcePath = content.media?.items.find((item) => item.isVideo)?.sourcePath
-    ?? block.media_file;
+    ?? element.media_file;
   const leadIsBodyEmbed = !!sourcePath
-    && sourcePath !== block.media_file
+    && sourcePath !== element.media_file
     && bodyVideoReferences.includes(sourcePath);
   const omittedEmbed = leadIsBodyEmbed && sourcePath ? { source: sourcePath } : null;
   return {
     sourcePath,
     omittedEmbed,
     showBody: !!body && (!omittedEmbed || bodyHasMoreThanEmbed(body, manifest, omittedEmbed.source)),
-    size: recordedVideoSize(block, manifest, sourcePath),
+    size: recordedVideoSize(element, manifest, sourcePath),
   };
 }
 
 /** A video's size as the record knows it (Р6): its tile in the preview
- *  manifest, else the card's own size when it is the card's file. */
+ *  manifest, else the element's own size when it is the element's file. */
 function recordedVideoSize(
-  block: LightElement | IndexedElement,
+  element: LightElement | IndexedElement,
   manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
   sourcePath: string | null,
 ): DetailMediaSize | null {
   if (!sourcePath) return null;
   const tile = findPreviewTileForSource(manifest, sourcePath);
   return detailMediaSize(tile?.width, tile?.height)
-    ?? (sourcePath === block.media_file ? detailMediaSize(block.width, block.height) : null);
+    ?? (sourcePath === element.media_file ? detailMediaSize(element.width, element.height) : null);
 }
 
-/** A media file as the card's preview names it, the name its feed tile
- *  carries (Card.tsx, `GalleryTiles`). */
+/** A media file as the element's preview names it, the name its feed tile
+ *  carries (FeedElement.tsx, `GalleryTiles`). */
 function detailMediaSource(
   manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
   sourcePath: string | null | undefined,
@@ -1925,148 +1925,148 @@ function leadEmbedOccurrenceIndex(
 }
 
 function detailPreviewImageSource({
-  block,
+  element,
   previewManifest,
   vaultPath,
   thumbsRootPath,
 }: {
-  block: LightElement | IndexedElement;
+  element: LightElement | IndexedElement;
   previewManifest: ReturnType<typeof normalizeDetailPreviewManifest>;
   vaultPath: string;
   thumbsRootPath: string;
 }): string {
-  return resolveDetailMediaReference(vaultPath, block.media_file)
+  return resolveDetailMediaReference(vaultPath, element.media_file)
     ?? (previewManifest?.primaryPreviewPath
       ? previewAssetUrl(thumbsRootPath, previewManifest.primaryPreviewPath)
       : null)
-    ?? resolveDetailMediaReference(vaultPath, block.thumbnail)
-    ?? thumbnailUrl(thumbsRootPath, block.slug);
+    ?? resolveDetailMediaReference(vaultPath, element.thumbnail)
+    ?? thumbnailUrl(thumbsRootPath, element.slug);
 }
 
 /// The local preview to show while the original is still arriving.
 ///
-/// The original may be on a slow disk or held in iCloud, where a read blocks
+/// The original may be on a slow disk or held in iCloud, where a read stalls
 /// until the file is fetched in full. The preview is derived, local and
-/// permanent, so the card can be complete from the first frame and swap in the
+/// permanent, so the element can be complete from the first frame and swap in the
 /// original when it lands. See SPEC_CLOUD_STORAGE.md Х8.
 function detailBackingPreviewSource({
-  block,
+  element,
   previewManifest,
   thumbsRootPath,
 }: {
-  block: LightElement | IndexedElement;
+  element: LightElement | IndexedElement;
   previewManifest: ReturnType<typeof normalizeDetailPreviewManifest>;
   thumbsRootPath: string;
 }): string | null {
   if (previewManifest?.primaryPreviewPath) {
     return previewAssetUrl(thumbsRootPath, previewManifest.primaryPreviewPath);
   }
-  return thumbnailUrl(thumbsRootPath, block.slug);
+  return thumbnailUrl(thumbsRootPath, element.slug);
 }
 
-// ─── Block content renderers ────────────────────────────────────────────────
+// ─── Element content renderers ────────────────────────────────────────────────
 
-function BlockContent({
-  block,
-  fullBlock,
+function DetailElementContent({
+  element,
+  fullElement,
   scrollAnchor,
   vaultPath,
   thumbsRootPath,
   tags,
   currentTag,
-  onCreateMediaAssetCard,
-  onCreateChannelAndMediaAssetCard,
+  onCreateMediaAssetElement,
+  onCreateChannelAndMediaAssetElement,
   onRenameMediaAsset,
-  onRemoveMediaAssetFromCard,
+  onRemoveMediaAssetFromElement,
   onDeleteMediaAsset,
   onDeleteSourceVideo,
   onSourceVideoDownloaded,
   onOpenImagePreview,
   onOpenRelatedNote,
   onTextSelectionDrop,
-  onCreateChannelAndTextSelectionCard,
+  onCreateChannelAndTextSelectionElement,
   onTextSelectionDelete,
   onLonePictureOwnSize,
-  readingCard,
+  readingElement,
   onBodyWritten,
   onEditedBodyWritten,
   onBodyStale,
 }: {
-  block: LightElement | IndexedElement;
-  fullBlock: IndexedElement | null;
-  /** The card the reading mode's derivations read (Л14). */
-  readingCard: LightElement | IndexedElement;
+  element: LightElement | IndexedElement;
+  fullElement: IndexedElement | null;
+  /** The element the reading mode's derivations read (Л14). */
+  readingElement: LightElement | IndexedElement;
   scrollAnchor?: string | null;
   vaultPath: string;
   thumbsRootPath?: string;
   tags: TagCount[];
   currentTag?: string;
-  onCreateMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
-  onCreateChannelAndMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateChannelAndMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
   onRenameMediaAsset: (asset: MediaAssetRef, newStem: string) => Promise<void>;
-  onRemoveMediaAssetFromCard: (asset: MediaAssetRef) => Promise<void>;
+  onRemoveMediaAssetFromElement: (asset: MediaAssetRef) => Promise<void>;
   onDeleteMediaAsset: (asset: MediaAssetRef) => Promise<void>;
   onDeleteSourceVideo: (slug: string) => Promise<void>;
   onSourceVideoDownloaded: () => Promise<void>;
   onOpenImagePreview: (preview: ImagePreviewRequest) => void;
   onOpenRelatedNote: (slug: string) => void;
   onTextSelectionDrop?: (payload: MineTextSelectionDragPayload, tag: string) => void;
-  onCreateChannelAndTextSelectionCard: (
+  onCreateChannelAndTextSelectionElement: (
     payload: MineTextSelectionDragPayload,
     tag: string,
   ) => Promise<void>;
   onTextSelectionDelete?: (payload: MineTextSelectionDragPayload) => void | Promise<void>;
   /** The lone picture corrected its record's size (Р6). */
   onLonePictureOwnSize: (own: LonePictureOwnSize) => void;
-  /** A task write changed the file: the card read anew (Ч12.3). */
-  onBodyWritten: (block: IndexedElement) => void;
-  /** The editor wrote its text: the card read anew (Л3.7). */
-  onEditedBodyWritten: (block: IndexedElement) => void;
+  /** A task write changed the file: the element read anew (Ч12.3). */
+  onBodyWritten: (element: IndexedElement) => void;
+  /** The editor wrote its text: the element read anew (Л3.7). */
+  onEditedBodyWritten: (element: IndexedElement) => void;
   /** A task write found the file changed: read the body again. */
   onBodyStale: () => void;
 }) {
   const resolvedThumbsRoot = thumbsRootPath ?? fallbackThumbsRoot(vaultPath);
-  // The open card draws its previews again under their new addresses once
+  // The open element draws its previews again under their new addresses once
   // its pictures were written again (SPEC_THUMBNAILS.md, «Адрес картинки»).
-  useCardPicturesVersion(block.slug);
-  // By the manifest's text: a card read anew with the same manifest keeps it.
-  const rawPreviewManifest = (fullBlock ?? block).preview_manifest;
+  useElementPicturesVersion(element.slug);
+  // By the manifest's text: an element read anew with the same manifest keeps it.
+  const rawPreviewManifest = (fullElement ?? element).preview_manifest;
   const previewManifest = useMemo(
     () => normalizeDetailPreviewManifest(rawPreviewManifest),
     [rawPreviewManifest],
   );
-  // The record's source decides how the open card shows its media; the feed
-  // card's look does not (SPEC_ELEMENT_UNIFIED.md, Е1). While the editor writes
-  // the text, the reading mode keeps the card it read (Л14).
-  const content = useMemo(() => deriveCardContent(readingCard), [readingCard]);
-  // The whole text comes with the card read from its file (`fullBlock`,
+  // The record's source decides how the open element shows its media; the feed
+  // element's look does not (SPEC_ELEMENT_UNIFIED.md, Е1). While the editor writes
+  // the text, the reading mode keeps the element it read (Л14).
+  const content = useMemo(() => deriveElementContent(readingElement), [readingElement]);
+  // The whole text comes with the element read from its file (`fullElement`,
   // read by Detail, which reports a read that fails); until then the feed's
   // start of it.
-  const body = readingCard.body;
-  const description = "description" in block ? (block as IndexedElement).description : null;
-  const displayTitle = getDisplayTitle(block);
-  const navigationLabel = getNavigationLabel(block);
-  const sourceVideo = parseYoutubeSource(block.url);
+  const body = readingElement.body;
+  const description = "description" in element ? (element as IndexedElement).description : null;
+  const displayTitle = getDisplayTitle(element);
+  const navigationLabel = getNavigationLabel(element);
+  const sourceVideo = parseYoutubeSource(element.url);
   const bodyVideoReferences = useMemo(() => localBodyVideoReferences(body, previewManifest), [body, previewManifest]);
-  const mainVideoIsInBody = !!block.media_file && bodyVideoReferences.some((source) => (
-    source === block.media_file || (!source.includes("/") && block.media_file?.endsWith(`/${source}`))
+  const mainVideoIsInBody = !!element.media_file && bodyVideoReferences.some((source) => (
+    source === element.media_file || (!source.includes("/") && element.media_file?.endsWith(`/${source}`))
   ));
-  const primaryLocalVideo = resolveDetailMediaReference(vaultPath, primaryLocalVideoRef(block));
-  const sourcePlayer = sourceVideo && playsYoutubeSource(block, bodyVideoReferences) ? (
+  const primaryLocalVideo = resolveDetailMediaReference(vaultPath, primaryLocalVideoRef(element));
+  const sourcePlayer = sourceVideo && playsYoutubeSource(element, bodyVideoReferences) ? (
     <YoutubeSourcePlayer
       key={sourceVideo.videoId}
       source={sourceVideo}
-      poster={block.thumbnail && !isSafeUrl(block.thumbnail)
-        ? resolveDetailMediaReference(vaultPath, block.thumbnail)
+      poster={element.thumbnail && !isSafeUrl(element.thumbnail)
+        ? resolveDetailMediaReference(vaultPath, element.thumbnail)
         : null}
       title={displayTitle ?? navigationLabel}
-      slug={block.slug}
-      onDelete={() => onDeleteSourceVideo(block.slug)}
+      slug={element.slug}
+      onDelete={() => onDeleteSourceVideo(element.slug)}
       onDownloaded={onSourceVideoDownloaded}
     />
   ) : null;
 
-  switch (block.element_kind) {
+  switch (element.element_kind) {
     case "article": {
       return (
         <div>
@@ -2075,49 +2075,49 @@ function BlockContent({
             // under it lies outside the frame, which holds the picture only.
             <div className="mb-6 flex justify-center" data-detail-lead-video>
               <MediaAssetActionFrame
-                asset={mediaAssetFromPrimary(block, "video")}
+                asset={mediaAssetFromPrimary(element, "video")}
                 vaultPath={vaultPath}
                 thumbsRootPath={resolvedThumbsRoot}
                 tags={tags}
                 currentTag={currentTag}
                 canDrag={false}
-                onCreateMediaAssetCard={onCreateMediaAssetCard}
-                onCreateChannelAndMediaAssetCard={onCreateChannelAndMediaAssetCard}
+                onCreateMediaAssetElement={onCreateMediaAssetElement}
+                onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
                 onRenameMediaAsset={onRenameMediaAsset}
-                onRemoveMediaAssetFromCard={onRemoveMediaAssetFromCard}
+                onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
                 onDeleteMediaAsset={onDeleteMediaAsset}
                 onOpenRelatedNote={onOpenRelatedNote}
               >
                 <DetailVideo
                   key={primaryLocalVideo}
                   src={primaryLocalVideo}
-                  recordedSize={recordedVideoSize(block, previewManifest, block.media_file)}
-                  mediaSource={detailMediaSource(previewManifest, block.media_file)}
+                  recordedSize={recordedVideoSize(element, previewManifest, element.media_file)}
+                  mediaSource={detailMediaSource(previewManifest, element.media_file)}
                   controls
                 />
               </MediaAssetActionFrame>
             </div>
           ) : sourcePlayer}
           <ArticleBody
-            cardKind={block.element_kind}
+            elementKind={element.element_kind}
             body={body}
             vaultPath={vaultPath}
             thumbsRootPath={resolvedThumbsRoot}
             previewManifest={previewManifest}
-            sourceSlug={block.slug}
-            sourceBodyHash={fullBlock?.body_hash ?? (isIndexedBlock(block) ? block.body_hash : null)}
+            sourceSlug={element.slug}
+            sourceBodyHash={fullElement?.body_hash ?? (isIndexedElement(element) ? element.body_hash : null)}
             scrollAnchor={scrollAnchor}
             tags={tags}
             currentTag={currentTag}
-            onCreateMediaAssetCard={onCreateMediaAssetCard}
-            onCreateChannelAndMediaAssetCard={onCreateChannelAndMediaAssetCard}
+            onCreateMediaAssetElement={onCreateMediaAssetElement}
+            onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
             onRenameMediaAsset={onRenameMediaAsset}
-            onRemoveMediaAssetFromCard={onRemoveMediaAssetFromCard}
+            onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
             onDeleteMediaAsset={onDeleteMediaAsset}
             onOpenImagePreview={onOpenImagePreview}
             onOpenRelatedNote={onOpenRelatedNote}
             onTextSelectionDrop={onTextSelectionDrop}
-            onCreateChannelAndTextSelectionCard={onCreateChannelAndTextSelectionCard}
+            onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
             onTextSelectionDelete={onTextSelectionDelete}
             onBodyWritten={onBodyWritten}
             onEditedBodyWritten={onEditedBodyWritten}
@@ -2132,25 +2132,25 @@ function BlockContent({
         return (
           <div>
             <ArticleBody
-              cardKind={block.element_kind}
+              elementKind={element.element_kind}
               body={body}
               vaultPath={vaultPath}
               thumbsRootPath={resolvedThumbsRoot}
               previewManifest={previewManifest}
-              sourceSlug={block.slug}
-              sourceBodyHash={fullBlock?.body_hash ?? (isIndexedBlock(block) ? block.body_hash : null)}
+              sourceSlug={element.slug}
+              sourceBodyHash={fullElement?.body_hash ?? (isIndexedElement(element) ? element.body_hash : null)}
               scrollAnchor={scrollAnchor}
               tags={tags}
               currentTag={currentTag}
-              onCreateMediaAssetCard={onCreateMediaAssetCard}
-              onCreateChannelAndMediaAssetCard={onCreateChannelAndMediaAssetCard}
+              onCreateMediaAssetElement={onCreateMediaAssetElement}
+              onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
               onRenameMediaAsset={onRenameMediaAsset}
-              onRemoveMediaAssetFromCard={onRemoveMediaAssetFromCard}
+              onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
               onDeleteMediaAsset={onDeleteMediaAsset}
               onOpenImagePreview={onOpenImagePreview}
               onOpenRelatedNote={onOpenRelatedNote}
               onTextSelectionDrop={onTextSelectionDrop}
-              onCreateChannelAndTextSelectionCard={onCreateChannelAndTextSelectionCard}
+              onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
               onTextSelectionDelete={onTextSelectionDelete}
               onBodyWritten={onBodyWritten}
               onEditedBodyWritten={onEditedBodyWritten}
@@ -2172,7 +2172,7 @@ function BlockContent({
       if (sourcePlayer) return <div>{sourcePlayer}</div>;
       return (
         <DetailLinkPage
-          block={block}
+          element={element}
           previewManifest={previewManifest}
           vaultPath={vaultPath}
           thumbsRootPath={resolvedThumbsRoot}
@@ -2187,7 +2187,7 @@ function BlockContent({
     case "media": {
       if (content.source === "image") {
         const src = detailPreviewImageSource({
-          block,
+          element,
           previewManifest,
           vaultPath,
           thumbsRootPath: resolvedThumbsRoot,
@@ -2195,16 +2195,16 @@ function BlockContent({
         return (
           <div className="flex min-h-full items-center justify-center">
             <MediaAssetActionFrame
-              asset={mediaAssetFromPrimary(block, "image")}
+              asset={mediaAssetFromPrimary(element, "image")}
               vaultPath={vaultPath}
               thumbsRootPath={resolvedThumbsRoot}
               tags={tags}
               currentTag={currentTag}
               canDrag
-              onCreateMediaAssetCard={onCreateMediaAssetCard}
-              onCreateChannelAndMediaAssetCard={onCreateChannelAndMediaAssetCard}
+              onCreateMediaAssetElement={onCreateMediaAssetElement}
+              onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
               onRenameMediaAsset={onRenameMediaAsset}
-              onRemoveMediaAssetFromCard={onRemoveMediaAssetFromCard}
+              onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
               onDeleteMediaAsset={onDeleteMediaAsset}
               onOpenImagePreview={onOpenImagePreview}
               onOpenRelatedNote={onOpenRelatedNote}
@@ -2214,19 +2214,19 @@ function BlockContent({
               <DetailImage
                 key={src}
                 src={src}
-                sourceWidth={block.width ?? previewManifest?.width}
-                sourceHeight={block.height ?? previewManifest?.height}
+                sourceWidth={element.width ?? previewManifest?.width}
+                sourceHeight={element.height ?? previewManifest?.height}
                 previewSrc={detailBackingPreviewSource({
-                  block,
+                  element,
                   previewManifest,
                   thumbsRootPath: resolvedThumbsRoot,
                 })}
-                previewSlug={block.slug}
-                contentInCloud={isContentInCloud(block)}
-                mediaRef={block.media_file}
+                previewSlug={element.slug}
+                contentInCloud={isContentInCloud(element)}
+                mediaRef={element.media_file}
                 alt={navigationLabel}
                 className="block max-h-[var(--detail-media-max-height)] max-w-full object-contain"
-                onOwnSize={(size) => onLonePictureOwnSize({ slug: block.slug, mediaRef: block.media_file, size })}
+                onOwnSize={(size) => onLonePictureOwnSize({ slug: element.slug, mediaRef: element.media_file, size })}
               />
             </MediaAssetActionFrame>
           </div>
@@ -2236,7 +2236,7 @@ function BlockContent({
       if (content.source === "link") {
         return (
           <DetailLinkPage
-            block={block}
+            element={element}
             previewManifest={previewManifest}
             vaultPath={vaultPath}
             thumbsRootPath={resolvedThumbsRoot}
@@ -2256,7 +2256,7 @@ function BlockContent({
           omittedEmbed,
           showBody,
           size: videoSize,
-        } = videoCardLead(block, content, body, previewManifest, bodyVideoReferences);
+        } = videoElementLead(element, content, body, previewManifest, bodyVideoReferences);
         const localSrc = resolveDetailMediaReference(vaultPath, videoSourcePath);
         return (
           <div className="flex min-h-full flex-col">
@@ -2269,10 +2269,10 @@ function BlockContent({
                   tags={tags}
                   currentTag={currentTag}
                   canDrag={false}
-                  onCreateMediaAssetCard={onCreateMediaAssetCard}
-                  onCreateChannelAndMediaAssetCard={onCreateChannelAndMediaAssetCard}
+                  onCreateMediaAssetElement={onCreateMediaAssetElement}
+                  onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
                   onRenameMediaAsset={onRenameMediaAsset}
-                  onRemoveMediaAssetFromCard={onRemoveMediaAssetFromCard}
+                  onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
                   onDeleteMediaAsset={onDeleteMediaAsset}
                   onOpenRelatedNote={onOpenRelatedNote}
                   className="w-full"
@@ -2284,23 +2284,23 @@ function BlockContent({
                   asset={videoSourcePath
                     ? omittedEmbed
                       ? mediaAssetFromMediaRef(
-                        block.slug,
+                        element.slug,
                         videoSourcePath,
                         "video",
                         "body_embed",
                         leadEmbedOccurrenceIndex(body, previewManifest, videoSourcePath) ?? undefined,
                       )
-                      : mediaAssetFromMediaRef(block.slug, videoSourcePath, "video", "frontmatter_file")
+                      : mediaAssetFromMediaRef(element.slug, videoSourcePath, "video", "frontmatter_file")
                     : null}
                   vaultPath={vaultPath}
                   thumbsRootPath={resolvedThumbsRoot}
                   tags={tags}
                   currentTag={currentTag}
                   canDrag={false}
-                  onCreateMediaAssetCard={onCreateMediaAssetCard}
-                  onCreateChannelAndMediaAssetCard={onCreateChannelAndMediaAssetCard}
+                  onCreateMediaAssetElement={onCreateMediaAssetElement}
+                  onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
                   onRenameMediaAsset={onRenameMediaAsset}
-                  onRemoveMediaAssetFromCard={onRemoveMediaAssetFromCard}
+                  onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
                   onDeleteMediaAsset={onDeleteMediaAsset}
                   onOpenRelatedNote={onOpenRelatedNote}
                 >
@@ -2326,25 +2326,25 @@ function BlockContent({
             {showBody && (
               <div className="p-6">
                 <ArticleBody
-                  cardKind={block.element_kind}
+                  elementKind={element.element_kind}
                   omittedEmbed={omittedEmbed}
                   body={body}
                   vaultPath={vaultPath}
                   thumbsRootPath={resolvedThumbsRoot}
                   previewManifest={previewManifest}
-                  sourceSlug={block.slug}
-                  sourceBodyHash={fullBlock?.body_hash ?? (isIndexedBlock(block) ? block.body_hash : null)}
+                  sourceSlug={element.slug}
+                  sourceBodyHash={fullElement?.body_hash ?? (isIndexedElement(element) ? element.body_hash : null)}
                   tags={tags}
                   currentTag={currentTag}
-                  onCreateMediaAssetCard={onCreateMediaAssetCard}
-                  onCreateChannelAndMediaAssetCard={onCreateChannelAndMediaAssetCard}
+                  onCreateMediaAssetElement={onCreateMediaAssetElement}
+                  onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
                   onRenameMediaAsset={onRenameMediaAsset}
-                  onRemoveMediaAssetFromCard={onRemoveMediaAssetFromCard}
+                  onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
                   onDeleteMediaAsset={onDeleteMediaAsset}
                   onOpenImagePreview={onOpenImagePreview}
                   onOpenRelatedNote={onOpenRelatedNote}
                   onTextSelectionDrop={onTextSelectionDrop}
-                  onCreateChannelAndTextSelectionCard={onCreateChannelAndTextSelectionCard}
+                  onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
                   onTextSelectionDelete={onTextSelectionDelete}
                   onBodyWritten={onBodyWritten}
                   onEditedBodyWritten={onEditedBodyWritten}
@@ -2359,13 +2359,13 @@ function BlockContent({
       return (
         <div className="flex min-h-full flex-col items-center justify-center gap-3">
           <div className="flex h-16 w-16 items-center justify-center rounded-1 bg-accent text-lg font-semibold text-muted-foreground">
-            {block.media_file?.split(".").pop()?.toUpperCase() ?? "FILE"}
+            {element.media_file?.split(".").pop()?.toUpperCase() ?? "FILE"}
           </div>
           <p className="text-base font-semibold text-foreground">
             {displayTitle ?? navigationLabel}
           </p>
-          {block.media_file && (
-            <p className="text-sm text-muted-foreground">{block.media_file}</p>
+          {element.media_file && (
+            <p className="text-sm text-muted-foreground">{element.media_file}</p>
           )}
         </div>
       );
@@ -2374,12 +2374,12 @@ function BlockContent({
 }
 
 /**
- * A saved page in the open card: its page picture, when it has one, then its
- * title and description. One path for the link card and for a media card
- * that shows a link (SPEC_FRONTEND.md, «Раскладка открытой карточки», Р9).
+ * A saved page in the open element: its page picture, when it has one, then its
+ * title and description. One path for the link element and for a media element
+ * that shows a link (SPEC_FRONTEND.md, «Раскладка открытого элемента», Р9).
  */
 function DetailLinkPage({
-  block,
+  element,
   previewManifest,
   vaultPath,
   thumbsRootPath,
@@ -2388,7 +2388,7 @@ function DetailLinkPage({
   description,
   onOpenImagePreview,
 }: {
-  block: LightElement | IndexedElement;
+  element: LightElement | IndexedElement;
   previewManifest: ReturnType<typeof normalizeDetailPreviewManifest>;
   vaultPath: string;
   thumbsRootPath: string;
@@ -2398,7 +2398,7 @@ function DetailLinkPage({
   onOpenImagePreview: (preview: ImagePreviewRequest) => void;
 }) {
   const src = showPicture
-    ? detailPreviewImageSource({ block, previewManifest, vaultPath, thumbsRootPath })
+    ? detailPreviewImageSource({ element, previewManifest, vaultPath, thumbsRootPath })
     : null;
   return (
     <div>
@@ -2406,8 +2406,8 @@ function DetailLinkPage({
         <DetailLinkPicture
           key={src}
           src={src}
-          sourceWidth={block.width ?? previewManifest?.width}
-          sourceHeight={block.height ?? previewManifest?.height}
+          sourceWidth={element.width ?? previewManifest?.width}
+          sourceHeight={element.height ?? previewManifest?.height}
           onOpenImagePreview={onOpenImagePreview}
         />
       )}
@@ -2429,7 +2429,7 @@ function DetailLinkPage({
 
 /**
  * A link's page picture in the one media frame (Р6, Р9): its own proportion,
- * the size the card's picture takes (the record's, else the preview
+ * the size the element's picture takes (the record's, else the preview
  * manifest's, else the first loaded version's), centred in the column. It is
  * no media asset, so ⤢ and a click are its only controls. A picture that will
  * not load leaves with its frame and its controls. Callers key it by `src`.
@@ -2474,7 +2474,7 @@ const MEDIA_FRAME_CONTROL = "button, a[href], input, textarea, select, [role='bu
  *  a focused button or a press on such a control does what the control does
  *  and nothing of the frame: it neither opens the picture's full-screen view
  *  nor starts a drag. Until 17.11.2026 «Try again» of a picture in iCloud also
- *  opened the view, and the next Escape closed the view, not the card. */
+ *  opened the view, and the next Escape closed the view, not the element. */
 function pressesControlInFrame(event: { target: EventTarget; currentTarget: EventTarget }): boolean {
   if (!(event.target instanceof Element) || !(event.currentTarget instanceof Element)) return false;
   const control = event.target.closest(MEDIA_FRAME_CONTROL);
@@ -2491,10 +2491,10 @@ function MediaAssetActionFrame({
   imageSrc,
   fullSizeImageSrc,
   onOpenImagePreview = noopOpenImagePreview,
-  onCreateMediaAssetCard,
-  onCreateChannelAndMediaAssetCard,
+  onCreateMediaAssetElement,
+  onCreateChannelAndMediaAssetElement,
   onRenameMediaAsset,
-  onRemoveMediaAssetFromCard,
+  onRemoveMediaAssetFromElement,
   onDeleteMediaAsset,
   onOpenRelatedNote,
   className,
@@ -2502,7 +2502,7 @@ function MediaAssetActionFrame({
 }: {
   asset: MediaAssetRef | null;
   vaultPath: string;
-  /** The space's thumbnails: the delete window draws the cards that use the
+  /** The space's thumbnails: the delete window draws the elements that use the
    *  file from there. */
   thumbsRootPath: string;
   tags: TagCount[];
@@ -2511,10 +2511,10 @@ function MediaAssetActionFrame({
   imageSrc?: string;
   fullSizeImageSrc?: string;
   onOpenImagePreview?: (preview: ImagePreviewRequest) => void;
-  onCreateMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
-  onCreateChannelAndMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateChannelAndMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
   onRenameMediaAsset: (asset: MediaAssetRef, newStem: string) => Promise<void>;
-  onRemoveMediaAssetFromCard: (asset: MediaAssetRef) => Promise<void>;
+  onRemoveMediaAssetFromElement: (asset: MediaAssetRef) => Promise<void>;
   onDeleteMediaAsset: (asset: MediaAssetRef) => Promise<void>;
   onOpenRelatedNote: (slug: string) => void;
   className?: string;
@@ -2531,9 +2531,9 @@ function MediaAssetActionFrame({
     vaultPath,
     tags,
     currentTag,
-    onCreateMediaAssetCard,
-    onCreateChannelAndMediaAssetCard,
-    // The copy is done or the card made: the menu it was chosen in closes,
+    onCreateMediaAssetElement,
+    onCreateChannelAndMediaAssetElement,
+    // The copy is done or the element made: the menu it was chosen in closes,
     // as Copy Path's does. Only one of the two is open; the other's closing
     // does nothing.
     onDone: () => {
@@ -2622,11 +2622,11 @@ function MediaAssetActionFrame({
           const origin = event.currentTarget;
           // What a click on the picture means is decided with the
           // editor's (SPEC_EDITING.md, Л11.1).
-          actOnReadingElement({ kind: "image" }, clickEvent(event), {
+          actOnReadingPart({ kind: "image" }, clickEvent(event), {
             openImagePreview: () => onOpenImagePreview(imagePreviewRequest({
               src: fullSizeImageSrc,
               mediaRef: asset.media_ref,
-              siblings: collectCardImages(origin),
+              siblings: collectElementImages(origin),
             }, origin, event)),
           });
         }}
@@ -2670,7 +2670,7 @@ function MediaAssetActionFrame({
                   onOpenImagePreview(imagePreviewRequest({
                     src: fullSizeImageSrc,
                     mediaRef: asset.media_ref,
-                    siblings: collectCardImages(origin),
+                    siblings: collectElementImages(origin),
                   }, origin, event));
                 }}
               />
@@ -2693,11 +2693,11 @@ function MediaAssetActionFrame({
         onOpenChange={(open) => setDialog(open ? "rename" : null)}
         onRename={onRenameMediaAsset}
       />
-      <RemoveMediaAssetFromCardDialog
+      <RemoveMediaAssetFromElementDialog
         asset={asset}
         open={dialog === "remove"}
         onOpenChange={(open) => setDialog(open ? "remove" : null)}
-        onRemove={onRemoveMediaAssetFromCard}
+        onRemove={onRemoveMediaAssetFromElement}
       />
       <DeleteMediaAssetDialog
         asset={asset}
@@ -2716,7 +2716,7 @@ function MediaAssetActionFrame({
   );
 }
 
-/** The box round a picture or a video of the open card that its controls
+/** The box round a picture or a video of the open element that its controls
  *  stand in: no wider than its column, no taller than the height limit (Р7),
  *  shrunk to the medium's frame, so the controls sit at the picture's corner. */
 const DETAIL_MEDIA_ACTION_FRAME_CLASSES =
@@ -2743,7 +2743,7 @@ function ExpandImageButton({
 }
 
 /**
- * A picture of the open card that is no media asset: a link's page picture,
+ * A picture of the open element that is no media asset: a link's page picture,
  * the preview the cache made of the page's image (SPEC_MEDIA_ASSET_ACTIONS.md,
  * «Картинка страницы у ссылки»). It stands in the same box as a media asset's
  * picture and opens in the viewer by ⤢ or a click, without Copy Media there.
@@ -2768,7 +2768,7 @@ function ExpandableImageFrame({
       data-detail-media-action-frame
       onClick={(event) => {
         const origin = event.currentTarget;
-        actOnReadingElement({ kind: "image" }, clickEvent(event), {
+        actOnReadingPart({ kind: "image" }, clickEvent(event), {
           openImagePreview: () => open(origin, event),
         });
       }}
@@ -2807,9 +2807,9 @@ interface MediaAssetMenuInput {
   vaultPath: string;
   tags: TagCount[];
   currentTag?: string;
-  onCreateMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
-  onCreateChannelAndMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
-  /** The copy or the new card chosen in the menu as it is open now
+  onCreateMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateChannelAndMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  /** The copy or the new element chosen in the menu as it is open now
    *  succeeded: close it. */
   onDone: () => void;
   onRequestDialog: (dialog: MediaAssetDialog) => void;
@@ -2840,7 +2840,7 @@ interface MediaCopy {
 
 /**
  * A media file's menu (SPEC_MEDIA_ASSET_ACTIONS.md): its description as it
- * stands now (src/lib/openCardMenus.ts) and the way its choices are carried
+ * stands now (src/lib/openElementMenus.ts) and the way its choices are carried
  * out. The description is drawn by `MenuSpecView`, on the page and in the
  * menu panel alike (SPEC_MENU_WINDOW.md, МО16, МО23). The windows a command
  * opens are the frame's: the menu only asks for them.
@@ -2853,8 +2853,8 @@ interface MediaCopy {
  * chosen again while it runs starts no second one, it waits for the first.
  *
  * A collection chosen in Create Element's picker blinks too, and the picker
- * says "Creating..." in its row, the menu open, while the card is made. A
- * card made closes the menu it was chosen in, its submenu with it; one that
+ * says "Creating..." in its row, the menu open, while the element is made. An
+ * element made closes the menu it was chosen in, its submenu with it; one that
  * could not be made leaves the menu with why under the picker's list
  * (SPEC_MEDIA_ASSET_ACTIONS.md, «Create Element from primary media»).
  */
@@ -2962,15 +2962,15 @@ function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
       }
       return { kind: "done" };
     }
-    // Create Element's picker: a new card of the file, in the collection
-    // chosen or in none. The card made closes the menu it was chosen in,
+    // Create Element's picker: a new element of the file, in the collection
+    // chosen or in none. The element made closes the menu it was chosen in,
     // unless that one closed meanwhile: a menu opened since stays.
     if (action.kind !== "widget" || action.action.kind !== "create_element") return { kind: "done" };
     const { collection, new_collection: create } = action.action;
     const opening = openingRef.current;
     try {
-      if (create && collection !== null) await current.onCreateChannelAndMediaAssetCard(asset, collection);
-      else await current.onCreateMediaAssetCard(asset, collection ?? "");
+      if (create && collection !== null) await current.onCreateChannelAndMediaAssetElement(asset, collection);
+      else await current.onCreateMediaAssetElement(asset, collection ?? "");
     } catch (error) {
       return { kind: "failed", message: textSelectionErrorMessage(error) };
     }
@@ -3148,7 +3148,7 @@ export function RenameMediaAssetDialog({
   );
 }
 
-export function RemoveMediaAssetFromCardDialog({
+export function RemoveMediaAssetFromElementDialog({
   asset,
   open,
   onOpenChange,
@@ -3242,7 +3242,7 @@ export function DeleteMediaAssetDialog({
 }: {
   asset: MediaAssetRef;
   vaultPath: string | null;
-  /** The space's thumbnails, where the cards that use the file are drawn
+  /** The space's thumbnails, where the elements that use the file are drawn
    *  from. Until 09.11.2026 the window looked in the old folder inside the
    *  space, which a space with its own derived store leaves empty. */
   thumbsRootPath: string;
@@ -3335,16 +3335,16 @@ export function DeleteMediaAssetDialog({
           <div className={METADATA_LABEL_CLASSES}>Connected elements</div>
           <div
             className="min-w-0 overflow-y-auto pr-1"
-            style={{ maxHeight: DELETE_MEDIA_CONNECTED_CARDS_MAX_HEIGHT_PX }}
-            data-delete-media-connected-cards-scroll
-            data-visible-card-count={DELETE_MEDIA_CONNECTED_CARDS_VISIBLE_COUNT}
+            style={{ maxHeight: DELETE_MEDIA_CONNECTED_ELEMENTS_MAX_HEIGHT_PX }}
+            data-delete-media-connected-elements-scroll
+            data-visible-element-count={DELETE_MEDIA_CONNECTED_ELEMENTS_VISIBLE_COUNT}
           >
             {planLoading ? (
               <div className="text-sm text-muted-foreground">
                 Checking elements…
               </div>
             ) : planError ? null : references.length > 0 ? (
-              <MediaAssetReferenceCards
+              <MediaAssetReferenceElements
                 references={references}
                 vaultPath={vaultPath}
                 thumbsRootPath={thumbsRootPath}
@@ -3389,7 +3389,7 @@ export function DeleteMediaAssetDialog({
   );
 }
 
-function MediaAssetReferenceCards({
+function MediaAssetReferenceElements({
   references,
   vaultPath,
   thumbsRootPath,
@@ -3416,28 +3416,28 @@ function MediaAssetReferenceCards({
       ),
     [references],
   );
-  const [relatedNoteBlocks, setRelatedNoteBlocks] = useState<Map<string, IndexedElement | null> | null>(null);
+  const [relatedNoteElements, setRelatedNoteElements] = useState<Map<string, IndexedElement | null> | null>(null);
   const motionGate = useDetailMotionGate();
   const [hoveredRelatedNote, setHoveredRelatedNote] = useState<HoveredRelatedNote | null>(null);
   const [hoverPreviewPosition, setHoverPreviewPosition] = useState<HoverPreviewPosition | null>(null);
 
   useEffect(() => {
     if (relatedNotes.length === 0) {
-      setRelatedNoteBlocks(null);
+      setRelatedNoteElements(null);
       return;
     }
     let cancelled = false;
-    setRelatedNoteBlocks(null);
+    setRelatedNoteElements(null);
     void Promise.all(
       relatedNotes.map(async (slug) => {
         const baseSlug = baseRelatedNoteSlug(slug);
-        return { slug: baseSlug, block: await getBlock(baseSlug) };
+        return { slug: baseSlug, element: await getElement(baseSlug) };
       }),
     ).then((results) => {
       motionGate.defer(() => {
         if (cancelled) return;
-        setRelatedNoteBlocks(
-          new Map(results.map(({ slug, block }) => [slug, block])),
+        setRelatedNoteElements(
+          new Map(results.map(({ slug, element }) => [slug, element])),
         );
       });
     });
@@ -3456,8 +3456,8 @@ function MediaAssetReferenceCards({
     setHoveredRelatedNote(null);
   }, [referencePreviewOpener]);
 
-  const hoveredRelatedNoteBlock = hoveredRelatedNote
-    ? relatedNoteBlocks?.get(hoveredRelatedNote.slug) ?? null
+  const hoveredRelatedNoteElement = hoveredRelatedNote
+    ? relatedNoteElements?.get(hoveredRelatedNote.slug) ?? null
     : null;
 
   useEffect(() => {
@@ -3474,9 +3474,9 @@ function MediaAssetReferenceCards({
     const triggerRect = button.getBoundingClientRect();
     const previewHeight =
       hoverPreviewRef.current?.getBoundingClientRect().height ??
-      HOVER_CARD_FALLBACK_HEIGHT;
+      HOVER_PREVIEW_FALLBACK_HEIGHT;
     setHoverPreviewPosition(computeHoverPreviewPosition(triggerRect, previewHeight, hoverPreviewBounds(button)));
-  }, [hoveredRelatedNote, hoveredRelatedNoteBlock]);
+  }, [hoveredRelatedNote, hoveredRelatedNoteElement]);
 
   useEffect(() => {
     if (!hoveredRelatedNote || !hoverPreviewPosition || !hoverPreviewRef.current) {
@@ -3494,25 +3494,25 @@ function MediaAssetReferenceCards({
     ) {
       setHoverPreviewPosition(nextPosition);
     }
-  }, [hoveredRelatedNote, hoverPreviewPosition, hoveredRelatedNoteBlock]);
+  }, [hoveredRelatedNote, hoverPreviewPosition, hoveredRelatedNoteElement]);
 
   const hoverPreview =
-    vaultPath && hoverPreviewPosition && hoveredRelatedNoteBlock ? (
+    vaultPath && hoverPreviewPosition && hoveredRelatedNoteElement ? (
       <div
         ref={hoverPreviewRef}
         className="pointer-events-none fixed z-50"
         style={{
           top: hoverPreviewPosition.top,
           left: hoverPreviewPosition.left,
-          width: HOVER_CARD_WIDTH,
+          width: HOVER_PREVIEW_WIDTH,
         }}
         data-related-note-hover-preview
       >
-        <ReadOnlyCardPreview
-          block={hoveredRelatedNoteBlock}
+        <ReadOnlyElementPreview
+          element={hoveredRelatedNoteElement}
           vaultPath={vaultPath}
           thumbsRootPath={thumbsRootPath}
-          width={HOVER_CARD_WIDTH}
+          width={HOVER_PREVIEW_WIDTH}
         />
       </div>
     ) : null;
@@ -3522,9 +3522,9 @@ function MediaAssetReferenceCards({
       {hoverPreview && typeof document !== "undefined"
         ? createPortal(hoverPreview, document.body)
         : null}
-      <CardReferenceList
+      <ElementReferenceList
         references={relatedNotes}
-        referenceBlocks={relatedNoteBlocks}
+        referenceElements={relatedNoteElements}
         fallbackLabels={fallbackLabels}
         resolvedThumbsRoot={thumbsRootPath}
         onOpenReference={onOpenRelatedNote}
@@ -3540,7 +3540,7 @@ function MediaAssetReferenceCards({
 // ─── Markdown renderer for article body ─────────────────────────────────────
 
 /** The editor, its own part of the bundle, loaded when it is first shown
- *  (SPEC_EDITING.md, Л0.6), or before that when the card's window asks for
+ *  (SPEC_EDITING.md, Л0.6), or before that when the element's window asks for
  *  it (`preloadNoteEditor`). */
 let loadedNoteEditor: typeof import("./editing/NoteEditor").NoteEditor | null = null;
 let noteEditorModule: Promise<typeof import("./editing/NoteEditor")> | null = null;
@@ -3554,7 +3554,7 @@ function loadNoteEditor() {
 const LazyNoteEditor = lazy(async () => ({ default: (await loadNoteEditor()).NoteEditor }));
 
 /** Loads the editor's part of the bundle ahead of its first showing: the
- *  card's window opens a card in it without waiting on the module in the
+ *  element's window opens an element in it without waiting on the module in the
  *  middle of its motion (SPEC_ELEMENT_PEEK.md, О12). */
 export function preloadNoteEditor(): Promise<unknown> {
   return loadNoteEditor();
@@ -3569,7 +3569,7 @@ function NoteEditor(props: ComponentProps<typeof LazyNoteEditor>) {
 
 function ArticleBody({
   omittedEmbed = null,
-  cardKind,
+  elementKind,
   body,
   vaultPath,
   thumbsRootPath,
@@ -3579,56 +3579,56 @@ function ArticleBody({
   scrollAnchor,
   tags,
   currentTag,
-  onCreateMediaAssetCard,
-  onCreateChannelAndMediaAssetCard,
+  onCreateMediaAssetElement,
+  onCreateChannelAndMediaAssetElement,
   onRenameMediaAsset,
-  onRemoveMediaAssetFromCard,
+  onRemoveMediaAssetFromElement,
   onDeleteMediaAsset,
   onOpenImagePreview,
   onOpenRelatedNote,
   onTextSelectionDrop,
-  onCreateChannelAndTextSelectionCard,
+  onCreateChannelAndTextSelectionElement,
   onTextSelectionDelete,
   onBodyWritten,
   onEditedBodyWritten,
   onBodyStale,
 }: {
-  /** An embed already shown above the body (a media card's lead video): its
+  /** An embed already shown above the body (a media element's lead video): its
    * first image in the body is not drawn twice. */
   omittedEmbed?: { source: string } | null;
-  /** The card's kind: a collection page is never edited (SPEC_EDITING.md,
+  /** The element's kind: a collection page is never edited (SPEC_EDITING.md,
    *  Л2.5). */
-  cardKind: ElementKind;
+  elementKind: ElementKind;
   body: string;
   vaultPath: string;
   thumbsRootPath: string;
   previewManifest: ReturnType<typeof normalizeDetailPreviewManifest>;
   sourceSlug?: string;
   sourceBodyHash?: string | null;
-  /** The part after `#` of the link the card was opened by (`Heading`,
-   *  `A#B`, `^block`): the article scrolls to that place (Ч11.8). */
+  /** The part after `#` of the link the element was opened by (`Heading`,
+   *  `A#B`, `^id`): the article scrolls to that place (Ч11.8). */
   scrollAnchor?: string | null;
   tags: TagCount[];
   currentTag?: string;
-  onCreateMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
-  onCreateChannelAndMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateChannelAndMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
   onRenameMediaAsset: (asset: MediaAssetRef, newStem: string) => Promise<void>;
-  onRemoveMediaAssetFromCard: (asset: MediaAssetRef) => Promise<void>;
+  onRemoveMediaAssetFromElement: (asset: MediaAssetRef) => Promise<void>;
   onDeleteMediaAsset: (asset: MediaAssetRef) => Promise<void>;
   onOpenImagePreview: (preview: ImagePreviewRequest) => void;
   onOpenRelatedNote: (slug: string) => void;
   onTextSelectionDrop?: (payload: MineTextSelectionDragPayload, tag: string) => void;
-  onCreateChannelAndTextSelectionCard: (
+  onCreateChannelAndTextSelectionElement: (
     payload: MineTextSelectionDragPayload,
     tag: string,
   ) => Promise<void>;
   onTextSelectionDelete?: (payload: MineTextSelectionDragPayload) => void | Promise<void>;
-  /** A task write changed the file: the card read anew (Ч12.3). */
-  onBodyWritten: (block: IndexedElement) => void;
-  /** The editor wrote its text: the card read anew (Л3.7); the body the
+  /** A task write changed the file: the element read anew (Ч12.3). */
+  onBodyWritten: (element: IndexedElement) => void;
+  /** The editor wrote its text: the element read anew (Л3.7); the body the
    *  article reads stays (Л14). */
-  onEditedBodyWritten: (block: IndexedElement) => void;
-  /** A task write found the file changed: the card reads its body again. */
+  onEditedBodyWritten: (element: IndexedElement) => void;
+  /** A task write found the file changed: the element reads its body again. */
   onBodyStale: () => void;
 }) {
   const articleRef = useRef<HTMLDivElement | null>(null);
@@ -3665,8 +3665,8 @@ function ArticleBody({
       type: "text_selection",
       sourceSlug,
       selectedText,
-      firstBlockStart: range.start,
-      firstBlockEnd: range.end,
+      firstMarkdownBlockStart: range.start,
+      firstMarkdownBlockEnd: range.end,
       sourceBodyHash,
     };
   }, [body, sourceBodyHash, sourceSlug]);
@@ -3687,7 +3687,7 @@ function ArticleBody({
     }
     const payload = buildTextSelectionDragPayload(null);
     const rect = firstSelectionClientRect(selection)
-      ?? firstSelectedMarkdownBlockElement(root, selection)?.getBoundingClientRect();
+      ?? firstSelectedMarkdownBlockNode(root, selection)?.getBoundingClientRect();
     if (!payload || !rect || rect.width === 0 && rect.height === 0) {
       setSelectionHandle(null);
       return;
@@ -3774,7 +3774,7 @@ function ArticleBody({
     onStale: onBodyStale,
   });
 
-  // The place the card opened at, once jumped to: a body written later (a
+  // The place the element opened at, once jumped to: a body written later (a
   // task box) keeps the reader where they are.
   const jumpedAnchorRef = useRef<string | null>(null);
   useEffect(() => {
@@ -3782,7 +3782,7 @@ function ArticleBody({
     const jump = `${sourceSlug ?? ""}\u0000${scrollAnchor ?? ""}`;
     if (!anchor || !articleRef.current || jumpedAnchorRef.current === jump) return;
     const root = articleRef.current;
-    // ↵ in the search opened the card at its place: the jump lands at once
+    // ↵ in the search opened the element at its place: the jump lands at once
     // at every level; a click on a result scrolls by the level (В5). Read
     // now: a later input changes what the page heard last.
     const byKey = lastInputIsKey();
@@ -3795,13 +3795,13 @@ function ArticleBody({
     void noteEmbeds.settled().then(() => {
       if (!current) return;
       frame = window.requestAnimationFrame(() => {
-        const element = findArticleAnchor(root, body, anchor);
-        if (!element) return;
+        const node = findArticleAnchor(root, body, anchor);
+        if (!node) return;
         jumpedAnchorRef.current = jump;
-        element.scrollIntoView?.({ block: "center", behavior: scrollBehavior({ byKey }) });
-        element.setAttribute("data-scroll-anchor-hit", "true");
+        node.scrollIntoView?.({ block: "center", behavior: scrollBehavior({ byKey }) });
+        node.setAttribute("data-scroll-anchor-hit", "true");
         window.setTimeout(() => {
-          element.removeAttribute("data-scroll-anchor-hit");
+          node.removeAttribute("data-scroll-anchor-hit");
         }, 1400);
       });
     });
@@ -3821,10 +3821,10 @@ function ArticleBody({
       tags,
       currentTag,
       omittedImageOffset,
-      onCreateMediaAssetCard,
-      onCreateChannelAndMediaAssetCard,
+      onCreateMediaAssetElement,
+      onCreateChannelAndMediaAssetElement,
       onRenameMediaAsset,
-      onRemoveMediaAssetFromCard,
+      onRemoveMediaAssetFromElement,
       onDeleteMediaAsset,
       onOpenImagePreview,
       onOpenRelatedNote,
@@ -3833,12 +3833,12 @@ function ArticleBody({
       body,
       currentTag,
       omittedImageOffset,
-      onCreateMediaAssetCard,
-      onCreateChannelAndMediaAssetCard,
+      onCreateMediaAssetElement,
+      onCreateChannelAndMediaAssetElement,
       onDeleteMediaAsset,
       onOpenImagePreview,
       onOpenRelatedNote,
-      onRemoveMediaAssetFromCard,
+      onRemoveMediaAssetFromElement,
       onRenameMediaAsset,
       previewManifest,
       sourceSlug,
@@ -3869,8 +3869,8 @@ function ArticleBody({
           state={selectionHandle}
           tags={tags}
           currentTag={currentTag}
-          onCreateCard={onTextSelectionDrop}
-          onCreateChannelAndCard={onCreateChannelAndTextSelectionCard}
+          onCreateElement={onTextSelectionDrop}
+          onCreateChannelAndElement={onCreateChannelAndTextSelectionElement}
           onDelete={onTextSelectionDelete ? handleTextSelectionDelete : undefined}
           onInteractionStart={lockTextSelectionHandle}
           onMenuOpenChange={(open) => { selectionMenuOpenRef.current = open; }}
@@ -3879,13 +3879,13 @@ function ArticleBody({
       )}
     </ArticleMarkdown>
   );
-  // The card opens straight in the editor (SPEC_EDITING.md, Л1, the user's
+  // The element opens straight in the editor (SPEC_EDITING.md, Л1, the user's
   // decision of 18.10.2026 on ЛВ1) once its whole body has come (Л2.1); a
   // collection page never does (Л2.5). Until the session opens, and when the
   // backend refuses it (in iCloud, read-only, gone: Л2.8, said in the tab's
   // notice), the article stays. The editor follows its note through a rename
   // by itself (Л4.8): it is not keyed by the slug.
-  const surface = noteSurface({ element_kind: cardKind, body_hash: sourceBodyHash }, useContext(NoteEditingSwitch));
+  const surface = noteSurface({ element_kind: elementKind, body_hash: sourceBodyHash }, useContext(NoteEditingSwitch));
   // Where the lead video's embed starts in the body as written: the editor
   // takes it once, when its session opens (Л2.7).
   const omittedEmbedOffset = useMemo(
@@ -3953,8 +3953,8 @@ function ArticleBody({
               state={editorSelectionState}
               tags={tags}
               currentTag={currentTag}
-              onCreateCard={onTextSelectionDrop}
-              onCreateChannelAndCard={onCreateChannelAndTextSelectionCard}
+              onCreateElement={onTextSelectionDrop}
+              onCreateChannelAndElement={onCreateChannelAndTextSelectionElement}
               onInteractionStart={holdEditorSelection}
               onMenuOpenChange={(open) => {
                 selectionMenuOpenRef.current = open;
@@ -3973,7 +3973,7 @@ function ArticleBody({
 }
 
 /** What a picture or video of the body needs of its article: the body for
- *  its place among the body's images, the card's media and their actions. */
+ *  its place among the body's images, the element's media and their actions. */
 interface ArticleMediaState {
   body: string;
   vaultPath: string;
@@ -3984,10 +3984,10 @@ interface ArticleMediaState {
   currentTag?: string;
   /** Where the lead video's image starts in the rendered body: not drawn. */
   omittedImageOffset: number | null;
-  onCreateMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
-  onCreateChannelAndMediaAssetCard: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
+  onCreateChannelAndMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
   onRenameMediaAsset: (asset: MediaAssetRef, newStem: string) => Promise<void>;
-  onRemoveMediaAssetFromCard: (asset: MediaAssetRef) => Promise<void>;
+  onRemoveMediaAssetFromElement: (asset: MediaAssetRef) => Promise<void>;
   onDeleteMediaAsset: (asset: MediaAssetRef) => Promise<void>;
   onOpenImagePreview: (preview: ImagePreviewRequest) => void;
   onOpenRelatedNote: (slug: string) => void;
@@ -4002,9 +4002,9 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
   const media = useContext(ArticleMediaContext);
   // Drawn in the editor's widget: its place is the editor's to count.
   const editorPlacement = useContext(EditorImagePlacementContext);
-  // The preview under the picture takes its new address once the card's
+  // The preview under the picture takes its new address once the element's
   // pictures were written again (SPEC_THUMBNAILS.md, «Адрес картинки»).
-  useCardPicturesVersion(media?.sourceSlug ?? "");
+  useElementPicturesVersion(media?.sourceSlug ?? "");
   if (!media) return null;
   const {
     body,
@@ -4015,10 +4015,10 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
     tags,
     currentTag,
     omittedImageOffset,
-    onCreateMediaAssetCard,
-    onCreateChannelAndMediaAssetCard,
+    onCreateMediaAssetElement,
+    onCreateChannelAndMediaAssetElement,
     onRenameMediaAsset,
-    onRemoveMediaAssetFromCard,
+    onRemoveMediaAssetFromElement,
     onDeleteMediaAsset,
     onOpenImagePreview,
     onOpenRelatedNote,
@@ -4039,9 +4039,9 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
   if (editorPlacement === null && omittedImageOffset !== null && nodeStartOffset === omittedImageOffset) {
     return null;
   }
-  const removeFromCard = editorPlacement === null
-    ? onRemoveMediaAssetFromCard
-    : (asset: MediaAssetRef) => onRemoveMediaAssetFromCard({ ...asset, occurrence_index: editorPlacement.occurrenceIndex() });
+  const removeFromElement = editorPlacement === null
+    ? onRemoveMediaAssetFromElement
+    : (asset: MediaAssetRef) => onRemoveMediaAssetFromElement({ ...asset, occurrence_index: editorPlacement.occurrenceIndex() });
   // Video/GIF (downloaded MP4) — render as inline autoplay video with controls.
   // Autoplay must stay muted to satisfy browser/WebView media policies.
   if (/\.(?:mp4|webm|m4v|mov)(?:\?|$)/i.test(decodedSrc)) {
@@ -4056,10 +4056,10 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
         tags={tags}
         currentTag={currentTag}
         canDrag={false}
-        onCreateMediaAssetCard={onCreateMediaAssetCard}
-        onCreateChannelAndMediaAssetCard={onCreateChannelAndMediaAssetCard}
+        onCreateMediaAssetElement={onCreateMediaAssetElement}
+        onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
         onRenameMediaAsset={onRenameMediaAsset}
-        onRemoveMediaAssetFromCard={removeFromCard}
+        onRemoveMediaAssetFromElement={removeFromElement}
         onDeleteMediaAsset={onDeleteMediaAsset}
         onOpenRelatedNote={onOpenRelatedNote}
       >
@@ -4092,10 +4092,10 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
       canDrag
       imageSrc={previewSrc ?? originalSrc}
       fullSizeImageSrc={originalSrc}
-      onCreateMediaAssetCard={onCreateMediaAssetCard}
-      onCreateChannelAndMediaAssetCard={onCreateChannelAndMediaAssetCard}
+      onCreateMediaAssetElement={onCreateMediaAssetElement}
+      onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
       onRenameMediaAsset={onRenameMediaAsset}
-      onRemoveMediaAssetFromCard={removeFromCard}
+      onRemoveMediaAssetFromElement={removeFromElement}
       onDeleteMediaAsset={onDeleteMediaAsset}
       onOpenImagePreview={onOpenImagePreview}
       onOpenRelatedNote={onOpenRelatedNote}
@@ -4149,8 +4149,8 @@ function TextSelectionActionBar({
   state,
   tags,
   currentTag,
-  onCreateCard,
-  onCreateChannelAndCard,
+  onCreateElement,
+  onCreateChannelAndElement,
   onDelete,
   onInteractionStart,
   onMenuOpenChange,
@@ -4159,8 +4159,8 @@ function TextSelectionActionBar({
   state: TextSelectionHandleState;
   tags: TagCount[];
   currentTag?: string;
-  onCreateCard?: (payload: MineTextSelectionDragPayload, tag: string) => void | Promise<void>;
-  onCreateChannelAndCard: (
+  onCreateElement?: (payload: MineTextSelectionDragPayload, tag: string) => void | Promise<void>;
+  onCreateChannelAndElement: (
     payload: MineTextSelectionDragPayload,
     tag: string,
   ) => Promise<void>;
@@ -4184,24 +4184,24 @@ function TextSelectionActionBar({
   } | undefined)?.onPointerDown;
   const [actionError, setActionError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  // Create Element: where the new card goes, a list under a search field,
+  // Create Element: where the new element goes, a list under a search field,
   // in the menu panel when the menu mode is `window`, else on the page
-  // (src/lib/openCardMenus.ts; SPEC_MENU_WINDOW.md, В3).
-  const createSpec = useMemo(() => newCardSpec(tags, currentTag ?? null), [tags, currentTag]);
+  // (src/lib/openElementMenus.ts; SPEC_MENU_WINDOW.md, В3).
+  const createSpec = useMemo(() => newElementSpec(tags, currentTag ?? null), [tags, currentTag]);
   const createMenu = useSpecMenu({
     spec: createSpec,
-    act: (action) => createCard(action),
+    act: (action) => createElementFromMenu(action),
     onOpenChange: onMenuOpenChange,
   });
   const createRef = useRef<HTMLButtonElement>(null);
-  /** The picker's choice: the card is made, then the menu and the bar go.
-   *  A card that could not be made keeps both, and the picker says why. */
-  const createCard = async (action: MenuAction): Promise<MenuAnswer> => {
-    if (!onCreateCard || action.kind !== "widget" || action.action.kind !== "create_element") return { kind: "done" };
+  /** The picker's choice: the element is made, then the menu and the bar go.
+   *  An element that could not be made keeps both, and the picker says why. */
+  const createElementFromMenu = async (action: MenuAction): Promise<MenuAnswer> => {
+    if (!onCreateElement || action.kind !== "widget" || action.action.kind !== "create_element") return { kind: "done" };
     const { collection, new_collection: create } = action.action;
     try {
-      if (create && collection !== null) await onCreateChannelAndCard(state.payload, collection);
-      else await onCreateCard(state.payload, collection ?? "");
+      if (create && collection !== null) await onCreateChannelAndElement(state.payload, collection);
+      else await onCreateElement(state.payload, collection ?? "");
     } catch (error) {
       return { kind: "failed", message: textSelectionErrorMessage(error) };
     }
@@ -4216,10 +4216,10 @@ function TextSelectionActionBar({
   });
 
   useLayoutEffect(() => {
-    const element = barRef.current;
-    if (!element) return undefined;
+    const node = barRef.current;
+    if (!node) return undefined;
     const updateSize = () => {
-      const rect = element.getBoundingClientRect();
+      const rect = node.getBoundingClientRect();
       const width = rect.width > 0 ? rect.width : TEXT_SELECTION_ACTION_BAR_FALLBACK_WIDTH_PX;
       const height = rect.height > 0 ? rect.height : TEXT_SELECTION_ACTION_BAR_HEIGHT_PX;
       setBarSize((current) => (
@@ -4231,7 +4231,7 @@ function TextSelectionActionBar({
     updateSize();
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(updateSize);
-    observer.observe(element);
+    observer.observe(node);
     return () => observer.disconnect();
   }, []);
 
@@ -4286,7 +4286,7 @@ function TextSelectionActionBar({
         <GripVertical className="size-[13px]" aria-hidden="true" />
       </Button>
 
-      {onCreateCard && (
+      {onCreateElement && (
         <DropdownMenu
           open={createMenu.onPage}
           onOpenChange={(next) => {
@@ -4326,7 +4326,7 @@ function TextSelectionActionBar({
             widthRole={createSpec.role}
             className={menuSurfaceClass(createSpec.role)}
           >
-            <MenuSpecView spec={createSpec} dispatch={createCard} open={createMenu.onPage} />
+            <MenuSpecView spec={createSpec} dispatch={createElementFromMenu} open={createMenu.onPage} />
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -4392,9 +4392,9 @@ function textSelectionErrorMessage(error: unknown): string {
 }
 
 /// The small preview drawn under the original while the original loads. Its
-/// file may not be there yet (a card saved a moment ago): the backing then
+/// file may not be there yet (an element saved a moment ago): the backing then
 /// hides and the frame keeps its loading look instead of the browser's
-/// broken-image icon, and loads again once this card's preview is ready
+/// broken-image icon, and loads again once this element's preview is ready
 /// (SPEC_THUMBNAILS.md, «Нет файла миниатюры»).
 function DetailPreviewBacking({
   src: previewSrc,
@@ -4443,15 +4443,15 @@ function DetailImage({
   sourceWidth?: number | null;
   sourceHeight?: number | null;
   previewSrc: string | null;
-  /// The card whose preview `previewSrc` is: a missing preview file loads
-  /// again when this card's preview is ready.
+  /// The element whose preview `previewSrc` is: a missing preview file loads
+  /// again when this element's preview is ready.
   previewSlug?: string | null;
   /// Whether this file's contents are held in iCloud rather than on this Mac.
   contentInCloud?: boolean;
-  /// The card's media reference, for asking the system about its download.
+  /// The element's media reference, for asking the system about its download.
   mediaRef?: string | null;
-  /// The source file the picture shows, as the card's preview names it: the
-  /// card's window lands in the feed tile of the same file (SPEC_ELEMENT_PEEK.md,
+  /// The source file the picture shows, as the element's preview names it: the
+  /// element's window lands in the feed tile of the same file (SPEC_ELEMENT_PEEK.md,
   /// О10, п. 3).
   mediaSource?: string | null;
   alt: string;
@@ -4476,7 +4476,7 @@ function DetailImage({
   // Two versions may load before the next render: the size they compare
   // with is the latest one set, not the one rendered.
   const sizeRef = useRef(size);
-  // In the card's window a picture that loads while the window moves shows
+  // In the element's window a picture that loads while the window moves shows
   // once it rests (detailMotionGate.ts).
   const motionGate = useDetailMotionGate();
   const rememberSize = (image: HTMLImageElement, isOriginal: boolean) => {
@@ -4493,14 +4493,14 @@ function DetailImage({
       if (recordedSize) onOwnSize?.(natural);
     });
   };
-  // Late like the card badge: a file that arrives quickly must not flash a
+  // Late like the element badge: a file that arrives quickly must not flash a
   // notice about waiting. See SPEC_CLOUD_STORAGE.md Х6, Х9.
   const [waited, setWaited] = useState(false);
   // The system's published download percent. Null until macOS reports one —
   // the indicator shows a number only when there is a real number to show.
   const [percent, setPercent] = useState<number | null>(null);
-  // The index knows a card's media is in iCloud only while the card has no
-  // preview (`content_in_cloud`); a card with one may still have its original
+  // The index knows an element's media is in iCloud only while the element has no
+  // preview (`content_in_cloud`); an element with one may still have its original
   // there. An original that has not arrived within the badge delay, or that
   // would not load, is asked about once, and the system's answer decides
   // (SPEC_CLOUD_STORAGE.md, «Отказ чтения»).
@@ -4618,7 +4618,7 @@ function DetailImage({
           });
         }}
         onError={(e) => {
-          // Contents held in iCloud is a state of the file, not a broken card:
+          // Contents held in iCloud is a state of the file, not a broken element:
           // it keeps its preview and says what happened.
           if (inCloud) {
             setFailed(true);
@@ -4686,10 +4686,10 @@ function DetailImage({
 }
 
 /**
- * The open card's one frame for a picture or a video (SPEC_FRONTEND.md,
- * «Раскладка открытой карточки», Р6). Once the medium's size is known the
+ * The open element's one frame for a picture or a video (SPEC_FRONTEND.md,
+ * «Раскладка открытого элемента», Р6). Once the medium's size is known the
  * frame takes its width and proportion (`detailMediaFrameStyle`) and the
- * medium fills it (`DETAIL_MEDIA_FILL_CLASSES`), so the element's box is the
+ * medium fills it (`DETAIL_MEDIA_FILL_CLASSES`), so the medium's box is the
  * drawn picture: no bars, and a video's own controls no wider than it.
  */
 function DetailMediaFrame({
@@ -4707,11 +4707,11 @@ function DetailMediaFrame({
 }
 
 /**
- * A video of the open card in the one media frame. The record's size draws
+ * A video of the open element in the one media frame. The record's size draws
  * the frame from the start; without one, or when the video's own proportion
  * differs from the record's (a phone video turned by its rotation), the frame
  * takes the size the video reports with its metadata (Р6). A new source is a
- * new element: callers key it by `src`.
+ * new `<video>`: callers key it by `src`.
  */
 function DetailVideo({
   src,
@@ -4724,7 +4724,7 @@ function DetailVideo({
 }: {
   src: string;
   recordedSize: DetailMediaSize | null;
-  /// The source file, as the card's preview names it (`DetailImage`).
+  /// The source file, as the element's preview names it (`DetailImage`).
   mediaSource?: string | null;
   controls?: boolean;
   autoPlay?: boolean;
@@ -4766,14 +4766,14 @@ function resolveImageSrc(src: string, vaultPath: string): string {
 }
 
 function mediaAssetFromPrimary(
-  block: LightElement | IndexedElement,
+  element: LightElement | IndexedElement,
   mediaKind: MediaAssetRef["media_kind"],
 ): MediaAssetRef | null {
-  const mediaRef = block.media_file;
+  const mediaRef = element.media_file;
   if (!mediaRef || !isLocalMediaRef(mediaRef)) {
     return null;
   }
-  return mediaAssetFromMediaRef(block.slug, mediaRef, mediaKind, "frontmatter_file");
+  return mediaAssetFromMediaRef(element.slug, mediaRef, mediaKind, "frontmatter_file");
 }
 
 function mediaAssetFromMediaRef(
@@ -4851,11 +4851,11 @@ function selectionIntersectsNode(selection: Selection, node: Node): boolean {
   return false;
 }
 
-function firstSelectedMarkdownBlockElement(root: HTMLElement, selection: Selection): HTMLElement | null {
-  const blocks = root.querySelectorAll<HTMLElement>("[data-mine-md-start][data-mine-md-end]");
-  for (const block of Array.from(blocks)) {
-    if (selectionIntersectsNode(selection, block)) {
-      return block;
+function firstSelectedMarkdownBlockNode(root: HTMLElement, selection: Selection): HTMLElement | null {
+  const elements = root.querySelectorAll<HTMLElement>("[data-mine-md-start][data-mine-md-end]");
+  for (const node of Array.from(elements)) {
+    if (selectionIntersectsNode(selection, node)) {
+      return node;
     }
   }
   return null;
@@ -4865,10 +4865,10 @@ function findFirstSelectedMarkdownBlockRange(
   root: HTMLElement,
   selection: Selection,
 ): { start: number; end: number } | null {
-  const block = firstSelectedMarkdownBlockElement(root, selection);
-  if (!block) return null;
-  const start = Number(block.dataset.mineMdStart);
-  const end = Number(block.dataset.mineMdEnd);
+  const node = firstSelectedMarkdownBlockNode(root, selection);
+  if (!node) return null;
+  const start = Number(node.dataset.mineMdStart);
+  const end = Number(node.dataset.mineMdEnd);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
     return null;
   }

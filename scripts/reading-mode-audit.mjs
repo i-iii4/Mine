@@ -110,7 +110,7 @@ const vite = await startAuditVite([{
       function Shell() {
         const [anchor, setAnchor] = React.useState(null);
         window.__audit.jump = setAnchor;
-        const detail = React.createElement(Detail, { block: card, scrollAnchor: anchor, vaultPath: '/vault', thumbsRootPath: '/thumbs', tags: [], onClose: noop, onToggleTag: noop, onCreateAndAssign: noop, onRequestRename: noop, onRequestDelete: noop, onOpenRelatedNote: openRelatedNote });
+        const detail = React.createElement(Detail, { element: card, scrollAnchor: anchor, vaultPath: '/vault', thumbsRootPath: '/thumbs', tags: [], onClose: noop, onToggleTag: noop, onCreateAndAssign: noop, onRequestRename: noop, onRequestDelete: noop, onOpenRelatedNote: openRelatedNote });
         return React.createElement(NoteEditingSwitch.Provider, { value: false },
           React.createElement('div', { style: { display: 'flex', height: '100vh' } },
             React.createElement('main', { style: { position: 'relative', flex: '1', minWidth: 0 } }, detail)));
@@ -509,7 +509,7 @@ try {
       await plain.hover();
       await page.waitForTimeout(250);
       const frame = await plain.evaluate((button) => {
-        const card = button.querySelector('[data-feed-card-frame]');
+        const card = button.querySelector('[data-feed-element-frame]');
         const probe = document.createElement('span');
         probe.style.color = 'var(--border-accent)';
         button.appendChild(probe);

@@ -31,7 +31,7 @@ export function isOverlayKeyboardTarget(target: EventTarget | null): boolean {
 }
 
 /** Whether the key lands in a layer above the page that owns it: a dialog,
- *  a menu, a listbox or the image preview. An open card and the sidebar over
+ *  a menu, a listbox or the image preview. An open element and the sidebar over
  *  the feed (SPEC_NARROW_WINDOW.md, У4) are surfaces of the page, not such
  *  layers, though both are dialogs to assistive technology. */
 export function isDetailShortcutBlockedTarget(target: EventTarget | null): boolean {

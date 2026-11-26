@@ -305,16 +305,16 @@ Remove from Element и Delete. По решению пользователя у �
    Часть источника, которую срезает прокрутка, срезана и в этом кадре.
 2. Одним движением картинка едет и растёт до своего места в просмотре по
    пружине окна карточки: критическое демпфирование, без выброса, отклик
-   0,25 с, остановка на 367 мс (`CARD_PEEK_SPRING_RESPONSE_S`,
-   `CARD_PEEK_SPRING_MS`).
+   0,25 с, остановка на 367 мс (`ELEMENT_PEEK_SPRING_RESPONSE_S`,
+   `ELEMENT_PEEK_SPRING_MS`).
 3. Если источник показывает картинку обрезанной (`object-cover`), обрезка
    непрерывно раскрывается до целого кадра, как в О10, п. 3. Ничего не
    растягивается.
 4. Размытие фона (`.modal-scrim`) набирается той же долей движения. Панель
    кнопок (масштаб, копирование, сворачивание) проявляется во второй половине
-   движения (`CARD_PEEK_CONTENT_IN_FROM_MS`).
+   движения (`ELEMENT_PEEK_CONTENT_IN_FROM_MS`).
 5. Движение ждёт, пока раскодируется оригинал, не дольше
-   `CARD_PEEK_PREPARE_MAX_MS` (100 мс), чтобы картинка не мигнула пустой.
+   `ELEMENT_PEEK_PREPARE_MAX_MS` (100 мс), чтобы картинка не мигнула пустой.
    Не дождавшись, оно начинается с миниатюры, которую уже показывает источник,
    а оригинал ложится поверх, когда готов. Оригинал, который источник уже
    рисует, раскодирован: движение начинается сразу, и `decode()` у такого
@@ -323,7 +323,7 @@ Remove from Element и Delete. По решению пользователя у �
 
 **Закрытие кнопкой или щелчком по фону (решение пользователя 05.11.2026).**
 Тем же путём обратно. Панель кнопок гаснет в первой трети движения
-(`CARD_PEEK_CONTENT_FADE_MS`). Картинка возвращается на своё место там, где
+(`ELEMENT_PEEK_CONTENT_FADE_MS`). Картинка возвращается на своё место там, где
 оно стоит в момент закрытия, и размытие уходит той же долей. Последний кадр
 совпадает с источником.
 
@@ -878,7 +878,7 @@ creates a new card. Reuse is not part of the contract.
 #### Что видит человек после выбора коллекции (решение пользователя 21.11.2026)
 
 Подменю `Create Element` есть в одном меню медиафайла: «…» на картинке,
-правый щелчок по картинке и по видео (`mediaAssetSpec`, [openCardMenus.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/openCardMenus.ts>)).
+правый щелчок по картинке и по видео (`mediaAssetSpec`, [openElementMenus.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/openElementMenus.ts>)).
 Поведение одинаково во всех трёх местах, на странице и в окне меню, и
 согласовано с `Copy Media` («Что видит человек после нажатия»).
 
@@ -920,17 +920,17 @@ creates a new card. Reuse is not part of the contract.
 - Счётчик открытий меню общий с `Copy Media` (`openingRef` в
   `useMediaAssetMenu`): второго механизма «своего открытия» нет.
 - Выбор коллекции для `Create Element` выделенного текста сделан тем же
-  компонентом `NewCardCollectionPicker`, поэтому его строки тоже мигают.
+  компонентом `NewElementCollectionPicker`, поэтому его строки тоже мигают.
   Закрытие после создания там было и раньше.
 
 Код: `useMediaAssetMenu` в [Detail.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Detail.tsx>), строки в
-[NewCardCollectionPicker.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/NewCardCollectionPicker.tsx>). Проверки: сценарии человека
+[NewElementCollectionPicker.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/NewElementCollectionPicker.tsx>). Проверки: сценарии человека
 `page, Create Element`, `page, Create Element of a new collection`,
 `page, Create Element failed`, `window, Create Element` и
 `window, Create Element failed` в [menu-person-audit.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/menu-person-audit.mjs>); Vitest
 «Create Element in the file's menu, on the page» и «does not close a menu
 opened after a card was chosen in the last one» в `Detail.test.tsx`, мигание
-строк в `NewCardCollectionPicker.test.tsx`.
+строк в `NewElementCollectionPicker.test.tsx`.
 
 ### Create Element from inline image
 
@@ -985,7 +985,7 @@ unsupported.
 #### Что видит человек после нажатия (решение пользователя 20.11.2026)
 
 Пункт есть в одном меню медиафайла: «…» на картинке, правый щелчок по
-картинке и по видео (`mediaAssetSpec`, [openCardMenus.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/openCardMenus.ts>)).
+картинке и по видео (`mediaAssetSpec`, [openElementMenus.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/openElementMenus.ts>)).
 Поведение одинаково во всех трёх местах, на странице и в окне меню.
 
 1. Пункт мигает при нажатии, как все пункты меню: подсветка гаснет на 75 мс и
@@ -1039,7 +1039,7 @@ unsupported.
 «Copy Media in the file's menu», «closes the panel's menu once Copy Media
 chosen in it is done» и два теста «opens the menu again without…» в
 `Detail.test.tsx`, мигание строки в
-`MenuSpecView.test.tsx`, строки под пунктом в `openCardMenus.test.ts`.
+`MenuSpecView.test.tsx`, строки под пунктом в `openElementMenus.test.ts`.
 
 ### Rename media
 

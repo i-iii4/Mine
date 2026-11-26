@@ -47,7 +47,7 @@
 // (SPEC_SIDEBAR_STRIP.md, ЛМ5; Chromium's trace, 22.11.2026). The
 // animations are made in the frame after the one that writes the parts,
 // before its style pass, where the page's style is settled: a fade of a pseudo-element settles the style of
-// its element when it is made, and a row's animation is read keyframe by
+// its node when it is made, and a row's animation is read keyframe by
 // keyframe in the style pass that takes it.
 //
 // A name's visible end is part of the move too (user's decisions of 01.11.2026
@@ -68,11 +68,11 @@ import { holdStripWidths } from "./sidebarStripWidth";
 export const LIST_MORPH_SETTLE_MS = SPRING_MS;
 
 /** The first third of the move: the parts of the look being left are gone
- *  by its end (the card window's content, `CARD_PEEK_CONTENT_FADE_MS`). */
+ *  by its end (the element window's content, `ELEMENT_PEEK_CONTENT_FADE_MS`). */
 export const LIST_MORPH_FADE_OUT_MS = LIST_MORPH_SETTLE_MS / 3;
 
 /** Halfway: the parts of the look being reached start to show from here
- *  (the card window's content, `CARD_PEEK_CONTENT_IN_FROM_MS`). */
+ *  (the element window's content, `ELEMENT_PEEK_CONTENT_IN_FROM_MS`). */
 export const LIST_MORPH_FADE_IN_FROM_MS = LIST_MORPH_SETTLE_MS / 2;
 
 /** How a part fades: toward its look (`in`) or away from it (`out`). */
@@ -132,7 +132,7 @@ export function segmentToward(q0: number, q1: number, speed: number, motion: Exc
  *  keyframes of every part that moves, linear between them, as the
  *  spring's `linear()` easing draws it. Keyframes, not that easing: the
  *  compositor plays linear keyframes, and an animation eased by `linear()`
- *  restyles its element on the main thread in every frame. */
+ *  restyles its node on the main thread in every frame. */
 export function moveCurve(segment: MoveSegment): { offset: number; q: number }[] {
   const { spring, q0, q1 } = segment;
   return Array.from({ length: SPRING_SAMPLES + 1 }, (_, index) => ({
@@ -289,17 +289,17 @@ const ANCHOR_SELECTOR = "[data-sidebar-name-text], [data-sidebar-editable-row-bo
 const LINK_SELECTOR = ":scope > [data-sidebar-link-action], :scope > [data-sidebar-row-connected-pill][data-state='on']";
 const COUNT_SELECTOR = "[data-sidebar-meta-count]";
 const BODY_SELECTOR = "[data-sidebar-row-body]";
-/** The List's marks while the rows move: empty elements of the row body as
+/** The List's marks while the rows move: empty nodes of the row body as
  *  large as the body (Sidebar.tsx), the leader's and the count's (global.css).
  *  Their place properties change them alone: on the body they changed every
- *  element inside it, a style recalculation of the whole list in the frame
- *  that crossed; and they fade as elements, not as the body's
+ *  node inside it, a style recalculation of the whole list in the frame
+ *  that crossed; and they fade as nodes of their own, not as the body's
  *  pseudo-elements. */
 const LIST_LEADER_SELECTOR = ':scope > [data-sidebar-list-mark="leader"]';
 const LIST_COUNT_MARK_SELECTOR = ':scope > [data-sidebar-list-mark="count"]';
 /** Where the List's count stands on a row while it moves: its
  *  place in the List from the row body's top and right edge, and its type.
- *  The table's count, another part, is the count element itself. */
+ *  The table's count, another part, is the count node itself. */
 const LIST_COUNT_TOP_PROPERTY = "--sidebar-list-count-top";
 const LIST_COUNT_RIGHT_PROPERTY = "--sidebar-list-count-right";
 const LIST_COUNT_FONT_PROPERTY = "--sidebar-list-count-font";
@@ -327,7 +327,7 @@ const NAME_EDGE_TABLE_PROPERTY = "--sidebar-name-edge-table";
 const NAME_EDGE_LIST_PROPERTY = "--sidebar-name-edge-list";
 /** List-ness of the name's visible end: 0 the table's, 1 the List's. */
 const NAME_Q_PROPERTY = "--sidebar-name-q";
-/** The column guides, also the element the run's clock runs on: it has no
+/** The column guides, also the node the run's clock runs on: it has no
  *  content of its own. */
 const GUIDES_SELECTOR = "[data-sidebar-guidelines]";
 
@@ -336,7 +336,7 @@ const GUIDES_SELECTOR = "[data-sidebar-guidelines]";
  *  Its start for the frame that crossed is its own `translate`, which
  *  nothing else sets. */
 interface Mover {
-  element: HTMLElement;
+  node: HTMLElement;
   x: number;
   y: number;
   animation: Animation | null;
@@ -361,7 +361,7 @@ interface Slide {
 
 /** A part of one look: the table's (`table`) or the List's (`list`). */
 interface Fade {
-  element: Element;
+  node: Element;
   pseudoElement?: "::before" | "::after";
   look: "table" | "list";
   /** Its own opacity when the move took it (a count under Connect): the
@@ -440,25 +440,25 @@ interface ReadLayout {
   listRows: ListRowModel | null;
 }
 
-/** What the element's own style makes its opacity, read before the move
+/** What the node's own style makes its opacity, read before the move
  *  animates it. */
-function ownOpacity(element: Element): number {
-  const opacity = parseFloat(getComputedStyle(element).opacity);
+function ownOpacity(node: Element): number {
+  const opacity = parseFloat(getComputedStyle(node).opacity);
   return Number.isFinite(opacity) ? opacity : 1;
 }
 
 /** Whether WAAPI animates a pseudo-element here (the rows' lines, the
  *  List's marks). Without it those parts change with the layout. */
-function animatesPseudoElements(element: Element): boolean {
+function animatesPseudoElements(node: Element): boolean {
   try {
-    return new KeyframeEffect(element, null, { pseudoElement: "::after" }).pseudoElement === "::after";
+    return new KeyframeEffect(node, null, { pseudoElement: "::after" }).pseudoElement === "::after";
   } catch {
     return false;
   }
 }
 
 /** A deep copy of `root` without the subtrees `skip` matches. The strips'
- *  cells hold a tile and its picture per card: cloning them for the List's
+ *  cells hold a tile and its picture per element: cloning them for the List's
  *  copy and taking them off it again took 2 of the 16.7 ms of the frame that
  *  crosses back to the List (SPEC_SIDEBAR_STRIP.md, ЛМ5; Chromium's trace,
  *  22.11.2026). A subtree without them is cloned whole. */
@@ -533,10 +533,10 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
     const rows = Array.from(root.querySelectorAll<HTMLElement>(ROW_SELECTOR));
     const boxes: ReadLayout["boxes"] = new Map();
     const names: ReadLayout["names"] = new Map();
-    const keepBox = (element: Element | null) => {
-      if (!element) return;
-      const rect = element.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) boxes.set(element, { top: rect.top - origin, right: rect.right });
+    const keepBox = (node: Element | null) => {
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) boxes.set(node, { top: rect.top - origin, right: rect.right });
     };
     const places = rows.map((row) => {
       const box = row.getBoundingClientRect();
@@ -568,7 +568,7 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
    *  Its places are the list's parts', by their order. */
   const readListBeside = (table: ReadLayout, scroll: number): { list: ReadLayout; scroll: number } => {
     const box = nav.getBoundingClientRect();
-    // A clone of the list is the list's element: its own markup, deep.
+    // A clone of the list is the list's node: its own markup, deep.
     const copy = cloneWithout(nav, RAIL_SELECTOR) as HTMLElement;
     const parts = new Map<Element, HTMLElement>();
     const originals = Array.from(nav.querySelectorAll<HTMLElement>(READ_PARTS_SELECTOR)).filter((part) => part.closest(RAIL_SELECTOR) === null);
@@ -706,21 +706,21 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
     const movers: Mover[] = [];
     const fades: Fade[] = [];
     const names = slidingNames(shown, list, table, toTable);
-    const fade = (element: Element | null, look: Fade["look"], pseudoElement?: Fade["pseudoElement"], own = 1) => {
-      if (element) fades.push({ element, pseudoElement, look, own, animation: null });
+    const fade = (node: Element | null, look: Fade["look"], pseudoElement?: Fade["pseudoElement"], own = 1) => {
+      if (node) fades.push({ node, pseudoElement, look, own, animation: null });
     };
     const placed: { leader: HTMLElement | null; mark: HTMLElement; top: number; right: number; font: string }[] = [];
     fade(nav.querySelector(GUIDES_SELECTOR), "table");
     for (const index of shown) {
       const row = table.rows[index]!;
       const offset = offsets[index]!;
-      if (Math.abs(offset) > 0.01) movers.push({ element: row, x: 0, y: offset, animation: null });
+      if (Math.abs(offset) > 0.01) movers.push({ node: row, x: 0, y: offset, animation: null });
       if (pseudo) fade(row, "table", "::after");
       fade(row.querySelector(RAIL_SELECTOR), "table");
       fade(row.querySelector("[data-sidebar-editable-row-guideline]"), "table");
       // The table's count and its plates.
       const count = row.querySelector(COUNT_SELECTOR);
-      for (const element of [count, ...row.querySelectorAll(LINK_SELECTOR)]) if (element) fade(element, "table", undefined, ownOpacity(element));
+      for (const node of [count, ...row.querySelectorAll(LINK_SELECTOR)]) if (node) fade(node, "table", undefined, ownOpacity(node));
       if (!pseudo) continue;
       // The List's leader and its count, the count at its place in
       // the List, in its own type: a part of its own, not the table's count
@@ -781,11 +781,11 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
    *  row's `transform` (SPEC_SIDEBAR_STRIP.md, ЛМ5). */
   const place = (current: Episode) => {
     const q = current.segment.q0;
-    for (const mover of current.movers) mover.element.style.translate = `${mover.x * q}px ${mover.y * q}px`;
+    for (const mover of current.movers) mover.node.style.translate = `${mover.x * q}px ${mover.y * q}px`;
     for (const slide of current.slides) slide.cell.style.setProperty(NAME_Q_PROPERTY, String(q));
   };
   const unplace = (current: Episode) => {
-    for (const mover of current.movers) mover.element.style.removeProperty("translate");
+    for (const mover of current.movers) mover.node.style.removeProperty("translate");
     for (const slide of current.slides) slide.cell.style.removeProperty(NAME_Q_PROPERTY);
   };
 
@@ -838,7 +838,7 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
     const scale = window.devicePixelRatio || 1;
     return Math.round(value * scale) / scale;
   };
-  const playMover = (mover: Mover, curve: { offset: number; q: number }[], duration: number) => mover.element.animate(
+  const playMover = (mover: Mover, curve: { offset: number; q: number }[], duration: number) => mover.node.animate(
     curve.map((frame) => ({ offset: frame.offset, transform: `translate(${onPixels(mover.x * frame.q)}px, ${onPixels(mover.y * frame.q)}px)` })),
     { duration, fill: "both" },
   );
@@ -876,12 +876,12 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
     });
     if (typeof KeyframeEffect === "undefined" || typeof Animation === "undefined") {
       current.fades.forEach((fade, index) => {
-        fade.animation = fade.element.animate(keyframes[index]!.frames, keyframes[index]!.options);
+        fade.animation = fade.node.animate(keyframes[index]!.frames, keyframes[index]!.options);
         if (time !== null) fade.animation.startTime = time;
       });
       return;
     }
-    const effects = current.fades.map((fade, index) => new KeyframeEffect(fade.element, keyframes[index]!.frames, keyframes[index]!.options));
+    const effects = current.fades.map((fade, index) => new KeyframeEffect(fade.node, keyframes[index]!.frames, keyframes[index]!.options));
     current.fades.forEach((fade, index) => {
       const animation = new Animation(effects[index], document.timeline);
       if (time !== null) animation.startTime = time;
@@ -901,9 +901,9 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
     const moved = new Set<Mover>();
     const moveRow = (row: HTMLElement, by: number) => {
       if (Math.abs(by) < 0.01) return;
-      let mover = current.movers.find((candidate) => candidate.element === row);
+      let mover = current.movers.find((candidate) => candidate.node === row);
       if (!mover) {
-        mover = { element: row, x: 0, y: 0, animation: null };
+        mover = { node: row, x: 0, y: 0, animation: null };
         current.movers.push(mover);
       }
       mover.y += by;

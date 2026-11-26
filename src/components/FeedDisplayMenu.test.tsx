@@ -49,7 +49,7 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
   it("offers Sort, Show and Spacing as radio groups, each marking the current choice", async () => {
     await openMenu();
     // Each group is named by the caption above it, in this order (Д2); media
-    // placement is no longer a choice (Д19). The open card's view follows
+    // placement is no longer a choice (Д19). The open element's view follows
     // the feed's groups and ends the panel (SPEC_ELEMENT_PEEK.md, О1).
     const all = screen.getAllByRole("group");
     expect(all.map((group) =>
@@ -65,7 +65,7 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
     expect(checkedIn("Sort")).toEqual(["Newest first"]);
     expect(checkedIn("Show")).toEqual(["Media and Text"]);
     expect(checkedIn("Spacing")).toEqual(["32"]);
-    // Two between the feed's groups and one before the open card's view,
+    // Two between the feed's groups and one before the open element's view,
     // which ends the panel.
     expect(screen.getAllByRole("separator")).toHaveLength(3);
     expect(screen.getByRole("menu").lastElementChild).toBe(all[3]);
@@ -86,7 +86,7 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
       }
       expect(screen.queryByText("Sidebar columns")).toBeNull();
       expect(screen.queryByRole("menuitemcheckbox")).toBeNull();
-      // What the panel holds of its own: the open card's view alone.
+      // What the panel holds of its own: the open element's view alone.
       expect(screen.queryByRole("separator")).toBeNull();
       expect(screen.getAllByRole("group").map((group) =>
         document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
@@ -100,7 +100,7 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
   );
 
   it.each([
-    ["cards", "Media and Text"],
+    ["elements", "Media and Text"],
     ["media", "Text on Hover"],
     ["media-only", "Media Only"],
   ])("marks the stored presentation %s by its label when it opens (Д10, Д18)", async (stored, label) => {
@@ -130,12 +130,12 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
     for (const item of screen.getAllByRole("menuitemradio")) {
       expect(item).toHaveClass("min-h-row", "px-plate", "text-base");
       expect(item).not.toHaveClass("pl-8");
-      expect(item.firstElementChild).toHaveAttribute("data-card-menu-icon-slot");
+      expect(item.firstElementChild).toHaveAttribute("data-menu-icon-slot");
     }
     const newest = screen.getByRole("menuitemradio", { name: "Newest first" });
-    expect(newest.querySelector("[data-card-menu-icon-slot] svg")).toHaveClass("size-[13px]");
+    expect(newest.querySelector("[data-menu-icon-slot] svg")).toHaveClass("size-[13px]");
     const oldest = screen.getByRole("menuitemradio", { name: "Oldest first" });
-    expect(oldest.querySelector("[data-card-menu-icon-slot] svg")).toBeNull();
+    expect(oldest.querySelector("[data-menu-icon-slot] svg")).toBeNull();
   });
 
   it("applies each choice at once and stays open", async () => {

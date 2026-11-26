@@ -53,8 +53,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function place(element: Element, box: { left: number; top: number; width: number; height: number }): void {
-  element.getBoundingClientRect = () => DOMRect.fromRect({ x: box.left, y: box.top, width: box.width, height: box.height });
+function place(node: Element, box: { left: number; top: number; width: number; height: number }): void {
+  node.getBoundingClientRect = () => DOMRect.fromRect({ x: box.left, y: box.top, width: box.width, height: box.height });
 }
 
 /** A row like the image preview's island: Zoom out, a label, Zoom in; a
@@ -218,7 +218,7 @@ describe.each<MotionLevel>(["full", "minimal", "off"])("the tooltips of a row of
 });
 
 /** The pointer goes out of the window in one move, faster than a frame: its
- *  button and every element up to the root are left for nothing, and no
+ *  button and every node up to the root are left for nothing, and no
  *  move comes (WebKit, scripts/tooltip-motion-audit.mjs). */
 async function leaveTheWindow(name: string): Promise<void> {
   fireEvent.pointerLeave(button(name), { clientX: -40, clientY: 16, relatedTarget: null });

@@ -31,7 +31,7 @@ describe("noteEmbedTarget", () => {
     ["Notes/Peer", { note: "Notes/Peer", fragment: null }],
     ["Meeting 18.10.2026", { note: "Meeting 18.10.2026", fragment: null }],
     ["Note#Heading", { note: "Note", fragment: "Heading" }],
-    ["Note#^block", { note: "Note", fragment: "^block" }],
+    ["Note#^id", { note: "Note", fragment: "^id" }],
   ])("reads %s as a note", (target, expected) => {
     expect(noteEmbedTarget(target)).toEqual(expected);
   });
@@ -52,11 +52,11 @@ describe("noteEmbedTarget", () => {
   });
 
   it("knows the core's extensions of media and files", () => {
-    const block = readFileSync("mine-core/src/domain/element.rs", "utf8");
+    const markdownBlock = readFileSync("mine-core/src/domain/element.rs", "utf8");
     const links = readFileSync("mine-core/src/links.rs", "utf8");
     const core = [
-      ...rustStrings(block, "IMAGE_MEDIA_EXTS"),
-      ...rustStrings(block, "VIDEO_MEDIA_EXTS"),
+      ...rustStrings(markdownBlock, "IMAGE_MEDIA_EXTS"),
+      ...rustStrings(markdownBlock, "VIDEO_MEDIA_EXTS"),
       ...rustStrings(links, "FILE_EXTENSIONS").filter((extension) => extension !== "md"),
     ];
     expect([...MEDIA_LINK_EXTENSIONS].sort()).toEqual(core.sort());

@@ -1,5 +1,5 @@
-// TRIAL (DESIGN_SYSTEM.md, «Меню карточки в отдельном окне: проба»): the page
-// of the menu panel, the window the feed card's menu is drawn in when the
+// TRIAL (DESIGN_SYSTEM.md, «Меню элемента в отдельном окне: проба»): the page
+// of the menu panel, the window the feed element's menu is drawn in when the
 // menu mode is `window`. It applies the stored look itself, as the tab bar
 // and the settings window do.
 
@@ -20,12 +20,12 @@ installMotionInput();
 // same guard keeps stray control characters out of it (SPEC_TABS.md, В80).
 installControlCharGuard();
 
-const rootElement = document.getElementById("root");
-if (!rootElement) {
+const rootNode = document.getElementById("root");
+if (!rootNode) {
   throw new Error("Root element not found. Check menu-panel.html for div#root.");
 }
 
-ReactDOM.createRoot(rootElement).render(
+ReactDOM.createRoot(rootNode).render(
   <React.StrictMode>
     <MenuPanelApp />
   </React.StrictMode>,

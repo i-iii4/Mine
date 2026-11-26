@@ -132,7 +132,7 @@ export function rangeAsHtml(cells: readonly (readonly string[])[]): string {
   return `<table><tbody>${rows.join("")}</tbody></table>`;
 }
 
-/** The text of an HTML cell: `<br>` and blocks as line breaks. */
+/** The text of an HTML cell: `<br>`, `<p>` and `<div>` as line breaks. */
 function htmlCellText(cell: Element): string {
   let text = "";
   const visit = (node: Node) => {
@@ -145,8 +145,8 @@ function htmlCellText(cell: Element): string {
       text += "\n";
       return;
     }
-    const block = node.tagName === "P" || node.tagName === "DIV";
-    if (block && text !== "" && !text.endsWith("\n")) text += "\n";
+    const breaksLine = node.tagName === "P" || node.tagName === "DIV";
+    if (breaksLine && text !== "" && !text.endsWith("\n")) text += "\n";
     for (const child of node.childNodes) visit(child);
   };
   for (const child of cell.childNodes) visit(child);

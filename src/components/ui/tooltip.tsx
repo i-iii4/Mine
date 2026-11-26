@@ -157,8 +157,8 @@ function tooltipTriggerOf(content: HTMLElement): HTMLElement | null {
   const id = content.querySelector('[role="tooltip"]')?.id
   const root = content.getRootNode()
   if (!id || !(root instanceof Document || root instanceof ShadowRoot)) return null
-  for (const element of root.querySelectorAll<HTMLElement>("[aria-describedby]")) {
-    if (element.getAttribute("aria-describedby")?.split(/\s+/).includes(id)) return element
+  for (const node of root.querySelectorAll<HTMLElement>("[aria-describedby]")) {
+    if (node.getAttribute("aria-describedby")?.split(/\s+/).includes(id)) return node
   }
   return null
 }
@@ -184,7 +184,7 @@ function useTooltipPlateOffset(surface: HTMLElement | null, side: React.Componen
   return offset
 }
 
-// On the interface's own surface, as a menu is: the card fill, its border
+// On the interface's own surface, as a menu is: the `bg-card` fill, its border
 // and shadow, the 3px radius; no arrow (decision of 03.10.2026). Below its
 // control, as macOS shows tooltips (decision of 04.10.2026); Radix flips it
 // up where there is no room below, 4 px off its button's visible plate, as a
@@ -211,8 +211,8 @@ function TooltipContent({
   const [surface, setSurface] = React.useState<HTMLDivElement | null>(null)
   const plateOffset = useTooltipPlateOffset(surface, side)
   const attachedRef = React.useRef<{ node: HTMLElement; detach: () => void } | null>(null)
-  // Radix hands the content's element to a new ref callback at each of its
-  // renders, `null` first: the element is the same, so it stays followed; it
+  // Radix hands the content's node to a new ref callback at each of its
+  // renders, `null` first: the node is the same, so it stays followed; it
   // leaves the pointer's tooltips only once it has left the page.
   const contentRef = React.useCallback(
     (node: HTMLDivElement | null) => {

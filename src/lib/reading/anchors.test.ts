@@ -4,12 +4,12 @@ import { matchHeading, parseArticleAnchor, sourceHeadings, stripHeading } from "
 // SPEC_READING_MODE.md, Ч11.8: a place in a note, found as Obsidian 1.13.7
 // finds it (`resolveSubpath`, `stripHeading`, its metadata cache).
 describe("parseArticleAnchor", () => {
-  it("reads a heading, a path of headings and a block", () => {
+  it("reads a heading, a path of headings and a Markdown block", () => {
     expect(parseArticleAnchor("Plan")).toEqual({ kind: "heading", path: ["Plan"] });
     expect(parseArticleAnchor("Plan#Steps")).toEqual({ kind: "heading", path: ["Plan", "Steps"] });
     expect(parseArticleAnchor("#Plan##Steps#")).toEqual({ kind: "heading", path: ["Plan", "Steps"] });
-    expect(parseArticleAnchor("^c0ffee")).toEqual({ kind: "block", id: "c0ffee" });
-    expect(parseArticleAnchor("^ c0ffee ")).toEqual({ kind: "block", id: "c0ffee" });
+    expect(parseArticleAnchor("^c0ffee")).toEqual({ kind: "markdownBlock", id: "c0ffee" });
+    expect(parseArticleAnchor("^ c0ffee ")).toEqual({ kind: "markdownBlock", id: "c0ffee" });
   });
 
   it("names no place when there is none to jump to", () => {

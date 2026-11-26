@@ -30,7 +30,7 @@ const NOTE_BODY = [
   "",
   "связанные_истории **Бустер депозита**",
   "",
-  "A paragraph with a [link](https://example.com), a [[card-3]] wikilink and `code`.",
+  "A paragraph with a [link](https://example.com), a [[element-3]] wikilink and `code`.",
   "",
   "- [ ] task one",
   "- [x] task two",
@@ -48,7 +48,7 @@ const NOTE_BODY = [
   "",
   "<details><summary>More</summary>Hidden text</details>",
   "",
-  "![[card-3]]",
+  "![[element-3]]",
   "",
 ].join("\n");
 
@@ -76,7 +76,7 @@ function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow =
   const card = (i) => {
     const kind = i % 3 === 1 ? "note" : i % 3 === 2 ? "link" : "image";
     return {
-      id: i, slug: `card-${i}`, frontmatter_type: kind === "note" ? "article" : kind,
+      id: i, slug: `element-${i}`, frontmatter_type: kind === "note" ? "article" : kind,
       element_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
       title: `Card ${i}`, display_title: `Card ${i}`, fallback_label: `Card ${i}`,
       content_heading: null, description: null,
@@ -178,8 +178,8 @@ try {
     page.on("pageerror", (error) => failures.push(`page error: ${error.message}`));
     await page.route("**/__focus-ring-player.html", (route) => route.fulfill({ contentType: "text/html", body: PLAYER_PAGE }));
     await page.addInitScript(tauriMock, { noteBody: NOTE_BODY, ...mock });
-    await page.addInitScript((cardView) => {
-      try { localStorage.setItem("mine.detail.cardView", cardView); } catch { /* the default view */ }
+    await page.addInitScript((elementView) => {
+      try { localStorage.setItem("mine.detail.elementView", elementView); } catch { /* the default view */ }
     }, view);
     await page.goto(vite.origin);
     await page.getByText("Find elements").waitFor({ timeout: COLD_START_MS });
@@ -253,7 +253,7 @@ try {
   // closes, with no movement (SPEC_ELEMENT_STATES.md, С7.8, С8.8).
   {
     const page = await fresh();
-    const item = page.locator('[data-feed-grid-item-slug="card-5"]');
+    const item = page.locator('[data-feed-grid-item-slug="element-5"]');
     const more = item.locator('[aria-label="Element actions"]');
     const box = await item.boundingBox();
     await page.mouse.move(box.x + 20, box.y + 20, { steps: 3 });
@@ -285,8 +285,8 @@ try {
     const expectHoverAt = async (label, x, y) => {
       const answered = await page.waitForFunction(([px, py]) => {
         const hit = document.elementsFromPoint(px, py).find((el) => !el.closest("[data-radix-popper-content-wrapper]"));
-        const frame = hit?.closest('[data-feed-grid-item-live="true"]')?.querySelector("[data-block-slug]");
-        return frame?.matches(":hover") && frame.hasAttribute("data-card-lift-hover") ? frame.getAttribute("data-block-slug") : false;
+        const frame = hit?.closest('[data-feed-grid-item-live="true"]')?.querySelector("[data-element-slug]");
+        return frame?.matches(":hover") && frame.hasAttribute("data-element-lift-hover") ? frame.getAttribute("data-element-slug") : false;
       }, [x, y], { timeout: 1500 }).then((handle) => handle.jsonValue()).catch(() => null);
       if (answered) console.log(`PASS: ${label}: ${answered} answers with no movement`);
       else failures.push(`${label}: no hover under the still pointer`);
@@ -307,7 +307,7 @@ try {
   // The keyboard's own way to the button keeps its ring.
   {
     const page = await fresh();
-    const more = page.locator('[data-feed-grid-item-slug="card-5"] [aria-label="Element actions"]');
+    const more = page.locator('[data-feed-grid-item-slug="element-5"] [aria-label="Element actions"]');
     await page.keyboard.press("Shift");
     await more.evaluate((el) => el.focus());
     await page.keyboard.press("Enter");

@@ -286,7 +286,7 @@ describe("a role's time and curve, a spring's way and a scroll's behaviour (РД
 });
 
 describe("the roles' tokens (РД2)", () => {
-  /** A token's value in the root block of global.css. */
+  /** A token's value in the root rule of global.css. */
   async function token(name: string): Promise<string> {
     const { readFileSync } = await import("node:fs");
     const css = readFileSync("src/styles/global.css", "utf8");
@@ -298,7 +298,7 @@ describe("the roles' tokens (РД2)", () => {
   it("keeps the CSS tokens equal to the code's values", async () => {
     const motion = await load();
     const { HOVER_INTENT } = await import("./hoverIntent");
-    const { CARD_PEEK_CENTER_SCALE, CARD_PEEK_MARGIN_PX, CARD_PEEK_NUDGE_SCALE } = await import("./cardPeek");
+    const { ELEMENT_PEEK_CENTER_SCALE, ELEMENT_PEEK_MARGIN_PX, ELEMENT_PEEK_NUDGE_SCALE } = await import("./elementPeek");
     expect(await token("--motion-enter")).toBe(`${motion.MOTION_ENTER_MS}ms`);
     expect(HOVER_INTENT.fadeInMs).toBe(motion.MOTION_ENTER_MS);
     expect(await token("--motion-exit")).toBe(`${motion.MOTION_EXIT_MS}ms`);
@@ -309,9 +309,9 @@ describe("the roles' tokens (РД2)", () => {
     expect(await token("--motion-move-ease")).toBe(motion.MOTION_MOVE_EASE);
     expect(await token("--motion-menu-blink")).toBe(`${motion.MOTION_MENU_BLINK_MS}ms`);
     const shift = /^calc\((\d+)px \/ (\d+)\)$/.exec(await token("--motion-shift"));
-    expect(Number(shift?.[1]) / Number(shift?.[2]) * 6).toBe(CARD_PEEK_MARGIN_PX);
-    expect(Number(await token("--motion-scale"))).toBe(CARD_PEEK_CENTER_SCALE);
-    expect(CARD_PEEK_NUDGE_SCALE).toBe(1 - (1 - CARD_PEEK_CENTER_SCALE) / 6);
+    expect(Number(shift?.[1]) / Number(shift?.[2]) * 6).toBe(ELEMENT_PEEK_MARGIN_PX);
+    expect(Number(await token("--motion-scale"))).toBe(ELEMENT_PEEK_CENTER_SCALE);
+    expect(ELEMENT_PEEK_NUDGE_SCALE).toBe(1 - (1 - ELEMENT_PEEK_CENTER_SCALE) / 6);
   });
 });
 

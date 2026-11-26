@@ -1,5 +1,5 @@
 // A decoded preview names the media it came from when the request named its
-// state, so the backend writes it only while the card still takes its
+// state, so the backend writes it only while the element still takes its
 // preview from that file, unchanged (SPEC_DEEP_AUDIT.md, Е2.20;
 // SPEC_THUMBNAILS.md).
 import { invoke } from "@tauri-apps/api/core";

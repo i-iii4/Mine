@@ -1,9 +1,9 @@
 // Pure routing for the Phase 2 thumbnail upgrade pipeline.
 //
 // One upgrade request (from the startup backlog enumeration or a live
-// `thumb:upgrade-requested` event) can carry a block-level media asset —
+// `thumb:upgrade-requested` event) can carry an element-level media asset —
 // an image or a video — and/or a set of per-tile derived previews for a
-// gallery block. An empty `mediaPath` means only tile posters are missing.
+// gallery element. An empty `mediaPath` means only tile posters are missing.
 //
 // Splitting this expansion out of the hook keeps the routing — which media
 // goes to the worker vs. the main-thread decode queue, and the dedup keys
@@ -14,10 +14,10 @@ import type { TilePosterUpgrade } from "@/lib/commands";
 
 export interface ThumbUpgradeInput {
   slug: string;
-  /** Empty when only tile posters are missing (block thumb already a JPEG). */
+  /** Empty when only tile posters are missing (element thumb already a JPEG). */
   mediaPath: string;
   kind: "image" | "video";
-  /** Gallery tile previews; absent for non-gallery blocks. */
+  /** Gallery tile previews; absent for non-gallery elements. */
   tilePosters?: TilePosterUpgrade[];
   /** The state of `mediaPath` when asked (Е2.20); absent from an older backend. */
   revision?: string;
@@ -29,9 +29,9 @@ export type ThumbUpgradeAction =
   | { kind: "tile-image"; key: string; slug: string; tile: TilePosterUpgrade }
   | { kind: "tile-video"; key: string; slug: string; tile: TilePosterUpgrade };
 
-/** Dedup key for a block's own thumb (image or video decode to the same
- *  destination — a block has a single kind, so these never collide). */
-export function blockThumbKey(slug: string): string {
+/** Dedup key for an element's own thumb (image or video decode to the same
+ *  destination — an element has a single kind, so these never collide). */
+export function elementThumbKey(slug: string): string {
   return `thumb:${slug}`;
 }
 
@@ -46,7 +46,7 @@ export function planThumbUpgrade(input: ThumbUpgradeInput): ThumbUpgradeAction[]
   const actions: ThumbUpgradeAction[] = [];
 
   if (input.mediaPath) {
-    const key = blockThumbKey(input.slug);
+    const key = elementThumbKey(input.slug);
     const { slug, mediaPath, revision } = input;
     actions.push(
       input.kind === "video"

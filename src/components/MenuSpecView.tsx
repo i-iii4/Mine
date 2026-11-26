@@ -12,7 +12,7 @@
 // search field's query, the row under the pointer.
 //
 // The entries drawn are the ones the menus moved into the panel hold: a
-// card's, a selection's, those of an open card's content and the chrome's;
+// element's, a selection's, those of an open element's content and the chrome's;
 // a menu with another kind of entry brings the kind with it
 // (SPEC_MENU_WINDOW.md, section 14).
 
@@ -33,7 +33,7 @@ import { MenuIconSlot } from "@/components/ui/menu-icon-slot";
 import { cn } from "@/lib/utils";
 import type { MenuAction, MenuAnswer, MenuEntry, MenuIcon, MenuSpec, MenuWidget, MenuWidgetAction, MenuWidthRole } from "@/types";
 import { BatchCollectionPicker, COLLECTION_PICKER_CONTENT_CLASS, CollectionPicker } from "./CollectionPicker";
-import { NewCardCollectionPicker } from "./NewCardCollectionPicker";
+import { NewElementCollectionPicker } from "./NewElementCollectionPicker";
 import { SpaceList } from "./SpaceList";
 
 /** Send a choice to the page the menu came from: its answer, or null when
@@ -70,7 +70,7 @@ function IconSlot({ icon }: { icon: MenuIcon | null }) {
 
 type CollectionPickerWidget = Extract<MenuWidget, { kind: "collection_picker" }>;
 
-/** The picker of a card's collections: its changes leave as the widget's
+/** The picker of an element's collections: its changes leave as the widget's
  *  actions. The handlers keep their identity while the menu is open: the
  *  picker asks about a typed name again whenever its check changes. */
 function CollectionPickerView({
@@ -87,7 +87,7 @@ function CollectionPickerView({
   // The picker shows a change at once and takes it back on a `false`: a
   // choice with no answer was not made.
   const toggle = useCallback(
-    (_card: string, collection: string, connected: boolean) =>
+    (_element: string, collection: string, connected: boolean) =>
       dispatch({ kind: "widget", id, action: { kind: "toggle_collection", collection, connected } }).then((answer) =>
         answer === null ? false : answer.kind === "membership" && answer.made !== null ? answer.made : undefined),
     [dispatch, id],
@@ -105,7 +105,7 @@ function CollectionPickerView({
   const tags = useMemo(() => widget.collections.map(({ name, count }) => ({ tag: name, count })), [widget.collections]);
   return (
     <CollectionPicker
-      blockSlug={widget.element}
+      elementSlug={widget.element}
       selectedTags={widget.selected}
       tags={tags}
       currentTag={widget.current ?? undefined}
@@ -121,8 +121,8 @@ function CollectionPickerView({
 type BatchCollectionPickerWidget = Extract<MenuWidget, { kind: "batch_collection_picker" }>;
 
 /** The picker of a selection's collections. A collection is ticked when
- *  every selected card is in it, which is all the description says: the
- *  picker reads it as each card being in exactly those. */
+ *  every selected element is in it, which is all the description says: the
+ *  picker reads it as each element being in exactly those. */
 function BatchCollectionPickerView({
   id,
   widget,
@@ -135,7 +135,7 @@ function BatchCollectionPickerView({
   onRequestClose?: () => void;
 }) {
   const connect = useCallback(
-    (_cards: string[], collection: string, connected: boolean) =>
+    (_elements: string[], collection: string, connected: boolean) =>
       dispatch({ kind: "widget", id, action: { kind: "connect_elements", collection, connected } }).then((answer) =>
         answer === null ? false : answer.kind === "membership" && answer.made !== null ? answer.made : undefined),
     [dispatch, id],
@@ -151,7 +151,7 @@ function BatchCollectionPickerView({
     [dispatch, id],
   );
   const tags = useMemo(() => widget.collections.map(({ name, count }) => ({ tag: name, count })), [widget.collections]);
-  const lookup = useMemo(() => new Map(widget.elements.map((card) => [card, widget.in_all])), [widget.elements, widget.in_all]);
+  const lookup = useMemo(() => new Map(widget.elements.map((element) => [element, widget.in_all])), [widget.elements, widget.in_all]);
   return (
     <BatchCollectionPicker
       selectedSlugs={widget.elements}
@@ -165,18 +165,18 @@ function BatchCollectionPickerView({
   );
 }
 
-type NewCardPickerWidget = Extract<MenuWidget, { kind: "new_element_picker" }>;
+type NewElementPickerWidget = Extract<MenuWidget, { kind: "new_element_picker" }>;
 
-/** The picker of a new card's collection: a choice leaves as the widget's
- *  action, and the picker shows why the card could not be made. A choice
+/** The picker of a new element's collection: a choice leaves as the widget's
+ *  action, and the picker shows why the element could not be made. A choice
  *  with no answer says nothing: the menu closed. */
-function NewCardPickerView({
+function NewElementPickerView({
   id,
   widget,
   dispatch,
 }: {
   id: string;
-  widget: NewCardPickerWidget;
+  widget: NewElementPickerWidget;
   dispatch: MenuDispatch;
 }) {
   const choose = useCallback(
@@ -185,7 +185,7 @@ function NewCardPickerView({
         answer?.kind === "failed" ? answer.message : null),
     [dispatch, id],
   );
-  return <NewCardCollectionPicker collections={widget.collections} current={widget.current} onChoose={choose} />;
+  return <NewElementCollectionPicker collections={widget.collections} current={widget.current} onChoose={choose} />;
 }
 
 type SpaceListWidget = Extract<MenuWidget, { kind: "space_list" }>;
@@ -250,7 +250,7 @@ function WidgetView({
     case "batch_collection_picker":
       return <BatchCollectionPickerView id={id} widget={widget} dispatch={dispatch} onRequestClose={onRequestClose} />;
     case "new_element_picker":
-      return <NewCardPickerView id={id} widget={widget} dispatch={dispatch} />;
+      return <NewElementPickerView id={id} widget={widget} dispatch={dispatch} />;
     case "space_list":
       return <SpaceListView id={id} widget={widget} dispatch={dispatch} open={open} />;
   }

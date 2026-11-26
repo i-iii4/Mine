@@ -1,5 +1,5 @@
 // Whether the top row over the feed cannot hold the selection's commands
-// (SPEC_NARROW_WINDOW.md, У10). Only they take a second row: an open card's
+// (SPEC_NARROW_WINDOW.md, У10). Only they take a second row: an open element's
 // name and actions, the view switch, the place, the space and the graph's
 // controls shrink with an ellipsis as they always did and never send
 // anything to a second row. A truncated text alone moves nothing either.
@@ -9,7 +9,7 @@
 // `data-top-row-wraps`. In it, `data-top-row-part="whole"` marks the group
 // that never shrinks: the row does not hold it when it stands past an edge
 // of the half. While any other layer of the half is on screen (an open
-// card's name over a selection), the row holds whatever it shows.
+// element's name over a selection), the row holds whatever it shows.
 
 /** The attribute that marks the selection's group of commands. */
 export const TOP_ROW_PART_ATTRIBUTE = "data-top-row-part";

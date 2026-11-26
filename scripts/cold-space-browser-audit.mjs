@@ -60,13 +60,13 @@ async function inspectViewport(page) {
     const emptySlugs = [];
     for (const card of cards) {
       const text = card.textContent?.trim() ?? "";
-      const hasGraphic = card.querySelector("[data-card-graphic-surface]") !== null;
+      const hasGraphic = card.querySelector("[data-element-graphic-surface]") !== null;
       if (text.length === 0 && !hasGraphic) {
         emptySlugs.push(card.getAttribute("data-feed-grid-item-slug") ?? "unknown");
       }
     }
     return {
-      liveCards: cards.length,
+      liveElements: cards.length,
       emptySlugs,
       order: cards.map((card) => card.getAttribute("data-feed-grid-item-slug") ?? "unknown"),
       blankViewportRisk: window.__MINE_FEED_SCROLL_DEBUG__?.viewport?.blankViewportRisk ?? null,
@@ -169,7 +169,7 @@ async function main() {
     await link.waitFor({ state: "visible" });
     const firstLink = {
       text: (await link.textContent()) ?? "",
-      graphicSurfaces: await link.locator("[data-card-graphic-surface]").count(),
+      graphicSurfaces: await link.locator("[data-element-graphic-surface]").count(),
     };
 
     await page.evaluate(() => window.__MINE_COLD_SPACE_AUDIT__?.settle());
@@ -200,7 +200,7 @@ async function main() {
         `projection generation did not advance: first=${firstContract.generation} settled=${settledContract.generation}`,
       );
     }
-    if (first.liveCards === 0 || first.emptySlugs.length > 0 || first.blankViewportRisk) {
+    if (first.liveElements === 0 || first.emptySlugs.length > 0 || first.blankViewportRisk) {
       failures.push(`invalid first snapshot: ${JSON.stringify(first)}`);
     }
     if (firstPixels < MIN_VISIBLE_PIXEL_RATIO) {
@@ -209,13 +209,13 @@ async function main() {
     if (firstLink.graphicSurfaces !== 0 || !firstLink.text.includes("Cold metadata link")) {
       failures.push(`metadata-only link fallback is wrong: ${JSON.stringify(firstLink)}`);
     }
-    if (settled.liveCards === 0 || settled.emptySlugs.length > 0 || settled.blankViewportRisk) {
+    if (settled.liveElements === 0 || settled.emptySlugs.length > 0 || settled.blankViewportRisk) {
       failures.push(`invalid settled snapshot: ${JSON.stringify(settled)}`);
     }
     if (settledPixels < MIN_VISIBLE_PIXEL_RATIO) {
       failures.push(`settled snapshot is visually blank: ratio=${settledPixels.toFixed(4)}`);
     }
-    if (deep.liveCards === 0 || deep.emptySlugs.length > 0 || deep.blankViewportRisk) {
+    if (deep.liveElements === 0 || deep.emptySlugs.length > 0 || deep.blankViewportRisk) {
       failures.push(`invalid deep cold-space viewport: ${JSON.stringify(deep)}`);
     }
     if (deepPixels < MIN_VISIBLE_PIXEL_RATIO) {

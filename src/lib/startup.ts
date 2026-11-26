@@ -2,7 +2,7 @@ type FrameRequest = (callback: FrameRequestCallback) => number;
 type FrameCancel = (handle: number) => void;
 
 /// Run after React's pending commit has crossed a browser paint boundary.
-/// Two frames avoid starting IO inside the same frame that publishes cards.
+/// Two frames avoid starting IO inside the same frame that publishes elements.
 export function scheduleAfterNextPaint(
   callback: () => void,
   requestFrame: FrameRequest = window.requestAnimationFrame.bind(window),
@@ -23,20 +23,20 @@ export function scheduleAfterNextPaint(
   };
 }
 
-let markCardsRendered: () => void = () => {};
-const cardsRendered = new Promise<void>((resolve) => {
-  markCardsRendered = resolve;
+let markElementsRendered: () => void = () => {};
+const elementsRendered = new Promise<void>((resolve) => {
+  markElementsRendered = resolve;
 });
 
-/// The feed has painted its first cards with their content, or an empty
+/// The feed has painted its first elements with their content, or an empty
 /// feed has painted as empty: not skeletons waiting for word widths
 /// (SPEC_AUDIT_FIXES.md, А8.2). Once per app session, like the startup
 /// milestone it feeds.
-export function reportCardsRendered(): void {
-  markCardsRendered();
+export function reportElementsRendered(): void {
+  markElementsRendered();
 }
 
-/// Resolves once the feed has painted its first real cards.
-export function whenCardsRendered(): Promise<void> {
-  return cardsRendered;
+/// Resolves once the feed has painted its first real elements.
+export function whenElementsRendered(): Promise<void> {
+  return elementsRendered;
 }

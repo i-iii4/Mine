@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 // Font-metrics Web Worker.
-// Receives batches of blocks (title + body text) and returns word widths
+// Receives batches of elements (title + body text) and returns word widths
 // computed via OffscreenCanvas measureText. The system font needs no loading;
 // a font file (Departure Mono) is registered once via the FontFace API at init
 // time from an ArrayBuffer shipped from the main thread.
@@ -11,8 +11,8 @@
 import type {
   WorkerInMessage,
   WorkerOutMessage,
-  WorkerBlockInput,
-  WorkerBlockResult,
+  WorkerElementInput,
+  WorkerElementResult,
 } from "../types/fontMetrics";
 import { computeWordWidths } from "../lib/wordWidths";
 
@@ -76,7 +76,7 @@ async function handleInit(
 
 function handleCompute(
   requestId: number,
-  blocks: WorkerBlockInput[],
+  elements: WorkerElementInput[],
   fontHash: string,
   titleFontSpec: string,
   previewFontSpec: string,
@@ -88,19 +88,19 @@ function handleCompute(
       return;
     }
 
-    const results: WorkerBlockResult[] = new Array(blocks.length);
-    for (let i = 0; i < blocks.length; i += 1) {
+    const results: WorkerElementResult[] = new Array(elements.length);
+    for (let i = 0; i < elements.length; i += 1) {
       results[i] = {
-        id: blocks[i]!.id,
+        id: elements[i]!.id,
         widths: computeWordWidths(
           ctxLocal,
-          blocks[i]!,
+          elements[i]!,
           titleFontSpec,
           previewFontSpec,
         ),
       };
       if ((i + 1) % PROGRESS_CHUNK === 0) {
-        postResult({ type: "progress", requestId, done: i + 1, total: blocks.length });
+        postResult({ type: "progress", requestId, done: i + 1, total: elements.length });
       }
     }
 
@@ -119,7 +119,7 @@ self.addEventListener("message", (event: MessageEvent<WorkerInMessage>) => {
     case "compute":
       handleCompute(
         msg.requestId,
-        msg.blocks,
+        msg.elements,
         msg.fontHash,
         msg.titleFontSpec,
         msg.previewFontSpec,

@@ -2,15 +2,15 @@ import { LanguageSupport } from "@codemirror/language";
 import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
 import { externalChange } from "./reloadDiff";
 import {
-  concealBlockEffect,
-  isBlockSelected,
+  concealEditorBlockEffect,
+  isEditorBlockSelected,
   isRevealed,
-  revealBlockEffect,
+  revealEditorBlockEffect,
   revealField,
   revealWaitEffect,
 } from "./reveal";
 import { mineMarkdownLanguage } from "./syntax";
-import { blocksOf } from "./blocks";
+import { editorBlocksOf } from "./editorBlocks";
 
 const BODY = "Intro **bold** text\n\n```js\nlet x;\n```\n\nAfter";
 
@@ -51,21 +51,21 @@ describe("revealField (SPEC_EDITING.md, Л5.2, Л5.3, Л5.5)", () => {
     expect(isRevealed(state.field(revealField), BOLD_FROM, BOLD_TO)).toBe(true);
   });
 
-  it("keeps a block's source while the caret is in it and draws it again when the caret leaves (Л5.3)", () => {
-    let state = step(start(), { effects: revealBlockEffect.of(CODE_FROM), selection: EditorSelection.cursor(CODE_FROM) });
-    expect(state.field(revealField).blocks).toEqual([CODE_FROM]);
+  it("keeps an editor block's source while the caret is in it and draws it again when the caret leaves (Л5.3)", () => {
+    let state = step(start(), { effects: revealEditorBlockEffect.of(CODE_FROM), selection: EditorSelection.cursor(CODE_FROM) });
+    expect(state.field(revealField).editorBlocks).toEqual([CODE_FROM]);
     state = step(state, { selection: EditorSelection.cursor(CODE_FROM + 8), userEvent: "select" });
-    expect(state.field(revealField).blocks).toEqual([CODE_FROM]);
+    expect(state.field(revealField).editorBlocks).toEqual([CODE_FROM]);
     state = step(state, { selection: EditorSelection.cursor(state.doc.length), userEvent: "select" });
-    expect(state.field(revealField).blocks).toEqual([]);
+    expect(state.field(revealField).editorBlocks).toEqual([]);
   });
 
-  it("draws a block again on request and moves its start with the edits before it", () => {
-    let state = step(start(), { effects: revealBlockEffect.of(CODE_FROM), selection: EditorSelection.cursor(CODE_FROM) });
+  it("draws an editor block again on request and moves its start with the edits before it", () => {
+    let state = step(start(), { effects: revealEditorBlockEffect.of(CODE_FROM), selection: EditorSelection.cursor(CODE_FROM) });
     state = step(state, { changes: { from: 0, insert: "New " }, userEvent: "input.type" });
-    expect(state.field(revealField).blocks).toEqual([CODE_FROM + 4]);
-    state = step(state, { effects: concealBlockEffect.of(CODE_FROM + 4) });
-    expect(state.field(revealField).blocks).toEqual([]);
+    expect(state.field(revealField).editorBlocks).toEqual([CODE_FROM + 4]);
+    state = step(state, { effects: concealEditorBlockEffect.of(CODE_FROM + 4) });
+    expect(state.field(revealField).editorBlocks).toEqual([]);
   });
 
   it("carries the revealed selection through changes while the pointer is down, then takes the new one (Л5.5)", () => {
@@ -93,11 +93,11 @@ describe("revealField (SPEC_EDITING.md, Л5.2, Л5.3, Л5.5)", () => {
     expect(state.field(revealField).selection.main.head).toBe(2);
   });
 
-  it("knows a block is chosen when the selection holds exactly it", () => {
+  it("knows an editor block is chosen when the selection holds exactly it", () => {
     const state = start();
-    const [block] = blocksOf(state);
-    if (!block) throw new Error("a code block");
-    expect(isBlockSelected(step(state, { selection: EditorSelection.range(block.from, block.to) }), block)).toBe(true);
-    expect(isBlockSelected(step(state, { selection: EditorSelection.cursor(block.from) }), block)).toBe(false);
+    const [editorBlock] = editorBlocksOf(state);
+    if (!editorBlock) throw new Error("a code block");
+    expect(isEditorBlockSelected(step(state, { selection: EditorSelection.range(editorBlock.from, editorBlock.to) }), editorBlock)).toBe(true);
+    expect(isEditorBlockSelected(step(state, { selection: EditorSelection.cursor(editorBlock.from) }), editorBlock)).toBe(false);
   });
 });

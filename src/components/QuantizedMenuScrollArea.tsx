@@ -74,20 +74,20 @@ function readPxVariable(style: CSSStyleDeclaration, name: string): number | null
   return Number.isFinite(value) ? value : null;
 }
 
-function readAvailableHeight(element: HTMLElement): number | null {
-  const style = window.getComputedStyle(element);
+function readAvailableHeight(node: HTMLElement): number | null {
+  const style = window.getComputedStyle(node);
   return (
     readPxVariable(style, "--floating-menu-available-height") ??
     readPxVariable(style, "--radix-dropdown-menu-content-available-height")
   );
 }
 
-function measuredFixedSiblingHeight(element: HTMLElement): number {
-  const parent = element.parentElement;
+function measuredFixedSiblingHeight(node: HTMLElement): number {
+  const parent = node.parentElement;
   if (!parent) return 0;
 
   return Array.from(parent.children).reduce((total, sibling) => {
-    if (sibling === element || !(sibling instanceof HTMLElement)) return total;
+    if (sibling === node || !(sibling instanceof HTMLElement)) return total;
     return total + sibling.getBoundingClientRect().height;
   }, 0);
 }
@@ -127,8 +127,8 @@ export function QuantizedMenuScrollArea({
   const [maxHeight, setMaxHeight] = useState(fallbackMaxHeight);
 
   useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (!element) return;
+    const node = scrollRef.current;
+    if (!node) return;
 
     const updateMaxHeight = () => {
       const nextMaxHeight = quantizedMenuListMaxHeight({
@@ -136,8 +136,8 @@ export function QuantizedMenuScrollArea({
         rowHeightPx,
         paddingYPx,
         maxRows,
-        availableHeightPx: readAvailableHeight(element),
-        fixedHeightPx: measuredFixedSiblingHeight(element),
+        availableHeightPx: readAvailableHeight(node),
+        fixedHeightPx: measuredFixedSiblingHeight(node),
       });
       setMaxHeight(nextMaxHeight);
     };
@@ -150,11 +150,11 @@ export function QuantizedMenuScrollArea({
     }
 
     const observer = new ResizeObserver(updateMaxHeight);
-    observer.observe(element);
-    if (element.parentElement) {
-      observer.observe(element.parentElement);
-      for (const sibling of Array.from(element.parentElement.children)) {
-        if (sibling instanceof HTMLElement && sibling !== element) {
+    observer.observe(node);
+    if (node.parentElement) {
+      observer.observe(node.parentElement);
+      for (const sibling of Array.from(node.parentElement.children)) {
+        if (sibling instanceof HTMLElement && sibling !== node) {
           observer.observe(sibling);
         }
       }

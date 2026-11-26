@@ -1,8 +1,8 @@
 // The box a feed video is drawn in (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Коробка
 // видео в целых пикселях»).
 //
-// The slot a video fills is rarely the video's own shape: the layout rounds a
-// card's height, and the media's clip is the slot grown by half a pixel on
+// The slot a video fills is rarely the video's own shape: the layout rounds an
+// element's height, and the media's clip is the slot grown by half a pixel on
 // every side to lie under the frame's line. With `object-fit: cover` the
 // engine then works the video's size out itself, rounds the result to whole
 // pixels for the video's layer and lets the video render at its own fractional
@@ -51,7 +51,7 @@ function centredOffset(outer: number, inner: number): number {
  * nearest pixel and never less than the slot. The box then covers the slot,
  * its edges and size are whole pixels, and its shape differs from the video's
  * by less than one pixel along one side: under 0.5 % at the narrowest feed
- * card, too little to see.
+ * element, too little to see.
  */
 export function feedVideoBox(slot: FeedVideoSize, natural: FeedVideoSize): FeedVideoBox | null {
   const known = [slot.width, slot.height, natural.width, natural.height]

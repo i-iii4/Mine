@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/// Files allowed to carry `cursor-pointer`, with the element that earns it.
+/// Files allowed to carry `cursor-pointer`, with the node that earns it.
 ///
 /// The contract (DESIGN_SYSTEM.md → Интерактивные состояния → Курсор): in a
 /// macOS app the pointing hand means "this leaves for a URL", so only controls
@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 const LEAVES_THE_APP: Record<string, string> = {
   "src/components/MetadataRow.tsx": "the source domain opens in the browser",
   "src/components/Detail.tsx": "the Source button opens in the browser",
-  "src/components/CardHoverMenu.tsx": "the Source button opens in the browser",
+  "src/components/ElementHoverMenu.tsx": "the Source button opens in the browser",
 };
 
 function sourceFiles(dir: string, found: string[] = []): string[] {

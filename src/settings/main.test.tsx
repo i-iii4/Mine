@@ -5,7 +5,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
-import { CARD_RADIUS_STORAGE_KEY } from "@/lib/cardRadius";
+import { ELEMENT_RADIUS_STORAGE_KEY } from "@/lib/elementRadius";
 import { DENSITY_STORAGE_KEY } from "@/lib/density";
 import { THEME_STORAGE_KEY } from "@/lib/themeMode";
 
@@ -30,7 +30,7 @@ beforeEach(() => {
 
 it("applies the stored look before the first render and renders Settings into #root", async () => {
   localStorage.setItem(THEME_STORAGE_KEY, "light");
-  localStorage.setItem(CARD_RADIUS_STORAGE_KEY, "4");
+  localStorage.setItem(ELEMENT_RADIUS_STORAGE_KEY, "4");
   localStorage.setItem(DENSITY_STORAGE_KEY, "24");
   localStorage.setItem(MENU_MODE_STORAGE_KEY, "window");
 
@@ -43,7 +43,7 @@ it("applies the stored look before the first render and renders Settings into #r
   expect(firstRender.theme).toBe("light");
   expect(root.getAttribute("data-font-interface")).toBe("system");
   expect(root.getAttribute("data-font-content")).toBe("system-sans");
-  expect(root.style.getPropertyValue("--radius-card")).toBe("4px");
+  expect(root.style.getPropertyValue("--radius-element")).toBe("4px");
   expect(root.style.getPropertyValue("--edge-rhythm")).toBe("24px");
   expect(root.hasAttribute("data-design")).toBe(false);
   expect(localStorage.getItem("mine.design")).toBeNull();

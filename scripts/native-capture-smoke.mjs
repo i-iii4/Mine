@@ -52,7 +52,7 @@ const migrationSource = await readFile(join(root, 'src-tauri/src/storage/migrati
 const currentSchemaVersion = Number(migrationSource.match(/pub const CURRENT_SCHEMA_VERSION: i64 = (\d+);/)?.[1]);
 assert.ok(Number.isSafeInteger(currentSchemaVersion) && currentSchemaVersion > 0);
 const report = {
-  kind: 'Native wire/disk/scanner acceptance, not browser or visible-card acceptance',
+  kind: 'Native wire/disk/scanner acceptance, not browser or visible-element acceptance',
   host, host_sha256: hash(await readFile(host)),
   scanner, scanner_sha256: hash(await readFile(scanner)),
   indexGeneration, currentSchemaVersion, run, cases: [], ok: false,
@@ -186,15 +186,15 @@ try {
       assert.ok(status.response.features.includes('save_operation_v1'));
       if (mode === 'missing') await assertAbsent(originalIndex);
 
-      const blockType = mode === 'missing' ? 'article' : mode === 'locked' ? 'link' : 'image';
+      const frontmatterType = mode === 'missing' ? 'article' : mode === 'locked' ? 'link' : 'image';
       const request = {
         action: 'save_block', vault_path: source,
         operation_id: `capture-${mode}`, binding_id: binding,
-        block_type: blockType, title: `SC6 ${mode}`, tags: [],
+        block_type: frontmatterType, title: `SC6 ${mode}`, tags: [],
         saved_at: '2026-08-31T12:00:00Z',
         url: 'https://example.com/native-acceptance',
-        body: blockType === 'article' ? '# SC6 article\n\nNative acceptance text.' : '',
-        ...(blockType === 'image' ? { image_url: `data:image/png;base64,${imageBytes.toString('base64')}` } : {}),
+        body: frontmatterType === 'article' ? '# SC6 article\n\nNative acceptance text.' : '',
+        ...(frontmatterType === 'image' ? { image_url: `data:image/png;base64,${imageBytes.toString('base64')}` } : {}),
       };
       const saved = await wire(request);
       entry.wire.push(saved);
@@ -256,9 +256,9 @@ try {
         assert.equal(cycle.settled.source_markdown, 1);
         assert.equal(cycle.settled.content_rows, 1);
         assert.equal(cycle.settled.rows[0].slug, saved.response.slug);
-        assert.equal(cycle.settled.rows[0].frontmatter_type, blockType);
+        assert.equal(cycle.settled.rows[0].frontmatter_type, frontmatterType);
       }
-      if (blockType === 'image') {
+      if (frontmatterType === 'image') {
         const media = join(source, audit.cycles[0].settled.rows[0].media_file);
         assert.equal(hash(await readFile(media)), hash(imageBytes));
         entry.media = { path: media, sha256: hash(imageBytes) };

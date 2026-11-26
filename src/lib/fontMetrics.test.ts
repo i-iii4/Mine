@@ -4,19 +4,19 @@ import { FONT_METRICS_PREVIEW_MAX_CHARS } from "@/types/fontMetrics";
 import {
   createFontMetricsCacheIdentity,
   deriveFontMetricsHash,
-  FIRST_MEASURED_BLOCKS,
+  FIRST_MEASURED_ELEMENTS,
   getFontHash,
   measureFontFingerprint,
   measureTopFirst,
 } from "./fontMetrics";
 import { SYSTEM_SANS_STACK } from "./fontChoice";
 import type { WordWidths, WorkerInMessage, WorkerOutMessage } from "@/types/fontMetrics";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 
-function makeBlock(overrides: Partial<LightElement> = {}): LightElement {
-  return lightBlock({
+function makeElement(overrides: Partial<LightElement> = {}): LightElement {
+  return lightElement({
     id: 1,
-    slug: "test-block",
+    slug: "test-element",
     element_kind: "article",
     frontmatter_type: "article",
     title: "Original title",
@@ -41,28 +41,28 @@ function makeBlock(overrides: Partial<LightElement> = {}): LightElement {
 
 describe("createFontMetricsCacheIdentity", () => {
   it("is stable for the same measured text and font version", () => {
-    const a = createFontMetricsCacheIdentity(makeBlock());
-    const b = createFontMetricsCacheIdentity(makeBlock());
+    const a = createFontMetricsCacheIdentity(makeElement());
+    const b = createFontMetricsCacheIdentity(makeElement());
 
     expect(a).toEqual(b);
     expect(a.fontHash).toBe(getFontHash());
   });
 
-  it("changes when the same block id receives different layout text", () => {
-    const before = createFontMetricsCacheIdentity(makeBlock({ id: 42, title: "Alpha" }));
-    const after = createFontMetricsCacheIdentity(makeBlock({ id: 42, title: "Beta" }));
+  it("changes when the same element id receives different layout text", () => {
+    const before = createFontMetricsCacheIdentity(makeElement({ id: 42, title: "Alpha" }));
+    const after = createFontMetricsCacheIdentity(makeElement({ id: 42, title: "Beta" }));
 
-    expect(after.blockId).toBe(before.blockId);
+    expect(after.elementId).toBe(before.elementId);
     expect(after.cacheKey).not.toBe(before.cacheKey);
     expect(after.textHash).not.toBe(before.textHash);
   });
 
   it("uses prepared preview text when present", () => {
-    const fromBody = createFontMetricsCacheIdentity(makeBlock({
+    const fromBody = createFontMetricsCacheIdentity(makeElement({
       body: "Long markdown body",
       preview_text: "Indexer preview",
     }));
-    const samePreviewDifferentBody = createFontMetricsCacheIdentity(makeBlock({
+    const samePreviewDifferentBody = createFontMetricsCacheIdentity(makeElement({
       body: "Changed markdown body",
       preview_text: "Indexer preview",
     }));
@@ -73,10 +73,10 @@ describe("createFontMetricsCacheIdentity", () => {
 
   it("hashes only the preview prefix measured by the worker", () => {
     const prefix = "a".repeat(FONT_METRICS_PREVIEW_MAX_CHARS);
-    const first = createFontMetricsCacheIdentity(makeBlock({
+    const first = createFontMetricsCacheIdentity(makeElement({
       preview_text: `${prefix} first suffix`,
     }));
-    const second = createFontMetricsCacheIdentity(makeBlock({
+    const second = createFontMetricsCacheIdentity(makeElement({
       preview_text: `${prefix} second suffix`,
     }));
 
@@ -85,11 +85,11 @@ describe("createFontMetricsCacheIdentity", () => {
   });
 
   it("does not invalidate metrics for fields that do not affect measured text", () => {
-    const first = createFontMetricsCacheIdentity(makeBlock({
+    const first = createFontMetricsCacheIdentity(makeElement({
       width: 100,
       height: 200,
     }));
-    const second = createFontMetricsCacheIdentity(makeBlock({
+    const second = createFontMetricsCacheIdentity(makeElement({
       width: 300,
       height: 400,
     }));
@@ -99,37 +99,37 @@ describe("createFontMetricsCacheIdentity", () => {
 });
 
 describe("measuring a newly opened space", () => {
-  const blocks = Array.from({ length: 130 }, (_, index) => makeBlock({ id: index + 1, slug: `b-${index + 1}` }));
+  const elements = Array.from({ length: 130 }, (_, index) => makeElement({ id: index + 1, slug: `b-${index + 1}` }));
   const widthsFor = (batch: LightElement[]) =>
-    new Map(batch.map((block) => [block.id, {} as unknown as WordWidths]));
+    new Map(batch.map((element) => [element.id, {} as unknown as WordWidths]));
 
   it("publishes the top of the feed before the rest is measured", async () => {
     let finishRest: (() => void) | undefined;
     const calls: number[][] = [];
     const published: number[] = [];
     const fetch = (batch: LightElement[]) => {
-      calls.push(batch.map((block) => block.id));
+      calls.push(batch.map((element) => element.id));
       if (calls.length === 1) return Promise.resolve(widthsFor(batch));
       return new Promise<Map<number, WordWidths>>((resolve) => { finishRest = () => resolve(widthsFor(batch)); });
     };
-    const done = measureTopFirst(blocks, fetch, (computed) => published.push(computed.size), () => false);
+    const done = measureTopFirst(elements, fetch, (computed) => published.push(computed.size), () => false);
     await vi.waitFor(() => expect(finishRest).toBeDefined());
-    expect(calls[0]).toEqual(blocks.slice(0, FIRST_MEASURED_BLOCKS).map((block) => block.id));
-    expect(published).toEqual([FIRST_MEASURED_BLOCKS]);
+    expect(calls[0]).toEqual(elements.slice(0, FIRST_MEASURED_ELEMENTS).map((element) => element.id));
+    expect(published).toEqual([FIRST_MEASURED_ELEMENTS]);
     finishRest?.();
     await done;
-    expect(published).toEqual([FIRST_MEASURED_BLOCKS, blocks.length - FIRST_MEASURED_BLOCKS]);
+    expect(published).toEqual([FIRST_MEASURED_ELEMENTS, elements.length - FIRST_MEASURED_ELEMENTS]);
   });
 
   it("stops after the top when the feed moved on", async () => {
     const calls: number[] = [];
     await measureTopFirst(
-      blocks,
+      elements,
       async (batch) => { calls.push(batch.length); return widthsFor(batch); },
       () => undefined,
       () => true,
     );
-    expect(calls).toEqual([FIRST_MEASURED_BLOCKS]);
+    expect(calls).toEqual([FIRST_MEASURED_ELEMENTS]);
   });
 });
 
@@ -156,11 +156,11 @@ describe("a font-metrics worker that never answers (А8.1)", () => {
     vi.useRealTimers();
   }
 
-  it("measures the cards on the page once the worker has had its time", async () => {
+  it("measures the elements on the page once the worker has had its time", async () => {
     const { terminate } = installSilentWorker();
     try {
       const { fetchWordWidths, WORKER_INIT_TIMEOUT_MS } = await import("./fontMetrics");
-      const measuring = fetchWordWidths([makeBlock({ id: 7, title: "Two words", body: "Some preview" })]);
+      const measuring = fetchWordWidths([makeElement({ id: 7, title: "Two words", body: "Some preview" })]);
       await vi.advanceTimersByTimeAsync(WORKER_INIT_TIMEOUT_MS + 1);
       const widths = await measuring;
       // The test canvas measures 7.5 px per character.
@@ -176,11 +176,11 @@ describe("a font-metrics worker that never answers (А8.1)", () => {
     try {
       const { fetchWordWidths, WORKER_INIT_TIMEOUT_MS } = await import("./fontMetrics");
       const settled: number[] = [];
-      const first = fetchWordWidths([makeBlock({ id: 1, title: "First card" })]);
+      const first = fetchWordWidths([makeElement({ id: 1, title: "First element" })]);
       void first.then(() => settled.push(1));
       // The feed moves on (a collection switch) while the worker still starts.
       await vi.advanceTimersByTimeAsync(WORKER_INIT_TIMEOUT_MS / 2);
-      const second = fetchWordWidths([makeBlock({ id: 2, title: "Second card" })]);
+      const second = fetchWordWidths([makeElement({ id: 2, title: "Second element" })]);
       void second.then(() => settled.push(2));
 
       await vi.advanceTimersByTimeAsync(WORKER_INIT_TIMEOUT_MS / 2 + 1);
@@ -188,23 +188,23 @@ describe("a font-metrics worker that never answers (А8.1)", () => {
       // `ready` the stopped worker never sends.
       expect(settled.sort()).toEqual([1, 2]);
       // The test canvas measures 7.5 px per character.
-      expect((await second).get(2)?.title).toEqual([45, 30]);
+      expect((await second).get(2)?.title).toEqual([45, 52.5]);
 
       // A later measurement does not wait for the worker again.
       let thirdDone = false;
-      const third = fetchWordWidths([makeBlock({ id: 3, title: "Third card" })]);
+      const third = fetchWordWidths([makeElement({ id: 3, title: "Third element" })]);
       void third.then(() => { thirdDone = true; });
       await vi.advanceTimersByTimeAsync(0);
       expect(thirdDone).toBe(true);
-      expect((await third).get(3)?.title).toEqual([37.5, 30]);
+      expect((await third).get(3)?.title).toEqual([37.5, 52.5]);
     } finally {
       restoreGlobals();
     }
   });
 });
 
-describe("card titles are measured with the weight they are painted with (01.10.2026)", () => {
-  /// A card title differs from its text by color alone: regular weight.
+describe("element titles are measured with the weight they are painted with (01.10.2026)", () => {
+  /// An element title differs from its text by color alone: regular weight.
   const REGULAR_WEIGHT = 400;
   const REGULAR_SPEC = `400 12px ${SYSTEM_SANS_STACK}`;
   const SEMIBOLD_SPEC = `600 12px ${SYSTEM_SANS_STACK}`;
@@ -263,7 +263,7 @@ describe("card titles are measured with the weight they are painted with (01.10.
         reply({
           type: "result",
           requestId: message.requestId,
-          results: message.blocks.map((input) => ({ id: input.id, widths: emptyWidths })),
+          results: message.elements.map((input) => ({ id: input.id, widths: emptyWidths })),
           fontHash: message.fontHash,
         });
       }
@@ -273,7 +273,7 @@ describe("card titles are measured with the weight they are painted with (01.10.
     stubFontFetch();
     try {
       const fresh = await import("./fontMetrics");
-      await fresh.fetchWordWidths([makeBlock({ id: 9, title: "Headline" })]);
+      await fresh.fetchWordWidths([makeElement({ id: 9, title: "Headline" })]);
 
       expect(computeMessages).toHaveLength(1);
       const compute = computeMessages[0]!;
@@ -314,7 +314,7 @@ describe("card titles are measured with the weight they are painted with (01.10.
     try {
       const { fetchWordWidths, WORKER_INIT_TIMEOUT_MS } = await import("./fontMetrics");
       const measuring = fetchWordWidths([
-        makeBlock({ id: 7, title: "Headline", body: "paragraph", preview_text: "paragraph" }),
+        makeElement({ id: 7, title: "Headline", body: "paragraph", preview_text: "paragraph" }),
       ]);
       await vi.advanceTimersByTimeAsync(WORKER_INIT_TIMEOUT_MS + 1);
       expect((await measuring).get(7)?.title).toEqual([60]);
@@ -332,7 +332,7 @@ describe("card titles are measured with the weight they are painted with (01.10.
   });
 
   it("never reads back widths measured with the semibold title font", () => {
-    const identity = createFontMetricsCacheIdentity(makeBlock({ id: 42 }));
+    const identity = createFontMetricsCacheIdentity(makeElement({ id: 42 }));
 
     expect(identity.fontHash).not.toBe(SEMIBOLD_TITLE_FONT_HASH);
     expect(identity.cacheKey).not.toContain(`:${SEMIBOLD_TITLE_FONT_HASH}:`);
@@ -343,7 +343,7 @@ describe("card titles are measured with the weight they are painted with (01.10.
   });
 });
 
-describe("cards are measured in the system font (06.10.2026)", () => {
+describe("elements are measured in the system font (06.10.2026)", () => {
   function restoreGlobals() {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -382,7 +382,7 @@ describe("cards are measured in the system font (06.10.2026)", () => {
     vi.stubGlobal("fetch", fetchSpy);
     try {
       const fresh = await import("./fontMetrics");
-      await fresh.fetchWordWidths([makeBlock({ id: 11, title: "Headline" })]);
+      await fresh.fetchWordWidths([makeElement({ id: 11, title: "Headline" })]);
       expect(inits).toEqual([expect.objectContaining({ font: null })]);
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(computes[0]?.titleFontSpec).toBe(`400 12px ${SYSTEM_SANS_STACK}`);
@@ -415,6 +415,6 @@ describe("cards are measured in the system font (06.10.2026)", () => {
   });
 
   it("names the system font version in the cache key", () => {
-    expect(createFontMetricsCacheIdentity(makeBlock({ id: 5 })).cacheKey.startsWith("v5:")).toBe(true);
+    expect(createFontMetricsCacheIdentity(makeElement({ id: 5 })).cacheKey.startsWith("v5:")).toBe(true);
   });
 });

@@ -36,9 +36,9 @@ describe("system actions", () => {
   it("logs a file Finder could not show and shows no notice", async () => {
     const { result } = renderHook(() => useActionFailures());
     vi.mocked(revealItemInDir).mockRejectedValueOnce("The file is gone.");
-    act(() => revealInFinder("/space/Cards/note.md"));
-    expect(revealItemInDir).toHaveBeenCalledWith("/space/Cards/note.md");
-    await waitFor(() => expect(logged()).toEqual(["Could not reveal in Finder /space/Cards/note.md: The file is gone."]));
+    act(() => revealInFinder("/space/Elements/note.md"));
+    expect(revealItemInDir).toHaveBeenCalledWith("/space/Elements/note.md");
+    await waitFor(() => expect(logged()).toEqual(["Could not reveal in Finder /space/Elements/note.md: The file is gone."]));
     expect(result.current).toEqual([]);
   });
 });

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type Ref } from "react
 // Every menu and context menu is non-modal (DESIGN_SYSTEM.md, «Всплывающие
 // элементы», «Открытое меню»). A modal Radix menu sets `pointer-events: none`
 // on the body while it is open, so nothing under it answers the pointer:
-// cards did not lift, rows and buttons did not light until the menu closed.
+// elements did not lift, rows and buttons did not light until the menu closed.
 // What the modal menu did besides is kept here, once for every menu:
 //
 // - a press outside an open menu only closes it: neither the press nor the
@@ -25,7 +25,7 @@ const MENU_SURFACE = "data-radix-menu-content";
 /** The box Radix positions a surface in: it outlasts the surface's own zoom out. */
 const MENU_POPPER = "[data-radix-popper-content-wrapper]";
 
-/** Set on the root element while a menu surface is on the page. */
+/** Set on the root node while a menu surface is on the page. */
 const MENU_OPEN_ATTRIBUTE = "data-menu-open";
 
 /** The rest of a press after its `pointerdown`. */
@@ -57,7 +57,7 @@ let pressEndTimer: ReturnType<typeof setTimeout> | null = null;
 let guardHolders = 0;
 
 /** What a menu open in another window, for this page, does on a press here:
- *  the card menu in the menu panel (src/lib/menuPanelSource.ts). */
+ *  the element menu in the menu panel (src/lib/menuPanelSource.ts). */
 const menusElsewhere = new Set<() => void>();
 
 function openMenuSurface(): HTMLElement | null {
@@ -97,7 +97,7 @@ function hold(event: Event): void {
 
 /**
  * Closes the open menus the way Radix closes them for a press outside. The
- * press a modal menu let through landed on the root element, where no control
+ * press a modal menu let through landed on the root node, where no control
  * acts on it; a copy of the held press goes there. It carries no pointer type:
  * Radix closes on a touch only at its click, and this module holds that click.
  */
@@ -259,7 +259,7 @@ function isPrimaryPress(event: PointerEvent): boolean {
   return event.button === 0 && !event.ctrlKey;
 }
 
-function focusedElement(node: HTMLElement): HTMLElement | null {
+function focusedNode(node: HTMLElement): HTMLElement | null {
   const root = node.getRootNode();
   const active = root instanceof Document || root instanceof ShadowRoot ? root.activeElement : null;
   return active instanceof HTMLElement && active !== node.ownerDocument.body ? active : null;
@@ -345,7 +345,7 @@ export function useMenuSurface<T extends HTMLElement>(
           menuSurfaces.add(node);
           if (press !== null) openedByPress.add(node);
           // Attached before Radix moves the focus into the menu.
-          focusBeforeRef.current = focusedElement(node);
+          focusBeforeRef.current = focusedNode(node);
         }
         surfaceRef.current = node;
         const doc = (node ?? previous)?.ownerDocument;
@@ -419,7 +419,7 @@ export function useContextMenuPresence(open: boolean): void {
   }, [open]);
 }
 
-/** Reports a context menu that is not on this page (the card menu a right
+/** Reports a context menu that is not on this page (the element menu a right
  *  click opened in the menu panel) until the returned release. */
 export function holdContextMenuPresence(): () => void {
   const presence = {};

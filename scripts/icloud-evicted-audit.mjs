@@ -24,8 +24,8 @@ const VIEWPORT = { width: 1200, height: 760 };
 /** CLOUD_BADGE_DELAY_MS, src/lib/cloudContent.ts. */
 const BADGE_DELAY_MS = 1500;
 /** Cards 3, 6, 9… are pictures (spaceCards). */
-const WITH_PREVIEW = "card-3";
-const WITHOUT_PREVIEW = "card-6";
+const WITH_PREVIEW = "element-3";
+const WITHOUT_PREVIEW = "element-6";
 const IN_ICLOUD = new Set([`/vault/Media/picture-3.png`, `/vault/Media/picture-6.png`]);
 
 function picture(width, height, rgb) {
@@ -68,7 +68,7 @@ const app = await serveBuiltApp({
 /** What the person sees of a card in the feed. */
 function feedCard(page, slug) {
   return page.evaluate((wanted) => {
-    const card = document.querySelector(`[data-block-slug="${wanted}"]`);
+    const card = document.querySelector(`[data-element-slug="${wanted}"]`);
     if (!card) return null;
     const box = card.getBoundingClientRect();
     const images = [...card.querySelectorAll("img")].map((image) => ({
@@ -78,14 +78,14 @@ function feedCard(page, slug) {
       height: image.getBoundingClientRect().height,
     }));
     // The picture's place: the surface the badge stands in, or the picture.
-    const surface = card.querySelector("[data-card-cloud-badge]")?.offsetParent ?? card.querySelector("img");
+    const surface = card.querySelector("[data-element-cloud-badge]")?.offsetParent ?? card.querySelector("img");
     const media = surface?.getBoundingClientRect() ?? null;
     return {
       box: { width: box.width, height: box.height },
       media: media ? { width: media.width, height: media.height } : null,
       images,
       // The badge is the cloud's sign; its words are its title.
-      badge: card.querySelector("[data-card-cloud-badge]")?.getAttribute("title") ?? null,
+      badge: card.querySelector("[data-element-cloud-badge]")?.getAttribute("title") ?? null,
     };
   }, slug);
 }
@@ -131,7 +131,7 @@ try {
   });
   const opened = Date.now();
   await page.goto(`${app.origin}${PAGES.tab}`);
-  await page.waitForSelector(`[data-block-slug="${WITHOUT_PREVIEW}"]`, { timeout: 60_000 });
+  await page.waitForSelector(`[data-element-slug="${WITHOUT_PREVIEW}"]`, { timeout: 60_000 });
   await painted(page, 4);
 
   // The feed, before the badge's delay: the card with a preview shows its
@@ -149,7 +149,7 @@ try {
   check((await feedCard(page, WITH_PREVIEW))?.badge === null, "feed: a card with a preview says nothing of iCloud");
 
   // The open card of the picture with a preview.
-  const card = page.locator(`[data-block-slug="${WITH_PREVIEW}"]`);
+  const card = page.locator(`[data-element-slug="${WITH_PREVIEW}"]`);
   const box = await card.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -190,7 +190,7 @@ try {
 
   // The open card of the picture with no preview.
   for (const path of IN_ICLOUD) refused.add(path);
-  const bare = page.locator(`[data-block-slug="${WITHOUT_PREVIEW}"]`);
+  const bare = page.locator(`[data-element-slug="${WITHOUT_PREVIEW}"]`);
   await bare.scrollIntoViewIfNeeded();
   const bareBox = await bare.boundingBox();
   await page.mouse.move(bareBox.x + bareBox.width / 2, bareBox.y + bareBox.height / 2, { steps: 8 });

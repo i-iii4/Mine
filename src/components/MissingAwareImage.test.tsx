@@ -4,7 +4,7 @@ import { MissingAwareImage } from "./MissingAwareImage";
 
 /// SPEC_THUMBNAILS.md, «Нет файла миниатюры»; SPEC_DEEP_AUDIT.md, Е6.8: a
 /// picture whose file is not there is hidden, so the slot keeps its fill and
-/// never shows WebKit's broken-image icon; once the card's preview is ready
+/// never shows WebKit's broken-image icon; once the element's preview is ready
 /// the file is asked again.
 describe("MissingAwareImage", () => {
   it("hides the picture whose file failed to load and tells the caller", () => {
@@ -15,7 +15,7 @@ describe("MissingAwareImage", () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
-  it("asks the file again when the card's preview is ready", async () => {
+  it("asks the file again when the element's preview is ready", async () => {
     render(<MissingAwareImage src="asset://localhost/thumbs/note.webp" alt="Preview" slug="note" />);
     fireEvent.error(screen.getByRole("img", { name: "Preview" }));
     expect(screen.queryByRole("img", { name: "Preview" })).toBeNull();

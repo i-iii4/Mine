@@ -1,4 +1,4 @@
-/* TRIAL (DESIGN_SYSTEM.md, «Меню карточки в отдельном окне: проба»): the
+/* TRIAL (DESIGN_SYSTEM.md, «Меню элемента в отдельном окне: проба»): the
    menu panel's page. Nothing but the menu draws: the window is clear, and
    the page is clear over it. global.css paints `html`, `body` and `#root`
    with the theme's background; `#root` by its id, so the panel's rule names

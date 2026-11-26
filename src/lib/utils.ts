@@ -9,10 +9,10 @@ import { extendTailwindMerge } from "tailwind-merge"
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      radius: ["0", "1", "2", "card", "media", "pill", "round"],
+      radius: ["0", "1", "2", "element", "media", "pill", "round"],
       spacing: [
         "s1", "s2", "s3", "s4", "s5", "s6", "s7",
-        "surface", "plate", "row", "card-row", "card-thumb", "card-thumb-inset",
+        "surface", "plate", "row", "element-row", "element-thumb", "element-thumb-inset",
       ],
     },
   },

@@ -23,7 +23,7 @@ export const NOTE_WOULD_BE_COLLECTION = "The text would make the note a collecti
 export const NOTE_CHANGED_ON_DISK = "The file changed on disk while you were editing.";
 
 /** The quiet line of a conflict: nothing of the editor's text is lost while
- *  the card stays open. */
+ *  the element stays open. */
 export const NOTE_TEXT_KEPT = "Your text is kept here.";
 
 /** The line of a note the editor could not open; `null` where nothing is

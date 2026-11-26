@@ -3,7 +3,7 @@
 //
 // The lit part is worked out once, when the hovered node or the snapshot
 // changes. A frame only asks the sets whether a node or a link is in it: one
-// lookup per element once a fade has arrived, one per unfinished fade behind
+// lookup per node or link once a fade has arrived, one per unfinished fade behind
 // it while one runs.
 
 import { easeOutCubic } from "./cameraAnimation";
@@ -29,10 +29,10 @@ function endpointId(endpoint: HighlightEndpoint): string {
 }
 
 /**
- * What stays lit for the hovered node. A collection keeps itself, the cards
+ * What stays lit for the hovered node. A collection keeps itself, the elements
  * its membership lines reach and those lines, and nothing else: a wikilink
- * or a related note between two of its cards, or a card's membership in
- * another collection, dims with the rest. A card, or no node, dims nothing,
+ * or a related note between two of its elements, or an element's membership in
+ * another collection, dims with the rest. An element, or no node, dims nothing,
  * which is `null`.
  */
 export function graphHoverHighlight(
@@ -60,7 +60,7 @@ export function graphHoverHighlight(
  */
 export interface GraphDimTransition {
   /**
-   * Where every element stood when this began: the previous transition,
+   * Where every node and link stood when this began: the previous transition,
    * frozen where it was, or null for a graph with nothing dimmed.
    */
   readonly from: GraphDimTransition | null;
@@ -95,7 +95,7 @@ function frozen(transition: GraphDimTransition, depth: number): GraphDimTransiti
 }
 
 /**
- * The transition to `next`, starting from where every element stands now. A
+ * The transition to `next`, starting from where every node and link stands now. A
  * change in the middle of a fade, the pointer crossing a pill and leaving it,
  * turns back from there instead of jumping to where the fade was heading. A
  * zero duration (reduced motion) arrives at once.
@@ -125,23 +125,23 @@ export function dimProgressAt(transition: GraphDimTransition, now: number): numb
 
 function dimmedShare(
   highlight: GraphHoverHighlight | null,
-  element: "node" | "link",
+  part: "node" | "link",
   id: string,
 ): number {
   if (!highlight) return 0;
-  const lit = element === "node" ? highlight.nodeIds : highlight.linkIds;
+  const lit = part === "node" ? highlight.nodeIds : highlight.linkIds;
   return lit.has(id) ? 0 : 1;
 }
 
 function transitionShare(
   transition: GraphDimTransition | null,
-  element: "node" | "link",
+  part: "node" | "link",
   id: string,
 ): number {
   if (!transition) return 0;
-  const to = dimmedShare(transition.to, element, id);
+  const to = dimmedShare(transition.to, part, id);
   if (transition.progress >= 1) return to;
-  const from = transitionShare(transition.from, element, id);
+  const from = transitionShare(transition.from, part, id);
   return from + (to - from) * transition.progress;
 }
 
@@ -150,13 +150,13 @@ function transitionShare(
  * `dimmedOpacity` when dimmed (`GRAPH_CONTEXT_OPACITY` of the colour law), and
  * between the two while a transition runs.
  */
-export function graphElementOpacity(
+export function graphPartOpacity(
   transition: GraphDimTransition,
-  element: "node" | "link",
+  part: "node" | "link",
   id: string,
   dimmedOpacity: number,
 ): number {
-  return 1 - transitionShare(transition, element, id) * (1 - dimmedOpacity);
+  return 1 - transitionShare(transition, part, id) * (1 - dimmedOpacity);
 }
 
 // The colour functions a browser resolves a token to. `var()` and the like

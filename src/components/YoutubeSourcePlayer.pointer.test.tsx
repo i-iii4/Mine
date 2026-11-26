@@ -3,7 +3,7 @@
 // events never reach the page; the shell opens Mine's menu while the page
 // says the pointer is over the frame. Events here are the ones WebKit sends
 // the page in each case, as a WKWebView probe recorded them on 21.11.2026:
-// the frame element's `pointerover` and `pointerout`, also under a still
+// the frame node's `pointerover` and `pointerout`, also under a still
 // pointer as the page changes, and `contextmenu` for a click on the page.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -66,7 +66,7 @@ describe("the pointer over the source video", () => {
   });
 
   // Defect 1 of the review of 21.11.2026: the video's rectangle stays under
-  // an image preview, a dialog, the dimmed Peek backdrop or the card's
+  // an image preview, a dialog, the dimmed Peek backdrop or the element's
   // header, and a click on them opened the video's menu.
   it("is not over the video once something covers the frame, though the click is inside its rectangle", async () => {
     place({ x: 100, y: 50, width: 640, height: 360 });
@@ -91,7 +91,7 @@ describe("the pointer over the source video", () => {
     const { frame, unmount } = await renderPlayer();
     fireEvent.pointerOver(frame);
     await nextFrames();
-    // The card's header over the scrolled video: WebKit's report of the
+    // The element's header over the scrolled video: WebKit's report of the
     // pointer leaving the frame is in flight, the page has the click.
     const header = document.createElement("header");
     document.body.append(header);

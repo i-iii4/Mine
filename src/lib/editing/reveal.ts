@@ -1,9 +1,9 @@
 // What the editor shows as source (SPEC_EDITING.md, Л5.2, Л5.3, Л5.5): the
-// element under the caret or inside the selection, one element and not its
+// part of the note under the caret or inside the selection, one part and not its
 // whole line, and only after the person acted (the caret the editor opens
 // with reveals nothing); a paragraph of pictures while the caret stands on
 // its lines or a selection crosses it, its source over the pictures (the
-// user's decision of 27.10.2026, as Obsidian's Live Preview); any other block
+// user's decision of 27.10.2026, as Obsidian's Live Preview); any other editor block
 // drawn as a widget only when it was opened by a click or Enter, until the
 // caret leaves it. While a change of what is shown
 // must wait (a pressed mouse button over a selection, a composition, an
@@ -12,7 +12,7 @@
 // the safe moment.
 
 import { EditorSelection, StateEffect, StateField, type EditorState, type Transaction } from "@codemirror/state";
-import { blocksOf, type EditorBlock } from "./blocks";
+import { editorBlocksOf, type EditorBlock } from "./editorBlocks";
 import { externalChange } from "./reloadDiff";
 
 /** Why a change of what is revealed waits (Л5.5). */
@@ -26,8 +26,8 @@ export interface RevealState {
   /** The selection reveal follows: the editor's own, carried through the
    *  changes while a rebuild waits. */
   selection: EditorSelection;
-  /** The starts of the blocks opened as source by a click or Enter (Л5.3). */
-  blocks: readonly number[];
+  /** The starts of the editor blocks opened as source by a click or Enter (Л5.3). */
+  editorBlocks: readonly number[];
   /** The starts of the paragraphs of pictures the selection stands on: they
    *  show their source over their pictures (Л5.3). */
   pictures: readonly number[];
@@ -35,10 +35,10 @@ export interface RevealState {
   waits: ReadonlySet<RevealWait>;
 }
 
-/** Show the block that starts at this position as source. */
-export const revealBlockEffect = StateEffect.define<number>({ map: (value, mapping) => mapping.mapPos(value, -1) });
-/** Draw the block that starts at this position again. */
-export const concealBlockEffect = StateEffect.define<number>({ map: (value, mapping) => mapping.mapPos(value, -1) });
+/** Show the editor block that starts at this position as source. */
+export const revealEditorBlockEffect = StateEffect.define<number>({ map: (value, mapping) => mapping.mapPos(value, -1) });
+/** Draw the editor block that starts at this position again. */
+export const concealEditorBlockEffect = StateEffect.define<number>({ map: (value, mapping) => mapping.mapPos(value, -1) });
 /** A reason to wait started or ended (Л5.5). */
 export const revealWaitEffect = StateEffect.define<{ reason: RevealWait; waiting: boolean }>();
 
@@ -57,14 +57,14 @@ function transactionWaits(tr: Transaction): boolean {
   return tr.isUserEvent("input.type.compose") || tr.annotation(externalChange) === true;
 }
 
-/** The revealed blocks the caret is still in. */
-function blocksKeptBy(state: EditorState, starts: readonly number[], selection: EditorSelection): number[] {
+/** The revealed editor blocks the caret is still in. */
+function editorBlocksKeptBy(state: EditorState, starts: readonly number[], selection: EditorSelection): number[] {
   if (starts.length === 0) return [];
   const head = selection.main.head;
-  const blocks = blocksOf(state, Math.min(...starts), Math.max(...starts));
+  const editorBlocks = editorBlocksOf(state, Math.min(...starts), Math.max(...starts));
   return starts.filter((start) => {
-    const block = blocks.find((candidate) => candidate.from === start);
-    return block !== undefined && block.from <= head && head <= block.to;
+    const editorBlock = editorBlocks.find((candidate) => candidate.from === start);
+    return editorBlock !== undefined && editorBlock.from <= head && head <= editorBlock.to;
   });
 }
 
@@ -76,12 +76,12 @@ function picturesUnder(state: EditorState, selection: EditorSelection): number[]
   const starts = new Set<number>();
   for (const range of selection.ranges) {
     if (range.empty && !state.doc.lineAt(range.head).text.includes("![")) continue;
-    for (const block of blocksOf(state, range.from, range.to)) {
-      if (block.kind !== "media") continue;
+    for (const editorBlock of editorBlocksOf(state, range.from, range.to)) {
+      if (editorBlock.kind !== "media") continue;
       const under = range.empty
-        ? block.from <= range.head && range.head <= block.to
-        : range.from < block.to && range.to > block.from;
-      if (under) starts.add(block.from);
+        ? editorBlock.from <= range.head && range.head <= editorBlock.to
+        : range.from < editorBlock.to && range.to > editorBlock.from;
+      if (under) starts.add(editorBlock.from);
     }
   }
   return [...starts].sort((a, b) => a - b);
@@ -94,13 +94,13 @@ function sameStarts(left: readonly number[], right: readonly number[]): boolean 
 /** The reveal state of the editor. */
 export const revealField = StateField.define<RevealState>({
   create(state) {
-    return { interacted: false, selection: state.selection, blocks: [], pictures: [], waits: NO_WAITS };
+    return { interacted: false, selection: state.selection, editorBlocks: [], pictures: [], waits: NO_WAITS };
   },
   update(value, tr) {
     let waits = value.waits;
-    let blocks = tr.docChanged
-      ? [...new Set(value.blocks.map((start) => tr.changes.mapPos(start, -1)))]
-      : value.blocks;
+    let editorBlocks = tr.docChanged
+      ? [...new Set(value.editorBlocks.map((start) => tr.changes.mapPos(start, -1)))]
+      : value.editorBlocks;
     let pictures = tr.docChanged
       ? [...new Set(value.pictures.map((start) => tr.changes.mapPos(start, -1)))]
       : value.pictures;
@@ -111,20 +111,20 @@ export const revealField = StateField.define<RevealState>({
         if (effect.value.waiting) next.add(effect.value.reason);
         else next.delete(effect.value.reason);
         waits = next;
-      } else if (effect.is(revealBlockEffect)) {
-        if (!blocks.includes(effect.value)) blocks = [...blocks, effect.value].sort((a, b) => a - b);
+      } else if (effect.is(revealEditorBlockEffect)) {
+        if (!editorBlocks.includes(effect.value)) editorBlocks = [...editorBlocks, effect.value].sort((a, b) => a - b);
         explicit = true;
-      } else if (effect.is(concealBlockEffect)) {
-        blocks = blocks.filter((start) => start !== effect.value);
+      } else if (effect.is(concealEditorBlockEffect)) {
+        editorBlocks = editorBlocks.filter((start) => start !== effect.value);
         explicit = true;
       }
     }
     const interacted = value.interacted || interacts(tr) || explicit;
     const waiting = waits.size > 0 || transactionWaits(tr);
     const selection = waiting ? value.selection.map(tr.changes) : tr.newSelection;
-    if (!waiting && !explicit && blocks.length > 0 && (tr.selection || tr.docChanged)) {
-      const kept = blocksKeptBy(tr.state, blocks, selection);
-      if (!sameStarts(kept, blocks)) blocks = kept;
+    if (!waiting && !explicit && editorBlocks.length > 0 && (tr.selection || tr.docChanged)) {
+      const kept = editorBlocksKeptBy(tr.state, editorBlocks, selection);
+      if (!sameStarts(kept, editorBlocks)) editorBlocks = kept;
     }
     if (!waiting && interacted) {
       const under = picturesUnder(tr.state, selection);
@@ -133,17 +133,17 @@ export const revealField = StateField.define<RevealState>({
     if (
       interacted === value.interacted
       && selection.eq(value.selection)
-      && sameStarts(blocks, value.blocks)
+      && sameStarts(editorBlocks, value.editorBlocks)
       && sameStarts(pictures, value.pictures)
       && waits === value.waits
     ) {
       return value;
     }
-    return { interacted, selection, blocks, pictures, waits };
+    return { interacted, selection, editorBlocks, pictures, waits };
   },
 });
 
-/** How a position or a selection touches an element for reveal. */
+/** How a position or a selection touches a part of the note for reveal. */
 export type RevealReach =
   /** The caret anywhere from its start to its end, both ends included. */
   | "touch"
@@ -151,7 +151,7 @@ export type RevealReach =
    *  so the caret at the start of the task's text keeps the box. */
   | "inside";
 
-/** Whether the element from `from` to `to` shows its source (Л5.2). */
+/** Whether the part from `from` to `to` shows its source (Л5.2). */
 export function isRevealed(reveal: RevealState, from: number, to: number, reach: RevealReach = "touch"): boolean {
   if (!reveal.interacted) return false;
   return reveal.selection.ranges.some((range) => {
@@ -162,14 +162,14 @@ export function isRevealed(reveal: RevealState, from: number, to: number, reach:
   });
 }
 
-/** Whether `block` is shown as source. */
-export function isBlockRevealed(reveal: RevealState, block: EditorBlock): boolean {
-  return block.kind === "media" ? reveal.pictures.includes(block.from) : reveal.blocks.includes(block.from);
+/** Whether `editorBlock` is shown as source. */
+export function isEditorBlockRevealed(reveal: RevealState, editorBlock: EditorBlock): boolean {
+  return editorBlock.kind === "media" ? reveal.pictures.includes(editorBlock.from) : reveal.editorBlocks.includes(editorBlock.from);
 }
 
-/** Whether the main selection is exactly `block`: the block is chosen
+/** Whether the main selection is exactly `editorBlock`: the editor block is chosen
  *  (Л5.3, Л8.4). */
-export function isBlockSelected(state: EditorState, block: EditorBlock): boolean {
+export function isEditorBlockSelected(state: EditorState, editorBlock: EditorBlock): boolean {
   const main = state.selection.main;
-  return main.from === block.from && main.to === block.to && !main.empty;
+  return main.from === editorBlock.from && main.to === editorBlock.to && !main.empty;
 }

@@ -1,5 +1,5 @@
 import { scrollBehavior, springMotion, useMotionLevel } from "@/lib/motion";
-import { holdScrollUnderCardPress } from "@/lib/cardPressScroll";
+import { holdScrollUnderElementPress } from "@/lib/elementPressScroll";
 import { lastInputIsKey } from "@/lib/motionInput";
 import { tagRowSortTransition } from "@/lib/tagRowDragOverlay";
 import {
@@ -29,9 +29,9 @@ import { CSS } from "@dnd-kit/utilities";
 import { Plus } from "lucide-react";
 import { CollectionMenu, type CollectionMenuHandle } from "./CollectionMenu";
 import { bindingLabel } from "@/lib/commandBinding";
-import type { IndexedElement, LightElement, TagCount, PreviewCard } from "@/types";
+import type { IndexedElement, LightElement, TagCount, PreviewElement } from "@/types";
 import type { MembershipAnswer } from "@/components/CollectionPicker";
-import { getBlock } from "@/lib/commands";
+import { getElement } from "@/lib/commands";
 import { collectionNameRefusal } from "@/hooks/useCollectionNameRefusal";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { NAME_REFUSED_SHAKE_MS, useNameEdit, type NameEdit } from "@/hooks/useNameEdit";
@@ -61,17 +61,17 @@ import { observeTextClip } from "@/lib/textClip";
 import {
   applySelectionMembership,
   setHoveredCollectionRow,
-  useCardSelectionSummary,
-  useRowConnectedToHoveredCard,
+  useElementSelectionSummary,
+  useRowConnectedToHoveredElement,
 } from "@/lib/collectionHover";
 import { scheduleAfterOptimisticUiUpdate } from "@/lib/groupSelection";
-import { publishCollectionOrder } from "@/lib/cardCollections";
+import { publishCollectionOrder } from "@/lib/elementCollections";
 import { movedByKey, scrollSidebarRowIntoView } from "@/lib/sidebarKeyboardFocus";
-import { SIDEBAR_THUMBNAIL_DRAG_ID_PREFIX, type BlockDragData } from "@/lib/blockDrag";
+import { SIDEBAR_THUMBNAIL_DRAG_ID_PREFIX, type ElementDragData } from "@/lib/elementDrag";
 import { HoverIntentDragWatch, useHoverIntent } from "@/hooks/useHoverIntent";
 import { RestingPointer } from "@/lib/restingPointer";
 import { HoverPreviewWindowSurface, useHoverPreviewWindow } from "./HoverPreviewWindow";
-import { ReadOnlyCardPreview } from "./Card";
+import { ReadOnlyElementPreview } from "./FeedElement";
 import {
   CollectionHoverPreview,
   SIDEBAR_PREVIEW_TILE_FILL_CLASS,
@@ -81,9 +81,9 @@ import {
   type CollectionPreviewContent,
 } from "./CollectionHoverPreview";
 import { HOVER_PREVIEW_WINDOW_WIDTH_PX, hoverPreviewBesidePanel, hoverPreviewOutsideBesidePanel } from "@/lib/hoverPreviewWindow";
-import { outsideCardContent, outsideCollectionContent, outsideLook } from "@/lib/outsidePreviewSource";
+import { outsideElementContent, outsideCollectionContent, outsideLook } from "@/lib/outsidePreviewSource";
 import {
-  microPreviewFromPreviewCard,
+  microPreviewFromPreviewElement,
   microPreviewImageClass,
   useMicroPreviewPicture,
   type MicroPreviewPicture,
@@ -99,10 +99,10 @@ import { springStyle } from "@/lib/spring";
 /// (SidebarOverlay.tsx). The width does not inherit, so a frame of a drag
 /// restyles these parts and nothing under them.
 type SidebarWidthSource = {
-  ref: ((element: HTMLElement | null) => (() => void) | undefined) | undefined;
+  ref: ((node: HTMLElement | null) => (() => void) | undefined) | undefined;
   /// The same for a part that works the name's column out: beside the feed it
   /// takes the sidebar's open width, which a collapse leaves alone.
-  columnsRef: ((element: HTMLElement | null) => (() => void) | undefined) | undefined;
+  columnsRef: ((node: HTMLElement | null) => (() => void) | undefined) | undefined;
   style: CSSProperties | undefined;
 };
 
@@ -246,26 +246,26 @@ type SidebarPreviewTarget = {
 };
 
 /// A thumbnail or a collection's name under the pointer, as the preview
-/// window takes it: a thumbnail's card, or the collection (С7.12), whose
+/// window takes it: a thumbnail's element, or the collection (С7.12), whose
 /// key and slug are `collection:<rowKey>`.
-type SidebarPreviewWindowTarget = SidebarPreviewTarget & { element: Element };
+type SidebarPreviewWindowTarget = SidebarPreviewTarget & { node: Element };
 
-/// What the window shows: a thumbnail's card, or a collection over its name.
-type SidebarPreviewContent = { kind: "card"; block: LightElement | IndexedElement } | CollectionPreviewContent;
+/// What the window shows: a thumbnail's element, or a collection over its name.
+type SidebarPreviewContent = { kind: "element"; element: LightElement | IndexedElement } | CollectionPreviewContent;
 
 /// The key and slug of a row's collection as the window's target.
 const COLLECTION_PREVIEW_PREFIX = "collection:";
 
-type CardMenuPoint = {
+type ElementMenuPoint = {
   x: number;
   y: number;
 };
 
-/** The row's Connect / Connected / Disconnect button: for the expanded card,
+/** The row's Connect / Connected / Disconnect button: for the expanded element,
  *  or for the whole feed selection (SPEC_ELEMENT_STATES.md, С6). */
 type SidebarRowLinkEditor = {
   checked: boolean;
-  /** Some but not all selected cards are in the collection: `connected/total`. */
+  /** Some but not all selected elements are in the collection: `connected/total`. */
   partial?: string;
   /** Edits the feed selection: the row stays reorderable and renamable. */
   forSelection?: boolean;
@@ -298,14 +298,14 @@ interface SidebarProps {
   /// answers for every known collection, empty ones included, so a key that
   /// is missing means the read has not answered for that row yet: the row
   /// then draws placeholder tiles in place of its thumbnails.
-  channelPreviews: Map<string, PreviewCard[]>;
+  channelPreviews: Map<string, PreviewElement[]>;
   /// The space's previews are still being built in the background. The read
-  /// returns only cards whose thumbnail exists, so until the pass ends a row
-  /// tops its real thumbnails up with placeholder tiles, one per card still
+  /// returns only elements whose thumbnail exists, so until the pass ends a row
+  /// tops its real thumbnails up with placeholder tiles, one per element still
   /// waiting, up to what the strip holds. Without it a row shows only the
   /// thumbnails that exist.
   previewsPending?: boolean;
-  totalBlocks: number | null;
+  totalElements: number | null;
   isDropDragging: boolean;
   /// A collection row is being reordered. Separate from `isDropDragging`
   /// because the two gestures need opposite pointer behaviour: a drop reads
@@ -325,22 +325,22 @@ interface SidebarProps {
   /** Why a collection could not be called `name` (renamed from `oldTag`, or
    *  created when it is null), or null; asked while the name is typed. */
   onCheckCollectionName?: (oldTag: string | null, name: string) => Promise<string | null>;
-  onOpenBlock?: (block: IndexedElement) => void;
-  onOpenCardMenu?: (block: LightElement | IndexedElement, point: CardMenuPoint) => void;
+  onOpenElement?: (element: IndexedElement) => void;
+  onOpenElementMenu?: (element: LightElement | IndexedElement, point: ElementMenuPoint) => void;
   hoverPreviewFrozen?: boolean;
-  /// The collection row under cards dragged in another window of the same
+  /// The collection row under elements dragged in another window of the same
   /// space (`tag:<name>`): it looks as under this page's own drag
   /// (SPEC_OUTSIDE_WINDOW.md, ПК4).
   remoteDropRowKey?: string | null;
   onToggleTag?: (slug: string, tag: string, hasTag: boolean) => void;
-  onCreateAndAssign?: (tag: string, blockSlug: string) => void;
-  onRequestRename?: (block: LightElement) => void;
+  onCreateAndAssign?: (tag: string, elementSlug: string) => void;
+  onRequestRename?: (element: LightElement) => void;
   onRequestDelete?: (slug: string) => void;
   /** A row of another place was pressed. */
   onNavClick?: () => void;
-  /** The row of the place the feed stands on was pressed over an open card:
-   *  no move, the card closes. */
-  onCardClose?: () => void;
+  /** The row of the place the feed stands on was pressed over an open element:
+   *  no move, the element closes. */
+  onElementClose?: () => void;
   onScrollToTop?: () => void;
   keyboardNavigationFocus?: SidebarKeyboardNavigationFocus | null;
   /** The row holding the keyboard's focus (SPEC_KEYBOARD.md, «Sidebar»); the page
@@ -350,10 +350,10 @@ interface SidebarProps {
   /** ⌘-click on a row opens its route in a new tab, ⇧⌘-click in a new window
    *  (SPEC_TABS.md, В82). Absent on a page that is not a tab. */
   onOpenElsewhere?: (to: string, newWindow: boolean) => void;
-  linkedBlockSlug?: string | null;
+  linkedElementSlug?: string | null;
   linkedTags?: string[];
   onToggleLinkedTag?: (slug: string, tag: string, hasTag: boolean) => void;
-  /** Connects or disconnects every selected feed card (SPEC_ELEMENT_STATES.md, С6). */
+  /** Connects or disconnects every selected feed element (SPEC_ELEMENT_STATES.md, С6). */
   onBatchSetTag?: (slugs: string[], tag: string, connected: boolean) => MembershipAnswer;
   detailChromeClosing?: boolean;
 }
@@ -362,7 +362,7 @@ interface SidebarProps {
 /// subscription. The context updates on every `over` change — dozens of times a
 /// second while a drag crosses the list — and re-rendering the whole sidebar at
 /// that rate is what fast gestures stutter on. The shell derives the one value
-/// the core needs (the drop target row, and only for card/media/text drops) and
+/// the core needs (the drop target row, and only for element/media/text drops) and
 /// the memoised core skips every update that leaves it unchanged. A collection
 /// sort derives nothing, so during it the core does not re-render at all: only
 /// the sortable rows move, each through its own useSortable subscription.
@@ -374,7 +374,7 @@ const SidebarOpenElsewhereContext = createContext<((to: string, newWindow: boole
  *  not a prop: only the rows' frames read it. */
 type SidebarKeyboardFocusRow = {
   keyboardFocus: string | null;
-  /** Over an open card that row shows its buttons as under the pointer (SPEC_KEYBOARD.md, М5). */
+  /** Over an open element that row shows its buttons as under the pointer (SPEC_KEYBOARD.md, М5). */
   keyboardFocusShowsActions: boolean;
 };
 const SidebarKeyboardFocusRowContext = createContext<SidebarKeyboardFocusRow>({
@@ -402,7 +402,7 @@ const SidebarCore = memo(function SidebarCore({
   orderedTags,
   channelPreviews,
   previewsPending = false,
-  totalBlocks,
+  totalElements,
   isDropDragging,
   isTagDragging = false,
   isCreatingChannel,
@@ -412,17 +412,17 @@ const SidebarCore = memo(function SidebarCore({
   onRenameTag,
   onCreateChannel,
   onCheckCollectionName,
-  onOpenBlock,
-  onOpenCardMenu,
+  onOpenElement,
+  onOpenElementMenu,
   hoverPreviewFrozen = false,
   remoteDropRowKey = null,
   onNavClick,
-  onCardClose,
+  onElementClose,
   onScrollToTop,
   keyboardNavigationFocus,
   keyboardFocusRowKey = null,
   searchQuery = "",
-  linkedBlockSlug,
+  linkedElementSlug,
   linkedTags = [],
   onToggleLinkedTag,
   onBatchSetTag,
@@ -446,7 +446,7 @@ const SidebarCore = memo(function SidebarCore({
   const [editingTag, setEditingTag] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const previewTriggerRefs = useRef(new Map<string, HTMLElement>());
-  const lastPointerPointRef = useRef<CardMenuPoint | null>(null);
+  const lastPointerPointRef = useRef<ElementMenuPoint | null>(null);
   const previousHoverPreviewFrozenRef = useRef(hoverPreviewFrozen);
   // Mirror the live drag state so the deferred open timer can read the current
   // value at fire time, not the value captured when the timer was scheduled.
@@ -473,7 +473,7 @@ const SidebarCore = memo(function SidebarCore({
   // The row a slow pointer is over lights its name; a fast sweep lights none.
   const pointerRowFocusRef = useRef(false);
   // The open collection's row lights nothing: the feed already shows only its
-  // cards, as Everything's row would light them all (С3).
+  // elements, as Everything's row would light them all (С3).
   const pathnameRef = useRef(location.pathname);
   pathnameRef.current = location.pathname;
   const feedRowKey = useCallback((rowKey: string | null) => {
@@ -482,27 +482,27 @@ const SidebarCore = memo(function SidebarCore({
     const pathname = pathnameRef.current;
     return pathname === route || pathname.startsWith(`${route}/`) ? null : rowKey;
   }, []);
-  // The engine calms only what a row lights elsewhere: the feed's cards of
+  // The engine calms only what a row lights elsewhere: the feed's elements of
   // its collection (С3) and the big preview of a thumbnail. The row's own
   // name, count and button answer the pointer at once (С7.10, user's
   // decision of 02.10.2026): they are the most responsive part of the list.
   const rowIntent = useHoverIntent(({ chosen }) => {
     setHoveredCollectionRow(feedRowKey(chosen));
   });
-  // The one preview window over the rows, as the open card's panel's (С7.11).
+  // The one preview window over the rows, as the open element's panel's (С7.11).
   const [previewPointer] = useState(() => new RestingPointer());
   // What a collection's window holds is what the row's strip already holds:
   // no read (SPEC_SIDEBAR_STRIP.md, ЛМ1).
   const collectionSourceRef = useRef<{
-    channelPreviews: Map<string, PreviewCard[]>;
+    channelPreviews: Map<string, PreviewElement[]>;
     visibleTags: readonly TagCount[];
-    totalBlocks: number | null;
+    totalElements: number | null;
     previewsPending: boolean;
-  }>({ channelPreviews, visibleTags: [], totalBlocks, previewsPending });
+  }>({ channelPreviews, visibleTags: [], totalElements, previewsPending });
   const readPreviewContent = useCallback(async (slug: string): Promise<SidebarPreviewContent | null> => {
     if (!slug.startsWith(COLLECTION_PREVIEW_PREFIX)) {
-      const block = await getBlock(slug);
-      return block ? { kind: "card", block } : null;
+      const element = await getElement(slug);
+      return element ? { kind: "element", element } : null;
     }
     const rowKey = slug.slice(COLLECTION_PREVIEW_PREFIX.length);
     const source = collectionSourceRef.current;
@@ -510,8 +510,8 @@ const SidebarCore = memo(function SidebarCore({
       return collectionPreviewContent({
         rowKey,
         name: "Everything",
-        count: source.totalBlocks ?? 0,
-        cards: source.channelPreviews.get("__all__"),
+        count: source.totalElements ?? 0,
+        elements: source.channelPreviews.get("__all__"),
         previewsPending: source.previewsPending,
       });
     }
@@ -522,13 +522,13 @@ const SidebarCore = memo(function SidebarCore({
       rowKey,
       name: collectionRefLabel(tag),
       count: row.count,
-      cards: source.channelPreviews.get(tag),
+      elements: source.channelPreviews.get(tag),
       previewsPending: source.previewsPending,
     });
   }, []);
   const previewWindow = useHoverPreviewWindow<SidebarPreviewWindowTarget, SidebarPreviewContent>({
     intent: rowIntent,
-    readCard: readPreviewContent,
+    readElement: readPreviewContent,
     place: hoverPreviewBesidePanel(
       () => navRef.current?.closest("[data-sidebar-panel]")?.getBoundingClientRect() ?? null,
       "after",
@@ -539,7 +539,7 @@ const SidebarCore = memo(function SidebarCore({
       panel: () => navRef.current?.closest("[data-sidebar-panel]")?.getBoundingClientRect() ?? null,
       side: "after",
       look: () => (vaultPath ? outsideLook(vaultPath, thumbsRootPath ?? null) : null),
-      content: (content) => (content.kind === "card" ? outsideCardContent(content.block) : outsideCollectionContent(content)),
+      content: (content) => (content.kind === "element" ? outsideElementContent(content.element) : outsideCollectionContent(content)),
     }),
     onShown: setHoveredPreview,
   });
@@ -633,23 +633,23 @@ const SidebarCore = memo(function SidebarCore({
     end: () => onSetCreatingChannel(false),
   });
 
-  const isLinkingBlock = !!linkedBlockSlug && !!onToggleLinkedTag;
-  const isLinkEditorActive = isLinkingBlock && !detailChromeClosing;
-  // While cards are selected in the feed, the rows describe and edit the whole
-  // selection the way they edit one card in an expanded card (С6). An expanded
-  // card takes precedence: the sidebar then belongs to it.
-  const cardSelection = useCardSelectionSummary();
-  const isSelectionEditorActive = !isLinkEditorActive && cardSelection !== null && !!onBatchSetTag;
+  const isLinkingElement = !!linkedElementSlug && !!onToggleLinkedTag;
+  const isLinkEditorActive = isLinkingElement && !detailChromeClosing;
+  // While elements are selected in the feed, the rows describe and edit the whole
+  // selection the way they edit one element in an expanded element (С6). An expanded
+  // element takes precedence: the sidebar then belongs to it.
+  const elementSelection = useElementSelectionSummary();
+  const isSelectionEditorActive = !isLinkEditorActive && elementSelection !== null && !!onBatchSetTag;
   const selectionLinkEditor = (tag: string): SidebarRowLinkEditor | undefined => {
-    if (!isSelectionEditorActive || !cardSelection || !onBatchSetTag) return undefined;
-    const connected = cardSelection.connectedByTag.get(tag) ?? 0;
-    const checked = connected === cardSelection.total;
+    if (!isSelectionEditorActive || !elementSelection || !onBatchSetTag) return undefined;
+    const connected = elementSelection.connectedByTag.get(tag) ?? 0;
+    const checked = connected === elementSelection.total;
     return {
       checked,
-      partial: connected > 0 && !checked ? `${connected}/${cardSelection.total}` : undefined,
+      partial: connected > 0 && !checked ? `${connected}/${elementSelection.total}` : undefined,
       forSelection: true,
       onToggle: () => {
-        const slugs = [...cardSelection.slugs];
+        const slugs = [...elementSelection.slugs];
         applySelectionMembership(tag, !checked);
         // A change that was not made is the tab's notice, and the
         // collections read after it put the rows back (SPEC_DEEP_AUDIT.md,
@@ -660,18 +660,18 @@ const SidebarCore = memo(function SidebarCore({
       },
     };
   };
-  // The manual order this menu draws is the order a card preview lists its
-  // collections in, as the feed card's row does (SPEC_ELEMENT_STATES.md, С10).
+  // The manual order this menu draws is the order an element preview lists its
+  // collections in, as the feed element's row does (SPEC_ELEMENT_STATES.md, С10).
   useEffect(() => {
     publishCollectionOrder(orderedTags);
   }, [orderedTags]);
   const linkedTagSet = useMemo(() => new Set(linkedTags), [linkedTags]);
-  // Every collection is listed, an open card's included (03.10.2026).
+  // Every collection is listed, an open element's included (03.10.2026).
   const visibleTags = useMemo(() => (
     filterSidebarTags(orderedTags, searchQuery)
   ), [orderedTags, searchQuery]);
   const showEverythingRow = shouldShowSidebarEverythingRow(searchQuery);
-  collectionSourceRef.current = { channelPreviews, visibleTags, totalBlocks, previewsPending };
+  collectionSourceRef.current = { channelPreviews, visibleTags, totalElements, previewsPending };
   const editingRowKey = !isLinkEditorActive && editingTag !== null
     ? `tag:${editingTag}`
     : isCreatingChannel
@@ -679,7 +679,7 @@ const SidebarCore = memo(function SidebarCore({
       : null;
   // The create row exists only while a refused name is typed again in it
   // (`+`, ⇧⌘N or Enter with a taken name in the filter). A drag never shows
-  // it: a card dropped on the filter founds a collection (decision of
+  // it: an element dropped on the filter founds a collection (decision of
   // 16.11.2026).
   const showCreateRow = isCreatingChannel;
   const activePreviewRowKey = hoveredPreview?.rowKey ?? null;
@@ -925,15 +925,15 @@ const SidebarCore = memo(function SidebarCore({
   }, [previewWindow]);
 
   // A press on a row opens its collection, or starts a drag or a menu: the
-  // collection's window goes at once, as a thumbnail's card goes when its
-  // thumbnail is pressed (С7.12). A thumbnail's card stays for its menu.
+  // collection's window goes at once, as a thumbnail's element goes when its
+  // thumbnail is pressed (С7.12). A thumbnail's element stays for its menu.
   const shownPreviewKeyRef = useRef<string | null>(null);
   shownPreviewKeyRef.current = hoveredPreview?.key ?? null;
   const dismissCollectionPreviewOnPress = useCallback(() => {
     if (shownPreviewKeyRef.current?.startsWith(COLLECTION_PREVIEW_PREFIX)) previewWindow.dismiss();
   }, [previewWindow]);
 
-  // The open preview belongs to its thumbnail. A strip update (a card saved
+  // The open preview belongs to its thumbnail. A strip update (an element saved
   // or removed, its thumbnail no longer confirmed, the row gone) can unmount
   // that thumbnail under a still pointer, and a node gone from the page never
   // reports the pointer leaving it: its unmount is that leave
@@ -972,33 +972,33 @@ const SidebarCore = memo(function SidebarCore({
     }
   }, [closePreview, hoveredPreview, hoverPreviewFrozen, pointerIsInsidePreviewTrigger]);
 
-  const openPreviewBlock = useCallback((target: SidebarPreviewTarget) => {
-    if (!onOpenBlock) return;
+  const openPreviewElement = useCallback((target: SidebarPreviewTarget) => {
+    if (!onOpenElement) return;
     closePreview();
-    void getBlock(target.slug)
-      .then((block) => {
-        if (block) {
-          onOpenBlock(block);
+    void getElement(target.slug)
+      .then((element) => {
+        if (element) {
+          onOpenElement(element);
         }
       })
       .catch((error) => {
         void error;
       });
-  }, [closePreview, onOpenBlock]);
+  }, [closePreview, onOpenElement]);
 
-  const openPreviewCardMenu = useCallback((target: SidebarPreviewTarget, point: CardMenuPoint) => {
-    if (!onOpenCardMenu) return;
+  const openPreviewElementMenu = useCallback((target: SidebarPreviewTarget, point: ElementMenuPoint) => {
+    if (!onOpenElementMenu) return;
     previewWindow.cancelPending();
-    void getBlock(target.slug)
-      .then((block) => {
-        if (block) {
-          onOpenCardMenu(block, point);
+    void getElement(target.slug)
+      .then((element) => {
+        if (element) {
+          onOpenElementMenu(element, point);
         }
       })
       .catch((error) => {
         void error;
       });
-  }, [onOpenCardMenu, previewWindow]);
+  }, [onOpenElementMenu, previewWindow]);
 
   useEffect(() => () => {
     clearSidebarRowSwitchFrame();
@@ -1080,17 +1080,17 @@ const SidebarCore = memo(function SidebarCore({
             <NavItem
               to="/"
               label="Everything"
-              count={totalBlocks}
-              cards={channelPreviews.get("__all__")}
+              count={totalElements}
+              elements={channelPreviews.get("__all__")}
               previewsPending={previewsPending}
               previewKeyPrefix="all"
-              onPreviewClick={openPreviewBlock}
-              onPreviewContextMenu={openPreviewCardMenu}
+              onPreviewClick={openPreviewElement}
+              onPreviewContextMenu={openPreviewElementMenu}
               onPreviewTriggerRef={setPreviewTriggerRef}
               activePreviewKey={hoveredPreview?.key ?? null}
               end
               onClick={onNavClick}
-              onSameClick={isLinkEditorActive ? onCardClose : onScrollToTop}
+              onSameClick={isLinkEditorActive ? onElementClose : onScrollToTop}
               rowKey="all"
               isSidebarRowFocused={effectiveSidebarRowFocusKey === "all"}
               staticConnected={isLinkEditorActive || isSelectionEditorActive}
@@ -1135,18 +1135,18 @@ const SidebarCore = memo(function SidebarCore({
                   label={collectionRefLabel(tc.tag)}
                   count={tc.count}
                   tag={tc.tag}
-                  cards={channelPreviews.get(tc.tag)}
+                  elements={channelPreviews.get(tc.tag)}
                   previewsPending={previewsPending}
                   previewKeyPrefix={`tag:${tc.tag}`}
-                  onPreviewClick={openPreviewBlock}
-                  onPreviewContextMenu={openPreviewCardMenu}
+                  onPreviewClick={openPreviewElement}
+                  onPreviewContextMenu={openPreviewElementMenu}
                   onPreviewTriggerRef={setPreviewTriggerRef}
                   activePreviewKey={hoveredPreview?.key ?? null}
                   isDropDragging={isDropDragging}
                   isEditing={!isLinkEditorActive && editingTag === tc.tag}
                   linkEditor={isLinkEditorActive ? {
                     checked,
-                    onToggle: () => onToggleLinkedTag(linkedBlockSlug, tc.tag, checked),
+                    onToggle: () => onToggleLinkedTag(linkedElementSlug, tc.tag, checked),
                   } : selectionLinkEditor(tc.tag)}
                   onDoubleClick={startRenamingTag}
                   onRenameSubmit={handleRename}
@@ -1154,7 +1154,7 @@ const SidebarCore = memo(function SidebarCore({
                   onRenameCheck={onCheckCollectionName}
                   onDelete={onDeleteTag}
                   onClick={onNavClick}
-                  onSameClick={isLinkEditorActive ? onCardClose : onScrollToTop}
+                  onSameClick={isLinkEditorActive ? onElementClose : onScrollToTop}
                   rowKey={`tag:${tc.tag}`}
                   isIntentRow={intentRowKey === `tag:${tc.tag}`}
                   isSidebarRowFocused={effectiveSidebarRowFocusKey === `tag:${tc.tag}`}
@@ -1172,9 +1172,9 @@ const SidebarCore = memo(function SidebarCore({
       {vaultPath && (
         <HoverPreviewWindowSurface
           controller={previewWindow}
-          renderCard={(content) => (content.kind === "card" ? (
-            <ReadOnlyCardPreview
-              block={content.block}
+          renderElement={(content) => (content.kind === "element" ? (
+            <ReadOnlyElementPreview
+              element={content.element}
               vaultPath={vaultPath}
               thumbsRootPath={thumbsRootPath}
               width={HOVER_PREVIEW_WINDOW_WIDTH_PX}
@@ -1197,7 +1197,7 @@ function previewTargetUnder(target: EventTarget): SidebarPreviewWindowTarget | n
   const tile = target instanceof Element ? target.closest<HTMLElement>("[data-sidebar-preview-key]") : null;
   if (!tile) return null;
   const { sidebarPreviewKey: key, sidebarPreviewRow: rowKey, sidebarPreviewSlug: slug } = tile.dataset;
-  return key && rowKey && slug ? { key, rowKey, slug, element: tile } : null;
+  return key && rowKey && slug ? { key, rowKey, slug, node: tile } : null;
 }
 
 /// A collection's name under a pointer event, as the window's target
@@ -1223,15 +1223,15 @@ function collectionTargetUnder(
   const button = row.querySelector<HTMLElement>("[data-sidebar-link-action]");
   if (button && (button === overButton || linkActionContains(button, x, y))) return null;
   const key = `${COLLECTION_PREVIEW_PREFIX}${rowKey}`;
-  return { key, rowKey, slug: key, element: row };
+  return { key, rowKey, slug: key, node: row };
 }
 
-function clientPointFromEvent(event: Event): CardMenuPoint | null {
+function clientPointFromEvent(event: Event): ElementMenuPoint | null {
   if (!(event instanceof MouseEvent)) return null;
   return { x: event.clientX, y: event.clientY };
 }
 
-function pointIsInsideRect(point: CardMenuPoint, rect: DOMRect): boolean {
+function pointIsInsideRect(point: ElementMenuPoint, rect: DOMRect): boolean {
   return point.x >= rect.left
     && point.x <= rect.right
     && point.y >= rect.top
@@ -1294,7 +1294,7 @@ const SidebarRowFrame = forwardRef<HTMLDivElement, SidebarRowFrameProps>(functio
       ref={setRefs}
       style={style}
       {...domProps}
-      // A slow pointer is on this row (С7.10), or over an open card the keyboard's
+      // A slow pointer is on this row (С7.10), or over an open element the keyboard's
       // focus, which presses the button with Enter (SPEC_KEYBOARD.md, М5): its button shows.
       data-sidebar-row-intent={isIntentRow || (holdsKeyboardFocus && keyboardFocusRow.keyboardFocusShowsActions) ? "true" : undefined}
       data-sidebar-row=""
@@ -1418,7 +1418,7 @@ function SidebarRowBody({
   end,
   label,
   count,
-  cards,
+  elements,
   previewsPending,
   previewKeyPrefix,
   rowKey,
@@ -1441,7 +1441,7 @@ function SidebarRowBody({
   label: string;
   count: number | null;
   /** `undefined` until the preview read has answered for this row. */
-  cards: PreviewCard[] | undefined;
+  elements: PreviewElement[] | undefined;
   /** The space's previews are still being built; see `SidebarProps`. */
   previewsPending: boolean;
   previewKeyPrefix: string;
@@ -1449,7 +1449,7 @@ function SidebarRowBody({
   /** The row's collection; absent on Everything. */
   sourceTag?: string;
   onPreviewClick: (target: SidebarPreviewTarget) => void;
-  onPreviewContextMenu?: (target: SidebarPreviewTarget, point: CardMenuPoint) => void;
+  onPreviewContextMenu?: (target: SidebarPreviewTarget, point: ElementMenuPoint) => void;
   onPreviewTriggerRef: (key: string, node: HTMLElement | null) => void;
   activePreviewKey: string | null;
   isCurrentRoute: boolean;
@@ -1462,10 +1462,10 @@ function SidebarRowBody({
   staticConnected?: boolean;
 }) {
   const isLinkEditor = !!linkEditor;
-  // The expanded card's editor locks the row; the selection's editor (С6) does not.
-  const isCardLinkEditor = isLinkEditor && !linkEditor.forSelection;
-  // The button stays shown when the collection holds the card, or some of the
-  // selected cards; otherwise it appears on hover over the count.
+  // The expanded element's editor locks the row; the selection's editor (С6) does not.
+  const isElementLinkEditor = isLinkEditor && !linkEditor.forSelection;
+  // The button stays shown when the collection holds the element, or some of the
+  // selected elements; otherwise it appears on hover over the count.
   const linkButtonPinned = !!linkEditor && (linkEditor.checked || linkEditor.partial !== undefined);
   // The state a key's turn of the mark lands on: Enter on the row presses the
   // button (sidebarKeyboardFocus.ts), a click with no pointer behind it. That
@@ -1490,10 +1490,10 @@ function SidebarRowBody({
   useMotionLevel();
   const linkIconSpringStyle = springStyle(springMotion());
   // A reference `Connected` replaces the count: always for Everything in an
-  // expanded card (С5), and in the feed for the collections of the card under
+  // expanded element (С5), and in the feed for the collections of the element under
   // the pointer (С4). The link editor's own buttons keep that place otherwise.
-  const connectedToHoveredCard = useRowConnectedToHoveredCard(rowKey);
-  const showConnectedPill = staticConnected || (!isLinkEditor && connectedToHoveredCard);
+  const connectedToHoveredElement = useRowConnectedToHoveredElement(rowKey);
+  const showConnectedPill = staticConnected || (!isLinkEditor && connectedToHoveredElement);
   const openElsewhere = useContext(SidebarOpenElsewhereContext);
   const handleNavLinkClick = (e: ReactMouseEvent<HTMLAnchorElement>) => {
     if (isDragging || isDropDragging) {
@@ -1514,7 +1514,7 @@ function SidebarRowBody({
     }
   };
   const handleNavLinkDoubleClick = onDoubleClick ? (e: ReactMouseEvent<HTMLAnchorElement>) => {
-    if (isCardLinkEditor) return;
+    if (isElementLinkEditor) return;
     e.preventDefault();
     onDoubleClick();
   } : undefined;
@@ -1567,7 +1567,7 @@ function SidebarRowBody({
         </SidebarRowTitleCell>
         <SidebarPreviewRail>
           <SidebarPreviewStrip
-            cards={cards}
+            elements={elements}
             {...previewHandlers}
             allowHoverPreview
           />
@@ -1718,7 +1718,7 @@ export function linkActionContains(button: HTMLElement, x: number, y: number): b
 }
 
 /// The reason a typed name is refused, right under the row being named: the
-/// notice the card's name in the path shows (05.10.2026).
+/// notice the element's name in the path shows (05.10.2026).
 function SidebarNameNotice({
   notice,
   children,
@@ -1817,7 +1817,7 @@ const NavItem = memo(function NavItem({
   to,
   label,
   count,
-  cards,
+  elements,
   previewsPending,
   previewKeyPrefix,
   onPreviewClick,
@@ -1835,12 +1835,12 @@ const NavItem = memo(function NavItem({
   label: string;
   count: number | null;
   /** `undefined` until the preview read has answered for this row. */
-  cards: PreviewCard[] | undefined;
+  elements: PreviewElement[] | undefined;
   /** The space's previews are still being built; see `SidebarProps`. */
   previewsPending: boolean;
   previewKeyPrefix: string;
   onPreviewClick: (target: SidebarPreviewTarget) => void;
-  onPreviewContextMenu?: (target: SidebarPreviewTarget, point: CardMenuPoint) => void;
+  onPreviewContextMenu?: (target: SidebarPreviewTarget, point: ElementMenuPoint) => void;
   onPreviewTriggerRef: (key: string, node: HTMLElement | null) => void;
   activePreviewKey: string | null;
   end?: boolean;
@@ -1848,7 +1848,7 @@ const NavItem = memo(function NavItem({
   onSameClick?: () => void;
   rowKey: string;
   isSidebarRowFocused: boolean;
-  /** Everything while a card is expanded: connected, and nothing can change that. */
+  /** Everything while an element is expanded: connected, and nothing can change that. */
   staticConnected?: boolean;
 }) {
   const loc = useLocation();
@@ -1865,7 +1865,7 @@ const NavItem = memo(function NavItem({
         end={end}
         label={label}
         count={count}
-        cards={cards}
+        elements={elements}
         previewsPending={previewsPending}
         previewKeyPrefix={previewKeyPrefix}
         rowKey={rowKey}
@@ -1887,7 +1887,7 @@ const TagNavItem = memo(function TagNavItem({
   label,
   count,
   tag,
-  cards,
+  elements,
   previewsPending,
   previewKeyPrefix,
   onPreviewClick,
@@ -1913,12 +1913,12 @@ const TagNavItem = memo(function TagNavItem({
   count: number;
   tag: string;
   /** `undefined` until the preview read has answered for this row. */
-  cards: PreviewCard[] | undefined;
+  elements: PreviewElement[] | undefined;
   /** The space's previews are still being built; see `SidebarProps`. */
   previewsPending: boolean;
   previewKeyPrefix: string;
   onPreviewClick: (target: SidebarPreviewTarget) => void;
-  onPreviewContextMenu?: (target: SidebarPreviewTarget, point: CardMenuPoint) => void;
+  onPreviewContextMenu?: (target: SidebarPreviewTarget, point: ElementMenuPoint) => void;
   onPreviewTriggerRef: (key: string, node: HTMLElement | null) => void;
   activePreviewKey: string | null;
   isDropDragging: boolean;
@@ -2028,7 +2028,7 @@ const TagNavItem = memo(function TagNavItem({
         onContextMenu={(event) => {
           // The row's menu opens here, at the pointer, asked for in this
           // handler; the page's own never opens. A thumbnail's right click
-          // is its card's menu and does not come here.
+          // is its element's menu and does not come here.
           event.preventDefault();
           rowMenuRef.current?.open({ x: event.clientX, y: event.clientY }, { tag, label });
         }}
@@ -2039,7 +2039,7 @@ const TagNavItem = memo(function TagNavItem({
           to={to}
           label={label}
           count={count}
-          cards={cards}
+          elements={elements}
           previewsPending={previewsPending}
           previewKeyPrefix={previewKeyPrefix}
           rowKey={rowKey}
@@ -2107,10 +2107,10 @@ function NewChannelRow({
 }
 
 /// How many placeholder tiles a strip draws while its thumbnails are on the
-/// way: one per card not shown yet, up to the `tiles` its width holds
+/// way: one per element not shown yet, up to the `tiles` its width holds
 /// (SPEC_SIDEBAR_STRIP.md, ЛМ3). `shown` is the number of real thumbnails
 /// already in the strip; they keep the first slots and the placeholders fill
-/// the rest. A row with no cards draws none.
+/// the rest. A row with no elements draws none.
 function sidebarPreviewPlaceholderCount(count: number, shown: number, tiles: number): number {
   return Math.max(0, Math.min(count, tiles) - shown);
 }
@@ -2134,7 +2134,7 @@ function useStripTileCount(): [number, (strip: HTMLDivElement | null) => (() => 
 /// the image: a strip that widens adds dozens of tiles in a frame, and every
 /// element counts (SPEC_SIDEBAR_STRIP.md, ЛМ5). The tile is the slot
 /// MicroPreviewThumbnail would draw: its fill until the picture is in, then
-/// a text thumb's card fill with its ink (MicroPreviewThumbnail.tsx).
+/// a text thumb's element fill with its ink (MicroPreviewThumbnail.tsx).
 function sidebarStripTileClass(preview: MicroPreviewModel, picture: MicroPreviewPicture): string {
   return cn(SIDEBAR_PREVIEW_TILE_LAYOUT_CLASS, sidebarTileFaceClass(preview, picture));
 }
@@ -2164,8 +2164,8 @@ function SidebarStripTileImage({ preview, picture }: { preview: MicroPreviewMode
 
 /// A strip tile without behaviour: the lifted copy of a row draws its media
 /// so.
-function SidebarStripStillTile({ card }: { card: PreviewCard }) {
-  const preview = microPreviewFromPreviewCard(card);
+function SidebarStripStillTile({ element }: { element: PreviewElement }) {
+  const preview = microPreviewFromPreviewElement(element);
   const picture = useMicroPreviewPicture(preview);
   return (
     <div
@@ -2179,25 +2179,25 @@ function SidebarStripStillTile({ card }: { card: PreviewCard }) {
   );
 }
 
-/// A card a thumbnail can open, drag and preview: one the read named.
-function hasPreviewSlug(card: PreviewCard): card is PreviewCard & { slug: string } {
-  return !!card.slug;
+/// An element a thumbnail can open, drag and preview: one the read named.
+function hasPreviewSlug(element: PreviewElement): element is PreviewElement & { slug: string } {
+  return !!element.slug;
 }
 
-/// The id a thumbnail drags under: the strip's own key for it, so the card
+/// The id a thumbnail drags under: the strip's own key for it, so the element
 /// standing in several rows and in the feed has a distinct id at each place.
 function sidebarThumbnailDragId(previewKey: string): string {
   return `${SIDEBAR_THUMBNAIL_DRAG_ID_PREFIX}${previewKey}`;
 }
 
-/// A strip's live thumbnail: a hover opens the card's preview, a click the
-/// card, a right click its menu, and a drag past the feed's threshold carries
-/// the card to a collection like a feed card (SPEC_FRONTEND.md,
+/// A strip's live thumbnail: a hover opens the element's preview, a click the
+/// element, a right click its menu, and a drag past the feed's threshold carries
+/// the element to a collection like a feed element (SPEC_FRONTEND.md,
 /// «Перетаскивание миниатюры», 09.10.2026). Memoised on plain props: a strip
 /// whose width took a tile more renders that tile alone, not every tile it
 /// already shows (SPEC_SIDEBAR_STRIP.md, ЛМ5).
 const SidebarPreviewThumbnail = memo(function SidebarPreviewThumbnail({
-  card,
+  element,
   previewKey,
   rowKey,
   sourceTag,
@@ -2206,8 +2206,8 @@ const SidebarPreviewThumbnail = memo(function SidebarPreviewThumbnail({
   onPreviewContextMenu,
   onPreviewTriggerRef,
 }: {
-  /** A card with a thumbnail and a slug. */
-  card: PreviewCard & { slug: string };
+  /** An element with a thumbnail and a slug. */
+  element: PreviewElement & { slug: string };
   /** The strip's own key for the thumbnail (`SidebarPreviewTarget.key`). */
   previewKey: string;
   rowKey: string;
@@ -2215,17 +2215,17 @@ const SidebarPreviewThumbnail = memo(function SidebarPreviewThumbnail({
   sourceTag?: string;
   isPreviewActive: boolean;
   onPreviewClick: (target: SidebarPreviewTarget) => void;
-  onPreviewContextMenu?: (target: SidebarPreviewTarget, point: CardMenuPoint) => void;
+  onPreviewContextMenu?: (target: SidebarPreviewTarget, point: ElementMenuPoint) => void;
   onPreviewTriggerRef: (key: string, node: HTMLElement | null) => void;
 }) {
   const target = useMemo<SidebarPreviewTarget>(
-    () => ({ key: previewKey, rowKey, slug: card.slug }),
-    [card.slug, previewKey, rowKey],
+    () => ({ key: previewKey, rowKey, slug: element.slug }),
+    [element.slug, previewKey, rowKey],
   );
   // The drag is bound on the first press, not when the tile mounts: a strip
   // that widens adds dozens of tiles in one frame, and a draggable each would
   // cost that frame (SPEC_SIDEBAR_STRIP.md, ЛМ5). The press itself starts it.
-  const preview = microPreviewFromPreviewCard(card);
+  const preview = microPreviewFromPreviewElement(element);
   const picture = useMicroPreviewPicture(preview);
   const tileRef = useRef<HTMLDivElement | null>(null);
   const [dragBound, setDragBound] = useState(false);
@@ -2244,7 +2244,7 @@ const SidebarPreviewThumbnail = memo(function SidebarPreviewThumbnail({
         sidebarStripTileClass(preview, picture),
         // The tile answers with its own edge, as a button's does
         // (global.css, «Thumbnail edge»).
-        // The source dims as a dragged feed card does.
+        // The source dims as a dragged feed element does.
         isDragging && "opacity-30",
       )}
       onClick={(event) => {
@@ -2260,19 +2260,19 @@ const SidebarPreviewThumbnail = memo(function SidebarPreviewThumbnail({
       }}
       // A thumbnail held at the list's edge scrolls it only as the drag
       // library does, near its edges: WebKit's own scroll of a pressed box is
-      // held off, as for a feed card (src/lib/cardPressScroll.ts).
-      onMouseDown={holdScrollUnderCardPress}
+      // held off, as for a feed element (src/lib/elementPressScroll.ts).
+      onMouseDown={holdScrollUnderElementPress}
       onPointerDown={(event) => {
         if (!dragBound) flushSync(() => setDragBound(true));
         dragPointerListenerRef.current?.(event);
         // The row behind is a sortable collection: a press on a thumbnail
-        // belongs to the card, and the row it stands in does not move.
+        // belongs to the element, and the row it stands in does not move.
         event.stopPropagation();
       }}
       data-sidebar-preview-thumbnail="trigger"
       data-sidebar-preview-key={previewKey}
       data-sidebar-preview-row={rowKey}
-      data-sidebar-preview-slug={card.slug}
+      data-sidebar-preview-slug={element.slug}
       data-thumb-edge=""
       data-sidebar-preview-active={isPreviewActive ? "true" : undefined}
       data-sidebar-preview-dragging={isDragging ? "true" : undefined}
@@ -2298,9 +2298,9 @@ const SidebarPreviewThumbnail = memo(function SidebarPreviewThumbnail({
 type SidebarThumbnailPointerListener = (event: ReactPointerEvent<HTMLDivElement>) => void;
 
 /// A thumbnail's drag, bound once the thumbnail is pressed: a drag past the
-/// feed's threshold carries the card to a collection like a feed card
+/// feed's threshold carries the element to a collection like a feed element
 /// (SPEC_FRONTEND.md, «Перетаскивание миниатюры»). It draws nothing; the
-/// thumbnail's own element is the draggable node.
+/// thumbnail's own node is the draggable one.
 function SidebarThumbnailDrag({
   dragId,
   slug,
@@ -2312,20 +2312,20 @@ function SidebarThumbnailDrag({
   dragId: string;
   slug: string;
   sourceTag?: string;
-  /** The thumbnail's element, the draggable node. */
+  /** The thumbnail's node, the draggable one. */
   tileRef: { current: HTMLDivElement | null };
   pointerListenerRef: { current: SidebarThumbnailPointerListener | undefined };
   onDraggingChange: (dragging: boolean) => void;
 }) {
-  // Only the slug: the card itself is the feed's, or is read when the drag
+  // Only the slug: the element itself is the feed's, or is read when the drag
   // begins (App, handleDndStart).
   const { listeners, setNodeRef, isDragging } = useDraggable({
     id: dragId,
     data: {
-      type: "block",
+      type: "element",
       slug,
       sourceTag,
-    } satisfies BlockDragData,
+    } satisfies ElementDragData,
   });
   useLayoutEffect(() => {
     setNodeRef(tileRef.current);
@@ -2341,7 +2341,7 @@ function SidebarThumbnailDrag({
 }
 
 function SidebarPreviewStrip({
-  cards,
+  elements,
   count,
   previewsPending = false,
   previewKeyPrefix,
@@ -2354,8 +2354,8 @@ function SidebarPreviewStrip({
   allowHoverPreview = false,
 }: {
   /** `undefined` until the preview read has answered for this row. */
-  cards: PreviewCard[] | undefined;
-  /** The row's card count; sizes the placeholder run while thumbnails are on the way. */
+  elements: PreviewElement[] | undefined;
+  /** The row's element count; sizes the placeholder run while thumbnails are on the way. */
   count: number;
   /** The space's previews are still being built; see `SidebarProps`. */
   previewsPending?: boolean;
@@ -2364,25 +2364,25 @@ function SidebarPreviewStrip({
   /** The row's collection, which a thumbnail dragged back onto keeps as is. */
   sourceTag?: string;
   onPreviewClick: (target: SidebarPreviewTarget) => void;
-  onPreviewContextMenu?: (target: SidebarPreviewTarget, point: CardMenuPoint) => void;
+  onPreviewContextMenu?: (target: SidebarPreviewTarget, point: ElementMenuPoint) => void;
   onPreviewTriggerRef: (key: string, node: HTMLElement | null) => void;
   activePreviewKey: string | null;
   allowHoverPreview?: boolean;
 }) {
-  // The strip shows as many of the row's cards as its width holds, the whole
-  // tiles and the one its edge cuts: widening draws the next cards of the
+  // The strip shows as many of the row's elements as its width holds, the whole
+  // tiles and the one its edge cuts: widening draws the next elements of the
   // list it already has, narrowing takes the tiles past the edge off the page
   // (SPEC_SIDEBAR_STRIP.md, ЛМ2).
   const [tiles, measureStrip] = useStripTileCount();
   // The count reaches the row before the thumbnails do (startup, a space
   // opening). Until they arrive the strip holds placeholder tiles in the
-  // thumbnails' own boxes rather than standing empty; the strip element itself
+  // thumbnails' own boxes rather than standing empty; the strip node itself
   // stays the same, so its width, gap and fade never move. While the space's
   // previews are still being built, the read answers with only the thumbnails
-  // that exist, so the strip keeps placeholders after them for the cards still
+  // that exist, so the strip keeps placeholders after them for the elements still
   // waiting: each new thumbnail takes the next slot in place of one.
-  const pending = cards === undefined;
-  const thumbnails = pending ? [] : firstThumbnails(cards, tiles);
+  const pending = elements === undefined;
+  const thumbnails = pending ? [] : firstThumbnails(elements, tiles);
   const placeholderCount = pending || previewsPending
     ? sidebarPreviewPlaceholderCount(count, thumbnails.length, tiles)
     : 0;
@@ -2403,16 +2403,16 @@ function SidebarPreviewStrip({
         style={{ width: sidebarStripTrackWidth(thumbnails.length + placeholderCount) }}
         data-sidebar-strip-track=""
       >
-      {thumbnails.map((card, index) => {
-        const previewKey = `${previewKeyPrefix}:${card.slug ?? index}:${index}`;
-        if (!allowHoverPreview || !card.hasThumb || !hasPreviewSlug(card)) {
+      {thumbnails.map((element, index) => {
+        const previewKey = `${previewKeyPrefix}:${element.slug ?? index}:${index}`;
+        if (!allowHoverPreview || !element.hasThumb || !hasPreviewSlug(element)) {
           // The lifted copy of a row draws its media without behaviour.
-          return <SidebarStripStillTile key={previewKey} card={card} />;
+          return <SidebarStripStillTile key={previewKey} element={element} />;
         }
         return (
           <SidebarPreviewThumbnail
             key={previewKey}
-            card={card}
+            element={element}
             previewKey={previewKey}
             rowKey={rowKey}
             sourceTag={sourceTag}
@@ -2569,7 +2569,7 @@ const DRAG_PREVIEW_NOOP = () => {};
 
 /// The lifted copy's look follows its own width from when it is laid out
 /// first (sidebarLook.ts): compact where its row is.
-const keepDragRowLook = (element: HTMLDivElement | null) => (element ? observeSidebarLook(element) : undefined);
+const keepDragRowLook = (node: HTMLDivElement | null) => (node ? observeSidebarLook(node) : undefined);
 
 /// The row copy that travels in the DragOverlay while a collection is being
 /// reordered.
@@ -2581,21 +2581,21 @@ const keepDragRowLook = (element: HTMLDivElement | null) => (element ? observeSi
 /// with `allowHoverPreview` off and no-op handlers). A control inside a drag
 /// overlay can never be interacted with, so wiring it up would only re-run
 /// effects for nothing. The lifted look (surface, border, shadow) marks the row
-/// as picked up, matching the system's floating elements.
+/// as picked up, matching the system's floating panels.
 export function SidebarTagRowDragPreview({
   label,
   count,
-  cards,
+  elements,
   previewsPending = false,
 }: {
   label: string;
   count: number;
-  cards: PreviewCard[];
+  elements: PreviewElement[];
   /** The same flag the row gets, so the lifted copy keeps the row's placeholders. */
   previewsPending?: boolean;
 }) {
   const strip = {
-    cards,
+    elements,
     count,
     previewsPending,
     previewKeyPrefix: "drag-preview",

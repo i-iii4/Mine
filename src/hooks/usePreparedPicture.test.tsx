@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installPictureDecode } from "@/test/pictureDecode";
 import { usePreparedPicture } from "./usePreparedPicture";
 
-/// SPEC_FEED_SCROLL_PERFORMANCE.md, «Подготовка картинки карточки».
+/// SPEC_FEED_SCROLL_PERFORMANCE.md, «Подготовка картинки элемента».
 
 function Picture({ src, onUndecodable }: { src: string | null; onUndecodable: () => void }) {
   const ref = usePreparedPicture(src, onUndecodable);
   return src === null ? null : <img ref={ref} src={src} alt="" />;
 }
 
-/// What the element reports once its load is over.
+/// What the `<img>` reports once its load is over.
 function settleLoad(image: HTMLImageElement, naturalWidth: number) {
   Object.defineProperty(image, "complete", { configurable: true, value: true });
   Object.defineProperty(image, "naturalWidth", { configurable: true, value: naturalWidth });
@@ -39,7 +39,7 @@ describe("usePreparedPicture", () => {
     });
   }
 
-  it("asks the engine to decode the picture once, when its element is mounted", () => {
+  it("asks the engine to decode the picture once, when its <img> is mounted", () => {
     const { container, rerender } = render(<Picture src="/thumbs/a.jpg" onUndecodable={vi.fn()} />);
 
     expect(decode).toHaveBeenCalledTimes(1);
@@ -49,7 +49,7 @@ describe("usePreparedPicture", () => {
     expect(decode).toHaveBeenCalledTimes(1);
   });
 
-  it("prepares the new source when the same element is given another one", () => {
+  it("prepares the new source when the same <img> is given another one", () => {
     const { container, rerender } = render(<Picture src="/thumbs/a.jpg" onUndecodable={vi.fn()} />);
     const image = container.querySelector("img");
 
@@ -90,7 +90,7 @@ describe("usePreparedPicture", () => {
     expect(latest).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves a picture that did not load to the element's error event", async () => {
+  it("leaves a picture that did not load to the error event of its <img>", async () => {
     const onUndecodable = vi.fn();
     const { container } = render(<Picture src="/thumbs/a.jpg" onUndecodable={onUndecodable} />);
     settleLoad(container.querySelector("img")!, 0);
@@ -100,7 +100,7 @@ describe("usePreparedPicture", () => {
     expect(onUndecodable).not.toHaveBeenCalled();
   });
 
-  it("ignores the rejection of a picture whose card went away", async () => {
+  it("ignores the rejection of a picture whose element went away", async () => {
     const onUndecodable = vi.fn();
     const { container, unmount } = render(<Picture src="/thumbs/a.jpg" onUndecodable={onUndecodable} />);
     settleLoad(container.querySelector("img")!, 640);
@@ -111,7 +111,7 @@ describe("usePreparedPicture", () => {
     expect(onUndecodable).not.toHaveBeenCalled();
   });
 
-  it("ignores the rejection of a source the element no longer shows", async () => {
+  it("ignores the rejection of a source the <img> no longer shows", async () => {
     const onUndecodable = vi.fn();
     const { container, rerender } = render(<Picture src="/thumbs/a.jpg" onUndecodable={onUndecodable} />);
     settleLoad(container.querySelector("img")!, 640);

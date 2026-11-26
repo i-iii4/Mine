@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CARD_PEEK_SPRING_MS, stepPeekSpring, peekSpringSettled, type PeekRect, type PeekSpring } from "./cardPeek";
+import { ELEMENT_PEEK_SPRING_MS, stepPeekSpring, peekSpringSettled, type PeekRect, type PeekSpring } from "./elementPeek";
 import {
   containPeekRect,
   fitImagePreviewSize,
@@ -189,7 +189,7 @@ describe("a frame of the way", () => {
     expect(imagePreviewRestTransform({ scale: 1.5, x: 1, y: 2 })).toBe("translate3d(1px, 2px, 0) scale(1.5)");
   });
 
-  it("runs on the card window's spring: no overshoot, at rest by its stop", () => {
+  it("runs on the element window's spring: no overshoot, at rest by its stop", () => {
     let spring: PeekSpring = { position: 0, velocity: 0, target: 1 };
     let previous = 0;
     let elapsed = 0;
@@ -200,13 +200,13 @@ describe("a frame of the way", () => {
       expect(spring.position).toBeLessThanOrEqual(1);
       previous = spring.position;
     }
-    expect(Math.abs(elapsed - CARD_PEEK_SPRING_MS)).toBeLessThanOrEqual(1000 / 60);
+    expect(Math.abs(elapsed - ELEMENT_PEEK_SPRING_MS)).toBeLessThanOrEqual(1000 / 60);
   });
 });
 
 describe("reading the page", () => {
-  function box(element: Element, rect: PeekRect) {
-    element.getBoundingClientRect = () => ({
+  function box(node: Element, rect: PeekRect) {
+    node.getBoundingClientRect = () => ({
       left: rect.x,
       top: rect.y,
       width: rect.width,

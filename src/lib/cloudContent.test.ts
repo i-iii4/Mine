@@ -3,7 +3,7 @@ import { CLOUD_BADGE_DELAY_MS, shouldShowCloudBadge } from "./cloudContent";
 
 describe("shouldShowCloudBadge", () => {
   it("stays hidden during ordinary fast loading", () => {
-    // A card that fills in quickly must never flash a badge: the explanation
+    // An element that fills in quickly must never flash a badge: the explanation
     // would be gone before it could be read, leaving only visual noise.
     expect(shouldShowCloudBadge(true, 0)).toBe(false);
     expect(shouldShowCloudBadge(true, CLOUD_BADGE_DELAY_MS - 1)).toBe(false);

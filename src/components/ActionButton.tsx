@@ -45,7 +45,7 @@ ActionButton.displayName = "ActionButton";
 /// moves in and the pair collapses to a plain labelled button.
 const StandardActionButton = React.forwardRef<HTMLDivElement, ActionButtonProps>(
   ({ onClick, hotkey, children, isSelected, className, readOnly, chrome = false }, ref) => {
-    // One interactive element for the whole pair. The visual button is a span
+    // One interactive node for the whole pair. The visual button is a span
     // inside it, not a nested <button>: the action name is part of the target,
     // so making the frame the only clickable thing would leave half the control
     // dead to the pointer.
@@ -97,8 +97,8 @@ const StandardActionButton = React.forwardRef<HTMLDivElement, ActionButtonProps>
         {frame}
         {hotkey ? (
           // Deliberately static on hover: the label already names the action,
-          // and lighting both halves at once turns the pair into a blinking
-          // block instead of one control.
+          // and lighting both halves at once turns the pair into one blinking
+          // patch instead of one control.
           <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
             {children}
           </span>

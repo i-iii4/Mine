@@ -65,7 +65,7 @@ const STAND_PAGE = `
     const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:8}}));
     return h(TooltipProvider,null,h(DndContext,{sensors},
       h('div',{style:{display:'flex',height:'100vh'}},h('main',{style:{position:'relative',flex:'1',minWidth:0}},
-        h(Detail,{block:base,vaultPath:'/vault',thumbsRootPath:'/thumbs',tags:[],onClose:noop,onToggleTag:noop,onCreateAndAssign:noop,onRequestRename:noop,onRequestDelete:noop,onOpenImagePreview:setPreview}))),
+        h(Detail,{element:base,vaultPath:'/vault',thumbsRootPath:'/thumbs',tags:[],onClose:noop,onToggleTag:noop,onCreateAndAssign:noop,onRequestRename:noop,onRequestDelete:noop,onOpenImagePreview:setPreview}))),
       h(ImagePreviewOverlay,{preview,onClose:()=>setPreview(null)})));
   }
   // The page's commands over the picture (user's decision of 15.11.2026), on
@@ -92,7 +92,7 @@ const STAND_PAGE = `
       h('div',{id:'page',style:{position:'fixed',inset:0,display:'flex',background:'repeating-linear-gradient(45deg,#dfe7f2 0 40px,#c9d6ea 40px 80px)'}},
         h('aside',{id:'sidebar',style:{width:shown.collapsed?0:300,flex:'none',overflow:'hidden',background:'#8aa0c8',transition:ms>0?sidebarWidthTransition({ms}):'none'}}),
         h('main',{style:{flex:1,position:'relative'}},h('img',{src:media('photo.png'),alt:'',style:{width:200,height:150,margin:40}}))),
-      h(SearchOverlay,{open:searchOpen,query:'',vaultPath:'/vault',onQueryChange:()=>undefined,onClose:()=>{setSearchOpen(false);setHandedOver(false);},onOpenBlock:()=>undefined,scrimHandedOver:searchOpen&&handedOver}),
+      h(SearchOverlay,{open:searchOpen,query:'',vaultPath:'/vault',onQueryChange:()=>undefined,onClose:()=>{setSearchOpen(false);setHandedOver(false);},onOpenElement:()=>undefined,scrimHandedOver:searchOpen&&handedOver}),
       h(ImagePreviewOverlay,{ref:handleRef,preview,onClose:()=>setPreview(null)}));
   }
   const page=new URLSearchParams(location.search).get('page');

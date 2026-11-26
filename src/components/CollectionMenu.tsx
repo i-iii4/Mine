@@ -98,7 +98,7 @@ export function CollectionMenu({
       case "rename":
         onRename(target);
         break;
-      // The collection is a page in the folder: it opens where the cards'
+      // The collection is a page in the folder: it opens where the elements'
       // Reveal in Finder opens theirs, with the space's icon.
       case "reveal":
         if (pagePath) revealInFinder(pagePath);

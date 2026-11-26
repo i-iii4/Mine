@@ -12,13 +12,13 @@ import { mediaControlsClasses } from "./mediaControls";
 
 /** The log line of a code copy that failed (Ч6.3). */
 export const COPY_CODE_FAILED_TITLE = "Could not copy the code";
-/** The log line of grammars that could not load: the block stays plain. */
+/** The log line of grammars that could not load: the Markdown block stays plain. */
 export const HIGHLIGHT_LOAD_FAILED_TITLE = "Could not load code highlighting";
 
-/** A code block's box (Ч6.1): zone level 2, the card corner, 16 px inside,
+/** A code block's box (Ч6.1): zone level 2, the element corner, 16 px inside,
  *  the system monospace at 12/20; long lines scroll inside it (Ч6.2). */
 export const CODE_BLOCK_PRE_CLASSES =
-  "m-0 overflow-x-auto whitespace-pre rounded-card bg-muted p-4 text-sm leading-5 text-foreground [font-family:var(--article-code-font)] [overflow-wrap:normal]";
+  "m-0 overflow-x-auto whitespace-pre rounded-element bg-muted p-4 text-sm leading-5 text-foreground [font-family:var(--article-code-font)] [overflow-wrap:normal]";
 
 function highlightedChildren(tree: Root): ReactNode {
   return toJsxRuntime(tree, { Fragment, jsx, jsxs });
@@ -41,8 +41,8 @@ export function CodeBlock({
   /** The code as written, without its last line break: what Copy copies. */
   code: string;
   language?: string | null;
-  /** What the block shows instead of `code` while it is not highlighted:
-   *  the elements of a `<pre>` from HTML. */
+  /** What the Markdown block shows instead of `code` while it is not highlighted:
+   *  the children of a `<pre>` from HTML. */
   children?: ReactNode;
   className?: string;
   title?: string;

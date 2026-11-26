@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { createAuditRunner } from "./browser-audit-runner.mjs";
+import { createAuditRunner, skipsSpeedAudits } from "./browser-audit-runner.mjs";
 
 const HOST = "127.0.0.1";
 const STARTUP_TIMEOUT_MS = 20_000;
@@ -160,7 +160,9 @@ async function main() {
   const onAuditChildChange = (child) => {
     activeAudit = child;
   };
-  const runner = createAuditRunner();
+  const runner = createAuditRunner({ skipSpeed: skipsSpeedAudits() });
+  // The audits that measure time, left out between parts (skipsSpeedAudits).
+  const SPEED = { speed: true };
   const { runAudit } = runner;
   const shutdown = (signal) => {
     if (shuttingDown) return;
@@ -187,7 +189,7 @@ async function main() {
     await runAudit("scripts/feed-images-audit.mjs", {}, onAuditChildChange);
     // WebKit and Chromium: the page's work when a page of the feed arrives
     // and when a card changes with 7 000 cards held.
-    await runAudit("scripts/feed-growth-audit.mjs", {}, onAuditChildChange);
+    await runAudit("scripts/feed-growth-audit.mjs", {}, onAuditChildChange, [], SPEED);
     // Build their pages for production too: the graph's first paint, frames
     // and long tasks and the cold feed are the app's (AUDIT_PERFORMANCE.md, Пр3).
     await runAudit("scripts/graph-view-audit.mjs", {}, onAuditChildChange);
@@ -227,17 +229,17 @@ async function main() {
     await runAudit("scripts/editing-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/focus-ring-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/paste-feed-audit.mjs", {}, onAuditChildChange);
-    await runAudit("scripts/image-preview-motion-audit.mjs", {}, onAuditChildChange);
-    await runAudit("scripts/card-peek-motion-audit.mjs", {}, onAuditChildChange);
-    await runAudit("scripts/card-open-audit.mjs", {}, onAuditChildChange);
-    await runAudit("scripts/tooltip-motion-audit.mjs", {}, onAuditChildChange);
+    await runAudit("scripts/image-preview-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
+    await runAudit("scripts/card-peek-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
+    await runAudit("scripts/card-open-audit.mjs", {}, onAuditChildChange, [], SPEED);
+    await runAudit("scripts/tooltip-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/swipe-scroller-audit.mjs", {}, onAuditChildChange);
     // WebKit: the search overlay's answers to typed and erased text, and its
     // list's scrolling under the pointer.
     await runAudit("scripts/search-overlay-audit.mjs", {}, onAuditChildChange);
     // The browser's measures only: the Rust test of the save's time builds
     // the tests optimised and runs with `bun run test:editing-perf`.
-    await runAudit("scripts/editing-perf-audit.mjs", {}, onAuditChildChange, ["--skip-rust"]);
+    await runAudit("scripts/editing-perf-audit.mjs", {}, onAuditChildChange, ["--skip-rust"], SPEED);
   } finally {
     process.removeListener("SIGINT", interrupt);
     process.removeListener("SIGTERM", terminate);

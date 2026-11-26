@@ -476,7 +476,7 @@ pub enum TabLocation {
   новее» откладывает файл версии 2 как `windows.v2.json`, а не считает его
   испорченным.
 - Привязки TypeScript перегенерируются (`bun run bindings:generate`);
-  `fetchGridBlocks` в `src/lib/commands.ts` принимает `TabLocation`.
+  `fetchGridElements` в `src/lib/commands.ts` принимает `TabLocation`.
 
 ## Открытая карточка
 
@@ -507,7 +507,7 @@ pub enum TabLocation {
 выровнены по подписям. Блоки связей используют ту же коробку, новой
 поверхности нет:
 
-- одна коробка на связь: отдельные `DetailPanelCard` для `Same URL`, автора
+- одна коробка на связь: отдельные `DetailPanelSection` для `Same URL`, автора
   или сайта, каждая следующей карточкой панели под Related notes;
 - подпись внутри коробки сверху, тем же классом и с теми же отступами, что
   подпись `Related notes`;
@@ -570,14 +570,14 @@ Related notes.
 
 ### Загрузка и обновление
 
-Хук `useCardAssociations(slug, excludeSlugs)`
-(`src/hooks/useCardAssociations.ts`):
+Хук `useElementAssociations(slug, excludeSlugs)`
+(`src/hooks/useElementAssociations.ts`):
 
-- запрашивает `listCardAssociations`, когда загружена полная карточка
+- запрашивает `listElementAssociations`, когда загружена полная карточка
   (`IndexedElement` с `related_notes`): исключения известны до первого ответа,
   строки не появляются и не исчезают повторно;
 - перечитывает при смене карточки, исключений и на событие
-  `vault-refreshed`, как `refreshFullBlock`;
+  `vault-refreshed`, как `refreshFullElement`;
 - принимает ответ, только если он для текущей карточки и его `generation` не
   меньше принятого (два обновления подряд не возвращают старые строки);
 - пока ответа нет, блоков нет (без скелетов: блоки идут последними и ничего
@@ -825,7 +825,7 @@ TabLocation`, выведенным из маршрута; все места, г�
 
 - В обоих видах (`rail` и `stacked`) блоки стоят под Related notes в порядке
   адрес, затем автор или сайт.
-- Каждый блок это своя коробка `data-detail-panel-card` с подписью внутри,
+- Каждый блок это своя коробка `data-detail-panel-section` с подписью внутри,
   та же, что у Related notes; строки `ElementRow` на поле плашки.
 - Подписи: `Same URL`; автор как написан и как кнопка, нажатие вызывает
   открытие ленты с этим автором; хост сайта текстом.
@@ -873,7 +873,7 @@ TabLocation`, выведенным из маршрута; все места, г�
 | 41.1 | Правила в ядре | `domain/element_association.rs`, ключи имён в `links.rs`, константы источников извлечения, тесты правил и инварианта кандидатов |
 | 41.2 | Индекс | миграция 6, столбцы и индексы, запись, удаление и переименование, наследование, дозаполнение, тесты |
 | 41.3 | Чтение и команды | `read_element_associations`, `list_element_associations`, `TabLocation::Author` и `list_grid_elements` по месту, `windows.json` версии 2, привязки, тесты |
-| 41.4 | Открытая карточка | общий список строк панели, блоки связей в обоих видах, `useCardAssociations`, тесты |
+| 41.4 | Открытая карточка | общий список строк панели, блоки связей в обоих видах, `useElementAssociations`, тесты |
 | 41.5 | Лента автора | место в странице вкладки, путь, подпись вкладки, боковое меню, сетка без графа, заглушка, тесты |
 | 41.6 | Канал YouTube | oEmbed в фоновом скрипте, автор в запросе сохранения, тесты |
 | 41.7 | Документы | SPEC_FRONTEND (Detail), SPEC_TABS (место автора, В47, В81), SPEC_STORAGE (столбцы), SPEC_CLIPPER (автор YouTube), DESIGN_SYSTEM (блоки), ARCHITECTURE |

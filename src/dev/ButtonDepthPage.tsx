@@ -55,11 +55,11 @@ interface Surface {
   zone: string;
 }
 
-const CARD_SURFACE: Surface = { key: "card", label: "Карточка", zone: "bg-card" };
+const ELEMENT_SURFACE: Surface = { key: "element", label: "Элемент", zone: "bg-card" };
 
 const APP_SURFACES: readonly Surface[] = [
   { key: "page", label: "Страница", zone: "bg-background" },
-  CARD_SURFACE,
+  ELEMENT_SURFACE,
   { key: "chrome", label: "Хром", zone: "bg-chrome" },
   { key: "accent", label: "Акцент", zone: "bg-accent" },
 ];
@@ -183,7 +183,7 @@ function ThemePanel({
   );
 }
 
-function ApproachBlock({
+function ApproachSection({
   approach,
   number,
   tokens,
@@ -202,8 +202,8 @@ function ApproachBlock({
       </h2>
       <p className="max-w-[860px] text-sm">{approach.summary}</p>
       <div className="grid gap-4 xl:grid-cols-2">
-        <ThemePanel theme="light" tokens={tokens.light} layers={approach.light} surfaces={APP_SURFACES} zoomOn={CARD_SURFACE} />
-        <ThemePanel theme="dark" tokens={tokens.dark} layers={approach.dark} surfaces={APP_SURFACES} zoomOn={CARD_SURFACE} />
+        <ThemePanel theme="light" tokens={tokens.light} layers={approach.light} surfaces={APP_SURFACES} zoomOn={ELEMENT_SURFACE} />
+        <ThemePanel theme="dark" tokens={tokens.dark} layers={approach.dark} surfaces={APP_SURFACES} zoomOn={ELEMENT_SURFACE} />
       </div>
       {approach.sources && (
         <div className="grid gap-1 text-sm">
@@ -237,13 +237,13 @@ export function ButtonDepthPage() {
           <h1 className="text-lg font-semibold">Объём кнопки: наш вариант и кнопки Mac</h1>
           <p className="max-w-[860px] text-sm text-muted-foreground">
             Наш вариант рядом с кнопками macOS разных лет, пересобранными на наших поверхностях. Светлая и тёмная тема
-            рядом, плюс вчетверо крупнее на карточке. У старых систем тёмной темы не было: как она пересобрана, сказано в
+            рядом, плюс вчетверо крупнее на элементе. У старых систем тёмной темы не было: как она пересобрана, сказано в
             описании.
           </p>
         </header>
 
         {DEPTH_APPROACHES.map((approach, index) => (
-          <ApproachBlock key={approach.id} approach={approach} number={index + 1} tokens={tokens} />
+          <ApproachSection key={approach.id} approach={approach} number={index + 1} tokens={tokens} />
         ))}
       </div>
     </div>

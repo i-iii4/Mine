@@ -918,14 +918,14 @@
         "src/lib/commands.ts",
         "src/lib/youtubeSource.ts",
         "src/lib/youtubeSource.test.ts",
-        "src/lib/cardLayout.ts",
-        "src/test/blocks.ts"
+        "src/lib/elementLayout.ts",
+        "src/test/elements.ts"
       ],
       "requirement": "SPEC_FRONTEND.md### Видеопрезентация источника карточки",
       "tests": [
         "src/components/Detail.test.tsx",
         "src/lib/youtubeSource.test.ts",
-        "src/lib/cardLayout.test.ts",
+        "src/lib/elementLayout.test.ts",
         "src/components/YoutubeSourcePlayer.test.tsx",
         "src/lib/commands.test.ts"
       ],
@@ -1059,36 +1059,36 @@
     },
     {
       "paths": [
-        "src/lib/cardLayout.ts",
-        "src/lib/cardLayout.preview.test.ts"
+        "src/lib/elementLayout.ts",
+        "src/lib/elementLayout.preview.test.ts"
       ],
       "requirement": "SPEC_EDITING.md### Л14. Производительность и загрузка",
       "tests": [
-        "src/lib/cardLayout.preview.test.ts"
+        "src/lib/elementLayout.preview.test.ts"
       ],
       "command": "test:frontend"
     },
     {
       "paths": [
-        "src/lib/cardLayout.ts",
-        "src/lib/cardLayout.test.ts",
-        "src/lib/cardHeight.ts",
-        "src/lib/cardHeight.test.ts",
-        "src/components/Card.tsx",
-        "src/components/Card.test.tsx"
+        "src/lib/elementLayout.ts",
+        "src/lib/elementLayout.test.ts",
+        "src/lib/elementHeight.ts",
+        "src/lib/elementHeight.test.ts",
+        "src/components/FeedElement.tsx",
+        "src/components/FeedElement.test.tsx"
       ],
       "requirement": "SPEC_ELEMENT_MEDIA_GEOMETRY.md### Закрыто 15.08.2026: три долга после основной работы",
       "tests": [
-        "src/lib/cardLayout.test.ts",
-        "src/lib/cardHeight.test.ts",
-        "src/components/Card.test.tsx"
+        "src/lib/elementLayout.test.ts",
+        "src/lib/elementHeight.test.ts",
+        "src/components/FeedElement.test.tsx"
       ],
       "command": "test:frontend"
     },
     {
       "paths": [
-        "src/lib/cardAspect.ts",
-        "src/lib/cardAspect.test.ts",
+        "src/lib/elementAspect.ts",
+        "src/lib/elementAspect.test.ts",
         "src/lib/masonryLayout.ts",
         "src/lib/masonryLayout.test.ts",
         "extension/lib/contentScriptHandover.test.ts",
@@ -1097,9 +1097,9 @@
       ],
       "requirement": "SPEC_GRID_LAYOUT_READINESS.md### Колонка карточки",
       "tests": [
-        "src/lib/cardAspect.test.ts",
+        "src/lib/elementAspect.test.ts",
         "src/lib/masonryLayout.test.ts",
-        "src/lib/cardHeight.test.ts",
+        "src/lib/elementHeight.test.ts",
         "src/components/Grid.test.tsx",
         "extension/lib/contentScriptHandover.test.ts",
         "extension/background.connection.test.ts",
@@ -1154,7 +1154,7 @@
         "src/lib/feedDisplay.test.ts",
         "src/components/FeedDisplayMenu.test.tsx",
         "src/components/MainSecondaryChrome.test.tsx",
-        "src/components/Card.test.tsx",
+        "src/components/FeedElement.test.tsx",
         "src/lib/gridLayoutReadiness.test.ts",
         "src/App.test.tsx",
         "src/components/ui/dropdown-menu.test.tsx",
@@ -1193,7 +1193,7 @@
         "src/lib/fontChoice.test.ts",
         "src/lib/fontMetrics.test.ts",
         "extension/popup/overlay-entry.test.tsx",
-        "src/components/graph/cardCorner.test.ts",
+        "src/components/graph/elementCorner.test.ts",
         "extension/background.messaging.test.ts",
         "src/lib/sidebarColumns.test.ts"
       ],
@@ -1207,7 +1207,7 @@
         "src/components/SearchOverlay.test.tsx",
         "src/components/Grid.tsx",
         "src/components/Grid.test.tsx",
-        "src/components/Grid.firstCards.test.tsx",
+        "src/components/Grid.firstElements.test.tsx",
         "src/App.tsx",
         "src/App.test.tsx",
         "src/lib/shortcutOverrides.ts",
@@ -1222,7 +1222,7 @@
         "src/lib/fontMetrics.test.ts",
         "src/components/SearchOverlay.test.tsx",
         "src/components/Grid.test.tsx",
-        "src/components/Grid.firstCards.test.tsx",
+        "src/components/Grid.firstElements.test.tsx",
         "src/App.test.tsx",
         "src/lib/shortcutOverrides.test.ts",
         "src/components/ImagePreviewOverlay.test.tsx",
@@ -1344,26 +1344,26 @@
       "paths": [
         "src/App.tsx",
         "src/App.test.tsx",
-        "src/components/Card.test.tsx",
+        "src/components/FeedElement.test.tsx",
         "src/components/GraphView.tsx",
         "src/components/GraphView.test.tsx",
         "src/components/Grid.tsx",
-        "src/components/Grid.firstCards.test.tsx",
+        "src/components/Grid.firstElements.test.tsx",
         "src/components/Grid.wordMetrics.test.tsx",
         "src/components/grid/interaction.ts",
-        "src/lib/cardLayout.ts",
-        "src/lib/cardLayout.test.ts",
-        "src/lib/cardHeight.test.ts"
+        "src/lib/elementLayout.ts",
+        "src/lib/elementLayout.test.ts",
+        "src/lib/elementHeight.test.ts"
       ],
       "requirement": "SPEC_AUDIT_FIXES.md#### В5. Лента и приложение",
       "tests": [
         "src/App.test.tsx",
-        "src/components/Card.test.tsx",
+        "src/components/FeedElement.test.tsx",
         "src/components/GraphView.test.tsx",
-        "src/components/Grid.firstCards.test.tsx",
+        "src/components/Grid.firstElements.test.tsx",
         "src/components/Grid.wordMetrics.test.tsx",
-        "src/lib/cardLayout.test.ts",
-        "src/lib/cardHeight.test.ts",
+        "src/lib/elementLayout.test.ts",
+        "src/lib/elementHeight.test.ts",
         "src/components/grid/interaction.test.ts"
       ],
       "command": "test:frontend"
@@ -1451,8 +1451,8 @@
         "src/App.test.tsx",
         "src/components/Grid.tsx",
         "src/components/Grid.test.tsx",
-        "src/components/Card.tsx",
-        "src/components/Card.test.tsx",
+        "src/components/FeedElement.tsx",
+        "src/components/FeedElement.test.tsx",
         "src/components/SearchOverlay.tsx",
         "src/components/SearchOverlay.test.tsx",
         "src/components/YoutubeSourcePlayer.tsx",
@@ -1463,8 +1463,8 @@
         "src/components/IndexingProgress.test.tsx",
         "src/components/ImagePreviewOverlay.tsx",
         "src/components/ImagePreviewOverlay.test.tsx",
-        "src/lib/cardLayout.ts",
-        "src/lib/cardLayout.test.ts",
+        "src/lib/elementLayout.ts",
+        "src/lib/elementLayout.test.ts",
         "src/lib/tagRowDragOverlay.ts",
         "src/lib/tagRowDragOverlay.test.ts"
       ],
@@ -1472,13 +1472,13 @@
       "tests": [
         "src/App.test.tsx",
         "src/components/Grid.test.tsx",
-        "src/components/Card.test.tsx",
+        "src/components/FeedElement.test.tsx",
         "src/components/SearchOverlay.test.tsx",
         "src/components/YoutubeSourcePlayer.test.tsx",
         "src/components/GraphView.test.tsx",
         "src/components/IndexingProgress.test.tsx",
         "src/components/ImagePreviewOverlay.test.tsx",
-        "src/lib/cardLayout.test.ts",
+        "src/lib/elementLayout.test.ts",
         "src/lib/tagRowDragOverlay.test.ts"
       ],
       "command": "test:frontend"
@@ -1551,12 +1551,12 @@
         "src/lib/feedDisplay.test.ts",
         "src/components/FeedDisplayMenu.tsx",
         "src/components/FeedDisplayMenu.test.tsx",
-        "src/lib/cardLayout.ts",
-        "src/lib/cardLayout.test.ts",
-        "src/lib/cardHeight.ts",
-        "src/lib/cardHeight.test.ts",
-        "src/components/Card.tsx",
-        "src/components/Card.test.tsx",
+        "src/lib/elementLayout.ts",
+        "src/lib/elementLayout.test.ts",
+        "src/lib/elementHeight.ts",
+        "src/lib/elementHeight.test.ts",
+        "src/components/FeedElement.tsx",
+        "src/components/FeedElement.test.tsx",
         "src/components/Grid.tsx",
         "src/lib/layoutGeneration.ts",
         "src/lib/layoutGeneration.test.ts",
@@ -1566,9 +1566,9 @@
       "tests": [
         "src/lib/feedDisplay.test.ts",
         "src/components/FeedDisplayMenu.test.tsx",
-        "src/lib/cardLayout.test.ts",
-        "src/lib/cardHeight.test.ts",
-        "src/components/Card.test.tsx",
+        "src/lib/elementLayout.test.ts",
+        "src/lib/elementHeight.test.ts",
+        "src/components/FeedElement.test.tsx",
         "src/lib/layoutGeneration.test.ts",
         "src/components/Grid.emptySpace.test.tsx",
         "src/lib/gridLayoutReadiness.test.ts"
@@ -1577,19 +1577,19 @@
     },
     {
       "paths": [
-        "src/lib/cardTypography.ts",
-        "src/components/Card.tsx",
-        "src/components/Card.test.tsx",
+        "src/lib/elementTypography.ts",
+        "src/components/FeedElement.tsx",
+        "src/components/FeedElement.test.tsx",
         "src/components/SearchOverlay.tsx",
         "src/components/SearchOverlay.test.tsx",
         "src/lib/fontMetrics.ts",
         "src/lib/fontMetrics.test.ts",
         "src/types/fontMetrics.ts",
-        "src/lib/cardHeight.ts"
+        "src/lib/elementHeight.ts"
       ],
       "requirement": "DESIGN_SYSTEM.md#### Веса",
       "tests": [
-        "src/components/Card.test.tsx",
+        "src/components/FeedElement.test.tsx",
         "src/components/SearchOverlay.test.tsx",
         "src/lib/fontMetrics.test.ts"
       ],
@@ -1597,18 +1597,18 @@
     },
     {
       "paths": [
-        "src/components/Card.tsx",
-        "src/components/Card.test.tsx",
-        "src/components/CardHoverMenu.tsx",
-        "src/components/CardHoverMenu.test.tsx",
+        "src/components/FeedElement.tsx",
+        "src/components/FeedElement.test.tsx",
+        "src/components/ElementHoverMenu.tsx",
+        "src/components/ElementHoverMenu.test.tsx",
         "src/styles/global.css",
         "src/lib/hoverIntent.ts",
         "src/lib/hoverIntent.test.ts",
         "src/components/Grid.tsx",
-        "src/lib/cardLift.ts",
-        "src/lib/cardLift.test.ts",
+        "src/lib/elementLift.ts",
+        "src/lib/elementLift.test.ts",
         "src/components/CollectionPicker.tsx",
-        "src/lib/cardCollections.ts",
+        "src/lib/elementCollections.ts",
         "src/lib/edgeFade.ts",
         "src/lib/settingsChanged.test.ts",
         "src/lib/selectionRing.test.ts",
@@ -1616,10 +1616,10 @@
       ],
       "requirement": "SPEC_ELEMENT_STATES.md#### С8. Подъём карточки при наведении",
       "tests": [
-        "src/components/Card.test.tsx",
-        "src/components/CardHoverMenu.test.tsx",
+        "src/components/FeedElement.test.tsx",
+        "src/components/ElementHoverMenu.test.tsx",
         "src/lib/hoverIntent.test.ts",
-        "src/lib/cardLift.test.ts",
+        "src/lib/elementLift.test.ts",
         "src/components/Grid.test.tsx",
         "src/components/Sidebar.test.tsx",
         "src/lib/settingsChanged.test.ts",
@@ -1654,7 +1654,7 @@
         "src/components/EdgeStatesSection.tsx",
         "src/components/EdgeStatesSection.test.tsx",
         "src/lib/commands.ts",
-        "src/components/NotificationCard.test.tsx",
+        "src/components/NoticePanel.test.tsx",
         "src/dev/OnboardingPage.tsx",
         "src/dev/OnboardingPage.test.tsx"
       ],
@@ -1665,7 +1665,7 @@
         "src/components/EdgeStatesSection.test.tsx",
         "src/App.test.tsx",
         "src/lib/commands.test.ts",
-        "src/components/NotificationCard.test.tsx",
+        "src/components/NoticePanel.test.tsx",
         "src/dev/OnboardingPage.test.tsx"
       ],
       "command": "test:frontend"
@@ -1696,11 +1696,11 @@
     },
     {
       "paths": [
-        "src/components/NotificationCard.tsx"
+        "src/components/NoticePanel.tsx"
       ],
       "requirement": "DESIGN_SYSTEM.md#### Уведомления",
       "tests": [
-        "src/components/NotificationCard.test.tsx"
+        "src/components/NoticePanel.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -1731,45 +1731,45 @@
     },
     {
       "paths": [
-        "src/lib/cardPreviewState.ts",
-        "src/lib/cardPreviewState.test.ts",
-        "src/components/Card.tsx",
-        "src/components/Card.test.tsx"
+        "src/lib/elementPreviewState.ts",
+        "src/lib/elementPreviewState.test.ts",
+        "src/components/FeedElement.tsx",
+        "src/components/FeedElement.test.tsx"
       ],
       "requirement": "SPEC_ELEMENT_MEDIA_GEOMETRY.md### Карточка без превью",
       "tests": [
-        "src/lib/cardPreviewState.test.ts",
-        "src/components/Card.test.tsx"
+        "src/lib/elementPreviewState.test.ts",
+        "src/components/FeedElement.test.tsx"
       ],
       "command": "test:frontend"
     },
     {
       "paths": [
-        "src/lib/cardRadius.ts",
-        "src/lib/cardRadius.test.ts",
+        "src/lib/elementRadius.ts",
+        "src/lib/elementRadius.test.ts",
         "src/components/graph/contracts.ts"
       ],
       "requirement": "DESIGN_SYSTEM.md### Скругления",
       "tests": [
-        "src/lib/cardRadius.test.ts",
-        "src/components/graph/cardCorner.test.ts"
+        "src/lib/elementRadius.test.ts",
+        "src/components/graph/elementCorner.test.ts"
       ],
       "command": "test:frontend"
     },
     {
       "paths": [
-        "src/lib/blockIdentity.ts",
-        "src/lib/blockIdentity.test.ts",
-        "src/lib/blockDrag.test.ts",
-        "src/lib/cardHeightDrift.test.ts",
+        "src/lib/elementIdentity.ts",
+        "src/lib/elementIdentity.test.ts",
+        "src/lib/elementDrag.test.ts",
+        "src/lib/elementHeightDrift.test.ts",
         "src/lib/searchResultRow.test.ts",
         "src/components/Grid.gridItemMemo.test.tsx"
       ],
       "requirement": "SPEC_STORAGE.md### storage/index",
       "tests": [
-        "src/lib/blockIdentity.test.ts",
-        "src/lib/blockDrag.test.ts",
-        "src/lib/cardHeightDrift.test.ts",
+        "src/lib/elementIdentity.test.ts",
+        "src/lib/elementDrag.test.ts",
+        "src/lib/elementHeightDrift.test.ts",
         "src/lib/searchResultRow.test.ts",
         "src/components/Grid.gridItemMemo.test.tsx"
       ],
@@ -1780,10 +1780,10 @@
         "extension/popup/components/ClipperOverflowMenu.tsx",
         "extension/popup/components/VaultSelect.tsx",
         "src/components/ArticleAudioControls.tsx",
-        "src/components/GroupSelectionCardMenu.tsx",
+        "src/components/GroupSelectionElementMenu.tsx",
         "src/components/GroupSelectionCommands.tsx",
         "src/components/MenuTextTrigger.tsx",
-        "src/components/NotificationCard.tsx",
+        "src/components/NoticePanel.tsx",
         "src/components/VaultSwitcher.tsx",
         "src/components/ui/button.tsx",
         "src/components/ui/dialog.tsx",
@@ -1795,10 +1795,10 @@
         "extension/popup/components/ClipperOverflowMenu.test.tsx",
         "extension/popup/components/VaultSelect.test.tsx",
         "src/components/ArticleAudioControls.test.tsx",
-        "src/components/CardHoverMenu.test.tsx",
+        "src/components/ElementHoverMenu.test.tsx",
         "src/components/GroupSelectionCommands.test.tsx",
         "src/components/MenuTextTrigger.test.tsx",
-        "src/components/NotificationCard.test.tsx",
+        "src/components/NoticePanel.test.tsx",
         "src/components/VaultSwitcher.test.tsx",
         "src/components/ui/button.test.tsx",
         "extension/popup/overlayUnits.test.ts",
@@ -1810,12 +1810,12 @@
       "paths": [
         "src/components/graph/canvas.ts",
         "src/components/graph/contracts.ts",
-        "src/components/graph/paintCardNode.test.ts"
+        "src/components/graph/paintElementNode.test.ts"
       ],
       "requirement": "DESIGN_SYSTEM.md#### Карточка на графе",
       "tests": [
-        "src/components/graph/paintCardNode.test.ts",
-        "src/components/graph/cardCorner.test.ts"
+        "src/components/graph/paintElementNode.test.ts",
+        "src/components/graph/elementCorner.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -1968,7 +1968,7 @@
         "src/tabbar/TabBar.test.tsx",
         "src/components/Sidebar.test.tsx",
         "src/lib/floatingLayer.test.ts",
-        "src/components/graph/cardCorner.test.ts",
+        "src/components/graph/elementCorner.test.ts",
         "src/components/ui/fade-text.test.tsx"
       ],
       "command": "test:frontend"
@@ -2235,15 +2235,15 @@
     },
     {
       "paths": [
-        "src/lib/cardTabDrop.ts",
-        "src/lib/cardTabDrop.test.ts",
-        "src/components/OpenCardTabsDialog.tsx",
-        "src/components/OpenCardTabsDialog.test.tsx"
+        "src/lib/elementTabDrop.ts",
+        "src/lib/elementTabDrop.test.ts",
+        "src/components/OpenElementTabsDialog.tsx",
+        "src/components/OpenElementTabsDialog.test.tsx"
       ],
       "requirement": "SPEC_TABS.md### Перетаскивание",
       "tests": [
-        "src/lib/cardTabDrop.test.ts",
-        "src/components/OpenCardTabsDialog.test.tsx",
+        "src/lib/elementTabDrop.test.ts",
+        "src/components/OpenElementTabsDialog.test.tsx",
         "src/tabbar/TabBar.test.tsx",
         "src/tabbar/TabBarApp.test.tsx"
       ],
@@ -2280,7 +2280,7 @@
         "src/lib/spaceSelection.ts",
         "src/lib/spaceSelection.test.ts",
         "src/lib/shortcutOverrides.ts",
-        "src/components/CardHoverMenu.test.tsx",
+        "src/components/ElementHoverMenu.test.tsx",
         "src/components/Grid.tsx",
         "src/components/IndexingProgress.tsx",
         "src/components/MainSecondaryChrome.tsx",
@@ -2309,7 +2309,7 @@
         "src/components/VaultSwitcher.test.tsx",
         "src/components/grid/interaction.test.ts",
         "src/lib/shortcutOverrides.test.ts",
-        "src/components/CardHoverMenu.test.tsx",
+        "src/components/ElementHoverMenu.test.tsx",
         "src/components/MainSecondaryChrome.test.tsx",
         "src/components/YoutubeSourcePlayer.test.tsx",
         "src/lib/edgeFade.test.ts"
@@ -2346,16 +2346,16 @@
     },
     {
       "paths": [
-        "src/components/RenameBlockDialog.tsx",
+        "src/components/RenameElementDialog.tsx",
         "src/hooks/useNameEdit.ts",
-        "src/lib/blockDrag.ts",
-        "src/lib/blockDrag.test.ts"
+        "src/lib/elementDrag.ts",
+        "src/lib/elementDrag.test.ts"
       ],
-      "requirement": "SPEC_FRONTEND.md#### RenameBlockDialog",
+      "requirement": "SPEC_FRONTEND.md#### RenameElementDialog",
       "tests": [
-        "src/components/RenameBlockDialog.test.tsx",
+        "src/components/RenameElementDialog.test.tsx",
         "src/components/Sidebar.test.tsx",
-        "src/lib/blockDrag.test.ts"
+        "src/lib/elementDrag.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -2813,26 +2813,26 @@
         "src/components/ui/alert-dialog.tsx",
         "src/components/ui/button.tsx",
         "src/components/CreateCollectionDialog.tsx",
-        "src/components/DeleteBlockDialog.tsx",
-        "src/components/DeleteSelectedCardsDialog.tsx",
-        "src/components/MergeCardsDialog.tsx",
-        "src/components/RenameBlockDialog.tsx",
+        "src/components/DeleteElementDialog.tsx",
+        "src/components/DeleteSelectedElementsDialog.tsx",
+        "src/components/MergeElementsDialog.tsx",
+        "src/components/RenameElementDialog.tsx",
         "src/components/YoutubeSourcePlayer.tsx",
         "src/components/SearchOverlay.tsx",
         "src/settings/OrphansSection.tsx",
-        "src/components/DeleteBlockDialog.test.tsx",
+        "src/components/DeleteElementDialog.test.tsx",
         "src/dev/PopupsPage.tsx",
         "src/dev/PopupsPage.test.tsx"
       ],
       "requirement": "DESIGN_SYSTEM.md#### Окна",
       "tests": [
-        "src/components/DeleteBlockDialog.test.tsx",
+        "src/components/DeleteElementDialog.test.tsx",
         "src/App.test.tsx",
         "extension/popup/overlayUnits.test.ts",
         "src/components/CreateCollectionDialog.test.tsx",
-        "src/components/DeleteSelectedCardsDialog.test.tsx",
-        "src/components/MergeCardsDialog.test.tsx",
-        "src/components/RenameBlockDialog.test.tsx",
+        "src/components/DeleteSelectedElementsDialog.test.tsx",
+        "src/components/MergeElementsDialog.test.tsx",
+        "src/components/RenameElementDialog.test.tsx",
         "src/components/YoutubeSourcePlayer.test.tsx",
         "src/settings/OrphansSection.test.tsx",
         "src/dev/PopupsPage.test.tsx"
@@ -2906,17 +2906,17 @@
       "paths": [
         "src/components/Grid.tsx",
         "src/components/Grid.test.tsx",
-        "src/components/Grid.firstCards.test.tsx",
+        "src/components/Grid.firstElements.test.tsx",
         "src/components/Grid.emptySpace.test.tsx",
         "src/components/Grid.wordMetrics.test.tsx",
         "src/components/Grid.gridItemMemo.test.tsx",
-        "src/components/DeleteSelectedCardsDialog.tsx",
-        "src/components/DeleteSelectedCardsDialog.test.tsx",
+        "src/components/DeleteSelectedElementsDialog.tsx",
+        "src/components/DeleteSelectedElementsDialog.test.tsx",
         "src/components/DeleteWindowParts.tsx",
-        "src/components/DeleteBlockDialog.tsx",
-        "src/components/DeleteBlockDialog.test.tsx",
+        "src/components/DeleteElementDialog.tsx",
+        "src/components/DeleteElementDialog.test.tsx",
         "src/components/GroupSelectionCommands.tsx",
-        "src/components/GroupSelectionCardMenu.tsx",
+        "src/components/GroupSelectionElementMenu.tsx",
         "src/lib/commands.ts",
         "src/App.tsx",
         "src/App.test.tsx"
@@ -2924,10 +2924,10 @@
       "requirement": "SPEC_GROUP_SELECTION.md#### Точки входа",
       "tests": [
         "src/components/Grid.test.tsx",
-        "src/components/DeleteSelectedCardsDialog.test.tsx",
-        "src/components/DeleteBlockDialog.test.tsx",
+        "src/components/DeleteSelectedElementsDialog.test.tsx",
+        "src/components/DeleteElementDialog.test.tsx",
         "src/App.test.tsx",
-        "src/components/Grid.firstCards.test.tsx",
+        "src/components/Grid.firstElements.test.tsx",
         "src/components/Grid.emptySpace.test.tsx",
         "src/components/Grid.wordMetrics.test.tsx",
         "src/components/Grid.gridItemMemo.test.tsx",
@@ -2938,8 +2938,8 @@
     },
     {
       "paths": [
-        "src/components/DeleteBlockDialog.tsx",
-        "src/components/DeleteSelectedCardsDialog.tsx",
+        "src/components/DeleteElementDialog.tsx",
+        "src/components/DeleteSelectedElementsDialog.tsx",
         "src/components/DeleteWindowParts.tsx",
         "src/components/Sidebar.tsx",
         "src/components/Sidebar.test.tsx",
@@ -2947,10 +2947,10 @@
         "src/components/Detail.test.tsx",
         "src/components/YoutubeSourcePlayer.tsx",
         "src/components/YoutubeSourcePlayer.test.tsx",
-        "src/components/MergeCardsDialog.tsx",
-        "src/components/MergeCardsDialog.test.tsx",
-        "src/components/RenameBlockDialog.tsx",
-        "src/components/RenameBlockDialog.test.tsx",
+        "src/components/MergeElementsDialog.tsx",
+        "src/components/MergeElementsDialog.test.tsx",
+        "src/components/RenameElementDialog.tsx",
+        "src/components/RenameElementDialog.test.tsx",
         "src/components/VaultSwitcher.tsx",
         "src/components/VaultSwitcher.test.tsx",
         "src/components/CreateCollectionDialog.tsx",
@@ -2962,13 +2962,13 @@
       ],
       "requirement": "DESIGN_SYSTEM.md##### Тексты окон",
       "tests": [
-        "src/components/DeleteBlockDialog.test.tsx",
-        "src/components/DeleteSelectedCardsDialog.test.tsx",
+        "src/components/DeleteElementDialog.test.tsx",
+        "src/components/DeleteSelectedElementsDialog.test.tsx",
         "src/components/Sidebar.test.tsx",
         "src/components/Detail.test.tsx",
         "src/components/YoutubeSourcePlayer.test.tsx",
-        "src/components/MergeCardsDialog.test.tsx",
-        "src/components/RenameBlockDialog.test.tsx",
+        "src/components/MergeElementsDialog.test.tsx",
+        "src/components/RenameElementDialog.test.tsx",
         "src/components/VaultSwitcher.test.tsx",
         "src/components/CreateCollectionDialog.test.tsx",
         "src/settings/OrphansSection.test.tsx",
@@ -3078,7 +3078,7 @@
         "src/lib/collectionOrder.test.ts",
         "src/components/GroupSelectionCommands.test.tsx",
         "src/components/IndexErrorsNotice.test.tsx",
-        "src/components/CardHoverMenu.test.tsx",
+        "src/components/ElementHoverMenu.test.tsx",
         "src/lib/commandArguments.test.ts"
       ],
       "command": "test:frontend"
@@ -3317,11 +3317,11 @@
     },
     {
       "paths": [
-        "src/components/MergeCardsDialog.tsx"
+        "src/components/MergeElementsDialog.tsx"
       ],
       "requirement": "SPEC_AUDIT_FIXES.md#### Б1. Файлы и связи",
       "tests": [
-        "src/components/MergeCardsDialog.test.tsx"
+        "src/components/MergeElementsDialog.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -3528,11 +3528,11 @@
     },
     {
       "paths": [
-        "src/components/MeasureCard.test.tsx"
+        "src/components/MeasureFeedElement.test.tsx"
       ],
       "requirement": "SPEC_GRID.md#### 007: Drift diagnostics are observational until the production switch",
       "tests": [
-        "src/components/MeasureCard.test.tsx"
+        "src/components/MeasureFeedElement.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -3780,12 +3780,12 @@
     },
     {
       "paths": [
-        "src/hooks/useCardMembership.ts",
-        "src/hooks/useCardMembership.test.ts"
+        "src/hooks/useElementMembership.ts",
+        "src/hooks/useElementMembership.test.ts"
       ],
-      "requirement": "SPEC_FRONTEND.md#### CardHoverMenu",
+      "requirement": "SPEC_FRONTEND.md#### ElementHoverMenu",
       "tests": [
-        "src/hooks/useCardMembership.test.ts"
+        "src/hooks/useElementMembership.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -3813,12 +3813,12 @@
     },
     {
       "paths": [
-        "src/components/FirstCardMarker.tsx",
-        "src/components/FirstCardMarker.test.tsx"
+        "src/components/FirstElementMarker.tsx",
+        "src/components/FirstElementMarker.test.tsx"
       ],
       "requirement": "SPEC_ONBOARDING.md### Момент ценности",
       "tests": [
-        "src/components/FirstCardMarker.test.tsx"
+        "src/components/FirstElementMarker.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -3845,7 +3845,7 @@
       "requirement": "SPEC_DEEP_AUDIT.md### Решения пользователя 14.10.2026: сообщения и загрузчик видео",
       "tests": [
         "src/lib/appLog.test.ts",
-        "src/components/NotificationCard.test.tsx"
+        "src/components/NoticePanel.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -4002,12 +4002,12 @@
     },
     {
       "paths": [
-        "src/lib/cardPressScroll.ts",
-        "src/lib/cardPressScroll.test.tsx"
+        "src/lib/elementPressScroll.ts",
+        "src/lib/elementPressScroll.test.tsx"
       ],
       "requirement": "SPEC_FRONTEND.md##### Лента не прокручивается под перетаскиванием карточки",
       "tests": [
-        "src/lib/cardPressScroll.test.tsx"
+        "src/lib/elementPressScroll.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -4116,15 +4116,15 @@
         "src/components/graph/canvas.ts",
         "src/components/graph/contracts.ts",
         "src/components/graph/cameraAnimation.ts",
-        "src/components/graph/paintCardNode.test.ts",
+        "src/components/graph/paintElementNode.test.ts",
         "src/components/GraphView.tsx",
         "src/components/GraphView.test.tsx"
       ],
       "requirement": "SPEC_GRAPH_VIEW.md#### Приглушение при наведении на коллекцию",
       "tests": [
         "src/components/graph/hoverDim.test.ts",
-        "src/components/graph/paintCardNode.test.ts",
-        "src/components/graph/cardCorner.test.ts",
+        "src/components/graph/paintElementNode.test.ts",
+        "src/components/graph/elementCorner.test.ts",
         "src/components/graph/cameraAnimation.test.ts",
         "src/components/GraphView.test.tsx"
       ],
@@ -4414,35 +4414,35 @@
     },
     {
       "paths": [
-        "src/components/CardPeek.tsx",
-        "src/components/CardViewMenu.tsx",
+        "src/components/ElementPeek.tsx",
+        "src/components/ElementViewMenu.tsx",
         "src/components/DetailView.tsx",
         "src/components/detailFrame.ts",
         "src/components/detailMotionGate.ts",
-        "src/hooks/useCardAssociations.ts",
-        "src/lib/cardPeek.ts",
-        "src/lib/cardPeekSource.ts",
-        "src/lib/cardView.ts",
+        "src/hooks/useElementAssociations.ts",
+        "src/lib/elementPeek.ts",
+        "src/lib/elementPeekSource.ts",
+        "src/lib/elementView.ts",
         "src/components/ViewToggleIcon.tsx",
-        "src/components/CardPeek.test.tsx",
-        "src/components/CardViewMenu.test.tsx",
+        "src/components/ElementPeek.test.tsx",
+        "src/components/ElementViewMenu.test.tsx",
         "src/components/DetailView.test.tsx",
         "src/components/detailMotionGate.test.tsx",
-        "src/hooks/useCardAssociations.test.tsx",
-        "src/lib/cardPeek.test.ts",
-        "src/lib/cardPeekSource.test.ts",
-        "src/lib/cardView.test.ts"
+        "src/hooks/useElementAssociations.test.tsx",
+        "src/lib/elementPeek.test.ts",
+        "src/lib/elementPeekSource.test.ts",
+        "src/lib/elementView.test.ts"
       ],
       "requirement": "SPEC_ELEMENT_PEEK.md### Правила",
       "tests": [
-        "src/components/CardPeek.test.tsx",
-        "src/components/CardViewMenu.test.tsx",
+        "src/components/ElementPeek.test.tsx",
+        "src/components/ElementViewMenu.test.tsx",
         "src/components/DetailView.test.tsx",
         "src/components/detailMotionGate.test.tsx",
-        "src/hooks/useCardAssociations.test.tsx",
-        "src/lib/cardPeek.test.ts",
-        "src/lib/cardPeekSource.test.ts",
-        "src/lib/cardView.test.ts"
+        "src/hooks/useElementAssociations.test.tsx",
+        "src/lib/elementPeek.test.ts",
+        "src/lib/elementPeekSource.test.ts",
+        "src/lib/elementView.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -4484,7 +4484,7 @@
       "paths": [
         "src/hooks/useSidebarKeyboardFocus.ts",
         "src/hooks/useSidebarKeyboardFocus.test.tsx",
-        "src/hooks/useSidebarKeyboardFocus.card.test.tsx",
+        "src/hooks/useSidebarKeyboardFocus.element.test.tsx",
         "src/lib/sidebarKeyboardFocus.ts",
         "src/lib/sidebarKeyboardFocus.test.ts",
         "src/lib/bottomBarOverflow.ts",
@@ -4494,7 +4494,7 @@
       "requirement": "SPEC_KEYBOARD.md### Sidebar (фокус в боковом меню)",
       "tests": [
         "src/hooks/useSidebarKeyboardFocus.test.tsx",
-        "src/hooks/useSidebarKeyboardFocus.card.test.tsx",
+        "src/hooks/useSidebarKeyboardFocus.element.test.tsx",
         "src/lib/sidebarKeyboardFocus.test.ts",
         "src/lib/bottomBarOverflow.test.ts",
         "src/lib/commandBinding.test.ts"
@@ -4679,8 +4679,8 @@
     },
     {
       "paths": [
-        "src/lib/editing/blocks.ts",
-        "src/lib/editing/blocks.test.ts",
+        "src/lib/editing/editorBlocks.ts",
+        "src/lib/editing/editorBlocks.test.ts",
         "src/components/editing/EditorWidgets.tsx",
         "src/components/editing/EditorWidgets.test.tsx",
         "src/test/editingFixture.ts",
@@ -4689,7 +4689,7 @@
       ],
       "requirement": "SPEC_EDITING.md### Л8. Виджеты блоков",
       "tests": [
-        "src/lib/editing/blocks.test.ts",
+        "src/lib/editing/editorBlocks.test.ts",
         "src/components/editing/EditorWidgets.test.tsx",
         "src/styles/editor.test.ts"
       ],
@@ -4719,7 +4719,7 @@
         "src/lib/editing/tableSelection.test.ts",
         "src/lib/editing/tableEditor.test.ts",
         "src/components/editing/TableEditor.test.tsx",
-        "src/components/CardHoverMenu.test.tsx",
+        "src/components/ElementHoverMenu.test.tsx",
         "src/dev/editingTables.test.ts"
       ],
       "command": "test:frontend"
@@ -4787,14 +4787,14 @@
         "src/components/reading/readingIntents.test.ts",
         "src/lib/textSelectionDrag.ts",
         "src/components/editing/parityCorpus.test.tsx",
-        "src/components/editing/openCard.test.tsx"
+        "src/components/editing/openElement.test.tsx"
       ],
       "requirement": "SPEC_EDITING.md### Л11. Работа с открытой карточкой",
       "tests": [
         "src/lib/editing/bodyHash.test.ts",
         "src/components/reading/readingIntents.test.ts",
         "src/components/editing/parityCorpus.test.tsx",
-        "src/components/editing/openCard.test.tsx"
+        "src/components/editing/openElement.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -4807,7 +4807,7 @@
       "tests": [
         "src/components/editing/saveParse.test.tsx",
         "src/components/editing/EditorWidgets.test.tsx",
-        "src/components/editing/openCard.test.tsx"
+        "src/components/editing/openElement.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -5432,12 +5432,12 @@
     },
     {
       "paths": [
-        "src/components/CardPointMenu.test.tsx",
+        "src/components/ElementPointMenu.test.tsx",
         "src/menuPanel/MenuPanelApp.test.tsx"
       ],
       "requirement": "SPEC_FRONTEND.md#### CollectionPicker",
       "tests": [
-        "src/components/CardPointMenu.test.tsx",
+        "src/components/ElementPointMenu.test.tsx",
         "src/menuPanel/MenuPanelApp.test.tsx"
       ],
       "command": "test:frontend"
@@ -5475,13 +5475,13 @@
       "paths": [
         "src/lib/motionClasses.ts",
         "src/lib/motionClasses.test.ts",
-        "src/components/CardRowActions.tsx",
-        "src/components/CardRowActions.test.tsx"
+        "src/components/ElementRowActions.tsx",
+        "src/components/ElementRowActions.test.tsx"
       ],
       "requirement": "SPEC_MOTION_LEVELS.md#### Лента",
       "tests": [
         "src/lib/motionClasses.test.ts",
-        "src/components/CardRowActions.test.tsx"
+        "src/components/ElementRowActions.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -5510,7 +5510,7 @@
       "paths": [
         "src/lib/menuSpec.ts",
         "src/lib/menuSpec.test.ts",
-        "src/lib/cardMenuEntries.test.ts",
+        "src/lib/elementMenuEntries.test.ts",
         "src/components/MenuSpecView.tsx",
         "src/components/MenuSpecView.test.tsx",
         "src/hooks/usePanelMenu.ts",
@@ -5521,12 +5521,12 @@
         "src/hooks/useGroupSelectionMenu.test.tsx",
         "src/lib/groupSelectionMenu.ts",
         "src/lib/groupSelectionMenu.test.ts",
-        "src/lib/openCardMenus.ts",
-        "src/lib/openCardMenus.test.ts",
+        "src/lib/openElementMenus.ts",
+        "src/lib/openElementMenus.test.ts",
         "src/components/SpecPointMenu.tsx",
         "src/components/SpecPointMenu.test.tsx",
-        "src/components/NewCardCollectionPicker.tsx",
-        "src/components/NewCardCollectionPicker.test.tsx",
+        "src/components/NewElementCollectionPicker.tsx",
+        "src/components/NewElementCollectionPicker.test.tsx",
         "src/lib/displayMenu.ts",
         "src/lib/displayMenu.test.ts",
         "src/components/DisplayMenu.menuPanel.test.tsx",
@@ -5546,7 +5546,7 @@
         "src/lib/menuPanelSource.test.ts",
         "src/lib/menuPanelCommands.ts",
         "src/lib/menuMode.ts",
-        "src/lib/cardMenuEntries.ts",
+        "src/lib/elementMenuEntries.ts",
         "src/menuPanel/MenuPanelApp.tsx",
         "src/menuPanel/MenuPanelApp.test.tsx",
         "src/menuPanel/appearance.ts",
@@ -5554,22 +5554,22 @@
         "src/menuPanel/main.test.tsx",
         "src/menuPanel/menuPanel.css",
         "menu-panel.html",
-        "src/components/CardMenuPanel.test.tsx",
+        "src/components/ElementMenuPanel.test.tsx",
         "src/components/Grid.menuPanel.test.tsx",
         "src/tabbar/settingsMenu.test.ts"
       ],
       "requirement": "DESIGN_SYSTEM.md#### Меню карточки в отдельном окне: проба",
       "tests": [
         "src/lib/menuSpec.test.ts",
-        "src/lib/cardMenuEntries.test.ts",
+        "src/lib/elementMenuEntries.test.ts",
         "src/components/MenuSpecView.test.tsx",
         "src/hooks/usePanelMenu.test.tsx",
         "src/hooks/useSpecMenu.test.tsx",
         "src/hooks/useGroupSelectionMenu.test.tsx",
         "src/lib/groupSelectionMenu.test.ts",
-        "src/lib/openCardMenus.test.ts",
+        "src/lib/openElementMenus.test.ts",
         "src/components/SpecPointMenu.test.tsx",
-        "src/components/NewCardCollectionPicker.test.tsx",
+        "src/components/NewElementCollectionPicker.test.tsx",
         "src/lib/displayMenu.test.ts",
         "src/components/DisplayMenu.menuPanel.test.tsx",
         "src/settings/OpenSpaceSelect.test.tsx",
@@ -5581,7 +5581,7 @@
         "src/lib/menuPanelSource.test.ts",
         "src/menuPanel/MenuPanelApp.test.tsx",
         "src/menuPanel/main.test.tsx",
-        "src/components/CardMenuPanel.test.tsx",
+        "src/components/ElementMenuPanel.test.tsx",
         "src/components/Grid.menuPanel.test.tsx",
         "src/tabbar/settingsMenu.test.ts"
       ],
@@ -5765,8 +5765,8 @@
         "src/lib/reading/tree.test.ts",
         "src/components/reading/keptTree.test.tsx",
         "src/components/Detail.openParse.test.tsx",
-        "src/dev/cardOpenArticle.ts",
-        "src/dev/cardOpenArticle.test.ts"
+        "src/dev/elementOpenArticle.ts",
+        "src/dev/elementOpenArticle.test.ts"
       ],
       "requirement": "SPEC_READING_MODE.md### Ч0. Конвейер чтения",
       "tests": [
@@ -5774,14 +5774,14 @@
         "src/lib/reading/tree.test.ts",
         "src/components/reading/keptTree.test.tsx",
         "src/components/Detail.openParse.test.tsx",
-        "src/dev/cardOpenArticle.test.ts"
+        "src/dev/elementOpenArticle.test.ts"
       ],
       "command": "test:frontend"
     },
     {
       "paths": [
         "scripts/card-open-audit.mjs",
-        "src/dev/CardOpenAuditRoute.tsx"
+        "src/dev/ElementOpenAuditRoute.tsx"
       ],
       "requirement": "SPEC_READING_MODE.md### Ч14. Проверки",
       "tests": [
@@ -5808,12 +5808,12 @@
     },
     {
       "paths": [
-        "src/lib/cardTextIdentity.ts",
-        "src/lib/cardTextIdentity.test.ts"
+        "src/lib/elementTextIdentity.ts",
+        "src/lib/elementTextIdentity.test.ts"
       ],
       "requirement": "SPEC_GRID.md### Кэш при карточке и продолжение раскладки (15.11.2026)",
       "tests": [
-        "src/lib/cardTextIdentity.test.ts"
+        "src/lib/elementTextIdentity.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -5973,7 +5973,7 @@
         "src/components/HoverPreviewWindow.tsx",
         "src/components/Sidebar.tsx",
         "src/components/Detail.tsx",
-        "src/lib/cardCollections.ts"
+        "src/lib/elementCollections.ts"
       ],
       "requirement": "SPEC_OUTSIDE_WINDOW.md### 2. Где стоит окно превью",
       "tests": [
@@ -5986,23 +5986,23 @@
     },
     {
       "paths": [
-        "src/hooks/useCardDragAcrossWindows.ts",
-        "src/hooks/useCardDragAcrossWindows.test.tsx",
-        "src/lib/remoteCardDrop.ts",
-        "src/lib/remoteCardDrop.test.ts",
-        "src/lib/cardTabDrop.ts",
-        "src/lib/cardTabDrop.test.ts",
+        "src/hooks/useElementDragAcrossWindows.ts",
+        "src/hooks/useElementDragAcrossWindows.test.tsx",
+        "src/lib/remoteElementDrop.ts",
+        "src/lib/remoteElementDrop.test.ts",
+        "src/lib/elementTabDrop.ts",
+        "src/lib/elementTabDrop.test.ts",
         "src/App.tsx",
-        "src/components/Card.tsx",
+        "src/components/FeedElement.tsx",
         "src/outsideWindow/OutsideWindowApp.tsx"
       ],
       "requirement": "SPEC_OUTSIDE_WINDOW.md### 5. Правила",
       "tests": [
-        "src/hooks/useCardDragAcrossWindows.test.tsx",
-        "src/lib/remoteCardDrop.test.ts",
-        "src/lib/cardTabDrop.test.ts",
+        "src/hooks/useElementDragAcrossWindows.test.tsx",
+        "src/lib/remoteElementDrop.test.ts",
+        "src/lib/elementTabDrop.test.ts",
         "src/App.test.tsx",
-        "src/components/Card.test.tsx",
+        "src/components/FeedElement.test.tsx",
         "src/outsideWindow/OutsideWindowApp.test.tsx"
       ],
       "command": "test:frontend"
@@ -6031,8 +6031,8 @@
         "src/components/SidebarSearchDropTarget.tsx",
         "src/lib/sidebarDndCollision.ts",
         "src/lib/sidebarDndCollision.test.ts",
-        "src/lib/remoteCardDrop.ts",
-        "src/lib/remoteCardDrop.test.ts",
+        "src/lib/remoteElementDrop.ts",
+        "src/lib/remoteElementDrop.test.ts",
         "src/components/Sidebar.tsx",
         "src/components/Sidebar.test.tsx",
         "src/App.tsx",
@@ -6044,7 +6044,7 @@
       "requirement": "DESIGN_SYSTEM.md#### Создание коллекции",
       "tests": [
         "src/lib/sidebarDndCollision.test.ts",
-        "src/lib/remoteCardDrop.test.ts",
+        "src/lib/remoteElementDrop.test.ts",
         "src/components/Sidebar.test.tsx",
         "src/App.test.tsx",
         "src/lib/sidebarColumns.test.ts",
@@ -6075,12 +6075,12 @@
     },
     {
       "paths": [
-        "src/lib/cardAssociations.ts",
-        "src/lib/cardAssociations.test.ts"
+        "src/lib/elementAssociations.ts",
+        "src/lib/elementAssociations.test.ts"
       ],
       "requirement": "DESIGN_SYSTEM.md### Словарь сущностей (UI-нейминг)",
       "tests": [
-        "src/lib/cardAssociations.test.ts"
+        "src/lib/elementAssociations.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -6464,11 +6464,11 @@
     {
       "command": "test:frontend",
       "paths": [
-        "src/components/MeasureCard.tsx"
+        "src/components/MeasureFeedElement.tsx"
       ],
       "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
       "tests": [
-        "src/components/MeasureCard.test.tsx"
+        "src/components/MeasureFeedElement.test.tsx"
       ]
     },
     {
@@ -6479,7 +6479,7 @@
         "src/components/graph/zoom.test.ts",
         "src/lib/pasteImport.test.ts",
         "src/lib/pasteImport.ts",
-        "src/lib/cardHeightDrift.ts"
+        "src/lib/elementHeightDrift.ts"
       ],
       "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
       "tests": [
@@ -6487,7 +6487,7 @@
         "src/components/graph/physics.test.ts",
         "src/components/graph/zoom.test.ts",
         "src/lib/pasteImport.test.ts",
-        "src/lib/cardHeightDrift.test.ts"
+        "src/lib/elementHeightDrift.test.ts"
       ]
     },
     {
@@ -6535,6 +6535,79 @@
       "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
       "tests": [
         "src-tauri/src/commands/article_audio.rs"
+      ]
+    },
+    {
+      "command": "test:frontend",
+      "paths": [
+        "src/components/graph/elementCorner.test.ts",
+        "src/components/graph/nodeSize.test.ts",
+        "src/components/graph/nodeSize.ts",
+        "src/components/graph/physics.ts",
+        "src/hooks/useGridScroll.test.tsx",
+        "src/hooks/useGridScroll.ts",
+        "src/hooks/useStaleDragRecovery.test.ts",
+        "src/hooks/useStaleDragRecovery.ts",
+        "src/lib/assets.test.ts",
+        "src/lib/cloudContent.test.ts",
+        "src/lib/cloudContent.ts",
+        "src/lib/cursorContract.test.ts",
+        "src/lib/decodeQueue.ts",
+        "src/lib/gridPaging.test.ts",
+        "src/lib/gridPaging.ts",
+        "src/lib/startup.ts"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "src/components/graph/elementCorner.test.ts",
+        "src/components/graph/nodeSize.test.ts",
+        "src/components/graph/physics.test.ts",
+        "src/hooks/useGridScroll.test.tsx",
+        "src/hooks/useStaleDragRecovery.test.ts",
+        "src/lib/assets.test.ts",
+        "src/lib/cloudContent.test.ts",
+        "src/lib/cursorContract.test.ts",
+        "src/lib/decodeQueue.test.ts",
+        "src/lib/gridPaging.test.ts",
+        "src/lib/startup.test.ts"
+      ]
+    },
+    {
+      "command": "test:frontend",
+      "paths": [
+        "src/lib/legacyNames.ts",
+        "src/lib/legacyNames.test.ts"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН5. Данные на диске, в настройках и в протоколах",
+      "tests": [
+        "src/lib/legacyNames.test.ts"
+      ]
+    },
+    {
+      "command": "test:scripts",
+      "paths": [
+        "extension/popup/components/ChannelList.tsx",
+        "src/components/CloudBadge.tsx",
+        "src/components/ElementReferenceRow.tsx",
+        "src/components/ElementRow.tsx",
+        "src/components/PlayBadge.tsx",
+        "src/components/ui/menu-icon-slot.tsx",
+        "src/dev/ButtonAdaptationPage.tsx",
+        "src/dev/ButtonDepthPage.tsx",
+        "src/dev/ButtonsDecisionPage.tsx",
+        "src/dev/ConnectIconsPage.tsx",
+        "src/dev/TextLadderPage.tsx",
+        "src/dev/UiInventoryPage.tsx",
+        "src/dev/connectIconData.ts",
+        "src/hooks/usePreviewFileRetry.ts",
+        "src/lib/domSelectors.ts",
+        "src/lib/feedVideoPoster.ts",
+        "src/lib/wordWidths.ts",
+        "src/workers/fontMetrics.worker.ts"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "scripts/element-naming.test.mjs"
       ]
     }
   ],

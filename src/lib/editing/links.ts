@@ -162,8 +162,8 @@ export function carryOutLinkIntent(view: EditorView, intent: NoteInteractionInte
     case "OpenImagePreview":
     case "OpenEmbed":
     case "EnterTableCell":
-    case "SelectBlock":
-    case "RevealBlock":
+    case "SelectEditorBlock":
+    case "RevealEditorBlock":
     case "Nothing":
       return false;
     default: {
@@ -178,11 +178,11 @@ export function carryOutLinkIntent(view: EditorView, intent: NoteInteractionInte
 function linkOfEvent(view: EditorView, event: MouseEvent): EditorLink | null {
   const target = event.target;
   if (!(target instanceof Element)) return null;
-  const element = target.closest("a, .cm-md-footnote");
-  if (!element || !view.contentDOM.contains(element)) return null;
-  // A link inside a widget acts as the reading mode's own element does.
-  if (element.closest(".cm-md-block, .cm-md-inline-media")) return null;
-  return linkAt(view.state, view.posAtDOM(element, 0));
+  const node = target.closest("a, .cm-md-footnote");
+  if (!node || !view.contentDOM.contains(node)) return null;
+  // A link inside a widget acts as a link of the reading mode does.
+  if (node.closest(".cm-md-editor-block, .cm-md-inline-media")) return null;
+  return linkAt(view.state, view.posAtDOM(node, 0));
 }
 
 /** Whether an event asks to open what it hits (⌘-click on macOS). */
@@ -197,7 +197,7 @@ export function linkEventIntent(view: EditorView, event: MouseEvent): { link: Ed
   if (!link) return null;
   const intent = noteInteractionIntent({
     surface: "editing",
-    element: { kind: "link", to: link.target },
+    part: { kind: "link", to: link.target },
     event: isCommandClick(event) ? "command-click" : "click",
     revealed: isLinkRevealed(view.state, link),
   });

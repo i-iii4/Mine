@@ -5,13 +5,13 @@ import type { LightElement } from "@/types";
 declare global {
   interface Window {
     __MINE_FEED_SCROLL_AUDIT_ROUTE__?: {
-      blockCount: number;
+      elementCount: number;
       mountedAtMs: number;
     };
   }
 }
 
-const AUDIT_BLOCK_COUNT = 720;
+const AUDIT_ELEMENT_COUNT = 720;
 const AUDIT_VAULT_PATH = "/tmp/mine-feed-scroll-audit";
 const AUDIT_SAVED_AT = "2026-05-24T00:00:00.000Z";
 const AUDIT_MEDIA_ASSETS = [
@@ -28,11 +28,11 @@ const AUDIT_SOURCE_ASSETS = Array.from(
 );
 
 const auditBodies = [
-  "A compact article card with enough text to exercise normal feed wrapping and line-height measurement.",
+  "A compact article element with enough text to exercise normal feed wrapping and line-height measurement.",
   "A taller research note. It uses repeated prose, different word lengths and predictable text so the audit route produces real masonry height variation without loading source media.",
-  "A dense clipping preview that should stay readable while the scrollport jumps across the generated feed. The card is intentionally text-only: the audit target is layout and paint readiness, not asset fidelity.",
+  "A dense clipping preview that should stay readable while the scrollport jumps across the generated feed. The element is intentionally text-only: the audit target is layout and paint readiness, not asset fidelity.",
   "Short reference.",
-  "A long-form card. The paragraph is deliberately expanded to create a deeper masonry slot and to ensure the viewport has a mix of small, medium and tall cards during aggressive scroll jumps. This mirrors real collection feeds where article previews and media cards interleave with different heights.",
+  "A long-form element. The paragraph is deliberately expanded to create a deeper masonry slot and to ensure the viewport has a mix of small, medium and tall elements during aggressive scroll jumps. This mirrors real collection feeds where article previews and media elements interleave with different heights.",
 ];
 
 function makeAuditPreviewManifest(index: number): string | null {
@@ -66,11 +66,11 @@ function makeAuditPreviewManifest(index: number): string | null {
   });
 }
 
-/// A single-media card whose source geometry contradicts its artifact
+/// A single-media element whose source geometry contradicts its artifact
 /// geometry. Layout must follow the artifact; a surface that derives its width
-/// from a height reserved by some other ratio collapses away from the card
+/// from a height reserved by some other ratio collapses away from the element
 /// edge, which the audit measures.
-function makeRatioMismatchBlock(index: number): LightElement {
+function makeRatioMismatchElement(index: number): LightElement {
   const id = 100_000 + index;
   return {
     id,
@@ -99,7 +99,7 @@ function makeRatioMismatchBlock(index: number): LightElement {
       // Source claims one shape...
       width: 1200,
       height: 800,
-      // ...the artifact on disk is another. The card follows the artifact.
+      // ...the artifact on disk is another. The element follows the artifact.
       preview_width: 400,
       preview_height: 600,
       tiles: [],
@@ -111,14 +111,14 @@ function makeRatioMismatchBlock(index: number): LightElement {
   };
 }
 
-/// An article card carrying a single image whose source geometry contradicts
+/// An article element carrying a single image whose source geometry contradicts
 /// its artifact geometry.
 ///
-/// The media card above covers the same disagreement for `element_kind: media`.
+/// The media element above covers the same disagreement for `element_kind: media`.
 /// This one covers the path that used to read the source instead: an article
 /// laid out from a 1200×800 original while painting a 400×600 preview is
-/// cropped by its own card, and the crop looks deliberate.
-function makeArticleRatioMismatchBlock(index: number): LightElement {
+/// cropped by its own element, and the crop looks deliberate.
+function makeArticleRatioMismatchElement(index: number): LightElement {
   const id = 300_000 + index;
   const asset = AUDIT_MEDIA_ASSETS[index % AUDIT_MEDIA_ASSETS.length]!;
   const source = AUDIT_SOURCE_ASSETS[index % AUDIT_SOURCE_ASSETS.length]!;
@@ -149,7 +149,7 @@ function makeArticleRatioMismatchBlock(index: number): LightElement {
       // Source claims one shape...
       width: 1200,
       height: 800,
-      // ...the artifact on disk is another. The card follows the artifact.
+      // ...the artifact on disk is another. The element follows the artifact.
       preview_width: 400,
       preview_height: 600,
       tiles: [
@@ -172,14 +172,14 @@ function makeArticleRatioMismatchBlock(index: number): LightElement {
   };
 }
 
-/// An article card whose artifact exists but has never been measured.
+/// An article element whose artifact exists but has never been measured.
 ///
 /// The state every preview written before the manifest carried geometry was
 /// in, and the one branch no other fixture reaches — all of them are measured.
 /// It is here to hold the layout and the surface to the same placeholder: the
 /// height the grid reserves and the ratio the surface paints must be the same
-/// shape, or the card is cropped or padded by its own frame.
-function makeUnmeasuredArticleBlock(index: number): LightElement {
+/// shape, or the element is cropped or padded by its own frame.
+function makeUnmeasuredArticleElement(index: number): LightElement {
   const id = 400_000 + index;
   const asset = AUDIT_MEDIA_ASSETS[index % AUDIT_MEDIA_ASSETS.length]!;
   const source = AUDIT_SOURCE_ASSETS[index % AUDIT_SOURCE_ASSETS.length]!;
@@ -229,10 +229,10 @@ function makeUnmeasuredArticleBlock(index: number): LightElement {
   };
 }
 
-function makeAuditBlock(index: number): LightElement {
-  if (index % 37 === 5) return makeRatioMismatchBlock(index);
-  if (index % 37 === 11) return makeArticleRatioMismatchBlock(index);
-  if (index % 37 === 17) return makeUnmeasuredArticleBlock(index);
+function makeAuditElement(index: number): LightElement {
+  if (index % 37 === 5) return makeRatioMismatchElement(index);
+  if (index % 37 === 11) return makeArticleRatioMismatchElement(index);
+  if (index % 37 === 17) return makeUnmeasuredArticleElement(index);
   const id = 100_000 + index;
   const metadataOnlyLink = index % 23 === 0;
   const body = metadataOnlyLink ? "" : auditBodies[index % auditBodies.length];
@@ -288,20 +288,20 @@ function noop() {
 }
 
 export function FeedScrollAuditRoute() {
-  const blocks = useMemo(
-    () => Array.from({ length: AUDIT_BLOCK_COUNT }, (_, index) => makeAuditBlock(index)),
+  const elements = useMemo(
+    () => Array.from({ length: AUDIT_ELEMENT_COUNT }, (_, index) => makeAuditElement(index)),
     [],
   );
 
   useEffect(() => {
     window.__MINE_FEED_SCROLL_AUDIT_ROUTE__ = {
-      blockCount: blocks.length,
+      elementCount: elements.length,
       mountedAtMs: performance.now(),
     };
     return () => {
       delete window.__MINE_FEED_SCROLL_AUDIT_ROUTE__;
     };
-  }, [blocks.length]);
+  }, [elements.length]);
 
   return (
     <main
@@ -309,7 +309,7 @@ export function FeedScrollAuditRoute() {
       data-feed-scroll-audit-route=""
     >
       <Grid
-        blocks={blocks}
+        elements={elements}
         vaultPath={AUDIT_VAULT_PATH}
         thumbsRootPath=""
         tags={[]}
@@ -317,15 +317,15 @@ export function FeedScrollAuditRoute() {
         scrollToTop={0}
         keyboardNavigationDisabled
         heightDriftAuditMode
-        onBlockClick={noop}
+        onElementClick={noop}
         onToggleTag={noop}
         onCreateAndAssign={noop}
-        onLoadBlockTags={async () => new Map()}
+        onLoadElementTags={async () => new Map()}
         onBatchSetTag={noop}
         onCreateAndAssignBatch={noop}
-        onPrepareDeleteSelectedBlocks={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
-        onDeleteSelectedBlocks={async () => undefined}
-        onMergeSelectedBlocks={noop}
+        onPrepareDeleteSelectedElements={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
+        onDeleteSelectedElements={async () => undefined}
+        onMergeSelectedElements={noop}
         onRequestRename={noop}
         onRequestDelete={noop}
       />

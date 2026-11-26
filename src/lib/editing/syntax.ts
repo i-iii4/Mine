@@ -8,7 +8,7 @@
 // - `==highlight==`, exactly two signs, flanking as strikethrough (Ч3);
 // - wikilinks `[[Note|label]]` and embeds `![[Note]]`, up to the first `]]`
 //   on their line, as `preprocessWikilinks` finds them (Ч0.2);
-// - `$…$` by Obsidian's rule and `$$…$$` in a line (Ч9), `$$` blocks;
+// - `$…$` by Obsidian's rule and `$$…$$` in a line (Ч9), `$$` editor blocks;
 // - footnote references `[^1]` and definitions `[^1]: …` (Ч10);
 // - block ids `^id` at the end of a paragraph's line;
 // - callouts are recognised by the first line of a blockquote (Ч8).
@@ -51,7 +51,7 @@ export const NODE = {
   FootnoteReference: "FootnoteReference",
   FootnoteDefinition: "FootnoteDefinition",
   FootnoteDefinitionMark: "FootnoteDefinitionMark",
-  BlockId: "BlockId",
+  ObsidianBlockId: "ObsidianBlockId",
 } as const;
 
 const DOLLAR = 36;
@@ -242,7 +242,7 @@ const InlineMath: MarkdownConfig = {
 
 /** How many of the open containers `line` continues. @lezer/markdown keeps
  *  it as `Line.depth` without declaring it in its types; its own fenced code
- *  reads it the same way, and the version is pinned (1.7.2), so a `$$` block
+ *  reads it the same way, and the version is pinned (1.7.2), so a `$$` editor block
  *  ends with its blockquote or list item exactly as a code fence does. */
 function continuedDepth(line: Line): number {
   const depth: unknown = Reflect.get(line, "depth");
@@ -319,10 +319,10 @@ const Footnotes: MarkdownConfig = {
       const match = FOOTNOTE_DEFINITION.exec(leaf.content);
       if (!match) return null;
       const markLength = match[0].length;
-      const finish = (cx: BlockContext, block: LeafBlock) => {
-        const start = block.start;
-        const content = block.content;
-        cx.addLeafElement(block, cx.elt(NODE.FootnoteDefinition, start, start + content.length, [
+      const finish = (cx: BlockContext, leaf: LeafBlock) => {
+        const start = leaf.start;
+        const content = leaf.content;
+        cx.addLeafElement(leaf, cx.elt(NODE.FootnoteDefinition, start, start + content.length, [
           cx.elt(NODE.FootnoteDefinitionMark, start, start + markLength),
           ...cx.parser.parseInline(content.slice(markLength), start + markLength),
         ]));
@@ -331,7 +331,7 @@ const Footnotes: MarkdownConfig = {
       return {
         // The next definition on the next line ends this one; any other
         // line goes on with it, as GFM's lazy continuation does.
-        nextLine: (cx, line, block) => FOOTNOTE_DEFINITION.test(line.text.slice(line.pos)) && finish(cx, block),
+        nextLine: (cx, line, leaf) => FOOTNOTE_DEFINITION.test(line.text.slice(line.pos)) && finish(cx, leaf),
         finish,
       };
     },
@@ -340,18 +340,18 @@ const Footnotes: MarkdownConfig = {
 };
 
 /** `^id` at the end of a line, after a space: a block id (Obsidian). */
-const BLOCK_ID = /^\^[A-Za-z0-9-]+[ \t]*$/;
+const OBSIDIAN_BLOCK_ID = /^\^[A-Za-z0-9-]+[ \t]*$/;
 
-const BlockIds: MarkdownConfig = {
-  defineNodes: [NODE.BlockId],
+const ObsidianBlockIds: MarkdownConfig = {
+  defineNodes: [NODE.ObsidianBlockId],
   parseInline: [{
-    name: NODE.BlockId,
+    name: NODE.ObsidianBlockId,
     parse(cx, next, pos) {
       if (next !== CARET || !isSpace(cx.slice(pos - 1, pos)) || pos === cx.offset) return -1;
       const end = lineEnd(cx, pos);
       const text = cx.slice(pos, end);
-      if (!BLOCK_ID.test(text)) return -1;
-      return cx.addElement(cx.elt(NODE.BlockId, pos, pos + text.trimEnd().length));
+      if (!OBSIDIAN_BLOCK_ID.test(text)) return -1;
+      return cx.addElement(cx.elt(NODE.ObsidianBlockId, pos, pos + text.trimEnd().length));
     },
   }],
 };
@@ -367,7 +367,7 @@ export const MINE_MARKDOWN_EXTENSIONS: MarkdownConfig[] = [
   InlineMath,
   MathBlock,
   Footnotes,
-  BlockIds,
+  ObsidianBlockIds,
 ];
 
 /** The CommonMark parser of @codemirror/lang-markdown, with that package's

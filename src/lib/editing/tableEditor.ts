@@ -26,9 +26,9 @@ import {
 } from "@codemirror/state";
 import { EditorView, ViewPlugin, highlightSpecialChars, keymap, type KeyBinding, type ViewUpdate } from "@codemirror/view";
 import { redo, selectAll, standardKeymap, undo } from "@codemirror/commands";
-import { blocksOf, type EditorBlock } from "./blocks";
+import { editorBlocksOf, type EditorBlock } from "./editorBlocks";
 import { keepLineBreaks } from "./lineEndings";
-import { revealBlockEffect } from "./reveal";
+import { revealEditorBlockEffect } from "./reveal";
 import { decodeCell, editCellSource, type CellEdit } from "./tableCell";
 import {
   alignColumn,
@@ -118,8 +118,8 @@ const ELSEWHERE = ["select", "input", "delete", "move"];
 /** The top-level table whose lines hold `pos`; a table in a quote or a list
  *  item is edited as its container's source (Л9.1). */
 export function topLevelTableAt(state: EditorState, pos: number): EditorBlock | null {
-  return blocksOf(state, pos, pos).find((block) => (
-    block.kind === "table" && block.containers.length === 0 && block.from <= pos && pos <= block.to
+  return editorBlocksOf(state, pos, pos).find((editorBlock) => (
+    editorBlock.kind === "table" && editorBlock.containers.length === 0 && editorBlock.from <= pos && pos <= editorBlock.to
   )) ?? null;
 }
 
@@ -144,18 +144,18 @@ function editRangeOf(model: TableModel, tableFrom: number, ref: TableCellRef): T
  *  there is no table there any more: the same cell, its content as now
  *  written; a range ends on its anchor (Л9.7). */
 function refreshed(state: EditorState, value: ActiveTable, from: number): ActiveTable | null {
-  const block = topLevelTableAt(state, from);
-  if (!block || block.from !== from) return null;
-  const model = tableModel(tableTextAt(state, block.from, block.to));
+  const editorBlock = topLevelTableAt(state, from);
+  if (!editorBlock || editorBlock.from !== from) return null;
+  const model = tableModel(tableTextAt(state, editorBlock.from, editorBlock.to));
   if (!model) return null;
   const owner = value.owner.kind === "range" ? nextOwner(value.owner, { type: "cancel" }) : value.owner;
   const cell = owner.kind === "cell" ? clampCell(owner.cell, rowCount(model), model.columns) : null;
   return {
     ...value,
-    from: block.from,
-    to: block.to,
+    from: editorBlock.from,
+    to: editorBlock.to,
     owner: cell ? { kind: "cell", cell } : owner,
-    edit: cell ? editRangeOf(model, block.from, cell) : null,
+    edit: cell ? editRangeOf(model, editorBlock.from, cell) : null,
     caret: { kind: "end" },
     generation: value.generation + 1,
   };
@@ -307,48 +307,48 @@ export function applyCellEdit(main: EditorView, tr: Transaction): boolean {
 
 // ─── Activation and leaving ─────────────────────────────────────────────────
 
-function activation(state: EditorState, block: { from: number; to: number }, owner: TableOwner, caret: CellCaret, previous: ActiveTable | null): ActiveTable | null {
-  const model = tableModel(tableTextAt(state, block.from, block.to));
+function activation(state: EditorState, editorBlock: { from: number; to: number }, owner: TableOwner, caret: CellCaret, previous: ActiveTable | null): ActiveTable | null {
+  const model = tableModel(tableTextAt(state, editorBlock.from, editorBlock.to));
   if (!model) return null;
   const cell = owner.kind === "cell" ? clampCell(owner.cell, rowCount(model), model.columns) : null;
   const generation = (previous?.generation ?? 0) + 1;
   return {
-    from: block.from,
-    to: block.to,
+    from: editorBlock.from,
+    to: editorBlock.to,
     owner: cell ? { kind: "cell", cell } : owner,
-    edit: cell ? editRangeOf(model, block.from, cell) : null,
+    edit: cell ? editRangeOf(model, editorBlock.from, cell) : null,
     caret,
     generation,
-    layout: previous && previous.from === block.from ? previous.layout : generation,
+    layout: previous && previous.from === editorBlock.from ? previous.layout : generation,
   };
 }
 
 /**
- * Open the cell `ref` of the table `block` in its editor (Л9.4, Л9.5), the
+ * Open the cell `ref` of the table `editorBlock` in its editor (Л9.4, Л9.5), the
  * caret where `caret` says; the main editor's caret goes to the table's
  * start, where it draws nothing. A table that is no table the editor can
  * edit opens as its source.
  */
-export function enterTableCell(view: EditorView, block: { from: number; to: number }, ref: TableCellRef, caret: CellCaret): boolean {
+export function enterTableCell(view: EditorView, editorBlock: { from: number; to: number }, ref: TableCellRef, caret: CellCaret): boolean {
   const previous = activeTable(view.state);
-  const next = activation(view.state, block, { kind: "cell", cell: ref }, caret, previous);
-  if (!next) return showTableSource(view, block.from);
+  const next = activation(view.state, editorBlock, { kind: "cell", cell: ref }, caret, previous);
+  if (!next) return showTableSource(view, editorBlock.from);
   view.dispatch({
-    selection: EditorSelection.cursor(block.from),
+    selection: EditorSelection.cursor(editorBlock.from),
     effects: setActiveTable.of(next),
     annotations: tableEdit.of("select"),
   });
   return true;
 }
 
-/** The cell of row `row` of the drawn table `block` that stands under the
+/** The cell of row `row` of the drawn table `editorBlock` that stands under the
  *  horizontal place `x`, and the point to put the caret at: the nearest
  *  cell when none is under it, the first when the screen tells nothing. */
-function cellUnder(view: EditorView, block: { from: number }, row: number, x: number | null, fromAbove: boolean): { col: number; caret: CellCaret } {
+function cellUnder(view: EditorView, editorBlock: { from: number }, row: number, x: number | null, fromAbove: boolean): { col: number; caret: CellCaret } {
   const fallback = { col: 0, caret: fromAbove ? { kind: "start" as const } : { kind: "end" as const } };
   if (x === null) return fallback;
   const widget = [...view.contentDOM.querySelectorAll<HTMLElement>("[data-editor-block='table']")]
-    .find((dom) => dom.isConnected && view.posAtDOM(dom) === block.from);
+    .find((dom) => dom.isConnected && view.posAtDOM(dom) === editorBlock.from);
   const cells = widget ? [...widget.querySelectorAll<HTMLElement>(`[data-table-row='${row}'][data-table-col]`)] : [];
   let best: { col: number; distance: number; rect: DOMRect } | null = null;
   for (const cell of cells) {
@@ -364,12 +364,12 @@ function cellUnder(view: EditorView, block: { from: number }, row: number, x: nu
 
 /** ↓ from the line above a table opens its header, ↑ from the line below
  *  its last row, in the cell under the caret (Л9.6). */
-export function enterTableFromText(view: EditorView, block: { from: number; to: number }, fromAbove: boolean, x: number | null): boolean {
-  const model = tableModel(tableTextAt(view.state, block.from, block.to));
-  if (!model) return showTableSource(view, block.from);
+export function enterTableFromText(view: EditorView, editorBlock: { from: number; to: number }, fromAbove: boolean, x: number | null): boolean {
+  const model = tableModel(tableTextAt(view.state, editorBlock.from, editorBlock.to));
+  if (!model) return showTableSource(view, editorBlock.from);
   const row = fromAbove ? 0 : rowCount(model) - 1;
-  const { col, caret } = cellUnder(view, block, row, x, fromAbove);
-  return enterTableCell(view, block, { row, col }, caret);
+  const { col, caret } = cellUnder(view, editorBlock, row, x, fromAbove);
+  return enterTableCell(view, editorBlock, { row, col }, caret);
 }
 
 /** Where the main editor's caret goes when it leaves the table. */
@@ -414,7 +414,7 @@ export function deactivateTable(view: EditorView): void {
 export function showTableSource(view: EditorView, from: number): boolean {
   view.dispatch({
     selection: EditorSelection.cursor(from),
-    effects: [setActiveTable.of(null), revealBlockEffect.of(from)],
+    effects: [setActiveTable.of(null), revealEditorBlockEffect.of(from)],
     annotations: tableEdit.of("select"),
     scrollIntoView: true,
   });
@@ -897,7 +897,7 @@ const COMMAND_LABELS: Record<TableCommandId, string> = {
 
 /**
  * The commands of the active table's row and column for the `Table` menu of
- * the open card (Л9.8): a command that cannot run is not there (the header
+ * the open element (Л9.8): a command that cannot run is not there (the header
  * row has no `Insert Row Above` and no `Delete Row`, the only column no
  * `Delete Column`). The moves of rows and columns are the handles' drag
  * (ЛВ7 (е)) and are not in the menu.

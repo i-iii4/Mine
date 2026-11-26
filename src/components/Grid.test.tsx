@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-// Grid integration test — reproduces the "cards collapse after save / on
+// Grid integration test — reproduces the "elements collapse after save / on
 // channel revisit" bug described in the debugging session of 2026-04-13.
 //
 // Methodology: drive the real <Grid> component in jsdom, mock only the
@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 // let the full state machine (heightsMap, heightsReady, allHeightsPresent,
 // layoutCache) run as it does in production.
 //
-// Success criterion: after adding a new block to the blocks prop, every
-// rendered card's position must have height > 0, and no two cards in the
+// Success criterion: after adding a new element to the elements prop, every
+// rendered element's position must have height > 0, and no two elements in the
 // same column may have top coordinates that overlap.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -25,14 +25,14 @@ import {
   getMasonryColumnWidth,
   type MasonryLayout,
 } from "@/lib/masonryLayout";
-import { computeCardHeight } from "@/lib/cardHeight";
+import { computeElementHeight } from "@/lib/elementHeight";
 import { setFeedShow } from "@/lib/feedDisplay";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
-import { cardMenuBadgeOf } from "./CardHoverMenu";
+import { menuBadgeNodeOf } from "./ElementHoverMenu";
 import { commandById, setCommandOverrides } from "@/lib/commandRegistry";
 import {
-  getCardSelectionSummary,
-  isRowConnectedToHoveredCard,
+  getElementSelectionSummary,
+  isRowConnectedToHoveredElement,
   resetCollectionHover,
   setCollectionMemberships,
   setHoveredCollectionRow,
@@ -40,7 +40,7 @@ import {
 import type { ComponentProps } from "react";
 import type { FeedKeyboardFocus } from "@/hooks/useSidebarKeyboardFocus";
 import type { DeleteElementMedia, DeleteElementsPlan, LightElement } from "@/types";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 import { MOTION_MOVE_EASE, MOTION_MOVE_MS } from "@/lib/motion";
 import { setMotionLevel } from "@/test/motionLevel";
 
@@ -54,17 +54,17 @@ const TEST_GAP = 32;
 const TEST_TOP_INSET = TEST_GAP;
 // Two columns as wide as a 280-px feed once had in its single column: the
 // feed never has fewer than two (SPEC_GRID.md, «Число колонок»), so a row of
-// two cards here stands where one card stood there.
+// two elements here stands where one element stood there.
 const TWO_COLUMNS_OF_280 = 2 * 280 + TEST_GAP;
 
 // ─── Test fixtures ──────────────────────────────────────────────────────────
 
-function makeBlock(id: number, overrides: Partial<LightElement> = {}): LightElement {
-  return lightBlock({
+function makeElement(id: number, overrides: Partial<LightElement> = {}): LightElement {
+  return lightElement({
     id,
-    slug: `block-${id}`,
+    slug: `element-${id}`,
     frontmatter_type: "article",
-    title: `Block ${id}`,
+    title: `Element ${id}`,
     url: null,
     media_file: null,
     thumbnail: null,
@@ -72,7 +72,7 @@ function makeBlock(id: number, overrides: Partial<LightElement> = {}): LightElem
     width: null,
     height: null,
     author: null,
-    body: `Body text for block ${id}`,
+    body: `Body text for element ${id}`,
     first_image: null,
     media_urls: null,
     media_dimensions: null,
@@ -84,8 +84,8 @@ function makeBlock(id: number, overrides: Partial<LightElement> = {}): LightElem
 }
 
 /// A video as a capture saves it: its file, its poster, no words of its own.
-function makeVideoBlock(id: number, overrides: Partial<LightElement> = {}): LightElement {
-  return makeBlock(id, {
+function makeVideoElement(id: number, overrides: Partial<LightElement> = {}): LightElement {
+  return makeElement(id, {
     frontmatter_type: "video",
     element_kind: "media",
     title: null,
@@ -93,7 +93,7 @@ function makeVideoBlock(id: number, overrides: Partial<LightElement> = {}): Ligh
     media_file: `clip-${id}.mp4`,
     preview_manifest: JSON.stringify({
       kind: "video_poster",
-      primary_preview_path: `block-${id}.jpg`,
+      primary_preview_path: `element-${id}.jpg`,
       width: 1280,
       height: 720,
       preview_width: 640,
@@ -101,7 +101,7 @@ function makeVideoBlock(id: number, overrides: Partial<LightElement> = {}): Ligh
       tiles: [
         {
           source_path: `clip-${id}.mp4`,
-          preview_path: `block-${id}.jpg`,
+          preview_path: `element-${id}.jpg`,
           width: 1280,
           height: 720,
           preview_width: 640,
@@ -116,7 +116,7 @@ function makeVideoBlock(id: number, overrides: Partial<LightElement> = {}): Ligh
     feed_playback: JSON.stringify({
       kind: "single_video",
       source_path: `clip-${id}.mp4`,
-      poster_preview_path: `block-${id}.jpg`,
+      poster_preview_path: `element-${id}.jpg`,
       width: 1280,
       height: 720,
       container: "mp4",
@@ -127,8 +127,8 @@ function makeVideoBlock(id: number, overrides: Partial<LightElement> = {}): Ligh
 }
 
 /// A picture as a capture saves it: its file, its preview, no words of its own.
-function makeImageBlock(id: number, overrides: Partial<LightElement> = {}): LightElement {
-  return makeBlock(id, {
+function makeImageElement(id: number, overrides: Partial<LightElement> = {}): LightElement {
+  return makeElement(id, {
     frontmatter_type: "image",
     element_kind: "media",
     title: null,
@@ -163,31 +163,31 @@ function makeImageBlock(id: number, overrides: Partial<LightElement> = {}): Ligh
   });
 }
 
-function makeHeavyVideoBlock(
+function makeHeavyVideoElement(
   id: number,
   overrides: Partial<LightElement> = {},
 ): LightElement {
-  const block = makeVideoBlock(id, overrides);
-  const playback = JSON.parse(block.feed_playback ?? "{}") as Record<string, unknown>;
-  block.feed_playback = JSON.stringify({
+  const element = makeVideoElement(id, overrides);
+  const playback = JSON.parse(element.feed_playback ?? "{}") as Record<string, unknown>;
+  element.feed_playback = JSON.stringify({
     ...playback,
     profile: "heavy",
   });
-  return block;
+  return element;
 }
 
-function makeArticleVideoBlock(
+function makeArticleVideoElement(
   id: number,
   overrides: Partial<LightElement> = {},
 ): LightElement {
-  return makeBlock(id, {
+  return makeElement(id, {
     title: `Article video ${id}`,
     body: "Video preview text that continues below the media surface.",
     first_image: `clip-${id}.mp4`,
     media_urls: JSON.stringify([`clip-${id}.mp4`]),
     preview_manifest: JSON.stringify({
       kind: "video_poster",
-      primary_preview_path: `block-${id}.jpg`,
+      primary_preview_path: `element-${id}.jpg`,
       width: 1144,
       height: 720,
       preview_width: 572,
@@ -210,7 +210,7 @@ function makeArticleVideoBlock(
     feed_playback: JSON.stringify({
       kind: "single_video",
       source_path: `clip-${id}.mp4`,
-      poster_preview_path: `block-${id}.jpg`,
+      poster_preview_path: `element-${id}.jpg`,
       width: 1144,
       height: 720,
       container: "mp4",
@@ -220,41 +220,41 @@ function makeArticleVideoBlock(
   });
 }
 
-// Deterministic per-block heights. Keyed by block id so that add/remove
+// Deterministic per-element heights. Keyed by element id so that add/remove
 // operations stay stable across rerenders.
-const BLOCK_HEIGHTS = new Map<number, number>();
-const BLOCK_HEIGHTS_BY_COLUMN_WIDTH = new Map<string, number>();
+const ELEMENT_HEIGHTS = new Map<number, number>();
+const ELEMENT_HEIGHTS_BY_COLUMN_WIDTH = new Map<string, number>();
 
-function setBlockHeight(id: number, height: number): void {
-  BLOCK_HEIGHTS.set(id, height);
+function setElementHeight(id: number, height: number): void {
+  ELEMENT_HEIGHTS.set(id, height);
 }
 
-function resolveBlockHeight(id: number, columnWidth?: number): number {
+function resolveElementHeight(id: number, columnWidth?: number): number {
   if (columnWidth !== undefined && Number.isFinite(columnWidth)) {
-    const byWidth = BLOCK_HEIGHTS_BY_COLUMN_WIDTH.get(
+    const byWidth = ELEMENT_HEIGHTS_BY_COLUMN_WIDTH.get(
       `${id}:${Math.round(columnWidth)}`,
     );
     if (byWidth !== undefined) return byWidth;
   }
-  return BLOCK_HEIGHTS.get(id) ?? 200;
+  return ELEMENT_HEIGHTS.get(id) ?? 200;
 }
 
 function testColumnWidth(parentWidth: number): number {
   return getMasonryColumnWidth(parentWidth, TEST_COLUMN_MIN_WIDTH, TEST_GAP);
 }
 
-/** The layout a fresh computation gives the blocks at this feed width. */
-function freshLayout(blocks: LightElement[], parentWidth: number): MasonryLayout {
+/** The layout a fresh computation gives the elements at this feed width. */
+function freshLayout(elements: LightElement[], parentWidth: number): MasonryLayout {
   const columnWidth = testColumnWidth(parentWidth);
-  const heights = blocks.map((block) => computeCardHeight(block, columnWidth, null));
+  const heights = elements.map((element) => computeElementHeight(element, columnWidth, null));
   return computeMasonryLayout(heights, parentWidth, TEST_COLUMN_MIN_WIDTH, TEST_GAP);
 }
 
-/** The slugs of the cards that carry the feed's keyboard focus. */
+/** The slugs of the elements that carry the feed's keyboard focus. */
 function focusedSlugs(): string[] {
   return Array.from(
     document.querySelectorAll("[data-feed-grid-item-focused='true']"),
-  ).map((element) => element.getAttribute("data-feed-grid-item-slug") ?? "?");
+  ).map((node) => node.getAttribute("data-feed-grid-item-slug") ?? "?");
 }
 
 // ─── Environment mocks ─────────────────────────────────────────────────────
@@ -317,9 +317,9 @@ function triggerResize(width: number, height: number = 800): void {
   }
 }
 
-// Mock getBoundingClientRect on Elements: when called on a MeasureCard
+// Mock `Element.prototype.getBoundingClientRect`: when called on a MeasureFeedElement
 // wrapper (identified by data-measure-id), return the fake height for that
-// block. Other calls fall back to a zero rect (jsdom default).
+// element. Other calls fall back to a zero rect (jsdom default).
 const originalGetBCR = Element.prototype.getBoundingClientRect;
 function mockGetBoundingClientRect(): void {
   Element.prototype.getBoundingClientRect = function (this: Element): DOMRect {
@@ -327,7 +327,7 @@ function mockGetBoundingClientRect(): void {
     if (idAttr !== null) {
       const id = Number(idAttr);
       const width = parseFloat((this as HTMLElement).style.width || "0");
-      const height = resolveBlockHeight(id, width);
+      const height = resolveElementHeight(id, width);
       return {
         width: 240,
         height,
@@ -357,13 +357,13 @@ function mockGetBoundingClientRect(): void {
 // ─── Setup / teardown ──────────────────────────────────────────────────────
 
 beforeEach(() => {
-  BLOCK_HEIGHTS.clear();
-  BLOCK_HEIGHTS_BY_COLUMN_WIDTH.clear();
+  ELEMENT_HEIGHTS.clear();
+  ELEMENT_HEIGHTS_BY_COLUMN_WIDTH.clear();
   mockViewport = { width: 1200, height: 800 };
   resizeObservers.clear();
   globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
   mockGetBoundingClientRect();
-  // jsdom does not implement Element.scrollTo — stub it out.
+  // jsdom does not implement `Element.scrollTo` — stub it out.
   Element.prototype.scrollTo = vi.fn();
 });
 
@@ -382,28 +382,28 @@ interface RenderedPosition {
 }
 
 /**
- * Read the currently-rendered visible cards and their absolute positions
+ * Read the currently-rendered visible elements and their absolute positions
  * from the DOM. Grid uses inline `transform: translate3d(left, top, 0)`
- * and inline `width` on the GridItem wrapper around each visible card.
+ * and inline `width` on the GridItem wrapper around each visible element.
  */
 function readRenderedPositions(): RenderedPosition[] {
-  const cards = Array.from(
-    document.querySelectorAll("[data-block-slug]"),
+  const elements = Array.from(
+    document.querySelectorAll("[data-element-slug]"),
   ) as HTMLElement[];
-  return cards.map((card) => {
-    const wrapper = card.closest("[data-feed-grid-item]") as HTMLElement;
+  return elements.map((node) => {
+    const wrapper = node.closest("[data-feed-grid-item]") as HTMLElement;
     const transform = wrapper.style.transform || "";
     const match = transform.match(
       /translate3d\(\s*([^,]+)px\s*,\s*([^,]+)px\s*,/,
     );
-    const slug = card.getAttribute("data-block-slug") ?? "?";
+    const slug = node.getAttribute("data-element-slug") ?? "?";
     // We do not have a reliable way to read the computed height back from
     // the DOM because Grid intentionally does not set a height on the
-    // wrapper. Instead, we look up by slug via BLOCK_HEIGHTS so the test
+    // wrapper. Instead, we look up by slug via ELEMENT_HEIGHTS so the test
     // can reason about collision-free packing.
-    const idMatch = slug.match(/^block-(\d+)$/);
+    const idMatch = slug.match(/^element-(\d+)$/);
     const id = idMatch ? Number(idMatch[1]) : -1;
-    const height = parseFloat(wrapper.style.height || "0") || resolveBlockHeight(id);
+    const height = parseFloat(wrapper.style.height || "0") || resolveElementHeight(id);
     return {
       slug,
       left: match ? parseFloat(match[1]!) : NaN,
@@ -414,12 +414,12 @@ function readRenderedPositions(): RenderedPosition[] {
 }
 
 function gridItemForSlug(slug: string): HTMLElement | null {
-  const card = document.querySelector(`[data-block-slug="${slug}"]`);
-  if (!card) return null;
-  return card.closest("[data-feed-grid-item]") as HTMLElement | null;
+  const node = document.querySelector(`[data-element-slug="${slug}"]`);
+  if (!node) return null;
+  return node.closest("[data-feed-grid-item]") as HTMLElement | null;
 }
 
-/** Where a rendered card sits in the feed, from its wrapper's transform. */
+/** Where a rendered element sits in the feed, from its wrapper's transform. */
 function renderedTopOf(slug: string): number {
   const position = readRenderedPositions().find((item) => item.slug === slug);
   if (!position || !Number.isFinite(position.top)) throw new Error(`${slug} is not rendered`);
@@ -469,17 +469,17 @@ const BASE_PROPS = {
   vaultPath: "/tmp/vault",
   tags: [],
   scrollToTop: 0,
-  onBlockClick: vi.fn(),
+  onElementClick: vi.fn(),
   onToggleTag: vi.fn(),
   onCreateAndAssign: vi.fn(),
-  onLoadBlockTags: vi.fn(async (slugs: string[]) => (
+  onLoadElementTags: vi.fn(async (slugs: string[]) => (
     new Map(slugs.map((slug) => [slug, ["test"]]))
   )),
   onBatchSetTag: vi.fn(),
   onCreateAndAssignBatch: vi.fn(),
-  onPrepareDeleteSelectedBlocks: vi.fn(async (slugs: string[]) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })),
-  onDeleteSelectedBlocks: vi.fn(async () => undefined),
-  onMergeSelectedBlocks: vi.fn(),
+  onPrepareDeleteSelectedElements: vi.fn(async (slugs: string[]) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })),
+  onDeleteSelectedElements: vi.fn(async () => undefined),
+  onMergeSelectedElements: vi.fn(),
   onRequestRename: vi.fn(),
   onRequestDelete: vi.fn(),
 };
@@ -492,7 +492,7 @@ describe("Grid — no collapse after add / revisit", () => {
     const placeholderText = "Elements connected to this collection will appear here.";
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={[]} currentTag="empty-channel" />,
+      <Grid {...BASE_PROPS} elements={[]} currentTag="empty-channel" />,
     );
     await flushAsync();
 
@@ -509,7 +509,7 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(placeholderContainer).toHaveClass("place-items-center");
 
     await act(async () => {
-      rerender(<Grid {...BASE_PROPS} blocks={[]} />);
+      rerender(<Grid {...BASE_PROPS} elements={[]} />);
     });
     await flushAsync();
     expect(screen.queryByText(placeholderText)).not.toBeInTheDocument();
@@ -518,7 +518,7 @@ describe("Grid — no collapse after add / revisit", () => {
       rerender(
         <Grid
           {...BASE_PROPS}
-          blocks={[]}
+          elements={[]}
           currentTag="empty-channel"
           routeSnapshotReady={false}
         />,
@@ -528,33 +528,33 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(screen.queryByText(placeholderText)).not.toBeInTheDocument();
   });
 
-  it("renders initial blocks with non-colliding positions", async () => {
+  it("renders initial elements with non-colliding positions", async () => {
     vi.useFakeTimers();
 
-    const initialBlocks = [
-      makeBlock(1),
-      makeBlock(2),
-      makeBlock(3),
-      makeBlock(4),
+    const initialElements = [
+      makeElement(1),
+      makeElement(2),
+      makeElement(3),
+      makeElement(4),
     ];
-    setBlockHeight(1, 200);
-    setBlockHeight(2, 300);
-    setBlockHeight(3, 250);
-    setBlockHeight(4, 180);
+    setElementHeight(1, 200);
+    setElementHeight(2, 300);
+    setElementHeight(3, 250);
+    setElementHeight(4, 180);
 
-    render(<Grid {...BASE_PROPS} blocks={initialBlocks} />);
+    render(<Grid {...BASE_PROPS} elements={initialElements} />);
     await flushAsync();
 
     const positions = readRenderedPositions();
     expect(positions.length).toBe(4);
 
-    // Sanity: every card has a parsed left/top.
+    // Sanity: every element has a parsed left/top.
     for (const p of positions) {
       expect(Number.isFinite(p.left)).toBe(true);
       expect(Number.isFinite(p.top)).toBe(true);
     }
 
-    assertPositionsMatchFreshLayout(initialBlocks, positions, 1200);
+    assertPositionsMatchFreshLayout(initialElements, positions, 1200);
   });
 
   // SPEC_GRID.md, «Число колонок» (user decision 16.10.2026): a feed too
@@ -563,13 +563,13 @@ describe("Grid — no collapse after add / revisit", () => {
   it("keeps two narrower columns in a narrow feed and never reports fewer", async () => {
     vi.useFakeTimers();
     const reported: number[] = [];
-    const blocks = [makeImageBlock(9501), makeImageBlock(9502), makeImageBlock(9503)];
+    const elements = [makeImageElement(9501), makeImageElement(9502), makeImageElement(9503)];
     mockViewport = { width: 0, height: 400 };
 
     render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
+        elements={elements}
         currentTag="two-columns"
         onColumnCountChange={(count) => reported.push(count)}
       />,
@@ -586,12 +586,12 @@ describe("Grid — no collapse after add / revisit", () => {
     const columnWidth = testColumnWidth(280);
     expect(columnWidth).toBeLessThan(TEST_COLUMN_MIN_WIDTH);
     const at = new Map(readRenderedPositions().map((position) => [position.slug, position]));
-    expect(at.get("block-9501")).toMatchObject({ left: 0, top: 0 });
-    expect(at.get("block-9502")).toMatchObject({ left: columnWidth + TEST_GAP, top: 0 });
-    expect(at.get("block-9503")!.left).toBe(0);
-    expect(at.get("block-9503")!.top).toBeGreaterThan(0);
-    for (const block of blocks) {
-      expect(gridItemForSlug(block.slug)?.style.width).toBe(`${columnWidth}px`);
+    expect(at.get("element-9501")).toMatchObject({ left: 0, top: 0 });
+    expect(at.get("element-9502")).toMatchObject({ left: columnWidth + TEST_GAP, top: 0 });
+    expect(at.get("element-9503")!.left).toBe(0);
+    expect(at.get("element-9503")!.top).toBeGreaterThan(0);
+    for (const element of elements) {
+      expect(gridItemForSlug(element.slug)?.style.width).toBe(`${columnWidth}px`);
     }
     expect(reported).toEqual([2]);
   });
@@ -599,10 +599,10 @@ describe("Grid — no collapse after add / revisit", () => {
   it("publishes the scroll diagnostics and mounts only the render window", async () => {
     vi.useFakeTimers();
 
-    const blocks = Array.from({ length: 20 }, (_, index) => {
+    const elements = Array.from({ length: 20 }, (_, index) => {
       const id = 9800 + index;
-      setBlockHeight(id, 260);
-      return makeBlock(id, {
+      setElementHeight(id, 260);
+      return makeElement(id, {
         frontmatter_type: "image",
         element_kind: "media",
         media_file: `source-${id}.png`,
@@ -628,7 +628,7 @@ describe("Grid — no collapse after add / revisit", () => {
       });
     });
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="scroll-readiness" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="scroll-readiness" />);
 
     act(() => {
       triggerResize(280, 400);
@@ -645,10 +645,10 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(debug?.priorityWindowPx.forward).toBeGreaterThan(
       debug?.renderWindowPx.forward ?? 0,
     );
-    expect(mountedItems).toBeLessThan(blocks.length);
+    expect(mountedItems).toBeLessThan(elements.length);
   });
 
-  it("renders a deterministic-ready deep-viewport card through the layout-readiness live gate", async () => {
+  it("renders a deterministic-ready deep-viewport element through the layout-readiness live gate", async () => {
     vi.useFakeTimers();
     const imageCompleteSpy = vi
       .spyOn(HTMLImageElement.prototype, "complete", "get")
@@ -658,18 +658,18 @@ describe("Grid — no collapse after add / revisit", () => {
       const parentWidth = 280;
       const routeKey = "layout-readiness";
       const targetIndex = 80;
-      const blocks = Array.from({ length: 120 }, (_, index) => {
+      const elements = Array.from({ length: 120 }, (_, index) => {
         const id = 9900 + index;
-        setBlockHeight(id, 280);
-        return makeImageBlock(id);
+        setElementHeight(id, 280);
+        return makeImageElement(id);
       });
-      const target = blocks[targetIndex]!;
+      const target = elements[targetIndex]!;
       // Where the target stands, whatever the column count at this width:
       // many viewports down the feed.
-      const targetTop = freshLayout(blocks, parentWidth).positions[targetIndex]!.top;
+      const targetTop = freshLayout(elements, parentWidth).positions[targetIndex]!.top;
       expect(targetTop).toBeGreaterThan(10 * 400);
 
-      render(<Grid {...BASE_PROPS} blocks={blocks} currentTag={routeKey} />);
+      render(<Grid {...BASE_PROPS} elements={elements} currentTag={routeKey} />);
 
       act(() => {
         triggerResize(parentWidth, 400);
@@ -687,14 +687,14 @@ describe("Grid — no collapse after add / revisit", () => {
       });
       await flushMicrotasks();
 
-      const liveCard = document.querySelector(`[data-block-slug="${target.slug}"]`);
+      const liveNode = document.querySelector(`[data-element-slug="${target.slug}"]`);
       const debug = window.__MINE_FEED_SCROLL_DEBUG__;
 
-      expect(debug?.layout?.totalBlockCount).toBe(blocks.length);
+      expect(debug?.layout?.totalElementCount).toBe(elements.length);
       expect(debug?.layout?.maxVisibleIndex ?? -1).toBeGreaterThan(0);
       expect(debug?.viewport?.blankViewportRisk).toBe(false);
       expect(debug?.viewport?.domViewportItemCount ?? 0).toBeGreaterThan(0);
-      expect(liveCard).toBeTruthy();
+      expect(liveNode).toBeTruthy();
       expect(gridItemForSlug(target.slug)).toHaveAttribute(
         "data-feed-grid-item-slug",
         target.slug,
@@ -707,11 +707,11 @@ describe("Grid — no collapse after add / revisit", () => {
   it("keeps the top feed inset inside the scroll content, not on the scrollport", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(8001), makeBlock(8002)];
-    setBlockHeight(8001, 200);
-    setBlockHeight(8002, 220);
+    const elements = [makeElement(8001), makeElement(8002)];
+    setElementHeight(8001, 200);
+    setElementHeight(8002, 220);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="top-inset" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="top-inset" />);
     await flushAsync();
 
     const scrollEl = document.querySelector("[data-grid-scroll]") as HTMLElement | null;
@@ -726,10 +726,10 @@ describe("Grid — no collapse after add / revisit", () => {
     // SPEC_MOTION_LEVELS.md, user decision 9 of 12.11.2026.
     vi.useFakeTimers();
 
-    const blocks = Array.from({ length: 12 }, (_, index) => makeBlock(8200 + index));
-    blocks.forEach((_block, index) => setBlockHeight(8200 + index, 200 + index));
+    const elements = Array.from({ length: 12 }, (_, index) => makeElement(8200 + index));
+    elements.forEach((_element, index) => setElementHeight(8200 + index, 200 + index));
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="hard-edge" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="hard-edge" />);
     await flushAsync();
 
     const scrollEl = document.querySelector("[data-grid-scroll]") as HTMLElement;
@@ -744,65 +744,65 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(scrollEl.style.maskImage).toBe("");
   });
 
-  it("restores feed focus by slug and marks the GridItem without Card focus props", async () => {
+  it("restores feed focus by slug and marks the GridItem without FeedElement focus props", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9101), makeBlock(9102), makeBlock(9103)];
-    setBlockHeight(9101, 200);
-    setBlockHeight(9102, 220);
-    setBlockHeight(9103, 240);
+    const elements = [makeElement(9101), makeElement(9102), makeElement(9103)];
+    setElementHeight(9101, 200);
+    setElementHeight(9102, 220);
+    setElementHeight(9103, 240);
 
-    const view = render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    const view = render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
-    // The card returns to the keyboard's focus only while the feed is worked
+    // The element returns to the keyboard's focus only while the feed is worked
     // with the keyboard.
     fireEvent.keyDown(window, { key: "ArrowDown" });
     await flushAsync();
     view.rerender(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
-        restoreFocusSlug="block-9102"
+        elements={elements}
+        restoreFocusSlug="element-9102"
         restoreFocusSequence={1}
       />,
     );
     await flushAsync();
 
     const focused = document.querySelector(
-      '[data-block-slug="block-9102"]',
+      '[data-element-slug="element-9102"]',
     ) as HTMLElement | null;
-    const focusedWrapper = gridItemForSlug("block-9102");
+    const focusedWrapper = gridItemForSlug("element-9102");
     const scroll = document.querySelector("[data-grid-scroll]");
 
     expect(focused).toBeTruthy();
-    expect(focused).not.toHaveAttribute("data-feed-card-focused");
+    expect(focused).not.toHaveAttribute("data-feed-element-focused");
     expect(focused).not.toHaveClass("ring-2");
     expect(focusedWrapper?.style.height).toBe(
-      `${computeCardHeight(blocks[1]!, testColumnWidth(1200), null)}px`,
+      `${computeElementHeight(elements[1]!, testColumnWidth(1200), null)}px`,
     );
     expect(scroll).toHaveAttribute("data-feed-grid-focus-mode", "true");
     expect(focusedWrapper).toHaveAttribute("data-feed-grid-item-focused", "true");
     expect(focusedWrapper?.querySelector("[data-feed-grid-focus-frame]")).toBeNull();
   });
 
-  it("lands a card closed with the pointer unlit", async () => {
+  it("lands an element closed with the pointer unlit", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9111), makeBlock(9112)];
-    setBlockHeight(9111, 200);
-    setBlockHeight(9112, 220);
+    const elements = [makeElement(9111), makeElement(9112)];
+    setElementHeight(9111, 200);
+    setElementHeight(9112, 220);
 
     render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
-        restoreFocusSlug="block-9112"
+        elements={elements}
+        restoreFocusSlug="element-9112"
         restoreFocusSequence={1}
       />,
     );
     await flushAsync();
 
-    expect(gridItemForSlug("block-9112")).not.toHaveAttribute("data-feed-grid-item-focused", "true");
+    expect(gridItemForSlug("element-9112")).not.toHaveAttribute("data-feed-grid-item-focused", "true");
     expect(document.querySelector("[data-grid-scroll]")).not.toHaveAttribute("data-feed-grid-focus-mode", "true");
   });
 
@@ -832,16 +832,16 @@ describe("Grid — no collapse after add / revisit", () => {
     });
 
     try {
-      const blocks = [
-        makeImageBlock(9701),
-        makeImageBlock(9702),
-        makeImageBlock(9703),
+      const elements = [
+        makeImageElement(9701),
+        makeImageElement(9702),
+        makeImageElement(9703),
       ];
 
-      render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="content-width" />);
+      render(<Grid {...BASE_PROPS} elements={elements} currentTag="content-width" />);
       await flushAsync();
 
-      const firstWrapper = gridItemForSlug("block-9701");
+      const firstWrapper = gridItemForSlug("element-9701");
       expect(firstWrapper?.style.width).toBe(`${testColumnWidth(1000)}px`);
 
       act(() => {
@@ -867,20 +867,20 @@ describe("Grid — no collapse after add / revisit", () => {
   it("owns arrow-key navigation in Grid and uses layout positions instead of DOM rectangles", async () => {
     vi.useFakeTimers();
 
-    const blocks = [
-      makeBlock(9201),
-      makeBlock(9202),
-      makeBlock(9203),
-      makeBlock(9204),
-      makeBlock(9205),
+    const elements = [
+      makeElement(9201),
+      makeElement(9202),
+      makeElement(9203),
+      makeElement(9204),
+      makeElement(9205),
     ];
-    setBlockHeight(9201, 200);
-    setBlockHeight(9202, 220);
-    setBlockHeight(9203, 240);
-    setBlockHeight(9204, 260);
-    setBlockHeight(9205, 200);
+    setElementHeight(9201, 200);
+    setElementHeight(9202, 220);
+    setElementHeight(9203, 240);
+    setElementHeight(9204, 260);
+    setElementHeight(9205, 200);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
@@ -888,7 +888,7 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
 
-    const firstFocusedWrapper = gridItemForSlug("block-9201");
+    const firstFocusedWrapper = gridItemForSlug("element-9201");
     expect(firstFocusedWrapper).toHaveAttribute("data-feed-grid-item-focused", "true");
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
@@ -896,18 +896,18 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
 
-    const nextFocusedWrapper = gridItemForSlug("block-9205");
+    const nextFocusedWrapper = gridItemForSlug("element-9205");
     expect(nextFocusedWrapper).toHaveAttribute("data-feed-grid-item-focused", "true");
   });
 
-  it("shows the Command-K badge on feed keyboard focus and opens the focused card overflow menu", async () => {
+  it("shows the Command-K badge on feed keyboard focus and opens the focused element overflow menu", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9251), makeBlock(9252)];
-    setBlockHeight(9251, 200);
-    setBlockHeight(9252, 220);
+    const elements = [makeElement(9251), makeElement(9252)];
+    setElementHeight(9251, 200);
+    setElementHeight(9252, 220);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
@@ -915,33 +915,33 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
 
-    const focusedWrapper = gridItemForSlug("block-9251");
+    const focusedWrapper = gridItemForSlug("element-9251");
     expect(focusedWrapper).toHaveAttribute("data-feed-grid-item-focused", "true");
     const actionBadge = focusedWrapper?.querySelector<HTMLElement>("[data-feed-grid-action-badge]");
     expect(actionBadge).toHaveTextContent("⌘K");
-    // The last of the card's top right row, on the buttons' own inset and gap,
+    // The last of the element's top right row, on the buttons' own inset and gap,
     // after them, so they stand to its left (SPEC_ELEMENT_STATES.md, С8.8).
     const topRow = actionBadge?.parentElement;
-    expect(topRow).toHaveAttribute("data-card-top-row");
+    expect(topRow).toHaveAttribute("data-element-top-row");
     expect(topRow).toHaveClass("absolute", "right-2", "top-2", "flex", "gap-1");
     expect(topRow?.lastElementChild).toBe(actionBadge);
-    expect(topRow?.firstElementChild).toHaveAttribute("data-card-hover-more-action");
+    expect(topRow?.firstElementChild).toHaveAttribute("data-element-hover-more-action");
 
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     await flushAsync();
 
     expect(screen.getByText("Rename…")).toBeInTheDocument();
-    // The menu comes out of the badge: the trigger finds it from inside the card.
+    // The menu comes out of the badge: the trigger finds it from inside the element.
     const trigger = focusedWrapper?.querySelector<HTMLElement>('[aria-label="Element actions"]');
-    expect(cardMenuBadgeOf(trigger!)).toBe(actionBadge);
+    expect(menuBadgeNodeOf(trigger!)).toBe(actionBadge);
     // Keyboard use shows the chord alone, with its menu open too (С8.8), and the
-    // card stays lifted (С8.5).
+    // element stays lifted (С8.5).
     expect(
-      focusedWrapper?.querySelector("[data-card-hover-more-action]"),
+      focusedWrapper?.querySelector("[data-element-hover-more-action]"),
     ).toHaveClass("opacity-0", "pointer-events-none");
     expect(
-      focusedWrapper?.querySelector("[data-feed-card-frame]"),
-    ).toHaveAttribute("data-card-lift-pinned");
+      focusedWrapper?.querySelector("[data-feed-element-frame]"),
+    ).toHaveAttribute("data-element-lift-pinned");
 
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     await flushAsync();
@@ -949,21 +949,21 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(screen.queryByText("Rename…")).not.toBeInTheDocument();
   });
 
-  it("leaves Command-K to a dialog or a text field above the focused card (Г4.2)", async () => {
+  it("leaves Command-K to a dialog or a text field above the focused element (Г4.2)", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9253), makeBlock(9254)];
-    setBlockHeight(9253, 200);
-    setBlockHeight(9254, 220);
+    const elements = [makeElement(9253), makeElement(9254)];
+    setElementHeight(9253, 200);
+    setElementHeight(9254, 220);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
     await act(async () => {
       await Promise.resolve();
     });
-    expect(gridItemForSlug("block-9253")).toHaveAttribute("data-feed-grid-item-focused", "true");
+    expect(gridItemForSlug("element-9253")).toHaveAttribute("data-feed-grid-item-focused", "true");
 
     // A modal above the feed — the search overlay — holds the keyboard.
     const dialog = document.createElement("div");
@@ -994,17 +994,17 @@ describe("Grid — no collapse after add / revisit", () => {
   it("keeps the keyboard-opened menu anchor visually pinned while pointer hover moves elsewhere", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9256), makeBlock(9257), makeBlock(9258)];
-    setBlockHeight(9256, 200);
-    setBlockHeight(9257, 220);
-    setBlockHeight(9258, 240);
+    const elements = [makeElement(9256), makeElement(9257), makeElement(9258)];
+    setElementHeight(9256, 200);
+    setElementHeight(9257, 220);
+    setElementHeight(9258, 240);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     const gridScroll = document.querySelector("[data-grid-scroll]") as HTMLElement;
-    const anchorWrapper = gridItemForSlug("block-9256");
-    const pointerWrapper = gridItemForSlug("block-9257");
+    const anchorWrapper = gridItemForSlug("element-9256");
+    const pointerWrapper = gridItemForSlug("element-9257");
     expect(anchorWrapper).toBeTruthy();
     expect(pointerWrapper).toBeTruthy();
 
@@ -1035,13 +1035,13 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(anchorWrapper).toHaveAttribute("data-feed-grid-item-focused", "true");
     expect(anchorWrapper?.querySelector("[data-feed-grid-action-badge]")).toHaveTextContent("⌘K");
     expect(
-      anchorWrapper?.querySelector("[data-card-hover-more-action]"),
+      anchorWrapper?.querySelector("[data-element-hover-more-action]"),
     ).toHaveClass("opacity-0");
     expect(
-      anchorWrapper?.querySelector("[data-card-hover-bottom-actions]"),
+      anchorWrapper?.querySelector("[data-element-hover-bottom-actions]"),
     ).not.toHaveClass("group-hover:opacity-100");
     expect(
-      pointerWrapper?.querySelector("[data-card-hover-more-action]"),
+      pointerWrapper?.querySelector("[data-element-hover-more-action]"),
     ).toHaveClass("group-hover:opacity-100");
     expect(screen.getByText("Rename…")).toBeInTheDocument();
   });
@@ -1049,17 +1049,17 @@ describe("Grid — no collapse after add / revisit", () => {
   it("does not let stationary pointer hover compete with feed keyboard focus", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9261), makeBlock(9262), makeBlock(9263)];
-    setBlockHeight(9261, 200);
-    setBlockHeight(9262, 220);
-    setBlockHeight(9263, 240);
+    const elements = [makeElement(9261), makeElement(9262), makeElement(9263)];
+    setElementHeight(9261, 200);
+    setElementHeight(9262, 220);
+    setElementHeight(9263, 240);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     const gridScroll = document.querySelector("[data-grid-scroll]") as HTMLElement;
-    const firstWrapper = gridItemForSlug("block-9261");
-    const secondWrapper = gridItemForSlug("block-9262");
+    const firstWrapper = gridItemForSlug("element-9261");
+    const secondWrapper = gridItemForSlug("element-9262");
     expect(firstWrapper).toBeTruthy();
     expect(secondWrapper).toBeTruthy();
 
@@ -1068,7 +1068,7 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
     expect(gridScroll).toHaveAttribute("data-feed-grid-interaction-mode", "pointer");
-    expect(firstWrapper?.querySelector("[data-card-hover-more-action]")).toHaveClass("group-hover:opacity-100");
+    expect(firstWrapper?.querySelector("[data-element-hover-more-action]")).toHaveClass("group-hover:opacity-100");
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
     await act(async () => {
@@ -1080,7 +1080,7 @@ describe("Grid — no collapse after add / revisit", () => {
       document.querySelector("[data-feed-grid-item-focused='true']"),
     ).toBeTruthy();
     expect(
-      document.querySelector("[data-card-hover-more-action]"),
+      document.querySelector("[data-element-hover-more-action]"),
     ).not.toHaveClass("group-hover:opacity-100");
 
     fireEvent.pointerMove(secondWrapper!, { clientX: 120, clientY: 160, pointerId: 1 });
@@ -1090,7 +1090,7 @@ describe("Grid — no collapse after add / revisit", () => {
 
     expect(gridScroll).toHaveAttribute("data-feed-grid-interaction-mode", "keyboard");
     expect(
-      document.querySelector("[data-card-hover-more-action]"),
+      document.querySelector("[data-element-hover-more-action]"),
     ).not.toHaveClass("group-hover:opacity-100");
 
     fireEvent.pointerMove(secondWrapper!, { clientX: 121, clientY: 160, pointerId: 1 });
@@ -1099,23 +1099,23 @@ describe("Grid — no collapse after add / revisit", () => {
     });
 
     expect(gridScroll).toHaveAttribute("data-feed-grid-interaction-mode", "pointer");
-    expect(secondWrapper?.querySelector("[data-card-hover-more-action]")).toHaveClass("group-hover:opacity-100");
+    expect(secondWrapper?.querySelector("[data-element-hover-more-action]")).toHaveClass("group-hover:opacity-100");
     expect(document.querySelector("[data-feed-grid-item-focused='true']")).toBeNull();
   });
 
   it("does not let a first stationary pointermove claim the feed after keyboard focus", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9271), makeBlock(9272), makeBlock(9273)];
-    setBlockHeight(9271, 200);
-    setBlockHeight(9272, 220);
-    setBlockHeight(9273, 240);
+    const elements = [makeElement(9271), makeElement(9272), makeElement(9273)];
+    setElementHeight(9271, 200);
+    setElementHeight(9272, 220);
+    setElementHeight(9273, 240);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     const gridScroll = document.querySelector("[data-grid-scroll]") as HTMLElement;
-    const secondWrapper = gridItemForSlug("block-9272");
+    const secondWrapper = gridItemForSlug("element-9272");
     expect(secondWrapper).toBeTruthy();
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
@@ -1138,7 +1138,7 @@ describe("Grid — no collapse after add / revisit", () => {
 
     expect(gridScroll).toHaveAttribute("data-feed-grid-interaction-mode", "keyboard");
     expect(
-      secondWrapper?.querySelector("[data-card-hover-more-action]"),
+      secondWrapper?.querySelector("[data-element-hover-more-action]"),
     ).not.toHaveClass("group-hover:opacity-100");
 
     fireEvent.pointerMove(secondWrapper!, {
@@ -1153,19 +1153,19 @@ describe("Grid — no collapse after add / revisit", () => {
     });
 
     expect(gridScroll).toHaveAttribute("data-feed-grid-interaction-mode", "pointer");
-    expect(secondWrapper?.querySelector("[data-card-hover-more-action]")).toHaveClass("group-hover:opacity-100");
+    expect(secondWrapper?.querySelector("[data-element-hover-more-action]")).toHaveClass("group-hover:opacity-100");
   });
 
   it("resynchronizes arrow-key navigation to the current viewport after manual scroll", async () => {
     vi.useFakeTimers();
 
-    // Cards of one height stand in rows of `columnCount`.
-    const blocks = Array.from({ length: 8 }, (_, index) => makeBlock(9401 + index));
-    for (const block of blocks) {
-      setBlockHeight(block.id, 200);
+    // Elements of one height stand in rows of `columnCount`.
+    const elements = Array.from({ length: 8 }, (_, index) => makeElement(9401 + index));
+    for (const element of elements) {
+      setElementHeight(element.id, 200);
     }
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
 
     act(() => {
       triggerResize(280, 300);
@@ -1177,19 +1177,19 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
 
-    expect(focusedSlugs()).toEqual(["block-9401"]);
+    expect(focusedSlugs()).toEqual(["element-9401"]);
 
-    // The first card of the third row: two rows below the focused card, past
-    // the card under it, where the next arrow would go from a focus on screen.
-    const layout = freshLayout(blocks, 280);
+    // The first element of the third row: two rows below the focused element, past
+    // the element under it, where the next arrow would go from a focus on screen.
+    const layout = freshLayout(elements, 280);
     const thirdRow = layout.positions[2 * layout.columnCount]!;
-    const target = blocks[thirdRow.index]!;
+    const target = elements[thirdRow.index]!;
     expect(thirdRow.column).toBe(0);
 
     const scrollEl = document.querySelector("[data-grid-scroll]") as HTMLElement | null;
     expect(scrollEl).toBeTruthy();
 
-    // The third row at the top: the focused card and the one under it are
+    // The third row at the top: the focused element and the one under it are
     // out of the viewport.
     act(() => {
       if (scrollEl) {
@@ -1207,14 +1207,14 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(focusedSlugs()).toEqual([target.slug]);
   });
 
-  // SPEC_GRID_LAYOUT_READINESS.md, К1, К3: a card that grows within the same
-  // view keeps every card in its column, moves only the cards under it, and
+  // SPEC_GRID_LAYOUT_READINESS.md, К1, К3: an element that grows within the same
+  // view keeps every element in its column, moves only the elements under it, and
   // the move is marked smooth; a new width lays the feed out anew, at once.
   // The pictures have no preview yet: their envelopes take the shape their
   // rows declare (SPEC_ELEMENT_MEDIA_GEOMETRY.md), and the first one's grows.
-  it("keeps the columns when a card grows, and moves only its own column smoothly", async () => {
+  it("keeps the columns when an element grows, and moves only its own column smoothly", async () => {
     vi.useFakeTimers();
-    // jsdom has no Web Animations: record which cards are moved.
+    // jsdom has no Web Animations: record which elements are moved.
     const moved: string[] = [];
     const animate = vi.fn(function (this: HTMLElement) {
       moved.push(this.getAttribute("data-feed-grid-item-slug") ?? "?");
@@ -1225,7 +1225,7 @@ describe("Grid — no collapse after add / revisit", () => {
       [1000, 500], [800, 600], [900, 900], [600, 800], [1000, 700],
       [700, 700], [800, 500], [600, 900], [900, 600],
     ];
-    const picture = (id: number, [width, height]: [number, number]) => makeBlock(id, {
+    const picture = (id: number, [width, height]: [number, number]) => makeElement(id, {
       frontmatter_type: "image",
       element_kind: "media",
       title: null,
@@ -1234,9 +1234,9 @@ describe("Grid — no collapse after add / revisit", () => {
       width,
       height,
     });
-    const blocks = sizes.map((size, index) => picture(9800 + index, size));
+    const elements = sizes.map((size, index) => picture(9800 + index, size));
 
-    const { rerender } = render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="grow" />);
+    const { rerender } = render(<Grid {...BASE_PROPS} elements={elements} currentTag="grow" />);
     act(() => {
       triggerResize(900, 4000);
     });
@@ -1248,20 +1248,20 @@ describe("Grid — no collapse after add / revisit", () => {
     rerender(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks.map((block, index) => (index === 0 ? picture(9800, [500, 1000]) : block))}
+        elements={elements.map((element, index) => (index === 0 ? picture(9800, [500, 1000]) : element))}
         currentTag="grow"
       />,
     );
     await flushAsync();
     const after = new Map(readRenderedPositions().map((position) => [position.slug, position]));
-    const grown = after.get("block-9800")!.height - before.get("block-9800")!.height;
+    const grown = after.get("element-9800")!.height - before.get("element-9800")!.height;
     expect(grown).toBeGreaterThan(0);
-    const grownLeft = before.get("block-9800")!.left;
+    const grownLeft = before.get("element-9800")!.left;
     let movedCount = 0;
     for (const [slug, was] of before) {
       const now = after.get(slug)!;
       expect(now.left).toBe(was.left);
-      if (slug !== "block-9800" && was.left === grownLeft) {
+      if (slug !== "element-9800" && was.left === grownLeft) {
         expect(now.top).toBe(was.top + grown);
         movedCount += 1;
       } else {
@@ -1269,10 +1269,10 @@ describe("Grid — no collapse after add / revisit", () => {
       }
     }
     expect(movedCount).toBeGreaterThan(0);
-    // Exactly the cards that shifted travel there; nothing else is touched.
+    // Exactly the elements that shifted travel there; nothing else is touched.
     expect([...moved].sort()).toEqual(
       [...before.keys()]
-        .filter((slug) => slug !== "block-9800" && before.get(slug)!.left === grownLeft)
+        .filter((slug) => slug !== "element-9800" && before.get(slug)!.left === grownLeft)
         .sort(),
     );
 
@@ -1286,17 +1286,17 @@ describe("Grid — no collapse after add / revisit", () => {
     delete (HTMLElement.prototype as { animate?: unknown }).animate;
   });
 
-  // SPEC_MOTION_LEVELS.md, Л4, Л5: the cards' move and the insets' change
+  // SPEC_MOTION_LEVELS.md, Л4, Л5: the elements' move and the insets' change
   // are Перемещение (РД1), by the level whoever changed the data (УД4,
-  // п. 6): the cards through WAAPI by `roleMs`, the insets by the role's
-  // tokens, which the level's block of global.css sets.
+  // п. 6): the elements through WAAPI by `roleMs`, the insets by the role's
+  // tokens, which the level's rule of global.css sets.
   const INSETS = "padding-left var(--motion-move) var(--motion-move-ease), padding-right var(--motion-move) var(--motion-move-ease)";
   it.each([
     ["full", { duration: MOTION_MOVE_MS, easing: MOTION_MOVE_EASE }, INSETS],
-    // Minimal changes no role's time: the cards move as in Full («Режимы»).
+    // Minimal changes no role's time: the elements move as in Full («Режимы»).
     ["minimal", { duration: MOTION_MOVE_MS, easing: MOTION_MOVE_EASE }, INSETS],
     ["off", null, INSETS],
-  ] as const)("moves the shifted cards and the insets at the level %s by its time", async (level, move, inset) => {
+  ] as const)("moves the shifted elements and the insets at the level %s by its time", async (level, move, inset) => {
     setMotionLevel(level);
     vi.useFakeTimers();
     const options: unknown[] = [];
@@ -1305,7 +1305,7 @@ describe("Grid — no collapse after add / revisit", () => {
       return {} as Animation;
     });
     Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
-    const picture = (id: number, [width, height]: [number, number]) => makeBlock(id, {
+    const picture = (id: number, [width, height]: [number, number]) => makeElement(id, {
       frontmatter_type: "image",
       element_kind: "media",
       title: null,
@@ -1315,8 +1315,8 @@ describe("Grid — no collapse after add / revisit", () => {
       height,
     });
     const sizes: Array<[number, number]> = [[1000, 500], [800, 600], [900, 900], [600, 800], [1000, 700], [700, 700]];
-    const blocks = sizes.map((size, index) => picture(9850 + index, size));
-    const { container, rerender } = render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="level" />);
+    const elements = sizes.map((size, index) => picture(9850 + index, size));
+    const { container, rerender } = render(<Grid {...BASE_PROPS} elements={elements} currentTag="level" />);
     act(() => {
       triggerResize(900, 4000);
     });
@@ -1324,7 +1324,7 @@ describe("Grid — no collapse after add / revisit", () => {
     rerender(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks.map((block, index) => (index === 0 ? picture(9850, [500, 1000]) : block))}
+        elements={elements.map((element, index) => (index === 0 ? picture(9850, [500, 1000]) : element))}
         currentTag="level"
       />,
     );
@@ -1340,25 +1340,25 @@ describe("Grid — no collapse after add / revisit", () => {
     delete (HTMLElement.prototype as { animate?: unknown }).animate;
   });
 
-  it("preserves the viewport anchor when cards are removed from different feed positions", async () => {
+  it("preserves the viewport anchor when elements are removed from different feed positions", async () => {
     vi.useFakeTimers();
 
-    const blocks = [
-      makeBlock(9601),
-      makeBlock(9602),
-      makeBlock(9603),
-      makeBlock(9604),
-      makeBlock(9605),
-      makeBlock(9606),
-      makeBlock(9607),
-      makeBlock(9608),
+    const elements = [
+      makeElement(9601),
+      makeElement(9602),
+      makeElement(9603),
+      makeElement(9604),
+      makeElement(9605),
+      makeElement(9606),
+      makeElement(9607),
+      makeElement(9608),
     ];
-    for (const block of blocks) {
-      setBlockHeight(block.id, 200);
+    for (const element of elements) {
+      setElementHeight(element.id, 200);
     }
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={blocks} currentTag="delete-anchor" />,
+      <Grid {...BASE_PROPS} elements={elements} currentTag="delete-anchor" />,
     );
 
     act(() => {
@@ -1377,38 +1377,38 @@ describe("Grid — no collapse after add / revisit", () => {
     });
     await flushAsync();
 
-    expect(gridItemForSlug("block-9603")).toBeTruthy();
-    const anchorTopBefore = renderedTopOf("block-9603");
+    expect(gridItemForSlug("element-9603")).toBeTruthy();
+    const anchorTopBefore = renderedTopOf("element-9603");
 
     rerender(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks.filter((block) => block.id !== 9601 && block.id !== 9605)}
+        elements={elements.filter((element) => element.id !== 9601 && element.id !== 9605)}
         currentTag="delete-anchor"
       />,
     );
     await flushAsync();
 
-    // The card above it left: the anchor moved up by that card and its gap,
-    // and the viewport moved with it. The card below it changed nothing.
-    const anchorShift = anchorTopBefore - renderedTopOf("block-9603");
+    // The element above it left: the anchor moved up by that element and its gap,
+    // and the viewport moved with it. The element below it changed nothing.
+    const anchorShift = anchorTopBefore - renderedTopOf("element-9603");
     expect(anchorShift).toBeGreaterThan(0);
     expect(scrollEl?.scrollTop).toBe(528 - anchorShift);
-    expect(gridItemForSlug("block-9603")).toBeTruthy();
+    expect(gridItemForSlug("element-9603")).toBeTruthy();
   });
 
-  it("keeps the viewport at the top when a batch of cards is inserted at the head", async () => {
+  it("keeps the viewport at the top when a batch of elements is inserted at the head", async () => {
     vi.useFakeTimers();
 
     // Two columns at 280px, a deep feed so there is room to scroll. The
     // viewport starts at the very top (scrollTop 0).
-    const blocks = Array.from({ length: 10 }, (_, index) => makeBlock(9700 + index));
-    for (const block of blocks) {
-      setBlockHeight(block.id, 200);
+    const elements = Array.from({ length: 10 }, (_, index) => makeElement(9700 + index));
+    for (const element of elements) {
+      setElementHeight(element.id, 200);
     }
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={blocks} currentTag="head-insert-anchor" />,
+      <Grid {...BASE_PROPS} elements={elements} currentTag="head-insert-anchor" />,
     );
 
     act(() => {
@@ -1420,48 +1420,48 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(scrollEl).toBeTruthy();
     expect(scrollEl?.scrollTop).toBe(0);
 
-    // Prepend a full batch (>= columnCount) of new cards at the head, as a
+    // Prepend a full batch (>= columnCount) of new elements at the head, as a
     // clipper/import save does (feed is saved_at DESC). The viewport must stay at
-    // the top to reveal them, not anchor the old first card and push the new rows
+    // the top to reveal them, not anchor the old first element and push the new rows
     // above the fold.
     const prepended = [
-      makeBlock(9690),
-      makeBlock(9691),
-      makeBlock(9692),
-      ...blocks,
+      makeElement(9690),
+      makeElement(9691),
+      makeElement(9692),
+      ...elements,
     ];
-    for (const block of prepended) {
-      setBlockHeight(block.id, 200);
+    for (const element of prepended) {
+      setElementHeight(element.id, 200);
     }
     rerender(
-      <Grid {...BASE_PROPS} blocks={prepended} currentTag="head-insert-anchor" />,
+      <Grid {...BASE_PROPS} elements={prepended} currentTag="head-insert-anchor" />,
     );
     await flushAsync();
 
     expect(scrollEl?.scrollTop).toBe(0);
-    expect(gridItemForSlug("block-9690")).toBeTruthy();
+    expect(gridItemForSlug("element-9690")).toBeTruthy();
   });
 
   it("does not let stale keyboard focus override delete scroll anchoring", async () => {
     vi.useFakeTimers();
 
-    // Cards of one height stand in rows of `columnCount`.
-    const blocks = Array.from({ length: 12 }, (_, index) => makeBlock(9611 + index));
-    for (const block of blocks) {
-      setBlockHeight(block.id, 200);
+    // Elements of one height stand in rows of `columnCount`.
+    const elements = Array.from({ length: 12 }, (_, index) => makeElement(9611 + index));
+    for (const element of elements) {
+      setElementHeight(element.id, 200);
     }
-    // The first card of the third row is the one in view; the first card of
+    // The first element of the third row is the one in view; the first element of
     // the second row, above the viewport and not the focused one, is deleted,
-    // so the card in view moves up a row.
-    const layout = freshLayout(blocks, 280);
+    // so the element in view moves up a row.
+    const layout = freshLayout(elements, 280);
     const thirdRow = layout.positions[2 * layout.columnCount]!;
-    const inView = blocks[thirdRow.index]!;
-    const deleted = blocks[layout.columnCount]!;
+    const inView = elements[thirdRow.index]!;
+    const deleted = elements[layout.columnCount]!;
     expect(thirdRow.column).toBe(0);
     const scrollTopBefore = TEST_TOP_INSET + thirdRow.top;
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={blocks} currentTag="delete-keyboard-anchor" />,
+      <Grid {...BASE_PROPS} elements={elements} currentTag="delete-keyboard-anchor" />,
     );
 
     act(() => {
@@ -1473,7 +1473,7 @@ describe("Grid — no collapse after add / revisit", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(gridItemForSlug("block-9611")).toHaveAttribute(
+    expect(gridItemForSlug("element-9611")).toHaveAttribute(
       "data-feed-grid-item-focused",
       "true",
     );
@@ -1495,13 +1495,13 @@ describe("Grid — no collapse after add / revisit", () => {
     rerender(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks.filter((block) => block.slug !== deleted.slug)}
+        elements={elements.filter((element) => element.slug !== deleted.slug)}
         currentTag="delete-keyboard-anchor"
       />,
     );
     await flushAsync();
 
-    // The viewport follows the card in view, not the stale focus above it.
+    // The viewport follows the element in view, not the stale focus above it.
     const anchorShift = anchorTopBefore - renderedTopOf(inView.slug);
     expect(anchorShift).toBeGreaterThan(0);
     expect(scrollEl?.scrollTop).toBe(scrollTopBefore - anchorShift);
@@ -1511,11 +1511,11 @@ describe("Grid — no collapse after add / revisit", () => {
   it("does not handle feed keyboard navigation while disabled by App", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9301), makeBlock(9302)];
-    setBlockHeight(9301, 200);
-    setBlockHeight(9302, 220);
+    const elements = [makeElement(9301), makeElement(9302)];
+    setElementHeight(9301, 200);
+    setElementHeight(9302, 220);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} keyboardNavigationDisabled />);
+    render(<Grid {...BASE_PROPS} elements={elements} keyboardNavigationDisabled />);
     await flushAsync();
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
@@ -1526,38 +1526,38 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(document.querySelector("[data-feed-grid-item-focused]")).toBeNull();
   });
 
-  it("lights the chosen collection's cards; Everything lights none", async () => {
+  it("lights the chosen collection's elements; Everything lights none", async () => {
     vi.useFakeTimers();
     resetCollectionHover();
     setCollectionMemberships([{ element_id: 9401, tag: "alpha" }]);
-    const blocks = [makeBlock(9401), makeBlock(9402)];
-    setBlockHeight(9401, 200);
-    setBlockHeight(9402, 220);
+    const elements = [makeElement(9401), makeElement(9402)];
+    setElementHeight(9401, 200);
+    setElementHeight(9402, 220);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     act(() => setHoveredCollectionRow("tag:alpha"));
-    expect(gridItemForSlug("block-9401")).toHaveAttribute("data-feed-grid-item-collection-lit", "true");
-    expect(gridItemForSlug("block-9402")).not.toHaveAttribute("data-feed-grid-item-collection-lit");
+    expect(gridItemForSlug("element-9401")).toHaveAttribute("data-feed-grid-item-collection-lit", "true");
+    expect(gridItemForSlug("element-9402")).not.toHaveAttribute("data-feed-grid-item-collection-lit");
     act(() => setHoveredCollectionRow("all"));
-    expect(gridItemForSlug("block-9401")).not.toHaveAttribute("data-feed-grid-item-collection-lit");
-    expect(gridItemForSlug("block-9402")).not.toHaveAttribute("data-feed-grid-item-collection-lit");
+    expect(gridItemForSlug("element-9401")).not.toHaveAttribute("data-feed-grid-item-collection-lit");
+    expect(gridItemForSlug("element-9402")).not.toHaveAttribute("data-feed-grid-item-collection-lit");
     act(() => setHoveredCollectionRow(null));
     resetCollectionHover();
   });
 
-  describe("the card the pointer attends to (SPEC_ELEMENT_STATES.md, С7, С8.6)", () => {
+  describe("the element the pointer attends to (SPEC_ELEMENT_STATES.md, С7, С8.6)", () => {
     const at = { x: 0 };
-    /** One pointer step over `element`, `dx` pixels on, `ms` after the last. */
-    const step = (element: Element, dx: number, ms: number) => {
+    /** One pointer step over `node`, `dx` pixels on, `ms` after the last. */
+    const step = (node: Element, dx: number, ms: number) => {
       act(() => { vi.advanceTimersByTime(ms); });
       at.x += dx;
-      fireEvent.pointerMove(element, { clientX: at.x, clientY: 50 });
+      fireEvent.pointerMove(node, { clientX: at.x, clientY: 50 });
     };
-    /** Whether the card answers the pointer's hover: it lifts and shows its buttons. */
+    /** Whether the element answers the pointer's hover: it lifts and shows its buttons. */
     const raised = (slug: string) =>
-      gridItemForSlug(slug)?.querySelector("[data-feed-card-frame]")?.hasAttribute("data-card-lift-hover") ?? false;
+      gridItemForSlug(slug)?.querySelector("[data-feed-element-frame]")?.hasAttribute("data-element-lift-hover") ?? false;
 
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
@@ -1567,135 +1567,135 @@ describe("Grid — no collapse after add / revisit", () => {
         { element_id: 9451, tag: "alpha" },
         { element_id: 9452, tag: "beta" },
       ]);
-      setBlockHeight(9451, 200);
-      setBlockHeight(9452, 220);
+      setElementHeight(9451, 200);
+      setElementHeight(9452, 220);
     });
     afterEach(() => resetCollectionHover());
 
-    it("lifts the card the pointer arrives on, and marks no collections for it", async () => {
-      render(<Grid {...BASE_PROPS} blocks={[makeBlock(9451), makeBlock(9452)]} />);
+    it("lifts the element the pointer arrives on, and marks no collections for it", async () => {
+      render(<Grid {...BASE_PROPS} elements={[makeElement(9451), makeElement(9452)]} />);
       await flushAsync();
-      expect(raised("block-9452")).toBe(false);
-      const card = gridItemForSlug("block-9452")!;
-      step(card, 0, 10);
-      step(card, 1, 100);
-      expect(raised("block-9452")).toBe(true);
-      expect(raised("block-9451")).toBe(false);
+      expect(raised("element-9452")).toBe(false);
+      const node = gridItemForSlug("element-9452")!;
+      step(node, 0, 10);
+      step(node, 1, 100);
+      expect(raised("element-9452")).toBe(true);
+      expect(raised("element-9451")).toBe(false);
       // Resting on it never reaches the sidebar: only the arrow keys' focused
-      // card and a selection mark collections (02.10.2026).
+      // element and a selection mark collections (02.10.2026).
       act(() => { vi.advanceTimersByTime(HOVER_INTENT.velocityWindowMs + HOVER_INTENT.dwellMs + 20); });
-      expect(isRowConnectedToHoveredCard("all")).toBe(false);
+      expect(isRowConnectedToHoveredElement("all")).toBe(false);
       // Leaving the feed lowers it.
       fireEvent.pointerLeave(document.querySelector("[data-grid-scroll]")!);
       act(() => { vi.advanceTimersByTime(HOVER_INTENT.leaveGraceMs + 10); });
-      expect(raised("block-9452")).toBe(false);
+      expect(raised("element-9452")).toBe(false);
     });
 
     describe("С7.8: a closed menu gives the hover back to the still pointer", () => {
-      const frameOf = (slug: string) => gridItemForSlug(slug)!.querySelector("[data-feed-card-frame]")!;
+      const frameOf = (slug: string) => gridItemForSlug(slug)!.querySelector("[data-feed-element-frame]")!;
       const surface = () => document.querySelector("[data-radix-menu-content]")!;
 
-      it("after the card's own menu lay under the pointer", async () => {
-        render(<Grid {...BASE_PROPS} blocks={[makeBlock(9451), makeBlock(9452)]} />);
+      it("after the element's own menu lay under the pointer", async () => {
+        render(<Grid {...BASE_PROPS} elements={[makeElement(9451), makeElement(9452)]} />);
         await flushAsync();
-        const card = gridItemForSlug("block-9452")!;
-        step(card, 0, 10);
-        step(card, 1, 100);
-        expect(raised("block-9452")).toBe(true);
+        const node = gridItemForSlug("element-9452")!;
+        step(node, 0, 10);
+        step(node, 1, 100);
+        expect(raised("element-9452")).toBe(true);
         // The real order in WebKit: the press opens the menu, the pointer goes onto
-        // it, the menu closes, and only `pointerover` tells the card at that point.
-        fireEvent.pointerDown(card.querySelector('[aria-label="Element actions"]')!, { button: 0, ctrlKey: false });
+        // it, the menu closes, and only `pointerover` tells the element at that point.
+        fireEvent.pointerDown(node.querySelector('[aria-label="Element actions"]')!, { button: 0, ctrlKey: false });
         await flushAsync();
         step(surface(), 1, 40);
         fireEvent.keyDown(surface(), { key: "Escape" });
         await flushAsync();
         expect(document.querySelector("[data-radix-menu-content]")).toBeNull();
-        expect(raised("block-9452")).toBe(false);
-        fireEvent.pointerOver(frameOf("block-9452"), { clientX: at.x, clientY: 50 });
-        expect(raised("block-9452")).toBe(true);
+        expect(raised("element-9452")).toBe(false);
+        fireEvent.pointerOver(frameOf("element-9452"), { clientX: at.x, clientY: 50 });
+        expect(raised("element-9452")).toBe(true);
       });
 
-      /** The card keeps its hover look, held by a right click's menu. */
+      /** The element keeps its hover look, held by a right click's menu. */
       const held = (slug: string) =>
-        frameOf(slug).hasAttribute("data-card-lift-pinned")
-        && (gridItemForSlug(slug)!.querySelector("[data-card-hover-more-action]")?.classList.contains("opacity-100") ?? false);
+        frameOf(slug).hasAttribute("data-element-lift-pinned")
+        && (gridItemForSlug(slug)!.querySelector("[data-element-hover-more-action]")?.classList.contains("opacity-100") ?? false);
 
-      it("after a right click's menu opened under the pointer, the card held in its hover look all along", async () => {
-        render(<Grid {...BASE_PROPS} blocks={[makeBlock(9451), makeBlock(9452)]} />);
+      it("after a right click's menu opened under the pointer, the element held in its hover look all along", async () => {
+        render(<Grid {...BASE_PROPS} elements={[makeElement(9451), makeElement(9452)]} />);
         await flushAsync();
-        const card = gridItemForSlug("block-9452")!;
-        step(card, 0, 10);
-        step(card, 1, 100);
-        expect(raised("block-9452")).toBe(true);
-        fireEvent.contextMenu(card.querySelector("[data-block-slug]")!);
+        const node = gridItemForSlug("element-9452")!;
+        step(node, 0, 10);
+        step(node, 1, 100);
+        expect(raised("element-9452")).toBe(true);
+        fireEvent.contextMenu(node.querySelector("[data-element-slug]")!);
         await flushAsync();
-        // The context menu holds every hover answer, and the card it opened
+        // The context menu holds every hover answer, and the element it opened
         // on keeps its look (user's decision of 16.11.2026).
-        expect(raised("block-9452")).toBe(false);
-        expect(held("block-9452")).toBe(true);
-        expect(held("block-9451")).toBe(false);
+        expect(raised("element-9452")).toBe(false);
+        expect(held("element-9452")).toBe(true);
+        expect(held("element-9451")).toBe(false);
         // The surface under the pointer takes it off the feed.
         fireEvent.pointerLeave(document.querySelector("[data-grid-scroll]")!);
-        expect(held("block-9452")).toBe(true);
+        expect(held("element-9452")).toBe(true);
         fireEvent.keyDown(surface(), { key: "Escape" });
         await flushAsync();
         // Closed, the pointer not yet seen: the look holds, no drop and rise.
-        expect(held("block-9452")).toBe(true);
-        fireEvent.pointerOver(frameOf("block-9452"), { clientX: at.x, clientY: 50 });
-        expect(raised("block-9452")).toBe(true);
-        expect(held("block-9452")).toBe(true);
-        // The pointer on another card lets it go.
-        fireEvent.pointerOver(frameOf("block-9451"), { clientX: at.x, clientY: 50 });
-        expect(held("block-9452")).toBe(false);
+        expect(held("element-9452")).toBe(true);
+        fireEvent.pointerOver(frameOf("element-9452"), { clientX: at.x, clientY: 50 });
+        expect(raised("element-9452")).toBe(true);
+        expect(held("element-9452")).toBe(true);
+        // The pointer on another element lets it go.
+        fireEvent.pointerOver(frameOf("element-9451"), { clientX: at.x, clientY: 50 });
+        expect(held("element-9452")).toBe(false);
       });
 
-      it("lets a right click's card go once its closed menu's pointer shows itself off the card", async () => {
-        render(<Grid {...BASE_PROPS} blocks={[makeBlock(9451), makeBlock(9452)]} />);
+      it("lets a right click's element go once its closed menu's pointer shows itself off the element", async () => {
+        render(<Grid {...BASE_PROPS} elements={[makeElement(9451), makeElement(9452)]} />);
         await flushAsync();
-        fireEvent.contextMenu(gridItemForSlug("block-9452")!.querySelector("[data-block-slug]")!);
+        fireEvent.contextMenu(gridItemForSlug("element-9452")!.querySelector("[data-element-slug]")!);
         await flushAsync();
-        expect(held("block-9452")).toBe(true);
-        // A pointer event over the open menu says nothing of the card.
+        expect(held("element-9452")).toBe(true);
+        // A pointer event over the open menu says nothing of the element.
         fireEvent.pointerOver(surface(), { clientX: at.x, clientY: 50 });
-        expect(held("block-9452")).toBe(true);
+        expect(held("element-9452")).toBe(true);
         fireEvent.keyDown(surface(), { key: "Escape" });
         await flushAsync();
-        fireEvent.pointerOver(frameOf("block-9451"), { clientX: at.x, clientY: 50 });
-        expect(held("block-9452")).toBe(false);
-        expect(held("block-9451")).toBe(false);
+        fireEvent.pointerOver(frameOf("element-9451"), { clientX: at.x, clientY: 50 });
+        expect(held("element-9452")).toBe(false);
+        expect(held("element-9451")).toBe(false);
       });
 
-      it("С7.5: the same event at the same point lifts nothing on a card that slid under the pointer", async () => {
-        render(<Grid {...BASE_PROPS} blocks={[makeBlock(9451), makeBlock(9452)]} />);
+      it("С7.5: the same event at the same point lifts nothing on an element that slid under the pointer", async () => {
+        render(<Grid {...BASE_PROPS} elements={[makeElement(9451), makeElement(9452)]} />);
         await flushAsync();
-        step(gridItemForSlug("block-9451")!, 0, 10);
-        step(gridItemForSlug("block-9451")!, 1, 100);
+        step(gridItemForSlug("element-9451")!, 0, 10);
+        step(gridItemForSlug("element-9451")!, 1, 100);
         fireEvent.scroll(document.querySelector("[data-grid-scroll]")!);
-        fireEvent.pointerOver(frameOf("block-9452"), { clientX: at.x, clientY: 50 });
+        fireEvent.pointerOver(frameOf("element-9452"), { clientX: at.x, clientY: 50 });
         act(() => { vi.advanceTimersByTime(2000); });
-        expect(raised("block-9452")).toBe(false);
-        step(frameOf("block-9452"), 1, 8);
+        expect(raised("element-9452")).toBe(false);
+        step(frameOf("element-9452"), 1, 8);
         act(() => { vi.advanceTimersByTime(HOVER_INTENT.velocityWindowMs + 10); });
-        expect(raised("block-9452")).toBe(true);
+        expect(raised("element-9452")).toBe(true);
       });
     });
 
-    it("lifts nothing for a pointer sweeping across the cards", async () => {
-      render(<Grid {...BASE_PROPS} blocks={[makeBlock(9451), makeBlock(9452)]} />);
+    it("lifts nothing for a pointer sweeping across the elements", async () => {
+      render(<Grid {...BASE_PROPS} elements={[makeElement(9451), makeElement(9452)]} />);
       await flushAsync();
-      const first = gridItemForSlug("block-9451")!;
-      const second = gridItemForSlug("block-9452")!;
+      const first = gridItemForSlug("element-9451")!;
+      const second = gridItemForSlug("element-9452")!;
       step(first, 0, 10);
       // 5 px/ms, above the lift mode's exit.
       for (let index = 0; index < 20; index += 1) step(index % 2 ? second : first, 40, 8);
-      expect(raised("block-9451")).toBe(false);
-      expect(raised("block-9452")).toBe(false);
-      expect(isRowConnectedToHoveredCard("all")).toBe(false);
+      expect(raised("element-9451")).toBe(false);
+      expect(raised("element-9452")).toBe(false);
+      expect(isRowConnectedToHoveredElement("all")).toBe(false);
     });
 
-    describe("the keyboard's card (SPEC_ELEMENT_STATES.md, С8.5, С8.9)", () => {
-      const frameOf = (slug: string) => gridItemForSlug(slug)?.querySelector("[data-feed-card-frame]");
-      const rowOf = (slug: string) => gridItemForSlug(slug)?.querySelector<HTMLElement>("[data-card-hover-bottom-actions]");
+    describe("the keyboard's element (SPEC_ELEMENT_STATES.md, С8.5, С8.9)", () => {
+      const frameOf = (slug: string) => gridItemForSlug(slug)?.querySelector("[data-feed-element-frame]");
+      const rowOf = (slug: string) => gridItemForSlug(slug)?.querySelector<HTMLElement>("[data-element-hover-bottom-actions]");
 
       async function focusOn(slug: string) {
         for (let press = 0; press < 3 && !gridItemForSlug(slug)?.hasAttribute("data-feed-grid-item-focused"); press += 1) {
@@ -1706,29 +1706,29 @@ describe("Grid — no collapse after add / revisit", () => {
       }
 
       async function feed() {
-        render(<Grid {...BASE_PROPS} blocks={[{ ...makeBlock(9451), collections: ["alpha"] }, { ...makeBlock(9452), collections: ["alpha"] }]} />);
+        render(<Grid {...BASE_PROPS} elements={[{ ...makeElement(9451), collections: ["alpha"] }, { ...makeElement(9452), collections: ["alpha"] }]} />);
         await flushAsync();
       }
 
-      it("lifts through the same path as a pinned hover, and the old card goes down when the arrows move on", async () => {
+      it("lifts through the same path as a pinned hover, and the old element goes down when the arrows move on", async () => {
         await feed();
-        await focusOn("block-9451");
-        expect(frameOf("block-9451")).toHaveAttribute("data-card-lift-pinned");
-        expect(frameOf("block-9451")).not.toHaveAttribute("data-card-lift-hover");
-        await focusOn("block-9452");
-        expect(frameOf("block-9451")).not.toHaveAttribute("data-card-lift-pinned");
-        expect(frameOf("block-9452")).toHaveAttribute("data-card-lift-pinned");
+        await focusOn("element-9451");
+        expect(frameOf("element-9451")).toHaveAttribute("data-element-lift-pinned");
+        expect(frameOf("element-9451")).not.toHaveAttribute("data-element-lift-hover");
+        await focusOn("element-9452");
+        expect(frameOf("element-9451")).not.toHaveAttribute("data-element-lift-pinned");
+        expect(frameOf("element-9452")).toHaveAttribute("data-element-lift-pinned");
       });
 
-      it("shows the row as names alone, not interactive, to the card's right edge, and no buttons", async () => {
+      it("shows the row as names alone, not interactive, to the element's right edge, and no buttons", async () => {
         await feed();
-        await focusOn("block-9451");
-        const row = rowOf("block-9451")!;
+        await focusOn("element-9451");
+        const row = rowOf("element-9451")!;
         expect(row).toHaveClass("opacity-100", "pointer-events-none");
-        expect(row).toHaveAttribute("data-card-keyboard-row");
+        expect(row).toHaveAttribute("data-element-keyboard-row");
         expect(row.querySelector("button")).toBeNull();
-        expect(row.querySelector('[data-card-collection-name="alpha"]')).toHaveTextContent("alpha");
-        expect(row.querySelector("[data-card-hover-connect]")).toBeNull();
+        expect(row.querySelector('[data-element-collection-name="alpha"]')).toHaveTextContent("alpha");
+        expect(row.querySelector("[data-element-hover-connect]")).toBeNull();
         // No mask of its own on the row's box: the letters stay clean.
         expect(row.getAttribute("style") ?? "").not.toContain("mask");
         // No plus to stop at: the row runs to the edge, in its usual place otherwise.
@@ -1736,259 +1736,259 @@ describe("Grid — no collapse after add / revisit", () => {
         expect(row).not.toHaveClass("right-2");
         // The row's own right fade ends there; JSDOM drops this gradient from the
         // style attribute, so the source holds the rule.
-        expect(row.querySelector("[data-card-collections-row]")).not.toBeNull();
-        expect(readFileSync("src/components/CardHoverMenu.tsx", "utf8")).toContain("COLLECTIONS_ROW_FADE_STYLE = createRightFadeMaskStyle(EDGE_FADE_WIDTH, 0)");
-        expect(gridItemForSlug("block-9451")?.querySelector("[data-card-hover-more-action]")).toHaveClass("opacity-0");
-        expect(gridItemForSlug("block-9451")?.querySelector("[data-feed-grid-action-badge]")).toHaveTextContent("⌘K");
+        expect(row.querySelector("[data-element-collections-row]")).not.toBeNull();
+        expect(readFileSync("src/components/ElementHoverMenu.tsx", "utf8")).toContain("COLLECTIONS_ROW_FADE_STYLE = createRightFadeMaskStyle(EDGE_FADE_WIDTH, 0)");
+        expect(gridItemForSlug("element-9451")?.querySelector("[data-element-hover-more-action]")).toHaveClass("opacity-0");
+        expect(gridItemForSlug("element-9451")?.querySelector("[data-feed-grid-action-badge]")).toHaveTextContent("⌘K");
       });
 
       it("gives the row back when its fade ends, so the pointer's hover is as ever", async () => {
         await feed();
-        await focusOn("block-9451");
-        await focusOn("block-9452");
-        const row = rowOf("block-9451")!;
-        // Fading out behind the card going down: still names alone.
+        await focusOn("element-9451");
+        await focusOn("element-9452");
+        const row = rowOf("element-9451")!;
+        // Fading out behind the element going down: still names alone.
         expect(row).toHaveClass("opacity-0");
-        expect(row.querySelector("[data-card-hover-connect]")).toBeNull();
+        expect(row.querySelector("[data-element-hover-connect]")).toBeNull();
         const end = new Event("transitionend", { bubbles: true });
         Object.defineProperty(end, "propertyName", { value: "opacity" });
         act(() => { row.dispatchEvent(end); });
-        expect(row).not.toHaveAttribute("data-card-keyboard-row");
+        expect(row).not.toHaveAttribute("data-element-keyboard-row");
         expect(row.getAttribute("style") ?? "").not.toContain("mask");
         expect(row).toHaveClass("right-2");
-        expect(row.querySelector('[data-card-collection-pill="alpha"]')).not.toBeNull();
+        expect(row.querySelector('[data-element-collection-pill="alpha"]')).not.toBeNull();
       });
 
-      it("gives the row to the pointer at once when it arrives on the keyboard's card", async () => {
+      it("gives the row to the pointer at once when it arrives on the keyboard's element", async () => {
         await feed();
-        await focusOn("block-9451");
-        const card = gridItemForSlug("block-9451")!;
-        step(card, 40, 20);
-        step(card, 1, 100);
-        const row = rowOf("block-9451")!;
-        expect(raised("block-9451")).toBe(true);
-        expect(row).not.toHaveAttribute("data-card-keyboard-row");
+        await focusOn("element-9451");
+        const node = gridItemForSlug("element-9451")!;
+        step(node, 40, 20);
+        step(node, 1, 100);
+        const row = rowOf("element-9451")!;
+        expect(raised("element-9451")).toBe(true);
+        expect(row).not.toHaveAttribute("data-element-keyboard-row");
         expect(row).toHaveClass("right-2");
-        expect(row.querySelector("[data-card-hover-connect]")).not.toBeNull();
+        expect(row.querySelector("[data-element-hover-connect]")).not.toBeNull();
       });
 
-      it("does not lift a selected card", async () => {
+      it("does not lift a selected element", async () => {
         await feed();
-        await focusOn("block-9451");
-        expect(frameOf("block-9451")).toHaveAttribute("data-card-lift-pinned");
+        await focusOn("element-9451");
+        expect(frameOf("element-9451")).toHaveAttribute("data-element-lift-pinned");
         fireEvent.keyDown(window, { key: "Enter", shiftKey: true });
         await flushAsync();
-        expect(gridItemForSlug("block-9451")).toHaveAttribute("data-feed-grid-item-selected", "true");
-        expect(frameOf("block-9451")).not.toHaveAttribute("data-card-lift-pinned");
-        expect(rowOf("block-9451")).toHaveClass("opacity-0");
+        expect(gridItemForSlug("element-9451")).toHaveAttribute("data-feed-grid-item-selected", "true");
+        expect(frameOf("element-9451")).not.toHaveAttribute("data-element-lift-pinned");
+        expect(rowOf("element-9451")).toHaveClass("opacity-0");
       });
 
       describe("in Media Only (SPEC_FEED_DISPLAY.md, Д31)", () => {
         beforeEach(() => setFeedShow("media-only"));
-        afterEach(() => setFeedShow("cards"));
+        afterEach(() => setFeedShow("elements"));
 
-        it("lifts neither the pointer's card nor the keyboard's: the top buttons and the chord alone answer", async () => {
+        it("lifts neither the pointer's element nor the keyboard's: the top buttons and the chord alone answer", async () => {
           await feed();
-          const card = gridItemForSlug("block-9451")!;
-          step(card, 0, 10);
-          step(card, 1, 100);
+          const node = gridItemForSlug("element-9451")!;
+          step(node, 0, 10);
+          step(node, 1, 100);
           // The pointer has arrived: its top buttons answer, and nothing rises.
-          expect(frameOf("block-9451")).toHaveAttribute("data-card-buttons-hover");
-          expect(frameOf("block-9451")).not.toHaveAttribute("data-card-lift-hover");
-          expect(rowOf("block-9451")).toBeNull();
-          expect(card.querySelector("[data-card-hover-more-action]")).toHaveClass("group-hover:opacity-100");
+          expect(frameOf("element-9451")).toHaveAttribute("data-element-buttons-hover");
+          expect(frameOf("element-9451")).not.toHaveAttribute("data-element-lift-hover");
+          expect(rowOf("element-9451")).toBeNull();
+          expect(node.querySelector("[data-element-hover-more-action]")).toHaveClass("group-hover:opacity-100");
 
-          await focusOn("block-9452");
-          expect(frameOf("block-9452")).not.toHaveAttribute("data-card-lift-pinned");
-          expect(frameOf("block-9452")).not.toHaveAttribute("data-card-buttons-pinned");
-          expect(rowOf("block-9452")).toBeNull();
-          expect(gridItemForSlug("block-9452")?.querySelector("[data-feed-grid-action-badge]")).toHaveTextContent("⌘K");
-          expect(gridItemForSlug("block-9452")?.querySelector("[data-card-hover-more-action]")).toHaveClass("opacity-0");
+          await focusOn("element-9452");
+          expect(frameOf("element-9452")).not.toHaveAttribute("data-element-lift-pinned");
+          expect(frameOf("element-9452")).not.toHaveAttribute("data-element-buttons-pinned");
+          expect(rowOf("element-9452")).toBeNull();
+          expect(gridItemForSlug("element-9452")?.querySelector("[data-feed-grid-action-badge]")).toHaveTextContent("⌘K");
+          expect(gridItemForSlug("element-9452")?.querySelector("[data-element-hover-more-action]")).toHaveClass("opacity-0");
         });
       });
 
       it("leaves the pointer's row as ever, with its names and plus, stopping before the edge", async () => {
         await feed();
-        const card = gridItemForSlug("block-9451")!;
-        step(card, 0, 10);
-        step(card, 1, 100);
-        expect(raised("block-9451")).toBe(true);
-        const row = rowOf("block-9451")!;
-        expect(row).not.toHaveAttribute("data-card-keyboard-row");
+        const node = gridItemForSlug("element-9451")!;
+        step(node, 0, 10);
+        step(node, 1, 100);
+        expect(raised("element-9451")).toBe(true);
+        const row = rowOf("element-9451")!;
+        expect(row).not.toHaveAttribute("data-element-keyboard-row");
         expect(row.getAttribute("style") ?? "").not.toContain("mask");
         expect(row).toHaveClass("right-2");
         expect(row).not.toHaveClass("right-0");
-        expect(row.querySelector('[data-card-collection-pill="alpha"]')).not.toBeNull();
-        expect(row.querySelector("[data-card-hover-connect]")).not.toBeNull();
-        expect(frameOf("block-9451")).not.toHaveAttribute("data-card-lift-pinned");
+        expect(row.querySelector('[data-element-collection-pill="alpha"]')).not.toBeNull();
+        expect(row.querySelector("[data-element-hover-connect]")).not.toBeNull();
+        expect(frameOf("element-9451")).not.toHaveAttribute("data-element-lift-pinned");
       });
     });
 
-    it("lowers the card while the feed scrolls under a still pointer", async () => {
-      render(<Grid {...BASE_PROPS} blocks={[makeBlock(9451), makeBlock(9452)]} />);
+    it("lowers the element while the feed scrolls under a still pointer", async () => {
+      render(<Grid {...BASE_PROPS} elements={[makeElement(9451), makeElement(9452)]} />);
       await flushAsync();
-      const card = gridItemForSlug("block-9451")!;
-      step(card, 0, 10);
-      step(card, 1, 100);
-      expect(raised("block-9451")).toBe(true);
+      const node = gridItemForSlug("element-9451")!;
+      step(node, 0, 10);
+      step(node, 1, 100);
+      expect(raised("element-9451")).toBe(true);
       const scroller = document.querySelector("[data-grid-scroll]")!;
       fireEvent.scroll(scroller);
-      expect(raised("block-9451")).toBe(false);
-      // WebKit repeats the still pointer's point over the card now under it.
-      fireEvent.pointerMove(gridItemForSlug("block-9452")!, { clientX: at.x, clientY: 50 });
+      expect(raised("element-9451")).toBe(false);
+      // WebKit repeats the still pointer's point over the element now under it.
+      fireEvent.pointerMove(gridItemForSlug("element-9452")!, { clientX: at.x, clientY: 50 });
       act(() => { vi.advanceTimersByTime(2000); });
-      expect(raised("block-9451")).toBe(false);
-      expect(raised("block-9452")).toBe(false);
-      expect(isRowConnectedToHoveredCard("all")).toBe(false);
+      expect(raised("element-9451")).toBe(false);
+      expect(raised("element-9452")).toBe(false);
+      expect(isRowConnectedToHoveredElement("all")).toBe(false);
     });
 
-    it("marks the focused card's collections under the arrow keys at once, not the card under the hidden pointer", async () => {
-      render(<Grid {...BASE_PROPS} blocks={[makeBlock(9451), makeBlock(9452)]} />);
+    it("marks the focused element's collections under the arrow keys at once, not the element under the hidden pointer", async () => {
+      render(<Grid {...BASE_PROPS} elements={[makeElement(9451), makeElement(9452)]} />);
       await flushAsync();
-      const second = gridItemForSlug("block-9452")!;
+      const second = gridItemForSlug("element-9452")!;
       step(second, 0, 10);
       step(second, 1, 100);
       act(() => { vi.advanceTimersByTime(500); });
-      expect(isRowConnectedToHoveredCard("all")).toBe(false);
+      expect(isRowConnectedToHoveredElement("all")).toBe(false);
 
-      // The pointer rests on the second card; the arrows move to the first.
+      // The pointer rests on the second element; the arrows move to the first.
       fireEvent.keyDown(window, { key: "ArrowLeft" });
       await flushAsync();
-      if (!gridItemForSlug("block-9451")?.hasAttribute("data-feed-grid-item-focused")) {
+      if (!gridItemForSlug("element-9451")?.hasAttribute("data-feed-grid-item-focused")) {
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         await flushAsync();
       }
-      expect(gridItemForSlug("block-9451")).toHaveAttribute("data-feed-grid-item-focused", "true");
-      expect(isRowConnectedToHoveredCard("tag:alpha")).toBe(true);
-      expect(isRowConnectedToHoveredCard("tag:beta")).toBe(false);
+      expect(gridItemForSlug("element-9451")).toHaveAttribute("data-feed-grid-item-focused", "true");
+      expect(isRowConnectedToHoveredElement("tag:alpha")).toBe(true);
+      expect(isRowConnectedToHoveredElement("tag:beta")).toBe(false);
 
-      // Cards sliding under the still pointer never reach the sidebar.
+      // Elements sliding under the still pointer never reach the sidebar.
       fireEvent.pointerMove(second, { clientX: at.x, clientY: 50 });
       act(() => { vi.advanceTimersByTime(1000); });
-      expect(isRowConnectedToHoveredCard("tag:alpha")).toBe(true);
-      expect(isRowConnectedToHoveredCard("tag:beta")).toBe(false);
+      expect(isRowConnectedToHoveredElement("tag:alpha")).toBe(true);
+      expect(isRowConnectedToHoveredElement("tag:beta")).toBe(false);
     });
   });
 
-  it("tells the sidebar which cards are selected", async () => {
+  it("tells the sidebar which elements are selected", async () => {
     vi.useFakeTimers();
     resetCollectionHover();
     setCollectionMemberships([{ element_id: 9461, tag: "alpha" }]);
-    const blocks = [makeBlock(9461), makeBlock(9462)];
-    setBlockHeight(9461, 200);
-    setBlockHeight(9462, 220);
+    const elements = [makeElement(9461), makeElement(9462)];
+    setElementHeight(9461, 200);
+    setElementHeight(9462, 220);
 
-    const { unmount } = render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    const { unmount } = render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
-    expect(getCardSelectionSummary()).toBeNull();
+    expect(getElementSelectionSummary()).toBeNull();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9461"]') as HTMLElement, { metaKey: true });
-    fireEvent.click(document.querySelector('[data-block-slug="block-9462"]') as HTMLElement, { metaKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="element-9461"]') as HTMLElement, { metaKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="element-9462"]') as HTMLElement, { metaKey: true });
     await flushAsync();
-    expect(getCardSelectionSummary()?.slugs).toEqual(["block-9461", "block-9462"]);
-    expect(getCardSelectionSummary()?.connectedByTag.get("alpha")).toBe(1);
+    expect(getElementSelectionSummary()?.slugs).toEqual(["element-9461", "element-9462"]);
+    expect(getElementSelectionSummary()?.connectedByTag.get("alpha")).toBe(1);
 
     fireEvent.keyDown(window, { key: "Escape" });
     await flushAsync();
-    expect(getCardSelectionSummary()).toBeNull();
+    expect(getElementSelectionSummary()).toBeNull();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9461"]') as HTMLElement, { metaKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="element-9461"]') as HTMLElement, { metaKey: true });
     await flushAsync();
     unmount();
-    expect(getCardSelectionSummary()).toBeNull();
+    expect(getElementSelectionSummary()).toBeNull();
     resetCollectionHover();
   });
 
   it("selects with Command-click in a tab and opens a new window only with Shift-Command-click", async () => {
     vi.useFakeTimers();
 
-    const onBlockClick = vi.fn();
-    const onOpenBlockElsewhere = vi.fn();
-    const blocks = [makeBlock(9511), makeBlock(9512)];
-    setBlockHeight(9511, 200);
-    setBlockHeight(9512, 220);
+    const onElementClick = vi.fn();
+    const onOpenElementElsewhere = vi.fn();
+    const elements = [makeElement(9511), makeElement(9512)];
+    setElementHeight(9511, 200);
+    setElementHeight(9512, 220);
 
     render(
       <Grid
         {...BASE_PROPS}
-        onBlockClick={onBlockClick}
-        onOpenBlockElsewhere={onOpenBlockElsewhere}
-        blocks={blocks}
+        onElementClick={onElementClick}
+        onOpenElementElsewhere={onOpenElementElsewhere}
+        elements={elements}
       />,
     );
     await flushAsync();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9511"]') as HTMLElement, { metaKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="element-9511"]') as HTMLElement, { metaKey: true });
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(onOpenBlockElsewhere).not.toHaveBeenCalled();
-    expect(onBlockClick).not.toHaveBeenCalled();
-    expect(gridItemForSlug("block-9511")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onOpenElementElsewhere).not.toHaveBeenCalled();
+    expect(onElementClick).not.toHaveBeenCalled();
+    expect(gridItemForSlug("element-9511")).toHaveAttribute("data-feed-grid-item-selected", "true");
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9512"]') as HTMLElement, { metaKey: true, shiftKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="element-9512"]') as HTMLElement, { metaKey: true, shiftKey: true });
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(onOpenBlockElsewhere).toHaveBeenCalledTimes(1);
-    expect(onOpenBlockElsewhere).toHaveBeenCalledWith(expect.objectContaining({ slug: "block-9512" }), true);
-    expect(gridItemForSlug("block-9512")).not.toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onOpenElementElsewhere).toHaveBeenCalledTimes(1);
+    expect(onOpenElementElsewhere).toHaveBeenCalledWith(expect.objectContaining({ slug: "element-9512" }), true);
+    expect(gridItemForSlug("element-9512")).not.toHaveAttribute("data-feed-grid-item-selected", "true");
   });
 
   it("toggles group selection with Command-click without opening Detail", async () => {
     vi.useFakeTimers();
 
-    const onBlockClick = vi.fn();
+    const onElementClick = vi.fn();
     const onGroupSelectionStart = vi.fn();
-    const blocks = [makeBlock(9501), makeBlock(9502)];
-    setBlockHeight(9501, 200);
-    setBlockHeight(9502, 220);
+    const elements = [makeElement(9501), makeElement(9502)];
+    setElementHeight(9501, 200);
+    setElementHeight(9502, 220);
 
     render(
       <Grid
         {...BASE_PROPS}
-        onBlockClick={onBlockClick}
+        onElementClick={onElementClick}
         onGroupSelectionStart={onGroupSelectionStart}
-        blocks={blocks}
+        elements={elements}
       />,
     );
     await flushAsync();
 
-    const card = document.querySelector('[data-block-slug="block-9501"]') as HTMLElement;
-    fireEvent.click(card, { metaKey: true });
+    const node = document.querySelector('[data-element-slug="element-9501"]') as HTMLElement;
+    fireEvent.click(node, { metaKey: true });
     await act(async () => {
       await Promise.resolve();
     });
 
-    const selectedWrapper = gridItemForSlug("block-9501");
-    expect(onBlockClick).not.toHaveBeenCalled();
+    const selectedWrapper = gridItemForSlug("element-9501");
+    expect(onElementClick).not.toHaveBeenCalled();
     expect(onGroupSelectionStart).toHaveBeenCalledTimes(1);
     expect(selectedWrapper).toHaveAttribute("data-feed-grid-item-selected", "true");
     expect(selectedWrapper?.style.overflow).toBe("visible");
-    expect(selectedWrapper?.querySelector("[data-feed-grid-card-clip]")).toHaveClass(
+    expect(selectedWrapper?.querySelector("[data-feed-grid-element-clip]")).toHaveClass(
       "overflow-hidden",
     );
-    // Selection is the card's own border, brighter; nothing is drawn outside it.
+    // Selection is the element's own border, brighter; nothing is drawn outside it.
     expect(
       selectedWrapper?.querySelector("[data-feed-grid-selection-frame]"),
     ).toBeNull();
     expect(
-      selectedWrapper?.querySelector("[data-card-hover-more-action]"),
+      selectedWrapper?.querySelector("[data-element-hover-more-action]"),
     ).not.toHaveClass("group-hover:opacity-100");
     expect(
-      selectedWrapper?.querySelector("[data-card-hover-more-action]"),
+      selectedWrapper?.querySelector("[data-element-hover-more-action]"),
     ).toHaveClass("pointer-events-none");
     expect(
-      selectedWrapper?.querySelector("[data-card-hover-more-action]"),
-    ).not.toHaveAttribute("data-card-hover-enabled");
-    const unselectedWrapper = gridItemForSlug("block-9502");
+      selectedWrapper?.querySelector("[data-element-hover-more-action]"),
+    ).not.toHaveAttribute("data-element-hover-enabled");
+    const unselectedWrapper = gridItemForSlug("element-9502");
     expect(
-      unselectedWrapper?.querySelector("[data-card-hover-more-action]"),
+      unselectedWrapper?.querySelector("[data-element-hover-more-action]"),
     ).not.toHaveClass("group-hover:opacity-100");
     expect(
-      unselectedWrapper?.querySelector("[data-card-hover-bottom-actions]"),
+      unselectedWrapper?.querySelector("[data-element-hover-bottom-actions]"),
     ).not.toHaveClass("group-hover:opacity-100");
     const actionBar = document.querySelector("[data-feed-selection-action-bar]");
     // The commands are a chrome-row layer now, not a floating pill: they fill
@@ -2020,7 +2020,7 @@ describe("Grid — no collapse after add / revisit", () => {
     ).toHaveAccessibleName("Clear selection");
     // Count on the left, every command and the close control on the right in
     // ChromeActions, which owns the right edge inset and the 4px gaps like the
-    // open card's menu and close control. The row keeps only its left inset;
+    // open element's menu and close control. The row keeps only its left inset;
     // the count takes the room between and truncates first when it narrows.
     const selectionRow = actionBar?.firstElementChild?.firstElementChild;
     expect(selectionRow).toHaveClass(
@@ -2087,7 +2087,7 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(screen.queryByRole("button", { name: /Remove from Collection/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Source/i })).not.toBeInTheDocument();
 
-    fireEvent.click(card, { metaKey: true });
+    fireEvent.click(node, { metaKey: true });
     await act(async () => {
       await Promise.resolve();
     });
@@ -2096,67 +2096,67 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(screen.queryByText("1 element")).not.toBeInTheDocument();
   });
 
-  it("turns plain card clicks into selection toggles while group selection is active", async () => {
+  it("turns plain element clicks into selection toggles while group selection is active", async () => {
     vi.useFakeTimers();
 
-    const onBlockClick = vi.fn();
-    const blocks = [makeBlock(9511), makeBlock(9512)];
-    setBlockHeight(9511, 200);
-    setBlockHeight(9512, 220);
+    const onElementClick = vi.fn();
+    const elements = [makeElement(9511), makeElement(9512)];
+    setElementHeight(9511, 200);
+    setElementHeight(9512, 220);
 
-    render(<Grid {...BASE_PROPS} onBlockClick={onBlockClick} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} onElementClick={onElementClick} elements={elements} />);
     await flushAsync();
 
-    const firstCard = document.querySelector('[data-block-slug="block-9511"]') as HTMLElement;
-    const secondCard = document.querySelector('[data-block-slug="block-9512"]') as HTMLElement;
+    const firstNode = document.querySelector('[data-element-slug="element-9511"]') as HTMLElement;
+    const secondNode = document.querySelector('[data-element-slug="element-9512"]') as HTMLElement;
 
-    fireEvent.click(firstCard, { metaKey: true });
+    fireEvent.click(firstNode, { metaKey: true });
     await act(async () => {
       await Promise.resolve();
     });
 
-    fireEvent.click(secondCard);
+    fireEvent.click(secondNode);
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(onBlockClick).not.toHaveBeenCalled();
-    expect(gridItemForSlug("block-9511")).toHaveAttribute("data-feed-grid-item-selected", "true");
-    expect(gridItemForSlug("block-9512")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onElementClick).not.toHaveBeenCalled();
+    expect(gridItemForSlug("element-9511")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9512")).toHaveAttribute("data-feed-grid-item-selected", "true");
     expect(screen.getByText("2 elements selected")).toBeInTheDocument();
 
-    fireEvent.click(firstCard);
+    fireEvent.click(firstNode);
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(onBlockClick).not.toHaveBeenCalled();
-    expect(gridItemForSlug("block-9511")).not.toHaveAttribute("data-feed-grid-item-selected");
-    expect(gridItemForSlug("block-9512")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onElementClick).not.toHaveBeenCalled();
+    expect(gridItemForSlug("element-9511")).not.toHaveAttribute("data-feed-grid-item-selected");
+    expect(gridItemForSlug("element-9512")).toHaveAttribute("data-feed-grid-item-selected", "true");
     expect(screen.getByText("1 element selected")).toBeInTheDocument();
   });
 
   it("opens the merge dialog from the selection island and submits selected slugs", async () => {
     vi.useFakeTimers();
 
-    const onMergeSelectedBlocks = vi.fn(async () => undefined);
-    const blocks = [makeBlock(9518), makeBlock(9519)];
-    setBlockHeight(9518, 200);
-    setBlockHeight(9519, 220);
+    const onMergeSelectedElements = vi.fn(async () => undefined);
+    const elements = [makeElement(9518), makeElement(9519)];
+    setElementHeight(9518, 200);
+    setElementHeight(9519, 220);
 
     render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
-        onMergeSelectedBlocks={onMergeSelectedBlocks}
+        elements={elements}
+        onMergeSelectedElements={onMergeSelectedElements}
       />,
     );
     await flushAsync();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9518"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9518"]')!, {
       metaKey: true,
     });
-    fireEvent.click(document.querySelector('[data-block-slug="block-9519"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9519"]')!, {
       metaKey: true,
     });
     await act(async () => {
@@ -2172,81 +2172,81 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
 
-    expect(onMergeSelectedBlocks).toHaveBeenCalledWith(["block-9518", "block-9519"]);
+    expect(onMergeSelectedElements).toHaveBeenCalledWith(["element-9518", "element-9519"]);
     expect(document.querySelector("[data-feed-selection-action-bar]")).toBeNull();
   });
 
   // SPEC_GROUP_SELECTION.md, SPEC_ELEMENT_MERGE.md «State Flow»: the selection
-  // names cards, never places. After a merge it is empty, the next one
-  // names the cards it was made on, and a selection whose cards left the
+  // names elements, never places. After a merge it is empty, the next one
+  // names the elements it was made on, and a selection whose elements left the
   // feed (merged in another tab) is gone with them.
-  it("keeps its selection on cards, not places, over a merge", async () => {
+  it("keeps its selection on elements, not places, over a merge", async () => {
     vi.useFakeTimers();
-    const before = [makeBlock(9601), makeBlock(9602), makeBlock(9603), makeBlock(9604), makeBlock(9605)];
-    for (const id of [9601, 9602, 9603, 9604, 9605, 9700]) setBlockHeight(id, 200);
-    const merged = makeBlock(9700, { slug: "merged", title: "Merged" });
+    const before = [makeElement(9601), makeElement(9602), makeElement(9603), makeElement(9604), makeElement(9605)];
+    for (const id of [9601, 9602, 9603, 9604, 9605, 9700]) setElementHeight(id, 200);
+    const merged = makeElement(9700, { slug: "merged", title: "Merged" });
     const after = [merged, before[1]!, before[3]!, before[4]!];
-    let showBlocks: (blocks: LightElement[]) => void = () => {};
-    const onMergeSelectedBlocks = vi.fn(async () => { showBlocks(after); });
-    const { rerender } = render(<Grid {...BASE_PROPS} blocks={before} onMergeSelectedBlocks={onMergeSelectedBlocks} />);
-    showBlocks = (blocks) => rerender(<Grid {...BASE_PROPS} blocks={blocks} onMergeSelectedBlocks={onMergeSelectedBlocks} />);
+    let showElements: (elements: LightElement[]) => void = () => {};
+    const onMergeSelectedElements = vi.fn(async () => { showElements(after); });
+    const { rerender } = render(<Grid {...BASE_PROPS} elements={before} onMergeSelectedElements={onMergeSelectedElements} />);
+    showElements = (elements) => rerender(<Grid {...BASE_PROPS} elements={elements} onMergeSelectedElements={onMergeSelectedElements} />);
     await flushAsync();
     const shownSlugs = () => Array.from(document.querySelectorAll("[data-feed-grid-item]"))
       .map((item) => item.getAttribute("data-feed-grid-item-slug"));
     const selectedSlugs = () => Array.from(document.querySelectorAll('[data-feed-grid-item-selected="true"]'))
       .map((item) => item.getAttribute("data-feed-grid-item-slug"));
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9601"]')!, { metaKey: true });
-    fireEvent.click(document.querySelector('[data-block-slug="block-9603"]')!, { metaKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="element-9601"]')!, { metaKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="element-9603"]')!, { metaKey: true });
     await flushMicrotasks();
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Merge" }));
     await flushAsync();
     await flushAsync();
 
-    expect(onMergeSelectedBlocks).toHaveBeenCalledWith(["block-9601", "block-9603"]);
-    expect(shownSlugs()).toEqual(["merged", "block-9602", "block-9604", "block-9605"]);
+    expect(onMergeSelectedElements).toHaveBeenCalledWith(["element-9601", "element-9603"]);
+    expect(shownSlugs()).toEqual(["merged", "element-9602", "element-9604", "element-9605"]);
     expect(selectedSlugs()).toEqual([]);
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    fireEvent.click(document.querySelector('[data-block-slug="merged"]')!, { metaKey: true });
-    fireEvent.click(document.querySelector('[data-block-slug="block-9604"]')!, { metaKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="merged"]')!, { metaKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="element-9604"]')!, { metaKey: true });
     await flushMicrotasks();
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
     const rows = within(screen.getByRole("dialog"))
       .getAllByRole("button", { name: /^Reorder / })
       .map((handle) => handle.getAttribute("aria-label"));
-    expect(rows).toEqual(["Reorder Merged", "Reorder Block 9604"]);
+    expect(rows).toEqual(["Reorder Merged", "Reorder Element 9604"]);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     await flushAsync();
 
     // Another tab merged them: the feed's next list has neither.
     await act(async () => {
-      showBlocks([before[1]!, before[4]!]);
+      showElements([before[1]!, before[4]!]);
     });
     await flushAsync();
     expect(selectedSlugs()).toEqual([]);
     expect(screen.queryByText(/selected$/)).toBeNull();
   });
 
-  it("toggles the pointer-hovered card with Enter while group selection is active", async () => {
+  it("toggles the pointer-hovered element with Enter while group selection is active", async () => {
     vi.useFakeTimers();
 
-    const onBlockClick = vi.fn();
-    const blocks = [makeBlock(9515), makeBlock(9516), makeBlock(9517)];
-    setBlockHeight(9515, 200);
-    setBlockHeight(9516, 220);
-    setBlockHeight(9517, 240);
+    const onElementClick = vi.fn();
+    const elements = [makeElement(9515), makeElement(9516), makeElement(9517)];
+    setElementHeight(9515, 200);
+    setElementHeight(9516, 220);
+    setElementHeight(9517, 240);
 
-    render(<Grid {...BASE_PROPS} onBlockClick={onBlockClick} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} onElementClick={onElementClick} elements={elements} />);
     await flushAsync();
 
-    const firstCard = document.querySelector('[data-block-slug="block-9515"]') as HTMLElement;
-    const thirdCard = document.querySelector('[data-block-slug="block-9517"]') as HTMLElement;
-    const secondWrapper = gridItemForSlug("block-9516");
+    const firstNode = document.querySelector('[data-element-slug="element-9515"]') as HTMLElement;
+    const thirdNode = document.querySelector('[data-element-slug="element-9517"]') as HTMLElement;
+    const secondWrapper = gridItemForSlug("element-9516");
     expect(secondWrapper).toBeTruthy();
 
-    fireEvent.click(firstCard, { metaKey: true });
+    fireEvent.click(firstNode, { metaKey: true });
     await act(async () => {
       await Promise.resolve();
     });
@@ -2267,66 +2267,66 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
 
-    expect(onBlockClick).not.toHaveBeenCalled();
-    expect(gridItemForSlug("block-9515")).toHaveAttribute("data-feed-grid-item-selected", "true");
-    expect(gridItemForSlug("block-9516")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onElementClick).not.toHaveBeenCalled();
+    expect(gridItemForSlug("element-9515")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9516")).toHaveAttribute("data-feed-grid-item-selected", "true");
     expect(screen.getByText("2 elements selected")).toBeInTheDocument();
 
-    fireEvent.keyDown(thirdCard, { key: "Enter" });
+    fireEvent.keyDown(thirdNode, { key: "Enter" });
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(onBlockClick).not.toHaveBeenCalled();
-    expect(gridItemForSlug("block-9517")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onElementClick).not.toHaveBeenCalled();
+    expect(gridItemForSlug("element-9517")).toHaveAttribute("data-feed-grid-item-selected", "true");
     expect(screen.getByText("3 elements selected")).toBeInTheDocument();
   });
 
   it("supports keyboard-only group selection with Shift-Enter and Enter", async () => {
     vi.useFakeTimers();
 
-    const onBlockClick = vi.fn();
-    const blocks = [makeBlock(9521), makeBlock(9522), makeBlock(9523)];
-    setBlockHeight(9521, 200);
-    setBlockHeight(9522, 220);
-    setBlockHeight(9523, 240);
+    const onElementClick = vi.fn();
+    const elements = [makeElement(9521), makeElement(9522), makeElement(9523)];
+    setElementHeight(9521, 200);
+    setElementHeight(9522, 220);
+    setElementHeight(9523, 240);
 
-    render(<Grid {...BASE_PROPS} onBlockClick={onBlockClick} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} onElementClick={onElementClick} elements={elements} />);
     await flushAsync();
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
     await act(async () => {
       await Promise.resolve();
     });
-    expect(gridItemForSlug("block-9521")).toHaveAttribute("data-feed-grid-item-focused", "true");
+    expect(gridItemForSlug("element-9521")).toHaveAttribute("data-feed-grid-item-focused", "true");
 
     fireEvent.keyDown(window, { key: "Enter", shiftKey: true });
     await act(async () => {
       await Promise.resolve();
     });
-    expect(onBlockClick).not.toHaveBeenCalled();
-    expect(gridItemForSlug("block-9521")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onElementClick).not.toHaveBeenCalled();
+    expect(gridItemForSlug("element-9521")).toHaveAttribute("data-feed-grid-item-selected", "true");
     expect(screen.getByText("1 element selected")).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
     await act(async () => {
       await Promise.resolve();
     });
-    expect(gridItemForSlug("block-9522")).toHaveAttribute("data-feed-grid-item-focused", "true");
+    expect(gridItemForSlug("element-9522")).toHaveAttribute("data-feed-grid-item-focused", "true");
 
     fireEvent.keyDown(window, { key: "Enter" });
     await act(async () => {
       await Promise.resolve();
     });
-    expect(onBlockClick).not.toHaveBeenCalled();
-    expect(gridItemForSlug("block-9521")).toHaveAttribute("data-feed-grid-item-selected", "true");
-    expect(gridItemForSlug("block-9522")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onElementClick).not.toHaveBeenCalled();
+    expect(gridItemForSlug("element-9521")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9522")).toHaveAttribute("data-feed-grid-item-selected", "true");
     expect(screen.getByText("2 elements selected")).toBeInTheDocument();
   });
 
   describe("the keyboard's way into the sidebar (SPEC_KEYBOARD.md, «Sidebar»)", () => {
     const focused = (slug: string) => gridItemForSlug(slug)?.hasAttribute("data-feed-grid-item-focused") ?? false;
-    const anyCardFocused = () => document.querySelector("[data-feed-grid-item-focused]") !== null;
+    const anyElementFocused = () => document.querySelector("[data-feed-grid-item-focused]") !== null;
 
     async function press(init: KeyboardEventInit) {
       fireEvent.keyDown(window, init);
@@ -2338,13 +2338,13 @@ describe("Grid — no collapse after add / revisit", () => {
       const returning: { current: FeedKeyboardFocus | null } = { current: null };
       const onKeyboardFocusLeave = vi.fn(() => true);
       const onKeyboardFocusChange = vi.fn();
-      const onCardMenuShortcutChange = vi.fn();
+      const onElementMenuShortcutChange = vi.fn();
       const props: ComponentProps<typeof Grid> = {
         ...BASE_PROPS,
-        blocks: [makeBlock(9561), makeBlock(9562)],
+        elements: [makeElement(9561), makeElement(9562)],
         onKeyboardFocusLeave,
         onKeyboardFocusChange,
-        onCardMenuShortcutChange,
+        onElementMenuShortcutChange,
         onKeyboardFocusReturnChange: (report) => { returning.current = report; },
         ...overrides,
       };
@@ -2355,7 +2355,7 @@ describe("Grid — no collapse after add / revisit", () => {
         returning,
         onKeyboardFocusLeave,
         onKeyboardFocusChange,
-        onCardMenuShortcutChange,
+        onElementMenuShortcutChange,
         update: (next: Partial<ComponentProps<typeof Grid>>) => view.rerender(<Grid {...props} {...next} />),
       };
     }
@@ -2367,84 +2367,84 @@ describe("Grid — no collapse after add / revisit", () => {
       return taken;
     }
 
-    it("hands the focus over from the left column, and the card loses its lift and its commands", async () => {
-      const { onKeyboardFocusLeave, onKeyboardFocusChange, onCardMenuShortcutChange } = await feed();
+    it("hands the focus over from the left column, and the element loses its lift and its commands", async () => {
+      const { onKeyboardFocusLeave, onKeyboardFocusChange, onElementMenuShortcutChange } = await feed();
       await press({ key: "ArrowRight" });
-      expect(focused("block-9561")).toBe(true);
+      expect(focused("element-9561")).toBe(true);
       expect(onKeyboardFocusChange).toHaveBeenLastCalledWith(expect.any(Function));
 
       await press({ key: "ArrowLeft" });
       expect(onKeyboardFocusLeave).toHaveBeenCalledTimes(1);
-      expect(anyCardFocused()).toBe(false);
+      expect(anyElementFocused()).toBe(false);
       expect(onKeyboardFocusChange).toHaveBeenLastCalledWith(null);
-      expect(onCardMenuShortcutChange).toHaveBeenLastCalledWith(null);
+      expect(onElementMenuShortcutChange).toHaveBeenLastCalledWith(null);
     });
 
-    it("keeps moving in the feed while the card has a neighbour on the left", async () => {
+    it("keeps moving in the feed while the element has a neighbour on the left", async () => {
       const { onKeyboardFocusLeave } = await feed();
       await press({ key: "ArrowRight" });
       await press({ key: "ArrowRight" });
-      expect(focused("block-9562")).toBe(true);
+      expect(focused("element-9562")).toBe(true);
 
       await press({ key: "ArrowLeft" });
-      expect(focused("block-9561")).toBe(true);
+      expect(focused("element-9561")).toBe(true);
       expect(onKeyboardFocusLeave).not.toHaveBeenCalled();
     });
 
-    it("keeps the card when the sidebar does not take the focus", async () => {
+    it("keeps the element when the sidebar does not take the focus", async () => {
       await feed({ onKeyboardFocusLeave: vi.fn(() => false) });
       await press({ key: "ArrowRight" });
       await press({ key: "ArrowLeft" });
-      expect(focused("block-9561")).toBe(true);
+      expect(focused("element-9561")).toBe(true);
     });
 
-    it("is not offered by the first arrow, with no card focused yet", async () => {
+    it("is not offered by the first arrow, with no element focused yet", async () => {
       const { onKeyboardFocusLeave } = await feed();
       await press({ key: "ArrowLeft" });
       expect(onKeyboardFocusLeave).not.toHaveBeenCalled();
-      expect(focused("block-9561")).toBe(true);
+      expect(focused("element-9561")).toBe(true);
     });
 
     it("stays in the feed during a selection", async () => {
       const { onKeyboardFocusLeave } = await feed();
       await press({ key: "ArrowRight" });
       await press({ key: "Enter", shiftKey: true });
-      expect(gridItemForSlug("block-9561")).toHaveAttribute("data-feed-grid-item-selected", "true");
+      expect(gridItemForSlug("element-9561")).toHaveAttribute("data-feed-grid-item-selected", "true");
       await press({ key: "ArrowLeft" });
       expect(onKeyboardFocusLeave).not.toHaveBeenCalled();
     });
 
-    it("returns to the same card, with its lift, when the collection did not change", async () => {
+    it("returns to the same element, with its lift, when the collection did not change", async () => {
       const { returning, update } = await feed();
       await press({ key: "ArrowRight" });
       await press({ key: "ArrowRight" });
       await press({ key: "ArrowLeft" });
       await press({ key: "ArrowLeft" });
-      expect(anyCardFocused()).toBe(false);
+      expect(anyElementFocused()).toBe(false);
 
       // The page holds the arrows away from the feed while a row has the focus.
       update({ keyboardNavigationDisabled: true });
       await press({ key: "ArrowRight" });
-      expect(anyCardFocused()).toBe(false);
+      expect(anyElementFocused()).toBe(false);
 
       update({ keyboardNavigationDisabled: false });
       expect(await take(returning)).toBe(true);
-      expect(focused("block-9561")).toBe(true);
+      expect(focused("element-9561")).toBe(true);
       expect(document.querySelector("[data-feed-grid-interaction-mode]"))
         .toHaveAttribute("data-feed-grid-interaction-mode", "keyboard");
     });
 
-    it("returns to the first visible card of a feed it has not been on", async () => {
-      const { returning, update } = await feed({ blocks: [makeBlock(9561), makeBlock(9562)] });
+    it("returns to the first visible element of a feed it has not been on", async () => {
+      const { returning, update } = await feed({ elements: [makeElement(9561), makeElement(9562)] });
       await press({ key: "ArrowRight" });
       await press({ key: "ArrowRight" });
       await press({ key: "ArrowLeft" });
       await press({ key: "ArrowLeft" });
 
-      update({ currentTag: "other", blocks: [makeBlock(9571), makeBlock(9572)] });
+      update({ currentTag: "other", elements: [makeElement(9571), makeElement(9572)] });
       await flushAsync();
       expect(await take(returning)).toBe(true);
-      expect(focused("block-9571")).toBe(true);
+      expect(focused("element-9571")).toBe(true);
     });
 
     it("answers that a feed still on its way cannot take the focus, and takes it when it comes", async () => {
@@ -2452,24 +2452,24 @@ describe("Grid — no collapse after add / revisit", () => {
       await press({ key: "ArrowRight" });
       await press({ key: "ArrowLeft" });
 
-      // The new route with the old feed's cards still in hand.
+      // The new route with the old feed's elements still in hand.
       update({ currentTag: "other", routeSnapshotReady: false });
       await flushAsync();
       expect(await take(returning)).toBe(false);
-      expect(anyCardFocused()).toBe(false);
+      expect(anyElementFocused()).toBe(false);
 
-      update({ currentTag: "other", routeSnapshotReady: true, blocks: [makeBlock(9571), makeBlock(9572)] });
+      update({ currentTag: "other", routeSnapshotReady: true, elements: [makeElement(9571), makeElement(9572)] });
       await flushAsync();
       expect(await take(returning)).toBe(true);
-      expect(focused("block-9571")).toBe(true);
+      expect(focused("element-9571")).toBe(true);
     });
 
-    it("answers that a feed with no card cannot take the focus", async () => {
+    it("answers that a feed with no element cannot take the focus", async () => {
       const { returning, update } = await feed();
       await press({ key: "ArrowRight" });
       await press({ key: "ArrowLeft" });
 
-      update({ currentTag: "other", blocks: [] });
+      update({ currentTag: "other", elements: [] });
       await flushAsync();
       expect(await take(returning)).toBe(false);
     });
@@ -2480,7 +2480,7 @@ describe("Grid — no collapse after add / revisit", () => {
       await press({ key: "ArrowLeft" });
       await act(async () => { returning.current!.release(); });
       await flushAsync();
-      expect(anyCardFocused()).toBe(false);
+      expect(anyElementFocused()).toBe(false);
       expect(document.querySelector("[data-feed-grid-interaction-mode]"))
         .toHaveAttribute("data-feed-grid-interaction-mode", "pointer");
     });
@@ -2493,11 +2493,11 @@ describe("Grid — no collapse after add / revisit", () => {
     });
   });
 
-  // SPEC_GRID.md, «Форма ленты», user decision 06.11.2026: the first card of a
-  // feed stands in the first column, and no column stays empty with a card to
+  // SPEC_GRID.md, «Форма ленты», user decision 06.11.2026: the first element of a
+  // feed stands in the first column, and no column stays empty with an element to
   // its right. The pictures' shapes come from their rows.
   describe("the columns of a feed", () => {
-    const picture = (id: number, [width, height]: [number, number]) => makeBlock(id, {
+    const picture = (id: number, [width, height]: [number, number]) => makeElement(id, {
       frontmatter_type: "image",
       element_kind: "media",
       title: null,
@@ -2516,64 +2516,64 @@ describe("Grid — no collapse after add / revisit", () => {
       return position;
     };
 
-    it("does not carry a card's column over from the feed it came from", async () => {
+    it("does not carry an element's column over from the feed it came from", async () => {
       vi.useFakeTimers();
       const everything = SIZES.map((size, index) => picture(9900 + index, size));
-      const { rerender } = render(<Grid {...BASE_PROPS} blocks={everything} currentTag="carry-all" />);
+      const { rerender } = render(<Grid {...BASE_PROPS} elements={everything} currentTag="carry-all" />);
       act(() => { triggerResize(900, 4000); });
       await flushAsync();
       const rightmost = readRenderedPositions().reduce((best, item) => (item.left > best.left ? item : best));
       expect(rightmost.left).toBeGreaterThan(0);
-      const card = everything.find((block) => block.slug === rightmost.slug)!;
+      const element = everything.find((element) => element.slug === rightmost.slug)!;
 
-      // The route changes first: the feed still holds the old cards while the
+      // The route changes first: the feed still holds the old elements while the
       // new route's list is on its way (App.tsx, applyGridSnapshot).
-      rerender(<Grid {...BASE_PROPS} blocks={everything} currentTag="carry-one" routeSnapshotReady={false} />);
+      rerender(<Grid {...BASE_PROPS} elements={everything} currentTag="carry-one" routeSnapshotReady={false} />);
       await flushAsync();
-      rerender(<Grid {...BASE_PROPS} blocks={[card]} currentTag="carry-one" routeSnapshotReady />);
+      rerender(<Grid {...BASE_PROPS} elements={[element]} currentTag="carry-one" routeSnapshotReady />);
       await flushAsync();
 
-      expect(readRenderedPositions().map((item) => item.slug)).toEqual([card.slug]);
-      expect(positionOf(card.slug).left).toBe(0);
+      expect(readRenderedPositions().map((item) => item.slug)).toEqual([element.slug]);
+      expect(positionOf(element.slug).left).toBe(0);
     });
 
-    // The shape alone would not show this one: two cards share a column they
+    // The shape alone would not show this one: two elements share a column they
     // had in the other feed, and the column to their right stays free.
     it("lays out a collection on its own, not on the columns of the feed before it", async () => {
       vi.useFakeTimers();
       const everything = SIZES.map((size, index) => picture(9910 + index, size));
-      const { rerender } = render(<Grid {...BASE_PROPS} blocks={everything} currentTag="carry-many" />);
+      const { rerender } = render(<Grid {...BASE_PROPS} elements={everything} currentTag="carry-many" />);
       act(() => { triggerResize(900, 4000); });
       await flushAsync();
       const lefts = new Map(readRenderedPositions().map((item) => [item.slug, item.left]));
-      const leftOf = (block: LightElement) => lefts.get(block.slug)!;
-      const second = everything.findIndex((block) => leftOf(block) > 0);
-      const third = everything.findIndex((block, index) => index > second && leftOf(block) === 0);
+      const leftOf = (element: LightElement) => lefts.get(element.slug)!;
+      const second = everything.findIndex((element) => leftOf(element) > 0);
+      const third = everything.findIndex((element, index) => index > second && leftOf(element) === 0);
       const collection = [everything[0]!, everything[second]!, everything[third]!];
       expect(new Set(collection.map(leftOf)).size).toBe(2);
 
-      rerender(<Grid {...BASE_PROPS} blocks={everything} currentTag="carry-few" routeSnapshotReady={false} />);
+      rerender(<Grid {...BASE_PROPS} elements={everything} currentTag="carry-few" routeSnapshotReady={false} />);
       await flushAsync();
-      rerender(<Grid {...BASE_PROPS} blocks={collection} currentTag="carry-few" routeSnapshotReady />);
+      rerender(<Grid {...BASE_PROPS} elements={collection} currentTag="carry-few" routeSnapshotReady />);
       await flushAsync();
 
       expect(new Set(readRenderedPositions().map((item) => item.left)).size).toBe(3);
     });
 
-    it("moves the last card left in a collection to the first column", async () => {
+    it("moves the last element left in a collection to the first column", async () => {
       vi.useFakeTimers();
-      const blocks = SIZES.slice(0, 3).map((size, index) => picture(9920 + index, size));
-      const { rerender } = render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="shrink" />);
+      const elements = SIZES.slice(0, 3).map((size, index) => picture(9920 + index, size));
+      const { rerender } = render(<Grid {...BASE_PROPS} elements={elements} currentTag="shrink" />);
       act(() => { triggerResize(900, 4000); });
       await flushAsync();
-      expect(positionOf(blocks[2]!.slug).left).toBeGreaterThan(0);
+      expect(positionOf(elements[2]!.slug).left).toBeGreaterThan(0);
 
-      rerender(<Grid {...BASE_PROPS} blocks={[blocks[2]!]} currentTag="shrink" />);
+      rerender(<Grid {...BASE_PROPS} elements={[elements[2]!]} currentTag="shrink" />);
       await flushAsync();
-      expect(positionOf(blocks[2]!.slug).left).toBe(0);
+      expect(positionOf(elements[2]!.slug).left).toBe(0);
     });
 
-    it("lays the feed out anew, at once, when the first card leaves", async () => {
+    it("lays the feed out anew, at once, when the first element leaves", async () => {
       vi.useFakeTimers();
       const moved: string[] = [];
       const animate = vi.fn(function (this: HTMLElement) {
@@ -2581,40 +2581,40 @@ describe("Grid — no collapse after add / revisit", () => {
         return {} as Animation;
       });
       Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
-      const blocks = SIZES.map((size, index) => picture(9930 + index, size));
-      const { rerender } = render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="first-leaves" />);
+      const elements = SIZES.map((size, index) => picture(9930 + index, size));
+      const { rerender } = render(<Grid {...BASE_PROPS} elements={elements} currentTag="first-leaves" />);
       act(() => { triggerResize(900, 4000); });
       await flushAsync();
-      expect(positionOf(blocks[1]!.slug).left).toBeGreaterThan(0);
+      expect(positionOf(elements[1]!.slug).left).toBeGreaterThan(0);
       moved.length = 0;
 
-      rerender(<Grid {...BASE_PROPS} blocks={blocks.slice(1)} currentTag="first-leaves" />);
+      rerender(<Grid {...BASE_PROPS} elements={elements.slice(1)} currentTag="first-leaves" />);
       await flushAsync();
-      expect(positionOf(blocks[1]!.slug).left).toBe(0);
+      expect(positionOf(elements[1]!.slug).left).toBe(0);
       expect(moved).toEqual([]);
     });
 
-    it("still keeps the columns when a card that leaves does not break the shape", async () => {
+    it("still keeps the columns when an element that leaves does not break the shape", async () => {
       vi.useFakeTimers();
-      const blocks = SIZES.map((size, index) => picture(9950 + index, size));
-      const { rerender } = render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="last-leaves" />);
+      const elements = SIZES.map((size, index) => picture(9950 + index, size));
+      const { rerender } = render(<Grid {...BASE_PROPS} elements={elements} currentTag="last-leaves" />);
       act(() => { triggerResize(900, 4000); });
       await flushAsync();
       const before = new Map(readRenderedPositions().map((item) => [item.slug, item.left]));
 
-      rerender(<Grid {...BASE_PROPS} blocks={blocks.slice(0, -1)} currentTag="last-leaves" />);
+      rerender(<Grid {...BASE_PROPS} elements={elements.slice(0, -1)} currentTag="last-leaves" />);
       await flushAsync();
       const after = readRenderedPositions();
-      expect(after).toHaveLength(blocks.length - 1);
+      expect(after).toHaveLength(elements.length - 1);
       for (const item of after) expect(item.left).toBe(before.get(item.slug));
     });
   });
 
   // SPEC_KEYBOARD.md, «Feed»: ← and → are a pair. Three columns: the tall first
-  // card stands beside the short cards of the second column, so a step right
+  // element stands beside the short elements of the second column, so a step right
   // from it by the rule always lands on the top one.
   describe("the pair of horizontal arrows", () => {
-    const picture = (id: number, [width, height]: [number, number]) => makeBlock(id, {
+    const picture = (id: number, [width, height]: [number, number]) => makeElement(id, {
       frontmatter_type: "image",
       element_kind: "media",
       title: null,
@@ -2631,101 +2631,101 @@ describe("Grid — no collapse after add / revisit", () => {
       await flushAsync();
     };
 
-    /** Tall card 9970; column 2 is 9971, 9973, 9975; focus ends on 9973. */
-    async function onMiddleCard(tag: string) {
+    /** Tall element 9970; column 2 is 9971, 9973, 9975; focus ends on 9973. */
+    async function onMiddleElement(tag: string) {
       vi.useFakeTimers();
-      const blocks = [
+      const elements = [
         picture(9970, TALL),
         ...[9971, 9972, 9973, 9974, 9975, 9976].map((id) => picture(id, SHORT)),
       ];
-      const view = render(<Grid {...BASE_PROPS} blocks={blocks} currentTag={tag} />);
+      const view = render(<Grid {...BASE_PROPS} elements={elements} currentTag={tag} />);
       act(() => { triggerResize(900, 4000); });
       await flushAsync();
       await press("ArrowRight");
-      expect(focused("block-9970")).toBe(true);
+      expect(focused("element-9970")).toBe(true);
       await press("ArrowRight");
-      expect(focused("block-9971")).toBe(true);
+      expect(focused("element-9971")).toBe(true);
       await press("ArrowDown");
-      expect(focused("block-9973")).toBe(true);
-      return { blocks, ...view };
+      expect(focused("element-9973")).toBe(true);
+      return { elements, ...view };
     }
 
-    it("returns to the card it came from on the opposite key", async () => {
-      await onMiddleCard("pair-return");
+    it("returns to the element it came from on the opposite key", async () => {
+      await onMiddleElement("pair-return");
       await press("ArrowLeft");
-      expect(focused("block-9970")).toBe(true);
+      expect(focused("element-9970")).toBe(true);
       await press("ArrowRight");
-      expect(focused("block-9973")).toBe(true);
+      expect(focused("element-9973")).toBe(true);
     });
 
     it("takes the rule again once the arrow has come back", async () => {
-      await onMiddleCard("pair-again");
+      await onMiddleElement("pair-again");
       await press("ArrowLeft");
       await press("ArrowRight");
       // A second step left is one more pair.
       await press("ArrowLeft");
-      expect(focused("block-9970")).toBe(true);
+      expect(focused("element-9970")).toBe(true);
       await press("ArrowRight");
-      expect(focused("block-9973")).toBe(true);
+      expect(focused("element-9973")).toBe(true);
     });
 
     it("forgets the step after any other arrow, even one that moved nothing", async () => {
-      await onMiddleCard("pair-other-key");
+      await onMiddleElement("pair-other-key");
       await press("ArrowLeft");
-      expect(focused("block-9970")).toBe(true);
-      // The tall card is alone in its column.
+      expect(focused("element-9970")).toBe(true);
+      // The tall element is alone in its column.
       await press("ArrowDown");
-      expect(focused("block-9970")).toBe(true);
+      expect(focused("element-9970")).toBe(true);
       await press("ArrowRight");
-      expect(focused("block-9971")).toBe(true);
+      expect(focused("element-9971")).toBe(true);
     });
 
     it("forgets the step when the pointer moved the focus", async () => {
-      await onMiddleCard("pair-pointer");
+      await onMiddleElement("pair-pointer");
       await press("ArrowLeft");
-      expect(focused("block-9970")).toBe(true);
-      // The pointer goes over another card and comes back to the same one. Its
+      expect(focused("element-9970")).toBe(true);
+      // The pointer goes over another element and comes back to the same one. Its
       // first report counts as a still pointer, so it takes two to move.
-      fireEvent.pointerMove(gridItemForSlug("block-9974")!, { clientX: 700, clientY: 50 });
-      fireEvent.pointerMove(gridItemForSlug("block-9974")!, { clientX: 705, clientY: 50 });
+      fireEvent.pointerMove(gridItemForSlug("element-9974")!, { clientX: 700, clientY: 50 });
+      fireEvent.pointerMove(gridItemForSlug("element-9974")!, { clientX: 705, clientY: 50 });
       await flushAsync();
-      fireEvent.pointerMove(gridItemForSlug("block-9970")!, { clientX: 100, clientY: 50 });
+      fireEvent.pointerMove(gridItemForSlug("element-9970")!, { clientX: 100, clientY: 50 });
       await flushAsync();
       await press("ArrowRight");
-      expect(focused("block-9971")).toBe(true);
+      expect(focused("element-9971")).toBe(true);
     });
 
     it("forgets the step when the layout changes", async () => {
-      const { blocks, rerender } = await onMiddleCard("pair-layout");
+      const { elements, rerender } = await onMiddleElement("pair-layout");
       await press("ArrowLeft");
-      expect(focused("block-9970")).toBe(true);
-      rerender(<Grid {...BASE_PROPS} blocks={[...blocks, picture(9977, SHORT)]} currentTag="pair-layout" />);
+      expect(focused("element-9970")).toBe(true);
+      rerender(<Grid {...BASE_PROPS} elements={[...elements, picture(9977, SHORT)]} currentTag="pair-layout" />);
       await flushAsync();
-      expect(focused("block-9970")).toBe(true);
+      expect(focused("element-9970")).toBe(true);
       await press("ArrowRight");
-      expect(focused("block-9971")).toBe(true);
+      expect(focused("element-9971")).toBe(true);
     });
   });
 
   it("opens the batch delete confirmation with the macOS Delete key", async () => {
     vi.useFakeTimers();
 
-    const onDeleteSelectedBlocks = vi.fn(async () => undefined);
-    const blocks = [makeBlock(9527), makeBlock(9528)];
-    setBlockHeight(9527, 200);
-    setBlockHeight(9528, 220);
+    const onDeleteSelectedElements = vi.fn(async () => undefined);
+    const elements = [makeElement(9527), makeElement(9528)];
+    setElementHeight(9527, 200);
+    setElementHeight(9528, 220);
 
     render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
-        onDeleteSelectedBlocks={onDeleteSelectedBlocks}
+        elements={elements}
+        onDeleteSelectedElements={onDeleteSelectedElements}
       />,
     );
     await flushAsync();
 
-    for (const slug of ["block-9527", "block-9528"]) {
-      fireEvent.click(document.querySelector(`[data-block-slug="${slug}"]`)!, {
+    for (const slug of ["element-9527", "element-9528"]) {
+      fireEvent.click(document.querySelector(`[data-element-slug="${slug}"]`)!, {
         metaKey: true,
       });
     }
@@ -2739,61 +2739,61 @@ describe("Grid — no collapse after add / revisit", () => {
     const dialog = screen.getByRole("alertdialog", {
       name: "Delete selected elements?",
     });
-    expect(onDeleteSelectedBlocks).not.toHaveBeenCalled();
+    expect(onDeleteSelectedElements).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await flushPromises();
 
     // No media offered: no media analysis, as for one element.
-    expect(onDeleteSelectedBlocks).toHaveBeenCalledWith(["block-9527", "block-9528"], false, []);
+    expect(onDeleteSelectedElements).toHaveBeenCalledWith(["element-9527", "element-9528"], false, []);
   });
 
   it("uses Grid keyboard focus, not stale DOM focus, for Enter in group selection", async () => {
     vi.useFakeTimers();
 
-    const onBlockClick = vi.fn();
-    const blocks = [makeBlock(9524), makeBlock(9525), makeBlock(9526)];
-    setBlockHeight(9524, 200);
-    setBlockHeight(9525, 220);
-    setBlockHeight(9526, 240);
+    const onElementClick = vi.fn();
+    const elements = [makeElement(9524), makeElement(9525), makeElement(9526)];
+    setElementHeight(9524, 200);
+    setElementHeight(9525, 220);
+    setElementHeight(9526, 240);
 
-    render(<Grid {...BASE_PROPS} onBlockClick={onBlockClick} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} onElementClick={onElementClick} elements={elements} />);
     await flushAsync();
 
-    const firstCard = document.querySelector('[data-block-slug="block-9524"]') as HTMLElement;
+    const firstNode = document.querySelector('[data-element-slug="element-9524"]') as HTMLElement;
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
     fireEvent.keyDown(window, { key: "Enter", shiftKey: true });
     await act(async () => {
       await Promise.resolve();
     });
-    expect(gridItemForSlug("block-9524")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9524")).toHaveAttribute("data-feed-grid-item-selected", "true");
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
     await act(async () => {
       await Promise.resolve();
     });
-    expect(gridItemForSlug("block-9525")).toHaveAttribute("data-feed-grid-item-focused", "true");
+    expect(gridItemForSlug("element-9525")).toHaveAttribute("data-feed-grid-item-focused", "true");
 
-    fireEvent.keyDown(firstCard, { key: "Enter" });
+    fireEvent.keyDown(firstNode, { key: "Enter" });
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(onBlockClick).not.toHaveBeenCalled();
-    expect(gridItemForSlug("block-9524")).toHaveAttribute("data-feed-grid-item-selected", "true");
-    expect(gridItemForSlug("block-9525")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onElementClick).not.toHaveBeenCalled();
+    expect(gridItemForSlug("element-9524")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9525")).toHaveAttribute("data-feed-grid-item-selected", "true");
     expect(screen.getByText("2 elements selected")).toBeInTheDocument();
   });
 
-  it("opens a focused-card batch menu with Command-K while group selection is active", async () => {
+  it("opens a focused-element batch menu with Command-K while group selection is active", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9531), makeBlock(9532)];
-    setBlockHeight(9531, 200);
-    setBlockHeight(9532, 220);
+    const elements = [makeElement(9531), makeElement(9532)];
+    setElementHeight(9531, 200);
+    setElementHeight(9532, 220);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
@@ -2807,7 +2807,7 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
 
-    const focusedWrapper = gridItemForSlug("block-9531");
+    const focusedWrapper = gridItemForSlug("element-9531");
     const batchMenu = document.querySelector("[data-feed-grid-batch-menu]") as HTMLElement;
     expect(focusedWrapper?.querySelector("[data-feed-grid-batch-menu-trigger]")).toHaveAttribute("data-state", "open");
     expect(batchMenu).toBeInTheDocument();
@@ -2815,7 +2815,7 @@ describe("Grid — no collapse after add / revisit", () => {
     const connectItem = within(batchMenu).getByText("Connect").closest("[role='menuitem']");
     const deleteItem = within(batchMenu).getByText("Delete").closest("[role='menuitem']");
     expect(connectItem?.querySelector("svg")).toBeTruthy();
-    expect(deleteItem?.querySelector("[data-card-menu-icon-slot]")).toBeTruthy();
+    expect(deleteItem?.querySelector("[data-menu-icon-slot]")).toBeTruthy();
     expect(deleteItem?.querySelector("svg")).toBeTruthy();
     expect(within(batchMenu).queryByText("Disconnect")).toBeNull();
     expect(within(batchMenu).queryByText("Source")).toBeNull();
@@ -2828,17 +2828,17 @@ describe("Grid — no collapse after add / revisit", () => {
 
     expect(document.querySelector("[data-feed-grid-batch-menu]")).not.toBeInTheDocument();
     expect(document.querySelector("[data-feed-selection-action-bar]")).toBeInTheDocument();
-    expect(gridItemForSlug("block-9531")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9531")).toHaveAttribute("data-feed-grid-item-selected", "true");
   });
 
   it("opens the batch menu with its own chord rebound after the feed rendered (Б5.3, Ф11)", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9541), makeBlock(9542)];
-    setBlockHeight(9541, 200);
-    setBlockHeight(9542, 220);
+    const elements = [makeElement(9541), makeElement(9542)];
+    setElementHeight(9541, 200);
+    setElementHeight(9542, 220);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
@@ -2851,7 +2851,7 @@ describe("Grid — no collapse after add / revisit", () => {
     // the feed re-renders for it.
     act(() => setCommandOverrides({ "batch-menu": { key: "j", meta: true } }));
     try {
-      // The focused card's badge shows the chord the press will answer.
+      // The focused element's badge shows the chord the press will answer.
       const badge = document.querySelector("[data-feed-grid-action-badge]");
       expect(badge).toHaveTextContent(commandById("batch-menu").combo);
       expect(badge).not.toHaveTextContent("⌘K");
@@ -2874,25 +2874,25 @@ describe("Grid — no collapse after add / revisit", () => {
     }
   });
 
-  it("right-clicks a selected card into a selection menu without single-card commands", async () => {
+  it("right-clicks a selected element into a selection menu without single-element commands", async () => {
     vi.useFakeTimers();
 
-    const onDeleteSelectedBlocks = vi.fn();
-    const blocks = [makeBlock(9541), makeBlock(9542)];
-    setBlockHeight(9541, 200);
-    setBlockHeight(9542, 220);
+    const onDeleteSelectedElements = vi.fn();
+    const elements = [makeElement(9541), makeElement(9542)];
+    setElementHeight(9541, 200);
+    setElementHeight(9542, 220);
 
     render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
-        onDeleteSelectedBlocks={onDeleteSelectedBlocks}
+        elements={elements}
+        onDeleteSelectedElements={onDeleteSelectedElements}
       />,
     );
     await flushAsync();
 
-    for (const slug of ["block-9541", "block-9542"]) {
-      fireEvent.click(document.querySelector(`[data-block-slug="${slug}"]`) as HTMLElement, {
+    for (const slug of ["element-9541", "element-9542"]) {
+      fireEvent.click(document.querySelector(`[data-element-slug="${slug}"]`) as HTMLElement, {
         metaKey: true,
       });
       await act(async () => {
@@ -2900,7 +2900,7 @@ describe("Grid — no collapse after add / revisit", () => {
       });
     }
 
-    fireEvent.contextMenu(document.querySelector('[data-block-slug="block-9541"]') as HTMLElement);
+    fireEvent.contextMenu(document.querySelector('[data-element-slug="element-9541"]') as HTMLElement);
     await act(async () => {
       await Promise.resolve();
     });
@@ -2927,53 +2927,53 @@ describe("Grid — no collapse after add / revisit", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await flushPromises();
 
-    // The whole point: the click landed on one card, the delete covers both.
-    expect(onDeleteSelectedBlocks).toHaveBeenCalledWith(["block-9541", "block-9542"], false, []);
+    // The whole point: the click landed on one element, the delete covers both.
+    expect(onDeleteSelectedElements).toHaveBeenCalledWith(["element-9541", "element-9542"], false, []);
   });
 
-  it("keeps the single-card menu when the right-clicked card is outside the selection", async () => {
+  it("keeps the single-element menu when the right-clicked element is outside the selection", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9543), makeBlock(9544)];
-    setBlockHeight(9543, 200);
-    setBlockHeight(9544, 220);
+    const elements = [makeElement(9543), makeElement(9544)];
+    setElementHeight(9543, 200);
+    setElementHeight(9544, 220);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9543"]') as HTMLElement, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9543"]') as HTMLElement, {
       metaKey: true,
     });
     await act(async () => {
       await Promise.resolve();
     });
 
-    fireEvent.contextMenu(document.querySelector('[data-block-slug="block-9544"]') as HTMLElement);
+    fireEvent.contextMenu(document.querySelector('[data-element-slug="element-9544"]') as HTMLElement);
     await act(async () => {
       await Promise.resolve();
     });
 
     expect(document.querySelector("[data-feed-grid-selection-context-menu]")).toBeNull();
-    // The card's menu, off an anchor of no size on the point of the click
+    // The element's menu, off an anchor of no size on the point of the click
     // (SPEC_MENU_WINDOW.md, МО10, МО68).
-    expect(document.querySelector("[data-card-point-menu-anchor]")).not.toBeNull();
+    expect(document.querySelector("[data-element-point-menu-anchor]")).not.toBeNull();
     const menu = document.querySelector("[role='menu']") as HTMLElement;
     expect([menu.getAttribute("data-side"), menu.getAttribute("data-align")]).toEqual(["right", "start"]);
     expect(within(menu).getByText("Reveal in Finder")).toBeInTheDocument();
   });
 
-  it("shows collection-scoped Disconnect in the focused-card batch menu outside Everything", async () => {
+  it("shows collection-scoped Disconnect in the focused-element batch menu outside Everything", async () => {
     vi.useFakeTimers();
 
     const onBatchSetTag = vi.fn();
-    const blocks = [makeBlock(9533), makeBlock(9534)];
-    setBlockHeight(9533, 200);
-    setBlockHeight(9534, 220);
+    const elements = [makeElement(9533), makeElement(9534)];
+    setElementHeight(9533, 200);
+    setElementHeight(9534, 220);
 
     render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
+        elements={elements}
         currentTag="test"
         onBatchSetTag={onBatchSetTag}
       />,
@@ -2993,7 +2993,7 @@ describe("Grid — no collapse after add / revisit", () => {
 
     const batchMenu = document.querySelector("[data-feed-grid-batch-menu]") as HTMLElement;
     const disconnectItem = within(batchMenu).getByText("Disconnect").closest("[role='menuitem']");
-    expect(disconnectItem?.querySelector("[data-card-menu-icon-slot]")).toBeTruthy();
+    expect(disconnectItem?.querySelector("[data-menu-icon-slot]")).toBeTruthy();
     expect(disconnectItem?.querySelector("svg")).toBeTruthy();
 
     fireEvent.click(within(batchMenu).getByText("Disconnect"));
@@ -3013,51 +3013,51 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
 
-    expect(onBatchSetTag).toHaveBeenCalledWith(["block-9533"], "test", false);
+    expect(onBatchSetTag).toHaveBeenCalledWith(["element-9533"], "test", false);
     expect(document.querySelector("[data-feed-selection-action-bar]")).toBeNull();
   });
 
-  it("exports selected cards as the drag group and hides the action island while dragging", async () => {
+  it("exports selected elements as the drag group and hides the action island while dragging", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9571), makeBlock(9572), makeBlock(9573)];
-    setBlockHeight(9571, 200);
-    setBlockHeight(9572, 220);
-    setBlockHeight(9573, 240);
+    const elements = [makeElement(9571), makeElement(9572), makeElement(9573)];
+    setElementHeight(9571, 200);
+    setElementHeight(9572, 220);
+    setElementHeight(9573, 240);
 
-    const { rerender } = render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    const { rerender } = render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9571"]')!, { metaKey: true });
-    fireEvent.click(document.querySelector('[data-block-slug="block-9572"]')!, { metaKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="element-9571"]')!, { metaKey: true });
+    fireEvent.click(document.querySelector('[data-element-slug="element-9572"]')!, { metaKey: true });
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(document.querySelector('[data-block-slug="block-9571"]')).toHaveAttribute(
-      "data-feed-card-drag-count",
+    expect(document.querySelector('[data-element-slug="element-9571"]')).toHaveAttribute(
+      "data-feed-element-drag-count",
       "2",
     );
-    expect(document.querySelector('[data-block-slug="block-9571"]')).toHaveAttribute(
-      "data-feed-card-drag-slugs",
-      "block-9571 block-9572",
+    expect(document.querySelector('[data-element-slug="element-9571"]')).toHaveAttribute(
+      "data-feed-element-drag-slugs",
+      "element-9571 element-9572",
     );
-    expect(document.querySelector('[data-block-slug="block-9572"]')).toHaveAttribute(
-      "data-feed-card-drag-slugs",
-      "block-9572 block-9571",
+    expect(document.querySelector('[data-element-slug="element-9572"]')).toHaveAttribute(
+      "data-feed-element-drag-slugs",
+      "element-9572 element-9571",
     );
-    expect(document.querySelector('[data-block-slug="block-9573"]')).not.toHaveAttribute(
-      "data-feed-card-drag-count",
+    expect(document.querySelector('[data-element-slug="element-9573"]')).not.toHaveAttribute(
+      "data-feed-element-drag-count",
     );
     expect(document.querySelector("[data-feed-selection-action-bar]")).toBeInTheDocument();
 
-    rerender(<Grid {...BASE_PROPS} blocks={blocks} blockDragActive />);
+    rerender(<Grid {...BASE_PROPS} elements={elements} elementDragActive />);
     await act(async () => {
       await Promise.resolve();
     });
 
     expect(document.querySelector("[data-feed-selection-action-bar]")).toBeNull();
-    expect(gridItemForSlug("block-9571")).toHaveAttribute(
+    expect(gridItemForSlug("element-9571")).toHaveAttribute(
       "data-feed-grid-item-selected",
       "true",
     );
@@ -3066,23 +3066,23 @@ describe("Grid — no collapse after add / revisit", () => {
   it("clears group selection on empty-grid click and route change", async () => {
     vi.useFakeTimers();
 
-    const onBlockClick = vi.fn();
-    const blocks = [makeBlock(9551), makeBlock(9552)];
-    setBlockHeight(9551, 200);
-    setBlockHeight(9552, 220);
+    const onElementClick = vi.fn();
+    const elements = [makeElement(9551), makeElement(9552)];
+    setElementHeight(9551, 200);
+    setElementHeight(9552, 220);
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={blocks} onBlockClick={onBlockClick} />,
+      <Grid {...BASE_PROPS} elements={elements} onElementClick={onElementClick} />,
     );
     await flushAsync();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9551"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9551"]')!, {
       metaKey: true,
     });
     await act(async () => {
       await Promise.resolve();
     });
-    expect(gridItemForSlug("block-9551")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9551")).toHaveAttribute("data-feed-grid-item-selected", "true");
 
     fireEvent.pointerDown(document.querySelector("[data-grid-scroll]")!, {
       pointerId: 1,
@@ -3098,113 +3098,113 @@ describe("Grid — no collapse after add / revisit", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(gridItemForSlug("block-9551")).not.toHaveAttribute("data-feed-grid-item-selected");
+    expect(gridItemForSlug("element-9551")).not.toHaveAttribute("data-feed-grid-item-selected");
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9551"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9551"]')!, {
       metaKey: true,
     });
     await act(async () => {
       await Promise.resolve();
     });
-    fireEvent.click(document.querySelector('[data-block-slug="block-9552"]')!);
+    fireEvent.click(document.querySelector('[data-element-slug="element-9552"]')!);
     await act(async () => {
       await Promise.resolve();
     });
-    expect(onBlockClick).not.toHaveBeenCalled();
-    expect(gridItemForSlug("block-9551")).toHaveAttribute("data-feed-grid-item-selected", "true");
-    expect(gridItemForSlug("block-9552")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onElementClick).not.toHaveBeenCalled();
+    expect(gridItemForSlug("element-9551")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9552")).toHaveAttribute("data-feed-grid-item-selected", "true");
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9551"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9551"]')!, {
       metaKey: true,
     });
     await act(async () => {
       await Promise.resolve();
     });
-    expect(gridItemForSlug("block-9551")).not.toHaveAttribute("data-feed-grid-item-selected");
-    expect(gridItemForSlug("block-9552")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9551")).not.toHaveAttribute("data-feed-grid-item-selected");
+    expect(gridItemForSlug("element-9552")).toHaveAttribute("data-feed-grid-item-selected", "true");
 
-    rerender(<Grid {...BASE_PROPS} blocks={blocks} currentTag="next-channel" onBlockClick={onBlockClick} />);
+    rerender(<Grid {...BASE_PROPS} elements={elements} currentTag="next-channel" onElementClick={onElementClick} />);
     await flushAsync();
-    expect(gridItemForSlug("block-9551")).not.toHaveAttribute("data-feed-grid-item-selected");
-    expect(gridItemForSlug("block-9552")).not.toHaveAttribute("data-feed-grid-item-selected");
+    expect(gridItemForSlug("element-9551")).not.toHaveAttribute("data-feed-grid-item-selected");
+    expect(gridItemForSlug("element-9552")).not.toHaveAttribute("data-feed-grid-item-selected");
   });
 
   it("clears group selection when Detail opens outside Grid", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(9561), makeBlock(9562)];
-    setBlockHeight(9561, 200);
-    setBlockHeight(9562, 220);
+    const elements = [makeElement(9561), makeElement(9562)];
+    setElementHeight(9561, 200);
+    setElementHeight(9562, 220);
 
-    const { rerender } = render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    const { rerender } = render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9561"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9561"]')!, {
       metaKey: true,
     });
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(gridItemForSlug("block-9561")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9561")).toHaveAttribute("data-feed-grid-item-selected", "true");
     expect(document.querySelector("[data-feed-selection-action-bar]")).toBeInTheDocument();
 
-    rerender(<Grid {...BASE_PROPS} blocks={blocks} detailOpen />);
+    rerender(<Grid {...BASE_PROPS} elements={elements} detailOpen />);
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(gridItemForSlug("block-9561")).not.toHaveAttribute("data-feed-grid-item-selected");
+    expect(gridItemForSlug("element-9561")).not.toHaveAttribute("data-feed-grid-item-selected");
     expect(document.querySelector("[data-feed-selection-action-bar]")).toBeNull();
   });
 
-  it("toggles individual cards with Shift-click instead of selecting a range", async () => {
+  it("toggles individual elements with Shift-click instead of selecting a range", async () => {
     vi.useFakeTimers();
 
-    const blocks = [
-      makeBlock(9511),
-      makeBlock(9512),
-      makeBlock(9513),
-      makeBlock(9514),
+    const elements = [
+      makeElement(9511),
+      makeElement(9512),
+      makeElement(9513),
+      makeElement(9514),
     ];
-    for (const block of blocks) {
-      setBlockHeight(block.id, 200);
+    for (const element of elements) {
+      setElementHeight(element.id, 200);
     }
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9511"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9511"]')!, {
       shiftKey: true,
     });
-    fireEvent.click(document.querySelector('[data-block-slug="block-9513"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9513"]')!, {
       shiftKey: true,
     });
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(gridItemForSlug("block-9511")).toHaveAttribute("data-feed-grid-item-selected", "true");
-    expect(gridItemForSlug("block-9512")).not.toHaveAttribute("data-feed-grid-item-selected");
-    expect(gridItemForSlug("block-9513")).toHaveAttribute("data-feed-grid-item-selected", "true");
-    expect(gridItemForSlug("block-9514")).not.toHaveAttribute("data-feed-grid-item-selected");
+    expect(gridItemForSlug("element-9511")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9512")).not.toHaveAttribute("data-feed-grid-item-selected");
+    expect(gridItemForSlug("element-9513")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9514")).not.toHaveAttribute("data-feed-grid-item-selected");
     expect(screen.getByText("2 elements selected")).toBeInTheDocument();
   });
 
-  it("selects every card intersecting an empty-area marquee drag", async () => {
+  it("selects every element intersecting an empty-area marquee drag", async () => {
     vi.useFakeTimers();
 
-    const blocks = [
-      makeBlock(9541),
-      makeBlock(9542),
-      makeBlock(9543),
-      makeBlock(9544),
+    const elements = [
+      makeElement(9541),
+      makeElement(9542),
+      makeElement(9543),
+      makeElement(9544),
     ];
-    for (const block of blocks) {
-      setBlockHeight(block.id, 200);
+    for (const element of elements) {
+      setElementHeight(element.id, 200);
     }
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     const scrollEl = document.querySelector("[data-grid-scroll]") as HTMLElement;
@@ -3244,10 +3244,10 @@ describe("Grid — no collapse after add / revisit", () => {
       width: "400px",
       height: "210px",
     });
-    expect(gridItemForSlug("block-9541")).not.toHaveAttribute("data-feed-grid-item-selected");
-    expect(gridItemForSlug("block-9542")).toHaveAttribute("data-feed-grid-item-selected", "true");
-    expect(gridItemForSlug("block-9543")).toHaveAttribute("data-feed-grid-item-selected", "true");
-    expect(gridItemForSlug("block-9544")).not.toHaveAttribute("data-feed-grid-item-selected");
+    expect(gridItemForSlug("element-9541")).not.toHaveAttribute("data-feed-grid-item-selected");
+    expect(gridItemForSlug("element-9542")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9543")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9544")).not.toHaveAttribute("data-feed-grid-item-selected");
 
     fireEvent.pointerUp(scrollEl, {
       pointerId: 1,
@@ -3265,17 +3265,17 @@ describe("Grid — no collapse after add / revisit", () => {
   it("scrolls the feed and keeps selecting while a marquee drag is held at the edge", async () => {
     vi.useFakeTimers();
 
-    const blocks = [
-      makeBlock(9741),
-      makeBlock(9742),
-      makeBlock(9743),
-      makeBlock(9744),
+    const elements = [
+      makeElement(9741),
+      makeElement(9742),
+      makeElement(9743),
+      makeElement(9744),
     ];
-    for (const block of blocks) {
-      setBlockHeight(block.id, 200);
+    for (const element of elements) {
+      setElementHeight(element.id, 200);
     }
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} />);
+    render(<Grid {...BASE_PROPS} elements={elements} />);
     await flushAsync();
 
     const scrollEl = document.querySelector("[data-grid-scroll]") as HTMLElement;
@@ -3350,24 +3350,24 @@ describe("Grid — no collapse after add / revisit", () => {
     vi.useFakeTimers();
 
     const onBatchSetTag = vi.fn();
-    const blocks = [makeBlock(9521), makeBlock(9522)];
-    setBlockHeight(9521, 200);
-    setBlockHeight(9522, 220);
+    const elements = [makeElement(9521), makeElement(9522)];
+    setElementHeight(9521, 200);
+    setElementHeight(9522, 220);
 
     render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
+        elements={elements}
         currentTag="test"
         onBatchSetTag={onBatchSetTag}
       />,
     );
     await flushAsync();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9521"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9521"]')!, {
       metaKey: true,
     });
-    fireEvent.click(document.querySelector('[data-block-slug="block-9522"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9522"]')!, {
       metaKey: true,
     });
     await act(async () => {
@@ -3392,7 +3392,7 @@ describe("Grid — no collapse after add / revisit", () => {
     });
 
     expect(onBatchSetTag).toHaveBeenCalledWith(
-      ["block-9521", "block-9522"],
+      ["element-9521", "element-9522"],
       "test",
       false,
     );
@@ -3403,22 +3403,22 @@ describe("Grid — no collapse after add / revisit", () => {
     vi.useFakeTimers();
 
     const onBatchSetTag = vi.fn();
-    const blocks = [makeBlock(9531), makeBlock(9532)];
-    setBlockHeight(9531, 200);
-    setBlockHeight(9532, 220);
+    const elements = [makeElement(9531), makeElement(9532)];
+    setElementHeight(9531, 200);
+    setElementHeight(9532, 220);
 
     render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
+        elements={elements}
         tags={[
           { tag: "test", count: 1 },
           { tag: "all-connected", count: 2 },
         ]}
-        onLoadBlockTags={vi.fn(async () => (
+        onLoadElementTags={vi.fn(async () => (
           new Map([
-            ["block-9531", ["test", "all-connected"]],
-            ["block-9532", ["all-connected"]],
+            ["element-9531", ["test", "all-connected"]],
+            ["element-9532", ["all-connected"]],
           ])
         ))}
         onBatchSetTag={onBatchSetTag}
@@ -3426,10 +3426,10 @@ describe("Grid — no collapse after add / revisit", () => {
     );
     await flushAsync();
 
-    fireEvent.click(document.querySelector('[data-block-slug="block-9531"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9531"]')!, {
       metaKey: true,
     });
-    fireEvent.click(document.querySelector('[data-block-slug="block-9532"]')!, {
+    fireEvent.click(document.querySelector('[data-element-slug="element-9532"]')!, {
       metaKey: true,
     });
     await act(async () => {
@@ -3464,7 +3464,7 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
     expect(onBatchSetTag).toHaveBeenLastCalledWith(
-      ["block-9531", "block-9532"],
+      ["element-9531", "element-9532"],
       "test",
       true,
     );
@@ -3488,7 +3488,7 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
     expect(onBatchSetTag).toHaveBeenLastCalledWith(
-      ["block-9531", "block-9532"],
+      ["element-9531", "element-9532"],
       "all-connected",
       false,
     );
@@ -3497,13 +3497,13 @@ describe("Grid — no collapse after add / revisit", () => {
   it("keeps the first paint skeleton-only until the current generation is measured", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeBlock(901), makeBlock(902), makeBlock(903), makeBlock(904)];
-    setBlockHeight(901, 200);
-    setBlockHeight(902, 300);
-    setBlockHeight(903, 250);
-    setBlockHeight(904, 180);
+    const elements = [makeElement(901), makeElement(902), makeElement(903), makeElement(904)];
+    setElementHeight(901, 200);
+    setElementHeight(902, 300);
+    setElementHeight(903, 250);
+    setElementHeight(904, 180);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="fresh-skeleton" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="fresh-skeleton" />);
 
     expect(readRenderedPositions()).toHaveLength(0);
 
@@ -3511,46 +3511,46 @@ describe("Grid — no collapse after add / revisit", () => {
 
     const positions = readRenderedPositions();
     expect(positions).toHaveLength(4);
-    assertPositionsMatchFreshLayout(blocks, positions, 1200);
+    assertPositionsMatchFreshLayout(elements, positions, 1200);
   });
 
-  it("after adding a new block, no cards collapse (the save-new-card bug)", async () => {
+  it("after adding a new element, no elements collapse (the save-new-element bug)", async () => {
     vi.useFakeTimers();
 
-    const initialBlocks = [
-      makeBlock(1),
-      makeBlock(2),
-      makeBlock(3),
-      makeBlock(4),
+    const initialElements = [
+      makeElement(1),
+      makeElement(2),
+      makeElement(3),
+      makeElement(4),
     ];
-    setBlockHeight(1, 200);
-    setBlockHeight(2, 300);
-    setBlockHeight(3, 250);
-    setBlockHeight(4, 180);
+    setElementHeight(1, 200);
+    setElementHeight(2, 300);
+    setElementHeight(3, 250);
+    setElementHeight(4, 180);
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={initialBlocks} />,
+      <Grid {...BASE_PROPS} elements={initialElements} />,
     );
     await flushAsync();
 
-    // Simulate a clipper save: new block id=5 added to the channel at
+    // Simulate a clipper save: new element id=5 added to the channel at
     // the FRONT of the array (newest-first sort, as the feed read returns).
     // Placing it at the front means its (possibly stale/fallback) height
-    // affects every subsequent block's column placement — which is what
+    // affects every subsequent element's column placement — which is what
     // makes the stale-layout bug visible.
-    setBlockHeight(5, 220);
-    const afterSave = [makeBlock(5), ...initialBlocks];
-    rerender(<Grid {...BASE_PROPS} blocks={afterSave} />);
+    setElementHeight(5, 220);
+    const afterSave = [makeElement(5), ...initialElements];
+    rerender(<Grid {...BASE_PROPS} elements={afterSave} />);
     await flushAsync();
 
     const positions = readRenderedPositions();
 
     expect(positions.map((p) => p.slug).sort()).toEqual([
-      "block-1",
-      "block-2",
-      "block-3",
-      "block-4",
-      "block-5",
+      "element-1",
+      "element-2",
+      "element-3",
+      "element-4",
+      "element-5",
     ]);
 
     assertPositionsMatchFreshLayout(afterSave, positions, 1200);
@@ -3559,26 +3559,26 @@ describe("Grid — no collapse after add / revisit", () => {
   it("unmount before measurement completes → remount reuses clean state", async () => {
     vi.useFakeTimers();
 
-    const blocks = [
-      makeBlock(200),
-      makeBlock(201),
-      makeBlock(202),
-      makeBlock(203),
-      makeBlock(204),
-      makeBlock(205),
+    const elements = [
+      makeElement(200),
+      makeElement(201),
+      makeElement(202),
+      makeElement(203),
+      makeElement(204),
+      makeElement(205),
     ];
-    setBlockHeight(200, 150);
-    setBlockHeight(201, 280);
-    setBlockHeight(202, 210);
-    setBlockHeight(203, 370);
-    setBlockHeight(204, 190);
-    setBlockHeight(205, 240);
+    setElementHeight(200, 150);
+    setElementHeight(201, 280);
+    setElementHeight(202, 210);
+    setElementHeight(203, 370);
+    setElementHeight(204, 190);
+    setElementHeight(205, 240);
 
     // Mount and IMMEDIATELY unmount, without flushing — measurement pass
     // is in flight at unmount time. Handler may fire onto an unmounted
     // component; its side-effects on module-level memoryCache persist.
     const first = render(
-      <Grid {...BASE_PROPS} blocks={blocks} currentTag="alpha" />,
+      <Grid {...BASE_PROPS} elements={elements} currentTag="alpha" />,
     );
     // Minimal flush: microtasks only, no timers. Gives React a chance to
     // run effects but NOT to complete the measurement pass.
@@ -3590,29 +3590,29 @@ describe("Grid — no collapse after add / revisit", () => {
     // Now remount. Depending on what in-flight state leaked into the
     // module-level cache, this mount may or may not build a correct
     // layout.
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="alpha" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="alpha" />);
     await flushAsync();
 
     const positions = readRenderedPositions();
     expect(positions.length).toBe(6);
-    assertPositionsMatchFreshLayout(blocks, positions, 1200);
+    assertPositionsMatchFreshLayout(elements, positions, 1200);
   });
 
-  it("rapid blocks prop thrashing does not corrupt layout", async () => {
+  it("rapid elements prop thrashing does not corrupt layout", async () => {
     vi.useFakeTimers();
 
-    const blocksA = [makeBlock(300), makeBlock(301), makeBlock(302)];
-    const blocksB = [makeBlock(310), makeBlock(311), makeBlock(312), makeBlock(313)];
-    setBlockHeight(300, 200);
-    setBlockHeight(301, 300);
-    setBlockHeight(302, 150);
-    setBlockHeight(310, 180);
-    setBlockHeight(311, 220);
-    setBlockHeight(312, 400);
-    setBlockHeight(313, 170);
+    const elementsA = [makeElement(300), makeElement(301), makeElement(302)];
+    const elementsB = [makeElement(310), makeElement(311), makeElement(312), makeElement(313)];
+    setElementHeight(300, 200);
+    setElementHeight(301, 300);
+    setElementHeight(302, 150);
+    setElementHeight(310, 180);
+    setElementHeight(311, 220);
+    setElementHeight(312, 400);
+    setElementHeight(313, 170);
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={blocksA} currentTag="alpha" />,
+      <Grid {...BASE_PROPS} elements={elementsA} currentTag="alpha" />,
     );
     // Barely any flush — measurement is in flight.
     await act(async () => {
@@ -3620,72 +3620,72 @@ describe("Grid — no collapse after add / revisit", () => {
     });
 
     // Thrash: flip back and forth while measurement is still pending.
-    rerender(<Grid {...BASE_PROPS} blocks={blocksB} currentTag="beta" />);
+    rerender(<Grid {...BASE_PROPS} elements={elementsB} currentTag="beta" />);
     await act(async () => {
       await Promise.resolve();
     });
-    rerender(<Grid {...BASE_PROPS} blocks={blocksA} currentTag="alpha" />);
+    rerender(<Grid {...BASE_PROPS} elements={elementsA} currentTag="alpha" />);
     await act(async () => {
       await Promise.resolve();
     });
-    rerender(<Grid {...BASE_PROPS} blocks={blocksB} currentTag="beta" />);
+    rerender(<Grid {...BASE_PROPS} elements={elementsB} currentTag="beta" />);
     await flushAsync();
 
     const positions = readRenderedPositions();
     expect(positions.length).toBe(4);
-    assertPositionsMatchFreshLayout(blocksB, positions, 1200);
+    assertPositionsMatchFreshLayout(elementsB, positions, 1200);
   });
 
   it("after unmount+remount (simulates leave+revisit), layout from layoutCache stays valid", async () => {
     vi.useFakeTimers();
 
-    const blocksA = [
-      makeBlock(100),
-      makeBlock(101),
-      makeBlock(102),
-      makeBlock(103),
-      makeBlock(104),
-      makeBlock(105),
-      makeBlock(106),
-      makeBlock(107),
+    const elementsA = [
+      makeElement(100),
+      makeElement(101),
+      makeElement(102),
+      makeElement(103),
+      makeElement(104),
+      makeElement(105),
+      makeElement(106),
+      makeElement(107),
     ];
-    setBlockHeight(100, 210);
-    setBlockHeight(101, 340);
-    setBlockHeight(102, 180);
-    setBlockHeight(103, 260);
-    setBlockHeight(104, 290);
-    setBlockHeight(105, 150);
-    setBlockHeight(106, 400);
-    setBlockHeight(107, 230);
+    setElementHeight(100, 210);
+    setElementHeight(101, 340);
+    setElementHeight(102, 180);
+    setElementHeight(103, 260);
+    setElementHeight(104, 290);
+    setElementHeight(105, 150);
+    setElementHeight(106, 400);
+    setElementHeight(107, 230);
 
     // ── First visit ────────────────────────────────────────────────────
     const first = render(
-      <Grid {...BASE_PROPS} blocks={blocksA} currentTag="alpha" />,
+      <Grid {...BASE_PROPS} elements={elementsA} currentTag="alpha" />,
     );
     await flushAsync();
 
     const positionsFirst = readRenderedPositions();
     expect(positionsFirst.length).toBe(8);
-    assertPositionsMatchFreshLayout(blocksA, positionsFirst, 1200);
+    assertPositionsMatchFreshLayout(elementsA, positionsFirst, 1200);
 
     // ── Leave ──────────────────────────────────────────────────────────
     first.unmount();
 
     // ── Revisit ────────────────────────────────────────────────────────
-    // Fresh mount with the SAME blocks content. Module-level layoutCache
+    // Fresh mount with the SAME elements content. Module-level layoutCache
     // and memoryCache still hold entries from the first visit. This is
     // exactly the state after navigating away and back (Grid unmounts on
-    // "/" ↔ "/channel/X" transitions because AllBlocksPage and ChannelPage
-    // are different Route elements).
-    render(<Grid {...BASE_PROPS} blocks={blocksA} currentTag="alpha" />);
+    // "/" ↔ "/channel/X" transitions because AllElementsPage and ChannelPage
+    // are different `<Route>`s).
+    render(<Grid {...BASE_PROPS} elements={elementsA} currentTag="alpha" />);
     await flushAsync();
 
     const positionsSecond = readRenderedPositions();
     expect(positionsSecond.length).toBe(8);
-    assertPositionsMatchFreshLayout(blocksA, positionsSecond, 1200);
+    assertPositionsMatchFreshLayout(elementsA, positionsSecond, 1200);
 
     // Extra invariant: positions must be BIT-EQUAL between visits, since
-    // the same blocks + same heights must produce the same layout.
+    // the same elements + same heights must produce the same layout.
     const byIdFirst = new Map(
       positionsFirst.map((p) => [p.slug, { left: p.left, top: p.top }]),
     );
@@ -3701,41 +3701,41 @@ describe("Grid — no collapse after add / revisit", () => {
     }
   });
 
-  it("after channel revisit (blocks identity changes, content same), layout stays valid", async () => {
+  it("after channel revisit (elements identity changes, content same), layout stays valid", async () => {
     vi.useFakeTimers();
 
     const visitA = [
-      makeBlock(1),
-      makeBlock(2),
-      makeBlock(3),
-      makeBlock(4),
+      makeElement(1),
+      makeElement(2),
+      makeElement(3),
+      makeElement(4),
     ];
-    setBlockHeight(1, 200);
-    setBlockHeight(2, 300);
-    setBlockHeight(3, 250);
-    setBlockHeight(4, 180);
+    setElementHeight(1, 200);
+    setElementHeight(2, 300);
+    setElementHeight(3, 250);
+    setElementHeight(4, 180);
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={visitA} currentTag="alpha" />,
+      <Grid {...BASE_PROPS} elements={visitA} currentTag="alpha" />,
     );
     await flushAsync();
 
-    // Go to channel B with different blocks.
-    const visitB = [makeBlock(10), makeBlock(11)];
-    setBlockHeight(10, 150);
-    setBlockHeight(11, 220);
-    rerender(<Grid {...BASE_PROPS} blocks={visitB} currentTag="beta" />);
+    // Go to channel B with different elements.
+    const visitB = [makeElement(10), makeElement(11)];
+    setElementHeight(10, 150);
+    setElementHeight(11, 220);
+    rerender(<Grid {...BASE_PROPS} elements={visitB} currentTag="beta" />);
     await flushAsync();
 
     // Return to channel A — new array identity, same ids, same content.
     const visitAAgain = [
-      makeBlock(1),
-      makeBlock(2),
-      makeBlock(3),
-      makeBlock(4),
+      makeElement(1),
+      makeElement(2),
+      makeElement(3),
+      makeElement(4),
     ];
     rerender(
-      <Grid {...BASE_PROPS} blocks={visitAAgain} currentTag="alpha" />,
+      <Grid {...BASE_PROPS} elements={visitAAgain} currentTag="alpha" />,
     );
     await flushAsync();
 
@@ -3744,66 +3744,66 @@ describe("Grid — no collapse after add / revisit", () => {
     assertPositionsMatchFreshLayout(visitAAgain, positions, 1200);
   });
 
-  it("keeps the masonry layout DOM node mounted when blocks grow", async () => {
+  it("keeps the masonry layout DOM node mounted when elements grow", async () => {
     vi.useFakeTimers();
 
-    const initial = Array.from({ length: 8 }, (_, i) => makeBlock(3000 + i));
-    for (const block of initial) {
-      setBlockHeight(block.id, 200);
+    const initial = Array.from({ length: 8 }, (_, i) => makeElement(3000 + i));
+    for (const element of initial) {
+      setElementHeight(element.id, 200);
     }
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={initial} currentTag="no-remount" />,
+      <Grid {...BASE_PROPS} elements={initial} currentTag="no-remount" />,
     );
     await flushAsync();
 
     const layoutNodeBefore = document.querySelector("[data-grid-layout]");
     expect(layoutNodeBefore).toBeTruthy();
 
-    // Simulate a pagination page arriving: the block list grows, which changes
+    // Simulate a pagination page arriving: the element list grows, which changes
     // the generation key. The virtualized layout must reconcile in place, not
     // remount — remounting would tear down every mounted <img> and reset any
     // playing video.
     const grown = [
       ...initial,
-      ...Array.from({ length: 4 }, (_, i) => makeBlock(3100 + i)),
+      ...Array.from({ length: 4 }, (_, i) => makeElement(3100 + i)),
     ];
-    for (const block of grown) {
-      setBlockHeight(block.id, 200);
+    for (const element of grown) {
+      setElementHeight(element.id, 200);
     }
-    rerender(<Grid {...BASE_PROPS} blocks={grown} currentTag="no-remount" />);
+    rerender(<Grid {...BASE_PROPS} elements={grown} currentTag="no-remount" />);
     await flushAsync();
 
     const layoutNodeAfter = document.querySelector("[data-grid-layout]");
     expect(layoutNodeAfter).toBe(layoutNodeBefore);
   });
 
-  it("re-measures when layout-relevant text changes at the same block ids", async () => {
+  it("re-measures when layout-relevant text changes at the same element ids", async () => {
     vi.useFakeTimers();
 
     const initial = [
-      makeBlock(911, { title: "One", body: "Body one" }),
-      makeBlock(912, { title: "Two", body: "Body two" }),
-      makeBlock(913, { title: "Three", body: "Body three" }),
+      makeElement(911, { title: "One", body: "Body one" }),
+      makeElement(912, { title: "Two", body: "Body two" }),
+      makeElement(913, { title: "Three", body: "Body three" }),
     ];
-    setBlockHeight(911, 180);
-    setBlockHeight(912, 220);
-    setBlockHeight(913, 260);
+    setElementHeight(911, 180);
+    setElementHeight(912, 220);
+    setElementHeight(913, 260);
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={initial} currentTag="layout-text-change" />,
+      <Grid {...BASE_PROPS} elements={initial} currentTag="layout-text-change" />,
     );
     await flushAsync();
 
-    setBlockHeight(911, 320);
-    setBlockHeight(912, 180);
-    setBlockHeight(913, 290);
+    setElementHeight(911, 320);
+    setElementHeight(912, 180);
+    setElementHeight(913, 290);
     const updated = [
-      makeBlock(911, { title: "One updated", body: "Body one updated" }),
-      makeBlock(912, { title: "Two updated", body: "Body two updated" }),
-      makeBlock(913, { title: "Three updated", body: "Body three updated" }),
+      makeElement(911, { title: "One updated", body: "Body one updated" }),
+      makeElement(912, { title: "Two updated", body: "Body two updated" }),
+      makeElement(913, { title: "Three updated", body: "Body three updated" }),
     ];
-    rerender(<Grid {...BASE_PROPS} blocks={updated} currentTag="layout-text-change" />);
+    rerender(<Grid {...BASE_PROPS} elements={updated} currentTag="layout-text-change" />);
     await flushAsync();
 
     const positions = readRenderedPositions();
@@ -3811,38 +3811,38 @@ describe("Grid — no collapse after add / revisit", () => {
     assertPositionsMatchFreshLayout(updated, positions, 1200);
   });
 
-  it("re-measures when preview manifest changes at the same block ids", async () => {
+  it("re-measures when preview manifest changes at the same element ids", async () => {
     vi.useFakeTimers();
 
     const initial = [
-      makeBlock(921, {
+      makeElement(921, {
         preview_manifest: JSON.stringify({
           kind: "image",
-          primary_preview_path: "block-1.jpg",
+          primary_preview_path: "element-1.jpg",
           width: 480,
           height: 320,
           tiles: [],
           overflow_count: 0,
         }),
       }),
-      makeBlock(922),
-      makeBlock(923),
+      makeElement(922),
+      makeElement(923),
     ];
-    setBlockHeight(921, 200);
-    setBlockHeight(922, 220);
-    setBlockHeight(923, 260);
+    setElementHeight(921, 200);
+    setElementHeight(922, 220);
+    setElementHeight(923, 260);
 
     const { rerender } = render(
-      <Grid {...BASE_PROPS} blocks={initial} currentTag="layout-preview-change" />,
+      <Grid {...BASE_PROPS} elements={initial} currentTag="layout-preview-change" />,
     );
     await flushAsync();
 
-    setBlockHeight(921, 360);
+    setElementHeight(921, 360);
     const updated = [
-      makeBlock(921, {
+      makeElement(921, {
         preview_manifest: JSON.stringify({
           kind: "composite",
-          primary_preview_path: "block-1.jpg",
+          primary_preview_path: "element-1.jpg",
           width: 480,
           height: 480,
           tiles: [
@@ -3852,10 +3852,10 @@ describe("Grid — no collapse after add / revisit", () => {
           overflow_count: 0,
         }),
       }),
-      makeBlock(922),
-      makeBlock(923),
+      makeElement(922),
+      makeElement(923),
     ];
-    rerender(<Grid {...BASE_PROPS} blocks={updated} currentTag="layout-preview-change" />);
+    rerender(<Grid {...BASE_PROPS} elements={updated} currentTag="layout-preview-change" />);
     await flushAsync();
 
     const positions = readRenderedPositions();
@@ -3866,20 +3866,20 @@ describe("Grid — no collapse after add / revisit", () => {
   it("uses the new resize generation without reusing stale wide positions", async () => {
     vi.useFakeTimers();
 
-    const blocks = [
-      makeBlock(400),
-      makeBlock(401),
-      makeBlock(402),
-      makeBlock(403),
+    const elements = [
+      makeElement(400),
+      makeElement(401),
+      makeElement(402),
+      makeElement(403),
     ];
     const wideParentWidth = 1200;
     const narrowParentWidth = 720;
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="alpha" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="alpha" />);
     await flushAsync();
 
     const widePositions = readRenderedPositions();
-    assertPositionsMatchFreshLayout(blocks, widePositions, wideParentWidth);
+    assertPositionsMatchFreshLayout(elements, widePositions, wideParentWidth);
 
     act(() => {
       triggerResize(narrowParentWidth);
@@ -3889,7 +3889,7 @@ describe("Grid — no collapse after add / revisit", () => {
 
     const narrowPositions = readRenderedPositions();
     expect(narrowPositions).not.toEqual(widePositions);
-    assertPositionsMatchFreshLayout(blocks, narrowPositions, narrowParentWidth);
+    assertPositionsMatchFreshLayout(elements, narrowPositions, narrowParentWidth);
   });
 
   it("autoplays all sufficiently visible standard feed videos", async () => {
@@ -3898,15 +3898,15 @@ describe("Grid — no collapse after add / revisit", () => {
     // Three rows of two videos, each row where one video of the former
     // single 280-px column stood.
     const ids = [1001, 1002, 1003, 1004, 1005, 1006];
-    const blocks = ids.map((id) => makeVideoBlock(id));
+    const elements = ids.map((id) => makeVideoElement(id));
     for (const id of ids) {
-      setBlockHeight(id, 300);
+      setElementHeight(id, 300);
     }
     const surfaceOf = (id: number) => document.querySelector(
-      `[data-block-slug='block-${id}'] [data-feed-video-surface='true']`,
+      `[data-element-slug='element-${id}'] [data-feed-video-surface='true']`,
     );
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="video-feed" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="video-feed" />);
 
     act(() => {
       triggerResize(TWO_COLUMNS_OF_280, 800);
@@ -3940,11 +3940,11 @@ describe("Grid — no collapse after add / revisit", () => {
     }
   });
 
-  it("prewarms standard feed video before the card enters the visible viewport", async () => {
+  it("prewarms standard feed video before the element enters the visible viewport", async () => {
     vi.useFakeTimers();
 
-    // One tall spacer per column pushes the video card past the viewport.
-    const spacer = (id: number) => makeBlock(id, {
+    // One tall spacer per column pushes the video element past the viewport.
+    const spacer = (id: number) => makeElement(id, {
       frontmatter_type: "image",
       element_kind: "media",
       body: "",
@@ -3975,10 +3975,10 @@ describe("Grid — no collapse after add / revisit", () => {
         overflow_count: 0,
       }),
     });
-    const blocks = [spacer(1400), spacer(1402), makeVideoBlock(1401)];
-    setBlockHeight(1401, 300);
+    const elements = [spacer(1400), spacer(1402), makeVideoElement(1401)];
+    setElementHeight(1401, 300);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="video-prewarm" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="video-prewarm" />);
 
     act(() => {
       triggerResize(TWO_COLUMNS_OF_280, 400);
@@ -3987,12 +3987,12 @@ describe("Grid — no collapse after add / revisit", () => {
     await flushAsync();
 
     const positions = readRenderedPositions();
-    const videoCard = positions.find((pos) => pos.slug === "block-1401");
-    expect(videoCard).toBeTruthy();
-    expect(videoCard!.top).toBeGreaterThan(400);
+    const videoElement = positions.find((pos) => pos.slug === "element-1401");
+    expect(videoElement).toBeTruthy();
+    expect(videoElement!.top).toBeGreaterThan(400);
     expect(
       document.querySelector(
-        "[data-block-slug='block-1401'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1401'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
   });
@@ -4000,10 +4000,10 @@ describe("Grid — no collapse after add / revisit", () => {
   it("keeps standard feed video playing until it leaves the expanded autoplay window", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeVideoBlock(1501)];
-    setBlockHeight(1501, 300);
+    const elements = [makeVideoElement(1501)];
+    setElementHeight(1501, 300);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="video-linger" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="video-linger" />);
 
     act(() => {
       triggerResize(280, 400);
@@ -4015,7 +4015,7 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(scrollEl).toBeTruthy();
     expect(
       document.querySelector(
-        "[data-block-slug='block-1501'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1501'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
 
@@ -4030,7 +4030,7 @@ describe("Grid — no collapse after add / revisit", () => {
 
     expect(
       document.querySelector(
-        "[data-block-slug='block-1501'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1501'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
 
@@ -4045,7 +4045,7 @@ describe("Grid — no collapse after add / revisit", () => {
 
     expect(
       document.querySelector(
-        "[data-block-slug='block-1501'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1501'] [data-feed-video-surface='true']",
       ),
     ).toBeFalsy();
   });
@@ -4053,14 +4053,14 @@ describe("Grid — no collapse after add / revisit", () => {
   it("plays both visible heavy clips up to the heavy pool limit", async () => {
     vi.useFakeTimers();
 
-    const blocks = [
-      makeHeavyVideoBlock(1601),
-      makeHeavyVideoBlock(1602),
+    const elements = [
+      makeHeavyVideoElement(1601),
+      makeHeavyVideoElement(1602),
     ];
-    setBlockHeight(1601, 300);
-    setBlockHeight(1602, 300);
+    setElementHeight(1601, 300);
+    setElementHeight(1602, 300);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="video-heavy-priority" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="video-heavy-priority" />);
 
     act(() => {
       triggerResize(280, 400);
@@ -4083,29 +4083,29 @@ describe("Grid — no collapse after add / revisit", () => {
     // Two heavy clips both inside the autoplay window fit the pool of 2.
     expect(
       document.querySelector(
-        "[data-block-slug='block-1601'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1601'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
     expect(
       document.querySelector(
-        "[data-block-slug='block-1602'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1602'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
   });
 
-  it("keeps only the two most visible heavy videos active when more heavy cards compete", async () => {
+  it("keeps only the two most visible heavy videos active when more heavy elements compete", async () => {
     vi.useFakeTimers();
 
-    const blocks = [
-      makeHeavyVideoBlock(1201),
-      makeHeavyVideoBlock(1202),
-      makeHeavyVideoBlock(1203),
+    const elements = [
+      makeHeavyVideoElement(1201),
+      makeHeavyVideoElement(1202),
+      makeHeavyVideoElement(1203),
     ];
-    setBlockHeight(1201, 300);
-    setBlockHeight(1202, 300);
-    setBlockHeight(1203, 300);
+    setElementHeight(1201, 300);
+    setElementHeight(1202, 300);
+    setElementHeight(1203, 300);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="video-tie-break" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="video-tie-break" />);
 
     act(() => {
       triggerResize(280, 800);
@@ -4118,17 +4118,17 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(document.querySelectorAll("[data-feed-video-surface='true']")).toHaveLength(2);
     expect(
       document.querySelector(
-        "[data-block-slug='block-1201'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1201'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
     expect(
       document.querySelector(
-        "[data-block-slug='block-1202'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1202'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
     expect(
       document.querySelector(
-        "[data-block-slug='block-1203'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1203'] [data-feed-video-surface='true']",
       ),
     ).toBeFalsy();
   });
@@ -4136,16 +4136,16 @@ describe("Grid — no collapse after add / revisit", () => {
   it("allows two heavy videos alongside visible standard videos", async () => {
     vi.useFakeTimers();
 
-    const blocks = [
-      makeVideoBlock(1301),
-      makeHeavyVideoBlock(1302),
-      makeHeavyVideoBlock(1303),
+    const elements = [
+      makeVideoElement(1301),
+      makeHeavyVideoElement(1302),
+      makeHeavyVideoElement(1303),
     ];
-    setBlockHeight(1301, 300);
-    setBlockHeight(1302, 300);
-    setBlockHeight(1303, 300);
+    setElementHeight(1301, 300);
+    setElementHeight(1302, 300);
+    setElementHeight(1303, 300);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="mixed-video-policy" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="mixed-video-policy" />);
 
     act(() => {
       triggerResize(280, 800);
@@ -4157,28 +4157,28 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(document.querySelectorAll("[data-feed-video-surface='true']")).toHaveLength(3);
     expect(
       document.querySelector(
-        "[data-block-slug='block-1301'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1301'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
     expect(
       document.querySelector(
-        "[data-block-slug='block-1302'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1302'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
     expect(
       document.querySelector(
-        "[data-block-slug='block-1303'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1303'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
   });
 
-  it("uses visible playback surface, not full card height, for tall article-video cards", async () => {
+  it("uses visible playback surface, not full element height, for tall article-video elements", async () => {
     vi.useFakeTimers();
 
-    const blocks = [makeArticleVideoBlock(1101)];
-    setBlockHeight(1101, 450);
+    const elements = [makeArticleVideoElement(1101)];
+    setElementHeight(1101, 450);
 
-    render(<Grid {...BASE_PROPS} blocks={blocks} currentTag="video-surface" />);
+    render(<Grid {...BASE_PROPS} elements={elements} currentTag="video-surface" />);
 
     act(() => {
       triggerResize(280, 180);
@@ -4191,7 +4191,7 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(document.querySelectorAll("[data-feed-video-surface='true']")).toHaveLength(1);
     expect(
       document.querySelector(
-        "[data-block-slug='block-1101'] [data-feed-video-surface='true']",
+        "[data-element-slug='element-1101'] [data-feed-video-surface='true']",
       ),
     ).toBeTruthy();
   });
@@ -4205,7 +4205,7 @@ describe("Grid — group delete window", () => {
     path: "Media/photo.jpg",
     file_name: "photo.jpg",
     kind: "image",
-    referenced_by: ["block-9601"],
+    referenced_by: ["element-9601"],
   };
   const COVER: DeleteElementMedia = {
     path: "Media/cover.jpg",
@@ -4234,11 +4234,11 @@ describe("Grid — group delete window", () => {
     props: Partial<ComponentProps<typeof Grid>> = {},
   ): Promise<void> {
     vi.useFakeTimers();
-    const blocks = ids.map((id) => makeBlock(id));
-    ids.forEach((id, index) => setBlockHeight(id, 200 + index * 20));
-    render(<Grid {...BASE_PROPS} blocks={blocks} {...props} />);
+    const elements = ids.map((id) => makeElement(id));
+    ids.forEach((id, index) => setElementHeight(id, 200 + index * 20));
+    render(<Grid {...BASE_PROPS} elements={elements} {...props} />);
     await flushAsync();
-    // Select the cards from the keyboard, so the last one also holds the
+    // Select the elements from the keyboard, so the last one also holds the
     // focus the ⌘K menu opens on.
     fireEvent.keyDown(window, { key: "ArrowDown" });
     for (let index = 0; index < ids.length; index += 1) {
@@ -4262,7 +4262,7 @@ describe("Grid — group delete window", () => {
       const menu = document.querySelector("[data-feed-grid-batch-menu]") as HTMLElement;
       fireEvent.click(within(menu).getByText("Delete"));
     } else if (entry === "right-click") {
-      fireEvent.contextMenu(document.querySelector(`[data-block-slug="${slug}"]`) as HTMLElement);
+      fireEvent.contextMenu(document.querySelector(`[data-element-slug="${slug}"]`) as HTMLElement);
       await act(async () => {
         await Promise.resolve();
       });
@@ -4276,34 +4276,34 @@ describe("Grid — group delete window", () => {
 
   for (const entry of ["bar", "command-k", "right-click", "backspace"] as const) {
     it(`opens the one group window from ${entry}`, async () => {
-      const onPrepareDeleteSelectedBlocks = vi.fn(async (slugs: string[]) => planWith(slugs));
-      await renderSelected([9601, 9602], { onPrepareDeleteSelectedBlocks });
+      const onPrepareDeleteSelectedElements = vi.fn(async (slugs: string[]) => planWith(slugs));
+      await renderSelected([9601, 9602], { onPrepareDeleteSelectedElements });
 
-      await pressDelete(entry, "block-9601");
+      await pressDelete(entry, "element-9601");
 
-      expect(onPrepareDeleteSelectedBlocks).toHaveBeenCalledWith(["block-9601", "block-9602"]);
+      expect(onPrepareDeleteSelectedElements).toHaveBeenCalledWith(["element-9601", "element-9602"]);
       expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
       expect(screen.getByRole("alertdialog", { name: "Delete selected elements?" })).toBeInTheDocument();
     });
 
     it(`opens Delete element? of the one selected element from ${entry}`, async () => {
       const onRequestDelete = vi.fn();
-      const onPrepareDeleteSelectedBlocks = vi.fn(async (slugs: string[]) => planWith(slugs));
-      await renderSelected([9611], { onRequestDelete, onPrepareDeleteSelectedBlocks });
+      const onPrepareDeleteSelectedElements = vi.fn(async (slugs: string[]) => planWith(slugs));
+      await renderSelected([9611], { onRequestDelete, onPrepareDeleteSelectedElements });
 
-      await pressDelete(entry, "block-9611");
+      await pressDelete(entry, "element-9611");
 
-      expect(onRequestDelete).toHaveBeenCalledWith("block-9611");
-      expect(onPrepareDeleteSelectedBlocks).not.toHaveBeenCalled();
+      expect(onRequestDelete).toHaveBeenCalledWith("element-9611");
+      expect(onPrepareDeleteSelectedElements).not.toHaveBeenCalled();
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
   }
 
   it("opens as a question without media to delete and never offers shared media", async () => {
     await renderSelected([9621, 9622], {
-      onPrepareDeleteSelectedBlocks: async (slugs) => planWith(slugs, [], [COVER]),
+      onPrepareDeleteSelectedElements: async (slugs) => planWith(slugs, [], [COVER]),
     });
-    await pressDelete("backspace", "block-9621");
+    await pressDelete("backspace", "element-9621");
 
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).toHaveAttribute("data-modal-width", "question");
@@ -4313,12 +4313,12 @@ describe("Grid — group delete window", () => {
   });
 
   it("shows the media to delete at content width; Delete takes them, Keep media keeps them", async () => {
-    const onDeleteSelectedBlocks = vi.fn(async () => undefined);
+    const onDeleteSelectedElements = vi.fn(async () => undefined);
     await renderSelected([9601, 9602], {
-      onPrepareDeleteSelectedBlocks: async (slugs) => planWith(slugs, [PHOTO], [COVER]),
-      onDeleteSelectedBlocks,
+      onPrepareDeleteSelectedElements: async (slugs) => planWith(slugs, [PHOTO], [COVER]),
+      onDeleteSelectedElements,
     });
-    await pressDelete("backspace", "block-9601");
+    await pressDelete("backspace", "element-9601");
 
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).toHaveAttribute("data-modal-width", "content");
@@ -4328,41 +4328,41 @@ describe("Grid — group delete window", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await flushPromises();
-    expect(onDeleteSelectedBlocks).toHaveBeenLastCalledWith(["block-9601", "block-9602"], true, [PHOTO]);
+    expect(onDeleteSelectedElements).toHaveBeenLastCalledWith(["element-9601", "element-9602"], true, [PHOTO]);
 
     // Success closes the window and clears the selection.
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(document.querySelector("[data-feed-selection-action-bar]")).toBeNull();
   });
 
-  it("deletes only the cards with Keep media", async () => {
-    const onDeleteSelectedBlocks = vi.fn(async () => undefined);
+  it("deletes only the elements with Keep media", async () => {
+    const onDeleteSelectedElements = vi.fn(async () => undefined);
     await renderSelected([9603, 9604], {
-      onPrepareDeleteSelectedBlocks: async (slugs) => planWith(slugs, [PHOTO]),
-      onDeleteSelectedBlocks,
+      onPrepareDeleteSelectedElements: async (slugs) => planWith(slugs, [PHOTO]),
+      onDeleteSelectedElements,
     });
-    await pressDelete("backspace", "block-9603");
+    await pressDelete("backspace", "element-9603");
 
     const dialog = screen.getByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Keep media" }));
     await flushPromises();
 
-    expect(onDeleteSelectedBlocks).toHaveBeenCalledWith(["block-9603", "block-9604"], false, []);
+    expect(onDeleteSelectedElements).toHaveBeenCalledWith(["element-9603", "element-9604"], false, []);
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("stays open with Deleting… while the batch runs, and keeps the selection on failure", async () => {
     let fail: (error: Error) => void = () => {};
-    const onDeleteSelectedBlocks = vi.fn(
+    const onDeleteSelectedElements = vi.fn(
       () => new Promise<void>((_resolve, reject) => {
         fail = reject;
       }),
     );
     await renderSelected([9631, 9632], {
-      onPrepareDeleteSelectedBlocks: async (slugs) => planWith(slugs, [PHOTO]),
-      onDeleteSelectedBlocks,
+      onPrepareDeleteSelectedElements: async (slugs) => planWith(slugs, [PHOTO]),
+      onDeleteSelectedElements,
     });
-    await pressDelete("bar", "block-9631");
+    await pressDelete("bar", "element-9631");
 
     const dialog = screen.getByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
@@ -4384,17 +4384,17 @@ describe("Grid — group delete window", () => {
       "Permission denied (os error 13)",
     );
     expect(within(dialog).getByRole("button", { name: "Delete" })).toBeEnabled();
-    expect(gridItemForSlug("block-9631")).toHaveAttribute("data-feed-grid-item-selected", "true");
-    expect(gridItemForSlug("block-9632")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9631")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9632")).toHaveAttribute("data-feed-grid-item-selected", "true");
   });
 
   it("shows the plan error and keeps Delete unavailable", async () => {
     await renderSelected([9641, 9642], {
-      onPrepareDeleteSelectedBlocks: async () => {
+      onPrepareDeleteSelectedElements: async () => {
         throw new Error("index is busy");
       },
     });
-    await pressDelete("backspace", "block-9641");
+    await pressDelete("backspace", "element-9641");
 
     const dialog = screen.getByRole("alertdialog");
     expect(within(dialog).getByText("Could not prepare delete plan: index is busy")).toBeInTheDocument();
@@ -4406,23 +4406,23 @@ describe("Grid — group delete window", () => {
 
 /**
  * Assert that the rendered positions match what a fresh masonry layout
- * computation with the CURRENT block heights would produce. Any divergence
- * means Grid is serving a stale layout — which is exactly the "glued cards"
+ * computation with the CURRENT element heights would produce. Any divergence
+ * means Grid is serving a stale layout — which is exactly the "glued elements"
  * bug when fallback heights were used to build the cached layout and the
  * real heights (larger) cause visual overlap on screen.
  */
 function assertPositionsMatchFreshLayout(
-  blocks: LightElement[],
+  elements: LightElement[],
   rendered: RenderedPosition[],
   parentWidth: number,
 ): void {
   const columnWidth = testColumnWidth(parentWidth);
-  const heights = blocks.map((block) => computeCardHeight(block, columnWidth, null));
-  assertPositionsMatchExplicitLayout(blocks, rendered, parentWidth, heights);
+  const heights = elements.map((element) => computeElementHeight(element, columnWidth, null));
+  assertPositionsMatchExplicitLayout(elements, rendered, parentWidth, heights);
 }
 
 function assertPositionsMatchExplicitLayout(
-  blocks: LightElement[],
+  elements: LightElement[],
   rendered: RenderedPosition[],
   parentWidth: number,
   heights: number[],
@@ -4434,9 +4434,9 @@ function assertPositionsMatchExplicitLayout(
     TEST_GAP,
   );
 
-  // Index expected positions by block slug for order-independent comparison.
+  // Index expected positions by element slug for order-independent comparison.
   const expectedBySlug = new Map<string, { left: number; top: number }>();
-  blocks.forEach((b, i) => {
+  elements.forEach((b, i) => {
     const pos = expectedLayout.positions[i]!;
     expectedBySlug.set(b.slug, { left: pos.left, top: pos.top });
   });
@@ -4450,7 +4450,7 @@ function assertPositionsMatchExplicitLayout(
       throw new Error(
         `Stale layout for ${r.slug}: rendered at (${r.left}, ${r.top}) ` +
           `but a fresh computation with current heights gives (${exp.left}, ${exp.top}). ` +
-          `This is the "collapsed cards" bug — the cached layout was built ` +
+          `This is the "collapsed elements" bug — the cached layout was built ` +
           `with wrong heights. Rendered: ${JSON.stringify(rendered)}`,
       );
     }
@@ -4585,23 +4585,23 @@ describe("selectActiveHeavyPlaybackSlugs", () => {
 });
 
 describe("bottom-bar command availability", () => {
-  it("withdraws Focus and the card menu when the feed goes away", async () => {
+  it("withdraws Focus and the element menu when the feed goes away", async () => {
     // The bar shows a command only while it can be used. Without a report on
     // unmount the last "focus exists" stands forever, and the bar keeps
     // offering Focus and ⌘K over a graph that has neither.
     vi.useFakeTimers();
     const onKeyboardFocusChange = vi.fn();
-    const onCardMenuShortcutChange = vi.fn();
-    const blocks = [makeBlock(9701), makeBlock(9702)];
-    setBlockHeight(9701, 200);
-    setBlockHeight(9702, 220);
+    const onElementMenuShortcutChange = vi.fn();
+    const elements = [makeElement(9701), makeElement(9702)];
+    setElementHeight(9701, 200);
+    setElementHeight(9702, 220);
 
     const view = render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
+        elements={elements}
         onKeyboardFocusChange={onKeyboardFocusChange}
-        onCardMenuShortcutChange={onCardMenuShortcutChange}
+        onElementMenuShortcutChange={onElementMenuShortcutChange}
       />,
     );
     await flushAsync();
@@ -4612,59 +4612,59 @@ describe("bottom-bar command availability", () => {
     });
 
     expect(onKeyboardFocusChange.mock.calls.at(-1)?.[0]).toBeTypeOf("function");
-    expect(onCardMenuShortcutChange.mock.calls.at(-1)?.[0]).toBeTypeOf("function");
+    expect(onElementMenuShortcutChange.mock.calls.at(-1)?.[0]).toBeTypeOf("function");
 
     view.unmount();
 
     expect(onKeyboardFocusChange.mock.calls.at(-1)?.[0]).toBeNull();
-    expect(onCardMenuShortcutChange.mock.calls.at(-1)?.[0]).toBeNull();
+    expect(onElementMenuShortcutChange.mock.calls.at(-1)?.[0]).toBeNull();
   });
 
-  it("stays silent while the pointer merely passes over a card", async () => {
+  it("stays silent while the pointer merely passes over an element", async () => {
     // Hover sets focusedSlug — that is how the feed tracks the pointer — but a
-    // card under the cursor is not a keyboard focus, and an Enter entry in the
+    // element under the cursor is not a keyboard focus, and an Enter entry in the
     // bar for it has nothing on screen to explain it.
     vi.useFakeTimers();
     const onKeyboardFocusChange = vi.fn();
-    const blocks = [makeBlock(9721), makeBlock(9722)];
-    setBlockHeight(9721, 200);
-    setBlockHeight(9722, 220);
+    const elements = [makeElement(9721), makeElement(9722)];
+    setElementHeight(9721, 200);
+    setElementHeight(9722, 220);
 
     render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
+        elements={elements}
         onKeyboardFocusChange={onKeyboardFocusChange}
       />,
     );
     await flushAsync();
 
-    const wrapper = gridItemForSlug("block-9721");
+    const wrapper = gridItemForSlug("element-9721");
     fireEvent.pointerMove(wrapper!, { clientX: 120, clientY: 160, pointerId: 1 });
     await flushAsync();
 
     expect(onKeyboardFocusChange.mock.calls.at(-1)?.[0]).toBeNull();
 
-    // The same card, reached with the keyboard, does report.
+    // The same element, reached with the keyboard, does report.
     fireEvent.keyDown(window, { key: "ArrowDown" });
     await flushAsync();
     expect(onKeyboardFocusChange.mock.calls.at(-1)?.[0]).toBeTypeOf("function");
   });
 
-  it("withdraws them while a card is open, where neither applies", async () => {
+  it("withdraws them while an element is open, where neither applies", async () => {
     vi.useFakeTimers();
     const onKeyboardFocusChange = vi.fn();
-    const onCardMenuShortcutChange = vi.fn();
-    const blocks = [makeBlock(9711), makeBlock(9712)];
-    setBlockHeight(9711, 200);
-    setBlockHeight(9712, 220);
+    const onElementMenuShortcutChange = vi.fn();
+    const elements = [makeElement(9711), makeElement(9712)];
+    setElementHeight(9711, 200);
+    setElementHeight(9712, 220);
 
     const view = render(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
+        elements={elements}
         onKeyboardFocusChange={onKeyboardFocusChange}
-        onCardMenuShortcutChange={onCardMenuShortcutChange}
+        onElementMenuShortcutChange={onElementMenuShortcutChange}
       />,
     );
     await flushAsync();
@@ -4677,10 +4677,10 @@ describe("bottom-bar command availability", () => {
     view.rerender(
       <Grid
         {...BASE_PROPS}
-        blocks={blocks}
+        elements={elements}
         detailOpen
         onKeyboardFocusChange={onKeyboardFocusChange}
-        onCardMenuShortcutChange={onCardMenuShortcutChange}
+        onElementMenuShortcutChange={onElementMenuShortcutChange}
       />,
     );
     await act(async () => {
@@ -4688,6 +4688,6 @@ describe("bottom-bar command availability", () => {
     });
 
     expect(onKeyboardFocusChange.mock.calls.at(-1)?.[0]).toBeNull();
-    expect(onCardMenuShortcutChange.mock.calls.at(-1)?.[0]).toBeNull();
+    expect(onElementMenuShortcutChange.mock.calls.at(-1)?.[0]).toBeNull();
   });
 });

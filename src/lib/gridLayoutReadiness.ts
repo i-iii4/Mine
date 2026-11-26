@@ -1,4 +1,4 @@
-import { deriveCardLayoutDescriptor, hasCardText } from "@/lib/cardLayout";
+import { deriveElementLayoutDescriptor, hasElementText } from "@/lib/elementLayout";
 import type { FeedShow } from "@/lib/feedDisplay";
 import type { LightElement } from "@/types";
 import type { MasonryPosition } from "@/lib/masonryLayout";
@@ -18,22 +18,22 @@ export interface GridLayoutReadinessDiagnostics {
   visibleUnmeasuredCount: number;
   viewportUnmeasuredCount: number;
   measurementBatchSize: number;
-  measuredBlockCount: number;
-  totalBlockCount: number;
+  measuredElementCount: number;
+  totalElementCount: number;
 }
 
 /**
  * Inputs for viewport-first measurement scheduling.
  *
- * `measuredBlockIds` is intentionally non-contiguous: exact measured islands
+ * `measuredElementIds` is intentionally non-contiguous: exact measured islands
  * in the current viewport may render live even while earlier prefix gaps are
  * still catching up in the background.
  */
 export interface ViewportFirstMeasurementBatchInput {
-  blocks: readonly LightElement[];
+  elements: readonly LightElement[];
   positions: readonly MasonryPosition[];
   visibleItems: readonly MasonryPosition[];
-  measuredBlockIds: ReadonlySet<number>;
+  measuredElementIds: ReadonlySet<number>;
   scrollTop: number;
   viewportHeight: number;
   targetEndIndex: number;
@@ -59,42 +59,42 @@ function distanceToViewport(
 }
 
 /**
- * A block's deterministic height is exact when it does not depend on word
- * metrics (media cards derive height from media aspect alone) or when its
- * word widths are already computed. Blocks outside this predicate fall back
- * to worst-clamped text geometry in `computeCardHeight`.
+ * An element's deterministic height is exact when it does not depend on word
+ * metrics (media elements derive height from media aspect alone) or when its
+ * word widths are already computed. Elements outside this predicate fall back
+ * to worst-clamped text geometry in `computeElementHeight`.
  */
-export function blockHasExactDeterministicHeight(
-  block: LightElement,
+export function elementHasExactDeterministicHeight(
+  element: LightElement,
   wordWidthsMap: ReadonlyMap<number, unknown>,
-  show: FeedShow = "cards",
+  show: FeedShow = "elements",
 ): boolean {
-  if (wordWidthsMap.has(block.id)) return true;
-  // Wrapped lines exist only where the card draws its title or text in the
-  // text part: a card with media in `media` and `media-only` draws none, and
+  if (wordWidthsMap.has(element.id)) return true;
+  // Wrapped lines exist only where the element draws its title or text in the
+  // text part: an element with media in `media` and `media-only` draws none, and
   // its caption on a lift takes no room in the layout (SPEC_FEED_DISPLAY.md,
   // Д15, Д31; SPEC_ELEMENT_UNIFIED.md, Е11, Е12). The author is one line and
   // needs no metrics.
-  const descriptor = deriveCardLayoutDescriptor(block, show);
+  const descriptor = deriveElementLayoutDescriptor(element, show);
   return descriptor.textShown !== "always"
-    || !hasCardText({ ...descriptor.text, author: "" });
+    || !hasElementText({ ...descriptor.text, author: "" });
 }
 
 /**
- * True when every block in the generation has an exact deterministic height.
+ * True when every element in the generation has an exact deterministic height.
  * Only such generations may be cached as final layouts: a generation where
- * any text card still uses the worst-clamped fallback must stay uncached,
+ * any text element still uses the worst-clamped fallback must stay uncached,
  * otherwise the oversized fallback heights (trailing dead space under short
- * social/article cards) get pinned into the layout cache and survive the
+ * social/article elements) get pinned into the layout cache and survive the
  * later arrival of word metrics.
  */
 export function generationHasExactDeterministicHeights(
-  blocks: readonly LightElement[],
+  elements: readonly LightElement[],
   wordWidthsMap: ReadonlyMap<number, unknown>,
-  show: FeedShow = "cards",
+  show: FeedShow = "elements",
 ): boolean {
-  for (const block of blocks) {
-    if (!blockHasExactDeterministicHeight(block, wordWidthsMap, show)) {
+  for (const element of elements) {
+    if (!elementHasExactDeterministicHeight(element, wordWidthsMap, show)) {
       return false;
     }
   }
@@ -102,18 +102,18 @@ export function generationHasExactDeterministicHeights(
 }
 
 export function computeCommittedEndIndex(
-  blocks: readonly LightElement[],
-  measuredBlockIds: ReadonlySet<number>,
+  elements: readonly LightElement[],
+  measuredElementIds: ReadonlySet<number>,
   warmedUp: boolean,
 ): number {
   if (!warmedUp) return -1;
-  for (let index = 0; index < blocks.length; index += 1) {
-    const block = blocks[index];
-    if (!block || !measuredBlockIds.has(block.id)) {
+  for (let index = 0; index < elements.length; index += 1) {
+    const element = elements[index];
+    if (!element || !measuredElementIds.has(element.id)) {
       return index - 1;
     }
   }
-  return blocks.length - 1;
+  return elements.length - 1;
 }
 
 /**
@@ -126,10 +126,10 @@ export function computeCommittedEndIndex(
  * 4. remaining layout positions only if the bounded batch still has room.
  */
 export function collectViewportFirstMeasurementBatch({
-  blocks,
+  elements,
   positions,
   visibleItems,
-  measuredBlockIds,
+  measuredElementIds,
   scrollTop,
   viewportHeight,
   targetEndIndex,
@@ -144,10 +144,10 @@ export function collectViewportFirstMeasurementBatch({
 
   const addIndex = (index: number): void => {
     if (batch.length >= batchSize || queued.has(index)) return;
-    const block = blocks[index];
-    if (!block || measuredBlockIds.has(block.id)) return;
+    const element = elements[index];
+    if (!element || measuredElementIds.has(element.id)) return;
     queued.add(index);
-    batch.push(block);
+    batch.push(element);
   };
 
   for (const item of visibleItems) {
@@ -170,7 +170,7 @@ export function collectViewportFirstMeasurementBatch({
     addIndex(item.index);
   }
 
-  const target = Math.min(targetEndIndex, blocks.length - 1);
+  const target = Math.min(targetEndIndex, elements.length - 1);
   for (let index = 0; index <= target; index += 1) {
     addIndex(index);
     if (batch.length >= batchSize) break;
@@ -191,14 +191,14 @@ export function collectViewportFirstMeasurementBatch({
  * Create the layout-readiness part of `window.__MINE_FEED_SCROLL_DEBUG__`.
  *
  * The prefix counters are diagnostic only; live rendering is governed by
- * `measuredBlockIds` so current-viewport islands can become real cards before
+ * `measuredElementIds` so current-viewport islands can become real elements before
  * the entire prefix has caught up.
  */
 export function createGridLayoutReadinessDiagnostics({
   layoutGenerationKey,
-  blocks,
+  elements,
   visibleItems,
-  measuredBlockIds,
+  measuredElementIds,
   committedEndIndex,
   targetCommittedEndIndex,
   maxVisibleIndex,
@@ -207,9 +207,9 @@ export function createGridLayoutReadinessDiagnostics({
   measurementBatchSize,
 }: {
   layoutGenerationKey: string;
-  blocks: readonly LightElement[];
+  elements: readonly LightElement[];
   visibleItems: readonly MasonryPosition[];
-  measuredBlockIds: ReadonlySet<number>;
+  measuredElementIds: ReadonlySet<number>;
   committedEndIndex: number;
   targetCommittedEndIndex: number;
   maxVisibleIndex: number;
@@ -223,8 +223,8 @@ export function createGridLayoutReadinessDiagnostics({
   let viewportUnmeasuredCount = 0;
 
   for (const item of visibleItems) {
-    const block = blocks[item.index];
-    if (!block || measuredBlockIds.has(block.id)) continue;
+    const element = elements[item.index];
+    if (!element || measuredElementIds.has(element.id)) continue;
     visibleUnmeasuredCount += 1;
     if (overlapsViewport(item, viewportTop, viewportBottom)) {
       viewportUnmeasuredCount += 1;
@@ -240,7 +240,7 @@ export function createGridLayoutReadinessDiagnostics({
     visibleUnmeasuredCount,
     viewportUnmeasuredCount,
     measurementBatchSize,
-    measuredBlockCount: measuredBlockIds.size,
-    totalBlockCount: blocks.length,
+    measuredElementCount: measuredElementIds.size,
+    totalElementCount: elements.length,
   };
 }

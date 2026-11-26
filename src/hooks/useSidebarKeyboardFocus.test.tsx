@@ -65,13 +65,13 @@ const handle: { current: SidebarKeyboardFocus | null } = { current: null };
 /** The sidebar as the page holds it: what is stored, and the one flag of the visit. */
 const sidebar = { shown: false, opened: false, setOpened: (_open: boolean): void => undefined };
 
-function Page({ rows, currentRowKey, sidebarHidden, feedOnScreen, cardOpen, feed, onOpen, onRename, moveRow }: {
+function Page({ rows, currentRowKey, sidebarHidden, feedOnScreen, elementOpen, feed, onOpen, onRename, moveRow }: {
   moveRow: (rowKey: string, direction: 1 | -1) => boolean;
   rows: readonly string[];
   currentRowKey: string | null;
   sidebarHidden: boolean;
   feedOnScreen: boolean;
-  cardOpen: boolean;
+  elementOpen: boolean;
   feed: FeedKeyboardFocus | null;
   onOpen: (rowKey: string) => void;
   onRename: () => void;
@@ -87,7 +87,7 @@ function Page({ rows, currentRowKey, sidebarHidden, feedOnScreen, cardOpen, feed
     rows,
     currentRowKey,
     feedOnScreen,
-    cardOpen,
+    elementOpen,
     sidebarShown,
     openedForKeyboard: opened,
     setOpenedForKeyboard: setOpened,
@@ -132,7 +132,7 @@ function setup(overrides: Partial<Parameters<typeof Page>[0]> = {}) {
     currentRowKey: "tag:beta",
     sidebarHidden: false,
     feedOnScreen: true,
-    cardOpen: false,
+    elementOpen: false,
     feed,
     onOpen,
     onRename,
@@ -211,18 +211,18 @@ describe("the keyboard's focus on the sidebar's rows (SPEC_KEYBOARD.md, «Sideba
       expect(scrollTo).not.toHaveBeenCalled();
     });
 
-    it("does nothing from the feed's edge with the graph on screen or a card open", () => {
+    it("does nothing from the feed's edge with the graph on screen or an element open", () => {
       const { update } = setup({ feedOnScreen: false });
       expect(enter()).toBe(false);
-      update({ feedOnScreen: true, cardOpen: true });
+      update({ feedOnScreen: true, elementOpen: true });
       expect(enter()).toBe(false);
       expect(focusedRow()).toBeNull();
     });
 
-    it("gives the focus back as a card opens over the feed by other means", () => {
+    it("gives the focus back as an element opens over the feed by other means", () => {
       const { feed, update } = setup();
       enter();
-      update({ cardOpen: true });
+      update({ elementOpen: true });
       expect(focusedRow()).toBeNull();
       expect(feed.take).toHaveBeenCalledTimes(1);
     });
@@ -379,7 +379,7 @@ describe("the keyboard's focus on the sidebar's rows (SPEC_KEYBOARD.md, «Sideba
   });
 
   describe("returning to the page (М4)", () => {
-    it("gives the focus to the card the feed offers", () => {
+    it("gives the focus to the element the feed offers", () => {
       const { feed } = setup();
       enter();
       key({ key: "ArrowRight" });
@@ -387,7 +387,7 @@ describe("the keyboard's focus on the sidebar's rows (SPEC_KEYBOARD.md, «Sideba
       expect(focusedRow()).toBeNull();
     });
 
-    it("stays on the row when the feed has no card", () => {
+    it("stays on the row when the feed has no element", () => {
       const feed = { take: vi.fn(() => false), release: vi.fn() };
       setup({ feed });
       enter();
@@ -519,7 +519,7 @@ describe("the keyboard's focus on the sidebar's rows (SPEC_KEYBOARD.md, «Sideba
       expect(focusedRow()).toBeNull();
     });
 
-    it("on any row stays in the menu while the feed has no card", () => {
+    it("on any row stays in the menu while the feed has no element", () => {
       const empty = { take: vi.fn(() => false), release: vi.fn() };
       const { onOpen } = setup({ feed: empty });
       enter();
@@ -530,12 +530,12 @@ describe("the keyboard's focus on the sidebar's rows (SPEC_KEYBOARD.md, «Sideba
       expect(focusedRow()).toBe("tag:alpha");
     });
 
-    it("from an open card ⌘⌥↑↓ waits for a new feed still on its way, and it takes the focus once", () => {
+    it("from an open element ⌘⌥↑↓ waits for a new feed still on its way, and it takes the focus once", () => {
       const notYet = { take: vi.fn(() => false), release: vi.fn() };
-      const { update } = setup({ feed: notYet, cardOpen: true });
+      const { update } = setup({ feed: notYet, elementOpen: true });
       key({ key: "ArrowLeft" });
       act(() => { handle.current!.moveWithRoute("tag:alpha"); });
-      update({ currentRowKey: "tag:alpha", cardOpen: false });
+      update({ currentRowKey: "tag:alpha", elementOpen: false });
       expect(notYet.take).toHaveBeenCalledTimes(1);
       const ready = { take: vi.fn(() => true), release: vi.fn() };
       update({ feed: ready });
@@ -545,12 +545,12 @@ describe("the keyboard's focus on the sidebar's rows (SPEC_KEYBOARD.md, «Sideba
       expect(later.take).not.toHaveBeenCalled();
     });
 
-    it("from an open card ⌘⌥↑↓ does not hand the focus to a feed of a later route", () => {
+    it("from an open element ⌘⌥↑↓ does not hand the focus to a feed of a later route", () => {
       const empty = { take: vi.fn(() => false), release: vi.fn() };
-      const { update } = setup({ feed: empty, cardOpen: true });
+      const { update } = setup({ feed: empty, elementOpen: true });
       key({ key: "ArrowLeft" });
       act(() => { handle.current!.moveWithRoute("tag:alpha"); });
-      update({ currentRowKey: "tag:alpha", cardOpen: false });
+      update({ currentRowKey: "tag:alpha", elementOpen: false });
       update({ currentRowKey: "tag:gamma" });
       const other = { take: vi.fn(() => true), release: vi.fn() };
       update({ feed: other });
@@ -640,7 +640,7 @@ describe("the keyboard's focus on the sidebar's rows (SPEC_KEYBOARD.md, «Sideba
       expect(feed.take).toHaveBeenCalledTimes(1);
     });
 
-    it("ArrowRight with no card on the row it came from leaves the focus there and the sidebar open", () => {
+    it("ArrowRight with no element on the row it came from leaves the focus there and the sidebar open", () => {
       const feed = { take: vi.fn(() => false), release: vi.fn() };
       setup({ sidebarHidden: true, feed });
       enter();
@@ -668,7 +668,7 @@ describe("the keyboard's focus on the sidebar's rows (SPEC_KEYBOARD.md, «Sideba
 
       update({ currentRowKey: "tag:alpha" });
       expect(sidebar.shown).toBe(false);
-      // The pointer holds the page now: no card takes the focus.
+      // The pointer holds the page now: no element takes the focus.
       expect(feed.take).not.toHaveBeenCalled();
     });
 
@@ -875,7 +875,7 @@ describe("typing in the menu: what stands around it (SPEC_KEYBOARD.md, «Вво�
     expect(handle.current!.rowKey).toBe(entered);
   });
 
-  it("ArrowRight with no card for it leaves the focus and the query where they are", () => {
+  it("ArrowRight with no element for it leaves the focus and the query where they are", () => {
     const empty = { take: vi.fn(() => false), release: vi.fn() };
     setup({ feed: empty });
     act(() => { handle.current!.enter(); });
@@ -1094,7 +1094,7 @@ describe("from the graph (SPEC_KEYBOARD.md, «Graph»)", () => {
     expect(focusedRow()).toBe("tag:gamma");
   });
 
-  it("Tab to the feed ends it with nothing focused: the feed takes no card, and a hidden sidebar goes", () => {
+  it("Tab to the feed ends it with nothing focused: the feed takes no element, and a hidden sidebar goes", () => {
     const feed = { take: vi.fn(() => true), release: vi.fn() };
     const { update } = onGraph({ sidebarHidden: true });
     key({ key: "ArrowLeft" });
@@ -1104,10 +1104,10 @@ describe("from the graph (SPEC_KEYBOARD.md, «Graph»)", () => {
     expect(sidebar.shown).toBe(false);
   });
 
-  it("a card opening over it by other means ends it", () => {
+  it("an element opening over it by other means ends it", () => {
     const { update } = onGraph();
     key({ key: "ArrowLeft" });
-    update({ cardOpen: true });
+    update({ elementOpen: true });
     expect(focusedRow()).toBeNull();
   });
 
@@ -1119,11 +1119,11 @@ describe("from the graph (SPEC_KEYBOARD.md, «Graph»)", () => {
     expect(sidebar.shown).toBe(true);
   });
 
-  it("with a card open over it the card's rules hold: any row goes back, and Enter toggles rather than opens", () => {
-    const { onOpen } = onGraph({ cardOpen: true });
+  it("with an element open over it the element's rules hold: any row goes back, and Enter toggles rather than opens", () => {
+    const { onOpen } = onGraph({ elementOpen: true });
     key({ key: "ArrowLeft" });
     expect(focusedRow()).toBe("tag:beta");
-    expect(handle.current!.overCard).toBe(true);
+    expect(handle.current!.overElement).toBe(true);
     key({ key: "ArrowUp" });
     key({ key: "Enter" });
     expect(onOpen).not.toHaveBeenCalled();
@@ -1204,12 +1204,12 @@ describe("moving a row (SPEC_KEYBOARD.md, М11)", () => {
     expect(moveRow).not.toHaveBeenCalled();
   });
 
-  it("works from a card and from the graph", () => {
-    const fromCard = setup({ cardOpen: true });
+  it("works from an element and from the graph", () => {
+    const fromElement = setup({ elementOpen: true });
     key({ key: "ArrowLeft" });
     key({ key: "ArrowDown", metaKey: true, shiftKey: true });
-    expect(fromCard.moveRow).toHaveBeenCalledWith("tag:beta", 1);
-    fromCard.unmount();
+    expect(fromElement.moveRow).toHaveBeenCalledWith("tag:beta", 1);
+    fromElement.unmount();
     const fromGraph = setup({ feedOnScreen: false, feed: null });
     key({ key: "ArrowLeft" });
     key({ key: "ArrowDown", metaKey: true, shiftKey: true });

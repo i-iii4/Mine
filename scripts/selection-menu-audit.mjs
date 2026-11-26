@@ -57,7 +57,7 @@ try {
   await page.waitForFunction(() => window.auditActions.length === 1);
   const [action] = await page.evaluate(() => window.auditActions);
   assert.equal(action.tag, "Channel 23");
-  assert.equal(action.payload.firstBlockStart, 15);
+  assert.equal(action.payload.firstMarkdownBlockStart, 15);
   assert.equal(action.payload.selectedText, "Author: @test");
   assert.deepEqual(errors, []);
   console.log("PASS: selection menu survives focus/hover and creates from the second paragraph");

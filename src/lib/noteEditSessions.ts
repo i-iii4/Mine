@@ -1,8 +1,8 @@
 // The editor's sessions as the rest of the page sees them (SPEC_EDITING.md,
-// Л4.8, Л4.9). The page learns that a card was renamed or is gone from the
+// Л4.8, Л4.9). The page learns that an element was renamed or is gone from the
 // news of the space (`element:renamed`, the renames of `vault-changed`, the
 // answer of its own rename) and passes it on here; a session of the editor
-// holds its note here and follows it. A card held by a session is not
+// holds its note here and follows it. An element held by a session is not
 // closed when its note leaves the index: the text stays in the editor
 // (Л4.9).
 //

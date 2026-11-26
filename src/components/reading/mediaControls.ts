@@ -7,7 +7,7 @@ const SHOW_ON_BOX_CLASS =
   "group-hover/detail-media:duration-(--motion-enter) group-focus-within/detail-media:duration-(--motion-enter)";
 
 /** The controls in the top right corner of a picture, a video or a code
- *  block of the open card (⤢, ⋯, Copy): shown while the box, a
+ *  Markdown block of the open element (⤢, ⋯, Copy): shown while the box, a
  *  `group/detail-media`, is hovered or holds keyboard focus, or while
  *  `visible` (its menu is open). One rule of showing for all of them
  *  (SPEC_READING_MODE.md, Ч6.3). They come in on the enter time and go on the

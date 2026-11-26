@@ -22,17 +22,17 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { COLLECTION_PICKER_CONTENT_CLASS } from "./CollectionPicker";
-import { NewCardCollectionPicker } from "./NewCardCollectionPicker";
+import { NewElementCollectionPicker } from "./NewElementCollectionPicker";
 import { ActionFailureNoticeStack } from "./ActionFailureNotices";
 import { clearActionFailures } from "@/lib/actionFailures";
-import { cancelSourceVideoDownload, copyMediaAssetToClipboard, getBlock, icloudDownloadProgress, listCardAssociations, prepareDeleteMediaAsset, resolveNoteLink, sourceVideoDownloadStatus, startSourceVideoDownload, youtubePlayerUrl } from "@/lib/commands";
+import { cancelSourceVideoDownload, copyMediaAssetToClipboard, getElement, icloudDownloadProgress, listElementAssociations, prepareDeleteMediaAsset, resolveNoteLink, sourceVideoDownloadStatus, startSourceVideoDownload, youtubePlayerUrl } from "@/lib/commands";
 import {
   HOVER_PREVIEW_COLD_OPEN_DELAY_MS,
   HOVER_PREVIEW_WARM_WINDOW_MS,
 } from "@/lib/hoverPreviewTiming";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { HOVER_PREVIEW_WINDOW_SETTLE_MS } from "@/lib/hoverPreviewWindow";
-import { indexedBlock, lightBlock } from "@/test/blocks";
+import { indexedElement, lightElement } from "@/test/elements";
 
 /** Fake timers that also drive the hover-intent clock (performance.now). */
 const INTENT_TIMERS = {
@@ -91,7 +91,7 @@ vi.mock("./VideoFromBlob", () => ({
   ),
 }));
 
-// These tests read the open card's reading surface. A card with its whole
+// These tests read the open element's reading surface. An element with its whole
 // body opens in the editor by default (SPEC_EDITING.md, Л1, row 50.12); the
 // editor's own tests are in `editing/`, here it stays off.
 vi.mock("./editing/noteEditingSwitch", async () => {
@@ -100,7 +100,7 @@ vi.mock("./editing/noteEditingSwitch", async () => {
 });
 
 vi.mock("@/lib/commands", () => ({
-  getBlock: vi.fn(),
+  getElement: vi.fn(),
   copyMediaAssetToClipboard: vi.fn(),
   prepareDeleteMediaAsset: vi.fn(),
   resolveNoteLink: vi.fn(),
@@ -110,28 +110,28 @@ vi.mock("@/lib/commands", () => ({
   startSourceVideoDownload: vi.fn(async () => null),
   cancelSourceVideoDownload: vi.fn(async () => null),
   sourceVideoDownloadStatus: vi.fn(async () => null),
-  listCardAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
+  listElementAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
 }));
 
-function cardKindForBlockType(blockType: IndexedElement["frontmatter_type"]): IndexedElement["element_kind"] {
-  return blockType === "article"
+function elementKindForFrontmatterType(frontmatterType: IndexedElement["frontmatter_type"]): IndexedElement["element_kind"] {
+  return frontmatterType === "article"
     ? "article"
-    : blockType === "link"
+    : frontmatterType === "link"
       ? "link"
-    : blockType === "channel"
+    : frontmatterType === "channel"
       ? "channel"
       : "media";
 }
 
-function block(overrides: Partial<IndexedElement> = {}): IndexedElement {
-  const blockType = overrides.frontmatter_type ?? "article";
-  const cardKind = overrides.element_kind ?? cardKindForBlockType(blockType);
-  return indexedBlock({
+function element(overrides: Partial<IndexedElement> = {}): IndexedElement {
+  const frontmatterType = overrides.frontmatter_type ?? "article";
+  const elementKind = overrides.element_kind ?? elementKindForFrontmatterType(frontmatterType);
+  return indexedElement({
     id: 1,
-    slug: "test-block",
-    element_kind: cardKind,
-    frontmatter_type: blockType,
-    title: "Test Block",
+    slug: "test-element",
+    element_kind: elementKind,
+    frontmatter_type: frontmatterType,
+    title: "Test Element",
     description: null,
     url: "https://example.com/article",
     media_file: null,
@@ -157,14 +157,14 @@ function block(overrides: Partial<IndexedElement> = {}): IndexedElement {
   });
 }
 
-const getBlockMock = vi.mocked(getBlock);
+const getElementMock = vi.mocked(getElement);
 const copyMediaAssetToClipboardMock = vi.mocked(copyMediaAssetToClipboard);
 const prepareDeleteMediaAssetMock = vi.mocked(prepareDeleteMediaAsset);
 const resolveNoteLinkMock = vi.mocked(resolveNoteLink);
 
 function renderVideoDetail(overrides: Partial<IndexedElement> = {}) {
   const props = {
-    block: block({ url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", body: "# Film\n\nPreserved transcript.", thumbnail: "Media/film.jpg", ...overrides }),
+    element: element({ url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", body: "# Film\n\nPreserved transcript.", thumbnail: "Media/film.jpg", ...overrides }),
     vaultPath: "/tmp/test-vault", thumbsRootPath: "/tmp/thumbs", tags: [],
     onClose: vi.fn(), onNavigate: vi.fn(), onToggleTag: vi.fn(),
     onCreateAndAssign: vi.fn(), onTagsChanged: vi.fn(), onRequestRename: vi.fn(),
@@ -175,7 +175,7 @@ function renderVideoDetail(overrides: Partial<IndexedElement> = {}) {
 
 const youtubePlayerUrlMock = vi.mocked(youtubePlayerUrl);
 
-describe("Detail source video independent of card kind", () => {
+describe("Detail source video independent of element kind", () => {
   beforeEach(() => {
     youtubePlayerUrlMock.mockReset();
     youtubePlayerUrlMock.mockImplementation(async (sourceUrl) => `http://localhost:4321/youtube/${new URL(sourceUrl).searchParams.get("v") ?? new URL(sourceUrl).pathname.slice(1)}`);
@@ -313,7 +313,7 @@ describe("Detail source video independent of card kind", () => {
   it("deletes the source video only after confirmation", async () => {
     const onDeleteSourceVideo = vi.fn(async () => {});
     const props = {
-      block: block({ url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", body: "# Film\n\nPreserved transcript.", thumbnail: "Media/film.jpg" }),
+      element: element({ url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", body: "# Film\n\nPreserved transcript.", thumbnail: "Media/film.jpg" }),
       vaultPath: "/tmp/test-vault", thumbsRootPath: "/tmp/thumbs", tags: [],
       onClose: vi.fn(), onNavigate: vi.fn(), onToggleTag: vi.fn(),
       onCreateAndAssign: vi.fn(), onTagsChanged: vi.fn(), onRequestRename: vi.fn(),
@@ -325,7 +325,7 @@ describe("Detail source video independent of card kind", () => {
     expect(await screen.findByText("Delete embed from element?")).toBeInTheDocument();
     expect(onDeleteSourceVideo).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Delete embed" }));
-    await waitFor(() => expect(onDeleteSourceVideo).toHaveBeenCalledWith(props.block.slug));
+    await waitFor(() => expect(onDeleteSourceVideo).toHaveBeenCalledWith(props.element.slug));
     await waitFor(() => expect(screen.queryByText("Delete embed from element?")).toBeNull());
   });
 
@@ -337,7 +337,7 @@ describe("Detail source video independent of card kind", () => {
     function renderWithDownloadHandler() {
       const onSourceVideoDownloaded = vi.fn(async () => {});
       const props = {
-        block: block({ url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", body: "# Film\n\nPreserved transcript.", thumbnail: "Media/film.jpg" }),
+        element: element({ url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", body: "# Film\n\nPreserved transcript.", thumbnail: "Media/film.jpg" }),
         vaultPath: "/tmp/test-vault", thumbsRootPath: "/tmp/thumbs", tags: [],
         onClose: vi.fn(), onNavigate: vi.fn(), onToggleTag: vi.fn(),
         onCreateAndAssign: vi.fn(), onTagsChanged: vi.fn(), onRequestRename: vi.fn(),
@@ -358,29 +358,29 @@ describe("Detail source video independent of card kind", () => {
       await act(async () => {});
       fireEvent.contextMenu(container.querySelector("[data-source-video-surface]")!);
       fireEvent.click(await screen.findByRole("menuitem", { name: "Download Media" }));
-      expect(startSourceVideoDownload).toHaveBeenCalledWith(props.block.slug, "https://www.youtube.com/watch?v=9KDDhAOyv9k");
+      expect(startSourceVideoDownload).toHaveBeenCalledWith(props.element.slug, "https://www.youtube.com/watch?v=9KDDhAOyv9k");
       // Reading formats has no known length: an indeterminate bar, cancellable.
       expect(await screen.findByText("Preparing…")).toBeInTheDocument();
       expect(screen.getByRole("progressbar", { name: "Download progress" })).toHaveAttribute("data-progress-mode", "indeterminate");
       expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
       expect(container.querySelector("[data-source-video-surface] [data-source-video-download]")).toBeNull();
-      sendDownload({ slug: props.block.slug, state: "downloading", percent: 0 });
+      sendDownload({ slug: props.element.slug, state: "downloading", percent: 0 });
       expect(screen.getByRole("progressbar", { name: "Download progress" })).toHaveAttribute("data-progress-mode", "determinate");
-      sendDownload({ slug: props.block.slug, state: "downloading", percent: 42 });
+      sendDownload({ slug: props.element.slug, state: "downloading", percent: 42 });
       expect(screen.getByText("Downloading 42%")).toBeInTheDocument();
-      sendDownload({ slug: "another card", state: "downloading", percent: 90 });
+      sendDownload({ slug: "another element", state: "downloading", percent: 90 });
       expect(screen.getByText("Downloading 42%")).toBeInTheDocument();
-      sendDownload({ slug: props.block.slug, state: "finishing" });
+      sendDownload({ slug: props.element.slug, state: "finishing" });
       expect(screen.getByText("Joining video and sound…")).toBeInTheDocument();
       expect(screen.getByRole("progressbar", { name: "Download progress" })).toHaveAttribute("data-progress-mode", "indeterminate");
       // The join can be cancelled too (SPEC_AUDIT_FIXES.md, А7.5).
       expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     });
 
-    it("reloads the card once the file is in the space", async () => {
+    it("reloads the element once the file is in the space", async () => {
       const { props, onSourceVideoDownloaded } = renderWithDownloadHandler();
       await act(async () => {});
-      sendDownload({ slug: props.block.slug, state: "done" });
+      sendDownload({ slug: props.element.slug, state: "done" });
       await waitFor(() => expect(onSourceVideoDownloaded).toHaveBeenCalledTimes(1));
       expect(screen.queryByText(/Downloading/)).toBeNull();
     });
@@ -388,17 +388,17 @@ describe("Detail source video independent of card kind", () => {
     it("cancels a running download and says why one failed", async () => {
       const { props } = renderWithDownloadHandler();
       await act(async () => {});
-      sendDownload({ slug: props.block.slug, state: "downloading", percent: 10 });
+      sendDownload({ slug: props.element.slug, state: "downloading", percent: 10 });
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-      expect(cancelSourceVideoDownload).toHaveBeenCalledWith(props.block.slug);
-      sendDownload({ slug: props.block.slug, state: "cancelled" });
+      expect(cancelSourceVideoDownload).toHaveBeenCalledWith(props.element.slug);
+      sendDownload({ slug: props.element.slug, state: "cancelled" });
       expect(screen.queryByText(/Downloading/)).toBeNull();
-      sendDownload({ slug: props.block.slug, state: "failed", message: "YouTube refused the download. Try again later." });
+      sendDownload({ slug: props.element.slug, state: "failed", message: "YouTube refused the download. Try again later." });
       expect(screen.getByText("YouTube refused the download. Try again later.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Try Again" })).toBeInTheDocument();
     });
 
-    it("shows a download that is still running when the card is opened again", async () => {
+    it("shows a download that is still running when the element is opened again", async () => {
       vi.mocked(sourceVideoDownloadStatus).mockResolvedValue({ state: "downloading", percent: 64 });
       renderWithDownloadHandler();
       expect(await screen.findByText("Downloading 64%")).toBeInTheDocument();
@@ -407,7 +407,7 @@ describe("Detail source video independent of card kind", () => {
     it("does not start a second download while one runs", async () => {
       const { container, props } = renderWithDownloadHandler();
       await act(async () => {});
-      sendDownload({ slug: props.block.slug, state: "downloading", percent: 5 });
+      sendDownload({ slug: props.element.slug, state: "downloading", percent: 5 });
       fireEvent.contextMenu(container.querySelector("[data-source-video-surface]")!);
       expect(await screen.findByRole("menuitem", { name: "Download Media" })).toHaveAttribute("data-disabled");
     });
@@ -416,7 +416,7 @@ describe("Detail source video independent of card kind", () => {
   it("loads the next video's player when navigation changes video identity", async () => {
     const { container, rerender, props } = renderVideoDetail();
     await waitFor(() => expect(container.querySelector("iframe")?.getAttribute("src")).toBe("http://localhost:4321/youtube/9KDDhAOyv9k"));
-    rerender(<Detail {...props} block={block({ slug: "next", url: "https://youtu.be/abcdefghijk", body: "Second transcript" })} />);
+    rerender(<Detail {...props} element={element({ slug: "next", url: "https://youtu.be/abcdefghijk", body: "Second transcript" })} />);
     expect(screen.getByText("Second transcript")).toBeInTheDocument();
     await waitFor(() => expect(container.querySelector("iframe")?.getAttribute("src")).toBe("http://localhost:4321/youtube/abcdefghijk"));
   });
@@ -432,10 +432,10 @@ function setViewportWidth(value: number) {
 
 describe("deleteMediaFileDescription", () => {
   const reference = (kinds: string[]) => ({
-    slug: "Card",
-    title: "Card",
-    display_title: "Card",
-    fallback_label: "Card",
+    slug: "Element",
+    title: "Element",
+    display_title: "Element",
+    fallback_label: "Element",
     element_kind: "media" as const,
     reference_kinds: kinds,
   });
@@ -463,8 +463,8 @@ describe("Detail", () => {
   const initialViewportWidth = window.innerWidth;
 
   beforeEach(() => {
-    getBlockMock.mockReset();
-    getBlockMock.mockResolvedValue(null);
+    getElementMock.mockReset();
+    getElementMock.mockResolvedValue(null);
     resolveNoteLinkMock.mockReset();
     resolveNoteLinkMock.mockResolvedValue(null);
     copyMediaAssetToClipboardMock.mockReset();
@@ -490,7 +490,7 @@ describe("Detail", () => {
     else prepareDeleteMediaAssetMock.mockResolvedValueOnce({ media_ref: "Media/photo.jpg", media_kind: "image", referenced_by: [], canvases: [] });
     const onDelete = vi.fn().mockResolvedValue(undefined);
     const { container } = render(<Detail
-      block={block({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
+      element={element({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
       vaultPath="/tmp/fixture" thumbsRootPath="/tmp/thumbs" tags={[]}
       onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
       onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()}
@@ -515,16 +515,16 @@ describe("Detail", () => {
   });
 
   it.each([
-    [{ slug: "Cards/Шуховская башня", media_file: null }, "Шуховская башня.md", "Cards/Шуховская башня.md"],
-    [{ slug: "Cards/Amelia", media_file: "Media/Amelia Watt.jpg" }, "Amelia Watt.jpg", "Media/Amelia Watt.jpg"],
-    [{ slug: "Flat card", media_file: null }, "Flat card.md", "Flat card.md"],
+    [{ slug: "Elements/Шуховская башня", media_file: null }, "Шуховская башня.md", "Elements/Шуховская башня.md"],
+    [{ slug: "Elements/Amelia", media_file: "Media/Amelia Watt.jpg" }, "Amelia Watt.jpg", "Media/Amelia Watt.jpg"],
+    [{ slug: "Flat element", media_file: null }, "Flat element.md", "Flat element.md"],
   ])("names the file in the header and keeps its folder for the hint: %o", (overrides, name, path) => {
     const { container } = render(<Detail
-      block={block({ ...overrides, url: null })}
+      element={element({ ...overrides, url: null })}
       vaultPath="/tmp/fixture" thumbsRootPath="/tmp/thumbs" tags={[]}
       onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
       onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()} />);
-    const header = container.querySelector("[data-detail-card-name]")!;
+    const header = container.querySelector("[data-detail-element-name]")!;
     expect(header).toHaveTextContent(name);
     expect(header.textContent).toBe(name);
     expect(header).toHaveAttribute("title", path);
@@ -532,7 +532,7 @@ describe("Detail", () => {
 
   it("renders the classic top menu", () => {
     const props = {
-      block: block(),
+      element: element(),
       vaultPath: "/tmp/test-vault",
       thumbsRootPath: "/tmp/thumbs",
       onClose: vi.fn(),
@@ -559,7 +559,7 @@ describe("Detail", () => {
   it("toggles the classic top overflow menu with Command-K", async () => {
     render(
       <Detail
-        block={block()}
+        element={element()}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -585,7 +585,7 @@ describe("Detail", () => {
   it("does not mount article audio controls while the feature is off", () => {
     render(
       <Detail
-        block={block({ body: "# Heading\n\nSpoken prose would go here." })}
+        element={element({ body: "# Heading\n\nSpoken prose would go here." })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -608,7 +608,7 @@ describe("Detail", () => {
   it("names the detail dialog with the active filename", () => {
     render(
       <Detail
-        block={block({ media_file: "article-cover.jpg" })}
+        element={element({ media_file: "article-cover.jpg" })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -626,7 +626,7 @@ describe("Detail", () => {
     expect(screen.getByRole("dialog", { name: "article-cover.jpg" })).toBeInTheDocument();
   });
 
-  it("keeps classic top chrome mounted and entered when switching active cards", async () => {
+  it("keeps classic top chrome mounted and entered when switching active elements", async () => {
     const props = {
       vaultPath: "/tmp/test-vault",
       thumbsRootPath: "/tmp/thumbs",
@@ -644,7 +644,7 @@ describe("Detail", () => {
     const { container, rerender } = render(
       <Detail
         {...props}
-        block={block({ slug: "first-card", media_file: "first-card.jpg" })}
+        element={element({ slug: "first-element", media_file: "first-element.jpg" })}
       />,
     );
 
@@ -656,17 +656,17 @@ describe("Detail", () => {
     });
 
     const topMenu = container.querySelector('[data-detail-top-menu="classic"]');
-    expect(topMenu).toHaveTextContent("first-card.jpg");
+    expect(topMenu).toHaveTextContent("first-element.jpg");
 
     rerender(
       <Detail
         {...props}
-        block={block({ slug: "second-card", media_file: "second-card.jpg" })}
+        element={element({ slug: "second-element", media_file: "second-element.jpg" })}
       />,
     );
 
     await waitFor(() => {
-      expect(topMenu).toHaveTextContent("second-card.jpg");
+      expect(topMenu).toHaveTextContent("second-element.jpg");
     });
     expect(container.querySelector('[data-detail-top-menu="classic"]')).toBe(topMenu);
     expect(topMenu).toHaveAttribute("data-entered", "true");
@@ -676,7 +676,7 @@ describe("Detail", () => {
     const onClose = vi.fn();
     render(
       <Detail
-        block={block()}
+        element={element()}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={onClose}
@@ -700,12 +700,12 @@ describe("Detail", () => {
     menu.remove();
   });
 
-  it("does not navigate cards with arrow keys in Detail view", () => {
+  it("does not navigate elements with arrow keys in Detail view", () => {
     const onClose = vi.fn();
     const onNavigate = vi.fn();
     render(
       <Detail
-        block={block()}
+        element={element()}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={onClose}
@@ -731,7 +731,7 @@ describe("Detail", () => {
   it("animates the classic header and its separator as separate chrome layers", () => {
     const { container } = render(
       <Detail
-        block={block()}
+        element={element()}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -755,7 +755,7 @@ describe("Detail", () => {
 
   it("reverses the top chrome enter state while closing", () => {
     const props = {
-      block: block(),
+      element: element(),
       vaultPath: "/tmp/test-vault",
       thumbsRootPath: "/tmp/thumbs",
       onClose: vi.fn(),
@@ -784,7 +784,7 @@ describe("Detail", () => {
   it("keeps bottom safe space inside the scroll content", () => {
     const { container } = render(
       <Detail
-        block={block({ body: "Article body" })}
+        element={element({ body: "Article body" })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -810,7 +810,7 @@ describe("Detail", () => {
   it("shows article author only in metadata, not above the opened article body", () => {
     render(
       <Detail
-        block={block({
+        element={element({
           author: "Author Name",
           body: "# Heading\n\nArticle body",
         })}
@@ -832,9 +832,9 @@ describe("Detail", () => {
     expect(screen.getAllByText("Author Name")).toHaveLength(1);
   });
 
-  // SPEC_READING_MODE.md, Ч11.8: a card opened by `Note#Heading` or
-  // `Note#^block` scrolls its article to that place, once.
-  it("opens scrolled to the heading or the block its link names, and stays when the body is written", async () => {
+  // SPEC_READING_MODE.md, Ч11.8: an element opened by `Note#Heading` or
+  // `Note#^id` scrolls its article to that place, once.
+  it("opens scrolled to the heading or the Markdown block its link names, and stays when the body is written", async () => {
     const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
     const props = {
       vaultPath: "/tmp/test-vault",
@@ -851,18 +851,18 @@ describe("Detail", () => {
     };
     const body = "Intro [[Peer]]\n\n## Plan: A/B\n\nText ^c0ffee\n\n### Steps\n\n- [ ] task";
     scrollIntoView.mockClear();
-    const { rerender } = render(<Detail {...props} block={block({ slug: "Cards/Source", body })} scrollAnchor="Plan A B#Steps" />);
+    const { rerender } = render(<Detail {...props} element={element({ slug: "Elements/Source", body })} scrollAnchor="Plan A B#Steps" />);
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
     expect((scrollIntoView.mock.contexts[0] as Element).textContent).toBe("Steps");
     // A body written later (a task box) does not jump again.
-    rerender(<Detail {...props} block={block({ slug: "Cards/Source", body: body.replace("[ ]", "[x]") })} scrollAnchor="Plan A B#Steps" />);
+    rerender(<Detail {...props} element={element({ slug: "Elements/Source", body: body.replace("[ ]", "[x]") })} scrollAnchor="Plan A B#Steps" />);
     await act(async () => { await new Promise((done) => window.setTimeout(done, 30)); });
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
-    rerender(<Detail {...props} block={block({ slug: "Cards/Source", body })} scrollAnchor="^C0FFEE" />);
+    rerender(<Detail {...props} element={element({ slug: "Elements/Source", body })} scrollAnchor="^C0FFEE" />);
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(2));
     expect((scrollIntoView.mock.contexts[1] as Element).textContent).toBe("Text ^c0ffee");
-    // A place the note has not leaves the card at its top.
-    rerender(<Detail {...props} block={block({ slug: "Cards/Source", body })} scrollAnchor="Missing" />);
+    // A place the note has not leaves the element at its top.
+    rerender(<Detail {...props} element={element({ slug: "Elements/Source", body })} scrollAnchor="Missing" />);
     await act(async () => { await new Promise((done) => window.setTimeout(done, 30)); });
     expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
@@ -872,7 +872,7 @@ describe("Detail", () => {
     const onOpenRelatedNote = vi.fn();
     render(
       <Detail
-        block={block({ slug: "Cards/Source", body: "See [[Peer#Heading|my peer]] and [external](https://example.org)" })}
+        element={element({ slug: "Elements/Source", body: "See [[Peer#Heading|my peer]] and [external](https://example.org)" })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -889,7 +889,7 @@ describe("Detail", () => {
 
     fireEvent.click(screen.getByRole("link", { name: "my peer" }));
     await waitFor(() => expect(onOpenRelatedNote).toHaveBeenCalledWith("Notes/Peer"));
-    expect(resolveNoteLinkMock).toHaveBeenCalledWith("Cards/Source", "Peer#Heading");
+    expect(resolveNoteLinkMock).toHaveBeenCalledWith("Elements/Source", "Peer#Heading");
     const external = screen.getByRole("link", { name: "external" });
     expect(external).toHaveAttribute("href", "https://example.org");
     expect(external).toHaveAttribute("target", "_blank");
@@ -901,7 +901,7 @@ describe("Detail", () => {
     const onOpenRelatedNote = vi.fn();
     render(
       <Detail
-        block={block({ slug: "Cards/Source", body: "[[Missing]]" })}
+        element={element({ slug: "Elements/Source", body: "[[Missing]]" })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -916,14 +916,14 @@ describe("Detail", () => {
       />,
     );
     expect(fireEvent.click(screen.getByRole("link", { name: "Missing" }))).toBe(false);
-    await waitFor(() => expect(resolveNoteLinkMock).toHaveBeenCalledWith("Cards/Source", "Missing"));
+    await waitFor(() => expect(resolveNoteLinkMock).toHaveBeenCalledWith("Elements/Source", "Missing"));
     expect(onOpenRelatedNote).not.toHaveBeenCalled();
   });
 
   it("truncates identifier metadata values instead of wrapping them", () => {
     render(
       <Detail
-        block={block({
+        element={element({
           author: "@meanwhile_really_long_handle",
           body: "Article body",
         })}
@@ -954,7 +954,7 @@ describe("Detail", () => {
   it("wraps warning metadata while keeping the shared rail layout", () => {
     render(
       <Detail
-        block={block({
+        element={element({
           body: "Article body",
           index_warning: "malformed_frontmatter",
         })}
@@ -982,7 +982,7 @@ describe("Detail", () => {
   it("renders metadata as a shared two-column grid", () => {
     const { container } = render(
       <Detail
-        block={block({
+        element={element({
           body: "Article body",
         })}
         vaultPath="/tmp/test-vault"
@@ -1034,7 +1034,7 @@ describe("Detail", () => {
     setViewportWidth(1400);
     const { container } = render(
       <Detail
-        block={block({
+        element={element({
           body: "Article body",
           author: "@meanwhile_really_long_handle",
         })}
@@ -1063,15 +1063,15 @@ describe("Detail", () => {
     const spacer = container.querySelector("[data-detail-metadata-spacer]");
     expect(spacer).toHaveClass("col-start-4", "min-w-0");
     // The content's column is its full width; the panel never narrows it.
-    const columns = "minmax(var(--card-content-pad),1fr) 680px minmax(var(--card-content-pad),1fr) calc(321px + 2 * var(--card-content-pad))";
+    const columns = "minmax(var(--element-content-pad),1fr) 680px minmax(var(--element-content-pad),1fr) calc(321px + 2 * var(--element-content-pad))";
     const scrollGrid = spacer?.parentElement;
     const panelGrid = panelColumn?.parentElement;
     for (const grid of [scrollGrid, panelGrid]) {
       expect(grid).toHaveClass("w-full", "grid");
       expect((grid as HTMLElement).style.gridTemplateColumns).toBe(columns);
     }
-    expect(scrollGrid).toHaveClass("pt-[var(--card-content-pad)]");
-    // One row as tall as the open card bounds the panel's own scroll (Р8).
+    expect(scrollGrid).toHaveClass("pt-[var(--element-content-pad)]");
+    // One row as tall as the open element bounds the panel's own scroll (Р8).
     expect(panelGrid).toHaveClass("h-full", "grid-rows-[minmax(0,1fr)]");
   });
 
@@ -1079,7 +1079,7 @@ describe("Detail", () => {
     setViewportWidth(1400);
     const { container } = render(
       <Detail
-        block={block({ body: "Article body" })}
+        element={element({ body: "Article body" })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1096,7 +1096,7 @@ describe("Detail", () => {
     const rail = container.querySelector("[data-metadata-scroll]") as HTMLElement;
     const content = container.querySelector("[data-detail-scroll]") as HTMLElement;
     // The same insets as the content's scroll, inside it.
-    expect(rail.firstElementChild).toHaveClass("pt-[var(--card-content-pad)]", DETAIL_BOTTOM_PAD_CLASS);
+    expect(rail.firstElementChild).toHaveClass("pt-[var(--element-content-pad)]", DETAIL_BOTTOM_PAD_CLASS);
     expect(container.querySelector("[data-detail-fixed-metadata-layer]")).toHaveClass("z-10");
 
     rail.scrollTop = 120;
@@ -1113,7 +1113,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={block({ body: "Article body" })}
+        element={element({ body: "Article body" })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1140,24 +1140,24 @@ describe("Detail", () => {
     const stackedMetadataRow = container.querySelector("[data-detail-stacked-metadata-row]");
 
     expect(scrollGrid).toHaveClass(
-      "grid-cols-[var(--card-content-pad)_minmax(0,1fr)_var(--card-content-pad)]",
-      "pt-[var(--card-content-pad)]",
+      "grid-cols-[var(--element-content-pad)_minmax(0,1fr)_var(--element-content-pad)]",
+      "pt-[var(--element-content-pad)]",
       "min-h-full",
     );
     expect(scrollGrid).not.toHaveClass(DETAIL_BOTTOM_PAD_CLASS);
-    // Content centred at its full width; the panel's cards under it centred
+    // Content centred at its full width; the panel's sections under it centred
     // and no wider than the reading column, in a narrower window across the
     // width between the insets (Р4).
     expect(articleColumn).toHaveClass("col-start-2", "mx-auto", "w-full");
     expect((articleColumn as HTMLElement).style.maxWidth).toBe("680px");
-    // The band runs the card's width under a line, an inset on either side
+    // The band runs the element's width under a line, an inset on either side
     // of it, the bottom space inside it.
     expect(stackedMetadataRow).toHaveClass(
       "col-span-full",
       "border-t",
-      "mt-[var(--card-content-pad)]",
-      "pt-[var(--card-content-pad)]",
-      "px-[var(--card-content-pad)]",
+      "mt-[var(--element-content-pad)]",
+      "pt-[var(--element-content-pad)]",
+      "px-[var(--element-content-pad)]",
       DETAIL_BOTTOM_PAD_CLASS,
     );
     const stackedPanel = container.querySelector("[data-detail-stacked-panel]") as HTMLElement;
@@ -1167,13 +1167,13 @@ describe("Detail", () => {
     expect(container.querySelector("[data-detail-metadata-spacer]")).toBeNull();
   });
 
-  it("holds the stacked panel's cards to the reading column, not to a narrower picture (Р4)", async () => {
+  it("holds the stacked panel's sections to the reading column, not to a narrower picture (Р4)", async () => {
     // A picture 880 × 1100 under the 85vh limit is narrower than the column,
     // so it stacks below 3 × 32 + its width + 320.
     setViewportWidth(900);
     const { container } = render(
       <Detail
-        block={block({ element_kind: "media", frontmatter_type: "image", media_file: "Media/p.jpg", url: null, width: 880, height: 1100 })}
+        element={element({ element_kind: "media", frontmatter_type: "image", media_file: "Media/p.jpg", url: null, width: 880, height: 1100 })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1203,7 +1203,7 @@ describe("Detail", () => {
     setViewportWidth(4 * 16 + DETAIL_CONTENT_MAX_WIDTH_PX + 321);
     const { container } = render(
       <Detail
-        block={block({ body: "Article body" })}
+        element={element({ body: "Article body" })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1221,7 +1221,7 @@ describe("Detail", () => {
   });
 
   it("takes a lone picture's own size as the content's full width", () => {
-    const picture = block({ element_kind: "media", frontmatter_type: "image", media_file: "Media/p.jpg", width: 880, height: 1100 });
+    const picture = element({ element_kind: "media", frontmatter_type: "image", media_file: "Media/p.jpg", width: 880, height: 1100 });
     // Natural width under the column, and short of the 85vh limit.
     expect(detailContentFullWidth({ ...picture, width: 600, height: 400 }, 1000)).toBe(600);
     // The 85vh limit: 0.85 × 800 × 880 / 1100 = 544.
@@ -1230,14 +1230,14 @@ describe("Detail", () => {
     // 16.10.2026: 680 instead of 768).
     expect(detailContentFullWidth({ ...picture, width: 4000, height: 1000 }, 1000)).toBe(680);
     // Text keeps the reading column whatever its size.
-    expect(detailContentFullWidth(block({ body: "Article body" }), 400)).toBe(680);
+    expect(detailContentFullWidth(element({ body: "Article body" }), 400)).toBe(680);
     // The stacking rule: 4 × pad + content + line + 320.
     expect(detailLayout(4 * 16 + 544 + 321, 16, 544).mode).toBe("rail");
     expect(detailLayout(4 * 16 + 544 + 320, 16, 544).mode).toBe("stacked");
   });
 
   it("takes a lone video's frame width as the content's full width, and keeps the column for a video with text", () => {
-    const clip = block({ element_kind: "media", frontmatter_type: "video", url: null, media_file: "Media/clip.mp4", width: 1080, height: 1920 });
+    const clip = element({ element_kind: "media", frontmatter_type: "video", url: null, media_file: "Media/clip.mp4", width: 1080, height: 1920 });
     // Portrait at the height limit: 0.85 × 800 × 1080 / 1920 = 382.5.
     expect(detailContentFullWidth(clip, 800)).toBe(383);
     // Its tile in the manifest is the video's size.
@@ -1247,8 +1247,8 @@ describe("Detail", () => {
       height: null,
       preview_manifest: JSON.stringify({
         kind: "video_poster",
-        primary_preview_path: "Cards/clip.jpg",
-        tiles: [{ source_path: "Media/clip.mp4", preview_path: "Cards/clip.jpg", width: 720, height: 720, is_video: true, is_video_poster: true }],
+        primary_preview_path: "Elements/clip.jpg",
+        tiles: [{ source_path: "Media/clip.mp4", preview_path: "Elements/clip.jpg", width: 720, height: 720, is_video: true, is_video_poster: true }],
       }),
     };
     expect(detailContentFullWidth(tiled, 800)).toBe(680);
@@ -1257,11 +1257,11 @@ describe("Detail", () => {
     // Without a recorded size: the column, the frame learns the size inside it.
     expect(detailContentFullWidth({ ...clip, width: null, height: null }, 800)).toBe(680);
     // The YouTube player keeps its column.
-    expect(detailContentFullWidth(block({ element_kind: "media", frontmatter_type: "video", url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", width: 1080, height: 1920 }), 800)).toBe(680);
+    expect(detailContentFullWidth(element({ element_kind: "media", frontmatter_type: "video", url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", width: 1080, height: 1920 }), 800)).toBe(680);
   });
 
-  it("keeps a related note's card preview inside the open card's area", () => {
-    // The open card right of a 314px sidebar in a 1000 × 900 window.
+  it("keeps a related note's element preview inside the open element's area", () => {
+    // The open element right of a 314px sidebar in a 1000 × 900 window.
     const area = { left: 314, top: 0, right: 1000, bottom: 900 };
     // Beside the panel's row: room on the left, the preview opens there.
     expect(computeHoverPreviewPosition({ left: 664, right: 984, top: 221, bottom: 265 }, 306, area))
@@ -1278,7 +1278,7 @@ describe("Detail", () => {
     // A row narrower than the preview: the area's left margin holds it in.
     expect(computeHoverPreviewPosition({ left: 330, right: 500, top: 200, bottom: 244 }, 306, { ...area, right: 520 }))
       .toEqual({ left: 314 + 16, top: 244 + 8 });
-    // A row outside an open card (a dialog) has the whole window.
+    // A row outside an open element (a dialog) has the whole window.
     expect(hoverPreviewBounds(document.body)).toEqual({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight });
   });
 
@@ -1286,7 +1286,7 @@ describe("Detail", () => {
     setViewportWidth(1400);
     const { container } = render(
       <Detail
-        block={block({ body: "Article body" })}
+        element={element({ body: "Article body" })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1304,14 +1304,14 @@ describe("Detail", () => {
     const articleColumn = container.querySelector("[data-detail-article-column]");
     const rail = container.querySelector("[data-metadata-scroll]");
     // Side columns and top offset follow the app-wide edge rhythm setting.
-    expect(articleColumn?.parentElement).toHaveClass("pt-[var(--card-content-pad)]");
-    expect(rail?.firstElementChild).toHaveClass("pt-[var(--card-content-pad)]");
+    expect(articleColumn?.parentElement).toHaveClass("pt-[var(--element-content-pad)]");
+    expect(rail?.firstElementChild).toHaveClass("pt-[var(--element-content-pad)]");
   });
 
-  it("packs related notes into a card of the panel like the metadata card", async () => {
-    getBlockMock.mockImplementation(async (slug: string) => {
+  it("packs related notes into a section of the panel like the metadata panel", async () => {
+    getElementMock.mockImplementation(async (slug: string) => {
       if (slug === "related-note") {
-        return block({
+        return element({
           id: 2,
           slug: "related-note",
           content_heading: "Related Note Title",
@@ -1325,7 +1325,7 @@ describe("Detail", () => {
 
     render(
       <Detail
-        block={block({ related_notes: ["related-note"] })}
+        element={element({ related_notes: ["related-note"] })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1343,32 +1343,32 @@ describe("Detail", () => {
     await waitFor(() => {
       const label = screen.getByText("Related notes");
       expect(label.closest("[data-metadata-row]")).toBeNull();
-      // A row of the card at its top, the text at the metadata labels'
+      // A row of the section at its top, the text at the metadata labels'
       // inset across and down.
       expect(label).toHaveClass("font-mono", "text-muted-foreground", "flex", "h-row", "items-center", "px-surface");
-      const relatedCard = label.parentElement;
-      expect(relatedCard).toHaveAttribute("data-related-notes-block");
-      expect(relatedCard?.parentElement).toHaveAttribute("data-metadata-sections");
-      expect(relatedCard?.parentElement).toHaveClass("gap-[var(--shell-rhythm)]");
-      // One card shell for both: the two cannot drift apart.
-      const metadataCard = document.querySelector("[data-detail-metadata-card]");
-      expect(relatedCard).toHaveAttribute("data-detail-panel-card");
-      expect(metadataCard).toHaveAttribute("data-detail-panel-card");
-      expect(relatedCard?.className).toBe(metadataCard?.className);
-      expect(relatedCard).toHaveStyle({ minWidth: "240px" });
-      // The card holds its rows at the surface's inset; the rows stand flush
+      const relatedNode = label.parentElement;
+      expect(relatedNode).toHaveAttribute("data-related-notes-element");
+      expect(relatedNode?.parentElement).toHaveAttribute("data-metadata-sections");
+      expect(relatedNode?.parentElement).toHaveClass("gap-[var(--shell-rhythm)]");
+      // One section shell for both: the two cannot drift apart.
+      const metadataPanel = document.querySelector("[data-detail-metadata-panel]");
+      expect(relatedNode).toHaveAttribute("data-detail-panel-section");
+      expect(metadataPanel).toHaveAttribute("data-detail-panel-section");
+      expect(relatedNode?.className).toBe(metadataPanel?.className);
+      expect(relatedNode).toHaveStyle({ minWidth: "240px" });
+      // The section holds its rows at the surface's inset; the rows stand flush
       // and pad the plate's inset, so thumbnails meet the labels' vertical.
-      expect(relatedCard).toHaveClass("p-surface");
-      const list = relatedCard?.querySelector("[data-related-notes-list]");
+      expect(relatedNode).toHaveClass("p-surface");
+      const list = relatedNode?.querySelector("[data-related-notes-list]");
       expect(list).not.toHaveClass("p-1");
-      expect(list?.querySelector("[data-card-row] > button")).toHaveClass("h-card-row", "pl-card-thumb-inset", "pr-plate");
+      expect(list?.querySelector("[data-element-row] > button")).toHaveClass("h-element-row", "pl-element-thumb-inset", "pr-plate");
     });
   });
 
   it("places the detail action row between metadata and related notes with intrinsic button widths", async () => {
-    getBlockMock.mockImplementation(async (slug: string) => {
+    getElementMock.mockImplementation(async (slug: string) => {
       if (slug === "related-note") {
-        return block({
+        return element({
           id: 2,
           slug: "related-note",
           fallback_label: "Related Note",
@@ -1380,7 +1380,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={block({ related_notes: ["related-note"] })}
+        element={element({ related_notes: ["related-note"] })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1401,7 +1401,7 @@ describe("Detail", () => {
 
     const sections = container.querySelector("[data-metadata-sections]");
     const actionRow = container.querySelector("[data-detail-action-row]");
-    const relatedNotesBlock = container.querySelector("[data-related-notes-block]");
+    const relatedNotesNode = container.querySelector("[data-related-notes-element]");
     expect(sections).toHaveClass("gap-[var(--shell-rhythm)]");
     // Buttons on the box: 8 px off the frame (its 4 and their own 4), 4 off
     // each other and off the row above.
@@ -1413,9 +1413,9 @@ describe("Detail", () => {
       "m-surface",
     );
     expect(actionRow).not.toHaveClass("px-2", "pb-2");
-    const metadataCard = actionRow?.closest("[data-detail-metadata-card]");
-    expect(metadataCard?.querySelector("[data-metadata-table]")).not.toBeNull();
-    expect(metadataCard?.nextElementSibling).toBe(relatedNotesBlock);
+    const metadataPanel = actionRow?.closest("[data-detail-metadata-panel]");
+    expect(metadataPanel?.querySelector("[data-metadata-table]")).not.toBeNull();
+    expect(metadataPanel?.nextElementSibling).toBe(relatedNotesNode);
 
     const sourceButton = screen.getByRole("button", { name: /Source/i });
     const connectButton = screen.getByRole("button", { name: /Connect/i });
@@ -1426,10 +1426,10 @@ describe("Detail", () => {
     expect(screen.queryByRole("button", { name: /More/i })).not.toBeInTheDocument();
   });
 
-  it("frames metadata and detail actions with the shared card radius", () => {
+  it("frames metadata and detail actions with the shared element radius", () => {
     const { container } = render(
       <Detail
-        block={block({ body: "Article body" })}
+        element={element({ body: "Article body" })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1444,27 +1444,27 @@ describe("Detail", () => {
       />,
     );
 
-    const metadataCard = container.querySelector("[data-detail-metadata-card]");
-    expect(metadataCard).toHaveClass(
+    const metadataPanel = container.querySelector("[data-detail-metadata-panel]");
+    expect(metadataPanel).toHaveClass(
       "overflow-hidden",
-      "rounded-[var(--radius-card)]",
+      "rounded-[var(--radius-element)]",
       "border",
       "border-border",
       "bg-card",
       "p-surface",
     );
-    expect(metadataCard).toHaveStyle({ minWidth: "240px" });
-    const metadataContent = metadataCard?.querySelector("[data-detail-metadata-card-content]");
+    expect(metadataPanel).toHaveStyle({ minWidth: "240px" });
+    const metadataContent = metadataPanel?.querySelector("[data-detail-metadata-panel-content]");
     expect(metadataContent).toHaveClass("px-surface");
     expect(metadataContent).not.toHaveClass("pt-4", "pb-4");
-    expect(metadataCard?.querySelector("[data-metadata-table]")).not.toBeNull();
-    expect(metadataCard?.querySelector("[data-detail-action-row]")).not.toBeNull();
+    expect(metadataPanel?.querySelector("[data-metadata-table]")).not.toBeNull();
+    expect(metadataPanel?.querySelector("[data-detail-action-row]")).not.toBeNull();
   });
 
   it("keeps a stable top inset for article content after author removal", () => {
     const { container } = render(
       <Detail
-        block={block({
+        element={element({
           body: "# Heading\n\nArticle body",
         })}
         vaultPath="/tmp/test-vault"
@@ -1495,7 +1495,7 @@ describe("Detail", () => {
   it("does not attach Mine behavior to native selected-text drag", () => {
     const { container } = render(
       <Detail
-        block={block({
+        element={element({
           body: "Alpha beta gamma",
           body_hash: "body-hash-1",
         })}
@@ -1538,7 +1538,7 @@ describe("Detail", () => {
     const onTextSelectionDelete = vi.fn();
     const { container } = render(
       <Detail
-        block={block({
+        element={element({
           body: "Alpha beta gamma",
           body_hash: "body-hash-1",
         })}
@@ -1577,7 +1577,7 @@ describe("Detail", () => {
     const row = document.createElement("div");
     row.dataset.sidebarTextDropTag = "alpha";
     document.body.appendChild(row);
-    const originalElementFromPoint = document.elementFromPoint;
+    const originalNodeFromPoint = document.elementFromPoint;
     Object.defineProperty(document, "elementFromPoint", {
       configurable: true,
       value: vi.fn(() => row),
@@ -1644,14 +1644,14 @@ describe("Detail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete Text" }));
     expect(onTextSelectionDelete).toHaveBeenCalledWith(expect.objectContaining({
       type: "text_selection",
-      sourceSlug: "test-block",
+      sourceSlug: "test-element",
       selectedText: "beta",
       sourceBodyHash: "body-hash-1",
     }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Delete Text" })).not.toBeInTheDocument());
     Object.defineProperty(document, "elementFromPoint", {
       configurable: true,
-      value: originalElementFromPoint,
+      value: originalNodeFromPoint,
     });
     row.remove();
     selection?.removeAllRanges();
@@ -1661,7 +1661,7 @@ describe("Detail", () => {
     const body = "Repeat\n\nRepeat";
     const { container } = render(
       <Detail
-        block={block({
+        element={element({
           body,
           body_hash: "body-hash-1",
         })}
@@ -1688,11 +1688,11 @@ describe("Detail", () => {
   });
 
   it("decodes local wikilink image paths for original media and preview lookup", () => {
-    const b = block({
+    const b = element({
       body: "![[Title (image 1).jpg]]",
       preview_manifest: JSON.stringify({
         kind: "image",
-        primary_preview_path: "test-block.jpg",
+        primary_preview_path: "test-element.jpg",
         width: 1200,
         height: 628,
         tiles: [
@@ -1711,7 +1711,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1737,7 +1737,7 @@ describe("Detail", () => {
     expect(dragSurface).toHaveClass("select-none");
     expect(dragSurface).toHaveAttribute("draggable", "false");
     for (const img of Array.from(dragSurface!.querySelectorAll("img"))) {
-      expect(img).toHaveClass("block", "max-w-full");
+      expect(img).toHaveClass("block max-w-full");
     }
     // mousedown is left alone so the click that follows can open the preview;
     // the drag sensor still needs an 8px move before it engages.
@@ -1751,13 +1751,13 @@ describe("Detail", () => {
   });
 
   it("stacks media-only paragraphs with multiple embeds instead of laying them out inline", () => {
-    const b = block({
+    const b = element({
       body: "![[One.jpg]] ![[Two.jpg]]",
     });
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1780,15 +1780,15 @@ describe("Detail", () => {
     expect(frames).toHaveLength(2);
   });
 
-  it("hands the viewer every image of the card, in reading order", async () => {
-    // The arrow keys step within a card, so clicking the second image must
+  it("hands the viewer every image of the element, in reading order", async () => {
+    // The arrow keys step within an element, so clicking the second image must
     // still carry the first — the viewer cannot ask for it later.
     const onOpenImagePreview = vi.fn();
-    const b = block({ body: "![[One.jpg]]\n\n![[Two.jpg]]" });
+    const b = element({ body: "![[One.jpg]]\n\n![[Two.jpg]]" });
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1815,11 +1815,11 @@ describe("Detail", () => {
   });
 
   it("uses resolved backend tile path for bare Obsidian attachment embeds", () => {
-    const b = block({
+    const b = element({
       body: "![[01.jpg]]",
       preview_manifest: JSON.stringify({
         kind: "image",
-        primary_preview_path: "test-block.jpg",
+        primary_preview_path: "test-element.jpg",
         width: 1200,
         height: 628,
         tiles: [
@@ -1838,7 +1838,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1857,7 +1857,7 @@ describe("Detail", () => {
   });
 
   it("decodes local wikilink video paths before handing them to VideoFromBlob", () => {
-    const b = block({
+    const b = element({
       element_kind: "article",
       frontmatter_type: "image",
       body: "![[Clip (video 1).mp4]]",
@@ -1865,7 +1865,7 @@ describe("Detail", () => {
 
     render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1890,7 +1890,7 @@ describe("Detail", () => {
   });
 
   it("renders media detail from element_kind instead of legacy frontmatter_type", () => {
-    const b = block({
+    const b = element({
       element_kind: "media",
       frontmatter_type: "article",
       title: "Photo",
@@ -1900,7 +1900,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1914,7 +1914,7 @@ describe("Detail", () => {
       />,
     );
 
-    // The card draws its local preview first and swaps in the original when it
+    // The element draws its local preview first and swaps in the original when it
     // arrives, so both are present: the original is the one that matters.
     const sources = Array.from(container.querySelectorAll("img")).map((img) =>
       img.getAttribute("src"),
@@ -1924,7 +1924,7 @@ describe("Detail", () => {
   });
 
   it("renders metadata-only link without a faux media panel", () => {
-    const b = block({
+    const b = element({
       element_kind: "link",
       frontmatter_type: "link",
       title: "AI 2027",
@@ -1944,7 +1944,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1966,7 +1966,7 @@ describe("Detail", () => {
 
   it("shows the standard overflow menu trigger on image media surfaces", async () => {
     const onRenameMediaAsset = vi.fn().mockResolvedValue(undefined);
-    const b = block({
+    const b = element({
       element_kind: "media",
       frontmatter_type: "image",
       title: "Photo",
@@ -1976,7 +1976,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -2022,17 +2022,17 @@ describe("Detail", () => {
     const menuItemFor = (label: string) => (
       within(dropdownMenu).getByText(label).closest("[role='menuitem']") as HTMLElement
     );
-    expect(menuItemFor("Create Element").querySelector("[data-card-menu-icon-slot] svg")).toBeTruthy();
+    expect(menuItemFor("Create Element").querySelector("[data-menu-icon-slot] svg")).toBeTruthy();
     // Remove from Element (Unlink) and Delete Media (Trash2) carry real icons.
-    expect(menuItemFor("Remove from Element").querySelector("[data-card-menu-icon-slot] svg")).toBeTruthy();
-    expect(menuItemFor("Delete Media").querySelector("[data-card-menu-icon-slot] svg")).toBeTruthy();
+    expect(menuItemFor("Remove from Element").querySelector("[data-menu-icon-slot] svg")).toBeTruthy();
+    expect(menuItemFor("Delete Media").querySelector("[data-menu-icon-slot] svg")).toBeTruthy();
     for (const label of [
       "Reveal in Finder",
       "Copy Path",
       "Copy Media",
       "Rename Media...",
     ]) {
-      const iconSlot = menuItemFor(label).querySelector("[data-card-menu-icon-slot]");
+      const iconSlot = menuItemFor(label).querySelector("[data-menu-icon-slot]");
       expect(iconSlot).toBeTruthy();
       expect(iconSlot?.querySelector("svg")).toBeNull();
     }
@@ -2049,7 +2049,7 @@ describe("Detail", () => {
         expect.objectContaining({
           media_ref: "photo.jpg",
           media_kind: "image",
-          source_slug: "test-block",
+          source_slug: "test-element",
           reference_kind: "frontmatter_file",
         }),
         "photo-renamed",
@@ -2060,8 +2060,8 @@ describe("Detail", () => {
   // Г1.4: Remove on the second of two titled images of one file names that
   // image by its `![`, not the first one.
   it("removes the clicked one of two images of the same file", async () => {
-    const onRemoveMediaAssetFromCard = vi.fn().mockResolvedValue(undefined);
-    const b = block({
+    const onRemoveMediaAssetFromElement = vi.fn().mockResolvedValue(undefined);
+    const b = element({
       element_kind: "article",
       frontmatter_type: "article",
       title: "Article",
@@ -2072,7 +2072,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -2083,7 +2083,7 @@ describe("Detail", () => {
         onTagsChanged={vi.fn()}
         onRequestRename={vi.fn()}
         onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
-        onRemoveMediaAssetFromCard={onRemoveMediaAssetFromCard}
+        onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
       />,
     );
 
@@ -2097,7 +2097,7 @@ describe("Detail", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove from Element" }));
 
     await waitFor(() => {
-      expect(onRemoveMediaAssetFromCard).toHaveBeenCalledWith(
+      expect(onRemoveMediaAssetFromElement).toHaveBeenCalledWith(
         expect.objectContaining({
           media_ref: "Media/p.jpg",
           reference_kind: "body_embed",
@@ -2109,7 +2109,7 @@ describe("Detail", () => {
 
   it("opens the preview on image click and on Expand, and opens the media menu on right click", async () => {
     const onOpenImagePreview = vi.fn();
-    const b = block({
+    const b = element({
       element_kind: "media",
       frontmatter_type: "image",
       title: "Photo",
@@ -2119,7 +2119,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -2175,10 +2175,10 @@ describe("Detail", () => {
   });
 
   it("opens the same menu items from the ellipsis and from a right click", async () => {
-    const b = block({ element_kind: "media", frontmatter_type: "image", title: "Photo", url: null, media_file: "photo.jpg" });
+    const b = element({ element_kind: "media", frontmatter_type: "image", title: "Photo", url: null, media_file: "photo.jpg" });
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         tags={[]}
@@ -2206,8 +2206,8 @@ describe("Detail", () => {
   // The collection rows of Create Element are the rows of the menu they open
   // in: a row of another menu's kind has no menu of its own and throws.
   it("opens Create Element from the right click menu of a body video", async () => {
-    const onCreateMediaAssetCard = vi.fn().mockResolvedValue(undefined);
-    const b = block({
+    const onCreateMediaAssetElement = vi.fn().mockResolvedValue(undefined);
+    const b = element({
       element_kind: "article",
       frontmatter_type: "article",
       source: "web-clipper",
@@ -2216,7 +2216,7 @@ describe("Detail", () => {
     });
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         tags={[{ tag: "Biology", count: 3 }]}
@@ -2228,7 +2228,7 @@ describe("Detail", () => {
         onRequestRename={vi.fn()}
         onRequestDelete={vi.fn()}
         onOpenRelatedNote={vi.fn()}
-        onCreateMediaAssetCard={onCreateMediaAssetCard}
+        onCreateMediaAssetElement={onCreateMediaAssetElement}
       />,
     );
     const frame = container.querySelector<HTMLElement>("[data-detail-media-action-frame][data-media-asset-ref]")!;
@@ -2244,7 +2244,7 @@ describe("Detail", () => {
     expect(rows.map((row) => row.textContent)).toEqual(["Everything", "Biology"]);
     rows.forEach((row) => expect(row).toHaveAttribute("data-slot", "dropdown-menu-item"));
     fireEvent.click(rows[1]!);
-    await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenCalledWith(
+    await waitFor(() => expect(onCreateMediaAssetElement).toHaveBeenCalledWith(
       expect.objectContaining({ media_ref: "post-img0.mp4", media_kind: "video" }),
       "Biology",
     ));
@@ -2252,16 +2252,16 @@ describe("Detail", () => {
 
   describe("Create Element in the file's menu, on the page", () => {
     function renderPicture(handlers: {
-      onCreateMediaAssetCard: () => Promise<void>;
-      onCreateChannelAndMediaAssetCard?: () => Promise<void>;
+      onCreateMediaAssetElement: () => Promise<void>;
+      onCreateChannelAndMediaAssetElement?: () => Promise<void>;
     }) {
       return render(<Detail
-        block={block({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
+        element={element({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
         vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[{ tag: "Biology", count: 3 }]}
         onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
         onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
-        onCreateMediaAssetCard={handlers.onCreateMediaAssetCard}
-        onCreateChannelAndMediaAssetCard={handlers.onCreateChannelAndMediaAssetCard} />);
+        onCreateMediaAssetElement={handlers.onCreateMediaAssetElement}
+        onCreateChannelAndMediaAssetElement={handlers.onCreateChannelAndMediaAssetElement} />);
     }
 
     /** A right click on the picture, then Create Element: its picker. */
@@ -2273,41 +2273,41 @@ describe("Detail", () => {
       return { menu, search, submenu: search.closest<HTMLElement>("[data-slot='dropdown-menu-sub-content']")! };
     }
 
-    it("closes the menu and its submenu once the card is made, and makes it once", async () => {
-      const onCreateMediaAssetCard = vi.fn(async () => {});
-      const { container } = renderPicture({ onCreateMediaAssetCard });
+    it("closes the menu and its submenu once the element is made, and makes it once", async () => {
+      const onCreateMediaAssetElement = vi.fn(async () => {});
+      const { container } = renderPicture({ onCreateMediaAssetElement });
       const { submenu } = await openPicker(container);
       fireEvent.click(within(submenu).getByText("Biology"));
       await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
       expect(screen.queryByPlaceholderText("Search collections...")).toBeNull();
-      expect(onCreateMediaAssetCard).toHaveBeenCalledTimes(1);
-      expect(onCreateMediaAssetCard).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), "Biology");
+      expect(onCreateMediaAssetElement).toHaveBeenCalledTimes(1);
+      expect(onCreateMediaAssetElement).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), "Biology");
     });
 
-    it("closes the menu once the card is made in a collection created from the search", async () => {
-      const onCreateMediaAssetCard = vi.fn(async () => {});
-      const onCreateChannelAndMediaAssetCard = vi.fn(async () => {});
-      const { container } = renderPicture({ onCreateMediaAssetCard, onCreateChannelAndMediaAssetCard });
+    it("closes the menu once the element is made in a collection created from the search", async () => {
+      const onCreateMediaAssetElement = vi.fn(async () => {});
+      const onCreateChannelAndMediaAssetElement = vi.fn(async () => {});
+      const { container } = renderPicture({ onCreateMediaAssetElement, onCreateChannelAndMediaAssetElement });
       const { search, submenu } = await openPicker(container);
       fireEvent.change(search, { target: { value: "Films" } });
       fireEvent.click(await within(submenu).findByText("Create “Films”"));
       await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-      expect(onCreateChannelAndMediaAssetCard).toHaveBeenCalledTimes(1);
-      expect(onCreateChannelAndMediaAssetCard).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), "Films");
-      expect(onCreateMediaAssetCard).not.toHaveBeenCalled();
+      expect(onCreateChannelAndMediaAssetElement).toHaveBeenCalledTimes(1);
+      expect(onCreateChannelAndMediaAssetElement).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), "Films");
+      expect(onCreateMediaAssetElement).not.toHaveBeenCalled();
     });
 
-    it("keeps the menu and its submenu with why the card could not be made", async () => {
-      const onCreateMediaAssetCard = vi.fn(async () => {
+    it("keeps the menu and its submenu with why the element could not be made", async () => {
+      const onCreateMediaAssetElement = vi.fn(async () => {
         throw { kind: "internal", message: "The disk is full." };
       });
-      const { container } = renderPicture({ onCreateMediaAssetCard });
+      const { container } = renderPicture({ onCreateMediaAssetElement });
       const { menu, submenu } = await openPicker(container);
       fireEvent.click(within(submenu).getByText("Biology"));
       expect((await within(submenu).findByRole("alert")).textContent).toBe("The disk is full.");
       expect(screen.getAllByRole("menu")).toEqual([menu, submenu]);
       expect(within(submenu).getByText("Biology")).toBeTruthy();
-      expect(onCreateMediaAssetCard).toHaveBeenCalledTimes(1);
+      expect(onCreateMediaAssetElement).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -2316,7 +2316,7 @@ describe("Detail", () => {
       <DropdownMenu open modal={false}>
         <DropdownMenuTrigger>Open menu</DropdownMenuTrigger>
         <DropdownMenuContent className={COLLECTION_PICKER_CONTENT_CLASS}>
-          <NewCardCollectionPicker
+          <NewElementCollectionPicker
             collections={Array.from({ length: 12 }, (_, index) => `channel-${index}`)}
             onChoose={vi.fn(async () => null)}
           />
@@ -2337,14 +2337,14 @@ describe("Detail", () => {
     }
   });
 
-  it("shows delete media preview, affected cards, and deletes the media asset", async () => {
-    getBlockMock.mockImplementation(async (slug: string) => {
-      if (slug === "Photo Card") {
-        return block({
+  it("shows delete media preview, affected elements, and deletes the media asset", async () => {
+    getElementMock.mockImplementation(async (slug: string) => {
+      if (slug === "Photo Element") {
+        return element({
           id: 2,
-          slug: "Photo Card",
-          fallback_label: "Photo Card",
-          display_title: "Photo Card",
+          slug: "Photo Element",
+          fallback_label: "Photo Element",
+          display_title: "Photo Element",
           element_kind: "media",
           frontmatter_type: "image",
           media_file: "photo.jpg",
@@ -2353,7 +2353,7 @@ describe("Detail", () => {
         });
       }
       if (slug === "Source Article") {
-        return block({
+        return element({
           id: 3,
           slug: "Source Article",
           fallback_label: "Source Article",
@@ -2373,10 +2373,10 @@ describe("Detail", () => {
       canvases: [],
       referenced_by: [
         {
-          slug: "Photo Card",
-          title: "Photo Card",
-          display_title: "Photo Card",
-          fallback_label: "Photo Card",
+          slug: "Photo Element",
+          title: "Photo Element",
+          display_title: "Photo Element",
+          fallback_label: "Photo Element",
           element_kind: "media",
           reference_kinds: ["frontmatter_file"],
         },
@@ -2392,7 +2392,7 @@ describe("Detail", () => {
     });
     const onDeleteMediaAsset = vi.fn().mockResolvedValue(undefined);
     const onOpenRelatedNote = vi.fn();
-    const b = block({
+    const b = element({
       element_kind: "media",
       frontmatter_type: "image",
       title: "Photo",
@@ -2402,7 +2402,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -2426,28 +2426,28 @@ describe("Detail", () => {
     fireEvent.click(within(dropdownMenu).getByText("Delete Media"));
 
     const dialog = await screen.findByRole("alertdialog", { name: "Delete media file?" });
-    const photoRow = await within(dialog).findByRole("button", { name: "Photo Card" });
+    const photoRow = await within(dialog).findByRole("button", { name: "Photo Element" });
     const sourceRow = within(dialog).getByRole("button", { name: "Source Article" });
-    // Photo Card shows the file as its main media: it will show nothing.
+    // Photo Element shows the file as its main media: it will show nothing.
     expect(dialog).toHaveAccessibleDescription(
       "The file goes to the Trash. Its references are removed from the elements below and do not come back if you restore the file. Elements that show it as their main media will show nothing in its place.",
     );
     expect(within(dialog).getByText("Connected elements")).toBeInTheDocument();
-    const connectedCardsScroll = dialog.querySelector("[data-delete-media-connected-cards-scroll]");
-    expect(connectedCardsScroll).toHaveAttribute("data-visible-card-count", "5");
-    expect(connectedCardsScroll).toHaveStyle({ maxHeight: "216px" });
+    const connectedScroll = dialog.querySelector("[data-delete-media-connected-elements-scroll]");
+    expect(connectedScroll).toHaveAttribute("data-visible-element-count", "5");
+    expect(connectedScroll).toHaveStyle({ maxHeight: "216px" });
     expect(within(dialog).queryByText("Primary media")).not.toBeInTheDocument();
     expect(within(dialog).queryByText("Inline media")).not.toBeInTheDocument();
-    expect(within(dialog).queryByText("2 cards reference this file.")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("2 elements reference this file.")).not.toBeInTheDocument();
     expect(within(dialog).queryByText("photo.jpg")).not.toBeInTheDocument();
-    expect(photoRow).toHaveAttribute("data-card-reference-item", "button");
+    expect(photoRow).toHaveAttribute("data-element-reference-item", "button");
     expect(photoRow).toHaveClass("bg-component-fill");
-    expect(sourceRow).toHaveAttribute("data-card-reference-item", "button");
+    expect(sourceRow).toHaveAttribute("data-element-reference-item", "button");
     expect(dialog.querySelector("img")).toHaveAttribute(
       "src",
       "asset://localhost//tmp/test-vault/photo.jpg",
     );
-    // The cards that use the file are drawn from the space's thumbnails. The
+    // The elements that use the file are drawn from the space's thumbnails. The
     // window looked in the old folder inside the space until 09.11.2026,
     // where a space with its own derived store has nothing.
     const sources = () => Array.from(dialog.querySelectorAll("img"), (img) => img.getAttribute("src") ?? "");
@@ -2491,17 +2491,17 @@ describe("Detail", () => {
         expect.objectContaining({
           media_ref: "photo.jpg",
           media_kind: "image",
-          source_slug: "test-block",
+          source_slug: "test-element",
           reference_kind: "frontmatter_file",
         }),
       );
     });
   });
 
-  it("keeps long connected card titles inside the delete media confirmation width", async () => {
+  it("keeps long connected element titles inside the delete media confirmation width", async () => {
     const longTitle =
-      "A very long connected card title that should be truncated inside the media delete confirmation instead of widening the dialog";
-    getBlockMock.mockResolvedValueOnce(block({
+      "A very long connected element title that should be truncated inside the media delete confirmation instead of widening the dialog";
+    getElementMock.mockResolvedValueOnce(element({
       id: 4,
       slug: "Long Source Article",
       fallback_label: longTitle,
@@ -2526,7 +2526,7 @@ describe("Detail", () => {
         },
       ],
     });
-    const b = block({
+    const b = element({
       element_kind: "media",
       frontmatter_type: "image",
       title: "Photo",
@@ -2536,7 +2536,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -2563,8 +2563,8 @@ describe("Detail", () => {
     expect(dialog).toHaveAccessibleDescription(
       "The file goes to the Trash. Its references are removed from the elements below and do not come back if you restore the file.",
     );
-    const scrollArea = dialog.querySelector("[data-delete-media-connected-cards-scroll]");
-    const list = row.closest("[data-card-reference-list]");
+    const scrollArea = dialog.querySelector("[data-delete-media-connected-elements-scroll]");
+    const list = row.closest("[data-element-reference-list]");
     // The row also holds the thumbnail wrapper span, so match the label class
     // rather than the first span in document order.
     const label = row.querySelector("span.flex-1");
@@ -2576,10 +2576,10 @@ describe("Detail", () => {
     expect(label).toHaveClass("min-w-0", "flex-1", "truncate");
   });
 
-  it("opens referenced cards from the delete media confirmation", async () => {
-    getBlockMock.mockImplementation(async (slug: string) => {
+  it("opens referenced elements from the delete media confirmation", async () => {
+    getElementMock.mockImplementation(async (slug: string) => {
       if (slug === "Source Article") {
-        return block({
+        return element({
           id: 3,
           slug: "Source Article",
           fallback_label: "Source Article",
@@ -2607,7 +2607,7 @@ describe("Detail", () => {
       ],
     });
     const onOpenRelatedNote = vi.fn();
-    const b = block({
+    const b = element({
       element_kind: "media",
       frontmatter_type: "image",
       title: "Photo",
@@ -2617,7 +2617,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -2646,18 +2646,18 @@ describe("Detail", () => {
     expect(screen.queryByRole("alertdialog", { name: "Delete media file?" })).not.toBeInTheDocument();
   });
 
-  describe("media card whose video is a body embed", () => {
+  describe("media element whose video is a body embed", () => {
     const manifest = (sources: string[]) => JSON.stringify({
       kind: "video_poster",
-      primary_preview_path: "Cards/Post.jpg",
+      primary_preview_path: "Elements/Post.jpg",
       width: 540, height: 290,
-      tiles: sources.map((source) => ({ source_path: source, preview_path: "Cards/Post.preview-1.jpg", width: 540, height: 290, is_video: true, is_video_poster: true })),
+      tiles: sources.map((source) => ({ source_path: source, preview_path: "Elements/Post.preview-1.jpg", width: 540, height: 290, is_video: true, is_video_poster: true })),
       overflow_count: 0,
     });
     function renderPost(body: string, sources: string[]) {
       return render(
         <Detail
-          block={block({ slug: "Cards/Post", element_kind: "media", frontmatter_type: "video", url: "https://x.com/a/status/1", media_file: null, body, preview_manifest: manifest(sources) })}
+          element={element({ slug: "Elements/Post", element_kind: "media", frontmatter_type: "video", url: "https://x.com/a/status/1", media_file: null, body, preview_manifest: manifest(sources) })}
           vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[]}
           onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
           onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -2681,7 +2681,7 @@ describe("Detail", () => {
       const failures: unknown[] = [];
       // The core: the reference starting at that `![` goes, and only when it
       // shows the media named.
-      const onRemoveMediaAssetFromCard = vi.fn(async (asset: MediaAssetRef) => {
+      const onRemoveMediaAssetFromElement = vi.fn(async (asset: MediaAssetRef) => {
         const openers = [...body.matchAll(/!\[/g)].map((match) => match.index);
         const start = asset.occurrence_index == null ? undefined : openers[asset.occurrence_index];
         const fileName = asset.media_ref.split("/").pop() ?? asset.media_ref;
@@ -2693,16 +2693,16 @@ describe("Detail", () => {
       });
       const { container } = render(
         <Detail
-          block={block({
-            slug: "Cards/Post", element_kind: "media", frontmatter_type: "video", url: "https://x.com/a/status/1",
+          element={element({
+            slug: "Elements/Post", element_kind: "media", frontmatter_type: "video", url: "https://x.com/a/status/1",
             media_file: null, body,
             preview_manifest: JSON.stringify({
               kind: "video_poster",
-              primary_preview_path: "Cards/Post.jpg",
+              primary_preview_path: "Elements/Post.jpg",
               width: 540, height: 290,
               tiles: [
-                { source_path: "Media/a.jpg", preview_path: "Cards/Post.preview-1.jpg", width: 800, height: 600, is_video: false, is_video_poster: false },
-                { source_path: "Media/clip.mp4", preview_path: "Cards/Post.preview-2.jpg", width: 540, height: 290, is_video: true, is_video_poster: true },
+                { source_path: "Media/a.jpg", preview_path: "Elements/Post.preview-1.jpg", width: 800, height: 600, is_video: false, is_video_poster: false },
+                { source_path: "Media/clip.mp4", preview_path: "Elements/Post.preview-2.jpg", width: 540, height: 290, is_video: true, is_video_poster: true },
               ],
               overflow_count: 0,
             }),
@@ -2710,7 +2710,7 @@ describe("Detail", () => {
           vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[]}
           onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
           onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
-          onRemoveMediaAssetFromCard={onRemoveMediaAssetFromCard}
+          onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
         />,
       );
 
@@ -2725,13 +2725,13 @@ describe("Detail", () => {
       const dialog = await screen.findByRole("alertdialog");
       fireEvent.click(within(dialog).getByRole("button", { name: "Remove from Element" }));
 
-      await waitFor(() => expect(onRemoveMediaAssetFromCard).toHaveBeenCalledTimes(1));
-      expect(onRemoveMediaAssetFromCard).toHaveBeenCalledWith(expect.objectContaining({
+      await waitFor(() => expect(onRemoveMediaAssetFromElement).toHaveBeenCalledTimes(1));
+      expect(onRemoveMediaAssetFromElement).toHaveBeenCalledWith(expect.objectContaining({
         media_ref: "Media/clip.mp4",
         reference_kind: "body_embed",
         occurrence_index: 1,
       }));
-      await expect(onRemoveMediaAssetFromCard.mock.results[0]!.value).resolves.toBeUndefined();
+      await expect(onRemoveMediaAssetFromElement.mock.results[0]!.value).resolves.toBeUndefined();
       expect(failures).toEqual([]);
     });
 
@@ -2745,10 +2745,10 @@ describe("Detail", () => {
 
     // SPEC_READING_MODE.md, Ч0.5: what the body holds besides the lead video
     // is read from the tree the article draws, so whatever the article would
-    // show under the player counts: a note's card, a formula, a footnote's
+    // show under the player counts: a note's element, a formula, a footnote's
     // number. A body of the video alone shows no article.
     it.each([
-      ["a note's card", "![[Other note]]", true],
+      ["a note's element", "![[Other note]]", true],
       ["a formula", "$x^2$", true],
       ["a formula on its own lines", "$$\nx^2\n$$", true],
       ["a footnote's number", "[^1]\n\n[^1]: The note.", true],
@@ -2763,7 +2763,7 @@ describe("Detail", () => {
   });
 
   it("keeps the ellipsis off a video and opens its menu only on right click", async () => {
-    const b = block({
+    const b = element({
       element_kind: "media",
       frontmatter_type: "video",
       title: "Clip",
@@ -2773,7 +2773,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -2798,7 +2798,7 @@ describe("Detail", () => {
   });
 
   it("renders non-image media files as a file shell even with article legacy type", () => {
-    const b = block({
+    const b = element({
       element_kind: "media",
       frontmatter_type: "article",
       title: "Report",
@@ -2809,7 +2809,7 @@ describe("Detail", () => {
 
     const { container } = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -2831,7 +2831,7 @@ describe("Detail", () => {
   it("renders article headings with design-system typography instead of prose defaults", () => {
     render(
       <Detail
-        block={block({
+        element={element({
           body: "# Heading\n\n## Section",
         })}
         vaultPath="/tmp/test-vault"
@@ -2861,9 +2861,9 @@ describe("Detail", () => {
 
   it("renders related notes as search rows: thumbnail, file name, dimmed text, no fill", async () => {
     vi.useFakeTimers(INTENT_TIMERS);
-    getBlockMock.mockImplementation(async (slug: string) => {
+    getElementMock.mockImplementation(async (slug: string) => {
       if (slug === "related-note") {
-        return block({
+        return element({
           id: 2,
           slug: "related-note",
           content_heading: "First line from note body",
@@ -2876,7 +2876,7 @@ describe("Detail", () => {
         });
       }
       if (slug === "second-note") {
-        return block({
+        return element({
           id: 3,
           slug: "second-note",
           content_heading: "Second note body",
@@ -2894,7 +2894,7 @@ describe("Detail", () => {
     const onOpenRelatedNote = vi.fn();
     render(
       <Detail
-        block={block({
+        element={element({
           related_notes: ["related-note", "second-note"],
         })}
         vaultPath="/tmp/test-vault"
@@ -2919,20 +2919,20 @@ describe("Detail", () => {
     // visible title, then the note's text that does not repeat it.
     expect(screen.queryByText("First line from note body")).not.toBeInTheDocument();
     const row = screen.getByRole("button", { name: /^related-note/ });
-    const wrapper = row.closest("[data-card-row]") as HTMLElement;
+    const wrapper = row.closest("[data-element-row]") as HTMLElement;
     expect(wrapper).toHaveAttribute("data-related-note-item", "button");
-    expect(row.querySelector("[data-card-row-name]")).toHaveTextContent(/^related-note$/);
-    expect(row.querySelector("[data-card-row-name]")).toHaveClass("text-foreground");
-    expect(row.querySelector("[data-card-row-text]")).toHaveTextContent(/^Notes on related things$/);
-    expect(row.querySelector("[data-card-row-text]")).toHaveClass("text-muted-foreground");
+    expect(row.querySelector("[data-element-row-name]")).toHaveTextContent(/^related-note$/);
+    expect(row.querySelector("[data-element-row-name]")).toHaveClass("text-foreground");
+    expect(row.querySelector("[data-element-row-text]")).toHaveTextContent(/^Notes on related things$/);
+    expect(row.querySelector("[data-element-row-text]")).toHaveClass("text-muted-foreground");
     const secondRow = screen.getByRole("button", { name: /^second-note/ });
-    expect(secondRow.querySelector("[data-card-row-text]")).toHaveTextContent(/^continued here$/);
+    expect(secondRow.querySelector("[data-element-row-text]")).toHaveTextContent(/^continued here$/);
     // No fill, no border: a row lights up only under the pointer.
     expect(wrapper).toHaveClass("relative", "rounded-1");
     expect(wrapper).not.toHaveClass("state-active");
     expect(wrapper.className).not.toMatch(/(?:^|\s)(?:bg-|border(?:\s|-|$))/);
-    expect(row).toHaveClass("flex", "h-card-row", "items-center", "gap-2", "pl-card-thumb-inset", "pr-plate");
-    expect(row.querySelector("[data-card-row-line]")).toHaveClass("font-sans", "text-base");
+    expect(row).toHaveClass("flex", "h-element-row", "items-center", "gap-2", "pl-element-thumb-inset", "pr-plate");
+    expect(row.querySelector("[data-element-row-line]")).toHaveClass("font-sans", "text-base");
 
     const img = row.querySelector("img");
     // A row is 32 pixels like the sidebar strip, so it reads the micro level
@@ -2958,14 +2958,14 @@ describe("Detail", () => {
     expect(relatedPreview).not.toBeNull();
     expect(relatedPreview).toHaveClass("pointer-events-none");
     expect(relatedPreview?.querySelector("button")).toBeNull();
-    // The feed's own card unfolded, no lift (SPEC_ELEMENT_STATES.md, С10).
-    expect(relatedPreview?.querySelector("[data-card-preview]")).toHaveAttribute("data-card-preview-unfolded");
-    expect(relatedPreview?.querySelector("[data-card-preview]")).not.toHaveAttribute("data-card-lift-pinned");
-    expect(relatedPreview?.querySelector("[data-card-preview-collections]")).not.toBeNull();
+    // The feed's own element unfolded, no lift (SPEC_ELEMENT_STATES.md, С10).
+    expect(relatedPreview?.querySelector("[data-element-preview]")).toHaveAttribute("data-element-preview-unfolded");
+    expect(relatedPreview?.querySelector("[data-element-preview]")).not.toHaveAttribute("data-element-lift-pinned");
+    expect(relatedPreview?.querySelector("[data-element-preview-collections]")).not.toBeNull();
     expect(relatedPreview).not.toHaveTextContent("Connect");
     expect(document.querySelector("[data-related-note-hover-bridge]")).not.toBeInTheDocument();
 
-    // One window over the list: the next row changes its card, it stays.
+    // One window over the list: the next row changes its element, it stays.
     fireEvent.pointerMove(secondRow, { clientX: 102, clientY: 100 });
     await act(async () => {
       vi.advanceTimersByTime(HOVER_INTENT.velocityWindowMs);
@@ -3009,9 +3009,9 @@ describe("Detail", () => {
 
   it("does not open related note preview on focus", async () => {
     vi.useFakeTimers();
-    getBlockMock.mockImplementation(async (slug: string) => {
+    getElementMock.mockImplementation(async (slug: string) => {
       if (slug === "related-note") {
-        return block({
+        return element({
           id: 2,
           slug: "related-note",
           fallback_label: "Related Note",
@@ -3023,7 +3023,7 @@ describe("Detail", () => {
 
     render(
       <Detail
-        block={block({
+        element={element({
           related_notes: ["related-note"],
         })}
         vaultPath="/tmp/test-vault"
@@ -3056,14 +3056,14 @@ describe("Detail", () => {
   });
 
   it("refreshes related notes in-place after a vault snapshot refresh", async () => {
-    getBlockMock.mockImplementation(async (slug: string) => {
-      if (slug === "test-block") {
-        return block({
+    getElementMock.mockImplementation(async (slug: string) => {
+      if (slug === "test-element") {
+        return element({
           related_notes: ["related-note"],
         });
       }
       if (slug === "related-note") {
-        return block({
+        return element({
           id: 2,
           slug: "related-note",
           content_heading: "First line from note body",
@@ -3077,7 +3077,7 @@ describe("Detail", () => {
 
     render(
       <Detail
-        block={block()}
+        element={element()}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -3093,8 +3093,8 @@ describe("Detail", () => {
     );
 
     expect(screen.queryByText("Related notes")).not.toBeInTheDocument();
-    // No related notes, no empty card.
-    expect(document.querySelectorAll("[data-detail-panel-card]")).toHaveLength(1);
+    // No related notes, no empty section.
+    expect(document.querySelectorAll("[data-detail-panel-section]")).toHaveLength(1);
 
     window.dispatchEvent(new Event("vault-refreshed"));
 
@@ -3105,10 +3105,10 @@ describe("Detail", () => {
     expect(screen.queryByText("First line from note body")).not.toBeInTheDocument();
   });
 
-  it("gives a related note the card's commands under the pointer, as a search result row", async () => {
-    getBlockMock.mockImplementation(async (slug: string) => {
+  it("gives a related note the element's commands under the pointer, as a search result row", async () => {
+    getElementMock.mockImplementation(async (slug: string) => {
       if (slug === "related-note") {
-        return block({
+        return element({
           id: 2,
           slug: "related-note",
           title: null,
@@ -3116,7 +3116,7 @@ describe("Detail", () => {
         });
       }
       if (slug === "plain-note") {
-        return block({ id: 3, slug: "plain-note", title: null, url: null });
+        return element({ id: 3, slug: "plain-note", title: null, url: null });
       }
       return null;
     });
@@ -3125,7 +3125,7 @@ describe("Detail", () => {
     const onRequestDelete = vi.fn();
     const { container } = render(
       <Detail
-        block={block({ related_notes: ["related-note", "plain-note", "gone-note"] })}
+        element={element({ related_notes: ["related-note", "plain-note", "gone-note"] })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -3150,27 +3150,27 @@ describe("Detail", () => {
 
     // A link to a note that is gone: the name alone, dimmed, nothing to press.
     const gone = container.querySelector('[data-related-note-item="placeholder"]') as HTMLElement;
-    expect(gone.querySelector("[data-card-row-name]")).toHaveTextContent(/^gone-note$/);
-    expect(gone.querySelector("[data-card-row-name]")).toHaveClass("text-muted-foreground");
+    expect(gone.querySelector("[data-element-row-name]")).toHaveTextContent(/^gone-note$/);
+    expect(gone.querySelector("[data-element-row-name]")).toHaveClass("text-muted-foreground");
     expect(within(gone).queryByRole("button")).toBeNull();
 
     // At rest, no commands and no light.
-    expect(first!.querySelector("[data-card-row-actions]")).toBeNull();
+    expect(first!.querySelector("[data-element-row-actions]")).toBeNull();
     movePointerOnto(first!);
     expect(first).toHaveClass("state-active");
     expect(commands(first!)).toEqual(["Element actions", "Source", "Connect"]);
-    expect(first!.querySelector("[data-card-row-actions]")).toHaveAttribute("data-visible", "true");
+    expect(first!.querySelector("[data-element-row-actions]")).toHaveAttribute("data-visible", "true");
     // The line stops short of three buttons: 3 × 24 + 2 × 4 + 8.
-    expect((first!.querySelector("[data-card-row-line]") as HTMLElement).style.paddingRight).toBe("88px");
+    expect((first!.querySelector("[data-element-row-line]") as HTMLElement).style.paddingRight).toBe("88px");
 
     // The pointer moves on: the commands go with it, Source only with a link.
     fireEvent.pointerLeave(first!);
     fireEvent.pointerMove(second!);
-    expect(first!.querySelector("[data-card-row-actions]")).toBeNull();
+    expect(first!.querySelector("[data-element-row-actions]")).toBeNull();
     expect(first).not.toHaveClass("state-active");
     expect(commands(second!)).toEqual(["Element actions", "Connect"]);
     // A name alone stops short of two buttons: 2 × 24 + 4 + 8.
-    expect((second!.querySelector("[data-card-row-line]") as HTMLElement).style.paddingRight).toBe("60px");
+    expect((second!.querySelector("[data-element-row-line]") as HTMLElement).style.paddingRight).toBe("60px");
 
     // The menu holds its row; the pointer on its way out moves nothing.
     fireEvent.pointerLeave(second!);
@@ -3193,8 +3193,8 @@ describe("Detail", () => {
     await screen.findByRole("menuitem", { name: "Delete" });
     fireEvent.pointerLeave(first!);
     fireEvent.pointerMove(second!);
-    expect(first!.querySelector("[data-card-row-actions]")).toHaveAttribute("data-visible", "true");
-    expect(second!.querySelector("[data-card-row-actions]")).toBeNull();
+    expect(first!.querySelector("[data-element-row-actions]")).toHaveAttribute("data-visible", "true");
+    expect(second!.querySelector("[data-element-row-actions]")).toBeNull();
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(onRequestDelete).toHaveBeenCalledWith("related-note");
 
@@ -3205,13 +3205,13 @@ describe("Detail", () => {
   });
 
   // A file whose contents iCloud is holding is a state of the file, not a
-  // broken card. See SPEC_CLOUD_STORAGE.md Х9, Х11.
+  // broken element. See SPEC_CLOUD_STORAGE.md Х9, Х11.
   function cloudImageProps(contentInCloud: boolean) {
     return {
-      // The feed's light card: only it knows where its media lives
+      // The feed's light element: only it knows where its media lives
       // (isContentInCloud in Detail.tsx, SPEC_CLOUD_STORAGE.md Х5).
-      block: lightBlock({
-        slug: "test-block",
+      element: lightElement({
+        slug: "test-element",
         element_kind: "media",
         frontmatter_type: "image",
         title: "Photo",
@@ -3234,8 +3234,8 @@ describe("Detail", () => {
 
   it("keeps source geometry unchanged when a small preview is replaced by the original", () => {
     const props = cloudImageProps(false);
-    props.block.width = 1600;
-    props.block.height = 1200;
+    props.element.width = 1600;
+    props.element.height = 1200;
     const { container } = render(<Detail {...props} />);
     const frame = container.querySelector('[data-detail-image]') as HTMLElement;
     const preview = frame.querySelector('[data-detail-preview-backing]') as HTMLImageElement;
@@ -3272,14 +3272,14 @@ describe("Detail", () => {
     Object.defineProperties(preview, { naturalWidth: { value: 320 }, naturalHeight: { value: 240 } });
     fireEvent.load(preview);
     const geometry = frame.getAttribute('style');
-    rerender(<Detail {...props} block={{ ...props.block, width: 1600, height: 1200 }} />);
+    rerender(<Detail {...props} element={{ ...props.element, width: 1600, height: 1200 }} />);
     expect(frame.getAttribute('style')).toBe(geometry);
   });
 
   it("retains the preview and geometry when decoding fails", async () => {
     const props = cloudImageProps(false);
-    props.block.width = 1600;
-    props.block.height = 1200;
+    props.element.width = 1600;
+    props.element.height = 1200;
     const { container } = render(<Detail {...props} />);
     const frame = container.querySelector('[data-detail-image]') as HTMLElement;
     const geometry = frame.getAttribute('style');
@@ -3303,10 +3303,10 @@ describe("Detail", () => {
 
   it("resets the image frame when navigating to a different source", () => {
     const props = cloudImageProps(false);
-    props.block.width = 1600;
-    props.block.height = 1200;
+    props.element.width = 1600;
+    props.element.height = 1200;
     const { container, rerender } = render(<Detail {...props} />);
-    rerender(<Detail {...props} block={{ ...props.block, media_file: 'portrait.jpg', width: 1200, height: 1600 }} />);
+    rerender(<Detail {...props} element={{ ...props.element, media_file: 'portrait.jpg', width: 1200, height: 1600 }} />);
     const frame = container.querySelector('[data-detail-image]') as HTMLElement;
     expect(frame.style.aspectRatio).toBe('1200 / 1600');
     expect(frame.querySelector('[data-detail-preview-backing]')).not.toBeNull();
@@ -3324,8 +3324,8 @@ describe("Detail", () => {
 
   it("keeps the loading look instead of a broken image when the preview file is missing", () => {
     const props = cloudImageProps(false);
-    props.block.width = 1600;
-    props.block.height = 1200;
+    props.element.width = 1600;
+    props.element.height = 1200;
     const { container } = render(<Detail {...props} />);
     const frame = container.querySelector('[data-detail-image]') as HTMLElement;
     const geometry = frame.getAttribute('style');
@@ -3333,14 +3333,14 @@ describe("Detail", () => {
 
     fireEvent.error(frame.querySelector('[data-detail-preview-backing]') as HTMLImageElement);
 
-    // No backing element is left to draw the icon; the original keeps loading
+    // No backing node is left to draw the icon; the original keeps loading
     // unseen and the frame keeps its box, exactly as while loading.
     expect(frame.querySelector('[data-detail-preview-backing]')).toBeNull();
     expect(original).toHaveStyle({ opacity: '0' });
     expect(frame.getAttribute('style')).toBe(geometry);
   });
 
-  it("loads the backing again when this card's preview is ready, and not for another card", async () => {
+  it("loads the backing again when this element's preview is ready, and not for another element", async () => {
     const props = cloudImageProps(false);
     const { container } = render(<Detail {...props} />);
     const frame = container.querySelector('[data-detail-image]') as HTMLElement;
@@ -3348,15 +3348,15 @@ describe("Detail", () => {
     fireEvent.error(frame.querySelector('[data-detail-preview-backing]') as HTMLImageElement);
     await act(async () => {});
 
-    announceThumbUpdated('another-card');
+    announceThumbUpdated('another-element');
     expect(frame.querySelector('[data-detail-preview-backing]')).toBeNull();
 
-    announceThumbUpdated(props.block.slug);
+    announceThumbUpdated(props.element.slug);
     const backing = frame.querySelector('[data-detail-preview-backing]') as HTMLImageElement;
     expect(backing).not.toBeNull();
     // A new address: the browser asks the file again rather than repeating
     // the failure from its memory cache. It carries the new version of the
-    // card's pictures (SPEC_THUMBNAILS.md, «Адрес картинки») and the retry.
+    // element's pictures (SPEC_THUMBNAILS.md, «Адрес картинки») and the retry.
     expect(backing.getAttribute('src')).toBe(`${backingSrc}${backingSrc?.includes('?') ? '&' : '?'}pv=0.1&retry=1`);
   });
 
@@ -3408,8 +3408,8 @@ describe("Detail", () => {
     expect(container.querySelector("[data-detail-cloud-state]")).toBeNull();
   });
 
-  // «Отказ чтения»: the index marks a card in iCloud only while it has no
-  // preview, so the original of a card with a preview is asked about.
+  // «Отказ чтения»: the index marks an element in iCloud only while it has no
+  // preview, so the original of an element with a preview is asked about.
   it("names the file's state when the system says an original that would not load is in iCloud", async () => {
     vi.mocked(icloudDownloadProgress).mockResolvedValue({ status: "not_downloaded", percent: null });
     const { container } = render(<Detail {...cloudImageProps(false)} />);
@@ -3648,11 +3648,11 @@ describe("Detail", () => {
   });
 });
 
-// SPEC_ELEMENT_ASSOCIATIONS.md, «Открытая карточка»: blocks of cards related to
+// SPEC_ELEMENT_ASSOCIATIONS.md, «Открытый элемент»: sections of elements related to
 // the open one by address, author or site, under Related notes, in both views.
-describe("Detail association blocks", () => {
+describe("Detail association sections", () => {
   const initialViewportWidth = window.innerWidth;
-  const listCardAssociationsMock = vi.mocked(listCardAssociations);
+  const listElementAssociationsMock = vi.mocked(listElementAssociations);
 
   function light(slug: string): LightElement {
     return {
@@ -3687,10 +3687,10 @@ describe("Detail association blocks", () => {
     return { kind, label, elements: slugs.map((slug) => light(slug)) };
   }
 
-  function renderOpenCard(props: Partial<Parameters<typeof Detail>[0]> = {}) {
+  function renderOpenElement(props: Partial<Parameters<typeof Detail>[0]> = {}) {
     return render(
       <Detail
-        block={block({ slug: "open", author: "@kotecinho", related_notes: ["related"] })}
+        element={element({ slug: "open", author: "@kotecinho", related_notes: ["related"] })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -3708,12 +3708,12 @@ describe("Detail association blocks", () => {
   }
 
   beforeEach(() => {
-    getBlockMock.mockReset();
-    getBlockMock.mockImplementation(async (slug: string) => (
-      slug === "related" ? block({ id: 2, slug: "related", fallback_label: "related" }) : null
+    getElementMock.mockReset();
+    getElementMock.mockImplementation(async (slug: string) => (
+      slug === "related" ? element({ id: 2, slug: "related", fallback_label: "related" }) : null
     ));
-    listCardAssociationsMock.mockReset();
-    listCardAssociationsMock.mockResolvedValue({
+    listElementAssociationsMock.mockReset();
+    listElementAssociationsMock.mockResolvedValue({
       generation: 5,
       slug: "open",
       groups: [
@@ -3730,96 +3730,96 @@ describe("Detail association blocks", () => {
   it.each([
     ["rail", 1400],
     ["stacked", 900],
-  ])("stand under Related notes in the %s view, each in the panel's card", async (mode, width) => {
+  ])("stand under Related notes in the %s view, each in the panel's element", async (mode, width) => {
     setViewportWidth(width);
-    const { container } = renderOpenCard();
+    const { container } = renderOpenElement();
 
     await waitFor(() => {
-      expect(container.querySelectorAll("[data-card-association-block]")).toHaveLength(2);
+      expect(container.querySelectorAll("[data-element-association-section]")).toHaveLength(2);
     });
     expect(container.querySelector("[data-detail-layout-mode]")).toHaveAttribute("data-detail-layout-mode", mode);
     // Related notes are left out of the read: the panel shows them already.
-    expect(listCardAssociationsMock).toHaveBeenCalledWith("open", ["related"]);
+    expect(listElementAssociationsMock).toHaveBeenCalledWith("open", ["related"]);
 
     const sections = container.querySelector("[data-metadata-sections]")!;
-    const cards = [...sections.children];
-    const related = container.querySelector("[data-related-notes-block]");
-    const [address, author] = container.querySelectorAll("[data-card-association-block]");
-    expect(cards.indexOf(related!)).toBe(1);
-    expect(cards.indexOf(address!)).toBe(2);
-    expect(cards.indexOf(author!)).toBe(3);
-    // The same card as Related notes: one shell, the heading inside.
-    expect(address).toHaveAttribute("data-detail-panel-card");
+    const elements = [...sections.children];
+    const related = container.querySelector("[data-related-notes-element]");
+    const [address, author] = container.querySelectorAll("[data-element-association-section]");
+    expect(elements.indexOf(related!)).toBe(1);
+    expect(elements.indexOf(address!)).toBe(2);
+    expect(elements.indexOf(author!)).toBe(3);
+    // The same section as Related notes: one shell, the heading inside.
+    expect(address).toHaveAttribute("data-detail-panel-section");
     expect(address?.className).toBe(related?.className);
-    expect(address).toHaveAttribute("data-card-association-block", "address");
+    expect(address).toHaveAttribute("data-element-association-section", "address");
     const sameUrl = within(address as HTMLElement).getByText("Same URL");
     expect(sameUrl).toHaveClass("min-w-0", "truncate");
     expect(sameUrl.parentElement).toHaveClass("flex", "h-row", "items-center", "px-surface");
-    expect(address?.querySelector("[data-card-association-list] [data-card-row] > button"))
-      .toHaveClass("h-card-row", "pl-card-thumb-inset", "pr-plate");
+    expect(address?.querySelector("[data-element-association-list] [data-element-row] > button"))
+      .toHaveClass("h-element-row", "pl-element-thumb-inset", "pr-plate");
   });
 
   it("names the author on a button that opens the author's feed and shows every row", async () => {
     const onOpenAuthorFeed = vi.fn();
-    const { container } = renderOpenCard({ onOpenAuthorFeed });
+    const { container } = renderOpenElement({ onOpenAuthorFeed });
     const heading = await screen.findByRole("button", { name: "@kotecinho" });
     expect(heading).toHaveAttribute("title", "All elements by @kotecinho");
     fireEvent.click(heading);
     expect(onOpenAuthorFeed).toHaveBeenCalledWith("@kotecinho");
 
     // Every row at once, nothing after the list.
-    const author = container.querySelector('[data-card-association-block="author"]') as HTMLElement;
-    expect(author.querySelectorAll('[data-card-association-item="button"]')).toHaveLength(9);
-    expect(author.lastElementChild).toHaveAttribute("data-card-association-list");
+    const author = container.querySelector('[data-element-association-section="author"]') as HTMLElement;
+    expect(author.querySelectorAll('[data-element-association-item="button"]')).toHaveLength(9);
+    expect(author.lastElementChild).toHaveAttribute("data-element-association-list");
     expect(within(author).queryByRole("button", { name: /^Show / })).toBeNull();
   });
 
   it("names a site by its host as text and shows every row", async () => {
-    listCardAssociationsMock.mockResolvedValue({
+    listElementAssociationsMock.mockResolvedValue({
       generation: 5,
       slug: "open",
       groups: [group("site", "niklasrosen.se", ["a", "b", "c", "d", "e", "f", "g"])],
     });
-    const { container } = renderOpenCard({
-      block: block({ slug: "open", url: "https://niklasrosen.se/x", related_notes: [] }),
+    const { container } = renderOpenElement({
+      element: element({ slug: "open", url: "https://niklasrosen.se/x", related_notes: [] }),
     });
     const site = await waitFor(() => {
-      const found = container.querySelector('[data-card-association-block="site"]');
+      const found = container.querySelector('[data-element-association-section="site"]');
       expect(found).not.toBeNull();
       return found as HTMLElement;
     });
     expect(within(site).queryByRole("button", { name: "niklasrosen.se" })).toBeNull();
     expect(within(site).getByText("niklasrosen.se")).toBeInTheDocument();
-    expect(site.querySelectorAll('[data-card-association-item="button"]')).toHaveLength(7);
-    expect(site.lastElementChild).toHaveAttribute("data-card-association-list");
+    expect(site.querySelectorAll('[data-element-association-item="button"]')).toHaveLength(7);
+    expect(site.lastElementChild).toHaveAttribute("data-element-association-list");
     expect(within(site).queryByRole("button", { name: /^Show / })).toBeNull();
   });
 
-  it("opens a row's card and shows its commands under the pointer", async () => {
+  it("opens a row's element and shows its commands under the pointer", async () => {
     const onOpenRelatedNote = vi.fn();
-    const { container } = renderOpenCard({ onOpenRelatedNote });
+    const { container } = renderOpenElement({ onOpenRelatedNote });
     const address = await waitFor(() => {
-      const found = container.querySelector('[data-card-association-block="address"]');
+      const found = container.querySelector('[data-element-association-section="address"]');
       expect(found).not.toBeNull();
       return found as HTMLElement;
     });
-    const row = address.querySelector('[data-card-association-item="button"]') as HTMLElement;
+    const row = address.querySelector('[data-element-association-item="button"]') as HTMLElement;
     movePointerOnto(row);
     expect(await within(address).findByRole("button", { name: "Connect" })).toBeInTheDocument();
     fireEvent.click(within(row).getByText("piece"));
     expect(onOpenRelatedNote).toHaveBeenCalledWith("piece");
   });
 
-  it("times a row's preview by the shared card preview rule", async () => {
+  it("times a row's preview by the shared element preview rule", async () => {
     setViewportWidth(1400);
     const written = (slug: string) => ({ ...light(slug), body: `Body of ${slug}` });
-    listCardAssociationsMock.mockResolvedValue({
+    listElementAssociationsMock.mockResolvedValue({
       generation: 5,
       slug: "open",
       groups: [{ kind: "author", label: "@kotecinho", elements: ["one", "two"].map(written) }],
     });
-    // The preview reads its card as the sidebar's does.
-    getBlockMock.mockImplementation(async (slug: string) => block({ slug, body: `Body of ${slug}` }));
+    // The preview reads its element as the sidebar's does.
+    getElementMock.mockImplementation(async (slug: string) => element({ slug, body: `Body of ${slug}` }));
     const preview = () => document.querySelector("[data-related-note-hover-preview]");
     const settle = async (ms: number) => {
       await act(async () => {
@@ -3834,11 +3834,11 @@ describe("Detail association blocks", () => {
 
     vi.useFakeTimers(INTENT_TIMERS);
     try {
-      const { container } = renderOpenCard();
+      const { container } = renderOpenElement();
       await settle(0);
-      const author = container.querySelector('[data-card-association-block="author"]') as HTMLElement;
+      const author = container.querySelector('[data-element-association-section="author"]') as HTMLElement;
       const [one, two] = Array.from(
-        author.querySelectorAll<HTMLElement>('[data-card-association-item="button"]'),
+        author.querySelectorAll<HTMLElement>('[data-element-association-item="button"]'),
       );
       // The panel feeds the pointer's speed: a pointer still moving along the
       // row past the delay opens nothing until it rests.
@@ -3867,19 +3867,19 @@ describe("Detail association blocks", () => {
   it("reads again on vault-refreshed and keeps a newer answer over an older one", async () => {
     setViewportWidth(1400);
     let refreshed = false;
-    listCardAssociationsMock.mockImplementation(async () => (
+    listElementAssociationsMock.mockImplementation(async () => (
       refreshed
         ? { generation: 3, slug: "open", groups: [group("address", "u", ["older"])] }
         : { generation: 9, slug: "open", groups: [group("address", "u", ["newer"])] }
     ));
-    renderOpenCard();
+    renderOpenElement();
     expect(await screen.findByText("newer")).toBeInTheDocument();
-    const callsBefore = listCardAssociationsMock.mock.calls.length;
+    const callsBefore = listElementAssociationsMock.mock.calls.length;
     refreshed = true;
     act(() => {
       window.dispatchEvent(new Event("vault-refreshed"));
     });
-    await waitFor(() => expect(listCardAssociationsMock.mock.calls.length).toBeGreaterThan(callsBefore));
+    await waitFor(() => expect(listElementAssociationsMock.mock.calls.length).toBeGreaterThan(callsBefore));
     await act(async () => {
       await Promise.resolve();
     });
@@ -3887,13 +3887,13 @@ describe("Detail association blocks", () => {
     expect(screen.queryByText("older")).toBeNull();
   });
 
-  it("draws no block for a card without associations or when the read fails", async () => {
+  it("draws no section for an element without associations or when the read fails", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    listCardAssociationsMock.mockRejectedValue(new Error("index busy"));
-    const { container } = renderOpenCard();
-    await waitFor(() => expect(listCardAssociationsMock).toHaveBeenCalled());
+    listElementAssociationsMock.mockRejectedValue(new Error("index busy"));
+    const { container } = renderOpenElement();
+    await waitFor(() => expect(listElementAssociationsMock).toHaveBeenCalled());
     await waitFor(() => expect(error).toHaveBeenCalled());
-    expect(container.querySelector("[data-card-association-block]")).toBeNull();
+    expect(container.querySelector("[data-element-association-section]")).toBeNull();
     expect(await screen.findByText("Related notes")).toBeInTheDocument();
     error.mockRestore();
   });
@@ -3902,13 +3902,13 @@ describe("Detail association blocks", () => {
 // SPEC_DEEP_AUDIT.md, Е6.8: the file `Delete media file?` names may be gone or
 // in iCloud; its preview keeps the tile, never the broken-image icon.
 describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.5)", () => {
-  const listCardAssociationsMock = vi.mocked(listCardAssociations);
+  const listElementAssociationsMock = vi.mocked(listElementAssociations);
   const initialViewportWidth = window.innerWidth;
   const restingPoint = { clientX: 100, clientY: 100 };
   const movedPoint = { clientX: 101, clientY: 100 };
 
   function note(slug: string, related_notes: string[] = []): IndexedElement {
-    return block({
+    return element({
       id: slug.length + slug.charCodeAt(0),
       slug,
       title: null,
@@ -3921,7 +3921,7 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
   function panel(current: IndexedElement, onOpenRelatedNote = vi.fn()) {
     return (
       <Detail
-        block={current}
+        element={current}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -3949,13 +3949,13 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
   };
 
   const rowOf = (name: string) =>
-    screen.getByRole("button", { name: new RegExp(`^${name}`) }).closest("[data-card-row]") as HTMLElement;
+    screen.getByRole("button", { name: new RegExp(`^${name}`) }).closest("[data-element-row]") as HTMLElement;
   const preview = () => document.querySelector("[data-related-note-hover-preview]");
 
   /** No plate, no commands, no preview, however long the pointer rests. */
   const expectSilence = () => {
-    expect(document.querySelector("[data-card-row].state-active")).toBeNull();
-    expect(document.querySelector("[data-card-row-actions]")).toBeNull();
+    expect(document.querySelector("[data-element-row].state-active")).toBeNull();
+    expect(document.querySelector("[data-element-row-actions]")).toBeNull();
     expect(preview()).toBeNull();
   };
 
@@ -3968,7 +3968,7 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
 
   const expectAnswer = async (row: HTMLElement, name: string) => {
     expect(row).toHaveClass("state-active");
-    expect(row.querySelector("[data-card-row-actions]")).toHaveAttribute("data-visible", "true");
+    expect(row.querySelector("[data-element-row-actions]")).toHaveAttribute("data-visible", "true");
     await settle(HOVER_INTENT.scrollSettleMs + HOVER_PREVIEW_COLD_OPEN_DELAY_MS + HOVER_INTENT.velocityWindowMs);
     await settle(HOVER_INTENT.fadeInMs + 20);
     expect(preview()).toHaveTextContent(`Body of ${name}`);
@@ -3977,10 +3977,10 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
   beforeEach(() => {
     setViewportWidth(1400);
     vi.useFakeTimers(INTENT_TIMERS);
-    getBlockMock.mockReset();
-    getBlockMock.mockImplementation(async (slug: string) => note(slug));
-    listCardAssociationsMock.mockReset();
-    listCardAssociationsMock.mockImplementation(async (slug: string) => ({ generation: 1, slug, groups: [] }));
+    getElementMock.mockReset();
+    getElementMock.mockImplementation(async (slug: string) => note(slug));
+    listElementAssociationsMock.mockReset();
+    listElementAssociationsMock.mockImplementation(async (slug: string) => ({ generation: 1, slug, groups: [] }));
   });
 
   afterEach(() => {
@@ -3988,7 +3988,7 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
     setViewportWidth(initialViewportWidth);
   });
 
-  it("keeps a pressed row's new card silent until the pointer really moves", async () => {
+  it("keeps a pressed row's new element silent until the pointer really moves", async () => {
     const onOpenRelatedNote = vi.fn();
     const { rerender } = render(panel(note("open", ["before-one", "before-two"]), onOpenRelatedNote));
     await settle();
@@ -4019,7 +4019,7 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
     await expectAnswer(under, "after-one");
   });
 
-  it("lets go of a row whose key the new card shares", async () => {
+  it("lets go of a row whose key the new element shares", async () => {
     const { rerender } = render(panel(note("open", ["shared"])));
     await settle();
     fireEvent.pointerMove(rowOf("shared"), { clientX: 99, clientY: 100 });
@@ -4037,16 +4037,16 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
     await expectAnswer(rowOf("shared"), "shared");
   });
 
-  it("holds an opened card's rows and an association block's rows to the same rule", async () => {
-    listCardAssociationsMock.mockImplementation(async (slug: string) => ({
+  it("holds an opened element's rows and an association section's rows to the same rule", async () => {
+    listElementAssociationsMock.mockImplementation(async (slug: string) => ({
       generation: 1,
       slug,
-      groups: [{ kind: "author", label: "@author", elements: [lightBlock({ slug: "by-author", body: "Body of by-author" })] }],
+      groups: [{ kind: "author", label: "@author", elements: [lightElement({ slug: "by-author", body: "Body of by-author" })] }],
     }));
     const { container } = render(panel(note("open")));
     await settle();
 
-    const row = container.querySelector('[data-card-association-item="button"]') as HTMLElement;
+    const row = container.querySelector('[data-element-association-item="button"]') as HTMLElement;
     reportArrivalUnder(row);
     await settle(HOVER_PREVIEW_COLD_OPEN_DELAY_MS);
     expectSilence();
@@ -4055,10 +4055,10 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
     await expectAnswer(row, "by-author");
   });
 
-  it("stays silent when a row's card arrives under a pointer that moved over its placeholder", async () => {
-    let arrive: (card: IndexedElement) => void = () => {};
+  it("stays silent when a row's element arrives under a pointer that moved over its placeholder", async () => {
+    let arrive: (element: IndexedElement) => void = () => {};
     const late = new Promise<IndexedElement>((resolve) => { arrive = resolve; });
-    getBlockMock.mockImplementation((slug: string) => (
+    getElementMock.mockImplementation((slug: string) => (
       slug === "late" ? late : Promise.resolve(note(slug))
     ));
     const { container } = render(panel(note("open", ["late"])));
@@ -4137,24 +4137,24 @@ describe("Delete media file? preview", () => {
   });
 });
 
-// SPEC_DEEP_AUDIT.md, Е6.13: an open card of the feed carries only the start
-// of its text. When the file cannot be read, the card says it shows only
+// SPEC_DEEP_AUDIT.md, Е6.13: an open element of the feed carries only the start
+// of its text. When the file cannot be read, the element says it shows only
 // that start, in the tab's notice; before, the start stood as the whole text
 // and the failure went to the console.
-describe("an open card whose text could not be read", () => {
+describe("an open element whose text could not be read", () => {
   it("says it shows only the beginning of the text", async () => {
     clearActionFailures();
-    vi.mocked(getBlock).mockRejectedValue(new Error("The file is in iCloud and could not be read."));
-    const light = lightBlock({
-      slug: "test-block",
-      title: "Test Block",
+    vi.mocked(getElement).mockRejectedValue(new Error("The file is in iCloud and could not be read."));
+    const light = lightElement({
+      slug: "test-element",
+      title: "Test Element",
       url: "https://example.com/article",
       body: "A long beginning ".repeat(20),
     });
     render(
       <>
         <Detail
-          block={light}
+          element={light}
           vaultPath="/tmp/fixture" thumbsRootPath="/tmp/thumbs" tags={[]}
           onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
           onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -4166,18 +4166,18 @@ describe("an open card whose text could not be read", () => {
     expect(await screen.findByText("Could not read the element")).toBeInTheDocument();
     expect(screen.getByText("The open element shows only the beginning of its text.")).toBeInTheDocument();
     expect(screen.getByText("The file is in iCloud and could not be read.")).toBeInTheDocument();
-    vi.mocked(getBlock).mockReset();
+    vi.mocked(getElement).mockReset();
     clearActionFailures();
   });
 });
 
 // One media frame for pictures and videos and one height limit
-// (SPEC_FRONTEND.md, «Раскладка открытой карточки», Р5 to Р7).
-describe("an open card's media frame", () => {
-  function renderCard(b: IndexedElement) {
+// (SPEC_FRONTEND.md, «Раскладка открытого элемента», Р5 to Р7).
+describe("an open element's media frame", () => {
+  function renderElement(b: IndexedElement) {
     return render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[]}
         onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
         onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -4187,12 +4187,12 @@ describe("an open card's media frame", () => {
 
   const videoTile = (width: number, height: number) => JSON.stringify({
     kind: "image",
-    primary_preview_path: "Cards/test-block.jpg",
-    tiles: [{ source_path: "Media/clip.mp4", preview_path: "Cards/test-block.preview-1.jpg", width, height, is_video: true, is_video_poster: true }],
+    primary_preview_path: "Elements/test-element.jpg",
+    tiles: [{ source_path: "Media/clip.mp4", preview_path: "Elements/test-element.preview-1.jpg", width, height, is_video: true, is_video_poster: true }],
   });
 
   it("carries the one height limit from the root to every media frame", () => {
-    const { container } = renderCard(block({ body: "![[clip.mp4]]\n\n![[photo.jpg]]" }));
+    const { container } = renderElement(element({ body: "![[clip.mp4]]\n\n![[photo.jpg]]" }));
     const root = container.querySelector<HTMLElement>("[data-detail-root]")!;
     expect(root.style.getPropertyValue("--detail-media-max-height")).toBe("85vh");
     const frames = container.querySelectorAll("[data-detail-media-action-frame]");
@@ -4200,16 +4200,16 @@ describe("an open card's media frame", () => {
     for (const frame of frames) {
       expect(frame).toHaveClass("max-h-[var(--detail-media-max-height)]");
     }
-    // No element keeps a limit of its own.
+    // No node keeps a limit of its own.
     expect(container.querySelectorAll('[class*="85vh"]')).toHaveLength(0);
   });
 
-  it("takes the height limit of its own frame in the card's window (SPEC_ELEMENT_PEEK.md, О8)", async () => {
+  it("takes the height limit of its own frame in the element's window (SPEC_ELEMENT_PEEK.md, О8)", async () => {
     const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
     try {
       const { container } = render(
         <Detail
-          block={block({ body: "![[photo.jpg]]" })}
+          element={element({ body: "![[photo.jpg]]" })}
           sizedBy="frame"
           vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[]}
           onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
@@ -4225,7 +4225,7 @@ describe("an open card's media frame", () => {
   });
 
   it("draws a body video in the frame of its recorded size, the video filling it", () => {
-    const { container } = renderCard(block({ body: "Text before.\n\n![[clip.mp4]]", preview_manifest: videoTile(1080, 1920) }));
+    const { container } = renderElement(element({ body: "Text before.\n\n![[clip.mp4]]", preview_manifest: videoTile(1080, 1920) }));
     const frame = container.querySelector<HTMLElement>("[data-article-media-stack] [data-detail-video]")!;
     expect(frame.style.aspectRatio).toBe("1080 / 1920");
     expect(frame.style.maxWidth).toBe("100%");
@@ -4233,7 +4233,7 @@ describe("an open card's media frame", () => {
   });
 
   it("frames a body video without a recorded size by the size its metadata reports", () => {
-    const { container } = renderCard(block({ body: "![[clip.mp4]]" }));
+    const { container } = renderElement(element({ body: "![[clip.mp4]]" }));
     const frame = container.querySelector<HTMLElement>("[data-detail-video]")!;
     const video = frame.querySelector("video")!;
     expect(frame.style.aspectRatio).toBe("");
@@ -4245,8 +4245,8 @@ describe("an open card's media frame", () => {
   });
 
   it("keeps the recorded frame while the video's proportion matches, and takes the video's when it is turned", () => {
-    const clip = block({ element_kind: "media", frontmatter_type: "video", url: null, media_file: "Media/clip.mp4", width: 1920, height: 1080 });
-    const { container } = renderCard(clip);
+    const clip = element({ element_kind: "media", frontmatter_type: "video", url: null, media_file: "Media/clip.mp4", width: 1920, height: 1080 });
+    const { container } = renderElement(clip);
     const frame = container.querySelector<HTMLElement>("[data-detail-video]")!;
     const video = frame.querySelector("video")!;
     expect(frame.style.aspectRatio).toBe("1920 / 1080");
@@ -4259,7 +4259,7 @@ describe("an open card's media frame", () => {
   });
 
   it("centres the article's lead video, its space under it outside the frame", () => {
-    const { container } = renderCard(block({
+    const { container } = renderElement(element({
       url: "https://www.youtube.com/watch?v=9KDDhAOyv9k",
       media_file: "Media/film.mp4",
       width: 1280,
@@ -4274,23 +4274,23 @@ describe("an open card's media frame", () => {
   });
 });
 
-// A link's page picture in the one media frame, one path for the link card
-// and a media card that shows a link (SPEC_FRONTEND.md, «Раскладка открытой
-// карточки», Р9; user's decision of 16.10.2026). It is no media asset, so ⤢
+// A link's page picture in the one media frame, one path for the link element
+// and a media element that shows a link (SPEC_FRONTEND.md, «Раскладка открытого
+// элемента», Р9; user's decision of 16.10.2026). It is no media asset, so ⤢
 // and a click are its only controls (SPEC_MEDIA_ASSET_ACTIONS.md,
 // «Картинка страницы у ссылки»).
-describe("an open link card's page picture", () => {
-  const PREVIEW_SRC = "asset://localhost//tmp/thumbs/test-block.jpg";
+describe("an open link element's page picture", () => {
+  const PREVIEW_SRC = "asset://localhost//tmp/thumbs/test-element.jpg";
 
   beforeEach(() => {
-    getBlockMock.mockReset();
-    getBlockMock.mockResolvedValue(null);
+    getElementMock.mockReset();
+    getElementMock.mockResolvedValue(null);
   });
 
   function pagePictureManifest(size: { width: number; height: number } | null) {
     return JSON.stringify({
       kind: "image",
-      primary_preview_path: "test-block.jpg",
+      primary_preview_path: "test-element.jpg",
       width: size?.width ?? null,
       height: size?.height ?? null,
       tiles: [{ source_path: "Media/og.png", width: size?.width ?? null, height: size?.height ?? null, is_video: false, is_video_poster: false }],
@@ -4298,9 +4298,9 @@ describe("an open link card's page picture", () => {
     });
   }
 
-  function linkBlock(cardKind: "link" | "media", size: { width: number; height: number } | null) {
-    return block({
-      element_kind: cardKind,
+  function linkElement(elementKind: "link" | "media", size: { width: number; height: number } | null) {
+    return element({
+      element_kind: elementKind,
       frontmatter_type: "link",
       title: "Page Title",
       description: "The page's description.",
@@ -4315,7 +4315,7 @@ describe("an open link card's page picture", () => {
   function renderLink(b: IndexedElement, onOpenImagePreview = vi.fn()) {
     return render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[]}
         onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
         onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -4324,8 +4324,8 @@ describe("an open link card's page picture", () => {
     );
   }
 
-  it.each(["link", "media"] as const)("draws a 3:1 page picture in a frame of its own proportion, without the grey 16:9 box (%s card)", (cardKind) => {
-    const { container } = renderLink(linkBlock(cardKind, { width: 1200, height: 400 }));
+  it.each(["link", "media"] as const)("draws a 3:1 page picture in a frame of its own proportion, without the grey 16:9 box (%s element)", (elementKind) => {
+    const { container } = renderLink(linkElement(elementKind, { width: 1200, height: 400 }));
     const column = container.querySelector("[data-detail-article-column]")!;
     expect(column.querySelector(".aspect-video")).toBeNull();
     expect(column.querySelector(".bg-accent")).toBeNull();
@@ -4347,7 +4347,7 @@ describe("an open link card's page picture", () => {
   });
 
   it("frames a page picture without a recorded size by the size it loads with", () => {
-    const { container } = renderLink(linkBlock("link", null));
+    const { container } = renderLink(linkElement("link", null));
     const frame = container.querySelector<HTMLElement>("[data-detail-link-picture] [data-detail-image]")!;
     expect(frame.style.aspectRatio).toBe("");
     const image = frame.querySelector("img")!;
@@ -4359,7 +4359,7 @@ describe("an open link card's page picture", () => {
 
   it("gives the page picture ⤢ and a click into the viewer, without the media menu", async () => {
     const onOpenImagePreview = vi.fn();
-    const { container } = renderLink(linkBlock("link", { width: 1200, height: 400 }), onOpenImagePreview);
+    const { container } = renderLink(linkElement("link", { width: 1200, height: 400 }), onOpenImagePreview);
     const picture = container.querySelector<HTMLElement>("[data-detail-link-picture]")!;
     const controls = picture.querySelector("[data-detail-media-action-menu]")!;
     expect(controls).toHaveClass("right-2", "top-2", "opacity-0", "group-hover/detail-media:opacity-100");
@@ -4386,7 +4386,7 @@ describe("an open link card's page picture", () => {
   });
 
   it("removes the page picture with its frame and controls when it will not load", () => {
-    const { container } = renderLink(linkBlock("link", { width: 1200, height: 400 }));
+    const { container } = renderLink(linkElement("link", { width: 1200, height: 400 }));
     fireEvent.error(container.querySelector("[data-detail-link-picture] [data-detail-image] img")!);
     expect(container.querySelector("[data-detail-link-picture]")).toBeNull();
     expect(container.querySelector("[data-detail-media-expand-button]")).toBeNull();
@@ -4396,22 +4396,22 @@ describe("an open link card's page picture", () => {
 
 // A recorded size of another proportion than the picture's own is wrong: the
 // frame takes the original's size once it loads, as a video's frame does
-// (SPEC_FRONTEND.md, «Раскладка открытой карточки», Р6; user's decision of
+// (SPEC_FRONTEND.md, «Раскладка открытого элемента», Р6; user's decision of
 // 16.10.2026).
-describe("an open card's picture whose record has a wrong size", () => {
+describe("an open element's picture whose record has a wrong size", () => {
   beforeEach(() => {
-    getBlockMock.mockReset();
-    getBlockMock.mockResolvedValue(null);
+    getElementMock.mockReset();
+    getElementMock.mockResolvedValue(null);
   });
 
-  function pictureBlock(width: number, height: number) {
-    return block({ element_kind: "media", frontmatter_type: "image", url: null, media_file: "Media/wide.jpg", width, height });
+  function pictureElement(width: number, height: number) {
+    return element({ element_kind: "media", frontmatter_type: "image", url: null, media_file: "Media/wide.jpg", width, height });
   }
 
   function renderPicture(b: IndexedElement) {
     const view = render(
       <Detail
-        block={b}
+        element={b}
         vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[]}
         onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
         onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -4433,7 +4433,7 @@ describe("an open card's picture whose record has a wrong size", () => {
   }
 
   it("takes a 16:9 original's proportion over a stored 1077 × 1500, the controls at the picture's corner", () => {
-    const stored = pictureBlock(1077, 1500);
+    const stored = pictureElement(1077, 1500);
     const { frame, preview, original, container, contentWidth } = renderPicture(stored);
     expect(frame.style.aspectRatio).toBe("1077 / 1500");
     expect(contentWidth()).toBe(String(detailContentFullWidth(stored, window.innerHeight)));
@@ -4457,7 +4457,7 @@ describe("an open card's picture whose record has a wrong size", () => {
   });
 
   it("keeps the recorded frame when the original's proportion is within the tolerance", () => {
-    const stored = pictureBlock(1600, 1200);
+    const stored = pictureElement(1600, 1200);
     const { frame, original, contentWidth } = renderPicture(stored);
     const geometry = frame.getAttribute("style");
     const width = contentWidth();
@@ -4469,10 +4469,10 @@ describe("an open card's picture whose record has a wrong size", () => {
   });
 });
 
-/// SPEC_MENU_WINDOW.md, group В: the menus of an open card's content go to
+/// SPEC_MENU_WINDOW.md, group В: the menus of an open element's content go to
 /// the menu panel when the menu mode is `window`, each with its one
-/// description, and their choices come back to the card's own handlers.
-describe("an open card's menus in the menu panel", () => {
+/// description, and their choices come back to the element's own handlers.
+describe("an open element's menus in the menu panel", () => {
   interface OpenRequest {
     menu: number;
     anchor: { x: number; y: number; width: number; height: number };
@@ -4501,13 +4501,13 @@ describe("an open card's menus in the menu panel", () => {
     return spec.entries.map((entry) => ("id" in entry ? entry.id : entry.kind));
   }
 
-  function renderImage(handlers: { onCreateMediaAssetCard?: () => Promise<void>; onRenameMediaAsset?: () => Promise<void> } = {}) {
+  function renderImage(handlers: { onCreateMediaAssetElement?: () => Promise<void>; onRenameMediaAsset?: () => Promise<void> } = {}) {
     return render(<Detail
-      block={block({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
+      element={element({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
       vaultPath="/tmp/fixture" thumbsRootPath="/tmp/thumbs" tags={[{ tag: "Biology", count: 3 }]} currentTag="Biology"
       onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
       onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
-      onCreateMediaAssetCard={handlers.onCreateMediaAssetCard} onRenameMediaAsset={handlers.onRenameMediaAsset} />);
+      onCreateMediaAssetElement={handlers.onCreateMediaAssetElement} onRenameMediaAsset={handlers.onRenameMediaAsset} />);
   }
 
   beforeEach(() => {
@@ -4634,12 +4634,12 @@ describe("an open card's menus in the menu panel", () => {
     }
   });
 
-  it("carries out the panel's choices with the card's handlers, and tells the panel why a copy failed", async () => {
+  it("carries out the panel's choices with the element's handlers, and tells the panel why a copy failed", async () => {
     copyMediaAssetToClipboardMock.mockRejectedValueOnce({ kind: "media_not_found", media_ref: "photo.jpg" });
-    const onCreateMediaAssetCard = vi.fn()
+    const onCreateMediaAssetElement = vi.fn()
       .mockRejectedValueOnce({ kind: "internal", message: "The disk is full." })
       .mockResolvedValueOnce(undefined);
-    const { container } = renderImage({ onCreateMediaAssetCard });
+    const { container } = renderImage({ onCreateMediaAssetElement });
     fireEvent.contextMenu(container.querySelector<HTMLElement>("[data-detail-media-action-frame]")!, { clientX: 60, clientY: 40 });
     await waitFor(() => expect(opens()).toHaveLength(1));
 
@@ -4653,25 +4653,25 @@ describe("an open card's menus in the menu panel", () => {
     // A copy that failed keeps the menu: the source closes nothing.
     expect(invokes("menu_panel_close")).toEqual([]);
 
-    // Create Element: a card that could not be made is answered with why,
-    // and the menu stays; a card made in the collection chosen closes it.
+    // Create Element: an element that could not be made is answered with why,
+    // and the menu stays; an element made in the collection chosen closes it.
     const create = (request: number, collection: string | null) => toSource(1, request, {
       kind: "action",
       request,
       action: { kind: "widget", id: "create.picker", action: { kind: "create_element", collection, new_collection: false } },
     });
     create(2, null);
-    await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), ""));
+    await waitFor(() => expect(onCreateMediaAssetElement).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), ""));
     await waitFor(() => expect(invokes("menu_panel_answer")).toContainEqual({ menu: 1, request: 2, answer: { kind: "failed", message: "The disk is full." } }));
     expect(invokes("menu_panel_close")).toEqual([]);
     create(3, "Biology");
-    await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenLastCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), "Biology"));
+    await waitFor(() => expect(onCreateMediaAssetElement).toHaveBeenLastCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), "Biology"));
     await waitFor(() => expect(invokes("menu_panel_close")).toHaveLength(1));
-    expect(onCreateMediaAssetCard).toHaveBeenCalledTimes(2);
+    expect(onCreateMediaAssetElement).toHaveBeenCalledTimes(2);
     // The menu closed: the panel hears no answer to the choice that closed it.
     expect(invokes("menu_panel_answer").filter((call) => (call as { request: number }).request === 3)).toEqual([]);
 
-    // A command with a window of its own: the window opens on the card's page.
+    // A command with a window of its own: the window opens on the element's page.
     fireEvent.contextMenu(container.querySelector<HTMLElement>("[data-detail-media-action-frame]")!, { clientX: 60, clientY: 40 });
     await waitFor(() => expect(opens()).toHaveLength(2));
     const again = opens()[1]!.menu;
@@ -4679,12 +4679,12 @@ describe("an open card's menus in the menu panel", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
-  it("does not close a menu opened after a card was chosen in the last one", async () => {
+  it("does not close a menu opened after an element was chosen in the last one", async () => {
     let settle: () => void = () => {};
-    const onCreateMediaAssetCard = vi.fn(() => new Promise<void>((resolve) => {
+    const onCreateMediaAssetElement = vi.fn(() => new Promise<void>((resolve) => {
       settle = resolve;
     }));
-    const { container } = renderImage({ onCreateMediaAssetCard });
+    const { container } = renderImage({ onCreateMediaAssetElement });
     const frame = container.querySelector<HTMLElement>("[data-detail-media-action-frame]")!;
     fireEvent.contextMenu(frame, { clientX: 60, clientY: 40 });
     await waitFor(() => expect(opens()).toHaveLength(1));
@@ -4694,8 +4694,8 @@ describe("an open card's menus in the menu panel", () => {
       request: 1,
       action: { kind: "widget", id: "create.picker", action: { kind: "create_element", collection: "Biology", new_collection: false } },
     });
-    await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenCalledTimes(1));
-    // Escape in the panel while the card is made, then a right click again.
+    await waitFor(() => expect(onCreateMediaAssetElement).toHaveBeenCalledTimes(1));
+    // Escape in the panel while the element is made, then a right click again.
     toSource(first, 2, { kind: "closed", reason: "escape", key_returned: true });
     await act(async () => {});
     fireEvent.contextMenu(frame, { clientX: 60, clientY: 40 });
@@ -4707,12 +4707,12 @@ describe("an open card's menus in the menu panel", () => {
     expect(invokes("menu_panel_close")).toEqual([]);
   });
 
-  it("asks the panel for Create Element of a selected text, and the bar goes once the card is made", async () => {
+  it("asks the panel for Create Element of a selected text, and the bar goes once the element is made", async () => {
     const onTextSelectionDrop = vi.fn()
       .mockRejectedValueOnce({ kind: "stale_selection" })
       .mockResolvedValueOnce(undefined);
     const { container } = render(<Detail
-      block={block({ body: "Alpha beta gamma", body_hash: "body-hash-1" })}
+      element={element({ body: "Alpha beta gamma", body_hash: "body-hash-1" })}
       vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[{ tag: "Biology", count: 3 }]}
       onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
       onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -4748,7 +4748,7 @@ describe("an open card's menus in the menu panel", () => {
       request,
       action: { kind: "widget", id: "create.picker", action: { kind: "create_element", collection: "Biology", new_collection: false } },
     });
-    // A card that could not be made keeps the menu and the bar: the picker
+    // An element that could not be made keeps the menu and the bar: the picker
     // hears why.
     choose(1);
     await waitFor(() => expect(invokes("menu_panel_answer")).toEqual([
@@ -4756,7 +4756,7 @@ describe("an open card's menus in the menu panel", () => {
     ]));
     expect(invokes("menu_panel_close")).toEqual([]);
     expect(document.querySelector("[data-text-selection-action-bar]")).not.toBeNull();
-    // The card is made: the card's page closes the menu, and the bar goes.
+    // The element is made: the element's page closes the menu, and the bar goes.
     choose(2);
     await waitFor(() => expect(onTextSelectionDrop).toHaveBeenLastCalledWith(expect.objectContaining({ selectedText: "beta" }), "Biology"));
     await waitFor(() => expect(invokes("menu_panel_close")).toEqual([expect.objectContaining({ menu: 1, reason: "source" })]));
@@ -4778,7 +4778,7 @@ describe("an open card's menus in the menu panel", () => {
 
     // The download starts elsewhere: the menu in the panel no longer offers it.
     act(() => {
-      window.dispatchEvent(new CustomEvent("source-video-download", { detail: { payload: { slug: "test-block", state: "preparing" } } }));
+      window.dispatchEvent(new CustomEvent("source-video-download", { detail: { payload: { slug: "test-element", state: "preparing" } } }));
     });
     await waitFor(() => expect(invokes("menu_panel_update")).not.toEqual([]));
     const update = invokes("menu_panel_update").at(-1) as { spec: MenuSpec };

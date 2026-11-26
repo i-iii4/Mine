@@ -80,7 +80,7 @@ describe("The graph's Display panel (SPEC_GRAPH_VIEW.md, «Панель граф
 
   it("offers one Links group with Wikilinks and Related notes, both on by default, and no switch for collections", async () => {
     await openMenu();
-    // The open card's view follows (SPEC_ELEMENT_PEEK.md, О1).
+    // The open element's view follows (SPEC_ELEMENT_PEEK.md, О1).
     const groups = screen.getAllByRole("group");
     expect(groups.map((group) =>
       document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
@@ -99,12 +99,12 @@ describe("The graph's Display panel (SPEC_GRAPH_VIEW.md, «Панель граф
     for (const item of screen.getAllByRole("menuitemcheckbox")) {
       expect(item).toHaveClass("min-h-row", "px-plate", "text-base");
       expect(item).not.toHaveClass("pl-8");
-      expect(item.firstElementChild).toHaveAttribute("data-card-menu-icon-slot");
+      expect(item.firstElementChild).toHaveAttribute("data-menu-icon-slot");
     }
     const on = screen.getByRole("menuitemcheckbox", { name: "Wikilinks" });
-    expect(on.querySelector("[data-card-menu-icon-slot] svg")).toHaveClass("size-[13px]");
+    expect(on.querySelector("[data-menu-icon-slot] svg")).toHaveClass("size-[13px]");
     const off = screen.getByRole("menuitemcheckbox", { name: "Related notes" });
-    expect(off.querySelector("[data-card-menu-icon-slot] svg")).toBeNull();
+    expect(off.querySelector("[data-menu-icon-slot] svg")).toBeNull();
   });
 
   it("marks the stored switches when it opens", async () => {

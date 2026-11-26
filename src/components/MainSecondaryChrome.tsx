@@ -12,9 +12,9 @@ import type {
 } from "@/types";
 import { ChromeActions } from "./ChromeRow";
 import { ChromeNameField, type ChromeNameFieldHandle } from "./ChromeNameField";
-import { CardMoreMenu } from "./CardHoverMenu";
+import { ElementMoreMenu } from "./ElementHoverMenu";
 import { ChromeCloseButton } from "./ChromeCloseButton";
-import { renameErrorMessage } from "./RenameBlockDialog";
+import { renameErrorMessage } from "./RenameElementDialog";
 import { FeedDisplayMenu } from "./FeedDisplayMenu";
 import { GraphDisplayMenu } from "./GraphDisplayMenu";
 import { Button } from "./ui/button";
@@ -61,10 +61,10 @@ function MainSecondaryViewActions({
 
 /// The half of the second row over the feed: since 03.10.2026 it has no row
 /// of its own and stands after the place's name, or in its room while an open
-/// card's name stands here (DESIGN_SYSTEM.md, «Верхние ряды», «Одно название
+/// element's name stands here (DESIGN_SYSTEM.md, «Верхние ряды», «Одно название
 /// в ряду»).
 export function MainSecondaryTopBar({
-  detailBlock,
+  detailElement,
   detailEntered,
   viewMode,
   viewModeSwitch = true,
@@ -85,7 +85,7 @@ export function MainSecondaryTopBar({
   selectionActive = false,
   selectionHostRef,
 }: {
-  detailBlock?: LightElement | IndexedElement | null;
+  detailElement?: LightElement | IndexedElement | null;
   detailEntered?: boolean;
   viewMode: MainViewMode;
   /// Whether `Grid / Graph` is offered: not in an author's feed.
@@ -95,19 +95,19 @@ export function MainSecondaryTopBar({
   tags: TagCount[];
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
-  onCreateAndAssign: (tag: string, blockSlug: string) => void;
-  onRequestRename: (block: LightElement | IndexedElement) => void;
-  /// Renames the open card's file to a new name without its folder; rejects
+  onCreateAndAssign: (tag: string, elementSlug: string) => void;
+  onRequestRename: (element: LightElement | IndexedElement) => void;
+  /// Renames the open element's file to a new name without its folder; rejects
   /// with a `RenameElementError` when the name is refused.
-  onRenameFile: (block: LightElement | IndexedElement, newStem: string) => Promise<void>;
-  /// Whether a name typed for the open card would be refused, and why;
+  onRenameFile: (element: LightElement | IndexedElement, newStem: string) => Promise<void>;
+  /// Whether a name typed for the open element would be refused, and why;
   /// writes nothing.
-  onCheckFileName: (block: LightElement | IndexedElement, newStem: string) => Promise<RenameElementError | null>;
-  /// The open card's name, for the card's `Rename…` to reach.
+  onCheckFileName: (element: LightElement | IndexedElement, newStem: string) => Promise<RenameElementError | null>;
+  /// The open element's name, for the element's `Rename…` to reach.
   nameFieldRef?: Ref<ChromeNameFieldHandle>;
   onRequestDelete: (slug: string) => void;
   onDetailClose: () => void;
-  /// Chooses «Element view: Peek» and gives the open card to its window
+  /// Chooses «Element view: Peek» and gives the open element to its window
   /// (SPEC_ELEMENT_PEEK.md, О9, О16): offered while the right part holds the
   /// window, whatever «Element view» was, else absent.
   onDetailCollapse?: () => void;
@@ -115,15 +115,15 @@ export function MainSecondaryTopBar({
   /// A group selection exists: its commands take this half over.
   selectionActive?: boolean;
   /// Where the feed portals the selection's commands into.
-  selectionHostRef?: (element: HTMLDivElement | null) => void;
+  selectionHostRef?: (node: HTMLDivElement | null) => void;
 }) {
-  const detailLayerEntered = Boolean(detailBlock && detailEntered);
+  const detailLayerEntered = Boolean(detailElement && detailEntered);
   // The selection's commands belong over the feed they act on.
   const contentMainLayerEntered = !detailLayerEntered && !selectionActive;
-  const closeChromeGesture = useChromeDragGesture({ disabled: !detailBlock });
-  const collapseChromeGesture = useChromeDragGesture({ disabled: !detailBlock || !onDetailCollapse });
+  const closeChromeGesture = useChromeDragGesture({ disabled: !detailElement });
+  const collapseChromeGesture = useChromeDragGesture({ disabled: !detailElement || !onDetailCollapse });
 
-  // An open card's name never stands with the place's name in the row
+  // An open element's name never stands with the place's name in the row
   // (topRowPath.ts; user's decision of 11.11.2026): it takes the place's room,
   // from the window's edge or the line of the sidebar's segment, and no line
   // stands before it.
@@ -134,7 +134,7 @@ export function MainSecondaryTopBar({
       // When the row cannot hold the selection's commands, this half moves
       // into a second row right under it (SPEC_NARROW_WINDOW.md, У10;
       // useTopRowWrap.ts): global.css places it by the shell's
-      // `data-top-row`. Nothing else of the half ever does: an open card's
+      // `data-top-row`. Nothing else of the half ever does: an open element's
       // name ends in an ellipsis as before.
       data-top-row-bar=""
       // In the second row it stands from the sidebar's width, which does
@@ -148,7 +148,7 @@ export function MainSecondaryTopBar({
       {/* The selection replaces this half's ordinary content, the view
           switch, not the whole row: its commands sit over the feed they act
           on. The host stays mounted so the feed's portal target exists before
-          the first selected card. */}
+          the first selected element. */}
       <div
         className={cn(
           "main-secondary-bar-layer absolute inset-0 z-10",
@@ -162,7 +162,7 @@ export function MainSecondaryTopBar({
       </div>
       {/* The one layer in the half's flow: the other layers lie over it, and
           its width is the half's least. The 4 px before the controls are the
-          open card's between its name and its commands (`gap-1`, below). */}
+          open element's between its name and its commands (`gap-1`, below). */}
       <div
         className="main-secondary-bar-layer h-full min-w-0 flex-1 pl-1"
         data-entered={contentMainLayerEntered ? "true" : "false"}
@@ -174,7 +174,7 @@ export function MainSecondaryTopBar({
           onViewModeChange={onViewModeChange}
         />
       </div>
-      {detailBlock && (
+      {detailElement && (
         <div
           // The name's pill keeps the 8 px the place's name keeps from the
           // window's edge or the segment's line.
@@ -182,15 +182,15 @@ export function MainSecondaryTopBar({
           data-entered={detailLayerEntered ? "true" : "false"}
           data-secondary-detail-top-menu=""
         >
-          <DetailCardFileName
-            block={detailBlock}
+          <DetailElementFileName
+            element={detailElement}
             onRename={onRenameFile}
             onCheck={onCheckFileName}
             fieldRef={nameFieldRef}
           />
           <ChromeActions className="ml-auto">
-          <CardMoreMenu
-            block={detailBlock}
+          <ElementMoreMenu
+            element={detailElement}
             vaultPath={vaultPath}
             tags={tags}
             currentTag={currentTag}
@@ -203,7 +203,7 @@ export function MainSecondaryTopBar({
             openRequestSequence={detailMenuOpenRequestSequence}
             topChromeInteraction
           />
-          {/* Where the card's window holds its way to full page, between the
+          {/* Where the element's window holds its way to full page, between the
               menu and the close (user's decision of 30.10.2026). */}
           {onDetailCollapse && (
             <Button
@@ -227,45 +227,45 @@ export function MainSecondaryTopBar({
 }
 
 
-function isRenameBlockError(value: unknown): value is RenameElementError {
+function isRenameElementError(value: unknown): value is RenameElementError {
   return typeof value === "object" && value !== null && "kind" in value;
 }
 
 function refusalMessage(raw: unknown): string {
-  return isRenameBlockError(raw) ? renameErrorMessage(raw) : "Could not rename the file.";
+  return isRenameElementError(raw) ? renameErrorMessage(raw) : "Could not rename the file.";
 }
 
-type FileNameCheck = (block: LightElement | IndexedElement, newStem: string) => Promise<RenameElementError | null>;
+type FileNameCheck = (element: LightElement | IndexedElement, newStem: string) => Promise<RenameElementError | null>;
 
-/// The open card in the path is named by its file and renamed right there
+/// The open element in the path is named by its file and renamed right there
 /// (user's decisions of 05.10.2026), as `ChromeNameField` renames a name in
-/// the path. The open card's window names it the same way in its plate
-/// (CardPeek.tsx, SPEC_ELEMENT_PEEK.md, О9).
-export function DetailCardFileName({
-  block,
+/// the path. The open element's window names it the same way in its plate
+/// (ElementPeek.tsx, SPEC_ELEMENT_PEEK.md, О9).
+export function DetailElementFileName({
+  element,
   onRename,
   onCheck,
   fieldRef,
 }: {
-  block: LightElement | IndexedElement;
-  onRename: (block: LightElement | IndexedElement, newStem: string) => Promise<void>;
+  element: LightElement | IndexedElement;
+  onRename: (element: LightElement | IndexedElement, newStem: string) => Promise<void>;
   onCheck: FileNameCheck;
   fieldRef?: Ref<ChromeNameFieldHandle>;
 }) {
-  const fileName = getFileName(block);
+  const fileName = getFileName(element);
   return (
     <ChromeNameField
       ref={fieldRef}
       name={fileName}
       title={fileName}
       fieldLabel="Rename file"
-      check={(typed) => onCheck(block, typed).then((problem) => (
+      check={(typed) => onCheck(element, typed).then((problem) => (
         problem ? renameErrorMessage(problem) : null
       ))}
-      save={(typed) => onRename(block, typed)}
+      save={(typed) => onRename(element, typed)}
       reasonOf={refusalMessage}
-      resetKey={block.slug}
-      marker="secondary-detail-card-name"
+      resetKey={element.slug}
+      marker="secondary-detail-element-name"
     />
   );
 }

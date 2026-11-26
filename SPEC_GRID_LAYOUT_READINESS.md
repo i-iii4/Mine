@@ -67,8 +67,8 @@ card.
 | Term | Meaning |
 |---|---|
 | `layoutGenerationKey` | Route + width bucket + ordered layout fingerprint. Exact heights are valid only inside the current generation. |
-| `measuredBlockIds` | Historical C8 term for non-contiguous exact measured ids. In Phase 11 production diagnostics this slot is populated with deterministic render-ready ids. |
-| `renderReadyBlockIds` | Frontend render gate: cards with deterministic production geometry (`media`, ready word metrics, or fallback after metrics attempt settles). |
+| `measuredElementIds` | Historical C8 term for non-contiguous exact measured ids. In Phase 11 production diagnostics this slot is populated with deterministic render-ready ids. |
+| `renderReadyElementIds` | Frontend render gate: cards with deterministic production geometry (`media`, ready word metrics, or fallback after metrics attempt settles). |
 | `committedEndIndex` | Largest contiguous render-ready prefix. Diagnostic frontier, not the sole live gate. |
 | `targetCommittedEndIndex` | Background catch-up target derived from visible max index and adaptive lookahead. |
 | viewport backlog | Mounted positions that intersect the real viewport and do not yet have exact height. |
@@ -82,7 +82,7 @@ The new module boundary is pure and testable:
 // src/lib/gridLayoutReadiness.ts
 export function computeCommittedEndIndex(
   blocks: readonly LightBlock[],
-  measuredBlockIds: ReadonlySet<number>,
+  measuredElementIds: ReadonlySet<number>,
   warmedUp: boolean,
 ): number;
 
@@ -90,7 +90,7 @@ export function collectViewportFirstMeasurementBatch(input: {
   blocks: readonly LightBlock[];
   positions: readonly MasonryPosition[];
   visibleItems: readonly MasonryPosition[];
-  measuredBlockIds: ReadonlySet<number>;
+  measuredElementIds: ReadonlySet<number>;
   scrollTop: number;
   viewportHeight: number;
   targetEndIndex: number;
@@ -103,16 +103,16 @@ export function createGridLayoutReadinessDiagnostics(input: ...):
 
 Grid remains the owner of runtime geometry:
 
-1. Build deterministic card heights from `computeCardHeight(block, columnWidth,
+1. Build deterministic card heights from `computeElementHeight(block, columnWidth,
    wordWidths)`.
-2. Derive `renderReadyBlockIds` from deterministic readiness.
-3. Compute `committedEndIndex` from `renderReadyBlockIds` only for diagnostics.
+2. Derive `renderReadyElementIds` from deterministic readiness.
+3. Compute `committedEndIndex` from `renderReadyElementIds` only for diagnostics.
 4. Build `layout.positions` from deterministic heights only.
 6. Compute `visibleItems` through the existing visibility index and adaptive C7
    render window.
 7. Build a hidden measurement batch only when the dev height-drift audit is
    explicitly requested.
-8. Render each `GridItem` as live when `renderReadyBlockIds.has(block.id)`;
+8. Render each `GridItem` as live when `renderReadyElementIds.has(block.id)`;
    otherwise render the existing skeleton/provisional surface.
 
 The `visibleItems` runtime has two update paths:
@@ -153,7 +153,7 @@ blank-viewport failure through a different path.
 раскладки. Запоминаются колонки только точной раскладки, где все высоты
 настоящие: колонки раскладки на запасных высотах текста, пока грузятся шрифты,
 не держатся, и первая точная раскладка выравнивает колонки заново. Подпись
-раскладки (`buildBlockLayoutSignature`) включает `width` и `height` строки:
+раскладки (`buildElementLayoutSignature`) включает `width` и `height` строки:
 от них зависит конверт неизмеренного медиа. Колонка не держится, если из-за этого
 первая карточка окажется не в первой колонке или левее карточки останется пустая
 колонка: лента раскладывается заново, как при К2 (SPEC_GRID.md, «Форма ленты»,
@@ -250,8 +250,8 @@ window.__MINE_FEED_SCROLL_DEBUG__ = {
     visibleUnmeasuredCount: number;
     viewportUnmeasuredCount: number;
     measurementBatchSize: number;
-    measuredBlockCount: number;
-    totalBlockCount: number;
+    measuredElementCount: number;
+    totalElementCount: number;
   };
   viewport: {
     checkedAtMs: number;

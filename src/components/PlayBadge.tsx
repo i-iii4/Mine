@@ -1,14 +1,14 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Decorative play affordance drawn over a still poster. It marks a card as a
+ * Decorative play affordance drawn over a still poster. It marks an element as a
  * video whenever the live surface is not actually playing — the poster,
  * loading and failed states — so a degraded clip never sits as a bare frame
  * indistinguishable from an image. Pointer events pass through so the parent
- * card keeps click, hover and drag ownership.
+ * element keeps click, hover and drag ownership.
  *
- * Lives in its own module (not exported from Card) so `FeedVideoSurface` can
- * render it without importing Card, which would create a cycle.
+ * Lives in its own module (not exported from FeedElement) so `FeedVideoSurface` can
+ * render it without importing FeedElement, which would create a cycle.
  */
 export function PlayBadge({ className }: { className?: string }) {
   return (

@@ -11,7 +11,7 @@ import { usePreviewFileRetry } from "@/hooks/usePreviewFileRetry";
 
 type MissingAwareImageProps = Omit<ComponentProps<"img">, "src"> & {
   src: string;
-  /** The card whose preview this is, to load again once it is ready; none
+  /** The element whose preview this is, to load again once it is ready; none
    *  for a medium of the space, which has no such event. */
   slug?: string | null;
 };

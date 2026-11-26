@@ -11,9 +11,9 @@ const reaches = new Map<Element, number>();
 const realComputedStyle = window.getComputedStyle;
 
 beforeEach(() => {
-  vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
-    const style = realComputedStyle(element, pseudo);
-    const reach = reaches.get(element);
+  vi.spyOn(window, "getComputedStyle").mockImplementation((node, pseudo) => {
+    const style = realComputedStyle(node, pseudo);
+    const reach = reaches.get(node);
     if (reach === undefined) return style;
     return new Proxy(style, {
       get(target, property) {

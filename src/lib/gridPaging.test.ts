@@ -11,7 +11,7 @@ describe("refreshPageLimit", () => {
 
   it("covers everything the user scrolled through", () => {
     // The case that matters: 3 pages are on screen and an edit refreshes the
-    // route. Asking for 200 would drop 400 cards and rebuild the feed.
+    // route. Asking for 200 would drop 400 elements and rebuild the feed.
     expect(refreshPageLimit(201, 200)).toBe(400);
     expect(refreshPageLimit(600, 200)).toBe(600);
     expect(refreshPageLimit(601, 200)).toBe(800);

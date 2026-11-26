@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  blockThumbKey,
+  elementThumbKey,
   planThumbUpgrade,
   tilePosterKey,
   type ThumbUpgradeInput,
@@ -16,14 +16,14 @@ function tile(
 }
 
 describe("planThumbUpgrade", () => {
-  it("routes an image block to a single image action keyed by slug", () => {
+  it("routes an image element to a single image action keyed by slug", () => {
     const input: ThumbUpgradeInput = {
       slug: "sunset",
       mediaPath: "/vault/sunset.webp",
       kind: "image",
     };
     expect(planThumbUpgrade(input)).toEqual([
-      { kind: "image", key: blockThumbKey("sunset"), slug: "sunset", mediaPath: "/vault/sunset.webp" },
+      { kind: "image", key: elementThumbKey("sunset"), slug: "sunset", mediaPath: "/vault/sunset.webp" },
     ]);
   });
 
@@ -38,7 +38,7 @@ describe("planThumbUpgrade", () => {
     expect(planThumbUpgrade(input)).toEqual([
       {
         kind: "image",
-        key: blockThumbKey("sunset"),
+        key: elementThumbKey("sunset"),
         slug: "sunset",
         mediaPath: "/vault/sunset.heic",
         revision: "2048:1760000000000000000",
@@ -46,18 +46,18 @@ describe("planThumbUpgrade", () => {
     ]);
   });
 
-  it("routes a video block to a single video action keyed by slug", () => {
+  it("routes a video element to a single video action keyed by slug", () => {
     const input: ThumbUpgradeInput = {
       slug: "clip",
       mediaPath: "/vault/clip.mp4",
       kind: "video",
     };
     expect(planThumbUpgrade(input)).toEqual([
-      { kind: "video", key: blockThumbKey("clip"), slug: "clip", mediaPath: "/vault/clip.mp4" },
+      { kind: "video", key: elementThumbKey("clip"), slug: "clip", mediaPath: "/vault/clip.mp4" },
     ]);
   });
 
-  it("emits only tile actions when the block media path is empty", () => {
+  it("emits only tile actions when the element media path is empty", () => {
     const posters = [
       tile("a.jpg", "/vault/a.mp4"),
       tile("b.jpg", "/vault/b.avif", "image"),
@@ -74,7 +74,7 @@ describe("planThumbUpgrade", () => {
     ]);
   });
 
-  it("emits the block action and every tile action together", () => {
+  it("emits the element action and every tile action together", () => {
     const posters = [tile("t.jpg", "/vault/t.mp4")];
     const input: ThumbUpgradeInput = {
       slug: "mixed",
@@ -83,7 +83,7 @@ describe("planThumbUpgrade", () => {
       tilePosters: posters,
     };
     expect(planThumbUpgrade(input)).toEqual([
-      { kind: "video", key: blockThumbKey("mixed"), slug: "mixed", mediaPath: "/vault/mixed.mp4" },
+      { kind: "video", key: elementThumbKey("mixed"), slug: "mixed", mediaPath: "/vault/mixed.mp4" },
       { kind: "tile-video", key: tilePosterKey("t.jpg"), slug: "mixed", tile: posters[0] },
     ]);
   });
@@ -93,9 +93,9 @@ describe("planThumbUpgrade", () => {
     expect(planThumbUpgrade(input)).toEqual([]);
   });
 
-  it("derives distinct namespaced keys for block thumbs and tile posters", () => {
-    expect(blockThumbKey("x")).toBe("thumb:x");
+  it("derives distinct namespaced keys for element thumbs and tile posters", () => {
+    expect(elementThumbKey("x")).toBe("thumb:x");
     expect(tilePosterKey("x")).toBe("tile:x");
-    expect(blockThumbKey("x")).not.toBe(tilePosterKey("x"));
+    expect(elementThumbKey("x")).not.toBe(tilePosterKey("x"));
   });
 });

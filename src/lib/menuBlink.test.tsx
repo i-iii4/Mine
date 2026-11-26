@@ -216,7 +216,7 @@ describe("the blink of a chosen menu item", () => {
 // second item pressed during the first one's blink chooses nothing, and an
 // item of a closing menu chooses nothing, even when the menu's closing motion
 // still holds it. Before, the second item's blink ended on the closing menu
-// and Create Element made a second card.
+// and Create Element made a second element.
 function KeptMenu({ open, onOpenChange, onKeep, onAction, onNested }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -253,12 +253,12 @@ describe("one choice at a time in a menu", () => {
   // the page until its exit animation ends, which jsdom never plays.
   beforeEach(() => {
     const computed = window.getComputedStyle.bind(window);
-    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
-      const style = computed(element, pseudo);
-      if (!(element instanceof HTMLElement) || element.getAttribute("data-slot") !== "dropdown-menu-content") return style;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((node, pseudo) => {
+      const style = computed(node, pseudo);
+      if (!(node instanceof HTMLElement) || node.getAttribute("data-slot") !== "dropdown-menu-content") return style;
       return new Proxy(style, {
         get(target, property) {
-          if (property === "animationName") return element.getAttribute("data-state") === "closed" ? "menu-out" : "menu-in";
+          if (property === "animationName") return node.getAttribute("data-state") === "closed" ? "menu-out" : "menu-in";
           const value: unknown = Reflect.get(target, property);
           return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
         },
@@ -304,7 +304,7 @@ describe("one choice at a time in a menu", () => {
     const { calls, close } = renderKept();
     choose("Action", "pointer");
     advance(HALF);
-    // The owner closes the menu, as a card made closes Create Element's.
+    // The owner closes the menu, as an element made closes Create Element's.
     close();
     expect(item("Action")).toBeInTheDocument();
     advance(MOTION_MENU_BLINK_MS);

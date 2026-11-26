@@ -5,10 +5,10 @@ function escapeCssAttributeValue(value: string): string {
   return value.replace(/["\\\n\r\f]/g, (char) => `\\${char}`);
 }
 
-export function blockSlugSelector(slug: string): string {
-  return `[data-block-slug="${escapeCssAttributeValue(slug)}"]`;
+export function elementSlugSelector(slug: string): string {
+  return `[data-element-slug="${escapeCssAttributeValue(slug)}"]`;
 }
 
-export function findBlockElement(slug: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(blockSlugSelector(slug));
+export function findSlugNode(slug: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(elementSlugSelector(slug));
 }

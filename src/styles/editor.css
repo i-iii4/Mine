@@ -1,9 +1,9 @@
-/* The editor of an open card's note (SPEC_EDITING.md, Л15). Its content
+/* The editor of an open element's note (SPEC_EDITING.md, Л15). Its content
    carries the article's root class, `mine-article`, so `article.css` and
-   Tailwind Typography style its text, code, marks, links and the elements
+   Tailwind Typography style its text, code, marks, links and the HTML elements
    of its widgets as in the reading mode. Here only what lines need to look
-   like the blocks they stand for: every colour is a token, every size the
-   article's own or Typography's for that element. */
+   like the editor blocks they stand for: every colour is a token, every size the
+   article's own or Typography's for that HTML element. */
 
 /* CodeMirror makes its scroller focusable (`tabindex="-1"`) for its own
    pointer handling, in the note and in a table's cell. A focus that lands
@@ -18,17 +18,17 @@
   margin: 0;
 }
 
-/* A block widget is as wide as the column: its own wide content (a long
+/* An editor block widget is as wide as the column: its own wide content (a long
    line of code, a wide table) scrolls inside it (Ч5.3, Ч6.2). */
-.mine-note-editor .cm-md-block {
+.mine-note-editor .cm-md-editor-block {
   min-width: 0;
   max-width: 100%;
 }
 
 /* Widgets are drawn as the reading mode draws them: the text of the lines
-   keeps its spaces and breaks (`pre-wrap`), the elements of an article do
+   keeps its spaces and breaks (`pre-wrap`), the HTML elements of an article do
    not, or the line breaks between a table's rows would show. */
-.mine-note-editor :is(.cm-md-block, .cm-md-inline-media, .cm-md-inline-math) {
+.mine-note-editor :is(.cm-md-editor-block, .cm-md-inline-media, .cm-md-inline-math) {
   white-space: normal;
   word-break: normal;
 }
@@ -55,19 +55,19 @@
    the reading mode draws it, outside the text, so wrapped lines stand
    under the text. The padding is Typography's for a list item at
    `prose-sm`. */
-.mine-note-editor .cm-content :is(ul, ol) > :is(.cm-line, .cm-md-block) {
+.mine-note-editor .cm-content :is(ul, ol) > :is(.cm-line, .cm-md-editor-block) {
   padding-inline-start: 0.4285714em;
 }
 
-.mine-note-editor :is(.cm-line.cm-md-li, .cm-md-block[data-list-item]) {
+.mine-note-editor :is(.cm-line.cm-md-li, .cm-md-editor-block[data-list-item]) {
   display: list-item;
 }
 
-.mine-note-editor ul > :is(.cm-line.cm-md-li, .cm-md-block[data-list-item])::marker {
+.mine-note-editor ul > :is(.cm-line.cm-md-li, .cm-md-editor-block[data-list-item])::marker {
   color: var(--tw-prose-bullets);
 }
 
-.mine-note-editor ol > :is(.cm-line.cm-md-li, .cm-md-block[data-list-item])::marker {
+.mine-note-editor ol > :is(.cm-line.cm-md-li, .cm-md-editor-block[data-list-item])::marker {
   color: var(--tw-prose-counters);
   font-weight: 400;
 }
@@ -77,18 +77,18 @@
    have no margins, so the distance is the widget's padding, which
    CodeMirror measures with it. A picture that starts its list item shows
    the item's marker (the rule above). */
-.mine-note-editor .cm-md-block[data-space-before] {
+.mine-note-editor .cm-md-editor-block[data-space-before] {
   padding-top: calc(var(--spacing) * 5);
 }
 
-.mine-note-editor .cm-md-block[data-space-after] {
+.mine-note-editor .cm-md-editor-block[data-space-after] {
   padding-bottom: calc(var(--spacing) * 5);
 }
 
 /* Its marker beside the first row of pictures, as the reading mode's list
    item has it (article.css, Ч15): the widget's article is the inline box of
    the item's first line, at its top. */
-.mine-note-editor .cm-md-block[data-list-item] > .mine-article {
+.mine-note-editor .cm-md-editor-block[data-list-item] > .mine-article {
   display: inline-block;
   width: 100%;
   vertical-align: top;
@@ -120,8 +120,8 @@
   text-decoration: line-through;
 }
 
-/* Л6, Л15: code, a diagram and a formula shown as source stand on the code
-   block's zone, in its font and size, with its padding and corners (Ч6.1). */
+/* Л6, Л15: code, a diagram and a formula shown as source stand on the
+   code block's zone, in its font and size, with its padding and corners (Ч6.1). */
 .mine-note-editor .cm-line.cm-md-source {
   background-color: var(--muted);
   font-family: var(--article-code-font);
@@ -132,14 +132,14 @@
 
 .mine-note-editor .cm-line.cm-md-source-first {
   padding-top: calc(var(--spacing) * 4);
-  border-start-start-radius: var(--radius-card);
-  border-start-end-radius: var(--radius-card);
+  border-start-start-radius: var(--radius-element);
+  border-start-end-radius: var(--radius-element);
 }
 
 .mine-note-editor .cm-line.cm-md-source-last {
   padding-bottom: calc(var(--spacing) * 4);
-  border-end-start-radius: var(--radius-card);
-  border-end-end-radius: var(--radius-card);
+  border-end-start-radius: var(--radius-element);
+  border-end-end-radius: var(--radius-element);
 }
 
 /* Л6: a rule as the reading mode draws it, in the middle of its line. It

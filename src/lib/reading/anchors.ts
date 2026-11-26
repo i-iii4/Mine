@@ -1,21 +1,21 @@
 // Where a link into a note points (SPEC_READING_MODE.md, Ч11.8): the part
-// after `#` of `![[Note#Heading]]`, `![[Note#A#B]]` and `![[Note#^block]]`,
+// after `#` of `![[Note#Heading]]`, `![[Note#A#B]]` and `![[Note#^id]]`,
 // and of a related note's target, found in the open article the way
 // Obsidian 1.13.7 finds it (`resolveSubpath`, `stripHeading` and the
 // metadata cache of its `obsidian.asar`): a heading is one of the note's own
 // headings, not one inside a quote, a callout or a list, matched by its text
 // with special characters taken out and letter case ignored, each `#` part
-// under the one before; a block is the one whose `^id` ends it, its id
-// matched in any letter case. Nothing is found: the card opens at its top.
+// under the one before; a Markdown block is the one whose `^id` ends it, its id
+// matched in any letter case. Nothing is found: the element opens at its top.
 
 import type { Heading, Nodes } from "mdast";
 import { markdownSourceOffset } from "@/lib/markdownWikilinks";
 import { parseReadingSyntax } from "./syntax";
 
-/** A place in a note: a block by its id, or a heading by the path of
+/** A place in a note: a Markdown block by its id, or a heading by the path of
  *  headings that leads to it. */
 export type ArticleAnchor =
-  | { kind: "block"; id: string }
+  | { kind: "markdownBlock"; id: string }
   | { kind: "heading"; path: readonly string[] };
 
 /** One of a note's own headings: its level, its text as written (Markdown and
@@ -30,10 +30,10 @@ export interface SourceHeading {
 /** The characters Obsidian replaces by a space before it compares headings
  *  (`stripHeading`). */
 const HEADING_SPECIAL_CHARACTERS = /[!"#$%&()*+,.:;<=>?@^`{|}~/[\]\\\r\n]/g;
-/** The blocks a `^id` may end; a lone `^id` paragraph names the block before
+/** The Markdown blocks a `^id` may end; a lone `^id` paragraph names the Markdown block before
  *  it, as Obsidian writes the id of a list, a quote or a table. */
-const BLOCK_ELEMENTS = "p, li, blockquote, h1, h2, h3, h4, h5, h6";
-/** What is no text of the note: code, formulas and the cards of embeds,
+const MARKDOWN_BLOCK_TAGS = "p, li, blockquote, h1, h2, h3, h4, h5, h6";
+/** What is no text of the note: code, formulas and the elements of embeds,
  *  whose preview may hold a `^` of another note. */
 const OUTSIDE_TEXT = "pre, code, .katex, [data-note-embed]";
 
@@ -47,7 +47,7 @@ export function parseArticleAnchor(subpath: string): ArticleAnchor | null {
   if (parts.length === 1 && first !== undefined) {
     if (first.startsWith("^")) {
       const id = first.slice(1).trim();
-      return id ? { kind: "block", id } : null;
+      return id ? { kind: "markdownBlock", id } : null;
     }
     if (first.startsWith("[^")) return null;
   }
@@ -104,7 +104,7 @@ function headingText(body: string, heading: Heading): string {
 }
 
 /** Whether the text of `node` is the note's own, not code, a formula or an
- *  embed's card. */
+ *  embed's element. */
 function isNoteText(node: Node): boolean {
   return node.parentElement !== null && node.parentElement.closest(OUTSIDE_TEXT) === null;
 }
@@ -113,17 +113,17 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function findBlock(root: HTMLElement, id: string): HTMLElement | null {
-  // The id ends its block: at the end of its text, after a space or alone.
+function findObsidianBlock(root: HTMLElement, id: string): HTMLElement | null {
+  // The id ends its Markdown block: at the end of its text, after a space or alone.
   const marker = new RegExp(`(?:^|\\s)\\^${escapeRegExp(id)}\\s*$`, "i");
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (!marker.test(node.textContent ?? "") || !isNoteText(node)) continue;
-    const block = node.parentElement?.closest<HTMLElement>(BLOCK_ELEMENTS) ?? null;
-    if (!block || !root.contains(block)) return null;
-    const alone = block.tagName === "P" && (block.textContent ?? "").trim().toLowerCase() === `^${id.toLowerCase()}`;
-    const before = block.previousElementSibling;
-    return alone && before instanceof HTMLElement ? before : block;
+    const markdownBlockNode = node.parentElement?.closest<HTMLElement>(MARKDOWN_BLOCK_TAGS) ?? null;
+    if (!markdownBlockNode || !root.contains(markdownBlockNode)) return null;
+    const alone = markdownBlockNode.tagName === "P" && (markdownBlockNode.textContent ?? "").trim().toLowerCase() === `^${id.toLowerCase()}`;
+    const before = markdownBlockNode.previousElementSibling;
+    return alone && before instanceof HTMLElement ? before : markdownBlockNode;
   }
   return null;
 }
@@ -135,18 +135,18 @@ function findHeading(root: HTMLElement, body: string, path: readonly string[]): 
   if (!target) return null;
   // The drawn heading starts where the source's does once the wikilinks
   // before it are mapped back (`data-mine-md-start` is of the rendered body).
-  for (const element of root.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
-    const rendered = Number(element.getAttribute("data-mine-md-start"));
-    if (Number.isInteger(rendered) && markdownSourceOffset(body, rendered) === target.start) return element;
+  for (const node of root.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
+    const rendered = Number(node.getAttribute("data-mine-md-start"));
+    if (Number.isInteger(rendered) && markdownSourceOffset(body, rendered) === target.start) return node;
   }
   return null;
 }
 
 /**
- * The element of the article under `root` that `anchor` names in `body`, the
+ * The node of the article under `root` that `anchor` names in `body`, the
  * body the article draws; `null` when the note has no such place, and the
- * card then stays at its top.
+ * element then stays at its top.
  */
 export function findArticleAnchor(root: HTMLElement, body: string, anchor: ArticleAnchor): HTMLElement | null {
-  return anchor.kind === "block" ? findBlock(root, anchor.id) : findHeading(root, body, anchor.path);
+  return anchor.kind === "markdownBlock" ? findObsidianBlock(root, anchor.id) : findHeading(root, body, anchor.path);
 }

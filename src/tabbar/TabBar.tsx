@@ -94,14 +94,14 @@ import { roleEasing, roleMs } from "@/lib/motion";
  *  reach. */
 const TAB_SHIFT_TRANSITION = `transform ${roleMs("move", "enter", { answers: true })}ms ${roleEasing("move")}`;
 
-/** How the row opens and closes the gap for cards held over it (В86): the
+/** How the row opens and closes the gap for elements held over it (В86): the
  *  same Перемещение as a dragged tab's neighbours (В60), an answer to the
  *  drag in hand, so the same in every mode (SPEC_MOTION_LEVELS.md, Р1, Т4).
  *  The neighbours move aside, and the strip, with `+` after it, grows by the
  *  gap; when the tabs share the room, their widths follow on the same curve. */
-const CARD_GAP_MS = roleMs("move", "enter", { answers: true });
-const CARD_GAP_TAB_TRANSITION = `transform ${CARD_GAP_MS}ms ${roleEasing("move")}, width ${CARD_GAP_MS}ms ${roleEasing("move")}`;
-const CARD_GAP_STRIP_TRANSITION = `width ${CARD_GAP_MS}ms ${roleEasing("move")}`;
+const ELEMENT_GAP_MS = roleMs("move", "enter", { answers: true });
+const ELEMENT_GAP_TAB_TRANSITION = `transform ${ELEMENT_GAP_MS}ms ${roleEasing("move")}, width ${ELEMENT_GAP_MS}ms ${roleEasing("move")}`;
+const ELEMENT_GAP_STRIP_TRANSITION = `width ${ELEMENT_GAP_MS}ms ${roleEasing("move")}`;
 
 export const NEW_TAB_LABEL = "New Tab";
 export const CLOSE_TAB_BUTTON_LABEL = "Close Tab";
@@ -171,7 +171,7 @@ interface RowGeometry {
   strip: number;
 }
 
-/** A group of cards landing: each tab that stood in the row moves from
+/** A group of elements landing: each tab that stood in the row moves from
  *  `dx` off its new place and its old width; `running` once the end places
  *  are set. */
 interface LandingMove {
@@ -195,12 +195,12 @@ function orderedTabs(source: TabBarTab[], local: LocalOrder | null): TabBarTab[]
 
 interface TabBarProps {
   bar: TabBarState;
-  /** A tab from another window held over this bar (В63), or cards dragged in
+  /** A tab from another window held over this bar (В63), or elements dragged in
    *  this window's visible tab (В86). */
   dropHover: DropHover | null;
-  /** Cards let go over this bar at their `x`, until the backend says the
+  /** Elements let go over this bar at their `x`, until the backend says the
    *  drop is over (В86): the bar answers with the slot there once, and the
-   *  cards' tabs come with the next state, where the placeholder stood. */
+   *  elements' tabs come with the next state, where the placeholder stood. */
   landing?: DropHover | null;
 }
 
@@ -221,13 +221,13 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
   const stripRef = useRef<HTMLDivElement>(null);
   const tabNodes = useRef(new Map<TabId, HTMLElement>());
 
-  // ── Cards held over the bar (В86) ────────────────────────────────────────
-  // The row makes room for one more tab, a placeholder with the held card's
+  // ── Elements held over the bar (В86) ────────────────────────────────────────
+  // The row makes room for one more tab, a placeholder with the held element's
   // title, at the slot under the pointer.
-  const cardGap = dropHover !== null && dropHover.item.kind === "elements" && dropHover.x !== null
+  const elementGap = dropHover !== null && dropHover.item.kind === "elements" && dropHover.x !== null
     ? { x: dropHover.x, title: dropHover.item.title }
     : null;
-  const layoutCount = count + (cardGap === null ? 0 : 1);
+  const layoutCount = count + (elementGap === null ? 0 : 1);
 
   // ── Widths (В48) ───────────────────────────────────────────────────────
   const [available, setAvailable] = useState(0);
@@ -255,7 +255,7 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
     setEdges((current) => (current.left === next.left && current.right === next.right ? current : next));
   }, [layoutCount, stripWidth, width]);
 
-  // While cards are held over the bar the strip stays where the pointer has
+  // While elements are held over the bar the strip stays where the pointer has
   // it, scrolled by hand to reach a slot (В86).
   const holdScroll = dropHover !== null && dropHover.item.kind === "elements";
   useLayoutEffect(() => {
@@ -676,20 +676,20 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
     run(reportDropSlot(incomingSlot), "move the tab");
   }, [incomingSlot]);
 
-  // ── Cards held over the bar (В86) ────────────────────────────────────────
+  // ── Elements held over the bar (В86) ────────────────────────────────────────
   // The placeholder follows the pointer over the tabs as they stand; the
   // strip scrolls under a held pointer as it does for a tab from another
   // window (В63), and the slot follows the scroll.
-  const cardGapX = cardGap?.x ?? null;
-  const [cardSlot, setCardSlot] = useState<number | null>(null);
-  const placeCardGap = useCallback(() => {
-    setCardSlot(cardGapX === null ? null : slotAt(cardGapX));
-  }, [cardGapX, slotAt]);
-  useLayoutEffect(placeCardGap, [placeCardGap]);
+  const elementGapX = elementGap?.x ?? null;
+  const [elementSlot, setElementSlot] = useState<number | null>(null);
+  const placeElementGap = useCallback(() => {
+    setElementSlot(elementGapX === null ? null : slotAt(elementGapX));
+  }, [elementGapX, slotAt]);
+  useLayoutEffect(placeElementGap, [placeElementGap]);
   const handleStripScroll = useCallback(() => {
     syncEdges();
-    if (cardGapX !== null) placeCardGap();
-  }, [cardGapX, placeCardGap, syncEdges]);
+    if (elementGapX !== null) placeElementGap();
+  }, [elementGapX, placeElementGap, syncEdges]);
 
   // Let go over the bar: the slot at the pointer goes back once, read at
   // that moment with the row as it stands.
@@ -702,28 +702,28 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
     run(reportDropSlot(landingSlot.current(landing.x)), "open the elements in new tabs");
   }, [landing]);
 
-  // The gap closes on the same curve when the cards leave the bar or the
+  // The gap closes on the same curve when the elements leave the bar or the
   // drag ends elsewhere. Tabs that landed in it stand at once: the state
   // that brings them ends the gap in the same frame (useTabBarState.ts).
-  const cardGapShown = cardGap !== null;
+  const elementGapShown = elementGap !== null;
   const landingNow = landing !== null;
-  const [cardGapClosing, setCardGapClosing] = useState(false);
-  const hadCardGap = useRef(false);
+  const [elementGapClosing, setElementGapClosing] = useState(false);
+  const hadElementGap = useRef(false);
   useLayoutEffect(() => {
-    if (cardGapShown) {
-      hadCardGap.current = true;
-      setCardGapClosing(false);
+    if (elementGapShown) {
+      hadElementGap.current = true;
+      setElementGapClosing(false);
       return;
     }
-    if (!hadCardGap.current) return;
-    hadCardGap.current = false;
+    if (!hadElementGap.current) return;
+    hadElementGap.current = false;
     if (landingNow) return;
-    setCardGapClosing(true);
-    const timer = window.setTimeout(() => setCardGapClosing(false), CARD_GAP_MS);
+    setElementGapClosing(true);
+    const timer = window.setTimeout(() => setElementGapClosing(false), ELEMENT_GAP_MS);
     return () => window.clearTimeout(timer);
     // Only the gap's coming and going matters here, with the landing as it
     // stood at that moment.
-  }, [cardGapShown]);
+  }, [elementGapShown]);
 
   // ── Rendering ────────────────────────────────────────────────────────────
   const reorderTargetIndex = reorder === null
@@ -732,15 +732,15 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
   // Neighbours glide aside only while a tab is dragged: after a drop the
   // new order is laid out in place, with nothing to animate. They make room
   // as Перемещение, the same in every mode (В60; SPEC_MOTION_LEVELS.md, Т3).
-  // A gap for cards moves on its own curve until the cards land in it.
-  const cardGapMoving = (cardGap !== null && landing === null) || cardGapClosing;
+  // A gap for elements moves on its own curve until the elements land in it.
+  const elementGapMoving = (elementGap !== null && landing === null) || elementGapClosing;
   const shiftTransition = reorder !== null
     ? TAB_SHIFT_TRANSITION
-    : cardGapMoving ? CARD_GAP_TAB_TRANSITION : undefined;
+    : elementGapMoving ? ELEMENT_GAP_TAB_TRANSITION : undefined;
 
   function tabShift(index: number, tabId: TabId): { offset: number; follows: boolean } {
-    if (reorder === null && cardGap !== null && cardSlot !== null) {
-      return { offset: index >= cardSlot ? width : 0, follows: false };
+    if (reorder === null && elementGap !== null && elementSlot !== null) {
+      return { offset: index >= elementSlot ? width : 0, follows: false };
     }
     if (reorder === null || reorderTargetIndex === null) return { offset: 0, follows: false };
     if (tabId === reorder.tabId) return { offset: reorder.offset, follows: true };
@@ -755,17 +755,17 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
   const geometry: RowGeometry = {
     ids: new Set(tabs.map((tab) => tab.id)),
     tabs: new Map(tabs.map((tab, index) => [tab.id, { left: index * width + tabShift(index, tab.id).offset, width }])),
-    placeholder: cardGap !== null && cardSlot !== null ? { left: cardSlot * width, width } : null,
+    placeholder: elementGap !== null && elementSlot !== null ? { left: elementSlot * width, width } : null,
     strip: stripWidth,
   };
 
-  // ── A group of cards lands (В87) ─────────────────────────────────────────
+  // ── A group of elements lands (В87) ─────────────────────────────────────────
   // The gap held one tab; the group brings more. The tabs that stood in the
-  // row, and the grabbed card's tab from the placeholder, move from where
+  // row, and the grabbed element's tab from the placeholder, move from where
   // they stood to their new places, widths too, as Перемещение, the same in
   // every mode: the drag in hand goes on (SPEC_MOTION_LEVELS.md, Р1, Т4). The
   // rest of the group stand in their places from the first frame, uncovered
-  // as the neighbours move off them. One card lands without moving.
+  // as the neighbours move off them. One element lands without moving.
   const shownGeometry = useRef<RowGeometry | null>(null);
   const [landingMove, setLandingMove] = useState<LandingMove | null>(null);
   useLayoutEffect(() => {
@@ -794,13 +794,13 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
       setLandingMove({ ...landingMove, running: true });
       return;
     }
-    const timer = window.setTimeout(() => setLandingMove(null), CARD_GAP_MS);
+    const timer = window.setTimeout(() => setLandingMove(null), ELEMENT_GAP_MS);
     return () => window.clearTimeout(timer);
   }, [landingMove]);
 
   const stripStyle: CSSProperties = {
     width: landingMove !== null && !landingMove.running ? landingMove.strip : stripWidth,
-    transition: cardGapMoving || landingMove?.running ? CARD_GAP_STRIP_TRANSITION : undefined,
+    transition: elementGapMoving || landingMove?.running ? ELEMENT_GAP_STRIP_TRANSITION : undefined,
     ...stripFadeMaskStyle(edges),
   };
 
@@ -929,7 +929,7 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
                   transform: shiftPx === 0 ? undefined : `translateX(${shiftPx}px)`,
                   transition: follows
                     ? undefined
-                    : landsFrom !== undefined && landingMove?.running ? CARD_GAP_TAB_TRANSITION : shiftTransition,
+                    : landsFrom !== undefined && landingMove?.running ? ELEMENT_GAP_TAB_TRANSITION : shiftTransition,
                 }}
                 // A click shows the tab and hands it the focus; the bar
                 // keeps focus only for keyboard work (В49).
@@ -989,20 +989,20 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
               </div>
             );
           })}
-          {cardGap !== null && cardSlot !== null && (
-            // The tab the held card becomes, in the room the row made: the
+          {elementGap !== null && elementSlot !== null && (
+            // The tab the held element becomes, in the room the row made: the
             // look of a tab that is not visible, its title muted (В47, В86).
             <div
               aria-hidden="true"
-              data-tab-card-placeholder={cardSlot}
+              data-tab-element-placeholder={elementSlot}
               className={cn(
                 "pointer-events-none absolute inset-y-0 left-0 flex items-center border-r border-border pr-1 pl-3 text-muted-foreground",
-                cardSlot === 0 && "border-l",
+                elementSlot === 0 && "border-l",
               )}
               // It moves with the neighbours as the slot changes.
-              style={{ width, transform: `translateX(${cardSlot * width}px)`, transition: shiftTransition }}
+              style={{ width, transform: `translateX(${elementSlot * width}px)`, transition: shiftTransition }}
             >
-              <FadeText text={cardGap.title} className={TAB_LABEL_CLASS} />
+              <FadeText text={elementGap.title} className={TAB_LABEL_CLASS} />
             </div>
           )}
           {incomingSlot !== null && (
@@ -1060,8 +1060,8 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
           // The tab bar's page is one row tall: a tooltip would be cut off.
           tooltip={false}
           data-tab-bar-search=""
-          // The window's visible tab opens the cards' search, over an open
-          // card too, as the Find menu item and Cmd+F do.
+          // The window's visible tab opens the elements' search, over an open
+          // element too, as the Find menu item and Cmd+F do.
           onClick={() => run(openTabSearch(), "open Find elements")}
         >
           <Search />

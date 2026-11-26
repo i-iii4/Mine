@@ -5,7 +5,7 @@
 // created is the tab's notice: which files, why, and how many came in.
 
 import type { CreateElementParams } from "@/types";
-import { createBlock } from "./commands";
+import { createElementFile } from "./commands";
 import {
   createElementsFailureTitle,
   dismissActionFailure,
@@ -45,7 +45,7 @@ export function createElementsInTurn(paramsList: readonly CreateElementParams[])
     const outcome: ElementsOutcome = { created: 0, failures: [] };
     for (const params of paramsList) {
       try {
-        await createBlock(params);
+        await createElementFile(params);
         outcome.created += 1;
       } catch (error) {
         outcome.failures.push({ label: fileLabel(params), message: errorMessage(error) });

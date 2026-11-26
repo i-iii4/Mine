@@ -9,22 +9,22 @@ interface Box {
   scrollLeft?: number;
 }
 
-/** jsdom has no layout: an element with the widths a real one would report. */
+/** jsdom has no layout: a node with the widths a real one would report. */
 function box({ overflowX = "visible", clientWidth = 300, scrollWidth = 300, scrollLeft = 0 }: Box, parent: Element): HTMLElement {
-  const element = document.createElement("div");
-  element.style.overflowX = overflowX;
-  Object.defineProperties(element, {
+  const node = document.createElement("div");
+  node.style.overflowX = overflowX;
+  Object.defineProperties(node, {
     clientWidth: { value: clientWidth },
     scrollWidth: { value: scrollWidth },
     scrollLeft: { value: scrollLeft },
   });
-  parent.append(element);
-  return element;
+  parent.append(node);
+  return node;
 }
 
-/** The page finds `element` at any point. */
-function pointerOver(element: Element | null): void {
-  document.elementFromPoint = vi.fn(() => element);
+/** The page finds `node` at any point. */
+function pointerOver(node: Element | null): void {
+  document.elementFromPoint = vi.fn(() => node);
 }
 
 afterEach(() => {
@@ -50,7 +50,7 @@ describe("scrollsHorizontally", () => {
     }
   });
 
-  it("stays true at both ends of the element", () => {
+  it("stays true at both ends of the node", () => {
     const atEnd = box({ overflowX: "auto", scrollWidth: 900, scrollLeft: 600 }, document.body);
     expect(scrollsHorizontally(atEnd)).toBe(true);
     const atStart = box({ overflowX: "auto", scrollWidth: 900, scrollLeft: 0 }, document.body);
@@ -59,7 +59,7 @@ describe("scrollsHorizontally", () => {
 });
 
 describe("overHorizontalScroller", () => {
-  it("finds the wide element under the pointer", () => {
+  it("finds the wide node under the pointer", () => {
     pointerOver(box({ overflowX: "auto", scrollWidth: 900 }, document.body));
     expect(overHorizontalScroller(120, 80)).toBe(true);
     expect(document.elementFromPoint).toHaveBeenCalledWith(120, 80);
@@ -67,7 +67,7 @@ describe("overHorizontalScroller", () => {
 
   it("finds it from a cell inside it, in a vertically scrolling parent", () => {
     // The parent's overflow-x computes to auto beside overflow-y: auto, and its
-    // content fits sideways: only the table's block counts.
+    // content fits sideways: only the table's box counts.
     const feed = box({ overflowX: "auto" }, document.body);
     feed.style.overflowY = "auto";
     const wide = box({ overflowX: "auto", scrollWidth: 900 }, feed);
@@ -84,13 +84,13 @@ describe("overHorizontalScroller", () => {
     expect(overHorizontalScroller(10, 10)).toBe(false);
   });
 
-  it("keeps saying yes at the element's end", () => {
+  it("keeps saying yes at the node's end", () => {
     const wide = box({ overflowX: "auto", scrollWidth: 900, scrollLeft: 600 }, document.body);
     pointerOver(box({}, wide));
     expect(overHorizontalScroller(10, 10)).toBe(true);
   });
 
-  it("says no over a wide element clipped by overflow: hidden, and where nothing stands", () => {
+  it("says no over a wide node clipped by overflow: hidden, and where nothing stands", () => {
     pointerOver(box({ overflowX: "hidden", scrollWidth: 900 }, document.body));
     expect(overHorizontalScroller(10, 10)).toBe(false);
     pointerOver(null);

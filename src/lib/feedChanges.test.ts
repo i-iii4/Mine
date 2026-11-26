@@ -19,24 +19,24 @@ describe("the journal of the page's own commands", () => {
     expect(takeOwnFeedChanges()).toBeNull();
   });
 
-  it("gathers the cards of every command since the last take, each once", () => {
+  it("gathers the elements of every command since the last take, each once", () => {
     noteOwnFeedChange([3, 1]);
     noteOwnFeedChange([1, 7]);
-    expect(takeOwnFeedChanges()).toEqual({ cards: [3, 1, 7], unknown: false });
+    expect(takeOwnFeedChanges()).toEqual({ elements: [3, 1, 7], unknown: false });
     expect(takeOwnFeedChanges()).toBeNull();
   });
 
-  it("tells a command that changed no card from no command at all", () => {
+  it("tells a command that changed no element from no command at all", () => {
     noteOwnFeedChange([]);
-    expect(takeOwnFeedChanges()).toEqual({ cards: [], unknown: false });
+    expect(takeOwnFeedChanges()).toEqual({ elements: [], unknown: false });
   });
 
   it("is unknown once a command named no list or failed", () => {
     noteOwnFeedChange([4]);
     noteOwnFeedChange(null);
-    expect(takeOwnFeedChanges()).toEqual({ cards: [4], unknown: true });
+    expect(takeOwnFeedChanges()).toEqual({ elements: [4], unknown: true });
     noteOwnFeedChangeFailed();
-    expect(takeOwnFeedChanges()).toEqual({ cards: [], unknown: true });
+    expect(takeOwnFeedChanges()).toEqual({ elements: [], unknown: true });
   });
 });
 
@@ -56,7 +56,7 @@ describe("the queue of partial reads", () => {
     return { queue, patch: patchMock, readInFull, onError };
   }
 
-  it("reads a command's cards at once and a preview's after the gathering time", async () => {
+  it("reads a command's elements at once and a preview's after the gathering time", async () => {
     const { queue, patch } = queueWith(async () => "applied");
     queue.note([1], "preview");
     await vi.advanceTimersByTimeAsync(FEED_PATCH_GATHER_MS - 1);
@@ -64,13 +64,13 @@ describe("the queue of partial reads", () => {
     queue.note([2], "own_command");
     await vi.advanceTimersByTimeAsync(0);
     expect(patch).toHaveBeenCalledTimes(1);
-    expect(patch.mock.calls[0]![0].cards).toEqual([1, 2]);
-    // The read is told by the strongest of those who named its cards.
+    expect(patch.mock.calls[0]![0].elements).toEqual([1, 2]);
+    // The read is told by the strongest of those who named its elements.
     expect(patch.mock.calls[0]![0].reason).toBe("own_command");
     queue.dispose();
   });
 
-  it("tells a read by the strongest of those who named its cards", async () => {
+  it("tells a read by the strongest of those who named its elements", async () => {
     const { queue, patch } = queueWith(async () => "applied");
     queue.note([1], "preview");
     queue.note([2], "element_menu");
@@ -100,21 +100,21 @@ describe("the queue of partial reads", () => {
     expect(request.superseded()).toBe(true);
     finish("full");
     await vi.runAllTimersAsync();
-    // Card 2 was dropped, and the superseded read asked for no full read.
+    // Element 2 was dropped, and the superseded read asked for no full read.
     expect(patch).toHaveBeenCalledTimes(1);
     expect(readInFull).not.toHaveBeenCalled();
     queue.dispose();
   });
 
-  it("gathers a burst of previews into one read, each card once", async () => {
+  it("gathers a burst of previews into one read, each element once", async () => {
     const { queue, patch } = queueWith(async () => "applied");
-    for (let card = 0; card < 300; card += 1) {
-      queue.note([card], "preview");
-      queue.note([card], "preview");
+    for (let element = 0; element < 300; element += 1) {
+      queue.note([element], "preview");
+      queue.note([element], "preview");
     }
     await vi.runAllTimersAsync();
     expect(patch).toHaveBeenCalledTimes(1);
-    expect(patch.mock.calls[0]![0].cards).toHaveLength(300);
+    expect(patch.mock.calls[0]![0].elements).toHaveLength(300);
     expect(patch.mock.calls[0]![0].reason).toBe("preview");
     queue.dispose();
   });
@@ -132,14 +132,14 @@ describe("the queue of partial reads", () => {
     finish("applied");
     await vi.advanceTimersByTimeAsync(0);
     expect(patch).toHaveBeenCalledTimes(2);
-    expect(patch.mock.calls[1]![0].cards).toEqual([1, 2]);
+    expect(patch.mock.calls[1]![0].elements).toEqual([1, 2]);
     queue.dispose();
   });
 
   it("waits for a full read in flight and reads only what was named after it began", async () => {
     const { queue, patch } = queueWith(async () => "applied");
     queue.note([1], "own_command");
-    // The full read begins before the partial one: it covers card 1.
+    // The full read begins before the partial one: it covers element 1.
     queue.fullReadStarted();
     queue.note([2], "own_command");
     await vi.advanceTimersByTimeAsync(100);
@@ -147,7 +147,7 @@ describe("the queue of partial reads", () => {
     queue.fullReadSettled();
     await vi.advanceTimersByTimeAsync(0);
     expect(patch).toHaveBeenCalledTimes(1);
-    expect(patch.mock.calls[0]![0].cards).toEqual([2]);
+    expect(patch.mock.calls[0]![0].elements).toEqual([2]);
     queue.dispose();
   });
 
@@ -171,7 +171,7 @@ describe("the queue of partial reads", () => {
     queue.dispose();
   });
 
-  it("reads the feed in full when the cards cannot be read into the list", async () => {
+  it("reads the feed in full when the elements cannot be read into the list", async () => {
     const { queue, readInFull } = queueWith(async () => "full");
     queue.note([1], "own_command");
     await vi.runAllTimersAsync();
@@ -189,7 +189,7 @@ describe("the queue of partial reads", () => {
     queue.dispose();
   });
 
-  it("settles once the named cards are read", async () => {
+  it("settles once the named elements are read", async () => {
     let finish!: (outcome: FeedPatchOutcome) => void;
     const { queue } = queueWith(
       () => new Promise<FeedPatchOutcome>((resolve) => { finish = resolve; }),

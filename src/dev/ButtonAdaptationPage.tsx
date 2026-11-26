@@ -233,37 +233,37 @@ export function ButtonAdaptationPage() {
             before={
               <>
                 <Button type="button" variant="chrome" size="chrome-icon" aria-label="Display options"><Settings2 /></Button>
-                <Button type="button" variant="chrome" size="chrome-icon" aria-label="Card actions"><MoreHorizontal /></Button>
+                <Button type="button" variant="chrome" size="chrome-icon" aria-label="Element actions"><MoreHorizontal /></Button>
                 <Button type="button" variant="chrome" size="chrome-icon" aria-label="Close"><X /></Button>
               </>
             }
             after={
               <>
                 <AdaptedButton variant="ghost" aria-label="Display options"><Settings2 /></AdaptedButton>
-                <AdaptedButton variant="ghost" aria-label="Card actions"><MoreHorizontal /></AdaptedButton>
+                <AdaptedButton variant="ghost" aria-label="Element actions"><MoreHorizontal /></AdaptedButton>
                 <AdaptedButton variant="ghost" aria-label="Close"><X /></AdaptedButton>
               </>
             }
           />
         </Section>
 
-        <Section title="Карточка: default → outline">
+        <Section title="Элемент: default → outline">
           <div className="flex flex-wrap gap-6">
-            <CardMock label="Было: default icon-xs">
+            <ElementMock label="Было: default icon-xs">
               <Button type="button" variant="default" size="icon-xs" aria-label="Source"><ExternalLink /></Button>
-              <Button type="button" variant="default" size="icon-xs" aria-label="Card actions"><MoreHorizontal /></Button>
+              <Button type="button" variant="default" size="icon-xs" aria-label="Element actions"><MoreHorizontal /></Button>
               <Button type="button" variant="default" size="icon-xs" aria-label="Connect"><Plus /></Button>
-            </CardMock>
-            <CardMock label="Стало: outline">
+            </ElementMock>
+            <ElementMock label="Стало: outline">
               <AdaptedButton variant="outline" aria-label="Source"><ExternalLink /></AdaptedButton>
-              <AdaptedButton variant="outline" aria-label="Card actions"><MoreHorizontal /></AdaptedButton>
+              <AdaptedButton variant="outline" aria-label="Element actions"><MoreHorizontal /></AdaptedButton>
               <AdaptedButton variant="outline" aria-label="Connect"><Plus /></AdaptedButton>
-            </CardMock>
-            <CardMock label="Или: secondary">
+            </ElementMock>
+            <ElementMock label="Или: secondary">
               <AdaptedButton variant="secondary" aria-label="Source"><ExternalLink /></AdaptedButton>
-              <AdaptedButton variant="secondary" aria-label="Card actions"><MoreHorizontal /></AdaptedButton>
+              <AdaptedButton variant="secondary" aria-label="Element actions"><MoreHorizontal /></AdaptedButton>
               <AdaptedButton variant="secondary" aria-label="Connect"><Plus /></AdaptedButton>
-            </CardMock>
+            </ElementMock>
           </div>
         </Section>
       </div>
@@ -312,13 +312,13 @@ function BeforeAfter({ surface, before, after }: { surface: string; before: Reac
   );
 }
 
-function CardMock({ label, children }: { label: string; children: ReactNode }) {
+function ElementMock({ label, children }: { label: string; children: ReactNode }) {
   const [source, more, connect] = Array.isArray(children) ? children : [children];
   return (
     <div className="grid gap-2">
       <div
         className="relative h-[170px] w-[230px] overflow-hidden rounded-1 border border-border"
-        // A stand-in for a card's image: light and dark both under the buttons.
+        // A stand-in for an element's image: light and dark both under the buttons.
         style={{ background: "linear-gradient(135deg, #e9e4dc 0%, #b9b1a6 45%, #3f3a35 100%)" }}
       >
         <div className="absolute top-2 right-2 flex items-center gap-1">

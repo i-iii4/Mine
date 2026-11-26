@@ -47,7 +47,7 @@ export function useTabVisible(): boolean {
 
 /**
  * Pause every sound and picture this page plays: the feed's videos, the
- * video of an open card, and YouTube players. Nothing starts again on its own
+ * video of an open element, and YouTube players. Nothing starts again on its own
  * when the tab is shown (В41).
  *
  * The YouTube player lives two frames down: a local page that gives it the

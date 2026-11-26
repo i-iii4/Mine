@@ -74,7 +74,7 @@ describe("what Enter does on a row, as the bar names it (SPEC_KEYBOARD.md, М6)"
     expect(sidebarEnterLabel("all", false, [])).toBe("Open");
   });
 
-  it("over an open card follows the row's connection", () => {
+  it("over an open element follows the row's connection", () => {
     expect(sidebarEnterLabel("tag:alpha", true, [])).toBe("Connect");
     expect(sidebarEnterLabel("tag:alpha", true, ["alpha"])).toBe("Disconnect");
   });

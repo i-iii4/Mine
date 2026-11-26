@@ -1,7 +1,7 @@
 // Shared metadata-row language: mono muted label on the left, sans value on
 // the right, a hairline separator under every row except the last. Owned by
-// the Detail metadata panel and reused by the search-overlay metadata block —
-// one visual contract for "metadata about a card" everywhere.
+// the Detail metadata panel and reused by the search-overlay metadata panel —
+// one visual contract for "metadata about an element" everywhere.
 
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
@@ -39,7 +39,7 @@ export function MetadataLinkValue({
 }
 
 /**
- * How rows stack. `row`: a row of a surface (the open card's metadata box),
+ * How rows stack. `row`: a row of a surface (the open element's metadata box),
  * 32 px with its line centered, the separator on its bottom edge; a wrapped
  * value grows it. `compact`: lines 8 px apart with the separator between
  * them, for a column that holds no plates (the search preview).

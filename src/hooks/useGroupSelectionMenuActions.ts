@@ -5,9 +5,9 @@ import { patchTagLookup, scheduleAfterOptimisticUiUpdate } from "@/lib/groupSele
 import type { LightElement } from "@/types";
 
 interface GroupSelectionMenuActionsInput {
-  selectedBlocks: readonly LightElement[];
+  selectedElements: readonly LightElement[];
   currentTag?: string;
-  onLoadBlockTags: (slugs: string[]) => Promise<Map<string, string[]>>;
+  onLoadElementTags: (slugs: string[]) => Promise<Map<string, string[]>>;
   onBatchSetTag: (slugs: string[], tag: string, connected: boolean) => MembershipAnswer;
   onCreateAndAssignBatch: (tag: string, slugs: string[]) => void | Promise<unknown>;
 }
@@ -29,29 +29,29 @@ interface GroupSelectionMenuActions {
 }
 
 /// Collection actions shared by every entry point into the group selection's
-/// commands — the commands row, the ⌘K card menu and the right-click context
+/// commands — the commands row, the ⌘K element menu and the right-click context
 /// menu.
 ///
 /// The three are built on different Radix primitives and cannot share
 /// markup, but they must not drift in behaviour: all write the same optimistic
 /// tag lookup and all hit the same batch command.
 export function useGroupSelectionMenuActions({
-  selectedBlocks,
+  selectedElements,
   currentTag,
-  onLoadBlockTags,
+  onLoadElementTags,
   onBatchSetTag,
   onCreateAndAssignBatch,
 }: GroupSelectionMenuActionsInput): GroupSelectionMenuActions {
   const selectedSlugs = useMemo(
-    () => selectedBlocks.map((block) => block.slug),
-    [selectedBlocks],
+    () => selectedElements.map((element) => element.slug),
+    [selectedElements],
   );
   const [connectOpen, setConnectOpen] = useState(false);
   const [tagLookup, setTagLookup] = useState<Map<string, string[]>>(new Map());
   const [actionError, setActionError] = useState<string | null>(null);
 
   const loadTags = useCallback((slugs: string[]) => {
-    return onLoadBlockTags(slugs).then(
+    return onLoadElementTags(slugs).then(
       (lookup) => {
         setTagLookup(lookup);
         setActionError(null);
@@ -60,12 +60,12 @@ export function useGroupSelectionMenuActions({
         setActionError(errorMessage(err));
       },
     );
-  }, [onLoadBlockTags]);
+  }, [onLoadElementTags]);
 
   useEffect(() => {
     if (!connectOpen || selectedSlugs.length === 0) return;
     let cancelled = false;
-    void onLoadBlockTags(selectedSlugs).then(
+    void onLoadElementTags(selectedSlugs).then(
       (lookup) => {
         if (cancelled) return;
         setTagLookup(lookup);
@@ -78,7 +78,7 @@ export function useGroupSelectionMenuActions({
     return () => {
       cancelled = true;
     };
-  }, [connectOpen, onLoadBlockTags, selectedSlugs]);
+  }, [connectOpen, onLoadElementTags, selectedSlugs]);
 
   const batchSetTag = useCallback((
     targetSlugs: string[],

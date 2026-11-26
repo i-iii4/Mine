@@ -1,4 +1,4 @@
-import type { CardLayoutMediaItem } from "@/lib/cardLayout";
+import type { ElementLayoutMediaItem } from "@/lib/elementLayout";
 import type { NormalizedFeedPreviewManifest } from "@/lib/feedPreview";
 import type { NormalizedFeedPlaybackDescriptor } from "@/lib/feedPlayback";
 import { previewAssetUrl } from "@/lib/assets";
@@ -12,7 +12,7 @@ export function buildFeedVideoPosterCandidates({
   thumbsRootPath: string;
   previewManifest: NormalizedFeedPreviewManifest | null;
   playback: NormalizedFeedPlaybackDescriptor | null;
-  primaryMedia?: Pick<CardLayoutMediaItem, "previewPath"> | null;
+  primaryMedia?: Pick<ElementLayoutMediaItem, "previewPath"> | null;
 }): string[] {
   const candidates: string[] = [];
   const seen = new Set<string>();

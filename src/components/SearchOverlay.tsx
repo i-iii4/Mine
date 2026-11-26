@@ -1,10 +1,10 @@
-// Search Overlay — поиск по блокам (SPEC_SEARCH_OVERLAY.md).
+// Search Overlay — поиск по элементам (SPEC_SEARCH_OVERLAY.md).
 //
 // Modal navigation search: input header, one-line result rows (file name,
-// then the first-match text) on the left, a real read-only card preview of the active result on
+// then the first-match text) on the left, a real read-only element preview of the active result on
 // the right while the list beside it keeps at least the preview's width.
 // Reuses the existing hybrid-search backend contract
-// (`search_grid_elements` + `search_match`) and the standalone card
+// (`search_grid_elements` + `search_match`) and the standalone element
 // renderer; owns no IPC beyond the debounced search request.
 
 import {
@@ -23,24 +23,24 @@ import { X } from "lucide-react";
 import { openLinkInBrowser } from "@/lib/systemActions";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ReadOnlyCardPreview } from "@/components/Card";
+import { ReadOnlyElementPreview } from "@/components/FeedElement";
 import { DropdownMenuPortalContainerProvider } from "@/components/ui/dropdown-menu";
-import { microPreviewFromLightBlock } from "@/components/MicroPreviewThumbnail";
+import { microPreviewFromLightElement } from "@/components/MicroPreviewThumbnail";
 import {
   MetadataRow,
   MetadataLinkValue,
   METADATA_VALUE_BASE_CLASSES,
 } from "@/components/MetadataRow";
 import { domainFromUrl, isSafeUrl, fallbackThumbsRoot } from "@/lib/assets";
-import { isSearchSuperseded, listGridBlocks, searchGridBlocks } from "@/lib/commands";
+import { isSearchSuperseded, listGridElements, searchGridElements } from "@/lib/commands";
 import { normalizeSurfaceSearchQuery } from "@/lib/searchQuery";
 import { groupByRecency } from "@/lib/recencyBuckets";
 import { deriveSearchResultRow } from "@/lib/searchResultRow";
 import { SEARCH_INPUT_SUPPRESSION_PROPS } from "@/lib/searchInputSuppression";
 import { commandById } from "@/lib/commandRegistry";
-import { CardRow } from "@/components/CardRow";
+import { ElementRow } from "@/components/ElementRow";
 import type { MembershipAnswer } from "@/components/CollectionPicker";
-import { CardRowActions, cardRowActionsReservePx } from "@/components/CardRowActions";
+import { ElementRowActions, elementRowActionsReservePx } from "@/components/ElementRowActions";
 import { cn } from "@/lib/utils";
 import type { LightElement, TagCount } from "@/types";
 
@@ -89,8 +89,8 @@ function searchOverlayPreviewFits(bodyWidth: number): boolean {
   return bodyWidth - SEARCH_OVERLAY_PREVIEW_WIDTH_PX >= SEARCH_OVERLAY_PREVIEW_WIDTH_PX;
 }
 
-function searchOverlayOptionDomId(blockId: number): string {
-  return `search-overlay-option-${blockId}`;
+function searchOverlayOptionDomId(elementId: number): string {
+  return `search-overlay-option-${elementId}`;
 }
 
 interface SearchOverlayProps {
@@ -100,15 +100,15 @@ interface SearchOverlayProps {
   thumbsRootPath?: string;
   onQueryChange: (query: string) => void;
   onClose: () => void;
-  onOpenBlock: (block: LightElement) => void;
-  /** Lazy collections for the metadata block (existing batched tags command). */
-  loadBlockTags?: (slugs: string[]) => Promise<Map<string, string[]>>;
-  /** A result row's commands (Connect, Source, More) are the feed card's. */
+  onOpenElement: (element: LightElement) => void;
+  /** Lazy collections for the metadata panel (existing batched tags command). */
+  loadElementTags?: (slugs: string[]) => Promise<Map<string, string[]>>;
+  /** A result row's commands (Connect, Source, More) are the feed element's. */
   tags?: TagCount[];
   currentTag?: string;
   onToggleTag?: (slug: string, tag: string, hasTag: boolean) => MembershipAnswer;
-  onCreateAndAssign?: (tag: string, blockSlug: string) => void | Promise<unknown>;
-  onRequestRename?: (block: LightElement) => void;
+  onCreateAndAssign?: (tag: string, elementSlug: string) => void | Promise<unknown>;
+  onRequestRename?: (element: LightElement) => void;
   onRequestDelete?: (slug: string) => void;
   /** Opened from over the image preview by a press: the preview's scrim is
    *  this one's, standing, and it does not come in again (user's decision
@@ -123,8 +123,8 @@ export function SearchOverlay({
   thumbsRootPath,
   onQueryChange,
   onClose,
-  onOpenBlock,
-  loadBlockTags,
+  onOpenElement,
+  loadElementTags,
   tags = [],
   currentTag,
   onToggleTag,
@@ -140,7 +140,7 @@ export function SearchOverlay({
   // text only: typing on hides it, and a later answer replaces it (Г4.3).
   const [failedQuery, setFailedQuery] = useState<{ key: string; message: string } | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  // Collections for the metadata block: lazy per active row, cached per slug,
+  // Collections for the metadata panel: lazy per active row, cached per slug,
   // invalidated together with the result set on vault mutations.
   const [tagsBySlug, setTagsBySlug] = useState<Map<string, string[]>>(new Map());
 
@@ -201,8 +201,8 @@ export function SearchOverlay({
       const ask = () => {
         const sequence = ++requestSequenceRef.current;
         const request = searchQuery === null
-          ? listGridBlocks({ kind: "everything" }, null, SEARCH_OVERLAY_RECENT_LIMIT, undefined, "search")
-          : searchGridBlocks(undefined, searchQuery, SEARCH_OVERLAY_RESULT_LIMIT);
+          ? listGridElements({ kind: "everything" }, null, SEARCH_OVERLAY_RECENT_LIMIT, undefined, "search")
+          : searchGridElements(undefined, searchQuery, SEARCH_OVERLAY_RESULT_LIMIT);
         void request
           .then((snapshot) => {
             if (requestSequenceRef.current !== sequence) return;
@@ -211,7 +211,7 @@ export function SearchOverlay({
               if (options.preserveActive) {
                 // Silent refresh (vault mutated): keep the user's place — follow
                 // the active slug into the new result set, or clamp the index
-                // when that card is gone (e.g. it was just deleted).
+                // when that element is gone (e.g. it was just deleted).
                 setActiveIndex((index) => {
                   const activeSlugBefore = previous?.[index]?.slug ?? null;
                   const followed = activeSlugBefore
@@ -266,7 +266,7 @@ export function SearchOverlay({
     // New text: a response still in flight answers the old text and must not
     // land while this one waits out the debounce (А6.11). An Enter pressed for
     // the old text is dropped with it. Closing drops both the same way: the
-    // overlay stays mounted, and a late answer must not open a card after
+    // overlay stays mounted, and a late answer must not open an element after
     // Escape (Б5.2).
     requestSequenceRef.current += 1;
     pendingOpenRef.current = null;
@@ -331,8 +331,8 @@ export function SearchOverlay({
         return next;
       });
     };
-    window.addEventListener("block-deleted", handler);
-    return () => window.removeEventListener("block-deleted", handler);
+    window.addEventListener("element-deleted", handler);
+    return () => window.removeEventListener("element-deleted", handler);
   }, [open]);
 
   const resolvedThumbsRoot = useMemo(
@@ -341,28 +341,28 @@ export function SearchOverlay({
   );
 
   const rows = useMemo(
-    () => (results ?? []).map((block) => ({
-      block,
-      row: deriveSearchResultRow(block),
-      preview: microPreviewFromLightBlock(block, resolvedThumbsRoot),
+    () => (results ?? []).map((element) => ({
+      element,
+      row: deriveSearchResultRow(element),
+      preview: microPreviewFromLightElement(element, resolvedThumbsRoot),
     })),
     [resolvedThumbsRoot, results],
   );
 
-  // The recent cards are grouped into dynamic date sections (Today ·
+  // The recent elements are grouped into dynamic date sections (Today ·
   // Yesterday · Past 7 days · …). Rows keep their flat index — keyboard
   // navigation and the active row are blind to section boundaries. What is
   // grouped is the rows of the empty text's answer, not the rows on screen
   // while the field is empty: a search answer standing until the recent
-  // cards arrive is in the order of relevance, not of time, and stays
+  // elements arrive is in the order of relevance, not of time, and stays
   // ungrouped.
   const recentGroups = useMemo(() => {
     if (settledQueryKey !== "") return null;
     const indexed = rows.map((entry, index) => ({ ...entry, index }));
-    return groupByRecency(indexed, (entry) => entry.block.saved_at, new Date());
+    return groupByRecency(indexed, (entry) => entry.element.saved_at, new Date());
   }, [rows, settledQueryKey]);
 
-  const activeBlock = results?.[activeIndex] ?? null;
+  const activeElement = results?.[activeIndex] ?? null;
 
   // A new set of rows starts at the top of the list, before it is painted.
   useLayoutEffect(() => {
@@ -380,12 +380,12 @@ export function SearchOverlay({
       ?.scrollIntoView?.({ block: "nearest" });
   }, [keyboardMoveSequence]);
 
-  const activeSlug = activeBlock?.slug ?? null;
+  const activeSlug = activeElement?.slug ?? null;
   useEffect(() => {
-    if (!open || !activeSlug || !loadBlockTags) return;
+    if (!open || !activeSlug || !loadElementTags) return;
     if (tagsBySlug.has(activeSlug)) return;
     let cancelled = false;
-    void loadBlockTags([activeSlug])
+    void loadElementTags([activeSlug])
       .then((loaded) => {
         if (cancelled) return;
         const tags = loaded.get(activeSlug);
@@ -402,7 +402,7 @@ export function SearchOverlay({
     return () => {
       cancelled = true;
     };
-  }, [activeSlug, loadBlockTags, open, tagsBySlug]);
+  }, [activeSlug, loadElementTags, open, tagsBySlug]);
 
   const activeTags = activeSlug ? tagsBySlug.get(activeSlug) ?? null : null;
 
@@ -429,7 +429,7 @@ export function SearchOverlay({
     async (slug: string, tag: string, hasTag: boolean): Promise<boolean> => {
       applyTagsDelta(slug, tag, !hasTag);
       const applied = (await onToggleTag?.(slug, tag, hasTag)) !== false;
-      // Not made: the row shows the card as it is (SPEC_DEEP_AUDIT.md, Е6.3).
+      // Not made: the row shows the element as it is (SPEC_DEEP_AUDIT.md, Е6.3).
       if (!applied) applyTagsDelta(slug, tag, hasTag);
       return applied;
     },
@@ -437,9 +437,9 @@ export function SearchOverlay({
   );
 
   const handleCreateAndAssign = useCallback(
-    (tag: string, blockSlug: string) => {
-      applyTagsDelta(blockSlug, tag, true);
-      void onCreateAndAssign?.(tag, blockSlug);
+    (tag: string, elementSlug: string) => {
+      applyTagsDelta(elementSlug, tag, true);
+      void onCreateAndAssign?.(tag, elementSlug);
     },
     [applyTagsDelta, onCreateAndAssign],
   );
@@ -460,10 +460,10 @@ export function SearchOverlay({
 
   const handleInputKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLInputElement>) => {
-      // ⌘K opens the active row's More menu, as on a card in the feed. The
+      // ⌘K opens the active row's More menu, as on an element in the feed. The
       // menu takes the keyboard while open; ⌘K or Escape there closes it.
       if (commandById("element-menu").matches?.(event.nativeEvent)) {
-        if (!activeBlock) return;
+        if (!activeElement) return;
         event.preventDefault();
         setMoreMenuRequestSequence((current) => current + 1);
         return;
@@ -482,9 +482,9 @@ export function SearchOverlay({
       }
       if (event.key !== "Enter") return;
       if (currentQuerySettled) {
-        if (!activeBlock) return;
+        if (!activeElement) return;
         event.preventDefault();
-        onOpenBlock(activeBlock);
+        onOpenElement(activeElement);
         return;
       }
       // The rows on screen answer an older text: ask for this one now,
@@ -495,12 +495,12 @@ export function SearchOverlay({
       runSearch(isRecentMode ? null : normalizedQuery, { preserveActive: false });
     },
     [
-      activeBlock,
+      activeElement,
       currentQuerySettled,
       isRecentMode,
       moveActiveIndex,
       normalizedQuery,
-      onOpenBlock,
+      onOpenElement,
       queryReadyForSearch,
       runSearch,
     ],
@@ -510,10 +510,10 @@ export function SearchOverlay({
     if (!open || pendingOpenRef.current === null || !currentQuerySettled) return;
     if (pendingOpenRef.current !== normalizedQuery) return;
     pendingOpenRef.current = null;
-    if (activeBlock) onOpenBlock(activeBlock);
-  }, [activeBlock, currentQuerySettled, normalizedQuery, onOpenBlock, open]);
+    if (activeElement) onOpenElement(activeElement);
+  }, [activeElement, currentQuerySettled, normalizedQuery, onOpenElement, open]);
 
-  const menuRowPresent = menuSlug !== null && rows.some((entry) => entry.block.slug === menuSlug);
+  const menuRowPresent = menuSlug !== null && rows.some((entry) => entry.element.slug === menuSlug);
 
   const handleRowPointerMove = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>, index: number, slug: string) => {
@@ -548,7 +548,7 @@ export function SearchOverlay({
   }, []);
 
   const handleRequestRename = useCallback(
-    (block: LightElement) => onRequestRename?.(block),
+    (element: LightElement) => onRequestRename?.(element),
     [onRequestRename],
   );
   const handleRequestDelete = useCallback(
@@ -577,36 +577,36 @@ export function SearchOverlay({
 
   // One row template for both modes; `index` is always the flat results
   // index, so the active row and arrow keys ignore section grouping. The row
-  // itself (option, commands beside it, the active layer) is `CardRow`.
+  // itself (option, commands beside it, the active layer) is `ElementRow`.
   const renderResultRow = (
-    { block, row, preview }: (typeof rows)[number],
+    { element, row, preview }: (typeof rows)[number],
     index: number,
   ) => {
     const isActive = index === activeIndex;
-    const holdsMenu = menuRowPresent && block.slug === menuSlug;
-    const actionsShown = holdsMenu || (isActive && block.slug === pointerSlug);
+    const holdsMenu = menuRowPresent && element.slug === menuSlug;
+    const actionsShown = holdsMenu || (isActive && element.slug === pointerSlug);
     // The commands overlay the row's end; the text stops short of them, and
     // the name, which keeps its place, only when it stands alone.
-    const reservePx = actionsShown ? cardRowActionsReservePx(block) : 0;
+    const reservePx = actionsShown ? elementRowActionsReservePx(element) : 0;
     return (
-      <CardRow
-        key={block.id}
+      <ElementRow
+        key={element.id}
         row={row}
         preview={preview}
         active={isActive}
         actionsReservePx={reservePx}
-        onPointerMove={(event) => handleRowPointerMove(event, index, block.slug)}
+        onPointerMove={(event) => handleRowPointerMove(event, index, element.slug)}
         item={{
           as: "option",
           props: {
-            id: searchOverlayOptionDomId(block.id),
+            id: searchOverlayOptionDomId(element.id),
             "aria-selected": isActive,
-            onClick: () => onOpenBlock(block),
+            onClick: () => onOpenElement(element),
           },
         }}
         actions={(isActive || holdsMenu) && (
-          <CardRowActions
-            block={block}
+          <ElementRowActions
+            element={element}
             vaultPath={vaultPath}
             tags={tags}
             currentTag={currentTag}
@@ -678,7 +678,7 @@ export function SearchOverlay({
             aria-expanded={rows.length > 0}
             aria-controls="search-overlay-listbox"
             aria-activedescendant={
-              activeBlock ? searchOverlayOptionDomId(activeBlock.id) : undefined
+              activeElement ? searchOverlayOptionDomId(activeElement.id) : undefined
             }
             {...SEARCH_INPUT_SUPPRESSION_PROPS}
           />
@@ -733,7 +733,7 @@ export function SearchOverlay({
               ? recentGroups.map((group) => (
                   // Keyed by its first row: a label can repeat in a list
                   // that is not newest first, and a key must not.
-                  <div key={`section-${group.items[0]?.block.id ?? group.label}`} role="presentation">
+                  <div key={`section-${group.items[0]?.element.id ?? group.label}`} role="presentation">
                     {/* Dynamic date sections (Notion convention): the label
                         is derived from saved_at, never typed in. A row of
                         the list, its text at the rows' thumbnails. */}
@@ -744,17 +744,17 @@ export function SearchOverlay({
                     >
                       {group.label}
                     </div>
-                    {group.items.map(({ block, row, preview, index }) =>
-                      renderResultRow({ block, row, preview }, index),
+                    {group.items.map(({ element, row, preview, index }) =>
+                      renderResultRow({ element, row, preview }, index),
                     )}
                   </div>
                 ))
               : rows.map((entry, index) => renderResultRow(entry, index))}
           </div>
 
-          {/* Two zones: the card, the feed's own card in its final hover
+          {/* Two zones: the element, the feed's own element in its final hover
               state with nothing to press (SPEC_ELEMENT_STATES.md, С10), and the
-              metadata block, a bare MetadataRow list with no card chrome of
+              metadata panel, a bare MetadataRow list with no chrome of
               its own. Gone while the list would be narrower than it: the
               list then takes the whole body. */}
           {previewShown && (
@@ -763,7 +763,7 @@ export function SearchOverlay({
               style={{ width: SEARCH_OVERLAY_PREVIEW_WIDTH_PX }}
               data-search-overlay-preview-column=""
             >
-              {activeBlock && (
+              {activeElement && (
                 <>
                   <div
                     role="button"
@@ -772,11 +772,11 @@ export function SearchOverlay({
                     // A press target only: the search field keeps the
                     // overlay's focus look, so a press here draws no ring.
                     className="outline-none"
-                    onClick={() => onOpenBlock(activeBlock)}
+                    onClick={() => onOpenElement(activeElement)}
                     data-search-overlay-preview
                   >
-                    <ReadOnlyCardPreview
-                      block={activeBlock}
+                    <ReadOnlyElementPreview
+                      element={activeElement}
                       vaultPath={vaultPath}
                       thumbsRootPath={thumbsRootPath}
                       width={288}
@@ -789,25 +789,25 @@ export function SearchOverlay({
                   >
                     <MetadataRow label="Date" spacing="compact">
                       <span className={cn(METADATA_VALUE_BASE_CLASSES, "truncate")}>
-                        {new Date(activeBlock.saved_at).toLocaleDateString("ru-RU", {
+                        {new Date(activeElement.saved_at).toLocaleDateString("ru-RU", {
                           day: "numeric",
                           month: "short",
                           year: "numeric",
                         })}
                       </span>
                     </MetadataRow>
-                    {activeBlock.url && isSafeUrl(activeBlock.url) && domainFromUrl(activeBlock.url) && (
+                    {activeElement.url && isSafeUrl(activeElement.url) && domainFromUrl(activeElement.url) && (
                       <MetadataRow label="Source" spacing="compact">
                         <MetadataLinkValue
-                          value={domainFromUrl(activeBlock.url)}
-                          onClick={() => openLinkInBrowser(activeBlock.url!)}
+                          value={domainFromUrl(activeElement.url)}
+                          onClick={() => openLinkInBrowser(activeElement.url!)}
                         />
                       </MetadataRow>
                     )}
-                    {activeBlock.author && (
+                    {activeElement.author && (
                       <MetadataRow label="Author" spacing="compact">
                         <span className={cn(METADATA_VALUE_BASE_CLASSES, "truncate")}>
-                          {activeBlock.author}
+                          {activeElement.author}
                         </span>
                       </MetadataRow>
                     )}

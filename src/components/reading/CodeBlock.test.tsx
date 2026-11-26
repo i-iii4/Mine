@@ -16,7 +16,7 @@ const HIGHLIGHTED: Root = {
   children: [{ type: "element", tagName: "span", properties: { className: ["hljs-keyword"] }, children: [{ type: "text", value: "const" }] }, { type: "text", value: " a = 1" }],
 };
 
-function renderBlock(code = "const a = 1", language: string | null = "ts") {
+function renderCodeBlock(code = "const a = 1", language: string | null = "ts") {
   return render(<TooltipProvider><CodeBlock code={code} language={language} /></TooltipProvider>);
 }
 
@@ -31,7 +31,7 @@ describe("CodeBlock", () => {
   it("stands as the same text until the highlighting comes, then shows its classes", async () => {
     let resolve: (tree: Root) => void = () => undefined;
     vi.mocked(highlightCode).mockReturnValue(new Promise((done) => { resolve = done; }));
-    const { container } = renderBlock();
+    const { container } = renderCodeBlock();
     const code = container.querySelector("pre code")!;
     expect(code.textContent).toBe("const a = 1");
     expect(code).not.toHaveAttribute("data-code-highlighted");
@@ -43,23 +43,23 @@ describe("CodeBlock", () => {
 
   it("stays plain for an unknown language and for none", async () => {
     vi.mocked(highlightCode).mockResolvedValue(null);
-    const { container } = renderBlock("x", "unknown");
+    const { container } = renderCodeBlock("x", "unknown");
     await waitFor(() => expect(highlightCode).toHaveBeenCalled());
     expect(container.querySelector("[data-code-highlighted]")).toBeNull();
-    renderBlock("y", null);
+    renderCodeBlock("y", null);
     expect(highlightCode).toHaveBeenCalledTimes(1);
   });
 
   it("logs grammars that could not load and keeps the text", async () => {
     vi.mocked(highlightCode).mockRejectedValue(new Error("chunk failed"));
-    const { container } = renderBlock();
+    const { container } = renderCodeBlock();
     await waitFor(() => expect(logFailure).toHaveBeenCalled());
     expect(container.querySelector("pre")?.textContent).toBe("const a = 1");
   });
 
   it("copies the code as written and shows Check until the pointer leaves", async () => {
     vi.mocked(highlightCode).mockResolvedValue(null);
-    const { container } = renderBlock("line one\nline two", null);
+    const { container } = renderCodeBlock("line one\nline two", null);
     const button = screen.getByRole("button", { name: "Copy" });
     fireEvent.click(button);
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("line one\nline two"));
@@ -71,14 +71,14 @@ describe("CodeBlock", () => {
   it("logs a copy that failed under its own line", async () => {
     vi.mocked(highlightCode).mockResolvedValue(null);
     writeText.mockRejectedValueOnce(new Error("denied"));
-    renderBlock("x", null);
+    renderCodeBlock("x", null);
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(logFailure).toHaveBeenCalledWith(COPY_CODE_FAILED_TITLE, expect.any(Error)));
   });
 
   it("is reachable by the keyboard, and Check leaves with the focus", () => {
     vi.mocked(highlightCode).mockResolvedValue(null);
-    const { container } = renderBlock("x", null);
+    const { container } = renderCodeBlock("x", null);
     const button = screen.getByRole("button", { name: "Copy" });
     button.focus();
     expect(document.activeElement).toBe(button);

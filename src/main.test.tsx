@@ -2,7 +2,7 @@
 // render (SPEC_SETTINGS_WINDOW.md, «Appearance»), the app renders into
 // #root, and no layout variant is written any more (SPEC_DEEP_AUDIT.md, Е8.1).
 import { act, screen } from "@testing-library/react";
-import { CARD_RADIUS_STORAGE_KEY } from "@/lib/cardRadius";
+import { ELEMENT_RADIUS_STORAGE_KEY } from "@/lib/elementRadius";
 import { DENSITY_STORAGE_KEY } from "@/lib/density";
 import { THEME_STORAGE_KEY } from "@/lib/themeMode";
 
@@ -27,7 +27,7 @@ beforeEach(() => {
 
 it("applies the stored look before the first render and renders the app into #root", async () => {
   localStorage.setItem(THEME_STORAGE_KEY, "dark");
-  localStorage.setItem(CARD_RADIUS_STORAGE_KEY, "4");
+  localStorage.setItem(ELEMENT_RADIUS_STORAGE_KEY, "4");
   localStorage.setItem(DENSITY_STORAGE_KEY, "16");
 
   await act(async () => {
@@ -39,7 +39,7 @@ it("applies the stored look before the first render and renders the app into #ro
   expect(firstRender.theme).toBe("dark");
   expect(root.getAttribute("data-font-interface")).toBe("system");
   expect(root.getAttribute("data-font-content")).toBe("system-sans");
-  expect(root.style.getPropertyValue("--radius-card")).toBe("4px");
+  expect(root.style.getPropertyValue("--radius-element")).toBe("4px");
   expect(root.style.getPropertyValue("--edge-rhythm")).toBe("16px");
   expect(root.hasAttribute("data-design")).toBe(false);
   expect(localStorage.getItem("mine.design")).toBeNull();

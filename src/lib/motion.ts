@@ -2,7 +2,7 @@
 // system's "Reduce motion" (SPEC_MOTION_LEVELS.md). The level in force stands
 // as `data-motion` on the page's root, where global.css reads it; code that
 // animates itself asks here, so a menu, a scroll, the image zoom and the
-// card's window obey the same choice. The graph keeps the system's flag alone
+// element's window obey the same choice. The graph keeps the system's flag alone
 // (УД9), the clipper follows only the system (УД10).
 
 import { useSyncExternalStore } from "react";
@@ -22,7 +22,7 @@ export const MOTION_LEVELS: readonly MotionLevel[] = ["full", "minimal", "off"];
 export const MOTION_LEVEL_STORAGE_KEY = "mine.motion";
 
 /** The attribute that carries the level in force on a page's root, or on the
- *  clipper's top element inside its Shadow DOM (НС5, НС7). */
+ *  clipper's top node inside its Shadow DOM (НС5, НС7). */
 export const MOTION_LEVEL_ATTRIBUTE = "data-motion";
 
 /** The clipper's own mark beside it (УД10): under the system's flag

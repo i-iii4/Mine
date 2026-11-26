@@ -99,11 +99,11 @@ function feedAtRest(sample) {
     const route = document.querySelector("[data-feed-growth-audit-route]");
     let quiet = 0;
     const tick = () => {
-      const count = Number(route.dataset.feedGrowthAuditBlockCount);
+      const count = Number(route.dataset.feedGrowthAuditElementCount);
       const layout = window.__MINE_FEED_SCROLL_DEBUG__?.layout;
       const rested = count === 0 || Boolean(layout
-        && layout.totalBlockCount === count
-        && layout.measuredBlockCount === count
+        && layout.totalElementCount === count
+        && layout.measuredElementCount === count
         && layout.committedEndIndex === count - 1
         && layout.viewportUnmeasuredCount === 0);
       quiet = rested ? quiet + 1 : 0;
@@ -265,7 +265,7 @@ async function scrollToWhereAPageIsAsked(page) {
     const ahead = await page.evaluate(() => {
       const debug = window.__MINE_FEED_SCROLL_DEBUG__;
       return {
-        left: debug.layout.totalBlockCount - 1 - debug.layout.maxVisibleIndex,
+        left: debug.layout.totalElementCount - 1 - debug.layout.maxVisibleIndex,
         kept: Math.max(96, debug.mountedGridItems * 4),
       };
     });
@@ -303,10 +303,10 @@ async function measureGrowth(page) {
   await rest(page);
   const onScreen = await page.evaluate(pictureOnScreen);
   if (onScreen === null) throw new Error("No picture card stands on screen where the feed asks for its next page");
-  const changeCard = { method: "changeCard" };
-  results.push(await judgeChange(page, `the row of a card on screen arrives changed, ${LOADED_CARDS} held`, { ...changeCard, argument: onScreen }));
+  const changeElement = { method: "changeElement" };
+  results.push(await judgeChange(page, `the row of a card on screen arrives changed, ${LOADED_CARDS} held`, { ...changeElement, argument: onScreen }));
   // Every card under the first one in its column moves with it.
-  results.push(await judgeChange(page, `the row of the first card arrives changed, ${LOADED_CARDS} held`, { ...changeCard, argument: 0 }));
+  results.push(await judgeChange(page, `the row of the first card arrives changed, ${LOADED_CARDS} held`, { ...changeElement, argument: 0 }));
   return { restingMs, results };
 }
 

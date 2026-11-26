@@ -103,8 +103,8 @@ export function installMotionInput(target: Window = window): () => void {
   };
 }
 
-function isOpen(element: HTMLElement): boolean {
-  return element.getAttribute(STATE_ATTRIBUTE) !== CLOSED_STATE;
+function isOpen(node: HTMLElement): boolean {
+  return node.getAttribute(STATE_ATTRIBUTE) !== CLOSED_STATE;
 }
 
 /**
@@ -141,7 +141,7 @@ export function followMotionKey(surface: HTMLElement): () => void {
   return () => observer.disconnect();
 }
 
-/** A ref that follows its element with `followMotionKey` and passes it on
+/** A ref that follows its node with `followMotionKey` and passes it on
  *  to `ref`. Stable while `ref` is. */
 export function useMotionKeyRef<T extends HTMLElement>(ref?: Ref<T>): (node: T | null) => void {
   const stopRef = useRef<(() => void) | null>(null);

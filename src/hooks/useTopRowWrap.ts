@@ -2,7 +2,7 @@
 // cannot hold them (SPEC_NARROW_WINDOW.md, У10): the half over the feed,
 // showing only them then, moves right under the row, and the feed moves down
 // by that row. When the row has room again, the half comes back. Nothing
-// else in the row ever takes a second row: an open card's name, the place,
+// else in the row ever takes a second row: an open element's name, the place,
 // the space and the graph's controls end in an ellipsis (topRowFit.ts).
 //
 // The fit is measured, not computed, as the sidebar's filter row is
@@ -23,7 +23,7 @@ export type TopRowFit = "one" | "two";
 export interface TopRowWrap {
   /** The fit last measured; the host renders it as `data-top-row`. */
   fit: TopRowFit;
-  /** The element that carries `data-top-row`: an ancestor of the row and of
+  /** The node that carries `data-top-row`: an ancestor of the row and of
    *  the feed that moves down with the second row. */
   hostRef: RefCallback<HTMLElement>;
   /** The row's part right of the sidebar's segment, the half over the feed
@@ -34,8 +34,8 @@ export interface TopRowWrap {
 /** Fit the top row to its width: one row while nothing in it is cut. */
 export function useTopRowWrap(): TopRowWrap {
   const [fit, setFit] = useState<TopRowFit>("one");
-  const hostElementRef = useRef<HTMLElement | null>(null);
-  const rowElementRef = useRef<HTMLElement | null>(null);
+  const hostNodeRef = useRef<HTMLElement | null>(null);
+  const rowNodeRef = useRef<HTMLElement | null>(null);
   // The widest row one row was found not to fit, for what the row shows
   // since: a row no wider will not fit either, so two rows stay without a
   // try while the window narrows. A change of what the row shows forgets it.
@@ -43,8 +43,8 @@ export function useTopRowWrap(): TopRowWrap {
   const frameRef = useRef<number | null>(null);
 
   const measure = useCallback(() => {
-    const host = hostElementRef.current;
-    const row = rowElementRef.current;
+    const host = hostNodeRef.current;
+    const row = rowNodeRef.current;
     if (!host || !row) return;
     const width = row.clientWidth;
     let next: TopRowFit;
@@ -82,17 +82,17 @@ export function useTopRowWrap(): TopRowWrap {
   }, [schedule]);
 
   const hostRef = useCallback<RefCallback<HTMLElement>>((host) => {
-    hostElementRef.current = host;
+    hostNodeRef.current = host;
     if (host) schedule();
   }, [schedule]);
 
   // The row's width follows the window and the sidebar; what it shows
   // changes with the place, the selection's count, the layer entered and an
-  // open card. Neither observer sees the host's attributes, so a measure
+  // open element. Neither observer sees the host's attributes, so a measure
   // cannot call itself again.
   const rowRef = useCallback<RefCallback<HTMLElement>>((row) => {
     if (!row) return;
-    rowElementRef.current = row;
+    rowNodeRef.current = row;
     const resizeObserver = new ResizeObserver(() => schedule());
     resizeObserver.observe(row);
     const mutationObserver = new MutationObserver(() => contentChanged());
@@ -107,7 +107,7 @@ export function useTopRowWrap(): TopRowWrap {
     return () => {
       resizeObserver.disconnect();
       mutationObserver.disconnect();
-      if (rowElementRef.current === row) rowElementRef.current = null;
+      if (rowNodeRef.current === row) rowNodeRef.current = null;
     };
   }, [contentChanged, schedule]);
 

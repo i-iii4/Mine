@@ -36,7 +36,7 @@ const vite = await startAuditVite([{
           throw new Error("Unexpected fixture IPC: " + command);
         }};
         const secondaryProps = {
-          detailBlock: null, viewMode: "grid", onViewModeChange: noop, vaultPath: "/audit", tags: [],
+          detailElement: null, viewMode: "grid", onViewModeChange: noop, vaultPath: "/audit", tags: [],
           onToggleTag: noop, onCreateAndAssign: noop, onRequestRename: noop,
           onRenameFile: async () => undefined, onCheckFileName: async () => null,
           onRequestDelete: noop, onDetailClose: noop, detailMenuOpenRequestSequence: 0,
@@ -52,7 +52,7 @@ const vite = await startAuditVite([{
           // A feed row: a LightBlock carries the collections the card is in,
           // which the card menu's Connect reads at its opening.
           const block = { id: 1, slug: "audit", frontmatter_type: "article", element_kind: "article", display_title: "Audit", fallback_label: "Audit", saved_at: "2026-09-18T00:00:00Z", body: "Text", url: null, media_urls: null, author: null, collections: [] };
-          const props = { ...secondaryProps, detailBlock: detail ? block : null, detailEntered: detail, onDetailClose: () => { window.closeCount = (window.closeCount || 0) + 1; } };
+          const props = { ...secondaryProps, detailElement: detail ? block : null, detailEntered: detail, onDetailClose: () => { window.closeCount = (window.closeCount || 0) + 1; } };
           return React.createElement(ChromeShell, null,
           React.createElement(ChromeRow, { as: "header", separator: "bottom", className: "bg-chrome" },
             React.createElement(TopCollectionSwitcher, { onRename: async () => undefined, joinsNext: true }),

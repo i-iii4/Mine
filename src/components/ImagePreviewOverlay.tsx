@@ -24,8 +24,8 @@ import {
   MODAL_SURFACE_LEAVE_CLASS,
 } from "@/components/ui/modal-window";
 import {
-  CARD_PEEK_FRAME_STEP_MS,
-  CARD_PEEK_PREPARE_MAX_MS,
+  ELEMENT_PEEK_FRAME_STEP_MS,
+  ELEMENT_PEEK_PREPARE_MAX_MS,
   PEEK_POSE_REST,
   PEEK_POSE_RISE_FROM,
   PEEK_POSE_SUNK,
@@ -35,7 +35,7 @@ import {
   stepPeekSpring,
   type PeekRect,
   type PeekSpring,
-} from "@/lib/cardPeek";
+} from "@/lib/elementPeek";
 import { copyMediaAssetToClipboard } from "@/lib/commands";
 import {
   imagePreviewClosingKind,
@@ -59,7 +59,7 @@ export type ImagePreviewRequest = {
   /// (SPEC_MEDIA_ASSET_ACTIONS.md). `null` for a picture that is no media
   /// asset, a link's page picture: the viewer shows it without Copy Media.
   mediaRef: string | null;
-  /// Every image of the card the request came from, in reading order, so the
+  /// Every image of the element the request came from, in reading order, so the
   /// viewer can step through them. Omitted when the caller has no such set;
   /// the viewer then shows the single image and the arrow keys do nothing.
   siblings?: ImagePreviewSibling[];
@@ -105,7 +105,7 @@ type ImagePreviewShown = {
   source?: HTMLElement | null;
 };
 
-/** The running motion of the picture, the scrim and the toolbar, on the card
+/** The running motion of the picture, the scrim and the toolbar, on the element
  *  window's one spring: `position` 0 is the source, 1 the preview. `way` is the
  *  flight's, measured once at its start; a fade goes by opacity alone. */
 type ImagePreviewMotion = {
@@ -206,7 +206,7 @@ function constrainImagePreviewTransform(
 }
 
 /** What the motion writes moves only by the spring: no CSS transition of its
- *  own, the 0.01 ms one "Reduce motion" gives every element included
+ *  own, the 0.01 ms one "Reduce motion" gives every node included
  *  (global.css), which would show each frame's value a frame late. */
 const MOVED_CLASS = "transition-none";
 
@@ -232,23 +232,23 @@ type CommandLeaving = {
   animations: Animation[];
 };
 
-/** The opacity an element shows now, read from its computed style. */
-function shownOpacity(element: HTMLElement | null): number {
-  if (!element) return 0;
-  const raw = getComputedStyle(element).opacity;
+/** The opacity a node shows now, read from its computed style. */
+function shownOpacity(node: HTMLElement | null): number {
+  if (!node) return 0;
+  const raw = getComputedStyle(node).opacity;
   const value = Number(raw);
   return raw !== "" && Number.isFinite(value) ? value : 1;
 }
 
-/** Whatever moves `element` now stops where it stands: a running animation
- *  writes its present values to the element's style and goes. */
-function freezeAnimations(element: HTMLElement | null) {
-  if (!element || typeof element.getAnimations !== "function") return;
-  for (const animation of element.getAnimations()) {
+/** Whatever moves `node` now stops where it stands: a running animation
+ *  writes its present values to the node's style and goes. */
+function freezeAnimations(node: HTMLElement | null) {
+  if (!node || typeof node.getAnimations !== "function") return;
+  for (const animation of node.getAnimations()) {
     try {
       animation.commitStyles();
     } catch {
-      // An element out of the rendered tree has nothing to commit.
+      // A node out of the rendered tree has nothing to commit.
     }
     animation.onfinish = null;
     animation.cancel();
@@ -276,10 +276,10 @@ export function ImagePreviewOverlay({
   const suppressNextClickRef = useRef(false);
   const [zoomLabel, setZoomLabel] = useState("100%");
   const [copyError, setCopyError] = useState<string | null>(null);
-  // Which image of the card is on screen. The request names the one that was
-  // clicked; the arrow keys move within its card without reopening the viewer.
+  // Which image of the element is on screen. The request names the one that was
+  // clicked; the arrow keys move within its element without reopening the viewer.
   // A step counts for the request it was taken in, so a new request shows its
-  // own picture from its first render: its motion starts on that element.
+  // own picture from its first render: its motion starts on that picture.
   const [steppedTo, setSteppedTo] = useState<{ request: ImagePreviewRequest; mediaRef: string | null } | null>(null);
   const shownMediaRef = steppedTo && steppedTo.request === preview ? steppedTo.mediaRef : preview?.mediaRef ?? null;
 
@@ -290,7 +290,7 @@ export function ImagePreviewOverlay({
   const layerFrameRef = useRef<number | null>(null);
   /// The source the picture stands for, hidden on the page, and what its own
   /// `visibility` was.
-  const hiddenSourceRef = useRef<{ element: HTMLElement; visibility: string } | null>(null);
+  const hiddenSourceRef = useRef<{ node: HTMLElement; visibility: string } | null>(null);
   /// The original is decoded: the backing may go at rest.
   const decodedRef = useRef(false);
   const openedAsRef = useRef<ImagePreviewOpening>("instant");
@@ -308,7 +308,7 @@ export function ImagePreviewOverlay({
   /// The dialogs' own entrance or exit plays (`MODAL_SURFACE_*_CLASS`).
   const [dialogMotion, setDialogMotion] = useState<"in" | "out" | null>(null);
   /// Minimal (SPEC_MOTION_LEVELS.md, ОУ9): the stage with the picture and the
-  /// island of buttons rise and sink each about its own centre, as the card's
+  /// island of buttons rise and sink each about its own centre, as the element's
   /// window does, the scrim fading with them. The level moves the stage, not
   /// the picture: a zoomed picture leaves with its zoom.
   const [poseRunner] = useState(() => createPoseRunner<ImagePreviewPosePurpose>());
@@ -334,7 +334,7 @@ export function ImagePreviewOverlay({
   }, [gallery, preview, shownMediaRef]);
 
   // The requested picture returns to the frame it was pressed in: the same
-  // file may stand in the card twice.
+  // file may stand in the element twice.
   const shownSource = !preview || !shown
     ? null
     : (shown.mediaRef === preview.mediaRef ? preview.source : shown.source) ?? null;
@@ -486,16 +486,16 @@ export function ImagePreviewOverlay({
     };
   }, [applyTransform, preview, shown?.mediaRef]);
 
-  /** The picture stands for `element` on the page: its place shows nothing
+  /** The picture stands for `node` on the page: its place shows nothing
    *  there, and the one it stood for before shows again. */
-  const hideSource = useCallback((element: HTMLElement | null) => {
+  const hideSource = useCallback((node: HTMLElement | null) => {
     const hidden = hiddenSourceRef.current;
-    if (hidden?.element === element) return;
-    if (hidden) hidden.element.style.visibility = hidden.visibility;
+    if (hidden?.node === node) return;
+    if (hidden) hidden.node.style.visibility = hidden.visibility;
     hiddenSourceRef.current = null;
-    if (element) {
-      hiddenSourceRef.current = { element, visibility: element.style.visibility };
-      element.style.visibility = "hidden";
+    if (node) {
+      hiddenSourceRef.current = { node, visibility: node.style.visibility };
+      node.style.visibility = "hidden";
     }
   }, []);
 
@@ -513,8 +513,8 @@ export function ImagePreviewOverlay({
 
   /** Everything the motion wrote comes off: the viewer stands at rest. */
   const clearMotionStyles = useCallback(() => {
-    for (const element of [scrimRef.current, controlsRef.current, stageRef.current]) {
-      if (element) element.style.opacity = "";
+    for (const node of [scrimRef.current, controlsRef.current, stageRef.current]) {
+      if (node) node.style.opacity = "";
     }
     const image = imageRef.current;
     if (!image) return;
@@ -626,7 +626,7 @@ export function ImagePreviewOverlay({
     const motion = motionRef.current;
     if (!motion) return;
     // One frame at most: a frame held up slows the picture, never jumps it.
-    const step = Math.min(CARD_PEEK_FRAME_STEP_MS, Math.max(0, now - motion.last));
+    const step = Math.min(ELEMENT_PEEK_FRAME_STEP_MS, Math.max(0, now - motion.last));
     motion.last = now;
     motion.spring = stepPeekSpring(motion.spring, step);
     motion.elapsed += step;
@@ -707,8 +707,8 @@ export function ImagePreviewOverlay({
   /** Minimal's opening (ОУ2, ОУ9): from faded, 6.67 px low and 95 % to its
    *  place in 150 ms on E; the source stays on the page. */
   const beginRise = useCallback(() => {
-    for (const element of [stageRef.current, controlsRef.current, scrimRef.current]) {
-      if (element) element.style.opacity = "";
+    for (const node of [stageRef.current, controlsRef.current, scrimRef.current]) {
+      if (node) node.style.opacity = "";
     }
     poseRunner.move("rise", PEEK_POSE_RISE_FROM, PEEK_POSE_REST, MOTION_SURFACE_MS, poseTargets(), settlePose);
   }, [poseRunner, poseTargets, settlePose]);
@@ -791,7 +791,7 @@ export function ImagePreviewOverlay({
     const since = performance.now();
     const wait = (now: number) => {
       preparationRef.current = null;
-      if (ready || now - since >= CARD_PEEK_PREPARE_MAX_MS) {
+      if (ready || now - since >= ELEMENT_PEEK_PREPARE_MAX_MS) {
         beginOpening(kind, source);
         return;
       }
@@ -865,7 +865,7 @@ export function ImagePreviewOverlay({
       scrim: shownOpacity(scrim),
     };
     cancelFrames();
-    for (const element of [stage, controls, scrim, imageRef.current]) freezeAnimations(element);
+    for (const node of [stage, controls, scrim, imageRef.current]) freezeAnimations(node);
     poseRunner.stop(false);
     closingRef.current = true;
     setCommandLeaving(true);
@@ -989,8 +989,8 @@ export function ImagePreviewOverlay({
       if (closingRef.current) {
         return;
       }
-      // Arrows are claimed only while the viewer is open and the card actually
-      // has more than one image, so card-to-card navigation underneath keeps
+      // Arrows are claimed only while the viewer is open and the element actually
+      // has more than one image, so element-to-element navigation underneath keeps
       // working in every other case.
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
         return;

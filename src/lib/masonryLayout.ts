@@ -92,7 +92,7 @@ function holdsFeedShape(
 }
 
 /**
- * A layout to go on from (SPEC_GRID.md, «Кэш при карточке и продолжение
+ * A layout to go on from (SPEC_GRID.md, «Кэш при элементе и продолжение
  * раскладки»).
  */
 export interface MasonryContinuation {
@@ -118,7 +118,7 @@ export interface MasonryContinuation {
 /**
  * Lay the items out in columns, each into the shortest one. `columnOf`, when
  * given, names the column an item stood in on the last layout of the same
- * view: it stays there, so a card whose height changed moves only the cards
+ * view: it stays there, so an element whose height changed moves only the elements
  * under it in its own column (SPEC_GRID_LAYOUT_READINESS.md, К1). An item it
  * does not name, or names past the column count, takes the shortest column.
  * When the remembered columns would break the feed's shape, they are dropped
@@ -128,7 +128,7 @@ export interface MasonryContinuation {
  * are taken from its layout as they are. An item that comes out where it
  * stands in the layout to reuse keeps that position object, and when every
  * item does, the positions are that layout's own array: a caller tells a feed
- * that did not move by the array, and a card that did not move by its
+ * that did not move by the array, and an element that did not move by its
  * position. The layout object itself is always a new one.
  */
 export function computeMasonryLayout(
@@ -144,7 +144,7 @@ export function computeMasonryLayout(
   const columnWidth = getMasonryColumnWidth(containerWidth, minColumnWidth, gap);
   // Column widths are floored, so up to columnCount-1 leftover pixels exist.
   // They go to the columns, one pixel each from the left, never to the edges:
-  // the space around every card, the outer edges included, is exactly the
+  // the space around every element, the outer edges included, is exactly the
   // spacing token. Placing the remainder at the edges made the outer insets
   // wider than the gaps, and the right one wider still (28.09.2026).
   const usedWidth = columnCount * columnWidth + safeGap * (columnCount - 1);
@@ -250,7 +250,7 @@ export function getVisibleMasonryItems(
 
 // ─── Bucket-based visibility index ──────────────────────────────────────────
 //
-// For large collections (1000+ blocks) the O(N) filter above becomes a per-
+// For large collections (1000+ elements) the O(N) filter above becomes a per-
 // scroll-frame cost worth optimizing. The bucket index divides the vertical
 // span of the layout into fixed-height slots; each slot holds the list of
 // positions that overlap it. Visibility lookup scans only the slots that
@@ -280,7 +280,7 @@ export interface VisibilityIndex {
  * @param bucketHeight  Pixel height of each bucket slot. Defaults to 600.
  *                      Smaller buckets = fewer items per slot (faster lookup)
  *                      but more slots scanned per viewport. 600 is a good
- *                      balance for 240-wide cards at typical screen heights.
+ *                      balance for 240-wide elements at typical screen heights.
  */
 export function createVisibilityIndex(
   layout: Pick<MasonryLayout, "positions" | "totalHeight">,

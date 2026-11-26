@@ -7,7 +7,7 @@ import { useEffect } from "react";
  * release from the page, for instance when its own native drag takes over an
  * image, so the app goes on believing a drag is under way: every collection
  * row then swallows its click and no sidebar preview opens, in the feed and in
- * an open card alike, until the app restarts.
+ * an open element alike, until the app restarts.
  *
  * The primary button cannot be pressed again while a drag still holds it, so
  * a fresh press while a drag is recorded proves that drag is over. The press

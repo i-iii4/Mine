@@ -11,12 +11,12 @@ import "./outsideWindow.css";
 
 applyMenuPanelAppearance();
 
-const rootElement = document.getElementById("root");
-if (!rootElement) {
+const rootNode = document.getElementById("root");
+if (!rootNode) {
   throw new Error("Root element not found. Check outside-window.html for div#root.");
 }
 
-ReactDOM.createRoot(rootElement).render(
+ReactDOM.createRoot(rootNode).render(
   <React.StrictMode>
     <OutsideWindowApp />
   </React.StrictMode>,

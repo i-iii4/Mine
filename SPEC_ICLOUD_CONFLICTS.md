@@ -244,7 +244,7 @@ SPEC_IDENTITY_ROBUSTNESS.md, «Запись и уникальность имён
 показывает уведомление ведущей вкладки пространства (SPEC_TABS.md, В19) в общем
 углу уведомлений, при любом состоянии бокового меню:
 
-- `NotificationCard`, заголовок `iCloud sync conflict` при одном конфликте и
+- `NoticePanel`, заголовок `iCloud sync conflict` при одном конфликте и
   `{N} iCloud sync conflicts` при нескольких;
 - текст `text-sm text-muted-foreground`: `“{name}” has versions from more than
   one device.` при одном и `{N} notes have versions from more than one

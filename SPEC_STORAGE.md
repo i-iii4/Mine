@@ -375,7 +375,7 @@ struct TagCount {
 несёт коллекции, потому что ряд коллекций входит в карточку
 ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md), С8.9). Фронтенд сравнивает
 строки ленты с учётом `collections`, `content_in_cloud` и
-`preview_unreadable` (`lightBlockContentEqual` в `src/lib/blockIdentity.ts`),
+`preview_unreadable` (`lightElementContentEqual` в `src/lib/elementIdentity.ts`),
 поэтому присоединение карточки сразу обновляет её ряд.
 
 `preview_text_cap` is currently `768` characters. The number is derived from
@@ -1266,7 +1266,7 @@ Detail metadata without a faux media panel.
 ### Функции
 
 ```rust
-upsert_block(conn: &Connection, block: &Block) -> Result<i64>
+upsert_element(conn: &Connection, block: &Block) -> Result<i64>
 remove_block(conn: &Connection, slug: &str) -> Result<bool>
 get_block(conn: &Connection, slug: &str) -> Result<Option<IndexedBlock>>
 list_blocks(conn: &Connection) -> Result<Vec<IndexedBlock>>

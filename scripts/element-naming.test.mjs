@@ -20,6 +20,7 @@ import {
   DOM_CHECK_ROOTS,
   domSenseFindings,
   fileWords,
+  repositoryDomFindings,
   formatBaseline,
   loadExceptions,
   loadForeign,
@@ -52,6 +53,8 @@ test('ЭН-Т1: every form of the old names is found, the words of other product
   assert.deepEqual(words('src/a.css', '.x { transform: var(--card-lift); }\n'), ['card']);
   assert.deepEqual(words('data/cards.json', '{}\n'), ['cards']);
   assert.deepEqual(words('src/Blocks.tsx', null), ['Blocks']);
+  assert.deepEqual(words('src/components/reading/CodeBlock.tsx', null), []);
+  assert.deepEqual(words('src/lib/editing/editorBlocks.ts', null), []);
   assert.deepEqual(words('SPEC_X.md', 'Открытая карточка и блоки автора.\n'), ['карточка', 'блоки']);
   assert.deepEqual(words('SPEC_X.md', 'Пять карточек, карточный вид.\n'), ['карточек', 'карточный']);
 
@@ -67,6 +70,40 @@ test('ЭН-Т1: every form of the old names is found, the words of other product
     'A code block, an HTML block and the block id of Obsidian.\n',
   ];
   for (const text of foreign) assert.deepEqual(words('src/a.tsx', text), [], text);
+});
+
+/** The files part Ч3 renamed inside that no test of their own imports: the
+ *  renaming is their whole change, and this test reads each of them. A file
+ *  of `src/` holds no old name; the clipper's file, whose own names part Ч4
+ *  renames, holds no more than its baseline. */
+const RENAMED_WITHOUT_OWN_TEST = [
+  'extension/popup/components/ChannelList.tsx',
+  'src/components/CloudBadge.tsx',
+  'src/components/ElementReferenceRow.tsx',
+  'src/components/ElementRow.tsx',
+  'src/components/PlayBadge.tsx',
+  'src/components/ui/menu-icon-slot.tsx',
+  'src/dev/ButtonAdaptationPage.tsx',
+  'src/dev/ButtonDepthPage.tsx',
+  'src/dev/ButtonsDecisionPage.tsx',
+  'src/dev/ConnectIconsPage.tsx',
+  'src/dev/TextLadderPage.tsx',
+  'src/dev/UiInventoryPage.tsx',
+  'src/dev/connectIconData.ts',
+  'src/hooks/usePreviewFileRetry.ts',
+  'src/lib/domSelectors.ts',
+  'src/lib/feedVideoPoster.ts',
+  'src/lib/wordWidths.ts',
+  'src/workers/fontMetrics.worker.ts',
+];
+
+test('ЭН-Т1 over the files part Ч3 renamed that no test of their own imports', () => {
+  const all = { foreign: loadForeign(), exceptions: loadExceptions() };
+  for (const file of RENAMED_WITHOUT_OWN_TEST) {
+    const found = fileWords(file, readFileSync(join(repositoryRoot, file), 'utf8'), all).map((word) => `${word.line} ${word.word}`);
+    if (file.startsWith('src/')) assert.deepEqual(found, [], file);
+    else assert.ok(found.length <= (readBaseline()[file] ?? 0), file);
+  }
 });
 
 test('ЭН-Т2: a foreign entry or an exception that matches nothing is named', (t) => {
@@ -186,13 +223,22 @@ test('ЭН9.6: the entity named `element` and the DOM named with its qualifier a
       'export function elementSlug(element: LightElement): string { return element.slug; }',
       '',
     ].join('\n'),
+    'component.tsx': [
+      'import type { ReactElement } from "react";',
+      'export function FeedElement(): ReactElement { return <div />; }',
+      '',
+    ].join('\n'),
   });
   assert.deepEqual(found, []);
 });
 
 test('ЭН9.6 runs over the repository only in the areas whose part renamed them (ЭН10)', () => {
   // Part Ч3 adds `src/`, part Ч4 adds `extension/`.
-  assert.deepEqual(DOM_CHECK_ROOTS, []);
+  assert.deepEqual(DOM_CHECK_ROOTS, ['src/']);
+});
+
+test('ЭН-Т9: no own declaration of src/ says `element` of a DOM node, a React element or a node of hast', () => {
+  assert.deepEqual(repositoryDomFindings().map((finding) => `${finding.file}:${finding.line} ${finding.name}`), []);
 });
 
 test('ЭН11.3: a feminine word left by the change is found', () => {

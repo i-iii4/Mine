@@ -1,4 +1,4 @@
-// The menu of a selection of cards for one of its entry points
+// The menu of a selection of elements for one of its entry points
 // (SPEC_GROUP_SELECTION.md, «Точки входа»): its description as it stands now
 // (src/lib/groupSelectionMenu.ts) and the way its choices are carried out,
 // with the selection's shared collection actions underneath
@@ -14,16 +14,16 @@ import { useCollectionNameCheck } from "./useCollectionNameRefusal";
 import { useGroupSelectionMenuActions } from "./useGroupSelectionMenuActions";
 
 export interface GroupSelectionMenuInput {
-  selectedBlocks: readonly LightElement[];
+  selectedElements: readonly LightElement[];
   tags: TagCount[];
   currentTag?: string;
-  onLoadBlockTags: (slugs: string[]) => Promise<Map<string, string[]>>;
+  onLoadElementTags: (slugs: string[]) => Promise<Map<string, string[]>>;
   onBatchSetTag: (slugs: string[], tag: string, connected: boolean) => MembershipAnswer;
   onCreateAndAssignBatch: (tag: string, slugs: string[]) => void | Promise<unknown>;
   /** The feed's `requestDeleteSelection()`: the menu only asks; the window
    *  is the feed's. */
   onRequestDeleteSelection: () => void;
-  onMergeSelectedBlocks: () => void;
+  onMergeSelectedElements: () => void;
   onClearSelection: () => void;
 }
 
@@ -47,27 +47,27 @@ export interface GroupSelectionMenu {
 }
 
 /**
- * `kind` is the whole menu (⌘K on a card, the right click) or Connect's
+ * `kind` is the whole menu (⌘K on an element, the right click) or Connect's
  * picker alone (the commands row).
  */
 export function useGroupSelectionMenu(kind: "menu" | "connect", input: GroupSelectionMenuInput): GroupSelectionMenu {
-  const { selectedBlocks, tags, currentTag } = input;
+  const { selectedElements, tags, currentTag } = input;
   const actions = useGroupSelectionMenuActions(input);
   const checkName = useCollectionNameCheck(undefined);
   const { selectedSlugs, tagLookup, actionError } = actions;
 
   const spec = useMemo(() => {
-    const picker = { cards: selectedSlugs, tags, lookup: tagLookup };
+    const picker = { elements: selectedSlugs, tags, lookup: tagLookup };
     return kind === "connect"
       ? groupConnectSpec(picker)
-      : groupSelectionSpec({ count: selectedBlocks.length, inCollection: Boolean(currentTag), error: actionError, picker });
-  }, [kind, selectedSlugs, tags, tagLookup, selectedBlocks.length, currentTag, actionError]);
+      : groupSelectionSpec({ count: selectedElements.length, inCollection: Boolean(currentTag), error: actionError, picker });
+  }, [kind, selectedSlugs, tags, tagLookup, selectedElements.length, currentTag, actionError]);
 
   const largest = useMemo(() => {
     if (kind === "connect" || actionError !== null) return spec;
-    const picker = { cards: selectedSlugs, tags, lookup: tagLookup };
-    return groupSelectionSpec({ count: selectedBlocks.length, inCollection: Boolean(currentTag), error: ERROR_PLACEHOLDER, picker });
-  }, [kind, actionError, spec, selectedSlugs, tags, tagLookup, selectedBlocks.length, currentTag]);
+    const picker = { elements: selectedSlugs, tags, lookup: tagLookup };
+    return groupSelectionSpec({ count: selectedElements.length, inCollection: Boolean(currentTag), error: ERROR_PLACEHOLDER, picker });
+  }, [kind, actionError, spec, selectedSlugs, tags, tagLookup, selectedElements.length, currentTag]);
 
   // What a choice acts on when it comes: the props and the actions as they
   // stand.
@@ -86,7 +86,7 @@ export function useGroupSelectionMenu(kind: "menu" | "connect", input: GroupSele
           });
           break;
         case "merge":
-          current.input.onMergeSelectedBlocks();
+          current.input.onMergeSelectedElements();
           break;
         case "delete":
           current.input.onRequestDeleteSelection();

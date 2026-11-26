@@ -169,14 +169,14 @@ function computePreprocessedBody(body: string): KeptPreprocessing {
   return { body, rendered: { text, rewrites }, sourceTree };
 }
 
-/** Texts whose pre-processing and Markdown tree are kept: the open card's
+/** Texts whose pre-processing and Markdown tree are kept: the open element's
  *  body, the bodies the reading mode's derivations read and the sources of
  *  the editor's widgets come and go together, and one of them must not push
  *  another out (SPEC_EDITING.md, Л14). */
 export const PARSED_TEXT_CACHE_LIMIT = 8;
 
 /** A small cache of what a text gave, the latest last; a text is looked up by
- *  its value, as a body arrives anew with every read of its card. */
+ *  its value, as a body arrives anew with every read of its element. */
 export class TextCache<Value> {
   private readonly entries = new Map<string, Value>();
 
@@ -230,7 +230,7 @@ function keptPreprocessing(body: string): KeptPreprocessing {
  * The syntax tree of `processedBody`, a body after `preprocessWikilinks`, as
  * the reading pipeline parses it, before its transforms (Ч0.5). The body is
  * parsed once on its way to the page: where the pre-processing's own parse
- * of the body as written is kept, the tree is made of it, the blocks that
+ * of the body as written is kept, the tree is made of it, the Markdown blocks that
  * hold a rewritten wikilink read again and the rest moved to their places in
  * the rendered text (`assembleRenderedTree`); otherwise, and where that
  * cannot be told to give the same tree, the rendered text is parsed. The
@@ -260,9 +260,9 @@ export function parseRenderedBody(processedBody: string): Root {
  *
  * URLs are percent-encoded (space, parens, %) so the downstream
  * markdown parser does not truncate on filenames containing those
- * characters. A wikilink inside code (a block, an indented block, code in a
+ * characters. A wikilink inside code (a fenced code block, an indented code block, code in a
  * line), math (`$…$`, `$$…$$`) or HTML stays as written: Mermaid's `A[[Sub]]`,
- * the matrix `$[[1,2],[3,4]]$` and a `[[x]]` in an example reach their block
+ * the matrix `$[[1,2],[3,4]]$` and a `[[x]]` in an example reach their Markdown block
  * as they are.
  */
 export function preprocessWikilinksWithMap(body: string): PreprocessedBody {
@@ -303,7 +303,7 @@ export function markdownSourceByteOffset(body: string, renderedOffset: number): 
 const IMAGE_OPENER = "![";
 
 /**
- * The clicked image's place in its card, as Remove names it to the core: how
+ * The clicked image's place in its element, as Remove names it to the core: how
  * many `![` precede the image's own `![` in the original body
  * (SPEC_AUDIT_FIXES.md, Г1.4). `renderedOffset` is where react-markdown's
  * image node starts in `preprocessWikilinks(body)`; a rewritten `![[name]]`

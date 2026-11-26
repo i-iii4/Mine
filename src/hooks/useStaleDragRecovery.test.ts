@@ -20,7 +20,7 @@ describe("stale drag recovery", () => {
     // dnd-kit's document listener cancels its drag...
     expect(libraryEscape).toHaveBeenCalledOnce();
     expect(libraryEscape.mock.results[0]?.value).toBe("Escape");
-    // ...and the app's Escape shortcuts (close the card, clear the selection) never run.
+    // ...and the app's Escape shortcuts (close the element, clear the selection) never run.
     expect(appEscape).not.toHaveBeenCalled();
   });
 

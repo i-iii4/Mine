@@ -1,12 +1,12 @@
 // Font-metrics client API.
 //
-// Orchestrates a single Web Worker that precomputes word widths for blocks,
+// Orchestrates a single Web Worker that precomputes word widths for elements,
 // backed by an IndexedDB cache so repeated visits skip computation entirely.
 //
 // See SPEC_GRID.md for the pipeline rationale.
 
 import type { LightElement } from "@/types";
-import { deriveCardContent } from "@/lib/cardLayout";
+import { deriveElementContent } from "@/lib/elementLayout";
 import type {
   FontHash,
   WordWidths,
@@ -14,12 +14,12 @@ import type {
   FontMetricsCacheIdentity,
   WorkerInMessage,
   WorkerOutMessage,
-  WorkerBlockInput,
-  WorkerBlockResult,
+  WorkerElementInput,
+  WorkerElementResult,
 } from "@/types/fontMetrics";
 import { FONT_METRICS_PREVIEW_MAX_CHARS } from "@/types/fontMetrics";
 import { computeWordWidths, type TextMeasurer } from "@/lib/wordWidths";
-import { CONTENT_CARD_TITLE_FONT_WEIGHT } from "@/lib/cardTypography";
+import { CONTENT_ELEMENT_TITLE_FONT_WEIGHT } from "@/lib/elementTypography";
 import {
   DEPARTURE_MONO_STACK,
   getStoredInterfaceFont,
@@ -39,7 +39,7 @@ function hashString(input: string): string {
 // ─── Configuration ──────────────────────────────────────────────────────────
 
 /**
- * The interface font also renders the cards, so measurement follows the
+ * The interface font also renders the elements, so measurement follows the
  * stored choice. Resolved once at module load: switching fonts reloads the
  * main window (see App.tsx), which re-derives these constants.
  *
@@ -48,7 +48,7 @@ function hashString(input: string): string {
  * in the worker as on the page, with no file to load. Departure Mono is not
  * a system font, so the worker registers its file first.
  *
- * Title: text-sm, regular → 12px / CONTENT_CARD_TITLE_FONT_WEIGHT (400); the
+ * Title: text-sm, regular → 12px / CONTENT_ELEMENT_TITLE_FONT_WEIGHT (400); the
  *   title differs from the preview by color alone.
  * Preview: text-sm → 12px / 400 weight
  */
@@ -57,7 +57,7 @@ const FONT_FILE: { family: string; url: string } | null = INTERFACE_FONT === "de
   ? { family: "Departure Mono", url: "/fonts/DepartureMono-Regular.woff2" }
   : null;
 const FONT_STACK = INTERFACE_FONT === "departure" ? DEPARTURE_MONO_STACK : SYSTEM_SANS_STACK;
-const TITLE_FONT_SPEC = `${CONTENT_CARD_TITLE_FONT_WEIGHT} 12px ${FONT_STACK}`;
+const TITLE_FONT_SPEC = `${CONTENT_ELEMENT_TITLE_FONT_WEIGHT} 12px ${FONT_STACK}`;
 const PREVIEW_FONT_SPEC = `400 12px ${FONT_STACK}`;
 
 /**
@@ -69,8 +69,8 @@ const FONT_HASH_VERSION = "descriptor-preview-v3";
 /**
  * Text whose width identifies the faces a font spec resolves to. The system
  * font is not shipped with Mine: a macOS update may change its metrics, and
- * widths cached under the old ones would size cards wrong. The probe covers
- * what cards carry: Latin, Cyrillic, digits, punctuation, and CJK and emoji
+ * widths cached under the old ones would size elements wrong. The probe covers
+ * what elements carry: Latin, Cyrillic, digits, punctuation, and CJK and emoji
  * through the system fallback.
  */
 const FONT_FINGERPRINT_TEXT =
@@ -136,13 +136,13 @@ const DB_VERSION = 4;
 const STORE_NAME = "wordWidths";
 // v3: CJK text is measured per character with no spaces between them.
 // v4: a word breaks after an inner hyphen as well (lineUnits.ts).
-// v5: cards are set in the system font, not Geist (06.10.2026).
+// v5: elements are set in the system font, not Geist (06.10.2026).
 const CACHE_KEY_VERSION = "v5";
 
 // ─── Worker lifecycle ───────────────────────────────────────────────────────
 
 interface PendingRequest {
-  resolve: (results: WorkerBlockResult[]) => void;
+  resolve: (results: WorkerElementResult[]) => void;
   reject: (err: Error) => void;
 }
 
@@ -294,12 +294,12 @@ function ensureWorkerReady(): Promise<void> {
   return bounded;
 }
 
-function computeInWorker(blocks: WorkerBlockInput[]): Promise<WorkerBlockResult[]> {
+function computeInWorker(elements: WorkerElementInput[]): Promise<WorkerElementResult[]> {
   if (!worker) {
     return Promise.reject(new Error("Worker not initialized"));
   }
   const requestId = nextRequestId++;
-  const answer = new Promise<WorkerBlockResult[]>((resolve, reject) => {
+  const answer = new Promise<WorkerElementResult[]>((resolve, reject) => {
     pending.set(requestId, { resolve, reject });
   });
   const promise = withTimeout(answer, WORKER_COMPUTE_TIMEOUT_MS, "Font-metrics worker").catch((err: unknown) => {
@@ -309,7 +309,7 @@ function computeInWorker(blocks: WorkerBlockInput[]): Promise<WorkerBlockResult[
   const message: WorkerInMessage = {
     type: "compute",
     requestId,
-    blocks,
+    elements,
     fontHash: currentFontHash(),
     titleFontSpec: TITLE_FONT_SPEC,
     previewFontSpec: PREVIEW_FONT_SPEC,
@@ -335,19 +335,19 @@ async function ensureFontLoaded(): Promise<void> {
 // ─── IndexedDB cache ────────────────────────────────────────────────────────
 
 /**
- * Build the cache identity for one block's font metrics.
+ * Build the cache identity for one element's font metrics.
  *
- * The old cache contract keyed entries only by block id and font hash. That is
- * not enough: card text can change without changing id, and then stale word
+ * The old cache contract keyed entries only by element id and font hash. That is
+ * not enough: element text can change without changing id, and then stale word
  * widths corrupt deterministic height calculation. The identity therefore
  * hashes exactly the text slice the worker measures.
  */
 export function createFontMetricsCacheIdentity(
-  block: LightElement,
+  element: LightElement,
 ): FontMetricsCacheIdentity {
-  // The card's own title and text, the same in every presentation: one
+  // The element's own title and text, the same in every presentation: one
   // measurement serves both (SPEC_FEED_DISPLAY.md, Д15).
-  const { text } = deriveCardContent(block);
+  const { text } = deriveElementContent(element);
   const title = text.title;
   const preview = text.text.length > FONT_METRICS_PREVIEW_MAX_CHARS
     ? text.text.slice(0, FONT_METRICS_PREVIEW_MAX_CHARS)
@@ -355,10 +355,10 @@ export function createFontMetricsCacheIdentity(
   const textHash = hashString(`${title}\u0000${preview}`);
   const fontHash = currentFontHash();
   return {
-    blockId: block.id,
+    elementId: element.id,
     fontHash,
     textHash,
-    cacheKey: `${CACHE_KEY_VERSION}:${fontHash}:${block.id}:${textHash}`,
+    cacheKey: `${CACHE_KEY_VERSION}:${fontHash}:${element.id}:${textHash}`,
     title,
     preview,
   };
@@ -384,7 +384,7 @@ function isCachedWordWidths(value: unknown): value is CachedWordWidths {
   const candidate = value as Partial<CachedWordWidths>;
   return (
     typeof candidate.cacheKey === "string" &&
-    typeof candidate.blockId === "number" &&
+    typeof candidate.elementId === "number" &&
     typeof candidate.fontHash === "string" &&
     typeof candidate.textHash === "string" &&
     isWordWidths(candidate.widths)
@@ -440,11 +440,11 @@ async function readFromCache(
         const record: unknown = req.result;
         if (
           isCachedWordWidths(record) &&
-          record.blockId === identity.blockId &&
+          record.elementId === identity.elementId &&
           record.fontHash === identity.fontHash &&
           record.textHash === identity.textHash
         ) {
-          result.set(identity.blockId, record.widths);
+          result.set(identity.elementId, record.widths);
         }
         pendingCount -= 1;
         if (pendingCount === 0) {
@@ -464,8 +464,8 @@ async function readFromCache(
 }
 
 async function writeToCache(
-  entries: WorkerBlockResult[],
-  identitiesByBlockId: ReadonlyMap<number, FontMetricsCacheIdentity>,
+  entries: WorkerElementResult[],
+  identitiesByElementId: ReadonlyMap<number, FontMetricsCacheIdentity>,
 ): Promise<void> {
   if (entries.length === 0) return;
 
@@ -480,11 +480,11 @@ async function writeToCache(
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
     for (const entry of entries) {
-      const identity = identitiesByBlockId.get(entry.id);
+      const identity = identitiesByElementId.get(entry.id);
       if (!identity) continue;
       const record: CachedWordWidths = {
         cacheKey: identity.cacheKey,
-        blockId: entry.id,
+        elementId: entry.id,
         fontHash: identity.fontHash,
         textHash: identity.textHash,
         widths: entry.widths,
@@ -505,38 +505,38 @@ async function writeToCache(
 // ─── Public API ─────────────────────────────────────────────────────────────
 
 /**
- * Get word widths for a set of blocks.
+ * Get word widths for a set of elements.
  *
  * Strategy:
  * 1. Ensure the font is loaded (main-thread font face).
- * 2. Read cached widths from IndexedDB for all blocks.
+ * 2. Read cached widths from IndexedDB for all elements.
  * 3. Compute missing widths in the Web Worker.
  * 4. Persist new results to IndexedDB.
  * 5. Return the merged map.
  *
  * On any worker/IndexedDB failure, returns whatever was successfully retrieved —
  * missing entries are represented by absence in the map. Callers must handle
- * null lookups via a conservative fallback in `computeCardHeight`.
+ * null lookups via a conservative fallback in `computeElementHeight`.
  */
 export async function fetchWordWidths(
-  blocks: LightElement[],
+  elements: LightElement[],
 ): Promise<Map<number, WordWidths>> {
-  if (blocks.length === 0) return new Map();
+  if (elements.length === 0) return new Map();
 
   await ensureFontLoaded();
 
-  const identities = blocks.map(createFontMetricsCacheIdentity);
-  const identitiesByBlockId = new Map<number, FontMetricsCacheIdentity>();
+  const identities = elements.map(createFontMetricsCacheIdentity);
+  const identitiesByElementId = new Map<number, FontMetricsCacheIdentity>();
   for (const identity of identities) {
-    identitiesByBlockId.set(identity.blockId, identity);
+    identitiesByElementId.set(identity.elementId, identity);
   }
   const cached = await readFromCache(identities);
 
-  const missing = blocks.filter((b) => !cached.has(b.id));
+  const missing = elements.filter((b) => !cached.has(b.id));
   if (missing.length === 0) return cached;
 
-  const workerInputs: WorkerBlockInput[] = missing.map((b) => {
-    const identity = identitiesByBlockId.get(b.id);
+  const workerInputs: WorkerElementInput[] = missing.map((b) => {
+    const identity = identitiesByElementId.get(b.id);
     return {
       id: b.id,
       title: identity?.title ?? "",
@@ -550,14 +550,14 @@ export async function fetchWordWidths(
     return cached;
   }
 
-  let computed: WorkerBlockResult[] | null = null;
+  let computed: WorkerElementResult[] | null = null;
   if (!workerFailed) {
     try {
       await ensureWorkerReady();
       computed = await computeInWorker(workerInputs);
     } catch (err) {
       // A broken font asset or worker bundle stays visible in the log; the
-      // cards are measured anyway, on the page.
+      // elements are measured anyway, on the page.
       workerFailed = true;
       console.warn("[fontMetrics] worker unavailable, measuring on the page", err);
     }
@@ -565,8 +565,8 @@ export async function fetchWordWidths(
   computed ??= await measureOnPage(workerInputs);
   if (!computed) return cached;
 
-  // Fire-and-forget cache write — don't block on it
-  void writeToCache(computed, identitiesByBlockId);
+  // Fire-and-forget cache write — don't wait on it
+  void writeToCache(computed, identitiesByElementId);
 
   const result = new Map<number, WordWidths>(cached);
   for (const entry of computed) {
@@ -575,18 +575,18 @@ export async function fetchWordWidths(
   return result;
 }
 
-/** Cards measured on the page between two yields to the event loop. */
+/** Elements measured on the page between two yields to the event loop. */
 const PAGE_MEASURE_CHUNK = 200;
 
 /**
  * Measure on the page's own canvas: the fallback when the worker cannot help.
- * The document font is the card font (`ensureFontLoaded` waited for it).
+ * The document font is the element font (`ensureFontLoaded` waited for it).
  */
-async function measureOnPage(inputs: WorkerBlockInput[]): Promise<WorkerBlockResult[] | null> {
+async function measureOnPage(inputs: WorkerElementInput[]): Promise<WorkerElementResult[] | null> {
   if (typeof document === "undefined") return null;
   const context = document.createElement("canvas").getContext("2d");
   if (!context) return null;
-  const results: WorkerBlockResult[] = [];
+  const results: WorkerElementResult[] = [];
   for (let i = 0; i < inputs.length; i += 1) {
     const input = inputs[i]!;
     results.push({
@@ -600,22 +600,22 @@ async function measureOnPage(inputs: WorkerBlockInput[]): Promise<WorkerBlockRes
   return results;
 }
 
-/** How many cards from the top of the feed are measured before the rest. */
-export const FIRST_MEASURED_BLOCKS = 48;
+/** How many elements from the top of the feed are measured before the rest. */
+export const FIRST_MEASURED_ELEMENTS = 48;
 
 /**
- * Measure the top of the feed first and publish it before the rest. A card
+ * Measure the top of the feed first and publish it before the rest. An element
  * renders as soon as its own widths are known; measuring a whole space before
  * showing any of it kept a newly opened space blank for seconds.
  */
 export async function measureTopFirst(
-  blocks: LightElement[],
-  fetch: (blocks: LightElement[]) => Promise<Map<number, WordWidths>>,
+  elements: LightElement[],
+  fetch: (elements: LightElement[]) => Promise<Map<number, WordWidths>>,
   publish: (computed: Map<number, WordWidths>) => void,
   isCancelled: () => boolean,
 ): Promise<void> {
-  publish(await fetch(blocks.slice(0, FIRST_MEASURED_BLOCKS)));
-  const rest = blocks.slice(FIRST_MEASURED_BLOCKS);
+  publish(await fetch(elements.slice(0, FIRST_MEASURED_ELEMENTS)));
+  const rest = elements.slice(FIRST_MEASURED_ELEMENTS);
   if (isCancelled() || rest.length === 0) return;
   publish(await fetch(rest));
 }

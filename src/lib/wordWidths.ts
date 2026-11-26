@@ -1,12 +1,12 @@
-// Word widths of one card's title and preview, measured on any 2D canvas.
+// Word widths of one element's title and preview, measured on any 2D canvas.
 //
 // The font-metrics worker measures on an OffscreenCanvas; when the worker
 // cannot start or stops answering, the page measures on its own canvas with
-// the same code, so a card's height never depends on which one measured it.
+// the same code, so an element's height never depends on which one measured it.
 //
 // See SPEC_GRID.md for the pipeline rationale.
 
-import type { WorkerBlockInput, WordWidths } from "../types/fontMetrics";
+import type { WorkerElementInput, WordWidths } from "../types/fontMetrics";
 import { FONT_METRICS_PREVIEW_MAX_CHARS } from "../types/fontMetrics";
 import { splitWords } from "./lineUnits";
 
@@ -26,14 +26,14 @@ function measureWords(measurer: TextMeasurer, words: string[]): number[] {
 
 export function computeWordWidths(
   measurer: TextMeasurer,
-  block: WorkerBlockInput,
+  element: WorkerElementInput,
   titleFontSpec: string,
   previewFontSpec: string,
 ): WordWidths {
-  const title = splitWords(block.title);
-  const previewText = block.body.length > FONT_METRICS_PREVIEW_MAX_CHARS
-    ? block.body.slice(0, FONT_METRICS_PREVIEW_MAX_CHARS)
-    : block.body;
+  const title = splitWords(element.title);
+  const previewText = element.body.length > FONT_METRICS_PREVIEW_MAX_CHARS
+    ? element.body.slice(0, FONT_METRICS_PREVIEW_MAX_CHARS)
+    : element.body;
   const preview = splitWords(previewText);
 
   // Title measurement pass (title font spec)

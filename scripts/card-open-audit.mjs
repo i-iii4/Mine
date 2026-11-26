@@ -1,6 +1,6 @@
 // The opening of a card in headless WebKit, the engine of Mine's window
 // (SPEC_READING_MODE.md, Ч0.5, Ч0.6; AUDIT_PERFORMANCE.md, О1, О2): the stand
-// `src/dev/CardOpenAuditRoute.tsx`, built for production and served by the
+// `src/dev/ElementOpenAuditRoute.tsx`, built for production and served by the
 // check itself, holds one card of the feed with the start of an article of
 // 100 KB and opens it as the app does, over a made-up backend that answers
 // with the whole note. Measured from the press of the card, on a page loaded
@@ -88,8 +88,8 @@ const served = await serveProductionPage({
   name: "card-open-audit",
   route: ROUTE,
   entry: routeEntry({
-    module: "/src/dev/CardOpenAuditRoute.tsx",
-    name: "CardOpenAuditRoute",
+    module: "/src/dev/ElementOpenAuditRoute.tsx",
+    name: "ElementOpenAuditRoute",
     // The pictures of the article and their previews come from the check's
     // own server.
     assetAddress: (path) => `/media/${encodeURIComponent(path)}`,
@@ -112,14 +112,14 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));
     await page.goto(served.url, { waitUntil: "load" });
-    const card = page.locator("[data-card-open-target]");
+    const card = page.locator("[data-element-open-target]");
     await card.waitFor();
     const preloaded = await page
-      .waitForSelector("[data-card-open-loaded]", { timeout: PRELOAD_WAIT_MS })
+      .waitForSelector("[data-element-open-loaded]", { timeout: PRELOAD_WAIT_MS })
       .then(() => true, () => false);
     await card.click();
-    await page.waitForFunction(() => window.__cardOpen.done, null, { timeout: OPEN_WAIT_MS });
-    const record = await page.evaluate(() => window.__cardOpen);
+    await page.waitForFunction(() => window.__elementOpen.done, null, { timeout: OPEN_WAIT_MS });
+    const record = await page.evaluate(() => window.__elementOpen);
     await context.close();
 
     assert.deepEqual(errors, [], "the page raised no error");

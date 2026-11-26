@@ -10,7 +10,7 @@
 import { useEffect, useState } from "react";
 import { listenPage } from "@/lib/pageEvents";
 import type { ReconcileFileError, VaultFreshnessChanged } from "@/types";
-import { NotificationCard } from "./NotificationCard";
+import { NoticePanel } from "./NoticePanel";
 
 /** A pass of the space against its files ended (commands/freshness.rs). */
 export const VAULT_FRESHNESS_CHANGED_EVENT = "vault-freshness-changed";
@@ -59,7 +59,7 @@ export function IndexErrorsNotice() {
   const more = files.length - shown.length;
   return (
     <div data-index-errors-notice="">
-      <NotificationCard title={indexErrorsTitle(files.length)} onClose={() => setClosedWith(key)}>
+      <NoticePanel title={indexErrorsTitle(files.length)} onClose={() => setClosedWith(key)}>
         <p className="text-sm text-muted-foreground">{INDEX_ERRORS_SUMMARY}</p>
         {shown.map((file) => (
           <p key={file.path} className="text-sm text-destructive" title={file.path}>
@@ -67,7 +67,7 @@ export function IndexErrorsNotice() {
           </p>
         ))}
         {more > 0 && <p className="text-sm text-muted-foreground">{indexErrorsMoreText(more)}</p>}
-      </NotificationCard>
+      </NoticePanel>
     </div>
   );
 }

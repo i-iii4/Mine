@@ -189,7 +189,7 @@ describe("SpacesSection", () => {
     expect(screen.queryByText("/Users/me/Archive")).not.toBeInTheDocument();
   });
 
-  it("shows only space controls, without standing instructions or an iCloud card", async () => {
+  it("shows only space controls, without standing instructions or an iCloud panel", async () => {
     renderSpaces();
     await screen.findByText("Mine");
 

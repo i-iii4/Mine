@@ -1,13 +1,13 @@
 import { commandById, setCommandOverrides } from "@/lib/commandRegistry";
 import { getFeedDisplay, reloadFeedDisplay, setFeedSort } from "@/lib/feedDisplay";
-import { CARD_VIEW_STORAGE_KEY, getCardView, reloadCardView, setCardView } from "@/lib/cardView";
-import { recordPeekInput } from "@/lib/cardPeek";
+import { ELEMENT_VIEW_STORAGE_KEY, getElementView, reloadElementView, setElementView } from "@/lib/elementView";
+import { recordPeekInput } from "@/lib/elementPeek";
 import {
   GRAPH_PREFERENCES_STORAGE_KEY,
   reloadGraphPreferences,
   type GraphPreferences,
 } from "@/lib/graphPreferences";
-import { reportCardsRendered } from "@/lib/startup";
+import { reportElementsRendered } from "@/lib/startup";
 import { clearActionFailures } from "@/lib/actionFailures";
 import { isTabVisible, setTabVisible } from "@/lib/tabVisibility";
 import { TAB_VIEW_REPORT_DEBOUNCE_MS } from "@/lib/tabPage";
@@ -32,7 +32,7 @@ import { GRAPH_COLLECTION_ENTRY_STORAGE_KEY, reloadGraphCollectionEntry } from "
 import { APP_MAIN_MIN_WIDTH_PX, APP_MIN_WIDTH_PX } from "@/lib/appLayout";
 import { SEARCH_OVERLAY_RECENT_LIMIT, SEARCH_OVERLAY_RESULT_LIMIT } from "@/components/SearchOverlay";
 import { INDEXING_NOTICE_DELAY_MS } from "@/components/IndexingProgress";
-import { indexedBlock as completeIndexedBlock, lightBlock } from "@/test/blocks";
+import { indexedElement as completeIndexedElement, lightElement } from "@/test/elements";
 import { feedPatchOf } from "@/test/feedBackend";
 import { noteOwnFeedChange, takeOwnFeedChanges } from "@/lib/feedChanges";
 
@@ -58,12 +58,12 @@ function isSearchOverlayQuery(limit: number | undefined, query?: string): boolea
 }
 
 function gridSnapshot(
-  blocks: LightElement[],
-  total = blocks.length,
+  elements: LightElement[],
+  total = elements.length,
   hasMore = false,
   generation = 1,
 ): GridSnapshot {
-  return { generation, elements: blocks, total_elements: total, has_more: hasMore };
+  return { generation, elements, total_elements: total, has_more: hasMore };
 }
 
 const commandMocks = vi.hoisted(() => ({
@@ -71,36 +71,36 @@ const commandMocks = vi.hoisted(() => ({
   // Unless a test says otherwise it answers from what the feed's reads
   // returned last (`shownFeed`), as the index would.
   readFeedChanges: vi.fn(),
-  shownFeed: { blocks: [] as LightElement[], generation: 1 },
+  shownFeed: { elements: [] as LightElement[], generation: 1 },
   getVaultPath: vi.fn<() => Promise<string | null>>(),
   openVault: vi.fn<(path: string) => Promise<VaultOpenResult>>(),
   startVaultSync: vi.fn<() => Promise<boolean>>(),
   recordStartupMilestone: vi.fn<(event: string) => Promise<void>>(),
   startStartupMaintenance: vi.fn<() => Promise<boolean>>(),
   sweepVaultThumbnails: vi.fn<() => Promise<number>>(),
-  listGridBlocks: vi.fn<(tag?: string, offset?: number, limit?: number, query?: string) => Promise<GridSnapshot>>(),
+  listGridElements: vi.fn<(tag?: string, offset?: number, limit?: number, query?: string) => Promise<GridSnapshot>>(),
   // Every place a feed read asked for, as sent: the mock above hears a
   // collection's tag (`undefined` on Everything and in an author's feed).
   gridPlaces: [] as TabLocation[],
-  listCardAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
-  createBlock: vi.fn(async () => ({}) as IndexedElement),
+  listElementAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
+  createElementFile: vi.fn(async () => ({}) as IndexedElement),
   readClipboardPayload: vi.fn(async () => ({ kind: "empty" }) as const),
   listTaxonomySnapshot: vi.fn<() => Promise<TaxonomySnapshot>>(),
   createChannel: vi.fn<(tag: string) => Promise<ChannelDto>>(),
   createUntitledChannel: vi.fn<() => Promise<ChannelDto>>(),
   moveCollection: vi.fn(async (_tag: string, _after: string | null) => undefined),
-  renameBlockFile: vi.fn(),
-  checkBlockRename: vi.fn(),
-  prepareDeleteBlock: vi.fn<(slug: string) => Promise<DeleteElementPlan>>(),
-  deleteBlock: vi.fn<(slug: string, deleteUnusedMedia?: boolean, offeredMedia?: string[]) => Promise<DeleteElementOutcome>>(),
-  prepareDeleteBlocks: vi.fn<(slugs: string[]) => Promise<DeleteElementsPlan>>(),
-  deleteBlocks: vi.fn<(slugs: string[], deleteUnusedMedia: boolean, offeredMedia?: string[]) => Promise<DeleteElementsOutcome>>(),
+  renameElementFile: vi.fn(),
+  checkElementRename: vi.fn(),
+  prepareDeleteElement: vi.fn<(slug: string) => Promise<DeleteElementPlan>>(),
+  deleteElement: vi.fn<(slug: string, deleteUnusedMedia?: boolean, offeredMedia?: string[]) => Promise<DeleteElementOutcome>>(),
+  prepareDeleteElements: vi.fn<(slugs: string[]) => Promise<DeleteElementsPlan>>(),
+  deleteElements: vi.fn<(slugs: string[], deleteUnusedMedia: boolean, offeredMedia?: string[]) => Promise<DeleteElementsOutcome>>(),
   deleteChannel: vi.fn<(tag: string) => Promise<CollectionDeleted>>(),
-  mergeBlocks: vi.fn<(orderedSlugs: string[]) => Promise<unknown>>(),
-  getBlock: vi.fn(),
+  mergeElements: vi.fn<(orderedSlugs: string[]) => Promise<unknown>>(),
+  getElement: vi.fn(),
   addTag: vi.fn(async (_slug: string, _tag: string) => undefined),
   removeTag: vi.fn(async (_slug: string, _tag: string) => undefined),
-  setBlocksMembership: vi.fn(async (_slugs: string[], _tag: string, _connected: boolean) => undefined),
+  setElementsMembership: vi.fn(async (_slugs: string[], _tag: string, _connected: boolean) => undefined),
   checkCollectionName: vi.fn(async (_oldTag: string | null, _name: string): Promise<string | null> => null),
   renameChannel: vi.fn(async (_oldTag: string, newTag: string) => ({ tag: newTag })),
   extractTextSelection: vi.fn(),
@@ -147,14 +147,14 @@ vi.mock("@/lib/commands", () => ({
   listVaultConflictPaths: vi.fn(async (): Promise<string[]> => []),
   listVaultConflicts: vi.fn(async () => []),
   resolveVaultConflict: vi.fn(async () => undefined),
-  firstCardMarkerPending: vi.fn(async () => false),
+  firstElementMarkerPending: vi.fn(async () => false),
   spaceOnboardingPending: vi.fn(async () => true),
-  completeFirstCardMarker: vi.fn(async () => null),
+  completeFirstElementMarker: vi.fn(async () => null),
   getVaultPath: commandMocks.getVaultPath,
   getUnavailableVault: vi.fn(async () => null),
   listSpaces: vi.fn(async () => []),
   forgetUnavailableVault: vi.fn(async () => null),
-  createBlock: commandMocks.createBlock,
+  createElementFile: commandMocks.createElementFile,
   readClipboardPayload: commandMocks.readClipboardPayload,
   openVault: commandMocks.openVault,
   selectVault: selectVaultMock,
@@ -164,12 +164,12 @@ vi.mock("@/lib/commands", () => ({
   sweepVaultThumbnails: commandMocks.sweepVaultThumbnails,
   // The read's reason goes to the log only and is not part of what the
   // tests hold the feed's reads to.
-  // The page asks for the cards after a place in the feed's order (`after`:
-  // the last card it holds). The tests' feeds are told by a card's number,
-  // so the mock hears the number of cards before the page: the place's card
+  // The page asks for the elements after a place in the feed's order (`after`:
+  // the last element it holds). The tests' feeds are told by an element's number,
+  // so the mock hears the number of elements before the page: the place's element
   // is the last one the feed's reads returned. The read's reason goes to the
   // log only and is not part of what the tests hold the feed's reads to.
-  listGridBlocks: async (
+  listGridElements: async (
     place: TabLocation,
     after: { saved_at: string; slug: string } | null,
     limit?: number,
@@ -178,23 +178,23 @@ vi.mock("@/lib/commands", () => ({
     commandMocks.gridPlaces.push(place);
     const offset = after === null
       ? 0
-      : commandMocks.shownFeed.blocks.findIndex((item) => item.slug === after.slug) + 1;
+      : commandMocks.shownFeed.elements.findIndex((item) => item.slug === after.slug) + 1;
     const tag = place.kind === "collection" ? place.tag : undefined;
     const grid = await (order === undefined
-      ? commandMocks.listGridBlocks(tag, offset, limit)
-      : commandMocks.listGridBlocks(tag, offset, limit, order));
+      ? commandMocks.listGridElements(tag, offset, limit)
+      : commandMocks.listGridElements(tag, offset, limit, order));
     if (grid) {
       commandMocks.shownFeed = {
-        blocks: offset ? [...commandMocks.shownFeed.blocks, ...grid.elements] : grid.elements,
+        elements: offset ? [...commandMocks.shownFeed.elements, ...grid.elements] : grid.elements,
         generation: grid.generation,
       };
     }
     return grid;
   },
-  listCardAssociations: commandMocks.listCardAssociations,
+  listElementAssociations: commandMocks.listElementAssociations,
   readFeedChanges: commandMocks.readFeedChanges,
-  searchGridBlocks: async (tag: string | undefined, query: string, limit: number) => {
-    const grid = await commandMocks.listGridBlocks(tag, 0, limit, query);
+  searchGridElements: async (tag: string | undefined, query: string, limit: number) => {
+    const grid = await commandMocks.listGridElements(tag, 0, limit, query);
     return {
       generation: grid.generation,
       search_generation: 1,
@@ -211,19 +211,19 @@ vi.mock("@/lib/commands", () => ({
   deleteChannel: commandMocks.deleteChannel,
   renameChannel: commandMocks.renameChannel,
   checkCollectionName: commandMocks.checkCollectionName,
-  renameBlockFile: commandMocks.renameBlockFile,
-  checkBlockRename: commandMocks.checkBlockRename,
+  renameElementFile: commandMocks.renameElementFile,
+  checkElementRename: commandMocks.checkElementRename,
   addTag: commandMocks.addTag,
   removeTag: commandMocks.removeTag,
-  setBlocksMembership: commandMocks.setBlocksMembership,
+  setElementsMembership: commandMocks.setElementsMembership,
   isCollectionNotFound: (error: unknown) => Boolean(error) && typeof error === "object"
     && (error as { kind?: unknown }).kind === "collection_not_found",
-  prepareDeleteBlock: commandMocks.prepareDeleteBlock,
-  deleteBlock: commandMocks.deleteBlock,
-  prepareDeleteBlocks: commandMocks.prepareDeleteBlocks,
-  deleteBlocks: commandMocks.deleteBlocks,
-  mergeBlocks: commandMocks.mergeBlocks,
-  getBlock: commandMocks.getBlock,
+  prepareDeleteElement: commandMocks.prepareDeleteElement,
+  deleteElement: commandMocks.deleteElement,
+  prepareDeleteElements: commandMocks.prepareDeleteElements,
+  deleteElements: commandMocks.deleteElements,
+  mergeElements: commandMocks.mergeElements,
+  getElement: commandMocks.getElement,
   extractTextSelection: commandMocks.extractTextSelection,
   deleteTextSelection: commandMocks.deleteTextSelection,
   openSettingsWindow: commandMocks.openSettingsWindow,
@@ -339,7 +339,7 @@ const feedKeyboardFocus = vi.hoisted(() => ({
   release: vi.fn(),
 }));
 
-// The card thumbnails the Sidebar mock shows in its collection rows.
+// The element thumbnails the Sidebar mock shows in its collection rows.
 const sidebarMockState = vi.hoisted(() => ({
   thumbnails: [] as Array<{ tag: string; slug: string; dragId?: string }>,
 }));
@@ -347,7 +347,7 @@ const sidebarMockState = vi.hoisted(() => ({
 vi.mock("@/components/Grid", async () => {
   const { useEffect } = await vi.importActual<typeof import("react")>("react");
   function MockGrid({
-    blocks,
+    elements,
     currentTag,
     location,
     routeSnapshotReady,
@@ -356,34 +356,34 @@ vi.mock("@/components/Grid", async () => {
     restoreFocusSlug,
     restoreFocusSequence,
     thumbVersions,
-    onBlockClick,
+    onElementClick,
     onGroupSelectionStart,
     onSelectionCommandChange,
-    onCardMenuShortcutChange,
+    onElementMenuShortcutChange,
     onKeyboardFocusLeave,
     onKeyboardFocusReturnChange,
-    hasMoreBlocks,
-    loadingMoreBlocks,
-    onLoadMoreBlocks,
+    hasMoreElements,
+    loadingMoreElements,
+    onLoadMoreElements,
     vaultIndexing,
     restoreScrollAnchor,
     onScrollAnchorRestored,
     onScrollPositionChange,
     onCreateAndAssign,
     onCreateAndAssignBatch,
-    onDeleteSelectedBlocks,
-    onMergeSelectedBlocks,
+    onDeleteSelectedElements,
+    onMergeSelectedElements,
     onBatchSetTag,
     onToggleTag,
     onRequestRename,
   }: {
-    onMergeSelectedBlocks?: (orderedSlugs: string[]) => void | Promise<void>;
-    onRequestRename?: (block: LightElement) => void;
+    onMergeSelectedElements?: (orderedSlugs: string[]) => void | Promise<void>;
+    onRequestRename?: (element: LightElement) => void;
     onBatchSetTag?: (slugs: string[], tag: string, connected: boolean) => void | Promise<unknown>;
     onToggleTag?: (slug: string, tag: string, hasTag: boolean) => void | Promise<unknown>;
-    onCreateAndAssign?: (tag: string, blockSlug: string) => void | Promise<void>;
+    onCreateAndAssign?: (tag: string, elementSlug: string) => void | Promise<void>;
     onCreateAndAssignBatch?: (tag: string, slugs: string[]) => void | Promise<void>;
-    onDeleteSelectedBlocks?: (
+    onDeleteSelectedElements?: (
       slugs: string[],
       deleteUnusedMedia: boolean,
       offeredMedia: DeleteElementMedia[],
@@ -391,7 +391,7 @@ vi.mock("@/components/Grid", async () => {
     restoreScrollAnchor?: { slug: string; offset_px: number } | null;
     onScrollAnchorRestored?: () => void;
     onScrollPositionChange?: (read: () => { slug: string; offset_px: number } | null) => void;
-    blocks: LightElement[];
+    elements: LightElement[];
     currentTag?: string;
     location?: TabLocation;
     routeSnapshotReady?: boolean;
@@ -400,21 +400,21 @@ vi.mock("@/components/Grid", async () => {
     restoreFocusSlug?: string | null;
     restoreFocusSequence?: number;
     thumbVersions?: ReadonlyMap<string, number>;
-    onBlockClick: (block: LightElement) => void;
+    onElementClick: (element: LightElement) => void;
     onGroupSelectionStart?: () => void;
     onSelectionCommandChange?: (clear: (() => void) | null) => void;
-    onCardMenuShortcutChange?: (activate: (() => void) | null) => void;
+    onElementMenuShortcutChange?: (activate: (() => void) | null) => void;
     onKeyboardFocusLeave?: () => boolean;
     onKeyboardFocusReturnChange?: (feed: typeof feedKeyboardFocus | null) => void;
-    hasMoreBlocks?: boolean;
-    loadingMoreBlocks?: boolean;
-    onLoadMoreBlocks?: () => void;
+    hasMoreElements?: boolean;
+    loadingMoreElements?: boolean;
+    onLoadMoreElements?: () => void;
     vaultIndexing?: boolean;
   }) {
     useEffect(() => {
-      if (!gridScroll.atEnd || !hasMoreBlocks || loadingMoreBlocks || !onLoadMoreBlocks) return;
-      onLoadMoreBlocks();
-    }, [blocks.length, hasMoreBlocks, loadingMoreBlocks, onLoadMoreBlocks]);
+      if (!gridScroll.atEnd || !hasMoreElements || loadingMoreElements || !onLoadMoreElements) return;
+      onLoadMoreElements();
+    }, [elements.length, hasMoreElements, loadingMoreElements, onLoadMoreElements]);
     useEffect(() => {
       onKeyboardFocusReturnChange?.(feedKeyboardFocus);
       return () => onKeyboardFocusReturnChange?.(null);
@@ -425,7 +425,7 @@ vi.mock("@/components/Grid", async () => {
           Reach the feed's left edge
         </button>
         <div data-testid="grid">
-          {`${location?.kind === "author" ? `author ${location.author}` : currentTag ?? "__all__"}:${blocks.length}`}
+          {`${location?.kind === "author" ? `author ${location.author}` : currentTag ?? "__all__"}:${elements.length}`}
         </div>
         <div data-testid="grid-indexing">{String(Boolean(vaultIndexing))}</div>
         <div data-testid="grid-scroll-restore">
@@ -436,22 +436,22 @@ vi.mock("@/components/Grid", async () => {
         </button>
         <button
           type="button"
-          onClick={() => onScrollPositionChange?.(() => ({ slug: "beta-block", offset_px: 12 }))}
+          onClick={() => onScrollPositionChange?.(() => ({ slug: "beta-element", offset_px: 12 }))}
         >
           Scroll feed
         </button>
-        <div data-testid="grid-slugs">{blocks.map((item) => item.slug).join(",")}</div>
-        <button type="button" onClick={() => onLoadMoreBlocks?.()}>
-          Load more blocks
+        <div data-testid="grid-slugs">{elements.map((item) => item.slug).join(",")}</div>
+        <button type="button" onClick={() => onLoadMoreElements?.()}>
+          Load more elements
         </button>
         <div data-testid="grid-route-ready">{String(Boolean(routeSnapshotReady))}</div>
         <div data-testid="grid-detail-open">{String(Boolean(detailOpen))}</div>
         <div data-testid="grid-keyboard-disabled">{String(Boolean(keyboardNavigationDisabled))}</div>
         <div data-testid="grid-restore">{`${restoreFocusSlug ?? "none"}:${restoreFocusSequence ?? 0}`}</div>
         <div data-testid="grid-thumb-versions">
-          {blocks.map((item) => `${item.slug}=${thumbVersions?.get(item.slug) ?? 0}`).join(",")}
+          {elements.map((item) => `${item.slug}=${thumbVersions?.get(item.slug) ?? 0}`).join(",")}
         </div>
-        <div data-testid="grid-previews">{blocks.map((item) => `${item.slug}:${item.preview_manifest ?? "none"}:${item.width ?? 0}`).join(",")}</div>
+        <div data-testid="grid-previews">{elements.map((item) => `${item.slug}:${item.preview_manifest ?? "none"}:${item.width ?? 0}`).join(",")}</div>
         <button type="button" onClick={() => onGroupSelectionStart?.()}>
           Start group selection
         </button>
@@ -461,25 +461,25 @@ vi.mock("@/components/Grid", async () => {
         >
           Report selection
         </button>
-        <button type="button" onClick={() => onCardMenuShortcutChange?.(() => {})}>
-          Report card menu
+        <button type="button" onClick={() => onElementMenuShortcutChange?.(() => {})}>
+          Report element menu
         </button>
-        {/* `Create collection` in a card's picker and in the group selection's. */}
-        <button type="button" onClick={() => void onCreateAndAssign?.("gamma", "alpha-block")}>
-          Create gamma for alpha-block
+        {/* `Create collection` in an element's picker and in the group selection's. */}
+        <button type="button" onClick={() => void onCreateAndAssign?.("gamma", "alpha-element")}>
+          Create gamma for alpha-element
         </button>
         <button
           type="button"
-          onClick={() => void onCreateAndAssignBatch?.("gamma", ["alpha-block", "beta-block"])}
+          onClick={() => void onCreateAndAssignBatch?.("gamma", ["alpha-element", "beta-element"])}
         >
           Create gamma for the selection
         </button>
-        {/* The group selection's Disconnect and Connect, and one card's
+        {/* The group selection's Disconnect and Connect, and one element's
             Connect in its picker, as Grid hands them on. */}
         <button
           type="button"
           onClick={() => {
-            void Promise.resolve(onBatchSetTag?.(["alpha-block", "beta-block"], "alpha", false))
+            void Promise.resolve(onBatchSetTag?.(["alpha-element", "beta-element"], "alpha", false))
               .catch(() => undefined);
           }}
         >
@@ -488,7 +488,7 @@ vi.mock("@/components/Grid", async () => {
         <button
           type="button"
           onClick={() => {
-            void Promise.resolve(onBatchSetTag?.(["alpha-block", "beta-block"], "beta", true))
+            void Promise.resolve(onBatchSetTag?.(["alpha-element", "beta-element"], "beta", true))
               .catch(() => undefined);
           }}
         >
@@ -497,45 +497,45 @@ vi.mock("@/components/Grid", async () => {
         <button
           type="button"
           onClick={() => {
-            void Promise.resolve(onToggleTag?.("alpha-block", "beta", false)).catch(() => undefined);
+            void Promise.resolve(onToggleTag?.("alpha-element", "beta", false)).catch(() => undefined);
           }}
         >
-          Connect alpha-block to beta
+          Connect alpha-element to beta
         </button>
-        {/* `Rename…` of the menu of a feed card. */}
-        <button type="button" onClick={() => onRequestRename?.(block(1, "alpha-block"))}>
-          Rename alpha-block in the feed
+        {/* `Rename…` of the menu of a feed element. */}
+        <button type="button" onClick={() => onRequestRename?.(element(1, "alpha-element"))}>
+          Rename alpha-element in the feed
         </button>
         {/* The group delete window's `Delete`, which offered one file. */}
         <button
           type="button"
           onClick={() => {
-            void onDeleteSelectedBlocks?.(
-              ["alpha-block", "beta-block"],
+            void onDeleteSelectedElements?.(
+              ["alpha-element", "beta-element"],
               true,
-              [{ path: "Media/photo.png", file_name: "photo.png", kind: "image", referenced_by: ["alpha-block"] }],
+              [{ path: "Media/photo.png", file_name: "photo.png", kind: "image", referenced_by: ["alpha-element"] }],
             ).catch(() => undefined);
           }}
         >
           Delete the selection with its media
         </button>
-        {/* The merge window's `Merge` for the first two cards of the feed. */}
+        {/* The merge window's `Merge` for the first two elements of the feed. */}
         <button
           type="button"
           onClick={() => {
-            void Promise.resolve(onMergeSelectedBlocks?.(blocks.slice(0, 2).map((item) => item.slug)))
+            void Promise.resolve(onMergeSelectedElements?.(elements.slice(0, 2).map((item) => item.slug)))
               .catch(() => undefined);
           }}
         >
-          Merge the first two cards
+          Merge the first two elements
         </button>
-        {blocks.map((item) => (
+        {elements.map((item) => (
           <div key={`${item.slug}-title`} data-testid={`grid-title-${item.slug}`}>
             {item.title ?? item.slug}
           </div>
         ))}
-        {blocks.map((item) => (
-          <button key={item.slug} type="button" onClick={() => onBlockClick(item)}>
+        {elements.map((item) => (
+          <button key={item.slug} type="button" onClick={() => onElementClick(item)}>
             {`Open ${item.slug}`}
           </button>
         ))}
@@ -567,7 +567,7 @@ vi.mock("@/components/GraphView", () => ({
 
 vi.mock("@/components/Detail", () => ({
   Detail: ({
-    block,
+    element,
     topChromeMode,
     onClose,
     onRequestRename,
@@ -575,21 +575,21 @@ vi.mock("@/components/Detail", () => ({
     onOpenAuthorFeed,
     onOpenImagePreview,
   }: {
-    block: LightElement | IndexedElement;
+    element: LightElement | IndexedElement;
     topChromeMode?: "classic" | "external";
     onClose: (options?: { byKey?: boolean }) => void;
-    onRequestRename: (block: LightElement | IndexedElement) => void;
+    onRequestRename: (element: LightElement | IndexedElement) => void;
     onRequestDelete: (slug: string) => void;
     onOpenAuthorFeed?: (author: string) => void;
     onOpenImagePreview?: (preview: { src: string; mediaRef: string | null; openedBy?: "pointer" | "keyboard" }) => void;
   }) => (
     <div
       role="dialog"
-      aria-label={`${block.slug}.md`}
+      aria-label={`${element.slug}.md`}
       data-detail-root
       data-detail-top-chrome-mode={topChromeMode ?? "classic"}
     >
-      <div data-testid="detail-title">{block.title ?? block.slug}</div>
+      <div data-testid="detail-title">{element.title ?? element.slug}</div>
       {topChromeMode !== "external" && (
         <button type="button" onClick={() => onClose()}>
           Close
@@ -599,22 +599,22 @@ vi.mock("@/components/Detail", () => ({
       <button type="button" onClick={() => onClose({ byKey: true })}>
         Escape detail
       </button>
-      <button type="button" onClick={() => onRequestDelete(block.slug)}>
+      <button type="button" onClick={() => onRequestDelete(element.slug)}>
         Delete detail
       </button>
-      {/* A related note's row deletes another card. */}
-      <button type="button" onClick={() => onRequestDelete("beta-block")}>
+      {/* A related note's row deletes another element. */}
+      <button type="button" onClick={() => onRequestDelete("beta-element")}>
         Delete related note
       </button>
-      {/* A related note's row renames another card. */}
-      <button type="button" onClick={() => onRequestRename(indexedBlock(2, "beta-block"))}>
+      {/* A related note's row renames another element. */}
+      <button type="button" onClick={() => onRequestRename(indexedElement(2, "beta-element"))}>
         Rename related note
       </button>
-      {/* The author heading of an association block. */}
+      {/* The author heading of an association section. */}
       <button type="button" onClick={() => onOpenAuthorFeed?.("@kotecinho")}>
         Open author feed
       </button>
-      {/* The card's picture opened by a key: the viewer stands at once. */}
+      {/* The element's picture opened by a key: the viewer stands at once. */}
       <button
         type="button"
         onClick={() => onOpenImagePreview?.({ src: "asset://localhost/photo.png", mediaRef: "photo.png", openedBy: "keyboard" })}
@@ -675,12 +675,12 @@ vi.mock("@/components/Sidebar", async () => {
     return <span ref={setNodeRef} {...listeners} data-sidebar-mock-row-handle={tag} />;
   }
   /// A strip thumbnail as the real Sidebar drags it (Sidebar.test.tsx checks
-  /// that shape): only the card's slug and the row's collection. `dragId`
-  /// stands in another draggable under its own id, a feed card's.
+  /// that shape): only the element's slug and the row's collection. `dragId`
+  /// stands in another draggable under its own id, a feed element's.
   function MockThumbnail({ tag, slug, dragId }: { tag: string; slug: string; dragId?: string }) {
     const { listeners, setNodeRef } = useDraggable({
       id: dragId ?? `sidebar-thumbnail:tag:${tag}:${slug}:0`,
-      data: { type: "block", slug, sourceTag: tag },
+      data: { type: "element", slug, sourceTag: tag },
     });
     return <span ref={setNodeRef} {...listeners} data-sidebar-mock-thumbnail={slug} />;
   }
@@ -688,17 +688,17 @@ vi.mock("@/components/Sidebar", async () => {
     SidebarTagRowDragPreview: ({ label }: { label: string }) => <div data-sidebar-mock-row-preview="">{label}</div>,
     Sidebar: ({
       orderedTags,
-      totalBlocks,
+      totalElements,
       searchQuery = "",
       topRow = null,
       isDropDragging = false,
       onDeleteTag,
       onCreateChannel,
       onNavClick,
-      onCardClose,
-      onOpenCardMenu,
+      onElementClose,
+      onOpenElementMenu,
       keyboardFocusRowKey = null,
-      linkedBlockSlug = null,
+      linkedElementSlug = null,
       linkedTags = [],
       onToggleLinkedTag,
       isCreatingChannel = false,
@@ -706,20 +706,20 @@ vi.mock("@/components/Sidebar", async () => {
     }: {
       isCreatingChannel?: boolean;
       isCreatingChannelByKey?: boolean;
-      onOpenCardMenu?: (block: LightElement, point: { x: number; y: number }) => void;
+      onOpenElementMenu?: (element: LightElement, point: { x: number; y: number }) => void;
       keyboardFocusRowKey?: string | null;
-      linkedBlockSlug?: string | null;
+      linkedElementSlug?: string | null;
       linkedTags?: string[];
       onToggleLinkedTag?: (slug: string, tag: string, hasTag: boolean) => void;
       orderedTags: Array<{ tag: string; count: number }>;
-      totalBlocks: number;
+      totalElements: number;
       searchQuery?: string;
       topRow?: ReactNode;
       isDropDragging?: boolean;
       onDeleteTag?: (tag: string) => void | Promise<void>;
       onCreateChannel?: (tag: string) => void | Promise<void>;
       onNavClick?: () => void;
-      onCardClose?: () => void;
+      onElementClose?: () => void;
     }) => {
       const normalizedSearchQuery = searchQuery.trim().toLowerCase();
       const showEverything = !normalizedSearchQuery
@@ -744,11 +744,11 @@ vi.mock("@/components/Sidebar", async () => {
           >
             Create collection gamma
           </button>
-          {showEverything && <Link to="/" onClick={onNavClick}>Everything {totalBlocks}</Link>}
-          <button type="button" onClick={onCardClose}>The row of the current place</button>
-          {/* The right click on a card's preview in the sidebar. */}
-          {["alpha-block", "beta-block"].map((slug, index) => (
-            <button key={slug} type="button" onClick={() => onOpenCardMenu?.(block(index + 1, slug), { x: 10, y: 10 })}>
+          {showEverything && <Link to="/" onClick={onNavClick}>Everything {totalElements}</Link>}
+          <button type="button" onClick={onElementClose}>The row of the current place</button>
+          {/* The right click on an element's preview in the sidebar. */}
+          {["alpha-element", "beta-element"].map((slug, index) => (
+            <button key={slug} type="button" onClick={() => onOpenElementMenu?.(element(index + 1, slug), { x: 10, y: 10 })}>
               {`Preview menu of ${slug}`}
             </button>
           ))}
@@ -759,12 +759,12 @@ vi.mock("@/components/Sidebar", async () => {
                 <Link to={`/channel/${encodeURIComponent(tag.tag)}`} onClick={onNavClick} data-sidebar-row-body="">
                   {tag.tag}
                 </Link>
-                {/* The row's Connect or Disconnect while a card is open. */}
-                {linkedBlockSlug !== null && (
+                {/* The row's Connect or Disconnect while an element is open. */}
+                {linkedElementSlug !== null && (
                   <button
                     type="button"
                     data-sidebar-link-action=""
-                    onClick={() => onToggleLinkedTag?.(linkedBlockSlug, tag.tag, linkedTags.includes(tag.tag))}
+                    onClick={() => onToggleLinkedTag?.(linkedElementSlug, tag.tag, linkedTags.includes(tag.tag))}
                   >
                     {`${linkedTags.includes(tag.tag) ? "Disconnect" : "Connect"} ${tag.tag}`}
                   </button>
@@ -791,8 +791,8 @@ vi.mock("@/components/Sidebar", async () => {
   };
 });
 
-function block(id: number, slug: string): LightElement {
-  return lightBlock({
+function element(id: number, slug: string): LightElement {
+  return lightElement({
     id,
     slug,
     element_kind: "article",
@@ -815,9 +815,9 @@ function block(id: number, slug: string): LightElement {
   });
 }
 
-function indexedBlock(id: number, slug: string, title = slug): IndexedElement {
-  return completeIndexedBlock({
-    ...block(id, slug),
+function indexedElement(id: number, slug: string, title = slug): IndexedElement {
+  return completeIndexedElement({
+    ...element(id, slug),
     title,
     description: null,
     source: null,
@@ -876,7 +876,7 @@ describe("AppWithVault", () => {
     commandMocks.gridPlaces.length = 0;
     gridScroll.atEnd = false;
     sidebarMockState.thumbnails = [];
-    commandMocks.shownFeed = { blocks: [], generation: 1 };
+    commandMocks.shownFeed = { elements: [], generation: 1 };
     // The journal of the page's own commands is the page's: each test is a
     // page of its own.
     takeOwnFeedChanges();
@@ -884,9 +884,9 @@ describe("AppWithVault", () => {
       path: string,
       _place: TabLocation,
       _order: string,
-      cards: number[],
+      elements: number[],
       end: number | null,
-    ) => feedPatchOf(commandMocks.shownFeed.blocks, cards, end, {
+    ) => feedPatchOf(commandMocks.shownFeed.elements, elements, end, {
       path,
       generation: commandMocks.shownFeed.generation,
     }));
@@ -907,14 +907,14 @@ describe("AppWithVault", () => {
       value: { writeText: webClipboardWriteText },
     });
 
-    const allBlocks = [block(1, "alpha-block"), block(2, "beta-block")];
-    const alphaBlocks = [allBlocks[0]!];
-    const betaBlocks = [allBlocks[1]!];
+    const allElements = [element(1, "alpha-element"), element(2, "beta-element")];
+    const alphaElements = [allElements[0]!];
+    const betaElements = [allElements[1]!];
 
     const snapshots = new Map<string, GridSnapshot>([
-      ["__all__", gridSnapshot(allBlocks, 2)],
-      ["alpha", gridSnapshot(alphaBlocks, 2)],
-      ["beta", gridSnapshot(betaBlocks, 2)],
+      ["__all__", gridSnapshot(allElements, 2)],
+      ["alpha", gridSnapshot(alphaElements, 2)],
+      ["beta", gridSnapshot(betaElements, 2)],
     ]);
 
     commandMocks.openVault.mockResolvedValue(vaultOpenResult());
@@ -932,20 +932,20 @@ describe("AppWithVault", () => {
       created_at: "2026-04-17T00:00:00Z",
       element_count: 0,
     }));
-    commandMocks.renameBlockFile.mockReset();
-    commandMocks.checkBlockRename.mockResolvedValue(null);
-    commandMocks.prepareDeleteBlock.mockResolvedValue({
-      slug: "alpha-block",
-      markdown_file: "alpha-block.md",
+    commandMocks.renameElementFile.mockReset();
+    commandMocks.checkElementRename.mockResolvedValue(null);
+    commandMocks.prepareDeleteElement.mockResolvedValue({
+      slug: "alpha-element",
+      markdown_file: "alpha-element.md",
       unused_media: [],
       shared_media: [],
     });
-    commandMocks.deleteBlock.mockResolvedValue({ removed: true, kept_media: [] });
-    commandMocks.deleteBlocks.mockResolvedValue({ removed: 2, kept_media: [] });
+    commandMocks.deleteElement.mockResolvedValue({ removed: true, kept_media: [] });
+    commandMocks.deleteElements.mockResolvedValue({ removed: 2, kept_media: [] });
     commandMocks.deleteChannel.mockResolvedValue({ deleted: true, kept_links: [] });
-    commandMocks.mergeBlocks.mockResolvedValue({ timing: { cards: 2, pictures: 0, steps: [] } });
-    commandMocks.getBlock.mockImplementation(async (slug: string) => indexedBlock(1, slug, slug));
-    commandMocks.listGridBlocks.mockImplementation(async (tag, offset, limit, query) => {
+    commandMocks.mergeElements.mockResolvedValue({ timing: { elements: 2, pictures: 0, steps: [] } });
+    commandMocks.getElement.mockImplementation(async (slug: string) => indexedElement(1, slug, slug));
+    commandMocks.listGridElements.mockImplementation(async (tag, offset, limit, query) => {
       if (isSearchOverlayQuery(limit, query)) {
         return snapshots.get(tag ?? "__all__") ?? snapshots.get("__all__")!;
       }
@@ -998,8 +998,8 @@ describe("AppWithVault", () => {
       if (!pending) throw new Error("unexpected openVault call");
       return pending.promise;
     });
-    const latest = block(90, "latest-space-b");
-    commandMocks.listGridBlocks.mockResolvedValue(gridSnapshot([latest]));
+    const latest = element(90, "latest-space-b");
+    commandMocks.listGridElements.mockResolvedValue(gridSnapshot([latest]));
     commandMocks.listTaxonomySnapshot.mockResolvedValue({
       generation: 1,
       tags: [],
@@ -1059,14 +1059,14 @@ describe("AppWithVault", () => {
     });
 
     expect(screen.getByTestId("grid-title-latest-space-b")).toBeInTheDocument();
-    expect(commandMocks.listGridBlocks).toHaveBeenCalledTimes(1);
+    expect(commandMocks.listGridElements).toHaveBeenCalledTimes(1);
     expect(commandMocks.listTaxonomySnapshot).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("grid")).toHaveTextContent("__all__:1");
   });
 
   it("shows a lost space as unavailable only while it is the open one (В2.1)", async () => {
     commandMocks.getVaultPath.mockResolvedValue("/spaces/A");
-    commandMocks.listGridBlocks.mockResolvedValue(gridSnapshot([block(90, "space-card")]));
+    commandMocks.listGridElements.mockResolvedValue(gridSnapshot([element(90, "space-element")]));
     commandMocks.listTaxonomySnapshot.mockResolvedValue({
       generation: 1,
       tags: [],
@@ -1118,10 +1118,10 @@ describe("AppWithVault", () => {
   });
 
   it("paints the first grid page before warming one background page", async () => {
-    const first = block(10, "first-page");
-    const second = block(11, "warm-page");
+    const first = element(10, "first-page");
+    const second = element(11, "warm-page");
     const warmPage = deferred<GridSnapshot>();
-    commandMocks.listGridBlocks.mockImplementation(async (tag, offset, limit, query) => {
+    commandMocks.listGridElements.mockImplementation(async (tag, offset, limit, query) => {
       if (isSearchOverlayQuery(limit, query)) {
         return gridSnapshot([]);
       }
@@ -1144,7 +1144,7 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:1");
     });
     await waitFor(() => {
-      expect(commandMocks.listGridBlocks).toHaveBeenCalledWith(undefined, 1, 200, "newest");
+      expect(commandMocks.listGridElements).toHaveBeenCalledWith(undefined, 1, 200, "newest");
     });
 
     warmPage.resolve(gridSnapshot([second], 2));
@@ -1155,15 +1155,15 @@ describe("AppWithVault", () => {
 
   // SPEC_STORAGE.md, «Страница ленты по ключу»: a page is read after a
   // place in the feed's order, so a page newer than the list is taken as it
-  // is. Until 16.11.2026 pages were read by a card's number, and a page of
+  // is. Until 16.11.2026 pages were read by an element's number, and a page of
   // another generation made the page read the whole feed again from its
-  // first card.
+  // first element.
   it("takes a page newer than the list without reading the feed again", async () => {
-    const first = block(20, "generation-one");
-    const second = block(21, "generation-two");
+    const first = element(20, "generation-one");
+    const second = element(21, "generation-two");
     const newerPage = deferred<GridSnapshot>();
     let firstPageReads = 0;
-    commandMocks.listGridBlocks.mockImplementation(async (tag, offset, limit, query) => {
+    commandMocks.listGridElements.mockImplementation(async (tag, offset, limit, query) => {
       if (isSearchOverlayQuery(limit, query)) return gridSnapshot([]);
       expect(tag).toBeUndefined();
       expect(limit).toBe(200);
@@ -1180,7 +1180,7 @@ describe("AppWithVault", () => {
     );
 
     await waitFor(() => {
-      expect(commandMocks.listGridBlocks).toHaveBeenCalledWith(undefined, 1, 200, "newest");
+      expect(commandMocks.listGridElements).toHaveBeenCalledWith(undefined, 1, 200, "newest");
     });
 
     newerPage.resolve(gridSnapshot([second], 2, false, 2));
@@ -1191,15 +1191,15 @@ describe("AppWithVault", () => {
     expect(firstPageReads).toBe(1);
   });
 
-  // A page read before a change the list already shows may hold cards as
+  // A page read before a change the list already shows may hold elements as
   // they were: it is dropped and asked again, not put after the list.
   it("asks again for a page older than the list", async () => {
-    const first = block(20, "generation-one");
-    const kept = block(22, "kept-card");
-    const second = block(21, "generation-two");
+    const first = element(20, "generation-one");
+    const kept = element(22, "kept-element");
+    const second = element(21, "generation-two");
     const olderPage = deferred<GridSnapshot>();
     let pageReads = 0;
-    commandMocks.listGridBlocks.mockImplementation(async (_tag, offset, limit, query) => {
+    commandMocks.listGridElements.mockImplementation(async (_tag, offset, limit, query) => {
       if (isSearchOverlayQuery(limit, query)) return gridSnapshot([]);
       if (offset === 0) return gridSnapshot([first, kept], 3, true, 5);
       pageReads += 1;
@@ -1228,12 +1228,12 @@ describe("AppWithVault", () => {
 
     await waitFor(() => expect(pageReads).toBe(2));
     await waitFor(() => {
-      expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^generation-one,kept-card,generation-two$/);
+      expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^generation-one,kept-element,generation-two$/);
     });
   });
 
   // SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора».
-  it("opens an author's feed from the open card and leaves it through the sidebar", async () => {
+  it("opens an author's feed from the open element and leaves it through the sidebar", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
@@ -1242,16 +1242,16 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
-    await screen.findByRole("dialog", { name: "alpha-block.md" });
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
+    await screen.findByRole("dialog", { name: "alpha-element.md" });
 
     fireEvent.click(screen.getByRole("button", { name: "Open author feed" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("author @kotecinho:");
     });
-    // The card closes on the way; the feed reads that author's cards.
-    expect(screen.queryByRole("dialog", { name: "alpha-block.md" })).toBeNull();
+    // The element closes on the way; the feed reads that author's elements.
+    expect(screen.queryByRole("dialog", { name: "alpha-element.md" })).toBeNull();
     expect(commandMocks.gridPlaces).toContainEqual({ kind: "author", author: "@kotecinho" });
     // The path names the author, the sidebar marks no row, no graph.
     // In plain text: an author's feed is no collection to rename (31.10.2026).
@@ -1282,7 +1282,7 @@ describe("AppWithVault", () => {
       expect(commandMocks.startVaultSync).toHaveBeenCalledTimes(1);
     });
     expect(commandMocks.listTaxonomySnapshot).toHaveBeenCalledTimes(1);
-    expect(commandMocks.listGridBlocks).toHaveBeenNthCalledWith(1, undefined, 0, 200, "newest");
+    expect(commandMocks.listGridElements).toHaveBeenNthCalledWith(1, undefined, 0, 200, "newest");
 
     fireEvent.click(screen.getByRole("link", { name: "alpha" }));
 
@@ -1294,7 +1294,7 @@ describe("AppWithVault", () => {
     });
     expect(commandMocks.startVaultSync).toHaveBeenCalledTimes(1);
     expect(commandMocks.listTaxonomySnapshot).toHaveBeenCalledTimes(1);
-    expect(commandMocks.listGridBlocks).toHaveBeenNthCalledWith(2, "alpha", 0, 200, "newest");
+    expect(commandMocks.listGridElements).toHaveBeenNthCalledWith(2, "alpha", 0, 200, "newest");
 
     fireEvent.click(screen.getByRole("link", { name: "beta" }));
 
@@ -1303,7 +1303,7 @@ describe("AppWithVault", () => {
     });
     expect(commandMocks.startVaultSync).toHaveBeenCalledTimes(1);
     expect(commandMocks.listTaxonomySnapshot).toHaveBeenCalledTimes(1);
-    expect(commandMocks.listGridBlocks).toHaveBeenNthCalledWith(3, "beta", 0, 200, "newest");
+    expect(commandMocks.listGridElements).toHaveBeenNthCalledWith(3, "beta", 0, 200, "newest");
 
     fireEvent.click(screen.getByRole("link", { name: /Everything 2/ }));
 
@@ -1315,7 +1315,7 @@ describe("AppWithVault", () => {
     });
     expect(commandMocks.startVaultSync).toHaveBeenCalledTimes(1);
     expect(commandMocks.listTaxonomySnapshot).toHaveBeenCalledTimes(1);
-    expect(commandMocks.listGridBlocks).toHaveBeenNthCalledWith(4, undefined, 0, 200, "newest");
+    expect(commandMocks.listGridElements).toHaveBeenNthCalledWith(4, undefined, 0, 200, "newest");
   });
 
   it("starts process maintenance only after the first route is committed", async () => {
@@ -1333,10 +1333,10 @@ describe("AppWithVault", () => {
       expect(commandMocks.startStartupMaintenance).toHaveBeenCalledTimes(1);
     });
     expect(commandMocks.recordStartupMilestone).toHaveBeenCalledWith("first_route_committed");
-    // The mocked grid paints no cards: the milestone waits for the real
+    // The mocked grid paints no elements: the milestone waits for the real
     // grid's report (SPEC_AUDIT_FIXES.md, А8.2).
     expect(commandMocks.recordStartupMilestone).not.toHaveBeenCalledWith("first_elements_painted");
-    reportCardsRendered();
+    reportElementsRendered();
     await waitFor(() => {
       expect(commandMocks.recordStartupMilestone).toHaveBeenCalledWith("first_elements_painted");
     });
@@ -1426,19 +1426,19 @@ describe("AppWithVault", () => {
     fireEvent(document, new Event("visibilitychange"));
     expect(commandMocks.sweepVaultThumbnails).not.toHaveBeenCalled();
 
-    const listCallsBefore = commandMocks.listGridBlocks.mock.calls.length;
+    const listCallsBefore = commandMocks.listGridElements.mock.calls.length;
     fireEvent(window, new CustomEvent("tab-refresh-requested", { detail: { payload: null } }));
     await waitFor(() => {
       expect(commandMocks.sweepVaultThumbnails).toHaveBeenCalledTimes(1);
     });
     await waitFor(() => {
-      expect(commandMocks.listGridBlocks.mock.calls.length).toBeGreaterThan(listCallsBefore);
+      expect(commandMocks.listGridElements.mock.calls.length).toBeGreaterThan(listCallsBefore);
     });
   });
 
   it("does not treat a pending uncached route as an authoritative empty grid", async () => {
     const alphaDeferred = deferred<GridSnapshot>();
-    commandMocks.listGridBlocks.mockImplementation(async (tag, offset, limit, query) => {
+    commandMocks.listGridElements.mockImplementation(async (tag, offset, limit, query) => {
       if (isSearchOverlayQuery(limit, query)) {
         return gridSnapshot([]);
       }
@@ -1473,7 +1473,7 @@ describe("AppWithVault", () => {
     });
     expect(screen.getByTestId("grid-route-ready")).toHaveTextContent("false");
 
-    alphaDeferred.resolve(gridSnapshot([block(1, "alpha-block")]));
+    alphaDeferred.resolve(gridSnapshot([element(1, "alpha-element")]));
 
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1");
@@ -1484,19 +1484,19 @@ describe("AppWithVault", () => {
   it("loads the current route when navigation happens before the initial grid resolves", async () => {
     const allSnapshot: GridSnapshot = {
       generation: 1,
-      elements: [block(1, "alpha-block"), block(2, "beta-block")],
+      elements: [element(1, "alpha-element"), element(2, "beta-element")],
       total_elements: 2,
       has_more: false,
     };
     const alphaSnapshot: GridSnapshot = {
       generation: 1,
-      elements: [block(1, "alpha-block")],
+      elements: [element(1, "alpha-element")],
       total_elements: 1,
       has_more: false,
     };
     const allDeferred = deferred<GridSnapshot>();
 
-    commandMocks.listGridBlocks.mockImplementation(async (tag, offset, limit, query) => {
+    commandMocks.listGridElements.mockImplementation(async (tag, offset, limit, query) => {
       if (isSearchOverlayQuery(limit, query)) {
         return gridSnapshot([]);
       }
@@ -1523,8 +1523,8 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1");
     });
-    expect(commandMocks.listGridBlocks).toHaveBeenNthCalledWith(1, undefined, 0, 200, "newest");
-    expect(commandMocks.listGridBlocks).toHaveBeenLastCalledWith("alpha", 0, 200, "newest");
+    expect(commandMocks.listGridElements).toHaveBeenNthCalledWith(1, undefined, 0, 200, "newest");
+    expect(commandMocks.listGridElements).toHaveBeenLastCalledWith("alpha", 0, 200, "newest");
   });
 
   it("closes Detail and switches channel with the keyboard shortcut", async () => {
@@ -1537,18 +1537,18 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     await waitFor(() => {
-      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
     });
 
-    // The open card belongs to the channel being left, so it goes with it.
+    // The open element belongs to the channel being left, so it goes with it.
     // Detail is a full-screen viewer inside the same route, not a modal that
     // owns the keyboard.
     fireEvent.keyDown(window, { key: "ArrowDown", metaKey: true, altKey: true });
 
     await waitFor(() => {
-      expect(commandMocks.listGridBlocks).toHaveBeenLastCalledWith("alpha", 0, 200, "newest");
+      expect(commandMocks.listGridElements).toHaveBeenLastCalledWith("alpha", 0, 200, "newest");
     });
     await waitFor(() => {
       expect(screen.queryByTestId("detail-title")).not.toBeInTheDocument();
@@ -1580,7 +1580,7 @@ describe("AppWithVault", () => {
     const bar = (name: string) => within(document.querySelector("[data-bottom-action-bar]") as HTMLElement)
       .getByRole("button", { name });
 
-    it("shows the sidebar's commands, in order, in place of the card's", async () => {
+    it("shows the sidebar's commands, in order, in place of the element's", async () => {
       await renderAt("/channel/alpha", "alpha:1");
       expect(entries()).toContain("navigate");
       expect(entries().filter((id) => SIDEBAR_ENTRIES.includes(id))).toEqual([]);
@@ -1628,13 +1628,13 @@ describe("AppWithVault", () => {
         reachEdge();
         fireEvent.keyDown(window, { key: "ArrowDown" });
         expect(focusedRowKey()).toBe("tag:alpha");
-        const route = commandMocks.listGridBlocks.mock.calls.length;
+        const route = commandMocks.listGridElements.mock.calls.length;
         fireEvent.keyDown(window, { key: "ArrowRight" });
         expect(focusedRowKey()).toBeNull();
         expect(feedKeyboardFocus.take).toHaveBeenCalledTimes(1);
         await act(async () => undefined);
         expect(screen.getByTestId("grid")).toHaveTextContent("author @kotecinho");
-        expect(commandMocks.listGridBlocks.mock.calls.length).toBe(route);
+        expect(commandMocks.listGridElements.mock.calls.length).toBe(route);
       });
 
       it("Enter on a row opens that collection, and the focus stays on it", async () => {
@@ -1673,18 +1673,18 @@ describe("AppWithVault", () => {
         expect(focusedRowKey()).toBe("all");
       });
 
-      describe("with a card open over it, the card's rules hold", () => {
-        async function cardOverAuthor() {
+      describe("with an element open over it, the element's rules hold", () => {
+        async function elementOverAuthor() {
           await onAuthor();
-          const cards = await screen.findAllByRole("button", { name: /^Open (alpha|beta)-block$/ });
-          fireEvent.click(cards[0] as HTMLElement);
+          const elements = await screen.findAllByRole("button", { name: /^Open (alpha|beta)-element$/ });
+          fireEvent.click(elements[0] as HTMLElement);
           await waitFor(() => expect(screen.queryByTestId("detail-title")).not.toBeNull());
           fireEvent.keyDown(window, { key: "ArrowLeft" });
           expect(focusedRowKey()).toBe("all");
         }
 
-        it("→ from any row returns to the card, which stays, and the route too", async () => {
-          await cardOverAuthor();
+        it("→ from any row returns to the element, which stays, and the route too", async () => {
+          await elementOverAuthor();
           fireEvent.keyDown(window, { key: "ArrowDown" });
           expect(bar("→ Back")).toBeInTheDocument();
           fireEvent.keyDown(window, { key: "ArrowRight" });
@@ -1696,7 +1696,7 @@ describe("AppWithVault", () => {
 
         it("Enter toggles the connection on a collection's row, and opens nothing", async () => {
           commandMocks.addTag.mockClear();
-          await cardOverAuthor();
+          await elementOverAuthor();
           fireEvent.keyDown(window, { key: "ArrowDown" });
           expect(bar("↵ Connect")).toBeInTheDocument();
           fireEvent.keyDown(window, { key: "Enter" });
@@ -1744,14 +1744,14 @@ describe("AppWithVault", () => {
         reachEdge();
         fireEvent.keyDown(window, { key: "ArrowDown" });
         expect(focusedRowKey()).toBe("tag:alpha");
-        const route = commandMocks.listGridBlocks.mock.calls.length;
+        const route = commandMocks.listGridElements.mock.calls.length;
         fireEvent.click(bar("→ Back"));
         expect(bar("⌃⌘S Show Sidebar")).toBeInTheDocument();
         expect(focusedRowKey()).toBeNull();
         expect(feedKeyboardFocus.take).toHaveBeenCalledTimes(1);
         await act(async () => undefined);
         expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
-        expect(commandMocks.listGridBlocks.mock.calls.length).toBe(route);
+        expect(commandMocks.listGridElements.mock.calls.length).toBe(route);
       });
 
       it("stays through ↵ Open, and the next → is Back", async () => {
@@ -1821,23 +1821,23 @@ describe("AppWithVault", () => {
       });
     });
 
-    describe("from an open card (М9)", () => {
-      async function openCard(path = "/", grid = "__all__:2") {
+    describe("from an open element (М9)", () => {
+      async function openElement(path = "/", grid = "__all__:2") {
         const view = await renderAt(path, grid);
-        fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+        fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
         await waitFor(() => expect(screen.getByTestId("detail-title")).toBeInTheDocument());
         return view;
       }
-      const hasCard = () => screen.queryByTestId("detail-title") !== null;
+      const hasElement = () => screen.queryByTestId("detail-title") !== null;
 
       afterEach(() => {
-        localStorage.removeItem(CARD_VIEW_STORAGE_KEY);
-        reloadCardView();
+        localStorage.removeItem(ELEMENT_VIEW_STORAGE_KEY);
+        reloadElementView();
         delete (HTMLElement.prototype as { animate?: unknown }).animate;
       });
 
-      it("ArrowLeft goes to the row, and the sidebar's commands take the bar from the card's", async () => {
-        await openCard();
+      it("ArrowLeft goes to the row, and the sidebar's commands take the bar from the element's", async () => {
+        await openElement();
         expect(entries()).toEqual(expect.arrayContaining(["element-menu", "close-element"]));
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         expect(focusedRowKey()).toBe("all");
@@ -1846,23 +1846,23 @@ describe("AppWithVault", () => {
         expect(entries()).toEqual(expect.arrayContaining(["sidebar-go", "sidebar-unfocus"]));
       });
 
-      it("works the same in the card's window", async () => {
+      it("works the same in the element's window", async () => {
         Object.defineProperty(HTMLElement.prototype, "animate", {
           configurable: true,
           value: vi.fn(() => ({ onfinish: null, cancel: vi.fn() })),
         });
-        setCardView("peek");
-        await openCard();
-        await waitFor(() => expect(document.querySelector("[data-card-peek]")).not.toBeNull());
+        setElementView("peek");
+        await openElement();
+        await waitFor(() => expect(document.querySelector("[data-element-peek]")).not.toBeNull());
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         expect(focusedRowKey()).toBe("all");
         fireEvent.keyDown(window, { key: "ArrowRight" });
         expect(focusedRowKey()).toBeNull();
-        expect(hasCard()).toBe(true);
+        expect(hasElement()).toBe(true);
       });
 
       it("a field in focus keeps ArrowLeft", async () => {
-        await openCard();
+        await openElement();
         const field = document.createElement("input");
         document.body.append(field);
         field.focus();
@@ -1871,18 +1871,18 @@ describe("AppWithVault", () => {
         field.remove();
       });
 
-      it("→ Back returns to the card, which stays open, and the card's commands come back", async () => {
-        await openCard();
+      it("→ Back returns to the element, which stays open, and the element's commands come back", async () => {
+        await openElement();
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         fireEvent.click(bar("→ Back"));
         expect(focusedRowKey()).toBeNull();
-        expect(hasCard()).toBe(true);
+        expect(hasElement()).toBe(true);
         expect(feedKeyboardFocus.take).not.toHaveBeenCalled();
         expect(entries()).toContain("close-element");
       });
 
       it("no ↵ entry on Everything's row, and Connect or Disconnect by the row's state on a collection's", async () => {
-        await openCard();
+        await openElement();
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         expect(focusedRowKey()).toBe("all");
         expect(entries()).not.toContain("sidebar-open");
@@ -1897,15 +1897,15 @@ describe("AppWithVault", () => {
           .getByRole("button", { name: linked })).toBeInTheDocument();
       });
 
-      it("↵ toggles the file's connection twice, the bar and the button following, the focus and the card staying", async () => {
+      it("↵ toggles the file's connection twice, the bar and the button following, the focus and the element staying", async () => {
         const tags = new Set<string>();
         commandMocks.addTag.mockClear();
         commandMocks.removeTag.mockClear();
         commandMocks.addTag.mockImplementation(async (_slug, tag) => { tags.add(tag); });
         commandMocks.removeTag.mockImplementation(async (_slug, tag) => { tags.delete(tag); });
-        commandMocks.getBlock.mockImplementation(async (slug: string) => ({ ...indexedBlock(1, slug), tags: [...tags] }));
-        await openCard();
-        const route = commandMocks.listGridBlocks.mock.calls.length;
+        commandMocks.getElement.mockImplementation(async (slug: string) => ({ ...indexedElement(1, slug), tags: [...tags] }));
+        await openElement();
+        const route = commandMocks.listGridElements.mock.calls.length;
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         fireEvent.keyDown(window, { key: "ArrowDown" });
         expect(focusedRowKey()).toBe("tag:alpha");
@@ -1913,71 +1913,71 @@ describe("AppWithVault", () => {
         expect(screen.getByRole("button", { name: "Connect alpha" })).toBeInTheDocument();
 
         fireEvent.keyDown(window, { key: "Enter" });
-        await waitFor(() => expect(commandMocks.addTag).toHaveBeenCalledWith("alpha-block", "alpha"));
+        await waitFor(() => expect(commandMocks.addTag).toHaveBeenCalledWith("alpha-element", "alpha"));
         await waitFor(() => expect(bar("↵ Disconnect")).toBeInTheDocument());
         expect(screen.getByRole("button", { name: "Disconnect alpha" })).toBeInTheDocument();
         expect(focusedRowKey()).toBe("tag:alpha");
 
         fireEvent.click(bar("↵ Disconnect"));
-        await waitFor(() => expect(commandMocks.removeTag).toHaveBeenCalledWith("alpha-block", "alpha"));
+        await waitFor(() => expect(commandMocks.removeTag).toHaveBeenCalledWith("alpha-element", "alpha"));
         await waitFor(() => expect(bar("↵ Connect")).toBeInTheDocument());
         expect(focusedRowKey()).toBe("tag:alpha");
         expect(commandMocks.addTag).toHaveBeenCalledTimes(1);
         expect(commandMocks.removeTag).toHaveBeenCalledTimes(1);
 
-        expect(hasCard()).toBe(true);
+        expect(hasElement()).toBe(true);
         expect(screen.getByTestId("grid")).toHaveTextContent("__all__");
-        expect(commandMocks.listGridBlocks.mock.calls.slice(route).every(([tag]) => tag === undefined)).toBe(true);
+        expect(commandMocks.listGridElements.mock.calls.slice(route).every(([tag]) => tag === undefined)).toBe(true);
       });
 
-      it("→ Back after ← on the same row keeps the route and the card", async () => {
-        await openCard();
+      it("→ Back after ← on the same row keeps the route and the element", async () => {
+        await openElement();
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         expect(bar("→ Back")).toBeInTheDocument();
         fireEvent.keyDown(window, { key: "ArrowRight" });
         expect(focusedRowKey()).toBeNull();
-        expect(hasCard()).toBe(true);
+        expect(hasElement()).toBe(true);
         expect(screen.getByTestId("grid")).toHaveTextContent("__all__");
       });
 
-      it("→ Back on another row returns to the card too: no route change, and the card stays", async () => {
-        await openCard();
+      it("→ Back on another row returns to the element too: no route change, and the element stays", async () => {
+        await openElement();
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         fireEvent.keyDown(window, { key: "ArrowDown" });
         expect(focusedRowKey()).toBe("tag:alpha");
         expect(bar("→ Back")).toBeInTheDocument();
         fireEvent.keyDown(window, { key: "ArrowRight" });
         expect(focusedRowKey()).toBeNull();
-        expect(hasCard()).toBe(true);
+        expect(hasElement()).toBe(true);
         expect(screen.getByTestId("grid")).toHaveTextContent("__all__");
         expect(feedKeyboardFocus.take).not.toHaveBeenCalled();
       });
 
-      it("a click on a row still opens the collection and closes the card", async () => {
-        await openCard();
+      it("a click on a row still opens the collection and closes the element", async () => {
+        await openElement();
         fireEvent.click(within(document.querySelector("[data-sidebar-mock]") as HTMLElement).getByRole("link", { name: "alpha" }));
         await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha"));
-        await waitFor(() => expect(hasCard()).toBe(false));
+        await waitFor(() => expect(hasElement()).toBe(false));
       });
 
       it("opens a hidden sidebar for the visit and hides it on the way back, storing nothing", async () => {
         sidebarResizeState.collapsed = true;
-        await openCard();
+        await openElement();
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         expect(focusedRowKey()).toBe("all");
         expect(bar("⌃⌘S Hide Sidebar")).toBeInTheDocument();
         fireEvent.keyDown(window, { key: "Escape" });
         expect(focusedRowKey()).toBeNull();
-        expect(hasCard()).toBe(true);
+        expect(hasElement()).toBe(true);
         expect(bar("⌃⌘S Show Sidebar")).toBeInTheDocument();
         expect(commandMocks.setWindowSidebar).not.toHaveBeenCalled();
       });
 
-      it("a card opened over the feed's focus by other means returns the focus to the page", async () => {
+      it("an element opened over the feed's focus by other means returns the focus to the page", async () => {
         await renderAt("/", "__all__:2");
         reachEdge();
-        fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
-        await waitFor(() => expect(hasCard()).toBe(true));
+        fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
+        await waitFor(() => expect(hasElement()).toBe(true));
         await waitFor(() => expect(focusedRowKey()).toBeNull());
         expect(feedKeyboardFocus.take).toHaveBeenCalledTimes(1);
       });
@@ -1993,7 +1993,7 @@ describe("AppWithVault", () => {
       expect(feedKeyboardFocus.take).not.toHaveBeenCalled();
     });
 
-    it("→ Back returns the focus to the page, and stays when the feed has no card", async () => {
+    it("→ Back returns the focus to the page, and stays when the feed has no element", async () => {
       await renderAt("/", "__all__:2");
       reachEdge();
       feedKeyboardFocus.take.mockReturnValueOnce(false);
@@ -2282,9 +2282,9 @@ describe("AppWithVault", () => {
         consoleError.mockRestore();
       });
 
-      it("works over an open card, which stays", async () => {
+      it("works over an open element, which stays", async () => {
         await renderAt("/", "__all__:2");
-        fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+        fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
         await waitFor(() => expect(screen.queryByTestId("detail-title")).not.toBeNull());
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         fireEvent.keyDown(window, { key: "ArrowDown" });
@@ -2312,7 +2312,7 @@ describe("AppWithVault", () => {
       });
 
       describe("by a drag of the row", () => {
-        /// The app's drag threshold, the feed card's.
+        /// The app's drag threshold, the feed element's.
         const DRAG_DISTANCE_PX = 8;
         /// dnd-kit drops a finished drag's document listeners this long after the release.
         const DND_KIT_LISTENER_RELEASE_MS = 50;
@@ -2380,7 +2380,7 @@ describe("AppWithVault", () => {
       const press = (init: KeyboardEventInit) => fireEvent.keyDown(document.activeElement ?? document.body, init);
       const filterTo = (value: string) => fireEvent.change(field(), { target: { value } });
       const grid = () => screen.getByTestId("grid");
-      const hasCard = () => screen.queryByTestId("detail-title") !== null;
+      const hasElement = () => screen.queryByTestId("detail-title") !== null;
 
       async function onRow(path = "/channel/alpha", feed = "alpha:1") {
         await renderAt(path, feed);
@@ -2394,10 +2394,10 @@ describe("AppWithVault", () => {
         filterTo(query);
         press({ key: "ArrowDown" });
       }
-      async function onCardRow() {
+      async function onElementRow() {
         await renderAt("/", "__all__:2");
-        fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
-        await waitFor(() => expect(hasCard()).toBe(true));
+        fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
+        await waitFor(() => expect(hasElement()).toBe(true));
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         expect(focusedRowKey()).toBe("all");
       }
@@ -2788,7 +2788,7 @@ describe("AppWithVault", () => {
           expect(field()).toHaveValue("be");
         });
 
-        it("ArrowRight with no card in the feed keeps the focus and the query", async () => {
+        it("ArrowRight with no element in the feed keeps the focus and the query", async () => {
           await onFilteredRow("be");
           feedKeyboardFocus.take.mockReturnValue(false);
           press({ key: "ArrowRight" });
@@ -2854,9 +2854,9 @@ describe("AppWithVault", () => {
         });
       });
 
-      describe("over an open card", () => {
-        async function onFilteredCardRow() {
-          await onCardRow();
+      describe("over an open element", () => {
+        async function onFilteredElementRow() {
+          await onElementRow();
           press({ key: "b" });
           filterTo("be");
           press({ key: "ArrowDown" });
@@ -2864,57 +2864,57 @@ describe("AppWithVault", () => {
         }
 
         it("Enter on a row toggles its connection, the query and the row remembered staying", async () => {
-          await onFilteredCardRow();
+          await onFilteredElementRow();
           commandMocks.addTag.mockClear();
           expect(bar("↵ Connect")).toBeInTheDocument();
           press({ key: "Enter" });
-          await waitFor(() => expect(commandMocks.addTag).toHaveBeenCalledWith("alpha-block", "beta"));
+          await waitFor(() => expect(commandMocks.addTag).toHaveBeenCalledWith("alpha-element", "beta"));
           expect(focusedRowKey()).toBe("tag:beta");
           expect(field()).toHaveValue("be");
-          expect(hasCard()).toBe(true);
+          expect(hasElement()).toBe(true);
           press({ key: "Escape" });
           expect(field()).toHaveValue("");
           expect(focusedRowKey()).toBe("all");
           press({ key: "Escape" });
           expect(focusedRowKey()).toBeNull();
-          expect(hasCard()).toBe(true);
+          expect(hasElement()).toBe(true);
         });
 
-        it("ArrowRight on any row goes back to the card, the query and the filtered list staying", async () => {
-          await onFilteredCardRow();
+        it("ArrowRight on any row goes back to the element, the query and the filtered list staying", async () => {
+          await onFilteredElementRow();
           const query = (field() as HTMLInputElement).value;
           expect(query).not.toBe("");
           expect(rowLink(/alpha/)).toBeNull();
           expect(bar("→ Back")).toBeInTheDocument();
           press({ key: "ArrowRight" });
           expect(focusedRowKey()).toBeNull();
-          expect(hasCard()).toBe(true);
+          expect(hasElement()).toBe(true);
           expect(field()).toHaveValue(query);
           expect(rowLink(/alpha/)).toBeNull();
           expect(grid()).toHaveTextContent("__all__");
         });
 
-        it("Enter in the field on an existing name opens it and the card closes, as a route does", async () => {
-          await onCardRow();
+        it("Enter in the field on an existing name opens it and the element closes, as a route does", async () => {
+          await onElementRow();
           press({ key: "a" });
           filterTo("alpha");
           press({ key: "Enter" });
           await waitFor(() => expect(grid()).toHaveTextContent("alpha:1"));
-          await waitFor(() => expect(hasCard()).toBe(false));
+          await waitFor(() => expect(hasElement()).toBe(false));
           expect(field()).toHaveFocus();
           press({ key: "Escape" });
           expect(focusedRowKey()).toBe("tag:alpha");
         });
 
-        it("Enter in the field on a new name leaves the card and its connections alone", async () => {
-          await onCardRow();
+        it("Enter in the field on a new name leaves the element and its connections alone", async () => {
+          await onElementRow();
           commandMocks.addTag.mockClear();
           press({ key: "G" });
           filterTo("Gamma");
           press({ key: "Enter" });
           await waitFor(() => expect(commandMocks.createChannel).toHaveBeenCalledWith("Gamma"));
           await waitFor(() => expect(field()).toHaveValue(""));
-          expect(hasCard()).toBe(true);
+          expect(hasElement()).toBe(true);
           expect(commandMocks.addTag).not.toHaveBeenCalled();
         });
       });
@@ -2955,14 +2955,14 @@ describe("AppWithVault", () => {
           expect(feedKeyboardFocus.release).toHaveBeenCalledTimes(1);
         });
 
-        it("does the same from an open card", async () => {
+        it("does the same from an open element", async () => {
           await queryLeft("be", "/", "__all__:2");
-          fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
-          await waitFor(() => expect(hasCard()).toBe(true));
+          fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
+          await waitFor(() => expect(hasElement()).toBe(true));
           fireEvent.keyDown(window, { key: "ArrowLeft" });
           expect(focusedRowKey()).toBe("tag:beta");
           expect(field()).toHaveValue("be");
-          expect(hasCard()).toBe(true);
+          expect(hasElement()).toBe(true);
         });
 
         it("does the same from the graph", async () => {
@@ -3124,7 +3124,7 @@ describe("AppWithVault", () => {
         expect(bar("→ Back")).toBeInTheDocument();
       });
 
-      it("→ Back and Escape return to the graph with nothing focused, and the feed takes no card", async () => {
+      it("→ Back and Escape return to the graph with nothing focused, and the feed takes no element", async () => {
         await onGraph();
         fireEvent.keyDown(document.body, { key: "ArrowLeft" });
         fireEvent.keyDown(document.body, { key: "ArrowRight" });
@@ -3238,7 +3238,7 @@ describe("AppWithVault", () => {
       await Promise.resolve();
     });
 
-    expect(commandMocks.listGridBlocks).not.toHaveBeenCalledWith("alpha", 0, 200);
+    expect(commandMocks.listGridElements).not.toHaveBeenCalledWith("alpha", 0, 200);
     expect(bottomBarEntry("Switch collection")).toBeNull();
   });
 
@@ -3267,7 +3267,7 @@ describe("AppWithVault", () => {
     expect(bottomBarEntry("New Collection")).not.toBeNull();
   });
 
-  it("withdraws Navigate while a card is open, where arrows do nothing", async () => {
+  it("withdraws Navigate while an element is open, where arrows do nothing", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
@@ -3279,9 +3279,9 @@ describe("AppWithVault", () => {
     });
     expect(bottomBarEntry("Navigate")).not.toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     await waitFor(() => {
-      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
     });
 
     expect(bottomBarEntry("Navigate")).toBeNull();
@@ -3801,9 +3801,9 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     await waitFor(() => {
-      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
     });
 
     const notPrevented = fireEvent.keyDown(window, { key: "Tab" });
@@ -3839,9 +3839,9 @@ describe("AppWithVault", () => {
     expect(input.closest("[data-sidebar-top-search-surface]")).toHaveClass("bg-sidebar");
     expect(input.closest("[data-sidebar-top-search-surface]")).not.toHaveClass("bg-accent");
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     await waitFor(() => {
-      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
     });
   });
 
@@ -4037,14 +4037,14 @@ describe("AppWithVault", () => {
 
     const settingsMenu = screen.getByRole("button", { name: "Mine settings" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     await waitFor(() => {
-      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
     });
     expect(screen.getByRole("button", { name: "Mine settings" })).toBe(settingsMenu);
     expect(settingsMenu.closest("[data-top-chrome-settings-menu]")?.nextElementSibling).toBeNull();
 
-    // The All / Connected switch left every mode (03.10.2026): an open card
+    // The All / Connected switch left every mode (03.10.2026): an open element
     // brings no collection filter anywhere.
     const linkModeControl = () => document.querySelector("[data-detail-link-mode-tabs]");
     const secondaryDetailMenu = document.querySelector(
@@ -4062,7 +4062,7 @@ describe("AppWithVault", () => {
       expect(secondaryDetailMenu).toHaveAttribute("data-entered", "true");
     });
     expect(document.querySelector("[data-secondary-sidebar-link-mode-bar]")).not.toBeInTheDocument();
-    expect(within(secondaryDetailMenu!).getByText("alpha-block")).toBeInTheDocument();
+    expect(within(secondaryDetailMenu!).getByText("alpha-element")).toBeInTheDocument();
     expect(document.querySelector("[data-sidebar-link-mode-bar]")).not.toBeInTheDocument();
     expect(document.querySelector('[data-detail-top-menu="classic"]')).not.toBeInTheDocument();
 
@@ -4084,26 +4084,26 @@ describe("AppWithVault", () => {
   // open and close land the rows at once.
   describe("the top rows of the full page by the motion level", () => {
     const detailMenu = () => document.querySelector("[data-secondary-detail-top-menu]");
-    /** The row that holds the place's name and the open card's menu. */
+    /** The row that holds the place's name and the open element's menu. */
     const topRow = () => {
       let row = detailMenu()?.parentElement ?? null;
       while (row && !row.querySelector("[data-top-row-fade]")) row = row.parentElement;
       return row;
     };
-    async function openCard() {
+    async function openElement() {
       render(
         <MemoryRouter initialEntries={["/"]}>
           <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
         </MemoryRouter>,
       );
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       await waitFor(() => expect(detailMenu()).toHaveAttribute("data-entered", "true"));
     }
     const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
     it("holds the closed page for 100 ms in Full, the rows' fade out", async () => {
-      await openCard();
+      await openElement();
       // The hold counts from the press, the page's own timer; the closing's
       // render after it takes its own time, longer on a busy machine. The
       // page's clock is faked from the press on, so the test counts the
@@ -4127,7 +4127,7 @@ describe("AppWithVault", () => {
 
     it("holds the closed page for 100 ms in Minimal", async () => {
       setMotionLevel("minimal");
-      await openCard();
+      await openElement();
       fireEvent.click(screen.getByRole("button", { name: "Close" }));
       expect(detailMenu()).toHaveAttribute("data-entered", "false");
       await wait(MOTION_EXIT_MS + 20);
@@ -4136,14 +4136,14 @@ describe("AppWithVault", () => {
 
     it("holds nothing in Off", async () => {
       setMotionLevel("off");
-      await openCard();
+      await openElement();
       fireEvent.click(screen.getByRole("button", { name: "Close" }));
       expect(detailMenu()).toBeNull();
     });
 
     it.each(["full", "minimal", "off"] as const)("closes by Escape at once at %s, the rows marked as a key's", async (level) => {
       setMotionLevel(level);
-      await openCard();
+      await openElement();
       const row = topRow();
       expect(row).not.toBeNull();
       expect(row).not.toHaveAttribute("data-motion-key");
@@ -4155,7 +4155,7 @@ describe("AppWithVault", () => {
       await waitFor(() => expect(row).not.toHaveAttribute("data-motion-key"));
     });
 
-    it("brings the rows at once when a key opened the card", async () => {
+    it("brings the rows at once when a key opened the element", async () => {
       const removeInput = installMotionInput();
       try {
         render(
@@ -4165,7 +4165,7 @@ describe("AppWithVault", () => {
         );
         await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
         fireEvent.keyDown(window, { key: "Enter" });
-        fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+        fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
         await waitFor(() => expect(detailMenu()).toHaveAttribute("data-entered", "true"));
         expect(topRow()).toHaveAttribute("data-motion-key");
         await waitFor(() => expect(topRow()).not.toHaveAttribute("data-motion-key"));
@@ -4176,15 +4176,15 @@ describe("AppWithVault", () => {
   });
 
   // SPEC_ELEMENT_PEEK.md, О5, О11 (user's decision of 05.11.2026): what changes
-  // the collection or the view under the card's window makes it fade down
+  // the collection or the view under the element's window makes it fade down
   // over the new place, and only that.
-  describe("the card's window over a change of collection or view", () => {
+  describe("the element's window over a change of collection or view", () => {
     /** The window's exit by a change of collection or view, as the page asks
      *  it: jsdom has no animations of its own. */
     function openWindow() {
       const animate = vi.fn(() => ({ onfinish: null, cancel: vi.fn() }));
       Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
-      setCardView("peek");
+      setElementView("peek");
       render(
         <MemoryRouter initialEntries={["/"]}>
           <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
@@ -4192,62 +4192,62 @@ describe("AppWithVault", () => {
       );
       return animate;
     }
-    const isSwitching = () => document.querySelector("[data-card-peek-switching]") !== null;
+    const isSwitching = () => document.querySelector("[data-element-peek-switching]") !== null;
 
-    async function openCard() {
+    async function openElement() {
       await waitFor(() => {
         expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
       });
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       // Past its preparation: one closed before that never showed.
       await waitFor(() => {
-        const shown = document.querySelector("[data-card-peek]");
+        const shown = document.querySelector("[data-element-peek]");
         expect(shown).not.toBeNull();
-        expect(shown).not.toHaveAttribute("data-card-peek-preparing");
+        expect(shown).not.toHaveAttribute("data-element-peek-preparing");
       });
     }
 
     afterEach(() => {
       delete (HTMLElement.prototype as { animate?: unknown }).animate;
-      localStorage.removeItem(CARD_VIEW_STORAGE_KEY);
-      reloadCardView();
+      localStorage.removeItem(ELEMENT_VIEW_STORAGE_KEY);
+      reloadElementView();
       // The page's last input is a module's: a key of one case is no key of
       // the next (SPEC_MOTION_LEVELS.md, ОУ1).
-      recordPeekInput({ kind: "pointer", at: Number.NEGATIVE_INFINITY, feedCardSlug: null, onGraph: false });
+      recordPeekInput({ kind: "pointer", at: Number.NEGATIVE_INFINITY, feedElementSlug: null, onGraph: false });
     });
 
     it("fades down when a sidebar row takes the feed to another collection", async () => {
       openWindow();
-      await openCard();
+      await openElement();
       // A press of the pointer: the page hears it before the click.
       const row = screen.getByRole("link", { name: "alpha" });
       fireEvent.pointerDown(row);
       fireEvent.click(row);
       await waitFor(() => {
-        expect(commandMocks.listGridBlocks).toHaveBeenLastCalledWith("alpha", 0, 200, "newest");
+        expect(commandMocks.listGridElements).toHaveBeenLastCalledWith("alpha", 0, 200, "newest");
       });
       await waitFor(() => expect(isSwitching()).toBe(true));
     });
 
     it("goes with no fade on the collections' shortcut, once the new place stands (SPEC_MOTION_LEVELS.md, ОУ1)", async () => {
       const animate = openWindow();
-      await openCard();
+      await openElement();
       animate.mockClear();
       fireEvent.keyDown(window, { key: "ArrowDown", metaKey: true, altKey: true });
       await waitFor(() => {
-        expect(commandMocks.listGridBlocks).toHaveBeenLastCalledWith("alpha", 0, 200, "newest");
+        expect(commandMocks.listGridElements).toHaveBeenLastCalledWith("alpha", 0, 200, "newest");
       });
-      await waitFor(() => expect(document.querySelector("[data-card-peek]")).toBeNull());
+      await waitFor(() => expect(document.querySelector("[data-element-peek]")).toBeNull());
       expect(animate).not.toHaveBeenCalled();
     });
 
     it("fades down when the view changes in the top row during a closing by its ×", async () => {
       openWindow();
-      await openCard();
-      const surface = document.querySelector<HTMLElement>("[data-card-peek-surface]")!;
+      await openElement();
+      const surface = document.querySelector<HTMLElement>("[data-element-peek-surface]")!;
       fireEvent.click(within(surface).getByRole("button", { name: "Close" }));
       await waitFor(() => {
-        expect(document.querySelector("[data-card-peek-closing]")).not.toBeNull();
+        expect(document.querySelector("[data-element-peek-closing]")).not.toBeNull();
       });
       expect(isSwitching()).toBe(false);
       const viewSwitcher = document.querySelector("[data-main-view-mode-switcher]") as HTMLElement;
@@ -4258,10 +4258,10 @@ describe("AppWithVault", () => {
 
     it("keeps the landing on the sidebar's row of the place the feed stands on", async () => {
       const animate = openWindow();
-      await openCard();
+      await openElement();
       fireEvent.click(screen.getByRole("button", { name: "The row of the current place" }));
       await waitFor(() => {
-        expect(document.querySelector("[data-card-peek-closing]")).not.toBeNull();
+        expect(document.querySelector("[data-element-peek-closing]")).not.toBeNull();
       });
       expect(isSwitching()).toBe(false);
       expect(animate).not.toHaveBeenCalled();
@@ -4269,11 +4269,11 @@ describe("AppWithVault", () => {
 
     it("keeps the landing on its ×", async () => {
       const animate = openWindow();
-      await openCard();
-      const surface = document.querySelector<HTMLElement>("[data-card-peek-surface]")!;
+      await openElement();
+      const surface = document.querySelector<HTMLElement>("[data-element-peek-surface]")!;
       fireEvent.click(within(surface).getByRole("button", { name: "Close" }));
       await waitFor(() => {
-        expect(document.querySelector("[data-card-peek-closing]")).not.toBeNull();
+        expect(document.querySelector("[data-element-peek-closing]")).not.toBeNull();
       });
       expect(isSwitching()).toBe(false);
       expect(animate).not.toHaveBeenCalled();
@@ -4281,10 +4281,10 @@ describe("AppWithVault", () => {
   });
 
   // SPEC_ELEMENT_PEEK.md, О1, О9, О16 (user's decision of 30.10.2026): the open
-  // card's buttons choose «Element view», stored as the Display panel stores it,
-  // and the card follows it at once.
-  it("switches the open card between full page and its window by choosing «Element view»", async () => {
-    reloadCardView();
+  // element's buttons choose «Element view», stored as the Display panel stores it,
+  // and the element follows it at once.
+  it("switches the open element between full page and its window by choosing «Element view»", async () => {
+    reloadElementView();
     try {
       render(
         <MemoryRouter initialEntries={["/"]}>
@@ -4294,11 +4294,11 @@ describe("AppWithVault", () => {
       await waitFor(() => {
         expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
       });
-      expect(getCardView()).toBe("full");
+      expect(getElementView()).toBe("full");
 
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       await waitFor(() => {
-        expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+        expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
       });
       // Full page by «Element view»: the right part holds the window, so the way
       // to it stands between the menu and the close.
@@ -4308,45 +4308,45 @@ describe("AppWithVault", () => {
         .toEqual(["Element actions", "Collapse to window", "Close"]);
 
       fireEvent.click(collapse);
-      expect(localStorage.getItem(CARD_VIEW_STORAGE_KEY)).toBe("peek");
-      expect(getCardView()).toBe("peek");
-      // The card's window prepares while the full page still shows, then
-      // takes the card from it; the top row is then as with no card (О17).
-      const window = document.querySelector<HTMLElement>("[data-card-peek]");
+      expect(localStorage.getItem(ELEMENT_VIEW_STORAGE_KEY)).toBe("peek");
+      expect(getElementView()).toBe("peek");
+      // The element's window prepares while the full page still shows, then
+      // takes the element from it; the top row is then as with no element (О17).
+      const window = document.querySelector<HTMLElement>("[data-element-peek]");
       expect(window).not.toBeNull();
-      expect(within(window!).getByTestId("detail-title")).toHaveTextContent("alpha-block");
+      expect(within(window!).getByTestId("detail-title")).toHaveTextContent("alpha-element");
       await waitFor(() => {
         expect(document.querySelector("[data-secondary-detail-top-menu]")).toBeNull();
       });
 
       fireEvent.click(within(window!).getByRole("button", { name: "Open as full page" }));
-      expect(localStorage.getItem(CARD_VIEW_STORAGE_KEY)).toBe("full");
-      expect(getCardView()).toBe("full");
+      expect(localStorage.getItem(ELEMENT_VIEW_STORAGE_KEY)).toBe("full");
+      expect(getElementView()).toBe("full");
       await waitFor(() => {
         expect(document.querySelector("[data-secondary-detail-top-menu]")).not.toBeNull();
       });
     } finally {
-      localStorage.removeItem(CARD_VIEW_STORAGE_KEY);
-      reloadCardView();
+      localStorage.removeItem(ELEMENT_VIEW_STORAGE_KEY);
+      reloadElementView();
     }
   });
 
   describe("a sidebar thumbnail dragged to a collection (SPEC_FRONTEND.md, «Перетаскивание миниатюры»)", () => {
-    /// The app's drag threshold, the feed card's.
+    /// The app's drag threshold, the feed element's.
     const DRAG_DISTANCE_PX = 8;
     /// dnd-kit drops a finished drag's document listeners, the click blocker
     /// among them, this long after the release.
     const DND_KIT_LISTENER_RELEASE_MS = 50;
     /// What the pointer's hit test finds (jsdom has no layout to ask).
-    let elementsUnderPointer: Element[] = [];
+    let nodesUnderPointer: Element[] = [];
 
     beforeEach(() => {
-      // A card in alpha's strip that the feed does not hold.
-      sidebarMockState.thumbnails = [{ tag: "alpha", slug: "gamma-card" }];
-      elementsUnderPointer = [];
+      // An element in alpha's strip that the feed does not hold.
+      sidebarMockState.thumbnails = [{ tag: "alpha", slug: "gamma-element" }];
+      nodesUnderPointer = [];
       Object.defineProperty(document, "elementsFromPoint", {
         configurable: true,
-        value: () => elementsUnderPointer,
+        value: () => nodesUnderPointer,
       });
     });
 
@@ -4366,7 +4366,7 @@ describe("AppWithVault", () => {
       );
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent(feed));
       return waitFor(() => {
-        const thumbnail = document.querySelector('[data-sidebar-mock-thumbnail="gamma-card"]');
+        const thumbnail = document.querySelector('[data-sidebar-mock-thumbnail="gamma-element"]');
         expect(thumbnail).not.toBeNull();
         return thumbnail as HTMLElement;
       });
@@ -4380,32 +4380,32 @@ describe("AppWithVault", () => {
     }
 
     function dropOn(tag: string) {
-      elementsUnderPointer = [document.querySelector(`[data-sidebar-row-key="tag:${tag}"]`)!];
+      nodesUnderPointer = [document.querySelector(`[data-sidebar-row-key="tag:${tag}"]`)!];
       fireEvent.pointerMove(document, { isPrimary: true, clientX: 40, clientY: 12 });
       fireEvent.pointerUp(document, { isPrimary: true, clientX: 40, clientY: 12 });
     }
 
-    it("travels as the feed's card and connects it to the collection it is dropped on", async () => {
+    it("travels as the feed's element and connects it to the collection it is dropped on", async () => {
       const read = deferred<IndexedElement>();
-      commandMocks.getBlock.mockImplementation(async (slug: string) => (
-        slug === "gamma-card" ? read.promise : indexedBlock(1, slug, slug)
+      commandMocks.getElement.mockImplementation(async (slug: string) => (
+        slug === "gamma-element" ? read.promise : indexedElement(1, slug, slug)
       ));
       const thumbnail = await renderWithThumbnail();
 
       pickUp(thumbnail);
-      // The sidebar takes the drop from the first frame, before the card is read.
+      // The sidebar takes the drop from the first frame, before the element is read.
       expect(sidebar()).toHaveAttribute("data-sidebar-mock-drop-dragging", "true");
-      expect(commandMocks.getBlock).toHaveBeenCalledWith("gamma-card");
-      expect(document.querySelector("[data-card-preview]")).toBeNull();
+      expect(commandMocks.getElement).toHaveBeenCalledWith("gamma-element");
+      expect(document.querySelector("[data-element-preview]")).toBeNull();
 
       await act(async () => {
-        read.resolve(indexedBlock(7, "gamma-card"));
+        read.resolve(indexedElement(7, "gamma-element"));
         await read.promise;
       });
-      await waitFor(() => expect(document.querySelector("[data-card-preview]")).not.toBeNull());
+      await waitFor(() => expect(document.querySelector("[data-element-preview]")).not.toBeNull());
 
       dropOn("beta");
-      await waitFor(() => expect(commandMocks.addTag).toHaveBeenCalledWith("gamma-card", "beta"));
+      await waitFor(() => expect(commandMocks.addTag).toHaveBeenCalledWith("gamma-element", "beta"));
       expect(sidebar()).toHaveAttribute("data-sidebar-mock-drop-dragging", "false");
     });
 
@@ -4422,14 +4422,14 @@ describe("AppWithVault", () => {
       expect(commandMocks.addTag).not.toHaveBeenCalled();
     });
 
-    it("keeps a card read that lands after its drag ended out of the next drag", async () => {
+    it("keeps an element read that lands after its drag ended out of the next drag", async () => {
       sidebarMockState.thumbnails = [
-        { tag: "alpha", slug: "gamma-card" },
-        { tag: "beta", slug: "delta-card" },
+        { tag: "alpha", slug: "gamma-element" },
+        { tag: "beta", slug: "delta-element" },
       ];
       const read = deferred<IndexedElement>();
-      commandMocks.getBlock.mockImplementation(async (slug: string) => (
-        slug === "gamma-card" ? read.promise : indexedBlock(8, slug, slug)
+      commandMocks.getElement.mockImplementation(async (slug: string) => (
+        slug === "gamma-element" ? read.promise : indexedElement(8, slug, slug)
       ));
       const gamma = await renderWithThumbnail();
 
@@ -4438,18 +4438,18 @@ describe("AppWithVault", () => {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, DND_KIT_LISTENER_RELEASE_MS + 1));
       });
-      pickUp(document.querySelector('[data-sidebar-mock-thumbnail="delta-card"]') as HTMLElement);
+      pickUp(document.querySelector('[data-sidebar-mock-thumbnail="delta-element"]') as HTMLElement);
       await waitFor(() => {
-        expect(document.querySelector("[data-card-preview]")).toHaveTextContent("delta-card");
+        expect(document.querySelector("[data-element-preview]")).toHaveTextContent("delta-element");
       });
 
       await act(async () => {
-        read.resolve(indexedBlock(7, "gamma-card"));
+        read.resolve(indexedElement(7, "gamma-element"));
         await read.promise;
       });
 
-      expect(document.querySelector("[data-card-preview]")).toHaveTextContent("delta-card");
-      expect(document.querySelector("[data-card-preview]")).not.toHaveTextContent("gamma-card");
+      expect(document.querySelector("[data-element-preview]")).toHaveTextContent("delta-element");
+      expect(document.querySelector("[data-element-preview]")).not.toHaveTextContent("gamma-element");
     });
 
     describe("on the open collection's feed or graph (SPEC_FRONTEND.md, «Бросок миниатюры в открытую коллекцию»)", () => {
@@ -4472,7 +4472,7 @@ describe("AppWithVault", () => {
       }
 
       function moveOverFeed() {
-        elementsUnderPointer = [];
+        nodesUnderPointer = [];
         fireEvent.pointerMove(document, { isPrimary: true, ...OVER_FEED });
       }
 
@@ -4481,7 +4481,7 @@ describe("AppWithVault", () => {
         fireEvent.pointerUp(document, { isPrimary: true, ...OVER_FEED });
       }
 
-      it("connects the card to the open collection and frames the right part while over it", async () => {
+      it("connects the element to the open collection and frames the right part while over it", async () => {
         const thumbnail = await renderWithThumbnail("/channel/beta", "beta:1");
         const target = placeDropTarget("beta");
         expect(target).not.toHaveClass("ring-2");
@@ -4492,15 +4492,15 @@ describe("AppWithVault", () => {
         expect(target).toHaveClass("ring-2", "ring-ring", "ring-inset", "pointer-events-none");
 
         fireEvent.pointerUp(document, { isPrimary: true, ...OVER_FEED });
-        await waitFor(() => expect(commandMocks.addTag).toHaveBeenCalledWith("gamma-card", "beta"));
+        await waitFor(() => expect(commandMocks.addTag).toHaveBeenCalledWith("gamma-element", "beta"));
         expect(commandMocks.addTag).toHaveBeenCalledTimes(1);
         expect(target).not.toHaveAttribute("data-open-collection-drop-over");
         expect(target).not.toHaveClass("ring-2");
       });
 
-      it("changes nothing for a card already in the open collection", async () => {
-        commandMocks.getBlock.mockImplementation(async (slug: string) => ({
-          ...indexedBlock(7, slug),
+      it("changes nothing for an element already in the open collection", async () => {
+        commandMocks.getElement.mockImplementation(async (slug: string) => ({
+          ...indexedElement(7, slug),
           tags: ["beta"],
         }));
         const thumbnail = await renderWithThumbnail("/channel/beta", "beta:1");
@@ -4509,8 +4509,8 @@ describe("AppWithVault", () => {
         pickUp(thumbnail);
         dropOnFeed();
 
-        // The drop reads the card's collections from the index, then stops.
-        await waitFor(() => expect(commandMocks.getBlock).toHaveBeenCalledTimes(2));
+        // The drop reads the element's collections from the index, then stops.
+        await waitFor(() => expect(commandMocks.getElement).toHaveBeenCalledTimes(2));
         await act(async () => {
           await Promise.resolve();
         });
@@ -4518,28 +4518,28 @@ describe("AppWithVault", () => {
       });
 
       it("changes nothing for a thumbnail from the open collection's own row", async () => {
-        sidebarMockState.thumbnails = [{ tag: "beta", slug: "gamma-card" }];
+        sidebarMockState.thumbnails = [{ tag: "beta", slug: "gamma-element" }];
         const thumbnail = await renderWithThumbnail("/channel/beta", "beta:1");
         placeDropTarget("beta");
 
         pickUp(thumbnail);
-        const readsAtPickUp = commandMocks.getBlock.mock.calls.length;
+        const readsAtPickUp = commandMocks.getElement.mock.calls.length;
         dropOnFeed();
 
         await act(async () => {
           await Promise.resolve();
         });
-        expect(commandMocks.getBlock).toHaveBeenCalledTimes(readsAtPickUp);
+        expect(commandMocks.getElement).toHaveBeenCalledTimes(readsAtPickUp);
         expect(commandMocks.addTag).not.toHaveBeenCalled();
       });
 
       it("takes no other drag", async () => {
-        // A feed card's drag: its id is its slug, not a thumbnail's.
-        sidebarMockState.thumbnails = [{ tag: "alpha", slug: "gamma-card", dragId: "gamma-card" }];
-        const card = await renderWithThumbnail("/channel/beta", "beta:1");
+        // A feed element's drag: its id is its slug, not a thumbnail's.
+        sidebarMockState.thumbnails = [{ tag: "alpha", slug: "gamma-element", dragId: "gamma-element" }];
+        const node = await renderWithThumbnail("/channel/beta", "beta:1");
         const target = placeDropTarget("beta");
 
-        pickUp(card);
+        pickUp(node);
         dropOnFeed();
 
         await act(async () => {
@@ -4549,7 +4549,7 @@ describe("AppWithVault", () => {
         expect(commandMocks.addTag).not.toHaveBeenCalled();
       });
 
-      it("is no target on Everything, in an author's feed or under an open card", async () => {
+      it("is no target on Everything, in an author's feed or under an open element", async () => {
         const { unmount } = render(
           <MemoryRouter initialEntries={["/"]}>
             <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
@@ -4558,8 +4558,8 @@ describe("AppWithVault", () => {
         await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
         expect(dropTarget()).toBeNull();
 
-        fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
-        await screen.findByRole("dialog", { name: "alpha-block.md" });
+        fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
+        await screen.findByRole("dialog", { name: "alpha-element.md" });
         fireEvent.click(screen.getByRole("button", { name: "Open author feed" }));
         await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("author @kotecinho:"));
         expect(dropTarget()).toBeNull();
@@ -4572,8 +4572,8 @@ describe("AppWithVault", () => {
         );
         await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("beta:1"));
         expect(dropTarget()).not.toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Open beta-block" }));
-        await screen.findByRole("dialog", { name: "beta-block.md" });
+        fireEvent.click(screen.getByRole("button", { name: "Open beta-element" }));
+        await screen.findByRole("dialog", { name: "beta-element.md" });
         expect(dropTarget()).toBeNull();
       });
     });
@@ -4669,8 +4669,8 @@ describe("AppWithVault", () => {
 
       afterEach(() => {
         delete (HTMLElement.prototype as { animate?: unknown }).animate;
-        localStorage.removeItem(CARD_VIEW_STORAGE_KEY);
-        reloadCardView();
+        localStorage.removeItem(ELEMENT_VIEW_STORAGE_KEY);
+        reloadElementView();
       });
 
       it("beside the open sidebar: the space's segment, its line, then the place's name", async () => {
@@ -4723,17 +4723,17 @@ describe("AppWithVault", () => {
           }
         });
 
-        it(`gives the full page's card name the place's room, no line before it, the sidebar ${mode}; the place back once the name has left`, async () => {
+        it(`gives the full page's element name the place's room, no line before it, the sidebar ${mode}; the place back once the name has left`, async () => {
           await renderAt(collapsed);
           const placeClass = topPlace("Everything").className;
 
-          fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+          fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
           await waitFor(() => expect(detailLayer()).toHaveAttribute("data-entered", "true"));
           expectPlaceAway();
-          const name = document.querySelector("[data-secondary-detail-card-name]") as HTMLElement;
-          expect(name).toHaveTextContent("alpha-block");
+          const name = document.querySelector("[data-secondary-detail-element-name]") as HTMLElement;
+          expect(name).toHaveTextContent("alpha-element");
           expect(contentSegment().contains(name)).toBe(true);
-          expect(contentSegment()).not.toHaveAttribute("data-path-card-line");
+          expect(contentSegment()).not.toHaveAttribute("data-path-element-line");
           expect(contentSegment()).not.toHaveClass("border-l", "ml-[var(--top-collection-pad-x)]");
           // The name's pill on the place's own padding from the window's edge
           // or the segment's line.
@@ -4749,22 +4749,22 @@ describe("AppWithVault", () => {
           expect(pathLines()).toHaveLength(collapsed ? 0 : 1);
         });
 
-        it(`under the card's window, the sidebar ${mode}: ${collapsed ? "neither name in the row, the place gone as the window opens and back as it begins to close" : "the row as with no card"} (SPEC_ELEMENT_PEEK.md, О5)`, async () => {
+        it(`under the element's window, the sidebar ${mode}: ${collapsed ? "neither name in the row, the place gone as the window opens and back as it begins to close" : "the row as with no element"} (SPEC_ELEMENT_PEEK.md, О5)`, async () => {
           Object.defineProperty(HTMLElement.prototype, "animate", {
             configurable: true,
             value: vi.fn(() => ({ onfinish: null, cancel: vi.fn() })),
           });
-          setCardView("peek");
+          setElementView("peek");
           await renderAt(collapsed);
           expectPlaceShown("Everything");
 
-          fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+          fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
           await waitFor(() => {
-            const shown = document.querySelector("[data-card-peek]");
+            const shown = document.querySelector("[data-element-peek]");
             expect(shown).not.toBeNull();
-            expect(shown).not.toHaveAttribute("data-card-peek-preparing");
+            expect(shown).not.toHaveAttribute("data-element-peek-preparing");
           });
-          // The card's name stands in the window's header, not in the row;
+          // The element's name stands in the window's header, not in the row;
           // Grid / Graph and Display stay where they stand.
           expect(detailLayer()).toBeNull();
           expect(within(header()).getByRole("tablist", { name: "View mode" })).toBeInTheDocument();
@@ -4781,10 +4781,10 @@ describe("AppWithVault", () => {
           expectNoSegmentInRow();
           expect(pathLines()).toHaveLength(0);
 
-          const surface = document.querySelector<HTMLElement>("[data-card-peek-surface]")!;
+          const surface = document.querySelector<HTMLElement>("[data-element-peek-surface]")!;
           fireEvent.click(within(surface).getByRole("button", { name: "Close" }));
           // Back with the start of the closing, the window still on its way out.
-          expect(document.querySelector("[data-card-peek-closing]")).not.toBeNull();
+          expect(document.querySelector("[data-element-peek-closing]")).not.toBeNull();
           expectPlaceShown("Everything");
         });
       }
@@ -4803,18 +4803,18 @@ describe("AppWithVault", () => {
         await waitFor(() => expect(screen.queryByRole("textbox", { name: "Rename collection" })).toBeNull());
       });
 
-      it("renames the open card with a click on its name taking the row, the sidebar collapsed", async () => {
-        commandMocks.renameBlockFile.mockResolvedValue({ old_slug: "alpha-block", new_slug: "gamma-block" });
+      it("renames the open element with a click on its name taking the row, the sidebar collapsed", async () => {
+        commandMocks.renameElementFile.mockResolvedValue({ old_slug: "alpha-element", new_slug: "gamma-element" });
         await renderAt(true);
-        fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+        fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
         await waitFor(() => expect(detailLayer()).toHaveAttribute("data-entered", "true"));
-        fireEvent.click(document.querySelector("[data-secondary-detail-card-name]") as HTMLElement);
+        fireEvent.click(document.querySelector("[data-secondary-detail-element-name]") as HTMLElement);
         const field = await screen.findByRole("textbox", { name: "Rename file" });
         expect(field).toHaveFocus();
         expect(detailLayer()).toContainElement(field);
-        fireEvent.change(field, { target: { value: "gamma-block" } });
+        fireEvent.change(field, { target: { value: "gamma-element" } });
         fireEvent.keyDown(field, { key: "Enter" });
-        await waitFor(() => expect(commandMocks.renameBlockFile).toHaveBeenCalledWith("alpha-block", "gamma-block"));
+        await waitFor(() => expect(commandMocks.renameElementFile).toHaveBeenCalledWith("alpha-element", "gamma-element"));
       });
     });
   });
@@ -4900,7 +4900,7 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
-    const gridCallsBeforeSearchToggle = commandMocks.listGridBlocks.mock.calls.length;
+    const gridCallsBeforeSearchToggle = commandMocks.listGridElements.mock.calls.length;
     const searchButton = screen.getByRole("button", { name: /Find elements/ });
 
     fireEvent.click(searchButton);
@@ -4910,10 +4910,10 @@ describe("AppWithVault", () => {
     // Opening with an empty query issues exactly one recent-mode request
     // (limit 20, no query) and leaves the grid itself alone.
     await waitFor(() => {
-      expect(commandMocks.listGridBlocks).toHaveBeenCalledTimes(
+      expect(commandMocks.listGridElements).toHaveBeenCalledTimes(
         gridCallsBeforeSearchToggle + 1,
       );
-      expect(commandMocks.listGridBlocks).toHaveBeenLastCalledWith(
+      expect(commandMocks.listGridElements).toHaveBeenLastCalledWith(
         undefined,
         0,
         20,
@@ -4970,29 +4970,29 @@ describe("AppWithVault", () => {
     });
   });
 
-  it("opens the search overlay over an open card, from the menu and the keyboard (07.10.2026)", async () => {
+  it("opens the search overlay over an open element, from the menu and the keyboard (07.10.2026)", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
-    await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block"));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
+    await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"));
 
-    // Focus inside the open card: the card is a surface, not an overlay.
-    const insideCard = screen.getByRole("button", { name: "Delete detail" });
-    insideCard.focus();
+    // Focus inside the open element: the element is a surface, not an overlay.
+    const insideNode = screen.getByRole("button", { name: "Delete detail" });
+    insideNode.focus();
     fireEvent(window, new CustomEvent("surface-search-shortcut", { detail: { payload: "main" } }));
     expect(document.querySelector("[data-search-overlay]")).not.toBeNull();
-    expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+    expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
 
     fireEvent(window, new CustomEvent("surface-search-shortcut", { detail: { payload: "main" } }));
     await waitFor(() => expect(document.querySelector("[data-search-overlay]")).toBeNull());
 
-    const stillInsideCard = screen.getByRole("button", { name: "Delete detail" });
-    stillInsideCard.focus();
-    fireEvent.keyDown(stillInsideCard, { key: "f", code: "KeyF", metaKey: true });
+    const stillInsideNode = screen.getByRole("button", { name: "Delete detail" });
+    stillInsideNode.focus();
+    fireEvent.keyDown(stillInsideNode, { key: "f", code: "KeyF", metaKey: true });
     expect(document.querySelector("[data-search-overlay]")).not.toBeNull();
   });
 
@@ -5035,8 +5035,8 @@ describe("AppWithVault", () => {
 
   it("opens a search result in Detail and closes the overlay", async () => {
     const matched = {
-      ...block(7, "found-card"),
-      title: "Found card",
+      ...element(7, "found-element"),
+      title: "Found element",
       search_match: {
         field: "body" as const,
         kind: "exact" as const,
@@ -5046,17 +5046,17 @@ describe("AppWithVault", () => {
         explanation: null,
       },
     };
-    const gridBlocks = [block(1, "alpha-block"), block(2, "beta-block")];
-    commandMocks.listGridBlocks.mockImplementation(async (tag, _offset, _limit, query) => {
+    const gridElements = [element(1, "alpha-element"), element(2, "beta-element")];
+    commandMocks.listGridElements.mockImplementation(async (tag, _offset, _limit, query) => {
       // The feed's order is not a search text.
       if (query && query !== "newest" && query !== "oldest") {
         expect(tag).toBeUndefined();
         return gridSnapshot([matched]);
       }
-      return gridSnapshot(gridBlocks, 2);
+      return gridSnapshot(gridElements, 2);
     });
-    commandMocks.getBlock.mockImplementation(async (slug: string) =>
-      indexedBlock(7, slug, "Found card"),
+    commandMocks.getElement.mockImplementation(async (slug: string) =>
+      indexedElement(7, slug, "Found element"),
     );
 
     render(
@@ -5080,7 +5080,7 @@ describe("AppWithVault", () => {
 
     fireEvent.click(option);
     await waitFor(() => {
-      expect(screen.getByTestId("detail-title")).toHaveTextContent("Found card");
+      expect(screen.getByTestId("detail-title")).toHaveTextContent("Found element");
     });
     expect(document.querySelector("[data-search-overlay]")).toBeNull();
     // The grid dataset stayed untouched by the overlay search.
@@ -5097,7 +5097,7 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
-    const gridCallsBeforeSearch = commandMocks.listGridBlocks.mock.calls.length;
+    const gridCallsBeforeSearch = commandMocks.listGridElements.mock.calls.length;
 
     fireEvent.keyDown(window, { key: "А", code: "KeyF", metaKey: true, shiftKey: true });
     const input = screen.getByRole("textbox", { name: "Find or create collection" });
@@ -5146,7 +5146,7 @@ describe("AppWithVault", () => {
     expect(screen.queryByRole("link", { name: /Everything/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /alpha/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /beta/ })).not.toBeInTheDocument();
-    expect(commandMocks.listGridBlocks).toHaveBeenCalledTimes(gridCallsBeforeSearch);
+    expect(commandMocks.listGridElements).toHaveBeenCalledTimes(gridCallsBeforeSearch);
   });
 
   it("ArrowDown from the filter takes the focus to its top row, whichever way the caret got there", async () => {
@@ -5190,13 +5190,13 @@ describe("AppWithVault", () => {
     });
   });
 
-  // User's decision of 05.11.2026 (SPEC_FRONTEND.md, «RenameBlockDialog»): the
-  // open card's `Rename…` puts the user in its name in the header, not in the
+  // User's decision of 05.11.2026 (SPEC_FRONTEND.md, «RenameElementDialog»): the
+  // open element's `Rename…` puts the user in its name in the header, not in the
   // dialog; the dialog stays where that name cannot take the request.
-  describe("the open card's Rename…", () => {
+  describe("the open element's Rename…", () => {
     const nameField = () => screen.queryByRole("textbox", { name: "Rename file" });
     const dialogField = () => screen.queryByRole("textbox", { name: "Filename" });
-    const name = () => document.querySelector("[data-secondary-detail-card-name]");
+    const name = () => document.querySelector("[data-secondary-detail-element-name]");
     const pressMenu = (trigger: HTMLElement) => {
       fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
       fireEvent.click(trigger);
@@ -5220,7 +5220,7 @@ describe("AppWithVault", () => {
 
     async function openFullPage() {
       await renderFeed();
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       await waitFor(() => {
         expect(document.querySelector("[data-secondary-detail-top-menu]")).toHaveAttribute("data-entered", "true");
       });
@@ -5232,21 +5232,21 @@ describe("AppWithVault", () => {
         configurable: true,
         value: vi.fn(() => ({ onfinish: null, cancel: vi.fn() })),
       });
-      setCardView("peek");
+      setElementView("peek");
       await renderFeed();
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       await waitFor(() => {
-        const shown = document.querySelector("[data-card-peek]");
+        const shown = document.querySelector("[data-element-peek]");
         expect(shown).not.toBeNull();
-        expect(shown).not.toHaveAttribute("data-card-peek-preparing");
+        expect(shown).not.toHaveAttribute("data-element-peek-preparing");
       });
-      return document.querySelector<HTMLElement>("[data-card-peek-plate]")!;
+      return document.querySelector<HTMLElement>("[data-element-peek-plate]")!;
     }
 
     afterEach(() => {
       delete (HTMLElement.prototype as { animate?: unknown }).animate;
-      localStorage.removeItem(CARD_VIEW_STORAGE_KEY);
-      reloadCardView();
+      localStorage.removeItem(ELEMENT_VIEW_STORAGE_KEY);
+      reloadElementView();
     });
 
     /** The field stands in `header` as a click would leave it, cursor at the end. */
@@ -5256,9 +5256,9 @@ describe("AppWithVault", () => {
       const field = nameField() as HTMLInputElement;
       expect(field).toHaveFocus();
       expect(header).toContainElement(field);
-      expect(field).toHaveValue("alpha-block");
-      expect(field.selectionStart).toBe("alpha-block".length);
-      expect(field.selectionEnd).toBe("alpha-block".length);
+      expect(field).toHaveValue("alpha-element");
+      expect(field.selectionStart).toBe("alpha-element".length);
+      expect(field.selectionEnd).toBe("alpha-element".length);
       expect(dialogField()).toBeNull();
       return field;
     }
@@ -5293,22 +5293,22 @@ describe("AppWithVault", () => {
       await expectFieldIn(header);
     });
 
-    it("opens the name from the menu of the same card in the sidebar", async () => {
+    it("opens the name from the menu of the same element in the sidebar", async () => {
       const header = await openFullPage();
-      fireEvent.click(screen.getByRole("button", { name: "Preview menu of alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Preview menu of alpha-element" }));
       fireEvent.click(await screen.findByRole("menuitem", { name: "Rename…" }));
       await expectFieldIn(header);
     });
 
     it("saves on Enter through the same rename as a click on the name", async () => {
-      commandMocks.renameBlockFile.mockResolvedValue({ old_slug: "alpha-block", new_slug: "gamma-block" });
+      commandMocks.renameElementFile.mockResolvedValue({ old_slug: "alpha-element", new_slug: "gamma-element" });
       const header = await openFullPage();
       pressMenu(within(header).getByRole("button", { name: "Element actions" }));
       fireEvent.click(await screen.findByRole("menuitem", { name: "Rename…" }));
       const field = await expectFieldIn(header);
-      fireEvent.change(field, { target: { value: "gamma-block" } });
+      fireEvent.change(field, { target: { value: "gamma-element" } });
       fireEvent.keyDown(field, { key: "Enter" });
-      await waitFor(() => expect(commandMocks.renameBlockFile).toHaveBeenCalledWith("alpha-block", "gamma-block"));
+      await waitFor(() => expect(commandMocks.renameElementFile).toHaveBeenCalledWith("alpha-element", "gamma-element"));
       await waitFor(() => expect(nameField()).toBeNull());
     });
 
@@ -5316,11 +5316,11 @@ describe("AppWithVault", () => {
       pressMenu(within(header).getByRole("button", { name: "Element actions" }));
       fireEvent.click(await screen.findByRole("menuitem", { name: "Rename…" }));
       const field = await expectFieldIn(header);
-      fireEvent.change(field, { target: { value: "gamma-block" } });
+      fireEvent.change(field, { target: { value: "gamma-element" } });
       fireEvent.keyDown(field, { key: "Escape" });
       expect(nameField()).toBeNull();
-      expect(name()).toHaveTextContent("alpha-block");
-      expect(commandMocks.renameBlockFile).not.toHaveBeenCalled();
+      expect(name()).toHaveTextContent("alpha-element");
+      expect(commandMocks.renameElementFile).not.toHaveBeenCalled();
     }
 
     it("keeps the old name on Escape on the full page", async () => {
@@ -5333,44 +5333,44 @@ describe("AppWithVault", () => {
       // is (SPEC_ELEMENT_PEEK.md, О12).
       await waitFor(() => expect(document.querySelector("[data-peek-piece]")).toBeNull(), { timeout: 3000 });
       await expectEscapeKeepsName(header);
-      expect(document.querySelector("[data-card-peek-closing]")).toBeNull();
+      expect(document.querySelector("[data-element-peek-closing]")).toBeNull();
     });
 
-    it("opens the dialog from the feed's menu when no card is open", async () => {
+    it("opens the dialog from the feed's menu when no element is open", async () => {
       await renderFeed();
-      fireEvent.click(screen.getByRole("button", { name: "Rename alpha-block in the feed" }));
-      await waitFor(() => expect(dialogField()).toHaveValue("alpha-block"));
+      fireEvent.click(screen.getByRole("button", { name: "Rename alpha-element in the feed" }));
+      await waitFor(() => expect(dialogField()).toHaveValue("alpha-element"));
       expect(nameField()).toBeNull();
     });
 
-    it("opens the dialog from a menu of another card, in the open card and in the sidebar", async () => {
+    it("opens the dialog from a menu of another element, in the open element and in the sidebar", async () => {
       await openFullPage();
       fireEvent.click(screen.getByRole("button", { name: "Rename related note" }));
-      await waitFor(() => expect(dialogField()).toHaveValue("beta-block"));
+      await waitFor(() => expect(dialogField()).toHaveValue("beta-element"));
       expect(nameField()).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(dialogField()).toBeNull());
 
-      fireEvent.click(screen.getByRole("button", { name: "Preview menu of beta-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Preview menu of beta-element" }));
       fireEvent.click(await screen.findByRole("menuitem", { name: "Rename…" }));
-      await waitFor(() => expect(dialogField()).toHaveValue("beta-block"));
+      await waitFor(() => expect(dialogField()).toHaveValue("beta-element"));
       expect(nameField()).toBeNull();
     });
 
     // The search is modal and keeps the focus: the name under it could not.
-    it("opens the dialog from a search result that names the open card", async () => {
+    it("opens the dialog from a search result that names the open element", async () => {
       await openFullPage();
       fireEvent(window, new CustomEvent("surface-search-shortcut", { detail: { payload: "main" } }));
-      await waitFor(() => expect(document.querySelector("[data-card-row-actions]")).not.toBeNull());
+      await waitFor(() => expect(document.querySelector("[data-element-row-actions]")).not.toBeNull());
       fireEvent.keyDown(screen.getByRole("combobox"), { key: "k", metaKey: true });
       fireEvent.click(await screen.findByRole("menuitem", { name: "Rename…" }));
-      await waitFor(() => expect(dialogField()).toHaveValue("alpha-block"));
+      await waitFor(() => expect(dialogField()).toHaveValue("alpha-element"));
       expect(nameField()).toBeNull();
     });
   });
 
   // User's decision of 31.10.2026: the place's name opens no menu; a
-  // collection's name renames it with a click, as the open card's file name.
+  // collection's name renames it with a click, as the open element's file name.
   describe("the place's name in the top row", () => {
     async function renderAt(path: string, grid: string) {
       render(
@@ -5470,8 +5470,8 @@ describe("AppWithVault", () => {
     }
 
     it("sends the selection's Disconnect as one command and says when it changed nothing (Е6.1)", async () => {
-      commandMocks.setBlocksMembership.mockRejectedValueOnce(
-        new Error("“beta-block.md” changed outside Mine; nothing was changed. Try again."),
+      commandMocks.setElementsMembership.mockRejectedValueOnce(
+        new Error("“beta-element.md” changed outside Mine; nothing was changed. Try again."),
       );
       await renderFeed();
 
@@ -5479,22 +5479,22 @@ describe("AppWithVault", () => {
 
       expect(await screen.findByText("Could not disconnect 2 elements")).toBeInTheDocument();
       expect(screen.getByText("Nothing changed.")).toBeInTheDocument();
-      expect(screen.getByText("“beta-block.md” changed outside Mine; nothing was changed. Try again."))
+      expect(screen.getByText("“beta-element.md” changed outside Mine; nothing was changed. Try again."))
         .toBeInTheDocument();
-      // One command for the whole selection: no card is changed before
+      // One command for the whole selection: no element is changed before
       // another fails.
-      expect(commandMocks.setBlocksMembership).toHaveBeenCalledTimes(1);
-      expect(commandMocks.setBlocksMembership).toHaveBeenCalledWith(["alpha-block", "beta-block"], "alpha", false);
+      expect(commandMocks.setElementsMembership).toHaveBeenCalledTimes(1);
+      expect(commandMocks.setElementsMembership).toHaveBeenCalledWith(["alpha-element", "beta-element"], "alpha", false);
       expect(commandMocks.removeTag).not.toHaveBeenCalled();
     });
 
     it("hides the last notice of its kind when the next change succeeds or fails (Е6.1)", async () => {
-      commandMocks.setBlocksMembership.mockRejectedValueOnce(new Error("first refusal"));
+      commandMocks.setElementsMembership.mockRejectedValueOnce(new Error("first refusal"));
       await renderFeed();
       fireEvent.click(screen.getByRole("button", { name: "Disconnect the selection from alpha" }));
       expect(await screen.findByText("first refusal")).toBeInTheDocument();
 
-      commandMocks.setBlocksMembership.mockRejectedValueOnce(new Error("second refusal"));
+      commandMocks.setElementsMembership.mockRejectedValueOnce(new Error("second refusal"));
       fireEvent.click(screen.getByRole("button", { name: "Connect the selection to beta" }));
       expect(await screen.findByText("Could not connect 2 elements")).toBeInTheDocument();
       expect(screen.queryByText("first refusal")).toBeNull();
@@ -5504,11 +5504,11 @@ describe("AppWithVault", () => {
       await waitFor(() => expect(screen.queryByText("second refusal")).toBeNull());
     });
 
-    it("says when one card's Connect failed (Е6.3)", async () => {
+    it("says when one element's Connect failed (Е6.3)", async () => {
       commandMocks.addTag.mockRejectedValueOnce(new Error("Collection “beta” has no page; nothing was written."));
       await renderFeed();
 
-      fireEvent.click(screen.getByRole("button", { name: "Connect alpha-block to beta" }));
+      fireEvent.click(screen.getByRole("button", { name: "Connect alpha-element to beta" }));
 
       expect(await screen.findByText("Could not connect the element")).toBeInTheDocument();
       expect(screen.getByText("Collection “beta” has no page; nothing was written.")).toBeInTheDocument();
@@ -5559,7 +5559,7 @@ describe("AppWithVault", () => {
       });
     };
 
-    pass([{ path: "Cards/Broken.md", kind: "parse", message: "the properties are not valid YAML" }]);
+    pass([{ path: "Elements/Broken.md", kind: "parse", message: "the properties are not valid YAML" }]);
 
     expect(await screen.findByText("Could not read 1 note")).toBeInTheDocument();
     expect(screen.getByText("Mine shows the space without them.")).toBeInTheDocument();
@@ -5607,7 +5607,7 @@ describe("AppWithVault", () => {
       expect(commandMocks.readClipboardPayload).not.toHaveBeenCalled();
     });
 
-    it("leaves the paste to a field, a dialog and an open card", async () => {
+    it("leaves the paste to a field, a dialog and an open element", async () => {
       await renderFeed();
 
       const field = screen.getByRole("textbox", { name: "Find or create collection" });
@@ -5624,7 +5624,7 @@ describe("AppWithVault", () => {
       expect(menuPaste()).toBe(true);
       dialog.remove();
 
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       await screen.findByTestId("detail-title");
       expect(menuPaste()).toBe(true);
 
@@ -5636,7 +5636,7 @@ describe("AppWithVault", () => {
 
     it("says when the pasted element could not be created", async () => {
       commandMocks.readClipboardPayload.mockResolvedValueOnce({ kind: "text", text: "A note" } as never);
-      commandMocks.createBlock.mockRejectedValueOnce(new Error("The disk is full."));
+      commandMocks.createElementFile.mockRejectedValueOnce(new Error("The disk is full."));
       await renderFeed();
 
       menuPaste();
@@ -5648,7 +5648,7 @@ describe("AppWithVault", () => {
     it("pastes again when ⌘V comes while the last paste is still being created", async () => {
       let finishFirst!: () => void;
       commandMocks.readClipboardPayload.mockResolvedValue({ kind: "text", text: "A note" } as never);
-      commandMocks.createBlock
+      commandMocks.createElementFile
         .mockImplementationOnce(() => new Promise<IndexedElement>((resolve) => {
           finishFirst = () => resolve({} as IndexedElement);
         }))
@@ -5656,11 +5656,11 @@ describe("AppWithVault", () => {
       await renderFeed();
 
       menuPaste();
-      await waitFor(() => expect(commandMocks.createBlock).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(commandMocks.createElementFile).toHaveBeenCalledTimes(1));
       menuPaste();
       await act(async () => finishFirst());
 
-      await waitFor(() => expect(commandMocks.createBlock).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(commandMocks.createElementFile).toHaveBeenCalledTimes(2));
       commandMocks.readClipboardPayload.mockResolvedValue({ kind: "empty" } as never);
     });
   });
@@ -5733,7 +5733,7 @@ describe("AppWithVault", () => {
   });
 
   describe("a collection exists only as its page (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)", () => {
-    /// The taxonomy of a space where cards also link `pageless`, a name with
+    /// The taxonomy of a space where elements also link `pageless`, a name with
     /// no collection page.
     function withPagelessLink() {
       commandMocks.listTaxonomySnapshot.mockResolvedValue({
@@ -5787,8 +5787,8 @@ describe("AppWithVault", () => {
       expect(topPlace("Everything")).toBeInTheDocument();
     });
 
-    it("creates the page before a card's Create collection connects the card (К5)", async () => {
-      // The page takes the first free name; the card joins that collection.
+    it("creates the page before an element's Create collection connects the element (К5)", async () => {
+      // The page takes the first free name; the element joins that collection.
       commandMocks.createChannel.mockImplementationOnce(async (tag: string) => ({
         tag: `${tag} (2)`,
         description: null,
@@ -5805,9 +5805,9 @@ describe("AppWithVault", () => {
       );
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
 
-      fireEvent.click(screen.getByRole("button", { name: "Create gamma for alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Create gamma for alpha-element" }));
 
-      await waitFor(() => expect(commandMocks.addTag).toHaveBeenCalledWith("alpha-block", "gamma (2)"));
+      await waitFor(() => expect(commandMocks.addTag).toHaveBeenCalledWith("alpha-element", "gamma (2)"));
       expect(commandMocks.createChannel).toHaveBeenCalledWith("gamma");
       expect(commandMocks.createChannel.mock.invocationCallOrder[0]).toBeLessThan(
         commandMocks.addTag.mock.invocationCallOrder[0]!,
@@ -5815,7 +5815,7 @@ describe("AppWithVault", () => {
       expect(commandMocks.addTag).toHaveBeenCalledTimes(1);
     });
 
-    it("creates the page before the group selection's Create collection connects the cards (К5)", async () => {
+    it("creates the page before the group selection's Create collection connects the elements (К5)", async () => {
       render(
         <MemoryRouter initialEntries={["/"]}>
           <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
@@ -5826,11 +5826,11 @@ describe("AppWithVault", () => {
       fireEvent.click(screen.getByRole("button", { name: "Create gamma for the selection" }));
 
       // The selection joins in one command (SPEC_DEEP_AUDIT.md, Е6.1).
-      await waitFor(() => expect(commandMocks.setBlocksMembership).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(commandMocks.setElementsMembership).toHaveBeenCalledTimes(1));
       expect(commandMocks.createChannel).toHaveBeenCalledWith("gamma");
-      expect(commandMocks.setBlocksMembership).toHaveBeenCalledWith(["alpha-block", "beta-block"], "gamma", true);
+      expect(commandMocks.setElementsMembership).toHaveBeenCalledWith(["alpha-element", "beta-element"], "gamma", true);
       expect(commandMocks.createChannel.mock.invocationCallOrder[0]).toBeLessThan(
-        commandMocks.setBlocksMembership.mock.invocationCallOrder[0]!,
+        commandMocks.setElementsMembership.mock.invocationCallOrder[0]!,
       );
       expect(commandMocks.addTag).not.toHaveBeenCalled();
     });
@@ -5845,7 +5845,7 @@ describe("AppWithVault", () => {
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
       const taxonomyReads = commandMocks.listTaxonomySnapshot.mock.calls.length;
 
-      fireEvent.click(screen.getByRole("button", { name: "Create gamma for alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Create gamma for alpha-element" }));
 
       await waitFor(() => {
         expect(commandMocks.listTaxonomySnapshot.mock.calls.length).toBeGreaterThan(taxonomyReads);
@@ -5868,7 +5868,7 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
-    const gridCallsBeforeSearch = commandMocks.listGridBlocks.mock.calls.length;
+    const gridCallsBeforeSearch = commandMocks.listGridElements.mock.calls.length;
 
     fireEvent(
       window,
@@ -5881,7 +5881,7 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(input).toHaveFocus();
     });
-    expect(commandMocks.listGridBlocks).toHaveBeenCalledTimes(gridCallsBeforeSearch);
+    expect(commandMocks.listGridElements).toHaveBeenCalledTimes(gridCallsBeforeSearch);
   });
 
   it("lets Grid own feed keyboard focus and sends a restore request after Detail closes", async () => {
@@ -5898,9 +5898,9 @@ describe("AppWithVault", () => {
     expect(screen.getByTestId("grid-detail-open")).toHaveTextContent("false");
     expect(screen.getByTestId("grid-restore")).toHaveTextContent("none:0");
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     await waitFor(() => {
-      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
     });
     expect(screen.getByTestId("grid-keyboard-disabled")).toHaveTextContent("true");
     expect(screen.getByTestId("grid-detail-open")).toHaveTextContent("true");
@@ -5908,11 +5908,11 @@ describe("AppWithVault", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("grid-restore")).toHaveTextContent("alpha-block:1");
+      expect(screen.getByTestId("grid-restore")).toHaveTextContent("alpha-element:1");
     });
   });
 
-  it("copies the open card markdown path with Command-L", async () => {
+  it("copies the open element markdown path with Command-L", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
@@ -5922,20 +5922,20 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     await waitFor(() => {
-      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
     });
 
     fireEvent.keyDown(screen.getByTestId("detail-title"), { key: "l", metaKey: true });
 
-    expect(clipboardWriteText).toHaveBeenCalledWith("/vault/alpha-block.md");
+    expect(clipboardWriteText).toHaveBeenCalledWith("/vault/alpha-element.md");
     // Through the native clipboard, never the web API: WKWebView rejects the
     // latter whenever focus has moved, and the rejection is invisible.
     expect(webClipboardWriteText).not.toHaveBeenCalled();
   });
 
-  it("does not copy a card path with Command-L when Detail is closed", async () => {
+  it("does not copy an element path with Command-L when Detail is closed", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
@@ -5988,9 +5988,9 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1");
     });
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     await waitFor(() => {
-      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
     });
 
     fireEvent.keyDown(screen.getByTestId("detail-title"), {
@@ -6047,7 +6047,7 @@ describe("AppWithVault", () => {
       expect(screen.getByRole("link", { name: "alpha" })).toBeInTheDocument();
     });
 
-    // "loose" has no collection page: cards name it, but it is no
+    // "loose" has no collection page: elements name it, but it is no
     // collection and no row (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К1).
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Everything 2",
@@ -6072,7 +6072,7 @@ describe("AppWithVault", () => {
     await waitFor(() => expect(screen.getByTestId("grid")).toBeInTheDocument());
     // The opening notice is the only sign; no screen covers the feed (П31).
     expect(screen.queryByText("Preparing library…")).toBeNull();
-    const readsBefore = commandMocks.listGridBlocks.mock.calls.length;
+    const readsBefore = commandMocks.listGridElements.mock.calls.length;
 
     fireEvent(
       window,
@@ -6090,14 +6090,14 @@ describe("AppWithVault", () => {
 
     // The first pass landed: every route reads the snapshot it built.
     await waitFor(() => {
-      expect(commandMocks.listGridBlocks.mock.calls.length).toBeGreaterThan(readsBefore);
+      expect(commandMocks.listGridElements.mock.calls.length).toBeGreaterThan(readsBefore);
     });
   });
 
   it("routes detail deletion through the media confirmation dialog", async () => {
-    commandMocks.prepareDeleteBlock.mockResolvedValue({
-      slug: "alpha-block",
-      markdown_file: "alpha-block.md",
+    commandMocks.prepareDeleteElement.mockResolvedValue({
+      slug: "alpha-element",
+      markdown_file: "alpha-element.md",
       unused_media: [
         {
           path: "photo.png",
@@ -6119,38 +6119,38 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete detail" }));
 
     await waitFor(() => {
-      expect(commandMocks.prepareDeleteBlock).toHaveBeenCalledWith("alpha-block");
+      expect(commandMocks.prepareDeleteElement).toHaveBeenCalledWith("alpha-element");
     });
-    expect(commandMocks.deleteBlock).not.toHaveBeenCalled();
+    expect(commandMocks.deleteElement).not.toHaveBeenCalled();
     expect(await screen.findByText("Delete element?")).toBeInTheDocument();
     expect(screen.getByText(/1 media file is only used by this element/)).toBeInTheDocument();
 
     const deletedSlugs: string[] = [];
-    const onBlockDeleted = (event: Event) => {
+    const onElementDeleted = (event: Event) => {
       const slug = (event as CustomEvent<{ slug?: string }>).detail?.slug;
       if (slug) deletedSlugs.push(slug);
     };
-    window.addEventListener("block-deleted", onBlockDeleted);
+    window.addEventListener("element-deleted", onElementDeleted);
     fireEvent.click(screen.getByRole("button", { name: "Keep media" }));
 
     await waitFor(() => {
-      expect(commandMocks.deleteBlock).toHaveBeenCalledWith("alpha-block", false, []);
+      expect(commandMocks.deleteElement).toHaveBeenCalledWith("alpha-element", false, []);
     });
     // Optimistic notice for overlay-owned result sets fires on confirm.
-    expect(deletedSlugs).toEqual(["alpha-block"]);
-    window.removeEventListener("block-deleted", onBlockDeleted);
-    // The deleted card was the open one: it closes.
+    expect(deletedSlugs).toEqual(["alpha-element"]);
+    window.removeEventListener("element-deleted", onElementDeleted);
+    // The deleted element was the open one: it closes.
     expect(document.querySelector("[data-detail-root]")).toBeNull();
   });
 
-  it("keeps the open card open when a row over it deletes another card", async () => {
-    commandMocks.prepareDeleteBlock.mockResolvedValue({
-      slug: "beta-block",
-      markdown_file: "beta-block.md",
+  it("keeps the open element open when a row over it deletes another element", async () => {
+    commandMocks.prepareDeleteElement.mockResolvedValue({
+      slug: "beta-element",
+      markdown_file: "beta-element.md",
       unused_media: [],
       shared_media: [],
     });
@@ -6165,23 +6165,23 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete related note" }));
     expect(await screen.findByText("Delete element?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
-      expect(commandMocks.deleteBlock).toHaveBeenCalledWith("beta-block", false, []);
+      expect(commandMocks.deleteElement).toHaveBeenCalledWith("beta-element", false, []);
     });
     expect(document.querySelector("[data-detail-root]")).not.toBeNull();
-    expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+    expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
   });
 
   // User's decision of 11.10.2026: the window waits for its plan and opens at
   // its final width, never as a narrow "checking" window that widens.
   it("opens the delete window once its plan is here, at its final width", async () => {
     let resolvePlan: (plan: DeleteElementPlan) => void = () => {};
-    commandMocks.prepareDeleteBlock.mockImplementation(
+    commandMocks.prepareDeleteElement.mockImplementation(
       () => new Promise<DeleteElementPlan>((resolve) => {
         resolvePlan = resolve;
       }),
@@ -6196,17 +6196,17 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete detail" }));
     await waitFor(() => {
-      expect(commandMocks.prepareDeleteBlock).toHaveBeenCalledWith("alpha-block");
+      expect(commandMocks.prepareDeleteElement).toHaveBeenCalledWith("alpha-element");
     });
     expect(screen.queryByRole("alertdialog")).toBeNull();
 
     await act(async () => {
       resolvePlan({
-        slug: "alpha-block",
-        markdown_file: "alpha-block.md",
+        slug: "alpha-element",
+        markdown_file: "alpha-element.md",
         unused_media: [{ path: "photo.png", file_name: "photo.png", kind: "image", referenced_by: [] }],
         shared_media: [],
       });
@@ -6221,16 +6221,16 @@ describe("AppWithVault", () => {
   it("tells which offered file Delete kept because another note uses it", async () => {
     const photo = { path: "Media/photo.png", file_name: "photo.png", kind: "image" as const, referenced_by: [] };
     const lone = { path: "Media/lone.png", file_name: "lone.png", kind: "image" as const, referenced_by: [] };
-    const shared = { path: "Media/shared.png", file_name: "shared.png", kind: "image" as const, referenced_by: ["beta-block"] };
-    commandMocks.prepareDeleteBlock.mockResolvedValue({
-      slug: "alpha-block",
-      markdown_file: "alpha-block.md",
+    const shared = { path: "Media/shared.png", file_name: "shared.png", kind: "image" as const, referenced_by: ["beta-element"] };
+    commandMocks.prepareDeleteElement.mockResolvedValue({
+      slug: "alpha-element",
+      markdown_file: "alpha-element.md",
       unused_media: [photo, lone],
       shared_media: [shared],
     });
-    commandMocks.deleteBlock.mockResolvedValue({
+    commandMocks.deleteElement.mockResolvedValue({
       removed: true,
-      kept_media: [shared, { ...photo, referenced_by: ["Cards/Late"] }],
+      kept_media: [shared, { ...photo, referenced_by: ["Elements/Late"] }],
     });
 
     render(
@@ -6242,7 +6242,7 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete detail" }));
     expect(await screen.findByText("Delete element?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -6250,8 +6250,8 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       // SPEC_DEEP_AUDIT.md, Е1.12: the files the window offered go with the
       // deletion, which takes no other.
-      expect(commandMocks.deleteBlock).toHaveBeenCalledWith(
-        "alpha-block",
+      expect(commandMocks.deleteElement).toHaveBeenCalledWith(
+        "alpha-element",
         true,
         ["Media/photo.png", "Media/lone.png"],
       );
@@ -6269,7 +6269,7 @@ describe("AppWithVault", () => {
   // closed on the press, so a failed delete is a notice of this tab, never
   // only the console; the next delete hides it.
   it("tells in a notice that the element was not deleted", async () => {
-    commandMocks.deleteBlock.mockRejectedValueOnce(new Error("Permission denied (os error 13)"));
+    commandMocks.deleteElement.mockRejectedValueOnce(new Error("Permission denied (os error 13)"));
 
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -6280,7 +6280,7 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete detail" }));
     expect(await screen.findByText("Delete element?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -6291,7 +6291,7 @@ describe("AppWithVault", () => {
     );
 
     // The next delete hides the last one's notice.
-    fireEvent.click(screen.getByRole("button", { name: "Open beta-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open beta-element" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete detail" }));
     await waitFor(() => {
       expect(screen.queryByText("Could not delete the element")).toBeNull();
@@ -6322,12 +6322,12 @@ describe("AppWithVault", () => {
 
   // Live case of 14.10.2026: the first refusal of a delete showed nothing and
   // only a second press told it. A refusal that comes later, as the real one
-  // does after the Trash answered, shows at the first press, and the card
+  // does after the Trash answered, shows at the first press, and the element
   // stays in the feed.
   it("tells the first refusal of a delete that answers late", async () => {
-    const REFUSED_TRASH = "Could not move “alpha-block.md” to the Trash. Nothing was deleted.\n"
+    const REFUSED_TRASH = "Could not move “alpha-element.md” to the Trash. Nothing was deleted.\n"
       + "Allow Mine to access iCloud Drive in System Settings, Privacy & Security, Files and Folders.";
-    commandMocks.deleteBlock.mockImplementationOnce(
+    commandMocks.deleteElement.mockImplementationOnce(
       () => new Promise((_, reject) => {
         setTimeout(() => reject(new Error(REFUSED_TRASH)), 50);
       }),
@@ -6342,7 +6342,7 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete detail" }));
     expect(await screen.findByText("Delete element?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -6352,7 +6352,7 @@ describe("AppWithVault", () => {
     // Two lines: the refusal with the file's name, then where to allow access.
     expect(notice?.textContent).toBe(REFUSED_TRASH);
     expect(notice?.parentElement).toHaveClass("whitespace-pre-line");
-    expect(commandMocks.deleteBlock).toHaveBeenCalledTimes(1);
+    expect(commandMocks.deleteElement).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
   });
 
@@ -6382,12 +6382,12 @@ describe("AppWithVault", () => {
     expect(screen.queryByText("Could not delete the collection")).toBeNull();
   });
 
-  // Е1.3: a card the deletion could not change keeps its link, and the tab
+  // Е1.3: an element the deletion could not change keeps its link, and the tab
   // says which.
   it("names the elements that still link a deleted collection", async () => {
     commandMocks.deleteChannel.mockResolvedValueOnce({
       deleted: true,
-      kept_links: ["Cards/Locked"],
+      kept_links: ["Elements/Locked"],
     });
 
     render(
@@ -6410,10 +6410,10 @@ describe("AppWithVault", () => {
   // SPEC_GROUP_SELECTION.md, «Окно»: a non-empty `kept_media` of the group
   // delete shows `Media kept` in this tab, as after one element.
   it("tells which offered file the group delete kept", async () => {
-    commandMocks.deleteBlocks.mockResolvedValueOnce({
+    commandMocks.deleteElements.mockResolvedValueOnce({
       removed: 2,
       kept_media: [
-        { path: "Media/photo.png", file_name: "photo.png", kind: "image", referenced_by: ["Cards/Late"] },
+        { path: "Media/photo.png", file_name: "photo.png", kind: "image", referenced_by: ["Elements/Late"] },
       ],
     });
 
@@ -6429,8 +6429,8 @@ describe("AppWithVault", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete the selection with its media" }));
 
     await waitFor(() => {
-      expect(commandMocks.deleteBlocks).toHaveBeenCalledWith(
-        ["alpha-block", "beta-block"],
+      expect(commandMocks.deleteElements).toHaveBeenCalledWith(
+        ["alpha-element", "beta-element"],
         true,
         ["Media/photo.png"],
       );
@@ -6443,18 +6443,18 @@ describe("AppWithVault", () => {
 
   it("updates the open detail when element:renamed arrives", async () => {
     let renamed = false;
-    commandMocks.listGridBlocks.mockImplementation(async () => ({
+    commandMocks.listGridElements.mockImplementation(async () => ({
       generation: 1,
       elements: renamed
-        ? [{ ...block(1, "Renamed Alpha"), title: "Renamed Alpha" }]
-        : [{ ...block(1, "alpha-block"), title: "Alpha Title" }],
+        ? [{ ...element(1, "Renamed Alpha"), title: "Renamed Alpha" }]
+        : [{ ...element(1, "alpha-element"), title: "Alpha Title" }],
       total_elements: 1,
       has_more: false,
     }));
-    commandMocks.getBlock.mockImplementation(async (slug: string) =>
+    commandMocks.getElement.mockImplementation(async (slug: string) =>
       slug === "Renamed Alpha"
-        ? indexedBlock(1, "Renamed Alpha", "Renamed Alpha")
-        : indexedBlock(1, slug, "Alpha Title"),
+        ? indexedElement(1, "Renamed Alpha", "Renamed Alpha")
+        : indexedElement(1, slug, "Alpha Title"),
     );
 
     render(
@@ -6467,11 +6467,11 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:1");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("detail-title")).toHaveTextContent("Alpha Title");
-      expect(screen.getByTestId("grid-title-alpha-block")).toHaveTextContent("Alpha Title");
+      expect(screen.getByTestId("grid-title-alpha-element")).toHaveTextContent("Alpha Title");
     });
 
     renamed = true;
@@ -6480,7 +6480,7 @@ describe("AppWithVault", () => {
       new CustomEvent("element:renamed", {
         detail: {
           payload: {
-            old_slug: "alpha-block",
+            old_slug: "alpha-element",
             new_slug: "Renamed Alpha",
           },
         },
@@ -6488,18 +6488,18 @@ describe("AppWithVault", () => {
     );
 
     await waitFor(() => {
-      expect(commandMocks.getBlock).toHaveBeenCalledWith("Renamed Alpha");
+      expect(commandMocks.getElement).toHaveBeenCalledWith("Renamed Alpha");
       expect(screen.getByTestId("detail-title")).toHaveTextContent("Renamed Alpha");
       expect(screen.getByTestId("grid-title-Renamed Alpha")).toHaveTextContent("Renamed Alpha");
     });
   });
 
-  it("re-reads the feed from its first card in the chosen order (SPEC_FEED_DISPLAY.md, Д8)", async () => {
-    commandMocks.listGridBlocks.mockImplementation(async (_tag, _offset, limit, order) => {
+  it("re-reads the feed from its first element in the chosen order (SPEC_FEED_DISPLAY.md, Д8)", async () => {
+    commandMocks.listGridElements.mockImplementation(async (_tag, _offset, limit, order) => {
       if (isSearchOverlayQuery(limit, order)) return gridSnapshot([]);
       return order === "oldest"
-        ? gridSnapshot([block(1, "oldest-card"), block(2, "newest-card")])
-        : gridSnapshot([block(2, "newest-card"), block(1, "oldest-card")]);
+        ? gridSnapshot([element(1, "oldest-element"), element(2, "newest-element")])
+        : gridSnapshot([element(2, "newest-element"), element(1, "oldest-element")]);
     });
     try {
       render(
@@ -6508,15 +6508,15 @@ describe("AppWithVault", () => {
         </MemoryRouter>,
       );
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
-      expect(commandMocks.listGridBlocks).toHaveBeenLastCalledWith(undefined, 0, 200, "newest");
+      expect(commandMocks.listGridElements).toHaveBeenLastCalledWith(undefined, 0, 200, "newest");
 
       act(() => setFeedSort("oldest"));
 
       await waitFor(() => {
-        expect(commandMocks.listGridBlocks).toHaveBeenLastCalledWith(undefined, 0, 200, "oldest");
+        expect(commandMocks.listGridElements).toHaveBeenLastCalledWith(undefined, 0, 200, "oldest");
       });
       await waitFor(() => {
-        expect(screen.getByTestId("grid-previews").textContent?.startsWith("oldest-card")).toBe(true);
+        expect(screen.getByTestId("grid-previews").textContent?.startsWith("oldest-element")).toBe(true);
       });
     } finally {
       window.localStorage.clear();
@@ -6528,11 +6528,11 @@ describe("AppWithVault", () => {
   /// В78), so the order another tab chose reaches this one; before, each
   /// tab kept the one it read at its start.
   it("takes Sort and Show chosen in another tab (Д18)", async () => {
-    commandMocks.listGridBlocks.mockImplementation(async (_tag, _offset, limit, order) => {
+    commandMocks.listGridElements.mockImplementation(async (_tag, _offset, limit, order) => {
       if (isSearchOverlayQuery(limit, order)) return gridSnapshot([]);
       return order === "oldest"
-        ? gridSnapshot([block(1, "oldest-card"), block(2, "newest-card")])
-        : gridSnapshot([block(2, "newest-card"), block(1, "oldest-card")]);
+        ? gridSnapshot([element(1, "oldest-element"), element(2, "newest-element")])
+        : gridSnapshot([element(2, "newest-element"), element(1, "oldest-element")]);
     });
     try {
       render(
@@ -6541,7 +6541,7 @@ describe("AppWithVault", () => {
         </MemoryRouter>,
       );
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
-      expect(commandMocks.listGridBlocks).toHaveBeenLastCalledWith(undefined, 0, 200, "newest");
+      expect(commandMocks.listGridElements).toHaveBeenLastCalledWith(undefined, 0, 200, "newest");
 
       // The other tab's write may reach this page's storage after the event:
       // the event carries the value.
@@ -6552,7 +6552,7 @@ describe("AppWithVault", () => {
       });
 
       await waitFor(() => {
-        expect(commandMocks.listGridBlocks).toHaveBeenLastCalledWith(undefined, 0, 200, "oldest");
+        expect(commandMocks.listGridElements).toHaveBeenLastCalledWith(undefined, 0, 200, "oldest");
       });
       expect(getFeedDisplay().sort).toBe("oldest");
 
@@ -6569,20 +6569,20 @@ describe("AppWithVault", () => {
   });
 
   it("keeps the feed continuous when the order changes with pages loaded (Д8, В5.1)", async () => {
-    const cards = Array.from({ length: 600 }, (_, index) => block(index + 1, `card-${index + 1}`));
-    const ordered = (order?: string) => (order === "oldest" ? cards : [...cards].reverse());
+    const elements = Array.from({ length: 600 }, (_, index) => element(index + 1, `element-${index + 1}`));
+    const ordered = (order?: string) => (order === "oldest" ? elements : [...elements].reverse());
     const slugsOf = (order: string, count: number) =>
       ordered(order).slice(0, count).map((item) => item.slug).join(",");
     // Pages of the new order wait until the test answers them, in the order it
     // chooses; every other page is answered at once.
     const held = new Map<number, () => void>();
     let holdOldest = true;
-    commandMocks.listGridBlocks.mockImplementation(async (_tag, offset = 0, limit = 200, order) => {
+    commandMocks.listGridElements.mockImplementation(async (_tag, offset = 0, limit = 200, order) => {
       if (isSearchOverlayQuery(limit, order)) return gridSnapshot([]);
       const page = () => gridSnapshot(
         ordered(order).slice(offset, offset + limit),
-        cards.length,
-        offset + limit < cards.length,
+        elements.length,
+        offset + limit < elements.length,
       );
       if (order === "oldest" && holdOldest) {
         return new Promise<GridSnapshot>((resolve) => held.set(offset, () => resolve(page())));
@@ -6601,7 +6601,7 @@ describe("AppWithVault", () => {
       act(() => setFeedSort("oldest"));
       await waitFor(() => expect(held.has(0)).toBe(true));
       // The feed asks for more while the new order's first page is on its way.
-      fireEvent.click(screen.getByRole("button", { name: "Load more blocks" }));
+      fireEvent.click(screen.getByRole("button", { name: "Load more elements" }));
 
       holdOldest = false;
       await act(async () => {
@@ -6617,7 +6617,7 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid-slugs").textContent).toBe(slugsOf("oldest", 400));
 
       // Paging goes on from where the new order's list ends.
-      fireEvent.click(screen.getByRole("button", { name: "Load more blocks" }));
+      fireEvent.click(screen.getByRole("button", { name: "Load more elements" }));
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:600"));
       expect(screen.getByTestId("grid-slugs").textContent).toBe(slugsOf("oldest", 600));
     } finally {
@@ -6627,14 +6627,14 @@ describe("AppWithVault", () => {
   });
 
   it("keeps a failed feed re-read visible, reads it again and then pages on (Г4.1, Д1.4)", async () => {
-    const cards = Array.from({ length: 600 }, (_, index) => block(index + 1, `card-${index + 1}`));
+    const elements = Array.from({ length: 600 }, (_, index) => element(index + 1, `element-${index + 1}`));
     const page = (offset: number, limit: number) => gridSnapshot(
-      cards.slice(offset, offset + limit),
-      cards.length,
-      offset + limit < cards.length,
+      elements.slice(offset, offset + limit),
+      elements.length,
+      offset + limit < elements.length,
     );
     let failReread = false;
-    commandMocks.listGridBlocks.mockImplementation(async (_tag, offset = 0, limit = 200, order) => {
+    commandMocks.listGridElements.mockImplementation(async (_tag, offset = 0, limit = 200, order) => {
       if (isSearchOverlayQuery(limit, order)) return gridSnapshot([]);
       if (offset === 0 && failReread) {
         failReread = false;
@@ -6654,7 +6654,7 @@ describe("AppWithVault", () => {
     const taxonomy = deferred<TaxonomySnapshot>();
     commandMocks.listTaxonomySnapshot.mockReturnValueOnce(taxonomy.promise);
     failReread = true;
-    const readsBefore = commandMocks.listGridBlocks.mock.calls.length;
+    const readsBefore = commandMocks.listGridElements.mock.calls.length;
     fireEvent(window, new CustomEvent("vault-sync-finished", {
       detail: { payload: { path: "/vault", indexed: 600, errors: 0, error: null } },
     }));
@@ -6669,8 +6669,8 @@ describe("AppWithVault", () => {
     // The list on screen stays, and paging waits for the retry instead of
     // asking a failing store again (Д1.4).
     expect(screen.getByTestId("grid")).toHaveTextContent("__all__:400");
-    fireEvent.click(screen.getByRole("button", { name: "Load more blocks" }));
-    expect(commandMocks.listGridBlocks.mock.calls.slice(readsBefore)).not.toContainEqual(
+    fireEvent.click(screen.getByRole("button", { name: "Load more elements" }));
+    expect(commandMocks.listGridElements.mock.calls.slice(readsBefore)).not.toContainEqual(
       [undefined, 400, 200, "newest"],
     );
 
@@ -6679,38 +6679,38 @@ describe("AppWithVault", () => {
       () => expect(screen.queryByText("Feed read failed")).not.toBeInTheDocument(),
       { timeout: 3000 },
     );
-    expect(commandMocks.listGridBlocks.mock.calls.slice(readsBefore)).toContainEqual(
+    expect(commandMocks.listGridElements.mock.calls.slice(readsBefore)).toContainEqual(
       [undefined, 0, 400, "newest"],
     );
 
     // Then the list on screen pages on from where it ends.
     await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:600"));
-    expect(commandMocks.listGridBlocks.mock.calls.slice(readsBefore)).toContainEqual(
+    expect(commandMocks.listGridElements.mock.calls.slice(readsBefore)).toContainEqual(
       [undefined, 400, 200, "newest"],
     );
     expect(screen.getByTestId("grid-slugs").textContent).toBe(
-      cards.map((item) => item.slug).join(","),
+      elements.map((item) => item.slug).join(","),
     );
   });
 
   describe("a next page that fails while the feed stands at its end (Д1.4)", () => {
-    const cards = Array.from({ length: 1000 }, (_, index) => block(index + 1, `card-${index + 1}`));
+    const elements = Array.from({ length: 1000 }, (_, index) => element(index + 1, `element-${index + 1}`));
     /// The feed's reads: the route's first page always answers; each next
     /// page is answered by `answerPage`, numbered from 1.
     function serveFeed(answerPage: (request: number, offset: number, limit: number) => Promise<GridSnapshot>) {
       let pageRequests = 0;
-      commandMocks.listGridBlocks.mockImplementation(async (_tag, offset = 0, limit = 200, order) => {
+      commandMocks.listGridElements.mockImplementation(async (_tag, offset = 0, limit = 200, order) => {
         if (isSearchOverlayQuery(limit, order)) return gridSnapshot([]);
-        if (offset === 0) return gridSnapshot(cards.slice(0, limit), cards.length, limit < cards.length);
+        if (offset === 0) return gridSnapshot(elements.slice(0, limit), elements.length, limit < elements.length);
         pageRequests += 1;
         return answerPage(pageRequests, offset, limit);
       });
       return { pageRequests: () => pageRequests };
     }
     const page = (offset: number, limit: number) => gridSnapshot(
-      cards.slice(offset, offset + limit),
-      cards.length,
-      offset + limit < cards.length,
+      elements.slice(offset, offset + limit),
+      elements.length,
+      offset + limit < elements.length,
     );
     /// Simulated seconds, one at a time, so the feed renders between them.
     async function advanceSeconds(seconds: number) {
@@ -6786,18 +6786,18 @@ describe("AppWithVault", () => {
       } finally {
         vi.useRealTimers();
       }
-      // The error is gone and the feed at its end pages on to the last card.
+      // The error is gone and the feed at its end pages on to the last element.
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:1000"));
       expect(screen.queryByText("Page read failed")).not.toBeInTheDocument();
       expect(feed.pageRequests()).toBe(6);
     });
   });
 
-  describe("errors over a feed that shows cards (Д2.2)", () => {
+  describe("errors over a feed that shows elements (Д2.2)", () => {
     it.each([
       ["a failed feed re-read", "Feed read failed", "feed"],
       ["a failed collections read", "Collections read failed", "collections"],
-    ])("keeps the cards and shows %s as a notice", async (_case, message, source) => {
+    ])("keeps the elements and shows %s as a notice", async (_case, message, source) => {
       render(
         <MemoryRouter initialEntries={["/"]}>
           <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
@@ -6806,7 +6806,7 @@ describe("AppWithVault", () => {
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
 
       if (source === "feed") {
-        commandMocks.listGridBlocks.mockImplementation(async (_tag, _offset, limit, order) => {
+        commandMocks.listGridElements.mockImplementation(async (_tag, _offset, limit, order) => {
           if (isSearchOverlayQuery(limit ?? 0, order)) return gridSnapshot([]);
           throw new Error(message);
         });
@@ -6818,13 +6818,13 @@ describe("AppWithVault", () => {
       }));
 
       const error = await screen.findByText(message);
-      expect(error.closest("[data-notification-card]")).not.toBeNull();
-      expect(document.querySelector("[data-feed-error-block]")).toBeNull();
+      expect(error.closest("[data-notice-panel]")).not.toBeNull();
+      expect(document.querySelector("[data-feed-error-element]")).toBeNull();
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
 
     it("puts the error in the feed's place when the feed has nothing to show", async () => {
-      commandMocks.listGridBlocks.mockImplementation(async (_tag, _offset, limit, order) => {
+      commandMocks.listGridElements.mockImplementation(async (_tag, _offset, limit, order) => {
         if (isSearchOverlayQuery(limit ?? 0, order)) return gridSnapshot([]);
         throw new Error("Feed read failed");
       });
@@ -6835,8 +6835,8 @@ describe("AppWithVault", () => {
       );
 
       const error = await screen.findByText("Feed read failed");
-      expect(error.closest("[data-feed-error-block]")).not.toBeNull();
-      expect(document.querySelector("[data-notification-card]")).toBeNull();
+      expect(error.closest("[data-feed-error-element]")).not.toBeNull();
+      expect(document.querySelector("[data-notice-panel]")).toBeNull();
     });
   });
 
@@ -6853,16 +6853,16 @@ describe("AppWithVault", () => {
     expect(await screen.findByText("Index pass failed")).toBeInTheDocument();
 
     // The feed and the collections are read again, and both answer.
-    const gridReads = commandMocks.listGridBlocks.mock.calls.length;
+    const gridReads = commandMocks.listGridElements.mock.calls.length;
     const taxonomyReads = commandMocks.listTaxonomySnapshot.mock.calls.length;
     fireEvent(window, new CustomEvent("tab-refresh-requested", { detail: { payload: null } }));
     await waitFor(() => {
-      expect(commandMocks.listGridBlocks.mock.calls.length).toBeGreaterThan(gridReads);
+      expect(commandMocks.listGridElements.mock.calls.length).toBeGreaterThan(gridReads);
       expect(commandMocks.listTaxonomySnapshot.mock.calls.length).toBeGreaterThan(taxonomyReads);
     });
     await act(async () => {
       await Promise.all([
-        ...commandMocks.listGridBlocks.mock.results.slice(gridReads).map((result) => result.value),
+        ...commandMocks.listGridElements.mock.results.slice(gridReads).map((result) => result.value),
         ...commandMocks.listTaxonomySnapshot.mock.results.slice(taxonomyReads).map((result) => result.value),
       ]);
     });
@@ -6896,7 +6896,7 @@ describe("AppWithVault", () => {
       expect(screen.getByText("Indexing “vault”")).toBeInTheDocument();
 
       // The preview pass is queued before the index pass reports its end,
-      // so the card changes its title and never leaves the corner.
+      // so the element changes its title and never leaves the corner.
       send("derived-preview-queued", { path: "/vault" });
       send("vault-sync-finished", { path: "/vault", indexed: 643, errors: 0, error: null });
       expect(notices()).toHaveLength(1);
@@ -6916,12 +6916,12 @@ describe("AppWithVault", () => {
   });
 
   it.each([
-    ["with cards", [block(1, "indexed-card")]],
-    ["with no cards", []],
+    ["with elements", [element(1, "indexed-element")]],
+    ["with no elements", []],
   ])("counts an empty feed as indexing until it is read again after the index, %s (В5.6)", async (_case, found) => {
     const reread = deferred<GridSnapshot>();
     let reads = 0;
-    commandMocks.listGridBlocks.mockImplementation(async (_tag, _offset, limit, order) => {
+    commandMocks.listGridElements.mockImplementation(async (_tag, _offset, limit, order) => {
       if (isSearchOverlayQuery(limit, order)) return gridSnapshot([]);
       reads += 1;
       return reads === 1 ? gridSnapshot([], 0, false, 1) : reread.promise;
@@ -6951,10 +6951,10 @@ describe("AppWithVault", () => {
     expect(screen.getByTestId("grid")).toHaveTextContent(`__all__:${found.length}`);
   });
 
-  it("marks the first saved card once, and only in a space that never had one", async () => {
+  it("marks the first saved element once, and only in a space that never had one", async () => {
     const commands = await import("@/lib/commands");
-    vi.mocked(commands.firstCardMarkerPending).mockResolvedValue(true);
-    commandMocks.listGridBlocks.mockImplementation(async () => ({
+    vi.mocked(commands.firstElementMarkerPending).mockResolvedValue(true);
+    commandMocks.listGridElements.mockImplementation(async () => ({
       generation: 1,
       elements: [],
       total_elements: 0,
@@ -6967,13 +6967,13 @@ describe("AppWithVault", () => {
       </MemoryRouter>,
     );
     await waitFor(() => {
-      expect(vi.mocked(commands.firstCardMarkerPending)).toHaveBeenCalled();
+      expect(vi.mocked(commands.firstElementMarkerPending)).toHaveBeenCalled();
     });
 
     fireEvent(
       window,
       new CustomEvent("element:added", {
-        detail: { payload: { slug: "Cards/First clip", tags: [], is_text: false } },
+        detail: { payload: { slug: "Elements/First clip", tags: [], is_text: false } },
       }),
     );
 
@@ -6981,26 +6981,26 @@ describe("AppWithVault", () => {
       expect(screen.getByText("This element is a file")).toBeInTheDocument();
     });
     expect(screen.getByText(/First clip\.md/)).toBeInTheDocument();
-    expect(vi.mocked(commands.completeFirstCardMarker)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(commands.completeFirstElementMarker)).toHaveBeenCalledTimes(1);
 
     // A second add never re-raises it.
     fireEvent.click(screen.getByLabelText("Dismiss"));
     fireEvent(
       window,
       new CustomEvent("element:added", {
-        detail: { payload: { slug: "Cards/Second clip", tags: [], is_text: false } },
+        detail: { payload: { slug: "Elements/Second clip", tags: [], is_text: false } },
       }),
     );
     await waitFor(() => {
       expect(screen.queryByText("This element is a file")).not.toBeInTheDocument();
     });
-    expect(vi.mocked(commands.completeFirstCardMarker)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(commands.completeFirstElementMarker)).toHaveBeenCalledTimes(1);
   });
 
-  it("bumps only the affected card's thumb version on thumb:updated without reloading the feed", async () => {
-    commandMocks.listGridBlocks.mockImplementation(async () => ({
+  it("bumps only the affected element's thumb version on thumb:updated without reloading the feed", async () => {
+    commandMocks.listGridElements.mockImplementation(async () => ({
       generation: 1,
-      elements: [block(1, "wide-clip")],
+      elements: [element(1, "wide-clip")],
       total_elements: 1,
       has_more: false,
     }));
@@ -7016,12 +7016,12 @@ describe("AppWithVault", () => {
     });
     expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent("wide-clip=0");
 
-    const gridCallsBefore = commandMocks.listGridBlocks.mock.calls.length;
+    const gridCallsBefore = commandMocks.listGridElements.mock.calls.length;
 
-    // save_tile_poster / save_thumb rewrote the poster in place; the block row is
+    // save_tile_poster / save_thumb rewrote the poster in place; the element row is
     // byte-identical, so a grid refetch would reconcile to a no-op for pixels
-    // while streaming the scrolled range through IPC. Instead the affected card's
-    // per-slug cache-buster is bumped so only that card refetches its thumbnail.
+    // while streaming the scrolled range through IPC. Instead the affected element's
+    // per-slug cache-buster is bumped so only that element refetches its thumbnail.
     fireEvent(
       window,
       new CustomEvent("thumb:updated", {
@@ -7036,13 +7036,13 @@ describe("AppWithVault", () => {
     // Let the coalesced refresh window (2s) elapse — the grid is never refetched
     // for a thumb-only update.
     await new Promise((resolve) => setTimeout(resolve, 2200));
-    expect(commandMocks.listGridBlocks.mock.calls.length).toBe(gridCallsBefore);
+    expect(commandMocks.listGridElements.mock.calls.length).toBe(gridCallsBefore);
   });
 
-  it("does not bump the thumb version or reload the feed for a card outside the current feed", async () => {
-    commandMocks.listGridBlocks.mockImplementation(async () => ({
+  it("does not bump the thumb version or reload the feed for an element outside the current feed", async () => {
+    commandMocks.listGridElements.mockImplementation(async () => ({
       generation: 1,
-      elements: [block(1, "visible-card")],
+      elements: [element(1, "visible-element")],
       total_elements: 1,
       has_more: false,
     }));
@@ -7056,96 +7056,96 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:1");
     });
-    expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent("visible-card=0");
+    expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent("visible-element=0");
 
-    const gridCallsBefore = commandMocks.listGridBlocks.mock.calls.length;
+    const gridCallsBefore = commandMocks.listGridElements.mock.calls.length;
 
     fireEvent(
       window,
       new CustomEvent("thumb:updated", {
-        detail: { payload: { slug: "off-screen-card", is_text: false } },
+        detail: { payload: { slug: "off-screen-element", is_text: false } },
       }),
     );
 
     // Let the coalesced refresh window (2s) elapse — the feed must not reload
-    // for a card it isn't currently showing, to keep the cold-start sweep cheap.
+    // for an element it isn't currently showing, to keep the cold-start sweep cheap.
     await new Promise((resolve) => setTimeout(resolve, 2200));
-    expect(commandMocks.listGridBlocks.mock.calls.length).toBe(gridCallsBefore);
+    expect(commandMocks.listGridElements.mock.calls.length).toBe(gridCallsBefore);
     // The off-screen slug is not in the feed, so its version stays untouched.
-    expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent("visible-card=0");
+    expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent("visible-element=0");
   });
 
   it("patches an article that initially had no picture without refetching the feed", async () => {
-    const initial = block(1, "article");
-    commandMocks.listGridBlocks.mockResolvedValue(gridSnapshot([initial, block(2, "unchanged")]));
+    const initial = element(1, "article");
+    commandMocks.listGridElements.mockResolvedValue(gridSnapshot([initial, element(2, "unchanged")]));
     commandMocks.readFeedChanges.mockResolvedValue(feedPatchOf(
-      [{ ...initial, preview_manifest: "ready-picture" }, block(2, "unchanged")], [1], null,
+      [{ ...initial, preview_manifest: "ready-picture" }, element(2, "unchanged")], [1], null,
       { path: "/vault", generation: 2 },
     ));
     render(<MemoryRouter><AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} /></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
-    const before = commandMocks.listGridBlocks.mock.calls.length;
+    const before = commandMocks.listGridElements.mock.calls.length;
     for (let i = 0; i < 10; i++) fireEvent(window, new CustomEvent("thumb:updated", {
       detail: { payload: { slug: "article", is_text: false } },
     }));
     await waitFor(() => expect(screen.getByTestId("grid-previews")).toHaveTextContent("article:ready-picture"));
-    // Ten events for one card: one read of its row, by its id.
+    // Ten events for one element: one read of its row, by its id.
     expect(commandMocks.readFeedChanges).toHaveBeenCalledTimes(1);
     expect(commandMocks.readFeedChanges).toHaveBeenCalledWith("/vault", { kind: "everything" }, "newest", [1], null, "preview");
-    expect(commandMocks.listGridBlocks).toHaveBeenCalledTimes(before);
+    expect(commandMocks.listGridElements).toHaveBeenCalledTimes(before);
     expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
   });
 
   // SPEC_THUMBNAILS.md, «Свои записи Mine»: a command that dropped the first
-  // picture of a card rebuilds its tiles and then says `thumb:updated`. The
-  // feed takes the card's new tile list from the index and a new version for
+  // picture of an element rebuilds its tiles and then says `thumb:updated`. The
+  // feed takes the element's new tile list from the index and a new version for
   // the tile addresses: the tiles are named by place, so the old address
   // would show the browser's copy of the dropped picture.
-  // SPEC_ELEMENT_MERGE.md, «State Flow»: the tab that merged reads the cards
-  // the merge named, the merged card and its cards, and not the feed: the
-  // merged card is in, its cards are out.
-  it("shows the merged card and not its cards once its merge is made", async () => {
-    const alpha = block(1, "alpha-block");
-    const beta = block(2, "beta-block");
-    const gamma = block(3, "gamma-block");
-    const merged = block(4, "alpha-block — merged");
-    commandMocks.listGridBlocks.mockResolvedValue(gridSnapshot([alpha, beta, gamma], 3, false, 5));
-    commandMocks.mergeBlocks.mockImplementation(async () => {
-      commandMocks.shownFeed = { blocks: [merged, gamma], generation: 9 };
-      // The command's answer names the cards it wrote and removed, and its
-      // own event tells that the merged card's picture is ready.
+  // SPEC_ELEMENT_MERGE.md, «State Flow»: the tab that merged reads the elements
+  // the merge named, the merged element and its elements, and not the feed: the
+  // merged element is in, its elements are out.
+  it("shows the merged element and not its elements once its merge is made", async () => {
+    const alpha = element(1, "alpha-element");
+    const beta = element(2, "beta-element");
+    const gamma = element(3, "gamma-element");
+    const merged = element(4, "alpha-element — merged");
+    commandMocks.listGridElements.mockResolvedValue(gridSnapshot([alpha, beta, gamma], 3, false, 5));
+    commandMocks.mergeElements.mockImplementation(async () => {
+      commandMocks.shownFeed = { elements: [merged, gamma], generation: 9 };
+      // The command's answer names the elements it wrote and removed, and its
+      // own event tells that the merged element's picture is ready.
       noteOwnFeedChange([1, 2, 4]);
       fireEvent(window, new CustomEvent("thumb:updated", {
         detail: { payload: { slug: merged.slug, is_text: false } },
       }));
       return {
-        block: indexedBlock(4, merged.slug),
+        element: indexedElement(4, merged.slug),
         merged_slug: merged.slug,
         removed_slugs: [alpha.slug, beta.slug],
-        timing: { cards: 2, pictures: 0, steps: [] },
+        timing: { elements: 2, pictures: 0, steps: [] },
       };
     });
     render(<MemoryRouter><AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} /></MemoryRouter>);
-    await waitFor(() => expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-block,beta-block,gamma-block$/));
+    await waitFor(() => expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-element,beta-element,gamma-element$/));
 
-    fireEvent.click(screen.getByRole("button", { name: "Merge the first two cards" }));
+    fireEvent.click(screen.getByRole("button", { name: "Merge the first two elements" }));
 
-    const feedReads = commandMocks.listGridBlocks.mock.calls.length;
-    await waitFor(() => expect(commandMocks.mergeBlocks).toHaveBeenCalledWith(["alpha-block", "beta-block"]));
-    await waitFor(() => expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-block — merged,gamma-block$/));
+    const feedReads = commandMocks.listGridElements.mock.calls.length;
+    await waitFor(() => expect(commandMocks.mergeElements).toHaveBeenCalledWith(["alpha-element", "beta-element"]));
+    await waitFor(() => expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-element — merged,gamma-element$/));
     expect(commandMocks.readFeedChanges).toHaveBeenCalledWith("/vault", { kind: "everything" }, "newest", [1, 2, 4], null, "own_command");
-    expect(commandMocks.listGridBlocks.mock.calls.length).toBe(feedReads);
+    expect(commandMocks.listGridElements.mock.calls.length).toBe(feedReads);
   });
 
-  it("follows a card's new tile list when its pictures were rebuilt", async () => {
+  it("follows an element's new tile list when its pictures were rebuilt", async () => {
     const tiles = (...names: string[]) => JSON.stringify({
       kind: "composite",
-      primary_preview_path: "Cards/Gallery.jpg",
+      primary_preview_path: "Elements/Gallery.jpg",
       width: null,
       height: null,
       tiles: names.map((name, index) => ({
         source_path: `Media/${name}.jpg`,
-        preview_path: `Cards/Gallery.preview-${index + 1}.jpg`,
+        preview_path: `Elements/Gallery.preview-${index + 1}.jpg`,
         width: 96,
         height: 64,
         is_video: false,
@@ -7153,41 +7153,41 @@ describe("AppWithVault", () => {
       })),
       overflow_count: 0,
     });
-    const before = { ...block(1, "Cards/Gallery"), preview_manifest: tiles("image 1", "image 2") };
+    const before = { ...element(1, "Elements/Gallery"), preview_manifest: tiles("image 1", "image 2") };
     const after = { ...before, preview_manifest: tiles("image 2", "image 3") };
-    commandMocks.listGridBlocks.mockResolvedValue(gridSnapshot([before]));
+    commandMocks.listGridElements.mockResolvedValue(gridSnapshot([before]));
     commandMocks.readFeedChanges.mockResolvedValue(feedPatchOf([after], [1], null, { path: "/vault", generation: 2 }));
     render(<MemoryRouter><AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} /></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId("grid-previews")).toHaveTextContent("Media/image 1.jpg"));
-    expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent("Cards/Gallery=0");
+    expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent("Elements/Gallery=0");
 
     fireEvent(window, new CustomEvent("thumb:updated", {
-      detail: { payload: { path: "/vault", slug: "Cards/Gallery", is_text: false } },
+      detail: { payload: { path: "/vault", slug: "Elements/Gallery", is_text: false } },
     }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("grid-previews")).toHaveTextContent(`Cards/Gallery:${after.preview_manifest}:0`);
-      expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent("Cards/Gallery=1");
+      expect(screen.getByTestId("grid-previews")).toHaveTextContent(`Elements/Gallery:${after.preview_manifest}:0`);
+      expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent("Elements/Gallery=1");
     });
     expect(screen.getByTestId("grid-previews")).not.toHaveTextContent("Media/image 1.jpg");
     expect(commandMocks.readFeedChanges).toHaveBeenCalledWith("/vault", { kind: "everything" }, "newest", [1], null, "preview");
   });
 
-  it("reads again a new card whose preview landed while the feed read was in flight", async () => {
-    // The preview landed before the feed held the card, and the feed then
-    // applied the card as read before the preview existed: without a second
+  it("reads again a new element whose preview landed while the feed read was in flight", async () => {
+    // The preview landed before the feed held the element, and the feed then
+    // applied the element as read before the preview existed: without a second
     // read it would keep its provisional shape.
-    const existing = block(1, "existing");
-    commandMocks.listGridBlocks.mockResolvedValue(gridSnapshot([existing]));
+    const existing = element(1, "existing");
+    commandMocks.listGridElements.mockResolvedValue(gridSnapshot([existing]));
     render(<MemoryRouter><AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} /></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:1"));
 
     let finishRead!: (value: GridSnapshot) => void;
-    commandMocks.listGridBlocks.mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve; }));
+    commandMocks.listGridElements.mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve; }));
     fireEvent(window, new CustomEvent("vault-changed", { detail: { payload: { path: "/vault" } } }));
     await waitFor(() => expect(finishRead).toBeDefined(), { timeout: 3000 });
 
-    const restored = block(2, "restored-video");
+    const restored = element(2, "restored-video");
     fireEvent(window, new CustomEvent("thumb:updated", {
       detail: { payload: { path: "/vault", slug: "restored-video", is_text: false } },
     }));
@@ -7202,8 +7202,8 @@ describe("AppWithVault", () => {
   });
 
   it("ignores preview rows from another space or an older revision", async () => {
-    const initial = block(1, "article");
-    commandMocks.listGridBlocks.mockResolvedValue(gridSnapshot([initial], 1, false, 5));
+    const initial = element(1, "article");
+    commandMocks.listGridElements.mockResolvedValue(gridSnapshot([initial], 1, false, 5));
     commandMocks.readFeedChanges
       .mockResolvedValueOnce(feedPatchOf([{ ...initial, preview_manifest: "wrong-space" }], [1], null, { path: "/other", generation: 9 }))
       .mockResolvedValueOnce(feedPatchOf([{ ...initial, preview_manifest: "old" }], [1], null, { path: "/vault", generation: 4 }));
@@ -7214,8 +7214,8 @@ describe("AppWithVault", () => {
       await waitFor(() => expect(commandMocks.readFeedChanges).toHaveBeenCalledTimes(i));
     }
     // An answer older than the list is not put into it: the feed is read in
-    // full instead, and still shows the card as the index holds it.
-    await waitFor(() => expect(commandMocks.listGridBlocks.mock.calls.length).toBeGreaterThan(1));
+    // full instead, and still shows the element as the index holds it.
+    await waitFor(() => expect(commandMocks.listGridElements.mock.calls.length).toBeGreaterThan(1));
     expect(screen.getByTestId("grid-previews")).toHaveTextContent("article:none");
   });
 
@@ -7223,43 +7223,43 @@ describe("AppWithVault", () => {
   // ленты»): a preview that became ready while a full read is out is read
   // after that read, so the older full answer never lands over it.
   it("reads a preview that became ready during a full read after that read", async () => {
-    const initial = block(1, "article");
-    commandMocks.listGridBlocks.mockResolvedValue(gridSnapshot([initial]));
+    const initial = element(1, "article");
+    commandMocks.listGridElements.mockResolvedValue(gridSnapshot([initial]));
     render(<MemoryRouter><AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} /></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:1"));
     let resolve!: (value: GridSnapshot) => void;
-    commandMocks.listGridBlocks.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+    commandMocks.listGridElements.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
     fireEvent(window, new CustomEvent("vault-changed", { detail: { payload: { path: "/vault" } } }));
     await waitFor(() => expect(resolve).toBeDefined(), { timeout: 3000 });
     commandMocks.readFeedChanges.mockResolvedValue(feedPatchOf(
-      [{ ...initial, preview_manifest: "new-preview" }, block(2, "added")], [1], null,
+      [{ ...initial, preview_manifest: "new-preview" }, element(2, "added")], [1], null,
       { path: "/vault", generation: 3 },
     ));
     fireEvent(window, new CustomEvent("thumb:updated", { detail: { payload: { path: "/vault", slug: "article", is_text: false } } }));
-    // The full read is out: the card's row waits for it.
+    // The full read is out: the element's row waits for it.
     await act(async () => { await new Promise((wait) => setTimeout(wait, 100)); });
     expect(commandMocks.readFeedChanges).not.toHaveBeenCalled();
-    await act(async () => resolve(gridSnapshot([initial, block(2, "added")], 2, false, 2)));
+    await act(async () => resolve(gridSnapshot([initial, element(2, "added")], 2, false, 2)));
     await waitFor(() => expect(screen.getByTestId("grid-previews")).toHaveTextContent("new-preview"));
     expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
   });
 
   it("ignores foreign preview events and avoids a full reload for preview-only reports", async () => {
-    commandMocks.listGridBlocks.mockResolvedValue(gridSnapshot([block(1, "article")]));
+    commandMocks.listGridElements.mockResolvedValue(gridSnapshot([element(1, "article")]));
     render(<MemoryRouter><AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} /></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:1"));
-    const before = commandMocks.listGridBlocks.mock.calls.length;
+    const before = commandMocks.listGridElements.mock.calls.length;
     fireEvent(window, new CustomEvent("thumb:updated", { detail: { payload: { path: "/other", slug: "article", is_text: false } } }));
     fireEvent(window, new CustomEvent("vault-changed", { detail: { payload: { path: "/vault", preview_only: true } } }));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 2100)); });
     expect(commandMocks.readFeedChanges).not.toHaveBeenCalled();
-    expect(commandMocks.listGridBlocks).toHaveBeenCalledTimes(before);
+    expect(commandMocks.listGridElements).toHaveBeenCalledTimes(before);
     expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent("article=0");
   });
 
   it("refreshes a loaded image once when thumb readiness supplies missing geometry", async () => {
     const initial = {
-      ...block(1, "new-image"),
+      ...element(1, "new-image"),
       element_kind: "media" as const,
       frontmatter_type: "image" as const,
       media_file: "new-image.jpg",
@@ -7273,7 +7273,7 @@ describe("AppWithVault", () => {
     };
     commandMocks.readFeedChanges.mockResolvedValue(feedPatchOf([ready], [1], null, { path: "/vault", generation: 10 }));
     let gridRequest = 0;
-    commandMocks.listGridBlocks.mockImplementation(async () => {
+    commandMocks.listGridElements.mockImplementation(async () => {
       const current = gridRequest === 0 ? initial : ready;
       gridRequest += 1;
       return {
@@ -7293,7 +7293,7 @@ describe("AppWithVault", () => {
     await waitFor(() => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:1");
     });
-    const gridCallsBefore = commandMocks.listGridBlocks.mock.calls.length;
+    const gridCallsBefore = commandMocks.listGridElements.mock.calls.length;
 
     fireEvent(
       window,
@@ -7304,7 +7304,7 @@ describe("AppWithVault", () => {
 
     await waitFor(() => {
       expect(commandMocks.readFeedChanges).toHaveBeenCalledWith("/vault", { kind: "everything" }, "newest", [1], null, "preview");
-      expect(commandMocks.listGridBlocks.mock.calls.length).toBe(gridCallsBefore);
+      expect(commandMocks.listGridElements.mock.calls.length).toBe(gridCallsBefore);
       expect(screen.getByTestId("grid-previews")).toHaveTextContent("1586");
       expect(screen.getByTestId("grid-thumb-versions")).toHaveTextContent(
         "new-image=1",
@@ -7355,10 +7355,10 @@ describe("AppWithVault", () => {
       </MemoryRouter>,
     );
 
-    it("returns to its place, mode, card, link mode and filter, read first (В40, В78)", async () => {
+    it("returns to its place, mode, element, link mode and filter, read first (В40, В78)", async () => {
       const view = tabView({
         location: { kind: "collection", tag: "alpha" },
-        open_element: { slug: "alpha-block", title: "alpha-block" },
+        open_element: { slug: "alpha-element", title: "alpha-element" },
         collection_filter: "al",
       });
       const onRestored = vi.fn();
@@ -7366,12 +7366,12 @@ describe("AppWithVault", () => {
 
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
       // The restored collection is the first route read, not Everything.
-      const feedReads = commandMocks.listGridBlocks.mock.calls
+      const feedReads = commandMocks.listGridElements.mock.calls
         .filter(([, , limit, order]) => !isSearchOverlayQuery(limit ?? 0, order));
       expect(feedReads[0]?.[0]).toBe("alpha");
-      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block"));
+      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"));
       // The saved link mode no longer filters anything: the switch left every
-      // mode (03.10.2026), and the card reopens with every collection listed.
+      // mode (03.10.2026), and the element reopens with every collection listed.
       expect(document.querySelector("[data-detail-link-mode-tabs]")).toBeNull();
       expect(screen.getByRole("textbox", { name: "Find or create collection" })).toHaveValue("al");
       await waitFor(() => expect(onRestored).toHaveBeenCalledTimes(1));
@@ -7396,14 +7396,14 @@ describe("AppWithVault", () => {
       expect(await screen.findByTestId("graph-view")).toHaveTextContent("__all__");
     });
 
-    it("goes to Everything and leaves the card closed when they are gone, and reports it (В18)", async () => {
-      commandMocks.getBlock.mockImplementation(async (slug: string) => (
-        slug === "gone-card" ? null : indexedBlock(1, slug, slug)
+    it("goes to Everything and leaves the element closed when they are gone, and reports it (В18)", async () => {
+      commandMocks.getElement.mockImplementation(async (slug: string) => (
+        slug === "gone-element" ? null : indexedElement(1, slug, slug)
       ));
       const view = tabView({
         location: { kind: "collection", tag: "gone" },
-        open_element: { slug: "gone-card", title: "Gone card" },
-        scroll_anchor: { slug: "gone-card", offset_px: 40 },
+        open_element: { slug: "gone-element", title: "Gone element" },
+        scroll_anchor: { slug: "gone-element", offset_px: 40 },
       });
       const onRestored = vi.fn();
       renderTab({ restore: { path: "/vault", view, saved: view }, onRestored });
@@ -7418,12 +7418,12 @@ describe("AppWithVault", () => {
       }, { timeout: 2000 });
     });
 
-    it("hands the feed its scroll anchor once the card is loaded, and keeps it in memory until then", async () => {
-      const view = tabView({ scroll_anchor: { slug: "beta-block", offset_px: 120 } });
+    it("hands the feed its scroll anchor once the element is loaded, and keeps it in memory until then", async () => {
+      const view = tabView({ scroll_anchor: { slug: "beta-element", offset_px: 120 } });
       renderTab({ restore: { path: "/vault", view, saved: tabView() } });
 
       await waitFor(() => {
-        expect(screen.getByTestId("grid-scroll-restore")).toHaveTextContent("beta-block:120");
+        expect(screen.getByTestId("grid-scroll-restore")).toHaveTextContent("beta-element:120");
       });
       // Reported while still on its way back: the tab remembers the anchor.
       await waitFor(() => {
@@ -7434,22 +7434,22 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid-scroll-restore")).toHaveTextContent("none");
     });
 
-    it("reads further pages until the scroll anchor's card is in the feed", async () => {
-      const firstPage = Array.from({ length: 200 }, (_, index) => block(index + 1, `card-${index}`));
-      const deep = block(500, "deep-card");
-      commandMocks.listGridBlocks.mockImplementation(async (_tag, offset = 0, limit = 200, order) => {
+    it("reads further pages until the scroll anchor's element is in the feed", async () => {
+      const firstPage = Array.from({ length: 200 }, (_, index) => element(index + 1, `element-${index}`));
+      const deep = element(500, "deep-element");
+      commandMocks.listGridElements.mockImplementation(async (_tag, offset = 0, limit = 200, order) => {
         if (isSearchOverlayQuery(limit, order)) return gridSnapshot([]);
         return offset === 0
           ? gridSnapshot(firstPage, 201, true)
           : gridSnapshot([deep], 201, false);
       });
-      const view = tabView({ scroll_anchor: { slug: "deep-card", offset_px: 8 } });
+      const view = tabView({ scroll_anchor: { slug: "deep-element", offset_px: 8 } });
       renderTab({ restore: { path: "/vault", view, saved: view } });
 
       await waitFor(() => {
-        expect(screen.getByTestId("grid-scroll-restore")).toHaveTextContent("deep-card:8");
+        expect(screen.getByTestId("grid-scroll-restore")).toHaveTextContent("deep-element:8");
       });
-      expect(commandMocks.listGridBlocks.mock.calls.some(([, offset]) => offset === 200)).toBe(true);
+      expect(commandMocks.listGridElements.mock.calls.some(([, offset]) => offset === 200)).toBe(true);
     });
 
     it("reports its memory at most once per interval, and at once when hidden (В31)", async () => {
@@ -7470,7 +7470,7 @@ describe("AppWithVault", () => {
       expect(commandMocks.reportTabView).toHaveBeenLastCalledWith(tabView({
         mode: "graph",
         collection_filter: "be",
-        scroll_anchor: { slug: "beta-block", offset_px: 12 },
+        scroll_anchor: { slug: "beta-element", offset_px: 12 },
       }));
 
       fireEvent.keyDown(window, { key: "Tab" });
@@ -7478,7 +7478,7 @@ describe("AppWithVault", () => {
       expect(commandMocks.reportTabView).toHaveBeenCalledTimes(2);
       expect(commandMocks.reportTabView).toHaveBeenLastCalledWith(tabView({
         collection_filter: "be",
-        scroll_anchor: { slug: "beta-block", offset_px: 12 },
+        scroll_anchor: { slug: "beta-element", offset_px: 12 },
       }));
     });
 
@@ -7490,17 +7490,17 @@ describe("AppWithVault", () => {
       expect(commandMocks.reportTabView).not.toHaveBeenCalled();
     });
 
-    it("follows a collection and a card renamed in another tab, the card staying open (В18)", async () => {
+    it("follows a collection and an element renamed in another tab, the element staying open (В18)", async () => {
       renderTab({}, "/channel/alpha");
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
-      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block"));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
+      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"));
 
       send("vault-changed", {
         path: "/vault",
         renames: [
           { kind: "collection", from: "alpha", to: "alpha two" },
-          { kind: "element", from: "alpha-block", to: "alpha-renamed" },
+          { kind: "element", from: "alpha-element", to: "alpha-renamed" },
         ],
       });
 
@@ -7510,13 +7510,13 @@ describe("AppWithVault", () => {
       });
     });
 
-    it("closes an open card another tab deleted, and leaves a collection that is gone (В18)", async () => {
+    it("closes an open element another tab deleted, and leaves a collection that is gone (В18)", async () => {
       renderTab({}, "/channel/alpha");
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
-      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block"));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
+      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"));
 
-      commandMocks.getBlock.mockResolvedValue(null);
+      commandMocks.getElement.mockResolvedValue(null);
       send("vault-changed", { path: "/vault", renames: [] });
       await waitFor(() => expect(screen.queryByTestId("detail-title")).toBeNull());
 
@@ -7536,16 +7536,16 @@ describe("AppWithVault", () => {
     // The news of a change another tab made is a committed change: the tab
     // reads it at once, not after the debounce kept for bursts of outside
     // writes (SPEC_TABS.md, В15). Before 10.11.2026 it waited 2 s, and a tab
-    // that was hidden then went on showing the merged cards: a hidden page
+    // that was hidden then went on showing the merged elements: a hidden page
     // runs no timers (В19).
     describe("following a merge another tab made", () => {
-      const alpha = block(1, "alpha-block");
-      const beta = block(2, "beta-block");
-      const merged = block(4, "alpha-block — merged");
+      const alpha = element(1, "alpha-element");
+      const beta = element(2, "beta-element");
+      const merged = element(4, "alpha-element — merged");
       let mergedYet = false;
       beforeEach(() => {
         mergedYet = false;
-        commandMocks.listGridBlocks.mockImplementation(async () => (
+        commandMocks.listGridElements.mockImplementation(async () => (
           mergedYet ? gridSnapshot([merged], 1, false, 9) : gridSnapshot([alpha, beta], 2, false, 5)
         ));
       });
@@ -7553,9 +7553,9 @@ describe("AppWithVault", () => {
         vi.useRealTimers();
       });
 
-      it("shows the merged card and not its cards at once", async () => {
+      it("shows the merged element and not its elements at once", async () => {
         renderTab();
-        await waitFor(() => expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-block,beta-block$/));
+        await waitFor(() => expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-element,beta-element$/));
         vi.useFakeTimers();
 
         mergedYet = true;
@@ -7564,14 +7564,14 @@ describe("AppWithVault", () => {
           await vi.advanceTimersByTimeAsync(0);
         });
 
-        expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-block — merged$/);
+        expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-element — merged$/);
       });
 
       it("reads news that keeps coming once per burst debounce", async () => {
         renderTab();
-        await waitFor(() => expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-block,beta-block$/));
+        await waitFor(() => expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-element,beta-element$/));
         vi.useFakeTimers();
-        const reads = () => commandMocks.listGridBlocks.mock.calls.length;
+        const reads = () => commandMocks.listGridElements.mock.calls.length;
 
         const before = reads();
         await act(async () => {
@@ -7596,7 +7596,7 @@ describe("AppWithVault", () => {
 
       it("shows it the moment the tab is shown when the merge came while it was hidden", async () => {
         renderTab();
-        await waitFor(() => expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-block,beta-block$/));
+        await waitFor(() => expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-element,beta-element$/));
         vi.useFakeTimers();
         send("tab-visibility-changed", { visible: false });
         mergedYet = true;
@@ -7608,17 +7608,17 @@ describe("AppWithVault", () => {
           for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
         });
 
-        expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-block — merged$/);
+        expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-element — merged$/);
       });
     });
 
     it("steps back and forward through its places when the tab bar asks (В81)", async () => {
-      commandMocks.getBlock.mockImplementation(async (slug: string) => indexedBlock(1, slug, slug));
+      commandMocks.getElement.mockImplementation(async (slug: string) => indexedElement(1, slug, slug));
       renderTab({}, "/channel/alpha");
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(false, false));
 
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(true, false));
       await act(async () => {
         send("tab-go-everything");
@@ -7630,10 +7630,10 @@ describe("AppWithVault", () => {
       await afterPlaceRead();
       expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(true, false);
 
-      // Back to the card over its collection, not to the collection alone.
+      // Back to the element over its collection, not to the collection alone.
       send("tab-history-go", { forward: false });
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
-      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block"));
+      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"));
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(true, true));
 
       send("tab-history-go", { forward: false });
@@ -7641,16 +7641,16 @@ describe("AppWithVault", () => {
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(false, true));
 
       send("tab-history-go", { forward: true });
-      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block"));
+      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"));
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(true, true));
     });
 
-    it("settles a step once its route lands, not over the old route with the step's card (В81)", async () => {
-      commandMocks.getBlock.mockImplementation(async (slug: string) => indexedBlock(1, slug, slug));
+    it("settles a step once its route lands, not over the old route with the step's element (В81)", async () => {
+      commandMocks.getElement.mockImplementation(async (slug: string) => indexedElement(1, slug, slug));
       renderTab({}, "/channel/alpha");
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(false, false));
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(true, false));
       await act(async () => {
         send("tab-go-everything");
@@ -7658,7 +7658,7 @@ describe("AppWithVault", () => {
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
       await afterPlaceRead();
 
-      // Frames come before the step's route is drawn: the card the step opens
+      // Frames come before the step's route is drawn: the element the step opens
       // commits at once, and the route it asked for lands in a transition
       // that a busy page draws frames later. Here every frame comes as soon
       // as it is asked for.
@@ -7678,7 +7678,7 @@ describe("AppWithVault", () => {
       try {
         send("tab-history-go", { forward: false });
         await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
-        await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block"));
+        await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"));
       } finally {
         requestFrame.mockRestore();
         cancelFrame.mockRestore();
@@ -7686,25 +7686,25 @@ describe("AppWithVault", () => {
       await afterPlaceRead();
       expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(true, true);
 
-      // One step back is the collection alone, not Everything with the card.
+      // One step back is the collection alone, not Everything with the element.
       send("tab-history-go", { forward: false });
       await waitFor(() => expect(screen.queryByTestId("detail-title")).toBeNull());
       expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1");
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(false, true));
     });
 
-    it("steps back from an author's feed to the card it opened from (SPEC_ELEMENT_ASSOCIATIONS.md)", async () => {
-      commandMocks.getBlock.mockImplementation(async (slug: string) => indexedBlock(1, slug, slug));
+    it("steps back from an author's feed to the element it opened from (SPEC_ELEMENT_ASSOCIATIONS.md)", async () => {
+      commandMocks.getElement.mockImplementation(async (slug: string) => indexedElement(1, slug, slug));
       renderTab({}, "/channel/alpha");
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(false, false));
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(true, false));
-      // The card's page is a lazily loaded module: the place is recorded
+      // The element's page is a lazily loaded module: the place is recorded
       // before it shows, and its first load can outlast the default wait on
       // a busy run.
       await waitFor(
-        () => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block"),
+        () => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"),
         { timeout: 5000 },
       );
 
@@ -7725,7 +7725,7 @@ describe("AppWithVault", () => {
 
       send("tab-history-go", { forward: false });
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
-      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block"));
+      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"));
       await waitFor(() => expect(commandMocks.reportTabHistory).toHaveBeenLastCalledWith(true, true));
     });
 
@@ -7737,13 +7737,13 @@ describe("AppWithVault", () => {
       expect(commandMocks.gridPlaces[0]).toEqual({ kind: "author", author: "@kotecinho" });
     });
 
-    it("labels its tab with the open card's title (В47)", async () => {
+    it("labels its tab with the open element's title (В47)", async () => {
       renderTab({}, "/channel/alpha");
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       await waitFor(() => {
         expect(commandMocks.reportTabView).toHaveBeenLastCalledWith(expect.objectContaining({
-          open_element: expect.objectContaining({ slug: "alpha-block", title: "alpha-block" }),
+          open_element: expect.objectContaining({ slug: "alpha-element", title: "alpha-element" }),
         }));
       }, { timeout: 2000 });
     });
@@ -7751,7 +7751,7 @@ describe("AppWithVault", () => {
     it("goes to Everything with nothing open when the space is opened from outside (В72)", async () => {
       renderTab({}, "/channel/alpha");
       await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("alpha:1"));
-      fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
       await waitFor(() => expect(screen.getByTestId("detail-title")).toBeInTheDocument());
 
       send("tab-go-everything");
@@ -7762,8 +7762,8 @@ describe("AppWithVault", () => {
 
     it("keeps the space's notices and preview work to its lead tab (В19)", async () => {
       const commands = await import("@/lib/commands");
-      vi.mocked(commands.firstCardMarkerPending).mockResolvedValue(true);
-      commandMocks.listGridBlocks.mockImplementation(async () => gridSnapshot([]));
+      vi.mocked(commands.firstElementMarkerPending).mockResolvedValue(true);
+      commandMocks.listGridElements.mockImplementation(async () => gridSnapshot([]));
       const view = (lead: boolean) => (
         <MemoryRouter initialEntries={["/"]}>
           <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} tabPage lead={lead} />
@@ -7777,13 +7777,13 @@ describe("AppWithVault", () => {
       vi.useFakeTimers();
       try {
         send("vault-sync-progress", { path: "/vault", processed: 10, total: 643 });
-        send("element:added", { slug: "Cards/First clip", tags: [], is_text: false });
+        send("element:added", { slug: "Elements/First clip", tags: [], is_text: false });
         await act(async () => {
           await vi.advanceTimersByTimeAsync(INDEXING_NOTICE_DELAY_MS);
         });
         expect(screen.queryByText("Indexing “vault”")).toBeNull();
         expect(screen.queryByText("This element is a file")).toBeNull();
-        expect(vi.mocked(commands.completeFirstCardMarker)).not.toHaveBeenCalled();
+        expect(vi.mocked(commands.completeFirstElementMarker)).not.toHaveBeenCalled();
 
         // This tab starts leading: the notice shows here, and it cannot be
         // closed: closing would hide the work and stop nothing (О13).
@@ -7796,13 +7796,13 @@ describe("AppWithVault", () => {
         expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
       } finally {
         vi.useRealTimers();
-        vi.mocked(commands.firstCardMarkerPending).mockResolvedValue(false);
+        vi.mocked(commands.firstElementMarkerPending).mockResolvedValue(false);
       }
     });
 
     it("tells the space's iCloud conflicts in the lead tab only, with the side menu collapsed (ВК10)", async () => {
       const commands = await import("@/lib/commands");
-      vi.mocked(commands.listVaultConflictPaths).mockResolvedValue(["Cards/Note.md"]);
+      vi.mocked(commands.listVaultConflictPaths).mockResolvedValue(["Elements/Note.md"]);
       sidebarResizeState.collapsed = true;
       const view = (lead: boolean) => (
         <MemoryRouter initialEntries={["/"]}>
@@ -8015,7 +8015,7 @@ describe("AppWithVault", () => {
         expect(spacer()).not.toBeNull();
       });
 
-      it("gives an open card's name the whole top row, in a narrow window and beside the open sidebar, and the place back with no card (У15)", async () => {
+      it("gives an open element's name the whole top row, in a narrow window and beside the open sidebar, and the place back with no element (У15)", async () => {
         renderTab();
         await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
         // The place's switcher stays in the page; away, it is inert, faded out
@@ -8027,28 +8027,28 @@ describe("AppWithVault", () => {
         const contentSegment = () =>
           document.querySelector("[data-main-secondary-top-bar-content-segment]") as HTMLElement;
         const detailLayer = () => document.querySelector("[data-secondary-detail-top-menu]") as HTMLElement | null;
-        // No card: the place stands in the row.
+        // No element: the place stands in the row.
         expect(place()).not.toBeNull();
         expect(contentSegment().previousElementSibling).toBe(place());
 
-        fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+        fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
         await waitFor(() => expect(detailLayer()).toHaveAttribute("data-entered", "true"));
-        // The card's name with its menu and close button take the row:
+        // The element's name with its menu and close button take the row:
         // nothing stands before them, so no path's line either.
         expect(place()).toBeNull();
         // Before the half only the place's faded-out slot, out of the flow.
         expect(contentSegment().previousElementSibling).toHaveAttribute("inert");
         expect(contentSegment()).toHaveClass("flex-1");
-        expect(contentSegment()).not.toHaveAttribute("data-path-card-line");
+        expect(contentSegment()).not.toHaveAttribute("data-path-element-line");
         expect(contentSegment()).not.toHaveClass("border-l");
-        const name = document.querySelector("[data-secondary-detail-card-name]");
-        expect(name).toHaveTextContent("alpha-block");
+        const name = document.querySelector("[data-secondary-detail-element-name]");
+        expect(name).toHaveTextContent("alpha-element");
         // A name that does not fit ends in an ellipsis, as before.
         expect(name).toHaveClass("truncate");
         expect(within(detailLayer() as HTMLElement).getByRole("button", { name: "Close" })).toBeInTheDocument();
 
         // The sidebar open over the feed: the row under its panel is the one
-        // of the closed sidebar, the card's name alone (У12; 11.11.2026).
+        // of the closed sidebar, the element's name alone (У12; 11.11.2026).
         act(() => send("sidebar-overlay-command", { kind: "toggle" }));
         expect(panel()).not.toBeNull();
         expect(place()).toBeNull();
@@ -8061,9 +8061,9 @@ describe("AppWithVault", () => {
         // shows the place, the name keeps the row (23.10.2026).
         resizeWindow(1200);
         expect(place()).toBeNull();
-        expect(contentSegment()).not.toHaveAttribute("data-path-card-line");
+        expect(contentSegment()).not.toHaveAttribute("data-path-element-line");
 
-        // Narrow again, the card closes: the place comes back once the name
+        // Narrow again, the element closes: the place comes back once the name
         // has left the row.
         resizeWindow(500);
         expect(place()).toBeNull();
@@ -8071,7 +8071,7 @@ describe("AppWithVault", () => {
         await waitFor(() => expect(detailLayer()).toBeNull());
         expect(place()).not.toBeNull();
         expect(contentSegment().previousElementSibling).toBe(place());
-        expect(contentSegment()).not.toHaveAttribute("data-path-card-line");
+        expect(contentSegment()).not.toHaveAttribute("data-path-element-line");
       });
 
       it("names the place alone in the row, first, under the sidebar over the feed as with it closed (У12; 11.11.2026)", async () => {
@@ -8094,17 +8094,17 @@ describe("AppWithVault", () => {
         expect(header()).toHaveAttribute("inert");
       });
 
-      // Everything under the panel is inert: the open card's name cannot take
-      // the focus (SPEC_FRONTEND.md, «RenameBlockDialog»).
-      it("opens the dialog from a menu of the open card while the sidebar lies over the feed", async () => {
+      // Everything under the panel is inert: the open element's name cannot take
+      // the focus (SPEC_FRONTEND.md, «RenameElementDialog»).
+      it("opens the dialog from a menu of the open element while the sidebar lies over the feed", async () => {
         renderTab();
         await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
-        fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
-        await waitFor(() => expect(document.querySelector("[data-secondary-detail-card-name]")).not.toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
+        await waitFor(() => expect(document.querySelector("[data-secondary-detail-element-name]")).not.toBeNull());
         act(() => send("sidebar-overlay-command", { kind: "toggle" }));
-        fireEvent.click(within(panel() as HTMLElement).getByRole("button", { name: "Preview menu of alpha-block" }));
+        fireEvent.click(within(panel() as HTMLElement).getByRole("button", { name: "Preview menu of alpha-element" }));
         fireEvent.click(await screen.findByRole("menuitem", { name: "Rename…" }));
-        await waitFor(() => expect(screen.getByRole("textbox", { name: "Filename" })).toHaveValue("alpha-block"));
+        await waitFor(() => expect(screen.getByRole("textbox", { name: "Filename" })).toHaveValue("alpha-element"));
         expect(screen.queryByRole("textbox", { name: "Rename file" })).toBeNull();
       });
 
@@ -8307,11 +8307,11 @@ describe("AppWithVault", () => {
       const viewer = () => document.querySelector<HTMLElement>("[data-image-preview-overlay]");
       const search = () => document.querySelector("[data-search-overlay]");
 
-      /** The tab with a card open and its picture in the viewer. */
+      /** The tab with an element open and its picture in the viewer. */
       async function openPicture() {
         render(<App />);
         await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
-        fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
+        fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
         await waitFor(() => expect(screen.getByTestId("detail-title")).toBeInTheDocument());
         fireEvent.click(screen.getByRole("button", { name: "Open picture" }));
         expect(viewer()).not.toBeNull();
@@ -8320,11 +8320,11 @@ describe("AppWithVault", () => {
 
       /** The fades a press asks for, held until the test ends them. */
       function holdFades() {
-        const fades: { element: Element; onfinish: (() => void) | null }[] = [];
+        const fades: { node: Element; onfinish: (() => void) | null }[] = [];
         Object.defineProperty(HTMLElement.prototype, "animate", {
           configurable: true,
           value(this: HTMLElement) {
-            const fade = { element: this as Element, onfinish: null as (() => void) | null, cancel: vi.fn(), commitStyles: vi.fn() };
+            const fade = { node: this as Element, onfinish: null as (() => void) | null, cancel: vi.fn(), commitStyles: vi.fn() };
             fades.push(fade);
             return fade;
           },
@@ -8436,7 +8436,7 @@ describe("AppWithVault", () => {
           fireEvent.keyDown(overlay, key);
           expect(viewer()).not.toBeNull();
         }
-        expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-block");
+        expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
       });
     });
   });

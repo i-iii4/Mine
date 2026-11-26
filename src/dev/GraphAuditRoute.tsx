@@ -39,7 +39,7 @@ function freshGraphAudit(): NonNullable<Window["__MINE_GRAPH_AUDIT__"]> {
   };
 }
 
-const AUDIT_CARD_COUNT = 48;
+const AUDIT_ELEMENT_COUNT = 48;
 const AUDIT_COLLECTIONS = [
   "Design",
   "Typography",
@@ -61,17 +61,17 @@ const AUDIT_NO_EXTRA_LINKS: GraphPreferences = {
   include_related_notes: false,
 };
 
-function auditBlock(index: number): LightElement {
-  const slug = `graph-card-${index}`;
+function auditElement(index: number): LightElement {
+  const slug = `graph-element-${index}`;
   return {
     id: 200_000 + index,
     slug,
     element_kind: index % 4 === 0 ? "media" : "article",
     frontmatter_type: index % 4 === 0 ? "image" : "article",
-    title: `Graph audit card ${index + 1}`,
+    title: `Graph audit element ${index + 1}`,
     content_heading: null,
     display_title: null,
-    fallback_label: `Graph audit card ${index + 1}`,
+    fallback_label: `Graph audit element ${index + 1}`,
     url: `https://example.test/graph/${index}`,
     media_file: null,
     thumbnail: null,
@@ -98,17 +98,17 @@ function auditBlock(index: number): LightElement {
   };
 }
 
-function auditCardNode(block: LightElement): GraphNode {
+function auditElementNode(element: LightElement): GraphNode {
   return {
-    id: `element:${block.slug}`,
+    id: `element:${element.slug}`,
     kind: "element",
-    label: block.title ?? block.slug,
-    slug: block.slug,
+    label: element.title ?? element.slug,
+    slug: element.slug,
     collection_ref: null,
-    element_kind: block.element_kind,
-    frontmatter_type: block.frontmatter_type,
+    element_kind: element.element_kind,
+    frontmatter_type: element.frontmatter_type,
     thumbnail: null,
-    preview_manifest: block.preview_manifest,
+    preview_manifest: element.preview_manifest,
     degree: 0,
   };
 }
@@ -136,36 +136,36 @@ function auditNameRefusal(collections: readonly string[], tag: string, name: str
     : null;
 }
 
-function auditLinks(blocks: LightElement[], collections: readonly string[]): GraphLink[] {
+function auditLinks(elements: LightElement[], collections: readonly string[]): GraphLink[] {
   const links: GraphLink[] = [];
-  for (let index = 0; index < blocks.length; index += 1) {
-    const block = blocks[index]!;
+  for (let index = 0; index < elements.length; index += 1) {
+    const element = elements[index]!;
     const collection = collections[index % collections.length]!;
     links.push({
-      id: `membership:${collection}:${block.slug}`,
+      id: `membership:${collection}:${element.slug}`,
       kind: "collection_membership",
       source: `collection:${collection}`,
-      target: `element:${block.slug}`,
+      target: `element:${element.slug}`,
       directed: false,
       count: 1,
       target_ref: null,
     });
-    const next = blocks[(index + 1) % blocks.length]!;
+    const next = elements[(index + 1) % elements.length]!;
     links.push({
-      id: `wikilink:${block.slug}:${next.slug}`,
+      id: `wikilink:${element.slug}:${next.slug}`,
       kind: "wikilink",
-      source: `element:${block.slug}`,
+      source: `element:${element.slug}`,
       target: `element:${next.slug}`,
       directed: true,
       count: 1,
       target_ref: next.slug,
     });
     if (index % 3 === 0) {
-      const related = blocks[(index + 7) % blocks.length]!;
+      const related = elements[(index + 7) % elements.length]!;
       links.push({
-        id: `related:${block.slug}:${related.slug}`,
+        id: `related:${element.slug}:${related.slug}`,
         kind: "related_note",
-        source: `element:${block.slug}`,
+        source: `element:${element.slug}`,
         target: `element:${related.slug}`,
         directed: true,
         count: 1,
@@ -177,18 +177,18 @@ function auditLinks(blocks: LightElement[], collections: readonly string[]): Gra
 }
 
 function graphAuditSnapshot(
-  blocks: LightElement[],
+  elements: LightElement[],
   collections: readonly string[],
   scope: GraphScope,
   options: GraphOptions,
 ): GraphSnapshot {
   const allNodes = [
-    ...blocks.map(auditCardNode),
+    ...elements.map(auditElementNode),
     ...collections.map(auditCollectionNode),
   ];
   // Membership is always drawn, as the backend draws it (SPEC_GRAPH_VIEW.md,
   // «Панель графа»).
-  const allLinks = auditLinks(blocks, collections).filter((link) => {
+  const allLinks = auditLinks(elements, collections).filter((link) => {
     if (link.kind === "collection_membership") return true;
     if (link.kind === "wikilink") return options.include_wikilinks;
     return options.include_related_notes;
@@ -232,8 +232,8 @@ function graphAuditSnapshot(
 }
 
 export function GraphAuditRoute() {
-  const blocks = useMemo(
-    () => Array.from({ length: AUDIT_CARD_COUNT }, (_, index) => auditBlock(index)),
+  const elements = useMemo(
+    () => Array.from({ length: AUDIT_ELEMENT_COUNT }, (_, index) => auditElement(index)),
     [],
   );
   const thumbVersions = useMemo(() => new Map<string, number>(), []);
@@ -268,8 +268,8 @@ export function GraphAuditRoute() {
     audit.loadCount += 1;
     audit.lastScope = scope;
     audit.lastOptions = options;
-    return graphAuditSnapshot(blocks, collections, scope, options);
-  }, [blocks, collections]);
+    return graphAuditSnapshot(elements, collections, scope, options);
+  }, [elements, collections]);
 
   const renameCollection = useCallback(async (tag: string, name: string) => {
     const refusal = auditNameRefusal(collections, tag, name);
@@ -308,13 +308,13 @@ export function GraphAuditRoute() {
         currentCollection={currentCollection}
         vaultPath={AUDIT_VAULT_PATH}
         thumbsRootPath={AUDIT_THUMBS_PATH}
-        loadedBlocks={blocks}
+        loadedElements={elements}
         thumbVersions={thumbVersions}
         graphPreferences={graphPreferences}
         collectionEntry={collectionEntry}
         loadSnapshot={loadSnapshot}
-        onOpenBlock={(block) => setActivatedSlug(block.slug)}
-        onOpenCardMenu={() => undefined}
+        onOpenElement={(element) => setActivatedSlug(element.slug)}
+        onOpenElementMenu={() => undefined}
         onNavigateCollection={(collectionRef) => setCurrentCollection(collectionRef)}
         onRenameCollection={renameCollection}
         onCheckCollectionName={checkCollectionName}

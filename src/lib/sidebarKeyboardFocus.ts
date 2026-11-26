@@ -76,19 +76,19 @@ export function scrollSidebarRowIntoView(
   }
 }
 
-function rowElement(rowKey: string): HTMLElement | null {
+function rowNode(rowKey: string): HTMLElement | null {
   return document.getElementById(sidebarRowDomId(rowKey));
 }
 
 /** Shows the row the focus landed on, at once (М1, М2). */
 export function showFocusedSidebarRow(rowKey: string): void {
-  const row = rowElement(rowKey);
+  const row = rowNode(rowKey);
   const nav = row?.closest<HTMLElement>("[data-sidebar-scroll]");
   if (row && nav) scrollSidebarRowIntoView(nav, row, "instant");
 }
 
 function rowList(rowKey: string): HTMLElement | null {
-  return rowElement(rowKey)?.closest<HTMLElement>("[data-sidebar-scroll]") ?? null;
+  return rowNode(rowKey)?.closest<HTMLElement>("[data-sidebar-scroll]") ?? null;
 }
 
 /** Where the list holding a row stands. Null while the row is not on the page. */
@@ -127,34 +127,34 @@ export function sidebarHoldsKeyboard(): boolean {
   return sidebarKeyboardHeld;
 }
 
-/** Gives the keyboard back to the open card, with no caret: its scrolling root, the
- *  element it focuses as it opens (М9). */
-export function focusOpenCardRoot(): void {
+/** Gives the keyboard back to the open element, with no caret: its scrolling root, the
+ *  node it focuses as it opens (М9). */
+export function focusOpenElementRoot(): void {
   document.querySelector<HTMLElement>("[data-detail-root] [data-detail-scroll]")?.focus({ preventScroll: true });
 }
 
 /** Opens a row by the same path as a click on it (М3). */
 export function openFocusedSidebarRow(rowKey: string): void {
-  rowElement(rowKey)?.querySelector<HTMLElement>("[data-sidebar-row-body]")?.click();
+  rowNode(rowKey)?.querySelector<HTMLElement>("[data-sidebar-row-body]")?.click();
 }
 
 /** Presses the row's `Connect` or `Disconnect`, the button the pointer presses (М3).
  *  A row with no such button, as Everything's, does nothing. */
 export function toggleFocusedSidebarRowConnection(rowKey: string): void {
-  rowElement(rowKey)?.querySelector<HTMLElement>("[data-sidebar-link-action]")?.click();
+  rowNode(rowKey)?.querySelector<HTMLElement>("[data-sidebar-link-action]")?.click();
 }
 
 /**
  * What `Enter` does on a row, as the bottom bar names it (М6): the row opens in the
- * feed; over an open card its connection toggles, by the row's state. Null on a row
+ * feed; over an open element its connection toggles, by the row's state. Null on a row
  * with no such action.
  */
 export function sidebarEnterLabel(
   rowKey: string,
-  overCard: boolean,
+  overElement: boolean,
   linkedTags: readonly string[],
 ): "Open" | "Connect" | "Disconnect" | null {
-  if (!overCard) return "Open";
+  if (!overElement) return "Open";
   if (!rowKey.startsWith("tag:")) return null;
   return linkedTags.includes(rowKey.slice(4)) ? "Disconnect" : "Connect";
 }
@@ -164,7 +164,7 @@ export function sidebarEnterLabel(
  * it, from where its name starts. Everything's row has no menu, and nothing opens.
  */
 export function openFocusedSidebarRowMenu(rowKey: string): void {
-  const row = rowElement(rowKey);
+  const row = rowNode(rowKey);
   if (!row) return;
   const name = row.querySelector("[data-sidebar-name-text]") ?? row;
   row.dispatchEvent(new MouseEvent("contextmenu", {

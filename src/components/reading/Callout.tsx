@@ -54,9 +54,9 @@ interface CalloutState {
 
 const CalloutContext = createContext<CalloutState | null>(null);
 
-/** The box (Ч8, «Вид»): zone level 1, a 1 px line, the card corner, the
+/** The box (Ч8, «Вид»): zone level 1, a 1 px line, the element corner, the
  *  media paragraph's margins; inside, a surface's 4 px. */
-const CALLOUT_BOX_CLASSES = "my-5 rounded-card border border-border bg-card p-surface text-foreground";
+const CALLOUT_BOX_CLASSES = "my-5 rounded-element border border-border bg-card p-surface text-foreground";
 /** The title row: 32 high, text on the plate's 8 px, so 12 from the frame. */
 const CALLOUT_TITLE_CLASSES = "min-h-row px-plate py-1.5 leading-5 font-semibold";
 

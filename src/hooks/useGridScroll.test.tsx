@@ -116,7 +116,7 @@ describe("useGridScroll", () => {
 
     // Widen the overscan enough to change getVisibleItems identity but not
     // enough to pull item 1 into view. This mirrors a velocity ripple changing
-    // the readiness window without changing which cards are mounted.
+    // the readiness window without changing which elements are mounted.
     act(() => {
       rerender(<CountingHarness positions={positions} overscan={150} />);
     });

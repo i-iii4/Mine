@@ -1,4 +1,4 @@
-// TRIAL (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню карточки в отдельном
+// TRIAL (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню элемента в отдельном
 // окне: проба»): the menu panel's page draws the menu a page of the app
 // opened, from the menu's description (`MenuSpec`) with the one component
 // that draws it on a page too (`MenuSpecView`), and asks the backend for

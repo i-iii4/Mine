@@ -160,7 +160,7 @@ export function VaultSwitcher({
   }, [closeMenu, currentPath, handleReveal]);
 
   /// Copies the path of the space the switcher is currently pointing at, as
-  /// the card menu's Copy Path does: a write that fails goes to Mine's log
+  /// the element menu's Copy Path does: a write that fails goes to Mine's log
   /// (user's decision of 24.11.2026).
   const handleCopyCurrentPath = useCallback(() => {
     copyTextToClipboard(currentPath, COPY_PATH_FAILED_TITLE);

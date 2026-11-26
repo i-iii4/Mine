@@ -4,14 +4,14 @@ import { NAME_REFUSED_SHAKE_MS, useNameEdit } from "@/hooks/useNameEdit";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 /// What the field offers whoever asks for the name from elsewhere: the open
-/// card's `Rename…` (SPEC_FRONTEND.md, «RenameBlockDialog»).
+/// element's `Rename…` (SPEC_FRONTEND.md, «RenameElementDialog»).
 export interface ChromeNameFieldHandle {
   /// The name turns into the field, as a click on it does.
   startEditing: () => void;
 }
 
 /// A name in the top row's path renamed right there (user's decisions of
-/// 05.10.2026): the open card's file (DetailCardFileName) and, since
+/// 05.10.2026): the open element's file (DetailElementFileName) and, since
 /// 31.10.2026, the collection the feed shows (TopCollectionSwitcher). A click
 /// turns the name into a field (16.10.2026; a double click before); the rest
 /// of a double click does nothing more in the new field. Leaving the field or

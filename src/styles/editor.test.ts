@@ -50,7 +50,7 @@ describe("editor.css (SPEC_EDITING.md, Л15)", () => {
     for (const rule of RULES) {
       const [selectors = "", body = ""] = rule.split("{");
       if (!selectors.includes(".cm-line")) continue;
-      expect(body).not.toMatch(/margin(-top|-bottom|-block)?\s*:/);
+      expect(body).not.toMatch(/margin(-top|-bottom|-element)?\s*:/);
     }
   });
 });

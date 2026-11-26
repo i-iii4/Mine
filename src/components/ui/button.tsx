@@ -59,12 +59,12 @@ const buttonVariants = cva(
         reference: "bg-transparent outline-1 -outline-offset-1 outline-inert-frame text-muted-foreground",
         ghost: "bg-transparent hover:text-foreground",
         chrome: "group/chrome bg-transparent text-muted-foreground hover:text-foreground data-[state=open]:text-foreground focus-visible:text-foreground focus-visible:outline-none",
-        // The card's button: filled with depth like `default`, a dimmed glyph
+        // The element's button: filled with depth like `default`, a dimmed glyph
         // at rest. Hover lays the state layer over the face, like every
         // button with depth (buttons.css), and brightens the text and the
         // glyph a step, as every button does on hover; a press and an open
         // menu hold them there (SPEC_COLOR_RULES.md, 3.6; DESIGN_SYSTEM.md,
-        // «Кнопки карточки»; user's decision of 07.10.2026).
+        // «Кнопки элемента»; user's decision of 07.10.2026).
         raised: "button-depth bg-depth-fill text-muted-foreground hover:text-foreground active:text-foreground data-[state=open]:text-foreground",
         link: "bg-transparent underline underline-offset-4 hover:text-foreground",
       },
@@ -101,7 +101,7 @@ function Button({
     asChild?: boolean
     /** chrome-icon: the 24px plate on hover only, always (the sidebar's
      *  filter row, DESIGN_SYSTEM.md, «Иконочные кнопки хрома»), or raised:
-     *  filled with depth like the card's buttons; hover lays the state
+     *  filled with depth like the element's buttons; hover lays the state
      *  layer over the plate's face and brightens the glyph as on every
      *  chrome button (DESIGN_SYSTEM.md, «Объём кнопки»). */
     plate?: "hover" | "always" | "raised"

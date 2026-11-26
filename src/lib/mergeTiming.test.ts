@@ -45,7 +45,7 @@ beforeEach(() => log.invoke.mockClear());
 describe("the log line of a merge", () => {
   it("names the size, the page's parts and every step of the command, in order", () => {
     const line = mergeTimingLine(timing, page, 3);
-    expect(line.startsWith("merge timing: done cards=3 pictures=5 total_ms=536.7 command_ms=400.0")).toBe(true);
+    expect(line.startsWith("merge timing: done elements=3 pictures=5 total_ms=536.7 command_ms=400.0")).toBe(true);
     // 0.25 + 1.25 + … + 19.25 = 195 ms in the command, 205 ms on the way.
     expect(line).toContain("transport_ms=205.0 reload_ms=120.0 paint_ms=16.7 steps:");
     const named = line.split("steps: ")[1]?.split(" ").map((entry) => entry.split("=")[0]);
@@ -64,7 +64,7 @@ describe("the log line of a merge", () => {
 
   it("says a failed merge failed, with the page's parts only", () => {
     expect(mergeTimingLine(null, page, 4)).toBe(
-      "merge timing: failed cards=4 pictures=unknown total_ms=536.7 command_ms=400.0 reload_ms=120.0 paint_ms=16.7",
+      "merge timing: failed elements=4 pictures=unknown total_ms=536.7 command_ms=400.0 reload_ms=120.0 paint_ms=16.7",
     );
   });
 

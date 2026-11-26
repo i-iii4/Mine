@@ -13,7 +13,7 @@
 // - semantic match → the text is the excerpt, no ranges, no fake highlight;
 // - author/url match → ranking-only metadata: the text is the normal preview
 //   text, the matched metadata never leaks into the rendered row;
-// - media block without any text → no text, the row shows the name alone.
+// - media element without any text → no text, the row shows the name alone.
 //
 // The list shows the name and the text on one line (user's decision of
 // 06.10.2026, SPEC_SEARCH_OVERLAY.md). A file name is often made from the
@@ -49,15 +49,15 @@ const SNIPPET_MATCH_FIELDS: ReadonlySet<SearchMatch["field"]> = new Set([
   "semantic",
 ]);
 
-/** What the row reads: a search result, or any card without a match (an open
- *  card's related note), whose row shows its preview text. */
+/** What the row reads: a search result, or any element without a match (an open
+ *  element's related note), whose row shows its preview text. */
 export type SearchResultRowSource = Pick<LightElement, "slug" | "preview_text"> & {
   search_match?: SearchMatch | null;
 };
 
-export function deriveSearchResultRow(block: SearchResultRowSource): SearchResultRow {
-  const title = getFileName(block);
-  const match = block.search_match ?? null;
+export function deriveSearchResultRow(element: SearchResultRowSource): SearchResultRow {
+  const title = getFileName(element);
+  const match = element.search_match ?? null;
 
   const titleMatch = match?.field === "title" ? match : null;
 
@@ -65,7 +65,7 @@ export function deriveSearchResultRow(block: SearchResultRowSource): SearchResul
     match && SNIPPET_MATCH_FIELDS.has(match.field) && match.excerpt.trim().length > 0
       ? match
       : null;
-  const fallbackPreview = block.preview_text?.trim() ?? "";
+  const fallbackPreview = element.preview_text?.trim() ?? "";
   const snippetText = excerptMatch ? excerptMatch.excerpt : fallbackPreview;
   const snippet = snippetText.length > 0 ? snippetText : null;
 

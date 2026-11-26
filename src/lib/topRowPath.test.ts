@@ -1,32 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { topRowCard, topRowShowsPlace, type TopRowCardView, type TopRowSidebar } from "./topRowPath";
+import { topRowElement, topRowShowsPlace, type TopRowElementView, type TopRowSidebar } from "./topRowPath";
 
 describe("topRowShowsPlace (DESIGN_SYSTEM.md, «Одно название в ряду»; 11.11.2026)", () => {
-  it.each<{ sidebar: TopRowSidebar; card: TopRowCardView; shown: boolean }>([
-    // No card: the place's name, the sidebar beside the feed or hidden.
-    { sidebar: "beside", card: "none", shown: true },
-    { sidebar: "hidden", card: "none", shown: true },
-    // Full page: the card's name takes the place's room wherever the sidebar
+  it.each<{ sidebar: TopRowSidebar; element: TopRowElementView; shown: boolean }>([
+    // No element: the place's name, the sidebar beside the feed or hidden.
+    { sidebar: "beside", element: "none", shown: true },
+    { sidebar: "hidden", element: "none", shown: true },
+    // Full page: the element's name takes the place's room wherever the sidebar
     // stands (SPEC_NARROW_WINDOW.md, У15).
-    { sidebar: "beside", card: "full", shown: false },
-    { sidebar: "hidden", card: "full", shown: false },
-    // The card's window: the row under its scrim is as with no card beside
+    { sidebar: "beside", element: "full", shown: false },
+    { sidebar: "hidden", element: "full", shown: false },
+    // The element's window: the row under its scrim is as with no element beside
     // the open sidebar, and names nothing with the sidebar hidden
     // (SPEC_ELEMENT_PEEK.md, О5).
-    { sidebar: "beside", card: "window", shown: true },
-    { sidebar: "hidden", card: "window", shown: false },
-  ])("sidebar $sidebar, card $card: the place shown $shown", ({ shown, ...state }) => {
+    { sidebar: "beside", element: "window", shown: true },
+    { sidebar: "hidden", element: "window", shown: false },
+  ])("sidebar $sidebar, element $element: the place shown $shown", ({ shown, ...state }) => {
     expect(topRowShowsPlace(state)).toBe(shown);
   });
 });
 
-describe("topRowCard (SPEC_ELEMENT_PEEK.md, О5)", () => {
-  it("leaves the card's name out of the row while the card stands in its window", () => {
-    expect(topRowCard("card", "peek")).toBeNull();
+describe("topRowElement (SPEC_ELEMENT_PEEK.md, О5)", () => {
+  it("leaves the element's name out of the row while the element stands in its window", () => {
+    expect(topRowElement("element", "peek")).toBeNull();
   });
 
-  it("shows the card full page, and nothing with no card", () => {
-    expect(topRowCard("card", "full")).toBe("card");
-    expect(topRowCard(null, "full")).toBeNull();
+  it("shows the element full page, and nothing with no element", () => {
+    expect(topRowElement("element", "full")).toBe("element");
+    expect(topRowElement(null, "full")).toBeNull();
   });
 });

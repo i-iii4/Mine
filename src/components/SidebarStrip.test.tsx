@@ -1,4 +1,4 @@
-// The sidebar's thumbnail strip draws as many cards as its width holds, from
+// The sidebar's thumbnail strip draws as many elements as its width holds, from
 // the whole list the preview read gives (SPEC_SIDEBAR_STRIP.md, приёмка 2
 // and 3). The real Sidebar and useChannelPreviewsEvents; the read is a mock
 // that counts its calls, and the test says how wide the strips are.
@@ -11,7 +11,7 @@ import { listChannelPreviews } from "@/lib/commands";
 import { sidebarStripTileCount } from "@/lib/appLayout";
 import { useChannelPreviewsEvents } from "@/hooks/useChannelPreviewsEvents";
 import { installSidebarStripWidth, setSidebarStripWidth } from "@/test/sidebarStrip";
-import type { ChannelPreviewsSnapshot, PreviewCard, TagCount } from "@/types";
+import type { ChannelPreviewsSnapshot, PreviewElement, TagCount } from "@/types";
 import { Sidebar, SidebarTagRowDragPreview } from "./Sidebar";
 
 vi.mock("@/lib/commands", async (importOriginal) => ({
@@ -44,7 +44,7 @@ function tag(name: string, count: number): TagCount {
   return { tag: name, count };
 }
 
-/** `count` cards of `prefix`, newest first, as the read lists them. */
+/** `count` elements of `prefix`, newest first, as the read lists them. */
 function slugs(prefix: string, count: number): string[] {
   return Array.from({ length: count }, (_, index) => `${prefix}-${String(index).padStart(3, "0")}`);
 }
@@ -82,7 +82,7 @@ function Harness({ tags, total, previewsPending = false }: {
             orderedTags={tags}
             channelPreviews={channelPreviews}
             previewsPending={previewsPending}
-            totalBlocks={total}
+            totalElements={total}
             isDropDragging={false}
             isCreatingChannel={false}
             onSetCreatingChannel={vi.fn()}
@@ -152,7 +152,7 @@ describe("the sidebar's thumbnail strip (SPEC_SIDEBAR_STRIP.md)", () => {
     expect(tileSlugs("tag:Art")).toEqual(art.slice(0, 4));
     expect(tileSlugs("all")).toEqual(art.slice(0, 4));
 
-    // Widening draws the next cards of the list it has.
+    // Widening draws the next elements of the list it has.
     setSidebarStripWidth(1893);
     expect(tileSlugs("tag:Art")).toEqual(art.slice(0, 53));
     // Narrowing takes the tiles past the edge off the page.
@@ -222,7 +222,7 @@ describe("the sidebar's thumbnail strip (SPEC_SIDEBAR_STRIP.md)", () => {
     expect(reads()).toBe(1);
   });
 
-  it("puts a card an event added in its place and keeps the count by the width", async () => {
+  it("puts an element an event added in its place and keeps the count by the width", async () => {
     const art = slugs("art", 10);
     await renderRead({ __all__: art, Art: art }, [tag("Art", 10)], 10);
     const added = ["art-new", ...art];
@@ -233,7 +233,7 @@ describe("the sidebar's thumbnail strip (SPEC_SIDEBAR_STRIP.md)", () => {
     expect(tileSlugs("tag:Art")).toEqual(added.slice(0, 4));
   });
 
-  it("takes off a card an event removed and draws the next one from the list", async () => {
+  it("takes off an element an event removed and draws the next one from the list", async () => {
     const art = slugs("art", 10);
     await renderRead({ __all__: art, Art: art }, [tag("Art", 10)], 10);
     const removed = art.filter((slug) => slug !== "art-001");
@@ -261,10 +261,10 @@ describe("the sidebar's thumbnail strip (SPEC_SIDEBAR_STRIP.md)", () => {
   });
 
   it("lifts a copy of the row with the row's tiles and placeholders", () => {
-    const cards: PreviewCard[] = slugs("art", 2).map((slug) => ({ slug, url: `/t/${slug}.micro.jpg`, text: false, hasThumb: true }));
+    const elements: PreviewElement[] = slugs("art", 2).map((slug) => ({ slug, url: `/t/${slug}.micro.jpg`, text: false, hasThumb: true }));
     setSidebarStripWidth(200);
     const { container } = render(
-      <SidebarTagRowDragPreview label="Art" count={10} cards={cards} previewsPending />,
+      <SidebarTagRowDragPreview label="Art" count={10} elements={elements} previewsPending />,
     );
     const strip = container.querySelector("[data-sidebar-thumbnail-strip]") as HTMLElement;
     expect(strip.querySelectorAll("[data-sidebar-preview-thumbnail]")).toHaveLength(2);
@@ -296,7 +296,7 @@ describe("the strip's pictures (SPEC_SIDEBAR_STRIP.md, ЛМ4)", () => {
     expect(image).toHaveAttribute("loading", "lazy");
   });
 
-  it("keeps the loading fill without the level and asks again after its card's thumb:updated, never for the full thumbnail", async () => {
+  it("keeps the loading fill without the level and asks again after its element's thumb:updated, never for the full thumbnail", async () => {
     const art = slugs("art", 4);
     await renderRead({ __all__: art, Art: art }, [tag("Art", 4)], 4);
     const tile = tilesOf("tag:Art")[0] as HTMLElement;
@@ -305,11 +305,11 @@ describe("the strip's pictures (SPEC_SIDEBAR_STRIP.md, ЛМ4)", () => {
     expect(tile).toHaveAttribute("data-micro-preview-state", "missing");
     expect(tile.querySelector("img")).toBeNull();
 
-    // Another card's preview changes nothing.
+    // Another element's preview changes nothing.
     announceThumbUpdated("art-002");
     expect(tile.querySelector("img")).toBeNull();
 
-    // The card's own: the page bumps its version and reads again.
+    // The element's own: the page bumps its version and reads again.
     act(() => read.bumpThumbVersion("art-000"));
     announceThumbUpdated("art-000");
     vi.mocked(listChannelPreviews).mockResolvedValueOnce(snapshot(2, { __all__: art, Art: art }));

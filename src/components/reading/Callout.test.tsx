@@ -84,9 +84,9 @@ describe("Callout", () => {
     expect(container.querySelector("[data-disclosure-chevron]")).toHaveClass("text-muted-foreground");
   });
 
-  it("stands in a box on the card zone with a line and the card corner", () => {
+  it("stands in a box on the `bg-card` zone with a line and the element corner", () => {
     const { container } = renderCallout("note");
-    expect(container.querySelector("[data-callout]")).toHaveClass("bg-card", "border", "border-border", "rounded-card", "p-surface", "my-5");
+    expect(container.querySelector("[data-callout]")).toHaveClass("bg-card", "border", "border-border", "rounded-element", "p-surface", "my-5");
     expect(container.querySelector("[data-callout-title]")).toHaveClass("min-h-row", "px-plate", "font-semibold");
     expect(container.querySelector("[data-callout-body]")).toHaveClass("px-plate", "pb-plate");
   });

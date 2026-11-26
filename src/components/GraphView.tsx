@@ -12,9 +12,9 @@ import { forceCollide } from "d3-force";
 import ForceGraph2D, {
   type ForceGraphMethods,
 } from "react-force-graph-2d";
-import { getBlock, listGraphSnapshot } from "@/lib/commands";
+import { getElement, listGraphSnapshot } from "@/lib/commands";
 import { fallbackThumbsRoot } from "@/lib/assets";
-import { useCardPictureVersionsRevision } from "@/lib/pictureVersions";
+import { useElementPictureVersionsRevision } from "@/lib/pictureVersions";
 import { useHoverIntent } from "@/hooks/useHoverIntent";
 import { RestingPointer } from "@/lib/restingPointer";
 import type { GraphPreferences } from "@/lib/graphPreferences";
@@ -40,7 +40,7 @@ import type {
   ProjectionRevision,
 } from "@/types";
 import {
-  CARD_COLLISION_RADIUS,
+  ELEMENT_COLLISION_RADIUS,
   COLLECTION_COLLISION_RADIUS,
   COLLECTION_LABEL_CLICK_SUPPRESS_MS,
   GRAPH_CENTER_DURATION_MS,
@@ -55,7 +55,7 @@ import {
   type GraphCanvasData,
   type GraphCanvasLink,
   type GraphCanvasNode,
-  type GraphCardMenuPoint,
+  type GraphElementMenuPoint,
   type GraphCenterForce,
   type GraphChargeForce,
   type GraphForce,
@@ -63,10 +63,10 @@ import {
   type GraphPreviewTarget,
 } from "./graph/contracts";
 import {
-  cardCornerRadius,
-  cardNodeImage,
+  elementCornerRadius,
+  graphNodeImage,
   isTextPreview,
-  paintCardNode,
+  paintElementNode,
   paintCollectionNode,
   readGraphCanvasTheme,
   readGraphTheme,
@@ -86,18 +86,18 @@ import {
 import { graphNodeScreenSize, graphZoomBounds } from "./graph/nodeSize";
 import { animateCamera, type CameraTarget } from "./graph/cameraAnimation";
 import { systemReducesMotion } from "@/lib/motion";
-import { coverPeekRect, registerPeekGraphSource, usePeekHiddenSlug } from "@/lib/cardPeek";
+import { coverPeekRect, registerPeekGraphSource, usePeekHiddenSlug } from "@/lib/elementPeek";
 import { graphLinkCurvature, graphLinkLineDash } from "./graph/linkStyle";
 import {
   beginDimTransition,
   colorAtOpacity,
   dimProgressAt,
-  graphElementOpacity,
+  graphPartOpacity,
   graphHoverHighlight,
   restingDimTransition,
 } from "./graph/hoverDim";
 import {
-  cardChargeFor,
+  elementChargeFor,
   collectionLabelCollisionForce,
   graphPhysics,
   DRAG_VELOCITY_DECAY,
@@ -107,7 +107,7 @@ export interface GraphViewProps {
   currentCollection?: string;
   vaultPath: string;
   thumbsRootPath?: string;
-  loadedBlocks: LightElement[];
+  loadedElements: LightElement[];
   thumbVersions: ReadonlyMap<string, number>;
   graphPreferences: GraphPreferences;
   /// Where a collection opened by a switch enters when the graph on screen
@@ -119,8 +119,8 @@ export interface GraphViewProps {
   detailOpen?: boolean;
   loadSnapshot?: (scope: GraphScope, options: GraphOptions) => Promise<GraphSnapshot>;
   acceptSnapshotRevision?: (revision: ProjectionRevision) => boolean;
-  onOpenBlock: (block: LightElement | IndexedElement) => void;
-  onOpenCardMenu: (block: LightElement | IndexedElement, point: GraphCardMenuPoint) => void;
+  onOpenElement: (element: LightElement | IndexedElement) => void;
+  onOpenElementMenu: (element: LightElement | IndexedElement, point: GraphElementMenuPoint) => void;
   onNavigateCollection: (collectionRef?: string) => void;
   /// Renames the collection `tag` to the typed name by the sidebar's and the
   /// top row's command; a refused name rejects. Resolves to the collection's
@@ -185,7 +185,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   currentCollection,
   vaultPath,
   thumbsRootPath,
-  loadedBlocks,
+  loadedElements,
   thumbVersions,
   graphPreferences,
   collectionEntry = DEFAULT_GRAPH_COLLECTION_ENTRY,
@@ -194,8 +194,8 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   detailOpen = false,
   loadSnapshot = listGraphSnapshot,
   acceptSnapshotRevision,
-  onOpenBlock,
-  onOpenCardMenu,
+  onOpenElement,
+  onOpenElementMenu,
   onNavigateCollection,
   onRenameCollection,
   onCheckCollectionName,
@@ -203,8 +203,8 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
 }: GraphViewProps, ref) {
   const resolvedThumbsRoot = thumbsRootPath ?? fallbackThumbsRoot(vaultPath);
   // The nodes' pictures are loaded again under their new addresses once a
-  // card's pictures were written again (SPEC_THUMBNAILS.md, «Адрес картинки»).
-  const picturesRevision = useCardPictureVersionsRevision();
+  // element's pictures were written again (SPEC_THUMBNAILS.md, «Адрес картинки»).
+  const picturesRevision = useElementPictureVersionsRevision();
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -216,14 +216,14 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [hoveredCollectionId, setHoveredCollectionId] = useState<string | null>(null);
-  const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
+  const [hoveredElementId, setHoveredElementId] = useState<string | null>(null);
   // Whether the pointer is over the graph's surface. The graph answers hover
-  // only then, and only while no open card covers it (SPEC_GRAPH_VIEW.md,
+  // only then, and only while no open element covers it (SPEC_GRAPH_VIEW.md,
   // «Hover»; SPEC_ELEMENT_STATES.md, С7.10). force-graph keeps the last point
   // its container heard and reads the node under it every frame; it never
   // forgets that point on leave, so a node drifting under it afterwards (the
   // layout cooling after a click, a new snapshot after Connect) opened a
-  // preview over the open card (16.10.2026). True until the pointer first
+  // preview over the open element (16.10.2026). True until the pointer first
   // leaves: before a move over its own surface the library knows no point
   // and hears nothing.
   const [pointerOverGraph, setPointerOverGraph] = useState(true);
@@ -263,17 +263,17 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   const nodeUnderPointerRef = useRef<GraphCanvasNode | null>(null);
   const lastPointerStepAtRef = useRef(-Infinity);
   // The container's box and the app window's size, read at a change of the
-  // preview window's card; while it follows its node only coordinates are read.
+  // preview window's element; while it follows its node only coordinates are read.
   const previewOriginRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
-  // The card the preview window shows, for the menu's freeze below.
+  // The element the preview window shows, for the menu's freeze below.
   const shownPreviewRef = useRef<GraphPreviewTarget | null>(null);
   // The engine's target, the collection force-graph last reported under the
-  // pointer (a card or empty canvas is no target), and the pointer's last
+  // pointer (an element or empty canvas is no target), and the pointer's last
   // point on the graph, where a hover change is reported: the same point is
   // no movement to the engine.
   const collectionUnderPointerRef = useRef<string | null>(null);
-  const intentPointRef = useRef<GraphCardMenuPoint | null>(null);
-  const lastPointerPointRef = useRef<GraphCardMenuPoint | null>(null);
+  const intentPointRef = useRef<GraphElementMenuPoint | null>(null);
+  const lastPointerPointRef = useRef<GraphElementMenuPoint | null>(null);
   const graphScaleRef = useRef(1);
   // Read by the painters on every frame, so it lives outside React state: a
   // fade advances it once per frame without rendering the view.
@@ -327,9 +327,9 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   // The collection's menu, the sidebar row's own (SPEC_MENU_WINDOW.md, Г4).
   const collectionMenuRef = useRef<CollectionMenuHandle>(null);
 
-  const loadedBlocksBySlug = useMemo(() => {
-    return new Map(loadedBlocks.map((block) => [block.slug, block]));
-  }, [loadedBlocks]);
+  const loadedElementsBySlug = useMemo(() => {
+    return new Map(loadedElements.map((element) => [element.slug, element]));
+  }, [loadedElements]);
 
   const canvasTheme = useMemo(() => readGraphCanvasTheme(theme), [theme]);
 
@@ -491,7 +491,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   snapshotRef.current = snapshot;
 
   // A new layout invalidates the density measured for the previous one: sizing
-  // a fresh collection by the old graph's density is what showed small cards
+  // a fresh collection by the old graph's density is what showed small elements
   // first and enlarged them afterwards.
   const graphData = useMemo<GraphCanvasData>(() => {
     const snapshot = snapshotRef.current;
@@ -569,7 +569,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
 
   // What the attended collection keeps lit, worked out when the answer or
   // the snapshot changes and never per frame (SPEC_GRAPH_VIEW.md,
-  // «Приглушение при наведении на коллекцию»). A card dims nothing.
+  // «Приглушение при наведении на коллекцию»). An element dims nothing.
   const hoverHighlight = useMemo(() => {
     if (!attendedCollectionId) return null;
     const hovered = graphData.nodes.find((node) => node.id === attendedCollectionId) ?? null;
@@ -764,15 +764,15 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   }, []);
 
   /// The one place a node's on-screen size is decided. Painting, the pointer
-  /// hit area, the card menu and the hover preview all read it.
+  /// hit area, the element menu and the hover preview all read it.
   ///
-  /// A card has a size in graph coordinates and the camera scales it: nothing
+  /// An element has a size in graph coordinates and the camera scales it: nothing
   /// is measured, nothing is smoothed, and the gesture maps onto the size
   /// exactly. Three earlier models computed this from the graph and each needed
   /// machinery to stay stable — that machinery is what every defect lived in.
   const nodeScreenSizeAt = useCallback((zoom: number) => graphNodeScreenSize(zoom), []);
 
-  // Fixed for the lifetime of the view: they follow from the card's size in
+  // Fixed for the lifetime of the view: they follow from the element's size in
   // graph coordinates and the bounds on what it may become on screen.
   const zoomBounds = useMemo(() => graphZoomBounds(), []);
 
@@ -864,7 +864,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
       const chargeForce = graph.d3Force("charge") as unknown as GraphChargeForce | undefined;
       chargeForce
         ?.strength((node) =>
-          cardChargeFor(node, physics),
+          elementChargeFor(node, physics),
         )
         ?.distanceMax(physics.chargeDistanceMax);
 
@@ -874,7 +874,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
       // the opened collection pinned somewhere else, that pull can never be
       // satisfied: every tick shifts all the free nodes toward the point, the
       // pinned one snaps back, and the mismatch repeats — a steady drift that
-      // drags a collection's cards off screen and stretches its links. Aiming
+      // drags a collection's elements off screen and stretches its links. Aiming
       // the force at the pinned node removes the contradiction: the anchor and
       // the target are the same place, so the layout spreads around it evenly.
       aimCenterForce(graph, focusPositionRef.current);
@@ -885,14 +885,14 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
         const target = endpointNode(link.target);
         return source?.kind === "collection" || target?.kind === "collection"
           ? physics.collectionLinkDistance
-          : physics.cardLinkDistance;
+          : physics.elementLinkDistance;
       });
 
       graph.d3Force(
         "collision",
         forceCollide<GraphCanvasNode>()
           .radius((node) =>
-            node.kind === "collection" ? COLLECTION_COLLISION_RADIUS : CARD_COLLISION_RADIUS,
+            node.kind === "collection" ? COLLECTION_COLLISION_RADIUS : ELEMENT_COLLISION_RADIUS,
           )
           .strength(0.75)
           .iterations(2) as unknown as GraphForce,
@@ -984,11 +984,11 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
 
   const nodesById = useMemo(() => new Map(graphData.nodes.map((node) => [node.id, node])), [graphData.nodes]);
 
-  // The one preview window, as the sidebar's and the open card's panel's
+  // The one preview window, as the sidebar's and the open element's panel's
   // (SPEC_ELEMENT_STATES.md, С7.11). It stands by the node and moves with it.
   const previewWindow = useHoverPreviewWindow<GraphPreviewTarget, LightElement | IndexedElement>({
     intent: nodePointer,
-    readCard: async (slug) => loadedBlocksBySlug.get(slug) ?? getBlock(slug),
+    readElement: async (slug) => loadedElementsBySlug.get(slug) ?? getElement(slug),
     place: (target, height, moment) => {
       const graph = graphRef.current;
       const container = containerRef.current;
@@ -1052,13 +1052,13 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   }, [nodePointer]);
 
   /// What the pointer's own step answers: the node under it now, as force-graph
-  /// last told it. The pill and the card's edge outline at once; the dimming
+  /// last told it. The pill and the element's edge outline at once; the dimming
   /// waits for the engine; the preview window takes its target.
   const answerNodeUnderPointer = useCallback(() => {
     const node = nodeUnderPointerRef.current;
     reportCollectionUnderPointer(node?.kind === "collection" ? node.id : null);
     setHoveredCollectionId(node?.kind === "collection" ? node.id : null);
-    setHoveredCardId(node?.kind === "element" ? node.id : null);
+    setHoveredElementId(node?.kind === "element" ? node.id : null);
     previewWindow.pointer(node?.kind === "element" && node.slug ? { key: node.id, slug: node.slug } : null);
   }, [previewWindow, reportCollectionUnderPointer]);
 
@@ -1068,10 +1068,10 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     nodePointer.suspend("drag", dragging);
   }, [dragging, nodePointer]);
 
-  // The pointer left the graph or an open card covers it: nothing on the
-  // graph is hovered any more, the card preview closes, and to the hover
+  // The pointer left the graph or an open element covers it: nothing on the
+  // graph is hovered any more, the element preview closes, and to the hover
   // intent engine the pointer has left, so a collection's dimming clears
-  // after its leave grace (С7.4). An open card menu keeps the hover until it
+  // after its leave grace (С7.4). An open element menu keeps the hover until it
   // closes (`Hover`, freeze); its release lands here again.
   useEffect(() => {
     if (graphAnswersPointer || hoverPreviewFrozen) return;
@@ -1079,8 +1079,8 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     nodeUnderPointerRef.current = null;
     nodePointer.leave();
     setHoveredCollectionId(null);
-    setHoveredCardId(null);
-    // Under an open card it goes at once; off the graph it fades in place.
+    setHoveredElementId(null);
+    // Under an open element it goes at once; off the graph it fades in place.
     if (detailOpen) closePreview();
     else previewWindow.leave();
   }, [closePreview, detailOpen, graphAnswersPointer, hoverPreviewFrozen, nodePointer, previewWindow]);
@@ -1135,18 +1135,18 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
       }
       if (!node.slug) return;
 
-      const loaded = loadedBlocksBySlug.get(node.slug);
+      const loaded = loadedElementsBySlug.get(node.slug);
       if (loaded) {
-        onOpenBlock(loaded);
+        onOpenElement(loaded);
         return;
       }
 
-      const full = await getBlock(node.slug);
+      const full = await getElement(node.slug);
       if (full) {
-        onOpenBlock(full);
+        onOpenElement(full);
       }
     },
-    [closePreview, loadedBlocksBySlug, onNavigateCollection, onOpenBlock],
+    [closePreview, loadedElementsBySlug, onNavigateCollection, onOpenElement],
   );
 
   const handleNodeRightClick = useCallback(
@@ -1168,18 +1168,18 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
       setSelectedNodeId(node.id);
 
       const point = { x: event.clientX, y: event.clientY };
-      const loaded = loadedBlocksBySlug.get(node.slug);
+      const loaded = loadedElementsBySlug.get(node.slug);
       if (loaded) {
-        onOpenCardMenu(loaded, point);
+        onOpenElementMenu(loaded, point);
         return;
       }
 
-      const full = await getBlock(node.slug);
+      const full = await getElement(node.slug);
       if (full) {
-        onOpenCardMenu(full, point);
+        onOpenElementMenu(full, point);
       }
     },
-    [loadedBlocksBySlug, onOpenCardMenu],
+    [loadedElementsBySlug, onOpenElementMenu],
   );
 
   const suppressCollectionClickAfterDrag = useCallback((node: GraphCanvasNode) => {
@@ -1294,10 +1294,10 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     ? collectionPillBox(nameTargetNode, 1).width
     : 0;
 
-  // SPEC_ELEMENT_PEEK.md, О14: the card the open card's window grew
+  // SPEC_ELEMENT_PEEK.md, О14: the element the open element's window grew
   // out of leaves its place empty while the window stands for it.
   const peekHiddenSlug = usePeekHiddenSlug();
-  // Where a card's node stands and what it draws, for the open card's window
+  // Where an element's node stands and what it draws, for the open element's window
   // to grow out of it and shrink back into it (О10, О11). Read through a ref:
   // the reader is registered once.
   const peekSourceStateRef = useRef({ nodes: graphData.nodes, canvasTheme, resolvedThumbsRoot, thumbVersions, renderThumbnails });
@@ -1312,7 +1312,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     const point = graph.graph2ScreenCoords(node.x, node.y);
     const size = graphNodeScreenSize(graph.zoom());
     const rect = { x: box.left + point.x - size / 2, y: box.top + point.y - size / 2, width: size, height: size };
-    const image = cardNodeImage(node, {
+    const image = graphNodeImage(node, {
       imageCache: imageCacheRef.current,
       thumbsRootPath: state.resolvedThumbsRoot,
       thumbVersion: state.thumbVersions.get(slug) ?? 0,
@@ -1322,8 +1322,8 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     const picture = image && !isTextPreview(node) ? image : null;
     return {
       rect,
-      radius: cardCornerRadius(size),
-      // A card without a picture stands on the chrome's plane (canvas.ts).
+      radius: elementCornerRadius(size),
+      // An element without a picture stands on the chrome's plane (canvas.ts).
       fill: picture ? "var(--card)" : state.canvasTheme.chromeFill,
       media: picture
         ? {
@@ -1345,14 +1345,14 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
       // The field stands in the pill's place, as wide as its text.
       if (node.id === nameFieldNodeId) return;
       const selected = selectedNodeId === node.id;
-      // Hover alone decides it: a selected card or the opened collection
+      // Hover alone decides it: a selected element or the opened collection
       // outside the hovered collection's part dims like any other node, and
       // keeps its outline.
       // Collections never dim (user's decision of 16.10.2026): only the
-      // cards outside the hovered collection's part fade.
+      // elements outside the hovered collection's part fade.
       const opacity = node.kind === "collection"
         ? 1
-        : graphElementOpacity(
+        : graphPartOpacity(
           dimTransitionRef.current,
           "node",
           node.id,
@@ -1373,12 +1373,12 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
         ctx.restore();
         return;
       }
-      paintCardNode(ctx, node, {
+      paintElementNode(ctx, node, {
         globalScale,
         screenSize: nodeScreenSizeAt(globalScale),
         // Size no longer animates, so the level follows it directly.
         targetScreenSize: nodeScreenSizeAt(globalScale),
-        hovered: hoveredCardId === node.id,
+        hovered: hoveredElementId === node.id,
         canvasTheme,
         imageCache: imageCacheRef.current,
         thumbsRootPath: resolvedThumbsRoot,
@@ -1394,7 +1394,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
       peekHiddenSlug,
       focusNodeId,
       hoverHighlight,
-      hoveredCardId,
+      hoveredElementId,
       hoveredCollectionId,
       imageVersion,
       nameFieldNodeId,
@@ -1430,7 +1430,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   // The arrows take this colour too: the graph sets no arrow colour of its own.
   const linkColorAt = useMemo(() => colorAtOpacity(canvasTheme.linkDefault), [canvasTheme.linkDefault]);
   const linkColor = useCallback(
-    (link: GraphCanvasLink) => linkColorAt(graphElementOpacity(
+    (link: GraphCanvasLink) => linkColorAt(graphPartOpacity(
       dimTransitionRef.current,
       "link",
       link.id,
@@ -1516,7 +1516,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
           vaultPath={vaultPath}
           thumbsRootPath={thumbsRootPath}
           thumbVersions={thumbVersions}
-          attribute="data-graph-card-hover-preview"
+          attribute="data-graph-element-hover-preview"
         />
       ) : null}
       {/* The graph is a pointer surface: selection, opening and panning are
@@ -1564,7 +1564,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
               // answers, and what answered the node before lets go.
               reportCollectionUnderPointer(null);
               setHoveredCollectionId(null);
-              setHoveredCardId(null);
+              setHoveredElementId(null);
               previewWindow.pointer(null);
             }}
             onNodeDrag={(node) => {

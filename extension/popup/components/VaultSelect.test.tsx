@@ -114,15 +114,15 @@ describe("VaultSelect", () => {
 
     for (const name of ["Reveal in Finder", "Add space"]) {
       const action = screen.getByRole("menuitem", { name });
-      const slot = action.querySelector("[data-card-menu-icon-slot]");
+      const slot = action.querySelector("[data-menu-icon-slot]");
       // Leading icon in the shared slot, exactly like the desktop switcher.
       expect(action.firstElementChild).toBe(slot);
       expect(slot?.querySelector("svg")).not.toBeNull();
     }
     // Space rows keep the same slot empty so the menu holds one text column.
     const row = screen.getByRole("menuitem", { name: "Journal" });
-    expect(row.querySelector("[data-card-menu-icon-slot]")).not.toBeNull();
-    expect(row.querySelector("[data-card-menu-icon-slot] svg")).toBeNull();
+    expect(row.querySelector("[data-menu-icon-slot]")).not.toBeNull();
+    expect(row.querySelector("[data-menu-icon-slot] svg")).toBeNull();
   });
 
   it("reveals the current space and closes the menu", async () => {

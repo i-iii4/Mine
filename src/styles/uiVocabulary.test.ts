@@ -1,7 +1,9 @@
 // The dictionary of entities (DESIGN_SYSTEM.md, «Словарь сущностей»): every
 // string a person reads says Space, Collection and Element. The old words
-// `card(s)`, `block(s)`, `channel(s)` and `vault(s)` stay the names of the
-// code, never of what is on screen or what a screen reader says.
+// `channel(s)` and `vault(s)` stay the names of the code, never of what is on
+// screen or what a screen reader says; the old names of an element left the
+// code as well (SPEC_ELEMENT_NAMING.md), and the test still keeps them off
+// the screen.
 //
 // The test reads the sources, in the manner of motionRoles.test.ts: the
 // page's TS and TSX under src/ without tests, their helpers and the dev
@@ -21,7 +23,7 @@ import * as ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 /** An old word on its own: not a part of a class, an attribute, a path or a
- *  key such as `bg-card`, `data-block-slug`, `/channel/`, `Card.md`. */
+ *  key such as `bg-card`, `data-element-slug`, `/channel/`, `Elements/Note.md`. */
 const OLD_WORD = /(?<![-\w/.=[$#@])(?:cards?|blocks?|channels?|vaults?)(?![-\w/=\]]|\.\w)/i;
 
 /** Attributes a person reads or a screen reader says. */
@@ -70,13 +72,7 @@ const FOREIGN_TERMS: ReadonlyArray<{ phrase: RegExp; reason: string }> = [
 
 /** Visible strings that keep an old word, each for its reason. The file and
  *  the whole text are named, so a new string never hides behind an entry. */
-const EXCEPTIONS: ReadonlyArray<{ file: string; text: string; reason: string }> = [
-  {
-    file: "src/components/DetailView.tsx",
-    text: "Could not load the open card ahead of the first card:",
-    reason: "the title of a line in the developer's console, held in a constant (DETAIL_PRELOAD_FAILED_TITLE)",
-  },
-];
+const EXCEPTIONS: ReadonlyArray<{ file: string; text: string; reason: string }> = [];
 
 interface Source {
   file: string;
@@ -173,8 +169,8 @@ function silent(node: ts.Node): boolean {
 }
 
 /** A list of classes: at least half of its words carry `-`, `:` or `[`,
- *  as `block min-w-0 text-sm` does and a sentence does not. Its `block` is
- *  the CSS display, not an element. */
+ *  as `flex min-w-0 text-sm` does and a sentence does not. A display class
+ *  in it is the CSS display, not an element. */
 function classList(text: string): boolean {
   const words = text.trim().split(/\s+/);
   return words.filter((word) => /[-:[]/.test(word)).length * 2 >= words.length;
@@ -294,8 +290,8 @@ describe("the dictionary of entities in visible strings (DESIGN_SYSTEM.md, «С�
     expect(oldWord("Delete 3 cards?")).toBe("cards");
     expect(oldWord("No vault selected")).toBe("vault");
     expect(oldWord("Channels")).toBe("Channels");
-    expect(oldWord("rounded-card bg-card")).toBeNull();
-    expect(oldWord("[data-block-slug]")).toBeNull();
+    expect(oldWord("rounded-element bg-card")).toBeNull();
+    expect(oldWord("[data-element-slug]")).toBeNull();
     expect(oldWord("/channel/${…}")).toBeNull();
     expect(oldWord("Cards/Example.md")).toBeNull();
     expect(oldWord("Copy code block")).toBeNull();

@@ -10,7 +10,7 @@ import { displayChoice, displaySpec } from "@/lib/displayMenu";
 import { MENU_BLINK_ATTRIBUTE, setMenuBlinkMsForTests } from "@/lib/menuBlink";
 import { menuItem } from "@/lib/menuSpec";
 import { MOTION_MENU_BLINK_MS } from "@/lib/motion";
-import { mediaAssetSpec, newCardSpec, sourceVideoSpec } from "@/lib/openCardMenus";
+import { mediaAssetSpec, newElementSpec, sourceVideoSpec } from "@/lib/openElementMenus";
 import type { MenuAnswer, MenuSpec } from "@/types";
 import { MenuSpecView, menuSurfaceClass, type MenuDispatch } from "./MenuSpecView";
 
@@ -21,7 +21,7 @@ const PICKER: MenuSpec = {
     id: "connect.picker",
     widget: {
       kind: "collection_picker",
-      element: "card",
+      element: "element",
       selected: ["Web"],
       collections: [{ name: "Web", count: 3 }, { name: "Read", count: 1 }],
       current: null,
@@ -121,7 +121,7 @@ describe("a menu described as data", () => {
     const surface = field.closest("[data-floating-menu]");
     expect(surface?.getAttribute("data-floating-menu")).toBe("search");
     expect(surface?.className).toContain("p-0");
-    // Web is the card's: the press disconnects it. Read is not: it connects.
+    // Web is the element's: the press disconnects it. Read is not: it connects.
     fireEvent.click(screen.getByText("Web"));
     fireEvent.click(screen.getByText("Read"));
     await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(2));
@@ -208,13 +208,13 @@ describe("a selection's menu", () => {
     expect(rows()).toEqual(["—", "Connect", "Delete", "—"]);
   });
 
-  it("ticks what every selected card is in, and connects or disconnects them all", async () => {
+  it("ticks what every selected element is in, and connects or disconnects them all", async () => {
     const dispatch = answers({ kind: "membership", made: true });
     render(<InDropdown spec={GROUP} dispatch={dispatch} />);
     const connect = (await screen.findByText("Connect")).closest<HTMLElement>("[role='menuitem']");
     fireEvent.keyDown(connect as HTMLElement, { key: "ArrowRight" });
     await screen.findByPlaceholderText("Search collections...");
-    // Web is every card's: the press disconnects them all. Read is not: the
+    // Web is every element's: the press disconnects them all. Read is not: the
     // press connects them all.
     fireEvent.click(screen.getByText("Web"));
     fireEvent.click(screen.getByText("Read"));
@@ -226,7 +226,7 @@ describe("a selection's menu", () => {
   });
 });
 
-describe("an open card's menus", () => {
+describe("an open element's menus", () => {
   const TAGS = [{ tag: "Web", count: 3 }, { tag: "Read", count: 1 }];
 
   it("dims a command that cannot be chosen now, and sends no choice of it", async () => {
@@ -273,9 +273,9 @@ describe("an open card's menus", () => {
     expect(waiting.className).not.toContain("text-destructive");
   });
 
-  it("lists where a new card goes, the feed's collection first, and creates the card on a choice", async () => {
+  it("lists where a new element goes, the feed's collection first, and creates the element on a choice", async () => {
     const dispatch = answers();
-    renderMenu(newCardSpec(TAGS, "Read"), dispatch);
+    renderMenu(newElementSpec(TAGS, "Read"), dispatch);
     await screen.findByPlaceholderText("Search collections...");
     expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual(["Everything", "Read", "Web"]);
     fireEvent.click(screen.getByText("Everything"));
@@ -295,9 +295,9 @@ describe("an open card's menus", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("offers to create a collection no row matches, and says why a card could not be made", async () => {
+  it("offers to create a collection no row matches, and says why an element could not be made", async () => {
     const dispatch = answers({ kind: "failed", message: "The note changed. Select the text again." });
-    renderMenu(newCardSpec(TAGS, null), dispatch);
+    renderMenu(newElementSpec(TAGS, null), dispatch);
     const search = await screen.findByPlaceholderText("Search collections...");
     fireEvent.change(search, { target: { value: "Later" } });
     fireEvent.click(await screen.findByText("Create “Later”"));
@@ -331,8 +331,8 @@ describe("the chrome's menus", () => {
     const newest = await screen.findByRole("menuitemradio", { name: "Newest first" });
     const oldest = screen.getByRole("menuitemradio", { name: "Oldest first" });
     expect([newest.getAttribute("aria-checked"), oldest.getAttribute("aria-checked")]).toEqual(["true", "false"]);
-    expect(newest.querySelector("[data-card-menu-icon-slot] svg")).not.toBeNull();
-    expect(oldest.querySelector("[data-card-menu-icon-slot] svg")).toBeNull();
+    expect(newest.querySelector("[data-menu-icon-slot] svg")).not.toBeNull();
+    expect(oldest.querySelector("[data-menu-icon-slot] svg")).toBeNull();
     const group = newest.closest("[role='group']") as HTMLElement;
     expect(captionOf(group)).toBe("Sort");
     expect(Array.from(group.querySelectorAll("[role='menuitemradio']"))).toEqual([newest, oldest]);
@@ -387,13 +387,13 @@ describe("the chrome's menus", () => {
     };
     renderMenu(spec, answers());
     const remove = await screen.findByRole("menuitem", { name: /Remove Space/ });
-    expect(remove.querySelector("[data-card-menu-icon-slot] svg")).not.toBeNull();
+    expect(remove.querySelector("[data-menu-icon-slot] svg")).not.toBeNull();
     const detail = remove.querySelector("[data-menu-detail]");
     expect(detail?.textContent).toBe("Files stay on disk");
     expect(detail?.className).toContain("text-muted-foreground");
     expect(remove.textContent).toBe("Remove SpaceFiles stay on disk");
     const menus = screen.getByText("Menus").closest<HTMLElement>("[role='menuitem']");
-    expect(menus?.querySelector("[data-card-menu-icon-slot]")).toBeNull();
+    expect(menus?.querySelector("[data-menu-icon-slot]")).toBeNull();
     expect(menus?.getAttribute("aria-haspopup")).toBe("menu");
   });
 
@@ -404,8 +404,8 @@ describe("the chrome's menus", () => {
     };
     renderMenu(sections, answers());
     const plain = await screen.findByRole("menuitem", { name: "Appearance" });
-    expect(plain.querySelector("[data-card-menu-icon-slot]")).toBeNull();
+    expect(plain.querySelector("[data-menu-icon-slot]")).toBeNull();
     expect(plain.textContent).toBe("Appearance");
-    expect(screen.getByRole("menuitem", { name: "Reveal in Finder" }).firstElementChild?.hasAttribute("data-card-menu-icon-slot")).toBe(true);
+    expect(screen.getByRole("menuitem", { name: "Reveal in Finder" }).firstElementChild?.hasAttribute("data-menu-icon-slot")).toBe(true);
   });
 });

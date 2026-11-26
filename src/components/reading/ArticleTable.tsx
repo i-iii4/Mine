@@ -25,7 +25,7 @@ function sameLayout(left: TableLayout | null, right: TableLayout): boolean {
 }
 
 /** How the page sets each style of a cell's text, read from the table and
- *  its first cell, measured on a canvas as the feed measures its cards. */
+ *  its first cell, measured on a canvas as the feed measures its elements. */
 function pageMeasure(table: HTMLTableElement): (TableMeasure & { outerBorder: number }) | null {
   const cell = table.querySelector<HTMLTableCellElement>("th, td");
   const context = table.ownerDocument.createElement("canvas").getContext("2d");
@@ -64,13 +64,13 @@ function pageMeasure(table: HTMLTableElement): (TableMeasure & { outerBorder: nu
  *  Л9.12); the reading mode lends none of it. */
 export interface ArticleTableEditing {
   /** While set, the widths are measured once for each value and then kept:
-   *  they do not follow the table's text, its block or its font until the
+   *  they do not follow the table's text, its box or its font until the
    *  value changes or goes. */
   freezeKey?: number | null;
   /** The text of every column, for a table drawn only in part: its widths
    *  stand on all its rows, not on the drawn ones. */
   columns?: TableColumnText[] | null;
-  /** The block that scrolls the table sideways. */
+  /** The box that scrolls the table sideways. */
   scrollRef?: Ref<HTMLDivElement>;
 }
 
@@ -79,15 +79,15 @@ export interface ArticleTableEditing {
  * content (`tableLayout.ts`), set by a `<colgroup>` at `table-layout:
  * fixed`, laid out again when the column or the article's font changes. It
  * stands at the column's left edge, no wider than its natural width, and a
- * table wider than its budget scrolls sideways inside its own block, the
- * header row with the body; the page never does. The block dissolves the
+ * table wider than its budget scrolls sideways inside its own box, the
+ * header row with the body; the page never does. The box dissolves the
  * edges that hide columns past them, as the tab bar's strip does
- * (DESIGN_SYSTEM.md, «Растворение кромок»): the mask lies on the block,
+ * (DESIGN_SYSTEM.md, «Растворение кромок»): the mask lies on the box,
  * so the table's lines dissolve with its text. The budget is the width of
- * the block it stands in: the column, or the content of a list, quote,
+ * the box it stands in: the column, or the content of a list, quote,
  * callout or footnote (Ч5.4; user's decision of 18.10.2026 on В1: a table
  * stays in the column). A table from HTML with merged cells keeps the
- * browser's own layout in the same block.
+ * browser's own layout in the same box.
  */
 export function ArticleTable({
   node,
@@ -107,10 +107,10 @@ export function ArticleTable({
   const { edges, sync } = useHiddenEdges(wrapperRef);
   // The key the widths were measured for while frozen.
   const measuredFor = useRef<number | null>(null);
-  const setWrapper = useCallback((element: HTMLDivElement | null) => {
-    wrapperRef.current = element;
-    if (typeof scrollRef === "function") scrollRef(element);
-    else if (scrollRef) scrollRef.current = element;
+  const setWrapper = useCallback((node: HTMLDivElement | null) => {
+    wrapperRef.current = node;
+    if (typeof scrollRef === "function") scrollRef(node);
+    else if (scrollRef) scrollRef.current = node;
   }, [scrollRef]);
 
   useLayoutEffect(() => {
@@ -121,7 +121,7 @@ export function ArticleTable({
       setLayout(null);
       return undefined;
     }
-    // The block's width the columns were laid out for: only its width and
+    // The box's width the columns were laid out for: only its width and
     // the font decide them, and a long table drawn in part changes its
     // height on every scroll (SPEC_EDITING.md, Л9.12), where measuring the
     // text of all its rows again would cost a frame.
@@ -136,7 +136,7 @@ export function ArticleTable({
     };
     lay();
     measuredFor.current = freezeKey;
-    // Frozen widths follow neither the block nor the font.
+    // Frozen widths follow neither the box nor the font.
     if (freezeKey !== null) return undefined;
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       if (wrapper.clientWidth !== laidWidth) lay();

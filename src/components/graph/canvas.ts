@@ -1,18 +1,18 @@
 import { collectionRefLabel } from "@/lib/collections";
 import { SYSTEM_SANS_STACK } from "@/lib/fontChoice";
-import { parsePreviewManifest } from "@/lib/cardLayout";
+import { parsePreviewManifest } from "@/lib/elementLayout";
 import {
   graphFullThumbnailUrl,
   graphThumbLevelFor,
   graphThumbnailUrl,
 } from "./interaction";
 import {
-  CARD_THUMBNAIL_SIZE,
+  ELEMENT_THUMBNAIL_SIZE,
   COLLECTION_FONT_SIZE,
   COLLECTION_HEIGHT,
   COLLECTION_PAD_X,
-  GRAPH_CARD_RADIUS_MAX_PX,
-  GRAPH_CARD_RADIUS_RATIO,
+  GRAPH_ELEMENT_RADIUS_MAX_PX,
+  GRAPH_ELEMENT_RADIUS_RATIO,
   GRAPH_PALETTE,
   type GraphCanvasNode,
   type GraphCanvasTheme,
@@ -20,17 +20,17 @@ import {
 } from "./contracts";
 
 /**
- * The decoded picture a card node draws, if any. Levels in order of
+ * The decoded picture an element node draws, if any. Levels in order of
  * preference for this size, then whatever else is already decoded. Falling
  * back down a level is free; falling back to the full thumbnail is the last
- * resort, and it exists because a card whose levels are missing entirely used
+ * resort, and it exists because an element whose levels are missing entirely used
  * to draw as a dark square. Chosen from where the size is heading, not from
  * where it is: an animated size crosses the level threshold on its way, and
  * picking by the current value would swap the picture back and forth during
- * the transition. The open card's window reads the same picture to grow out
+ * the transition. The open element's window reads the same picture to grow out
  * of the node (SPEC_ELEMENT_PEEK.md, О10).
  */
-export function cardNodeImage(
+export function graphNodeImage(
   node: GraphCanvasNode,
   options: {
     imageCache: Map<string, HTMLImageElement>;
@@ -57,7 +57,7 @@ export function cardNodeImage(
   return null;
 }
 
-export function paintCardNode(
+export function paintElementNode(
   ctx: CanvasRenderingContext2D,
   node: PositionedGraphCanvasNode,
   options: {
@@ -70,13 +70,13 @@ export function paintCardNode(
     selected: boolean;
     hovered: boolean;
     /// Screen size of the node, from `graphNodeScreenSize`. Passed in rather
-    /// than computed here so that painting, the pointer hit area, the card menu
+    /// than computed here so that painting, the pointer hit area, the element menu
     /// and the hover preview cannot disagree about where a node ends.
     screenSize: number;
     /// Where that size is heading. Only the thumbnail level reads it.
     targetScreenSize: number;
-    /// 1, or less while a hovered collection dims this card
-    /// (`graphElementOpacity`).
+    /// 1, or less while a hovered collection dims this element
+    /// (`graphPartOpacity`).
     opacity: number;
   },
 ) {
@@ -84,12 +84,12 @@ export function paintCardNode(
   const x = node.x - size / 2;
   const y = node.y - size / 2;
 
-  const image = cardNodeImage(node, options);
+  const image = graphNodeImage(node, options);
 
-  // Corners round as the card grows. At 32 pixels a radius is noise; at the
+  // Corners round as the element grows. At 32 pixels a radius is noise; at the
   // ceiling a square corner reads as sharp against everything else in the
   // interface, which is rounded.
-  const radius = cardCornerRadius(options.screenSize) / options.globalScale;
+  const radius = elementCornerRadius(options.screenSize) / options.globalScale;
   const textPreview = image !== null && isTextPreview(node);
   roundedRectPath(ctx, x, y, size, size, radius);
   dimFootprint(ctx, options.canvasTheme, options.opacity);
@@ -99,7 +99,7 @@ export function paintCardNode(
     drawImageCover(ctx, image, x, y, size, size);
     ctx.restore();
   } else {
-    // A text thumbnail and a card with no picture stand on the second level
+    // A text thumbnail and an element with no picture stand on the second level
     // of the chrome, `--chrome`, the plane of the page row under the tab bar
     // (user's decision of 09.10.2026). The text is the foreground: the glyphs
     // of the thumbnail take `--foreground` (`tintedTextPreview`).
@@ -113,22 +113,22 @@ export function paintCardNode(
     }
   }
 
-  // The buttons' edge on every card, a picture too (user's decision of
+  // The buttons' edge on every element, a picture too (user's decision of
   // 22.10.2026, the sidebar's thumbnails alike; it was the secondary
-  // button's 1px frame of 09.10.2026): 0.5px inside the card's outline, a
+  // button's 1px frame of 09.10.2026): 0.5px inside the element's outline, a
   // step off the face at rest, off the face with the state layer under the
   // pointer and while selected.
   const highlighted = options.selected || options.hovered;
   const edge = 0.5 / options.globalScale;
   roundedRectPath(ctx, x + edge / 2, y + edge / 2, size - edge, size - edge, Math.max(0, radius - edge / 2));
   ctx.lineWidth = edge;
-  ctx.strokeStyle = highlighted ? options.canvasTheme.cardHoverOutline : options.canvasTheme.cardOutline;
+  ctx.strokeStyle = highlighted ? options.canvasTheme.elementHoverOutline : options.canvasTheme.elementOutline;
   ctx.stroke();
 }
 
 /// A dimmed node is the node seen through the canvas veil, not a translucent
 /// node: its footprint, the current path, is first covered with the canvas,
-/// so the lines that end under a pill or pass under a card do not show
+/// so the lines that end under a pill or pass under an element do not show
 /// through it; then everything the node paints is drawn at `opacity`
 /// (SPEC_GRAPH_VIEW.md, «Приглушение при наведении на коллекцию»). The caller
 /// restores the context.
@@ -170,16 +170,16 @@ function tintedTextPreview(image: HTMLImageElement, color: string): HTMLImageEle
   return canvas;
 }
 
-/// Corner radius for a card drawn at this on-screen size, in screen pixels.
+/// Corner radius for an element drawn at this on-screen size, in screen pixels.
 ///
-/// Measured from the floor size, not from zero: a card at 32 pixels takes a
+/// Measured from the floor size, not from zero: an element at 32 pixels takes a
 /// square corner, because a radius there is three physical pixels on a retina
 /// screen and reads as a blur rather than as rounding. Growth from that point
 /// is proportional and capped at the radius the rest of the interface uses, so
 /// the corner arrives gradually instead of appearing at a threshold.
-export function cardCornerRadius(screenSize: number): number {
-  const grown = Math.max(0, screenSize - CARD_THUMBNAIL_SIZE);
-  return Math.min(GRAPH_CARD_RADIUS_MAX_PX, grown * GRAPH_CARD_RADIUS_RATIO);
+export function elementCornerRadius(screenSize: number): number {
+  const grown = Math.max(0, screenSize - ELEMENT_THUMBNAIL_SIZE);
+  return Math.min(GRAPH_ELEMENT_RADIUS_MAX_PX, grown * GRAPH_ELEMENT_RADIUS_RATIO);
 }
 
 export function paintCollectionNode(
@@ -194,7 +194,7 @@ export function paintCollectionNode(
     // nobody asked for.
     highlighted: boolean;
     /// 1, or less while another collection is hovered
-    /// (`graphElementOpacity`).
+    /// (`graphPartOpacity`).
     opacity: number;
   },
 ) {
@@ -281,7 +281,7 @@ function collectionLabel(node: GraphCanvasNode): string {
   return collectionRefLabel(node.collection_ref ?? node.label);
 }
 
-/** Whether a card node's picture is a text thumbnail, drawn tinted on the
+/** Whether an element node's picture is a text thumbnail, drawn tinted on the
  *  chrome's plane rather than as a picture. */
 export function isTextPreview(node: GraphCanvasNode): boolean {
   const manifest = parsePreviewManifest({ preview_manifest: node.preview_manifest });
@@ -336,7 +336,7 @@ export function readGraphCanvasTheme(mode: "light" | "dark"): GraphCanvasTheme {
   probe.style.outlineColor = "var(--component-fill-hover)";
   probe.style.outlineStyle = "solid";
   probe.style.outlineWidth = "1px";
-  // The cards' edge, the buttons' (К10), off the card's face `--chrome`.
+  // The elements' edge, the buttons' (К10), off the element's face `--chrome`.
   probe.style.textDecorationColor =
     "oklch(from var(--chrome) clamp(0, calc(l + var(--macos-outline-step)), 1) 0 0)";
   probe.style.columnRuleColor =
@@ -351,8 +351,8 @@ export function readGraphCanvasTheme(mode: "light" | "dark"): GraphCanvasTheme {
   const border = resolvedCanvasColor(mutedStyle.borderTopColor, fallback.border);
   const mutedText = resolvedCanvasColor(mutedStyle.color, fallback.mutedText);
   const hoverOutline = resolvedCanvasColor(mutedStyle.outlineColor, fallback.hoverOutline);
-  const cardOutline = resolvedCanvasColor(mutedStyle.textDecorationColor, fallback.cardOutline);
-  const cardHoverOutline = resolvedCanvasColor(mutedStyle.columnRuleColor, fallback.cardHoverOutline);
+  const elementOutline = resolvedCanvasColor(mutedStyle.textDecorationColor, fallback.elementOutline);
+  const elementHoverOutline = resolvedCanvasColor(mutedStyle.columnRuleColor, fallback.elementHoverOutline);
 
   probe.style.color = "var(--foreground)";
   const foregroundText = resolvedCanvasColor(
@@ -375,8 +375,8 @@ export function readGraphCanvasTheme(mode: "light" | "dark"): GraphCanvasTheme {
     mutedText,
     foregroundText,
     hoverOutline,
-    cardOutline,
-    cardHoverOutline,
+    elementOutline,
+    elementHoverOutline,
     canvasFill,
   };
 }
@@ -391,8 +391,8 @@ function graphCanvasThemeFallback(mode: "light" | "dark"): GraphCanvasTheme {
         mutedText: "#9a9a9a",
         foregroundText: "#fafafa",
         hoverOutline: "#343434",
-        cardOutline: "#2b2b2b",
-        cardHoverOutline: "#363636",
+        elementOutline: "#2b2b2b",
+        elementHoverOutline: "#363636",
         canvasFill: "#090909",
       }
     : {
@@ -403,8 +403,8 @@ function graphCanvasThemeFallback(mode: "light" | "dark"): GraphCanvasTheme {
         mutedText: "#777777",
         foregroundText: "#0a0a0a",
         hoverOutline: "#e7e7e7",
-        cardOutline: "#ececec",
-        cardHoverOutline: "#e2e2e2",
+        elementOutline: "#ececec",
+        elementHoverOutline: "#e2e2e2",
         canvasFill: "#ffffff",
       };
 }

@@ -61,18 +61,18 @@ video {
   -webkit-user-drag: none;
 }
 
-/* Feed-card media rounding — controlled from one place via --radius-media.
-   Independent of the card-corner setting: thumbnails sit edge to edge in the
+/* Feed-element media rounding — controlled from one place via --radius-media.
+   Independent of the element-corner setting: thumbnails sit edge to edge in the
    grid, where rounded corners read as noise. */
-[data-block-slug] img,
-[data-block-slug] video {
+[data-element-slug] img,
+[data-element-slug] video {
   border-radius: var(--radius-media);
 }
 
-/* An expanded card shows one standalone image, so it takes the card corner. */
+/* An expanded element shows one standalone image, so it takes the element corner. */
 [data-detail-article-column] img,
 [data-detail-article-column] video {
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-element);
 }
 
 /* Graph cursor policy. The force-graph stylesheet marks nodes `.clickable`
@@ -117,7 +117,7 @@ select,
 }
 
 /* Each picture or video of a media-only paragraph on its own row, centred in
-   the article's column (SPEC_FRONTEND.md, «Раскладка открытой карточки», Р5);
+   the article's column (SPEC_FRONTEND.md, «Раскладка открытого элемента», Р5);
    a note embed among them the same, with the same gap
    (SPEC_READING_MODE.md, Ч11.3). */
 [data-article-media-stack] > [data-detail-media-action-frame] {
@@ -146,9 +146,9 @@ select,
    of motion in the CSS. Отклик answers, appears and fades (enter, exit, E);
    Поверхность is a window, the search, the sidebar and their scrims
    (surface-enter, surface-exit, E); Перемещение carries a thing from place
-   to place (move, the move curve), and so does a spring at Minimal. The card
+   to place (move, the move curve), and so does a spring at Minimal. The element
    lift keeps its own curves outside the roles (РД5). motion.ts holds the
-   same times and curves, cardPeek.ts the card window's step and scale; a
+   same times and curves, elementPeek.ts the element window's step and scale; a
    test keeps them equal (РД8).
 
    The mode is an ancestor's attribute, not only the root's: the clipper's
@@ -162,7 +162,7 @@ select,
    the frame and the wash, the rows, the hint, the tooltips.
    Minimal changes no token: it replaces only the heavy motions of a press,
    the flights and the springs, and code does that (motion.ts,
-   `springMotion`; cardPeek.ts). Off stands the result of a press at once:
+   `springMotion`; elementPeek.ts). Off stands the result of a press at once:
    Поверхность and Перемещение get 0.01ms here, and so does Отклик on what a
    press shows, the list below; 0.01ms, not none, because code waits for the
    end events (УД7). */
@@ -186,13 +186,13 @@ select,
   /* The lift's two curves are each a cubic-bezier fitted by least squares to
      the share of the path measured at 10, 25, 50, 75 and 90 percent of the
      time in a recording of another app (SPEC_ELEMENT_STATES.md, С8.4). */
-  --card-lift-curve-up: cubic-bezier(0.45, 0, 0.2, 1);
-  --card-lift-curve-down: cubic-bezier(0.61, 0, 0.39, 1);
-  --lift-up: 200ms var(--card-lift-curve-up);
-  --lift-down: 150ms var(--card-lift-curve-down);
+  --element-lift-curve-up: cubic-bezier(0.45, 0, 0.2, 1);
+  --element-lift-curve-down: cubic-bezier(0.61, 0, 0.39, 1);
+  --lift-up: 200ms var(--element-lift-curve-up);
+  --lift-down: 150ms var(--element-lift-curve-down);
   /* The wash of a picture under the keyboard's focus or in the selection,
      both ways (Л3): its own time, as before the roles. */
-  --card-wash-fade: 180ms;
+  --element-wash-fade: 180ms;
 }
 [data-motion="off"] {
   --motion-surface-enter: 0.01ms;
@@ -224,7 +224,7 @@ select,
   transition: color var(--motion-exit) var(--motion-ease);
 }
 
-/* The sidebar's filter under a held card answers as a row of collections
+/* The sidebar's filter under a held element answers as a row of collections
    does: its text and its placeholder come up bright, Отклик (decision of
    16.11.2026; SidebarSearchDropTarget.tsx). */
 [data-sidebar-search-drop] [data-sidebar-top-search],
@@ -294,7 +294,7 @@ select,
   opacity: 1;
   transition: none;
 }
-/* Over an open card the row's button stands on the keyboard's plate as on any surface:
+/* Over an open element the row's button stands on the keyboard's plate as on any surface:
    a real button's fills follow it (`state-active`), and the List's bare words
    are masked with the plate's colour instead of the panel's, so no box shows around
    them (SPEC_KEYBOARD.md, М5). The same mix as the layer `state-active` paints. */
@@ -307,7 +307,7 @@ select,
   transition-duration: var(--motion-enter);
 }
 
-/* The row under the pointer answers in the feed and in an open card alike:
+/* The row under the pointer answers in the feed and in an open element alike:
    the row is a way into its collection from both. Over the row's button the button
    answers instead, and the name stays as at rest: what lights up is what a click does
    (SPEC_ELEMENT_STATES.md, С7.10; user's decision of 06.11.2026). */
@@ -318,7 +318,7 @@ select,
 
 /* What the keyboard's focus lights is what its key does (SPEC_KEYBOARD.md, М5; user's
    decision of 07.11.2026). Enter opens the collection in the feed and on the graph, so
-   the name lights, as under the pointer; over an open card Enter presses the button, and
+   the name lights, as under the pointer; over an open element Enter presses the button, and
    the name stays quiet. The count does not answer. */
 [data-sidebar-scroll]:not([data-sidebar-link-editor-mode="true"]) [data-sidebar-row-keyboard-focus="true"] [data-sidebar-row-text]:not([data-sidebar-meta-count]) {
   color: var(--foreground);
@@ -364,7 +364,7 @@ select,
   color: var(--foreground);
 }
 
-/* With a card open only the current collection's row stays bright at rest. The other
+/* With an element open only the current collection's row stays bright at rest. The other
    connected rows keep a muted name and a muted `Connected`, on the same button; the
    pointer brightens them as any row (SPEC_ELEMENT_STATES.md, С7.10; user's decision of
    06.11.2026). */
@@ -375,43 +375,43 @@ select,
   color: var(--muted-foreground);
 }
 
-/* One card state system (SPEC_ELEMENT_STATES.md). Keyboard focus colours the
-   card's own border in --border-accent and washes a picture; the highlight
+/* One element state system (SPEC_ELEMENT_STATES.md). Keyboard focus colours the
+   element's own border in --border-accent and washes a picture; the highlight
    from a collection row the pointer has chosen colours the border only.
-   Pointer hover adds nothing but the card's buttons. Selection uses the same border,
-   brighter, never draws outside the card, and outranks every other state:
-   nothing is added on top of a selected card. */
-/* The frame's colour fades in --card-frame-fade: a state arrives at the
+   Pointer hover adds nothing but the element's buttons. Selection uses the same border,
+   brighter, never draws outside the element, and outranks every other state:
+   nothing is added on top of a selected element. */
+/* The frame's colour fades in --element-frame-fade: a state arrives at the
    fade-in speed and leaves at the fade-out speed. The frame's line and its
    media's outline read the same property, so they change colour together. */
-[data-block-slug] {
-  --card-frame-fade: var(--motion-exit);
+[data-element-slug] {
+  --element-frame-fade: var(--motion-exit);
 }
 
-/* A state colours the frame through --card-frame-color: its line
-   ([data-feed-card-frame]::after below) and its media's outline
-   ([data-card-media-outline]) follow together, except under keyboard focus
+/* A state colours the frame through --element-frame-color: its line
+   ([data-feed-element-frame]::after below) and its media's outline
+   ([data-element-media-outline]) follow together, except under keyboard focus
    (below). */
-[data-grid-scroll][data-feed-grid-focus-mode="true"] [data-feed-grid-item-focused="true"] [data-block-slug],
-[data-grid-scroll] [data-feed-grid-item-collection-lit="true"] [data-block-slug] {
-  --card-frame-color: var(--border-accent);
-  --card-frame-fade: var(--motion-enter);
+[data-grid-scroll][data-feed-grid-focus-mode="true"] [data-feed-grid-item-focused="true"] [data-element-slug],
+[data-grid-scroll] [data-feed-grid-item-collection-lit="true"] [data-element-slug] {
+  --element-frame-color: var(--border-accent);
+  --element-frame-fade: var(--motion-enter);
 }
 
 /* Keyboard focus lights the frame's outer line alone (SPEC_FEED_DISPLAY.md, Д20;
    user's decision of 05.11.2026): the line between media and text keeps its
-   resting colour, --border, the frame's own at rest. A selected card and a
+   resting colour, --border, the frame's own at rest. A selected element and a
    collection's highlight keep the outline on the frame's colour. Only the
    colour differs, so the ring lines up with the frame's corners as ever. */
-[data-grid-scroll][data-feed-grid-focus-mode="true"] [data-feed-grid-item-focused="true"]:not([data-feed-grid-item-selected="true"], [data-feed-grid-item-collection-lit="true"]) [data-card-media-outline] {
+[data-grid-scroll][data-feed-grid-focus-mode="true"] [data-feed-grid-item-focused="true"]:not([data-feed-grid-item-selected="true"], [data-feed-grid-item-collection-lit="true"]) [data-element-media-outline] {
   border-color: var(--border);
 }
 
 /* Five attribute selectors: more specific than the focus rule above, so a
-   focused selected card keeps the selection border. */
-[data-grid-scroll] [data-feed-grid-item][data-feed-grid-item-live][data-feed-grid-item-selected="true"] [data-block-slug] {
-  --card-frame-color: var(--feed-selection-frame);
-  --card-frame-fade: var(--motion-enter);
+   focused selected element keeps the selection border. */
+[data-grid-scroll] [data-feed-grid-item][data-feed-grid-item-live][data-feed-grid-item-selected="true"] [data-element-slug] {
+  --element-frame-color: var(--feed-selection-frame);
+  --element-frame-fade: var(--motion-enter);
 }
 
 /* The media's outline at its bottom edge (SPEC_FEED_DISPLAY.md, Д20; user's
@@ -423,69 +423,69 @@ select,
    corners pixel for pixel. It spans the frame's full width, so its sides lie
    on the frame's line. Drawn over the media, whose clip reaches half a pixel
    under it (GraphicSurface): the media's visible corner is the ring's inner
-   one, as at the top. An overlay: the card's height does not change. The
+   one, as at the top. An overlay: the element's height does not change. The
    frame's colour and fade, so it follows focus and selection with the
    frame's line. */
-[data-card-media-outline] {
-  --media-outline-half: max(var(--card-frame-outer-radius), 1px);
+[data-element-media-outline] {
+  --media-outline-half: max(var(--element-frame-outer-radius), 1px);
   position: absolute;
   z-index: 2;
   height: calc(2 * var(--media-outline-half));
-  border: 1px solid var(--card-frame-color);
-  border-radius: var(--card-frame-outer-radius);
+  border: 1px solid var(--element-frame-color);
+  border-radius: var(--element-frame-outer-radius);
   clip-path: inset(var(--media-outline-half) 0 0 0);
   pointer-events: none;
-  transition: border-color var(--card-frame-fade, var(--motion-exit)) var(--motion-ease);
+  transition: border-color var(--element-frame-fade, var(--motion-exit)) var(--motion-ease);
 }
 /* Media with text under it: drawn from the top of the text part, which
    starts at the media's bottom edge and rises with the media on a lift; the
    ring's bottom edge is the text part's first pixel. */
-[data-card-media-outline="under-text"] {
+[data-element-media-outline="under-text"] {
   left: -1px;
   right: -1px;
   top: calc(1px - 2 * var(--media-outline-half));
 }
-/* Media that ends its card: drawn in the media's clip, half a pixel larger
+/* Media that ends its element: drawn in the media's clip, half a pixel larger
    than the slot, so the ring lies on the frame's own line at rest, where
    the frame's line covers it; on a lift it rises with the media window over
    what comes up under it (С8.3, С8.7), on the window's own timing. */
-[data-card-media-outline="on-lift"] {
+[data-element-media-outline="on-lift"] {
   left: -0.5px;
   right: -0.5px;
   bottom: -0.5px;
   transition:
     transform var(--lift-down),
-    border-color var(--card-frame-fade, var(--motion-exit)) var(--motion-ease);
+    border-color var(--element-frame-fade, var(--motion-exit)) var(--motion-ease);
 }
-[data-card-lift-hover]:hover [data-card-media-outline="on-lift"],
-[data-card-lift-pinned] [data-card-media-outline="on-lift"] {
-  transform: translateY(calc(-1 * var(--card-lift)));
+[data-element-lift-hover]:hover [data-element-media-outline="on-lift"],
+[data-element-lift-pinned] [data-element-media-outline="on-lift"] {
+  transform: translateY(calc(-1 * var(--element-lift)));
   transition:
     transform var(--lift-up),
-    border-color var(--card-frame-fade, var(--motion-exit)) var(--motion-ease);
+    border-color var(--element-frame-fade, var(--motion-exit)) var(--motion-ease);
 }
 
-/* The wash lives on the media window, not on the slot: a card lift moves the
+/* The wash lives on the media window, not on the slot: an element lift moves the
    window up while the slot stays, and a wash on the slot fell on the text
    that rose into it (С8). On the window it covers the picture alone. */
-[data-card-media-clip] > [data-card-lift="window"]::after {
+[data-element-media-clip] > [data-element-lift="window"]::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: var(--graphic-card-focus-overlay);
+  background: var(--graphic-element-focus-overlay);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--card-wash-fade) var(--motion-ease);
+  transition: opacity var(--element-wash-fade) var(--motion-ease);
 }
 
-/* The wash is for pictures only; a text card shows the border alone. A row
-   lights many cards at once, so its highlight is the border without the wash
+/* The wash is for pictures only; a text element shows the border alone. A row
+   lights many elements at once, so its highlight is the border without the wash
    (С3, С7). */
-/* The wash comes and goes on its own time, --card-wash-fade, the same in
+/* The wash comes and goes on its own time, --element-wash-fade, the same in
    every mode and under the keyboard (SPEC_MOTION_LEVELS.md, «Режимы», Л3). */
-[data-grid-scroll][data-feed-grid-focus-mode="true"] [data-feed-grid-item-focused="true"] [data-card-media-clip] > [data-card-lift="window"]::after,
-[data-grid-scroll] [data-feed-grid-item-selected="true"] [data-card-media-clip] > [data-card-lift="window"]::after {
+[data-grid-scroll][data-feed-grid-focus-mode="true"] [data-feed-grid-item-focused="true"] [data-element-media-clip] > [data-element-lift="window"]::after,
+[data-grid-scroll] [data-feed-grid-item-selected="true"] [data-element-media-clip] > [data-element-lift="window"]::after {
   opacity: 1;
 }
 
@@ -503,21 +503,21 @@ select,
 }
 
 /* Its length is NAME_REFUSED_SHAKE_MS (useNameEdit.ts), set inline on the
-   field: the card's name in the path (MainSecondaryChrome.tsx) and the
+   field: the element's name in the path (MainSecondaryChrome.tsx) and the
    sidebar's collection names (Sidebar.tsx). */
 [data-name-refused] {
   animation-name: name-refused;
   animation-timing-function: cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
-/* The card lift (SPEC_ELEMENT_STATES.md, С8, С8.7). Every card rises for its
+/* The element lift (SPEC_ELEMENT_STATES.md, С8, С8.7). Every element rises for its
    row of collections waiting under the bottom edge: its text and its media
    window rise together and the window keeps its corners; the picture plane
-   inside drifts back all but --card-lift-drift, so the picture itself only
+   inside drifts back all but --element-lift-drift, so the picture itself only
    hints at the motion (8px). Bare media (a picture or a video without a
-   frame, or a card `media` shows as media alone) brings up its caption too,
-   and the caption sets --card-lift to its own height on the frame. In
-   `media-only` no card lifts (SPEC_FEED_DISPLAY.md, Д31): its frame carries
+   frame, or an element `media` shows as media alone) brings up its caption too,
+   and the caption sets --element-lift to its own height on the frame. In
+   `media-only` no element lifts (SPEC_FEED_DISPLAY.md, Д31): its frame carries
    none of the lift's attributes, only those of its top buttons below. The frame
    clips everything; its outer box never moves. Every part runs on one clock
    per direction, opacity included (С8.4, user's decision of 06.11.2026):
@@ -527,8 +527,8 @@ select,
    Everything that travels with the lift shares one timing, so the row stays
    under the text in every frame and a reversal starts from where each part
    stands. Reduced motion lands at once through the global rule (Ф12). */
-[data-feed-card-frame] {
-  --card-lift-drift: 8px;
+[data-feed-element-frame] {
+  --element-lift-drift: 8px;
 }
 
 /* The frame's line over what the frame holds (DESIGN_SYSTEM.md, «Линия
@@ -536,98 +536,98 @@ select,
    pixels and a clip is not, so a border with the media clipped inside it
    left a seam wherever the two disagreed: a pale column beside a picture, a
    strip under it. Here the line is drawn last, over everything, and what
-   the frame holds is clipped at the line's middle ([data-card-frame-clip],
+   the frame holds is clipped at the line's middle ([data-element-frame-clip],
    half a pixel in, the corner less half a pixel): every edge inside lies
    under the opaque line, and the line's own edges are smoothed against the
    page outside and against the content inside, never against a gap. The
-   media's outline is the same ring ([data-card-media-outline]). A frame
-   with a corner of its own sets --card-frame-radius (Card.tsx); every other
-   frame takes the card radius. */
-[data-feed-card-frame] {
-  --card-frame-outer-radius: var(--card-frame-radius, var(--radius-card));
-  --card-frame-line-radius: max(0px, calc(var(--card-frame-outer-radius) - 0.5px));
-  --card-frame-color: var(--border);
+   media's outline is the same ring ([data-element-media-outline]). A frame
+   with a corner of its own sets --element-frame-radius (FeedElement.tsx); every other
+   frame takes the element radius. */
+[data-feed-element-frame] {
+  --element-frame-outer-radius: var(--element-frame-radius, var(--radius-element));
+  --element-frame-line-radius: max(0px, calc(var(--element-frame-outer-radius) - 0.5px));
+  --element-frame-color: var(--border);
   isolation: isolate;
 }
-[data-feed-card-frame]::after {
+[data-feed-element-frame]::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 1;
-  border: 1px solid var(--card-frame-color);
+  border: 1px solid var(--element-frame-color);
   border-radius: inherit;
   pointer-events: none;
-  transition: border-color var(--card-frame-fade, var(--motion-exit)) var(--motion-ease);
+  transition: border-color var(--element-frame-fade, var(--motion-exit)) var(--motion-ease);
 }
 
-[data-card-lift] {
+[data-element-lift] {
   transition: transform var(--lift-down);
 }
 
-[data-card-lift-hover]:hover [data-card-lift],
-[data-card-lift-pinned] [data-card-lift] {
+[data-element-lift-hover]:hover [data-element-lift],
+[data-element-lift-pinned] [data-element-lift] {
   transition: transform var(--lift-up);
 }
 
-[data-card-lift-hover]:hover [data-card-lift="window"],
-[data-card-lift-pinned] [data-card-lift="window"] {
-  transform: translateY(calc(-1 * var(--card-lift)));
+[data-element-lift-hover]:hover [data-element-lift="window"],
+[data-element-lift-pinned] [data-element-lift="window"] {
+  transform: translateY(calc(-1 * var(--element-lift)));
 }
 
-[data-card-lift-hover]:hover [data-card-lift="plane"],
-[data-card-lift-pinned] [data-card-lift="plane"] {
-  transform: translateY(calc(var(--card-lift) - var(--card-lift-drift)));
+[data-element-lift-hover]:hover [data-element-lift="plane"],
+[data-element-lift-pinned] [data-element-lift="plane"] {
+  transform: translateY(calc(var(--element-lift) - var(--element-lift-drift)));
 }
 
 /* A slot with a video, playing or as its poster, keeps the window and the
-   plane on one compositing layer each for the card's whole life in the feed
+   plane on one compositing layer each for the element's whole life in the feed
    (SPEC_ELEMENT_STATES.md, С8.4). Without it the engine built these layers when
    the lift's transition began, rebuilt them when it ended and dropped them
-   when the card settled, and every rebuild moved the video's own layer under
+   when the element settled, and every rebuild moved the video's own layer under
    new parents. With it a lift only changes the two layers' transforms. Only
    video slots get it: a picture has no layer of its own to move. */
-[data-card-video-layer] [data-card-lift="window"],
-[data-card-video-layer] [data-card-lift="plane"] {
+[data-element-video-layer] [data-element-lift="window"],
+[data-element-video-layer] [data-element-lift="plane"] {
   will-change: transform;
 }
 
-/* Every card rises for its row of collections: the card sets --card-lift
-   inline from its own bottom space (Card.tsx, collectionsRowLiftStyle), a
+/* Every element rises for its row of collections: the element sets --element-lift
+   inline from its own bottom space (FeedElement.tsx, collectionsRowLiftStyle), a
    caption sets it to its own height. */
-[data-card-lift-hover]:hover [data-card-lift="text"],
-[data-card-lift-pinned] [data-card-lift="text"] {
-  transform: translateY(calc(-1 * var(--card-lift)));
+[data-element-lift-hover]:hover [data-element-lift="text"],
+[data-element-lift-pinned] [data-element-lift="text"] {
+  transform: translateY(calc(-1 * var(--element-lift)));
 }
 
-[data-card-lift="tray"] {
-  transform: translateY(var(--card-lift));
+[data-element-lift="tray"] {
+  transform: translateY(var(--element-lift));
   transition:
     transform var(--lift-down),
     opacity var(--lift-down);
 }
 
-/* Over a playing video the row needs a layer of its own (CardHoverMenu.tsx). */
-[data-card-lift="tray"][data-card-lift-gpu] {
-  transform: translate3d(0, var(--card-lift), 0);
+/* Over a playing video the row needs a layer of its own (ElementHoverMenu.tsx). */
+[data-element-lift="tray"][data-element-lift-gpu] {
+  transform: translate3d(0, var(--element-lift), 0);
 }
 
-[data-card-lift-hover]:hover [data-card-lift="tray"],
-[data-card-lift-pinned] [data-card-lift="tray"] {
+[data-element-lift-hover]:hover [data-element-lift="tray"],
+[data-element-lift-pinned] [data-element-lift="tray"] {
   transform: translateY(0);
   transition:
     transform var(--lift-up),
     opacity var(--lift-up);
 }
 
-[data-card-lift-hover]:hover [data-card-lift="tray"][data-card-lift-gpu],
-[data-card-lift-pinned] [data-card-lift="tray"][data-card-lift-gpu] {
+[data-element-lift-hover]:hover [data-element-lift="tray"][data-element-lift-gpu],
+[data-element-lift-pinned] [data-element-lift="tray"][data-element-lift-gpu] {
   transform: translate3d(0, 0, 0);
 }
 
 /* A rising text post fades out at the top edge (С8.2). The mask sits on a
    wrapper that stays put; at rest its ramp waits just above the edge, so the
-   card is untouched, and it slides into place with the lift. */
-[data-card-lift-fade] {
+   element is untouched, and it slides into place with the lift. */
+[data-element-lift-fade] {
   -webkit-mask-size: 100% calc(100% + 24px);
   mask-size: 100% calc(100% + 24px);
   -webkit-mask-repeat: no-repeat;
@@ -639,8 +639,8 @@ select,
     mask-position var(--lift-down);
 }
 
-[data-card-lift-hover]:hover [data-card-lift-fade],
-[data-card-lift-pinned] [data-card-lift-fade] {
+[data-element-lift-hover]:hover [data-element-lift-fade],
+[data-element-lift-pinned] [data-element-lift-fade] {
   -webkit-mask-position: 0 0;
   mask-position: 0 0;
   transition:
@@ -649,7 +649,7 @@ select,
 }
 
 /* The caption fades as it rises. */
-[data-card-lift="caption"] {
+[data-element-lift="caption"] {
   transform: translateY(100%);
   opacity: 0;
   transition:
@@ -657,8 +657,8 @@ select,
     opacity var(--lift-down);
 }
 
-[data-card-lift-hover]:hover [data-card-lift="caption"],
-[data-card-lift-pinned] [data-card-lift="caption"] {
+[data-element-lift-hover]:hover [data-element-lift="caption"],
+[data-element-lift-pinned] [data-element-lift="caption"] {
   transform: translateY(0);
   opacity: 1;
   transition:
@@ -666,25 +666,25 @@ select,
     opacity var(--lift-up);
 }
 
-/* The top buttons fade on the lift's clock, on a card that lifts and on one
+/* The top buttons fade on the lift's clock, on an element that lifts and on one
    that only shows them (`media-only`, SPEC_FEED_DISPLAY.md, Д31), and so does
-   the plus such a card shows at its bottom right. */
-:is([data-card-hover-more-action], [data-card-hover-connect-action], [data-card-hover-overlay]) {
+   the plus such an element shows at its bottom right. */
+:is([data-element-hover-more-action], [data-element-hover-connect-action], [data-element-hover-overlay]) {
   transition: opacity var(--lift-down);
 }
-[data-card-lift-hover]:hover :is([data-card-hover-more-action], [data-card-hover-connect-action], [data-card-hover-overlay]),
-[data-card-lift-pinned] :is([data-card-hover-more-action], [data-card-hover-connect-action], [data-card-hover-overlay]),
-[data-card-buttons-hover]:hover :is([data-card-hover-more-action], [data-card-hover-connect-action], [data-card-hover-overlay]),
-[data-card-buttons-pinned] :is([data-card-hover-more-action], [data-card-hover-connect-action], [data-card-hover-overlay]) {
+[data-element-lift-hover]:hover :is([data-element-hover-more-action], [data-element-hover-connect-action], [data-element-hover-overlay]),
+[data-element-lift-pinned] :is([data-element-hover-more-action], [data-element-hover-connect-action], [data-element-hover-overlay]),
+[data-element-buttons-hover]:hover :is([data-element-hover-more-action], [data-element-hover-connect-action], [data-element-hover-overlay]),
+[data-element-buttons-pinned] :is([data-element-hover-more-action], [data-element-hover-connect-action], [data-element-hover-overlay]) {
   transition: opacity var(--lift-up);
 }
 
-/* A card preview (hover, search) stands unfolded from its first frame
+/* An element preview (hover, search) stands unfolded from its first frame
    (SPEC_ELEMENT_STATES.md, С10): nothing in it moves, neither when it appears
-   nor when it changes cards, with or without reduced motion. */
-[data-card-preview] [data-card-lift],
-[data-card-preview] [data-card-lift-fade],
-[data-card-preview] [data-card-media-outline] {
+   nor when it changes elements, with or without reduced motion. */
+[data-element-preview] [data-element-lift],
+[data-element-preview] [data-element-lift-fade],
+[data-element-preview] [data-element-media-outline] {
   transition: none;
 }
 
@@ -814,7 +814,7 @@ html[data-menu-open] iframe {
 }
 
 /* Native app scroll contract:
-   the document itself never scrolls; only explicit app panes do. This blocks
+   the document itself never scrolls; only explicit app panes do. This stops
    macOS/WebKit rubber-band bounce on the root surface and prevents horizontal
    edge pull when a nested pane reaches its limit. */
 html,
@@ -951,7 +951,7 @@ body {
 
 /* The top rows' motion (user's decision of 23.10.2026): everything in the
    row fades in and out where it stands, the place's switcher and an open
-   card's name too; nothing slides or scales. Отклик (SPEC_MOTION_LEVELS.md,
+   element's name too; nothing slides or scales. Отклик (SPEC_MOTION_LEVELS.md,
    В1): in over --motion-enter, out over the shorter --motion-exit, the hover
    answers' values; Off at once. */
 .detail-top-bar-enter,
@@ -1032,7 +1032,7 @@ body {
    `data-motion-key` on its surface and its scrim while it is on the page
    (src/lib/motionInput.ts), and a turn of the List's mark Enter made
    carries `data-sidebar-link-turn="key"` (С7). The keyboard's focus walking
-   the feed is no command: the card it lands on lifts as under the pointer
+   the feed is no command: the element it lands on lifts as under the pointer
    («Режимы»; user's decision of 13.11.2026). 0.01ms, not none: code waits
    for the end events (Р1). `transition-delay` stays: the sidebar handle's
    300 ms is an intent delay (УД5, Р9). A spinner, the indeterminate progress
@@ -1081,7 +1081,7 @@ body {
 
 @theme inline {
   /* The stacks are SYSTEM_SANS_STACK and SYSTEM_MONO_STACK in
-     src/lib/fontChoice.ts: card text is measured on a canvas in that face. */
+     src/lib/fontChoice.ts: element text is measured on a canvas in that face. */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   /* Content font — the article body in Detail. Independent of the interface
@@ -1092,7 +1092,7 @@ body {
   --radius-2: 5px;
   --radius-pill: 9999px;
   --radius-round: 50%;
-  --radius-card: var(--radius-0);
+  --radius-element: var(--radius-0);
   --radius-media: var(--radius-0);
   --spacing-s1: 4px;
   --spacing-s2: 8px;
@@ -1111,17 +1111,17 @@ body {
   --spacing-surface: var(--spacing-s1);
   --spacing-plate: var(--spacing-s2);
   /* A row of a surface, its content centered: an ordinary row (a menu item,
-     a box heading, a metadata row) and a card row, whose 32px thumbnail
-     keeps 4px above and below (`CardRow`; the chrome row's 40, user's
+     a box heading, a metadata row) and an element row, whose 32px thumbnail
+     keeps 4px above and below (`ElementRow`; the chrome row's 40, user's
      decision of 08.10.2026). */
   --spacing-row: var(--spacing-s5);
-  --spacing-card-row: 40px;
-  /* The card row's thumbnail, and its inset from the row's left end: the
+  --spacing-element-row: 40px;
+  /* The element row's thumbnail, and its inset from the row's left end: the
      space left above and below it, so the light frames it evenly (user's
      decision of 08.10.2026). Text and the row's commands keep the plate's
      inset. */
-  --spacing-card-thumb: var(--spacing-s5);
-  --spacing-card-thumb-inset: calc((var(--spacing-card-row) - var(--spacing-card-thumb)) / 2);
+  --spacing-element-thumb: var(--spacing-s5);
+  --spacing-element-thumb-inset: calc((var(--spacing-element-row) - var(--spacing-element-thumb)) / 2);
   --text-sm: 12px;
   --text-sm--line-height: 16px;
   --text-base: 14px;
@@ -1259,7 +1259,7 @@ body {
   --input: oklch(0.9394 0 0);
   /* Flat fill of a control: 2 s from the surface under it; its hover is the
      fill under one state layer, 3 s. Fills are derived from the zone
-     surface in the elevation map after the theme blocks. */
+     surface in the elevation map after the theme rules. */
   --elevation-rest: -0.06;
   --elevation-hover: -0.09;
   /* The pill's chosen segment (DESIGN_SYSTEM.md, «Пилюля»; user's decision
@@ -1275,8 +1275,8 @@ body {
   --button-face-share: var(--active-alpha);
   /* Strong indicators take text steps: the focus outline of buttons and
      fields is the secondary step, opaque on the canvas; the keyboard focus
-     frame of a card and the sidebar seam reach K6 (3:1) on the canvas; the
-     frame of a selected card is the primary step (SPEC_ELEMENT_STATES.md, С2). */
+     frame of an element and the sidebar seam reach K6 (3:1) on the canvas; the
+     frame of a selected element is the primary step (SPEC_ELEMENT_STATES.md, С2). */
   --ring: oklch(0.568 0 0);
   --sidebar-ring: oklch(0.568 0 0);
   --border-accent: oklch(0.669 0 0);
@@ -1285,7 +1285,7 @@ body {
      of 05.11.2026, was 3 s, 12.21%): the law's whole step for an area signal,
      between the state layer 1 s and the former 3 s, found too strong. Hover,
      selection and keyboard focus share it and differ by their outline. */
-  --graphic-card-focus-alpha: 8.17%;
+  --graphic-element-focus-alpha: 8.17%;
   /* K12: hue and chroma from macOS, lightness by role. Destructive removes
      content, detach breaks a link and keeps the content (Disconnect, Remove
      from Element). The search marker is macOS's, the same in both themes. */
@@ -1325,8 +1325,8 @@ body {
   /* Code highlighting (SPEC_READING_MODE.md, Ч6.4; user's decision of
      18.10.2026): the colours of highlight.js 11.11.2's GitHub themes,
      `styles/github.css` here and `styles/github-dark.css` in the dark
-     blocks, exactly as written there, one variable per group of classes
-     the theme colours alike. The block keeps the article's own fill. */
+     rules, exactly as written there, one variable per group of classes
+     the theme colours alike. The code block keeps the article's own fill. */
   --code-keyword: #d73a49;
   --code-entity: #6f42c1;
   --code-constant: #005cc5;
@@ -1344,7 +1344,7 @@ body {
   --glass-bg: oklch(1 0 0 / 74%);
   --primary-hover: oklch(0.4495 0 0);
   --primary-active: oklch(0.2178 0 0);
-  --card-hover-overlay: transparent;
+  --element-hover-overlay: transparent;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -1398,7 +1398,7 @@ body {
     --sidebar-ring: oklch(0.757 0 0);
     --border-accent: oklch(0.612 0 0);
     --feed-selection-frame: oklch(0.985 0 0);
-    --graphic-card-focus-alpha: 10.92%;
+    --graphic-element-focus-alpha: 10.92%;
     --destructive: oklch(0.717 0.177 28.7);
     --detach: oklch(0.744 0.17 62.6);
     --destructive-fill-alpha: 17.75%;
@@ -1433,7 +1433,7 @@ body {
     --glass-bg: oklch(0.14 0 0 / 72.08%);
     --primary-hover: oklch(0.8 0 0);
     --primary-active: oklch(0.7 0 0);
-    --card-hover-overlay: transparent;
+    --element-hover-overlay: transparent;
     --chart-1: oklch(0.488 0.243 264.376);
     --chart-2: oklch(0.696 0.17 162.48);
     --chart-3: oklch(0.769 0.188 70.08);
@@ -1484,7 +1484,7 @@ body {
   --sidebar-ring: oklch(0.757 0 0);
   --border-accent: oklch(0.612 0 0);
   --feed-selection-frame: oklch(0.985 0 0);
-  --graphic-card-focus-alpha: 10.92%;
+  --graphic-element-focus-alpha: 10.92%;
   --destructive: oklch(0.717 0.177 28.7);
   --detach: oklch(0.744 0.17 62.6);
   --destructive-fill-alpha: 17.75%;
@@ -1519,7 +1519,7 @@ body {
   --glass-bg: oklch(0.14 0 0 / 72.08%);
   --primary-hover: oklch(0.8 0 0);
   --primary-active: oklch(0.7 0 0);
-  --card-hover-overlay: transparent;
+  --element-hover-overlay: transparent;
   --glass-border: oklch(1 0 0 / 8%);
 }
 
@@ -1562,7 +1562,7 @@ body {
   --sidebar-ring: oklch(0.568 0 0);
   --border-accent: oklch(0.669 0 0);
   --feed-selection-frame: oklch(0.145 0 0);
-  --graphic-card-focus-alpha: 8.17%;
+  --graphic-element-focus-alpha: 8.17%;
   --destructive: oklch(0.596 0.232 28.7);
   --detach: oklch(0.577 0.132 62.6);
   --destructive-fill-alpha: 11.66%;
@@ -1597,7 +1597,7 @@ body {
   --glass-bg: oklch(1 0 0 / 74%);
   --primary-hover: oklch(0.4495 0 0);
   --primary-active: oklch(0.2178 0 0);
-  --card-hover-overlay: transparent;
+  --element-hover-overlay: transparent;
   --glass-border: oklch(0 0 0 / 8%);
 }
 
@@ -1651,28 +1651,28 @@ body {
   /* The one inset of the chrome (user's decision of 07.10.2026): from a
      boundary (window edge, column line, tab line, the panel's edge) to the
      first control's plate, or to plain text where a row has no control; the
-     same 8px the card keeps round its buttons (Element actions, Connect). The
+     same 8px the element keeps round its buttons (Element actions, Connect). The
      16px it was came from the 32px chrome and is gone. Detached from the
      feed rhythm. One name, one place to change it. One exception: the
      bottom bar's left end follows --sidebar-label-inset. */
   --chrome-edge-pad: 8px;
-  /* The shell's interval outside the feed: the open card's insets and the
+  /* The shell's interval outside the feed: the open element's insets and the
      gap between its panel's boxes, the notification corner's inset, the
      side insets of the space picker, the empty space and the missing
      folder. Display's Spacing (`--edge-rhythm`) is the feed's alone
      (user's decision of 15.11.2026). */
   --shell-rhythm: var(--spacing-s3);
-  /* Interior inset of the expanded card (Detail): side columns and the top
+  /* Interior inset of the expanded element (Detail): side columns and the top
      offset of the content. */
-  --card-content-pad: var(--shell-rhythm);
+  --element-content-pad: var(--shell-rhythm);
 }
 
 /* The sidebar's width (`--sidebar-width`, src/lib/sidebarWidth.ts) changes
    in every frame of a drag of its edge, a collapse and a window's resize. It
    does not inherit: an inherited value that changes on the root restyles
-   every element of the page in each such frame, the sidebar's thumbnails
-   and the feed's cards with it (SPEC_SIDEBAR_STRIP.md, ЛМ2). The value
-   stands on the root and on each element laid out by it. The columns' width
+   every node of the page in each such frame, the sidebar's thumbnails
+   and the feed's elements with it (SPEC_SIDEBAR_STRIP.md, ЛМ2). The value
+   stands on the root and on each node laid out by it. The columns' width
    (`--sidebar-columns-width`) is the same, except that it stays the open
    width through a collapse and while the sidebar is out of the row. */
 @property --sidebar-width {
@@ -1689,8 +1689,8 @@ body {
 }
 /* The name's column. At the minimum the name sits on its floor and the three
    zones are equal; every extra pixel of panel width is split evenly with the
-   previews, up to the name's cap. It is worked out on each element that
-   lays itself out by it, from the columns' width that element holds: the
+   previews, up to the name's cap. It is worked out on each node that
+   lays itself out by it, from the columns' width that node holds: the
    name's cell and the guideline after it. A collapse leaves it where it
    stands (user's decision of 05.11.2026). Over the feed the panel's own
    width stands in. */
@@ -1713,7 +1713,7 @@ body {
    holds (below). Fills are recomputed from --surface via OKLCH relative
    colour, so the same control reads equally "raised" on any surface and in
    either theme. Lift magnitude lives in --elevation-rest and --elevation-hover
-   (per theme, in the blocks above).
+   (per theme, in the rules above).
 
    Surface map: every button-hosting zone MUST appear here. Values point at
    the surface tokens directly, so there is no second scalar to drift out of
@@ -1772,13 +1772,13 @@ body {
    что под элементом», «Цвет текста и значков»): a state layer and the
    secondary and tertiary text steps are the foreground at an alpha, so they
    composite with whatever is actually under them, a highlight or an image
-   included. Declared again on any element that sets a theme of its own
+   included. Declared again on any node that sets a theme of its own
    (the side by side panels of /__ui-inventory), so the steps follow that
-   element's foreground. */
+   node's foreground. */
 :root,
 [data-theme] {
   --active: color-mix(in srgb, var(--foreground) var(--active-alpha), transparent);
-  --graphic-card-focus-overlay: color-mix(in srgb, var(--foreground) var(--graphic-card-focus-alpha), transparent);
+  --graphic-element-focus-overlay: color-mix(in srgb, var(--foreground) var(--graphic-element-focus-alpha), transparent);
   /* The flash of a press: half a state layer over the hover one (05.10.2026). */
   --press: color-mix(in srgb, var(--foreground) calc(var(--active-alpha) / 2), transparent);
   --muted-foreground: color-mix(in srgb, var(--foreground) var(--muted-alpha), transparent);
@@ -1790,8 +1790,8 @@ body {
 
 /* The tertiary step belongs to what is unavailable only (SPEC_COLOR_RULES.md,
    Р1 а: WCAG exempts it); hints, placeholders and meta text take the
-   secondary step. The step is repointed on the element rather than its
-   colour set, so a hover class on the same element still lifts it. */
+   secondary step. The step is repointed on the node rather than its
+   colour set, so a hover class on the same node still lifts it. */
 :is(.text-tertiary-foreground, .placeholder\:text-tertiary-foreground):not(
   :disabled, [data-disabled], [aria-disabled="true"],
   :disabled *, [data-disabled] *, [aria-disabled="true"] *
@@ -1809,15 +1809,15 @@ body {
   --inert-frame: oklch(from var(--surface) calc(l + var(--inert-frame-elevation)) 0 0);
   --muted-foreground-opaque: color-mix(in srgb, var(--surface), var(--foreground) var(--muted-alpha));
   /* The destructive button's flat fill and its fill under the pointer: the
-     destructive colour over the surface at its shares (theme blocks). */
+     destructive colour over the surface at its shares (theme rules). */
   --destructive-fill: color-mix(in srgb, var(--surface), var(--destructive) var(--destructive-fill-alpha));
   --destructive-fill-hover: color-mix(in srgb, var(--surface), var(--destructive) var(--destructive-fill-hover-alpha));
 }
 
 /* A highlight (hover, selection, an open menu, a focused item) is a state
-   layer: the foreground at --active-alpha painted over the element's own
+   layer: the foreground at --active-alpha painted over the node's own
    fill and over whatever lies below it. It is the surface of what it holds:
-   the element keeps the surface it stands on (`--under`), its own fill
+   the node keeps the surface it stands on (`--under`), its own fill
    lifts from that, and its children get that surface with the layer, the
    fills following. A layer inside a layer stacks exactly; a child that is a
    zone keeps its own surface. */
@@ -1935,7 +1935,7 @@ body {
 
 /* Thumbnail edge. Every sidebar thumbnail, a strip's tile, has the
    buttons' edge (user's decisions of 22.10.2026;
-   SPEC_COLOR_RULES.md, К10; buttons.css, «Buttons: macOS»; the graph's cards
+   SPEC_COLOR_RULES.md, К10; buttons.css, «Buttons: macOS»; the graph's elements
    paint the same, graph/canvas.ts): a 0.5px stroke inside the box, a step
    and a half of the quiet line brighter than the thumbnail's face (its own
    fill, --accent), `--macos-outline-step` per theme. Drawn over the image,
@@ -2040,7 +2040,7 @@ body {
   }
   /* The leader (drawn in «List and table» below). */
   & [data-sidebar-row-body] {
-    --sidebar-toc-leader: block;
+    --sidebar-toc-leader: element;
   }
   /* The numbers' column is never narrower than the longest word that takes
      their place (Disconnect), so a long name never runs under Connect,
@@ -2302,16 +2302,16 @@ body {
    the panel's fill, as they do in the List. The name's cover reaches 4px
    past it without taking room, so whether the name fits does not change.
    The leader and the count are drawn by the row's List marks
-   (`data-sidebar-list-mark`, Sidebar.tsx), elements as large as the row's
+   (`data-sidebar-list-mark`, Sidebar.tsx), nodes as large as the row's
    body and of no room, the leader's before the name and the count's after
    the row's own count, so each paints where its pseudo-element of the body
    did: the move writes their places on them and fades them, which changes
-   those elements alone (sidebarListMorph.ts). */
+   those nodes alone (sidebarListMorph.ts). */
 [data-sidebar-list-mark] {
   display: none;
 }
 [data-sidebar-scroll][data-sidebar-list-marks] [data-sidebar-row-body] > [data-sidebar-list-mark] {
-  --sidebar-toc-leader: block;
+  --sidebar-toc-leader: element;
   --toc-row-pad: calc((var(--sidebar-row-height) + 1px - var(--text-sm--line-height)) / 2);
   display: block;
   position: absolute;
@@ -2694,58 +2694,58 @@ button:active:not(:disabled) > .button-depth,
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
-/* SPEC_ELEMENT_PEEK.md, О7, О9: the open card's window over the right
-   part (CardPeek.tsx). While it moves, its frame is drawn in pieces round the
+/* SPEC_ELEMENT_PEEK.md, О7, О9: the open element's window over the right
+   part (ElementPeek.tsx). While it moves, its frame is drawn in pieces round the
    surface, so the surface keeps only its clip of the content: no line, no
    fill, no shadow of its own. Its plate shows while the pointer is over the
    window or the keyboard is on one of its buttons, or while its menu or its
    name's field is open, fading in and out as the hover answers do (С7.6). */
-[data-card-peek-surface][data-moving] {
+[data-element-peek-surface][data-moving] {
   border-color: transparent;
   background-color: transparent;
   box-shadow: none;
 }
 /* While the window prepares it is laid out unseen and takes no press; the
-   card it grew out of is hidden by one attribute on its frame, no
+   element it grew out of is hidden by one attribute on its frame, no
    stylesheet change. */
-[data-card-peek-preparing] [data-card-peek-surface] {
+[data-element-peek-preparing] [data-element-peek-surface] {
   pointer-events: none;
 }
-[data-card-peek-preparing] [data-card-peek-scrim] {
+[data-element-peek-preparing] [data-element-peek-scrim] {
   pointer-events: none;
 }
-[data-card-peek-hidden] {
+[data-element-peek-hidden] {
   opacity: 0 !important;
 }
-/* The hover preview window (SPEC_ELEMENT_STATES.md, С7.11). At rest its card holds
-   no layer of its own. While a card or a height changes, the frame stands in
-   pieces round the cards, as the card's window's does, so each card keeps only
+/* The hover preview window (SPEC_ELEMENT_STATES.md, С7.11). At rest its element holds
+   no layer of its own. While an element or a height changes, the frame stands in
+   pieces round the elements, as the element's window's does, so each element keeps only
    its content: no line, no fill, no shadow, no clip of its own. */
-[data-hover-preview-window] [data-feed-card-frame] {
+[data-hover-preview-window] [data-feed-element-frame] {
   transform: none !important;
   backface-visibility: visible !important;
 }
-[data-hover-preview-window][data-frame-moving] [data-feed-card-frame] {
+[data-hover-preview-window][data-frame-moving] [data-feed-element-frame] {
   contain: none !important;
   box-shadow: none;
 }
-[data-hover-preview-window][data-frame-moving] [data-feed-card-frame]::after {
+[data-hover-preview-window][data-frame-moving] [data-feed-element-frame]::after {
   border-color: transparent;
 }
-[data-hover-preview-window][data-frame-moving] [data-card-frame-clip] {
+[data-hover-preview-window][data-frame-moving] [data-element-frame-clip] {
   overflow: visible;
   background-color: transparent;
 }
-[data-hover-preview-window] [data-card-preview-media-box] {
+[data-hover-preview-window] [data-element-preview-media-box] {
   transform-origin: 50% 0;
 }
 /* The hint over the window while the pointer rests on the scrim (О15): it
    shows and goes as the hover answers do (С7.6). */
-[data-card-peek-hint] {
+[data-element-peek-hint] {
   opacity: 0;
   transition: opacity var(--motion-exit) var(--motion-ease);
 }
-[data-card-peek-hint][data-shown] {
+[data-element-peek-hint][data-shown] {
   opacity: 1;
   transition-duration: var(--motion-enter);
 }

@@ -1,14 +1,14 @@
 // The places a tab went through, for the tab bar's back and forward buttons
 // (SPEC_TABS.md, В81). A place is where the tab stands: Everything, a
-// collection or an author's cards, and the card open there, if any.
+// collection or an author's elements, and the element open there, if any.
 
 import type { TabLocation } from "@/types";
 import { placeKey } from "./tabPage";
 
-/** Where a tab stands: its place in the space and the open card. */
+/** Where a tab stands: its place in the space and the open element. */
 export interface Place {
   location: TabLocation;
-  card: string | null;
+  element: string | null;
 }
 
 /** The places a tab went through and the one it stands on. */
@@ -24,7 +24,7 @@ export const PLACE_HISTORY_LIMIT = 100;
 export const EMPTY_PLACE_HISTORY: PlaceHistory = { entries: [], index: -1 };
 
 export function samePlace(a: Place, b: Place): boolean {
-  return placeKey(a.location) === placeKey(b.location) && a.card === b.card;
+  return placeKey(a.location) === placeKey(b.location) && a.element === b.element;
 }
 
 /** The tab came to `place` by itself: the places ahead are dropped and
@@ -49,7 +49,7 @@ export function stepPlace(
   return { history: { entries: history.entries, index }, target };
 }
 
-/** A step landed elsewhere than asked (a card or a collection gone): the
+/** A step landed elsewhere than asked (an element or a collection gone): the
  *  entry it stands on becomes the place it reached. */
 export function settlePlace(history: PlaceHistory, place: Place): PlaceHistory {
   const current = history.entries[history.index];

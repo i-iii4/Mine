@@ -1,26 +1,26 @@
-// The menu of a selection of cards for one of its entry points
+// The menu of a selection of elements for one of its entry points
 // (SPEC_GROUP_SELECTION.md, «Точки входа»; SPEC_MENU_WINDOW.md, МО16, МО23):
 // its description as it stands and the way its choices are carried out.
 
 import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { menuSpecSize } from "@/lib/menuSpec";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 import type { MenuSpec } from "@/types";
 import { useGroupSelectionMenu, type GroupSelectionMenuInput } from "./useGroupSelectionMenu";
 
-const selection = [lightBlock({ slug: "one", collections: ["alpha"] }), lightBlock({ slug: "two", collections: ["alpha"] })];
+const selection = [lightElement({ slug: "one", collections: ["alpha"] }), lightElement({ slug: "two", collections: ["alpha"] })];
 
 function input(over: Partial<GroupSelectionMenuInput> = {}): GroupSelectionMenuInput {
   return {
-    selectedBlocks: selection,
+    selectedElements: selection,
     tags: [{ tag: "alpha", count: 2 }, { tag: "beta", count: 0 }],
     currentTag: "alpha",
-    onLoadBlockTags: vi.fn(async () => new Map([["one", ["alpha"]], ["two", ["alpha", "beta"]]])),
+    onLoadElementTags: vi.fn(async () => new Map([["one", ["alpha"]], ["two", ["alpha", "beta"]]])),
     onBatchSetTag: vi.fn(async () => true),
     onCreateAndAssignBatch: vi.fn(),
     onRequestDeleteSelection: vi.fn(),
-    onMergeSelectedBlocks: vi.fn(),
+    onMergeSelectedElements: vi.fn(),
     onClearSelection: vi.fn(),
     ...over,
   };
@@ -30,7 +30,7 @@ function rows(spec: MenuSpec): string[] {
   return spec.entries.map((entry) => ("id" in entry ? entry.id : entry.kind));
 }
 
-/** What the picker of `spec` ticks: the collections every card is in. */
+/** What the picker of `spec` ticks: the collections every element is in. */
 function ticked(spec: MenuSpec): string[] | null {
   const holder = spec.entries.find((entry) => entry.kind === "submenu");
   const picker = holder?.kind === "submenu" ? holder.content.entries[0] : spec.entries[0];
@@ -48,19 +48,19 @@ describe("useGroupSelectionMenu", () => {
     expect(connect.result.current.largest).toBe(connect.result.current.spec);
   });
 
-  it("reads the selection's collections once the menu is open, and ticks what every card is in", async () => {
+  it("reads the selection's collections once the menu is open, and ticks what every element is in", async () => {
     const props = input();
     const { result } = renderHook(() => useGroupSelectionMenu("menu", props));
     // Not read yet: nothing is ticked.
     expect(ticked(result.current.spec)).toEqual([]);
-    expect(props.onLoadBlockTags).not.toHaveBeenCalled();
+    expect(props.onLoadElementTags).not.toHaveBeenCalled();
     act(() => result.current.setOpen(true));
     await waitFor(() => expect(ticked(result.current.spec)).toEqual(["alpha"]));
-    expect(props.onLoadBlockTags).toHaveBeenCalledWith(["one", "two"]);
+    expect(props.onLoadElementTags).toHaveBeenCalledWith(["one", "two"]);
   });
 
   it("says in a note why the collections could not be read, and counts the menu with the note from the start", async () => {
-    const props = input({ onLoadBlockTags: vi.fn(async () => Promise.reject(new Error("The index is busy."))) });
+    const props = input({ onLoadElementTags: vi.fn(async () => Promise.reject(new Error("The index is busy."))) });
     const { result } = renderHook(() => useGroupSelectionMenu("menu", props));
     const before = result.current;
     expect(before.error).toBeNull();
@@ -93,7 +93,7 @@ describe("useGroupSelectionMenu", () => {
       // An id that is no item of this menu does nothing.
       expect(await result.current.act({ kind: "run", id: "rename" })).toEqual({ kind: "done" });
     });
-    expect(props.onMergeSelectedBlocks).toHaveBeenCalledTimes(1);
+    expect(props.onMergeSelectedElements).toHaveBeenCalledTimes(1);
     expect(props.onRequestDeleteSelection).toHaveBeenCalledTimes(1);
     expect(props.onBatchSetTag).not.toHaveBeenCalled();
   });

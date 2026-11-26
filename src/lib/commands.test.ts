@@ -5,8 +5,8 @@ import { takeOwnFeedChanges } from "./feedChanges";
 import {
   addTag,
   checkCollectionName,
-  createBlock,
-  createMediaAssetCard,
+  createElementFile,
+  createMediaAssetElement,
   deleteOrphanMedia,
   getVaultPath,
   isSearchSuperseded,
@@ -14,7 +14,7 @@ import {
   nameRefusal,
   promoteOrphanMedia,
   renameChannel,
-  searchGridBlocks,
+  searchGridElements,
   selectVault,
 } from "./commands";
 
@@ -44,13 +44,13 @@ describe("IPC command adapter", () => {
   it("names the note an outside edit or unwritable properties stopped (Г1.5, Г1.8)", async () => {
     mockInvoke.mockRejectedValueOnce({
       kind: "source_changed",
-      message: { path: "/vault/Cards/Note.md" },
+      message: { path: "/vault/Elements/Note.md" },
     });
     await expect(getVaultPath()).rejects.toThrow("“Note.md” changed outside Mine; nothing was changed.");
 
     mockInvoke.mockRejectedValueOnce({
       kind: "frontmatter_not_writable",
-      message: { path: "/vault/Cards/Flow.md" },
+      message: { path: "/vault/Elements/Flow.md" },
     });
     await expect(getVaultPath()).rejects.toThrow("The properties of “Flow.md” are written in a form Mine cannot edit in place");
   });
@@ -81,11 +81,11 @@ describe("IPC command adapter", () => {
 
   it("tells a search the backend stopped for a newer one from a failed search (SPEC_SEARCH.md, «Отмена устаревшего запроса»)", async () => {
     mockInvoke.mockRejectedValueOnce({ kind: "search_superseded" });
-    const stopped = await searchGridBlocks(undefined, "metal", 200).catch((error: unknown) => error);
+    const stopped = await searchGridElements(undefined, "metal", 200).catch((error: unknown) => error);
     expect(isSearchSuperseded(stopped)).toBe(true);
 
     mockInvoke.mockRejectedValueOnce({ kind: "internal", message: "database failed" });
-    const failed = await searchGridBlocks(undefined, "metal", 200).catch((error: unknown) => error);
+    const failed = await searchGridElements(undefined, "metal", 200).catch((error: unknown) => error);
     expect(isSearchSuperseded(failed)).toBe(false);
     expect(isSearchSuperseded(new Error("network"))).toBe(false);
   });
@@ -113,7 +113,7 @@ describe("IPC command adapter", () => {
     mockInvoke.mockRejectedValueOnce({ kind: "no_vault" });
 
     await expect(
-      createMediaAssetCard({
+      createMediaAssetElement({
         source_slug: "source",
         media_ref: "image.png",
         target_tag: "Images",
@@ -131,35 +131,35 @@ describe("IPC command adapter", () => {
     };
 
     mockInvoke.mockResolvedValueOnce({ value: { slug: "Example" }, elements: [7] });
-    await createBlock(params);
+    await createElementFile(params);
 
     expect(mockInvoke).toHaveBeenCalledWith("create_element", { params });
   });
 
   // SPEC_FRONTEND.md, «Обновление ленты»: a command that changes a space
-  // answers with its value and the cards it changed. The caller gets the
-  // value, as before; the cards go to the page's journal.
-  it("hands a changing command's value to the caller and its cards to the journal", async () => {
+  // answers with its value and the elements it changed. The caller gets the
+  // value, as before; the elements go to the page's journal.
+  it("hands a changing command's value to the caller and its elements to the journal", async () => {
     takeOwnFeedChanges();
     mockInvoke.mockResolvedValueOnce({ value: { slug: "Example" }, elements: [7, 9] });
     mockInvoke.mockResolvedValueOnce({ value: null, elements: [9, 12] });
 
-    await expect(createBlock({ frontmatter_type: "article", title: null, url: null, tags: [], file_path: null }))
+    await expect(createElementFile({ frontmatter_type: "article", title: null, url: null, tags: [], file_path: null }))
       .resolves.toEqual({ slug: "Example" });
     await expect(addTag("Example", "Inbox")).resolves.toBeUndefined();
 
-    expect(takeOwnFeedChanges()).toEqual({ cards: [7, 9, 12], unknown: false });
+    expect(takeOwnFeedChanges()).toEqual({ elements: [7, 9, 12], unknown: false });
   });
 
-  it("says the cards are not known when a changing command named none or failed", async () => {
+  it("says the elements are not known when a changing command named none or failed", async () => {
     takeOwnFeedChanges();
     mockInvoke.mockResolvedValueOnce({ value: { tag: "Renamed" }, elements: null });
     await renameChannel("Old", "Renamed");
-    expect(takeOwnFeedChanges()).toEqual({ cards: [], unknown: true });
+    expect(takeOwnFeedChanges()).toEqual({ elements: [], unknown: true });
 
     mockInvoke.mockRejectedValueOnce({ kind: "internal", message: "the note could not be written" });
     await expect(addTag("Example", "Inbox")).rejects.toThrow("the note could not be written");
-    expect(takeOwnFeedChanges()).toEqual({ cards: [], unknown: true });
+    expect(takeOwnFeedChanges()).toEqual({ elements: [], unknown: true });
   });
 
   it("leaves the journal alone for a command that only reads", async () => {

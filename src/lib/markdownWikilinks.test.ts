@@ -204,7 +204,7 @@ describe("decodeLocalMarkdownUrl", () => {
 });
 
 // SPEC_READING_MODE.md, Ч0.2: a wikilink inside code, math or HTML reaches its
-// block as written; one in text beside them is rewritten, and positions map
+// Markdown block as written; one in text beside them is rewritten, and positions map
 // back by the list of rewrites, not by repeating the rewrite line by line.
 describe("wikilinks only in text", () => {
   it.each([

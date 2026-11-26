@@ -7,7 +7,7 @@ import { beginNoteEdit, noteBodyState, saveNoteBody } from "@/lib/commands";
 import { ArticleMarkdown } from "@/components/reading/ArticleMarkdown";
 import { NoteEmbedLookups } from "@/components/reading/NoteEmbed";
 import type { TaskBoxes } from "@/components/reading/TaskCheckbox";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import { EditorImagePlacementContext } from "./editorImagePlacement";
 import { WidgetPortals } from "./EditorWidgets";
@@ -21,7 +21,7 @@ vi.mock("@/lib/commands", () => ({
   reportNoteEdits: vi.fn(async () => undefined),
   reportFocusedEditor: vi.fn(async () => undefined),
   saveNoteBody: vi.fn(() => new Promise(() => undefined)),
-  getBlock: vi.fn(async () => null),
+  getElement: vi.fn(async () => null),
   resolveNoteLink: vi.fn(async () => null),
   toggleTaskItem: vi.fn(),
 }));
@@ -31,9 +31,9 @@ vi.mock("@/lib/reading/mermaid", () => ({
   renderMermaid: vi.fn(() => new Promise(() => undefined)),
 }));
 
-const SLUG = "Cards/Blocks";
+const SLUG = "Elements/Widgets";
 
-/** The reading mode's boxes of a whole card: pressable, as the editor's. */
+/** The reading mode's boxes of a whole element: pressable, as the editor's. */
 const PRESSABLE_BOXES: TaskBoxes = {
   active: true,
   visible: (_itemStart, inBody) => inBody,
@@ -62,11 +62,11 @@ function TestImage({ src, alt, node }: ComponentProps<"img"> & ExtraProps) {
   );
 }
 
-/** The blocks of the reading mode's fixture, one of each kind. */
-const BLOCKS = {
+/** The editor blocks of the reading mode's fixture, one of each kind. */
+const EDITOR_BLOCKS = {
   callout: "> [!todo] Todo\n> - [ ] Задача в выноске\n> - [x] Выполненная задача в выноске",
   table: "| Слева | По центру | Справа |\n|:---|:---:|---:|\n| текст | текст | 1 234 |",
-  code: "```typescript\ninterface Card {\n  slug: string;\n}\n```",
+  code: "```typescript\ninterface Element {\n  slug: string;\n}\n```",
   math: "$$\n\\int_0^1 x^2 \\, dx = \\frac{1}{3}\n$$",
   html: "<details>\n<summary>Раскрывающийся блок HTML</summary>\n\nСкрытое содержимое с **разметкой**.\n\n</details>",
   mermaid: "```mermaid\nflowchart LR\n  A --> B\n```",
@@ -75,15 +75,15 @@ const BLOCKS = {
 
 /** A body of `kinds`, between two paragraphs. jsdom lays nothing out, so
  *  CodeMirror draws only the first screen it estimates: a short body. */
-function bodyOf(kinds: Array<keyof typeof BLOCKS>): string {
-  return ["Intro.", ...kinds.map((kind) => BLOCKS[kind]), "End."].join("\n\n");
+function bodyOf(kinds: Array<keyof typeof EDITOR_BLOCKS>): string {
+  return ["Intro.", ...kinds.map((kind) => EDITOR_BLOCKS[kind]), "End."].join("\n\n");
 }
 
-/** An element's markup without what depends on where its source starts or
+/** A node's markup without what depends on where its source starts or
  *  on React's ids. */
-function normalized(element: Element | null): string {
-  if (!element) return "";
-  const copy = element.cloneNode(true) as Element;
+function normalized(node: Element | null): string {
+  if (!node) return "";
+  const copy = node.cloneNode(true) as Element;
   for (const node of [copy, ...copy.querySelectorAll("*")]) {
     // The table editor tells its rows and cells apart (Л9): the editor's
     // own marks, not the reading mode's look.
@@ -94,7 +94,7 @@ function normalized(element: Element | null): string {
   return copy.outerHTML;
 }
 
-const SELECTORS: Record<keyof typeof BLOCKS, string> = {
+const SELECTORS: Record<keyof typeof EDITOR_BLOCKS, string> = {
   callout: "[data-callout]",
   table: "[data-article-table-scroll]",
   code: "[data-code-block]",
@@ -104,9 +104,9 @@ const SELECTORS: Record<keyof typeof BLOCKS, string> = {
   media: "[data-test-image]",
 };
 
-async function renderBoth(kinds: Array<keyof typeof BLOCKS>) {
+async function renderBoth(kinds: Array<keyof typeof EDITOR_BLOCKS>) {
   const BODY = bodyOf(kinds);
-  vi.mocked(beginNoteEdit).mockResolvedValue(indexedBlock({ slug: SLUG, body: BODY, body_hash: "hash-0" }));
+  vi.mocked(beginNoteEdit).mockResolvedValue(indexedElement({ slug: SLUG, body: BODY, body_hash: "hash-0" }));
   // The writes never answer: the file keeps the body the session read.
   vi.mocked(noteBodyState).mockResolvedValue({ body: BODY, body_hash: "hash-0" });
   const lookups = new NoteEmbedLookups(SLUG);
@@ -127,7 +127,7 @@ async function renderBoth(kinds: Array<keyof typeof BLOCKS>) {
       slug={SLUG}
       body={BODY}
       bodyHash="hash-0"
-      fileName="Blocks.md"
+      fileName="Widgets.md"
       vaultPath="/vault"
       thumbsRootPath="/thumbs"
       noteEmbeds={lookups}
@@ -142,8 +142,8 @@ async function renderBoth(kinds: Array<keyof typeof BLOCKS>) {
   return { reading: reading.container, editing: editing.container };
 }
 
-describe("block widgets (SPEC_EDITING.md, Л8)", () => {
-  it.each(Object.keys(BLOCKS) as Array<keyof typeof BLOCKS>)("draws the %s as the reading mode does", async (kind) => {
+describe("editor block widgets (SPEC_EDITING.md, Л8)", () => {
+  it.each(Object.keys(EDITOR_BLOCKS) as Array<keyof typeof EDITOR_BLOCKS>)("draws the %s as the reading mode does", async (kind) => {
     const { reading, editing } = await renderBoth([kind]);
     const widget = editing.querySelector(`[data-editor-block="${kind}"]`);
     expect(widget).not.toBeNull();

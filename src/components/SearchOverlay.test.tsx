@@ -9,10 +9,10 @@ import {
   SEARCH_OVERLAY_RESULT_LIMIT,
   searchOverlayQueryReady,
 } from "./SearchOverlay";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 import { installMotionInput, MOTION_KEY_ATTRIBUTE, noteNativeMenuCommand } from "@/lib/motionInput";
 
-const listGridBlocksMock = vi.fn<(
+const listGridElementsMock = vi.fn<(
   tag?: string,
   offset?: number,
   limit?: number,
@@ -21,16 +21,16 @@ const listGridBlocksMock = vi.fn<(
 
 vi.mock("@/lib/commands", () => ({
   // Recent mode reads Everything: the mock hears no tag.
-  // The overlay's recent cards are the feed's first: no card to start after
+  // The overlay's recent elements are the feed's first: no element to start after
   // (`after` is null), which the mock hears as the number 0.
-  listGridBlocks: (
+  listGridElements: (
     place: TabLocation,
     after: { saved_at: string; slug: string } | null,
     limit?: number,
     query?: string,
-  ) => listGridBlocksMock(place.kind === "collection" ? place.tag : undefined, after === null ? 0 : -1, limit, query),
-  searchGridBlocks: async (tag: string | undefined, query: string, limit: number) => {
-    const grid = await listGridBlocksMock(tag, 0, limit, query);
+  ) => listGridElementsMock(place.kind === "collection" ? place.tag : undefined, after === null ? 0 : -1, limit, query),
+  searchGridElements: async (tag: string | undefined, query: string, limit: number) => {
+    const grid = await listGridElementsMock(tag, 0, limit, query);
     return {
       generation: grid.generation,
       search_generation: 1,
@@ -40,16 +40,16 @@ vi.mock("@/lib/commands", () => ({
       cursor_reset: false,
     };
   },
-  // CardHoverMenu lazily loads the full block for its Connect submenu.
-  getBlock: async () => null,
+  // ElementHoverMenu lazily loads the full element for its Connect submenu.
+  getElement: async () => null,
   // The rule of commands.ts, over the error its `invoke` throws.
   isSearchSuperseded: (error: unknown) =>
     error instanceof Error && (error.cause as { kind?: string } | undefined)?.kind === "search_superseded",
 }));
 
-vi.mock("@/components/Card", () => ({
-  ReadOnlyCardPreview: ({ block, shadow }: { block: LightElement; shadow?: string }) => (
-    <div data-testid="overlay-preview" data-preview-shadow={shadow}>card {block.slug}</div>
+vi.mock("@/components/FeedElement", () => ({
+  ReadOnlyElementPreview: ({ element, shadow }: { element: LightElement; shadow?: string }) => (
+    <div data-testid="overlay-preview" data-preview-shadow={shadow}>element {element.slug}</div>
   ),
 }));
 
@@ -62,26 +62,26 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 vi.mock("@/components/CollectionPicker", () => ({
   COLLECTION_PICKER_CONTENT_CLASS: "",
   CollectionPicker: ({
-    blockSlug,
+    elementSlug,
     selectedTags,
     onToggleTag,
   }: {
-    blockSlug: string;
+    elementSlug: string;
     selectedTags: string[];
     onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
   }) => (
     <button
       type="button"
       data-testid="picker-toggle-design"
-      onClick={() => onToggleTag(blockSlug, "design", selectedTags.includes("design"))}
+      onClick={() => onToggleTag(elementSlug, "design", selectedTags.includes("design"))}
     >
       toggle design
     </button>
   ),
 }));
 
-function makeBlock(id: number, slug: string, overrides: Partial<LightElement> = {}): LightElement {
-  return lightBlock({
+function makeElement(id: number, slug: string, overrides: Partial<LightElement> = {}): LightElement {
+  return lightElement({
     id,
     slug,
     element_kind: "article",
@@ -111,17 +111,17 @@ function bodyMatch(excerpt: string, ranges: SearchMatch["ranges"]): SearchMatch 
 }
 
 function snapshot(
-  blocks: LightElement[],
-  total = blocks.length,
+  elements: LightElement[],
+  total = elements.length,
   hasMore = false,
 ): GridSnapshot {
-  return { generation: 1, elements: blocks, total_elements: total, has_more: hasMore };
+  return { generation: 1, elements, total_elements: total, has_more: hasMore };
 }
 
 function renderOverlay(props: Partial<Parameters<typeof SearchOverlay>[0]> = {}) {
   const onQueryChange = vi.fn();
   const onClose = vi.fn();
-  const onOpenBlock = vi.fn();
+  const onOpenElement = vi.fn();
   const utils = render(
     <SearchOverlay
       open
@@ -129,16 +129,16 @@ function renderOverlay(props: Partial<Parameters<typeof SearchOverlay>[0]> = {})
       vaultPath="/vault"
       onQueryChange={onQueryChange}
       onClose={onClose}
-      onOpenBlock={onOpenBlock}
+      onOpenElement={onOpenElement}
       {...props}
     />,
   );
-  return { ...utils, onQueryChange, onClose, onOpenBlock };
+  return { ...utils, onQueryChange, onClose, onOpenElement };
 }
 
 beforeEach(() => {
-  listGridBlocksMock.mockReset();
-  listGridBlocksMock.mockResolvedValue(snapshot([]));
+  listGridElementsMock.mockReset();
+  listGridElementsMock.mockResolvedValue(snapshot([]));
   openUrlMock.mockReset();
 });
 
@@ -151,7 +151,7 @@ describe("SearchOverlay", () => {
     expect(input.selectionEnd).toBe("previous query".length);
   });
 
-  it("uses the feed card surface for the floating overlay", () => {
+  it("uses the feed element surface for the floating overlay", () => {
     renderOverlay({ query: "previous query" });
 
     expect(document.querySelector("[data-search-overlay]")).toHaveClass(
@@ -164,11 +164,11 @@ describe("SearchOverlay", () => {
   it("loads recently added elements for an empty query without debounce", async () => {
     const today = new Date();
     const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
-    listGridBlocksMock.mockResolvedValue(
+    listGridElementsMock.mockResolvedValue(
       snapshot(
         [
-          makeBlock(1, "fresh", { saved_at: today.toISOString() }),
-          makeBlock(2, "older", { saved_at: yesterday.toISOString() }),
+          makeElement(1, "fresh", { saved_at: today.toISOString() }),
+          makeElement(2, "older", { saved_at: yesterday.toISOString() }),
         ],
         462,
       ),
@@ -177,7 +177,7 @@ describe("SearchOverlay", () => {
 
     // Recent mode fires immediately (no debounce) with the recent limit and
     // no query — the canonical saved_at-DESC feed page.
-    expect(listGridBlocksMock).toHaveBeenCalledWith(
+    expect(listGridElementsMock).toHaveBeenCalledWith(
       undefined,
       0,
       SEARCH_OVERLAY_RECENT_LIMIT,
@@ -198,10 +198,10 @@ describe("SearchOverlay", () => {
   it("keeps arrow navigation flat across recent date sections", async () => {
     const today = new Date();
     const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
-    listGridBlocksMock.mockResolvedValue(
+    listGridElementsMock.mockResolvedValue(
       snapshot([
-        makeBlock(1, "fresh", { saved_at: today.toISOString() }),
-        makeBlock(2, "older", { saved_at: yesterday.toISOString() }),
+        makeElement(1, "fresh", { saved_at: today.toISOString() }),
+        makeElement(2, "older", { saved_at: yesterday.toISOString() }),
       ]),
     );
     renderOverlay();
@@ -215,14 +215,14 @@ describe("SearchOverlay", () => {
   });
 
   it("returns to recent mode when the query is cleared", async () => {
-    listGridBlocksMock.mockResolvedValue(
-      snapshot([makeBlock(1, "alpha", { saved_at: new Date().toISOString() })]),
+    listGridElementsMock.mockResolvedValue(
+      snapshot([makeElement(1, "alpha", { saved_at: new Date().toISOString() })]),
     );
-    const { rerender, onQueryChange, onClose, onOpenBlock } = renderOverlay({
+    const { rerender, onQueryChange, onClose, onOpenElement } = renderOverlay({
       query: "alpha",
     });
     await waitFor(() => {
-      expect(listGridBlocksMock).toHaveBeenCalledWith(
+      expect(listGridElementsMock).toHaveBeenCalledWith(
         undefined,
         0,
         SEARCH_OVERLAY_RESULT_LIMIT,
@@ -239,11 +239,11 @@ describe("SearchOverlay", () => {
         vaultPath="/vault"
         onQueryChange={onQueryChange}
         onClose={onClose}
-        onOpenBlock={onOpenBlock}
+        onOpenElement={onOpenElement}
       />,
     );
     await waitFor(() => {
-      expect(listGridBlocksMock).toHaveBeenCalledWith(
+      expect(listGridElementsMock).toHaveBeenCalledWith(
         undefined,
         0,
         SEARCH_OVERLAY_RECENT_LIMIT,
@@ -254,10 +254,10 @@ describe("SearchOverlay", () => {
   });
 
   it("debounces input and queries vault-wide with the result limit", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([makeBlock(1, "alpha")]));
+    listGridElementsMock.mockResolvedValue(snapshot([makeElement(1, "alpha")]));
     renderOverlay({ query: "  alpha   query " });
     await waitFor(() => {
-      expect(listGridBlocksMock).toHaveBeenCalledWith(
+      expect(listGridElementsMock).toHaveBeenCalledWith(
         undefined,
         0,
         SEARCH_OVERLAY_RESULT_LIMIT,
@@ -270,8 +270,8 @@ describe("SearchOverlay", () => {
   // narrows (user's decision of 15.11.2026): the same request, debounce,
   // rows, count and preview as any search.
   it("searches one letter by the ordinary request and shows its rows, count and preview", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([
-      makeBlock(1, "Cards/Город света", {
+    listGridElementsMock.mockResolvedValue(snapshot([
+      makeElement(1, "Elements/Город света", {
         search_match: { field: "title", kind: "prefix", excerpt: "Город света", ranges: [{ start: 0, end: 1 }], score: 8, explanation: null },
       }),
     ]));
@@ -279,9 +279,9 @@ describe("SearchOverlay", () => {
 
     expect(SEARCH_OVERLAY_MIN_QUERY_CHARS).toBe(2);
     // The debounce of live typing holds it as any text.
-    expect(listGridBlocksMock).not.toHaveBeenCalled();
+    expect(listGridElementsMock).not.toHaveBeenCalled();
     await waitFor(() => {
-      expect(listGridBlocksMock).toHaveBeenCalledWith(undefined, 0, SEARCH_OVERLAY_RESULT_LIMIT, "г");
+      expect(listGridElementsMock).toHaveBeenCalledWith(undefined, 0, SEARCH_OVERLAY_RESULT_LIMIT, "г");
     });
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
     expect(document.querySelector("[data-search-overlay-result-count]")).toHaveTextContent("1");
@@ -290,17 +290,17 @@ describe("SearchOverlay", () => {
   });
 
   it("shows No results for one letter that no name starts a word with", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([], 508));
+    listGridElementsMock.mockResolvedValue(snapshot([], 508));
     renderOverlay({ query: "7" });
     await waitFor(() => expect(screen.getByText("No results")).toBeInTheDocument());
-    expect(listGridBlocksMock).toHaveBeenCalledWith(undefined, 0, SEARCH_OVERLAY_RESULT_LIMIT, "7");
+    expect(listGridElementsMock).toHaveBeenCalledWith(undefined, 0, SEARCH_OVERLAY_RESULT_LIMIT, "7");
     expect(document.querySelector("[data-search-overlay-result-count]")).toHaveTextContent("0");
   });
 
   it.each(["#", "-", "."])("keeps one %s pending without an IPC request or empty state", async (query) => {
     renderOverlay({ query });
     await new Promise((resolve) => window.setTimeout(resolve, 150));
-    expect(listGridBlocksMock).not.toHaveBeenCalled();
+    expect(listGridElementsMock).not.toHaveBeenCalled();
     expect(screen.queryByText("No results")).not.toBeInTheDocument();
     expect(document.querySelector("[data-search-overlay-result-count]")).toBeNull();
     expect(screen.queryByTestId("overlay-preview")).not.toBeInTheDocument();
@@ -314,17 +314,17 @@ describe("SearchOverlay", () => {
   });
 
   it("replaces the results of an existing search by those of one character at once", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([makeBlock(1, "alpha")]));
-    const { rerender, onQueryChange, onClose, onOpenBlock } = renderOverlay({
+    listGridElementsMock.mockResolvedValue(snapshot([makeElement(1, "alpha")]));
+    const { rerender, onQueryChange, onClose, onOpenElement } = renderOverlay({
       query: "alpha",
     });
 
     await waitFor(() => {
       expect(screen.getByText("alpha")).toBeInTheDocument();
     });
-    expect(listGridBlocksMock).toHaveBeenCalledTimes(1);
+    expect(listGridElementsMock).toHaveBeenCalledTimes(1);
 
-    listGridBlocksMock.mockResolvedValue(snapshot([makeBlock(2, "Город")]));
+    listGridElementsMock.mockResolvedValue(snapshot([makeElement(2, "Город")]));
     rerender(
       <SearchOverlay
         open
@@ -332,7 +332,7 @@ describe("SearchOverlay", () => {
         vaultPath="/vault"
         onQueryChange={onQueryChange}
         onClose={onClose}
-        onOpenBlock={onOpenBlock}
+        onOpenElement={onOpenElement}
       />,
     );
 
@@ -340,13 +340,13 @@ describe("SearchOverlay", () => {
       expect(screen.getByText("Город")).toBeInTheDocument();
     });
     expect(screen.queryByText("alpha")).not.toBeInTheDocument();
-    expect(listGridBlocksMock).toHaveBeenCalledTimes(2);
-    expect(listGridBlocksMock).toHaveBeenLastCalledWith(undefined, 0, SEARCH_OVERLAY_RESULT_LIMIT, "Г");
+    expect(listGridElementsMock).toHaveBeenCalledTimes(2);
+    expect(listGridElementsMock).toHaveBeenLastCalledWith(undefined, 0, SEARCH_OVERLAY_RESULT_LIMIT, "Г");
   });
 
   it("clears visible results when an existing search is replaced by one character still being typed", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([makeBlock(1, "alpha")]));
-    const { rerender, onQueryChange, onClose, onOpenBlock } = renderOverlay({
+    listGridElementsMock.mockResolvedValue(snapshot([makeElement(1, "alpha")]));
+    const { rerender, onQueryChange, onClose, onOpenElement } = renderOverlay({
       query: "alpha",
     });
     await waitFor(() => {
@@ -360,7 +360,7 @@ describe("SearchOverlay", () => {
         vaultPath="/vault"
         onQueryChange={onQueryChange}
         onClose={onClose}
-        onOpenBlock={onOpenBlock}
+        onOpenElement={onOpenElement}
       />,
     );
 
@@ -368,7 +368,7 @@ describe("SearchOverlay", () => {
       expect(screen.queryByText("alpha")).not.toBeInTheDocument();
     });
     await new Promise((resolve) => window.setTimeout(resolve, 150));
-    expect(listGridBlocksMock).toHaveBeenCalledTimes(1);
+    expect(listGridElementsMock).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("No results")).not.toBeInTheDocument();
     expect(
       document.querySelector("[data-search-overlay-result-count]"),
@@ -376,8 +376,8 @@ describe("SearchOverlay", () => {
   });
 
   it("renders result rows, the displayed-result count, and the preview of the active row", async () => {
-    listGridBlocksMock.mockResolvedValue(
-      snapshot([makeBlock(1, "alpha"), makeBlock(2, "beta")], 42),
+    listGridElementsMock.mockResolvedValue(
+      snapshot([makeElement(1, "alpha"), makeElement(2, "beta")], 42),
     );
     renderOverlay({ query: "alpha" });
 
@@ -395,10 +395,10 @@ describe("SearchOverlay", () => {
   });
 
   it("sets every row on one line in the Sidebar row's type: the name, then the text in the secondary color (06.10.2026)", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([
-      makeBlock(1, "alpha"),
-      makeBlock(2, "Cards/Шуховская башня", { preview_text: "Шуховская башня гиперболоидная сетка" }),
-      makeBlock(3, "Cards/1.0 (5)", { preview_text: null, element_kind: "media", frontmatter_type: "image" }),
+    listGridElementsMock.mockResolvedValue(snapshot([
+      makeElement(1, "alpha"),
+      makeElement(2, "Elements/Шуховская башня", { preview_text: "Шуховская башня гиперболоидная сетка" }),
+      makeElement(3, "Elements/1.0 (5)", { preview_text: null, element_kind: "media", frontmatter_type: "image" }),
     ]));
     renderOverlay({ query: "alpha" });
 
@@ -408,8 +408,8 @@ describe("SearchOverlay", () => {
     const [plain, repeated, bare] = screen.getAllByRole("option");
 
     for (const option of [plain!, repeated!, bare!]) {
-      // One line: a single line element, nothing that clamps or wraps.
-      const lines = option.querySelectorAll("[data-card-row-line]");
+      // One line: a single line node, nothing that clamps or wraps.
+      const lines = option.querySelectorAll("[data-element-row-line]");
       expect(lines).toHaveLength(1);
       expect(lines[0]).toHaveClass("flex", "font-sans", "text-base", "items-baseline", "gap-1");
       // The thumbnail and the line, nothing else.
@@ -418,8 +418,8 @@ describe("SearchOverlay", () => {
       expect(option.querySelector(".text-sm")).toBeNull();
     }
 
-    const name = plain!.querySelector("[data-card-row-name]")!;
-    const text = plain!.querySelector("[data-card-row-text]")!;
+    const name = plain!.querySelector("[data-element-row-name]")!;
+    const text = plain!.querySelector("[data-element-row-text]")!;
     expect(name).toHaveTextContent(/^alpha$/);
     expect(name).toHaveClass("truncate", "min-w-0", "text-foreground");
     // The name keeps at most three quarters of the line, so the text starts.
@@ -428,17 +428,17 @@ describe("SearchOverlay", () => {
     expect(text).toHaveTextContent(/^Preview alpha$/);
     expect(text).toHaveClass("truncate", "min-w-0", "flex-1", "text-muted-foreground");
     // No separator glyph between the name and the text.
-    expect(plain!.querySelector("[data-card-row-line]")!.textContent).toBe("alphaPreview alpha");
+    expect(plain!.querySelector("[data-element-row-line]")!.textContent).toBe("alphaPreview alpha");
 
     // The text does not repeat the name.
-    expect(repeated!.querySelector("[data-card-row-name]")).toHaveTextContent(/^Шуховская башня$/);
-    expect(repeated!.querySelector("[data-card-row-text]")).toHaveTextContent(/^гиперболоидная сетка$/);
+    expect(repeated!.querySelector("[data-element-row-name]")).toHaveTextContent(/^Шуховская башня$/);
+    expect(repeated!.querySelector("[data-element-row-text]")).toHaveTextContent(/^гиперболоидная сетка$/);
 
     // No text: the name alone takes the whole line.
-    const bareName = bare!.querySelector("[data-card-row-name]")!;
+    const bareName = bare!.querySelector("[data-element-row-name]")!;
     expect(bareName).toHaveTextContent(/^1\.0 \(5\)$/);
     expect((bareName as HTMLElement).style.maxWidth).toBe("");
-    expect(bare!.querySelector("[data-card-row-text]")).toBeNull();
+    expect(bare!.querySelector("[data-element-row-text]")).toBeNull();
   });
 
   it("keeps a deep mark of a long name in view: head, ellipsis, the words up to the mark (06.10.2026)", async () => {
@@ -446,15 +446,15 @@ describe("SearchOverlay", () => {
     const start = post.indexOf("glor");
     // Layout stand-ins: a 480px line and an 8px monospace font.
     const widthSpy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-      return this.hasAttribute("data-card-row-line") ? 480 : 0;
+      return this.hasAttribute("data-element-row-line") ? 480 : 0;
     });
     const canvasSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       font: "",
       measureText: (text: string) => ({ width: Array.from(text).length * 8 }),
     } as unknown as CanvasRenderingContext2D);
     try {
-      listGridBlocksMock.mockResolvedValue(snapshot([
-        makeBlock(1, `Cards/${post}`, {
+      listGridElementsMock.mockResolvedValue(snapshot([
+        makeElement(1, `Elements/${post}`, {
           preview_text: "Something else entirely",
           search_match: { field: "title", kind: "prefix", excerpt: post, ranges: [{ start, end: start + 4 }], score: 9, explanation: null },
         }),
@@ -462,12 +462,12 @@ describe("SearchOverlay", () => {
       renderOverlay({ query: "glor" });
 
       const option = await screen.findByRole("option");
-      const name = option.querySelector("[data-card-row-name]")!;
-      await waitFor(() => expect(name).toHaveAttribute("data-card-row-name-window"));
+      const name = option.querySelector("[data-element-row-name]")!;
+      await waitFor(() => expect(name).toHaveAttribute("data-element-row-name-window"));
       // 75% of 480px less the slack holds 44 characters.
       expect(name.textContent).toBe("Every sea king…that carries a wager for glor");
       expect(name.querySelector("mark")).toHaveTextContent(/^glor$/);
-      expect(option.querySelector("[data-card-row-text]")).toHaveTextContent(/^Something else entirely$/);
+      expect(option.querySelector("[data-element-row-text]")).toHaveTextContent(/^Something else entirely$/);
     } finally {
       widthSpy.mockRestore();
       canvasSpy.mockRestore();
@@ -479,24 +479,24 @@ describe("SearchOverlay", () => {
     const start = Array.from(excerpt.slice(0, excerpt.indexOf("known"))).length;
     // Layout stand-ins: a 320px text and an 8px monospace font.
     const widthSpy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-      if (this.hasAttribute("data-card-row-line")) return 640;
-      return this.hasAttribute("data-card-row-text") ? 320 : 0;
+      if (this.hasAttribute("data-element-row-line")) return 640;
+      return this.hasAttribute("data-element-row-text") ? 320 : 0;
     });
     const canvasSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       font: "",
       measureText: (text: string) => ({ width: Array.from(text).length * 8 }),
     } as unknown as CanvasRenderingContext2D);
     try {
-      listGridBlocksMock.mockResolvedValue(snapshot([
-        makeBlock(1, "Cards/Large Language Models explained briefly", {
+      listGridElementsMock.mockResolvedValue(snapshot([
+        makeElement(1, "Elements/Large Language Models explained briefly", {
           search_match: { field: "body", kind: "exact", excerpt, ranges: [{ start, end: start + 5 }], score: 9, explanation: null },
         }),
       ]));
       renderOverlay({ query: "known" });
 
       const option = await screen.findByRole("option");
-      const text = option.querySelector("[data-card-row-text]")!;
-      await waitFor(() => expect(text).toHaveAttribute("data-card-row-text-window"));
+      const text = option.querySelector("[data-element-row-text]")!;
+      await waitFor(() => expect(text).toHaveAttribute("data-element-row-text-window"));
       // 320px less the slack holds 39 characters: the rest from `operations`
       // on fits whole.
       expect(text.textContent).toBe("…operations in parallel, known as GPUs.");
@@ -508,9 +508,9 @@ describe("SearchOverlay", () => {
   });
 
   it("names each result row by its file name and marks a title match in it (05.10.2026)", async () => {
-    listGridBlocksMock.mockResolvedValue(
+    listGridElementsMock.mockResolvedValue(
       snapshot([
-        makeBlock(1, "Cards/Шуховская башня", {
+        makeElement(1, "Elements/Шуховская башня", {
           title: null,
           content_heading: "Radio tower",
           display_title: "Radio tower",
@@ -528,7 +528,7 @@ describe("SearchOverlay", () => {
     renderOverlay({ query: "башня" });
 
     const option = await screen.findByRole("option");
-    const title = option.querySelector("[data-card-row-name]")!;
+    const title = option.querySelector("[data-element-row-name]")!;
     expect(title).toHaveTextContent(/^Шуховская башня$/);
     const mark = within(option).getByText("башня");
     expect(mark.tagName).toBe("MARK");
@@ -536,8 +536,8 @@ describe("SearchOverlay", () => {
   });
 
   it("adds a plus to the displayed-result count when more search rows exist", async () => {
-    listGridBlocksMock.mockResolvedValue(
-      snapshot([makeBlock(1, "alpha"), makeBlock(2, "beta")], 508, true),
+    listGridElementsMock.mockResolvedValue(
+      snapshot([makeElement(1, "alpha"), makeElement(2, "beta")], 508, true),
     );
     renderOverlay({ query: "alpha" });
 
@@ -551,14 +551,14 @@ describe("SearchOverlay", () => {
   });
 
   it("does not show the previous recent total while a typed query is still pending", async () => {
-    listGridBlocksMock.mockResolvedValueOnce(
-      snapshot([makeBlock(1, "recent", { saved_at: new Date().toISOString() })], 508),
+    listGridElementsMock.mockResolvedValueOnce(
+      snapshot([makeElement(1, "recent", { saved_at: new Date().toISOString() })], 508),
     );
     let resolveSearch: ((grid: GridSnapshot) => void) | null = null;
-    listGridBlocksMock.mockImplementationOnce(
+    listGridElementsMock.mockImplementationOnce(
       () => new Promise((resolve) => { resolveSearch = resolve; }),
     );
-    const { rerender, onQueryChange, onClose, onOpenBlock } = renderOverlay();
+    const { rerender, onQueryChange, onClose, onOpenElement } = renderOverlay();
 
     await screen.findByText("recent");
     expect(screen.queryByText("508")).not.toBeInTheDocument();
@@ -570,12 +570,12 @@ describe("SearchOverlay", () => {
         vaultPath="/vault"
         onQueryChange={onQueryChange}
         onClose={onClose}
-        onOpenBlock={onOpenBlock}
+        onOpenElement={onOpenElement}
       />,
     );
 
     await waitFor(() => {
-      expect(listGridBlocksMock).toHaveBeenCalledWith(
+      expect(listGridElementsMock).toHaveBeenCalledWith(
         undefined,
         0,
         SEARCH_OVERLAY_RESULT_LIMIT,
@@ -598,8 +598,8 @@ describe("SearchOverlay", () => {
   });
 
   it("moves the active row with arrows while focus stays in the input", async () => {
-    listGridBlocksMock.mockResolvedValue(
-      snapshot([makeBlock(1, "alpha"), makeBlock(2, "beta")]),
+    listGridElementsMock.mockResolvedValue(
+      snapshot([makeElement(1, "alpha"), makeElement(2, "beta")]),
     );
     renderOverlay({ query: "al" });
     await waitFor(() => {
@@ -621,34 +621,34 @@ describe("SearchOverlay", () => {
     expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
   });
 
-  it("Enter opens the active block; row and preview clicks open too", async () => {
-    const blocks = [makeBlock(1, "alpha"), makeBlock(2, "beta")];
-    listGridBlocksMock.mockResolvedValue(snapshot(blocks));
-    const { onOpenBlock } = renderOverlay({ query: "al" });
+  it("Enter opens the active element; row and preview clicks open too", async () => {
+    const elements = [makeElement(1, "alpha"), makeElement(2, "beta")];
+    listGridElementsMock.mockResolvedValue(snapshot(elements));
+    const { onOpenElement } = renderOverlay({ query: "al" });
     await waitFor(() => {
       expect(screen.getAllByRole("option")).toHaveLength(2);
     });
 
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
-    expect(onOpenBlock).toHaveBeenLastCalledWith(blocks[0]);
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[0]);
 
     fireEvent.click(screen.getAllByRole("option")[1]!);
-    expect(onOpenBlock).toHaveBeenLastCalledWith(blocks[1]);
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[1]);
 
     fireEvent.click(screen.getByTestId("overlay-preview"));
-    expect(onOpenBlock).toHaveBeenLastCalledWith(blocks[0]);
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[0]);
   });
 
   it("ignores a stale response after the query changed", async () => {
     let resolveFirst: ((grid: GridSnapshot) => void) | null = null;
-    listGridBlocksMock.mockImplementationOnce(
+    listGridElementsMock.mockImplementationOnce(
       () => new Promise((resolve) => { resolveFirst = resolve; }),
     );
-    listGridBlocksMock.mockResolvedValueOnce(snapshot([makeBlock(2, "fresh")]));
+    listGridElementsMock.mockResolvedValueOnce(snapshot([makeElement(2, "fresh")]));
 
     const { rerender } = renderOverlay({ query: "stale" });
     await waitFor(() => {
-      expect(listGridBlocksMock).toHaveBeenCalledTimes(1);
+      expect(listGridElementsMock).toHaveBeenCalledTimes(1);
     });
 
     rerender(
@@ -658,86 +658,86 @@ describe("SearchOverlay", () => {
         vaultPath="/vault"
         onQueryChange={vi.fn()}
         onClose={vi.fn()}
-        onOpenBlock={vi.fn()}
+        onOpenElement={vi.fn()}
       />,
     );
     await waitFor(() => {
       expect(screen.getByTestId("overlay-preview")).toHaveTextContent("fresh");
     });
 
-    resolveFirst!(snapshot([makeBlock(1, "stale")]));
+    resolveFirst!(snapshot([makeElement(1, "stale")]));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.getByTestId("overlay-preview")).toHaveTextContent("fresh");
   });
 
   it("drops a response to the old text while the new text waits out the debounce (А6.11)", async () => {
     let resolveFirst: ((grid: GridSnapshot) => void) | null = null;
-    listGridBlocksMock.mockImplementationOnce(
+    listGridElementsMock.mockImplementationOnce(
       () => new Promise((resolve) => { resolveFirst = resolve; }),
     );
-    listGridBlocksMock.mockResolvedValueOnce(snapshot([makeBlock(2, "fresh")]));
+    listGridElementsMock.mockResolvedValueOnce(snapshot([makeElement(2, "fresh")]));
     const props = {
       open: true,
       vaultPath: "/vault",
       onQueryChange: vi.fn(),
       onClose: vi.fn(),
-      onOpenBlock: vi.fn(),
+      onOpenElement: vi.fn(),
     };
     const { rerender } = render(<SearchOverlay {...props} query="stale" />);
-    await waitFor(() => expect(listGridBlocksMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listGridElementsMock).toHaveBeenCalledTimes(1));
 
     // The new text is typed; its request has not gone out yet.
     rerender(<SearchOverlay {...props} query="fresh" />);
-    resolveFirst!(snapshot([makeBlock(1, "stale")]));
+    resolveFirst!(snapshot([makeElement(1, "stale")]));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(listGridBlocksMock).toHaveBeenCalledTimes(1);
+    expect(listGridElementsMock).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("stale")).not.toBeInTheDocument();
 
     await waitFor(() => expect(screen.getByText("fresh")).toBeInTheDocument());
   });
 
   it("Enter before the results of the typed text opens that text's first result (А6.11)", async () => {
-    const stale = makeBlock(1, "stale");
-    const fresh = makeBlock(2, "fresh");
-    listGridBlocksMock.mockImplementation(async (_tag, _offset, _limit, query) => (
+    const stale = makeElement(1, "stale");
+    const fresh = makeElement(2, "fresh");
+    listGridElementsMock.mockImplementation(async (_tag, _offset, _limit, query) => (
       snapshot(query === "stale" ? [stale] : [fresh])
     ));
-    const onOpenBlock = vi.fn();
+    const onOpenElement = vi.fn();
     const props = {
       open: true,
       vaultPath: "/vault",
       onQueryChange: vi.fn(),
       onClose: vi.fn(),
-      onOpenBlock,
+      onOpenElement,
     };
     const { rerender } = render(<SearchOverlay {...props} query="stale" />);
     await waitFor(() => expect(screen.getByText("stale")).toBeInTheDocument());
 
     rerender(<SearchOverlay {...props} query="fresh" />);
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
-    expect(onOpenBlock).not.toHaveBeenCalled();
+    expect(onOpenElement).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(onOpenBlock).toHaveBeenCalledWith(fresh));
-    expect(onOpenBlock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onOpenElement).toHaveBeenCalledWith(fresh));
+    expect(onOpenElement).toHaveBeenCalledTimes(1);
   });
 
-  it("an Enter still waiting for results does not open a card after Escape (Б5.2)", async () => {
-    const stale = makeBlock(1, "stale");
-    const fresh = makeBlock(2, "fresh");
+  it("an Enter still waiting for results does not open an element after Escape (Б5.2)", async () => {
+    const stale = makeElement(1, "stale");
+    const fresh = makeElement(2, "fresh");
     const freshAnswers: Array<() => void> = [];
-    listGridBlocksMock.mockImplementation((_tag, _offset, _limit, query) => (
+    listGridElementsMock.mockImplementation((_tag, _offset, _limit, query) => (
       query === "fresh"
         ? new Promise<GridSnapshot>((resolve) => {
           freshAnswers.push(() => resolve(snapshot([fresh])));
         })
         : Promise.resolve(snapshot([stale]))
     ));
-    const onOpenBlock = vi.fn();
+    const onOpenElement = vi.fn();
     const props = {
       vaultPath: "/vault",
       onQueryChange: vi.fn(),
       onClose: vi.fn(),
-      onOpenBlock,
+      onOpenElement,
     };
     const { rerender } = render(<SearchOverlay {...props} open query="stale" />);
     await waitFor(() => expect(screen.getByText("stale")).toBeInTheDocument());
@@ -751,27 +751,27 @@ describe("SearchOverlay", () => {
       for (const answer of freshAnswers) answer();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(onOpenBlock).not.toHaveBeenCalled();
+    expect(onOpenElement).not.toHaveBeenCalled();
 
     // Opened again, the overlay searches as usual and opens only on a new Enter.
     rerender(<SearchOverlay {...props} open query="fresh" />);
     await waitFor(() => expect(freshAnswers).toHaveLength(2));
     await act(async () => { freshAnswers[1]!(); });
     await waitFor(() => expect(screen.getByText("fresh")).toBeInTheDocument());
-    expect(onOpenBlock).not.toHaveBeenCalled();
+    expect(onOpenElement).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
-    expect(onOpenBlock).toHaveBeenCalledExactlyOnceWith(fresh);
+    expect(onOpenElement).toHaveBeenCalledExactlyOnceWith(fresh);
   });
 
   it("renders the body-match excerpt with a mark and the semantic excerpt without one", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([
-      makeBlock(1, "lexical", {
+    listGridElementsMock.mockResolvedValue(snapshot([
+      makeElement(1, "lexical", {
         search_match: bodyMatch("around the match here", [{ start: 11, end: 16 }]),
       }),
-      makeBlock(2, "semantic", {
+      makeElement(2, "semantic", {
         search_match: { field: "semantic", kind: "semantic", excerpt: "meaning excerpt", ranges: [], score: 50, explanation: null },
       }),
-      makeBlock(3, "author", {
+      makeElement(3, "author", {
         search_match: { field: "author", kind: "exact", excerpt: "@hidden-author", ranges: [], score: 80, explanation: null },
       }),
     ]));
@@ -794,22 +794,22 @@ describe("SearchOverlay", () => {
   });
 
   it("shows a failed query as an error and leaves no older row to open (Г4.3)", async () => {
-    const stale = makeBlock(1, "stale");
-    const fresh = makeBlock(2, "fresh");
+    const stale = makeElement(1, "stale");
+    const fresh = makeElement(2, "fresh");
     let freshFails = true;
-    listGridBlocksMock.mockImplementation(async (_tag, _offset, _limit, query) => {
+    listGridElementsMock.mockImplementation(async (_tag, _offset, _limit, query) => {
       if (query === "stale") return snapshot([stale]);
       if (freshFails) throw new Error("index is busy");
       return snapshot([fresh]);
     });
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const onOpenBlock = vi.fn();
+    const onOpenElement = vi.fn();
     const props = {
       open: true,
       vaultPath: "/vault",
       onQueryChange: vi.fn(),
       onClose: vi.fn(),
-      onOpenBlock,
+      onOpenElement,
     };
     try {
       const { rerender } = render(<SearchOverlay {...props} query="stale" />);
@@ -828,8 +828,8 @@ describe("SearchOverlay", () => {
       // Enter asks again for the current text and opens its answer.
       freshFails = false;
       fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
-      await waitFor(() => expect(onOpenBlock).toHaveBeenCalledWith(fresh));
-      expect(onOpenBlock).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(onOpenElement).toHaveBeenCalledWith(fresh));
+      expect(onOpenElement).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     } finally {
       consoleError.mockRestore();
@@ -837,7 +837,7 @@ describe("SearchOverlay", () => {
   });
 
   it("shows No results for a non-empty query with an empty response", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([], 508));
+    listGridElementsMock.mockResolvedValue(snapshot([], 508));
     renderOverlay({ query: "nothing" });
     await waitFor(() => {
       expect(screen.getByText("No results")).toBeInTheDocument();
@@ -849,30 +849,30 @@ describe("SearchOverlay", () => {
     expect(screen.queryByTestId("overlay-preview")).not.toBeInTheDocument();
   });
 
-  it("renders the metadata block for the active row and lazily loads collections", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([
-      makeBlock(1, "alpha", {
+  it("renders the metadata panel for the active row and lazily loads collections", async () => {
+    listGridElementsMock.mockResolvedValue(snapshot([
+      makeElement(1, "alpha", {
         url: "https://example.com/article",
         author: "@author",
         saved_at: "2026-03-05T10:00:00Z",
       }),
     ]));
-    const loadBlockTags = vi.fn(async (slugs: string[]) => {
+    const loadElementTags = vi.fn(async (slugs: string[]) => {
       expect(slugs).toEqual(["alpha"]);
       return new Map([["alpha", ["design", "reading"]]]);
     });
-    renderOverlay({ query: "alpha", loadBlockTags });
+    renderOverlay({ query: "alpha", loadElementTags });
 
     await waitFor(() => {
       expect(screen.getByTestId("overlay-preview")).toHaveTextContent("alpha");
     });
-    // The feed's own card, standing in its pane rather than floating.
+    // The feed's own element, standing in its pane rather than floating.
     expect(screen.getByTestId("overlay-preview")).toHaveAttribute("data-preview-shadow", "none");
     const metadata = within(
       document.querySelector("[data-search-overlay-metadata]") as HTMLElement,
     );
     expect(metadata.getByText("Date")).toBeInTheDocument();
-    // The pane holds a card, not a list: its rows stay compact lines.
+    // The pane holds an element, not a list: its rows stay compact lines.
     expect(metadata.getByText("Date").closest("[data-metadata-row]"))
       .toHaveAttribute("data-metadata-row-spacing", "compact");
     // The type taxonomy is gone (decision 044): no Type row anywhere.
@@ -885,18 +885,18 @@ describe("SearchOverlay", () => {
     });
     expect(metadata.getByText("design, reading")).toBeInTheDocument();
     // The preview has nothing to press (SPEC_ELEMENT_STATES.md, С10): no hover
-    // menu is laid over it; the card's commands live on the rows.
+    // menu is laid over it; the element's commands live on the rows.
     const pane = document.querySelector("[data-search-overlay-preview]") as HTMLElement;
     expect(within(pane).queryAllByRole("button")).toHaveLength(0);
-    expect(pane.querySelector("[data-card-hover-more-action], [data-card-hover-bottom-actions]")).toBeNull();
+    expect(pane.querySelector("[data-element-hover-more-action], [data-element-hover-bottom-actions]")).toBeNull();
   });
 
-  it("hides empty metadata rows for a block without url, author and collections", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([
-      makeBlock(1, "bare", { url: null, author: null }),
+  it("hides empty metadata rows for an element without url, author and collections", async () => {
+    listGridElementsMock.mockResolvedValue(snapshot([
+      makeElement(1, "bare", { url: null, author: null }),
     ]));
-    const loadBlockTags = vi.fn(async () => new Map([["bare", []]]));
-    renderOverlay({ query: "bare", loadBlockTags });
+    const loadElementTags = vi.fn(async () => new Map([["bare", []]]));
+    renderOverlay({ query: "bare", loadElementTags });
 
     await waitFor(() => {
       expect(screen.getByTestId("overlay-preview")).toHaveTextContent("bare");
@@ -905,14 +905,14 @@ describe("SearchOverlay", () => {
     expect(screen.queryByText("Source")).not.toBeInTheDocument();
     expect(screen.queryByText("Author")).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(loadBlockTags).toHaveBeenCalled();
+      expect(loadElementTags).toHaveBeenCalled();
     });
     expect(screen.queryByText("Collections")).not.toBeInTheDocument();
   });
 
   it("metadata Source value is clickable and opens the url", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([
-      makeBlock(1, "alpha", { url: "https://example.com/article" }),
+    listGridElementsMock.mockResolvedValue(snapshot([
+      makeElement(1, "alpha", { url: "https://example.com/article" }),
     ]));
     renderOverlay({ query: "alpha" });
     await waitFor(() => {
@@ -924,8 +924,8 @@ describe("SearchOverlay", () => {
   });
 
   it("re-runs the active query on vault-refreshed and keeps the active row by slug", async () => {
-    const blocks = [makeBlock(1, "alpha"), makeBlock(2, "beta"), makeBlock(3, "gamma")];
-    listGridBlocksMock.mockResolvedValue(snapshot(blocks));
+    const elements = [makeElement(1, "alpha"), makeElement(2, "beta"), makeElement(3, "gamma")];
+    listGridElementsMock.mockResolvedValue(snapshot(elements));
     renderOverlay({ query: "al" });
     await waitFor(() => {
       expect(screen.getAllByRole("option")).toHaveLength(3);
@@ -935,33 +935,33 @@ describe("SearchOverlay", () => {
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
     expect(screen.getByTestId("overlay-preview")).toHaveTextContent("beta");
 
-    listGridBlocksMock.mockResolvedValue(
-      snapshot([makeBlock(2, "beta"), makeBlock(3, "gamma")]),
+    listGridElementsMock.mockResolvedValue(
+      snapshot([makeElement(2, "beta"), makeElement(3, "gamma")]),
     );
     fireEvent(window, new Event("vault-refreshed"));
 
     await waitFor(() => {
       expect(screen.getAllByRole("option")).toHaveLength(2);
     });
-    // The deleted card is gone; the active row followed the slug.
+    // The deleted element is gone; the active row followed the slug.
     expect(screen.queryByText("alpha")).not.toBeInTheDocument();
     expect(screen.getByTestId("overlay-preview")).toHaveTextContent("beta");
   });
 
-  it("removes a row instantly on the optimistic block-deleted notice", async () => {
-    listGridBlocksMock.mockResolvedValue(
-      snapshot([makeBlock(1, "alpha"), makeBlock(2, "beta"), makeBlock(3, "gamma")], 3),
+  it("removes a row instantly on the optimistic element-deleted notice", async () => {
+    listGridElementsMock.mockResolvedValue(
+      snapshot([makeElement(1, "alpha"), makeElement(2, "beta"), makeElement(3, "gamma")], 3),
     );
     renderOverlay({ query: "al" });
     await waitFor(() => {
       expect(screen.getAllByRole("option")).toHaveLength(3);
     });
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
-    const fetchCallsBefore = listGridBlocksMock.mock.calls.length;
+    const fetchCallsBefore = listGridElementsMock.mock.calls.length;
 
     fireEvent(
       window,
-      new CustomEvent("block-deleted", { detail: { slug: "beta" } }),
+      new CustomEvent("element-deleted", { detail: { slug: "beta" } }),
     );
 
     // Immediate, no refetch needed: row gone, count decremented, index clamped.
@@ -969,12 +969,12 @@ describe("SearchOverlay", () => {
     expect(screen.queryByText("beta")).not.toBeInTheDocument();
     expect(screen.getByText("2")).toBeInTheDocument();
     expect(screen.getByTestId("overlay-preview")).toHaveTextContent("gamma");
-    expect(listGridBlocksMock.mock.calls.length).toBe(fetchCallsBefore);
+    expect(listGridElementsMock.mock.calls.length).toBe(fetchCallsBefore);
   });
 
-  it("clamps the active row when the active card itself was deleted", async () => {
-    listGridBlocksMock.mockResolvedValue(
-      snapshot([makeBlock(1, "alpha"), makeBlock(2, "beta")]),
+  it("clamps the active row when the active element itself was deleted", async () => {
+    listGridElementsMock.mockResolvedValue(
+      snapshot([makeElement(1, "alpha"), makeElement(2, "beta")]),
     );
     renderOverlay({ query: "al" });
     await waitFor(() => {
@@ -983,7 +983,7 @@ describe("SearchOverlay", () => {
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
     expect(screen.getByTestId("overlay-preview")).toHaveTextContent("beta");
 
-    listGridBlocksMock.mockResolvedValue(snapshot([makeBlock(1, "alpha")]));
+    listGridElementsMock.mockResolvedValue(snapshot([makeElement(1, "alpha")]));
     fireEvent(window, new Event("vault-refreshed"));
 
     await waitFor(() => {
@@ -1006,14 +1006,14 @@ describe("SearchOverlay", () => {
   });
 });
 
-// A row shows the feed card's commands at its right end (06.10.2026):
-// Connect, Source and More, the card's own controls; ⌘K opens More.
+// A row shows the feed element's commands at its right end (06.10.2026):
+// Connect, Source and More, the element's own controls; ⌘K opens More.
 describe("SearchOverlay result row commands", () => {
-  const withUrl = makeBlock(1, "alpha", { url: "https://example.com/article" });
-  const withoutUrl = makeBlock(2, "beta", { url: null });
+  const withUrl = makeElement(1, "alpha", { url: "https://example.com/article" });
+  const withoutUrl = makeElement(2, "beta", { url: null });
 
   async function renderRows(props: Partial<Parameters<typeof SearchOverlay>[0]> = {}) {
-    listGridBlocksMock.mockResolvedValue(snapshot([withUrl, withoutUrl]));
+    listGridElementsMock.mockResolvedValue(snapshot([withUrl, withoutUrl]));
     const utils = renderOverlay({ query: "al", ...props });
     await waitFor(() => {
       expect(screen.getAllByRole("option")).toHaveLength(2);
@@ -1026,7 +1026,7 @@ describe("SearchOverlay result row commands", () => {
   }
 
   function rowOf(index: number): HTMLElement {
-    return option(index).closest("[data-card-row]") as HTMLElement;
+    return option(index).closest("[data-element-row]") as HTMLElement;
   }
 
   function rowCommands(index: number): string[] {
@@ -1040,15 +1040,15 @@ describe("SearchOverlay result row commands", () => {
     fireEvent.pointerMove(option(index), { clientX: pointerX, clientY: 20 + index * 44 });
   }
 
-  it("shows Connect, Source and More on the row under the pointer, in the card's buttons", async () => {
+  it("shows Connect, Source and More on the row under the pointer, in the element's buttons", async () => {
     await renderRows();
     // The active row holds its commands hidden until the pointer comes.
     expect(rowCommands(0)).toEqual([]);
-    expect(rowOf(0).querySelector("[data-card-row-actions]")).toHaveAttribute("data-visible", "false");
+    expect(rowOf(0).querySelector("[data-element-row-actions]")).toHaveAttribute("data-visible", "false");
 
     hover(0);
     expect(rowCommands(0)).toEqual(["Element actions", "Source", "Connect"]);
-    const actions = rowOf(0).querySelector("[data-card-row-actions]") as HTMLElement;
+    const actions = rowOf(0).querySelector("[data-element-row-actions]") as HTMLElement;
     expect(actions).toHaveAttribute("data-visible", "true");
     expect(actions).toHaveClass("gap-1", "transition-opacity", "duration-(--motion-enter)");
     for (const button of within(actions).getAllByRole("button")) {
@@ -1057,17 +1057,17 @@ describe("SearchOverlay result row commands", () => {
     }
     // The line stops short of three 24 px buttons, two 4 px gaps and the
     // row's 8 px gap; the name takes its share of what is left.
-    const line = option(0).querySelector("[data-card-row-line]") as HTMLElement;
+    const line = option(0).querySelector("[data-element-row-line]") as HTMLElement;
     expect(line.style.paddingRight).toBe("88px");
-    expect((option(0).querySelector("[data-card-row-text]") as HTMLElement).style.paddingRight).toBe("");
-    expect((option(0).querySelector("[data-card-row-name]") as HTMLElement).style.maxWidth).toBe("75%");
+    expect((option(0).querySelector("[data-element-row-text]") as HTMLElement).style.paddingRight).toBe("");
+    expect((option(0).querySelector("[data-element-row-name]") as HTMLElement).style.maxWidth).toBe("75%");
 
     // The pointer moves on: the commands go with it, Source only with a link.
     hover(1);
     expect(option(1)).toHaveAttribute("aria-selected", "true");
-    expect(rowOf(0).querySelector("[data-card-row-actions]")).toBeNull();
+    expect(rowOf(0).querySelector("[data-element-row-actions]")).toBeNull();
     expect(rowCommands(1)).toEqual(["Element actions", "Connect"]);
-    expect((option(1).querySelector("[data-card-row-line]") as HTMLElement).style.paddingRight).toBe("60px");
+    expect((option(1).querySelector("[data-element-row-line]") as HTMLElement).style.paddingRight).toBe("60px");
   });
 
   it("hides the commands when the arrows, the wheel or leaving the list take the row from the pointer", async () => {
@@ -1080,7 +1080,7 @@ describe("SearchOverlay result row commands", () => {
     expect(option(1)).toHaveAttribute("aria-selected", "true");
     expect(rowCommands(0)).toEqual([]);
     expect(rowCommands(1)).toEqual([]);
-    expect((option(1).querySelector("[data-card-row-line]") as HTMLElement).style.paddingRight).toBe("");
+    expect((option(1).querySelector("[data-element-row-line]") as HTMLElement).style.paddingRight).toBe("");
 
     hover(1);
     expect(rowCommands(1)).toEqual(["Element actions", "Connect"]);
@@ -1090,18 +1090,18 @@ describe("SearchOverlay result row commands", () => {
     hover(1);
     fireEvent.pointerLeave(listbox);
     expect(rowCommands(1)).toEqual([]);
-    expect(rowOf(1).querySelector("[data-card-row-actions]")).toHaveClass("duration-(--motion-exit)");
+    expect(rowOf(1).querySelector("[data-element-row-actions]")).toHaveClass("duration-(--motion-exit)");
   });
 
   it("stops a name alone short of the commands", async () => {
-    listGridBlocksMock.mockResolvedValue(snapshot([makeBlock(1, "alpha", { preview_text: "alpha" })]));
+    listGridElementsMock.mockResolvedValue(snapshot([makeElement(1, "alpha", { preview_text: "alpha" })]));
     renderOverlay({ query: "al" });
     await waitFor(() => {
       expect(screen.getAllByRole("option")).toHaveLength(1);
     });
-    const name = option(0).querySelector("[data-card-row-name]") as HTMLElement;
-    const line = option(0).querySelector("[data-card-row-line]") as HTMLElement;
-    expect(option(0).querySelector("[data-card-row-text]")).toBeNull();
+    const name = option(0).querySelector("[data-element-row-name]") as HTMLElement;
+    const line = option(0).querySelector("[data-element-row-line]") as HTMLElement;
+    expect(option(0).querySelector("[data-element-row-text]")).toBeNull();
     expect(line.style.paddingRight).toBe("");
     hover(0);
     expect(line.style.paddingRight).toBe("60px");
@@ -1112,23 +1112,23 @@ describe("SearchOverlay result row commands", () => {
     // Layout stand-ins: a 6px text room and an 8px monospace font, the room
     // a long name and three buttons leave.
     const widthSpy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-      if (this.hasAttribute("data-card-row-line")) return 480;
-      return this.hasAttribute("data-card-row-text") ? 6 : 0;
+      if (this.hasAttribute("data-element-row-line")) return 480;
+      return this.hasAttribute("data-element-row-text") ? 6 : 0;
     });
     const canvasSpy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       font: "",
       measureText: (text: string) => ({ width: Array.from(text).length * 8 }),
     } as unknown as CanvasRenderingContext2D);
     try {
-      listGridBlocksMock.mockResolvedValue(snapshot([
-        makeBlock(1, "Cards/NCSA Mosaic, 1993. The browser that put pictures on the web", {
+      listGridElementsMock.mockResolvedValue(snapshot([
+        makeElement(1, "Elements/NCSA Mosaic, 1993. The browser that put pictures on the web", {
           preview_text: "pictures inline with text",
         }),
       ]));
       renderOverlay({ query: "mosaic" });
 
-      const text = (await screen.findByRole("option")).querySelector("[data-card-row-text]")!;
-      await waitFor(() => expect(text).toHaveAttribute("data-card-row-text-hidden"));
+      const text = (await screen.findByRole("option")).querySelector("[data-element-row-text]")!;
+      await waitFor(() => expect(text).toHaveAttribute("data-element-row-text-hidden"));
       expect(text.textContent).toBe("");
     } finally {
       widthSpy.mockRestore();
@@ -1136,32 +1136,32 @@ describe("SearchOverlay result row commands", () => {
     }
   });
 
-  it("Source opens the link; a command never opens the card, the rest of the row does", async () => {
-    const { onOpenBlock } = await renderRows();
+  it("Source opens the link; a command never opens the element, the rest of the row does", async () => {
+    const { onOpenElement } = await renderRows();
     hover(0);
     fireEvent.click(within(rowOf(0)).getByRole("button", { name: "Source" }));
     expect(openUrlMock).toHaveBeenCalledWith("https://example.com/article");
-    expect(onOpenBlock).not.toHaveBeenCalled();
+    expect(onOpenElement).not.toHaveBeenCalled();
 
     fireEvent.pointerDown(within(rowOf(0)).getByRole("button", { name: "Element actions" }), {
       button: 0,
       ctrlKey: false,
     });
     expect(await screen.findByRole("menuitem", { name: "Rename…" })).toBeInTheDocument();
-    expect(onOpenBlock).not.toHaveBeenCalled();
+    expect(onOpenElement).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole("menuitem", { name: "Rename…" }), { key: "Escape" });
     await waitFor(() => {
       expect(screen.queryByRole("menuitem", { name: "Rename…" })).not.toBeInTheDocument();
     });
 
     fireEvent.click(option(0));
-    expect(onOpenBlock).toHaveBeenCalledWith(withUrl);
+    expect(onOpenElement).toHaveBeenCalledWith(withUrl);
   });
 
   it("Connect toggles a collection optimistically and holds the commands while its picker is open", async () => {
-    const loadBlockTags = vi.fn(async () => new Map([["alpha", ["reading"]]]));
+    const loadElementTags = vi.fn(async () => new Map([["alpha", ["reading"]]]));
     const onToggleTag = vi.fn();
-    const { onOpenBlock } = await renderRows({ loadBlockTags, onToggleTag });
+    const { onOpenElement } = await renderRows({ loadElementTags, onToggleTag });
     await waitFor(() => {
       expect(screen.getByText("reading")).toBeInTheDocument();
     });
@@ -1177,14 +1177,14 @@ describe("SearchOverlay result row commands", () => {
     fireEvent.pointerLeave(screen.getByRole("listbox"));
     hover(1);
     expect(option(0)).toHaveAttribute("aria-selected", "true");
-    expect(rowOf(0).querySelector("[data-card-row-actions]")).toHaveAttribute("data-visible", "true");
+    expect(rowOf(0).querySelector("[data-element-row-actions]")).toHaveAttribute("data-visible", "true");
 
     fireEvent.click(picker);
     expect(onToggleTag).toHaveBeenCalledWith("alpha", "design", false);
     await waitFor(() => {
       expect(screen.getByText("reading, design")).toBeInTheDocument();
     });
-    expect(onOpenBlock).not.toHaveBeenCalled();
+    expect(onOpenElement).not.toHaveBeenCalled();
   });
 
   it("⌘K opens the active row's More menu; Escape closes the menu first, then the overlay", async () => {
@@ -1200,7 +1200,7 @@ describe("SearchOverlay result row commands", () => {
     expect(screen.getByRole("dialog").contains(rename)).toBe(true);
     const more = within(rowOf(1)).getByRole("button", { name: "Element actions" });
     expect(more).toHaveAttribute("aria-expanded", "true");
-    expect(rowOf(1).querySelector("[data-card-row-actions]")).toHaveAttribute("data-visible", "true");
+    expect(rowOf(1).querySelector("[data-element-row-actions]")).toHaveAttribute("data-visible", "true");
 
     // The open menu holds its row against the pointer.
     hover(0);
@@ -1222,7 +1222,7 @@ describe("SearchOverlay result row commands", () => {
       expect(screen.queryByRole("menuitem", { name: "Rename…" })).not.toBeInTheDocument();
     });
 
-    // The menu's commands are the card's, wired to the overlay's handlers.
+    // The menu's commands are the element's, wired to the overlay's handlers.
     fireEvent.keyDown(input, { key: "k", metaKey: true });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Rename…" }));
     expect(onRequestRename).toHaveBeenCalledWith(withoutUrl);
@@ -1310,17 +1310,17 @@ describe("SearchOverlay preview column", () => {
     return document.querySelector("[data-search-overlay-preview-column]");
   }
 
-  async function renderResults(blocks: LightElement[]) {
-    listGridBlocksMock.mockResolvedValue(snapshot(blocks));
+  async function renderResults(elements: LightElement[]) {
+    listGridElementsMock.mockResolvedValue(snapshot(elements));
     const utils = renderOverlay({ query: "al" });
     await waitFor(() => {
-      expect(screen.getAllByRole("option")).toHaveLength(blocks.length);
+      expect(screen.getAllByRole("option")).toHaveLength(elements.length);
     });
     return utils;
   }
 
   it("keeps the preview while the list beside it is exactly as wide as the preview", async () => {
-    await renderResults([makeBlock(1, "alpha")]);
+    await renderResults([makeElement(1, "alpha")]);
     resizeBody(THRESHOLD);
     expect(previewColumn()).not.toBeNull();
     expect(previewColumn()).toHaveStyle({ width: `${PREVIEW}px` });
@@ -1328,7 +1328,7 @@ describe("SearchOverlay preview column", () => {
   });
 
   it("drops the preview one pixel narrower; the list takes the whole body", async () => {
-    await renderResults([makeBlock(1, "alpha")]);
+    await renderResults([makeElement(1, "alpha")]);
     resizeBody(THRESHOLD - 1);
     expect(previewColumn()).toBeNull();
     expect(screen.queryByTestId("overlay-preview")).not.toBeInTheDocument();
@@ -1340,8 +1340,8 @@ describe("SearchOverlay preview column", () => {
   });
 
   it("moves the active row and opens results with Enter and a click without the preview", async () => {
-    const blocks = [makeBlock(1, "alpha"), makeBlock(2, "beta")];
-    const { onOpenBlock } = await renderResults(blocks);
+    const elements = [makeElement(1, "alpha"), makeElement(2, "beta")];
+    const { onOpenElement } = await renderResults(elements);
     resizeBody(THRESHOLD - 1);
     expect(previewColumn()).toBeNull();
 
@@ -1351,15 +1351,15 @@ describe("SearchOverlay preview column", () => {
     expect(input).toHaveAttribute("aria-activedescendant", "search-overlay-option-2");
     expect(input).toHaveFocus();
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onOpenBlock).toHaveBeenLastCalledWith(blocks[1]);
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[1]);
 
     fireEvent.click(screen.getAllByRole("option")[0]!);
-    expect(onOpenBlock).toHaveBeenLastCalledWith(blocks[0]);
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[0]);
   });
 
   it("shows the recent sections and No results without the preview", async () => {
-    listGridBlocksMock.mockResolvedValue(
-      snapshot([makeBlock(1, "fresh", { saved_at: new Date().toISOString() })]),
+    listGridElementsMock.mockResolvedValue(
+      snapshot([makeElement(1, "fresh", { saved_at: new Date().toISOString() })]),
     );
     const { rerender } = renderOverlay();
     expect(await screen.findByText("Today")).toBeInTheDocument();
@@ -1367,7 +1367,7 @@ describe("SearchOverlay preview column", () => {
     expect(previewColumn()).toBeNull();
     expect(screen.getByText("fresh")).toBeInTheDocument();
 
-    listGridBlocksMock.mockResolvedValue(snapshot([]));
+    listGridElementsMock.mockResolvedValue(snapshot([]));
     rerender(
       <SearchOverlay
         open
@@ -1375,7 +1375,7 @@ describe("SearchOverlay preview column", () => {
         vaultPath="/vault"
         onQueryChange={vi.fn()}
         onClose={vi.fn()}
-        onOpenBlock={vi.fn()}
+        onOpenElement={vi.fn()}
       />,
     );
     expect(await screen.findByText("No results")).toBeInTheDocument();
@@ -1383,7 +1383,7 @@ describe("SearchOverlay preview column", () => {
   });
 
   it("switches live as the body is resized across the threshold, keeping the active row", async () => {
-    await renderResults([makeBlock(1, "alpha"), makeBlock(2, "beta")]);
+    await renderResults([makeElement(1, "alpha"), makeElement(2, "beta")]);
     resizeBody(1000);
     expect(previewColumn()).not.toBeNull();
 
@@ -1444,7 +1444,7 @@ describe("SearchOverlay by the input", () => {
 describe("SearchOverlay answers to the typed text", () => {
   interface Asked {
     query: string;
-    answer: (blocks: LightElement[]) => void;
+    answer: (elements: LightElement[]) => void;
     fail: (error: unknown) => void;
   }
   let asked: Asked[];
@@ -1453,25 +1453,25 @@ describe("SearchOverlay answers to the typed text", () => {
     vaultPath: "/vault",
     onQueryChange: vi.fn(),
     onClose: vi.fn(),
-    onOpenBlock: vi.fn(),
+    onOpenElement: vi.fn(),
   };
 
   beforeEach(() => {
     asked = [];
-    listGridBlocksMock.mockImplementation((_tag, _offset, _limit, query) => new Promise((resolve, reject) => {
-      asked.push({ query: query ?? "", answer: (blocks) => resolve(snapshot(blocks)), fail: reject });
+    listGridElementsMock.mockImplementation((_tag, _offset, _limit, query) => new Promise((resolve, reject) => {
+      asked.push({ query: query ?? "", answer: (elements) => resolve(snapshot(elements)), fail: reject });
     }));
   });
 
-  /** The cards an answer to `query` names, `label` telling two answers to
+  /** The elements an answer to `query` names, `label` telling two answers to
    *  the same text apart. */
-  function cardsOf(query: string, label = "") {
-    return [1, 2].map((index) => makeBlock(query.length * 10 + index, `${query} ${label}${index}`));
+  function elementsOf(query: string, label = "") {
+    return [1, 2].map((index) => makeElement(query.length * 10 + index, `${query} ${label}${index}`));
   }
 
   function shownNames(): string[] {
     return screen.queryAllByRole("option").map(
-      (option) => option.querySelector("[data-card-row-name]")?.textContent ?? "",
+      (option) => option.querySelector("[data-element-row-name]")?.textContent ?? "",
     );
   }
 
@@ -1509,7 +1509,7 @@ describe("SearchOverlay answers to the typed text", () => {
     expect(asked.map((request) => request.query)).toEqual(["", ...texts]);
 
     for (const index of order) {
-      await settle(() => asked[index + 1]!.answer(cardsOf(texts[index]!)));
+      await settle(() => asked[index + 1]!.answer(elementsOf(texts[index]!)));
       const expected = index === texts.length - 1 ? ["metal 1", "metal 2"] : null;
       // Before the answer to «metal» lands, the field shows no other text's
       // answer either: nothing older replaces the rows.
@@ -1523,10 +1523,10 @@ describe("SearchOverlay answers to the typed text", () => {
   it("keeps the earlier rows while the next text's answer is on its way, and shows it at once", async () => {
     const view = render(<SearchOverlay {...props} query="" />);
     await type(view, "me");
-    await settle(() => asked[1]!.answer(cardsOf("me")));
+    await settle(() => asked[1]!.answer(elementsOf("me")));
     await type(view, "met");
     expect(shownNames()).toEqual(["me 1", "me 2"]);
-    await settle(() => asked[2]!.answer(cardsOf("met")));
+    await settle(() => asked[2]!.answer(elementsOf("met")));
     expect(shownNames()).toEqual(["met 1", "met 2"]);
   });
 
@@ -1537,15 +1537,15 @@ describe("SearchOverlay answers to the typed text", () => {
     await type(view, "metal");
     expect(asked.map((request) => request.query)).toEqual(["", "metal", "me", "metal"]);
 
-    await settle(() => asked[3]!.answer(cardsOf("metal", "later ")));
+    await settle(() => asked[3]!.answer(elementsOf("metal", "later ")));
     expect(shownNames()).toEqual(["metal later 1", "metal later 2"]);
-    await settle(() => asked[1]!.answer(cardsOf("metal", "earlier ")));
-    await settle(() => asked[2]!.answer(cardsOf("me")));
+    await settle(() => asked[1]!.answer(elementsOf("metal", "earlier ")));
+    await settle(() => asked[2]!.answer(elementsOf("me")));
     expect(shownNames()).toEqual(["metal later 1", "metal later 2"]);
   });
 
-  it("groups only the recent cards by date: a search answer on screen with the field emptied stays one list, and nothing of it is left behind", async () => {
-    const dated = (id: number, slug: string, savedAt: string) => makeBlock(id, slug, { saved_at: savedAt });
+  it("groups only the recent elements by date: a search answer on screen with the field emptied stays one list, and nothing of it is left behind", async () => {
+    const dated = (id: number, slug: string, savedAt: string) => makeElement(id, slug, { saved_at: savedAt });
     // In the order of relevance: the months go back and forth.
     const me = [
       dated(1, "MEK.txt", "2026-07-10T10:00:00Z"),
@@ -1560,7 +1560,7 @@ describe("SearchOverlay answers to the typed text", () => {
     await settle(() => asked[0]!.answer(me));
     expect(shownNames()).toEqual(["MEK.txt", "mech", "meanswhile", "MetalUI"]);
 
-    // The field is emptied at once; the recent cards are on their way.
+    // The field is emptied at once; the recent elements are on their way.
     view.rerender(<SearchOverlay {...props} query="" />);
     expect(document.querySelectorAll("[data-search-overlay-recent-label]")).toHaveLength(0);
     expect(shownNames()).toEqual(["MEK.txt", "mech", "meanswhile", "MetalUI"]);
@@ -1577,14 +1577,14 @@ describe("SearchOverlay answers to the typed text", () => {
   it("keeps date sections whose label repeats apart, and leaves none behind", async () => {
     const view = render(<SearchOverlay {...props} query="" />);
     await settle(() => asked[0]!.answer([
-      makeBlock(1, "one", { saved_at: "2026-07-10T10:00:00Z" }),
-      makeBlock(2, "two", { saved_at: "2026-08-10T10:00:00Z" }),
-      makeBlock(3, "three", { saved_at: "2026-07-11T10:00:00Z" }),
+      makeElement(1, "one", { saved_at: "2026-07-10T10:00:00Z" }),
+      makeElement(2, "two", { saved_at: "2026-08-10T10:00:00Z" }),
+      makeElement(3, "three", { saved_at: "2026-07-11T10:00:00Z" }),
     ]));
     expect([...document.querySelectorAll("[data-search-overlay-recent-label]")].map((label) => label.textContent))
       .toEqual(["July", "August", "July"]);
     await type(view, "on");
-    await settle(() => asked[1]!.answer([makeBlock(1, "one")]));
+    await settle(() => asked[1]!.answer([makeElement(1, "one")]));
     expect(shownNames()).toEqual(["one"]);
     expect(document.querySelectorAll("[data-search-overlay-recent-label]")).toHaveLength(0);
   });
@@ -1592,7 +1592,7 @@ describe("SearchOverlay answers to the typed text", () => {
   it("shows nothing of a superseded search: an older one is dropped, the current one is asked again", async () => {
     const view = render(<SearchOverlay {...props} query="" />);
     await type(view, "me");
-    await settle(() => asked[1]!.answer(cardsOf("me")));
+    await settle(() => asked[1]!.answer(elementsOf("me")));
     await type(view, "met");
     await type(view, "meta");
 
@@ -1608,7 +1608,7 @@ describe("SearchOverlay answers to the typed text", () => {
     expect(shownNames()).toEqual(["me 1", "me 2"]);
     expect(asked.map((request) => request.query)).toEqual(["", "me", "met", "meta", "meta"]);
 
-    await settle(() => asked[4]!.answer(cardsOf("meta")));
+    await settle(() => asked[4]!.answer(elementsOf("meta")));
     expect(shownNames()).toEqual(["meta 1", "meta 2"]);
   });
 });
@@ -1621,10 +1621,10 @@ describe("SearchOverlay list scrolling", () => {
 
   async function renderRows(count: number) {
     // Every answer is new rows, as every IPC answer is.
-    listGridBlocksMock.mockImplementation(async () =>
-      snapshot(Array.from({ length: count }, (_, index) => makeBlock(index + 1, `card ${index + 1}`))),
+    listGridElementsMock.mockImplementation(async () =>
+      snapshot(Array.from({ length: count }, (_, index) => makeElement(index + 1, `element ${index + 1}`))),
     );
-    const view = renderOverlay({ query: "card" });
+    const view = renderOverlay({ query: "element" });
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(count));
     scrollIntoView.mockClear();
     return view;
@@ -1639,14 +1639,14 @@ describe("SearchOverlay list scrolling", () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     fireEvent(window, new Event("vault-refreshed"));
-    await waitFor(() => expect(listGridBlocksMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(listGridElementsMock).toHaveBeenCalledTimes(2));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(options()[2]).toHaveAttribute("aria-selected", "true");
     expect(scrollIntoView).not.toHaveBeenCalled();
 
-    fireEvent(window, new CustomEvent("block-deleted", { detail: { slug: "card 1" } }));
+    fireEvent(window, new CustomEvent("element-deleted", { detail: { slug: "element 1" } }));
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowUp" });
@@ -1656,22 +1656,22 @@ describe("SearchOverlay list scrolling", () => {
   });
 
   it("starts a new answer at the top of the list and keeps the place on a silent refresh", async () => {
-    const { rerender, onQueryChange, onClose, onOpenBlock } = await renderRows(3);
+    const { rerender, onQueryChange, onClose, onOpenElement } = await renderRows(3);
     const listbox = screen.getByRole("listbox");
 
     listbox.scrollTop = 120;
     fireEvent(window, new Event("vault-refreshed"));
-    await waitFor(() => expect(listGridBlocksMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(listGridElementsMock).toHaveBeenCalledTimes(2));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(listbox.scrollTop).toBe(120);
 
     rerender(
-      <SearchOverlay open query="cards" vaultPath="/vault"
-        onQueryChange={onQueryChange} onClose={onClose} onOpenBlock={onOpenBlock} />,
+      <SearchOverlay open query="elements" vaultPath="/vault"
+        onQueryChange={onQueryChange} onClose={onClose} onOpenElement={onOpenElement} />,
     );
-    await waitFor(() => expect(listGridBlocksMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(listGridElementsMock).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(listbox.scrollTop).toBe(0));
     expect(scrollIntoView).not.toHaveBeenCalled();
   });

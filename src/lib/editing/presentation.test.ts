@@ -9,7 +9,7 @@ import {
   LIST_SOURCE_CLASS,
   MISSING_LINK_CLASS,
   presentationItems,
-  SOURCE_BLOCK_CLASS,
+  SOURCE_EDITOR_BLOCK_CLASS,
   TASK_DONE_CLASS,
   type PresentationItem,
 } from "./presentation";
@@ -19,7 +19,7 @@ import { mineMarkdownLanguage } from "./syntax";
 interface Options {
   /** Whether the person acted: by default, when the text shows a caret. */
   interacted?: boolean;
-  revealedBlocks?: number[];
+  revealedEditorBlocks?: number[];
   missing?: string[];
   omittedEmbed?: number | null;
 }
@@ -44,7 +44,7 @@ function present(text: string, options: Options = {}): string[] {
   const reveal: RevealState = {
     interacted: options.interacted ?? caret >= 0,
     selection: state.selection,
-    blocks: options.revealedBlocks ?? [],
+    editorBlocks: options.revealedEditorBlocks ?? [],
     pictures: [],
     waits: new Set(),
   };
@@ -120,7 +120,7 @@ describe("emphasis, code, highlight (Л6)", () => {
     ]));
   });
 
-  it("reveals only the element under the caret, not its line (Л5.2)", () => {
+  it("reveals only the part under the caret, not its line (Л5.2)", () => {
     const items = present("**bo‸ld** and *it*");
     expect(items).toContain('mute "**"');
     expect(items.filter((item) => item === 'conceal "*"')).toHaveLength(2);
@@ -177,7 +177,7 @@ describe("links (Л6)", () => {
 });
 
 describe("HTML, escapes, math, footnotes, ids (Л6)", () => {
-  it("draws a pair of tags as its element and mutes a lone tag", () => {
+  it("draws a pair of tags as its HTML element and mutes a lone tag", () => {
     expect(present('Keys <kbd>⌘</kbd>, <abbr title="Hyper Text">HT</abbr> and <span>x')).toEqual(sorted([
       'conceal "</abbr>"',
       'conceal "</kbd>"',
@@ -262,16 +262,16 @@ describe("quotes, rules, line endings (Л6, Л0.3)", () => {
   });
 });
 
-describe("blocks (Л5.3, Л6)", () => {
-  it("leaves a block drawn as a widget to its widget and styles a revealed one as source", () => {
+describe("editor blocks (Л5.3, Л6)", () => {
+  it("leaves an editor block drawn as a widget to its widget and styles a revealed one as source", () => {
     const body = "```js\nlet x;\n```\n\ntext **b**";
     expect(present(body)).toEqual(['conceal "**"', 'conceal "**"', 'mark strong "**b**"']);
-    expect(present(body, { revealedBlocks: [0] })).toEqual(sorted([
+    expect(present(body, { revealedEditorBlocks: [0] })).toEqual(sorted([
       'conceal "**"',
       'conceal "**"',
-      `line ${SOURCE_BLOCK_CLASS} cm-md-source-first @1`,
-      `line ${SOURCE_BLOCK_CLASS} @2`,
-      `line ${SOURCE_BLOCK_CLASS} cm-md-source-last @3`,
+      `line ${SOURCE_EDITOR_BLOCK_CLASS} cm-md-source-first @1`,
+      `line ${SOURCE_EDITOR_BLOCK_CLASS} @2`,
+      `line ${SOURCE_EDITOR_BLOCK_CLASS} cm-md-source-last @3`,
       'mark strong "**b**"',
       'mute "```"',
       'mute "```"',

@@ -44,7 +44,7 @@ export type SaveDisposition =
   | "conflict"
   /** A passing reason: say it and try again (Л3.8). */
   | "retry"
-  /** Nothing to write to any more (the note is gone, it is no card): stop
+  /** Nothing to write to any more (the note is gone, it is no element): stop
    *  and say it (Л4.9). */
   | "stop";
 
@@ -63,7 +63,7 @@ export interface SaveQueueHost<Answer extends SaveAnswer> {
   classify(error: unknown): SaveDisposition;
   /** The body of the document now (`bodyOfState`). */
   readBody(): string;
-  /** A write went through: the card and the panel take its answer (Л3.7). */
+  /** A write went through: the element and the panel take its answer (Л3.7). */
   onSaved(answer: Answer): void;
   /** A write failed for a passing reason or stopped the queue: the notice
    *  (Л3.8, Л4.9). */

@@ -15,7 +15,7 @@ function tauriMock() {
   const card = (i) => {
     const kind = i % 3 === 1 ? "note" : i % 3 === 2 ? "link" : "image";
     return {
-      id: i, slug: `card-${i}`, frontmatter_type: kind === "note" ? "article" : kind,
+      id: i, slug: `element-${i}`, frontmatter_type: kind === "note" ? "article" : kind,
       element_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
       title: `Card ${i}`, display_title: `Card ${i}`, fallback_label: `Card ${i}`,
       content_heading: null, description: null,
@@ -110,7 +110,7 @@ try {
 
   /** The feed's scroll box: the scrolling ancestor of its cards. */
   const scrolls = () => page.evaluate(() => {
-    const card = document.querySelector("[data-block-slug]");
+    const card = document.querySelector("[data-element-slug]");
     let feed = card?.parentElement ?? null;
     while (feed && !(feed.scrollHeight > feed.clientHeight && getComputedStyle(feed).overflowY !== "visible")) {
       feed = feed.parentElement;
@@ -121,7 +121,7 @@ try {
     };
   });
   const setFeedScroll = (top) => page.evaluate((value) => {
-    const card = document.querySelector("[data-block-slug]");
+    const card = document.querySelector("[data-element-slug]");
     let feed = card?.parentElement ?? null;
     while (feed && !(feed.scrollHeight > feed.clientHeight && getComputedStyle(feed).overflowY !== "visible")) {
       feed = feed.parentElement;
@@ -130,7 +130,7 @@ try {
   }, top);
   /** The middle of the `index`-th card wholly in the feed's view, and its slug. */
   const cardAt = (index) => page.evaluate((wanted) => {
-    const cards = [...document.querySelectorAll("[data-block-slug]")];
+    const cards = [...document.querySelectorAll("[data-element-slug]")];
     let feed = cards[0]?.parentElement ?? null;
     while (feed && !(feed.scrollHeight > feed.clientHeight && getComputedStyle(feed).overflowY !== "visible")) {
       feed = feed.parentElement;
@@ -145,7 +145,7 @@ try {
     return {
       x: chosen.rect.left + chosen.rect.width / 2,
       y: chosen.rect.top + chosen.rect.height / 2,
-      slug: chosen.card.getAttribute("data-block-slug"),
+      slug: chosen.card.getAttribute("data-element-slug"),
     };
   }, index);
   /** Press on `from`, pass the drag's threshold, hold at `to` for HOLD_MS,
@@ -164,7 +164,7 @@ try {
     await page.waitForTimeout(300);
   };
   const feedBox = await page.evaluate(() => {
-    const card = document.querySelector("[data-block-slug]");
+    const card = document.querySelector("[data-element-slug]");
     let feed = card?.parentElement ?? null;
     while (feed && !(feed.scrollHeight > feed.clientHeight && getComputedStyle(feed).overflowY !== "visible")) {
       feed = feed.parentElement;
@@ -210,7 +210,7 @@ try {
   const pressed = await cardAt(2);
   await page.mouse.move(pressed.x, pressed.y);
   await page.mouse.down();
-  const focused = await page.evaluate(() => document.activeElement?.getAttribute("data-block-slug") ?? null);
+  const focused = await page.evaluate(() => document.activeElement?.getAttribute("data-element-slug") ?? null);
   await page.mouse.up();
   check(focused === pressed.slug, `a press gives the card the focus (${focused})`);
   // The click opens the note: the page's work for it, to the editor's first

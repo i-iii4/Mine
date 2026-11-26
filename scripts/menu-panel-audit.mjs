@@ -101,7 +101,7 @@ const SHAPES = [
   { name: "media file's menu", kind: "media", error: null, tags: MANY, rightClick: false },
   { name: "media file's menu with a failed copy", kind: "media", error: "Media file was not found.", tags: MANY, rightClick: true },
   { name: "media file's menu while a copy waits for iCloud", kind: "media", error: null, waiting: "Downloading from iCloud", tags: MANY, rightClick: true },
-  { name: "new card's collection", kind: "new-card", tags: MANY, rightClick: false },
+  { name: "new card's collection", kind: "new-element", tags: MANY, rightClick: false },
   { name: "embedded video's menu, a download running", kind: "source-video", tags: [], rightClick: true },
   { name: "feed's Display panel with the Peek window's width", kind: "display-feed", tags: [], rightClick: false },
   { name: "graph's Display panel", kind: "display-graph", tags: [], rightClick: false },
@@ -121,16 +121,16 @@ const SHAPES = [
  *  (src-tauri/src/menu_panel/geometry.rs, `panel_frame`, `panel_anchor`). */
 async function prepare(page, shape) {
   return page.evaluate(async ({ shape, FIELD }) => {
-    const { cardConnectSpec, cardMenuSpec } = await import("/src/lib/cardMenuEntries.ts");
+    const { elementConnectSpec, elementMenuSpec } = await import("/src/lib/elementMenuEntries.ts");
     const { groupConnectSpec, groupSelectionSpec } = await import("/src/lib/groupSelectionMenu.ts");
-    const { mediaAssetSpec, newCardSpec, sourceVideoSpec } = await import("/src/lib/openCardMenus.ts");
+    const { mediaAssetSpec, newElementSpec, sourceVideoSpec } = await import("/src/lib/openElementMenus.ts");
     const { displayChoice, displaySpec } = await import("/src/lib/displayMenu.ts");
     const { barSettingsSpec, tabMenuSpec } = await import("/src/tabbar/barMenus.ts");
     const { collectionRowSpec } = await import("/src/lib/collectionRowMenu.ts");
     const { menuItem, menuSpecSize } = await import("/src/lib/menuSpec.ts");
     const choices = (...labels) => labels.map((label) => ({ value: label, label }));
-    const cardView = [
-      ...displayChoice("card-view", "Element view", "Peek", choices("Full page", "Peek")),
+    const elementView = [
+      ...displayChoice("element-view", "Element view", "Peek", choices("Full page", "Peek")),
       ...displayChoice("peek-width", "Peek width", "Fit element", choices("Fit element", "Fill")),
     ];
     const chrome = {
@@ -138,7 +138,7 @@ async function prepare(page, shape) {
         displayChoice("sort", "Sort", shape.sort ?? "Newest first", choices("Newest first", "Oldest first")),
         displayChoice("show", "Show", "Media and Text", choices("Media and Text", "Text on Hover", "Media Only")),
         displayChoice("spacing", "Spacing", "32", choices("32", "24", "16", "8", "2")),
-        cardView,
+        elementView,
       ]),
       "display-graph": () => displaySpec([
         [
@@ -146,7 +146,7 @@ async function prepare(page, shape) {
           { kind: "checkbox", id: "links.wikilinks", label: "Wikilinks", checked: true },
           { kind: "checkbox", id: "links.related", label: "Related notes", checked: false },
         ],
-        cardView,
+        elementView,
       ]),
       settings: () => ({
         role: "action",
@@ -187,12 +187,12 @@ async function prepare(page, shape) {
         entries: [menuItem("remove", "Remove Space", { icon: "unlink", variant: "detach", detail: "Files stay on disk" })],
       }),
     };
-    const picker = { card: "card", selected: ["Web"], tags: shape.tags, currentTag: "Web" };
-    const groupPicker = { cards: ["one", "two"], tags: shape.tags, lookup: new Map([["one", ["Collection 01"]], ["two", ["Collection 01"]]]) };
+    const picker = { element: "element", selected: ["Web"], tags: shape.tags, currentTag: "Web" };
+    const groupPicker = { elements: ["one", "two"], tags: shape.tags, lookup: new Map([["one", ["Collection 01"]], ["two", ["Collection 01"]]]) };
     const spec = shape.kind in chrome
       ? chrome[shape.kind]()
       : shape.kind === "connect"
-      ? cardConnectSpec(picker)
+      ? elementConnectSpec(picker)
       : shape.kind === "group-connect"
         ? groupConnectSpec(groupPicker)
         : shape.kind === "group"
@@ -205,11 +205,11 @@ async function prepare(page, shape) {
                 ? { text: shape.error, tone: "error" }
                 : shape.waiting ? { text: shape.waiting, tone: "waiting" } : null,
             })
-            : shape.kind === "new-card"
-              ? newCardSpec(shape.tags, "Web")
+            : shape.kind === "new-element"
+              ? newElementSpec(shape.tags, "Web")
               : shape.kind === "source-video"
                 ? sourceVideoSpec({ downloading: true })
-                : cardMenuSpec({
+                : elementMenuSpec({
                   hasUrl: shape.hasUrl,
                   disconnectFrom: shape.disconnectFrom,
                   tableCommands: shape.table ? [{ id: "a", label: "Add Row Above", destructive: false, separatorBefore: false }] : [],
@@ -458,7 +458,7 @@ try {
 
       // A new card that could not be made: the words stand under the list,
       // and the list gives them its rows.
-      const picker = await prepare(page, shapeOf("new-card"));
+      const picker = await prepare(page, shapeOf("new-element"));
       await page.setViewportSize(picker.frame);
       await fire(page);
       const rowsShown = () => page.evaluate(() => {

@@ -11,15 +11,15 @@ import { DndContext } from "@dnd-kit/core";
 import { MemoryRouter } from "react-router";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { CreateCollectionDialog } from "@/components/CreateCollectionDialog";
-import { DeleteBlockDialog } from "@/components/DeleteBlockDialog";
-import { DeleteSelectedCardsDialog } from "@/components/DeleteSelectedCardsDialog";
+import { DeleteElementDialog } from "@/components/DeleteElementDialog";
+import { DeleteSelectedElementsDialog } from "@/components/DeleteSelectedElementsDialog";
 import {
   DeleteMediaAssetDialog,
-  RemoveMediaAssetFromCardDialog,
+  RemoveMediaAssetFromElementDialog,
   RenameMediaAssetDialog,
 } from "@/components/Detail";
-import { MergeCardsDialog } from "@/components/MergeCardsDialog";
-import { RenameBlockDialog } from "@/components/RenameBlockDialog";
+import { MergeElementsDialog } from "@/components/MergeElementsDialog";
+import { RenameElementDialog } from "@/components/RenameElementDialog";
 import { DeleteCollectionDialog } from "@/components/CollectionMenu";
 import { KEEP_ALL, VaultConflictsDialog } from "@/components/VaultConflictsNotice";
 import { RemoveSpaceDialog } from "@/components/RemoveSpaceDialog";
@@ -46,7 +46,7 @@ async function noopAsync() {
   return undefined;
 }
 
-function block(id: number, title: string): LightElement {
+function element(id: number, title: string): LightElement {
   return {
     id,
     slug: `popup-${id}`,
@@ -75,22 +75,22 @@ function block(id: number, title: string): LightElement {
   };
 }
 
-const BLOCKS: LightElement[] = [
-  block(1, "Local-first software"),
-  block(2, "CRDTs explained"),
-  block(3, "Designing calm interfaces"),
+const ELEMENTS: LightElement[] = [
+  element(1, "Local-first software"),
+  element(2, "CRDTs explained"),
+  element(3, "Designing calm interfaces"),
 ];
 
 const DELETE_PLAN: DeleteElementPlan = {
   slug: "popup-1",
-  markdown_file: "Cards/popup-1.md",
+  markdown_file: "Elements/popup-1.md",
   unused_media: [],
   shared_media: [],
 };
 
 const DELETE_PLAN_WITH_MEDIA: DeleteElementPlan = {
   slug: "popup-1",
-  markdown_file: "Cards/popup-1.md",
+  markdown_file: "Elements/popup-1.md",
   unused_media: [
     { path: "Media/tokyo-sunset.jpg", file_name: "tokyo-sunset.jpg", kind: "image", referenced_by: [] },
     { path: "Media/interview.mp4", file_name: "interview.mp4", kind: "video", referenced_by: [] },
@@ -141,7 +141,7 @@ const CONFLICT_REFUSED = "Journal/20.02.2026.md";
 
 const CONFLICTS: VaultConflict[] = [
   {
-    path: "Cards/Local-first software.md",
+    path: "Elements/Local-first software.md",
     name: "Local-first software",
     detected_at: "2026-10-11T09:00:00Z",
     current: { token: null, modified: "2026-10-10T15:00:00Z", device: null },
@@ -194,16 +194,16 @@ tauriWindow.__TAURI_INTERNALS__.convertFileSrc = (filePath) => {
 };
 
 const POPUPS = [
-  { id: "rename", title: "Rename file (RenameBlockDialog)" },
+  { id: "rename", title: "Rename file (RenameElementDialog)" },
   { id: "rename-media", title: "Rename media (Detail, RenameMediaAssetDialog)" },
   { id: "create-collection", title: "New collection (CreateCollectionDialog, every path)" },
-  { id: "merge", title: "Merge (MergeCardsDialog)" },
+  { id: "merge", title: "Merge (MergeElementsDialog)" },
   { id: "conflicts", title: "iCloud conflicts (VaultConflictsDialog)" },
-  { id: "delete-element", title: "Delete element (DeleteBlockDialog)" },
-  { id: "delete-element-media", title: "Delete element with its media (DeleteBlockDialog)" },
-  { id: "delete-selected", title: "Delete selected (DeleteSelectedCardsDialog, one window for every entry)" },
-  { id: "delete-selected-media", title: "Delete selected with their media (DeleteSelectedCardsDialog)" },
-  { id: "delete-selected-deleting", title: "Delete selected while the batch runs (DeleteSelectedCardsDialog)" },
+  { id: "delete-element", title: "Delete element (DeleteElementDialog)" },
+  { id: "delete-element-media", title: "Delete element with its media (DeleteElementDialog)" },
+  { id: "delete-selected", title: "Delete selected (DeleteSelectedElementsDialog, one window for every entry)" },
+  { id: "delete-selected-media", title: "Delete selected with their media (DeleteSelectedElementsDialog)" },
+  { id: "delete-selected-deleting", title: "Delete selected while the batch runs (DeleteSelectedElementsDialog)" },
   { id: "delete-collection", title: "Delete collection (CollectionMenu, DeleteCollectionDialog)" },
   { id: "remove-space", title: "Remove space (VaultSwitcher, RemoveSpaceDialog)" },
   { id: "delete-embed", title: "Delete embed (YoutubeSourcePlayer)" },
@@ -220,7 +220,7 @@ function OnePopup({ id }: { id: PopupId }) {
       <DndContext>
         <div className="min-h-screen bg-background" />
         {id === "rename" && (
-          <RenameBlockDialog open currentSlug="Local-first software" onOpenChange={noop} onRename={noopAsync} />
+          <RenameElementDialog open currentSlug="Local-first software" onOpenChange={noop} onRename={noopAsync} />
         )}
         {id === "rename-media" && (
           <RenameMediaAssetDialog asset={MEDIA_ASSET} open onOpenChange={noop} onRename={noopAsync} />
@@ -229,7 +229,7 @@ function OnePopup({ id }: { id: PopupId }) {
           <CreateCollectionDialog open initialName="Typography" onOpenChange={noop} onCreate={noopAsync} />
         )}
         {id === "merge" && (
-          <MergeCardsDialog open selectedBlocks={BLOCKS} onOpenChange={noop} onConfirm={noopAsync} />
+          <MergeElementsDialog open selectedElements={ELEMENTS} onOpenChange={noop} onConfirm={noopAsync} />
         )}
         {id === "conflicts" && (
           <VaultConflictsDialog
@@ -243,7 +243,7 @@ function OnePopup({ id }: { id: PopupId }) {
           />
         )}
         {id === "delete-element" && (
-          <DeleteBlockDialog
+          <DeleteElementDialog
             open
             vaultPath={VAULT_PATH}
             plan={DELETE_PLAN}
@@ -254,7 +254,7 @@ function OnePopup({ id }: { id: PopupId }) {
           />
         )}
         {id === "delete-element-media" && (
-          <DeleteBlockDialog
+          <DeleteElementDialog
             open
             vaultPath={VAULT_PATH}
             plan={DELETE_PLAN_WITH_MEDIA}
@@ -265,7 +265,7 @@ function OnePopup({ id }: { id: PopupId }) {
           />
         )}
         {id === "delete-selected" && (
-          <DeleteSelectedCardsDialog
+          <DeleteSelectedElementsDialog
             open
             vaultPath={VAULT_PATH}
             plan={DELETE_SELECTION_PLAN}
@@ -278,7 +278,7 @@ function OnePopup({ id }: { id: PopupId }) {
           />
         )}
         {id === "delete-selected-media" && (
-          <DeleteSelectedCardsDialog
+          <DeleteSelectedElementsDialog
             open
             vaultPath={VAULT_PATH}
             plan={DELETE_SELECTION_PLAN_WITH_MEDIA}
@@ -291,7 +291,7 @@ function OnePopup({ id }: { id: PopupId }) {
           />
         )}
         {id === "delete-selected-deleting" && (
-          <DeleteSelectedCardsDialog
+          <DeleteSelectedElementsDialog
             open
             vaultPath={VAULT_PATH}
             plan={DELETE_SELECTION_PLAN_WITH_MEDIA}
@@ -313,7 +313,7 @@ function OnePopup({ id }: { id: PopupId }) {
           <DeleteSourceVideoDialog open onOpenChange={noop} onDelete={noopAsync} />
         )}
         {id === "remove-media" && (
-          <RemoveMediaAssetFromCardDialog asset={MEDIA_ASSET} open onOpenChange={noop} onRemove={noopAsync} />
+          <RemoveMediaAssetFromElementDialog asset={MEDIA_ASSET} open onOpenChange={noop} onRemove={noopAsync} />
         )}
         {id === "delete-media" && (
           <DeleteMediaAssetDialog

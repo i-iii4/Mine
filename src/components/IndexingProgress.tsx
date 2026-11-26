@@ -6,7 +6,7 @@
 // move and they say how much is left. The count lives in the corner where
 // every notification lives, so it serves the first opening of an empty feed
 // and a long reindex under a full one alike, and covers nothing. Both phases
-// share one card: it changes its title from one phase to the next and never
+// share one notice: it changes its title from one phase to the next and never
 // leaves the corner in between. It appears only once the opening has run for
 // `INDEXING_NOTICE_DELAY_MS`, counted from the start of the first phase: the
 // short passes that follow every saved file would otherwise blink it. It has
@@ -15,7 +15,7 @@
 
 import { useEffect, useState } from "react";
 import { Progress } from "@/components/ui/progress";
-import { NotificationCard } from "@/components/NotificationCard";
+import { NoticePanel } from "@/components/NoticePanel";
 
 /** How long an opening runs before the notice shows. */
 export const INDEXING_NOTICE_DELAY_MS = 1000;
@@ -27,7 +27,7 @@ export interface IndexingCount {
 
 /**
  * The two phases of an opening, in order: the notes are indexed, then the
- * previews of their cards are prepared.
+ * previews of their elements are prepared.
  */
 export type IndexingPhase = "notes" | "previews";
 
@@ -40,9 +40,9 @@ export interface IndexingStep {
 /**
  * The step the opening notice shows: the notes while their index pass counts
  * (`notes`), then the previews while a preview pass is pending, with its
- * count once the pass has counted its cards (`previews`); null once neither
+ * count once the pass has counted its elements (`previews`); null once neither
  * runs. Notes come first even when a preview pass is already queued: the
- * cards whose previews it prepares are still being read.
+ * elements whose previews it prepares are still being read.
  */
 export function openingStep(
   notes: IndexingCount | null,
@@ -85,21 +85,21 @@ interface IndexingProgressProps {
 }
 
 /**
- * The opening notice: one card in the corner for both phases (О13). The count
- * stands on the title's line and the bar is the card's last line on its own,
- * so the bar keeps the card's inset on its left and below alike (user's
+ * The opening notice: one in the corner for both phases (О13). The count
+ * stands on the title's line and the bar is the notice's last line on its own,
+ * so the bar keeps the notice's inset on its left and below alike (user's
  * decision of 09.10.2026). Beside the count, the bar sat in the middle of the
- * count's taller line: 13px from the card's left edge, 17px from its bottom.
+ * count's taller line: 13px from the notice's left edge, 17px from its bottom.
  */
 export function IndexingProgress({ spaceName, step }: IndexingProgressProps) {
   const title = indexingTitle(step.phase, spaceName);
   const { count } = step;
   return (
-    <NotificationCard title={title} aside={count === null ? undefined : <CountText count={count} />}>
+    <NoticePanel title={title} aside={count === null ? undefined : <CountText count={count} />}>
       <div data-indexing-progress="" data-indexing-phase={step.phase}>
         {count === null ? <UncountedBar title={title} /> : <CountedBar title={title} count={count} />}
       </div>
-    </NotificationCard>
+    </NoticePanel>
   );
 }
 

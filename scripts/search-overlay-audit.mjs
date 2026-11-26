@@ -112,7 +112,7 @@ try {
   await page.addInitScript(installBackend, { cards: cards(), storage: { "mine.motion": "off", theme: "light" } });
   await page.addInitScript(installSearch);
   await page.goto(`${app.origin}${PAGES.tab}`);
-  await page.waitForSelector("[data-block-slug]", { timeout: 60_000 });
+  await page.waitForSelector("[data-element-slug]", { timeout: 60_000 });
   await painted(page, 4);
   // ⌘F: the native menu's Find Elements.
   await page.evaluate(() => window.__auditFire("surface-search-shortcut", "main"));
@@ -127,10 +127,10 @@ try {
       field: document.querySelector('[role="combobox"]').value,
       sections: [...list.querySelectorAll("[data-search-overlay-recent-label]")].map((label) => label.textContent),
       rows: [...list.querySelectorAll('[role="option"]')].length,
-      firstRows: [...list.querySelectorAll("[data-card-row-name]")].slice(0, 4).map((name) => name.textContent),
-      marks: [...new Set([...list.querySelectorAll("[data-card-row-name] mark")].map((mark) => mark.textContent))],
+      firstRows: [...list.querySelectorAll("[data-element-row-name]")].slice(0, 4).map((name) => name.textContent),
+      marks: [...new Set([...list.querySelectorAll("[data-element-row-name] mark")].map((mark) => mark.textContent))],
       unmarked: [...list.querySelectorAll('[role="option"]')]
-        .filter((row) => !row.querySelector("[data-card-row-name] mark")).length,
+        .filter((row) => !row.querySelector("[data-element-row-name] mark")).length,
       count: document.querySelector("[data-search-overlay-result-count]")?.textContent ?? null,
       error: document.querySelector("[data-search-overlay-error]") !== null,
     };

@@ -1,5 +1,5 @@
 // What the hover preview window shows and how it moves (SPEC_OUTSIDE_WINDOW.md,
-// НО6): its layers of content, the measure and the wait for a card's pictures,
+// НО6): its layers of content, the measure and the wait for an element's pictures,
 // its springs and fades, and the writes of each frame. What the window shows
 // and when, the pointer's part, lives in hoverPreviewWindow.ts and drives this
 // through `HoverPreviewStage`. Inside the app window the two sit in one page;
@@ -11,11 +11,11 @@
 // layout with nothing on a layer of its own (SPEC_ELEMENT_STATES.md, С7.11).
 
 import { SPRING_RESPONSE_S, springSettleMs } from "./spring";
-import { CARD_PEEK_FRAME_STEP_MS, clampUnit, lerp } from "./cardPeek";
+import { ELEMENT_PEEK_FRAME_STEP_MS, clampUnit, lerp } from "./elementPeek";
 import { FLOATING_LAYER_EDGE_PX } from "./floatingLayer";
 import { roleMs } from "./motion";
 
-/** The window's width: С10.4, the sidebar's and the related notes' card. */
+/** The window's width: С10.4, the sidebar's and the related notes' element. */
 export const HOVER_PREVIEW_WINDOW_WIDTH_PX = 240;
 
 /** The spring from rest lands in this; no retarget for this long, it is over. */
@@ -54,12 +54,12 @@ export function hoverPreviewClampLeft(left: number, area: Pick<HoverPreviewArea,
   return Math.max(area.left, Math.min(left, area.right - HOVER_PREVIEW_WINDOW_WIDTH_PX));
 }
 
-/** How much a card's media grows to fill a frame taller than the card, under
- *  the room the card keeps below it: uniformly, so its sides are cropped and
- *  nothing is stretched. A frame shorter than the card simply crops it. */
-export function hoverPreviewCoverScale(frameHeight: number, cardHeight: number, mediaHeight: number): number {
-  if (mediaHeight <= 0 || frameHeight <= cardHeight) return 1;
-  return (frameHeight - (cardHeight - mediaHeight)) / mediaHeight;
+/** How much an element's media grows to fill a frame taller than the element, under
+ *  the room the element keeps below it: uniformly, so its sides are cropped and
+ *  nothing is stretched. A frame shorter than the element simply crops it. */
+export function hoverPreviewCoverScale(frameHeight: number, elementHeight: number, mediaHeight: number): number {
+  if (mediaHeight <= 0 || frameHeight <= elementHeight) return 1;
+  return (frameHeight - (elementHeight - mediaHeight)) / mediaHeight;
 }
 
 // ─── The spring and the fades ───────────────────────────────────────────
@@ -149,7 +149,7 @@ export interface HoverPreviewPlace {
 
 /**
  * Where the window stands for `target` with a frame `height` tall, or `null` when
- * the target is gone. `change`: its card is coming on, layout may be read once.
+ * the target is gone. `change`: its element is coming on, layout may be read once.
  * `frame`: a tracked target's every frame, coordinates only.
  */
 export type HoverPreviewPlacer<TTarget> = (
@@ -158,21 +158,21 @@ export type HoverPreviewPlacer<TTarget> = (
   moment: "change" | "frame",
 ) => HoverPreviewPlace | null;
 
-export interface HoverPreviewLayerView<TCard> {
+export interface HoverPreviewLayerView<TElement> {
   id: number;
-  card: TCard;
+  element: TElement;
   /** `pending` lies unseen until it is measured and decoded. */
   role: "pending" | "outgoing" | "current";
 }
 
 /** What the component renders; the geometry goes through `paint` instead. */
-export interface HoverPreviewWindowView<TCard> {
-  /** On screen: a window that only prepares its first card lies unseen. */
+export interface HoverPreviewWindowView<TElement> {
+  /** On screen: a window that only prepares its first element lies unseen. */
   shown: boolean;
-  /** The frame stands in pieces while a card or a height changes. */
+  /** The frame stands in pieces while an element or a height changes. */
   frameMoving: boolean;
   radius: number;
-  layers: readonly HoverPreviewLayerView<TCard>[];
+  layers: readonly HoverPreviewLayerView<TElement>[];
 }
 
 /** What one frame writes. */
@@ -192,50 +192,50 @@ export interface HoverPreviewWindowPaint {
   layers: readonly { id: number; opacity: number; coverScale: number }[];
 }
 
-/** What the component reads of a card, once, when it is laid out unseen. */
+/** What the component reads of an element, once, when it is laid out unseen. */
 export interface HoverPreviewMeasure {
   height: number;
-  /** The media that fills the card, 0 when it has none. */
+  /** The media that fills the element, 0 when it has none. */
   mediaHeight: number;
   radius: number;
 }
 
 /** What the component that draws the window needs of what it draws. */
-export interface HoverPreviewDrawn<TCard> {
+export interface HoverPreviewDrawn<TElement> {
   subscribe(listener: () => void): () => void;
-  getView(): HoverPreviewWindowView<TCard> | null;
+  getView(): HoverPreviewWindowView<TElement> | null;
   setPainter(painter: ((paint: HoverPreviewWindowPaint) => void) | null): void;
   /** The component rendered a new view: its new elements take the geometry. */
   repaint(): void;
-  /** The pending card is laid out and decoded, or out of time. */
+  /** The pending element is laid out and decoded, or out of time. */
   prepared(id: number, measure: HoverPreviewMeasure): void;
 }
 
 export type HoverPreviewPhase = "closed" | "open" | "leaving";
 
-/** Why a card offered to the window was not shown. */
+/** Why an element offered to the window was not shown. */
 export type HoverPreviewDropReason =
   /** The pointer had gone on by the time it was ready: it would be a flash. */
   | "left"
   /** Its target had no place, on a window that was not on screen. */
   | "unplaced-closed"
-  /** Its target had no place, the window on screen kept its card. */
+  /** Its target had no place, the window on screen kept its element. */
   | "unplaced-open";
 
 /**
  * What the pointer's part drives: the window, here or in the outside window's
  * page. Every call is answered at once by the window's own state.
  */
-export interface HoverPreviewStage<TTarget extends HoverPreviewTarget, TCard> {
+export interface HoverPreviewStage<TTarget extends HoverPreviewTarget, TElement> {
   phase(): HoverPreviewPhase;
-  /** The trigger whose card is on screen, `null` while closed or leaving. */
+  /** The trigger whose element is on screen, `null` while closed or leaving. */
   shownKey(): string | null;
-  /** The card a leaving window still shows. */
+  /** The element a leaving window still shows. */
   fadingKey(): string | null;
-  /** A card laid out unseen, waiting to be measured and decoded. */
+  /** An element laid out unseen, waiting to be measured and decoded. */
   pendingKey(): string | null;
-  /** `card` comes on for `target` once it is measured and decoded. */
-  offer(target: TTarget, card: TCard): void;
+  /** `element` comes on for `target` once it is measured and decoded. */
+  offer(target: TTarget, element: TElement): void;
   dropPending(): void;
   /** A leaving window comes back round to its own trigger, in place. */
   bringBack(target: TTarget): void;
@@ -250,13 +250,13 @@ export interface HoverPreviewStage<TTarget extends HoverPreviewTarget, TCard> {
 
 /** What the window tells the pointer's part. */
 export interface HoverPreviewStageHost<TTarget extends HoverPreviewTarget> {
-  /** The trigger a ready card belongs to is still the one wanted. */
+  /** The trigger a ready element belongs to is still the one wanted. */
   stillWanted(key: string): boolean;
-  /** A card came on screen for `target`, appearing or by a change. */
+  /** An element came on screen for `target`, appearing or by a change. */
   onSettled(target: TTarget): void;
-  /** The window's card left the screen: it began to fade or it closed. */
+  /** The window's element left the screen: it began to fade or it closed. */
   onHidden(): void;
-  /** An offered card was not shown. */
+  /** An offered element was not shown. */
   onDropped(reason: HoverPreviewDropReason): void;
   /** A tracked target is gone from the page. */
   onTargetGone(): void;
@@ -268,34 +268,34 @@ export interface HoverPreviewPresenterOptions<TTarget extends HoverPreviewTarget
   place: HoverPreviewPlacer<TTarget>;
   /** The target moves on its own: its place is read every frame the window is up. */
   tracksTarget?: boolean;
-  /** Where the window may stand, read at each change of card; the app
+  /** Where the window may stand, read at each change of element; the app
    *  window's viewport when not given. */
   area?: () => HoverPreviewArea;
 }
 
-interface Layer<TCard> {
+interface Layer<TElement> {
   id: number;
-  card: TCard;
+  element: TElement;
   fade: Fade;
   height: number;
   mediaHeight: number;
 }
 
 /** The window itself: what `HoverPreviewStage` drives and the component draws. */
-export class HoverPreviewPresenter<TTarget extends HoverPreviewTarget, TCard>
-implements HoverPreviewStage<TTarget, TCard>, HoverPreviewDrawn<TCard> {
+export class HoverPreviewPresenter<TTarget extends HoverPreviewTarget, TElement>
+implements HoverPreviewStage<TTarget, TElement>, HoverPreviewDrawn<TElement> {
   private readonly options: HoverPreviewPresenterOptions<TTarget>;
   private host: HoverPreviewStageHost<TTarget> | null = null;
   private readonly listeners = new Set<() => void>();
   private painter: ((paint: HoverPreviewWindowPaint) => void) | null = null;
-  private view: HoverPreviewWindowView<TCard> | null = null;
+  private view: HoverPreviewWindowView<TElement> | null = null;
 
   /** `leaving` fades in place; a pointer back on a row brings it round. */
   private state: HoverPreviewPhase = "closed";
   private shownTarget: TTarget | null = null;
   private fading: string | null = null;
-  private layers: Layer<TCard>[] = [];
-  private pending: { id: number; target: TTarget; card: TCard } | null = null;
+  private layers: Layer<TElement>[] = [];
+  private pending: { id: number; target: TTarget; element: TElement } | null = null;
   private nextLayerId = 1;
 
   private laidLeft = 0;
@@ -339,7 +339,7 @@ implements HoverPreviewStage<TTarget, TCard>, HoverPreviewDrawn<TCard> {
     };
   };
 
-  getView = (): HoverPreviewWindowView<TCard> | null => this.view;
+  getView = (): HoverPreviewWindowView<TElement> | null => this.view;
 
   setPainter(painter: ((paint: HoverPreviewWindowPaint) => void) | null): void {
     this.painter = painter;
@@ -352,7 +352,7 @@ implements HoverPreviewStage<TTarget, TCard>, HoverPreviewDrawn<TCard> {
   prepared(id: number, measure: HoverPreviewMeasure): void {
     const pending = this.pending;
     if (!pending || pending.id !== id) return;
-    // The pointer has gone on: the card it left would be a flash.
+    // The pointer has gone on: the element it left would be a flash.
     if (!(this.host?.stillWanted(pending.target.key) ?? true)) {
       this.dropPending();
       this.host?.onDropped("left");
@@ -380,8 +380,8 @@ implements HoverPreviewStage<TTarget, TCard>, HoverPreviewDrawn<TCard> {
     return this.pending?.target.key ?? null;
   }
 
-  offer(target: TTarget, card: TCard): void {
-    this.pending = { id: this.nextLayerId++, target, card };
+  offer(target: TTarget, element: TElement): void {
+    this.pending = { id: this.nextLayerId++, target, element };
     this.emit();
   }
 
@@ -446,7 +446,7 @@ implements HoverPreviewStage<TTarget, TCard>, HoverPreviewDrawn<TCard> {
 
   // ─── Changes of the window ────────────────────────────────────────────
 
-  private appear(pending: { id: number; target: TTarget; card: TCard }, measure: HoverPreviewMeasure): void {
+  private appear(pending: { id: number; target: TTarget; element: TElement }, measure: HoverPreviewMeasure): void {
     this.area = this.readArea();
     const place = this.options.place(pending.target, measure.height, "change");
     if (!place) {
@@ -468,7 +468,7 @@ implements HoverPreviewStage<TTarget, TCard>, HoverPreviewDrawn<TCard> {
     this.settleOn(pending.target);
   }
 
-  private swap(pending: { id: number; target: TTarget; card: TCard }, measure: HoverPreviewMeasure): void {
+  private swap(pending: { id: number; target: TTarget; element: TElement }, measure: HoverPreviewMeasure): void {
     this.area = this.readArea();
     const place = this.options.place(pending.target, measure.height, "change");
     if (!place) {
@@ -521,11 +521,11 @@ implements HoverPreviewStage<TTarget, TCard>, HoverPreviewDrawn<TCard> {
   }
 
   private layerOf(
-    pending: { id: number; card: TCard },
+    pending: { id: number; element: TElement },
     measure: HoverPreviewMeasure,
     fade: Fade,
-  ): Layer<TCard> {
-    return { id: pending.id, card: pending.card, fade, height: measure.height, mediaHeight: measure.mediaHeight };
+  ): Layer<TElement> {
+    return { id: pending.id, element: pending.element, fade, height: measure.height, mediaHeight: measure.mediaHeight };
   }
 
   /** After an appearance or a swap: what the surface and the frames see. */
@@ -549,8 +549,8 @@ implements HoverPreviewStage<TTarget, TCard>, HoverPreviewDrawn<TCard> {
   private readonly tick = (now: number): void => {
     this.frame = null;
     // A frame held up longer slows the motion for that frame instead of
-    // jumping it ahead, as the card's window does.
-    const dt = Math.min(CARD_PEEK_FRAME_STEP_MS, Math.max(0, now - this.lastFrameAt));
+    // jumping it ahead, as the element's window does.
+    const dt = Math.min(ELEMENT_PEEK_FRAME_STEP_MS, Math.max(0, now - this.lastFrameAt));
     this.lastFrameAt = now;
     if (!this.resting) this.advance(dt);
     if (this.state === "leaving" && fadeDone(this.windowFade)) {
@@ -652,12 +652,12 @@ implements HoverPreviewStage<TTarget, TCard>, HoverPreviewDrawn<TCard> {
   }
 
   private emit(): void {
-    const roles: HoverPreviewLayerView<TCard>[] = this.layers.map((layer, index) => ({
+    const roles: HoverPreviewLayerView<TElement>[] = this.layers.map((layer, index) => ({
       id: layer.id,
-      card: layer.card,
+      element: layer.element,
       role: index === this.layers.length - 1 ? "current" : "outgoing",
     }));
-    if (this.pending) roles.push({ id: this.pending.id, card: this.pending.card, role: "pending" });
+    if (this.pending) roles.push({ id: this.pending.id, element: this.pending.element, role: "pending" });
     this.view = roles.length === 0
       ? null
       : {

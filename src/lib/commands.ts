@@ -191,11 +191,11 @@ async function invoke<T>(
   }
 }
 
-/** The answer of a command that changes a space. The cards it names go to
+/** The answer of a command that changes a space. The elements it names go to
  *  the page's journal, and the page reads those rows instead of its whole
  *  feed when it refreshes after the command (SPEC_FRONTEND.md, «Обновление
  *  ленты»). A command that failed may have written a part: the journal then
- *  says the cards are not known, and the feed is read in full. */
+ *  says the elements are not known, and the feed is read in full. */
 async function changed<T>(answer: Promise<Changed<T>>): Promise<T> {
   let answered: Changed<T>;
   try {
@@ -278,27 +278,27 @@ export const setArticleAudioPosition = (
     completed,
   });
 
-// Blocks
-/** The cards the page knows changed, as the feed of `location` holds them
+// Elements
+/** The elements the page knows changed, as the feed of `location` holds them
  *  now: the partial path of the feed's update (SPEC_FRONTEND.md, «Обновление
- *  ленты»). `cards` are `blocks.id`; `end` is the last card of the page's
+ *  ленты»). `elements` are `elements.id`; `end` is the last element of the page's
  *  list that is not among them, `null` when the list holds the whole feed.
  *  `reason` goes to the read's line in `Mine.log`. */
 export const readFeedChanges = (
   path: string,
   location: TabLocation,
   order: FeedOrder,
-  cards: number[],
+  elements: number[],
   end: number | null,
   reason: FeedReadReason,
 ) =>
-  invoke<FeedPatch>("read_feed_changes", { path, location, order, elements: cards, end, reason });
+  invoke<FeedPatch>("read_feed_changes", { path, location, order, elements, end, reason });
 
-/** A page of the feed of `location`: `limit` cards after the place `after`
- *  names, or the feed's first cards when it is `null` (SPEC_STORAGE.md,
+/** A page of the feed of `location`: `limit` elements after the place `after`
+ *  names, or the feed's first elements when it is `null` (SPEC_STORAGE.md,
  *  «Страница ленты по ключу»). `reason`: why the page reads, for the read's
  *  line in `Mine.log`. */
-export const listGridBlocks = (
+export const listGridElements = (
   location: TabLocation,
   after: FeedPageToken | null,
   limit?: number,
@@ -313,12 +313,12 @@ export const listGridBlocks = (
     reason: reason ?? null,
   });
 
-/** The open card's associations (SPEC_ELEMENT_ASSOCIATIONS.md): `exclude_slugs`
+/** The open element's associations (SPEC_ELEMENT_ASSOCIATIONS.md): `exclude_slugs`
  *  are its Related notes. */
-export const listCardAssociations = (slug: string, exclude_slugs: string[]) =>
+export const listElementAssociations = (slug: string, exclude_slugs: string[]) =>
   invoke<ElementAssociations>("list_element_associations", { slug, exclude_slugs });
 
-export const searchGridBlocks = (
+export const searchGridElements = (
   current_tag: string | undefined,
   query: string,
   limit: number,
@@ -337,19 +337,19 @@ export const listGraphSnapshot = (scope: GraphScope, options: GraphOptions) =>
     options,
   });
 
-export const getBlock = (slug: string) =>
+export const getElement = (slug: string) =>
   invoke<IndexedElement | null>("get_element", { slug });
 
 export const resolveNoteLink = (sourceSlug: string, rawTarget: string) =>
   invoke<string | null>("resolve_note_link", { sourceSlug, rawTarget });
 
 /** What the `[[` menu offers from the note `sourceSlug` (SPEC_EDITING.md,
- *  Л10.2): notes, a note's headings or its blocks, each with the link that
+ *  Л10.2): notes, a note's headings or its Markdown blocks, each with the link that
  *  resolves to it. */
 export const suggestNoteLinks = (sourceSlug: string, query: NoteLinkQuery) =>
   invoke<NoteLinkSuggestion[]>("suggest_note_links", { sourceSlug, query });
 
-export const createBlock = (params: CreateElementParams) =>
+export const createElementFile = (params: CreateElementParams) =>
   changed(invoke<Changed<IndexedElement>>("create_element", { params }));
 
 export const readClipboardPayload = () =>
@@ -377,7 +377,7 @@ function normalizeMediaAssetActionError(error: unknown): MediaAssetActionError {
   return { kind: "internal", message: String(error) };
 }
 
-export const createMediaAssetCard = async (params: CreateMediaAssetElementParams) => {
+export const createMediaAssetElement = async (params: CreateMediaAssetElementParams) => {
   try {
     return await changed(tauriInvoke<Changed<IndexedElement>>("create_media_asset_element", { params }));
   } catch (error) {
@@ -409,7 +409,7 @@ export const deleteMediaAsset = async (media_ref: string) => {
   }
 };
 
-/** Remove the card's source video: its link, poster property and unshared poster file.
+/** Remove the element's source video: its link, poster property and unshared poster file.
  *  See SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника». */
 export const deleteSourceVideo = async (slug: string) => {
   try {
@@ -419,7 +419,7 @@ export const deleteSourceVideo = async (slug: string) => {
   }
 };
 
-export const removeMediaAssetFromCard = async (params: RemoveMediaAssetFromElementParams) => {
+export const removeMediaAssetFromElement = async (params: RemoveMediaAssetFromElementParams) => {
   try {
     return await changed(tauriInvoke<Changed<MediaAssetMutationResult>>("remove_media_asset_from_element", { params }));
   } catch (error) {
@@ -477,8 +477,8 @@ function normalizeTaskToggleError(error: unknown): TaskToggleError {
   return { kind: "internal", message: String(error) };
 }
 
-/** Toggle one task of the open card in its file: one byte changes
- *  (SPEC_READING_MODE.md, Ч12.3). Resolves to the card read anew, rejects
+/** Toggle one task of the open element in its file: one byte changes
+ *  (SPEC_READING_MODE.md, Ч12.3). Resolves to the element read anew, rejects
  *  with a `TaskToggleError`. */
 export const toggleTaskItem = async (params: ToggleTaskItemParams) => {
   try {
@@ -500,7 +500,7 @@ function normalizeKindError<Typed extends { kind: string }>(error: unknown): Typ
   return { kind: "internal", message: String(error) };
 }
 
-/** Begin editing a note in this tab (SPEC_EDITING.md, Л2.8): the card with
+/** Begin editing a note in this tab (SPEC_EDITING.md, Л2.8): the element with
  *  its body and `body_hash` from disk, and the tab's session opens. Rejects
  *  with a `NoteEditError`. */
 export const beginNoteEdit = async (slug: string) => {
@@ -551,7 +551,7 @@ export const reportEditsFlushed = (request_id: number) =>
 export const reportFocusedEditor = (editor: FocusedEditor | null) =>
   tauriInvoke<void>("report_focused_editor", { editor });
 
-function normalizeRenameBlockError(error: unknown): RenameElementError {
+function normalizeRenameElementError(error: unknown): RenameElementError {
   if (error && typeof error === "object" && "kind" in error) {
     return error as RenameElementError;
   }
@@ -564,17 +564,17 @@ function normalizeRenameBlockError(error: unknown): RenameElementError {
   return { kind: "internal", message: String(error) };
 }
 
-export const renameBlockFile = async (old_slug: string, new_stem: string) => {
+export const renameElementFile = async (old_slug: string, new_stem: string) => {
   try {
     return await changed(tauriInvoke<Changed<RenameElementResult>>("rename_element_file", { old_slug, new_stem }));
   } catch (error) {
-    throw normalizeRenameBlockError(error);
+    throw normalizeRenameElementError(error);
   }
 };
 
 /** Why the rename of `old_slug` to `new_stem` would be refused, or null when
  *  it would be taken; writes nothing. */
-export const checkBlockRename = async (
+export const checkElementRename = async (
   old_slug: string,
   new_stem: string,
 ): Promise<RenameElementError | null> => {
@@ -582,17 +582,17 @@ export const checkBlockRename = async (
     await tauriInvoke<null>("check_element_rename", { old_slug, new_stem });
     return null;
   } catch (error) {
-    return normalizeRenameBlockError(error);
+    return normalizeRenameElementError(error);
   }
 };
 
 /** The delete window's plan, read from the index alone (11.10.2026). */
-export const prepareDeleteBlock = (slug: string) =>
+export const prepareDeleteElement = (slug: string) =>
   invoke<DeleteElementPlan>("prepare_delete_element", { slug });
 
 /** The group delete window's plan, read from the index alone
  *  (SPEC_GROUP_SELECTION.md, «Batch Delete», 11.10.2026). */
-export const prepareDeleteBlocks = (slugs: string[]) =>
+export const prepareDeleteElements = (slugs: string[]) =>
   invoke<DeleteElementsPlan>("prepare_delete_elements", { slugs });
 
 /** Delete the selection in one atomic batch; with its media, the files are
@@ -600,17 +600,17 @@ export const prepareDeleteBlocks = (slugs: string[]) =>
  *  a note outside the selection uses. `offered_media`: the paths the window
  *  offered; exactly those go, unless a note took one up meanwhile
  *  (SPEC_DEEP_AUDIT.md, Е1.12). */
-export const deleteBlocks = (
+export const deleteElements = (
   slugs: string[],
   delete_unused_media: boolean,
   offered_media?: string[],
 ) =>
   changed(invoke<Changed<DeleteElementsOutcome>>("delete_elements", { slugs, delete_unused_media, offered_media }));
 
-/** Delete one card; with its media, the files are checked against the notes
+/** Delete one element; with its media, the files are checked against the notes
  *  on disk first, and `kept_media` names the ones another note uses.
- *  `offered_media` as for `deleteBlocks`. */
-export const deleteBlock = (
+ *  `offered_media` as for `deleteElements`. */
+export const deleteElement = (
   slug: string,
   delete_unused_media?: boolean,
   offered_media?: string[],
@@ -620,7 +620,7 @@ export const deleteBlock = (
     delete_unused_media === undefined ? { slug } : { slug, delete_unused_media, offered_media },
   ));
 
-function normalizeMergeBlocksError(error: unknown): MergeElementsError {
+function normalizeMergeElementsError(error: unknown): MergeElementsError {
   if (error && typeof error === "object" && "kind" in error) {
     return error as MergeElementsError;
   }
@@ -633,11 +633,11 @@ function normalizeMergeBlocksError(error: unknown): MergeElementsError {
   return { kind: "internal", message: String(error) };
 }
 
-export const mergeBlocks = async (ordered_slugs: string[]) => {
+export const mergeElements = async (ordered_slugs: string[]) => {
   try {
     return await changed(tauriInvoke<Changed<MergeElementsResult>>("merge_elements", { ordered_slugs }));
   } catch (error) {
-    throw normalizeMergeBlocksError(error);
+    throw normalizeMergeElementsError(error);
   }
 };
 
@@ -648,10 +648,10 @@ export const addTag = (slug: string, tag: string) =>
 export const removeTag = (slug: string, tag: string) =>
   changed(invoke<Changed<null>>("remove_tag", { slug, tag })).then(() => undefined);
 
-/** Connect every card of `slugs` to the collection `tag`, or disconnect them
+/** Connect every element of `slugs` to the collection `tag`, or disconnect them
  *  all, in one source mutation: all of them change or none does
  *  (SPEC_DEEP_AUDIT.md, Е6.1). */
-export const setBlocksMembership = (slugs: string[], tag: string, connected: boolean) =>
+export const setElementsMembership = (slugs: string[], tag: string, connected: boolean) =>
   changed(invoke<Changed<null>>("set_elements_membership", { slugs, tag, connected })).then(() => undefined);
 
 export const renameChannel = (old_tag: string, new_tag: string) =>
@@ -698,12 +698,12 @@ export const moveCollection = (tag: string, after: string | null) =>
   invoke<void>("move_collection", { tag, after });
 
 /** Delete a collection in one backend command: its link comes off every
- *  card and its page goes to the Trash (SPEC_DEEP_AUDIT.md, Н2). The cards
+ *  element and its page goes to the Trash (SPEC_DEEP_AUDIT.md, Н2). The elements
  *  it could not change are in `kept_links`. */
 export const deleteChannel = (tag: string) =>
   changed(invoke<Changed<CollectionDeleted>>("delete_channel", { tag }));
 
-/** Every card with a thumbnail per collection and under `__all__`, the whole
+/** Every element with a thumbnail per collection and under `__all__`, the whole
  *  list (SPEC_SIDEBAR_STRIP.md, ЛМ1). */
 export const listChannelPreviews = () =>
   invoke<ChannelPreviewsSnapshot>("list_channel_previews");
@@ -718,7 +718,7 @@ export interface TilePosterUpgrade {
 
 export interface ThumbUpgradeRequest {
   slug: string;
-  /** Empty when only tile posters are missing (block thumb already a JPEG). */
+  /** Empty when only tile posters are missing (element thumb already a JPEG). */
   mediaPath: string;
   kind: "image" | "video";
   /** Derived gallery tiles requiring the browser decoder. */
@@ -740,7 +740,7 @@ export interface DecodedMedia {
 // parse. Metadata rides in percent-encoded headers — encodeURIComponent keeps
 // Unicode slugs (Cyrillic, symbols like ⊷) ASCII-safe for HTTP header
 // transport; Rust percent-decodes them. `decoded` names the media the picture
-// came from: the backend writes it only while the card still takes its
+// came from: the backend writes it only while the element still takes its
 // preview from that file, unchanged (SPEC_DEEP_AUDIT.md, Е2.20).
 export const saveThumb = (slug: string, bytes: Uint8Array, decoded?: DecodedMedia) =>
   invoke<void>("save_thumb", bytes, {
@@ -756,7 +756,7 @@ export const saveThumb = (slug: string, bytes: Uint8Array, decoded?: DecodedMedi
   });
 
 /** Write a decoded JPEG for one gallery tile. `posterName` is the tile's
- *  previewPath; `slug` owns the card to refresh. */
+ *  previewPath; `slug` owns the element to refresh. */
 export const saveTilePoster = (posterName: string, slug: string, bytes: Uint8Array) =>
   invoke<void>("save_tile_poster", bytes, {
     headers: {
@@ -780,16 +780,16 @@ export const listPendingThumbUpgrades = () =>
 export const clipperExtensionFolder = () =>
   invoke<string>("clipper_extension_folder");
 
-/** Whether the first-card marker has not been shown in this space yet (О19). */
-export const firstCardMarkerPending = () =>
+/** Whether the first-element marker has not been shown in this space yet (О19). */
+export const firstElementMarkerPending = () =>
   invoke<boolean>("first_element_marker_pending");
 
 /** The marker was shown or dismissed; it never returns in this space. */
-export const completeFirstCardMarker = () =>
+export const completeFirstElementMarker = () =>
   invoke<null>("complete_first_element_marker");
 
-/** Whether this space never had a card, so its feed still owes the
- *  onboarding; the first card ends it for good (О14, О15). */
+/** Whether this space never had an element, so its feed still owes the
+ *  onboarding; the first element ends it for good (О14, О15). */
 export const spaceOnboardingPending = () =>
   invoke<boolean>("space_onboarding_pending");
 
@@ -802,15 +802,15 @@ export const cloudRecommendationState = () =>
 export const dismissCloudRecommendation = (neverShowAgain: boolean) =>
   invoke<null>("dismiss_cloud_recommendation", { neverShowAgain });
 
-/** The system's own download state for a card's media file.
+/** The system's own download state for an element's media file.
  *  The percent exists only when macOS publishes one — it is never derived.
  *  See SPEC_CLOUD_STORAGE.md Х4, Х9. */
 export const icloudDownloadProgress = (mediaRef: string) =>
   invoke<IcloudDownloadProgress>("icloud_download_progress", { mediaRef });
 
-/** Local page that hosts the YouTube player for a card's source URL.
+/** Local page that hosts the YouTube player for an element's source URL.
  *  YouTube refuses an embed without a referrer, and the interface origin
- *  sends none. See SPEC_FRONTEND.md «Видеопрезентация источника карточки». */
+ *  sends none. See SPEC_FRONTEND.md «Видеопрезентация источника элемента». */
 export const youtubePlayerUrl = (sourceUrl: string) =>
   invoke<string>("youtube_player_url", { sourceUrl });
 
@@ -820,7 +820,7 @@ export const youtubePlayerUrl = (sourceUrl: string) =>
 export const reportSourceVideoPointer = (over: boolean) =>
   invoke<void>("report_source_video_pointer", { over });
 
-/** State of a card's Download Media job, as the shell reports it.
+/** State of an element's Download Media job, as the shell reports it.
  *  See SPEC_MEDIA_ASSET_ACTIONS.md «Download Media». */
 export type SourceVideoDownloadState =
   | { state: "preparing" }
@@ -829,12 +829,12 @@ export type SourceVideoDownloadState =
   | { state: "done" }
   | { state: "failed"; message: string }
   | { state: "cancelled" }
-  /** The card could not take the video now; it is kept and goes in when the
+  /** The element could not take the video now; it is kept and goes in when the
    *  space opens next. Nothing is shown (SPEC_DEEP_AUDIT.md, decision of
    *  14.10.2026). */
   | { state: "kept" };
 
-/** Download the card's source video into the space; progress arrives as
+/** Download the element's source video into the space; progress arrives as
  *  `source-video-download` events. */
 export const startSourceVideoDownload = (slug: string, sourceUrl: string) =>
   invoke<null>("start_source_video_download", { slug, sourceUrl });
@@ -843,7 +843,7 @@ export const startSourceVideoDownload = (slug: string, sourceUrl: string) =>
 export const cancelSourceVideoDownload = (slug: string) =>
   invoke<null>("cancel_source_video_download", { slug });
 
-/** The last known download state of a card in this session, if any. */
+/** The last known download state of an element in this session, if any. */
 export const sourceVideoDownloadStatus = (slug: string) =>
   invoke<SourceVideoDownloadState | null>("source_video_download_status", { slug });
 
@@ -858,7 +858,7 @@ export const getUnavailableVault = () =>
 export const forgetUnavailableVault = () =>
   invoke<void>("forget_unavailable_vault");
 
-/** Folders new cards, media and collections are written into.
+/** Folders new elements, media and collections are written into.
  *  Reading is always recursive; this governs writes only.
  *  See SPEC_VAULT_LIFECYCLE.md П1–П4. */
 export const getVaultWriteLayout = (vaultId?: string) =>
@@ -981,7 +981,7 @@ export const reportTabHistory = (back: boolean, forward: boolean) =>
 /** The bar's back or forward button: the window's visible tab steps (В81). */
 export const stepTabHistory = (forward: boolean) => invoke<void>("step_tab_history", { forward });
 
-/** The bar's search button: the window's visible tab opens the cards' search. */
+/** The bar's search button: the window's visible tab opens the elements' search. */
 export const openTabSearch = () => invoke<void>("open_tab_search");
 
 /** Show the tab `tabId` in its window. */
@@ -1048,25 +1048,25 @@ export const spacesInTabs = () => invoke<string[]>("spaces_in_tabs");
 
 /** This tab bar reports the slot under a dragged tab from another window,
  *  or `null` when none (В63). Sent while `tabbar-drop-hover` arrives; once,
- *  for cards let go over the bar, the slot they land at (В86). */
+ *  for elements let go over the bar, the slot they land at (В86). */
 export const reportDropSlot = (index: number | null) =>
   invoke<void>("report_drop_slot", { index });
 
-/** This tab began to drag cards: the backend follows the pointer over every
+/** This tab began to drag elements: the backend follows the pointer over every
  *  window until the button goes up (SPEC_OUTSIDE_WINDOW.md, ПК8). `seq`
- *  numbers this page's card reports, each above the one before: calls may
+ *  numbers this page's element reports, each above the one before: calls may
  *  arrive out of order (SPEC_TABS.md, В10), and the backend drops a late one. */
-export const beginCardDrag = (seq: number, begin: ElementDragBegin) =>
+export const beginElementDrag = (seq: number, begin: ElementDragBegin) =>
   invoke<void>("begin_element_drag", { seq, begin });
 
-/** The dragged card's title and look, read after the drag began. */
-export const updateCardDrag = (seq: number, update: ElementDragUpdate) =>
+/** The dragged element's title and look, read after the drag began. */
+export const updateElementDrag = (seq: number, update: ElementDragUpdate) =>
   invoke<void>("update_element_drag", { seq, update });
 
-/** This tab's drag of cards ended: let go or cancelled. */
-export const endCardDrag = (seq: number) =>
+/** This tab's drag of elements ended: let go or cancelled. */
+export const endElementDrag = (seq: number) =>
   invoke<void>("end_element_drag", { seq });
 
-/** `Open N tabs?` of cards let go over this window's bar was answered. */
-export const answerCardTabs = (open: boolean) =>
+/** `Open N tabs?` of elements let go over this window's bar was answered. */
+export const answerElementTabs = (open: boolean) =>
   invoke<void>("answer_element_tabs", { open });

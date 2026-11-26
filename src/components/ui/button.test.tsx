@@ -42,9 +42,9 @@ describe("chrome icon glyph", () => {
   });
 });
 
-// The card's buttons follow the same rule (user's decision of 07.10.2026,
+// The element's buttons follow the same rule (user's decision of 07.10.2026,
 // instead of the glyph that stayed dimmed on hover since 04.10.2026).
-describe("card button glyph", () => {
+describe("element button glyph", () => {
   it("rests dimmed and brightens a step on hover, on a press and with its menu open", () => {
     render(
       <Button variant="raised" size="icon-xs" aria-label="Source" tooltip={false}>

@@ -1,12 +1,12 @@
 /// What a clipboard payload becomes in the vault.
 ///
 /// One pure decision, shared by ⌘V and testable without a pasteboard: files
-/// import like drops, a bitmap becomes an image card, a lone URL becomes a
-/// link card, any other text becomes a markdown card titled by its first line.
+/// import like drops, a bitmap becomes an image element, a lone URL becomes a
+/// link element, any other text becomes a markdown element titled by its first line.
 
 import type { FrontmatterType, ClipboardPayload, CreateElementParams } from "@/types";
 
-export function inferBlockType(ext: string): FrontmatterType {
+export function inferFrontmatterType(ext: string): FrontmatterType {
   if (IMAGE_EXTS.has(ext)) return "image";
   if (VIDEO_EXTS.has(ext)) return "video";
   return "file";
@@ -58,7 +58,7 @@ export function createParamsForClipboardPayload(
       return payload.paths.map((filePath) => {
         const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
         return {
-          frontmatter_type: inferBlockType(ext),
+          frontmatter_type: inferFrontmatterType(ext),
           title: fileNameToTitle(filePath),
           url: null,
           tags,

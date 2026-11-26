@@ -17,7 +17,7 @@ export function collectionRowMenuItemId(action: MenuAction): CollectionRowMenuIt
 
 /**
  * The row's menu. The collection is a page in the folder: Reveal in Finder
- * opens it where the cards' own opens theirs. Its page is looked up as the
+ * opens it where the elements' own opens theirs. Its page is looked up as the
  * menu opens, and the command cannot be chosen until the page is found
  * (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К10).
  */

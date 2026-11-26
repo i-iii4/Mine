@@ -84,9 +84,9 @@ describe("ShortcutsSection", () => {
     render(<ShortcutsSection />);
     const global = document.querySelector('[data-shortcuts-group="global"]')!;
     const rows = [...global.querySelectorAll("[data-shortcut-row]")];
-    const firstFixed = rows.findIndex((element) => element.hasAttribute("data-shortcut-fixed"));
+    const firstFixed = rows.findIndex((node) => node.hasAttribute("data-shortcut-fixed"));
     expect(firstFixed).toBeGreaterThan(0);
-    expect(rows.slice(firstFixed).every((element) => element.hasAttribute("data-shortcut-fixed"))).toBe(true);
+    expect(rows.slice(firstFixed).every((node) => node.hasAttribute("data-shortcut-fixed"))).toBe(true);
   });
 
   it("finds a tab command by any of its chords", async () => {

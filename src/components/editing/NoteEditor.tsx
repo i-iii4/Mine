@@ -1,6 +1,6 @@
-// The open card's note in the editor (SPEC_EDITING.md, Л0.6, Л3 to Л8, Л10,
+// The open element's note in the editor (SPEC_EDITING.md, Л0.6, Л3 to Л8, Л10,
 // Л11): one CodeMirror view made once per session, the body as its document,
-// Live Preview over it, the reading pipeline's elements in its widgets. Every
+// Live Preview over it, the reading pipeline's components in its widgets. Every
 // edit starts a write at once; edits during a write go as one next write; the
 // session flushes before it ends, when the page hides and when the backend
 // asks (Л3.2, Л3.9). Nothing tells that a write is under way (Л3.8); a write
@@ -103,8 +103,8 @@ const BROWSER_SCHEMES = /^(?:https?|mailto):/i;
 const editorTheme = EditorView.theme({
   "&": { color: "inherit", backgroundColor: "transparent" },
   "&.cm-focused": { outline: "none" },
-  // The editor grows with its text inside the open card's own scroll; a
-  // wide block scrolls inside itself, it never widens the column.
+  // The editor grows with its text inside the open element's own scroll; a
+  // wide editor block scrolls inside itself, it never widens the column.
   ".cm-scroller": { fontFamily: "inherit", lineHeight: "inherit", overflow: "visible" },
   ".cm-content": { padding: "0", caretColor: "currentColor", fontFamily: "inherit", minWidth: "0" },
   ".cm-line": { padding: "0" },
@@ -130,22 +130,22 @@ function fieldLabel(fileName: string): Extension {
   return EditorView.contentAttributes.of({ "aria-label": `Text of ${fileName}` });
 }
 
-/** A card with its whole body read and hashed: what a session edits. */
-type EditableCard = IndexedElement & { body_hash: string };
+/** An element with its whole body read and hashed: what a session edits. */
+type EditableElement = IndexedElement & { body_hash: string };
 
-function isEditable(block: IndexedElement): block is EditableCard {
-  return block.body_hash !== null;
+function isEditable(element: IndexedElement): element is EditableElement {
+  return element.body_hash !== null;
 }
 
-/** The line of a card whose body came without its hash. */
+/** The line of an element whose body came without its hash. */
 const NO_BODY_HASH = "The note came without the hash of its text.";
 
-/** A write's answer as the queue reads it, with the card it carries. */
+/** A write's answer as the queue reads it, with the element it carries. */
 interface NoteSaveAnswer extends SaveAnswer {
-  block: IndexedElement;
+  element: IndexedElement;
 }
 
-/** The selection of the editor as the open card's action bar takes it
+/** The selection of the editor as the open element's action bar takes it
  *  (Л11.2): the exact range of the body in bytes, the place of its first
  *  line on screen and the editor's text box. */
 export interface EditorTextSelection {
@@ -158,7 +158,7 @@ export interface EditorTextSelection {
 
 export interface NoteEditorProps {
   slug: string;
-  /** The card's body and its hash as the open card shows them: a newer one
+  /** The element's body and its hash as the open element shows them: a newer one
    *  sends the session to the file to see what it holds (Л4.1, Л4.2). */
   body: string;
   bodyHash: string;
@@ -170,13 +170,13 @@ export interface NoteEditorProps {
   /** The host's picture and video of the body (Р5, Р6). */
   image: ComponentType<ComponentProps<"img"> & ExtraProps>;
   onOpenNote: (slug: string) => void;
-  /** A write went through: the card read anew, for the panel and the
+  /** A write went through: the element read anew, for the panel and the
    *  chrome (Л3.7). */
-  onSaved: (block: IndexedElement) => void;
+  onSaved: (element: IndexedElement) => void;
   /** Where the embed shown above the body starts, as a position of the body
    *  as written (Л2.7). */
   omittedEmbed: number | null;
-  /** The part after `#` of the link the card was opened by: the editor
+  /** The part after `#` of the link the element was opened by: the editor
    *  scrolls to that place (Л11.8). */
   scrollAnchor?: string | null;
   /** The selection for the action bar; `null` when there is none (Л11.2). */
@@ -210,8 +210,8 @@ function documentPosition(doc: Text, offset: number, mode: LineEndingMode, bom: 
 }
 
 /** The document position of the place an anchor names (Л11.8): a heading
- *  found as the reading mode finds it (`anchors.ts`), a block by the `^id`
- *  that ends it; a lone `^id` names the block before it. */
+ *  found as the reading mode finds it (`anchors.ts`), an editor block by the `^id`
+ *  that ends it; a lone `^id` names the editor block before it. */
 function anchorPosition(state: EditorState, anchor: ArticleAnchor, mode: LineEndingMode, bom: boolean): number | null {
   if (anchor.kind === "heading") {
     const headings = sourceHeadings(bodyOfState(state, bom));
@@ -224,7 +224,7 @@ function anchorPosition(state: EditorState, anchor: ArticleAnchor, mode: LineEnd
   syntaxTree(state).iterate({
     enter(node) {
       if (found !== null) return false;
-      if (node.name !== NODE.BlockId) return undefined;
+      if (node.name !== NODE.ObsidianBlockId) return undefined;
       if (state.sliceDoc(node.from, node.to).trim().toLowerCase() !== wanted) return false;
       const line = state.doc.lineAt(node.from);
       if (line.text.trim().toLowerCase() !== wanted) {
@@ -248,16 +248,16 @@ function anchorPosition(state: EditorState, anchor: ArticleAnchor, mode: LineEnd
 let nextSessionKey = 0;
 
 /** The session the editor shows: its key, the note it follows now and, until
- *  the open card catches up with a rename, the name it had (Л4.8). */
+ *  the open element catches up with a rename, the name it had (Л4.8). */
 interface OpenedSession {
   key: number;
   slug: string;
   previous: string | null;
-  block: EditableCard;
+  element: EditableElement;
 }
 
 /**
- * The open card's note in the editor. It opens the tab's edit session with
+ * The open element's note in the editor. It opens the tab's edit session with
  * `begin_note_edit`, which answers the body from disk; until then, and when
  * the note cannot be edited, it shows `fallback`. A session goes on under a
  * new name when its note is renamed (Л4.8); another note is another session.
@@ -266,7 +266,7 @@ export function NoteEditor(props: NoteEditorProps) {
   const { slug } = props;
   const [opened, setOpened] = useState<OpenedSession | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
-  // In the card's window the session opens once the window rests, and the
+  // In the element's window the session opens once the window rests, and the
   // window waits a moment for it before it starts (detailMotionGate.ts).
   const motionGate = useDetailMotionGate();
   const follows = opened !== null && (opened.slug === slug || opened.previous === slug);
@@ -278,13 +278,13 @@ export function NoteEditor(props: NoteEditorProps) {
     setOpened(null);
     let current = true;
     motionGate.track(beginNoteEdit(slug)).then(
-      (block) => motionGate.defer(() => {
+      (element) => motionGate.defer(() => {
         if (!current) {
-          // The card went before the session opened: it ends at once.
+          // The element went before the session opened: it ends at once.
           void endNoteEdit(slug).catch((error: unknown) => logFailure(NOTE_SESSION_LOG, error));
           return;
         }
-        if (!isEditable(block)) {
+        if (!isEditable(element)) {
           void endNoteEdit(slug).catch((error: unknown) => logFailure(NOTE_SESSION_LOG, error));
           reportActionFailure({ kind: "note-edit", title: NOTE_EDIT_FAILED_TITLE, messages: [NO_BODY_HASH] });
           setRefused(slug);
@@ -293,7 +293,7 @@ export function NoteEditor(props: NoteEditorProps) {
         dismissActionFailure("note-edit");
         nextSessionKey += 1;
         setRefused(null);
-        setOpened({ key: nextSessionKey, slug, previous: null, block });
+        setOpened({ key: nextSessionKey, slug, previous: null, element });
       }),
       (error: unknown) => motionGate.defer(() => {
         if (!current) return;
@@ -307,7 +307,7 @@ export function NoteEditor(props: NoteEditorProps) {
     };
   }, [follows, motionGate, slug]);
 
-  // The open card caught up with the rename: the old name is forgotten.
+  // The open element caught up with the rename: the old name is forgotten.
   useEffect(() => {
     if (opened?.previous != null && opened.slug === slug) {
       setOpened((current) => (current && current.key === opened.key ? { ...current, previous: null } : current));
@@ -320,7 +320,7 @@ export function NoteEditor(props: NoteEditorProps) {
     <EditorSession
       key={key}
       {...props}
-      opened={opened.block}
+      opened={opened.element}
       sessionSlug={opened.slug}
       onRenamed={(to) => setOpened((current) => (
         current && current.key === key ? { ...current, slug: to, previous: current.slug } : current
@@ -336,9 +336,9 @@ interface SessionHandle {
   view: EditorView;
   bom: boolean;
   mode: LineEndingMode;
-  /** The open card shows a body of this hash: the file is asked when it is
+  /** The open element shows a body of this hash: the file is asked when it is
    *  not the base (Л4.1). */
-  cardBody(bodyHash: string): void;
+  elementBody(bodyHash: string): void;
   /** The note's file has this name now (a rename, Л4.8): the field's label
    *  follows it (Л16). */
   relabel(fileName: string): void;
@@ -350,7 +350,7 @@ function EditorSession({
   sessionSlug,
   onRenamed,
   ...props
-}: NoteEditorProps & { opened: EditableCard; sessionSlug: string; onRenamed: (to: string) => void }) {
+}: NoteEditorProps & { opened: EditableElement; sessionSlug: string; onRenamed: (to: string) => void }) {
   const parentRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<EditorView | null>(null);
   const portals = useMemo(() => new WidgetPortals(), []);
@@ -429,7 +429,7 @@ function EditorSession({
           body: saved.element.body,
           splitChanged: saved.split_changed,
           unchanged: saved.unchanged,
-          block: saved.element,
+          element: saved.element,
         };
       },
       classify: (error) => noteSaveDisposition(asNoteSaveError(error)),
@@ -441,7 +441,7 @@ function EditorSession({
           const text = loaded.bom && answer.body.startsWith(BYTE_ORDER_MARK) ? answer.body.slice(1) : answer.body;
           editor.dispatch(externalChangeSpec(editor.state, text));
         }
-        latest.current.onSaved(answer.block);
+        latest.current.onSaved(answer.element);
         if (!queue.dirty) report(false);
         askAfterWriteIfWaiting();
       },
@@ -553,9 +553,9 @@ function EditorSession({
      *  base back in the file ends (Л4.3, Л4.9). */
     const waitsForTheFile = () => gone || queue.state === "conflict" || queue.state === "stopped";
 
-    /** The open card shows a body of `bodyHash` (`vault-refreshed`, a
+    /** The open element shows a body of `bodyHash` (`vault-refreshed`, a
      *  write's answer): when it is not the base, the file says what holds. */
-    const cardBody = (bodyHash: string) => {
+    const elementBody = (bodyHash: string) => {
       if (bodyHash !== queue.base || waitsForTheFile()) checkDisk();
     };
 
@@ -673,13 +673,13 @@ function EditorSession({
       // The first line of the selection on screen; a start outside the part
       // drawn stands at its line's place in the document.
       const lineEnd = Math.min(main.to, state.doc.lineAt(main.from).to);
-      const block = target.lineBlockAt(main.from);
+      const lineInfo = target.lineBlockAt(main.from);
       const column = target.contentDOM.getBoundingClientRect();
       const first = target.coordsAtPos(main.from, 1) ?? {
         left: column.left,
         right: column.left,
-        top: target.documentTop + block.top,
-        bottom: target.documentTop + block.top + block.height,
+        top: target.documentTop + lineInfo.top,
+        bottom: target.documentTop + lineInfo.top + lineInfo.height,
       };
       const last = target.coordsAtPos(lineEnd, -1) ?? { ...first, right: column.right };
       const left = first.left;
@@ -690,8 +690,8 @@ function EditorSession({
           type: "text_selection",
           sourceSlug: slugRef.current,
           selectedText: text,
-          firstBlockStart: start,
-          firstBlockEnd: end,
+          firstMarkdownBlockStart: start,
+          firstMarkdownBlockEnd: end,
           sourceBodyHash,
           sourceRange: { start, end },
         },
@@ -710,7 +710,7 @@ function EditorSession({
       labelled = fileName;
       created.dispatch({ effects: label.reconfigure(fieldLabel(fileName)) });
     };
-    sessionRef.current = { queue, view: created, bom: loaded.bom, mode: loaded.mode, cardBody, relabel };
+    sessionRef.current = { queue, view: created, bom: loaded.bom, mode: loaded.mode, elementBody, relabel };
     setView(created);
 
     // The Edit menu's Undo, Redo and Select All while the editor, or a
@@ -760,8 +760,8 @@ function EditorSession({
     // The window came back: a failed write is tried again, and the file is
     // asked whether it changed meanwhile (Л3.8, Л4.1).
     const onFocus = () => {
-      // The window taking the keyboard back from the card menu's panel left
-      // neither the app nor the disk (DESIGN_SYSTEM.md, «Меню карточки в
+      // The window taking the keyboard back from the element menu's panel left
+      // neither the app nor the disk (DESIGN_SYSTEM.md, «Меню элемента в
       // отдельном окне: проба»).
       if (focusReturnsFromMenuPanel()) return;
       queue.retry();
@@ -802,21 +802,21 @@ function EditorSession({
     // it): later props reach it through `latest`.
   }, [opened, portals]);
 
-  // The card from disk the session opened with goes to the open card: the
+  // The element from disk the session opened with goes to the open element: the
   // index caught up with the file (Л2.8).
   useEffect(() => {
     latest.current.onSaved(opened);
   }, [opened]);
 
-  // A newer card from the file (`vault-refreshed`) after the session opened:
+  // A newer element from the file (`vault-refreshed`) after the session opened:
   // the file is asked what it holds (Л4.1, Л4.2).
   const { bodyHash } = props;
-  const firstCard = useRef<string | null>(bodyHash);
+  const firstElement = useRef<string | null>(bodyHash);
   useEffect(() => {
-    const first = firstCard.current;
-    firstCard.current = null;
+    const first = firstElement.current;
+    firstElement.current = null;
     if (first === bodyHash) return;
-    sessionRef.current?.cardBody(bodyHash);
+    sessionRef.current?.elementBody(bodyHash);
   }, [bodyHash]);
 
   // The field's label names the file the note has now (Л16).
@@ -825,7 +825,7 @@ function EditorSession({
     sessionRef.current?.relabel(fileName);
   }, [fileName]);
 
-  // The place the card opened at (Л11.8), once per note and place: a body
+  // The place the element opened at (Л11.8), once per note and place: a body
   // written later keeps the reader where they are.
   const { scrollAnchor } = props;
   const jumpedAnchor = useRef<string | null>(null);

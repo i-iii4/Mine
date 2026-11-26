@@ -28,7 +28,7 @@ describe("the strips' held pictures", () => {
     expect(made).toHaveLength(2);
   });
 
-  it("lets go of the pictures of cards no read lists, keeping a retried address of a listed one", async () => {
+  it("lets go of the pictures of elements no read lists, keeping a retried address of a listed one", async () => {
     holdStripPicture("/t/a.micro.jpg?m=1");
     holdStripPicture("/t/b.micro.jpg?m=1&retry=2");
     holdStripPicture("/t/c.micro.jpg?m=1");

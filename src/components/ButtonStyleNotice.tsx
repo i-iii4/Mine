@@ -1,11 +1,11 @@
 // Dev button styles (src/lib/buttonStyle.ts): after a switch the tab the user
 // is looking at says which button style is on, for a moment, in the app's
-// notification card. Only the window that changed shows it: a step here
+// notice. Only the window that changed shows it: a step here
 // (⌃⌥B) shows here, a menu switch reaches the visible tab of that window's
 // bar only.
 
 import { useEffect, useState } from "react";
-import { NotificationAnchor, NotificationCard } from "@/components/NotificationCard";
+import { NotificationAnchor, NoticePanel } from "@/components/NoticePanel";
 import { BUTTON_STYLE_NOTICE_EVENT } from "@/lib/buttonStyle";
 
 /** How long the notice stays. */
@@ -34,9 +34,9 @@ export function ButtonStyleNotice() {
   if (!notice) return null;
   return (
     <NotificationAnchor>
-      <NotificationCard title={notice.title} onClose={() => setNotice(null)} closeLabel="Hide">
+      <NoticePanel title={notice.title} onClose={() => setNotice(null)} closeLabel="Hide">
         {null}
-      </NotificationCard>
+      </NoticePanel>
     </NotificationAnchor>
   );
 }

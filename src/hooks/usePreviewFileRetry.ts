@@ -1,9 +1,9 @@
-// A preview file that is not there yet (a card saved a moment ago, a preview
+// A preview file that is not there yet (an element saved a moment ago, a preview
 // still being built) is not a broken picture (SPEC_THUMBNAILS.md, «Нет файла
-// миниатюры»). Every surface that draws a card's preview file owns the same
+// миниатюры»). Every surface that draws an element's preview file owns the same
 // case: on a failed load the picture is hidden and the slot keeps its loading
 // fill instead of the browser's broken-image icon, and the file is asked again
-// once this card's preview is ready (`thumb:updated`).
+// once this element's preview is ready (`thumb:updated`).
 
 import { useEffect, useState } from "react";
 import { withRetry } from "@/lib/assets";

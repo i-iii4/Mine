@@ -104,7 +104,7 @@ fixed. Only the repeated row list scrolls.
 
 ### Card Row Reuse
 
-Rows reuse the shared card-reference row `CardReferenceRow`: compact shell,
+Rows reuse the shared card-reference row `ElementReferenceRow`: compact shell,
 `MicroPreviewThumbnail`, thumbnail on the left, and filename/display label on
 the right. The Detail media delete confirmation lists its connected cards with
 the same row. Detail `RELATED NOTES` used it until 07.10.2026; it now shows the
@@ -112,7 +112,7 @@ search's row (`ElementRow`, SPEC_FRONTEND.md).
 
 Implementation requirement:
 
-- use `CardReferenceRow` from `MergeCardsDialog`;
+- use `ElementReferenceRow` from `MergeElementsDialog`;
 - do not duplicate row classes or rebuild a lookalike row in the merge dialog.
 
 Merge-specific additions:
@@ -446,8 +446,8 @@ core relationship use cases.
 
 ## Backend Command Contract
 
-The frontend must not compose merge from independent `createBlock`,
-`deleteBlock` and rename calls. Merge is one backend command.
+The frontend must not compose merge from independent `createElementFile`,
+`deleteElement` and rename calls. Merge is one backend command.
 
 ### Tauri Command
 
@@ -469,7 +469,7 @@ type MergeBlocksResult = {
   removed_slugs: string[];
 };
 
-function mergeBlocks(orderedSlugs: string[]): Promise<MergeBlocksResult>;
+function mergeElements(orderedSlugs: string[]): Promise<MergeBlocksResult>;
 ```
 
 ### Validation
@@ -573,7 +573,7 @@ Rollback/repair contract:
 
 Команда `merge_elements` замеряет свои шаги (`MergeTiming` в
 `src-tauri/src/commands/merge_timing.rs`) и возвращает их в
-`MergeElementsResult.timing`. Страница (`handleMergeSelectedBlocks` в
+`MergeElementsResult.timing`. Страница (`handleMergeSelectedElements` в
 `App.tsx`) добавляет своё и пишет строку (`src/lib/mergeTiming.ts`, `logInfo`
 в `src/lib/appLog.ts`) после первого кадра с перечитанной лентой, не задерживая
 закрытие окна.
@@ -625,10 +625,10 @@ merge timing: done cards=3 pictures=5 total_ms=812.4 command_ms=640.2 transport_
 ### State Flow
 
 1. `Grid` owns selected slugs and visual order.
-2. `App` opens `MergeCardsDialog` with the selected `LightElement`/`IndexedElement`
+2. `App` opens `MergeElementsDialog` with the selected `LightElement`/`IndexedElement`
    snapshots needed for row rendering.
 3. Dialog owns temporary row order.
-4. Confirm calls `mergeBlocks(orderedSlugs)`.
+4. Confirm calls `mergeElements(orderedSlugs)`.
 5. On success:
    - close dialog;
    - clear group selection;
@@ -729,7 +729,7 @@ Rows:
 - dialog opens with selected cards in Grid visual order;
 - dialog rows reuse the shared card-reference row component markers;
 - drag handle reorders rows without opening cards;
-- confirm sends exactly the visible row order to `mergeBlocks`;
+- confirm sends exactly the visible row order to `mergeElements`;
 - a feed reload under the open dialog keeps its order
   (`keeps its order while the feed changes under the open window`);
 - command failure keeps dialog open and selection intact;

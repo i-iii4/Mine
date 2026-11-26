@@ -18,7 +18,7 @@ Mine поддерживает несколько способов отображ
 - `src/components/MasonryGrid.tsx` (бывший Grid.tsx)
 - `src/components/DenseGrid.tsx`, `TableView.tsx`, `ColumnView.tsx` и т.д.
 - `src/components/GridSwitch.tsx` (диспатчер)
-- `src/components/Card.tsx` (варианты отображения карточки, если mode требует)
+- `src/components/FeedElement.tsx` (варианты отображения карточки, если mode требует)
 - `src/App.tsx` (подключение GridSwitch)
 - `src/settings/AppearanceSection.tsx` (Settings UI — окно настроек)
 - `src/hooks/useLayoutMode.ts`
@@ -48,9 +48,9 @@ interface DisplayModeProps {
   scrollToTop: number;
   sidebarCollapsed?: boolean;
   focusedBlockId?: number | null;
-  onBlockClick: (block: LightBlock) => void;
+  onElementClick: (block: LightBlock) => void;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
-  onCreateAndAssign: (tag: string, blockSlug: string) => void;
+  onCreateAndAssign: (tag: string, elementSlug: string) => void;
   onDeleteBlock: (slug: string) => void;
   onColumnCountChange?: (count: number) => void;
 }
@@ -76,13 +76,13 @@ function GridSwitch(props: DisplayModeProps) {
 }
 ```
 
-Используется в `AllBlocksPage` и `ChannelPage` вместо прямого `<Grid />`.
+Используется в `AllElementsPage` и `ChannelPage` вместо прямого `<Grid />`.
 
 ### MasonryGrid (текущий Grid.tsx)
 
 Файл: `src/components/MasonryGrid.tsx` (переименование из `Grid.tsx`)
 
-Masonry layout с virtualized rendering. Сохраняет всю существующую логику: `computeMasonryLayout`, `cardHeight.ts`, `heightCache`, word-width worker, `useGridScroll`.
+Masonry layout с virtualized rendering. Сохраняет всю существующую логику: `computeMasonryLayout`, `elementHeight.ts`, `heightCache`, word-width worker, `useGridScroll`.
 
 Это дефолтный режим (`gallery`).
 
@@ -98,7 +98,7 @@ Masonry layout с virtualized rendering. Сохраняет всю сущест�
 - **Картинки разной высоты**, ширина строго по колонке
 - **CSS grid** для layout: `grid-template-columns: repeat(auto-fill, minmax(Xpx, 1fr))`
 - **Виртуализация** через `content-visibility: auto` (нативная, без JS windowing)
-- **Нет `cardHeight.ts`**, нет `heightCache`, нет word-width worker — высота определяется CSS/browser
+- **Нет `elementHeight.ts`**, нет `heightCache`, нет word-width worker — высота определяется CSS/browser
 
 Карточки в DenseGrid рендерятся без `<Card>` обёртки. Каждая ячейка:
 

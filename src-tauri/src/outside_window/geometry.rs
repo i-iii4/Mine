@@ -103,7 +103,7 @@ pub const DRAG_CURSOR_INSET_PX: f64 = 4.0;
 
 /// Where the front element of the dragged stack stands on the outside window's
 /// page, past the shadow's field: room for the stack's back layers
-/// (`DRAG_STACK_LAYERS` in Card.tsx: up to 6 points across and 16 up) turned
+/// (`DRAG_STACK_LAYERS` in FeedElement.tsx: up to 6 points across and 16 up) turned
 /// by up to 0.9° about their centre, which moves a corner of an element 600
 /// points tall by 600 / 2 × sin 0.9° ≈ 4.7 points.
 pub const DRAG_STACK_SIDE_PX: f64 = 12.0;

@@ -197,13 +197,13 @@ selection невозможен — модальность забирает кл�
   показывает Related notes открытой карточки (решение пользователя
   07.10.2026, SPEC_FRONTEND.md, Detail). Поиск даёт ей пункт `option`,
   Related notes кнопку; всё остальное, включая команды строки, общее:
-  - контейнер `rounded-1 h-card-row pl-card-thumb-inset pr-plate cursor-default`
+  - контейнер `rounded-1 h-element-row pl-element-thumb-inset pr-plate cursor-default`
     (миниатюра в 4 от левого края подсветки, как сверху и снизу), flex `items-center
     gap-2`; все строки одной высоты: ряд карточки 40 пикселей (как ряд
     хрома, решение пользователя 08.10.2026), миниатюра 32 по центру, по 4
     сверху и снизу, при любом содержимом;
   - **миниатюра**: слот `size-8 shrink-0 overflow-hidden bg-component-fill` со
-    стандартным `MicroPreviewThumbnail`. Модель — `microPreviewFromLightBlock`:
+    стандартным `MicroPreviewThumbnail`. Модель — `microPreviewFromLightElement`:
     thumb по slug (пайплайн миниатюр гарантирует файл), text-миниатюры
     определяются по `preview_manifest.kind === "text"` и получают
     `dark:invert`; ошибка загрузки скрывает `img`, остаётся placeholder-слот;
@@ -325,7 +325,7 @@ selection невозможен — модальность забирает кл�
 - Только стрелки прокручивают список: к строке, на которую перешли, до
   ближайшего края (`scrollIntoView({ block: "nearest" })`).
 - Новая выдача начинается с верха списка. Тихое обновление выдачи
-  (`vault-refreshed`) и оптимистичное удаление (`block-deleted`) прокрутку не
+  (`vault-refreshed`) и оптимистичное удаление (`element-deleted`) прокрутку не
   меняют.
 
 До 17.11.2026 список прокручивался к активной строке при любой её смене:
@@ -349,9 +349,9 @@ selection невозможен — модальность забирает кл�
   адресе, проверка `isSafeUrl`, как у карточки), `More` (`MoreHorizontal`,
   меню карточки). `More` стоит у самого края, как в правом верхнем углу
   карточки.
-- Это компоненты карточки, а не их копии: `CardConnectMenu`,
-  `CardSourceButton` и `CardMoreMenu` из `src/components/CardHoverMenu.tsx`;
-  `src/components/CardRowActions.tsx` только расставляет их в ряд, для
+- Это компоненты карточки, а не их копии: `ElementConnectMenu`,
+  `ElementSourceButton` и `ElementMoreMenu` из `src/components/ElementHoverMenu.tsx`;
+  `src/components/ElementRowActions.tsx` только расставляет их в ряд, для
   поиска и для Related notes одинаково.
   Кнопки `Button variant="raised" size="icon-xs"` (24 пикселя), зазор 4
   пикселя (`gap-1`), подписи как на карточке. Порядок слева направо
@@ -410,7 +410,7 @@ border-border p-4`, `flex flex-col gap-4`, `overflow-y-auto`. Видна, пок
 16.10.2026). Две зоны — карточка (единственная выделенная рамкой) и
 плоский блок метаданных:
 
-**Зона 1: карточка.** `ReadOnlyCardPreview` шириной 288 px без тени
+**Зона 1: карточка.** `ReadOnlyElementPreview` шириной 288 px без тени
 (`shadow="none"`) рисует ту же карточку, что лента, в итоговом виде
 наведения и без активных элементов (решение пользователя 06.10.2026,
 SPEC_ELEMENT_STATES.md, С10): текущий вид `Show`, заголовок, геометрия медиа и
@@ -423,7 +423,7 @@ SPEC_ELEMENT_STATES.md, С10): текущий вид `Show`, заголовок,
 совпадение `title` (имя файла) подсвечивает его, только когда заголовок
 совпадает с именем файла. Никакой второй логики подсветки.
 
-Поверх превью ничего не лежит: ни `CardHoverMenu`, ни кнопок. Команды
+Поверх превью ничего не лежит: ни `ElementHoverMenu`, ни кнопок. Команды
 карточки живут в строках списка (раздел «Команды строки»). Щелчок по превью
 открывает карточку, как щелчок по строке. Внутри metadata-card кнопок нет.
 
@@ -441,7 +441,7 @@ sans value справа, hairline-разделители) — рендерятс
 | `Type` | `card_kind` через общий `formatMetadataCardKind` | есть всегда |
 | `Source` | домен из `url` (`domainFromUrl`), **кликабельный** — общий `MetadataLinkValue` (hover underline), `openUrl` за `isSafeUrl` | строка скрыта |
 | `Author` | `author` | строка скрыта |
-| `Collections` | lazy: существующая батч-команда тегов (`loadBlockTags`), кэш по slug на сессию оверлея; обновляется оптимистично при `Connect`-тоггле | скрыта, пока не загружено или пусто |
+| `Collections` | lazy: существующая батч-команда тегов (`loadElementTags`), кэш по slug на сессию оверлея; обновляется оптимистично при `Connect`-тоггле | скрыта, пока не загружено или пусто |
 
 Пустые строки скрываются целиком — блок не показывает прочерков.
 
@@ -485,7 +485,7 @@ sans value справа, hairline-разделители) — рендерятс
 - **Тот же контракт строк**: навигация, превью, метаданные, hover-действия;
   строки рендерятся существующим `deriveSearchResultRow` (без `search_match`
   → title + `preview_text`, без подсветки). `vault-refreshed` /
-  `block-deleted` инвалидируют и recent-список.
+  `element-deleted` инвалидируют и recent-список.
 - **Без debounce**: recent статичен — грузится мгновенно при открытии и при
   очистке запроса; debounce остаётся только у живого набора (100ms).
   `No results` в recent-режиме не показывается.
@@ -551,7 +551,7 @@ SPEC_SEARCH) промежуточное состояние не успевает
 
 ```
 ввод → normalizeSurfaceSearchQuery → 2 chars, or 1 letter/digit → debounce 100ms
-     → fetchGridBlocks(undefined, 0, 200, query)      // vault-wide
+     → fetchGridElements(undefined, 0, 200, query)      // vault-wide
      → { blocks, total_blocks } → state оверлея
 ```
 
@@ -567,7 +567,7 @@ SPEC_SEARCH) промежуточное состояние не успевает
   маршрутов и `generationKey`.
 - **Инвалидация по мутациям vault** — двухфазная:
   1. **Optimistic**: при подтверждении удаления App диспатчит window-событие
-     `block-deleted` (`detail.slug`) ещё до IPC — строка исчезает из выдачи
+     `element-deleted` (`detail.slug`) ещё до IPC — строка исчезает из выдачи
      мгновенно (счётчик −1, активная строка следует за своим slug либо
      клампится). Без этого между подтверждением и полным рефрешем висела
      ~секунда «кнопка не сработала».
@@ -576,14 +576,14 @@ SPEC_SEARCH) промежуточное состояние не успевает
      переисполняет активный запрос без debounce; это же самовосстанавливает
      список, если оптимистичное удаление не подтвердилось. Кэш lazy-коллекций
      сбрасывается тем же сигналом.
-- `Enter`/клик: `openDetailBlock(block)` — `LightElement` из поиска уже
-  совместим с Detail-потоком (`handleBlockClick`). Стрелочная навигация
+- `Enter`/клик: `openDetailElement(block)` — `LightElement` из поиска уже
+  совместим с Detail-потоком (`handleElementClick`). Стрелочная навигация
   внутри Detail работает по текущему гриду; для карточки вне текущего грида
   соседей нет — допустимая мягкая деградация.
 - Демонтаж старого пути: эффект `mainSearchQuery → loadGridSnapshot(query)`
   и query-составляющая ключей маршрутного кэша удаляются; `toggleMainSearch`
   переименовывается в открытие оверлея. Параметр `query` в
-  `fetchGridBlocks`/`list_grid_elements` остаётся — это контракт бэкенда,
+  `fetchGridElements`/`list_grid_elements` остаётся — это контракт бэкенда,
   теперь его единственный потребитель — overlay.
 
 ### Ответ на набранный текст
@@ -634,7 +634,7 @@ React оставил в списке строки и подписи секций
   в списке нет, тяжёлый рендер один: превью активного результата.
   Canvas-замер ширины делают только строки с отметкой в имени, при показе и
   при изменении ширины строки.
-- Превью перерисовывается при смене `activeIndex` — один `ReadOnlyCardPreview`,
+- Превью перерисовывается при смене `activeIndex` — один `ReadOnlyElementPreview`,
   сопоставимо с одной карточкой грида.
 - Закрытие оверлея размонтирует список и превью; состояние `{query}`
   остаётся в App.
@@ -654,9 +654,9 @@ React оставил в списке строки и подписи секций
 |---|---|
 | `src/components/SearchOverlay.tsx` | Новый компонент: Dialog-поверхность, header, список, превью, клавиатура |
 | `src/lib/searchResultRow.ts` | Новый чистый маппер `deriveSearchResultRow(block)` → `{ title, titleMatch, snippet, snippetMatch }` по правилам Match Metadata (тестируемое ядро строк списка). С 06.10.2026 также `nameMatch`, `text`, `textMatch` (текст строки без повтора имени), `windowNameAroundMark` (окно имени вокруг отметки) и с 07.10.2026 `windowTextAroundMark` (окно текста вокруг отметки) |
-| `src/App.tsx` | Состояние `{open, query}`; `surface-search-shortcut: "main"` и `Search elements` открывают overlay; демонтаж эффекта грид-фильтрации; `openDetailBlock` из результата |
-| `src/components/ElementRow.tsx`, `src/components/CardRowActions.tsx` | С 06.10.2026: команды строки (`Connect`, `Source`, `More`) из компонентов карточки, видимость, отклик на `⌘K`, поле под команды (`cardRowActionsReservePx`); с 07.10.2026 строка и команды вынесены в общий `ElementRow`, его же показывает Related notes открытой карточки (прежний `SearchResultRowActions.tsx` переименован в `CardRowActions.tsx`) |
-| `src/components/CardHoverMenu.tsx` | С 06.10.2026: `CardConnectMenu` и `CardSourceButton` вынесены из `CardHoverMenu` для строки поиска; `CardMoreMenu` и `CardConnectMenu` принимают `onCloseAutoFocus` |
+| `src/App.tsx` | Состояние `{open, query}`; `surface-search-shortcut: "main"` и `Search elements` открывают overlay; демонтаж эффекта грид-фильтрации; `openDetailElement` из результата |
+| `src/components/ElementRow.tsx`, `src/components/ElementRowActions.tsx` | С 06.10.2026: команды строки (`Connect`, `Source`, `More`) из компонентов карточки, видимость, отклик на `⌘K`, поле под команды (`elementRowActionsReservePx`); с 07.10.2026 строка и команды вынесены в общий `ElementRow`, его же показывает Related notes открытой карточки (прежний `SearchResultRowActions.tsx` переименован в `ElementRowActions.tsx`) |
+| `src/components/ElementHoverMenu.tsx` | С 06.10.2026: `ElementConnectMenu` и `ElementSourceButton` вынесены из `ElementHoverMenu` для строки поиска; `ElementMoreMenu` и `ElementConnectMenu` принимают `onCloseAutoFocus` |
 | `SPEC_SEARCH.md` | Правки секций Main/Grid Search, Keyboard Contract, Frontend Data Flow, Test Contract (см. «Отношение к SPEC_SEARCH.md») |
 | `DESIGN_SYSTEM.md` | Раздел Search Overlay: геометрия панели, строка результата, счётчик, превью |
 | `CLAUDE.md`, `ARCHITECTURE.md` | Ссылки на этот SPEC |
@@ -708,7 +708,7 @@ React оставил в списке строки и подписи секций
 - один знак, который не буква и не цифра, не вызывает IPC, не показывает
   счётчик и не показывает `No results`; `searchOverlayQueryReady` отличает
   букву или цифру любого письма от знака и эмодзи;
-- ввод → debounce → `fetchGridBlocks(undefined, 0, 200, query)` вызван;
+- ввод → debounce → `fetchGridElements(undefined, 0, 200, query)` вызван;
   устаревший ответ (query успел смениться) отброшен;
 - счётчик показывает количество текущих search rows (`0`, `N`, `N+` при
   `has_more`), не старый `total_elements` vault-а; clear очищает query и
@@ -747,7 +747,7 @@ React оставил в списке строки и подписи секций
   колесо и уход из списка прячут команды;
 - рядом с длинным именем и кнопками, когда тексту не хватает места на первую
   букву и многоточие (ширина и шрифт подменены), текст пуст
-  (`data-card-row-text-hidden`, 09.10.2026);
+  (`data-element-row-text-hidden`, 09.10.2026);
 - `Source` открывает адрес, нажатие на команду не открывает карточку,
   нажатие на остальную строку открывает;
 - `Connect` переключает коллекцию оптимистично, открытый выбор держит

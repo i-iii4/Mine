@@ -1,6 +1,6 @@
 // The graph's panel of the Display button, shown in Graph (SPEC_GRAPH_VIEW.md,
 // «Панель графа»). The same button and panel as the feed's (DisplayMenu.tsx);
-// its one group switches the extra links between cards on and off, described
+// its one group switches the extra links between elements on and off, described
 // as data (src/lib/displayMenu.ts). Collections and their membership edges
 // are always drawn and have no switch.
 

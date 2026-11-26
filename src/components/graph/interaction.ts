@@ -10,7 +10,7 @@ import {
   GRAPH_ZOOM_PADDING_PX,
   GRAPH_ZOOM_SPREAD_ALLOWANCE,
   type GraphCanvasNode,
-  type GraphCardMenuPoint,
+  type GraphElementMenuPoint,
   type PositionedGraphCanvasNode,
 } from "./contracts";
 
@@ -67,7 +67,7 @@ function graphNodePaintOrder(node: GraphCanvasNode): number {
 }
 
 /**
- * Where a card's preview stands for its node: under the node, or over it when
+ * Where an element's preview stands for its node: under the node, or over it when
  * it does not fit below, from where the node stands on screen. Coordinates
  * only, so it can run every frame the window follows the node.
  */
@@ -101,7 +101,7 @@ export function graphPreviewPlace(
       };
 }
 
-export function graphClientPointFromEvent(event: Event): GraphCardMenuPoint | null {
+export function graphClientPointFromEvent(event: Event): GraphElementMenuPoint | null {
   if (!(event instanceof MouseEvent)) return null;
   return { x: event.clientX, y: event.clientY };
 }
@@ -121,7 +121,7 @@ export function graphThumbnailUrl(
   return thumbVersion > 0 ? withQueryParam(url, "v", thumbVersion) : url;
 }
 
-/// The full thumbnail, for a card whose levels are missing entirely.
+/// The full thumbnail, for an element whose levels are missing entirely.
 export function graphFullThumbnailUrl(
   thumbsRootPath: string,
   slug: string,

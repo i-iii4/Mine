@@ -8,7 +8,7 @@ import type { EditorView } from "@codemirror/view";
 
 /** Whether the editor's state holds one caret, no selection, after the note's
  *  last sign, with no `[[` menu open or about to open (Л10.2): the menu keeps
- *  its arrows. A chosen block is a selection and does not count (Л5.3). */
+ *  its arrows. A chosen editor block is a selection and does not count (Л5.3). */
 export function caretAtTextEnd(state: EditorState): boolean {
   return caretAlone(state, state.doc.length);
 }

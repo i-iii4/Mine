@@ -1,26 +1,26 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHoverIntent } from "@/hooks/useHoverIntent";
-import { CARD_PEEK_PREPARE_MAX_MS } from "@/lib/cardPeek";
+import { ELEMENT_PEEK_PREPARE_MAX_MS } from "@/lib/elementPeek";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { HOVER_PREVIEW_COLD_OPEN_DELAY_MS } from "@/lib/hoverPreviewTiming";
 import {
   HOVER_PREVIEW_WINDOW_SETTLE_MS,
   hoverPreviewBesidePanel,
-  type HoverPreviewElementTarget,
+  type HoverPreviewNodeTarget,
   type HoverPreviewWindow,
 } from "@/lib/hoverPreviewWindow";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import type { IndexedElement, LightElement } from "@/types";
 import { HoverPreviewWindowLayer, useHoverPreviewWindow } from "./HoverPreviewWindow";
 
 const FRAME_MS = 16;
 
-type Controller = HoverPreviewWindow<HoverPreviewElementTarget, LightElement | IndexedElement>;
+type Controller = HoverPreviewWindow<HoverPreviewNodeTarget, LightElement | IndexedElement>;
 
-function card(slug: string): IndexedElement {
+function element(slug: string): IndexedElement {
   if (slug.startsWith("picture")) {
-    return indexedBlock({
+    return indexedElement({
       slug,
       frontmatter_type: "image",
       title: null,
@@ -46,14 +46,14 @@ function card(slug: string): IndexedElement {
       }),
     });
   }
-  return indexedBlock({ slug, title: null, fallback_label: slug, body: `Body of ${slug}` });
+  return indexedElement({ slug, title: null, fallback_label: slug, body: `Body of ${slug}` });
 }
 
 function Stand({ expose }: { expose: (controller: Controller, intent: ReturnType<typeof useHoverIntent>) => void }) {
   const intent = useHoverIntent();
-  const controller = useHoverPreviewWindow<HoverPreviewElementTarget, LightElement | IndexedElement>({
+  const controller = useHoverPreviewWindow<HoverPreviewNodeTarget, LightElement | IndexedElement>({
     intent,
-    readCard: async (slug) => card(slug),
+    readElement: async (slug) => element(slug),
     place: hoverPreviewBesidePanel(() => document.body.getBoundingClientRect(), "after"),
   });
   expose(controller, intent);
@@ -69,11 +69,11 @@ function Stand({ expose }: { expose: (controller: Controller, intent: ReturnType
 
 /** A trigger 40 px tall, centred on `centerY`. */
 function triggerAt(centerY: number): Element {
-  const element = document.createElement("div");
-  element.getBoundingClientRect = () => ({
+  const node = document.createElement("div");
+  node.getBoundingClientRect = () => ({
     x: 0, y: centerY - 20, left: 0, top: centerY - 20, right: 280, bottom: centerY + 20, width: 280, height: 40, toJSON: () => ({}),
   });
-  return element;
+  return node;
 }
 
 async function settle(ms = 0) {
@@ -104,7 +104,7 @@ describe("HoverPreviewWindowLayer (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     act(() => {
       pointerX += 1;
       intent.move(slug, pointerX, 100);
-      controller.pointer(slug ? { key: slug, slug, element: triggerAt(y) } : null);
+      controller.pointer(slug ? { key: slug, slug, node: triggerAt(y) } : null);
     });
     await settle();
   }
@@ -127,13 +127,13 @@ describe("HoverPreviewWindowLayer (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders the card unfolded, out of the pointer's way, on the page's own layer", async () => {
+  it("renders the element unfolded, out of the pointer's way, on the page's own layer", async () => {
     await open("a");
     const window = shell()!;
     expect(window.parentElement).toBe(document.body);
     expect(window).toHaveClass("pointer-events-none");
     expect(window.querySelector("button")).toBeNull();
-    expect(window.querySelector("[data-card-preview-unfolded]")).not.toBeNull();
+    expect(window.querySelector("[data-element-preview-unfolded]")).not.toBeNull();
     expect(window).toHaveTextContent("Body of a");
   });
 
@@ -186,7 +186,7 @@ describe("HoverPreviewWindowLayer (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     reads.mockRestore();
   });
 
-  it("draws the frame in pieces while the card changes, and takes them away at rest", async () => {
+  it("draws the frame in pieces while the element changes, and takes them away at rest", async () => {
     await open("a");
     await settle(HOVER_INTENT.velocityWindowMs);
     await step("b", 300);
@@ -202,7 +202,7 @@ describe("HoverPreviewWindowLayer (SPEC_ELEMENT_STATES.md, С7.11)", () => {
     expect(window).toHaveTextContent("Body of b");
   });
 
-  it("holds the old card for a picture still decoding, up to the limit", async () => {
+  it("holds the old element for a picture still decoding, up to the limit", async () => {
     const decode = vi.fn(() => new Promise<void>(() => {}));
     Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: decode });
     try {
@@ -215,7 +215,7 @@ describe("HoverPreviewWindowLayer (SPEC_ELEMENT_STATES.md, С7.11)", () => {
       expect(window.querySelector('[data-hover-preview-layer-role="pending"]')).toHaveStyle({ visibility: "hidden" });
       expect(window.querySelector('[data-hover-preview-layer-role="current"]')).toHaveTextContent("Body of a");
       expect(window).not.toHaveAttribute("data-frame-moving");
-      await settle(CARD_PEEK_PREPARE_MAX_MS - 1);
+      await settle(ELEMENT_PEEK_PREPARE_MAX_MS - 1);
       expect(window.querySelector('[data-hover-preview-layer-role="pending"]')).not.toBeNull();
       await settle(1);
       expect(window.querySelector('[data-hover-preview-layer-role="pending"]')).toBeNull();

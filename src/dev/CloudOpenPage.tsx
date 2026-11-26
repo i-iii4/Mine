@@ -2,18 +2,18 @@
 // (SPEC_CLOUD_STORAGE.md, «Первое открытие пространства из облака»).
 //
 // Production components only: the opening notice in each of its states, the
-// feed cards before and after their previews, and one window that plays the
+// feed elements before and after their previews, and one window that plays the
 // whole opening on a loop with the real Grid, notice and bottom bar: the
 // feed appears whole after the notes, then the previews arrive scattered.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActionButton } from "@/components/ActionButton";
-import { Card } from "@/components/Card";
+import { FeedElement } from "@/components/FeedElement";
 import { ChromeRow } from "@/components/ChromeRow";
 import { Grid } from "@/components/Grid";
 import { IndexingProgress, openingStep, useIndexingNotice } from "@/components/IndexingProgress";
-import { NotificationAnchor } from "@/components/NotificationCard";
-import { computeCardHeight } from "@/lib/cardHeight";
+import { NotificationAnchor } from "@/components/NoticePanel";
+import { computeElementHeight } from "@/lib/elementHeight";
 import { commandById } from "@/lib/commandRegistry";
 import { FeedShowContext } from "@/lib/feedDisplay";
 import { publishNotificationBottom } from "@/lib/notificationPlacement";
@@ -28,7 +28,7 @@ interface Shape {
   actual: [number, number];
 }
 
-function pictureBlock(id: number, shape: Shape, overrides: Partial<LightElement> = {}): LightElement {
+function pictureElement(id: number, shape: Shape, overrides: Partial<LightElement> = {}): LightElement {
   return {
     id,
     slug: `cloud-open-${id}`,
@@ -58,10 +58,10 @@ function pictureBlock(id: number, shape: Shape, overrides: Partial<LightElement>
   };
 }
 
-function withPreview(block: LightElement, [width, height]: [number, number]): LightElement {
-  const picture = PICTURES[block.id % PICTURES.length]!;
+function withPreview(element: LightElement, [width, height]: [number, number]): LightElement {
+  const picture = PICTURES[element.id % PICTURES.length]!;
   return {
-    ...block,
+    ...element,
     content_in_cloud: false,
     preview_manifest: JSON.stringify({
       kind: "image",
@@ -76,8 +76,8 @@ function withPreview(block: LightElement, [width, height]: [number, number]): Li
   };
 }
 
-function textBlock(id: number, title: string, text: string): LightElement {
-  return pictureBlock(id, { declared: null, actual: [1, 1] }, {
+function textElement(id: number, title: string, text: string): LightElement {
+  return pictureElement(id, { declared: null, actual: [1, 1] }, {
     element_kind: "article",
     frontmatter_type: "article",
     media_file: null,
@@ -94,7 +94,7 @@ const SQUARE: Shape = { declared: [900, 900], actual: [900, 900] };
 const UNSIZED_TALL: Shape = { declared: null, actual: [600, 900] };
 const UNSIZED_WIDE: Shape = { declared: null, actual: [1600, 900] };
 
-const FEED: { block: LightElement; actual: [number, number] | null }[] = [
+const FEED: { element: LightElement; actual: [number, number] | null }[] = [
   PORTRAIT, UNSIZED_TALL, LANDSCAPE, null, SQUARE, UNSIZED_WIDE,
   UNSIZED_TALL, PORTRAIT, null, LANDSCAPE, UNSIZED_TALL, SQUARE,
   LANDSCAPE, null, UNSIZED_TALL, PORTRAIT, SQUARE, UNSIZED_WIDE,
@@ -103,11 +103,11 @@ const FEED: { block: LightElement; actual: [number, number] | null }[] = [
   const id = 1000 + index;
   if (shape === null) {
     return {
-      block: textBlock(id, "Notes on calm interfaces", "A calm interface answers when asked and stays still otherwise."),
+      element: textElement(id, "Notes on calm interfaces", "A calm interface answers when asked and stays still otherwise."),
       actual: null,
     };
   }
-  return { block: pictureBlock(id, shape, { content_in_cloud: index % 5 === 1 }), actual: shape.actual };
+  return { element: pictureElement(id, shape, { content_in_cloud: index % 5 === 1 }), actual: shape.actual };
 });
 
 /** The order previews arrive in: scattered, as a real pass finishes them. */
@@ -145,11 +145,11 @@ function OpeningWindow() {
   const shown = notesProcessed === null ? FEED.length : 0;
   const arrived = useMemo(() => new Set(ARRIVAL_ORDER.slice(0, previewsArrived)), [previewsArrived]);
   const previewed = useMemo(
-    () => FEED.map(({ block, actual }) => (actual === null ? block : withPreview(block, actual))),
+    () => FEED.map(({ element, actual }) => (actual === null ? element : withPreview(element, actual))),
     [],
   );
-  const blocks = useMemo(
-    () => FEED.slice(0, shown).map(({ block }, index) => (arrived.has(index) ? previewed[index]! : block)),
+  const elements = useMemo(
+    () => FEED.slice(0, shown).map(({ element }, index) => (arrived.has(index) ? previewed[index]! : element)),
     [arrived, previewed, shown],
   );
 
@@ -176,13 +176,13 @@ function OpeningWindow() {
   return (
     <div
       ref={frameRef}
-      // The transform makes the frame the containing block of the fixed
-      // notice anchor, so the notice stands in this window, not the page.
+      // The transform makes the frame what the fixed notice anchor is placed
+      // against, so the notice stands in this window, not the page.
       className="flex h-[640px] w-full max-w-[1100px] [transform:translateZ(0)] flex-col overflow-hidden rounded-1 border border-border bg-background"
     >
       <div className="relative min-h-0 flex-1">
         <Grid
-          blocks={blocks}
+          elements={elements}
           vaultPath=""
           thumbsRootPath=""
           tags={[]}
@@ -191,15 +191,15 @@ function OpeningWindow() {
           keyboardNavigationDisabled
           firstIndexProgress={notesProcessed === null ? null : { processed: notesProcessed, total: FEED.length }}
           vaultIndexing={notesProcessed !== null}
-          onBlockClick={noop}
+          onElementClick={noop}
           onToggleTag={noop}
           onCreateAndAssign={noop}
-          onLoadBlockTags={async () => new Map()}
+          onLoadElementTags={async () => new Map()}
           onBatchSetTag={noop}
           onCreateAndAssignBatch={noop}
-          onPrepareDeleteSelectedBlocks={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
-          onDeleteSelectedBlocks={async () => undefined}
-          onMergeSelectedBlocks={noop}
+          onPrepareDeleteSelectedElements={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
+          onDeleteSelectedElements={async () => undefined}
+          onMergeSelectedElements={noop}
           onRequestRename={noop}
           onRequestDelete={noop}
         />
@@ -223,14 +223,14 @@ function OpeningWindow() {
   );
 }
 
-const CARD_WIDTH = 224;
+const ELEMENT_WIDTH = 224;
 
-function FeedCard({ block }: { block: LightElement }) {
+function CloudFeedElement({ element }: { element: LightElement }) {
   return (
-    <FeedShowContext.Provider value="cards">
-      <div style={{ width: CARD_WIDTH, height: computeCardHeight(block, CARD_WIDTH, null, "cards") }}>
-        <Card
-          block={block}
+    <FeedShowContext.Provider value="elements">
+      <div style={{ width: ELEMENT_WIDTH, height: computeElementHeight(element, ELEMENT_WIDTH, null, "elements") }}>
+        <FeedElement
+          element={element}
           vaultPath=""
           thumbsRootPath=""
           onClick={noop}
@@ -254,12 +254,12 @@ function Labeled({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const CARD_STATES: { label: string; block: LightElement }[] = [
-  { label: "3:4 из заметки", block: pictureBlock(2001, PORTRAIT) },
-  { label: "3:2 из заметки", block: pictureBlock(2002, LANDSCAPE) },
-  { label: "без размера, 16:9", block: pictureBlock(2003, UNSIZED_TALL) },
-  { label: "в iCloud", block: pictureBlock(2004, PORTRAIT, { content_in_cloud: true }) },
-  { label: "превью пришло", block: withPreview(pictureBlock(2005, UNSIZED_TALL), UNSIZED_TALL.actual) },
+const ELEMENT_STATES: { label: string; element: LightElement }[] = [
+  { label: "3:4 из заметки", element: pictureElement(2001, PORTRAIT) },
+  { label: "3:2 из заметки", element: pictureElement(2002, LANDSCAPE) },
+  { label: "без размера, 16:9", element: pictureElement(2003, UNSIZED_TALL) },
+  { label: "в iCloud", element: pictureElement(2004, PORTRAIT, { content_in_cloud: true }) },
+  { label: "превью пришло", element: withPreview(pictureElement(2005, UNSIZED_TALL), UNSIZED_TALL.actual) },
 ];
 
 export function CloudOpenPage() {
@@ -281,9 +281,9 @@ export function CloudOpenPage() {
         </div>
 
         <div className="flex flex-wrap items-start gap-6">
-          {CARD_STATES.map(({ label, block }) => (
-            <Labeled key={block.id} label={label}>
-              <FeedCard block={block} />
+          {ELEMENT_STATES.map(({ label, element }) => (
+            <Labeled key={element.id} label={label}>
+              <CloudFeedElement element={element} />
             </Labeled>
           ))}
         </div>

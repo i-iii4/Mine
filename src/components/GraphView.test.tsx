@@ -24,7 +24,7 @@ import { MOTION_LEVELS } from "@/lib/motion";
 import { setMotionLevel } from "@/test/motionLevel";
 import { HOVER_PREVIEW_COLD_OPEN_DELAY_MS, HOVER_PREVIEW_WARM_WINDOW_MS } from "@/lib/hoverPreviewTiming";
 import { HOVER_PREVIEW_WINDOW_SETTLE_MS } from "@/lib/hoverPreviewWindow";
-import { indexedBlock, lightBlock } from "@/test/blocks";
+import { indexedElement, lightElement } from "@/test/elements";
 
 type MockGraphNode = GraphNode & {
   x?: number;
@@ -83,7 +83,7 @@ const commandMocks = vi.hoisted(() => ({
     scope: GraphScope,
     options: GraphOptions,
   ) => Promise<GraphSnapshot>>(),
-  getBlock: vi.fn<(slug: string) => Promise<IndexedElement | null>>(),
+  getElement: vi.fn<(slug: string) => Promise<IndexedElement | null>>(),
   collectionPagePath: vi.fn<(tag: string) => Promise<string | null>>(),
 }));
 
@@ -155,7 +155,7 @@ const linkColorSpy = vi.hoisted(() => {
 
 vi.mock("@/lib/commands", () => ({
   listGraphSnapshot: commandMocks.listGraphSnapshot,
-  getBlock: commandMocks.getBlock,
+  getElement: commandMocks.getElement,
   collectionPagePath: commandMocks.collectionPagePath,
   nameRefusal: () => null,
 }));
@@ -165,7 +165,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   revealItemInDir: vi.fn(async () => undefined),
 }));
 
-// A card's preview opens at once, except in the test of its timing, which runs
+// An element's preview opens at once, except in the test of its timing, which runs
 // the shared rule itself.
 const previewTimingMocks = vi.hoisted(() => ({ real: false }));
 vi.mock("@/lib/hoverPreviewTiming", async (importOriginal) => {
@@ -187,7 +187,7 @@ vi.mock("react-force-graph-2d", async () => {
     distanceMax: () => forceAccessor,
     distance: () => forceAccessor,
     // Records where the centring force is aimed. Aiming it anywhere but the
-    // pinned collection is what dragged that collection's cards off screen.
+    // pinned collection is what dragged that collection's elements off screen.
     x: (value: number) => { centerAimSpy.current.x = value; return forceAccessor; },
     y: (value: number) => { centerAimSpy.current.y = value; return forceAccessor; },
   };
@@ -464,13 +464,13 @@ function paintNodeAlpha(
   return paintedAlpha;
 }
 
-function makeBlock(overrides: Partial<LightElement> = {}): LightElement {
-  return lightBlock({
+function makeElement(overrides: Partial<LightElement> = {}): LightElement {
+  return lightElement({
     id: 1,
-    slug: "alpha-card",
+    slug: "alpha-element",
     element_kind: "article",
     frontmatter_type: "article",
-    title: "Alpha card",
+    title: "Alpha element",
     url: null,
     media_file: null,
     thumbnail: null,
@@ -489,9 +489,9 @@ function makeBlock(overrides: Partial<LightElement> = {}): LightElement {
   });
 }
 
-function makeIndexedBlock(block: LightElement): IndexedElement {
-  return indexedBlock({
-    ...block,
+function makeIndexedElement(element: LightElement): IndexedElement {
+  return indexedElement({
+    ...element,
     description: null,
     source: null,
     thumb_format: null,
@@ -528,7 +528,7 @@ function makeSnapshotFromNodes(
   };
 }
 
-function graphCardNode(
+function graphElementNode(
   slug: string,
   label: string,
   position: { x?: number; y?: number } = {},
@@ -579,23 +579,23 @@ function hoverNode(node: Element) {
 
 function renderGraph(props: Partial<Parameters<typeof GraphView>[0]> = {}) {
   const onNavigateCollection = vi.fn();
-  const onOpenBlock = vi.fn();
-  const onOpenCardMenu = vi.fn();
+  const onOpenElement = vi.fn();
+  const onOpenElementMenu = vi.fn();
   const onRenameCollection = vi.fn(async (_tag: string, name: string) => name);
   const onDeleteCollection = vi.fn();
 
   const utils = render(
     <GraphView
       vaultPath="/vault"
-      loadedBlocks={[]}
+      loadedElements={[]}
       thumbVersions={new Map()}
       graphPreferences={{
         include_wikilinks: true,
         include_related_notes: true,
       }}
       hoverPreviewFrozen={false}
-      onOpenBlock={onOpenBlock}
-      onOpenCardMenu={onOpenCardMenu}
+      onOpenElement={onOpenElement}
+      onOpenElementMenu={onOpenElementMenu}
       onNavigateCollection={onNavigateCollection}
       onRenameCollection={onRenameCollection}
       onDeleteCollection={onDeleteCollection}
@@ -609,15 +609,15 @@ function renderGraph(props: Partial<Parameters<typeof GraphView>[0]> = {}) {
       utils.rerender(
         <GraphView
           vaultPath="/vault"
-          loadedBlocks={[]}
+          loadedElements={[]}
           thumbVersions={new Map()}
           graphPreferences={{
             include_wikilinks: true,
             include_related_notes: true,
           }}
           hoverPreviewFrozen={false}
-          onOpenBlock={onOpenBlock}
-          onOpenCardMenu={onOpenCardMenu}
+          onOpenElement={onOpenElement}
+          onOpenElementMenu={onOpenElementMenu}
           onNavigateCollection={onNavigateCollection}
           onRenameCollection={onRenameCollection}
           onDeleteCollection={onDeleteCollection}
@@ -627,8 +627,8 @@ function renderGraph(props: Partial<Parameters<typeof GraphView>[0]> = {}) {
       );
     },
     onNavigateCollection,
-    onOpenBlock,
-    onOpenCardMenu,
+    onOpenElement,
+    onOpenElementMenu,
     onRenameCollection,
     onDeleteCollection,
   };
@@ -638,7 +638,7 @@ const INTENT_TIMERS = {
   toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date", "requestAnimationFrame", "cancelAnimationFrame"],
 } satisfies Parameters<typeof vi.useFakeTimers>[0];
 
-const preview = () => document.querySelector("[data-graph-card-hover-preview]");
+const preview = () => document.querySelector("[data-graph-element-hover-preview]");
 
 /** `ms` of the fake clock inside `act`: what falls due runs, and every commit's effects land. */
 async function settle(ms = 0) {
@@ -717,7 +717,7 @@ describe("GraphView", () => {
       })),
     });
     commandMocks.listGraphSnapshot.mockReset();
-    commandMocks.getBlock.mockReset();
+    commandMocks.getElement.mockReset();
     commandMocks.collectionPagePath.mockReset();
     commandMocks.collectionPagePath.mockResolvedValue(null);
     Object.assign(cameraSpy, { k: 1, x: 0, y: 0 });
@@ -731,17 +731,17 @@ describe("GraphView", () => {
   it("does not publish a graph snapshot rejected by the projection owner", async () => {
     const acceptSnapshotRevision = vi.fn(() => false);
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot(
-      graphCardNode("stale-card", "Stale card"),
+      graphElementNode("stale-element", "Stale element"),
     ));
 
     renderGraph({ acceptSnapshotRevision });
 
     await waitFor(() => expect(acceptSnapshotRevision).toHaveBeenCalledWith(1));
-    expect(screen.queryByRole("button", { name: "Stale card" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stale element" })).not.toBeInTheDocument();
   });
 
   it("renders membership solid and semantic references curved and dashed", async () => {
-    const card = graphCardNode("alpha-card", "Alpha card");
+    const element = graphElementNode("alpha-element", "Alpha element");
     const collection: GraphNode = {
       id: "collection:Design",
       kind: "collection",
@@ -755,26 +755,26 @@ describe("GraphView", () => {
       degree: 1,
     };
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes(
-      [card, collection],
+      [element, collection],
       {
         links: [
           {
-            id: "membership:Design:alpha-card",
+            id: "membership:Design:alpha-element",
             kind: "collection_membership",
             source: collection.id,
-            target: card.id,
+            target: element.id,
             directed: false,
             count: 1,
             target_ref: null,
           },
           {
-            id: "wikilink:alpha-card:beta-card",
+            id: "wikilink:alpha-element:beta-element",
             kind: "wikilink",
-            source: card.id,
-            target: "element:beta-card",
+            source: element.id,
+            target: "element:beta-element",
             directed: true,
             count: 1,
-            target_ref: "beta-card",
+            target_ref: "beta-element",
           },
         ],
         visible_links: 2,
@@ -793,13 +793,13 @@ describe("GraphView", () => {
     expect(graph).toHaveAttribute("data-reference-dash", "4,4");
   });
 
-  it("opens the block on card node left click", async () => {
-    const block = makeBlock();
+  it("opens the element on element node left click", async () => {
+    const element = makeElement();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot({
-      id: "element:alpha-card",
+      id: "element:alpha-element",
       kind: "element",
-      label: "Alpha card",
-      slug: block.slug,
+      label: "Alpha element",
+      slug: element.slug,
       collection_ref: null,
       element_kind: "article",
       frontmatter_type: "article",
@@ -807,26 +807,26 @@ describe("GraphView", () => {
       preview_manifest: null,
       degree: 1,
     }));
-    commandMocks.getBlock.mockResolvedValue(makeIndexedBlock(block));
+    commandMocks.getElement.mockResolvedValue(makeIndexedElement(element));
 
-    const { onOpenBlock, onOpenCardMenu } = renderGraph({ loadedBlocks: [block] });
+    const { onOpenElement, onOpenElementMenu } = renderGraph({ loadedElements: [element] });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Alpha card" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Alpha element" }));
 
     await waitFor(() => {
-      expect(onOpenBlock).toHaveBeenCalledWith(block);
+      expect(onOpenElement).toHaveBeenCalledWith(element);
     });
-    expect(onOpenCardMenu).not.toHaveBeenCalled();
-    expect(commandMocks.getBlock).not.toHaveBeenCalled();
+    expect(onOpenElementMenu).not.toHaveBeenCalled();
+    expect(commandMocks.getElement).not.toHaveBeenCalled();
   });
 
-  it("opens the shared card action menu request on card node right click", async () => {
-    const block = makeBlock();
+  it("opens the shared element action menu request on element node right click", async () => {
+    const element = makeElement();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot({
-      id: "element:alpha-card",
+      id: "element:alpha-element",
       kind: "element",
-      label: "Alpha card",
-      slug: block.slug,
+      label: "Alpha element",
+      slug: element.slug,
       collection_ref: null,
       element_kind: "article",
       frontmatter_type: "article",
@@ -834,26 +834,26 @@ describe("GraphView", () => {
       preview_manifest: null,
       degree: 1,
     }));
-    commandMocks.getBlock.mockResolvedValue(makeIndexedBlock(block));
+    commandMocks.getElement.mockResolvedValue(makeIndexedElement(element));
 
-    const { onOpenBlock, onOpenCardMenu } = renderGraph({ loadedBlocks: [block] });
+    const { onOpenElement, onOpenElementMenu } = renderGraph({ loadedElements: [element] });
 
-    fireEvent.contextMenu(await screen.findByRole("button", { name: "Alpha card" }));
+    fireEvent.contextMenu(await screen.findByRole("button", { name: "Alpha element" }));
 
     await waitFor(() => {
-      expect(onOpenCardMenu).toHaveBeenCalledWith(block, { x: 144, y: 188 });
+      expect(onOpenElementMenu).toHaveBeenCalledWith(element, { x: 144, y: 188 });
     });
-    expect(onOpenBlock).not.toHaveBeenCalled();
-    expect(commandMocks.getBlock).not.toHaveBeenCalled();
+    expect(onOpenElement).not.toHaveBeenCalled();
+    expect(commandMocks.getElement).not.toHaveBeenCalled();
   });
 
-  it("keeps an open hover preview when right clicking a card node", async () => {
-    const block = makeBlock();
+  it("keeps an open hover preview when right clicking an element node", async () => {
+    const element = makeElement();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot({
-      id: "element:alpha-card",
+      id: "element:alpha-element",
       kind: "element",
-      label: "Alpha card",
-      slug: block.slug,
+      label: "Alpha element",
+      slug: element.slug,
       collection_ref: null,
       element_kind: "article",
       frontmatter_type: "article",
@@ -861,38 +861,38 @@ describe("GraphView", () => {
       preview_manifest: null,
       degree: 1,
     }));
-    commandMocks.getBlock.mockResolvedValue(makeIndexedBlock(block));
+    commandMocks.getElement.mockResolvedValue(makeIndexedElement(element));
 
-    const { onOpenCardMenu } = await renderGraphOnFakeClock({ loadedBlocks: [block] });
-    const cardNode = screen.getByRole("button", { name: "Alpha card" });
+    const { onOpenElementMenu } = await renderGraphOnFakeClock({ loadedElements: [element] });
+    const nodeButton = screen.getByRole("button", { name: "Alpha element" });
 
-    hoverNode(cardNode);
+    hoverNode(nodeButton);
     await settle();
 
     expect(preview()).toBeInTheDocument();
-    // The feed's own card unfolded, no lift, with nothing to press
+    // The feed's own element unfolded, no lift, with nothing to press
     // (SPEC_ELEMENT_STATES.md, С10).
     const shown = preview()!;
-    expect(shown.querySelector("[data-card-preview]")).toHaveAttribute("data-card-preview-unfolded");
-    expect(shown.querySelector("[data-card-preview]")).not.toHaveAttribute("data-card-lift-pinned");
-    expect(shown.querySelector("[data-card-preview-collections]")).not.toBeNull();
+    expect(shown.querySelector("[data-element-preview]")).toHaveAttribute("data-element-preview-unfolded");
+    expect(shown.querySelector("[data-element-preview]")).not.toHaveAttribute("data-element-lift-pinned");
+    expect(shown.querySelector("[data-element-preview-collections]")).not.toBeNull();
     expect(shown.querySelector("button")).toBeNull();
 
-    fireEvent.contextMenu(cardNode);
+    fireEvent.contextMenu(nodeButton);
     await settle();
 
-    expect(onOpenCardMenu).toHaveBeenCalledWith(block, { x: 144, y: 188 });
+    expect(onOpenElementMenu).toHaveBeenCalledWith(element, { x: 144, y: 188 });
     expect(preview()).toBeInTheDocument();
   });
 
-  it("freezes hover preview changes while a card menu is open", async () => {
-    const alpha = makeBlock({ slug: "alpha-card", title: "Alpha card" });
-    const beta = makeBlock({ id: 2, slug: "beta-card", title: "Beta card" });
+  it("freezes hover preview changes while an element menu is open", async () => {
+    const alpha = makeElement({ slug: "alpha-element", title: "Alpha element" });
+    const beta = makeElement({ id: 2, slug: "beta-element", title: "Beta element" });
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
       {
-        id: "element:alpha-card",
+        id: "element:alpha-element",
         kind: "element",
-        label: "Alpha card",
+        label: "Alpha element",
         slug: alpha.slug,
         collection_ref: null,
         element_kind: "article",
@@ -902,9 +902,9 @@ describe("GraphView", () => {
         degree: 1,
       },
       {
-        id: "element:beta-card",
+        id: "element:beta-element",
         kind: "element",
-        label: "Beta card",
+        label: "Beta element",
         slug: beta.slug,
         collection_ref: null,
         element_kind: "article",
@@ -914,36 +914,36 @@ describe("GraphView", () => {
         degree: 1,
       },
     ]));
-    commandMocks.getBlock.mockImplementation(async (slug) => {
-      if (slug === alpha.slug) return makeIndexedBlock(alpha);
-      if (slug === beta.slug) return makeIndexedBlock(beta);
+    commandMocks.getElement.mockImplementation(async (slug) => {
+      if (slug === alpha.slug) return makeIndexedElement(alpha);
+      if (slug === beta.slug) return makeIndexedElement(beta);
       return null;
     });
 
-    const { rerenderGraph } = await renderGraphOnFakeClock({ loadedBlocks: [alpha, beta] });
-    const alphaNode = screen.getByRole("button", { name: "Alpha card" });
-    const betaNode = screen.getByRole("button", { name: "Beta card" });
+    const { rerenderGraph } = await renderGraphOnFakeClock({ loadedElements: [alpha, beta] });
+    const alphaNode = screen.getByRole("button", { name: "Alpha element" });
+    const betaNode = screen.getByRole("button", { name: "Beta element" });
 
     hoverNode(alphaNode);
     await settle();
 
     expect(preview()).toBeInTheDocument();
 
-    rerenderGraph({ loadedBlocks: [alpha, beta], hoverPreviewFrozen: true });
+    rerenderGraph({ loadedElements: [alpha, beta], hoverPreviewFrozen: true });
     hoverNode(betaNode);
 
-    expect(commandMocks.getBlock).not.toHaveBeenCalledWith(beta.slug);
+    expect(commandMocks.getElement).not.toHaveBeenCalledWith(beta.slug);
     expect(preview()).toBeInTheDocument();
   });
 
   describe("the one preview window (SPEC_ELEMENT_STATES.md, С7.11; SPEC_GRAPH_VIEW.md, «Hover»)", () => {
-    const alpha = makeBlock({ slug: "alpha-card", title: "Alpha card" });
-    const beta = makeBlock({ id: 2, slug: "beta-card", title: "Beta card" });
-    const cardNode = (block: LightElement): GraphNode => ({
-      id: `element:${block.slug}`,
+    const alpha = makeElement({ slug: "alpha-element", title: "Alpha element" });
+    const beta = makeElement({ id: 2, slug: "beta-element", title: "Beta element" });
+    const nodeButton = (element: LightElement): GraphNode => ({
+      id: `element:${element.slug}`,
       kind: "element",
-      label: block.title ?? block.slug,
-      slug: block.slug,
+      label: element.title ?? element.slug,
+      slug: element.slug,
       collection_ref: null,
       element_kind: "article",
       frontmatter_type: "article",
@@ -953,34 +953,34 @@ describe("GraphView", () => {
     });
     /** A real pointer step at (x, 10), a frame after the last. */
     let pointerX = 100;
-    const stepOn = async (element: Element, dx = 1) => {
+    const stepOn = async (node: Element, dx = 1) => {
       await settle(16);
       pointerX += dx;
-      fireEvent.pointerMove(element, { clientX: pointerX, clientY: 10 });
+      fireEvent.pointerMove(node, { clientX: pointerX, clientY: 10 });
     };
 
     beforeEach(() => {
       previewTimingMocks.real = true;
       pointerX = 100;
-      commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([cardNode(alpha), cardNode(beta)]));
+      commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([nodeButton(alpha), nodeButton(beta)]));
     });
 
     afterEach(() => {
       previewTimingMocks.real = false;
     });
 
-    async function renderCards() {
-      const view = await renderGraphOnFakeClock({ loadedBlocks: [alpha, beta] });
+    async function renderElements() {
+      const view = await renderGraphOnFakeClock({ loadedElements: [alpha, beta] });
       return {
         ...view,
-        alphaNode: screen.getByRole("button", { name: "Alpha card" }),
-        betaNode: screen.getByRole("button", { name: "Beta card" }),
+        alphaNode: screen.getByRole("button", { name: "Alpha element" }),
+        betaNode: screen.getByRole("button", { name: "Beta element" }),
         canvas: screen.getByTestId("force-graph"),
       };
     }
 
-    /** The first window, on the alpha card, its fade done. */
-    async function openOnAlpha(view: Awaited<ReturnType<typeof renderCards>>) {
+    /** The first window, on the alpha element, its fade done. */
+    async function openOnAlpha(view: Awaited<ReturnType<typeof renderElements>>) {
       await stepOn(view.alphaNode);
       await stepOn(view.alphaNode);
       fireEvent.mouseEnter(view.alphaNode);
@@ -990,7 +990,7 @@ describe("GraphView", () => {
     }
 
     it("waits the shared delay and a pointer that has slowed, whatever crosses the node on the way", async () => {
-      const view = await renderCards();
+      const view = await renderElements();
       await stepOn(view.alphaNode);
       await stepOn(view.alphaNode);
       fireEvent.mouseEnter(view.alphaNode);
@@ -1004,12 +1004,12 @@ describe("GraphView", () => {
     });
 
     it("stands by the node, under it, in a portal of its own that takes no pointer", async () => {
-      const view = await renderCards();
+      const view = await renderElements();
       await openOnAlpha(view);
       const window = preview() as HTMLElement;
       expect(window.parentElement).toBe(document.body);
       expect(window).toHaveClass("pointer-events-none");
-      expect(window.querySelector("[data-card-preview]")).toHaveAttribute("data-card-preview-unfolded");
+      expect(window.querySelector("[data-element-preview]")).toHaveAttribute("data-element-preview-unfolded");
       // The stand-in's coordinates are the node's own.
       const node = graphDataSpy.current!.nodes[0] as { x: number; y: number };
       const size = graphNodeScreenSize(1);
@@ -1017,11 +1017,11 @@ describe("GraphView", () => {
       expect(window.style.left).toBe(`${node.x - size / 2}px`);
     });
 
-    it("changes the card in one window on a new node", async () => {
-      const view = await renderCards();
+    it("changes the element in one window on a new node", async () => {
+      const view = await renderElements();
       await openOnAlpha(view);
       const window = preview();
-      expect(window).toHaveTextContent("Alpha card");
+      expect(window).toHaveTextContent("Alpha element");
       fireEvent.mouseLeave(view.alphaNode, { relatedTarget: view.canvas });
       await stepOn(view.betaNode);
       fireEvent.mouseEnter(view.betaNode);
@@ -1029,26 +1029,26 @@ describe("GraphView", () => {
       expect(preview()).toBe(window);
       await settle(HOVER_PREVIEW_WINDOW_SETTLE_MS + 32);
       expect(preview()).toBe(window);
-      expect(preview()).toHaveTextContent("Beta card");
-      expect(preview()).not.toHaveTextContent("Alpha card");
+      expect(preview()).toHaveTextContent("Beta element");
+      expect(preview()).not.toHaveTextContent("Alpha element");
     });
 
-    it("on a fast pass keeps its card, and takes the node the pointer stops on", async () => {
-      const view = await renderCards();
+    it("on a fast pass keeps its element, and takes the node the pointer stops on", async () => {
+      const view = await renderElements();
       await openOnAlpha(view);
       fireEvent.mouseLeave(view.alphaNode, { relatedTarget: view.canvas });
       await stepOn(view.betaNode, 40);
       await stepOn(view.betaNode, 40);
       fireEvent.mouseEnter(view.betaNode);
       await stepOn(view.betaNode, 40);
-      expect(preview()).toHaveTextContent("Alpha card");
-      expect(preview()).not.toHaveTextContent("Beta card");
+      expect(preview()).toHaveTextContent("Alpha element");
+      expect(preview()).not.toHaveTextContent("Beta element");
       await settle(HOVER_INTENT.velocityWindowMs + HOVER_PREVIEW_WINDOW_SETTLE_MS);
-      expect(preview()).toHaveTextContent("Beta card");
+      expect(preview()).toHaveTextContent("Beta element");
     });
 
     it("goes after the grace and the fade over the empty canvas, and comes back warm with no delay", async () => {
-      const view = await renderCards();
+      const view = await renderElements();
       await openOnAlpha(view);
       fireEvent.mouseLeave(view.alphaNode, { relatedTarget: view.canvas });
       await stepOn(view.canvas);
@@ -1062,7 +1062,7 @@ describe("GraphView", () => {
       await stepOn(view.betaNode);
       fireEvent.mouseEnter(view.betaNode);
       await settle(HOVER_INTENT.velocityWindowMs);
-      expect(preview()).toHaveTextContent("Beta card");
+      expect(preview()).toHaveTextContent("Beta element");
 
       // Past it, the delay is back.
       fireEvent.pointerLeave(view.betaNode);
@@ -1071,11 +1071,11 @@ describe("GraphView", () => {
     });
 
     it("answers no node that moved under a still pointer until the pointer really moves", async () => {
-      const view = await renderCards();
+      const view = await renderElements();
       await stepOn(view.canvas);
       await stepOn(view.canvas);
       await settle(GRAPH_HIT_CANVAS_REFRESH_MS + 16);
-      commandMocks.getBlock.mockClear();
+      commandMocks.getElement.mockClear();
       // force-graph tells a node under the same point: physics brought it.
       fireEvent.mouseEnter(view.alphaNode);
       await settle(HOVER_PREVIEW_COLD_OPEN_DELAY_MS * 2);
@@ -1092,7 +1092,7 @@ describe("GraphView", () => {
     });
 
     it("answers a node told late after the pointer's step: the library's hit canvas lags the graph", async () => {
-      const view = await renderCards();
+      const view = await renderElements();
       await stepOn(view.canvas);
       await stepOn(view.canvas);
       await settle(GRAPH_HIT_CANVAS_REFRESH_MS - 100);
@@ -1102,7 +1102,7 @@ describe("GraphView", () => {
     });
 
     it("stays silent after the camera moved a node under a still pointer, and keeps a shown window", async () => {
-      const view = await renderCards();
+      const view = await renderElements();
       await openOnAlpha(view);
       const window = preview();
       fireEvent.click(screen.getByTestId("graph-zoom"));
@@ -1114,18 +1114,18 @@ describe("GraphView", () => {
       fireEvent.pointerMove(view.betaNode, { clientX: pointerX, clientY: 10 });
       fireEvent.mouseEnter(view.betaNode);
       await settle(HOVER_PREVIEW_WINDOW_SETTLE_MS);
-      expect(preview()).toHaveTextContent("Alpha card");
-      expect(preview()).not.toHaveTextContent("Beta card");
+      expect(preview()).toHaveTextContent("Alpha element");
+      expect(preview()).not.toHaveTextContent("Beta element");
 
       // Its own step answers once the camera's quiet is over.
       await stepOn(view.betaNode);
       await settle(HOVER_INTENT.scrollSettleMs + HOVER_INTENT.velocityWindowMs);
       await settle(HOVER_PREVIEW_WINDOW_SETTLE_MS);
-      expect(preview()).toHaveTextContent("Beta card");
+      expect(preview()).toHaveTextContent("Beta element");
     });
 
     it("follows its node every frame, by coordinates, with no layout read", async () => {
-      const view = await renderCards();
+      const view = await renderElements();
       await openOnAlpha(view);
       await settle(HOVER_PREVIEW_WINDOW_SETTLE_MS + 32);
       const window = preview() as HTMLElement;
@@ -1152,12 +1152,12 @@ describe("GraphView", () => {
   });
 
   it("reheats the force simulation when hover preview freeze is released", async () => {
-    const block = makeBlock();
+    const element = makeElement();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot({
-      id: "element:alpha-card",
+      id: "element:alpha-element",
       kind: "element",
-      label: "Alpha card",
-      slug: block.slug,
+      label: "Alpha element",
+      slug: element.slug,
       collection_ref: null,
       element_kind: "article",
       frontmatter_type: "article",
@@ -1167,18 +1167,18 @@ describe("GraphView", () => {
     }));
 
     const { rerenderGraph } = renderGraph({
-      loadedBlocks: [block],
+      loadedElements: [element],
       hoverPreviewFrozen: true,
     });
 
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     await waitFor(() => {
       expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled();
     });
     graphMethodMocks.d3ReheatSimulation.mockClear();
 
     rerenderGraph({
-      loadedBlocks: [block],
+      loadedElements: [element],
       hoverPreviewFrozen: false,
     });
 
@@ -1187,13 +1187,13 @@ describe("GraphView", () => {
     });
   });
 
-  it("closes a frozen card hover preview when the menu closes away from the node", async () => {
-    const block = makeBlock();
+  it("closes a frozen element hover preview when the menu closes away from the node", async () => {
+    const element = makeElement();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot({
-      id: "element:alpha-card",
+      id: "element:alpha-element",
       kind: "element",
-      label: "Alpha card",
-      slug: block.slug,
+      label: "Alpha element",
+      slug: element.slug,
       collection_ref: null,
       element_kind: "article",
       frontmatter_type: "article",
@@ -1201,21 +1201,21 @@ describe("GraphView", () => {
       preview_manifest: null,
       degree: 1,
     }));
-    commandMocks.getBlock.mockResolvedValue(makeIndexedBlock(block));
+    commandMocks.getElement.mockResolvedValue(makeIndexedElement(element));
 
-    const { rerenderGraph } = await renderGraphOnFakeClock({ loadedBlocks: [block] });
-    const cardNode = screen.getByRole("button", { name: "Alpha card" });
+    const { rerenderGraph } = await renderGraphOnFakeClock({ loadedElements: [element] });
+    const nodeButton = screen.getByRole("button", { name: "Alpha element" });
 
-    hoverNode(cardNode);
+    hoverNode(nodeButton);
     await settle();
     expect(preview()).toBeInTheDocument();
 
-    rerenderGraph({ loadedBlocks: [block], hoverPreviewFrozen: true });
-    fireEvent.mouseLeave(cardNode);
+    rerenderGraph({ loadedElements: [element], hoverPreviewFrozen: true });
+    fireEvent.mouseLeave(nodeButton);
     fireEvent.pointerMove(window, { clientX: 500, clientY: 500 });
     expect(preview()).toBeInTheDocument();
 
-    rerenderGraph({ loadedBlocks: [block], hoverPreviewFrozen: false });
+    rerenderGraph({ loadedElements: [element], hoverPreviewFrozen: false });
     await settle();
 
     expect(preview()).not.toBeInTheDocument();
@@ -1245,10 +1245,10 @@ describe("GraphView", () => {
 
   it("fits only after the configured simulation ticks instead of the pre-layout frame", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
     expect(graphMethodMocks.zoomToFit).not.toHaveBeenCalled();
 
@@ -1276,24 +1276,24 @@ describe("GraphView", () => {
       preview_manifest: null,
       degree: 1,
     }));
-    commandMocks.getBlock.mockResolvedValue(null);
+    commandMocks.getElement.mockResolvedValue(null);
 
     const { onNavigateCollection } = renderGraph();
 
     fireEvent.click(await screen.findByRole("button", { name: "Design" }));
 
     expect(onNavigateCollection).toHaveBeenCalledWith("Design");
-    expect(commandMocks.getBlock).not.toHaveBeenCalled();
+    expect(commandMocks.getElement).not.toHaveBeenCalled();
   });
 
   it("requests the library projection with the complete default option contract", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
 
     renderGraph();
 
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     expect(commandMocks.listGraphSnapshot).toHaveBeenCalledWith(
       {
         kind: "library",
@@ -1308,7 +1308,7 @@ describe("GraphView", () => {
   });
 
   it("draws the opened collection exactly as hover draws it, with no outline of its own", async () => {
-    const card = graphCardNode("alpha-card", "Alpha card");
+    const element = graphElementNode("alpha-element", "Alpha element");
     const collection: GraphNode = {
       id: "collection:Design",
       kind: "collection",
@@ -1321,7 +1321,7 @@ describe("GraphView", () => {
       preview_manifest: null,
       degree: 1,
     };
-    commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([card, collection]));
+    commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([element, collection]));
 
     const { rerenderGraph } = await renderGraphOnFakeClock();
     const pill = () => graphDataSpy.current?.nodes.find(
@@ -1348,16 +1348,16 @@ describe("GraphView", () => {
     const collection = (ref: string) => graphCollectionNode(ref);
     // The mock lays nodes out at 40px intervals, so a bigger collection has a
     // genuinely wider extent — the thing the zoom is supposed to answer to.
-    const small = [graphCardNode("a-card", "A card"), collection("Small")];
+    const small = [graphElementNode("a-element", "An element"), collection("Small")];
     const large = [
-      ...Array.from({ length: 60 }, (_, index) => graphCardNode(`c${index}`, `Card ${index}`)),
+      ...Array.from({ length: 60 }, (_, index) => graphElementNode(`c${index}`, `Element ${index}`)),
       collection("Small"),
       collection("Large"),
     ];
 
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes(small));
     const { rerenderGraph } = renderGraph();
-    await screen.findByRole("button", { name: "A card" });
+    await screen.findByRole("button", { name: "An element" });
     const tick = screen.getByTestId("graph-engine-tick");
     fireEvent.click(tick);
 
@@ -1371,7 +1371,7 @@ describe("GraphView", () => {
     graphMethodMocks.zoom.mockReset();
     graphMethodMocks.d3ReheatSimulation.mockReset();
     rerenderGraph({ currentCollection: "Large" });
-    await screen.findByRole("button", { name: "Card 59" });
+    await screen.findByRole("button", { name: "Element 59" });
     // The forces are installed inside an animation frame, and the camera plan
     // with them; ticking before that lands would measure the previous plan.
     await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
@@ -1384,9 +1384,9 @@ describe("GraphView", () => {
     expect(largeZoom).toBeLessThan(smallZoom);
   });
 
-  /// Width of the square a card paints, read from the path it traces. The card
+  /// Width of the square an element paints, read from the path it traces. The element
   /// is drawn as a rounded rectangle now, so there is no `rect` call to watch.
-  function drawnCardSize(zoom = 1): number {
+  function drawnElementSize(zoom = 1): number {
     let minX = Infinity;
     let maxX = -Infinity;
     const seeX = (x: number) => {
@@ -1416,15 +1416,15 @@ describe("GraphView", () => {
   }
 
   it("thickens the simulation while a node is under the hand", async () => {
-    // Damping is what stops the layout swinging around a dragged card: at rest
+    // Damping is what stops the layout swinging around a dragged element: at rest
     // a node keeps 64% of its speed per tick and overshoots, under the hand it
     // keeps 30% and settles.
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     renderGraph();
     // The canvas mounts before the snapshot, and only a node can be dragged.
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     const atRest = screen.getByTestId("force-graph").getAttribute("data-velocity-decay");
 
     fireEvent.click(screen.getByTestId("graph-node-drag"));
@@ -1440,10 +1440,10 @@ describe("GraphView", () => {
     // both do — and the library marks the canvas only for node drags. Marking
     // on press rather than on movement would flash the cursor on every click.
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     const { container } = renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     const view = container.querySelector("[data-graph-view]") as HTMLElement;
 
     // Moving the pointer without holding anything is not panning.
@@ -1466,10 +1466,10 @@ describe("GraphView", () => {
     // carries the neighbours, and the jolt on top of it is what made the graph
     // thrash under the hand.
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
     graphMethodMocks.d3ReheatSimulation.mockReset();
 
@@ -1491,10 +1491,10 @@ describe("GraphView", () => {
     // length of a drag. Reheating on each mouse move put full energy into the
     // graph on every one of them, and the whole layout thrashed.
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
     graphMethodMocks.d3ReheatSimulation.mockReset();
     fireEvent.click(screen.getByTestId("graph-engine-stop"));
@@ -1513,36 +1513,36 @@ describe("GraphView", () => {
     expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalledTimes(2);
   });
 
-  it("holds the card size still while a node is being dragged", async () => {
+  it("holds the element size still while a node is being dragged", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
 
     fireEvent.click(screen.getByTestId("graph-node-drag"));
-    const duringDrag = drawnCardSize();
+    const duringDrag = drawnElementSize();
     // Dragging reheats the simulation and the engine stops between mouse
-    // moves; each stop used to resize every card on screen.
+    // moves; each stop used to resize every element on screen.
     fireEvent.click(screen.getByTestId("graph-engine-stop"));
     fireEvent.click(screen.getByTestId("graph-render-frame"));
 
-    expect(drawnCardSize()).toBe(duringDrag);
+    expect(drawnElementSize()).toBe(duringDrag);
   });
 
-  it("sizes a card from the zoom alone, and from nothing else", async () => {
-    // A card has a size in graph coordinates; the camera scales it. Nothing
+  it("sizes an element from the zoom alone, and from nothing else", async () => {
+    // An element has a size in graph coordinates; the camera scales it. Nothing
     // about the layout enters — which is why opening a collection, a settling
     // simulation and a dragged node can no longer resize anything. Three
     // earlier models computed this from the graph and every defect of the last
     // three days lived in the machinery that kept them stable.
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes(
-      Array.from({ length: 6 }, (_, index) => graphCardNode(`c${index}`, `Card ${index}`)),
+      Array.from({ length: 6 }, (_, index) => graphElementNode(`c${index}`, `Element ${index}`)),
     ));
     const { rerenderGraph } = renderGraph();
-    await screen.findByRole("button", { name: "Card 5" });
+    await screen.findByRole("button", { name: "Element 5" });
 
-    const atOpen = drawnCardSize(1);
+    const atOpen = drawnElementSize(1);
 
     // Everything that used to move the size: ticks, an engine stop, a drag,
     // and a different collection entirely.
@@ -1551,60 +1551,60 @@ describe("GraphView", () => {
     fireEvent.click(screen.getByTestId("graph-engine-stop"));
     fireEvent.click(screen.getByTestId("graph-node-drag"));
     fireEvent.click(screen.getByTestId("graph-node-drag-end"));
-    expect(drawnCardSize(1)).toBe(atOpen);
+    expect(drawnElementSize(1)).toBe(atOpen);
 
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes(
-      Array.from({ length: 30 }, (_, index) => graphCardNode(`d${index}`, `Other ${index}`)),
+      Array.from({ length: 30 }, (_, index) => graphElementNode(`d${index}`, `Other ${index}`)),
     ));
     rerenderGraph({ currentCollection: "Design" });
     await screen.findByRole("button", { name: "Other 29" });
 
-    expect(drawnCardSize(1)).toBe(atOpen);
+    expect(drawnElementSize(1)).toBe(atOpen);
     // And it does follow the zoom, proportionally — measured below the
     // ceiling, where the proportion is the only thing acting.
-    expect(drawnCardSize(2) / atOpen).toBeCloseTo(2, 5);
+    expect(drawnElementSize(2) / atOpen).toBeCloseTo(2, 5);
   });
 
-  it("holds the card size still while a node is being dragged", async () => {
+  it("holds the element size still while a node is being dragged", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
 
     fireEvent.click(screen.getByTestId("graph-node-drag"));
-    const duringDrag = drawnCardSize();
+    const duringDrag = drawnElementSize();
     // Dragging reheats the simulation and the engine stops between mouse
-    // moves; each stop used to resize every card on screen.
+    // moves; each stop used to resize every element on screen.
     fireEvent.click(screen.getByTestId("graph-engine-stop"));
     fireEvent.click(screen.getByTestId("graph-render-frame"));
 
-    expect(drawnCardSize()).toBe(duringDrag);
+    expect(drawnElementSize()).toBe(duringDrag);
   });
 
-  it("draws a card at the size the one source decides, never the bare constant", async () => {
+  it("draws an element at the size the one source decides, never the bare constant", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
 
     // Sizing lives in `graphNodeScreenSize` and is unit-tested there; what this
     // guards is that painting asks it rather than reaching for the constant,
     // which is how the hit area and the drawn square used to drift apart.
-    const painted = drawnCardSize();
+    const painted = drawnElementSize();
     expect(painted).toBeGreaterThanOrEqual(32);
     expect(painted).toBeLessThanOrEqual(100);
   });
 
-  it("lights a card's frame on hover, in the same highlight the pills use", async () => {
+  it("lights an element's frame on hover, in the same highlight the pills use", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
-    // Hovering a card also schedules its preview, which asks for the block.
-    commandMocks.getBlock.mockResolvedValue(null);
+    // Hovering an element also schedules its preview, which asks for the element.
+    commandMocks.getElement.mockResolvedValue(null);
     await renderGraphOnFakeClock();
-    const card = screen.getByRole("button", { name: "Alpha card" });
+    const node = screen.getByRole("button", { name: "Alpha element" });
 
     const strokes = (): string[] => {
       const drawn: string[] = [];
@@ -1618,27 +1618,27 @@ describe("GraphView", () => {
         measureText: () => ({ width: 40 }),
         stroke() { drawn.push(String(this.strokeStyle)); },
       };
-      const node = graphDataSpy.current?.nodes.find((n) => n.id === "element:alpha-card");
+      const node = graphDataSpy.current?.nodes.find((n) => n.id === "element:alpha-element");
       paintSpy.current?.(node as never, context as never, 1);
       return drawn;
     };
 
-    // No picture is loaded here: the card stands on the chrome with the
+    // No picture is loaded here: the element stands on the chrome with the
     // line for a frame (09.10.2026), and the pointer lights that frame.
     const rest = strokes();
     expect(rest).toHaveLength(1);
-    hoverNode(card);
+    hoverNode(node);
     const hovered = strokes();
     expect(hovered).toHaveLength(1);
     expect(hovered[0]).not.toBe(rest[0]);
   });
 
-  it("dims all but the attended collection, its cards and its membership lines, by the hover intent engine; a card dims nothing (16.10.2026)", async () => {
+  it("dims all but the attended collection, its elements and its membership lines, by the hover intent engine; an element dims nothing (16.10.2026)", async () => {
     // SPEC_GRAPH_VIEW.md, «Приглушение при наведении на коллекцию». The theme
     // probe resolves the line as a browser would: jsdom leaves `var()` as it is.
     const realComputedStyle = window.getComputedStyle.bind(window);
-    const computedStyle = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
-      const style = realComputedStyle(element, pseudo);
+    const computedStyle = vi.spyOn(window, "getComputedStyle").mockImplementation((node, pseudo) => {
+      const style = realComputedStyle(node, pseudo);
       return new Proxy(style, {
         get: (target, property) => (property === "borderTopColor"
           ? "oklch(0.9394 0 0)"
@@ -1672,15 +1672,15 @@ describe("GraphView", () => {
     ];
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes(
       [
-        graphCardNode("a", "Card A"),
-        graphCardNode("b", "Card B"),
-        graphCardNode("c", "Card C"),
+        graphElementNode("a", "Element A"),
+        graphElementNode("b", "Element B"),
+        graphElementNode("c", "Element C"),
         collection("Design"),
         collection("Research"),
       ],
       { links, visible_links: links.length, total_links: links.length },
     ));
-    commandMocks.getBlock.mockResolvedValue(null);
+    commandMocks.getElement.mockResolvedValue(null);
     try {
       await renderGraphOnFakeClock();
 
@@ -1761,7 +1761,7 @@ describe("GraphView", () => {
       expect(dimmed["element:c"]).toBe(GRAPH_CONTEXT_OPACITY);
       expect(colorOf("membership:Design:a")).toBe(lit);
       expect(colorOf("membership:Design:b")).toBe(lit);
-      // Strict: neither the wikilink between two of its cards nor a member's
+      // Strict: neither the wikilink between two of its elements nor a member's
       // line to another collection belongs to the hovered collection.
       expect(colorOf("wikilink:a:b")).not.toBe(lit);
       expect(colorOf("membership:Research:a")).not.toBe(lit);
@@ -1800,16 +1800,16 @@ describe("GraphView", () => {
       expect(alphas()).toEqual(atRest);
       expect(colorOf("wikilink:a:b")).toBe(lit);
 
-      // A selected card outside the hovered part dims like any other node.
-      fireEvent.click(node("Card C"));
+      // A selected element outside the hovered part dims like any other node.
+      fireEvent.click(node("Element C"));
       stepOnto("Design");
       await settle(HOVER_INTENT.dwellMs + 20);
       expect(alphaOf("element:c")).toBe(GRAPH_CONTEXT_OPACITY);
       leaveForCanvas("Design");
       await settle(HOVER_INTENT.leaveGraceMs + 20);
 
-      // A card dims nothing, however long the pointer rests on it.
-      stepOnto("Card A");
+      // An element dims nothing, however long the pointer rests on it.
+      stepOnto("Element A");
       await settle(HOVER_INTENT.dwellMs * 2);
       expect(alphas()).toEqual(atRest);
       expect(colorOf("wikilink:a:b")).toBe(lit);
@@ -1819,13 +1819,13 @@ describe("GraphView", () => {
     }
   });
 
-  it("draws no text under a card, selected or not", async () => {
+  it("draws no text under an element, selected or not", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     renderGraph();
-    const card = await screen.findByRole("button", { name: "Alpha card" });
-    fireEvent.click(card);
+    const button = await screen.findByRole("button", { name: "Alpha element" });
+    fireEvent.click(button);
 
     const texts: string[] = [];
     const context = {
@@ -1837,7 +1837,7 @@ describe("GraphView", () => {
       measureText: () => ({ width: 40 }),
       fillText: (value: string) => { texts.push(value); },
     };
-    const node = graphDataSpy.current?.nodes.find((n) => n.id === "element:alpha-card");
+    const node = graphDataSpy.current?.nodes.find((n) => n.id === "element:alpha-element");
     paintSpy.current?.(node as never, context as never, 1);
 
     // The selection outline says which node is selected; a caption repeated it a
@@ -1850,12 +1850,12 @@ describe("GraphView", () => {
     // equal snapshot as a fresh object. The canvas restarts its simulation
     // whenever the node array changes identity, which is the twitch the user
     // saw on every switch back to the window.
-    const card = graphCardNode("alpha-card", "Alpha card");
+    const element = graphElementNode("alpha-element", "Alpha element");
     commandMocks.listGraphSnapshot.mockImplementation(async () =>
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")));
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")));
 
     renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     const before = graphDataSpy.current?.nodes;
 
     // A refresh identical in content, exactly what a focus change produces.
@@ -1863,11 +1863,11 @@ describe("GraphView", () => {
     await waitFor(() => expect(commandMocks.listGraphSnapshot).toHaveBeenCalledTimes(2));
 
     expect(graphDataSpy.current?.nodes).toBe(before);
-    void card;
+    void element;
   });
 
   it("aims the centring force at the pinned collection, not at the origin", async () => {
-    const card = graphCardNode("alpha-card", "Alpha card");
+    const element = graphElementNode("alpha-element", "Alpha element");
     const collection: GraphNode = {
       id: "collection:Design",
       kind: "collection",
@@ -1880,10 +1880,10 @@ describe("GraphView", () => {
       preview_manifest: null,
       degree: 1,
     };
-    commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([card, collection]));
+    commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([element, collection]));
 
     const { rerenderGraph } = renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     const tick = screen.getByTestId("graph-engine-tick");
     fireEvent.click(tick);
     const resting = graphDataSpy.current?.nodes.find((node) => node.id === "collection:Design");
@@ -1927,7 +1927,7 @@ describe("GraphView", () => {
   });
 
   it("pins the opened collection where it already stands and never teleports it", async () => {
-    const card = graphCardNode("alpha-card", "Alpha card");
+    const element = graphElementNode("alpha-element", "Alpha element");
     const collection: GraphNode = {
       id: "collection:Design",
       kind: "collection",
@@ -1940,10 +1940,10 @@ describe("GraphView", () => {
       preview_manifest: null,
       degree: 1,
     };
-    commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([card, collection]));
+    commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([element, collection]));
 
     const { rerenderGraph } = renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     // One tick is what gives the nodes their resting places; without it there
     // is nothing to pin to, and the old code invented the origin instead.
     fireEvent.click(screen.getByTestId("graph-engine-tick"));
@@ -1962,7 +1962,7 @@ describe("GraphView", () => {
   });
 
   it("moves the camera once to the opened collection instead of refitting the graph", async () => {
-    const card = graphCardNode("alpha-card", "Alpha card");
+    const element = graphElementNode("alpha-element", "Alpha element");
     const collection: GraphNode = {
       id: "collection:Design",
       kind: "collection",
@@ -1975,10 +1975,10 @@ describe("GraphView", () => {
       preview_manifest: null,
       degree: 1,
     };
-    commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([card, collection]));
+    commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([element, collection]));
 
     const { rerenderGraph } = renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     const tick = screen.getByTestId("graph-engine-tick");
     fireEvent.click(tick);
     const resting = graphDataSpy.current?.nodes.find((node) => node.id === "collection:Design");
@@ -2001,7 +2001,7 @@ describe("GraphView", () => {
 
   it("derives current-route scope from the active collection without a mode switch", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     renderGraph({ currentCollection: "Design" });
 
@@ -2018,10 +2018,10 @@ describe("GraphView", () => {
 
   it("renders no graph-local search, scope selector, settings trigger or Unresolved option", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
 
     expect(screen.queryByRole("searchbox", { name: "Search graph" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Graph filters" })).not.toBeInTheDocument();
@@ -2033,10 +2033,10 @@ describe("GraphView", () => {
 
   it("reloads the projection when the settings owner passes new graph preferences", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     const { rerenderGraph } = renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
 
     rerenderGraph({
       graphPreferences: {
@@ -2055,13 +2055,13 @@ describe("GraphView", () => {
 
   it("always asks for collections, whatever an older preference object still holds (Панель графа)", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     // Saved before 11.10.2026, when collections had a switch.
     const legacy = { include_collections: false, include_wikilinks: true, include_related_notes: true };
 
     renderGraph({ graphPreferences: legacy });
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
 
     const options = commandMocks.listGraphSnapshot.mock.lastCall?.[1];
     expect(options).toEqual({
@@ -2074,7 +2074,7 @@ describe("GraphView", () => {
 
   it("asks for the graph again as soon as a switch in the Display panel changes (Панель графа)", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(
-      makeSnapshot(graphCardNode("alpha-card", "Alpha card")),
+      makeSnapshot(graphElementNode("alpha-element", "Alpha element")),
     );
     // How App wires them: the page's preferences go straight into the graph.
     function GraphWithPanel() {
@@ -2084,11 +2084,11 @@ describe("GraphView", () => {
           <GraphDisplayMenu />
           <GraphView
             vaultPath="/vault"
-            loadedBlocks={[]}
+            loadedElements={[]}
             thumbVersions={new Map()}
             graphPreferences={graphPreferences}
-            onOpenBlock={vi.fn()}
-            onOpenCardMenu={vi.fn()}
+            onOpenElement={vi.fn()}
+            onOpenElementMenu={vi.fn()}
             onNavigateCollection={vi.fn()}
             onRenameCollection={vi.fn()}
             onDeleteCollection={vi.fn()}
@@ -2098,7 +2098,7 @@ describe("GraphView", () => {
     }
     try {
       render(<GraphWithPanel />);
-      await screen.findByRole("button", { name: "Alpha card" });
+      await screen.findByRole("button", { name: "Alpha element" });
       const user = userEvent.setup();
       await user.click(screen.getByRole("button", { name: "Display options" }));
 
@@ -2136,12 +2136,12 @@ describe("GraphView", () => {
       preview_manifest: null,
       degree: 1,
     };
-    const nodes = () => [graphCardNode("alpha-card", "Alpha card"), graphCardNode("beta-card", "Beta card"), design];
+    const nodes = () => [graphElementNode("alpha-element", "Alpha element"), graphElementNode("beta-element", "Beta element"), design];
     const membership: GraphLink = {
-      id: "collection_membership|collection:Design|element:alpha-card",
+      id: "collection_membership|collection:Design|element:alpha-element",
       kind: "collection_membership",
       source: "collection:Design",
-      target: "element:alpha-card",
+      target: "element:alpha-element",
       directed: false,
       count: 1,
       target_ref: "Design",
@@ -2170,10 +2170,10 @@ describe("GraphView", () => {
 
     it("switching a kind off takes its lines away and leaves the layout and the camera where they are", async () => {
       commandMocks.listGraphSnapshot.mockImplementation(async (_scope, options) => snapshotWith(
-        options.include_wikilinks ? [membership, wikilink("alpha-card", "beta-card")] : [membership],
+        options.include_wikilinks ? [membership, wikilink("alpha-element", "beta-element")] : [membership],
       ));
       const { rerenderGraph } = renderGraph();
-      await screen.findByRole("button", { name: "Alpha card" });
+      await screen.findByRole("button", { name: "Alpha element" });
       await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
       // The first layout spends its camera plan and comes to rest.
       ticks(25);
@@ -2199,17 +2199,17 @@ describe("GraphView", () => {
       expect(screen.getByTestId("force-graph")).toHaveAttribute("data-cooldown-ticks", "Infinity");
 
       rerenderGraph({ graphPreferences: { include_wikilinks: true, include_related_notes: true } });
-      await waitFor(() => expect(lines()).toEqual([membership.id, wikilink("alpha-card", "beta-card").id]));
+      await waitFor(() => expect(lines()).toEqual([membership.id, wikilink("alpha-element", "beta-element").id]));
       expect(screen.getByTestId("force-graph")).toHaveAttribute("data-cooldown-ticks", "0");
       expect(graphMethodMocks.d3ReheatSimulation).not.toHaveBeenCalled();
     });
 
     it("lets a layout still settling run on when new lines arrive", async () => {
       commandMocks.listGraphSnapshot.mockImplementation(async (_scope, options) => snapshotWith(
-        options.include_wikilinks ? [membership, wikilink("alpha-card", "beta-card")] : [membership],
+        options.include_wikilinks ? [membership, wikilink("alpha-element", "beta-element")] : [membership],
       ));
       const { rerenderGraph } = renderGraph();
-      await screen.findByRole("button", { name: "Alpha card" });
+      await screen.findByRole("button", { name: "Alpha element" });
       ticks(3);
 
       rerenderGraph({ graphPreferences: { include_wikilinks: false, include_related_notes: true } });
@@ -2218,29 +2218,29 @@ describe("GraphView", () => {
     });
 
     it("hands over the same number of different lines", async () => {
-      commandMocks.listGraphSnapshot.mockResolvedValue(snapshotWith([membership, wikilink("alpha-card", "beta-card")]));
+      commandMocks.listGraphSnapshot.mockResolvedValue(snapshotWith([membership, wikilink("alpha-element", "beta-element")]));
       renderGraph();
-      await screen.findByRole("button", { name: "Alpha card" });
-      await waitFor(() => expect(lines()).toContain(wikilink("alpha-card", "beta-card").id));
+      await screen.findByRole("button", { name: "Alpha element" });
+      await waitFor(() => expect(lines()).toContain(wikilink("alpha-element", "beta-element").id));
 
       // A note now links the other way round: as many lines, not the same ones.
-      commandMocks.listGraphSnapshot.mockResolvedValue(snapshotWith([membership, wikilink("beta-card", "alpha-card")]));
+      commandMocks.listGraphSnapshot.mockResolvedValue(snapshotWith([membership, wikilink("beta-element", "alpha-element")]));
       act(() => {
         window.dispatchEvent(new Event("vault-refreshed"));
       });
-      await waitFor(() => expect(lines()).toEqual([membership.id, wikilink("beta-card", "alpha-card").id]));
+      await waitFor(() => expect(lines()).toEqual([membership.id, wikilink("beta-element", "alpha-element").id]));
     });
   });
 
   it("has no keyboard surface: the graph is pointer-only", async () => {
     // Selection, opening and panning are cursor gestures. A keyboard surface
     // here would promise arrows that the contract deliberately does not offer.
-    const alpha = makeBlock({ slug: "alpha-card", title: "Alpha card" });
+    const alpha = makeElement({ slug: "alpha-element", title: "Alpha element" });
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
-      graphCardNode(alpha.slug, "Alpha card", { x: 100, y: 100 }),
+      graphElementNode(alpha.slug, "Alpha element", { x: 100, y: 100 }),
     ]));
-    renderGraph({ loadedBlocks: [alpha] });
-    await screen.findByRole("button", { name: "Alpha card" });
+    renderGraph({ loadedElements: [alpha] });
+    await screen.findByRole("button", { name: "Alpha element" });
 
     expect(document.querySelector("[data-graph-keyboard-surface]")).toBeNull();
     expect(document.querySelector("[aria-label='Graph canvas'][tabindex]")).toBeNull();
@@ -2268,16 +2268,16 @@ describe("GraphView", () => {
 
   it("centers an externally selected node only after Detail closes and only when offscreen", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot(
-      graphCardNode("alpha-card", "Alpha card", { x: 2_000, y: 100 }),
+      graphElementNode("alpha-element", "Alpha element", { x: 2_000, y: 100 }),
     ));
     const { rerenderGraph } = renderGraph({
-      selectedSlug: "alpha-card",
+      selectedSlug: "alpha-element",
       detailOpen: true,
     });
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     expect(graphMethodMocks.centerAt).not.toHaveBeenCalled();
 
-    rerenderGraph({ selectedSlug: "alpha-card", detailOpen: false });
+    rerenderGraph({ selectedSlug: "alpha-element", detailOpen: false });
 
     await waitFor(() => {
       expect(graphMethodMocks.centerAt).toHaveBeenCalledWith(2_000, 100, 0);
@@ -2286,14 +2286,14 @@ describe("GraphView", () => {
 
   it("keeps the camera still when a gesture lands before the queued centring frame (В5.5)", async () => {
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot(
-      graphCardNode("alpha-card", "Alpha card", { x: 2_000, y: 100 }),
+      graphElementNode("alpha-element", "Alpha element", { x: 2_000, y: 100 }),
     ));
-    const { rerenderGraph } = renderGraph({ selectedSlug: "alpha-card", detailOpen: true });
-    await screen.findByRole("button", { name: "Alpha card" });
+    const { rerenderGraph } = renderGraph({ selectedSlug: "alpha-element", detailOpen: true });
+    await screen.findByRole("button", { name: "Alpha element" });
 
     // Closing Detail queues the centring for the next frame; the person's
     // wheel arrives first and owns the camera from then on.
-    rerenderGraph({ selectedSlug: "alpha-card", detailOpen: false });
+    rerenderGraph({ selectedSlug: "alpha-element", detailOpen: false });
     fireEvent.wheel(document.querySelector("[data-graph-view]")!);
     await new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -2303,19 +2303,19 @@ describe("GraphView", () => {
   it("drops a centring that could not run yet once a gesture takes the camera (В5.5)", async () => {
     const graph = createRef<GraphViewHandle>();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot(
-      graphCardNode("alpha-card", "Alpha card", { x: 100, y: 100 }),
+      graphElementNode("alpha-element", "Alpha element", { x: 100, y: 100 }),
     ));
     const { rerenderGraph } = renderGraph({ ref: graph });
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
 
     // The node is not in the graph yet, so the request waits.
-    act(() => graph.current?.centerOnNode("element:late-card"));
+    act(() => graph.current?.centerOnNode("element:late-element"));
     fireEvent.pointerDown(document.querySelector("[data-graph-view]")!);
 
     // The node arrives after the gesture: nothing may move the view for it.
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
-      graphCardNode("alpha-card", "Alpha card", { x: 100, y: 100 }),
-      graphCardNode("late-card", "Late card", { x: 3_000, y: 100 }),
+      graphElementNode("alpha-element", "Alpha element", { x: 100, y: 100 }),
+      graphElementNode("late-element", "Late element", { x: 3_000, y: 100 }),
     ]));
     rerenderGraph({
       ref: graph,
@@ -2324,7 +2324,7 @@ describe("GraphView", () => {
         include_related_notes: true,
       },
     });
-    await screen.findByRole("button", { name: "Late card" });
+    await screen.findByRole("button", { name: "Late element" });
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     expect(graphMethodMocks.centerAt).not.toHaveBeenCalledWith(3_000, 100, 0);
@@ -2347,15 +2347,15 @@ describe("GraphView", () => {
       degree: 1,
     });
 
-    /** The lengths of the glide back to the card as its full page closes. */
+    /** The lengths of the glide back to the element as its full page closes. */
     async function cameraGlideMs(): Promise<number[]> {
       commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot(
-        graphCardNode("alpha-card", "Alpha card", { x: 2_000, y: 100 }),
+        graphElementNode("alpha-element", "Alpha element", { x: 2_000, y: 100 }),
       ));
-      const { rerenderGraph, unmount } = renderGraph({ selectedSlug: "alpha-card", detailOpen: true });
-      await screen.findByRole("button", { name: "Alpha card" });
+      const { rerenderGraph, unmount } = renderGraph({ selectedSlug: "alpha-element", detailOpen: true });
+      await screen.findByRole("button", { name: "Alpha element" });
       motionSpies.cameraMs.length = 0;
-      rerenderGraph({ selectedSlug: "alpha-card", detailOpen: false });
+      rerenderGraph({ selectedSlug: "alpha-element", detailOpen: false });
       await waitFor(() => expect(motionSpies.cameraMs.length).toBeGreaterThan(0));
       const lengths = [...motionSpies.cameraMs];
       unmount();
@@ -2374,10 +2374,10 @@ describe("GraphView", () => {
         target_ref: null,
       }];
       commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes(
-        [graphCardNode("a", "Card A"), graphCardNode("b", "Card B"), dimCollection("Design")],
+        [graphElementNode("a", "Element A"), graphElementNode("b", "Element B"), dimCollection("Design")],
         { links, visible_links: links.length, total_links: links.length },
       ));
-      commandMocks.getBlock.mockResolvedValue(null);
+      commandMocks.getElement.mockResolvedValue(null);
       const { unmount } = await renderGraphOnFakeClock();
       motionSpies.dimMs.length = 0;
       const canvas = screen.getByTestId("force-graph");
@@ -2443,11 +2443,11 @@ describe("GraphView", () => {
     motionMocks.glide = true;
     try {
       commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot(
-        graphCardNode("alpha-card", "Alpha card", { x: 2_000, y: 100 }),
+        graphElementNode("alpha-element", "Alpha element", { x: 2_000, y: 100 }),
       ));
-      const { rerenderGraph } = renderGraph({ selectedSlug: "alpha-card", detailOpen: true });
-      await screen.findByRole("button", { name: "Alpha card" });
-      rerenderGraph({ selectedSlug: "alpha-card", detailOpen: false });
+      const { rerenderGraph } = renderGraph({ selectedSlug: "alpha-element", detailOpen: true });
+      await screen.findByRole("button", { name: "Alpha element" });
+      rerenderGraph({ selectedSlug: "alpha-element", detailOpen: false });
       await waitFor(() => expect(graphMethodMocks.centerAt).toHaveBeenCalled());
 
       fireEvent.wheel(document.querySelector("[data-graph-view]")!);
@@ -2464,11 +2464,11 @@ describe("GraphView", () => {
   it("keeps the camera where a gesture left it when a later snapshot of the same route arrives (Г5.1)", async () => {
     const collection = (ref: string) => graphCollectionNode(ref);
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
-      graphCardNode("alpha-card", "Alpha card"),
+      graphElementNode("alpha-element", "Alpha element"),
       collection("Design"),
     ]));
     const { rerenderGraph } = renderGraph({ currentCollection: "Design" });
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     // The opened collection arms the glide to its pill; the person's wheel
     // takes the camera before the glide runs.
     await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
@@ -2476,15 +2476,15 @@ describe("GraphView", () => {
 
     // A clipper save refreshes the vault: the same route, a different layout.
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
-      graphCardNode("alpha-card", "Alpha card"),
-      graphCardNode("saved-card", "Saved card"),
+      graphElementNode("alpha-element", "Alpha element"),
+      graphElementNode("saved-element", "Saved element"),
       collection("Design"),
     ]));
     graphMethodMocks.d3ReheatSimulation.mockReset();
     act(() => {
       window.dispatchEvent(new Event("vault-refreshed"));
     });
-    await screen.findByRole("button", { name: "Saved card" });
+    await screen.findByRole("button", { name: "Saved element" });
     await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
     const tick = screen.getByTestId("graph-engine-tick");
     for (let index = 0; index < 25; index += 1) fireEvent.click(tick);
@@ -2504,11 +2504,11 @@ describe("GraphView", () => {
   it("arms the camera again when the person returns to a route they had moved in (Г5.1)", async () => {
     const collection = (ref: string) => graphCollectionNode(ref);
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
-      graphCardNode("alpha-card", "Alpha card"),
+      graphElementNode("alpha-element", "Alpha element"),
       collection("Design"),
     ]));
     const { rerenderGraph } = renderGraph();
-    await screen.findByRole("button", { name: "Alpha card" });
+    await screen.findByRole("button", { name: "Alpha element" });
     await waitFor(() => expect(graphMethodMocks.d3ReheatSimulation).toHaveBeenCalled());
     fireEvent.wheel(document.querySelector("[data-graph-view]")!);
 
@@ -2530,15 +2530,15 @@ describe("GraphView", () => {
   // every frame at the last position its container heard (force-graph.mjs:
   // `pointerPos` is set by pointermove/pointerdown and never reset on leave;
   // `_animationCycle` calls `getObjUnderPointer`). So after the pointer leaves
-  // the canvas, or an open card covers it, a node drifting under that old
-  // point became hovered and opened its preview over the open card.
-  it("closes the card preview when the pointer leaves the graph", async () => {
-    const alpha = makeBlock({ slug: "alpha-card", title: "Alpha card" });
+  // the canvas, or an open element covers it, a node drifting under that old
+  // point became hovered and opened its preview over the open element.
+  it("closes the element preview when the pointer leaves the graph", async () => {
+    const alpha = makeElement({ slug: "alpha-element", title: "Alpha element" });
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
-      graphCardNode("alpha-card", "Alpha card"),
+      graphElementNode("alpha-element", "Alpha element"),
     ]));
-    const { container } = await renderGraphOnFakeClock({ loadedBlocks: [alpha] });
-    const alphaNode = screen.getByRole("button", { name: "Alpha card" });
+    const { container } = await renderGraphOnFakeClock({ loadedElements: [alpha] });
+    const alphaNode = screen.getByRole("button", { name: "Alpha element" });
 
     hoverNode(alphaNode);
     await settle();
@@ -2553,30 +2553,30 @@ describe("GraphView", () => {
     expect(preview()).not.toBeInTheDocument();
   });
 
-  it("opens no preview for a node drifting under the old pointer point while a card is open", async () => {
-    const alpha = makeBlock({ slug: "alpha-card", title: "Alpha card" });
-    const beta = makeBlock({ id: 2, slug: "beta-card", title: "Beta card" });
+  it("opens no preview for a node drifting under the old pointer point while an element is open", async () => {
+    const alpha = makeElement({ slug: "alpha-element", title: "Alpha element" });
+    const beta = makeElement({ id: 2, slug: "beta-element", title: "Beta element" });
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
-      graphCardNode("alpha-card", "Alpha card"),
-      graphCardNode("beta-card", "Beta card"),
+      graphElementNode("alpha-element", "Alpha element"),
+      graphElementNode("beta-element", "Beta element"),
     ]));
-    const { rerenderGraph } = renderGraph({ loadedBlocks: [alpha, beta] });
-    const betaNode = await screen.findByRole("button", { name: "Beta card" });
+    const { rerenderGraph } = renderGraph({ loadedElements: [alpha, beta] });
+    const betaNode = await screen.findByRole("button", { name: "Beta element" });
 
-    // A card opened over the graph (Detail, `absolute inset-0 z-10` in the
+    // An element opened over the graph (Detail, `absolute inset-0 z-10` in the
     // same <main>); the graph stays mounted under it.
-    rerenderGraph({ loadedBlocks: [alpha, beta], detailOpen: true });
-    // The layout moves (the open card was connected to a collection in the
+    rerenderGraph({ loadedElements: [alpha, beta], detailOpen: true });
+    // The layout moves (the open element was connected to a collection in the
     // sidebar, the simulation reheats): beta drifts under the old point.
     fireEvent.mouseEnter(betaNode);
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(document.querySelector("[data-graph-card-hover-preview]")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-graph-element-hover-preview]")).not.toBeInTheDocument();
   });
 
-  it("stops hearing the pointer off the graph and under an open card, and forgets what it hovered", async () => {
+  it("stops hearing the pointer off the graph and under an open element, and forgets what it hovered", async () => {
     const collection: GraphNode = {
       id: "collection:Design",
       kind: "collection",
@@ -2590,7 +2590,7 @@ describe("GraphView", () => {
       degree: 1,
     };
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes(
-      [graphCardNode("alpha-card", "Alpha card"), collection],
+      [graphElementNode("alpha-element", "Alpha element"), collection],
     ));
     const { container, rerenderGraph } = await renderGraphOnFakeClock();
     const surface = container.querySelector("[data-graph-view]")!;
@@ -2616,7 +2616,7 @@ describe("GraphView", () => {
     hoverNode(screen.getByRole("button", { name: "Design" }));
     expect(paintPill(pill()).stroke).not.toBe(resting.stroke);
 
-    // An open card covers the graph: the same as the pointer leaving.
+    // An open element covers the graph: the same as the pointer leaving.
     rerenderGraph({ detailOpen: true });
     expect(paintPill(pill()).stroke).toBe(resting.stroke);
     expect(graph()).toHaveAttribute("data-pointer-interaction", "false");
@@ -2773,7 +2773,7 @@ describe("GraphView", () => {
 
     async function renderWithPill(props: Partial<Parameters<typeof GraphView>[0]> = {}) {
       commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
-        graphCardNode("alpha-card", "Alpha card"),
+        graphElementNode("alpha-element", "Alpha element"),
         pill("Design"),
       ]));
       const view = renderGraph(props);
@@ -2789,7 +2789,7 @@ describe("GraphView", () => {
     }
 
     it("opens the sidebar row's menu at the pointer on a right click on a pill", async () => {
-      const { onOpenCardMenu } = await renderWithPill();
+      const { onOpenElementMenu } = await renderWithPill();
 
       fireEvent.contextMenu(screen.getByRole("button", { name: "Design" }));
 
@@ -2798,7 +2798,7 @@ describe("GraphView", () => {
       // The menu's corner stands on the point of the right click.
       expect(document.querySelector('[style*="left: 144px"][style*="top: 188px"]')).not.toBeNull();
       await waitFor(() => expect(commandMocks.collectionPagePath).toHaveBeenCalledWith("Design"));
-      expect(onOpenCardMenu).not.toHaveBeenCalled();
+      expect(onOpenElementMenu).not.toHaveBeenCalled();
     });
 
     it("reveals the collection's page and deletes it through the sidebar's commands", async () => {
@@ -2978,7 +2978,7 @@ describe("GraphView", () => {
 
       const input = await openRename();
       commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
-        graphCardNode("alpha-card", "Alpha card"),
+        graphElementNode("alpha-element", "Alpha element"),
         pill("Design 2"),
       ]));
       fireEvent.change(input, { target: { value: "Design 2" } });

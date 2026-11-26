@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mediaControlsClasses } from "./mediaControls";
 
 // SPEC_READING_MODE.md, Ч6.3: the copy button of a code block shows by the
-// rule of ⤢ and ⋯ of the open card's media.
+// rule of ⤢ and ⋯ of the open element's media.
 describe("mediaControlsClasses", () => {
   it("hides the controls at rest and shows them under the pointer and in focus", () => {
     const classes = mediaControlsClasses(false).split(" ");

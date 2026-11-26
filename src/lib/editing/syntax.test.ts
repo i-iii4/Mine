@@ -64,7 +64,7 @@ describe("the editor's Markdown (SPEC_EDITING.md, Л0.5)", () => {
     expect(nodes("$x^2$", NODE.InlineMathMark)).toEqual(["$", "$"]);
   });
 
-  it("reads $$ blocks, in a blockquote too, and unclosed ones to the end", () => {
+  it("reads $$ editor blocks, in a blockquote too, and unclosed ones to the end", () => {
     expect(nodes("$$\n\\int_0^1 x\n$$\n\nafter", NODE.MathBlock)).toEqual(["$$\n\\int_0^1 x\n$$"]);
     expect(nodes("> $$\n> x\n> $$\n\nout", NODE.MathBlock)).toEqual(["$$\n> x\n> $$"]);
     expect(nodes("> $$\n> x\n\nout", NODE.MathBlock)).toEqual(["$$\n> x"]);
@@ -83,8 +83,8 @@ describe("the editor's Markdown (SPEC_EDITING.md, Л0.5)", () => {
   });
 
   it("reads a block id at the end of a line after a space", () => {
-    expect(nodes("A paragraph ^abc-1", NODE.BlockId)).toEqual(["^abc-1"]);
-    expect(nodes("x^2 is not ^one here", NODE.BlockId)).toEqual([]);
+    expect(nodes("A paragraph ^abc-1", NODE.ObsidianBlockId)).toEqual(["^abc-1"]);
+    expect(nodes("x^2 is not ^one here", NODE.ObsidianBlockId)).toEqual([]);
   });
 
   it("reads GFM tables, task items and literal links", () => {

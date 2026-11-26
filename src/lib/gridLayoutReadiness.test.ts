@@ -2,20 +2,20 @@ import { describe, expect, it } from "vitest";
 import type { LightElement } from "@/types";
 import type { MasonryPosition } from "@/lib/masonryLayout";
 import {
-  blockHasExactDeterministicHeight,
+  elementHasExactDeterministicHeight,
   collectViewportFirstMeasurementBatch,
   computeCommittedEndIndex,
   createGridLayoutReadinessDiagnostics,
   generationHasExactDeterministicHeights,
 } from "./gridLayoutReadiness";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 
-function block(id: number): LightElement {
-  return lightBlock({
+function element(id: number): LightElement {
+  return lightElement({
     id,
-    slug: `block-${id}`,
+    slug: `element-${id}`,
     frontmatter_type: "article",
-    title: `Block ${id}`,
+    title: `Element ${id}`,
     url: null,
     media_file: null,
     thumbnail: null,
@@ -47,24 +47,24 @@ function position(index: number, top: number): MasonryPosition {
 
 describe("gridLayoutReadiness", () => {
   it("keeps contiguous committed prefix as diagnostics, not the only live-readiness model", () => {
-    const blocks = [block(1), block(2), block(3), block(4)];
+    const elements = [element(1), element(2), element(3), element(4)];
     const measured = new Set([1, 4]);
 
-    expect(computeCommittedEndIndex(blocks, measured, true)).toBe(0);
+    expect(computeCommittedEndIndex(elements, measured, true)).toBe(0);
     expect(measured.has(4)).toBe(true);
   });
 
-  it("prioritizes the current viewport before missing prefix blocks", () => {
-    const blocks = Array.from({ length: 12 }, (_, index) => block(index + 1));
-    const positions = blocks.map((_, index) => position(index, index * 240));
+  it("prioritizes the current viewport before missing prefix elements", () => {
+    const elements = Array.from({ length: 12 }, (_, index) => element(index + 1));
+    const positions = elements.map((_, index) => position(index, index * 240));
     const visibleItems = positions.filter((item) => item.index >= 7 && item.index <= 10);
     const measured = new Set([1, 2]);
 
     const batch = collectViewportFirstMeasurementBatch({
-      blocks,
+      elements,
       positions,
       visibleItems,
-      measuredBlockIds: measured,
+      measuredElementIds: measured,
       scrollTop: positions[8]!.top,
       viewportHeight: 260,
       targetEndIndex: 11,
@@ -75,7 +75,7 @@ describe("gridLayoutReadiness", () => {
   });
 
   it("reports viewport unmeasured backlog separately from mounted overscan backlog", () => {
-    const blocks = Array.from({ length: 6 }, (_, index) => block(index + 1));
+    const elements = Array.from({ length: 6 }, (_, index) => element(index + 1));
     const visibleItems = [
       position(1, 0),
       position(2, 240),
@@ -86,9 +86,9 @@ describe("gridLayoutReadiness", () => {
 
     const diagnostics = createGridLayoutReadinessDiagnostics({
       layoutGenerationKey: "route|width=240",
-      blocks,
+      elements,
       visibleItems,
-      measuredBlockIds: measured,
+      measuredElementIds: measured,
       committedEndIndex: 1,
       targetCommittedEndIndex: 5,
       maxVisibleIndex: 4,
@@ -100,8 +100,8 @@ describe("gridLayoutReadiness", () => {
     expect(diagnostics.layoutGenerationKey).toBe("route|width=240");
     expect(diagnostics.visibleUnmeasuredCount).toBe(2);
     expect(diagnostics.viewportUnmeasuredCount).toBe(2);
-    expect(diagnostics.measuredBlockCount).toBe(2);
-    expect(diagnostics.totalBlockCount).toBe(6);
+    expect(diagnostics.measuredElementCount).toBe(2);
+    expect(diagnostics.totalElementCount).toBe(6);
   });
 });
 
@@ -110,40 +110,40 @@ describe("exact deterministic heights", () => {
 
   /// A picture without words of its own.
   const picture = (id: number) => ({
-    ...block(id), element_kind: "media" as const, frontmatter_type: "image" as const, media_file: "a.jpg", body: "",
+    ...element(id), element_kind: "media" as const, frontmatter_type: "image" as const, media_file: "a.jpg", body: "",
   });
 
-  it("a card with no title or text to wrap is exact without word metrics", () => {
-    expect(blockHasExactDeterministicHeight(picture(1), new Map())).toBe(true);
+  it("an element with no title or text to wrap is exact without word metrics", () => {
+    expect(elementHasExactDeterministicHeight(picture(1), new Map())).toBe(true);
   });
 
-  it("a card waits for its text's metrics only where its text part is drawn", () => {
+  it("an element waits for its text's metrics only where its text part is drawn", () => {
     // SPEC_FEED_DISPLAY.md, Д15, Д31: the text a presentation draws decides
-    // it; in `media` a card with media keeps its text for the lift's caption,
+    // it; in `media` an element with media keeps its text for the lift's caption,
     // in `media-only` it shows it nowhere.
     const described = { ...picture(1), body: "Evening over the bay" };
-    expect(blockHasExactDeterministicHeight(described, new Map(), "media")).toBe(true);
-    expect(blockHasExactDeterministicHeight(described, new Map(), "media-only")).toBe(true);
-    expect(blockHasExactDeterministicHeight(described, new Map(), "cards")).toBe(false);
-    expect(blockHasExactDeterministicHeight(described, new Map([[1, widths]]), "cards")).toBe(true);
+    expect(elementHasExactDeterministicHeight(described, new Map(), "media")).toBe(true);
+    expect(elementHasExactDeterministicHeight(described, new Map(), "media-only")).toBe(true);
+    expect(elementHasExactDeterministicHeight(described, new Map(), "elements")).toBe(false);
+    expect(elementHasExactDeterministicHeight(described, new Map([[1, widths]]), "elements")).toBe(true);
   });
 
-  it("text cards are exact only once their word widths are computed", () => {
-    const article = { ...block(2), element_kind: "article" as const };
-    expect(blockHasExactDeterministicHeight(article, new Map())).toBe(false);
+  it("text elements are exact only once their word widths are computed", () => {
+    const article = { ...element(2), element_kind: "article" as const };
+    expect(elementHasExactDeterministicHeight(article, new Map())).toBe(false);
     expect(
-      blockHasExactDeterministicHeight(article, new Map([[2, widths]])),
+      elementHasExactDeterministicHeight(article, new Map([[2, widths]])),
     ).toBe(true);
   });
 
-  it("a generation is cacheable only when every text card has exact metrics", () => {
-    const blocks = [picture(1), { ...block(2), element_kind: "article" as const }];
+  it("a generation is cacheable only when every text element has exact metrics", () => {
+    const elements = [picture(1), { ...element(2), element_kind: "article" as const }];
 
-    // The text card still on the worst-clamped fallback must not be cached,
+    // The text element still on the worst-clamped fallback must not be cached,
     // otherwise its oversized height survives the arrival of word metrics.
-    expect(generationHasExactDeterministicHeights(blocks, new Map())).toBe(false);
+    expect(generationHasExactDeterministicHeights(elements, new Map())).toBe(false);
     expect(
-      generationHasExactDeterministicHeights(blocks, new Map([[2, widths]])),
+      generationHasExactDeterministicHeights(elements, new Map([[2, widths]])),
     ).toBe(true);
     expect(generationHasExactDeterministicHeights([], new Map())).toBe(true);
   });

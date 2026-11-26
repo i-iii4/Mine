@@ -36,7 +36,7 @@ describe("MathView", () => {
     vi.mocked(renderMath).mockResolvedValue({ kind: "failed", message: "KaTeX parse error: Expected '}'" });
     const inline = render(<MathView source={"\\frac{1}{"} display={false} />);
     await waitFor(() => expect(inline.container.querySelector("code[data-math-source]")).toHaveAttribute("title", "KaTeX parse error: Expected '}'"));
-    const block = render(<TooltipProvider><MathView source={"\\frac{1}{"} display /></TooltipProvider>);
-    await waitFor(() => expect(block.container.querySelector("[data-code-block]")).toHaveAttribute("title", "KaTeX parse error: Expected '}'"));
+    const element = render(<TooltipProvider><MathView source={"\\frac{1}{"} display /></TooltipProvider>);
+    await waitFor(() => expect(element.container.querySelector("[data-code-block]")).toHaveAttribute("title", "KaTeX parse error: Expected '}'"));
   });
 });

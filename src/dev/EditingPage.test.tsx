@@ -36,7 +36,7 @@ beforeAll(() => {
 });
 
 describe("the editing page (SPEC_EDITING.md, Л17)", () => {
-  it("has the editor on where nothing turns it off: the card opens straight in it (Л1, row 50.12)", () => {
+  it("has the editor on where nothing turns it off: the element opens straight in it (Л1, row 50.12)", () => {
     let seen: boolean | null = null;
     function Probe() {
       seen = useContext(NoteEditingSwitch);
@@ -57,7 +57,7 @@ describe("the editing page (SPEC_EDITING.md, Л17)", () => {
     const view = EditorView.findFromDOM(content);
     if (!view) throw new Error("no view");
     const backend = handle();
-    expect(backend.record.sessions).toContain("begin Cards/Проверка просмотрщика");
+    expect(backend.record.sessions).toContain("begin Elements/Проверка просмотрщика");
     const firstLine = view.state.doc.line(1);
     act(() => {
       view.dispatch({ changes: { from: firstLine.to, insert: "!" }, userEvent: "input.type" });

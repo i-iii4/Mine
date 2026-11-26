@@ -24,7 +24,7 @@ describe("the sidebar's filter as a drop target", () => {
     expect(target).not.toHaveAttribute("data-sidebar-search-drop-over");
   });
 
-  it("answers cards dragged in another window over it", () => {
+  it("answers elements dragged in another window over it", () => {
     expect(surface(true)).toHaveAttribute("data-sidebar-search-drop-over", "");
   });
 

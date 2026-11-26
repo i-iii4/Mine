@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import type { MasonryLayout, MasonryPosition, VisibilityIndex } from "@/lib/masonryLayout";
-import { blockHasExactDeterministicHeight } from "@/lib/gridLayoutReadiness";
+import { elementHasExactDeterministicHeight } from "@/lib/gridLayoutReadiness";
 import type { FeedShow } from "@/lib/feedDisplay";
 
 const GRID_BOTTOM_INSET_PX = 32;
@@ -14,7 +14,7 @@ const SCROLL_ANCHOR_REFERENCE_OFFSET_PX = 32;
 /// held there. Deep enough to reach without precision, shallow enough that a
 /// drag ending near the edge does not scroll by accident.
 const MARQUEE_AUTOSCROLL_ZONE_PX = 56;
-/// Speed at the outer boundary of the zone — slow enough to aim at a card.
+/// Speed at the outer boundary of the zone — slow enough to aim at an element.
 const MARQUEE_AUTOSCROLL_MIN_SPEED_PX_PER_S = 160;
 /// Speed once the pointer reaches the scrollport edge or leaves it entirely.
 const MARQUEE_AUTOSCROLL_MAX_SPEED_PX_PER_S = 1800;
@@ -61,12 +61,12 @@ export type ScrollAnchor = {
 export type ScrollAnchorSnapshot = {
   routeKey: string;
   parentWidth: number;
-  blocks: readonly LightElement[];
+  elements: readonly LightElement[];
   positions: readonly MasonryPosition[];
   /** The layout the positions are of: a new object whenever the feed was
    *  laid out anew, with the same positions or not. */
   layout: MasonryLayout;
-  /** The positions by where they stand, to find the cards on screen. */
+  /** The positions by where they stand, to find the elements on screen. */
   visibility: VisibilityIndex;
 };
 export type PendingScrollAnchor = {
@@ -102,20 +102,20 @@ export function isStationaryFeedPointerMove(event: ReactPointerEvent): boolean {
   return event.movementX === 0 && event.movementY === 0;
 }
 
-/** The position of the element `slug` in a layout of `blocks`. `place` is
+/** The position of the element `slug` in a layout of `elements`. `place` is
  *  where it is likely to stand: a list holds a slug once, so an element found
  *  there is not looked for through the list (an anchor near the end of a
  *  feed of 7 000 elements was looked for through all of them on every page
  *  that arrived). */
 export function findPositionForSlug(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightElement[],
+  elements: readonly LightElement[],
   slug: string,
   place?: number,
 ): MasonryPosition | null {
-  const at = place !== undefined && blocks[place]?.slug === slug
+  const at = place !== undefined && elements[place]?.slug === slug
     ? place
-    : blocks.findIndex((element) => element.slug === slug);
+    : elements.findIndex((element) => element.slug === slug);
   if (at < 0) return null;
   // A layout holds its positions in the list's order.
   const sameOrder = positions[at];
@@ -123,7 +123,7 @@ export function findPositionForSlug(
   return positions.find((position) => position.index === at) ?? null;
 }
 
-/** The previous or next live card of the current column. */
+/** The previous or next live element of the current column. */
 function neighborInColumn(
   live: readonly MasonryPosition[],
   current: MasonryPosition,
@@ -141,8 +141,8 @@ function neighborInColumn(
 }
 
 /**
- * The card a sideways step lands on: in the nearest column that way with a
- * live card, the one sharing the most height with the current card; on a tie
+ * The element a sideways step lands on: in the nearest column that way with a
+ * live element, the one sharing the most height with the current element; on a tie
  * or with nothing shared, the nearest by vertical gap, then the upper one.
  */
 function neighborInAdjacentColumn(
@@ -186,57 +186,57 @@ function neighborInAdjacentColumn(
 }
 
 /**
- * Where an arrow key goes from the current card (SPEC_KEYBOARD.md, «Feed»). A
- * column is the cards that share one `left`, the layout's own number, so no
+ * Where an arrow key goes from the current element (SPEC_KEYBOARD.md, «Feed»). A
+ * column is the elements that share one `left`, the layout's own number, so no
  * distance is guessed: up and down stay in the column, left and right go to
- * the adjacent column that holds a live card. Null when there is nowhere to
+ * the adjacent column that holds a live element. Null when there is nowhere to
  * go; the leftmost such column then hands the focus to the sidebar (М1).
  */
 export function findLayoutNeighborSlug(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightElement[],
+  elements: readonly LightElement[],
   currentSlug: string,
   direction: GridArrowKey,
-  liveBlockIds: ReadonlySet<number>,
+  liveElementIds: ReadonlySet<number>,
 ): string | null {
-  const current = findPositionForSlug(positions, blocks, currentSlug);
+  const current = findPositionForSlug(positions, elements, currentSlug);
   if (!current) return null;
 
   const live = positions.filter((position) => {
-    const block = blocks[position.index];
-    return block !== undefined && liveBlockIds.has(block.id);
+    const element = elements[position.index];
+    return element !== undefined && liveElementIds.has(element.id);
   });
   const neighbor = direction === "ArrowUp" || direction === "ArrowDown"
     ? neighborInColumn(live, current, direction)
     : neighborInAdjacentColumn(live, current, direction);
-  return neighbor ? blocks[neighbor.index]?.slug ?? null : null;
+  return neighbor ? elements[neighbor.index]?.slug ?? null : null;
 }
 
 /**
- * The card the opposite key returns to right after a sideways step, so ← then
+ * The element the opposite key returns to right after a sideways step, so ← then
  * → is a pair (SPEC_KEYBOARD.md, «Feed»). Null when this press is no such
- * return: another key, the focus elsewhere, another layout, or the card gone.
+ * return: another key, the focus elsewhere, another layout, or the element gone.
  */
 export function horizontalStepBackSlug(
   step: HorizontalStep | null,
   positions: readonly MasonryPosition[],
-  blocks: readonly LightElement[],
+  elements: readonly LightElement[],
   currentSlug: string,
   direction: GridArrowKey,
-  liveBlockIds: ReadonlySet<number>,
+  liveElementIds: ReadonlySet<number>,
 ): string | null {
   if (step === null || step.positions !== positions || step.to !== currentSlug) return null;
   const opposite: HorizontalArrowKey = step.direction === "ArrowLeft" ? "ArrowRight" : "ArrowLeft";
   if (direction !== opposite) return null;
-  return isLiveSlug(positions, blocks, step.from, liveBlockIds) ? step.from : null;
+  return isLiveSlug(positions, elements, step.from, liveElementIds) ? step.from : null;
 }
 
 export function firstVisibleSlug(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightElement[],
+  elements: readonly LightElement[],
   scrollTop: number,
   viewportHeight: number,
-  liveBlockIds: ReadonlySet<number>,
+  liveElementIds: ReadonlySet<number>,
   topInset: number,
 ): string | null {
   const viewportTop = scrollTop;
@@ -244,8 +244,8 @@ export function firstVisibleSlug(
   let best: MasonryPosition | null = null;
 
   for (const item of positions) {
-    const block = blocks[item.index];
-    if (!block || !liveBlockIds.has(block.id)) continue;
+    const element = elements[item.index];
+    if (!element || !liveElementIds.has(element.id)) continue;
     const itemTop = topInset + item.top;
     const itemBottom = topInset + item.bottom;
     if (itemBottom < viewportTop || itemTop > viewportBottom) continue;
@@ -258,20 +258,20 @@ export function firstVisibleSlug(
     }
   }
 
-  return best ? blocks[best.index]?.slug ?? null : null;
+  return best ? elements[best.index]?.slug ?? null : null;
 }
 
 /**
- * The card that holds the viewport while the feed around it changes: of the
- * cards of `positions` still in the feed, the one on screen nearest the
- * reference line, else the nearest one off screen. A card on screen always
- * comes before one off screen, so `positions` may be the cards on screen
+ * The element that holds the viewport while the feed around it changes: of the
+ * elements of `positions` still in the feed, the one on screen nearest the
+ * reference line, else the nearest one off screen. An element on screen always
+ * comes before one off screen, so `positions` may be the elements on screen
  * alone, in the list's order: the answer is then the whole list's, or null
  * when none of them is still in the feed.
  */
 export function findViewportPreservationAnchor(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightElement[],
+  elements: readonly LightElement[],
   currentSlugs: { has(slug: string): boolean },
   scrollTop: number,
   viewportHeight: number,
@@ -288,8 +288,8 @@ export function findViewportPreservationAnchor(
   let best: (ScrollAnchor & { score: number; itemTop: number; itemLeft: number }) | null = null;
 
   for (const position of positions) {
-    const block = blocks[position.index];
-    if (!block || !currentSlugs.has(block.slug)) continue;
+    const element = elements[position.index];
+    if (!element || !currentSlugs.has(element.slug)) continue;
 
     const itemTop = topInset + position.top;
     const itemBottom = topInset + position.bottom;
@@ -313,7 +313,7 @@ export function findViewportPreservationAnchor(
       )
     ) {
       best = {
-        slug: block.slug,
+        slug: element.slug,
         offsetTop: itemTop - viewportTop,
         place: position.index,
         score,
@@ -327,20 +327,20 @@ export function findViewportPreservationAnchor(
 }
 
 /**
- * The first card whose top edge is at or below the feed's top edge, and how
+ * The first element whose top edge is at or below the feed's top edge, and how
  * far below: what a tab remembers of its scroll (SPEC_TABS.md, В28). Ties on
- * the same top go to the leftmost card. Null when no card starts below.
+ * the same top go to the leftmost element. Null when no element starts below.
  */
-export function findFirstCardAtOrBelowTop(
+export function findFirstElementAtOrBelowTop(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightElement[],
+  elements: readonly LightElement[],
   scrollTop: number,
   topInset: number,
 ): ScrollAnchor | null {
   let best: { slug: string; itemTop: number; itemLeft: number } | null = null;
   for (const position of positions) {
-    const block = blocks[position.index];
-    if (!block) continue;
+    const element = elements[position.index];
+    if (!element) continue;
     const itemTop = topInset + position.top;
     if (itemTop < scrollTop) continue;
     if (
@@ -348,7 +348,7 @@ export function findFirstCardAtOrBelowTop(
       || itemTop < best.itemTop - 0.5
       || (Math.abs(itemTop - best.itemTop) <= 0.5 && position.left < best.itemLeft)
     ) {
-      best = { slug: block.slug, itemTop, itemLeft: position.left };
+      best = { slug: element.slug, itemTop, itemLeft: position.left };
     }
   }
   return best ? { slug: best.slug, offsetTop: best.itemTop - scrollTop } : null;
@@ -383,44 +383,44 @@ export function isPositionVisibleInViewport(
   return itemBottom >= viewportTop && itemTop <= viewportBottom;
 }
 
-/** Brings the card the keyboard focused into view. Only the arrow keys move
+/** Brings the element the keyboard focused into view. Only the arrow keys move
  *  that focus, so the scroll lands at once at every level (УД4, Л9). */
 export function scrollPositionIntoView(
-  scrollElement: HTMLElement,
+  scrollNode: HTMLElement,
   position: MasonryPosition,
   topInset: number,
 ): void {
   const padding = 32;
   const itemTop = topInset + position.top;
   const itemBottom = topInset + position.bottom;
-  const viewportTop = scrollElement.scrollTop;
-  const viewportBottom = viewportTop + scrollElement.clientHeight;
+  const viewportTop = scrollNode.scrollTop;
+  const viewportBottom = viewportTop + scrollNode.clientHeight;
   let nextTop: number | null = null;
 
   if (itemTop < viewportTop + padding) {
     nextTop = Math.max(0, itemTop - padding);
   } else if (itemBottom > viewportBottom - padding) {
-    nextTop = Math.max(0, itemBottom - scrollElement.clientHeight + padding);
+    nextTop = Math.max(0, itemBottom - scrollNode.clientHeight + padding);
   }
 
   if (nextTop !== null) {
-    scrollElement.scrollTo({ top: nextTop, behavior: scrollBehavior({ answers: true }) });
+    scrollNode.scrollTo({ top: nextTop, behavior: scrollBehavior({ answers: true }) });
   }
 }
 
-/// Whether a card may leave the skeleton: its height is exact in the feed's
+/// Whether an element may leave the skeleton: its height is exact in the feed's
 /// presentation, or the metrics pass is over. The presentation is required, not
-/// defaulted: a card with media is text-free in `media` and `media-only` and
-/// shows its text in `cards`, and judging one by the other's rules lays its
+/// defaulted: an element with media is text-free in `media` and `media-only` and
+/// shows its text in `elements`, and judging one by the other's rules lays its
 /// text out on the worst allowance and shifts the column once it is measured
 /// (SPEC_FEED_DISPLAY.md, Д15; SPEC_AUDIT_FIXES.md, В5.4).
-export function blockCanRenderFromDeterministicHeight(
-  block: LightElement,
+export function elementCanRenderFromDeterministicHeight(
+  element: LightElement,
   wordWidthsMap: ReadonlyMap<number, WordWidths>,
   wordMetricsSettled: boolean,
   show: FeedShow,
 ): boolean {
-  return blockHasExactDeterministicHeight(block, wordWidthsMap, show) || wordMetricsSettled;
+  return elementHasExactDeterministicHeight(element, wordWidthsMap, show) || wordMetricsSettled;
 }
 
 export function rectFromPoints(first: LayoutPoint, second: LayoutPoint): LayoutRect {
@@ -452,22 +452,22 @@ export function marqueeIsActive(start: LayoutPoint, current: LayoutPoint): boole
 
 export function findMarqueeSelectionSlugs(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightElement[],
+  elements: readonly LightElement[],
   rect: LayoutRect,
-  liveBlockIds: ReadonlySet<number>,
+  liveElementIds: ReadonlySet<number>,
 ): string[] {
   const selected: string[] = [];
 
   for (const candidate of positions) {
-    const block = blocks[candidate.index];
-    if (!block || !liveBlockIds.has(block.id)) continue;
+    const element = elements[candidate.index];
+    if (!element || !liveElementIds.has(element.id)) continue;
     if (rectsIntersect(rect, {
       left: candidate.left,
       top: candidate.top,
       width: candidate.width,
       height: candidate.height,
     })) {
-      selected.push(block.slug);
+      selected.push(element.slug);
     }
   }
 
@@ -475,13 +475,13 @@ export function findMarqueeSelectionSlugs(
 }
 
 export function layoutPointFromClientPoint(
-  scrollElement: HTMLElement,
+  scrollNode: HTMLElement,
   clientX: number,
   clientY: number,
 ): LayoutPoint | null {
-  const layoutElement = scrollElement.querySelector("[data-grid-layout]");
-  if (!(layoutElement instanceof HTMLElement)) return null;
-  const rect = layoutElement.getBoundingClientRect();
+  const layoutNode = scrollNode.querySelector("[data-grid-layout]");
+  if (!(layoutNode instanceof HTMLElement)) return null;
+  const rect = layoutNode.getBoundingClientRect();
   return {
     x: clientX - rect.left,
     y: clientY - rect.top,
@@ -489,10 +489,10 @@ export function layoutPointFromClientPoint(
 }
 
 export function layoutPointFromPointerEvent(
-  scrollElement: HTMLElement,
+  scrollNode: HTMLElement,
   event: ReactPointerEvent<HTMLElement>,
 ): LayoutPoint | null {
-  return layoutPointFromClientPoint(scrollElement, event.clientX, event.clientY);
+  return layoutPointFromClientPoint(scrollNode, event.clientX, event.clientY);
 }
 
 /// Vertical autoscroll speed for a held marquee drag, in CSS pixels per second.
@@ -530,7 +530,7 @@ export function isEmptyGridPointerTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return !target.closest(
     [
-      "[data-block-slug]",
+      "[data-element-slug]",
       "button",
       "a",
       "input",
@@ -543,21 +543,21 @@ export function isEmptyGridPointerTarget(target: EventTarget | null): boolean {
   );
 }
 
-export function blockSlugFromKeyboardTarget(target: EventTarget | null): string | null {
+export function elementSlugFromKeyboardTarget(target: EventTarget | null): string | null {
   if (!(target instanceof Element)) return null;
-  return target.closest("[data-block-slug]")?.getAttribute("data-block-slug") ?? null;
+  return target.closest("[data-element-slug]")?.getAttribute("data-element-slug") ?? null;
 }
 
 export function isPassiveGridKeyboardTarget(
   target: EventTarget | null,
-  scrollElement: HTMLElement | null,
+  scrollNode: HTMLElement | null,
 ): boolean {
   if (!(target instanceof HTMLElement)) return target === document.body;
-  if (target === document.body || target === scrollElement) return true;
-  if (!scrollElement?.contains(target)) return false;
+  if (target === document.body || target === scrollNode) return true;
+  if (!scrollNode?.contains(target)) return false;
   return !target.closest(
     [
-      "[data-block-slug]",
+      "[data-element-slug]",
       "button",
       "a",
       "input",
@@ -572,11 +572,11 @@ export function isPassiveGridKeyboardTarget(
 
 export function isLiveSlug(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightElement[],
+  elements: readonly LightElement[],
   slug: string,
-  liveBlockIds: ReadonlySet<number>,
+  liveElementIds: ReadonlySet<number>,
 ): boolean {
-  const position = findPositionForSlug(positions, blocks, slug);
-  const block = position ? blocks[position.index] : null;
-  return Boolean(block && liveBlockIds.has(block.id));
+  const position = findPositionForSlug(positions, elements, slug);
+  const element = position ? elements[position.index] : null;
+  return Boolean(element && liveElementIds.has(element.id));
 }

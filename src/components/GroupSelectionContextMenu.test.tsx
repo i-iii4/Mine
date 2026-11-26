@@ -5,11 +5,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
 import { MENU_PANEL_TO_SOURCE_EVENT } from "@/lib/menuPanelProtocol";
 import { resetMenuPanelSourceForTests } from "@/lib/menuPanelSource";
-import { lightBlock } from "@/test/blocks";
+import { lightElement } from "@/test/elements";
 import type { MenuPanelToSource, MenuSpec } from "@/types";
 import { GroupSelectionPointMenuHost, type GroupSelectionPointMenuHandle } from "./GroupSelectionContextMenu";
 
-const selection = [lightBlock({ slug: "one", collections: ["alpha"] }), lightBlock({ slug: "two", collections: ["alpha"] })];
+const selection = [lightElement({ slug: "one", collections: ["alpha"] }), lightElement({ slug: "two", collections: ["alpha"] })];
 
 /** The selection's menu on the page, opened at a point as a right click
  *  opens it with the menu mode Web. */
@@ -18,14 +18,14 @@ function openMenu(onBatchSetTag: () => Promise<boolean>, onClearSelection: () =>
   render(
     <GroupSelectionPointMenuHost
       handleRef={handle}
-      selectedBlocks={selection}
+      selectedElements={selection}
       tags={[{ tag: "alpha", count: 2 }]}
       currentTag="alpha"
-      onLoadBlockTags={vi.fn(async () => new Map())}
+      onLoadElementTags={vi.fn(async () => new Map())}
       onBatchSetTag={onBatchSetTag}
       onCreateAndAssignBatch={vi.fn()}
       onRequestDeleteSelection={vi.fn()}
-      onMergeSelectedBlocks={vi.fn()}
+      onMergeSelectedElements={vi.fn()}
       onClearSelection={onClearSelection}
     />,
   );
@@ -76,14 +76,14 @@ describe("the selection's right click menu in the menu panel", () => {
       <StrictMode>
         <GroupSelectionPointMenuHost
           handleRef={handle}
-          selectedBlocks={selection}
+          selectedElements={selection}
           tags={[{ tag: "alpha", count: 2 }, { tag: "beta", count: 0 }]}
           currentTag="alpha"
-          onLoadBlockTags={vi.fn(async () => new Map([["one", ["alpha"]], ["two", ["alpha"]]]))}
+          onLoadElementTags={vi.fn(async () => new Map([["one", ["alpha"]], ["two", ["alpha"]]]))}
           onBatchSetTag={handlers.onBatchSetTag ?? vi.fn(async () => true)}
           onCreateAndAssignBatch={vi.fn()}
           onRequestDeleteSelection={vi.fn()}
-          onMergeSelectedBlocks={handlers.onMerge ?? vi.fn()}
+          onMergeSelectedElements={handlers.onMerge ?? vi.fn()}
           onClearSelection={handlers.onClearSelection ?? vi.fn()}
         />
       </StrictMode>,
@@ -128,7 +128,7 @@ describe("the selection's right click menu in the menu panel", () => {
     const update = invokes("menu_panel_update").at(-1) as { spec: MenuSpec };
     const connect = update.spec.entries.find((entry) => entry.kind === "submenu");
     const picker = connect?.kind === "submenu" ? connect.content.entries[0] : undefined;
-    // Both cards are in alpha: it is ticked.
+    // Both elements are in alpha: it is ticked.
     expect(picker?.kind === "widget" && picker.widget.kind === "batch_collection_picker" && picker.widget.in_all).toEqual(["alpha"]);
   });
 

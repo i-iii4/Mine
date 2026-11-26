@@ -27,7 +27,7 @@ const css = readFileSync(path.join(process.cwd(), "src/styles/global.css"), "utf
 type Tokens = Record<string, string>;
 
 /** The custom properties of the first rule after `opening`; theme rules
- *  hold no nested blocks, so the rule ends at the first closing brace. */
+ *  hold no nested rules, so the rule ends at the first closing brace. */
 function ruleTokens(opening: RegExp): Tokens {
   const match = opening.exec(css);
   if (!match) throw new Error(`rule not found: ${opening}`);
@@ -110,12 +110,12 @@ describe("colour arithmetic", () => {
   });
 });
 
-describe("theme blocks", () => {
-  it("keeps the default light block equal to the explicit light theme", () => {
+describe("theme rules", () => {
+  it("keeps the default light rule equal to the explicit light theme", () => {
     for (const [name, value] of Object.entries(LIGHT_THEME)) expect(LIGHT[name], name).toBe(value);
   });
 
-  it("keeps the system dark block equal to the explicit dark theme", () => {
+  it("keeps the system dark rule equal to the explicit dark theme", () => {
     for (const [name, value] of Object.entries(DARK)) expect(DARK_SCHEME[name], name).toBe(value);
   });
 });
@@ -199,13 +199,13 @@ describe("tokens follow the colour rules", () => {
     expect(lightness(DARK["--border-accent"])).toBeCloseTo(CANVAS.dark + darkSignalDelta(CANVAS.light - focusLight, "line"), 2);
     // The wash on a picture for hover, selection and keyboard focus (user's
     // decision of 05.11.2026): the whole step 2 s of an area signal in both themes.
-    expect(percent(LIGHT["--graphic-card-focus-alpha"])).toBeCloseTo(alphaForDelta(FG.light, CANVAS.light, 2 * QUIET) * 100, 1);
-    expect(percent(DARK["--graphic-card-focus-alpha"])).toBeCloseTo(alphaForDelta(FG.dark, CANVAS.dark, darkSignalDelta(2 * QUIET, "area")) * 100, 1);
-    expect(LIGHT["--graphic-card-focus-alpha"]).toBe("8.17%");
-    expect(DARK["--graphic-card-focus-alpha"]).toBe("10.92%");
-    // One value: no second wash token in any theme block.
-    expect(css).not.toContain("--card-hover-tint");
-    expect(css).toContain("--graphic-card-focus-overlay: color-mix(in srgb, var(--foreground) var(--graphic-card-focus-alpha), transparent);");
+    expect(percent(LIGHT["--graphic-element-focus-alpha"])).toBeCloseTo(alphaForDelta(FG.light, CANVAS.light, 2 * QUIET) * 100, 1);
+    expect(percent(DARK["--graphic-element-focus-alpha"])).toBeCloseTo(alphaForDelta(FG.dark, CANVAS.dark, darkSignalDelta(2 * QUIET, "area")) * 100, 1);
+    expect(LIGHT["--graphic-element-focus-alpha"]).toBe("8.17%");
+    expect(DARK["--graphic-element-focus-alpha"]).toBe("10.92%");
+    // One value: no second wash token in any theme rule.
+    expect(css).not.toContain("--element-hover-tint");
+    expect(css).toContain("--graphic-element-focus-overlay: color-mix(in srgb, var(--foreground) var(--graphic-element-focus-alpha), transparent);");
   });
 
   it("derives the destructive button: a flat fill of 2 s and 3 s, its text K5 on the hover fill (3.8)", () => {
@@ -391,7 +391,7 @@ describe("tokens follow the colour rules", () => {
         if (!selector.startsWith(".hljs-")) continue;
         const ours = article.get(selector);
         if (!declarations.color) {
-          // What the theme leaves alone keeps the block's own text.
+          // What the theme leaves alone keeps the code block's own text.
           expect(ours, `${file} ${selector}`).toBeUndefined();
           continue;
         }
@@ -412,9 +412,9 @@ describe("tokens follow the colour rules", () => {
     expect(percent(DARK["--glass-bg"])).toBeCloseTo((1 - darkAlpha(K8)) * 100, 1);
   });
 
-  it("derives the light tokens that follow the canvas: the block of today from 1", () => {
+  it("derives the light tokens that follow the canvas: the rule of today from 1", () => {
     const white = deriveLightLadder(CANVAS.light);
-    // The derivation is the law: at the canvas of 1 it gives the light block.
+    // The derivation is the law: at the canvas of 1 it gives the light rule.
     for (const [name, value] of Object.entries(white)) {
       if (value.includes("%")) expect(percent(value), name).toBeCloseTo(percent(LIGHT[name]), 1);
       else expect(lightness(value), name).toBeCloseTo(lightness(LIGHT[name]), 2);

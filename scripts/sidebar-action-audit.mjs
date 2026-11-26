@@ -22,7 +22,7 @@ const vite = await startAuditVite([{
       import {Sidebar} from "/src/components/Sidebar.tsx";
       import {useSidebarKeyboardFocus} from "/src/hooks/useSidebarKeyboardFocus.ts";
       import {buildSidebarSearchNavigationRows} from "/src/lib/sidebarSearch.ts";
-      import {setCollectionMemberships,setHoveredCard,setSelectedCards} from "/src/lib/collectionHover.ts";
+      import {setCollectionMemberships,setHoveredElement,setSelectedElements} from "/src/lib/collectionHover.ts";
       import {writeSidebarWidth} from "/src/lib/sidebarWidth.ts";
       import {TooltipProvider} from "/src/components/ui/tooltip.tsx";
       import "/src/styles/global.css";
@@ -36,9 +36,9 @@ const vite = await startAuditVite([{
       const GRAPH=new URLSearchParams(location.search).has("graph");
       if(SELECTION){
         setCollectionMemberships([{element_id:7,tag:"alpha"},{element_id:8,tag:"alpha"},{element_id:7,tag:"gamma"}]);
-        setSelectedCards([{id:7,slug:"one"},{id:8,slug:"two"}]);
+        setSelectedElements([{id:7,slug:"one"},{id:8,slug:"two"}]);
       }
-      window.hoverCard=()=>{setCollectionMemberships([{element_id:7,tag:"alpha"}]);setHoveredCard(7);};
+      window.hoverCard=()=>{setCollectionMemberships([{element_id:7,tag:"alpha"}]);setHoveredElement(7);};
       writeSidebarWidth((new URLSearchParams(location.search).get("width")??"600")+"px");
       function Fixture(){
         const [linked,setLinked]=React.useState(["alpha","gamma"]);
@@ -46,7 +46,7 @@ const vite = await startAuditVite([{
         const [order,setOrder]=React.useState(TAGS);
         const fieldRef=React.useRef(null);
         const focus=useSidebarKeyboardFocus({
-          rows:buildSidebarSearchNavigationRows(order,query),currentRowKey:"tag:alpha",feedOnScreen:!GRAPH,cardOpen:!FEED,sidebarShown:true,
+          rows:buildSidebarSearchNavigationRows(order,query),currentRowKey:"tag:alpha",feedOnScreen:!GRAPH,elementOpen:!FEED,sidebarShown:true,
           openedForKeyboard:false,setOpenedForKeyboard:noop,
           filterQuery:query,setFilterQuery:setQuery,filterFieldRef:fieldRef,
           moveRow:(rowKey,direction)=>{
@@ -71,9 +71,9 @@ const vite = await startAuditVite([{
           React.createElement(DndContext,null,React.createElement(Sidebar,{
             width:600,collapsed:false,widthAnimating:false,
             orderedTags:order,searchQuery:query,
-            channelPreviews:new Map(),totalBlocks:18,isDropDragging:false,isCreatingChannel:false,
+            channelPreviews:new Map(),totalElements:18,isDropDragging:false,isCreatingChannel:false,
             onSetCreatingChannel:noop,onDeleteTag:noop,onRenameTag:noop,onCreateChannel:noop,
-            linkedBlockSlug:FEED?null:"audit",linkedTags:linked,
+            linkedElementSlug:FEED?null:"audit",linkedTags:linked,
             onBatchSetTag:SELECTION?noop:undefined,
             onToggleLinkedTag:(_slug,tag,has)=>setLinked(has?linked.filter((t)=>t!==tag):[...linked,tag]),
             keyboardFocusRowKey:focus.rowKey

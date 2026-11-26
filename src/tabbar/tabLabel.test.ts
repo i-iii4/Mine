@@ -23,7 +23,7 @@ describe("tab label (В47)", () => {
     expect(tabLabel({ space_name: "Mine", place: "@kotecinho", element: null })).toBe("@kotecinho");
   });
 
-  it("names the open card, the deepest place, in a collection or on Everything", () => {
+  it("names the open element, the deepest place, in a collection or on Everything", () => {
     expect(tabLabel({ space_name: "Mine", place: "Beautiful web", element: "Stripe homepage" })).toBe("Stripe homepage");
     expect(tabLabel({ space_name: "Mine", place: null, element: "Stripe homepage" })).toBe("Stripe homepage");
   });
@@ -33,7 +33,7 @@ describe("tab label (В47)", () => {
     expect(CHOOSE_SPACE_LABEL).toBe("Choose Space");
   });
 
-  it("ignores a collection or a card without a space", () => {
-    expect(tabLabel({ space_name: null, place: "Stale", element: "Stale card" })).toBe(CHOOSE_SPACE_LABEL);
+  it("ignores a collection or an element without a space", () => {
+    expect(tabLabel({ space_name: null, place: "Stale", element: "Stale element" })).toBe(CHOOSE_SPACE_LABEL);
   });
 });

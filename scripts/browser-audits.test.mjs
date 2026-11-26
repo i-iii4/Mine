@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { createAuditRunner, failureLine, failureReport } from './browser-audit-runner.mjs';
+import { createAuditRunner, failureLine, failureReport, skipsSpeedAudits } from './browser-audit-runner.mjs';
 
 /** A sink for the audits' output, which the runner passes on as it comes. */
 function sink() {
@@ -106,4 +106,25 @@ test('the first line of an error: its name, else FAIL, else the last line of std
   assert.equal(failureLine('PASS a\nFAIL b: the row\n', 'a note\n', { code: 1, signal: null }), 'FAIL b: the row');
   assert.equal(failureLine('', 'measuring again\nthe frame is late\n\nNode.js v22.0.0\n', { code: 1, signal: null }), 'the frame is late');
   assert.equal(failureLine('PASS a\n', '', { code: null, signal: 'SIGKILL' }), 'exit code=null signal=SIGKILL');
+});
+
+test('a run between parts leaves the speed audits out and says so; a run before a push keeps them', async t => {
+  const { audit, ran } = auditFolder(t);
+  const plain = audit('plain', `console.log('PASS plain');`);
+  const timed = audit('timed', `console.log('PASS timed');`);
+  const between = sink();
+  const partRun = createAuditRunner({ stdout: between, stderr: sink(), skipSpeed: true });
+  await partRun.runAudit(plain, {});
+  await partRun.runAudit(timed, {}, () => {}, [], { speed: true });
+  assert.equal(partRun.finish(), 0);
+  assert.deepEqual(ran(), ['plain']);
+  assert.ok(between.text.includes(`SKIP ${timed}: a speed audit`), between.text);
+
+  const pushRun = createAuditRunner({ stdout: sink(), stderr: sink() });
+  await pushRun.runAudit(timed, {}, () => {}, [], { speed: true });
+  assert.equal(pushRun.finish(), 0);
+  assert.deepEqual(ran(), ['plain', 'timed']);
+
+  assert.equal(skipsSpeedAudits({ MINE_BROWSER_AUDITS_SKIP_SPEED: '1' }), true);
+  assert.equal(skipsSpeedAudits({}), false);
 });

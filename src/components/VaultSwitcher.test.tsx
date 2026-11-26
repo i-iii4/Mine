@@ -248,7 +248,7 @@ describe("VaultSwitcher", () => {
 
     for (const name of ["Reveal in Finder", "Copy Path", "Add space"]) {
       const action = screen.getByRole("menuitem", { name });
-      const slot = action.querySelector("[data-card-menu-icon-slot]");
+      const slot = action.querySelector("[data-menu-icon-slot]");
       expect(slot).not.toBeNull();
       // Leading position: the slot is the first child, so the icon sits left of
       // the label the way ordinary menu rows are built.
@@ -261,7 +261,7 @@ describe("VaultSwitcher", () => {
 
     // One text column through the whole menu: the row keeps the slot, empty.
     const row = screen.getByRole("menuitem", { name: "Тест" });
-    const rowSlot = row.querySelector("[data-card-menu-icon-slot]");
+    const rowSlot = row.querySelector("[data-menu-icon-slot]");
     expect(rowSlot).not.toBeNull();
     expect(rowSlot?.querySelector("svg")).toBeNull();
   });
@@ -1048,9 +1048,9 @@ describe("the space menu in the menu panel", () => {
     expect(invokes("menu_panel_close")).toEqual([expect.objectContaining({ menu: 1, reason: "source" })]);
   });
 
-  // As the card menu's Copy Path: a write that fails goes to Mine's log under
+  // As the element menu's Copy Path: a write that fails goes to Mine's log under
   // its words, and the screen shows nothing (src/lib/clipboard.ts).
-  it("logs a copy of the path that failed under the card menu's words", async () => {
+  it("logs a copy of the path that failed under the element menu's words", async () => {
     vi.mocked(writeText).mockRejectedValueOnce(new Error("The clipboard is busy."));
     await openInPanel();
     ask({ kind: "copy_current_space_path" });

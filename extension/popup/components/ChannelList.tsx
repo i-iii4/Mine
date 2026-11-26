@@ -53,7 +53,7 @@ export function ChannelList({
           {!loading && onRetry && <Button variant="ghost" onClick={onRetry}>Retry</Button>}
         </div>
       ) : <CollectionPicker
-        blockSlug="__clipper__"
+        elementSlug="__clipper__"
         selectedTags={selectedTags}
         tags={tags}
         onToggleTag={(_slug, tag) => onToggle(tag)}

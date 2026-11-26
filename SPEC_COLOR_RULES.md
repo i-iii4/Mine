@@ -215,7 +215,7 @@ macOS следует за полосой вкладок (`--accent`): 245 в с�
 | 1¼ s в светлой, 1¾ s в тёмной | выбранный сегмент пилюли, лицо кнопки со своим шагом (`--pill-chosen-elevation`, без слоя состояния): на четверть шага (светлая) и три четверти шага (тёмная) ярче дорожки, которая сама есть слой состояния 1 s, ровно подложка наведения; края стиля кнопок от этого лица; единственная ступень, разная в двух темах (решение пользователя 07.10.2026) | площадная | поверхность под пилюлей, не дорожка |
 | 2 s | плоская заливка контрола `--component-fill` (`--elevation-rest`) | площадная | поверхность под ней |
 | 3 s | плоская заливка под слоем состояния (`--elevation-hover`) | площадная | поверхность под ней |
-| 2 s | заливка на изображении `--graphic-card-focus-overlay` для выделения и фокуса (решение пользователя 05.11.2026) | площадная | холст |
+| 2 s | заливка на изображении `--graphic-element-focus-overlay` для выделения и фокуса (решение пользователя 05.11.2026) | площадная | холст |
 
 Линия равна самой яркой зоне, которую она разделяет, плюс один линейный шаг:
 светлая 0.9694 − 0.03 = 0.9394, тёмная 0.20 + 0.03 / 0.7 = 0.243. Рамка поля
@@ -400,8 +400,8 @@ GitHub Light и GitHub Dark точно. Источник: файлы `styles/git
 | `--ring`, `--sidebar-ring` | вторичная ступень, непрозрачная на холсте: L 0.568 / 0.757 | 119 | 176 |
 | `--border-accent` | по Р1 а: К6 на холсте, L 0.669 / 0.612 | 149 | 132 |
 | `--feed-selection-frame` | основная ступень | 10 | 250 |
-| `--card-frame-color` | ссылка на линию, `--border-accent` или рамку выбора | следует | следует |
-| `--graphic-card-focus-alpha` → `--graphic-card-focus-overlay` | 2 s на холсте в обеих темах, площадная: основной цвет 8.17% / 10.92% (решение пользователя 05.11.2026, раньше 3 s, 12.21% / 16.93%) | 235 | 35 |
+| `--element-frame-color` | ссылка на линию, `--border-accent` или рамку выбора | следует | следует |
+| `--graphic-element-focus-alpha` → `--graphic-element-focus-overlay` | 2 s на холсте в обеих темах, площадная: основной цвет 8.17% / 10.92% (решение пользователя 05.11.2026, раньше 3 s, 12.21% / 16.93%) | 235 | 35 |
 
 Заливка на изображении стоит на 2 s в обеих темах (решение пользователя 05.11.2026).
 Это целый шаг закона для площадного сигнала между слоем состояния 1 s и прежними
@@ -478,7 +478,7 @@ GitHub Light и GitHub Dark точно. Источник: файлы `styles/git
 | Токен | Почему |
 |---|---|
 | `--primary-hover`, `--primary-active` | нигде не используются, есть только ссылка в `@theme` |
-| `--card-hover-overlay` | прозрачен в обеих темах, слой ничего не рисует; потребитель есть (`CardHoverMenu.tsx` его читает), поэтому удаляется вместе с этим чтением |
+| `--element-hover-overlay` | прозрачен в обеих темах, слой ничего не рисует; потребитель есть (`ElementHoverMenu.tsx` его читает), поэтому удаляется вместе с этим чтением |
 | `--glass-border` | нигде не используется |
 | `--chart-1` … `--chart-5` | нигде не используются |
 
@@ -514,7 +514,7 @@ GitHub Light и GitHub Dark точно. Источник: файлы `styles/git
 | [thumbWorker.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/workers/thumbWorker.ts>), фон превью статьи | #ffffff | холст светлой темы К1 (превью это содержимое) |
 | [SearchOverlay.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/components/SearchOverlay.tsx>), тень | чёрный 12% и 40% | ступень К11 |
 | [SearchOverlay.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/components/SearchOverlay.tsx>), затемнение | общая подложка `.modal-scrim` с 16.10.2026 (до неё `bg-black/50`) | решено: подложка по 3.9.1 |
-| [DeleteBlockDialog.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/components/DeleteBlockDialog.tsx>), подпись файла поверх миниатюры | холст 80% (`bg-background/80`) | закона для подписи поверх изображения нет |
+| [DeleteElementDialog.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/components/DeleteElementDialog.tsx>), подпись файла поверх миниатюры | холст 80% (`bg-background/80`) | закона для подписи поверх изображения нет |
 | Маски: [tabbar.css](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/tabbar/tabbar.css>), [edgeFade.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/lib/edgeFade.ts>) | чёрный как носитель прозрачности | вне правил цвета (3.9) |
 
 ## 6. Самопроверка

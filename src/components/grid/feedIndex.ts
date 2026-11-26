@@ -1,15 +1,15 @@
 import type { LightElement } from "@/types";
 
-// The feed's cards by id and by slug, made from the index of the list before
-// when the list only grew (SPEC_GRID.md, «Кэш при карточке и продолжение
+// The feed's elements by id and by slug, made from the index of the list before
+// when the list only grew (SPEC_GRID.md, «Кэш при элементе и продолжение
 // раскладки»): a page added to the end adds its own rows to the rows the
 // index before reads (`GrowingRows`), and a list read again with the same
 // rows keeps the index as it is.
 
 /** How a list grew out of another: rows replaced in place by rows of the same
- *  card, and rows added at the end. */
+ *  element, and rows added at the end. */
 export interface ListGrowth {
-  /** Places whose row is another object of the same card (the same id). */
+  /** Places whose row is another object of the same element (the same id). */
   readonly replaced: readonly number[];
   /** The place of the first added row; the list's length when none is. */
   readonly from: number;
@@ -48,8 +48,8 @@ function readGrowth(previous: readonly LightElement[], list: readonly LightEleme
 
 export interface FeedIndex {
   /** The list the index is of. */
-  blocks: readonly LightElement[];
-  /** The id of every card. */
+  elements: readonly LightElement[];
+  /** The id of every element. */
   ids: ReadonlySet<number>;
   bySlug: ReadonlyMap<string, LightElement>;
 }
@@ -200,7 +200,7 @@ const grownRowsOf = new WeakMap<FeedIndex, GrowingRows>();
 
 function grownIndex(list: readonly LightElement[], grown: GrowingRows): FeedIndex {
   const index: FeedIndex = {
-    blocks: list,
+    elements: list,
     ids: new GrownIds(grown, grown.rows.length, grown.placeById.size),
     bySlug: new GrownSlugs(grown, grown.rows.length, grown.placeBySlug.size),
   };
@@ -220,22 +220,22 @@ function indexWhole(list: readonly LightElement[]): FeedIndex {
     ids.add(row.id);
     bySlug.set(row.slug, row);
   }
-  return { blocks: list, ids, bySlug };
+  return { elements: list, ids, bySlug };
 }
 
 function indexFeedAnew(list: readonly LightElement[], previous?: FeedIndex | null): FeedIndex {
-  const growth = previous ? listGrowth(previous.blocks, list) : null;
+  const growth = previous ? listGrowth(previous.elements, list) : null;
   if (!previous || growth === null) return indexWhole(list);
 
   const added = growth.from < list.length;
-  if (!added && growth.replaced.length === 0) return { blocks: list, ids: previous.ids, bySlug: previous.bySlug };
+  if (!added && growth.replaced.length === 0) return { elements: list, ids: previous.ids, bySlug: previous.bySlug };
   // A page added to the end of the list whose rows the previous index reads
   // up to the last: the page joins those rows.
   const grown = grownRowsOf.get(previous);
   if (
     growth.replaced.length === 0
     && grown !== undefined
-    && grown.rows.length === previous.blocks.length
+    && grown.rows.length === previous.elements.length
     && grown.add(list, growth.from)
   ) {
     return grownIndex(list, grown);
@@ -250,10 +250,10 @@ function indexFeedAnew(list: readonly LightElement[], previous?: FeedIndex | nul
   const bySlug = new Map(previous.bySlug);
   for (const index of growth.replaced) {
     // A renamed element arrives under another slug.
-    const was = previous.blocks[index]!.slug;
-    if (was !== list[index]!.slug && bySlug.get(was) === previous.blocks[index]) bySlug.delete(was);
+    const was = previous.elements[index]!.slug;
+    if (was !== list[index]!.slug && bySlug.get(was) === previous.elements[index]) bySlug.delete(was);
   }
   for (const index of growth.replaced) bySlug.set(list[index]!.slug, list[index]!);
   for (let index = growth.from; index < list.length; index += 1) bySlug.set(list[index]!.slug, list[index]!);
-  return { blocks: list, ids, bySlug };
+  return { elements: list, ids, bySlug };
 }

@@ -5,23 +5,23 @@ import { EditorView } from "@codemirror/view";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { Detail, preloadNoteEditor } from "@/components/Detail";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { deriveCardContent } from "@/lib/cardLayout";
+import { deriveElementContent } from "@/lib/elementLayout";
 import { beginNoteEdit, noteBodyState, saveNoteBody } from "@/lib/commands";
 import { parseReadingSyntax } from "@/lib/reading/syntax";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import type { IndexedElement, SaveNoteBodyParams } from "@/types";
 import { NoteEditingSwitch } from "./noteEditingSwitch";
 
 // SPEC_EDITING.md, Л14: while the editor holds the note, a keystroke's write
-// parses no whole body anywhere on its way through the open card, and no
-// derivation of the card's content goes through it: the reading mode's
-// derivations keep the card they read, the editor's pictures count their
+// parses no whole body anywhere on its way through the open element, and no
+// derivation of the element's content goes through it: the reading mode's
+// derivations keep the element they read, the editor's pictures count their
 // place only when an action asks.
 
-vi.mock("@/lib/cardLayout", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@/lib/cardLayout")>();
-  return { ...original, deriveCardContent: vi.fn(original.deriveCardContent) };
+vi.mock("@/lib/elementLayout", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/elementLayout")>();
+  return { ...original, deriveElementContent: vi.fn(original.deriveElementContent) };
 });
 
 vi.mock("@/lib/reading/syntax", async (importOriginal) => {
@@ -46,7 +46,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
 
 vi.mock("@/lib/commands", () => ({
   reportSourceVideoPointer: vi.fn(async () => undefined),
-  getBlock: vi.fn(async () => null),
+  getElement: vi.fn(async () => null),
   resolveNoteLink: vi.fn(async () => null),
   toggleTaskItem: vi.fn(),
   beginNoteEdit: vi.fn(),
@@ -64,10 +64,10 @@ vi.mock("@/lib/commands", () => ({
   startSourceVideoDownload: vi.fn(async () => null),
   cancelSourceVideoDownload: vi.fn(async () => null),
   sourceVideoDownloadStatus: vi.fn(async () => null),
-  listCardAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
+  listElementAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
 }));
 
-const SLUG = "Cards/Long";
+const SLUG = "Elements/Long";
 
 /** A note whose whole parse would be noticed: a long table, a picture, a
  *  video of the body, text around them. */
@@ -81,8 +81,8 @@ const BODY = [
 
 beforeAll(async () => {
   installCodeMirrorLayoutStubs();
-  // The editor's part of the bundle is loaded before the card opens, as the
-  // card's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
+  // The editor's part of the bundle is loaded before the element opens, as the
+  // element's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
   // when its session opens, not after the module's import, whose time
   // depends on how busy the machine is.
   await preloadNoteEditor();
@@ -90,19 +90,19 @@ beforeAll(async () => {
 
 let disk = { body: BODY, hash: "hash-0" };
 
-function cardOf(body: string, hash: string): IndexedElement {
-  return indexedBlock({ slug: SLUG, body, body_hash: hash, display_title: "Long" });
+function elementOf(body: string, hash: string): IndexedElement {
+  return indexedElement({ slug: SLUG, body, body_hash: hash, display_title: "Long" });
 }
 
 beforeEach(() => {
   disk = { body: BODY, hash: "hash-0" };
-  vi.mocked(beginNoteEdit).mockImplementation(async () => cardOf(disk.body, disk.hash));
+  vi.mocked(beginNoteEdit).mockImplementation(async () => elementOf(disk.body, disk.hash));
   vi.mocked(noteBodyState).mockImplementation(async () => ({ body: disk.body, body_hash: disk.hash }));
   let writes = 0;
   vi.mocked(saveNoteBody).mockImplementation(async (params: SaveNoteBodyParams) => {
     writes += 1;
     disk = { body: params.body, hash: `hash-${writes}` };
-    return { element: cardOf(params.body, disk.hash), split_changed: false, unchanged: false };
+    return { element: elementOf(params.body, disk.hash), split_changed: false, unchanged: false };
   });
 });
 
@@ -115,20 +115,20 @@ function wholeBodyParses(): number {
   return inputs.filter((text) => text.length >= BODY.length / 2).length;
 }
 
-/** The derivations of the card's content (its preview text, its media) from
+/** The derivations of the element's content (its preview text, its media) from
  *  a whole body since the spies were cleared. */
 function wholeBodyDerivations(): number {
-  return vi.mocked(deriveCardContent).mock.calls.filter(([card]) => card.body.length >= BODY.length / 2).length;
+  return vi.mocked(deriveElementContent).mock.calls.filter(([element]) => element.body.length >= BODY.length / 2).length;
 }
 
 describe("a keystroke's write while editing (SPEC_EDITING.md, Л14)", () => {
-  it("parses no whole body in the open card and derives nothing from one", async () => {
+  it("parses no whole body in the open element and derives nothing from one", async () => {
     const { container } = render(
       <TooltipProvider>
         <DndContext>
           <NoteEditingSwitch.Provider value>
             <Detail
-              block={cardOf(BODY, "hash-0")}
+              element={elementOf(BODY, "hash-0")}
               vaultPath="/vault"
               thumbsRootPath="/thumbs"
               tags={[]}
@@ -151,7 +151,7 @@ describe("a keystroke's write while editing (SPEC_EDITING.md, Л14)", () => {
     const content = container.querySelector<HTMLElement>(".cm-content");
     const view = content ? EditorView.findFromDOM(content) : null;
     if (!view) throw new Error("no editor once the session opened");
-    // The reading mode read the body when the card opened.
+    // The reading mode read the body when the element opened.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
@@ -160,7 +160,7 @@ describe("a keystroke's write while editing (SPEC_EDITING.md, Л14)", () => {
     for (let key = 0; key < 3; key += 1) {
       vi.mocked(parseReadingSyntax).mockClear();
       vi.mocked(fromMarkdown).mockClear();
-      vi.mocked(deriveCardContent).mockClear();
+      vi.mocked(deriveElementContent).mockClear();
       const at = view.state.doc.line(1).to;
       act(() => view.dispatch({ changes: { from: at, insert: "x" }, userEvent: "input.type" }));
       await waitFor(() => expect(disk.body.split("\n")[0]).toBe(`Абзац перед таблицей.${"x".repeat(key + 1)}`));

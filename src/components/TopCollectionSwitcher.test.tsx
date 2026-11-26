@@ -4,7 +4,7 @@ import { TopCollectionSwitcher } from "./TopCollectionSwitcher";
 import { TooltipProvider } from "./ui/tooltip";
 
 // User's decision of 31.10.2026: the place's name in the top row opens no
-// menu; a collection's name renames it with a click, as the open card's file
+// menu; a collection's name renames it with a click, as the open element's file
 // name does (ChromeNameField).
 describe("TopCollectionSwitcher", () => {
   function place(props: Partial<Parameters<typeof TopCollectionSwitcher>[0]> = {}) {

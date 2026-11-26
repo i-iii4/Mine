@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 describe("sidebar surface", () => {
   const css = readFileSync("src/styles/global.css", "utf8");
 
-  it("defines the sidebar token as the midpoint in every theme block", () => {
+  it("defines the sidebar token as the midpoint in every theme rule", () => {
     const values = [...css.matchAll(/--sidebar:\s*oklch\(([^)]*)\)/g)].map(
       (match) => match[1],
     );

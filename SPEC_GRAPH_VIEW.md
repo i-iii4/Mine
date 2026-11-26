@@ -512,7 +512,7 @@ camera.
 **Статус: эксперимент от 22.08.2026.** Предыдущая модель — размер от масштаба и
 плотности раскладки — заменена; при неудаче откат одним коммитом.
 
-**Карточка имеет размер в координатах графа** (`CARD_GRAPH_SIZE`), ровно как
+**Карточка имеет размер в координатах графа** (`ELEMENT_GRAPH_SIZE`), ровно как
 связь имеет длину, и камера масштабирует обе. Отношение карточки к промежутку
 между узлами постоянно **по построению**, а не поддерживается формулой.
 
@@ -538,7 +538,7 @@ camera.
 плотности, ровно под уровень `zoom` в 256 px. Больший потолок не показывает
 больше — он растягивает ту же картинку. **Отдаление намеренно не ограничено.**
 
-Ниже масштаба `GRAPH_NODE_MIN_PX / CARD_GRAPH_SIZE` карточка перестаёт
+Ниже масштаба `GRAPH_NODE_MIN_PX / ELEMENT_GRAPH_SIZE` карточка перестаёт
 уменьшаться, а расстояния вокруг продолжают, поэтому карточки начинают
 накладываться. Это принятый размен: увидеть библиотеку целиком важнее, чем
 сохранить разреженность на дальнем конце. Обратный выбор — ограничить отдаление
@@ -592,7 +592,7 @@ camera.
 Доля от размера дала бы там полтора пикселя — на экране удвоенной плотности это
 три физических, и выглядит как размытый край, а не как скругление.
 
-Дальше радиус растёт непрерывно — `GRAPH_CARD_RADIUS_RATIO` на каждый пиксель
+Дальше радиус растёт непрерывно — `GRAPH_ELEMENT_RADIUS_RATIO` на каждый пиксель
 роста, и упирается в `--radius-1` = 3 px, радиус, который дизайн-система даёт
 интерфейсу и скруглённым карточкам: 0 при 32, 1,35 при 50, 2,9 при 70, 3 при
 потолке. Брать `--radius-2`
@@ -607,8 +607,8 @@ camera.
 **Обводка карточки та же, что у кнопок** (К10; решение пользователя
 22.10.2026, DESIGN_SYSTEM.md, «Обводка миниатюр»): линия 0,5 px внутри
 скруглённого контура, в покое на полтора тихих шага линии ярче лица
-`--chrome` (`cardOutline`), при наведении выведена из лица со слоем состояния
-(`cardHoverOutline`). Ховер и выбор дают одну подсветку; своей толщины у
+`--chrome` (`elementOutline`), при наведении выведена из лица со слоем состояния
+(`elementHoverOutline`). Ховер и выбор дают одну подсветку; своей толщины у
 выбора нет. До 22.10.2026 рамка была в один пиксель: `--border` в покое,
 `hoverOutline` (`--component-fill-hover`, как у пилюль коллекций) при
 наведении.
@@ -758,8 +758,8 @@ Rules:
 - avoid category rainbow as the default visual language;
 - use muted fills and ring/border strokes;
 - every card node carries the buttons' 0.5 CSS px edge inside its rounded
-  contour (`cardOutline`); a hovered or selected node works it out with the
-  state layer (`cardHoverOutline`); opacity, label visibility, size and link
+  contour (`elementOutline`); a hovered or selected node works it out with the
+  state layer (`elementHoverOutline`); opacity, label visibility, size and link
   styling stay fixed;
 - hovered collection labels keep the same shape and fill but switch text to
   `text-foreground` and the outline to `--component-fill-hover`;
@@ -851,9 +851,9 @@ function graphPhysics(nodeCount: number) {
     cooldownTime: 3500,
     chargeDistanceMax: 220 * scale,
     centerStrength: 0.035 / scale,
-    cardCharge: -72 * scale,
+    elementCharge: -72 * scale,
     collectionCharge: -115 * scale,
-    cardLinkDistance: 56 * scale,
+    elementLinkDistance: 56 * scale,
     collectionLinkDistance: 76 * scale,
   };
 }
@@ -935,7 +935,7 @@ SPEC_ELEMENT_STATES.md, С7.1 по С7.8): один движок `HoverIntent`
   тёплого окна (С7.4);
 - уход указателя с графа и открытая карточка сообщают движку уход (С7.4);
   перетаскивание узла и открытое контекстное меню (меню карточки
-  `CardPointMenu` отмечается как контекстное) останавливают движок, и
+  `ElementPointMenu` отмечается как контекстное) останавливают движок, и
   приглушение гаснет сразу (С7.8);
 - обводка подписи коллекции под указателем остаётся мгновенной, как у
   карточки: это отклик того, что под указателем, а не ответ намерения.
@@ -948,10 +948,10 @@ Rules:
   16.10.2026, заменяет прежнее «do not dim nodes or links»);
 - do not change card size, opacity, border, label visibility or link color on
   card hover; the only canvas change is the card's 0.5 CSS px edge turning to
-  `cardHoverOutline`;
+  `elementHoverOutline`;
 - the window reads a card the feed has loaded from memory, and any other with
   `get_element`;
-- render `ReadOnlyCardPreview` with width `240`: the feed's own card unfolded,
+- render `ReadOnlyElementPreview` with width `240`: the feed's own card unfolded,
   everything its lift brings up shown without the lift, nothing to press (SPEC_ELEMENT_STATES.md, С10, since
   06.10.2026), the same card as the sidebar and search previews;
 - граф отвечает наведению, только пока указатель над его поверхностью и её
@@ -1096,7 +1096,7 @@ Obsidian, ни Gephi эталоном не взяты.
 приглушение гаснет сразу.
 
 Проверки: `hoverDim.test.ts` (состав части, карточка без приглушения,
-переход, цвет линии), `paintCardNode.test.ts` (холст под приглушённой
+переход, цвет линии), `paintElementNode.test.ts` (холст под приглушённой
 карточкой), `colorLaw.test.ts` (доля `GRAPH_CONTEXT_OPACITY` закреплена,
 коллекции не приглушаются, граф не читает подложку), `GraphView.test.tsx` (быстрый пролёт через коллекцию не
 приглушает, коллекции остаются обычными, остановка приглушает после задержки движка и не раньше, соседняя
@@ -1114,7 +1114,7 @@ Block node left click:
 1. close any open hover preview;
 2. resolve the `LightElement` from the current route cache, falling back to
    `get_element` only when the graph node is outside the loaded route window;
-3. call the existing app-level `onOpenBlock(block)` path, so Graph View opens
+3. call the existing app-level `onOpenElement(block)` path, so Graph View opens
    the same Detail surface as Grid, Sidebar, and Search Overlay.
 
 Block node right/context click:
@@ -1122,9 +1122,9 @@ Block node right/context click:
 1. prevent the native WebView context menu on the graph surface;
 2. keep any currently open hover preview visible;
 3. resolve the block the same way as left click;
-4. call `onOpenCardMenu(block, { x, y })`;
-5. let `App` render `CardPointMenu`, a point-anchored wrapper over the shared
-   `CardMenuDropdownContent`/`CardMoreMenu` action contract.
+4. call `onOpenElementMenu(block, { x, y })`;
+5. let `App` render `ElementPointMenu`, a point-anchored wrapper over the shared
+   `ElementMenuDropdownContent`/`ElementMoreMenu` action contract.
 6. while that menu is open, freeze Graph View hover updates so moving across
    other nodes does not replace or close the visible hover preview.
 
@@ -1523,7 +1523,7 @@ neighbor count for assistive technology.
   links are curved and dashed with deterministic pair-stable curvature.
 - reference dash segments preserve the `4px / 4px` visual rhythm across zoom.
 - collection node hit-area metrics match pill width/height.
-- graph hover preview uses `ReadOnlyCardPreview` with `previewMode="micro"` and
+- graph hover preview uses `ReadOnlyElementPreview` with `previewMode="micro"` and
   width `240`.
 - graph first mount passes the measured container width/height into
   `ForceGraph2D`, not the old `800x600` fallback.

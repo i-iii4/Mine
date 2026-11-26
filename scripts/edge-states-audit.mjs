@@ -60,7 +60,7 @@ async function main() {
       const section = document.querySelector("[data-design-edge-states]");
       const out = {
         height: Math.round(section.getBoundingClientRect().height),
-        badgeVisible: !!document.querySelector("[data-card-cloud-badge]"),
+        badgeVisible: !!document.querySelector("[data-element-cloud-badge]"),
         installStep: !!document.querySelector("[data-empty-space-install-step]"),
         spaceUnavailable: !!document.querySelector("[data-space-unavailable]"),
         onboarding: !!document.querySelector("[data-empty-space-onboarding]"),

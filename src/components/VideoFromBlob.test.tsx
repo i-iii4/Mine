@@ -33,9 +33,9 @@ describe("VideoFromBlob", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  // The open card's media frame learns a video's own size from its metadata
-  // (SPEC_FRONTEND.md, «Раскладка открытой карточки», Р6).
-  it("hands the video element over when its metadata arrives", () => {
+  // The open element's media frame learns a video's own size from its metadata
+  // (SPEC_FRONTEND.md, «Раскладка открытого элемента», Р6).
+  it("hands the <video> over when its metadata arrives", () => {
     const onLoadedMetadata = vi.fn();
     const { container } = render(
       <VideoFromBlob src="asset://localhost//vault/demo.mp4" onLoadedMetadata={onLoadedMetadata} />,
@@ -148,7 +148,7 @@ describe("VideoFromBlob", () => {
     });
     expect(container.querySelector("video")).toHaveAttribute("src", "asset://localhost//vault/long.mp4");
 
-    // WebKit cannot play it directly either: the same element errors again.
+    // WebKit cannot play it directly either: the same <video> errors again.
     await act(async () => {
       fireEvent.error(container.querySelector("video")!);
       await vi.advanceTimersByTimeAsync(6000);

@@ -1,8 +1,8 @@
 // The menu panel draws in the app's look: the stored theme, motion level,
-// fonts, card radius and spacing, applied before the first render and again
+// fonts, element radius and spacing, applied before the first render and again
 // whenever the settings window changes one (src/lib/settingsChanged.ts).
 
-import { applyCardRadius, getStoredCardRadius } from "@/lib/cardRadius";
+import { applyElementRadius, getStoredElementRadius } from "@/lib/elementRadius";
 import { applyDensity, getStoredDensity } from "@/lib/density";
 import { applyContentFont, applyInterfaceFont, getStoredContentFont, getStoredInterfaceFont } from "@/lib/fontChoice";
 import { installMotionLevel, reloadMotionLevel } from "@/lib/motion";
@@ -16,7 +16,7 @@ export function applyMenuPanelAppearance(): void {
   if (installed) reloadMotionLevel();
   else installMotionLevel();
   installed = true;
-  applyCardRadius(getStoredCardRadius());
+  applyElementRadius(getStoredElementRadius());
   applyDensity(getStoredDensity());
   applyInterfaceFont(getStoredInterfaceFont());
   applyContentFont(getStoredContentFont());

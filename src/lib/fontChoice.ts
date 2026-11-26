@@ -13,7 +13,7 @@ export const CONTENT_FONTS: readonly ContentFont[] = ["system-sans", "system-mon
 
 /**
  * Font stacks, the same strings the stylesheet sets (`global.css`, checked
- * by fontChoice.test.ts). Canvas measurement reads them from here, so a card
+ * by fontChoice.test.ts). Canvas measurement reads them from here, so an element
  * is measured in the face the page paints it with. `system-ui` is SF Pro in
  * WebKit and Chromium on macOS; the rest serve other platforms.
  */

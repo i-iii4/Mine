@@ -153,31 +153,31 @@ describe("tab bar page", () => {
     expect(commands.reportDropSlot).toHaveBeenCalledWith(0);
   });
 
-  /// В86: cards of the visible tab held over the bar, let go, and landing.
-  it("lands dropped cards where their placeholder stood, in the state that brings their tabs", async () => {
+  /// В86: elements of the visible tab held over the bar, let go, and landing.
+  it("lands dropped elements where their placeholder stood, in the state that brings their tabs", async () => {
     const { container } = render(<TabBarApp />);
     await screen.findByRole("tab");
-    const placeholder = () => container.querySelector("[data-tab-card-placeholder]");
-    const cards = (x: number | null, dropped = false): DropHover => ({
+    const placeholder = () => container.querySelector("[data-tab-element-placeholder]");
+    const elements = (x: number | null, dropped = false): DropHover => ({
       x,
       item: { kind: "elements", title: "Jacket", dropped },
     });
 
-    emitToPage("tabbar-drop-hover", cards(5));
+    emitToPage("tabbar-drop-hover", elements(5));
     expect(placeholder()).toHaveTextContent("Jacket");
-    expect(placeholder()).toHaveAttribute("data-tab-card-placeholder", "0");
-    // Cards over the bar report no slot until they are let go.
+    expect(placeholder()).toHaveAttribute("data-tab-element-placeholder", "0");
+    // Elements over the bar report no slot until they are let go.
     expect(commands.reportDropSlot).not.toHaveBeenCalled();
 
-    emitToPage("tabbar-drop-hover", cards(5, true));
+    emitToPage("tabbar-drop-hover", elements(5, true));
     expect(commands.reportDropSlot).toHaveBeenCalledTimes(1);
     expect(commands.reportDropSlot).toHaveBeenCalledWith(0);
     // The room stays until the tabs come.
     expect(placeholder()).not.toBeNull();
     // A report of the pointer that reached the backend after the drop
     // changes nothing.
-    emitToPage("tabbar-drop-hover", cards(300));
-    expect(placeholder()).toHaveAttribute("data-tab-card-placeholder", "0");
+    emitToPage("tabbar-drop-hover", elements(300));
+    expect(placeholder()).toHaveAttribute("data-tab-element-placeholder", "0");
 
     emitToPage("tabbar-state", barState({
       tabs: [tab("n", "Mine", null, true), tab("a", "Mine", null, true)],
@@ -191,7 +191,7 @@ describe("tab bar page", () => {
     }
 
     // The end of the drop; the slot is not reported again.
-    emitToPage("tabbar-drop-hover", cards(null));
+    emitToPage("tabbar-drop-hover", elements(null));
     expect(placeholder()).toBeNull();
     expect(commands.reportDropSlot).toHaveBeenCalledTimes(1);
   });

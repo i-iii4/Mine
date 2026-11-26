@@ -15,8 +15,8 @@ const FRAME_MS = 16;
 const AREA: PageArea = { left: 22, top: 22, right: 262, bottom: 1102 };
 const LOOK = { vault_path: "/vault", thumbs_root_path: null, collection_order: [] };
 
-function card(slug: string): PreviewContent {
-  // The window here never draws its card: only the slug is read, as the key
+function element(slug: string): PreviewContent {
+  // The window here never draws its element: only the slug is read, as the key
   // of the layer's content. A full record would say nothing more.
   return { kind: "element", element: { slug } as unknown as LightElement, thumb_version: null };
 }
@@ -40,7 +40,7 @@ function setup() {
     number += 1;
     page.hear({ kind: "preview_step", session: page.current()!.id, number: at ?? number, step: value });
   };
-  /** The component's measure of the card laid out unseen. */
+  /** The component's measure of the element laid out unseen. */
   const ready = (height = 200) => {
     const presenter = page.current()!.presenter;
     const pending = presenter.getView()?.layers.find((layer) => layer.role === "pending");
@@ -64,10 +64,10 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО6, НО7)", () 
     vi.unstubAllGlobals();
   });
 
-  it("shows the offered card in the column, centred on its trigger, and reports it settled and its first frame", () => {
+  it("shows the offered element in the column, centred on its trigger, and reports it settled and its first frame", () => {
     const context = setup();
     context.begin();
-    context.step({ kind: "offer", key: "a", trigger: trigger(400), content: card("a") });
+    context.step({ kind: "offer", key: "a", trigger: trigger(400), content: element("a") });
     context.ready(200);
     const last = context.paints.at(-1)!;
     expect(last.left).toBe(AREA.left);
@@ -84,17 +84,17 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО6, НО7)", () 
     const context = setup();
     context.begin();
     // The offer of "b" comes before the offer of "a" that preceded it.
-    context.step({ kind: "offer", key: "b", trigger: trigger(600), content: card("b") }, 2);
+    context.step({ kind: "offer", key: "b", trigger: trigger(600), content: element("b") }, 2);
     expect(context.page.current()!.presenter.pendingKey()).toBeNull();
-    context.step({ kind: "offer", key: "a", trigger: trigger(400), content: card("a") }, 1);
+    context.step({ kind: "offer", key: "a", trigger: trigger(400), content: element("a") }, 1);
     expect(context.page.current()!.presenter.pendingKey()).toBe("b");
     context.page.dispose();
   });
 
-  it("drops a ready card the source's pointer left, and tells why", () => {
+  it("drops a ready element the source's pointer left, and tells why", () => {
     const context = setup();
     context.begin();
-    context.step({ kind: "offer", key: "a", trigger: trigger(400), content: card("a") });
+    context.step({ kind: "offer", key: "a", trigger: trigger(400), content: element("a") });
     context.step({ kind: "wanted", key: "b" });
     context.ready();
     expect(context.page.current()!.presenter.phase()).toBe("closed");
@@ -105,7 +105,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО6, НО7)", () 
   it("reports the window closed once it faded, which ends the showing for the backend", () => {
     const context = setup();
     context.begin();
-    context.step({ kind: "offer", key: "a", trigger: trigger(400), content: card("a") });
+    context.step({ kind: "offer", key: "a", trigger: trigger(400), content: element("a") });
     context.ready();
     vi.advanceTimersByTime(HOVER_INTENT.fadeInMs + FRAME_MS);
     context.step({ kind: "fade_out" });
@@ -118,7 +118,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО6, НО7)", () 
   it("drops the window at once when the backend ends the showing, and says it listens again after a stall", () => {
     const context = setup();
     context.begin();
-    context.step({ kind: "offer", key: "a", trigger: trigger(400), content: card("a") });
+    context.step({ kind: "offer", key: "a", trigger: trigger(400), content: element("a") });
     context.ready();
     const told = context.reports.length;
     context.page.hear({ kind: "end", session: 1, reason: "unresponsive" });
@@ -132,7 +132,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО6, НО7)", () 
   it("ignores what belongs to a showing other than its own", () => {
     const context = setup();
     context.begin(2);
-    const message: OutsidePageMessage = { kind: "preview_step", session: 1, number: 1, step: { kind: "offer", key: "a", trigger: trigger(400), content: card("a") } };
+    const message: OutsidePageMessage = { kind: "preview_step", session: 1, number: 1, step: { kind: "offer", key: "a", trigger: trigger(400), content: element("a") } };
     context.page.hear(message);
     context.page.hear({ kind: "end", session: 1, reason: "window" });
     expect(context.page.current()?.id).toBe(2);
@@ -167,10 +167,10 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО6, НО7)", () 
       direct.setPainter((paint) => directPaints.push(paint));
       const offer = (key: string, y: number, height: number) => {
         wanted = key;
-        direct.offer({ key, slug: key, trigger: trigger(y) }, card(key));
+        direct.offer({ key, slug: key, trigger: trigger(y) }, element(key));
         const pending = direct.getView()!.layers.find((layer) => layer.role === "pending")!;
         direct.prepared(pending.id, { height, mediaHeight: 0, radius: 0 });
-        context.step({ kind: "offer", key, trigger: trigger(y), content: card(key) });
+        context.step({ kind: "offer", key, trigger: trigger(y), content: element(key) });
         context.ready(height);
       };
 

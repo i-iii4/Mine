@@ -1,5 +1,5 @@
-// The sidebar's filter as a drop target (decision of 16.11.2026): a card,
-// cards, a picture or a selected text dropped on it found an untitled
+// The sidebar's filter as a drop target (decision of 16.11.2026): an element,
+// elements, a picture or a selected text dropped on it found an untitled
 // collection with them, the one way to make a collection by a drag
 // (DESIGN_SYSTEM.md, «Создание коллекции»). It answers the drag as a row of
 // collections does: its text comes up bright, Отклик (global.css,
@@ -13,7 +13,7 @@ export function SidebarSearchDropTarget({
   remoteOver,
   ...surface
 }: HTMLAttributes<HTMLDivElement> & {
-  /** Cards dragged in another window of the space are over it (SPEC_OUTSIDE_WINDOW.md, ПК4). */
+  /** Elements dragged in another window of the space are over it (SPEC_OUTSIDE_WINDOW.md, ПК4). */
   remoteOver: boolean;
 }) {
   const { active } = useDndContext();

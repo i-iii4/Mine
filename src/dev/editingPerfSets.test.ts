@@ -67,10 +67,10 @@ describe("the sets of the editor's performance check (SPEC_EDITING.md, Л14.2)",
     expect(count(mermaid, /^```mermaid$/gm)).toBe(100);
 
     const tables = perfSetBody("tables-200") ?? "";
-    const blocks = tables.split(/\n\n/).filter((part) => part.startsWith("| № |"));
-    expect(blocks).toHaveLength(200);
-    for (const block of blocks) {
-      const model = parseTable(block);
+    const elements = tables.split(/\n\n/).filter((part) => part.startsWith("| № |"));
+    expect(elements).toHaveLength(200);
+    for (const element of elements) {
+      const model = parseTable(element);
       expect(model ? rowCount(model) : 0).toBe(21);
     }
   });

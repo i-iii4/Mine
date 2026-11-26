@@ -154,7 +154,7 @@ describe("buttons.css", () => {
   it("draws the Linear buttons only under data-buttons, with the approved outline and shadow", () => {
     const linear = rules.filter(({ selector }) => selector.includes('"linear"'));
     expect(linear.length).toBe(5);
-    // The steps on the root: the light block, then the dark ones.
+    // The steps on the root: the light rule, then the dark ones.
     const steps = linear.filter(({ body }) => body.includes("--linear-ring-top:") || body.includes("--linear-face-white:"));
     const light = steps.find(({ selector }) => !isDark(selector));
     expect(light?.body).toMatch(/--linear-face-white: 60%;[\s\S]*--linear-face-step: 0;[\s\S]*--linear-ring-top: -0\.06;[\s\S]*--linear-ring-bottom: -0\.09;/);

@@ -41,10 +41,10 @@ interface BarModel {
   bar: TabBarState | null;
   /** An event already delivered a state; the start answer is older then. */
   live: boolean;
-  /** What is held over the bar: a tab of another window (В63) or cards of
+  /** What is held over the bar: a tab of another window (В63) or elements of
    *  this window's visible tab (В86). */
   dropHover: DropHover | null;
-  /** Cards let go over the bar, until the backend says the drop is over (В86). */
+  /** Elements let go over the bar, until the backend says the drop is over (В86). */
   landing: DropHover | null;
 }
 
@@ -59,7 +59,7 @@ function reduce(model: BarModel, action: BarAction): BarModel {
       if (model.live || action.bar === null) return model;
       return { ...model, bar: action.bar };
     case "state":
-      // The state after cards were let go brings their tabs: the gap they
+      // The state after elements were let go brings their tabs: the gap they
       // land in goes in the same frame (В86).
       return {
         ...model,
@@ -82,7 +82,7 @@ function reduce(model: BarModel, action: BarAction): BarModel {
 
 const INITIAL: BarModel = { bar: null, live: false, dropHover: null, landing: null };
 
-/** The bar's state, what is held over it, and cards let go over it. */
+/** The bar's state, what is held over it, and elements let go over it. */
 export function useTabBarState(): {
   bar: TabBarState | null;
   dropHover: DropHover | null;

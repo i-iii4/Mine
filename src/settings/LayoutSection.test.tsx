@@ -127,9 +127,9 @@ describe("LayoutSection", () => {
     const user = userEvent.setup();
     render(<LayoutSection />);
 
-    const cards = await screen.findByLabelText("Elements");
-    await user.clear(cards);
-    await user.type(cards, "../outside");
+    const folderField = await screen.findByLabelText("Elements");
+    await user.clear(folderField);
+    await user.type(folderField, "../outside");
     await user.tab();
 
     expect(await screen.findByText(/must stay inside the space/)).toBeInTheDocument();

@@ -1,6 +1,6 @@
 // One choice among named values, kept between launches in its own
 // localStorage key and heard by React (`useSyncExternalStore`). The open
-// card's view and the Peek window's width keep theirs this way (cardView.ts).
+// element's view and the Peek window's width keep theirs this way (elementView.ts).
 // Every tab and window re-reads a choice on `settings-changed` (`reload`).
 
 import { useSyncExternalStore } from "react";

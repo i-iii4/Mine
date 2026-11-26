@@ -8,7 +8,7 @@ export interface MediaAssetRef {
   source_slug: string;
   reference_kind: "frontmatter_file" | "body_embed";
   // The clicked image of a body embed: how many `![` precede its own `![` in
-  // the card's body (SPEC_AUDIT_FIXES.md, Г1.4). null/undefined removes every
+  // the element's body (SPEC_AUDIT_FIXES.md, Г1.4). null/undefined removes every
   // image of the media.
   occurrence_index?: number | null;
 }
@@ -16,7 +16,7 @@ export interface MediaAssetRef {
 
 // ─── Channel preview (sidebar icons) ────────────────────────────────────────
 
-export interface PreviewCard {
+export interface PreviewElement {
   slug?: string;
   url: string;
   text: boolean;

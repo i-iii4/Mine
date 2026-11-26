@@ -4,7 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { applyTheme, getStoredTheme } from "@/lib/themeMode";
 import { installMotionLevel } from "@/lib/motion";
 import { installMotionInput } from "@/lib/motionInput";
-import { applyCardRadius, getStoredCardRadius } from "@/lib/cardRadius";
+import { applyElementRadius, getStoredElementRadius } from "@/lib/elementRadius";
 import { applyDensity, getStoredDensity } from "@/lib/density";
 import {
   applyContentFont,
@@ -25,7 +25,7 @@ applyTheme(getStoredTheme());
 installMotionLevel();
 // What a key opened lands at once (SPEC_MOTION_LEVELS.md, УД4).
 installMotionInput();
-applyCardRadius(getStoredCardRadius());
+applyElementRadius(getStoredElementRadius());
 applyDensity(getStoredDensity());
 applyInterfaceFont(getStoredInterfaceFont());
 applyContentFont(getStoredContentFont());
@@ -34,12 +34,12 @@ applyContentFont(getStoredContentFont());
 // (SPEC_NARROW_WINDOW.md, У17).
 answerSwipeQuestion();
 
-const rootElement = document.getElementById("root");
-if (!rootElement) {
+const rootNode = document.getElementById("root");
+if (!rootNode) {
   throw new Error("Root element not found. Check settings.html for div#root.");
 }
 
-ReactDOM.createRoot(rootElement).render(
+ReactDOM.createRoot(rootNode).render(
   <React.StrictMode>
     <TooltipProvider>
       <SettingsApp />

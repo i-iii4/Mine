@@ -21,7 +21,7 @@ import { safeMarkdownUrl } from "@/lib/markdownUrl";
 import { scrollBehavior } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { isCalloutType, type CalloutFold } from "@/lib/reading/callouts";
-import { hastClasses, hastCodeLanguage, hastCodeOfPre, hastElements, hastText } from "@/lib/reading/hast";
+import { hastClasses, hastCodeLanguage, hastCodeOfPre, hastNodes, hastText } from "@/lib/reading/hast";
 import {
   READING_REHYPE_PLUGINS,
   READING_REMARK_REHYPE_OPTIONS,
@@ -46,7 +46,7 @@ import { MathView } from "./MathView";
 import { MermaidDiagram } from "./MermaidDiagram";
 import { NoteEmbed, type NoteEmbedLookups } from "./NoteEmbed";
 import { InertCheckbox, TaskCheckbox, useTaskState, type TaskBoxes } from "./TaskCheckbox";
-import { actOnReadingElement, clickEvent } from "./readingIntents";
+import { actOnReadingPart, clickEvent } from "./readingIntents";
 import type { NoteLinkTarget } from "@/lib/reading/intents";
 
 /** The log line of a wikilink whose note could not be looked up. */
@@ -62,7 +62,7 @@ export const ARTICLE_ROOT_CLASSES =
 export const ARTICLE_H1_CLASSES = "mt-0 mb-4 text-lg leading-6 font-semibold";
 export const ARTICLE_SECTION_HEADING_CLASSES = "mt-6 mb-2 text-base leading-5 font-semibold";
 
-/** What the article's elements read: the body, the card it belongs to and
+/** What the article's components read: the body, the element it belongs to and
  *  what the host lends them. */
 interface ArticleState {
   body: string;
@@ -83,11 +83,11 @@ function useArticle(): ArticleState {
   return state;
 }
 
-type ElementProps<Tag extends "a" | "blockquote" | "code" | "details" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "img" | "input" | "li" | "p" | "pre" | "span" | "summary" | "table"> =
+type TagProps<Tag extends "a" | "blockquote" | "code" | "details" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "img" | "input" | "li" | "p" | "pre" | "span" | "summary" | "table"> =
   ComponentProps<Tag> & ExtraProps;
 
-/** `data-mine-md-start` and `data-mine-md-end`: where a block stands in the
- *  rendered Markdown (Ч0.3). Selection extraction, the jump to `^block` and
+/** `data-mine-md-start` and `data-mine-md-end`: where a Markdown block stands in the
+ *  rendered Markdown (Ч0.3). Selection extraction, the jump to `^id` and
  *  task boxes stand on them. */
 export function markdownBlockPositionProps(
   node: Element | undefined,
@@ -143,10 +143,10 @@ function listItemMediaLayout(node: Element | undefined): "none" | "media-only" |
   return mediaLayout(own);
 }
 
-/** Whether a list item's first block is a paragraph of media only: an
+/** Whether a list item's first Markdown block is a paragraph of media only: an
  *  item of a loose list that starts with pictures (Ч15). */
 function startsWithMediaParagraph(node: Element | undefined): boolean {
-  const [first] = hastElements(node);
+  const [first] = hastNodes(node);
   return first?.tagName === "p" && paragraphMediaLayout(first) === "media-only";
 }
 
@@ -154,7 +154,7 @@ function startsWithMediaParagraph(node: Element | undefined): boolean {
  *  the vertical margins of a paragraph of media, `my-5` (Р5). */
 const MEDIA_STACK_CLASSES = "not-prose my-5 leading-none";
 
-function Paragraph({ node, className, ...props }: ElementProps<"p">) {
+function Paragraph({ node, className, ...props }: TagProps<"p">) {
   const layout = paragraphMediaLayout(node);
   if (layout === "media-only") {
     return (
@@ -177,18 +177,18 @@ function Paragraph({ node, className, ...props }: ElementProps<"p">) {
  *  checkbox from the note's HTML has one and is no task (Ч4, Ч12.5). */
 function gfmTaskInput(item: Element | undefined): Element | null {
   if (!item || !hastClasses(item).includes("task-list-item")) return null;
-  const [first] = hastElements(item);
-  const candidate = first?.tagName === "p" ? hastElements(first)[0] : first;
+  const [first] = hastNodes(item);
+  const candidate = first?.tagName === "p" ? hastNodes(first)[0] : first;
   return candidate?.tagName === "input" && candidate.position === undefined ? candidate : null;
 }
 
 /** A nested list among an item's children: it stands under the task's
  *  text, outside its label. */
-function isListElement(child: ReactNode): boolean {
+function isListJsx(child: ReactNode): boolean {
   return isValidElement(child) && (child.type === "ul" || child.type === "ol");
 }
 
-function ListItem({ node, children, className, ...props }: ElementProps<"li">) {
+function ListItem({ node, children, className, ...props }: TagProps<"li">) {
   const article = useArticle();
   const labelId = useId();
   const input = gfmTaskInput(node);
@@ -205,9 +205,9 @@ function ListItem({ node, children, className, ...props }: ElementProps<"li">) {
           {ownMedia ? (
             <>
               <div className={MEDIA_STACK_CLASSES} data-article-media-stack="">
-                {parts.filter((child) => !isListElement(child))}
+                {parts.filter((child) => !isListJsx(child))}
               </div>
-              {parts.filter(isListElement)}
+              {parts.filter(isListJsx)}
             </>
           ) : children}
         </div>
@@ -248,7 +248,7 @@ function TaskItem({
   labelId,
   children,
   ...props
-}: ElementProps<"li"> & { tasks: TaskBoxes | null; itemStart: number | null; inBody: boolean; labelId: string }) {
+}: TagProps<"li"> & { tasks: TaskBoxes | null; itemStart: number | null; inBody: boolean; labelId: string }) {
   const { checked, pressable } = useTaskState(tasks, itemStart, inBody);
   const parts = Children.toArray(children);
   return (
@@ -267,7 +267,7 @@ function TaskItem({
         onToggle={() => {
           // A click or Space on the box (Л7.4, Ч12.7), decided with the
           // editor's (Л11.1).
-          actOnReadingElement({ kind: "task" }, "click", {
+          actOnReadingPart({ kind: "task" }, "click", {
             toggleTask: () => {
               if (pressable && tasks && itemStart !== null) tasks.toggle(itemStart, checked);
             },
@@ -275,31 +275,31 @@ function TaskItem({
         }}
       />
       <span id={labelId} data-task-text="">
-        {parts.filter((child) => !isListElement(child))}
+        {parts.filter((child) => !isListJsx(child))}
       </span>
-      {parts.filter(isListElement)}
+      {parts.filter(isListJsx)}
     </li>
   );
 }
 
-function Input({ node, type, checked }: ElementProps<"input">) {
+function Input({ node, type, checked }: TagProps<"input">) {
   // The GFM box is drawn by its list item.
   if (node?.position === undefined && type === "checkbox") return null;
   if (type === "checkbox") return <InertCheckbox checked={Boolean(checked)} />;
   return null;
 }
 
-function Blockquote({ node, ...props }: ElementProps<"blockquote">) {
+function Blockquote({ node, ...props }: TagProps<"blockquote">) {
   return <blockquote {...markdownBlockPositionProps(node)} {...props} />;
 }
 
 function heading(Tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6", classes: string) {
-  return function Heading({ node, className, ...props }: ElementProps<typeof Tag>) {
+  return function Heading({ node, className, ...props }: TagProps<typeof Tag>) {
     return <Tag {...markdownBlockPositionProps(node)} {...props} className={cn(classes, className)} />;
   };
 }
 
-/** The element an in-article link points to: the sanitizer gave every `id`
+/** The node an in-article link points to: the sanitizer gave every `id`
  *  the `user-content-` prefix, which a link's `#…` does not carry. */
 function inArticleTarget(root: HTMLElement, fragment: string): HTMLElement | null {
   let id: string;
@@ -322,16 +322,16 @@ export function articleLinkTarget(href: string | undefined): NoteLinkTarget {
   return { kind: "external", href: href ?? "" };
 }
 
-function Link({ node: _node, href, children, ...props }: ElementProps<"a">) {
+function Link({ node: _node, href, children, ...props }: TagProps<"a">) {
   const article = useArticle();
   const to = articleLinkTarget(href);
   // What a click means is decided with the editor's (Л11.1). A wikilink
   // opens its note; a place in the article (a footnote, its way back, any
-  // `#…`) is a jump inside it, as to a block, with the address and the route
+  // `#…`) is a jump inside it, as to a Markdown block, with the address and the route
   // kept (Ч10); an address outside the note is followed by the link itself.
   const click = (event: MouseEvent<HTMLAnchorElement>) => {
     const root = event.currentTarget.closest<HTMLElement>(".mine-article");
-    const handled = actOnReadingElement({ kind: "link", to }, clickEvent(event), {
+    const handled = actOnReadingPart({ kind: "link", to }, clickEvent(event), {
       openNote: (target) => {
         const sourceSlug = article.sourceSlug;
         if (!sourceSlug) return;
@@ -358,18 +358,18 @@ function Link({ node: _node, href, children, ...props }: ElementProps<"a">) {
   return <a href={href} {...props} onClick={click}>{children}</a>;
 }
 
-function ArticleImage(props: ElementProps<"img">) {
+function ArticleImage(props: TagProps<"img">) {
   const { Image } = useArticle();
   return <Image {...props} />;
 }
 
-function Code({ node, className, children, ...props }: ElementProps<"code">) {
+function Code({ node, className, children, ...props }: TagProps<"code">) {
   const classes = hastClasses(node);
   if (classes.includes("math-inline")) return <MathView source={hastText(node)} display={false} />;
   return <code {...props} className={className}>{children}</code>;
 }
 
-function Pre({ node, children }: ElementProps<"pre">) {
+function Pre({ node, children }: TagProps<"pre">) {
   const code = hastCodeOfPre(node);
   if (!code) return <CodeBlock code={hastText(node).replace(/\n$/, "")}>{children}</CodeBlock>;
   const source = hastText(code).replace(/\n$/, "");
@@ -380,7 +380,7 @@ function Pre({ node, children }: ElementProps<"pre">) {
   return <CodeBlock code={source} language={language} />;
 }
 
-function Division({ node, children, ...props }: ElementProps<"div">) {
+function Division({ node, children, ...props }: TagProps<"div">) {
   const properties = node?.properties ?? {};
   const type = properties[CALLOUT_PROPERTY];
   if (typeof type === "string") {
@@ -390,12 +390,12 @@ function Division({ node, children, ...props }: ElementProps<"div">) {
   }
   if (properties[CALLOUT_TITLE_PROPERTY] !== undefined) return <CalloutTitle>{children}</CalloutTitle>;
   if (properties[CALLOUT_BODY_PROPERTY] !== undefined) {
-    return <CalloutBody empty={hastElements(node).length === 0}>{children}</CalloutBody>;
+    return <CalloutBody empty={hastNodes(node).length === 0}>{children}</CalloutBody>;
   }
   return <div {...props}>{children}</div>;
 }
 
-function Span({ node, children, ...props }: ElementProps<"span">) {
+function Span({ node, children, ...props }: TagProps<"span">) {
   const article = useArticle();
   const properties = node?.properties ?? {};
   const target = properties[NOTE_EMBED_PROPERTY];
@@ -418,7 +418,7 @@ function Span({ node, children, ...props }: ElementProps<"span">) {
   return <span {...props}>{children}</span>;
 }
 
-function Details({ node, children, open: _open, ...props }: ElementProps<"details">) {
+function Details({ node, children, open: _open, ...props }: TagProps<"details">) {
   return (
     <DisclosureRoot {...props} defaultOpen={node?.properties?.open === true} className="my-5" data-html-details="">
       {children}
@@ -426,15 +426,15 @@ function Details({ node, children, open: _open, ...props }: ElementProps<"detail
   );
 }
 
-function Summary({ node: _node, children, ...props }: ElementProps<"summary">) {
+function Summary({ node: _node, children, ...props }: TagProps<"summary">) {
   return <DisclosureSummary {...props}>{children}</DisclosureSummary>;
 }
 
-function Table(props: ElementProps<"table">) {
+function Table(props: TagProps<"table">) {
   return <ArticleTable {...props} />;
 }
 
-/** One map for every article: the elements read what changes from the
+/** One map for every article: the components read what changes from the
  *  context, so a new body does not remount the article. */
 const ARTICLE_COMPONENTS: Components = {
   p: Paragraph,
@@ -461,22 +461,22 @@ const ARTICLE_COMPONENTS: Components = {
 export interface ArticleMarkdownProps extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
   /** The body as written, wikilinks and all. */
   body: string;
-  /** The card the body is of: wikilinks and embeds resolve from it. */
+  /** The element the body is of: wikilinks and embeds resolve from it. */
   sourceSlug?: string;
   vaultPath: string;
   thumbsRootPath?: string;
   noteEmbeds: NoteEmbedLookups;
-  /** The task writes of the card; `null` where boxes cannot be pressed. */
+  /** The task writes of the element; `null` where boxes cannot be pressed. */
   tasks: TaskBoxes | null;
   /** The host's picture and video of the body (media actions, Р5, Р6). */
   image: ComponentType<ComponentProps<"img"> & ExtraProps>;
   /** Opens a note a wikilink resolved to, or an embed's note with the place
-   *  after its `#` (`slug#Heading`, `slug#^block`). */
+   *  after its `#` (`slug#Heading`, `slug#^id`). */
   onOpenNote: (slug: string) => void;
   rootRef?: Ref<HTMLDivElement>;
-  /** Elements a host draws in place of the article's own: the note's
+  /** Components a host draws in place of the article's own: the note's
    *  editor draws its tables (SPEC_EDITING.md, Л9). One object for the
-   *  host's life, or the article's elements would mount anew. */
+   *  host's life, or the article's components would mount anew. */
   components?: Components;
   /** Drawn after the article, inside its root. */
   children?: ReactNode;
@@ -486,10 +486,10 @@ export interface ArticleMarkdownProps extends Omit<HTMLAttributes<HTMLDivElement
  * An article body drawn by the reading pipeline (SPEC_READING_MODE.md, Ч0,
  * Ч13): wikilinks outside code, math and HTML, GFM, highlights, math,
  * callouts, note embeds and the note's sanitized HTML, each by its own
- * element. The body is parsed once: react-markdown is given the kept tree of
+ * component. The body is parsed once: react-markdown is given the kept tree of
  * the rendered text (`readingTree`, Ч0.5), so drawing the article again
  * parses nothing. The host (`ArticleBody` in Detail) keeps text selection
- * and media actions and lends its picture element.
+ * and media actions and lends its picture component.
  */
 export function ArticleMarkdown({
   body,

@@ -343,14 +343,14 @@ function unknownSpecNames(
   backend: ReadonlySet<string>,
 ): string[] {
   const unknown = new Set<string>();
-  const blocks = /```[\s\S]*?```/g;
-  for (const block of text.matchAll(blocks)) {
-    for (const signature of block[0].matchAll(/#\[tauri::command[^\]]*\]\s+([a-z0-9_]+)\s*\(/g)) {
+  const elements = /```[\s\S]*?```/g;
+  for (const element of text.matchAll(elements)) {
+    for (const signature of element[0].matchAll(/#\[tauri::command[^\]]*\]\s+([a-z0-9_]+)\s*\(/g)) {
       const name = signature[1] ?? "";
       if (!registered.has(name)) unknown.add(name);
     }
   }
-  for (const span of text.replace(blocks, "").matchAll(/`([^`\n]+)`/g)) {
+  for (const span of text.replace(elements, "").matchAll(/`([^`\n]+)`/g)) {
     for (const match of (span[1] ?? "").matchAll(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g)) {
       const name = match[0];
       if (!registered.has(name) && !backend.has(name)) unknown.add(name);
@@ -382,10 +382,10 @@ describe("the commands SPEC_INTEGRATION.md names (AUDIT_CODE_QUALITY.md, Д1)", 
 
   it("catches a command the code no longer has", () => {
     const registered = new Set(["list_grid_elements", "delete_element"]);
-    const backend = new Set(["upsert_block", "body_hash"]);
+    const backend = new Set(["upsert_element", "body_hash"]);
     const text = [
       "`list_grid_elements` reads the index; `rebuild_index` and `list_tags` are gone.",
-      "`delete_element(..., delete_unused_media=true)` calls `upsert_block` with `body_hash`.",
+      "`delete_element(..., delete_unused_media=true)` calls `upsert_element` with `body_hash`.",
       "```rust",
       "#[tauri::command] delete_element(state, slug: String)",
       "#[tauri::command] rename_tag(state, old_tag: String)",

@@ -1,5 +1,5 @@
 import { MissingAwareImage } from "./MissingAwareImage";
-import { NotificationCard } from "@/components/NotificationCard";
+import { NoticePanel } from "@/components/NoticePanel";
 import { fallbackThumbsRoot, mediaUrl, thumbnailUrl } from "@/lib/assets";
 import { selectedElementCountLabel } from "@/lib/groupSelection";
 import type { DeleteElementMedia } from "@/types";
@@ -70,11 +70,11 @@ export function DeleteKeptMediaNotice({
     ? `${only.file_name} is used by another element and stayed in the space.`
     : `${mediaCountLabel(media.length)} are used by other elements and stayed in the space.`;
   return (
-    <NotificationCard title="Media kept" onClose={onClose}>
+    <NoticePanel title="Media kept" onClose={onClose}>
       <p className="text-sm text-muted-foreground" data-delete-kept-media="">
         {text}
       </p>
-    </NotificationCard>
+    </NoticePanel>
   );
 }
 

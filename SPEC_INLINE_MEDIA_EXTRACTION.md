@@ -237,7 +237,7 @@ type InlineMediaDragPayload = {
 
 Правила:
 
-1. `type: "inline_media"` never falls through to `handleCardDrop`.
+1. `type: "inline_media"` never falls through to `handleElementDrop`.
 2. `id` uses a stable prefix, for example `inline-media:<sourceSlug>:<mediaRef>`.
 3. Drag overlay previews the image itself, not the source article card.
 4. Native browser image drag must be disabled on the rendered `<img>` to avoid conflicting drag ghosts.

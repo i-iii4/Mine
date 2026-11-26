@@ -16,7 +16,7 @@ import { displaySpec, type DisplayGroups } from "@/lib/displayMenu";
 import { menuPlateOf } from "@/lib/floatingLayer";
 import { lastInputIsKey } from "@/lib/motionInput";
 import type { MenuAction, MenuAnswer } from "@/types";
-import { useCardViewGroups } from "./CardViewMenu";
+import { useElementViewGroups } from "./ElementViewMenu";
 import { MenuSpecView } from "./MenuSpecView";
 
 /** Which view's options the panel holds. */
@@ -25,32 +25,32 @@ export type DisplayPanel = "feed" | "graph";
 /**
  * The standard chrome icon button with a command menu aligned to its right
  * edge. The panel holds the view's own groups, then the groups every view
- * shares: the open card's view (SPEC_ELEMENT_PEEK.md, О1).
+ * shares: the open element's view (SPEC_ELEMENT_PEEK.md, О1).
  */
 export function DisplayMenu({ panel, view }: { panel: DisplayPanel; view: DisplayGroups }) {
   const { triggerProps, handleCloseAutoFocus } =
     useTopChromeTriggerInteraction({ dragDisabled: true });
-  const cardView = useCardViewGroups();
+  const elementView = useElementViewGroups();
 
   // The sidebar has no choices here: its columns and its look below the
   // compact threshold, the List, are fixed (user's decisions of 15.11.2026).
   const spec = useMemo(
-    () => displaySpec([...view.groups, ...cardView.groups]),
-    [view.groups, cardView.groups],
+    () => displaySpec([...view.groups, ...elementView.groups]),
+    [view.groups, elementView.groups],
   );
   const largest = useMemo(
-    () => displaySpec([...view.largest, ...cardView.largest]),
-    [view.largest, cardView.largest],
+    () => displaySpec([...view.largest, ...elementView.largest]),
+    [view.largest, elementView.largest],
   );
 
   // A choice applies at once and the panel stays open (Д3): the setting's
   // owner changes it, and the panel follows the new description.
   const applyView = view.apply;
-  const applyCardView = cardView.apply;
+  const applyElementView = elementView.apply;
   const act = useCallback(async (action: MenuAction): Promise<MenuAnswer> => {
-    if (!applyView(action)) applyCardView(action);
+    if (!applyView(action)) applyElementView(action);
     return { kind: "done" };
-  }, [applyView, applyCardView]);
+  }, [applyView, applyElementView]);
 
   const menu = useSpecMenu({ spec, largest, act });
 

@@ -1,18 +1,18 @@
-import { noteInteractionIntent, observeNoteIntents, type NoteElement, type NoteEvent, type NoteInteraction, type NoteSurface } from "./intents";
+import { noteInteractionIntent, observeNoteIntents, type NotePart, type NoteEvent, type NoteInteraction, type NoteSurface } from "./intents";
 
-function intent(surface: NoteSurface, element: NoteElement, event: NoteEvent, extra: Partial<NoteInteraction> = {}) {
-  return noteInteractionIntent({ surface, element, event, ...extra }).kind;
+function intent(surface: NoteSurface, part: NotePart, event: NoteEvent, extra: Partial<NoteInteraction> = {}) {
+  return noteInteractionIntent({ surface, part, event, ...extra }).kind;
 }
 
-const NOTE_LINK: NoteElement = { kind: "link", to: { kind: "note", target: "Пример заметки" } };
-const EXTERNAL_LINK: NoteElement = { kind: "link", to: { kind: "external", href: "https://example.com" } };
-const ANCHOR_LINK: NoteElement = { kind: "link", to: { kind: "anchor", fragment: "fn-1" } };
+const NOTE_LINK: NotePart = { kind: "link", to: { kind: "note", target: "Пример заметки" } };
+const EXTERNAL_LINK: NotePart = { kind: "link", to: { kind: "external", href: "https://example.com" } };
+const ANCHOR_LINK: NotePart = { kind: "link", to: { kind: "anchor", fragment: "fn-1" } };
 
 describe("noteInteractionIntent (SPEC_EDITING.md, Л11.1)", () => {
   it("opens a link on both surfaces where it is drawn", () => {
-    expect(noteInteractionIntent({ surface: "reading", element: NOTE_LINK, event: "click" })).toEqual({ kind: "OpenNote", target: "Пример заметки" });
-    expect(noteInteractionIntent({ surface: "editing", element: EXTERNAL_LINK, event: "click" })).toEqual({ kind: "OpenExternal", href: "https://example.com" });
-    expect(noteInteractionIntent({ surface: "reading", element: ANCHOR_LINK, event: "click" })).toEqual({ kind: "JumpToAnchor", fragment: "fn-1" });
+    expect(noteInteractionIntent({ surface: "reading", part: NOTE_LINK, event: "click" })).toEqual({ kind: "OpenNote", target: "Пример заметки" });
+    expect(noteInteractionIntent({ surface: "editing", part: EXTERNAL_LINK, event: "click" })).toEqual({ kind: "OpenExternal", href: "https://example.com" });
+    expect(noteInteractionIntent({ surface: "reading", part: ANCHOR_LINK, event: "click" })).toEqual({ kind: "JumpToAnchor", fragment: "fn-1" });
   });
 
   it("gives a revealed link in the editor the caret and opens it with ⌘-click (Л10.1)", () => {
@@ -57,8 +57,8 @@ describe("noteInteractionIntent (SPEC_EDITING.md, Л11.1)", () => {
 
   it("shows the source of code, a diagram, a formula, a callout and HTML at a click when editing", () => {
     for (const kind of ["code", "mermaid", "math", "callout", "html"] as const) {
-      expect(intent("editing", { kind }, "click")).toBe("RevealBlock");
-      expect(intent("editing", { kind }, "enter", { selected: true })).toBe("RevealBlock");
+      expect(intent("editing", { kind }, "click")).toBe("RevealEditorBlock");
+      expect(intent("editing", { kind }, "enter", { selected: true })).toBe("RevealEditorBlock");
       expect(intent("reading", { kind }, "click")).toBe("Nothing");
     }
   });

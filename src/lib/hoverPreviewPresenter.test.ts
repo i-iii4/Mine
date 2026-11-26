@@ -38,7 +38,7 @@ function setup(options: { area?: { left: number; top: number; right: number; bot
   presenter.setHost(host);
   presenter.setPainter((paint) => paints.push(paint));
   const target = (key: string, place: HoverPreviewPlace | null): Target => ({ key, slug: key, place });
-  /** Offers `target`'s card and says it is ready with `height`. */
+  /** Offers `target`'s element and says it is ready with `height`. */
   const bring = (next: Target, height = 200) => {
     wanted.key = next.key;
     presenter.offer(next, { slug: next.slug });
@@ -65,7 +65,7 @@ describe("the hover preview window on its own (SPEC_OUTSIDE_WINDOW.md, НО6)", 
     vi.unstubAllGlobals();
   });
 
-  it("shows an offered card at its place once it is ready, fading in, and tells it settled", () => {
+  it("shows an offered element at its place once it is ready, fading in, and tells it settled", () => {
     const context = setup();
     context.bring(context.target("a", { left: 300, top: 100 }));
     expect(context.presenter.phase()).toBe("open");
@@ -78,7 +78,7 @@ describe("the hover preview window on its own (SPEC_OUTSIDE_WINDOW.md, НО6)", 
     context.presenter.dispose();
   });
 
-  it("drops a ready card the pointer has left, and one whose target has no place", () => {
+  it("drops a ready element the pointer has left, and one whose target has no place", () => {
     const context = setup();
     context.presenter.offer(context.target("a", { left: 300, top: 100 }), { slug: "a" });
     context.wanted.key = "b";
@@ -95,7 +95,7 @@ describe("the hover preview window on its own (SPEC_OUTSIDE_WINDOW.md, НО6)", 
     context.presenter.dispose();
   });
 
-  it("springs to the next card's place and comes back round from a fade to its own", () => {
+  it("springs to the next element's place and comes back round from a fade to its own", () => {
     const context = setup();
     context.bring(context.target("a", { left: 300, top: 100 }));
     context.advance(HOVER_INTENT.fadeInMs + FRAME_MS);
@@ -130,7 +130,7 @@ describe("the hover preview window on its own (SPEC_OUTSIDE_WINDOW.md, НО6)", 
     context.presenter.dispose();
   });
 
-  it("closes at once and tells the card is gone", () => {
+  it("closes at once and tells the element is gone", () => {
     const context = setup();
     context.bring(context.target("a", { left: 300, top: 100 }));
     context.presenter.close();

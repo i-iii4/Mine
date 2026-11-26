@@ -77,7 +77,7 @@ const vite = await startAuditVite([{
           h("button",{key:"settings",type:"button",className:BAR,"data-bar-entry":"settings"},"⌘, Settings"),
         ];
         const list=h(Sidebar,{width:resize.width,collapsed:resize.collapsed,widthAnimating:resize.widthAnimating,widthTransition:resize.widthTransition,orderedTags:tags,
-          channelPreviews:new Map(),totalBlocks:8,isDropDragging:false,isCreatingChannel:false,
+          channelPreviews:new Map(),totalElements:8,isDropDragging:false,isCreatingChannel:false,
           onSetCreatingChannel:noop,onDeleteTag:noop,onRenameTag:noop,onCreateChannel:noop,
           onNavClick:overlay.close,onScrollToTop:overlay.close});
         return h(ChromeShell,{topEdge:false,className:"relative",style:{minWidth:APP_MIN_WIDTH_PX},"data-audit-place":location.pathname,

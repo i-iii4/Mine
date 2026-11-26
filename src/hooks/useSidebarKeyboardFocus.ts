@@ -1,12 +1,12 @@
 // Where the keyboard's focus is: on a row of the sidebar, or with the page
 // (SPEC_KEYBOARD.md, «Sidebar»). This hook is the one owner of that answer. While
 // a row holds the focus the feed holds none, so the two cannot disagree: the feed
-// gave its card up on the way here and takes a card back on the way out.
+// gave its element up on the way here and takes an element back on the way out.
 //
 // A hidden sidebar opens for the visit and goes after it (М8). Whether it was
 // opened that way is one flag, never stored, and this owner decides when it ends.
 //
-// The focus comes here from the feed's left edge, from an open card when the keyboard
+// The focus comes here from the feed's left edge, from an open element when the keyboard
 // is not in text (М9), from the graph, and from the filter's field. Enter is the row's
 // main action, the focus staying here (М3). ArrowRight always goes back to the current
 // collection, from any row, and never opens one (М4).
@@ -36,7 +36,7 @@ import { closeOpenMenu, isMenuOpen } from "@/lib/openMenus";
 import {
   markSidebarKeyboardHeld,
   focusedRowKey,
-  focusOpenCardRoot,
+  focusOpenElementRoot,
   openFocusedSidebarRow,
   openFocusedSidebarRowMenu,
   restoreSidebarListScroll,
@@ -51,18 +51,18 @@ import { SIDEBAR_ALL_ROW_KEY } from "@/lib/sidebarSearch";
 
 /** What the feed answers when the focus comes back to the page. */
 export interface FeedKeyboardFocus {
-  /** A card takes the focus: the one it left on, or the first visible in a new
-   *  feed. False when the feed has no card to take it. */
+  /** An element takes the focus: the one it left on, or the first visible in a new
+   *  feed. False when the feed has no element to take it. */
   take(): boolean;
-  /** The focus ended in the sidebar: nothing is focused, as after Escape on a card. */
+  /** The focus ended in the sidebar: nothing is focused, as after Escape on an element. */
   release(): void;
 }
 
 export interface SidebarKeyboardFocus {
   /** The row holding the focus, or null while the page holds it. */
   rowKey: string | null;
-  /** The focus came from an open card, which is still open. */
-  overCard: boolean;
+  /** The focus came from an open element, which is still open. */
+  overElement: boolean;
   /** ArrowLeft reached the feed's left edge. True when a row took the focus. */
   enter(): boolean;
   /** The route moved by ⌘⌥↑↓. True when the focus moved with it. */
@@ -90,10 +90,10 @@ export interface SidebarKeyboardFocusOptions {
   rows: readonly string[];
   /** The row of the route the page stands on; null on a place with no row. */
   currentRowKey: string | null;
-  /** The feed is the view on screen, a card open over it or not. */
+  /** The feed is the view on screen, an element open over it or not. */
   feedOnScreen: boolean;
-  /** A card is open, in its window or full page. */
-  cardOpen: boolean;
+  /** An element is open, in its window or full page. */
+  elementOpen: boolean;
   /** The sidebar is on screen, for whatever reason. */
   sidebarShown: boolean;
   /** The sidebar is on screen only because the keyboard opened it. */
@@ -113,10 +113,10 @@ export interface SidebarKeyboardFocusOptions {
 
 /** What the focus goes back to. The graph has no focus of its own, so nothing there
  *  takes it. */
-type FocusSurface = "feed" | "card" | "graph";
+type FocusSurface = "feed" | "element" | "graph";
 
-function surfaceOnScreen(cardOpen: boolean, feedOnScreen: boolean): FocusSurface {
-  if (cardOpen) return "card";
+function surfaceOnScreen(elementOpen: boolean, feedOnScreen: boolean): FocusSurface {
+  if (elementOpen) return "element";
   return feedOnScreen ? "feed" : "graph";
 }
 
@@ -134,14 +134,14 @@ function isOnBottomBar(target: EventTarget | null): boolean {
 }
 
 /** Whether a key belongs to a field, a dialog, a menu or the image preview. An open
- *  card and the sidebar over the feed are dialogs to assistive technology only: here
+ *  element and the sidebar over the feed are dialogs to assistive technology only: here
  *  they are surfaces of the page (SPEC_NARROW_WINDOW.md, У4). */
 function keyBelongsElsewhere(target: EventTarget | null): boolean {
   if (isEditableKeyboardTarget(target) || isDetailShortcutBlockedTarget(target)) return true;
   return target instanceof Element && target.closest("[role='alertdialog']") !== null;
 }
 
-/** Whether ArrowLeft in an open card or on the graph goes to the rows: the keyboard is
+/** Whether ArrowLeft in an open element or on the graph goes to the rows: the keyboard is
  *  not in text, no layer holds it, no player in focus seeks with it (М9), and the open
  *  element's panel does not take it (СК5, СК10). */
 function arrowGoesToSidebar(target: EventTarget | null): boolean {
@@ -156,7 +156,7 @@ export function useSidebarKeyboardFocus({
   rows,
   currentRowKey,
   feedOnScreen,
-  cardOpen,
+  elementOpen,
   sidebarShown,
   openedForKeyboard,
   setOpenedForKeyboard,
@@ -174,18 +174,18 @@ export function useSidebarKeyboardFocus({
 
   // The acts read the list as it is at the keypress and keep their identity: the
   // feed subscribes to `enter`, and must not re-subscribe with every list change.
-  const from = focus?.from ?? (inField ? surfaceOnScreen(cardOpen, feedOnScreen) : null);
-  const fromCard = from === "card";
+  const from = focus?.from ?? (inField ? surfaceOnScreen(elementOpen, feedOnScreen) : null);
+  const fromElement = from === "element";
   const latest = {
     rows,
     currentRowKey,
     feedOnScreen,
-    cardOpen,
+    elementOpen,
     sidebarShown,
     openedForKeyboard,
     rowKey,
     from,
-    fromCard,
+    fromElement,
     onEnter,
     filterQuery,
     setFilterQuery,
@@ -196,8 +196,8 @@ export function useSidebarKeyboardFocus({
   const latestRef = useRef(latest);
   latestRef.current = latest;
 
-  // ⌘⌥↑↓ left an open card for another collection (М9), and its feed has yet to take
-  // the focus: it takes it at its first report that has a card.
+  // ⌘⌥↑↓ left an open element for another collection (М9), and its feed has yet to take
+  // the focus: it takes it at its first report that has an element.
   const feedOwedFocusRef = useRef(false);
   // That move is on its way: the route hands the focus to the new feed, whatever the
   // sidebar was before.
@@ -241,8 +241,8 @@ export function useSidebarKeyboardFocus({
   }, [setOpenedForKeyboard]);
 
   const enter = useCallback((): boolean => {
-    const { feedOnScreen: canEnter, cardOpen: overCard } = latestRef.current;
-    if (!canEnter || overCard) return false;
+    const { feedOnScreen: canEnter, elementOpen: overElement } = latestRef.current;
+    if (!canEnter || overElement) return false;
     takeFocus("feed");
     return true;
   }, [takeFocus]);
@@ -254,9 +254,9 @@ export function useSidebarKeyboardFocus({
   const moveWithRoute = useCallback((target: string): boolean => {
     const now = latestRef.current;
     if (now.rowKey === null) return false;
-    // From an open card the card goes with the collection it belongs to, and the new
+    // From an open element the element goes with the collection it belongs to, and the new
     // feed takes the focus (М9).
-    if (now.fromCard) {
+    if (now.fromElement) {
       leavingForRouteRef.current = true;
       rememberedRowRef.current = null;
       setFocus(null);
@@ -289,13 +289,13 @@ export function useSidebarKeyboardFocus({
     if (current !== null) openFocusedSidebarRowMenu(current);
   }, []);
 
-  // The page takes the focus back: the open card it came from, at its root with no
-  // caret, or a card of the feed. False when the feed has no card to take it. The
+  // The page takes the focus back: the open element it came from, at its root with no
+  // caret, or an element of the feed. False when the feed has no element to take it. The
   // graph has no focus of its own: nothing is focused after it.
   const giveBack = useCallback((): boolean => {
-    const { fromCard: came, cardOpen: overCard, from: surface } = latestRef.current;
-    if (came && overCard) {
-      focusOpenCardRoot();
+    const { fromElement: came, elementOpen: overElement, from: surface } = latestRef.current;
+    if (came && overElement) {
+      focusOpenElementRoot();
       return true;
     }
     if (surface === "graph") return true;
@@ -306,7 +306,7 @@ export function useSidebarKeyboardFocus({
   // closing nothing (М4). The query stays in the field and the list stays filtered,
   // where it stands, and the row is forgotten, as when ⌃⌘S hides the sidebar during
   // the focus: only Escape clears the query (user's decision of 15.11.2026). A feed
-  // with no card leaves the focus here.
+  // with no element leaves the focus here.
   const go = useCallback(() => {
     const { rowKey: current } = latestRef.current;
     if (current === null || !giveBack()) return;
@@ -315,16 +315,16 @@ export function useSidebarKeyboardFocus({
     endVisit();
   }, [endVisit, giveBack]);
 
-  // Enter, the row's main action, and the focus stays (М3): over an open card the
-  // card's connection toggles; in the feed the row opens by the path of a click.
+  // Enter, the row's main action, and the focus stays (М3): over an open element the
+  // element's connection toggles; in the feed the row opens by the path of a click.
   const open = useCallback(() => {
-    const { rowKey: current, fromCard: came, cardOpen: overCard } = latestRef.current;
+    const { rowKey: current, fromElement: came, elementOpen: overElement } = latestRef.current;
     if (current === null) return;
-    if (came && overCard) toggleFocusedSidebarRowConnection(current);
+    if (came && overElement) toggleFocusedSidebarRowConnection(current);
     else openFocusedSidebarRow(current);
   }, []);
 
-  /** The focus ends with nothing focused; the sidebar stays where it is. The card
+  /** The focus ends with nothing focused; the sidebar stays where it is. The element
    *  it came from keeps the DOM focus it had. */
   const endFocus = useCallback(() => {
     if (latestRef.current.from === "feed") feedRef.current?.release();
@@ -340,7 +340,7 @@ export function useSidebarKeyboardFocus({
     const {
       rows: list,
       rowKey: current,
-      cardOpen: overCard,
+      elementOpen: overElement,
       feedOnScreen: feedThere,
       setFilterQuery: setQuery,
     } = latestRef.current;
@@ -352,7 +352,7 @@ export function useSidebarKeyboardFocus({
       setFocus({
         rowKey: remembered.rowKey,
         index: remembered.index,
-        from: surfaceOnScreen(overCard, feedThere),
+        from: surfaceOnScreen(overElement, feedThere),
       });
       rowToShowRef.current = { rowKey: remembered.rowKey, scrollTop: remembered.scrollTop };
     } else if (current !== null) {
@@ -362,15 +362,15 @@ export function useSidebarKeyboardFocus({
     }
   }, []);
 
-  // Escape: a query goes first. Then, over the card it came from, the card's root takes
-  // the focus, and the next Escape closes the card (М9); elsewhere nothing is focused.
+  // Escape: a query goes first. Then, over the element it came from, the element's root takes
+  // the focus, and the next Escape closes the element (М9); elsewhere nothing is focused.
   const unfocus = useCallback(() => {
-    const { fromCard: came, cardOpen: overCard, filterQuery: query } = latestRef.current;
+    const { fromElement: came, elementOpen: overElement, filterQuery: query } = latestRef.current;
     if (query.length > 0) {
       clearFilter();
       return;
     }
-    if (came && overCard) focusOpenCardRoot();
+    if (came && overElement) focusOpenElementRoot();
     endFocus();
     endVisit();
   }, [clearFilter, endFocus, endVisit]);
@@ -397,7 +397,7 @@ export function useSidebarKeyboardFocus({
 
   // The user left the field, by a click or Tab: the query stays, and the row is
   // forgotten. Another window takes the keyboard for a while and leaves the field the
-  // active element. A sidebar going away is the state's to answer (below).
+  // focused node. A sidebar going away is the state's to answer (below).
   const fieldBlurred = useCallback((event: { target: EventTarget }) => {
     const { inField: there, sidebarShown: shown } = latestRef.current;
     if (leavingFieldRef.current || !there || !shown) return;
@@ -406,11 +406,11 @@ export function useSidebarKeyboardFocus({
   }, [endFocus]);
 
   const fieldDown = useCallback(() => {
-    const { rows: list, cardOpen: overCard, feedOnScreen: feedThere, onEnter: entered } = latestRef.current;
+    const { rows: list, elementOpen: overElement, feedOnScreen: feedThere, onEnter: entered } = latestRef.current;
     const top = list[0];
     if (top === undefined) return;
     setInField(false);
-    setFocus({ rowKey: top, index: 0, from: surfaceOnScreen(overCard, feedThere) });
+    setFocus({ rowKey: top, index: 0, from: surfaceOnScreen(overElement, feedThere) });
     entered?.();
     blurField();
   }, [blurField]);
@@ -459,8 +459,8 @@ export function useSidebarKeyboardFocus({
   // narrower window, another tab's panel), or the surface the focus came from did
   // (Tab between the feed and the graph): none of them is an event here, so the focus
   // follows the state. Tab ends it with nothing focused, either way. A focus from the
-  // feed or the graph ends as a card opens over it by other means; one from a card, as
-  // that card goes. In the field the rows may be none at all: only the field has to
+  // feed or the graph ends as an element opens over it by other means; one from an element, as
+  // that element goes. In the field the rows may be none at all: only the field has to
   // stay on the page.
   const held = focus !== null;
   // The open element's keys yield to the rows while they hold the keyboard (СК8).
@@ -468,7 +468,7 @@ export function useSidebarKeyboardFocus({
     markSidebarKeyboardHeld(held || inField);
     return () => markSidebarKeyboardHeld(false);
   }, [held, inField]);
-  const surfaceHolds = focus?.from === surfaceOnScreen(cardOpen, feedOnScreen);
+  const surfaceHolds = focus?.from === surfaceOnScreen(elementOpen, feedOnScreen);
   const canHold = inField ? sidebarShown : sidebarShown && surfaceHolds && rowKey !== null;
   useEffect(() => {
     if ((!held && !inField) || canHold) return;
@@ -480,10 +480,10 @@ export function useSidebarKeyboardFocus({
     endVisit();
   }, [canHold, endVisit, giveBack, held, inField]);
 
-  // ArrowLeft in an open card, the keyboard not in text (М9), or on the graph, which
+  // ArrowLeft in an open element, the keyboard not in text (М9), or on the graph, which
   // has no keys of its own: the feed reports its left edge itself. In the capture phase,
-  // before the card hears it; a field and the editor keep it as a caret's.
-  const pageSurface = surfaceOnScreen(cardOpen, feedOnScreen);
+  // before the element hears it; a field and the editor keep it as a caret's.
+  const pageSurface = surfaceOnScreen(elementOpen, feedOnScreen);
   useEffect(() => {
     if (pageSurface === "feed" || held || inField) return undefined;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -533,7 +533,7 @@ export function useSidebarKeyboardFocus({
 
   // A route change with the focus still on a row or in the field leaves it there, the
   // sidebar too: Enter, ⌘⌥↑↓, a history step (М8). With the focus gone it ends the
-  // visit: ⌘⌥↑↓ from an open card, whose new feed takes the focus (М9), or a click
+  // visit: ⌘⌥↑↓ from an open element, whose new feed takes the focus (М9), or a click
   // after the pointer took over. The route is not an event here: they reach it by the
   // router alone. The row to come back to is the route's now (М3).
   useEffect(() => {
@@ -572,11 +572,11 @@ export function useSidebarKeyboardFocus({
         event.stopPropagation();
       };
       if (commandById("sidebar-menu").matches?.(event)) {
-        // ⌘K stays this mode's inside the row's own menu and over an open card; only
+        // ⌘K stays this mode's inside the row's own menu and over an open element; only
         // a field or a dialog keeps the chord.
         if (isEditableKeyboardTarget(event.target) || (!isMenuOpen() && keyBelongsElsewhere(event.target))) return;
         claim();
-        // ⌘K inside the row's menu closes it again, as on a card (М7).
+        // ⌘K inside the row's menu closes it again, as on an element (М7).
         if (!closeOpenMenu()) openMenu();
         return;
       }
@@ -643,10 +643,10 @@ export function useSidebarKeyboardFocus({
     };
   }, [endFocus, held]);
 
-  const overCard = rowKey !== null && fromCard && cardOpen;
+  const overElement = rowKey !== null && fromElement && elementOpen;
   return useMemo(() => ({
     rowKey,
-    overCard,
+    overElement,
     enter,
     moveWithRoute,
     followRename,
@@ -670,7 +670,7 @@ export function useSidebarKeyboardFocus({
     moveWithRoute,
     open,
     openMenu,
-    overCard,
+    overElement,
     reportFeed,
     rowKey,
     unfocus,

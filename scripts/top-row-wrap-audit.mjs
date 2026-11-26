@@ -42,7 +42,7 @@ const vite = await startAuditVite([{
       import {useTopRowWrap} from "/src/hooks/useTopRowWrap.ts";
       import {sidebarWidthCss} from "/src/lib/sidebarPlacement.ts";
       import {sidebarWidthHost, writeSidebarWidth} from "/src/lib/sidebarWidth.ts";
-      import {topRowCard, topRowShowsPlace} from "/src/lib/topRowPath.ts";
+      import {topRowElement, topRowShowsPlace} from "/src/lib/topRowPath.ts";
       import "/src/styles/global.css";
       const h=React.createElement, noop=()=>{};
       function Fixture(){
@@ -60,18 +60,18 @@ const vite = await startAuditVite([{
         const [count,setCount]=React.useState(0);
         const [card,setCard]=React.useState(null);
         // How an open card stands: full page or in its window (SPEC_ELEMENT_PEEK.md, О5).
-        const [cardView,setCardView]=React.useState("full");
+        const [elementView,setElementView]=React.useState("full");
         const [view,setView]=React.useState("grid");
         // The collection the feed shows: its name is the place's name.
         const [tag,setTag]=React.useState("Inbox");
-        React.useEffect(()=>{ window.auditSelect=setCount; window.auditOpenCard=setCard; window.auditView=setView; window.auditCollapse=setCollapsed; window.auditCardView=setCardView; window.auditTag=setTag; },[]);
+        React.useEffect(()=>{ window.auditSelect=setCount; window.auditOpenCard=setCard; window.auditView=setView; window.auditCollapse=setCollapsed; window.auditCardView=setElementView; window.auditTag=setTag; },[]);
         const beside=!narrow&&!collapsed;
-        const detailBlock=topRowCard(card?{slug:card,title:card,tags:[]}:null,cardView);
-        const placeShown=topRowShowsPlace({sidebar:beside?"beside":"hidden",card:!card?"none":cardView==="peek"?"window":"full"});
+        const detailElement=topRowElement(card?{slug:card,title:card,tags:[]}:null,elementView);
+        const placeShown=topRowShowsPlace({sidebar:beside?"beside":"hidden",element:!card?"none":elementView==="peek"?"window":"full"});
         const blocks=Array.from({length:count},(_,index)=>({slug:"card-"+index}));
-        const commands=h(GroupSelectionCommands,{selectedBlocks:blocks,tags:[],currentTag:"Inbox",
-          onLoadBlockTags:async()=>new Map(),onBatchSetTag:async()=>true,onCreateAndAssignBatch:noop,
-          onRequestDeleteSelection:noop,onMergeSelectedBlocks:noop,onClearSelection:()=>setCount(0)});
+        const commands=h(GroupSelectionCommands,{selectedElements:blocks,tags:[],currentTag:"Inbox",
+          onLoadElementTags:async()=>new Map(),onBatchSetTag:async()=>true,onCreateAndAssignBatch:noop,
+          onRequestDeleteSelection:noop,onMergeSelectedElements:noop,onClearSelection:()=>setCount(0)});
         return h(TooltipProvider,null,h(ChromeShell,{ref:wrap.hostRef,"data-top-row":wrap.fit},
           h(ChromeRow,{as:"header",separator:"bottom",className:"bg-chrome"},
             narrow?null:h("div",{ref:sidebarWidthHost,"data-audit-sidebar-segment":"",className:"h-full shrink-0 overflow-hidden"+(beside?" border-r border-sidebar-border":""),style:{width:"var(--sidebar-width)"}}),
@@ -80,7 +80,7 @@ const vite = await startAuditVite([{
               // of the row's flow, faded out and inert.
               h(TopCollectionSwitcher,{shown:placeShown,overlay:!placeShown,currentTag:tag,onRename:async()=>undefined,
                 selectionActive:count>0,joinsNext:true}),
-              h(MainSecondaryTopBar,{viewMode:view,detailBlock,detailEntered:Boolean(detailBlock),onViewModeChange:noop,vaultPath:"",tags:[],onToggleTag:noop,
+              h(MainSecondaryTopBar,{viewMode:view,detailElement,detailEntered:Boolean(detailElement),onViewModeChange:noop,vaultPath:"",tags:[],onToggleTag:noop,
                 onCreateAndAssign:noop,onRequestRename:noop,onRenameFile:async()=>undefined,onCheckFileName:async()=>null,
                 onRequestDelete:noop,onDetailClose:noop,detailMenuOpenRequestSequence:0,selectionActive:count>0,
                 selectionHostRef:setHost}))),
@@ -109,7 +109,7 @@ function readPath() {
     const r = element.getBoundingClientRect();
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width };
   };
-  const name = document.querySelector("[data-secondary-detail-card-name]");
+  const name = document.querySelector("[data-secondary-detail-element-name]");
   const layer = document.querySelector("[data-secondary-detail-top-menu]");
   const buttons = layer ? [...layer.querySelectorAll("button")].map((button) => button.getBoundingClientRect()) : [];
   const segment = document.querySelector("[data-audit-sidebar-segment]");
@@ -122,11 +122,11 @@ function readPath() {
     viewSwitch: box("[data-main-view-mode-switcher]"),
     bar: box("[data-top-row-bar]"),
     layer: box("[data-secondary-detail-top-menu]"),
-    name: box("[data-secondary-detail-card-name]"),
+    name: box("[data-secondary-detail-element-name]"),
     nameCut: name ? name.scrollWidth > name.clientWidth : null,
     nameEllipsis: name ? getComputedStyle(name).textOverflow : null,
     buttons: buttons.map((r) => ({ left: r.left, right: r.right })),
-    pathLine: document.querySelector("[data-path-card-line]") !== null,
+    pathLine: document.querySelector("[data-path-element-line]") !== null,
     mainTop: box("main").top,
   };
 }
@@ -240,7 +240,7 @@ try {
     }
     if (width === 670) {
       const nameCut = await page.evaluate(() => {
-        const name = document.querySelector("[data-secondary-detail-card-name]");
+        const name = document.querySelector("[data-secondary-detail-element-name]");
         return name.scrollWidth > name.clientWidth;
       });
       assert.equal(nameCut, true, "670 open card: the long name ends in an ellipsis");
@@ -383,13 +383,13 @@ try {
   await page.setViewportSize({ width: 1200, height: 700 });
   await page.evaluate(() => window.auditCollapse(true));
   const inFlow = await readPlaceSettled();
-  for (const cardView of ["peek", "full"]) {
-    await page.evaluate((view) => { window.auditCardView(view); window.auditOpenCard("Nogal"); }, cardView);
+  for (const elementView of ["peek", "full"]) {
+    await page.evaluate((view) => { window.auditCardView(view); window.auditOpenCard("Nogal"); }, elementView);
     place = await readPlaceSettled();
-    assert.equal(place.inert, true, `${cardView}: the place's name leaves the row`);
+    assert.equal(place.inert, true, `${elementView}: the place's name leaves the row`);
     assert.ok(Math.abs(place.slot.left - inFlow.slot.left) <= 0.5 && Math.abs(place.slot.width - inFlow.slot.width) <= 0.5,
-      `${cardView}: the name keeps the box it had in the row (${place.slot.width} for ${inFlow.slot.width})`);
-    if (cardView === "peek") assert.ok(place.slot.right <= place.controls.left - 4 + 0.5, "peek: the name stays off Grid / Graph");
+      `${elementView}: the name keeps the box it had in the row (${place.slot.width} for ${inFlow.slot.width})`);
+    if (elementView === "peek") assert.ok(place.slot.right <= place.controls.left - 4 + 0.5, "peek: the name stays off Grid / Graph");
     else {
       const more = await page.locator("[data-secondary-detail-top-menu] [data-chrome-actions]").boundingBox();
       assert.ok(place.slot.right <= more.x + 0.5, "full: the name stays off the card's ⋯ and ×");
@@ -411,7 +411,7 @@ try {
   const OVERFLOW = " and the long road down to the river that runs past the old mill at dawn".repeat(3);
   for (const { label, marker, limit, open, collapsed } of [false, true].flatMap((collapsed) => [
     { label: "collection", marker: "top-collection-name", limit: "[data-top-collection-switcher-slot]", open: () => window.auditOpenCard(null) },
-    { label: "open card", marker: "secondary-detail-card-name", limit: "[data-secondary-detail-top-menu] [data-chrome-actions]",
+    { label: "open card", marker: "secondary-detail-element-name", limit: "[data-secondary-detail-top-menu] [data-chrome-actions]",
       open: (name) => window.auditOpenCard(name) },
   ].map((entry) => ({ ...entry, collapsed, label: `${entry.label}, sidebar ${collapsed ? "collapsed" : "open"}` })))) {
     await page.evaluate((value) => window.auditCollapse(value), collapsed);

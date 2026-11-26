@@ -100,5 +100,22 @@
     "files": "Cargo\\.toml$",
     "reason": "the crate block2 of Objective-C closures, a dependency (ЭН3)",
     "flags": "m"
+  },
+  {
+    "pattern": "\\b(?:lineBlockAt|BlockInfo|BlockWrapper|blockWrappers)\\b",
+    "reason": "CodeMirror's own names: `EditorView.lineBlockAt`, `BlockInfo`, `BlockWrapper` and the `blockWrappers` facet (ЭН3)"
+  },
+  {
+    "pattern": "(?<![\\w-])block: true(?![\\w])",
+    "files": "^src/lib/editing/",
+    "reason": "the `block` option of CodeMirror's decorations and of Lezer's node specs (ЭН3)"
+  },
+  {
+    "pattern": "\\b(?:LeafBlock|BlockContext|parseBlock|CommentBlock)\\b",
+    "reason": "Lezer Markdown's own names: `LeafBlock`, `BlockContext`, the `parseBlock` option and the node `CommentBlock` (ЭН3)"
+  },
+  {
+    "pattern": "\\bBlockContent(?:Map)?\\b",
+    "reason": "mdast's own types `BlockContent` and `BlockContentMap` (ЭН3)"
   }
 ]

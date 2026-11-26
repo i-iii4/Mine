@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 
 import { createElementsInTurn } from "@/lib/createElements";
 import { listenPage } from "@/lib/pageEvents";
-import { fileNameToTitle, inferBlockType } from "@/lib/pasteImport";
+import { fileNameToTitle, inferFrontmatterType } from "@/lib/pasteImport";
 import { createElementsFailureTitle, reportActionError } from "@/lib/actionFailures";
 import type { TabFileDrag } from "@/types";
 
@@ -12,10 +12,10 @@ export const TAB_FILE_DRAG_EVENT = "tab-file-drag";
 
 interface DropZoneProps {
   currentTag?: string;
-  onBlocksCreated: () => void;
+  onElementsCreated: () => void;
 }
 
-export function DropZone({ currentTag, onBlocksCreated }: DropZoneProps) {
+export function DropZone({ currentTag, onElementsCreated }: DropZoneProps) {
   const [dragging, setDragging] = useState(false);
   // Drops still being added: a drop during another waits its turn
   // (SPEC_DEEP_AUDIT.md, Е6.5).
@@ -24,8 +24,8 @@ export function DropZone({ currentTag, onBlocksCreated }: DropZoneProps) {
   // Refs to avoid re-registering the Tauri listener on navigation
   const currentTagRef = useRef(currentTag);
   currentTagRef.current = currentTag;
-  const onBlocksCreatedRef = useRef(onBlocksCreated);
-  onBlocksCreatedRef.current = onBlocksCreated;
+  const onElementsCreatedRef = useRef(onElementsCreated);
+  onElementsCreatedRef.current = onElementsCreated;
   const fileDragActiveRef = useRef(false);
 
   // Every file of the drop becomes an element, past one that fails; what
@@ -38,13 +38,13 @@ export function DropZone({ currentTag, onBlocksCreated }: DropZoneProps) {
       const tags = currentTagRef.current ? [currentTagRef.current] : [];
       try {
         const outcome = await createElementsInTurn([...new Set(paths)].map((filePath) => ({
-          frontmatter_type: inferBlockType(filePath.split(".").pop()?.toLowerCase() ?? ""),
+          frontmatter_type: inferFrontmatterType(filePath.split(".").pop()?.toLowerCase() ?? ""),
           title: fileNameToTitle(filePath),
           url: null,
           tags,
           file_path: filePath,
         })));
-        if (outcome.created > 0) onBlocksCreatedRef.current();
+        if (outcome.created > 0) onElementsCreatedRef.current();
       } finally {
         setImporting((count) => count - 1);
       }

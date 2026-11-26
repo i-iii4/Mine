@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ReadOnlyCardPreview } from "@/components/Card";
-import { getBlock, resolveNoteLink } from "@/lib/commands";
+import { ReadOnlyElementPreview } from "@/components/FeedElement";
+import { getElement, resolveNoteLink } from "@/lib/commands";
 import { logFailure } from "@/lib/appLog";
 import type { IndexedElement } from "@/types";
-import { actOnReadingElement, clickEvent } from "./readingIntents";
+import { actOnReadingPart, clickEvent } from "./readingIntents";
 
-/** A note embed's card: as wide as the previews of related notes, the graph
+/** A note embed's element: as wide as the previews of related notes, the graph
  *  and the sidebar (SPEC_ELEMENT_STATES.md, С10.4), narrower only in a narrower
  *  column. */
 export const NOTE_EMBED_WIDTH_PX = 240;
@@ -15,7 +15,7 @@ export const NOTE_EMBED_LOOKUP_FAILED_TITLE = "Could not find the embedded note"
 /** What a note embed knows of its target. */
 export type NoteEmbedLookup =
   | { state: "loading" }
-  | { state: "found"; block: IndexedElement }
+  | { state: "found"; element: IndexedElement }
   | { state: "missing" };
 
 const LOADING: NoteEmbedLookup = { state: "loading" };
@@ -25,8 +25,8 @@ const MISSING: NoteEmbedLookup = { state: "missing" };
  * The note embeds of one article, looked up together (SPEC_READING_MODE.md,
  * Ч11.4): every embed asks for its target when the body is shown; the
  * targets asked in one commit are resolved in one pass (`resolveNoteLink`,
- * then `getBlock`), and a target written twice is looked up once. `settled`
- * resolves when no lookup is under way, so the jump to a block can wait for
+ * then `getElement`), and a target written twice is looked up once. `settled`
+ * resolves when no lookup is under way, so the jump to a Markdown block can wait for
  * the embeds' first answers. `refresh`, on `vault-refreshed`, looks every
  * known target up again and keeps what is shown until the new answer comes:
  * a renamed, deleted or new note changes its embed.
@@ -85,22 +85,22 @@ export class NoteEmbedLookups {
     const targets = [...this.queued];
     this.queued.clear();
     const generation = this.generation;
-    const blocks = new Map<string, Promise<IndexedElement | null>>();
-    const blockOf = (slug: string) => {
-      let block = blocks.get(slug);
-      if (!block) {
-        block = getBlock(slug);
-        blocks.set(slug, block);
+    const elements = new Map<string, Promise<IndexedElement | null>>();
+    const elementOf = (slug: string) => {
+      let element = elements.get(slug);
+      if (!element) {
+        element = getElement(slug);
+        elements.set(slug, element);
       }
-      return block;
+      return element;
     };
     for (const target of targets) {
       const answer = this.sourceSlug
-        ? resolveNoteLink(this.sourceSlug, target).then((slug) => (slug ? blockOf(slug) : null))
+        ? resolveNoteLink(this.sourceSlug, target).then((slug) => (slug ? elementOf(slug) : null))
         : Promise.resolve(null);
       void answer
         .then(
-          (block): NoteEmbedLookup => (block ? { state: "found", block } : MISSING),
+          (element): NoteEmbedLookup => (element ? { state: "found", element } : MISSING),
           (error: unknown): NoteEmbedLookup => {
             logFailure(NOTE_EMBED_LOOKUP_FAILED_TITLE, error);
             return MISSING;
@@ -135,7 +135,7 @@ export function useNoteEmbedLookups(sourceSlug: string | undefined): NoteEmbedLo
   return lookups;
 }
 
-/** The card's width: 240, or the column's when it is narrower. `shown`
+/** The element's width: 240, or the column's when it is narrower. `shown`
  *  changes when the embed's element comes or goes. */
 function useEmbedWidth(shown: string) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -163,19 +163,19 @@ function noteFileName(slug: string): string {
 
 /**
  * A note embedded in the article, `![[Note]]` (SPEC_READING_MODE.md, Ч11):
- * the note's card as the feed draws it, unfolded, without a shadow, centred on
+ * the note's element as the feed draws it, unfolded, without a shadow, centred on
  * a line of its own. Until its lookup answers it takes no room; a note that is
  * not there is one quiet line with the name as written (or the caption), not
- * pressable, like a missing note among related notes. The card shows the
+ * pressable, like a missing note among related notes. The element shows the
  * note's preview, not its body, so an embed never unfolds into the note's own
- * embeds: a note that embeds itself, or a ring of two, shows one card each.
+ * embeds: a note that embeds itself, or a ring of two, shows one element each.
  *
- * The card is a button (Ч11.7, user's decision of 18.10.2026): a click,
+ * The element is a button (Ч11.7, user's decision of 18.10.2026): a click,
  * Enter and Space open the note as a row of Related notes does, with the
- * heading or block after `#` as the place it opens at (Ч11.8). Under the
- * pointer and in keyboard focus it takes the feed card's focus frame, in
+ * heading or Markdown block after `#` as the place it opens at (Ч11.8). Under the
+ * pointer and in keyboard focus it takes the feed element's focus frame, in
  * keyboard focus its picture the feed's focus wash too (SPEC_ELEMENT_STATES.md,
- * С1; `article.css`). A note embedding itself is already open: its card is
+ * С1; `article.css`). A note embedding itself is already open: its element is
  * not pressable.
  */
 export function NoteEmbed({
@@ -220,10 +220,10 @@ export function NoteEmbed({
       </span>
     );
   }
-  const { slug } = lookup.block;
-  const card = (
-    <ReadOnlyCardPreview
-      block={lookup.block}
+  const { slug } = lookup.element;
+  const node = (
+    <ReadOnlyElementPreview
+      element={lookup.element}
       vaultPath={vaultPath}
       thumbsRootPath={thumbsRootPath}
       width={width}
@@ -232,21 +232,21 @@ export function NoteEmbed({
   );
   return (
     <span ref={ref} data-note-embed="found" data-note-embed-slug={slug}>
-      {slug === sourceSlug ? card : (
+      {slug === sourceSlug ? node : (
         <button
           type="button"
-          className="block cursor-default rounded-card outline-none"
+          className="block cursor-default rounded-element outline-none"
           aria-label={`Open ${noteFileName(slug)}`}
           data-note-embed-open=""
           onClick={(event) => {
             // A click, Enter or Space opens the note, decided with the
             // editor's (SPEC_EDITING.md, Л11.1).
-            actOnReadingElement({ kind: "embed" }, clickEvent(event), {
+            actOnReadingPart({ kind: "embed" }, clickEvent(event), {
               openEmbed: () => onOpenNote(fragment === null ? slug : `${slug}#${fragment}`),
             });
           }}
         >
-          {card}
+          {node}
         </button>
       )}
     </span>

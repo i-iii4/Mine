@@ -115,16 +115,16 @@ Chromium без окна, свой Vite): задержанная загрузк�
 
 ```
 previewAspect = preview_width / preview_height
-renderAspect  = clamp(previewAspect, MIN_CARD_ASPECT, MAX_CARD_ASPECT)
-cardHeight    = max(columnInnerWidth / renderAspect, CARD_MIN_HEIGHT) + CARD_BORDER_HEIGHT
+renderAspect  = clamp(previewAspect, MIN_ELEMENT_ASPECT, MAX_ELEMENT_ASPECT)
+elementHeight    = max(columnInnerWidth / renderAspect, CARD_MIN_HEIGHT) + ELEMENT_BORDER_HEIGHT
 ```
 
 Константы:
 
 | Константа | Значение | Смысл |
 |---|---|---|
-| `MIN_CARD_ASPECT` | `1 / 2` | карточка не выше двух своих ширин |
-| `MAX_CARD_ASPECT` | `2 / 1` | карточка не шире двух своих высот |
+| `MIN_ELEMENT_ASPECT` | `1 / 2` | карточка не выше двух своих ширин |
+| `MAX_ELEMENT_ASPECT` | `2 / 1` | карточка не шире двух своих высот |
 | `CARD_MIN_HEIGHT` | `88px` | нижняя граница под hover-контролы |
 
 Правила:
@@ -147,8 +147,8 @@ cardHeight    = max(columnInnerWidth / renderAspect, CARD_MIN_HEIGHT) + CARD_BOR
 | `2048×1366` | `1.50` | целиком |
 | `3000×2146` | `1.40` | целиком |
 | `1265×1600` | `0.79` | целиком |
-| `4000×800` | `5.00` | высота по `MAX_CARD_ASPECT`, `object-cover` |
-| `800×4000` | `0.20` | высота по `MIN_CARD_ASPECT`, `object-cover` |
+| `4000×800` | `5.00` | высота по `MAX_ELEMENT_ASPECT`, `object-cover` |
+| `800×4000` | `0.20` | высота по `MIN_ELEMENT_ASPECT`, `object-cover` |
 
 ## Состояние «геометрия неизвестна»
 
@@ -171,11 +171,11 @@ cardHeight    = max(columnInnerWidth / renderAspect, CARD_MIN_HEIGHT) + CARD_BOR
   SPEC_CLOUD_STORAGE.md, Х27). Карточка, у которой основной файл картинка
   или видео, а превью ещё нет, берёт для конверта пропорцию из `width` и
   `height` своей строки (их пишет заметка или индексатор), ограниченную
-  `clampCardAspect`; без них действует `PROVISIONAL_MEDIA_ASPECT`. Это
+  `clampElementAspect`; без них действует `PROVISIONAL_MEDIA_ASPECT`. Это
   по-прежнему предварительное состояние, помеченное в разметке: готовое
   превью перерисовывает карточку по своим размерам. Резерв высоты и окраска
   читают конверт из одной функции (`provisionalMediaAspect` в
-  `src/lib/cardAspect.ts`), поэтому разойтись не могут. Исключение из
+  `src/lib/elementAspect.ts`), поэтому разойтись не могут. Исключение из
   правила «размеры источника не читаются» действует только для конверта:
   геометрия готовой карточки по-прежнему берётся только из артефакта.
 
@@ -220,7 +220,7 @@ cardHeight    = max(columnInnerWidth / renderAspect, CARD_MIN_HEIGHT) + CARD_BOR
 социальной карточки и цепочка на размеры источника у статьи. Неизвестная
 геометрия теперь всюду означает одно и то же — детерминированный временный
 конверт `PROVISIONAL_MEDIA_ASPECT`, помеченный в разметке как
-`data-card-preview-geometry="pending"`. Конверт сознательно не квадратный:
+`data-element-preview-geometry="pending"`. Конверт сознательно не квадратный:
 квадрат выглядит правдоподобной пропорцией, поэтому именно он и превращает
 заглушку в ложь.
 
@@ -308,7 +308,7 @@ cardHeight    = max(columnInnerWidth / renderAspect, CARD_MIN_HEIGHT) + CARD_BOR
 квадратом. Решение пользователя: поверхность, высота в раскладке и конверт
 автовоспроизведения читают одну пропорцию, форму постера
 (`previewWidth / previewHeight` из preview manifest), ограниченную
-`clampCardAspect` от 1:2 до 2:1, как у медиа поста. Пока постера нет,
+`clampElementAspect` от 1:2 до 2:1, как у медиа поста. Пока постера нет,
 действует временная `PROVISIONAL_MEDIA_ASPECT`. Размеры источника
 по-прежнему не читаются. Вместе с ним из раскладки удалены последние функции,
 читавшие `media_dimensions` и `width`/`height` блока.
@@ -361,7 +361,7 @@ cardHeight    = max(columnInnerWidth / renderAspect, CARD_MIN_HEIGHT) + CARD_BOR
 несколько минут. Раньше каждая такая карточка изображения показывала имя и
 путь вроде `Media/Strategist Index Cards.jpg`, то есть выглядела так же, как
 карточка с пропавшим файлом. Теперь у карточки без превью три состояния
-(`cardPreviewState` в `src/lib/cardPreviewState.ts`):
+(`elementPreviewState` в `src/lib/elementPreviewState.ts`):
 
 | Состояние | Когда | Вид |
 |---|---|---|
@@ -383,9 +383,9 @@ SPEC_CLOUD_STORAGE.md), а нечитаемый файл превью остаё
 время прохода. Точный признак дал бы третий флаг `LightElement` из того же
 столбца; он не добавлен.
 
-**Варианты.** Состояние разрешается один раз в `CardContent`, носители медиа
-читают результат. Карточка изображения рисует `CardPreviewPendingSurface` в
-той же коробке, что и `CardSourcelessSurface`. Картинка поста и плитки галереи
+**Варианты.** Состояние разрешается один раз в `FeedElementContent`, носители медиа
+читают результат. Карточка изображения рисует `ElementPreviewPendingSurface` в
+той же коробке, что и `ElementSourcelessSurface`. Картинка поста и плитки галереи
 получают заливку вместо нейтральной `bg-card`. Видео получает заливку, когда
 ни один кандидат постера не загрузился, значок воспроизведения остаётся.
 Ссылка заливает место картинки над текстом, только если раскладка это место
@@ -395,8 +395,8 @@ SPEC_CLOUD_STORAGE.md), а нечитаемый файл превью остаё
 **Высоты не меняются.** Заливка лежит в плоскости картинки внутри той же
 поверхности. Тест сравнивает класс и стиль поверхности в состояниях `pending`
 и `missing` и проверяет, что пропорция совпадает с той, из которой лента
-резервирует высоту. Проверки: `src/lib/cardPreviewState.test.ts` и раздел
-`Card without a preview` в `src/components/Card.test.tsx`.
+резервирует высоту. Проверки: `src/lib/elementPreviewState.test.ts` и раздел
+`Card without a preview` в `src/components/FeedElement.test.tsx`.
 
 ## Коробка видео в целых пикселях
 
@@ -420,9 +420,9 @@ SPEC_CLOUD_STORAGE.md), а нечитаемый файл превью остаё
 
 **Почему коробка считается здесь.** Слот видео редко совпадает с формой видео. Раскладка
 округляет высоту медиа до целого пикселя (`mediaHeight` в
-[cardHeight.ts](src/lib/cardHeight.ts)), а клип медиа на половину пикселя шире слота с
+[elementHeight.ts](src/lib/elementHeight.ts)), а клип медиа на половину пикселя шире слота с
 каждой стороны, чтобы край медиа лежал под линией рамки (`GraphicSurface` в
-[Card.tsx](src/components/Card.tsx)). С `object-fit: cover` WebKit сам считал размер видео,
+[FeedElement.tsx](src/components/FeedElement.tsx)). С `object-fit: cover` WebKit сам считал размер видео,
 округлял его до целых CSS-пикселей для слоя видео и при этом выводил видео внутри этого слоя
 в дробном размере cover (`AVLayerVideoGravityResizeAspectFill`): картинка выходила за свою
 коробку на долю пикселя и обрезалась с дробным сдвигом.
@@ -475,7 +475,7 @@ SPEC_CLOUD_STORAGE.md), а нечитаемый файл превью остаё
 - пропорция вне диапазона клампится, внутри — не клампится;
 - Rust-тесты профилей autoplay остаются зелёными без правок ожиданий — это
   прямое доказательство, что размеры источника не подменены;
-- браузерный feed-аудит: ширина `[data-card-graphic-surface]` не меньше
+- браузерный feed-аудит: ширина `[data-element-graphic-surface]` не меньше
   контентной ширины контейнера; пропорции плиток коллажа не изменились;
 - карточка без размеров артефакта помечена как предварительная и получает
   ровно один пересчёт после `thumb:updated`.

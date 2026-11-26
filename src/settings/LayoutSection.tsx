@@ -1,9 +1,9 @@
 // Where new files go inside a space open in a tab, chosen in the section
 // itself (SPEC_TABS.md, В71).
 //
-// Reading a vault is always recursive and independent of this: a card's
+// Reading a vault is always recursive and independent of this: an element's
 // identity is its path, wherever it sits. These three settings govern writes
-// only — the folders new cards, media and collection documents are created in.
+// only — the folders new elements, media and collection documents are created in.
 // Pointing all three at the root keeps a vault flat, which is exactly how every
 // vault behaved before this contract. See SPEC_VAULT_LIFECYCLE.md П1–П4.
 

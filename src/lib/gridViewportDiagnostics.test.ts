@@ -39,7 +39,7 @@ describe("createGridViewportPaintDiagnostics", () => {
       scrollTop: 1200,
       viewportHeight: 300,
       layoutTotalHeight: 1300,
-      scrollElement: root,
+      scrollNode: root,
       nowMs: 10,
     });
 
@@ -61,7 +61,7 @@ describe("createGridViewportPaintDiagnostics", () => {
       scrollTop: 100,
       viewportHeight: 240,
       layoutTotalHeight: 320,
-      scrollElement: root,
+      scrollNode: root,
       nowMs: 20,
     });
 
@@ -84,7 +84,7 @@ describe("createGridViewportPaintDiagnostics", () => {
         scrollTop,
         viewportHeight,
         layoutTotalHeight: 40 * 90,
-        scrollElement: root,
+        scrollNode: root,
         nowMs: 30,
       };
       expect(createGridViewportPaintDiagnostics({ ...input, visibility }).layoutViewportPositionCount)

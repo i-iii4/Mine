@@ -5,7 +5,7 @@ import { Detail } from "../../src/components/Detail";
 import "../../src/styles/global.css";
 
 const noop = () => {};
-const block = {
+const element = {
   id: 1, slug: "fixture", title: "Selection fixture", display_title: "Selection fixture",
   element_kind: "article", frontmatter_type: "article", body: "Author: @test\n\nAuthor: @test",
   body_hash: "fixture-hash", saved_at: "2026-09-13T00:00:00Z", tags: [],
@@ -24,26 +24,26 @@ window.__TAURI_INTERNALS__ = {
   unregisterCallback: () => {},
   convertFileSrc: () => "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
   invoke: async (command) => {
-    if (command === "get_element") return block;
+    if (command === "get_element") return element;
     // The open card edits its note at once and asks the disk for the body it
     // shows (NoteEditor.tsx), as the backend answers (commands.ts).
-    if (command === "begin_note_edit") return block;
-    if (command === "note_body_state") return { body_hash: block.body_hash, body: block.body };
+    if (command === "begin_note_edit") return element;
+    if (command === "note_body_state") return { body_hash: element.body_hash, body: element.body };
     if (command === "list_grid_elements" || command === "search_grid_elements") return {
-      generation: 1, elements: [block], total: 1, has_more: false, next_cursor: null,
+      generation: 1, elements: [element], total: 1, has_more: false, next_cursor: null,
     };
     return null;
   },
 };
 const detail = new URLSearchParams(location.search).has("detail");
 createRoot(document.getElementById("root")).render(detail ? (
-  <Detail block={block} vaultPath="/tmp/fixture" thumbsRootPath="/tmp/fixture"
+  <Detail element={element} vaultPath="/tmp/fixture" thumbsRootPath="/tmp/fixture"
     tags={tags} onClose={noop} onNavigate={noop} onToggleTag={noop}
     onCreateAndAssign={noop} onTagsChanged={noop} onRequestRename={noop} onRequestDelete={noop}
     onTextSelectionDrop={async (payload, tag) => { window.auditActions.push({ payload, tag }); }}
     onTextSelectionDelete={async (payload) => { window.auditActions.push({ payload, deleted: true }); }} />
 ) : (
   <SearchOverlay open query="" vaultPath="/tmp/fixture" tags={tags}
-    onQueryChange={noop} onClose={noop} onOpenBlock={noop} onToggleTag={noop}
-    onCreateAndAssign={noop} loadBlockTags={async () => new Map([[block.slug, []]])} />
+    onQueryChange={noop} onClose={noop} onOpenElement={noop} onToggleTag={noop}
+    onCreateAndAssign={noop} loadElementTags={async () => new Map([[element.slug, []]])} />
 ));

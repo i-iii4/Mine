@@ -7,7 +7,7 @@ import type { ExtraProps } from "react-markdown";
 import { toggleTaskItem } from "@/lib/commands";
 import { clearActionFailures, NOTHING_CHANGED, TASK_TOGGLE_FAILED_TITLE, useActionFailures } from "@/lib/actionFailures";
 import type { IndexedElement, TaskToggleError } from "@/types";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import { ArticleMarkdown } from "./ArticleMarkdown";
 import { NoteEmbedLookups } from "./NoteEmbed";
 import {
@@ -23,24 +23,24 @@ import {
   type TaskToggleHost,
 } from "./TaskCheckbox";
 
-vi.mock("@/lib/commands", () => ({ getBlock: vi.fn(), resolveNoteLink: vi.fn(), toggleTaskItem: vi.fn() }));
+vi.mock("@/lib/commands", () => ({ getElement: vi.fn(), resolveNoteLink: vi.fn(), toggleTaskItem: vi.fn() }));
 
-const SOURCE = "Cards/Tasks";
+const SOURCE = "Elements/Tasks";
 
 function host() {
-  return { onWritten: vi.fn<(block: IndexedElement) => void>(), onStale: vi.fn<() => void>() } satisfies TaskToggleHost;
+  return { onWritten: vi.fn<(element: IndexedElement) => void>(), onStale: vi.fn<() => void>() } satisfies TaskToggleHost;
 }
 
 function written(hash: string): IndexedElement {
-  return indexedBlock({ slug: SOURCE, body_hash: hash });
+  return indexedElement({ slug: SOURCE, body_hash: hash });
 }
 
 /** A write that answers when the test says. */
 function pendingWrite() {
-  let resolve: (block: IndexedElement) => void = () => undefined;
+  let resolve: (element: IndexedElement) => void = () => undefined;
   let reject: (error: TaskToggleError) => void = () => undefined;
   vi.mocked(toggleTaskItem).mockImplementationOnce(() => new Promise((done, fail) => { resolve = done; reject = fail; }));
-  return { resolve: (block: IndexedElement) => resolve(block), reject: (error: TaskToggleError) => reject(error) };
+  return { resolve: (element: IndexedElement) => resolve(element), reject: (error: TaskToggleError) => reject(error) };
 }
 
 function toggles(hash: string | null = "hash-0") {

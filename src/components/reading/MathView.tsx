@@ -21,7 +21,7 @@ function InlineSource({ source, title }: { source: string; title?: string }) {
  * loads on demand with its fonts. Until it comes, and when KaTeX cannot read
  * the formula, the source stands in its place: in a line as code in a line,
  * on a line of its own as a code block, with KaTeX's message in `title`. A
- * formula on its own line stands centred and scrolls inside its block.
+ * formula on its own line stands centred and scrolls inside its box.
  */
 export function MathView({ source, display }: { source: string; display: boolean }) {
   const [result, setResult] = useState<{ source: string; display: boolean; render: MathRender } | null>(null);

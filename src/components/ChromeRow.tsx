@@ -10,17 +10,17 @@ interface ChromeRowProps extends HTMLAttributes<HTMLDivElement> {
 
 /** Shared content geometry; the separator is a sibling, never an overlay. */
 export const ChromeRow = forwardRef<HTMLDivElement, ChromeRowProps>(
-  ({ as: Element = "div", separator, separatorProps, className, children, ...props }, ref) => (
+  ({ as: Tag = "div", separator, separatorProps, className, children, ...props }, ref) => (
     <>
       {separator === "top" && <Separator data-chrome-divider="" {...separatorProps} />}
-      <Element
+      <Tag
         {...props}
         ref={ref}
         data-chrome-separator={separator}
         className={cn("chrome-row flex shrink-0 items-center", className)}
       >
         {children}
-      </Element>
+      </Tag>
       {separator === "bottom" && <Separator data-chrome-divider="" {...separatorProps} />}
     </>
   ),

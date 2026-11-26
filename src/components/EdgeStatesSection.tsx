@@ -14,14 +14,14 @@
 
 import type { ReactNode } from "react";
 import { CloudDownload, Play, RefreshCw } from "lucide-react";
-import { Card, CardPreviewPendingSurface, CardSourcelessSurface } from "@/components/Card";
+import { FeedElement, ElementPreviewPendingSurface, ElementSourcelessSurface } from "@/components/FeedElement";
 import { SidebarTagRowDragPreview } from "@/components/Sidebar";
-import { computeCardHeight } from "@/lib/cardHeight";
+import { computeElementHeight } from "@/lib/elementHeight";
 import { FeedShowContext } from "@/lib/feedDisplay";
-import type { LightElement, PreviewCard } from "@/types";
-import { CloudRecommendationCard } from "@/components/CloudRecommendation";
+import type { LightElement, PreviewElement } from "@/types";
+import { CloudRecommendationNotice } from "@/components/CloudRecommendation";
 import { IndexingProgress } from "@/components/IndexingProgress";
-import { FirstCardMarkerCard } from "@/components/FirstCardMarker";
+import { FirstElementMarkerNotice } from "@/components/FirstElementMarker";
 import { EmptySpaceOnboarding } from "@/components/EmptySpaceOnboarding";
 import { SpaceUnavailable } from "@/components/SpaceUnavailable";
 import {
@@ -59,8 +59,8 @@ function StateCase({
   );
 }
 
-/// Card proportions, so the states read at the size they will have.
-function CardFrame({ children }: { children: ReactNode }) {
+/// Element proportions, so the states read at the size they will have.
+function ElementFrame({ children }: { children: ReactNode }) {
   return (
     <div className="relative aspect-[4/3] w-56 overflow-hidden bg-card">{children}</div>
   );
@@ -71,7 +71,7 @@ function ScreenFrame({ children }: { children: ReactNode }) {
   return <div className="h-96 overflow-hidden rounded-1 border border-border">{children}</div>;
 }
 
-/// Pictures served with the app, so showcase cards paint real images.
+/// Pictures served with the app, so showcase elements paint real images.
 const SHOWCASE_PICTURES = [
   "/feed-scroll-audit/audit-0.svg",
   "/feed-scroll-audit/audit-1.svg",
@@ -83,7 +83,7 @@ const SHOWCASE_PICTURES = [
 
 const SHOWCASE_WIDTH = 224;
 
-function showcaseBlock(id: number, overrides: Partial<LightElement>): LightElement {
+function showcaseElement(id: number, overrides: Partial<LightElement>): LightElement {
   return {
     id,
     slug: `design-showcase-${id}`,
@@ -115,7 +115,7 @@ function showcaseBlock(id: number, overrides: Partial<LightElement>): LightEleme
 
 /// A post with one picture under its title and text.
 function showcasePost(id: number, picture: string): LightElement {
-  return showcaseBlock(id, {
+  return showcaseElement(id, {
     title: "Lunar Orbiter 2, frame 2021",
     preview_text: "The first oblique photograph of the Moon, taken from orbit in 1966.",
     body: "The first oblique photograph of the Moon, taken from orbit in 1966.",
@@ -139,14 +139,14 @@ function showcasePost(id: number, picture: string): LightElement {
   });
 }
 
-const SHOWCASE_TEXT_POST = showcaseBlock(9103, {
+const SHOWCASE_TEXT_POST = showcaseElement(9103, {
   title: "Notes on calm interfaces",
   preview_text: "A calm interface answers when asked and stays still otherwise. Motion is a reply, never decoration.",
   body: "A calm interface answers when asked and stays still otherwise. Motion is a reply, never decoration.",
   author: "@mine",
 });
 
-const SHOWCASE_PICTURE = showcaseBlock(9104, {
+const SHOWCASE_PICTURE = showcaseElement(9104, {
   element_kind: "media",
   frontmatter_type: "image",
   media_file: "Media/orbit.jpg",
@@ -162,15 +162,15 @@ const SHOWCASE_PICTURE = showcaseBlock(9104, {
   }),
 });
 
-/// A real feed card at the size the feed would lay it out, with its hover
+/// A real feed element at the size the feed would lay it out, with its hover
 /// buttons, so the lift answers the pointer here exactly as in the feed.
-function ShowcaseCard({ block }: { block: LightElement }) {
-  const height = computeCardHeight(block, SHOWCASE_WIDTH, null, "cards");
+function ShowcaseElement({ element }: { element: LightElement }) {
+  const height = computeElementHeight(element, SHOWCASE_WIDTH, null, "elements");
   return (
-    <FeedShowContext.Provider value="cards">
+    <FeedShowContext.Provider value="elements">
       <div style={{ width: SHOWCASE_WIDTH, height }}>
-        <Card
-          block={block}
+        <FeedElement
+          element={element}
           vaultPath=""
           thumbsRootPath=""
           onClick={() => {}}
@@ -185,7 +185,7 @@ function ShowcaseCard({ block }: { block: LightElement }) {
   );
 }
 
-function showcaseThumbnails(count: number): PreviewCard[] {
+function showcaseThumbnails(count: number): PreviewElement[] {
   return Array.from({ length: count }, (_, index) => ({
     slug: `design-showcase-thumb-${index}`,
     url: SHOWCASE_PICTURES[index % SHOWCASE_PICTURES.length]!,
@@ -214,48 +214,48 @@ export function EdgeStatesSection() {
           iCloud файл, новое пространство, неподключённое расширение. Состояние
           считается сделанным только когда оно появилось здесь. Пометка
           «перерисовано» означает, что оригинал живёт внутри приватной части
-          карточки; «нет в продукте» — что состояние описано, но не реализовано.
+          элемента; «нет в продукте» — что состояние описано, но не реализовано.
         </p>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
         <StateCase
-          name="Карточка ждёт содержимое"
+          name="Элемент ждёт содержимое"
           when="Превью ещё не построено: идёт фоновый проход превью пространства. Заливка скелета ленты без иконок и слов, в той же геометрии. Это норма, а не ошибка."
         >
-          <CardFrame>
-            <CardPreviewPendingSurface />
-          </CardFrame>
+          <ElementFrame>
+            <ElementPreviewPendingSurface />
+          </ElementFrame>
         </StateCase>
 
         <StateCase
-          name="Та же карточка, содержимое в iCloud"
-          when={`Метка в левом верхнем углу, потому что правый занят hover-действиями карточки. Появляется после ${CLOUD_BADGE_DELAY_MS / 1000} с ожидания; здесь настоящий компонент, она проявится сама.`}
+          name="Тот же элемент, содержимое в iCloud"
+          when={`Метка в левом верхнем углу, потому что правый занят hover-действиями элемента. Появляется после ${CLOUD_BADGE_DELAY_MS / 1000} с ожидания; здесь настоящий компонент, она проявится сама.`}
         >
-          <CardFrame>
-            <CardPreviewPendingSurface contentInCloud />
-          </CardFrame>
+          <ElementFrame>
+            <ElementPreviewPendingSurface contentInCloud />
+          </ElementFrame>
         </StateCase>
 
         <StateCase
           name="Разворот: оригинал едет"
           when="Превью показывается сразу, оригинал подменяет его. Число появляется, только когда система публикует прогресс, — иначе строка без числа."
         >
-          <CardFrame>
+          <ElementFrame>
             <div className="absolute inset-0 bg-component-fill" />
             <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-card/90 px-3 py-2">
               <CloudDownload className="size-[13px] text-muted-foreground" aria-hidden="true" />
               <span className="text-sm text-muted-foreground">{CLOUD_DOWNLOADING_LABEL} · 42%</span>
             </div>
-          </CardFrame>
+          </ElementFrame>
           <div className="mt-2">
-            <CardFrame>
+            <ElementFrame>
               <div className="absolute inset-0 bg-component-fill" />
               <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-card/90 px-3 py-2">
                 <CloudDownload className="size-[13px] text-muted-foreground" aria-hidden="true" />
                 <span className="text-sm text-muted-foreground">{CLOUD_DOWNLOADING_LABEL}</span>
               </div>
-            </CardFrame>
+            </ElementFrame>
           </div>
         </StateCase>
 
@@ -263,65 +263,65 @@ export function EdgeStatesSection() {
           name="Разворот: копирование ждёт содержимое"
           when="Копирование читает файл, а чтение файла из iCloud сначала тянет его. Быстрое копирование индикатора не видит — он появляется только когда ожидание пережило общую задержку."
         >
-          <CardFrame>
+          <ElementFrame>
             <div className="absolute inset-0 bg-component-fill" />
             <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-card/90 px-3 py-2">
               <CloudDownload className="size-[13px] text-muted-foreground" aria-hidden="true" />
               <span className="text-sm text-muted-foreground">{CLOUD_DOWNLOADING_LABEL}</span>
             </div>
-          </CardFrame>
+          </ElementFrame>
         </StateCase>
 
         <StateCase
           name="Разворот: оригинал недоступен"
           when="Нет сети. Это состояние файла, а не ошибка приложения, и превью остаётся на месте."
         >
-          <CardFrame>
+          <ElementFrame>
             <div className="absolute inset-0 bg-component-fill" />
             <div className="absolute inset-x-0 bottom-0 grid gap-1 bg-card/90 px-3 py-2">
               <span className="text-sm text-muted-foreground">{CLOUD_OFFLINE_LABEL}</span>
               <span className="text-sm text-foreground underline">Try again</span>
             </div>
-          </CardFrame>
+          </ElementFrame>
         </StateCase>
 
         <StateCase
           name="Видео, содержимого нет на диске"
           when="Автовоспроизведение не запускается никогда: показывается локальный постер."
         >
-          <CardFrame>
+          <ElementFrame>
             <div className="absolute inset-0 bg-component-fill" />
             <span className="absolute left-1/2 top-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-card/80">
               <Play className="ml-0.5 size-[13px] fill-foreground text-foreground" aria-hidden="true" />
             </span>
-          </CardFrame>
+          </ElementFrame>
         </StateCase>
 
         <StateCase
           name="Медиафайл пропал"
-          when="Файл удалён вне приложения. Карточка называет своё имя и имя файла, который искать на диске."
+          when="Файл удалён вне приложения. Элемент называет своё имя и имя файла, который искать на диске."
         >
-          <CardFrame>
-            <CardSourcelessSurface label="Sunset over the bay" mediaFile="sunset-over-the-bay.jpg" />
-          </CardFrame>
+          <ElementFrame>
+            <ElementSourcelessSurface label="Sunset over the bay" mediaFile="sunset-over-the-bay.jpg" />
+          </ElementFrame>
         </StateCase>
 
         <StateCase
           name="Превью не читается"
           when="Файл кэша повреждён: он существует, проходит проверку по заголовку и не отдаёт пиксели. Исходный файл не тронут. Без собственного имени это состояние неотличимо от «ещё не готово»."
         >
-          <CardFrame>
-            <CardSourcelessSurface
+          <ElementFrame>
+            <ElementSourcelessSurface
               label="Sunset over the bay"
               mediaFile="sunset-over-the-bay.jpg"
               previewUnreadable
             />
-          </CardFrame>
+          </ElementFrame>
         </StateCase>
 
         <StateCase
           name="Тост открытия пространства"
-          when="Открытие дольше секунды: одна карточка в правом нижнем углу ведёт обе фазы, сначала индексацию заметок, затем подготовку превью. Числа вместо бесконечного индикатора, закрыть нельзя: уходит сама."
+          when="Открытие дольше секунды: одно уведомление в правом нижнем углу ведёт обе фазы, сначала индексацию заметок, затем подготовку превью. Числа вместо бесконечного индикатора, закрыть нельзя: уходит само."
         >
           <div className="grid gap-4">
             <Variant caption="заметки">
@@ -330,7 +330,7 @@ export function EdgeStatesSection() {
             <Variant caption="между фазами: превью ещё считают работу">
               <IndexingProgress spaceName="Mine" step={{ phase: "previews", count: null }} />
             </Variant>
-            <Variant caption="превью, лента уже с карточками">
+            <Variant caption="превью, лента уже с элементами">
               <IndexingProgress
                 spaceName="Mine"
                 step={{ phase: "previews", count: { processed: 312, total: 643 } }}
@@ -341,49 +341,49 @@ export function EdgeStatesSection() {
 
         <StateCase
           name="Полоса миниатюр в левом меню"
-          when="Число карточек приходит раньше миниатюр. Пока их нет или превью ещё строятся, свободные места заполняют заглушки той же геометрии, до 20 штук: строка не выглядит пустой и не сдвигается, когда миниатюры приходят."
+          when="Число элементов приходит раньше миниатюр. Пока их нет или превью ещё строятся, свободные места заполняют заглушки той же геометрии, до 20 штук: строка не выглядит пустой и не сдвигается, когда миниатюры приходят."
         >
           <div className="grid w-full max-w-md gap-4">
             <Variant caption="готово: только настоящие миниатюры">
               <div className="h-12">
-                <SidebarTagRowDragPreview label="Органика" count={11} cards={showcaseThumbnails(6)} />
+                <SidebarTagRowDragPreview label="Органика" count={11} elements={showcaseThumbnails(6)} />
               </div>
             </Variant>
             <Variant caption="превью строятся: 3 готовы, остальные места заглушки">
               <div className="h-12">
-                <SidebarTagRowDragPreview label="Периферия" count={51} cards={showcaseThumbnails(3)} previewsPending />
+                <SidebarTagRowDragPreview label="Периферия" count={51} elements={showcaseThumbnails(3)} previewsPending />
               </div>
             </Variant>
             <Variant caption="превью строятся, готовых нет">
               <div className="h-12">
-                <SidebarTagRowDragPreview label="Игры" count={6} cards={[]} previewsPending />
+                <SidebarTagRowDragPreview label="Игры" count={6} elements={[]} previewsPending />
               </div>
             </Variant>
           </div>
         </StateCase>
 
         <StateCase
-          name="Подъём карточки при наведении"
-          when="Наведите курсор: текст и окно медиа поднимаются, ряд коллекций выезжает из-под нижнего края, картинка смещается на 8 px. Внешний размер карточки не меняется. У текстовой карточки текст уходит за верхний край."
+          name="Подъём элемента при наведении"
+          when="Наведите курсор: текст и окно медиа поднимаются, ряд коллекций выезжает из-под нижнего края, картинка смещается на 8 px. Внешний размер элемента не меняется. У текстового элемента текст уходит за верхний край."
         >
           <div className="flex flex-wrap items-start gap-4">
             <Variant caption="пост">
-              <ShowcaseCard block={showcasePost(9102, SHOWCASE_PICTURES[1]!)} />
+              <ShowcaseElement element={showcasePost(9102, SHOWCASE_PICTURES[1]!)} />
             </Variant>
             <Variant caption="текст">
-              <ShowcaseCard block={SHOWCASE_TEXT_POST} />
+              <ShowcaseElement element={SHOWCASE_TEXT_POST} />
             </Variant>
             <Variant caption="картинка">
-              <ShowcaseCard block={SHOWCASE_PICTURE} />
+              <ShowcaseElement element={SHOWCASE_PICTURE} />
             </Variant>
           </div>
         </StateCase>
 
         <StateCase
-          name="Пометка первой карточки"
-          when="Один раз после первой сохранённой в пространстве карточки: продукт продаёт локальность, и показать её нужно в момент первого результата."
+          name="Пометка первого элемента"
+          when="Один раз после первого сохранённого в пространстве элемента: продукт продаёт локальность, и показать её нужно в момент первого результата."
         >
-          <FirstCardMarkerCard
+          <FirstElementMarkerNotice
             fileName="Sunset over the bay.md"
             onReveal={() => {}}
             onClose={() => {}}
@@ -394,7 +394,7 @@ export function EdgeStatesSection() {
           name="Всплывающая рекомендация"
           when="Появляется, когда ожидания повторились в разных сессиях: раз открыть старый архив — нормально, жить так — повод объяснить. Закрытие действует на пространство, галочка — навсегда и везде."
         >
-          <CloudRecommendationCard
+          <CloudRecommendationNotice
             neverAgain={false}
             onNeverAgainChange={() => {}}
             onReveal={() => {}}

@@ -157,7 +157,7 @@ const VIEW_OPTIONS = [
   { value: "graph", label: "Graph" },
 ] as const;
 
-const CARDS: ReadonlyArray<{ title: string; meta: string; image: string; buttons?: boolean }> = [
+const ELEMENTS: ReadonlyArray<{ title: string; meta: string; image: string; buttons?: boolean }> = [
   { title: "Mac OS 9.2", meta: "apple.com", image: "/feed-scroll-audit/audit-0.svg" },
   { title: "NetHack.app", meta: "nethack.org", image: "/feed-scroll-audit/audit-2.svg", buttons: true },
   { title: "NCSA Mosaic", meta: "ncsa.illinois.edu", image: "/feed-scroll-audit/audit-4.svg" },
@@ -166,10 +166,10 @@ const CARDS: ReadonlyArray<{ title: string; meta: string; image: string; buttons
 function Feed() {
   return (
     <div className="grid grid-cols-3 gap-2 bg-background p-2">
-      {CARDS.map((card) => (
-        <div key={card.title} className="relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-border bg-card">
-          <img src={card.image} alt="" className="block aspect-[4/3] w-full object-cover" />
-          {card.buttons ? (
+      {ELEMENTS.map((element) => (
+        <div key={element.title} className="relative min-w-0 overflow-hidden rounded-[var(--radius-element)] border border-border bg-card">
+          <img src={element.image} alt="" className="block aspect-[4/3] w-full object-cover" />
+          {element.buttons ? (
             <div className="absolute right-1.5 top-1.5 flex gap-1">
               <Button type="button" variant="raised" size="icon-xs" aria-label="Source" tooltip={false}>
                 <ExternalLink />
@@ -177,14 +177,14 @@ function Feed() {
               <Button type="button" variant="raised" size="icon-xs" aria-label="Connect" tooltip={false}>
                 <Plus />
               </Button>
-              <Button type="button" variant="raised" size="icon-xs" aria-label="Card actions" tooltip={false}>
+              <Button type="button" variant="raised" size="icon-xs" aria-label="Element actions" tooltip={false}>
                 <MoreHorizontal />
               </Button>
             </div>
           ) : null}
           <div className="grid gap-0.5 px-2 py-1.5">
-            <span className="truncate text-sm text-foreground">{card.title}</span>
-            <span className="truncate font-mono text-xs text-muted-foreground">{card.meta}</span>
+            <span className="truncate text-sm text-foreground">{element.title}</span>
+            <span className="truncate font-mono text-xs text-muted-foreground">{element.meta}</span>
           </div>
         </div>
       ))}

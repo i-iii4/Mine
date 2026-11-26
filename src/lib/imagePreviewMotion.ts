@@ -1,7 +1,7 @@
 // The image preview's way out of its media frame and back
 // (SPEC_MEDIA_ASSET_ACTIONS.md, «Движение просмотра изображения»): where the
 // picture stands at a point of the motion and how an opening and a closing go.
-// The spring and the shares of time are the card window's (cardPeek.ts); the
+// The spring and the shares of time are the element window's (elementPeek.ts); the
 // component (ImagePreviewOverlay.tsx) measures once and writes each frame.
 //
 // One `<img>` flies, laid out at its place in the preview. A uniform scale
@@ -9,7 +9,7 @@
 // by that scale, gives the visible part and the corner: nothing is stretched
 // in any frame, and the crop opens with no switch.
 
-import { coverPeekRect, intersectPeekRect, lerp, lerpPeekRect, type PeekRect } from "./cardPeek";
+import { coverPeekRect, intersectPeekRect, lerp, lerpPeekRect, type PeekRect } from "./elementPeek";
 import type { MotionLevel } from "./motion";
 
 /** The user's zoom and pan: a scale about the picture's centre, then an
@@ -196,18 +196,18 @@ function toPeekRect(rect: DOMRect): PeekRect {
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
 }
 
-function cornerOf(element: Element): number {
-  return Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
+function cornerOf(node: Element): number {
+  return Number.parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0;
 }
 
 /** The `overflow` values that clip what lies past a box's edge. */
 const CLIPS = /^(?:hidden|clip|auto|scroll)$/;
 
-/** The part of the viewport `element`'s ancestors let it show: a scroller, a
+/** The part of the viewport `node`'s ancestors let it show: a scroller, a
  *  window, any box that clips. */
-function visibleBounds(element: Element): PeekRect {
+function visibleBounds(node: Element): PeekRect {
   let bounds: PeekRect = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
-  for (let box = element.parentElement; box; box = box.parentElement) {
+  for (let box = node.parentElement; box; box = box.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(box);
     if (CLIPS.test(overflowX) || CLIPS.test(overflowY)) {
       bounds = intersectPeekRect(bounds, toPeekRect(box.getBoundingClientRect()));
@@ -216,7 +216,7 @@ function visibleBounds(element: Element): PeekRect {
   return bounds;
 }
 
-/** The original's element in a media frame. */
+/** The original's picture node in a media frame. */
 function sourcePicture(source: HTMLElement): HTMLImageElement | null {
   return source.querySelector<HTMLImageElement>("img:not([data-detail-preview-backing])");
 }

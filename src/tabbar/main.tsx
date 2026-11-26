@@ -16,12 +16,12 @@ installMotionInput();
 // Arrow keys in a child page can type stray control characters (В80).
 installControlCharGuard();
 
-const rootElement = document.getElementById("root");
-if (!rootElement) {
+const rootNode = document.getElementById("root");
+if (!rootNode) {
   throw new Error("Root element not found. Check tabbar.html for div#root.");
 }
 
-ReactDOM.createRoot(rootElement).render(
+ReactDOM.createRoot(rootNode).render(
   <React.StrictMode>
     <TabBarApp />
   </React.StrictMode>,

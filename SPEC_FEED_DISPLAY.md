@@ -16,9 +16,9 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 в [FeedDisplayMenu.tsx](src/components/FeedDisplayMenu.tsx) на штатном
 [dropdown-menu.tsx](src/components/ui/dropdown-menu.tsx), порядок в ядре
 (`FeedOrder`, [block_queries.rs](src-tauri/src/storage/element_queries.rs)),
-положение `Show` в описании карточки ([cardLayout.ts](src/lib/cardLayout.ts),
-поля `textShown` и `lifts`), в высоте ([cardHeight.ts](src/lib/cardHeight.ts)) и в
-отрисовке ([Card.tsx](src/components/Card.tsx), одно тело `CardBody`). Замер
+положение `Show` в описании карточки ([elementLayout.ts](src/lib/elementLayout.ts),
+поля `textShown` и `lifts`), в высоте ([elementHeight.ts](src/lib/elementHeight.ts)) и в
+отрисовке ([FeedElement.tsx](src/components/FeedElement.tsx), одно тело `ElementBody`). Замер
 шрифта меряет собственный текст карточки, один и тот же во всех положениях.
 С 06.10.2026 карточка одна для всех видов записей
 ([SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md)).
@@ -198,10 +198,10 @@ Instagram, ссылка с картинкой страницы, картинка
 
 Линия рамки рисуется поверх всего, что рамка держит, а содержимое обрезано по
 середине линии: на полпикселя внутрь от края рамки, с углом на полпикселя
-меньше (`[data-card-frame-clip]`), а поле содержимого ещё на полпикселя
+меньше (`[data-element-frame-clip]`), а поле содержимого ещё на полпикселя
 дальше, там же, где его оставляла рамка в 1 px. Обрезка медиа так же
 выходит на полпикселя за видимый край слота с каждой стороны
-(`[data-card-media-clip]` в `GraphicSurface`) и скругляется по середине
+(`[data-element-media-clip]` в `GraphicSurface`) и скругляется по середине
 линии. Поэтому любой край медиа лежит под непрозрачной линией: где бы движок
 ни поставил край картинки или видео, щели между ними нет, а края самой линии
 сглаживаются с фоном страницы снаружи и с содержимым внутри. Причина
@@ -227,14 +227,14 @@ Instagram, ссылка с картинкой страницы, картинка
 карточки не меняется: первая строка текста стоит в 13 px от нижнего края
 обводки (14 px от края медиа, Д25). При углах 0 обводка прямая и встречается
 с боковыми линиями буквой Т. Цвет и его переход у обводки те же, что у
-линии рамки (`--card-frame-color`, `--card-frame-fade`), поэтому фокус и
+линии рамки (`--element-frame-color`, `--element-frame-fade`), поэтому фокус и
 выделение окрашивают их вместе. Обводку рисует текстовая часть
-(`FramedCardBody`), которая начинается у края медиа и при подъёме карточки
+(`FramedElementBody`), которая начинается у края медиа и при подъёме карточки
 (С8.3 в [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md)) поднимается вместе с
 медиа.
 
 Есть ли у карточки текст под медиа, решает описание карточки (поле
-`textUnderMedia` в [cardLayout.ts](src/lib/cardLayout.ts)), а не положение
+`textUnderMedia` в [elementLayout.ts](src/lib/elementLayout.ts)), а не положение
 элемента в разметке. Обводка видна у любой карточки, под медиа которой
 показан текст. Медиа, которое заканчивает карточку (медиа без текста, всё в
 `Text on Hover` и `Media Only`), в покое своей нижней кромкой лежит на
@@ -274,7 +274,7 @@ Instagram, ссылка с картинкой страницы, картинка
 до заголовка, 10 px до текста, 8 px между заголовком и текстом и между текстом
 и автором, 10 px между заголовком и автором, 12 px под автором и 10 px под
 текстом. По бокам 8 px: медиа над текстом идёт до краёв. Числа даёт один
-модуль (`src/lib/cardTypography.ts`, `EDGE_VISUAL_GAP_PX`,
+модуль (`src/lib/elementTypography.ts`, `EDGE_VISUAL_GAP_PX`,
 `EDGE_TEXT_SIDE_PX`): по ним рисует карточка и считает высоту расчёт. Тот же
 зазор 14 px держит ряд коллекций при подъёме карточки (С8.1 в
 SPEC_ELEMENT_STATES.md).
@@ -322,7 +322,7 @@ DESIGN_SYSTEM.md, «Плотность интерфейса — настройк
 
 **Д29.** Все движущиеся части поднимающейся карточки идут на одном времени и одной кривой
 в каждую сторону (решение пользователя 06.11.2026): вверх 200 мс, вниз 150 мс, на кривых
-`--card-lift-curve-up` и `--card-lift-curve-down` ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md),
+`--element-lift-curve-up` и `--element-lift-curve-down` ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md),
 С8.4).
 
 **Д30.** `ArrowLeft` в левом столбце ленты переводит фокус в боковое меню (решение
@@ -353,9 +353,9 @@ DESIGN_SYSTEM.md, «Плотность интерфейса — настройк
   втором уровне хрома ([MainSecondaryChrome.tsx](src/components/MainSecondaryChrome.tsx));
   порядок в запросе ленты и в ключе кэша маршрута ([App.tsx](src/App.tsx));
   положение `Show` в описании карточки
-  ([cardLayout.ts](src/lib/cardLayout.ts)), в высоте
-  ([cardHeight.ts](src/lib/cardHeight.ts)) и в отрисовке
-  ([Card.tsx](src/components/Card.tsx)); ключ поколения раскладки
+  ([elementLayout.ts](src/lib/elementLayout.ts)), в высоте
+  ([elementHeight.ts](src/lib/elementHeight.ts)) и в отрисовке
+  ([FeedElement.tsx](src/components/FeedElement.tsx)); ключ поколения раскладки
   ([Grid.tsx](src/components/Grid.tsx)) учитывает положение `Show`, как уже
   учитывает расстояние; строка `Spacing` уходит из
   [AppearanceSection.tsx](src/settings/AppearanceSection.tsx) и из таблицы
@@ -371,7 +371,7 @@ DESIGN_SYSTEM.md, «Плотность интерфейса — настройк
   та же, что в `Text on Hover`.
 - `Media Only` (Д31): в покое карточка та же, что в `Text on Hover`; у рамки
   нет признаков подъёма ни при наведении, ни под клавиатурным фокусом, нет
-  подписи, ряда коллекций и переменной `--card-lift`; кнопки сверху и плюс
+  подписи, ряда коллекций и переменной `--element-lift`; кнопки сверху и плюс
   `Connect` в правом нижнем углу проявляются при наведении на часах подъёма,
   под фокусом их нет; под фокусом виден значок `⌘K`.
   Превью стоит в покое без ряда коллекций.
@@ -453,7 +453,7 @@ DESIGN_SYSTEM.md, «Плотность интерфейса — настройк
 12. **Отклик карточки под курсором.** Проверялся пробой 05.11.2026, решение пользователя
     06.11.2026: не принят (Д28), наведение не меняет цвет карточки.
 13. **Одно значение затенения.** Решение пользователя 05.11.2026: выделение и клавиатурный
-    фокус используют одно значение `--graphic-card-focus-overlay`, два тихих шага в обеих
+    фокус используют одно значение `--graphic-element-focus-overlay`, два тихих шага в обеих
     темах, и отличаются обводкой.
 14. **Один такт подъёма.** Проверялся пробой 05.11.2026, решение пользователя 06.11.2026:
     все части поднимающейся карточки идут на одном такте (Д29).

@@ -1,5 +1,5 @@
-// The one hover preview window of the sidebar, the open card's panel and the
-// graph (SPEC_ELEMENT_STATES.md, С7.11): the cards, the frame in pieces while a card or
+// The one hover preview window of the sidebar, the open element's panel and the
+// graph (SPEC_ELEMENT_STATES.md, С7.11): the elements, the frame in pieces while an element or
 // a height changes, and the writes of each frame. What the window does lives
 // in src/lib/hoverPreviewWindow.ts.
 
@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import type { HoverIntentHandle } from "@/hooks/useHoverIntent";
 import { useHoverPreviewOpener } from "@/hooks/useHoverPreviewOpener";
 import {
-  CARD_PEEK_PREPARE_MAX_MS,
+  ELEMENT_PEEK_PREPARE_MAX_MS,
   PEEK_FRAME_CORNERS,
   peekFrameCornerShapeStyle,
   peekFrameCut,
@@ -16,7 +16,7 @@ import {
   peekFrameTransforms,
   type PeekFrameCut,
   type PeekFramePiece,
-} from "@/lib/cardPeek";
+} from "@/lib/elementPeek";
 import {
   HOVER_PREVIEW_WINDOW_WIDTH_PX,
   HoverPreviewWindow,
@@ -29,27 +29,27 @@ import type { HoverPreviewDrawn } from "@/lib/hoverPreviewPresenter";
 import type { OutsidePreviewPlan } from "@/lib/outsidePreviewSource";
 import { cn } from "@/lib/utils";
 import type { IndexedElement, LightElement } from "@/types";
-import { ReadOnlyCardPreview } from "./Card";
+import { ReadOnlyElementPreview } from "./FeedElement";
 
-/** One surface's window: the sidebar's, the open card's panel's or the graph's. */
-export function useHoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard>(options: {
+/** One surface's window: the sidebar's, the open element's panel's or the graph's. */
+export function useHoverPreviewWindow<TTarget extends HoverPreviewTarget, TElement>(options: {
   intent: HoverIntentHandle;
-  readCard: (slug: string) => Promise<TCard | null>;
+  readElement: (slug: string) => Promise<TElement | null>;
   place: HoverPreviewPlacer<TTarget>;
   /** The target moves on its own, as a node of the graph does. */
   tracksTarget?: boolean;
   onShown?: (target: TTarget | null) => void;
   /** The plan of a showing outside the app window (SPEC_OUTSIDE_WINDOW.md, ПН2). */
-  outside?: (target: TTarget) => OutsidePreviewPlan<TTarget, TCard> | null;
-}): HoverPreviewWindow<TTarget, TCard> {
+  outside?: (target: TTarget) => OutsidePreviewPlan<TTarget, TElement> | null;
+}): HoverPreviewWindow<TTarget, TElement> {
   const latest = useRef(options);
   latest.current = options;
   const { intent } = options;
   const opener = useHoverPreviewOpener(intent.isAttending);
-  const [controller] = useState(() => new HoverPreviewWindow<TTarget, TCard>({
+  const [controller] = useState(() => new HoverPreviewWindow<TTarget, TElement>({
     opener,
     isAttending: () => latest.current.intent.isAttending(),
-    readCard: (slug) => latest.current.readCard(slug),
+    readElement: (slug) => latest.current.readElement(slug),
     place: (target, height, moment) => latest.current.place(target, height, moment),
     tracksTarget: options.tracksTarget,
     onShown: (target) => latest.current.onShown?.(target),
@@ -64,7 +64,7 @@ export function useHoverPreviewWindow<TTarget extends HoverPreviewTarget, TCard>
 }
 
 /** A piece of the frame: moved by the frames' writes, drawn in the window's own
- *  layer, no transition, the 0.01 ms one Off and a key give every element
+ *  layer, no transition, the 0.01 ms one Off and a key give every node
  *  included (global.css), which would show each frame's value a frame late.
  *  The level reaches the window through its engine (hoverPreviewWindow.ts). */
 const FRAME_PIECE_CLASS = "pointer-events-none absolute origin-top-left transition-none";
@@ -124,15 +124,15 @@ function FrameOver({ cut, radius }: { cut: PeekFrameCut; radius: number }) {
   );
 }
 
-/** The elements a frame writes, gathered once per view. */
+/** The nodes a frame writes, gathered once per view. */
 interface Written {
-  pieces: { element: HTMLElement; piece: PeekFramePiece }[];
-  layers: Map<number, { element: HTMLElement; media: HTMLElement | null }>;
+  pieces: { node: HTMLElement; piece: PeekFramePiece }[];
+  layers: Map<number, { node: HTMLElement; media: HTMLElement | null }>;
 }
 
-function measureCard(layer: HTMLElement): HoverPreviewMeasure {
-  const frame = layer.querySelector<HTMLElement>("[data-feed-card-frame]");
-  const media = layer.querySelector<HTMLElement>("[data-card-preview-media-box]");
+function measureElement(layer: HTMLElement): HoverPreviewMeasure {
+  const frame = layer.querySelector<HTMLElement>("[data-feed-element-frame]");
+  const media = layer.querySelector<HTMLElement>("[data-element-preview-media-box]");
   return {
     height: layer.getBoundingClientRect().height,
     mediaHeight: media?.getBoundingClientRect().height ?? 0,
@@ -140,14 +140,14 @@ function measureCard(layer: HTMLElement): HoverPreviewMeasure {
   };
 }
 
-/** Until the card's pictures are decoded, `CARD_PEEK_PREPARE_MAX_MS` at most. */
-function cardDecoded(layer: HTMLElement): Promise<unknown> {
+/** Until the element's pictures are decoded, `ELEMENT_PEEK_PREPARE_MAX_MS` at most. */
+function elementDecoded(layer: HTMLElement): Promise<unknown> {
   const decodes = Array.from(layer.querySelectorAll("img"), (image) => (
     typeof image.decode === "function" ? image.decode() : undefined
   ));
   return Promise.race([
     Promise.allSettled(decodes),
-    new Promise((resolve) => window.setTimeout(resolve, CARD_PEEK_PREPARE_MAX_MS)),
+    new Promise((resolve) => window.setTimeout(resolve, ELEMENT_PEEK_PREPARE_MAX_MS)),
   ]);
 }
 
@@ -155,7 +155,7 @@ function round(value: number): number {
   return Math.round(value * 1e3) / 1e3;
 }
 
-/** The window holding cards: the open card's panel's and the graph's. */
+/** The window holding elements: the open element's panel's and the graph's. */
 export function HoverPreviewWindowLayer({
   controller,
   vaultPath,
@@ -171,34 +171,34 @@ export function HoverPreviewWindowLayer({
   /** The surface's own name of the window, for its tests and audits. */
   attribute: string;
 }) {
-  const renderCard = useCallback((card: LightElement | IndexedElement) => (
-    <ReadOnlyCardPreview
-      block={card}
+  const renderElement = useCallback((element: LightElement | IndexedElement) => (
+    <ReadOnlyElementPreview
+      element={element}
       vaultPath={vaultPath}
       thumbsRootPath={thumbsRootPath}
-      thumbVersion={thumbVersions?.get(card.slug)}
+      thumbVersion={thumbVersions?.get(element.slug)}
       width={HOVER_PREVIEW_WINDOW_WIDTH_PX}
     />
   ), [thumbVersions, thumbsRootPath, vaultPath]);
-  return <HoverPreviewWindowSurface controller={controller} renderCard={renderCard} attribute={attribute} />;
+  return <HoverPreviewWindowSurface controller={controller} renderElement={renderElement} attribute={attribute} />;
 }
 
 /**
- * The window with any content: a card, or what the sidebar shows over a
+ * The window with any content: an element, or what the sidebar shows over a
  * collection's name (SPEC_ELEMENT_STATES.md, С7.12). The content is drawn by
- * `renderCard` in a frame of the card's own (`data-feed-card-frame`, its
+ * `renderElement` in a frame of the element's own (`data-feed-element-frame`, its
  * corner read for the frame in pieces), `HOVER_PREVIEW_WINDOW_WIDTH_PX` wide;
- * the window measures its height and waits for its pictures as for a card's.
+ * the window measures its height and waits for its pictures as for an element's.
  */
-export function HoverPreviewWindowSurface<TCard>({
+export function HoverPreviewWindowSurface<TElement>({
   controller,
-  renderCard,
+  renderElement,
   attribute,
 }: {
   /** The window to draw: the page's own, or the outside window's
    *  (SPEC_OUTSIDE_WINDOW.md, НО6). */
-  controller: HoverPreviewDrawn<TCard>;
-  renderCard: (card: TCard) => ReactNode;
+  controller: HoverPreviewDrawn<TElement>;
+  renderElement: (element: TElement) => ReactNode;
   /** The surface's own name of the window, for its tests and audits. */
   attribute: string;
 }) {
@@ -229,7 +229,7 @@ export function HoverPreviewWindowSurface<TCard>({
         const laid = { width: HOVER_PREVIEW_WINDOW_WIDTH_PX, height: paint.laidHeight };
         const shown = { x: 0, y: 0, width: HOVER_PREVIEW_WINDOW_WIDTH_PX, height: paint.height };
         const transforms = peekFrameTransforms(laid, shown, cut);
-        for (const { element, piece } of written.pieces) element.style.transform = transforms[piece];
+        for (const { node, piece } of written.pieces) node.style.transform = transforms[piece];
         const scale = paint.laidHeight > 0 ? paint.height / paint.laidHeight : 1;
         clip.style.transform = scale === 1 ? "" : `scale(1, ${scale})`;
         inner.style.transform = scale === 1 || scale === 0 ? "" : `scale(1, ${1 / scale})`;
@@ -240,8 +240,8 @@ export function HoverPreviewWindowSurface<TCard>({
       for (const layer of paint.layers) {
         const target = written.layers.get(layer.id);
         if (!target) continue;
-        target.element.style.opacity = layer.opacity === 1 ? "" : String(round(layer.opacity));
-        target.element.style.willChange = layer.opacity === 1 ? "" : "opacity";
+        target.node.style.opacity = layer.opacity === 1 ? "" : String(round(layer.opacity));
+        target.node.style.willChange = layer.opacity === 1 ? "" : "opacity";
         if (target.media) target.media.style.transform = layer.coverScale === 1 ? "" : `scale(${layer.coverScale})`;
       }
     });
@@ -249,7 +249,7 @@ export function HoverPreviewWindowSurface<TCard>({
   }, [controller, cut]);
 
   // After each view: gather what the frames write, take the geometry, and lay
-  // a pending card out once for its measure.
+  // a pending element out once for its measure.
   useLayoutEffect(() => {
     const shell = shellRef.current;
     if (!shell) {
@@ -258,13 +258,13 @@ export function HoverPreviewWindowSurface<TCard>({
       return;
     }
     const written: Written = { pieces: [], layers: new Map() };
-    for (const element of shell.querySelectorAll<HTMLElement>("[data-preview-frame-piece]")) {
-      written.pieces.push({ element, piece: element.dataset.previewFramePiece as PeekFramePiece });
+    for (const node of shell.querySelectorAll<HTMLElement>("[data-preview-frame-piece]")) {
+      written.pieces.push({ node, piece: node.dataset.previewFramePiece as PeekFramePiece });
     }
-    for (const element of shell.querySelectorAll<HTMLElement>("[data-hover-preview-layer]")) {
-      written.layers.set(Number(element.dataset.hoverPreviewLayer), {
-        element,
-        media: element.querySelector<HTMLElement>("[data-card-preview-media-box]"),
+    for (const node of shell.querySelectorAll<HTMLElement>("[data-hover-preview-layer]")) {
+      written.layers.set(Number(node.dataset.hoverPreviewLayer), {
+        node,
+        media: node.querySelector<HTMLElement>("[data-element-preview-media-box]"),
       });
     }
     writtenRef.current = written;
@@ -273,10 +273,10 @@ export function HoverPreviewWindowSurface<TCard>({
     const pending = view?.layers.find((layer) => layer.role === "pending");
     if (!pending || measuredRef.current === pending.id) return;
     measuredRef.current = pending.id;
-    const layer = written.layers.get(pending.id)?.element;
+    const layer = written.layers.get(pending.id)?.node;
     if (!layer) return;
-    const measure = measureCard(layer);
-    void cardDecoded(layer).then(() => controller.prepared(pending.id, measure));
+    const measure = measureElement(layer);
+    void elementDecoded(layer).then(() => controller.prepared(pending.id, measure));
   }, [controller, view]);
 
   if (!view || typeof document === "undefined") return null;
@@ -305,7 +305,7 @@ export function HoverPreviewWindowSurface<TCard>({
               data-hover-preview-layer={layer.id}
               data-hover-preview-layer-role={layer.role}
             >
-              {renderCard(layer.card)}
+              {renderElement(layer.element)}
             </div>
           ))}
         </div>

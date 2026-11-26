@@ -5,13 +5,13 @@
 // destructive tone.
 
 import { dismissActionFailure, useActionFailures, type ActionFailure } from "@/lib/actionFailures";
-import { NotificationCard } from "./NotificationCard";
+import { NoticePanel } from "./NoticePanel";
 
 export function ActionFailureNotices({ failures }: { failures: readonly ActionFailure[] }) {
   return (
     <>
       {failures.map((failure) => (
-        <NotificationCard
+        <NoticePanel
           key={failure.kind}
           title={failure.title}
           onClose={() => dismissActionFailure(failure.kind)}
@@ -31,7 +31,7 @@ export function ActionFailureNotices({ failures }: { failures: readonly ActionFa
               {message}
             </p>
           ))}
-        </NotificationCard>
+        </NoticePanel>
       ))}
     </>
   );

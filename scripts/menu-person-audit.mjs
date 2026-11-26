@@ -73,7 +73,7 @@ const SECOND_PRESS_MS = 120;
  *  measured anyway: at Off it lasts 0.01ms once started. */
 const ENTRANCE_CAP_MS = 1000;
 /** A picture's card (spaceCards: cards 3, 6, 9… are pictures) and its file. */
-const PICTURE = "card-3";
+const PICTURE = "element-3";
 const PICTURE_FILE = "Media/picture-3.png";
 const COPY = "copy_media_asset_to_clipboard";
 const CREATE = "create_media_asset_element";
@@ -121,7 +121,7 @@ async function openTab(browser, { mode, relay = null, relayedCommands = [], moti
     storage: { "mine.motion": motion, theme: "light", "mine.menus": mode },
   });
   await page.goto(`${app.origin}${PAGES.tab}`);
-  await page.waitForSelector("[data-block-slug]", { timeout: 60_000 });
+  await page.waitForSelector("[data-element-slug]", { timeout: 60_000 });
   await painted(page, 4);
   if (mode === "window") {
     await page.waitForFunction(() => window.__auditCommands.some(({ command }) => command === "menu_panel_prepare"));
@@ -132,10 +132,10 @@ async function openTab(browser, { mode, relay = null, relayedCommands = [], moti
 /** Cards wholly in the feed's view, with their boxes. */
 function shownCards(page) {
   return page.evaluate(() => {
-    const cards = [...document.querySelectorAll("[data-block-slug]")];
+    const cards = [...document.querySelectorAll("[data-element-slug]")];
     return cards.map((card) => {
       const box = card.getBoundingClientRect();
-      return { slug: card.getAttribute("data-block-slug"), left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+      return { slug: card.getAttribute("data-element-slug"), left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
     }).filter((box) => box.width > 0 && box.top >= 48 && box.bottom <= window.innerHeight - 40);
   });
 }
@@ -144,9 +144,9 @@ function shownCards(page) {
  *  buttons at the top right. */
 function hovered(page, slug) {
   return page.evaluate((wanted) => {
-    const card = document.querySelector(`[data-block-slug="${wanted}"]`);
-    const overlay = card?.querySelector("[data-card-hover-overlay]");
-    const actions = card?.querySelector("[data-card-hover-more-action]");
+    const card = document.querySelector(`[data-element-slug="${wanted}"]`);
+    const overlay = card?.querySelector("[data-element-hover-overlay]");
+    const actions = card?.querySelector("[data-element-hover-more-action]");
     if (!overlay || !actions) return null;
     return Number(getComputedStyle(overlay).opacity) > 0.5 && Number(getComputedStyle(actions).opacity) > 0.5;
   }, slug);
@@ -192,7 +192,7 @@ function platePlace(plate, size) {
 /** Open the picture's card from the feed: a press on it, as a person opens
  *  it. Resolves to the centre of the open card's picture. */
 async function openPicture(page) {
-  const card = page.locator(`[data-block-slug="${PICTURE}"]`);
+  const card = page.locator(`[data-element-slug="${PICTURE}"]`);
   await card.scrollIntoViewIfNeeded();
   const box = await card.boundingBox();
   await moveTo(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
@@ -390,7 +390,7 @@ try {
     await moveTo(page, { x: other.left + 20, y: other.top + 20 });
     await page.mouse.click(other.left + 20, other.top + 20);
     await painted(page, 4);
-    const after = await page.evaluate(() => ({ path: location.pathname + location.search, opens: window.__auditCommands.filter(({ command }) => command === "begin_note_edit").length, open: document.querySelector("[data-detail-root],[data-card-peek]") !== null }));
+    const after = await page.evaluate(() => ({ path: location.pathname + location.search, opens: window.__auditCommands.filter(({ command }) => command === "begin_note_edit").length, open: document.querySelector("[data-detail-root],[data-element-peek]") !== null }));
     check(await pageMenu(page) === null, "page: a press beside the menu closes it");
     check(after.path === before.path && after.opens === before.opens && !after.open, "page: the press that closes the menu does not open the card under it", `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
 
@@ -400,7 +400,7 @@ try {
     {
       const lowPoint = await page.evaluate((x) => {
         for (let y = window.innerHeight - 50; y > window.innerHeight - 120; y -= 5) {
-          if (document.elementFromPoint(x, y)?.closest("[data-block-slug]")) return { x, y };
+          if (document.elementFromPoint(x, y)?.closest("[data-element-slug]")) return { x, y };
         }
         return null;
       }, leftmost + 30);
@@ -420,7 +420,7 @@ try {
     // The card's `More` button: under its plate, its left edge on the plate's.
     for (const [name, card] of [["left column", left], ["right column", right]]) {
       await moveTo(page, { x: card.left + card.width / 2, y: card.top + card.height / 2 });
-      const button = page.locator(`[data-block-slug="${card.slug}"] button[aria-label="Element actions"]`);
+      const button = page.locator(`[data-element-slug="${card.slug}"] button[aria-label="Element actions"]`);
       await button.waitFor({ state: "visible" });
       const box = await button.boundingBox();
       await moveTo(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, 6);
@@ -819,7 +819,7 @@ try {
 
     // A press beside the window: the backend closes the menu, the tab forgets it.
     await moveTo(tab, { x: card.left + card.width / 2, y: card.top + card.height / 2 });
-    const button = tab.locator(`[data-block-slug="${card.slug}"] button[aria-label="Element actions"]`);
+    const button = tab.locator(`[data-element-slug="${card.slug}"] button[aria-label="Element actions"]`);
     await button.waitFor({ state: "visible" });
     const box = await button.boundingBox();
     await moveTo(tab, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, 6);

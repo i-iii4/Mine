@@ -90,17 +90,17 @@ describe("AppearanceSection", () => {
     });
   });
 
-  it("applies the card corner radius and broadcasts it", () => {
+  it("applies the element corner radius and broadcasts it", () => {
     render(<AppearanceSection />);
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "4" }), { button: 0 });
 
     const root = document.documentElement;
-    expect(root.style.getPropertyValue("--radius-card")).toBe("4px");
-    // Feed-card media is out of scope and stays square.
+    expect(root.style.getPropertyValue("--radius-element")).toBe("4px");
+    // Feed-element media is out of scope and stays square.
     expect(root.style.getPropertyValue("--radius-media")).toBe("");
-    expect(localStorage.getItem("mine.cardRadius")).toBe("4");
-    expect(emit).toHaveBeenCalledWith("settings-changed", expect.objectContaining({ key: "mine.cardRadius" }));
+    expect(localStorage.getItem("mine.elementRadius")).toBe("4");
+    expect(emit).toHaveBeenCalledWith("settings-changed", expect.objectContaining({ key: "mine.elementRadius" }));
   });
 
   it("reflects stored values on mount", () => {

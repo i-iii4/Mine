@@ -13,7 +13,7 @@ declare global {
   interface Window {
     __MINE_COLD_SPACE_AUDIT__?: {
       stage: "first" | "settled";
-      blockCount: number;
+      elementCount: number;
       generation: number;
       sourceRoot: string;
       settle: () => void;
@@ -53,7 +53,7 @@ export function ColdSpaceAuditRoute() {
     if (!payload || !snapshot) return;
     window.__MINE_COLD_SPACE_AUDIT__ = {
       stage,
-      blockCount: snapshot.elements.length,
+      elementCount: snapshot.elements.length,
       generation: snapshot.generation,
       sourceRoot: payload.source_root,
       settle,
@@ -78,7 +78,7 @@ export function ColdSpaceAuditRoute() {
       data-cold-space-generation={snapshot.generation}
     >
       <Grid
-        blocks={snapshot.elements}
+        elements={snapshot.elements}
         vaultPath={payload.source_root}
         thumbsRootPath={payload.thumbs_root_path}
         tags={[]}
@@ -86,15 +86,15 @@ export function ColdSpaceAuditRoute() {
         scrollToTop={0}
         keyboardNavigationDisabled
         heightDriftAuditMode
-        onBlockClick={noop}
+        onElementClick={noop}
         onToggleTag={noop}
         onCreateAndAssign={noop}
-        onLoadBlockTags={async () => new Map()}
+        onLoadElementTags={async () => new Map()}
         onBatchSetTag={noop}
         onCreateAndAssignBatch={noop}
-        onPrepareDeleteSelectedBlocks={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
-        onDeleteSelectedBlocks={async () => undefined}
-        onMergeSelectedBlocks={noop}
+        onPrepareDeleteSelectedElements={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
+        onDeleteSelectedElements={async () => undefined}
+        onMergeSelectedElements={noop}
         onRequestRename={noop}
         onRequestDelete={noop}
       />

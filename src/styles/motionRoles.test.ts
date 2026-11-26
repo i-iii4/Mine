@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CARD_PEEK_CENTER_SCALE, CARD_PEEK_MARGIN_PX, CARD_PEEK_NUDGE_SCALE } from "@/lib/cardPeek";
+import { ELEMENT_PEEK_CENTER_SCALE, ELEMENT_PEEK_MARGIN_PX, ELEMENT_PEEK_NUDGE_SCALE } from "@/lib/elementPeek";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import {
   MOTION_EASE,
@@ -59,7 +59,7 @@ const CODE_EXCEPTIONS: ReadonlyArray<{ file: RegExp; reason: string }> = [
   { file: /^src\/lib\/motion\.ts$/, reason: "the tokens' values for code (НС6)" },
   { file: /^src\/components\/graph\//, reason: "the graph keeps its motion on every level (УД9)" },
   { file: /^src\/components\/GraphView\.tsx$/, reason: "the graph keeps its motion on every level (УД9)" },
-  { file: /^src\/lib\/(cardPeek|spring)\.ts$/, reason: "the springs and their shares (РД4)" },
+  { file: /^src\/lib\/(elementPeek|spring)\.ts$/, reason: "the springs and their shares (РД4)" },
 ];
 
 function exempt(file: string): boolean {
@@ -87,13 +87,13 @@ function stripCssComments(text: string): string {
 }
 
 /** Every rule and declaration of a stylesheet, nesting included. At-rules
- *  with a block (`@media`, `@layer`, `@utility`, `@theme`, `@keyframes`) are
+ *  with a body (`@media`, `@layer`, `@utility`, `@theme`, `@keyframes`) are
  *  read as rules of their own; statements (`@import`, `@custom-variant`) are
  *  skipped. */
 function readCss(file: string, text: string): Rule[] {
   const css = stripCssComments(text);
   const rules: Rule[] = [];
-  const readBlock = (start: number, end: number, parent: string): void => {
+  const readElement = (start: number, end: number, parent: string): void => {
     let index = start;
     let chunk = "";
     let declarations: Declaration[] = [];
@@ -131,7 +131,7 @@ function readCss(file: string, text: string): Rule[] {
           close += 1;
         }
         const selector = parent === "" ? prelude : `${parent} >> ${prelude}`;
-        readBlock(index + 1, close - 1, selector);
+        readElement(index + 1, close - 1, selector);
         index = close;
         continue;
       }
@@ -142,7 +142,7 @@ function readCss(file: string, text: string): Rule[] {
     if (parent !== "" && declarations.length > 0) rules.push({ selector: parent, declarations, file });
     declarations = [];
   };
-  readBlock(0, css.length, "");
+  readElement(0, css.length, "");
   return rules;
 }
 
@@ -166,13 +166,13 @@ function selectorList(selector: string): string[] {
 }
 
 /** What a press shows on Отклик's times, which Off stands at once: the one
- *  list beside the token block where Off sets Отклик's two tokens
+ *  list beside the token rule where Off sets Отклик's two tokens
  *  (SPEC_MOTION_LEVELS.md, «Режимы»). */
 const OFF_PRESS_SELECTOR = '[data-motion="off"] :is( [data-radix-menu-content], .detail-top-bar-enter, .detail-top-bar-line-enter, .main-secondary-bar-layer, [data-top-row-fade], [data-sidebar-row-part], [data-slot="switch"], [data-slot="tabs-trigger"], [data-menu-chevron] )';
 
 const TOKEN_SELECTORS = new Set([':root', '[data-motion="off"]', OFF_PRESS_SELECTOR]);
 
-function inTokenBlock(declaration: Declaration): boolean {
+function inTokenRule(declaration: Declaration): boolean {
   return declaration.file === "src/styles/global.css"
     && TOKEN_SELECTORS.has(declaration.selector.replace(/\s+/g, " "))
     && RULES.some((rule) => rule.selector === declaration.selector
@@ -422,7 +422,7 @@ function cssFindings(): Finding[] {
   const findings: Finding[] = [];
   for (const rule of RULES) {
     for (const declaration of rule.declarations) {
-      if (inTokenBlock(declaration)) continue;
+      if (inTokenRule(declaration)) continue;
       const where = `${declaration.file}: ${declaration.selector.replace(/\s+/g, " ").slice(0, 120)}`;
       if (declaration.property.startsWith("--")) {
         if (CSS_TIME.test(declaration.value) || /cubic-bezier\(|(?<![\w-])linear\(/.test(declaration.value)) {
@@ -479,7 +479,7 @@ function codeFindings(): Finding[] {
   return findings;
 }
 
-/** The places a rule of the level may stand outside the token block
+/** The places a rule of the level may stand outside the token rule
  *  (РД6): the rule «At once», and where the level changes what moves, not
  *  only its time. */
 const LEVEL_SELECTORS = new Set([
@@ -548,7 +548,7 @@ describe("the roles of motion (SPEC_MOTION_LEVELS.md, РД8)", () => {
     expect(codeFindings()).toEqual([]);
   });
 
-  it("writes rules of the level only in the token block, «At once» and the places of РД6 (п. 3)", () => {
+  it("writes rules of the level only in the token rule, «At once» and the places of РД6 (п. 3)", () => {
     expect(levelRuleFindings()).toEqual([]);
   });
 
@@ -569,7 +569,7 @@ describe("the roles of motion (SPEC_MOTION_LEVELS.md, РД8)", () => {
   });
 
   it("changes no token in Minimal, and at Off stands at once only what a press shows («Режимы»)", () => {
-    // Minimal has no block: it replaces the heavy motions of a press in code.
+    // Minimal has no rule: it replaces the heavy motions of a press in code.
     expect(RULES.some((rule) => rule.selector.includes('[data-motion="minimal"]'))).toBe(false);
     // Off: Поверхность and Перемещение everywhere, Отклик only on what a
     // press shows. The lift, the wash and the menu's blink keep their times:
@@ -589,11 +589,11 @@ describe("the roles of motion (SPEC_MOTION_LEVELS.md, РД8)", () => {
     });
   });
 
-  it("keeps the card window's step on the line of its leaving (ОУ4)", () => {
+  it("keeps the element window's step on the line of its leaving (ОУ4)", () => {
     expect(tokenValue(":root", "--motion-shift")).toBe("calc(40px / 6)");
-    expect(CARD_PEEK_MARGIN_PX).toBe(40);
-    expect(Number(tokenValue(":root", "--motion-scale"))).toBe(CARD_PEEK_CENTER_SCALE);
-    expect(CARD_PEEK_NUDGE_SCALE).toBeCloseTo(1 - (1 - CARD_PEEK_CENTER_SCALE) / 6, 10);
+    expect(ELEMENT_PEEK_MARGIN_PX).toBe(40);
+    expect(Number(tokenValue(":root", "--motion-scale"))).toBe(ELEMENT_PEEK_CENTER_SCALE);
+    expect(ELEMENT_PEEK_NUDGE_SCALE).toBeCloseTo(1 - (1 - ELEMENT_PEEK_CENTER_SCALE) / 6, 10);
   });
 
   it("drops the old variables of the hover answers (РД3)", () => {

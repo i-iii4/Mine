@@ -35,11 +35,11 @@ describe("EdgeStatesSection", () => {
     expect(container.querySelector("[data-empty-space-onboarding]")).not.toBeNull();
 
     // The recommendation appears at the relevant moment, not permanently in Spaces.
-    expect(container.querySelector("[data-cloud-recommendation-card]")).not.toBeNull();
+    expect(container.querySelector("[data-cloud-recommendation-notice]")).not.toBeNull();
     expect(container.querySelector("[data-cloud-disclaimer]")).toBeNull();
 
     // The clipper helper repairs itself and Settings has no Extension section
-    // (SPEC_ONBOARDING.md, О5, О16): no status block is drawn anywhere, and
+    // (SPEC_ONBOARDING.md, О5, О16): no status panel is drawn anywhere, and
     // the install steps show on the empty space instead.
     expect(container.querySelector("[data-clipper-status]")).toBeNull();
     expect(container.querySelector("[data-empty-space-install-step]")).not.toBeNull();

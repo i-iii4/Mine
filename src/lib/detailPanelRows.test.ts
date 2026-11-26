@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boxWithin, firstVisibleRowIndex, panelRowsPlace, type PanelBox } from "./detailPanelRows";
 
-// SPEC_KEYBOARD.md, «Списки карточек открытой карточки», СК2 and СК4.
+// SPEC_KEYBOARD.md, «Списки элементов открытого элемента», СК2 and СК4.
 
 function box(left: number, top: number, right: number, bottom: number): PanelBox {
   return { left, top, right, bottom };

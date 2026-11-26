@@ -19,7 +19,7 @@ export function collectionNameRefusal(error: unknown): string {
 export type CollectionNameCheck = (name: string) => Promise<string | null>;
 
 /// The check the app gives every collection picker inside it, so a picker
-/// deep in a card's menu asks it without each layer passing it on. The
+/// deep in an element's menu asks it without each layer passing it on. The
 /// clipper's picker has none: its helper checks when it writes.
 export const CollectionNameCheckContext = createContext<CollectionNameCheck | undefined>(undefined);
 

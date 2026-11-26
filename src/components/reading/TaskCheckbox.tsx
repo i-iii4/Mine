@@ -46,7 +46,7 @@ export function taskToggleErrorLine(error: TaskToggleError): string {
   }
 }
 
-/** Errors after which the open card reads its body again: the file is not
+/** Errors after which the open element reads its body again: the file is not
  *  what the reader saw. */
 function bodyIsStale(error: TaskToggleError): boolean {
   return error.kind === "stale_body" || error.kind === "changed" || error.kind === "state_changed";
@@ -58,15 +58,15 @@ interface TaskWrite {
   checked: boolean;
 }
 
-/** What the open card does with the answers of its writes. */
+/** What the open element does with the answers of its writes. */
 export interface TaskToggleHost {
-  /** The card read anew after a write: its body and `body_hash`. */
-  onWritten(block: IndexedElement): void;
+  /** The element read anew after a write: its body and `body_hash`. */
+  onWritten(element: IndexedElement): void;
   /** The body is not the reader's: read it again. */
   onStale(): void;
 }
 
-/** What an article's task boxes are pressed through: the open card's writes
+/** What an article's task boxes are pressed through: the open element's writes
  *  (`TaskToggles`) or, in the editor, edits of its document (SPEC_EDITING.md,
  *  Л7.4). */
 export interface TaskBoxes {
@@ -80,13 +80,13 @@ export interface TaskBoxes {
 }
 
 /**
- * The task writes of one open card (SPEC_READING_MODE.md, Ч12.2, Ч12.4). A
+ * The task writes of one open element (SPEC_READING_MODE.md, Ч12.2, Ч12.4). A
  * click changes the box at once and queues one write; writes of one note go
  * one at a time, each with the `body_hash` the last answer gave, because
  * changing one sign for another moves no other task. A second click on the
  * same box before the answer queues the reverse change. A failed write puts
  * every box back as the file has it, drops the writes still queued, says why
- * in the tab's notice and, when the file is not the reader's, has the card
+ * in the tab's notice and, when the file is not the reader's, has the element
  * read it again; the next success takes the notice away.
  */
 export class TaskToggles implements TaskBoxes {
@@ -101,13 +101,13 @@ export class TaskToggles implements TaskBoxes {
     private readonly host: { current: TaskToggleHost },
   ) {}
 
-  /** Whether a box may be pressed: the card's whole body is shown, with
+  /** Whether a box may be pressed: the element's whole body is shown, with
    *  its hash (Ч12.5). */
   get active(): boolean {
     return Boolean(this.sourceSlug && this.bodyHash);
   }
 
-  /** The body the card shows now. Boxes changed by finished writes follow
+  /** The body the element shows now. Boxes changed by finished writes follow
    *  the new body; while writes are under way the boxes keep their state. */
   sync(bodyHash: string | null): void {
     if (this.running || this.queue.length > 0) return;
@@ -152,12 +152,12 @@ export class TaskToggles implements TaskBoxes {
       item_start: write.itemStart,
       checked: write.checked,
     }).then(
-      (block) => {
+      (element) => {
         this.queue.shift();
-        this.bodyHash = block.body_hash;
+        this.bodyHash = element.body_hash;
         this.running = false;
         dismissActionFailure("task-toggle");
-        this.host.current.onWritten(block);
+        this.host.current.onWritten(element);
         this.run();
       },
       // `toggleTaskItem` turns every rejection into a `TaskToggleError`.
@@ -197,7 +197,7 @@ export function useTaskToggles(
 }
 
 /** A task's box as the reader sees it, and whether it may be pressed now:
- *  the card's whole body is shown and the task's place in it is known. */
+ *  the element's whole body is shown and the task's place in it is known. */
 export function useTaskState(
   toggles: TaskBoxes | null,
   itemStart: number | null,
@@ -218,7 +218,7 @@ export function useTaskState(
  * system's checkbox in the place of the list marker. A click or Space on it
  * in focus changes it at once and writes the one sign in the file; Enter does
  * not, as for any checkbox (WAI-ARIA). Its name for a screen reader is the
- * task's text. Until the card's whole body has come it is inert, with the
+ * task's text. Until the element's whole body has come it is inert, with the
  * frame of what cannot be pressed.
  */
 export function TaskCheckbox({

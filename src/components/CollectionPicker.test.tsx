@@ -28,7 +28,7 @@ function rowTitles(container: HTMLElement): string[] {
 }
 
 describe("CollectionPicker", () => {
-  it("uses the feed card surface for inline picker shells", () => {
+  it("uses the feed elements' `bg-card` surface for inline picker shells", () => {
     expect(COLLECTION_PICKER_INLINE_SURFACE_CLASS).toContain("bg-card");
     expect(COLLECTION_PICKER_INLINE_SURFACE_CLASS).toContain("text-card-foreground");
     expect(COLLECTION_PICKER_INLINE_SURFACE_CLASS).not.toContain("bg-popover");
@@ -39,7 +39,7 @@ describe("CollectionPicker", () => {
     const onToggleTag = vi.fn();
     const { container } = render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={["local-first"]}
         tags={[
           tag("tools", 1),
@@ -63,7 +63,7 @@ describe("CollectionPicker", () => {
     const onToggleTag = vi.fn();
     const tags = [tag("tools", 1), tag("typography", 2)];
     const props = {
-      blockSlug: "alpha",
+      elementSlug: "alpha",
       tags,
       onToggleTag,
       onCreateAndAssign: vi.fn(),
@@ -101,7 +101,7 @@ describe("CollectionPicker", () => {
     const onRequestClose = vi.fn();
     const { container } = render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[tag("tools", 1), tag("typography", 2)]}
         onToggleTag={onToggleTag}
@@ -136,7 +136,7 @@ describe("CollectionPicker", () => {
   it("uses one active row for pointer and keyboard interaction", () => {
     const { container } = render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[tag("tools", 1), tag("typography", 2), tag("drawings", 3)]}
         onToggleTag={vi.fn()}
@@ -165,7 +165,7 @@ describe("CollectionPicker", () => {
   it("does not let stationary pointer position reclaim selection after keyboard scroll", () => {
     const { container } = render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[
           tag("one", 1),
@@ -206,7 +206,7 @@ describe("CollectionPicker", () => {
   it("switches the right slot instantly when active row changes", () => {
     const { container } = render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[tag("tools", 1), tag("typography", 2)]}
         onToggleTag={vi.fn()}
@@ -237,7 +237,7 @@ describe("CollectionPicker", () => {
     const { container } = render(
       <div data-slot="dropdown-menu-sub-content" data-side="right">
         <CollectionPicker
-          blockSlug="alpha"
+          elementSlug="alpha"
           selectedTags={[]}
           tags={[tag("tools", 1)]}
           onToggleTag={vi.fn()}
@@ -257,7 +257,7 @@ describe("CollectionPicker", () => {
   it("clears a live query on Escape instead of letting the layer above close", () => {
     const { container } = render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[tag("tools", 1), tag("design", 2)]}
         onToggleTag={vi.fn()}
@@ -279,7 +279,7 @@ describe("CollectionPicker", () => {
   it("moves printable keyboard input into search", () => {
     const { container } = render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[tag("tools", 1)]}
         onToggleTag={vi.fn()}
@@ -297,7 +297,7 @@ describe("CollectionPicker", () => {
   it("keeps printable typing routed to search from a hovered row", () => {
     const { container } = render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[tag("tools", 1), tag("typography", 2)]}
         onToggleTag={vi.fn()}
@@ -317,7 +317,7 @@ describe("CollectionPicker", () => {
     const onCreateAndAssign = vi.fn();
     const { container } = render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[tag("tools", 1)]}
         onToggleTag={vi.fn()}
@@ -342,7 +342,7 @@ describe("CollectionPicker", () => {
   it("supports edge-to-edge clipper layout without changing row behavior", () => {
     const { container } = render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[tag("tools", 1)]}
         onToggleTag={vi.fn()}
@@ -366,7 +366,7 @@ describe("CollectionPicker", () => {
     const onToggleTag = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; }));
     render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[tag("tools", 1)]}
         onToggleTag={onToggleTag}
@@ -393,7 +393,7 @@ describe("CollectionPicker", () => {
     const onCreateAndAssign = vi.fn();
     render(
       <CollectionPicker
-        blockSlug="alpha"
+        elementSlug="alpha"
         selectedTags={[]}
         tags={[tag("tools", 1)]}
         onToggleTag={vi.fn()}
@@ -451,11 +451,11 @@ describe("Escape in the picker inside a menu", () => {
   const TAGS = [tag("tools", 1), tag("design", 2)];
   type Kind = "one" | "batch";
   const picker = (kind: Kind, onRequestClose?: () => void) => (kind === "one"
-    ? <CollectionPicker blockSlug="alpha" selectedTags={[]} tags={TAGS} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()} stopKeyPropagation onRequestClose={onRequestClose} />
+    ? <CollectionPicker elementSlug="alpha" selectedTags={[]} tags={TAGS} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()} stopKeyPropagation onRequestClose={onRequestClose} />
     : <BatchCollectionPicker selectedSlugs={["alpha", "beta"]} tags={TAGS} tagLookup={new Map()} onBatchSetTag={vi.fn()} onCreateAndAssign={vi.fn()} onRequestClose={onRequestClose} />);
 
-  /** The card's `···` menu or the selection's menu: Connect a submenu that
-   *  closes itself (CardHoverMenu, GroupSelectionCardMenu, the menu panel). */
+  /** The element's `···` menu or the selection's menu: Connect a submenu that
+   *  closes itself (ElementHoverMenu, GroupSelectionElementMenu, the menu panel). */
   function SubMenu({ kind, onSubClose }: { kind: Kind; onSubClose: () => void }) {
     const [sub, setSub] = useState(true);
     return (
@@ -477,8 +477,8 @@ describe("Escape in the picker inside a menu", () => {
     );
   }
 
-  /** The card's Connect button, the open card's and the selection's: the
-   *  picker is the menu (CardHoverMenu, Detail, GroupSelectionCommands). */
+  /** The element's Connect button, the open element's and the selection's: the
+   *  picker is the menu (ElementHoverMenu, Detail, GroupSelectionCommands). */
   function StandaloneMenu({ kind }: { kind: Kind }) {
     return (
       <DropdownMenu defaultOpen>

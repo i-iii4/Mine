@@ -7,12 +7,12 @@ import { NoteEditingSwitch } from "@/components/editing/noteEditingSwitch";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { beginNoteEdit, noteBodyState } from "@/lib/commands";
 import { parseReadingSyntax } from "@/lib/reading/syntax";
-import { indexedBlock } from "@/test/blocks";
+import { indexedElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import type { IndexedElement } from "@/types";
 
-// SPEC_READING_MODE.md, Ч0.5: a card on its way to the page parses its body
-// once, whole: the wikilink pre-processing, the open card's reading of its
+// SPEC_READING_MODE.md, Ч0.5: an element on its way to the page parses its body
+// once, whole: the wikilink pre-processing, the open element's reading of its
 // videos and the article all read that one parse, in the reading surface
 // and in the editor alike.
 
@@ -38,7 +38,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
 
 vi.mock("@/lib/commands", () => ({
   reportSourceVideoPointer: vi.fn(async () => undefined),
-  getBlock: vi.fn(async () => null),
+  getElement: vi.fn(async () => null),
   resolveNoteLink: vi.fn(async () => null),
   toggleTaskItem: vi.fn(),
   beginNoteEdit: vi.fn(),
@@ -56,7 +56,7 @@ vi.mock("@/lib/commands", () => ({
   startSourceVideoDownload: vi.fn(async () => null),
   cancelSourceVideoDownload: vi.fn(async () => null),
   sourceVideoDownloadStatus: vi.fn(async () => null),
-  listCardAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
+  listElementAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
 }));
 
 /** An article as the clipper saves it: text, and every picture a wikilink
@@ -68,15 +68,15 @@ function articleBody(title: string, embed: (index: number) => string): string {
 
 beforeAll(async () => {
   installCodeMirrorLayoutStubs();
-  // The editor's part of the bundle is loaded before a card opens, as the
-  // card's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
+  // The editor's part of the bundle is loaded before an element opens, as the
+  // element's window loads it (SPEC_ELEMENT_PEEK.md, О12): the editor then comes
   // when its session opens, not after the module's import, whose time
   // depends on how busy the machine is.
   await preloadNoteEditor();
 });
 
-function cardOf(slug: string, body: string): IndexedElement {
-  return indexedBlock({ slug, body, body_hash: "hash-0", display_title: slug });
+function elementOf(slug: string, body: string): IndexedElement {
+  return indexedElement({ slug, body, body_hash: "hash-0", display_title: slug });
 }
 
 /** The parses of a whole body (or most of it) since the watches were cleared:
@@ -88,13 +88,13 @@ function wholeBodyParses(body: string): string[] {
   ].filter((text) => text.length >= body.length / 2);
 }
 
-function openCard(card: IndexedElement, editing: boolean) {
+function openElement(element: IndexedElement, editing: boolean) {
   return render(
     <TooltipProvider>
       <DndContext>
         <NoteEditingSwitch.Provider value={editing}>
           <Detail
-            block={card}
+            element={element}
             vaultPath="/vault"
             thumbsRootPath="/thumbs"
             tags={[]}
@@ -113,7 +113,7 @@ function openCard(card: IndexedElement, editing: boolean) {
   );
 }
 
-/** Lets the card's reads and effects land. */
+/** Lets the element's reads and effects land. */
 async function settle() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -125,10 +125,10 @@ beforeEach(() => {
   vi.mocked(fromMarkdown).mockClear();
 });
 
-describe("the parses of a body on opening its card (SPEC_READING_MODE.md, Ч0.5)", () => {
+describe("the parses of a body on opening its element (SPEC_READING_MODE.md, Ч0.5)", () => {
   it("parses a body with wikilinks once in the reading surface: the body as written", async () => {
     const body = articleBody("reading", (index) => `![[reading (image ${index}).jpg]]`);
-    const { container } = openCard(cardOf("Cards/Reading", body), false);
+    const { container } = openElement(elementOf("Elements/Reading", body), false);
     await settle();
     expect(container.querySelectorAll("[data-article-body] img").length).toBeGreaterThan(0);
     expect(wholeBodyParses(body)).toEqual([body]);
@@ -136,17 +136,17 @@ describe("the parses of a body on opening its card (SPEC_READING_MODE.md, Ч0.5)
 
   it("parses a body without wikilinks once in the reading surface", async () => {
     const body = articleBody("plain", (index) => `![](plain-image-${index}.jpg)`);
-    openCard(cardOf("Cards/Plain", body), false);
+    openElement(elementOf("Elements/Plain", body), false);
     await settle();
     expect(wholeBodyParses(body)).toEqual([body]);
   });
 
-  it("parses the body once for the card that opens in the editor", async () => {
+  it("parses the body once for the element that opens in the editor", async () => {
     const body = articleBody("editing", (index) => `![[editing (image ${index}).jpg]]`);
-    const card = cardOf("Cards/Editing", body);
-    vi.mocked(beginNoteEdit).mockImplementation(async () => card);
+    const element = elementOf("Elements/Editing", body);
+    vi.mocked(beginNoteEdit).mockImplementation(async () => element);
     vi.mocked(noteBodyState).mockImplementation(async () => ({ body, body_hash: "hash-0" }));
-    const { container } = openCard(card, true);
+    const { container } = openElement(element, true);
     // The session opens on the backend's answer: the editor stands once
     // those promises have settled.
     await act(async () => {});

@@ -46,7 +46,7 @@ export function createGridViewportPaintDiagnostics({
   scrollTop,
   viewportHeight,
   layoutTotalHeight,
-  scrollElement,
+  scrollNode,
   visibility,
   nowMs = performance.now(),
 }: {
@@ -61,7 +61,7 @@ export function createGridViewportPaintDiagnostics({
   scrollTop: number;
   viewportHeight: number;
   layoutTotalHeight: number;
-  scrollElement: HTMLElement;
+  scrollNode: HTMLElement;
   nowMs?: number;
 }): GridViewportPaintDiagnostics {
   const viewportTop = scrollTop;
@@ -82,7 +82,7 @@ export function createGridViewportPaintDiagnostics({
   let liveDomViewportItemCount = 0;
   let skeletonDomViewportItemCount = 0;
 
-  const nodes = scrollElement.querySelectorAll<HTMLElement>("[data-feed-grid-item]");
+  const nodes = scrollNode.querySelectorAll<HTMLElement>("[data-feed-grid-item]");
   const mountedDomItemCount = nodes.length;
 
   for (const node of nodes) {

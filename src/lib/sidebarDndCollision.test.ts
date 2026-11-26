@@ -39,14 +39,14 @@ function sortArgs(activeId: string, draggedTop: number) {
 }
 
 function row(rowKey: string): HTMLElement {
-  const element = document.createElement("div");
-  element.dataset.sidebarRow = "";
-  element.dataset.sidebarRowKey = rowKey;
-  document.body.appendChild(element);
-  return element;
+  const node = document.createElement("div");
+  node.dataset.sidebarRow = "";
+  node.dataset.sidebarRowKey = rowKey;
+  document.body.appendChild(node);
+  return node;
 }
 
-function mockElementsFromPoint(elements: Element[]) {
+function mockNodesFromPoint(elements: Element[]) {
   Object.defineProperty(document, "elementsFromPoint", {
     configurable: true,
     value: vi.fn(() => elements),
@@ -64,7 +64,7 @@ function collisionArgs(overId: string) {
   };
   return {
     active: {
-      id: "card",
+      id: "element",
       data: { current: {} },
       rect: { current: { initial: null, translated: null } },
     },
@@ -91,7 +91,7 @@ describe("sidebar dnd collision", () => {
   it("resolves the actual sidebar row under the pointer", () => {
     const overlay = document.createElement("div");
     const beta = row("tag:beta");
-    mockElementsFromPoint([overlay, beta]);
+    mockNodesFromPoint([overlay, beta]);
 
     expect(sidebarDropIdFromPoint({ x: 12, y: 34 })).toBe("tag:beta");
   });
@@ -102,25 +102,25 @@ describe("sidebar dnd collision", () => {
     const field = document.createElement("input");
     surface.append(field);
     document.body.append(surface);
-    mockElementsFromPoint([field]);
+    mockNodesFromPoint([field]);
     expect(sidebarDropIdFromPoint({ x: 12, y: 34 })).toBe(SIDEBAR_SEARCH_DROP_ID);
 
-    mockElementsFromPoint([row("create-channel")]);
+    mockNodesFromPoint([row("create-channel")]);
     expect(sidebarDropIdFromPoint({ x: 12, y: 34 })).toBeNull();
   });
 
-  it("ignores Everything because it is navigation, not a card drop target", () => {
+  it("ignores Everything because it is navigation, not an element drop target", () => {
     const everything = row("all");
-    mockElementsFromPoint([everything]);
+    mockNodesFromPoint([everything]);
 
     expect(sidebarDropIdFromPoint({ x: 12, y: 34 })).toBeNull();
   });
 
   it("sorts collections by measured rects instead of reading the live DOM", () => {
-    const elementsFromPoint = vi.fn(() => [row("tag:alpha")]);
+    const nodesFromPoint = vi.fn(() => [row("tag:alpha")]);
     Object.defineProperty(document, "elementsFromPoint", {
       configurable: true,
-      value: elementsFromPoint,
+      value: nodesFromPoint,
     });
 
     // Pointer inside beta's start-of-gesture slot (40..80).
@@ -129,11 +129,11 @@ describe("sidebar dnd collision", () => {
     expect(collision?.id).toBe("tag:beta");
     // The point of the split: the sortable path must not consult the DOM, whose
     // rows move in response to the very answer being computed.
-    expect(elementsFromPoint).not.toHaveBeenCalled();
+    expect(nodesFromPoint).not.toHaveBeenCalled();
   });
 
   it("puts the hole under the pointer, not under the grabbed row's centre", () => {
-    mockElementsFromPoint([]);
+    mockNodesFromPoint([]);
 
     // The row was grabbed near its bottom edge: its rectangle's centre reaches
     // into gamma's slot while the pointer is still inside beta's. The hole must
@@ -148,7 +148,7 @@ describe("sidebar dnd collision", () => {
   });
 
   it("keeps a collection sort inside the sortable list", () => {
-    mockElementsFromPoint([]);
+    mockNodesFromPoint([]);
 
     // Pointer dead centre on the create-channel row (120..160), which is a drop
     // target but not a sortable one: it must not become the sort target, and
@@ -160,7 +160,7 @@ describe("sidebar dnd collision", () => {
 
   it("prefers the row under the pointer over stale droppable rectangles", () => {
     const beta = row("tag:beta");
-    mockElementsFromPoint([beta]);
+    mockNodesFromPoint([beta]);
 
     const [collision] = sidebarPointerWithin(collisionArgs("tag:beta"));
 

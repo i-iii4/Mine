@@ -9,13 +9,13 @@ import { ChromeNameField } from "./ChromeNameField";
 // segment beside it (user's decision of 11.11.2026). Since 31.10.2026 (user's
 // decision) it opens no menu and has no chevron: the sidebar switches the
 // place. A collection's name is renamed right there with a click, as the open
-// card's file name is (`ChromeNameField`), by the sidebar's command and its
+// element's file name is (`ChromeNameField`), by the sidebar's command and its
 // checks. Everything and an author's feed are named in plain text that
 // answers nothing.
 //
 // The name takes the row up to its neighbour on the right and ends in an
 // ellipsis only where it meets it (user's decision of 15.11.2026), as the
-// open card's name takes the room up to its commands: the slot shrinks, the
+// open element's name takes the room up to its commands: the slot shrinks, the
 // half over the feed keeps the width of the feed's controls
 // (MainSecondaryChrome.tsx). While a group selection's commands take the half
 // over the feed in this row (SPEC_FRONTEND.md, GroupSelectionCommands), the
@@ -27,17 +27,17 @@ import { ChromeNameField } from "./ChromeNameField";
 const PLACE_FLOW_WIDTH_PROPERTY = "--top-place-flow-width";
 
 interface TopCollectionSwitcherProps {
-  /// False while the row names no place (topRowPath.ts): an open card's
-  /// name stands in its room, or the card's window with the sidebar hidden.
+  /// False while the row names no place (topRowPath.ts): an open element's
+  /// name stands in its room, or the element's window with the sidebar hidden.
   /// The name fades out where it stands and back in, and nothing of it
   /// answers meanwhile (global.css, «The top rows' motion»).
   shown?: boolean;
-  /// Out of the row's flow, at its start: the card's name has the place's
-  /// room while the name fades, and the card's window leaves the row's
+  /// Out of the row's flow, at its start: the element's name has the place's
+  /// room while the name fades, and the element's window leaves the row's
   /// controls where they stand.
   overlay?: boolean;
   currentTag?: string;
-  /// The author whose cards the feed shows, as written on the card the
+  /// The author whose elements the feed shows, as written on the element the
   /// person came from: the path names it (SPEC_ELEMENT_ASSOCIATIONS.md,
   /// «Лента автора»).
   currentAuthor?: string;
@@ -77,7 +77,7 @@ export function TopCollectionSwitcher({
   const slotRef = useRef<HTMLDivElement>(null);
   // Out of the row's flow the slot has no neighbour to stop at: it keeps the
   // width it had in the flow, so the name fades out where it stood and never
-  // over the feed's controls or the card's.
+  // over the feed's controls or the element's.
   useEffect(() => {
     const slot = slotRef.current;
     if (!slot) return;

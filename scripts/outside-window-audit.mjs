@@ -161,7 +161,7 @@ try {
       await page.waitForTimeout(400);
       const box = await page.evaluate(() => {
         const shell = document.querySelector("[data-outside-preview]");
-        const frame = shell?.querySelector("[data-feed-card-frame]") ?? shell?.querySelector("[data-collection-preview]");
+        const frame = shell?.querySelector("[data-feed-element-frame]") ?? shell?.querySelector("[data-collection-preview]");
         const rect = frame?.getBoundingClientRect();
         return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
       });
@@ -204,7 +204,7 @@ try {
       try {
         await page.waitForFunction(() => window.__auditCommands.some(({ args }) => args.report?.kind === "drag_shown"), null, { timeout: 5000 });
         const box = await page.evaluate(() => {
-          const frame = document.querySelector("[data-outside-drag] [data-feed-card-frame]") ?? document.querySelector("[data-outside-drag] [data-card-preview]");
+          const frame = document.querySelector("[data-outside-drag] [data-feed-element-frame]") ?? document.querySelector("[data-outside-drag] [data-element-preview]");
           const rect = frame?.getBoundingClientRect();
           return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
         });

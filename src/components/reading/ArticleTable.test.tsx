@@ -9,7 +9,7 @@ import { hastElementsNamed, readingHast } from "@/test/readingPipeline";
 import { stripFadeMaskStyle } from "@/lib/edgeFade";
 import { NoteEmbedLookups } from "./NoteEmbed";
 
-vi.mock("@/lib/commands", () => ({ getBlock: vi.fn(), resolveNoteLink: vi.fn(), toggleTaskItem: vi.fn() }));
+vi.mock("@/lib/commands", () => ({ getElement: vi.fn(), resolveNoteLink: vi.fn(), toggleTaskItem: vi.fn() }));
 // The shared strip mask, watched: jsdom drops a mask image whose stops use
 // `calc()`, which the right edge's do, so the edges the table asks the mask
 // for are read from its calls.
@@ -80,7 +80,7 @@ describe("ArticleTable", () => {
     expect(Number.parseFloat(table.style.width)).toBeLessThan(680);
   });
 
-  it("scrolls inside its own block", () => {
+  it("scrolls inside its own box", () => {
     const { container } = renderTable("| A |\n|---|\n| a |");
     expect(container.querySelector("[data-article-table-scroll]")).toHaveClass("overflow-x-auto", "max-w-full");
   });
@@ -98,27 +98,27 @@ describe("ArticleTable", () => {
   });
 });
 
-/** Give jsdom, which lays out nothing, the block's scroll geometry. */
+/** Give jsdom, which lays out nothing, the box's scroll geometry. */
 function geometry(
-  block: HTMLElement,
+  box: HTMLElement,
   { scrollLeft, clientWidth, scrollWidth }: { scrollLeft: number; clientWidth: number; scrollWidth: number },
 ) {
-  Object.defineProperty(block, "clientWidth", { configurable: true, value: clientWidth });
-  Object.defineProperty(block, "scrollWidth", { configurable: true, value: scrollWidth });
-  block.scrollLeft = scrollLeft;
+  Object.defineProperty(box, "clientWidth", { configurable: true, value: clientWidth });
+  Object.defineProperty(box, "scrollWidth", { configurable: true, value: scrollWidth });
+  box.scrollLeft = scrollLeft;
 }
 
-function scrollBlock(container: HTMLElement): HTMLElement {
-  const block = container.querySelector<HTMLElement>("[data-article-table-scroll]");
-  if (!block) throw new Error("no table block");
-  return block;
+function scrollBox(container: HTMLElement): HTMLElement {
+  const box = container.querySelector<HTMLElement>("[data-article-table-scroll]");
+  if (!box) throw new Error("no table box");
+  return box;
 }
 
-/** The block's hidden edges as it marks them, and as it last asked the
+/** The box's hidden edges as it marks them, and as it last asked the
  *  shared mask for them. */
-function fadeOf(block: HTMLElement) {
+function fadeOf(box: HTMLElement) {
   return {
-    marked: { left: block.dataset.fadeLeft === "true", right: block.dataset.fadeRight === "true" },
+    marked: { left: box.dataset.fadeLeft === "true", right: box.dataset.fadeRight === "true" },
     masked: vi.mocked(stripFadeMaskStyle).mock.lastCall?.[0],
   };
 }
@@ -127,7 +127,7 @@ function fading(left: boolean, right: boolean) {
   return { marked: { left, right }, masked: { left, right } };
 }
 
-/** The table's natural width in the tests below: wider than its 680 block. */
+/** The table's natural width in the tests below: wider than its 680 box. */
 const WIDE = 1200;
 const WIDE_TABLE = "| A | B | C |\n|---|---|---|\n| 1 | 2 | 3 |";
 
@@ -135,38 +135,38 @@ const WIDE_TABLE = "| A | B | C |\n|---|---|---|\n| 1 | 2 | 3 |";
 describe("ArticleTable: the edges that hide columns dissolve", () => {
   it("has no mask while the table fits", () => {
     const { container } = renderTable(WIDE_TABLE);
-    const block = scrollBlock(container);
-    geometry(block, { scrollLeft: 0, clientWidth: 680, scrollWidth: 680 });
-    fireEvent.scroll(block);
-    expect(fadeOf(block)).toEqual(fading(false, false));
-    expect(block.style.cssText).toBe("");
+    const box = scrollBox(container);
+    geometry(box, { scrollLeft: 0, clientWidth: 680, scrollWidth: 680 });
+    fireEvent.scroll(box);
+    expect(fadeOf(box)).toEqual(fading(false, false));
+    expect(box.style.cssText).toBe("");
   });
 
   it("dissolves the right edge at the start, both in the middle and the left at the end", () => {
     const { container } = renderTable(WIDE_TABLE);
-    const block = scrollBlock(container);
+    const box = scrollBox(container);
 
-    geometry(block, { scrollLeft: 0, clientWidth: 680, scrollWidth: WIDE });
-    fireEvent.scroll(block);
-    expect(fadeOf(block)).toEqual(fading(false, true));
+    geometry(box, { scrollLeft: 0, clientWidth: 680, scrollWidth: WIDE });
+    fireEvent.scroll(box);
+    expect(fadeOf(box)).toEqual(fading(false, true));
 
-    geometry(block, { scrollLeft: 260, clientWidth: 680, scrollWidth: WIDE });
-    fireEvent.scroll(block);
-    expect(fadeOf(block)).toEqual(fading(true, true));
+    geometry(box, { scrollLeft: 260, clientWidth: 680, scrollWidth: WIDE });
+    fireEvent.scroll(box);
+    expect(fadeOf(box)).toEqual(fading(true, true));
 
-    geometry(block, { scrollLeft: WIDE - 680, clientWidth: 680, scrollWidth: WIDE });
-    fireEvent.scroll(block);
-    expect(fadeOf(block)).toEqual(fading(true, false));
-    // The left edge's stops are plain lengths, which jsdom keeps: the block
+    geometry(box, { scrollLeft: WIDE - 680, clientWidth: 680, scrollWidth: WIDE });
+    fireEvent.scroll(box);
+    expect(fadeOf(box)).toEqual(fading(true, false));
+    // The left edge's stops are plain lengths, which jsdom keeps: the box
     // wears the shared mask itself, nothing of its own.
     const probe = render(<div style={sharedMask({ left: true, right: false })} />);
     const expected = (probe.container.firstElementChild as HTMLElement).style.cssText;
     probe.unmount();
     expect(expected).toContain("linear-gradient");
-    expect(block.style.cssText).toBe(expected);
+    expect(box.style.cssText).toBe(expected);
   });
 
-  it("lays its columns out again when its block's width changes, not its height alone (SPEC_EDITING.md, Л9.12)", () => {
+  it("lays its columns out again when its box's width changes, not its height alone (SPEC_EDITING.md, Л9.12)", () => {
     const saved = globalThis.ResizeObserver;
     const callbacks: ResizeObserverCallback[] = [];
     globalThis.ResizeObserver = class {
@@ -181,8 +181,8 @@ describe("ArticleTable: the edges that hide columns dissolve", () => {
     const canvases = vi.mocked(HTMLCanvasElement.prototype.getContext);
     try {
       const { container } = renderTable(WIDE_TABLE);
-      const block = scrollBlock(container);
-      geometry(block, { scrollLeft: 0, clientWidth: 680, scrollWidth: WIDE });
+      const box = scrollBox(container);
+      geometry(box, { scrollLeft: 0, clientWidth: 680, scrollWidth: WIDE });
       const resize = () => act(() => {
         for (const callback of callbacks) callback([], {} as ResizeObserver);
       });
@@ -192,7 +192,7 @@ describe("ArticleTable: the edges that hide columns dissolve", () => {
       resize();
       resize();
       expect(canvases.mock.calls.length).toBe(laid);
-      geometry(block, { scrollLeft: 0, clientWidth: 600, scrollWidth: WIDE });
+      geometry(box, { scrollLeft: 0, clientWidth: 600, scrollWidth: WIDE });
       resize();
       expect(canvases.mock.calls.length).toBeGreaterThan(laid);
     } finally {
@@ -213,22 +213,22 @@ describe("ArticleTable: the edges that hide columns dissolve", () => {
     } as unknown as typeof ResizeObserver;
     try {
       const { container } = renderTable(WIDE_TABLE);
-      const block = scrollBlock(container);
-      // The block is as wide as the window lets it be; it scrolls as wide as
+      const box = scrollBox(container);
+      // The box is as wide as the window lets it be; it scrolls as wide as
       // the wider of itself and the table.
       const resize = (clientWidth: number) => {
-        geometry(block, { scrollLeft: 0, clientWidth, scrollWidth: Math.max(clientWidth, WIDE) });
+        geometry(box, { scrollLeft: 0, clientWidth, scrollWidth: Math.max(clientWidth, WIDE) });
         act(() => {
           for (const callback of callbacks) callback([], {} as ResizeObserver);
         });
       };
       resize(680);
-      expect(fadeOf(block)).toEqual(fading(false, true));
+      expect(fadeOf(box)).toEqual(fading(false, true));
       resize(WIDE + 80);
-      expect(fadeOf(block)).toEqual(fading(false, false));
-      expect(block.style.cssText).toBe("");
+      expect(fadeOf(box)).toEqual(fading(false, false));
+      expect(box.style.cssText).toBe("");
       resize(680);
-      expect(fadeOf(block)).toEqual(fading(false, true));
+      expect(fadeOf(box)).toEqual(fading(false, true));
     } finally {
       globalThis.ResizeObserver = saved;
     }

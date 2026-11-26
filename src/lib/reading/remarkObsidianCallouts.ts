@@ -1,7 +1,7 @@
 // Obsidian callouts (SPEC_READING_MODE.md, Ч8): a quote whose first line is
 // `[!type]` becomes a callout. The first paragraph splits at its first line
 // break into the title and the body; the body keeps its place in the source
-// from the next line, so selection extraction and the jump to a block find
+// from the next line, so selection extraction and the jump to a Markdown block find
 // it as they find any paragraph (Ч0.3). `rehype-callouts` was not taken: it
 // leaves an unknown type a quote and loses that position.
 //

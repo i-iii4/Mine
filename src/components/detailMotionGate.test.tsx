@@ -8,9 +8,9 @@ import {
   type DetailMotionGate,
 } from "./detailMotionGate";
 
-/// The open card's work and the window's motion (SPEC_ELEMENT_PEEK.md, О12).
+/// The open element's work and the window's motion (SPEC_ELEMENT_PEEK.md, О12).
 describe("detailMotionGate", () => {
-  it("lets everything through at once outside the card's window", async () => {
+  it("lets everything through at once outside the element's window", async () => {
     const { result } = renderHook(() => useDetailMotionGate());
     expect(result.current).toBe(IMMEDIATE_DETAIL_GATE);
     const update = vi.fn();
@@ -21,7 +21,7 @@ describe("detailMotionGate", () => {
     await expect(work).resolves.toBe(7);
   });
 
-  it("gives the card the gate of the window it stands in", () => {
+  it("gives the element the gate of the window it stands in", () => {
     const gate: DetailMotionGate = { defer: vi.fn(), track: (work) => work };
     const wrapper = ({ children }: { children: ReactNode }) => (
       <DetailMotionGateContext.Provider value={gate}>{children}</DetailMotionGateContext.Provider>

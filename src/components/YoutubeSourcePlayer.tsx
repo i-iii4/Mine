@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { MODAL_ERROR_CLASS } from "@/components/ui/modal-window";
 import { Progress } from "@/components/ui/progress";
 import { COPY_LINK_FAILED_TITLE, copyTextToClipboard } from "@/lib/clipboard";
-import { sourceVideoMenuItemId, sourceVideoSpec } from "@/lib/openCardMenus";
+import { sourceVideoMenuItemId, sourceVideoSpec } from "@/lib/openElementMenus";
 import { openLinkInBrowser } from "@/lib/systemActions";
 import {
   cancelSourceVideoDownload,
@@ -52,14 +52,14 @@ function isRunning(download: SourceVideoDownloadState | null) {
 
 /** What the shell remembers that the row under the player still has to say on
  *  mount: a download in progress, or why the last one failed. Its event may
- *  have fired while no card was open (SPEC_AUDIT_FIXES.md, Г4.4). A finished
- *  download is already in the card the reopen reads, and a cancel says
+ *  have fired while no element was open (SPEC_AUDIT_FIXES.md, Г4.4). A finished
+ *  download is already in the element the reopen reads, and a cancel says
  *  nothing. */
 function restoredDownload(status: SourceVideoDownloadState | null) {
   return isRunning(status) || status?.state === "failed" ? status : null;
 }
 
-/** The player loads as soon as the card opens and waits for the user to start it.
+/** The player loads as soon as the element opens and waits for the user to start it.
  *  It lives in a local page, not in this document: YouTube needs a referrer
  *  that the interface origin cannot send (player error 153).
  *  A right click on it opens the source video menu at the pointer, like any
@@ -69,7 +69,7 @@ function restoredDownload(status: SourceVideoDownloadState | null) {
  *  here as a `contextmenu` event at that point. The shell knows the click is
  *  in the frame by the pointer being over it, as the page reports.
  *  Download Media runs in the shell; this surface shows its progress and, once
- *  the file is in the space, asks the card to reload so the local video takes
+ *  the file is in the space, asks the element to reload so the local video takes
  *  over. See SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника». */
 export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onDownloaded }: {
   slug: string;
@@ -124,7 +124,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
     };
   }, []);
 
-  // A download keeps running when the card closes; reopening it shows where it
+  // A download keeps running when the element closes; reopening it shows where it
   // is, or why it failed.
   useEffect(() => {
     let cancelled = false;
@@ -141,7 +141,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
       const { slug: _slug, ...state } = event.payload;
       setDownload(state);
       if (state.state === "done") {
-        void downloadedRef.current().catch((error) => console.error("Could not reload the card:", error));
+        void downloadedRef.current().catch((error) => console.error("Could not reload the element:", error));
       }
     });
     return () => {
@@ -158,7 +158,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
     });
   };
 
-  // The video's menu, as data (src/lib/openCardMenus.ts): Download Media
+  // The video's menu, as data (src/lib/openElementMenus.ts): Download Media
   // cannot be chosen while a download runs, and a menu open meanwhile
   // follows it.
   const menuSpec = useMemo(() => sourceVideoSpec({ downloading: running }), [running]);
@@ -191,7 +191,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
         data-source-video-surface
         onContextMenu={(event) => {
           // The menu opens here, at the pointer, asked for in this handler;
-          // the card's own does not open over it, nor the page's.
+          // the element's own does not open over it, nor the page's.
           event.preventDefault();
           event.stopPropagation();
           menuRef.current?.open({ x: event.clientX, y: event.clientY });

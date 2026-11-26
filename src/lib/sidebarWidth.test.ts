@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { sidebarColumnsHost, sidebarWidthHost, writeSidebarWidth } from "./sidebarWidth";
 
-const width = (element: HTMLElement) => element.style.getPropertyValue("--sidebar-width");
-const columns = (element: HTMLElement) => element.style.getPropertyValue("--sidebar-columns-width");
+const width = (node: HTMLElement) => node.style.getPropertyValue("--sidebar-width");
+const columns = (node: HTMLElement) => node.style.getPropertyValue("--sidebar-columns-width");
 
 describe("the sidebar's width (SPEC_NARROW_WINDOW.md, «Как ширина доходит до раскладки»)", () => {
   afterEach(() => {
@@ -10,7 +10,7 @@ describe("the sidebar's width (SPEC_NARROW_WINDOW.md, «Как ширина до
     document.documentElement.style.removeProperty("--sidebar-columns-width");
   });
 
-  it("stands on the root and on every element laid out by it", () => {
+  it("stands on the root and on every node laid out by it", () => {
     const panel = document.createElement("aside");
     const segment = document.createElement("div");
     const stopPanel = sidebarWidthHost(panel);
@@ -25,7 +25,7 @@ describe("the sidebar's width (SPEC_NARROW_WINDOW.md, «Как ширина до
     stopSegment?.();
   });
 
-  it("gives an element that appears the width the root holds, and lets go of one that leaves", () => {
+  it("gives a node that appears the width the root holds, and lets go of one that leaves", () => {
     writeSidebarWidth("420px");
     const cell = document.createElement("span");
     const stop = sidebarWidthHost(cell);

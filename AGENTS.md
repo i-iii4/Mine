@@ -94,7 +94,7 @@
 | @tailwindcss/typography | Стилизация prose-контента (статьи) |
 | Defuddle | Извлечение статей + Markdown-конвертация + YouTube-транскрипты (content script) |
 | src/lib/masonryLayout.ts | Кастомный virtualized masonry layout engine |
-| src/lib/cardAspect.ts | Политика кадрирования: кламп пропорции карточки `1:2 … 2:1` |
+| src/lib/elementAspect.ts | Политика кадрирования: кламп пропорции карточки `1:2 … 2:1` |
 | src/lib/motion.ts | Единая настройка уменьшения движения для программных анимаций и прокрутки |
 | src/lib/feedDisplay.ts | Параметры ленты: порядок и вид карточек (`cards`, `media`, `media-only`), хранение между запусками |
 | ESLint 10 + typescript-eslint | Линтинг фронтенда (TypeScript) |
@@ -219,15 +219,15 @@ local-arena/
 │   │   ├── grid/               # Grid interaction geometry/controllers
 │   │   ├── MainSecondaryChrome.tsx # Main route secondary chrome
 │   │   ├── FeedDisplayMenu.tsx # Кнопка Display и панель: Sort, Show, Spacing (SPEC_FEED_DISPLAY)
-│   │   ├── Card.tsx            # Адаптивная карточка по типу блока (5 типов)
+│   │   ├── FeedElement.tsx            # Адаптивная карточка по типу блока (5 типов)
 │   │   ├── Sidebar.tsx         # Каналы, счётчики, навигация
 │   │   ├── Detail.tsx          # Lightbox: просмотр, коллекции, навигация стрелками
 │   │   ├── VaultPicker.tsx     # Выбор vault через нативный диалог
 │   │   ├── DropZone.tsx        # Drag-and-drop файлов для создания блоков
-│   │   ├── CardContextMenu.tsx # Контекстное меню карточки: коллекции, удаление
+│   │   ├── ElementContextMenu.tsx # Контекстное меню карточки: коллекции, удаление
 │   │   ├── SidebarResizeHandle.tsx # Ресайз-ручка сайдбара (pill-стиль)
-│   │   ├── NotificationCard.tsx # Единый вид уведомления: правый нижний угол, bg-popover
-│   │   ├── FirstCardMarker.tsx # Одноразовая пометка первой карточки (О19)
+│   │   ├── NoticePanel.tsx # Единый вид уведомления: правый нижний угол, bg-popover
+│   │   ├── FirstElementMarker.tsx # Одноразовая пометка первой карточки (О19)
 │   │   ├── CloudRecommendation.tsx # Рекомендация Keep Downloaded по журналу ожиданий
 │   │   ├── CloudBadge.tsx      # Метка «содержимое в iCloud» в левом верхнем углу карточки
 │   │   ├── IndexingProgress.tsx # Уведомление о ходе индексации в правом нижнем углу
@@ -237,7 +237,7 @@ local-arena/
 │   │   └── EdgeStatesSection.tsx # Витрина краевых состояний (гейт test:edge-states)
 │   ├── hooks/                  # useSidebarResize, useGridScroll, useChannelPreviewsEvents, useProjectionRevisionOwner, useThumbnailUpgrade и др.
 │   ├── types/                  # generated.ts from Rust/Specta + frontend-owned index.ts
-│   ├── lib/                    # commands.ts (IPC), masonryLayout.ts, cardLayout.ts, cardHeight.ts, cardAspect.ts (политика обрезки), assets.ts, clipboard.ts, utils.ts (cn()) и др.
+│   ├── lib/                    # commands.ts (IPC), masonryLayout.ts, elementLayout.ts, elementHeight.ts, elementAspect.ts (политика обрезки), assets.ts, clipboard.ts, utils.ts (cn()) и др.
 │   ├── workers/                # fontMetrics.worker.ts (Canvas measureText), thumbWorker.ts
 │   ├── dev/                    # Dev-only Feed, Graph, ColdSpace and SidebarReorder acceptance routes
 │   ├── test/                   # Vitest setup
@@ -311,7 +311,7 @@ local-arena/
 ~/Library/Application Support/com.mine.app/vaults/<vault-id>/  # Local derived store
 ├── index.db
 ├── cloud-waits.json                # Журнал ожиданий iCloud по сессиям
-├── first-card.json                 # Пометка первой карточки показана
+├── first-element.json                 # Пометка первой карточки показана
 ├── space-onboarding.json           # В пространстве была карточка: онбординг ленты не возвращается
 ├── owner-path.json                 # Владелец папки: копия пространства vs переезд
 └── cache/

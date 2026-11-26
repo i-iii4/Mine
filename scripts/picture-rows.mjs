@@ -101,7 +101,7 @@ export async function pictureBoxes(page, root) {
         const count = [...found.keys()].filter((existing) => existing === name || existing.startsWith(`${name}#`)).length;
         const label = count === 0 ? name : `${name}#${count + 1}`;
         seen.set(key, label);
-        const item = image.closest('li, .cm-md-block[data-list-item]');
+        const item = image.closest('li, .cm-md-editor-block[data-list-item]');
         const itemBox = item?.getBoundingClientRect();
         found.set(label, {
           top: at,
@@ -129,7 +129,7 @@ export async function markerRows(page, root, name) {
         const src = decodeURIComponent(candidate.getAttribute('src') ?? '');
         return src.includes(`(${wanted})`) || src.includes(`/${wanted}.`);
       });
-      const item = image?.closest('li, .cm-md-block[data-list-item]');
+      const item = image?.closest('li, .cm-md-editor-block[data-list-item]');
       return image && item ? { frame: image.closest('[data-detail-media-action-frame]'), item } : null;
     };
     // The editor draws only what is near the view: walk the note to it.

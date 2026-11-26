@@ -1,4 +1,4 @@
-// Small readers of the drawn tree (hast) that the article's elements share.
+// Small readers of the drawn tree (hast) that the article's components share.
 
 import type { Element, ElementContent, Nodes, RootContent } from "hast";
 import type { TableCellLines, TableColumnText, TableRunStyle, TableTextRun } from "./tableLayout";
@@ -11,29 +11,29 @@ export function hastText(node: Nodes | RootContent | undefined): string {
   return "";
 }
 
-/** The classes of an element. */
-export function hastClasses(element: Element | undefined): string[] {
-  const value = element?.properties?.className;
+/** The classes of a hast node. */
+export function hastClasses(node: Element | undefined): string[] {
+  const value = node?.properties?.className;
   if (Array.isArray(value)) return value.map(String);
   return typeof value === "string" ? value.split(/\s+/).filter(Boolean) : [];
 }
 
-/** The element children of `element`, text and comments left out. */
-export function hastElements(element: Element | undefined): Element[] {
-  return (element?.children ?? []).filter((child): child is Element => child.type === "element");
+/** The children of `node` that are HTML elements, text and comments left out. */
+export function hastNodes(node: Element | undefined): Element[] {
+  return (node?.children ?? []).filter((child): child is Element => child.type === "element");
 }
 
-/** The language a code element names by its `language-*` class. */
+/** The language a `code` node names by its `language-*` class. */
 export function hastCodeLanguage(code: Element | undefined): string | null {
   const language = hastClasses(code).find((name) => name.startsWith("language-"));
   return language ? language.slice("language-".length).toLowerCase() || null : null;
 }
 
-/** The single `code` element a `pre` holds, as Markdown's code block makes. */
+/** The single `code` node a `pre` holds, as Markdown's code block makes. */
 export function hastCodeOfPre(pre: Element | undefined): Element | null {
-  const elements = hastElements(pre);
-  const [only] = elements;
-  return elements.length === 1 && only?.tagName === "code" ? only : null;
+  const nodes = hastNodes(pre);
+  const [only] = nodes;
+  return nodes.length === 1 && only?.tagName === "code" ? only : null;
 }
 
 const STRONG_TAGS = new Set(["strong", "b"]);
@@ -74,10 +74,10 @@ export function hastCellLines(cell: Element): TableCellLines {
 function tableRows(table: Element): { head: Element[][]; body: Element[][] } {
   const head: Element[][] = [];
   const body: Element[][] = [];
-  const visit = (element: Element, inHead: boolean) => {
-    for (const child of hastElements(element)) {
+  const visit = (node: Element, inHead: boolean) => {
+    for (const child of hastNodes(node)) {
       if (child.tagName === "tr") {
-        (inHead ? head : body).push(hastElements(child).filter((cell) => cell.tagName === "th" || cell.tagName === "td"));
+        (inHead ? head : body).push(hastNodes(child).filter((cell) => cell.tagName === "th" || cell.tagName === "td"));
       } else if (child.tagName === "thead" || child.tagName === "tbody" || child.tagName === "tfoot") {
         visit(child, child.tagName === "thead");
       }

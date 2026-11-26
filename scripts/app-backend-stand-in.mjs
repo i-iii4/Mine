@@ -17,7 +17,7 @@ export function spaceCards({ count = 60, inCloud = [], thumbless = [] } = {}) {
   return Array.from({ length: count }, (_, index) => {
     const i = index + 1;
     const kind = i % 3 === 1 ? "note" : i % 3 === 2 ? "link" : "image";
-    const slug = `card-${i}`;
+    const slug = `element-${i}`;
     const cloud = inCloud.includes(slug);
     const noThumb = cloud || thumbless.includes(slug);
     return {

@@ -77,7 +77,7 @@ async function readLimited(response: Response, limit: number, controller: AbortC
 
 /**
  * Video renderer that fetches the asset:// URL, wraps the bytes in a blob
- * URL and feeds that to the <video> element.
+ * URL and feeds that to the <video>.
  *
  * Kept as a defensive workaround after a session where WKWebView's
  * persistent media storage (~/Library/WebKit/com.mine.app/WebsiteData/,
@@ -126,7 +126,7 @@ export function VideoFromBlob({
     if (mode !== "blob") return;
     let cancelled = false;
     let createdUrl: string | null = null;
-    // Closing the video stops the read: nothing keeps loading for a card
+    // Closing the video stops the read: nothing keeps loading for an element
     // that is gone.
     const controller = new AbortController();
     // The size is learned before any byte is read: a GET without a range
