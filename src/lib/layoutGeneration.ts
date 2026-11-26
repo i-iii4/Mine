@@ -91,7 +91,20 @@ export function blockLayoutSignatureHash(block: LightElement): HashPair {
 }
 
 /**
- * The cards' layout signatures folded into one hash in the list's order, with
+ * Reads of each row of a page that has arrived what the feed reads of a new
+ * row: its content, preview manifest, text identity and signature hash, all
+ * kept by the row object. Called in the task the page arrives in, before the
+ * list holds the page: the feed's change of list then finds them read and
+ * does not read 200 new rows in the same piece of work as the rest of the
+ * list (SPEC_FEED_SCROLL_PERFORMANCE.md, «Проверка роста ленты»,
+ * 26.11.2026). Reading a row twice reads it once.
+ */
+export function prepareArrivingElements(rows: readonly LightElement[]): void {
+  for (const row of rows) blockLayoutSignatureHash(row);
+}
+
+/**
+ * The elements' layout signatures folded into one hash in the list's order, with
  * the fold after every card kept: the signature of a list that agrees with
  * this one up to some card goes on from there (`buildFeedSignature`). It
  * depends on the cards alone, not on the width or the presentation they are

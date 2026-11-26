@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Grid } from "@/components/Grid";
+import { feedElementIds } from "@/components/grid/feedIndex";
 import { reconcileBlocks } from "@/lib/blockIdentity";
+import { prepareArrivingElements } from "@/lib/layoutGeneration";
 import type { DeleteElementsPlan, LightElement, TagCount } from "@/types";
 
 /// The feed of `bun run test:feed-growth` (scripts/feed-growth-audit.mjs;
@@ -12,7 +14,9 @@ import type { DeleteElementsPlan, LightElement, TagCount } from "@/types";
 /// The list changes by the app's own two updates (src/App.tsx): a page that
 /// arrives is appended past the cards already held, and a row that arrives
 /// changed replaces its card through `reconcileBlocks`. Both are timed with
-/// the feed's work on them.
+/// the feed's work on them. A page's rows are read when the page arrives,
+/// in the task before the list changes (`prepareArrivingElements`, as in
+/// `loadNextPage`): `arrivePage` times that reading apart.
 
 /// What one change of the list cost the page, in milliseconds.
 export interface FeedGrowthMeasure {
@@ -27,7 +31,12 @@ export interface FeedGrowthAuditHandle {
   load: (count: number) => void;
   /// Keeps the first `count` cards as they are and drops the rest.
   truncate: (count: number) => void;
-  /// The next `count` cards arrive as a page of the feed.
+  /// The next `count` cards arrive as a page of the feed: the app reads
+  /// their rows (`prepareArrivingElements`). Resolves to the milliseconds of
+  /// that reading; `appendPage` then adds this page.
+  arrivePage: (count: number) => number;
+  /// The next `count` cards, the page that arrived when there is one, are
+  /// added to the list.
   appendPage: (count: number) => FeedGrowthMeasure;
   /// The row of the card at `index` arrives changed: its preview is built,
   /// or lost again when it was built.
@@ -269,8 +278,15 @@ export function FeedGrowthAuditRoute() {
   const [blocks, setBlocks] = useState<LightElement[]>([]);
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
+  /// The page `arrivePage` read, until `appendPage` adds it.
+  const arrivedRef = useRef<LightElement[] | null>(null);
 
   useEffect(() => {
+    /// The `count` rows after the ones the feed holds.
+    const nextPage = (count: number): LightElement[] => {
+      const from = blocksRef.current.length;
+      return Array.from({ length: count }, (_, index) => makeAuditBlock(from + index));
+    };
     /// The time of `update` on the list held now, then of the feed on its
     /// result: `flushSync` returns after the render and every effect of it.
     const measured = (update: (current: LightElement[]) => LightElement[]): FeedGrowthMeasure => {
@@ -287,14 +303,25 @@ export function FeedGrowthAuditRoute() {
       truncate: (count) => {
         flushSync(() => setBlocks((current) => current.slice(0, count)));
       },
+      // The app's page as it arrives (src/App.tsx, `loadNextPage`): its rows
+      // are read in the task of the answer, before the list changes.
+      arrivePage: (count) => {
+        const page = nextPage(count);
+        const started = performance.now();
+        prepareArrivingElements(page);
+        arrivedRef.current = page;
+        return performance.now() - started;
+      },
       // The app's append of a page (src/App.tsx, `loadNextPage`): the rows
       // the feed does not hold yet, after the ones it holds.
       appendPage: (count) => {
-        const from = blocksRef.current.length;
-        const page = Array.from({ length: count }, (_, index) => makeAuditBlock(from + index));
+        const arrived = arrivedRef.current;
+        arrivedRef.current = null;
+        const fresh = nextPage(count);
+        const page = arrived !== null && arrived.length === count && arrived[0]?.id === fresh[0]?.id ? arrived : fresh;
         return measured((current) => {
-          const seen = new Set(current.map((block) => block.id));
-          const appended = page.filter((block) => !seen.has(block.id));
+          const seen = feedElementIds(current);
+          const appended = page.filter((row) => !seen.has(row.id));
           return appended.length > 0 ? [...current, ...appended] : current;
         });
       },

@@ -7,6 +7,7 @@ import {
   useMemo,
   useCallback,
   memo,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -60,7 +61,7 @@ import {
   type FeedSignature,
   type LayoutGenerationKey,
 } from "@/lib/layoutGeneration";
-import { normalizeFeedPlayback } from "@/lib/feedPlayback";
+import { normalizeFeedPlayback, type NormalizedFeedPlaybackDescriptor } from "@/lib/feedPlayback";
 import { fallbackThumbsRoot } from "@/lib/assets";
 import {
   computeFeedScrollReadinessWindows,
@@ -1117,6 +1118,10 @@ export function Grid({
   // those cards are touched: switching a transition on for the whole feed
   // made every change restyle every card, and cost the scroll its frames.
   const layoutMovesSmoothly = columns !== null;
+  // The items this render mounts (`visibleItems` below), for the effect
+  // that moves them: it asks the page for their elements only when one of
+  // them stands elsewhere than it stood.
+  const mountedItemsRef = useRef<readonly MasonryPosition[]>([]);
   useLayoutEffect(() => {
     const previous = columnMemoryRef.current;
     const scrollElement = parentRef.current;
@@ -1124,13 +1129,22 @@ export function Grid({
     // whoever changed the data, a key included: the same move comes of an
     // outside edit, which has no key (УД4, п. 6).
     const moveMs = roleMs("move", "enter");
-    // The same array of positions: no card moved.
+    // The same array of positions: no element moved.
     if (
       previous !== null
       && layoutMovesSmoothly
       && scrollElement !== null
       && moveMs > 0
       && previous.layout.positions !== layout.positions
+      // A page added to the end moves no mounted element: asking the page
+      // for their elements cost each such change 0.5 ms in WebKit
+      // (SPEC_FEED_SCROLL_PERFORMANCE.md, «Проверка роста ленты»).
+      && mountedItemsRef.current.some(({ index }) => {
+        const position = layout.positions[index];
+        if (position === undefined) return false;
+        const was = rememberedPositionAt(previous, columns, blocks, index)?.top;
+        return was !== undefined && was !== position.top;
+      })
     ) {
       const moveEasing = roleEasing("move");
       // Only a card on the page can move before the eyes: the shown cards,
@@ -1269,6 +1283,7 @@ export function Grid({
     resetKey: generationKey,
     viewportHeight,
   });
+  mountedItemsRef.current = visibleItems;
 
   const maxVisibleIndex = useMemo(
     () => visibleItems.reduce((max, item) => Math.max(max, item.index), -1),
@@ -1427,7 +1442,7 @@ export function Grid({
       if (pending.routeKey !== routeKey) {
         pendingScrollAnchorRef.current = null;
       } else {
-        const nextPosition = findPositionForSlug(layout.positions, blocks, pending.anchor.slug);
+        const nextPosition = findPositionForSlug(layout.positions, blocks, pending.anchor.slug, pending.anchor.place);
         if (!nextPosition) {
           pendingScrollAnchorRef.current = null;
         } else if (renderReadyBlockIds.has(blocks[nextPosition.index]?.id ?? -1)) {
@@ -1518,19 +1533,6 @@ export function Grid({
     }
     onScrollAnchorRestoredRef.current?.();
   }, [blocks, committedEndIndex, gridTopInset, layout, restoreScrollAnchor, viewportHeight]);
-
-  const autoplayEligibleBySlug = useMemo(() => {
-    const eligible = new Map<string, ReturnType<typeof normalizeFeedPlayback>>();
-    for (const block of blocks) {
-      // Most cards have no playback: nothing is asked of them.
-      if (!block.feed_playback) continue;
-      const playback = normalizeFeedPlayback(block.feed_playback);
-      if (playback) {
-        eligible.set(block.slug, playback);
-      }
-    }
-    return eligible;
-  }, [blocks]);
 
   // Priority zone — cards in this range get eager image loading.
   const priorityBounds = useMemo(() => {
@@ -1633,6 +1635,7 @@ export function Grid({
       viewportHeight: scrollElement.clientHeight || viewportHeight,
       layoutTotalHeight: layout.totalHeight,
       scrollElement,
+      visibility: visibilityIndex,
     });
 
     const debug = window.__MINE_FEED_SCROLL_DEBUG__;
@@ -1666,6 +1669,7 @@ export function Grid({
     layout.positions,
     layout.totalHeight,
     viewportHeight,
+    visibilityIndex,
     visibleItems.length,
   ]);
 
@@ -2414,7 +2418,7 @@ export function Grid({
       const block = blocks[item.index];
       if (!block) continue;
       if (!renderReadyBlockIds.has(block.id)) continue;
-      const playback = autoplayEligibleBySlug.get(block.slug);
+      const playback = autoplayPlaybackOf(block);
       if (!playback) continue;
 
       const playbackSurface = computeFeedPlaybackSurfaceEnvelope(
@@ -2467,7 +2471,6 @@ export function Grid({
 
     return active;
   }, [
-    autoplayEligibleBySlug,
     blocks,
     renderReadyBlockIds,
     scrollTop,
@@ -2482,12 +2485,13 @@ export function Grid({
   useEffect(() => {
     const heavy = new Set<string>();
     for (const slug of activePlaybackSlugs) {
-      if (autoplayEligibleBySlug.get(slug)?.profile === "heavy") {
+      const row = blocksBySlug.get(slug);
+      if (row !== undefined && autoplayPlaybackOf(row)?.profile === "heavy") {
         heavy.add(slug);
       }
     }
     activeHeavyPlaybackRef.current = heavy;
-  }, [activePlaybackSlugs, autoplayEligibleBySlug]);
+  }, [activePlaybackSlugs, blocksBySlug]);
 
   useEffect(() => {
     if (!hasMoreBlocks || loadingMoreBlocks || !onLoadMoreBlocks) {
@@ -2698,7 +2702,7 @@ export function Grid({
       onPointerLeave={handleIntentPointerLeave}
       onPointerUp={finishMarqueeSelection}
       onPointerCancel={finishMarqueeSelection}
-      className="h-full overflow-x-hidden overflow-y-auto pb-8"
+      className="relative h-full overflow-x-hidden overflow-y-auto pb-8"
       style={{
         paddingLeft: gridXInset,
         paddingRight: gridXInset,
@@ -2824,7 +2828,39 @@ export function Grid({
   );
 }
 
+/// The playback a row lets the feed autoplay, read once for the row object:
+/// the feed asks it of the mounted items only. A map of every row with one,
+/// made anew for each list, read all 7 000 rows on every page that arrived
+/// (SPEC_FEED_SCROLL_PERFORMANCE.md, «Проверка роста ленты», 26.11.2026).
+const autoplayPlaybacks = new WeakMap<LightElement, NormalizedFeedPlaybackDescriptor | null>();
+
+function autoplayPlaybackOf(row: LightElement): NormalizedFeedPlaybackDescriptor | null {
+  // Most rows have no playback: nothing is asked of them.
+  if (!row.feed_playback) return null;
+  let playback = autoplayPlaybacks.get(row);
+  if (playback === undefined) {
+    playback = normalizeFeedPlayback(row.feed_playback);
+    autoplayPlaybacks.set(row, playback);
+  }
+  return playback;
+}
+
 // ─── Virtualized JS path (the only layout path, SPEC_GRID.md) ───────────────
+
+/// The layer the mounted elements stand in, beside the box that gives the
+/// feed its height rather than inside it. A page that arrives makes the feed
+/// taller: inside that box the elements had their box change height with it,
+/// and WebKit laid every mounted element out again (their heights are in
+/// percent), 4.3 ms with 61 elements mounted. A layer of no size inside the
+/// box was still laid out again with its elements, 1.3–2.2 ms; beside it,
+/// in the scroll area whose own size stays, 0.28 ms
+/// (SPEC_FEED_SCROLL_PERFORMANCE.md, «Проверка роста ленты», 26.11.2026).
+/// It stands where that box starts: `top` is the box's margin, and its left
+/// edge is where the feed's content starts (its static place), so it follows
+/// the side insets as they move. The elements stand by their own offsets.
+function feedItemsLayerStyle(topInset: number): CSSProperties {
+  return { position: "absolute", top: topInset, width: 0, height: 0 };
+}
 
 function VirtualMasonryLayout({
   blocks,
@@ -2848,11 +2884,8 @@ function VirtualMasonryLayout({
   context: GridContext;
 }) {
   return (
-    <div
-      className="relative"
-      style={{ height: totalHeight || 1, marginTop: context.gridTopInset }}
-      data-grid-layout
-    >
+    <>
+      <div style={feedItemsLayerStyle(context.gridTopInset)} data-grid-items-layer="">
       {visibleItems.map((item) => {
         const block = blocks[item.index];
         if (!block) return null;
@@ -2877,6 +2910,14 @@ function VirtualMasonryLayout({
           />
         );
       })}
+      </div>
+      {/* The feed's height and the marquee. It stands over the elements'
+          layer, and the pointer passes through it to them. */}
+      <div
+        className="pointer-events-none relative"
+        style={{ height: totalHeight || 1, marginTop: context.gridTopInset }}
+        data-grid-layout
+      >
       {marqueeRect && (
         <div
           aria-hidden="true"
@@ -2889,7 +2930,8 @@ function VirtualMasonryLayout({
           }}
         />
       )}
-    </div>
+      </div>
+    </>
   );
 }
 

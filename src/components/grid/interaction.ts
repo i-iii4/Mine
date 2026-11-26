@@ -54,6 +54,9 @@ export type MarqueeSelection = {
 export type ScrollAnchor = {
   slug: string;
   offsetTop: number;
+  /** Where the element stood in the list the anchor was found in: the place
+   *  looked at first for it in the next list (`findPositionForSlug`). */
+  place?: number;
 };
 export type ScrollAnchorSnapshot = {
   routeKey: string;
@@ -99,17 +102,25 @@ export function isStationaryFeedPointerMove(event: ReactPointerEvent): boolean {
   return event.movementX === 0 && event.movementY === 0;
 }
 
+/** The position of the element `slug` in a layout of `blocks`. `place` is
+ *  where it is likely to stand: a list holds a slug once, so an element found
+ *  there is not looked for through the list (an anchor near the end of a
+ *  feed of 7 000 elements was looked for through all of them on every page
+ *  that arrived). */
 export function findPositionForSlug(
   positions: readonly MasonryPosition[],
   blocks: readonly LightElement[],
   slug: string,
+  place?: number,
 ): MasonryPosition | null {
-  const blockIndex = blocks.findIndex((block) => block.slug === slug);
-  if (blockIndex < 0) return null;
+  const at = place !== undefined && blocks[place]?.slug === slug
+    ? place
+    : blocks.findIndex((element) => element.slug === slug);
+  if (at < 0) return null;
   // A layout holds its positions in the list's order.
-  const sameOrder = positions[blockIndex];
-  if (sameOrder?.index === blockIndex) return sameOrder;
-  return positions.find((position) => position.index === blockIndex) ?? null;
+  const sameOrder = positions[at];
+  if (sameOrder?.index === at) return sameOrder;
+  return positions.find((position) => position.index === at) ?? null;
 }
 
 /** The previous or next live card of the current column. */
@@ -304,6 +315,7 @@ export function findViewportPreservationAnchor(
       best = {
         slug: block.slug,
         offsetTop: itemTop - viewportTop,
+        place: position.index,
         score,
         itemTop,
         itemLeft: position.left,
@@ -311,7 +323,7 @@ export function findViewportPreservationAnchor(
     }
   }
 
-  return best ? { slug: best.slug, offsetTop: best.offsetTop } : null;
+  return best ? { slug: best.slug, offsetTop: best.offsetTop, place: best.place } : null;
 }
 
 /**

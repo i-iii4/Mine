@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createGridViewportPaintDiagnostics } from "./gridViewportDiagnostics";
+import { createVisibilityIndex } from "./masonryLayout";
 import type { MasonryPosition } from "@/lib/masonryLayout";
 
 function position(index: number, top: number): MasonryPosition {
@@ -70,4 +71,25 @@ describe("createGridViewportPaintDiagnostics", () => {
     expect(diagnostics.liveDomViewportItemCount).toBe(1);
     expect(diagnostics.skeletonDomViewportItemCount).toBe(1);
   });
+
+  it("counts the positions in the viewport from the visibility index as it counts them all", () => {
+    const root = document.createElement("div");
+    const positions = Array.from({ length: 40 }, (_, index) => position(index, index * 90));
+    const visibility = createVisibilityIndex({ positions, totalHeight: 40 * 90 });
+    for (const [scrollTop, viewportHeight] of [[0, 300], [610, 500], [3400, 900], [5000, 300]] as const) {
+      const input = {
+        layoutGenerationKey: "route|width=400",
+        positions,
+        visibleItemCount: 0,
+        scrollTop,
+        viewportHeight,
+        layoutTotalHeight: 40 * 90,
+        scrollElement: root,
+        nowMs: 30,
+      };
+      expect(createGridViewportPaintDiagnostics({ ...input, visibility }).layoutViewportPositionCount)
+        .toBe(createGridViewportPaintDiagnostics(input).layoutViewportPositionCount);
+    }
+  });
 });
+

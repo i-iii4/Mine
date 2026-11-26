@@ -5840,6 +5840,17 @@
     },
     {
       "paths": [
+        "src/lib/gridViewportDiagnostics.ts",
+        "src/lib/gridViewportDiagnostics.test.ts"
+      ],
+      "requirement": "SPEC_FEED_SCROLL_PERFORMANCE.md### Diagnostics",
+      "tests": [
+        "src/lib/gridViewportDiagnostics.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "src/dev/FeedGrowthAuditRoute.tsx",
         "src/dev/FeedGrowthAuditRoute.test.tsx"
       ],

@@ -54,7 +54,7 @@ function planGrownList(
 ): number[] | null {
   const growth = ledger.fontHash === fontHash ? listGrowth(ledger.blocks, blocks) : null;
   if (growth === null) return null;
-  const fresh = growth.replaced;
+  const fresh = [...growth.replaced];
   for (let index = growth.from; index < blocks.length; index += 1) fresh.push(index);
 
   const replaced = new Set(fresh);

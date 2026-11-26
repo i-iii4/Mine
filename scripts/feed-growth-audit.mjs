@@ -8,7 +8,10 @@
 //   in a feed that holds 6 800 and when the row of one card arrives changed
 //   in a feed that holds 7 000: the update of the list and the feed's work
 //   on it, then the longest piece of work that follows it until the feed is
-//   at rest again (the widths of the new cards' words arrive later);
+//   at rest again (the widths of the new cards' words arrive later). A page
+//   is first read as the app reads it in the task of the answer
+//   (`prepareArrivingElements`), timed as a piece of work of its own and
+//   held to the same limit;
 // - the frames of a feed whose width changes by 8 px in every frame, 40
 //   frames, with 1 000, 3 000 and 7 000 cards held. These are reported
 //   without a limit: they decide whether the layout by parts is built
@@ -167,11 +170,32 @@ function frameLengths({ frames, stepPx }) {
 
 const rest = (page) => page.evaluate(feedAtRest, false);
 
+/** A change made on the page by the route's handle: `method` with
+ *  `argument`. With `arrive`, a page that arrives: its rows are first read
+ *  as the app reads them in the task of the answer, and the list changes in
+ *  the next task, as React renders it after the answer. Each is a piece of
+ *  work of its own. */
+async function changeOnPage({ arrive, method, argument }) {
+  const audit = window.__MINE_FEED_GROWTH_AUDIT__;
+  const arrivalMs = arrive ? audit[arrive](argument) : 0;
+  if (arrive) {
+    await new Promise((next) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        next();
+      };
+      channel.port2.postMessage(0);
+    });
+  }
+  return { arrivalMs, ...audit[method](argument) };
+}
+
 /** One change, measured: the page's work on it and the longest work after. */
 async function measureChange(page, change) {
-  const measure = await page.evaluate(change.run, change.argument);
+  const measure = await page.evaluate(changeOnPage, change);
   const followUpMs = await page.evaluate(feedAtRest, true);
-  return { listMs: measure.listMs, feedMs: measure.feedMs, workMs: measure.listMs + measure.feedMs, followUpMs };
+  return { arrivalMs: measure.arrivalMs, listMs: measure.listMs, feedMs: measure.feedMs, workMs: measure.listMs + measure.feedMs, followUpMs };
 }
 
 /** The medians of `REPEATS` measures of `change`; `between` puts the feed
@@ -192,6 +216,8 @@ async function measureRepeated(page, change, between) {
     worstWorkMs: round(Math.max(...of("workMs"))),
     listMs: round(median(of("listMs"))),
     feedMs: round(median(of("feedMs"))),
+    arrivalMs: round(median(of("arrivalMs"))),
+    worstArrivalMs: round(Math.max(...of("arrivalMs"))),
     followUpMs: round(median(of("followUpMs"))),
     worstFollowUpMs: round(Math.max(...of("followUpMs"))),
     load: [before, load()],
@@ -204,11 +230,15 @@ async function judgeChange(page, name, change, between) {
   let result = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     result = await measureRepeated(page, change, between);
-    attempts.push({ workMs: result.workMs, followUpMs: result.followUpMs, load: result.load });
-    if ((result.workMs <= MAX_WORK_MS && result.followUpMs <= MAX_WORK_MS) || attempt === MAX_ATTEMPTS) break;
-    console.error(`${name}: ${result.workMs} ms of work, then ${result.followUpMs} ms, against ${MAX_WORK_MS} ms (load ${result.load.join(" to ")}), measuring again`);
+    attempts.push({ arrivalMs: result.arrivalMs, workMs: result.workMs, followUpMs: result.followUpMs, load: result.load });
+    const fits = result.arrivalMs <= MAX_WORK_MS && result.workMs <= MAX_WORK_MS && result.followUpMs <= MAX_WORK_MS;
+    if (fits || attempt === MAX_ATTEMPTS) break;
+    console.error(`${name}: ${result.arrivalMs} ms when the page arrived, ${result.workMs} ms of work, then ${result.followUpMs} ms, against ${MAX_WORK_MS} ms (load ${result.load.join(" to ")}), measuring again`);
   }
   const failures = [];
+  if (result.arrivalMs > MAX_WORK_MS) {
+    failures.push(`reading the rows of the page that arrived took ${result.arrivalMs} ms without a break, over ${MAX_WORK_MS} ms, in each of ${attempts.length} attempts (${attempts.map((attempt) => attempt.arrivalMs).join(", ")})`);
+  }
   if (result.workMs > MAX_WORK_MS) {
     failures.push(`the page worked ${result.workMs} ms without a break (the list ${result.listMs} ms, the feed ${result.feedMs} ms), over ${MAX_WORK_MS} ms, in each of ${attempts.length} attempts (${attempts.map((attempt) => attempt.workMs).join(", ")})`);
   }
@@ -264,7 +294,8 @@ async function measureGrowth(page) {
   const restingMs = round(await page.evaluate(restingWait, 400));
 
   results.push(await judgeChange(page, `a page of ${PAGE_CARDS} cards arrives, ${LOADED_CARDS - PAGE_CARDS} held`, {
-    run: (count) => window.__MINE_FEED_GROWTH_AUDIT__.appendPage(count),
+    arrive: "arrivePage",
+    method: "appendPage",
     argument: PAGE_CARDS,
   }, () => page.evaluate((count) => window.__MINE_FEED_GROWTH_AUDIT__.truncate(count), LOADED_CARDS - PAGE_CARDS)));
 
@@ -272,7 +303,7 @@ async function measureGrowth(page) {
   await rest(page);
   const onScreen = await page.evaluate(pictureOnScreen);
   if (onScreen === null) throw new Error("No picture card stands on screen where the feed asks for its next page");
-  const changeCard = { run: (index) => window.__MINE_FEED_GROWTH_AUDIT__.changeCard(index) };
+  const changeCard = { method: "changeCard" };
   results.push(await judgeChange(page, `the row of a card on screen arrives changed, ${LOADED_CARDS} held`, { ...changeCard, argument: onScreen }));
   // Every card under the first one in its column moves with it.
   results.push(await judgeChange(page, `the row of the first card arrives changed, ${LOADED_CARDS} held`, { ...changeCard, argument: 0 }));
@@ -369,7 +400,8 @@ async function main() {
     const failures = [];
     for (const result of results) {
       for (const change of result.results ?? []) {
-        console.log(`${result.engine}: ${change.change}: ${change.workMs} ms of work (the list ${change.listMs}, the feed ${change.feedMs}; the longest of ${REPEATS} ${change.worstWorkMs}), `
+        const arrival = change.worstArrivalMs > 0 ? `${change.arrivalMs} ms when the page arrived (the longest ${change.worstArrivalMs}), ` : "";
+        console.log(`${result.engine}: ${change.change}: ${arrival}${change.workMs} ms of work (the list ${change.listMs}, the feed ${change.feedMs}; the longest of ${REPEATS} ${change.worstWorkMs}), `
           + `then at most ${change.followUpMs} ms (the longest ${change.worstFollowUpMs}; the page at rest ${result.restingMs}), load ${change.load.join(" to ")}`);
         for (const failure of change.failures) failures.push(`${result.engine}: ${change.change}: ${failure}`);
       }

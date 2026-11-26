@@ -97,6 +97,8 @@ import {
 } from "@/lib/deleteFailure";
 import { NOTIFICATION_BOTTOM_VAR, publishNotificationBottom } from "@/lib/notificationPlacement";
 import { reconcileBlocks } from "@/lib/blockIdentity";
+import { prepareArrivingElements } from "@/lib/layoutGeneration";
+import { feedElementIds } from "@/components/grid/feedIndex";
 import { refreshPageLimit } from "@/lib/gridPaging";
 import { MASONRY_MIN_COLUMN_COUNT } from "@/lib/masonryLayout";
 import {
@@ -2500,8 +2502,12 @@ export function AppWithVault({
       }
       if (!projectionRevisionOwner.accept("grid", grid.generation)) return;
       gridGenerationRef.current = grid.generation;
+      // The page's rows are read here, in the task the page arrived in; the
+      // feed's change of list renders in a task of its own and finds them
+      // read (SPEC_FEED_SCROLL_PERFORMANCE.md, «Проверка роста ленты»).
+      prepareArrivingElements(grid.elements);
       setBlocks((prev) => {
-        const seen = new Set(prev.map((block) => block.id));
+        const seen = feedElementIds(prev);
         const appended = grid.elements.filter((block) => !seen.has(block.id));
         const nextBlocks = appended.length > 0 ? [...prev, ...appended] : prev;
         routeSnapshotCacheRef.current.set(placeKeyAtStart, {

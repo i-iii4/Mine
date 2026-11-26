@@ -237,7 +237,10 @@ function installProbe({ rulerBits, cell, counterBits }) {
     shown = count;
   };
 
-  const probe = { frames: [], running: false, scroller, layout };
+  // The mounted elements stand in their own layer beside the layout, at its
+  // place (Grid.tsx, `feedItemsLayerStyle`).
+  const itemsLayer = document.querySelector("[data-grid-items-layer]");
+  const probe = { frames: [], running: false, scroller, layout, itemsLayer };
   window.__feedImagesProbe = probe;
   const tick = (now) => {
     if (!probe.running) return;
@@ -245,7 +248,7 @@ function installProbe({ rulerBits, cell, counterBits }) {
     // The layout's y shown at the scroller's first row.
     const from = scrollerRect.top - layout.getBoundingClientRect().top;
     const items = [];
-    for (const item of layout.children) {
+    for (const item of itemsLayer.children) {
       if (!item.hasAttribute("data-feed-grid-item")) continue;
       const pictures = [];
       for (const img of item.querySelectorAll("img")) {
@@ -287,12 +290,12 @@ async function scanSlots(page, untilScrollTop) {
   const step = Math.round(VIEWPORT.height * 0.6);
   for (let top = 0; top <= untilScrollTop + step; top += step) {
     const found = await page.evaluate(async (scrollTop) => {
-      const { scroller, layout } = window.__feedImagesProbe;
+      const { scroller, layout, itemsLayer } = window.__feedImagesProbe;
       scroller.scrollTop = scrollTop;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const layoutRect = layout.getBoundingClientRect();
       const out = [];
-      for (const item of layout.children) {
+      for (const item of itemsLayer.children) {
         if (!item.hasAttribute("data-feed-grid-item")) continue;
         const index = Number(item.getAttribute("data-feed-grid-item-index"));
         for (const img of item.querySelectorAll("img")) {

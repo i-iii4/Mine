@@ -1,4 +1,4 @@
-import type { MasonryPosition } from "@/lib/masonryLayout";
+import { getVisibleItemsFromIndex, type MasonryPosition, type VisibilityIndex } from "@/lib/masonryLayout";
 
 export type GridViewportPaintDiagnosticReason =
   | "ok"
@@ -47,10 +47,16 @@ export function createGridViewportPaintDiagnostics({
   viewportHeight,
   layoutTotalHeight,
   scrollElement,
+  visibility,
   nowMs = performance.now(),
 }: {
   layoutGenerationKey: string;
   positions: readonly MasonryPosition[];
+  /** The visibility index of `positions`: the positions in the viewport are
+   *  then counted from it, not by reading all of them, on every scroll event
+   *  and every change of list (SPEC_FEED_SCROLL_PERFORMANCE.md, «Проверка
+   *  роста ленты», 26.11.2026). */
+  visibility?: VisibilityIndex;
   visibleItemCount: number;
   scrollTop: number;
   viewportHeight: number;
@@ -62,7 +68,9 @@ export function createGridViewportPaintDiagnostics({
   const viewportBottom = scrollTop + Math.max(0, viewportHeight);
   let layoutViewportPositionCount = 0;
 
-  if (viewportHeight > 0) {
+  if (viewportHeight > 0 && visibility !== undefined) {
+    layoutViewportPositionCount = getVisibleItemsFromIndex(visibility, scrollTop, viewportHeight, 0, 0).length;
+  } else if (viewportHeight > 0) {
     for (const position of positions) {
       if (overlapsViewport(position.top, position.bottom, viewportTop, viewportBottom)) {
         layoutViewportPositionCount += 1;
