@@ -15,13 +15,13 @@ const SPACE_ID: &str = "abcdef0123456789abcdef0123456789";
 /// A space of the standard layout with the collection page `Art`.
 fn standard_space(tmp: &TempDir) -> PathBuf {
     let root = tmp.path().join("Space");
-    for folder in [".mine", "Cards", "Collections", "Media"] {
+    for folder in [".mine", "Elements", "Collections", "Media"] {
         std::fs::create_dir_all(root.join(folder)).unwrap();
     }
     std::fs::write(root.join(".mine/vault-id"), SPACE_ID).unwrap();
     std::fs::write(
         root.join(".mine/layout.json"),
-        r#"{"cards":"Cards","media":"Media","collections":"Collections"}"#,
+        r#"{"elements":"Elements","media":"Media","collections":"Collections"}"#,
     )
     .unwrap();
     std::fs::write(root.join("Collections/Art.md"), "---\ntype: channel\n---\n").unwrap();
@@ -102,7 +102,7 @@ fn a_save_into_a_space_whose_layout_is_evicted_takes_this_macs_copy() {
     });
 
     assert_eq!(sent.last().unwrap()["outcome"], "committed", "{sent:?}");
-    assert!(root.join("Cards/Local link.md").is_file());
+    assert!(root.join("Elements/Local link.md").is_file());
     assert_eq!(test_seam::reads_of(&layout), 0, "the Save brought the layout down");
     test_seam::mark_downloaded(&layout);
 }

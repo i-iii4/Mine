@@ -526,8 +526,6 @@ pub enum CoreCommand {
     DetectLayout {
         stored: Option<CoreLayout>,
         empty: bool,
-        /// The layout key until part Ч5 (SPEC_ELEMENT_NAMING.md, ЭН5.1).
-        #[serde(rename = "cards")]
         elements: bool,
         media: bool,
         collections: bool,
@@ -612,6 +610,15 @@ pub enum CoreCommand {
         url: String,
         failure: crate::page_files::MediaFailure,
     },
+    /// Where a saved path of an element is now, after the folder of
+    /// elements moved (SPEC_ELEMENT_NAMING.md, ЭН5.4): `paths` are the
+    /// files of the space, `layout` its layout now. Answers `null` when the
+    /// path stands as it was.
+    MovedElementPath {
+        path: String,
+        layout: CoreLayout,
+        paths: Vec<String>,
+    },
     /// What the file at an element's `image_url` becomes (Б9).
     ElementPictureRole {
         frontmatter_type: String,
@@ -664,9 +671,7 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
             let layout = layout
                 .validate()
                 .map_err(|e| failure(SaveErrorCode::InvalidPath, e))?;
-            Ok(
-                json!({ "cards": layout.elements, "media": layout.media, "collections": layout.collections }),
-            )
+            Ok(json!(layout))
         }
         CoreCommand::DetectLayout {
             stored,
@@ -761,6 +766,15 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
         CoreCommand::MediaFailure { url, failure } => Ok(json!({
             "reason": crate::page_files::media_failure_reason(&crate::page_files::site_of(&url), &failure),
         })),
+        CoreCommand::MovedElementPath { path, layout, paths } => {
+            let layout = layout
+                .validate()
+                .map_err(|e| failure(SaveErrorCode::InvalidPath, e))?;
+            let present: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
+            Ok(json!({
+                "path": crate::legacy_names::moved_element_path(&path, &layout, |candidate| present.contains(candidate)),
+            }))
+        }
         CoreCommand::ElementPictureRole { frontmatter_type, extension } => {
             Ok(json!(crate::page_files::element_picture_role(&frontmatter_type, &extension)))
         }
@@ -888,7 +902,7 @@ mod tests {
     }
     fn request() -> CaptureRequest {
         CaptureRequest {
-            slug: "Cards/Example".into(),
+            slug: "Elements/Example".into(),
             frontmatter_type: "article".into(),
             title: Some("Example".into()),
             body: "Text".into(),
@@ -911,7 +925,7 @@ mod tests {
     }
     #[test]
     fn capture_writes_no_source_even_when_a_client_sends_one() {
-        let json = r#"{"slug":"Cards/Example","frontmatter_type":"article","body":"Text","saved_at":"2026-09-27T22:25:11","source":"web-clipper","title":null,"description":null,"url":null,"file":null,"thumbnail":null,"width":null,"height":null,"author":null}"#;
+        let json = r#"{"slug":"Elements/Example","frontmatter_type":"article","body":"Text","saved_at":"2026-09-27T22:25:11","source":"web-clipper","title":null,"description":null,"url":null,"file":null,"thumbnail":null,"width":null,"height":null,"author":null}"#;
         let input: CaptureRequest = serde_json::from_str(json).expect("an old client's request still parses");
         let element = build_capture(&input).expect("capture");
         assert_eq!(element.frontmatter.source, None);

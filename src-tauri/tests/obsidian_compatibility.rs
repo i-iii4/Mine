@@ -7,7 +7,7 @@ use mine_lib::storage::media_refs;
 use std::path::Path;
 
 const PATHS: &[&str] = &[
-    "Cards/Example.md",
+    "Elements/Example.md",
     "Collections/Collection.md",
     "Notes/Related.md",
     "Media/unique.svg",
@@ -29,7 +29,7 @@ const OBSIDIAN_TARGETS: &[(&str, &str)] = &[
 ];
 
 fn assert_obsidian_targets(index: &LinkIndex) {
-    for source in ["Cards/Example.md", "Nested/Other.md", "Other.md"] {
+    for source in ["Elements/Example.md", "Nested/Other.md", "Other.md"] {
         for (reference, expected) in OBSIDIAN_TARGETS {
             assert_eq!(
                 index.resolve(source, reference, LinkSyntax::Obsidian),
@@ -51,7 +51,7 @@ fn shortest_suffix_roundtrips_without_history() {
     for path in PATHS {
         let link = index.shortest_link(path, true).expect("unique link");
         assert_eq!(
-            index.resolve("Cards/Example.md", &link, LinkSyntax::Obsidian),
+            index.resolve("Elements/Example.md", &link, LinkSyntax::Obsidian),
             LinkResolution::Resolved((*path).to_string()),
             "generated link: {link}",
         );
@@ -78,7 +78,7 @@ fn native_adapter_matches_live_obsidian_fixture() {
             return path.to_string();
         }
         match path {
-            "Cards/Example.md" => "Example.md".to_string(),
+            "Elements/Example.md" => "Example.md".to_string(),
             "Collections/Collection.md" => "Shuffled/Deep/Collection.md".to_string(),
             "Notes/Related.md" => "Shuffled/Deep/Notes/Related.md".to_string(),
             "Media/unique.svg" => "Shuffled/Assets/unique.svg".to_string(),
@@ -89,7 +89,7 @@ fn native_adapter_matches_live_obsidian_fixture() {
     for (reference, expected) in OBSIDIAN_TARGETS {
         assert_eq!(
             index.resolve(
-                &physical("Cards/Example.md"),
+                &physical("Elements/Example.md"),
                 reference,
                 LinkSyntax::Obsidian
             ),
@@ -106,11 +106,11 @@ fn native_adapter_matches_live_obsidian_fixture() {
         .filter(|(_, path)| path.ends_with(".svg"))
     {
         assert_eq!(
-            media_refs::resolve_frontmatter_media(&layout, "Cards/Example", reference),
+            media_refs::resolve_frontmatter_media(&layout, "Elements/Example", reference),
             Some(root.join(physical(expected))),
         );
     }
-    let source = std::fs::read_to_string(root.join(physical("Cards/Example.md"))).unwrap();
+    let source = std::fs::read_to_string(root.join(physical("Elements/Example.md"))).unwrap();
     assert!(source.contains("custom_property: keep this value"));
     assert!(source.contains("[[Related#Heading|Related label]]"));
 }

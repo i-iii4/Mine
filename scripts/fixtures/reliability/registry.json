@@ -6657,6 +6657,60 @@
         "extension/lib/xLongformArticleExtraction.test.ts"
       ],
       "command": "test:frontend"
+    },
+    {
+      "command": "test:rust",
+      "paths": [
+        "src-tauri/src/storage/element_folder.rs",
+        "src-tauri/src/storage/element_folder/tests.rs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН7. Переезд папки `Cards/` в `Elements/`",
+      "tests": [
+        "src-tauri/src/storage/element_folder/tests.rs",
+        "src-tauri/tests/native_host_requests.rs",
+        "src-tauri/src/cli.rs"
+      ]
+    },
+    {
+      "command": "test:rust",
+      "paths": [
+        "src-tauri/src/commands/element_folder.rs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН7. Переезд папки `Cards/` в `Elements/`",
+      "tests": [
+        "src-tauri/src/commands/element_folder.rs"
+      ]
+    },
+    {
+      "command": "test:rust",
+      "paths": [
+        "src-tauri/tests/element_folder_on_a_copy.rs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН7. Переезд папки `Cards/` в `Elements/`",
+      "tests": [
+        "src-tauri/tests/element_folder_on_a_copy.rs"
+      ]
+    },
+    {
+      "command": "test:frontend",
+      "paths": [
+        "src/lib/elementFolderMove.ts",
+        "src/lib/elementFolderMove.test.ts"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН7. Переезд папки `Cards/` в `Elements/`",
+      "tests": [
+        "src/lib/elementFolderMove.test.ts"
+      ]
+    },
+    {
+      "command": "test:rust",
+      "paths": [
+        "src-tauri/tests/obsidian_compatibility.rs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "src-tauri/tests/obsidian_compatibility.rs"
+      ]
     }
   ],
   "release": null

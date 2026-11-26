@@ -267,7 +267,7 @@ async function checkOverlayAcrossPages(worker) {
 
     const saved = await worker.evaluate(async () => {
       const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
-      const elementFolder = await folder.getDirectoryHandle('Cards');
+      const elementFolder = await folder.getDirectoryHandle('Elements');
       const media = await folder.getDirectoryHandle('Media');
       const markdown = await (await (await elementFolder.getFileHandle('Page A.md')).getFile()).text();
       const names = [];
@@ -958,7 +958,7 @@ async function checkCollectionsArePages(worker) {
     const created = await adapter.createStandaloneChannel('Vanishing');
     if (!created.ok) throw new Error(JSON.stringify(created));
     const folder = await adapter.loadDirectoryHandle();
-    const elementFolder = await folder.getDirectoryHandle('Cards');
+    const elementFolder = await folder.getDirectoryHandle('Elements');
     const loose = await (await elementFolder.getFileHandle('Loose note.md', { create: true })).createWritable();
     await loose.write('---\nMine Collections:\n  - "[[Pageless]]"\n---\nA note linking a name without a page.\n');
     await loose.close();
@@ -972,7 +972,7 @@ async function checkCollectionsArePages(worker) {
   const elementNames = () => worker.evaluate(async () => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
     const names = [];
-    for await (const name of (await folder.getDirectoryHandle('Cards')).keys()) names.push(name);
+    for await (const name of (await folder.getDirectoryHandle('Elements')).keys()) names.push(name);
     return names.sort();
   });
   const elementsBefore = await elementNames();
@@ -1008,7 +1008,7 @@ async function checkCollectionsArePages(worker) {
   }
   const saved = await worker.evaluate(async () => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
-    const elementFolder = await folder.getDirectoryHandle('Cards');
+    const elementFolder = await folder.getDirectoryHandle('Elements');
     return (await (await elementFolder.getFileHandle('Vanishing check.md')).getFile()).text();
   });
   assert.ok(saved.includes('A clip whose collection page goes.'), saved);
@@ -1746,8 +1746,8 @@ async function checkPageFileRoute() {
         opening.onerror = () => reject(opening.error);
       });
       const record = earlier({ id: 'old-entry', binding: 'pending', fingerprint, kind: 'capture', phase: 'prepared',
-        layout: { cards: 'Cards', media: 'Media', collections: 'Collections' }, newSpace: true,
-        slug: 'Cards/Old', frontmatter_type: 'image', markdown, hash: await digest(new TextEncoder().encode(markdown)),
+        layout: { elements: 'Elements', media: 'Media', collections: 'Collections' }, newSpace: true,
+        slug: 'Elements/Old', frontmatter_type: 'image', markdown, hash: await digest(new TextEncoder().encode(markdown)),
         media: { blob: bytes, extension: 'jpg', hash: await digest(await bytes.arrayBuffer()), path: 'Media/Old.jpg' } });
       await new Promise((resolve, reject) => {
         const tx = db.transaction(['operations'], 'readwrite');
@@ -1874,7 +1874,7 @@ async function checkPageFileRoute() {
       const path = new URL(pictures[name]).pathname;
       assert.ok((await fileBytes(`Media/Folder clip (image ${index + 1}).jpg`)).equals(bytesOf(path)), `the file of ${name} differs`);
     }
-    const folderNote = (await fileBytes('Cards/Folder clip.md')).toString('utf8');
+    const folderNote = (await fileBytes('Elements/Folder clip.md')).toString('utf8');
     for (const [index, name] of ['shown', 'below', 'cross', 'sibling', 'flaky'].entries()) {
       assert.ok(folderNote.includes(`![[Folder clip (image ${index + 1}).jpg|${name}]]`), folderNote);
       assert.ok(!folderNote.includes(pictures[name]), `${name} stayed a link`);
@@ -1888,7 +1888,7 @@ async function checkPageFileRoute() {
     const previewEntries = await collectedForFolder({ body: '', image_url: preview });
     const video = await savedOnPort(clip('folder-video', { frontmatter_type: 'video', title: 'Folder video', body: '', image_url: preview, browser_files: previewEntries }));
     assert.equal(video.outcome, 'committed', JSON.stringify(video));
-    assert.match((await fileBytes('Cards/Folder video.md')).toString('utf8'), /thumbnail: .*Folder video\.jpg/);
+    assert.match((await fileBytes('Elements/Folder video.md')).toString('utf8'), /thumbnail: .*Folder video\.jpg/);
     const brokenPreview = at(FOLDER_CDN, '/gone.jpg');
     const brokenEntries = await collectedForFolder({ body: 'Text', image_url: brokenPreview });
     const link = await savedOnPort(clip('folder-link', { frontmatter_type: 'link', title: 'Folder link', body: 'Text', image_url: brokenPreview, browser_files: brokenEntries }));
@@ -1926,7 +1926,7 @@ async function checkPageFileRoute() {
       throw new Error(`Save into a browser folder through the button: ${await buttonWindow.locator('body').innerText()}`, { cause: error });
     }
     assert.equal(requestsOf('/folder/from-button.jpg').length, 1);
-    const buttonNote = (await fileBytes('Cards/Folder button.md')).toString('utf8');
+    const buttonNote = (await fileBytes('Elements/Folder button.md')).toString('utf8');
     assert.ok(buttonNote.includes('![[Folder button (image 1).jpg|from the button]]'), buttonNote);
     assert.ok((await fileBytes('Media/Folder button (image 1).jpg')).equals(bytesOf('/folder/from-button.jpg')));
     assert.deepEqual(await keptFiles(), [], 'the kept files of the button outlived the receipt');
@@ -2242,13 +2242,17 @@ async function checkXPageWorldAfterReload() {
   }
 }
 
-const CORE_COMMAND = { op: 'layout', layout: { cards: '', media: '', collections: '' } };
+const CORE_COMMAND = { op: 'layout', layout: { elements: '', media: '', collections: '' } };
 
 /// One command through the worker's save core, its refusal as data.
 function coreReply(worker) {
   return worker.evaluate(async (command) => {
     try {
-      return { ok: true, value: await globalThis.MineCore.call(command) };
+      // The fields the command named: while the transition term lasts the
+      // layout comes back with the old key of the folder of elements too
+      // (SPEC_ELEMENT_NAMING.md, ЭН5.1).
+      const value = await globalThis.MineCore.call(command);
+      return { ok: true, value: Object.fromEntries(Object.keys(command.layout).map((key) => [key, value[key]])) };
     } catch (error) {
       return { ok: false, code: error.code ?? null, message: String(error.message ?? error) };
     }
@@ -2835,7 +2839,7 @@ try {
       const reply = await adapter.saveStandaloneElement({ ...request, operation_mode: 'resume' });
       const duplicate = await adapter.saveStandaloneElement(request);
       const folder = await adapter.loadDirectoryHandle(request.binding_id);
-      const elementFolder = await folder.getDirectoryHandle('Cards');
+      const elementFolder = await folder.getDirectoryHandle('Elements');
       const media = await folder.getDirectoryHandle('Media');
       const read = async (directory, name) => (await (await directory.getFileHandle(name)).getFile()).text();
       const names = [];
@@ -2924,7 +2928,7 @@ try {
   }
   const uiCapture = await worker.evaluate(async () => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
-    const elementFolder = await folder.getDirectoryHandle('Cards');
+    const elementFolder = await folder.getDirectoryHandle('Elements');
     const markdown = await (await (await elementFolder.getFileHandle('Worker UI article.md')).getFile()).text();
     const collections = await folder.getDirectoryHandle('Collections');
     const collectionMarkdown = await (await (await collections.getFileHandle('Worker collection.md')).getFile()).text();
@@ -2971,7 +2975,7 @@ try {
   worker = await launch();
   const finalCapture = await worker.evaluate(async () => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
-    const elementFolder = await folder.getDirectoryHandle('Cards');
+    const elementFolder = await folder.getDirectoryHandle('Elements');
     const collections = await folder.getDirectoryHandle('Collections');
     const read = async (directory, name) => (await (await directory.getFileHandle(name)).getFile()).text();
     const names = [];

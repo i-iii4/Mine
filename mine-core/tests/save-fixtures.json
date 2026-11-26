@@ -6,19 +6,19 @@
       "title": "Café",
       "url": null,
       "layout": {
-        "cards": "Mine/Cards",
+        "elements": "Mine/Elements",
         "media": "Mine/Media",
         "collections": "Collections"
       },
       "existing": [
-        "Mine/Cards/Café.md"
+        "Mine/Elements/Café.md"
       ]
     },
     "expected": {
       "ok": true,
       "value": {
         "name": "Café (2)",
-        "slug": "Mine/Cards/Café (2)"
+        "slug": "Mine/Elements/Café (2)"
       }
     }
   },
@@ -27,7 +27,7 @@
     "command": {
       "op": "capture",
       "request": {
-        "slug": "Cards/Article",
+        "slug": "Elements/Article",
         "frontmatter_type": "article",
         "title": "Article",
         "body": "Content",
@@ -48,7 +48,7 @@
     "command": {
       "op": "capture",
       "request": {
-        "slug": "Cards/Image",
+        "slug": "Elements/Image",
         "frontmatter_type": "image",
         "title": "Image",
         "file": "Image.png",
@@ -161,7 +161,7 @@
     "command": {
       "op": "layout",
       "layout": {
-        "cards": "../outside",
+        "elements": "../outside",
         "media": "Media",
         "collections": "Collections"
       }
@@ -254,16 +254,81 @@
       "op": "detect_layout",
       "stored": null,
       "empty": true,
-      "cards": false,
+      "elements": false,
       "media": false,
       "collections": false
     },
     "expected": {
       "ok": true,
       "value": {
+        "elements": "Elements",
+        "cards": "Elements",
+        "media": "Media",
+        "collections": "Collections"
+      }
+    }
+  },
+  {
+    "name": "layout an earlier Mine wrote, with the old key only (SPEC_ELEMENT_NAMING.md, ЭН5.1, ЭН-Т24)",
+    "command": {
+      "op": "layout",
+      "layout": {
         "cards": "Cards",
         "media": "Media",
         "collections": "Collections"
+      }
+    },
+    "expected": {
+      "ok": true,
+      "value": {
+        "elements": "Cards",
+        "cards": "Cards",
+        "media": "Media",
+        "collections": "Collections"
+      }
+    }
+  },
+  {
+    "name": "a path kept before the folder of elements moved is found in its new place (ЭН5.4)",
+    "command": {
+      "op": "moved_element_path",
+      "path": "Cards/Note.md",
+      "layout": {
+        "elements": "Elements",
+        "media": "Media",
+        "collections": "Collections"
+      },
+      "paths": [
+        "Elements/Note.md",
+        "Media/Note.png"
+      ]
+    },
+    "expected": {
+      "ok": true,
+      "value": {
+        "path": "Elements/Note.md"
+      }
+    }
+  },
+  {
+    "name": "a path of a space that did not move stays (ЭН5.4)",
+    "command": {
+      "op": "moved_element_path",
+      "path": "Cards/Note.md",
+      "layout": {
+        "elements": "Cards",
+        "media": "Media",
+        "collections": "Collections"
+      },
+      "paths": [
+        "Elements/Note.md",
+        "Cards/Note.md"
+      ]
+    },
+    "expected": {
+      "ok": true,
+      "value": {
+        "path": null
       }
     }
   },

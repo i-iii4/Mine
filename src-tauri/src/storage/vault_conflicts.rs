@@ -3,7 +3,7 @@
 //!
 //! The table is derived data: the helper's scan is its source, and the table
 //! remembers only what the last check found and since when. A path is the
-//! note's path from the space root with its folders, NFC, `Cards/Note.md`.
+//! note's path from the space root with its folders, NFC, `Elements/Note.md`.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -161,8 +161,8 @@ mod tests {
         let first = apply_check(
             &conn,
             CheckResult {
-                checked: &set(&["Cards/A.md", "Cards/B.md", "C.md"]),
-                found: &set(&["Cards/A.md", "Cards/B.md"]),
+                checked: &set(&["Elements/A.md", "Elements/B.md", "C.md"]),
+                found: &set(&["Elements/A.md", "Elements/B.md"]),
                 inventory: None,
             },
             "2026-10-11T09:00:00Z",
@@ -173,8 +173,8 @@ mod tests {
         let second = apply_check(
             &conn,
             CheckResult {
-                checked: &set(&["Cards/A.md", "Cards/B.md", "D.md"]),
-                found: &set(&["Cards/A.md", "D.md"]),
+                checked: &set(&["Elements/A.md", "Elements/B.md", "D.md"]),
+                found: &set(&["Elements/A.md", "D.md"]),
                 inventory: None,
             },
             "2026-10-11T10:00:00Z",
@@ -185,7 +185,7 @@ mod tests {
             rows(&conn),
             vec![
                 ("D.md".to_string(), "2026-10-11T10:00:00Z".to_string()),
-                ("Cards/A.md".to_string(), "2026-10-11T09:00:00Z".to_string()),
+                ("Elements/A.md".to_string(), "2026-10-11T09:00:00Z".to_string()),
             ]
         );
 
@@ -193,15 +193,15 @@ mod tests {
         let third = apply_check(
             &conn,
             CheckResult {
-                checked: &set(&["Cards/A.md"]),
-                found: &set(&["Cards/A.md"]),
+                checked: &set(&["Elements/A.md"]),
+                found: &set(&["Elements/A.md"]),
                 inventory: None,
             },
             "2026-10-11T11:00:00Z",
         )
         .unwrap();
         assert!(!third);
-        assert_eq!(list_conflict_paths(&conn).unwrap(), vec!["D.md", "Cards/A.md"]);
+        assert_eq!(list_conflict_paths(&conn).unwrap(), vec!["D.md", "Elements/A.md"]);
     }
 
     /// ВК6: a full pass drops the rows of notes that are gone, but keeps a

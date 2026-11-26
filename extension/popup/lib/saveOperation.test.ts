@@ -42,10 +42,10 @@ describe("pinned save operation", () => {
       },
     } } });
     const pinned = operation();
-    await persistSaveReceipt(pinned, { ok: true, outcome: "committed", slug: "Cards/Once" });
+    await persistSaveReceipt(pinned, { ok: true, outcome: "committed", slug: "Elements/Once" });
     // Settled: the page has nothing left to check (SPEC_CLIPPER_DRAFTS_REMOVAL.md, Ч4).
     expect(await findPendingSave("https://example.com")).toBeNull();
-    expect(await executePinnedSave(pinned)).toMatchObject({ outcome: "committed", slug: "Cards/Once" });
+    expect(await executePinnedSave(pinned)).toMatchObject({ outcome: "committed", slug: "Elements/Once" });
     expect(native).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
@@ -66,7 +66,7 @@ describe("pinned save operation", () => {
     expect(fromSaveProtocol1(found!.payload)).toMatchObject({ action: "save_element", save_protocol: 2, frontmatter_type: "link" });
     lookup.mockReset();
     native.mockResolvedValueOnce({ ok: false, outcome: "not_committed", resumable: true })
-      .mockResolvedValueOnce({ ok: true, outcome: "committed", slug: "Cards/Original" });
+      .mockResolvedValueOnce({ ok: true, outcome: "committed", slug: "Elements/Original" });
     expect(await executePinnedSave(found!)).toMatchObject({ outcome: "committed" });
     expect(native.mock.calls[1]![0]).toMatchObject({ ...earlier.payload, operation_id: "same-operation", mode: "resume" });
     vi.unstubAllGlobals();
@@ -244,7 +244,7 @@ describe("pinned save operation", () => {
     } } });
     const pinned = operation();
     await persistPendingSave(pinned);
-    await persistSaveReceipt(pinned, { ok: true, outcome: "committed", slug: "Cards/Once" });
+    await persistSaveReceipt(pinned, { ok: true, outcome: "committed", slug: "Elements/Once" });
     expect(await findPendingSave("https://example.com")).toBeNull();
     await clearCommittedSaves();
     expect(values).toEqual({});

@@ -650,7 +650,26 @@ pub fn set_collection_membership(
 /// made since, or another note that took the name, stays and the restore
 /// refuses (SPEC_DEEP_AUDIT.md, Е1.9; SPEC_AUDIT_FIXES.md, Ф2).
 pub fn restore(vault: &VaultLayout, slug: &str) -> Result<MutationOutcome, MutationError> {
+    restore_to(vault, slug, slug)
+}
+
+/// The slug of an element as it is now: a slug kept from before the folder
+/// of elements moved names the element in its new place
+/// (SPEC_ELEMENT_NAMING.md, ЭН5.4). Any other slug stays.
+#[must_use]
+pub fn element_slug_now(vault: &VaultLayout, slug: &str) -> String {
+    mine_core::legacy_names::moved_element_slug(slug, vault.write_layout(), |path| {
+        std::fs::symlink_metadata(vault.root().join(path)).is_ok()
+    })
+    .unwrap_or_else(|| slug.to_string())
+}
+
+/// [`restore`] of the backup kept under `slug` into the element that is now
+/// `current`: the slug of a backup made before the folder of elements moved
+/// still names it (ЭН5.4).
+pub fn restore_to(vault: &VaultLayout, slug: &str, current: &str) -> Result<MutationOutcome, MutationError> {
     checked_slug(slug)?;
+    checked_slug(current)?;
     let _write = crate::storage::source_mutation::begin_write()
         .map_err(|error| MutationError::Internal(error.to_string()))?;
     let (text_path, left_path) = CliBackup::paths(vault, slug);
@@ -663,7 +682,7 @@ pub fn restore(vault: &VaultLayout, slug: &str) -> Result<MutationOutcome, Mutat
             text_path.display()
         )));
     };
-    let path = vault.element_path(slug);
+    let path = vault.element_path(current);
     let current = read_optional(&path)?;
     let still_left = match &current {
         Some(bytes) => Left::Bytes(bytes).marker(),

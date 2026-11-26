@@ -386,9 +386,9 @@ fn validate_tile_destination(
 
 fn validate_tile_poster_request(poster_name: &str, bytes: &[u8]) -> Result<(), CommandError> {
     // poster_name is a preview destination derived from the element slug, so it
-    // carries the element's folder: `Cards/Note.preview-1.jpg`. Forbidding the
+    // carries the element's folder: `Elements/Note.preview-1.jpg`. Forbidding the
     // separator outright — as this used to — rejected every element that lives in
-    // a subfolder, which is every element in a vault laid out into Cards/ and
+    // a subfolder, which is every element in a vault laid out into Elements/ and
     // Media/. What must stay forbidden is escaping the thumbs directory:
     // traversal, absolute paths, backslashes and NUL. Ownership is a separate
     // gate: `validate_tile_destination` requires the name to be exactly what
@@ -1206,16 +1206,16 @@ mod tests {
     #[test]
     fn validate_tile_poster_request_accepts_a_png_picture() {
         let png = PNG;
-        assert!(validate_tile_poster_request("Cards/Note.preview-1.jpg", &png).is_ok());
+        assert!(validate_tile_poster_request("Elements/Note.preview-1.jpg", &png).is_ok());
     }
 
     #[test]
     fn accepts_a_poster_name_that_carries_the_element_folder() {
-        // Every element in a laid-out vault has a slug like `Cards/Note`, so its
+        // Every element in a laid-out vault has a slug like `Elements/Note`, so its
         // tile destination has a folder in it. Rejecting the separator here
         // meant a gallery element in a subfolder never got its tiles.
         let jpeg = JPEG;
-        assert!(validate_tile_poster_request("Cards/Note.preview-1.jpg", &jpeg).is_ok());
+        assert!(validate_tile_poster_request("Elements/Note.preview-1.jpg", &jpeg).is_ok());
         assert!(validate_tile_poster_request("Note.preview-1.jpg", &jpeg).is_ok());
     }
 
@@ -1224,10 +1224,10 @@ mod tests {
         let jpeg = JPEG;
         for unsafe_name in [
             "../outside.jpg",
-            "Cards/../../outside.jpg",
+            "Elements/../../outside.jpg",
             "/absolute/outside.jpg",
             "Elements\\Note.preview-1.jpg",
-            "Cards/Note.preview-1.png",
+            "Elements/Note.preview-1.png",
             "",
         ] {
             assert!(

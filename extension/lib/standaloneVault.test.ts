@@ -137,12 +137,12 @@ describe("browser executor backed by actual WASM", () => {
   });
   it("writes canonical Markdown and shared collection references", async () => {
     const mine = await folder.getDirectoryHandle(".mine", { create: true });
-    mine.files.set("layout.json", new FakeFile(JSON.stringify({ cards: "Cards", media: "Media", collections: "Collections" })));
+    mine.files.set("layout.json", new FakeFile(JSON.stringify({ elements: "Elements", media: "Media", collections: "Collections" })));
     const collections = await folder.getDirectoryHandle("Collections", { create: true });
     collections.files.set("Reference.md", new FakeFile("---\ntype: channel\n---\n"));
     expect(await vault.saveStandaloneElement(request({ tags: ["Collections/Reference"] }), options()))
-      .toMatchObject({ ok: true, slug: "Cards/Article" });
-    const markdown = await folder.text("Cards/Article.md");
+      .toMatchObject({ ok: true, slug: "Elements/Article" });
+    const markdown = await folder.text("Elements/Article.md");
     expect(markdown).toContain("# Article\n\nContent");
     expect(markdown).toContain("[[Collections/Reference]]");
     expect(markdown).not.toContain("type:"); expect(markdown).not.toContain("title:");
@@ -169,23 +169,23 @@ describe("browser executor backed by actual WASM", () => {
       .toMatchObject({ code: "collection_not_found", terminal_rejected: true });
 
     expect(await vault.saveStandaloneElement(request({ operation_id: "no-collection", tags: [] }), options()))
-      .toMatchObject({ ok: true, slug: "Cards/Article" });
+      .toMatchObject({ ok: true, slug: "Elements/Article" });
   });
   it("saves a selection as shown, without the page title above it (Ф5)", async () => {
     expect(await vault.saveStandaloneElement(request({ body: "Selected words", selection: true }), options()))
-      .toMatchObject({ ok: true, slug: "Cards/Article" });
-    const markdown = await folder.text("Cards/Article.md");
+      .toMatchObject({ ok: true, slug: "Elements/Article" });
+    const markdown = await folder.text("Elements/Article.md");
     expect(markdown.endsWith("---\nSelected words")).toBe(true);
   });
   it("walks nested configured folders one segment at a time", async () => {
     const mine = await folder.getDirectoryHandle(".mine", { create: true });
-    mine.files.set("layout.json", new FakeFile(JSON.stringify({ cards: "Mine/Notes", media: "Mine/Files", collections: "Mine/Sets" })));
+    mine.files.set("layout.json", new FakeFile(JSON.stringify({ elements: "Mine/Notes", media: "Mine/Files", collections: "Mine/Sets" })));
     expect(await vault.saveStandaloneElement(request(), options())).toMatchObject({ ok: true, slug: "Mine/Notes/Article" });
     expect(await folder.text("Mine/Notes/Article.md")).toContain("Content");
   });
   it("creates all three initial folders but does not restore a deleted one on later saves", async () => {
     expect(await vault.saveStandaloneElement(request(), options())).toMatchObject({ ok: true });
-    expect([...folder.directories.keys()].sort()).toEqual([".mine", "Cards", "Collections", "Media"]);
+    expect([...folder.directories.keys()].sort()).toEqual([".mine", "Collections", "Elements", "Media"]);
     folder.directories.delete("Media");
     expect(await vault.saveStandaloneElement(request({ operation_id: "save-2" }), options())).toMatchObject({ ok: true });
     expect(folder.directories.has("Media")).toBe(false);
@@ -195,24 +195,24 @@ describe("browser executor backed by actual WASM", () => {
     mine.files.set("vault-id", new FakeFile("existing-space"));
     expect(await vault.saveStandaloneElement(request(), options())).toMatchObject({ ok: true, slug: "Article" });
     expect(await folder.text("Article.md")).toContain("Content");
-    expect(folder.directories.has("Cards")).toBe(false);
+    expect(folder.directories.has("Elements")).toBe(false);
   });
   it("keeps an empty legacy space at the root when its layout is missing", async () => {
     const legacy = await folder.getDirectoryHandle(".arena", { create: true });
     legacy.files.set("vault-id", new FakeFile("legacy-space"));
     expect(await vault.saveStandaloneElement(request(), options())).toMatchObject({ ok: true, slug: "Article" });
-    expect(folder.directories.has("Cards")).toBe(false);
+    expect(folder.directories.has("Elements")).toBe(false);
   });
   it("does not hide invalid stored layout behind defaults", async () => {
     const mine = await folder.getDirectoryHandle(".mine", { create: true });
-    mine.files.set("layout.json", new FakeFile('{"cards":"../outside","media":"Media","collections":"Collections"}'));
+    mine.files.set("layout.json", new FakeFile('{"elements":"../outside","media":"Media","collections":"Collections"}'));
     expect(await vault.saveStandaloneElement(request(), options())).toMatchObject({ ok: false, code: "invalid_path" });
     expect(folder.directories.size).toBe(1);
   });
   it("serializes concurrent extension saves and selects a free name", async () => {
     const replies = await Promise.all([vault.saveStandaloneElement(request(), options()),
       vault.saveStandaloneElement(request({ operation_id: "save-2" }), options())]);
-    expect(replies.map(reply => reply.slug)).toEqual(["Cards/Article", "Cards/Article (2)"]);
+    expect(replies.map(reply => reply.slug)).toEqual(["Elements/Article", "Elements/Article (2)"]);
   });
   it("chooses a vault-wide free name when another folder owns the filename", async () => {
     (await folder.getDirectoryHandle("Archive", { create: true })).files.set("Article.md", new FakeFile("Existing note"));
@@ -223,21 +223,21 @@ describe("browser executor backed by actual WASM", () => {
   });
   it("replays compact receipt without rewriting a user-edited document", async () => {
     const first = await vault.saveStandaloneElement(request(), options());
-    folder.directories.get("Cards")!.files.set("Article.md", new FakeFile("User edit"));
+    folder.directories.get("Elements")!.files.set("Article.md", new FakeFile("User edit"));
     expect(await vault.saveStandaloneElement(request(), options())).toEqual(first);
-    expect(await folder.text("Cards/Article.md")).toBe("User edit");
+    expect(await folder.text("Elements/Article.md")).toBe("User edit");
     expect(await store.get("operations", "save-1")).not.toHaveProperty("markdown");
   });
   it("rejects identity reuse with another payload", async () => {
     await vault.saveStandaloneElement(request(), options());
     expect(await vault.saveStandaloneElement(request({ body: "Other" }), options())).toMatchObject({ ok: false, code: "operation_conflict" });
-    expect(folder.directories.get("Cards")!.files.size).toBe(1);
+    expect(folder.directories.get("Elements")!.files.size).toBe(1);
   });
   it("recovers a closed Markdown file after losing the response", async () => {
     expect(await vault.saveStandaloneElement(request(), { ...options(), afterEffect: () => { throw new Error("worker stopped"); } }))
       .toMatchObject({ ok: false, outcome: "unknown" });
     expect(await vault.lookupOperation("save-1", "test-vault", options())).toMatchObject({ ok: true, outcome: "committed" });
-    expect(folder.directories.get("Cards")!.files.size).toBe(1);
+    expect(folder.directories.get("Elements")!.files.size).toBe(1);
   });
   it("resumes a prepared operation after worker restart", async () => {
     await vault.saveStandaloneElement(request(), { ...options(), afterPrepared: () => { throw new Error("worker stopped"); } });
@@ -246,9 +246,9 @@ describe("browser executor backed by actual WASM", () => {
   });
   it("does not recreate a file missing after publication intent", async () => {
     await vault.saveStandaloneElement(request(), { ...options(), afterEffect: () => { throw new Error("worker stopped"); } });
-    folder.directories.get("Cards")!.files.delete("Article.md");
+    folder.directories.get("Elements")!.files.delete("Article.md");
     expect(await vault.saveStandaloneElement(request({ operation_mode: "resume" }), options())).toMatchObject({ outcome: "unknown" });
-    expect(folder.directories.get("Cards")!.files.size).toBe(0);
+    expect(folder.directories.get("Elements")!.files.size).toBe(0);
   });
   it("does not start a fresh operation when its journal was lost", async () => {
     expect(await vault.saveStandaloneElement(request({ operation_mode: "resume" }), options())).toMatchObject({ outcome: "unknown" });
@@ -268,9 +268,9 @@ describe("browser executor backed by actual WASM", () => {
   });
   it("preserves a known foreign target that appeared after preparation", async () => {
     await vault.saveStandaloneElement(request(), { ...options(), afterPrepared: () => { throw new Error("stop"); } });
-    (await folder.getDirectoryHandle("Cards", { create: true })).files.set("Article.md", new FakeFile("Foreign"));
+    (await folder.getDirectoryHandle("Elements", { create: true })).files.set("Article.md", new FakeFile("Foreign"));
     expect(await vault.saveStandaloneElement(request({ operation_mode: "resume" }), options())).toMatchObject({ code: "name_conflict" });
-    expect(await folder.text("Cards/Article.md")).toBe("Foreign");
+    expect(await folder.text("Elements/Article.md")).toBe("Foreign");
   });
   it("rejects a new same-name file in another folder after the plan was saved", async () => {
     await vault.saveStandaloneElement(request(), { ...options(), afterPrepared: () => { throw new Error("stop"); } });
@@ -278,16 +278,16 @@ describe("browser executor backed by actual WASM", () => {
     expect(await vault.saveStandaloneElement(request({ operation_mode: "resume" }), options()))
       .toMatchObject({ code: "name_conflict", terminal_rejected: true });
     expect(await folder.text("Archive/Article.md")).toBe("Foreign");
-    expect(folder.directories.get("Cards")!.files.size).toBe(0);
+    expect(folder.directories.get("Elements")!.files.size).toBe(0);
   });
   it("publishes media before its reference and recovers without downloading twice", async () => {
     const { clip, asked } = await collected(request({ frontmatter_type: "image", body: "", image_url: "https://example.com/image.png" }),
       () => new NodeBlob(["image"], { type: "image/png" }));
     await vault.saveStandaloneElement(clip, { ...options(), afterEffect: effect => { if (effect === "media") throw new Error("stop"); } });
     expect(await folder.text("Media/Article.png")).toBe("image");
-    expect(folder.directories.get("Cards")!.files.size).toBe(0);
+    expect(folder.directories.get("Elements")!.files.size).toBe(0);
     expect(await vault.saveStandaloneElement({ ...clip, operation_mode: "resume" }, options())).toMatchObject({ ok: true });
-    expect(await folder.text("Cards/Article.md")).toContain("[[Article.png]]");
+    expect(await folder.text("Elements/Article.md")).toContain("[[Article.png]]");
     expect(asked).toHaveBeenCalledTimes(1);
   });
   it("names downloaded media by its bytes, not by the address or the declared type", async () => {
@@ -298,7 +298,7 @@ describe("browser executor backed by actual WASM", () => {
     expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true });
     expect(folder.directories.get("Media")!.files.has("Article.avif")).toBe(true);
     expect(folder.directories.get("Media")!.files.has("Article.png")).toBe(false);
-    expect(await folder.text("Cards/Article.md")).toContain("[[Article.avif]]");
+    expect(await folder.text("Elements/Article.md")).toContain("[[Article.avif]]");
   });
   it("lists only parsed collection documents, including a flat vault", async () => {
     folder.files.set("Note.md", new FakeFile("Plain note"));
@@ -361,7 +361,7 @@ describe("browser executor backed by actual WASM", () => {
     ["an empty folder", async () => undefined],
     ["a folder with the standard layout recorded", async () => {
       const mine = await folder.getDirectoryHandle(".mine", { create: true });
-      mine.files.set("layout.json", new FakeFile(JSON.stringify({ cards: "Cards", media: "Media", collections: "Collections" })));
+      mine.files.set("layout.json", new FakeFile(JSON.stringify({ elements: "Elements", media: "Media", collections: "Collections" })));
       folder.files.set("Note.md", new FakeFile("Plain note"));
     }],
   ])("names a collection created in %s by its reference, so its elements count in one row (Б4.2)", async (_case, prepare) => {
@@ -369,7 +369,7 @@ describe("browser executor backed by actual WASM", () => {
     const created = await vault.createStandaloneChannel("Reference", null, options());
     expect(created).toMatchObject({ ok: true, slug: "Collections/Reference", tag: "Reference" });
     expect(await vault.saveStandaloneElement(request({ tags: [created.tag] }), options())).toMatchObject({ ok: true });
-    expect(await folder.text("Cards/Article.md")).toContain('"[[Reference]]"');
+    expect(await folder.text("Elements/Article.md")).toContain('"[[Reference]]"');
     expect(await vault.listStandaloneChannels(options())).toEqual({ ok: true, channels: [{ tag: "Reference", element_count: 1 }] });
   });
   it("lists collections the way the app does: pages only, in order, with counts (А3.12, К1, К9)", async () => {
@@ -395,18 +395,18 @@ describe("browser executor backed by actual WASM", () => {
     expect(await vault.saveStandaloneElement(request(), options())).toMatchObject({
       ok: false, outcome: "not_committed", code: "core_step_unknown",
     });
-    expect(folder.directories.get("Cards")?.files.has("Article.md") ?? false).toBe(false);
+    expect(folder.directories.get("Elements")?.files.has("Article.md") ?? false).toBe(false);
     expect(await vault.lookupOperation("save-1", "test-vault", options())).toMatchObject({ ok: false, code: "core_step_unknown" });
     // The core of the running build finishes the same save.
     vi.stubGlobal("MineCore", { call });
     expect(await vault.saveStandaloneElement(request({ operation_mode: "resume" }), options())).toMatchObject({ ok: true, outcome: "committed" });
-    expect(await folder.text("Cards/Article.md")).toContain("Content");
+    expect(await folder.text("Elements/Article.md")).toContain("Content");
   });
   // SPEC_DEEP_AUDIT.md, Е3.10 (contract Н5): the browser folder is read by
   // what changed, not whole on every opening and every step of a save.
   it("reads again for the collection list only the notes that changed since it last read them", async () => {
     const collections = await folder.getDirectoryHandle("Collections", { create: true });
-    const elementFolder = await folder.getDirectoryHandle("Cards", { create: true });
+    const elementFolder = await folder.getDirectoryHandle("Elements", { create: true });
     collections.files.set("Travel.md", new FakeFile("---\ntype: channel\nposition: 0\nsaved_at: 2026-08-31T12:00:00Z\n---\n"));
     elementFolder.files.set("Trip.md", new FakeFile("---\nMine Collections:\n  - \"[[Travel]]\"\n---\nText"));
     elementFolder.files.set("Soup.md", new FakeFile("Plain note"));
@@ -430,8 +430,8 @@ describe("browser executor backed by actual WASM", () => {
 
   it("walks the folder's tree once for a save with media", async () => {
     const mine = await folder.getDirectoryHandle(".mine", { create: true });
-    mine.files.set("layout.json", new FakeFile(JSON.stringify({ cards: "Cards", media: "Media", collections: "Collections" })));
-    const elementFolder = await folder.getDirectoryHandle("Cards", { create: true });
+    mine.files.set("layout.json", new FakeFile(JSON.stringify({ elements: "Elements", media: "Media", collections: "Collections" })));
+    const elementFolder = await folder.getDirectoryHandle("Elements", { create: true });
     elementFolder.files.set("Old.md", new FakeFile("Old"));
     const { clip } = await collected(request({ frontmatter_type: "image", body: "", image_url: "https://example.com/image.png" }),
       () => new NodeBlob(["image"], { type: "image/png" }));

@@ -1068,7 +1068,7 @@ mod tests {
                 }
                 "obsidian-links" => {
                     assert!(resolved("Plain note").contains(&Some(format!("{unicode}.md"))));
-                    assert!(resolved("Cards/Element").contains(&Some("Plain note.md".to_string())));
+                    assert!(resolved("Elements/Element").contains(&Some("Plain note.md".to_string())));
                 }
                 "collections" => {
                     // The page is a collection with its own order and colour,
@@ -1087,7 +1087,7 @@ mod tests {
                     assert!(index::get_element(&conn, "Collections/Collection").unwrap().is_none_or(|page| {
                         page.element_kind == crate::domain::element::ElementKind::Channel
                     }));
-                    assert_eq!(indexed("Cards/Element").tags, vec!["Collection"]);
+                    assert_eq!(indexed("Elements/Element").tags, vec!["Collection"]);
                     let counted: Vec<(String, usize)> = index::get_all_tags(&conn)
                         .unwrap()
                         .into_iter()

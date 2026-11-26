@@ -21,8 +21,8 @@ import { CLIPPER_LIST, gapBetween, LINE_HEIGHT, markerRows, PARAGRAPH_GAP, pictu
 
 const ENTRY = '/reading-mode-entry.js';
 const PAGE = '/__reading-mode-audit';
-const SOURCE_SLUG = 'Cards/Проверка просмотрщика';
-const EMBED_SLUG = 'Cards/Пример заметки';
+const SOURCE_SLUG = 'Elements/Проверка просмотрщика';
+const EMBED_SLUG = 'Elements/Пример заметки';
 const SIZES = [[1600, 800], [900, 800]];
 const THEMES = ['light', 'dark'];
 /** The element of a note embed, as wide as the previews of related notes. */

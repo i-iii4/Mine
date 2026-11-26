@@ -226,7 +226,7 @@ async function saveElement(worker, page, panel) {
   assert.equal(added.length, 1, `one element was to be saved: ${JSON.stringify(added)}`);
   return worker.evaluate(async (name) => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
-    const markdown = await (await (await (await folder.getDirectoryHandle('Cards')).getFileHandle(name)).getFile()).text();
+    const markdown = await (await (await (await folder.getDirectoryHandle('Elements')).getFileHandle(name)).getFile()).text();
     /** @type {Record<string, number[]>} */
     const media = {};
     try {
@@ -244,7 +244,7 @@ function elementNames(worker) {
   return worker.evaluate(async () => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
     const names = [];
-    try { for await (const name of (await folder.getDirectoryHandle('Cards')).keys()) names.push(name); } catch { /* No elements yet. */ }
+    try { for await (const name of (await folder.getDirectoryHandle('Elements')).keys()) names.push(name); } catch { /* No elements yet. */ }
     return names;
   });
 }

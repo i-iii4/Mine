@@ -83,13 +83,13 @@ impl Helper {
     /// A space with the collection `Art`, listed as Mine's current space.
     fn space(&self) -> String {
         let space = self.root.join("Space");
-        for folder in [".mine", "Cards", "Media", "Collections"] {
+        for folder in [".mine", "Elements", "Media", "Collections"] {
             std::fs::create_dir_all(space.join(folder)).unwrap();
         }
         std::fs::write(space.join(".mine/vault-id"), SPACE_ID).unwrap();
         std::fs::write(
             space.join(".mine/layout.json"),
-            r#"{"cards":"Cards","media":"Media","collections":"Collections"}"#,
+            r#"{"elements":"Elements","media":"Media","collections":"Collections"}"#,
         )
         .unwrap();
         std::fs::write(space.join("Collections/Art.md"), "---\ntype: channel\n---\n").unwrap();
@@ -187,7 +187,7 @@ fn short_requests_answer_while_a_save_runs() {
     drop(held);
     let saved = helper.answer(1, Duration::from_secs(20));
     assert_eq!(saved["outcome"], "committed", "{saved}");
-    assert!(Path::new(&space).join("Cards/Held.md").is_file());
+    assert!(Path::new(&space).join("Elements/Held.md").is_file());
 }
 
 /// Е4.2, Н9: the open folder chooser does not hold the other requests.
@@ -360,4 +360,111 @@ fn protocol_1_and_protocol_2_save_the_same_element() {
     mine_core::legacy_names::save_protocol_1_to_2(&mut old_in_new_names.0);
     mine_core::legacy_names::save_protocol_1_to_2(&mut old_in_new_names.1);
     assert_eq!(old_in_new_names, (new_answer, new_list));
+}
+
+/// The space as an earlier Mine laid it out: the old folder of elements
+/// and the layout naming it by the old key (SPEC_ELEMENT_NAMING.md, ЭН7).
+fn earlier_space(helper: &Helper) -> (String, mine_lib::domain::vault::VaultLayout) {
+    use mine_core::legacy_names::{LEGACY_ELEMENTS_DIR, LEGACY_LAYOUT_ELEMENTS_KEY};
+    let space = helper.space();
+    let root = Path::new(&space);
+    std::fs::rename(root.join("Elements"), root.join(LEGACY_ELEMENTS_DIR)).unwrap();
+    std::fs::write(
+        root.join(".mine/layout.json"),
+        format!(r#"{{"{LEGACY_LAYOUT_ELEMENTS_KEY}":"{LEGACY_ELEMENTS_DIR}","media":"Media","collections":"Collections"}}"#),
+    )
+    .unwrap();
+    let vault = mine_lib::domain::vault::VaultLayout::with_derived_root(
+        root.to_path_buf(),
+        helper.app_data().join("vaults").join(SPACE_ID),
+    );
+    (space, vault)
+}
+
+fn move_now(
+    hold: &mine_lib::storage::element_folder::ElementFolderHold,
+    vault: &mine_lib::domain::vault::VaultLayout,
+) -> mine_lib::storage::element_folder::MoveOutcome {
+    use mine_lib::storage::element_folder::{move_locked, MoveChecks};
+    let conn = mine_lib::storage::db::open_or_create(&vault.index_db_path()).unwrap();
+    move_locked(hold, vault, &conn, &MoveChecks { unsaved_edits: &|| false }).unwrap()
+}
+
+fn save_request(id: i64, space: &str, operation: &str) -> serde_json::Value {
+    serde_json::json!({
+        "action": "save_element", "_messageId": id, "_progress": true,
+        "vault_path": space, "binding_id": SPACE_ID, "operation_id": operation,
+        "frontmatter_type": "link", "title": "Held", "url": "https://example.com", "body": "", "tags": [],
+    })
+}
+
+/// ЭН7.5, ЭН-Т20: a Save of the real helper that comes while the app moves
+/// the folder of elements waits for the move and writes into the new folder.
+#[test]
+fn a_save_during_the_move_waits_and_lands_in_the_new_folder() {
+    use mine_core::legacy_names::LEGACY_ELEMENTS_DIR;
+    use mine_lib::storage::element_folder::{hold_exclusive, MoveOutcome};
+    let mut helper = Helper::start("exit 1");
+    let (space, vault) = earlier_space(&helper);
+    let hold = hold_exclusive(&vault).unwrap();
+
+    helper.send(save_request(1, &space, "save-during-move"));
+    std::thread::sleep(Duration::from_millis(600));
+    let root = Path::new(&space);
+    assert!(!root.join(format!("{LEGACY_ELEMENTS_DIR}/Held.md")).exists(), "the Save waits for the move");
+    assert!(matches!(move_now(&hold, &vault), MoveOutcome::Moved(_)));
+    drop(hold);
+
+    let saved = helper.answer(1, Duration::from_secs(20));
+    assert_eq!(saved["outcome"], "committed", "{saved}");
+    assert!(root.join("Elements/Held.md").is_file(), "{saved}");
+    assert!(!root.join(LEGACY_ELEMENTS_DIR).exists());
+}
+
+/// ЭН7.5, ЭН-Т20: a Save of the real helper under way holds the move off;
+/// the move goes once the Save wrote its note, and the note moves with the
+/// folder.
+#[test]
+fn a_save_under_way_holds_the_move_off() {
+    use mine_core::legacy_names::LEGACY_ELEMENTS_DIR;
+    use mine_lib::storage::element_folder::{hold_exclusive, MoveOutcome};
+    let mut helper = Helper::start("exit 1");
+    let (space, vault) = earlier_space(&helper);
+    let journal = hold_journal(&helper.app_data());
+    helper.send(save_request(1, &space, "save-before-move"));
+    // The Save holds the lock of the folder and waits at the journal: the
+    // lock can no longer be taken alone.
+    let lock_path = vault.derived_root().join(mine_lib::storage::element_folder::LOCK_NAME);
+    let held_by = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Ok(probe) = std::fs::OpenOptions::new().read(true).write(true).open(&lock_path) {
+            use std::os::unix::io::AsRawFd;
+            // SAFETY: the descriptor is open for the call.
+            if unsafe { libc::flock(probe.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+                break;
+            }
+        }
+        assert!(Instant::now() < held_by, "the Save never held the lock of the folder");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let (moved, done) = channel();
+    let mover_vault = vault.clone();
+    let mover = std::thread::spawn(move || {
+        let hold = hold_exclusive(&mover_vault).unwrap();
+        let outcome = move_now(&hold, &mover_vault);
+        moved.send(()).unwrap();
+        outcome
+    });
+    assert!(done.recv_timeout(Duration::from_millis(600)).is_err(), "the move waits for the Save");
+    let root = Path::new(&space);
+    assert!(root.join(LEGACY_ELEMENTS_DIR).is_dir());
+
+    drop(journal);
+    let saved = helper.answer(1, Duration::from_secs(20));
+    assert_eq!(saved["outcome"], "committed", "{saved}");
+    done.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert!(matches!(mover.join().unwrap(), MoveOutcome::Moved(_)));
+    assert!(root.join("Elements/Held.md").is_file());
+    assert!(!root.join(LEGACY_ELEMENTS_DIR).exists());
 }

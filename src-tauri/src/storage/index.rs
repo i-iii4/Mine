@@ -3972,7 +3972,7 @@ mod tests {
         upsert_element(
             &conn,
             &make_element_full(
-                "Cards/Aristotle notes",
+                "Elements/Aristotle notes",
                 "article",
                 None,
                 "2026-01-01T00:00:00Z",
@@ -4014,7 +4014,7 @@ mod tests {
 
         assert!(!has_more);
         assert_eq!(elements.len(), 2);
-        assert_eq!(elements[0].slug, "Cards/Aristotle notes");
+        assert_eq!(elements[0].slug, "Elements/Aristotle notes");
         let title_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(title_match.field, SearchMatchField::Title);
         assert_eq!(title_match.excerpt, "Aristotle notes");
@@ -4037,7 +4037,7 @@ mod tests {
         assert_eq!(prefix_elements.len(), 2);
         assert!(prefix_elements
             .iter()
-            .any(|element| element.slug == "Cards/Aristotle notes"));
+            .any(|element| element.slug == "Elements/Aristotle notes"));
         assert!(prefix_elements.iter().any(|element| element.slug == "alpha-body"));
     }
 
@@ -4049,7 +4049,7 @@ mod tests {
         // the body match is.
         let conn = test_conn();
         let mut named = make_element_full(
-            "Cards/memory in slug",
+            "Elements/memory in slug",
             "article",
             None,
             "2026-01-01T00:00:00Z",
@@ -4059,7 +4059,7 @@ mod tests {
         named.frontmatter.url = Some("https://x.com/user/status/1".to_string());
         upsert_element(&conn, &named, None).unwrap();
         let mut hidden = make_element_full(
-            "Cards/x post",
+            "Elements/x post",
             "article",
             Some("Memory Machines hidden social title"),
             "2026-01-02T00:00:00Z",
@@ -4075,7 +4075,7 @@ mod tests {
         assert!(!has_more);
         assert_eq!(
             elements.iter().map(|element| element.slug.as_str()).collect::<Vec<_>>(),
-            vec!["Cards/memory in slug", "Cards/x post"]
+            vec!["Elements/memory in slug", "Elements/x post"]
         );
         let highlighted = |search_match: &SearchMatch| {
             let range = search_match.ranges.first().unwrap();
@@ -5235,16 +5235,16 @@ mod tests {
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         std::fs::create_dir_all(vault.root().join("Media")).unwrap();
         std::fs::write(vault.root().join("Media/Graph #touchdesigner (video 1).mp4"), b"video").unwrap();
-        std::fs::create_dir_all(vault.thumbs_dir().join("Cards")).unwrap();
-        let text_placeholder = vault.thumb_path("Cards/Graph #touchdesigner");
+        std::fs::create_dir_all(vault.thumbs_dir().join("Elements")).unwrap();
+        let text_placeholder = vault.thumb_path("Elements/Graph #touchdesigner");
         std::fs::write(&text_placeholder, b"text placeholder").unwrap();
-        let untouched = vault.thumb_path("Cards/Plain");
+        let untouched = vault.thumb_path("Elements/Plain");
         std::fs::write(&untouched, b"a real preview").unwrap();
 
         let conn = test_conn();
         for (slug, body, element_kind) in [
-            ("Cards/Graph #touchdesigner", "![[Graph #touchdesigner (video 1).mp4]]", "article"),
-            ("Cards/Plain", "Just text", "article"),
+            ("Elements/Graph #touchdesigner", "![[Graph #touchdesigner (video 1).mp4]]", "article"),
+            ("Elements/Plain", "Just text", "article"),
         ] {
             conn.execute(
                 "INSERT INTO elements (slug, frontmatter_type, element_kind, title, saved_at, body, media_index_version)
@@ -5260,7 +5260,7 @@ mod tests {
         assert!(untouched.exists());
         let (media_urls, state): (Option<String>, String) = conn
             .query_row(
-                "SELECT media_urls, preview_state FROM elements WHERE slug = 'Cards/Graph #touchdesigner'",
+                "SELECT media_urls, preview_state FROM elements WHERE slug = 'Elements/Graph #touchdesigner'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )

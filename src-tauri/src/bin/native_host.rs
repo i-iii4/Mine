@@ -1957,6 +1957,30 @@ fn save_element_response(vault: &VaultLayout, params: serde_json::Value) -> serd
         discard_rejected_uploads(vault, &params);
         return incompatible_save_response(&params, error);
     }
+    // The folder of elements does not move while this Save chooses its path
+    // and publishes its note: the lock is held from the layout read here
+    // to the end (SPEC_ELEMENT_NAMING.md, ЭН7.5). A move that ran before it
+    // left a layout the space opened with no longer says.
+    let hold = match mine_lib::storage::element_folder::hold_shared(vault) {
+        Ok(hold) => hold,
+        Err(error) => return operation_failure("", "not_committed", "operation_unknown", error),
+    };
+    // Only a space with a saved layout moves; without one the layout the
+    // space opened with stands.
+    let vault = &if vault.write_layout_path().exists() {
+        match files::load_vault_write_layout(vault) {
+            Ok(layout) => vault.clone().with_write_layout(layout),
+            Err(error) => return operation_failure("", "not_committed", "operation_unknown", error),
+        }
+    } else {
+        vault.clone()
+    };
+    let answer = save_element_held(vault, params);
+    drop(hold);
+    answer
+}
+
+fn save_element_held(vault: &VaultLayout, params: serde_json::Value) -> serde_json::Value {
     match operation_store(vault) {
         Ok(store) => {
             let response = save_element_with_store(vault, params.clone(), &store);
@@ -2035,6 +2059,13 @@ fn save_element_with_store(
     };
     match locked.load(&id) {
         Ok(Some(mut record)) => {
+            // A note published before the folder of elements moved is found
+            // in its new place (ЭН5.4), never written a second time.
+            if save_operations::follow_moved_folder(&mut record, vault) {
+                if let Err(error) = locked.store(&record) {
+                    return operation_failure(&id, "unknown", "operation_unknown", error);
+                }
+            }
             let same_request = fingerprint_of_capture(&record.fingerprint, &p, &binding)
                 || record
                     .adopted_from
@@ -2161,7 +2192,10 @@ fn handle_get_save_operation(vault: &VaultLayout, params: serde_json::Value) {
         // A lookup never waits for a save: a save holds the journal while it
         // downloads (SPEC_DEEP_AUDIT.md, Н9). A finished operation answers
         // from its receipt; one under way is unknown for now.
-        let finished = store.peek(&binding, id)?.and_then(|record| match record.phase {
+        let finished = store.peek(&binding, id)?.map(|mut record| {
+            save_operations::follow_moved_folder(&mut record, vault);
+            record
+        }).and_then(|record| match record.phase {
             save_operations::OperationPhase::Committed { response } => {
                 Some((response, record.pending_upload_ids))
             }
@@ -2185,6 +2219,9 @@ fn handle_get_save_operation(vault: &VaultLayout, params: serde_json::Value) {
         let Some(mut record) = locked.load(id)? else {
             return Ok(None);
         };
+        if save_operations::follow_moved_folder(&mut record, vault) {
+            locked.store(&record)?;
+        }
         let response = locked.recovered_response(&mut record, vault)?;
         if response.is_none() && locked.can_resume(&record, vault) {
             return Ok(Some(serde_json::json!({
@@ -5040,7 +5077,7 @@ mod tests {
         let vault = VaultLayout::new(root.path().to_path_buf());
         initialize_native_new_space_layout(&vault).unwrap();
         assert_eq!(files::load_vault_write_layout(&vault).unwrap(), mine_lib::domain::vault::VaultWriteLayout::standard());
-        for folder in ["Cards", "Media", "Collections"] {
+        for folder in ["Elements", "Media", "Collections"] {
             assert!(root.path().join(folder).is_dir());
         }
         std::fs::remove_dir(root.path().join("Media")).unwrap();
@@ -5056,7 +5093,7 @@ mod tests {
         std::fs::write(vault.vault_id_path(), b"existing-space").unwrap();
         initialize_native_new_space_layout(&vault).unwrap();
         assert_eq!(files::load_vault_write_layout(&vault).unwrap(), mine_lib::domain::vault::VaultWriteLayout::flat());
-        assert!(!root.path().join("Cards").exists());
+        assert!(!root.path().join("Elements").exists());
     }
 
     #[cfg(unix)]
@@ -5152,8 +5189,8 @@ mod tests {
         let mut request = sc0_image_request("Canonical", &upload.upload_id);
         request["saved_at"] = serde_json::json!("2026-08-31T12:34:56Z");
         assert_eq!(sc0_save_response(&vault, request)["ok"], true);
-        let markdown = std::fs::read_to_string(vault.element_path("Cards/Canonical")).unwrap();
-        let element = mine_lib::domain::element::parse_element("Cards/Canonical", &markdown).unwrap();
+        let markdown = std::fs::read_to_string(vault.element_path("Elements/Canonical")).unwrap();
+        let element = mine_lib::domain::element::parse_element("Elements/Canonical", &markdown).unwrap();
         assert_eq!(
             element.frontmatter.file.as_deref(),
             Some("Canonical.jpg")
@@ -5258,7 +5295,7 @@ mod tests {
     fn a_collection_whose_page_left_unwatched_is_neither_saved_into_nor_listed() {
         let (_tmp, vault) = sc2_temp_vault();
         let vault = vault.with_write_layout(mine_lib::domain::vault::VaultWriteLayout::standard());
-        for folder in ["Cards", "Collections"] {
+        for folder in ["Elements", "Collections"] {
             std::fs::create_dir_all(vault.root().join(folder)).unwrap();
         }
         ready_index(&vault);
@@ -5323,7 +5360,7 @@ mod tests {
     fn a_collection_whose_page_left_unwatched_can_be_created_again() {
         let (_tmp, vault) = sc2_temp_vault();
         let vault = vault.with_write_layout(mine_lib::domain::vault::VaultWriteLayout::standard());
-        for folder in ["Cards", "Collections"] {
+        for folder in ["Elements", "Collections"] {
             std::fs::create_dir_all(vault.root().join(folder)).unwrap();
         }
         ready_index(&vault);
@@ -5748,7 +5785,7 @@ mod tests {
                 assert_eq!(*step, mine_core::save::SavePhase::MediaPublishing);
                 assert_eq!(
                     plan.markdown.source.relative_path,
-                    "Cards/Prepared capture.md"
+                    "Elements/Prepared capture.md"
                 );
                 assert_eq!(
                     plan.media[0].source.relative_path,
@@ -5818,12 +5855,12 @@ mod tests {
             request["title"] = serde_json::json!(title);
             let response = sc0_save_response(&vault, request);
             assert_eq!(response["outcome"], "committed");
-            assert_eq!(response["slug"], format!("Cards/{title}"));
-            assert!(root.join(format!("Cards/{title}.md")).is_file());
+            assert_eq!(response["slug"], format!("Elements/{title}"));
+            assert!(root.join(format!("Elements/{title}.md")).is_file());
             assert!(!root.join(format!("{title}.md")).exists());
         }
         assert!(root.join(".mine/layout.json").is_file());
-        assert!(root.join("Cards").is_dir());
+        assert!(root.join("Elements").is_dir());
         assert!(root.join("Media").is_dir());
         assert!(root.join("Collections").is_dir());
     }
@@ -5999,12 +6036,12 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let vault = VaultLayout::with_derived_root(tmp.path().join("space"), tmp.path().join("derived"))
             .with_write_layout(mine_lib::domain::vault::VaultWriteLayout::standard());
-        for folder in ["Cards", "Collections"] {
+        for folder in ["Elements", "Collections"] {
             std::fs::create_dir_all(vault.root().join(folder)).unwrap();
         }
         std::fs::write(vault.root().join("Collections/Art.md"), "---\ntype: channel\n---\n").unwrap();
         std::fs::write(
-            vault.root().join("Cards/Element.md"),
+            vault.root().join("Elements/Element.md"),
             "---\nsaved_at: 2026-09-29T10:00:00\nMine Collections:\n  - \"[[Art]]\"\n---\n# Element\n",
         )
         .unwrap();
@@ -6031,7 +6068,7 @@ mod tests {
             index::backfill_collection_index(&conn, &vault).unwrap();
         }
         // An element changed on disk after indexing is not read to answer.
-        std::fs::write(vault.root().join("Cards/Element.md"), "unreadable \u{0}").unwrap();
+        std::fs::write(vault.root().join("Elements/Element.md"), "unreadable \u{0}").unwrap();
         let response = list_channels_response(&vault);
         assert_eq!(response["ok"], true);
         assert!(response.get("indexing").is_none());
@@ -6047,7 +6084,7 @@ mod tests {
         std::fs::write(vault.root().join("Collections/Empty.md"), "---\ntype: channel\nposition: 1\n---\n")
             .unwrap();
         std::fs::write(
-            vault.root().join("Cards/Loose.md"),
+            vault.root().join("Elements/Loose.md"),
             "---\nsaved_at: 2026-09-29T10:00:00\nMine Collections:\n  - \"[[Pageless]]\"\n  - \"[[Art]]\"\n---\n# Loose\n",
         )
         .unwrap();
@@ -6363,12 +6400,12 @@ mod tests {
             let tmp = TempDir::new().unwrap();
             let parent = tmp.path().join("Spaces");
             let original = k_space(&parent, "Mine");
-            for folder in ["Cards", "Collections"] {
+            for folder in ["Elements", "Collections"] {
                 std::fs::create_dir_all(Path::new(&original).join(folder)).unwrap();
             }
             std::fs::write(
                 Path::new(&original).join(".mine/layout.json"),
-                r#"{"cards":"Cards","media":"Media","collections":"Collections"}"#,
+                r#"{"elements":"Elements","media":"Media","collections":"Collections"}"#,
             )
             .unwrap();
             std::fs::write(Path::new(&original).join("Collections/Art.md"), "---\ntype: channel\n---\n")
@@ -7151,7 +7188,7 @@ mod tests {
     #[test]
     fn clipping_the_same_page_twice_into_an_elements_folder_makes_a_second_element() {
         // The reported failure, end to end: the first clip creates
-        // `Cards/Inspora`, and the second used to keep the name `Inspora`,
+        // `Elements/Inspora`, and the second used to keep the name `Inspora`,
         // resolve it to the same taken path and die on "failed to create element
         // file". Both clips must land.
         let tmp = TempDir::new().unwrap();
@@ -7183,18 +7220,18 @@ mod tests {
         }
 
         assert!(
-            vault.element_path("Cards/Inspora").exists(),
+            vault.element_path("Elements/Inspora").exists(),
             "first clip missing"
         );
         assert!(
-            vault.element_path("Cards/Inspora (2)").exists(),
+            vault.element_path("Elements/Inspora (2)").exists(),
             "second clip did not get its own element",
         );
 
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let count: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM elements WHERE slug LIKE 'Cards/Inspora%'",
+                "SELECT COUNT(*) FROM elements WHERE slug LIKE 'Elements/Inspora%'",
                 [],
                 |row| row.get(0),
             )

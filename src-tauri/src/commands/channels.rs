@@ -1311,7 +1311,7 @@ mod tests {
         let vault = VaultLayout::with_derived_root(dir.path().join("space"), dir.path().join("derived"))
             .with_write_layout(crate::domain::vault::VaultWriteLayout::standard());
         std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
         for name in ["Art", "Cities", "Games"] {
             std::fs::write(
                 vault.element_path(&format!("Collections/{name}")),
@@ -1320,7 +1320,7 @@ mod tests {
             .unwrap();
         }
         std::fs::write(
-            vault.element_path("Cards/Member"),
+            vault.element_path("Elements/Member"),
             "---\nsaved_at: 2026-04-25T14:00:40Z\nMine Collections:\n  - \"[[Cities]]\"\n---\nBody",
         )
         .unwrap();
@@ -1339,7 +1339,7 @@ mod tests {
             .collect();
         assert_eq!(after, expected);
         assert_eq!(listed(&conn), expected);
-        let member = std::fs::read_to_string(vault.element_path("Cards/Member")).unwrap();
+        let member = std::fs::read_to_string(vault.element_path("Elements/Member")).unwrap();
         assert!(member.contains("[[Towns]]"), "{member}");
     }
 
@@ -1356,7 +1356,7 @@ mod tests {
         )
         .unwrap();
         let element = "---\n  Mine Collections: [\"[[Photos]]\"]\n  saved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.element_path("Cards/Sunset"), element).unwrap();
+        std::fs::write(vault.element_path("Elements/Sunset"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1460,7 +1460,7 @@ mod tests {
     fn collection_delete_requires_exact_ref_when_pages_share_a_name() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("Collections")).unwrap();
-        std::fs::create_dir_all(dir.path().join("Cards")).unwrap();
+        std::fs::create_dir_all(dir.path().join("Elements")).unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let channel = "---\ntype: channel\nsaved_at: 2026-04-25T14:00:40Z\n---\n";
@@ -1468,7 +1468,7 @@ mod tests {
         for name in ["Design", "Collections/Design"] {
             std::fs::write(vault.element_path(name), channel).unwrap();
         }
-        std::fs::write(vault.element_path("Cards/Design"), article).unwrap();
+        std::fs::write(vault.element_path("Elements/Design"), article).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         assert!(delete_channel_inner(None, &conn, &vault, "Design").unwrap().deleted);
@@ -1477,7 +1477,7 @@ mod tests {
         assert!(delete_channel_inner(None, &conn, &vault, "Collections/Design").unwrap().deleted);
         assert!(!vault.element_path("Collections/Design").exists());
         assert_eq!(
-            std::fs::read_to_string(vault.element_path("Cards/Design")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Elements/Design")).unwrap(),
             article
         );
         for _ in 0..2 {
@@ -1622,7 +1622,7 @@ mod tests {
         let vault = VaultLayout::with_derived_root(dir.join("space"), dir.join("derived"))
             .with_write_layout(crate::domain::vault::VaultWriteLayout::standard());
         std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
         vault
     }
 
@@ -1647,7 +1647,7 @@ mod tests {
         let vault = standard_space(dir.path());
         std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let element = "---\naliases:\n  - Sunset\n# kept\nMine Collections:\n  - \"[[Photos]]\"\n\nrating: 5\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.element_path("Cards/Sunset"), element).unwrap();
+        std::fs::write(vault.element_path("Elements/Sunset"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1661,7 +1661,7 @@ mod tests {
             WRITTEN_PAGE
         );
         assert_eq!(
-            std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Elements/Sunset")).unwrap(),
             element.replace("[[Photos]]", "[[Pictures]]")
         );
     }
@@ -1676,8 +1676,8 @@ mod tests {
         std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let by_folder = "---\nMine Collections:\n  - \"[[Collections/Photos]]\"\n  - \"[[Other]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
         let by_name = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.element_path("Cards/Folder"), by_folder).unwrap();
-        std::fs::write(vault.element_path("Cards/Name"), by_name).unwrap();
+        std::fs::write(vault.element_path("Elements/Folder"), by_folder).unwrap();
+        std::fs::write(vault.element_path("Elements/Name"), by_name).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1686,11 +1686,11 @@ mod tests {
         rename_channel_inner(None, &vs.conn, &vs.vault, "Photos", "Pictures").unwrap();
 
         assert_eq!(
-            std::fs::read_to_string(vault.element_path("Cards/Folder")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Elements/Folder")).unwrap(),
             by_folder.replace("[[Collections/Photos]]", "[[Collections/Pictures]]")
         );
         assert_eq!(
-            std::fs::read_to_string(vault.element_path("Cards/Name")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Elements/Name")).unwrap(),
             by_name.replace("[[Photos]]", "[[Pictures]]")
         );
         let counted: Vec<(String, usize)> = index::get_all_tags(&vs.conn)
@@ -1709,7 +1709,7 @@ mod tests {
         let vault = standard_space(dir.path());
         std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let by_folder = "---\nMine Collections:\n  - \"[[Collections/Photos]]\"\n  - \"[[Other]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.element_path("Cards/Folder"), by_folder).unwrap();
+        std::fs::write(vault.element_path("Elements/Folder"), by_folder).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1718,7 +1718,7 @@ mod tests {
         assert!(delete_channel_inner(None, &vs.conn, &vs.vault, "Photos").unwrap().deleted);
 
         assert_eq!(
-            std::fs::read_to_string(vault.element_path("Cards/Folder")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Elements/Folder")).unwrap(),
             by_folder.replace("  - \"[[Collections/Photos]]\"\n", "")
         );
     }
@@ -1731,7 +1731,7 @@ mod tests {
         let vault = standard_space(dir.path());
         std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let element = "---\n{aliases: [Sunset], Mine Collections: [\"[[Photos]]\"], saved_at: 2026-04-25T14:00:40Z}\n---\nBody\n";
-        std::fs::write(vault.element_path("Cards/Sunset"), element).unwrap();
+        std::fs::write(vault.element_path("Elements/Sunset"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1739,14 +1739,14 @@ mod tests {
 
         rename_channel_inner(None, &vs.conn, &vs.vault, "Photos", "Pictures").unwrap();
 
-        let written = std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap();
+        let written = std::fs::read_to_string(vault.element_path("Elements/Sunset")).unwrap();
         assert_eq!(written, element.replace("[[Photos]]", "[[Pictures]]"));
         let fallback = DateTime::new("2026-01-01").unwrap();
-        let read = parse_markdown_document("Cards/Sunset", &written, fallback).unwrap();
+        let read = parse_markdown_document("Elements/Sunset", &written, fallback).unwrap();
         assert_eq!(read.origin, "partial_frontmatter");
         assert_eq!(read.element.frontmatter.tags, vec!["Pictures"]);
         assert_eq!(
-            index::get_element(&vs.conn, "Cards/Sunset").unwrap().unwrap().tags,
+            index::get_element(&vs.conn, "Elements/Sunset").unwrap().unwrap().tags,
             vec!["Pictures"]
         );
     }
@@ -1759,7 +1759,7 @@ mod tests {
         let vault = standard_space(dir.path());
         std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let element = "---\n  Mine Collections: [\"[[Photos]]\"]\n  saved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.element_path("Cards/Sunset"), element).unwrap();
+        std::fs::write(vault.element_path("Elements/Sunset"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1771,7 +1771,7 @@ mod tests {
             matches!(refused, Err(CommandError::FrontmatterNotWritable { .. })),
             "{refused:?}"
         );
-        assert_eq!(std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap(), element);
+        assert_eq!(std::fs::read_to_string(vault.element_path("Elements/Sunset")).unwrap(), element);
         assert_eq!(
             std::fs::read_to_string(vault.element_path("Collections/Photos")).unwrap(),
             WRITTEN_PAGE
@@ -1790,11 +1790,11 @@ mod tests {
         let vault = standard_space(dir.path());
         std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let member = "---\naliases:\n  - Sunset\nMine Collections:\n  - \"[[Photos]]\"\n  - \"[[Archive]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.element_path("Cards/Sunset"), member).unwrap();
+        std::fs::write(vault.element_path("Elements/Sunset"), member).unwrap();
         let locked = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nLocked\n";
-        std::fs::write(vault.element_path("Cards/Locked"), locked).unwrap();
+        std::fs::write(vault.element_path("Elements/Locked"), locked).unwrap();
         let state = app_state(&vault);
-        let locked_path = vault.element_path("Cards/Locked");
+        let locked_path = vault.element_path("Elements/Locked");
         std::fs::set_permissions(&locked_path, std::fs::Permissions::from_mode(0o000)).unwrap();
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1807,17 +1807,17 @@ mod tests {
             outcome.unwrap(),
             CollectionDeleted {
                 deleted: true,
-                kept_links: vec!["Cards/Locked".to_string()],
+                kept_links: vec!["Elements/Locked".to_string()],
             }
         );
         assert!(!vault.element_path("Collections/Photos").exists());
         assert_eq!(
-            std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Elements/Sunset")).unwrap(),
             "---\naliases:\n  - Sunset\nMine Collections:\n  - \"[[Archive]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n"
         );
         assert_eq!(std::fs::read_to_string(&locked_path).unwrap(), locked);
         assert_eq!(
-            index::get_element(&vs.conn, "Cards/Sunset").unwrap().unwrap().tags,
+            index::get_element(&vs.conn, "Elements/Sunset").unwrap().unwrap().tags,
             Vec::<String>::new(),
             "Archive has no page, so the index shows no membership"
         );
@@ -1875,7 +1875,7 @@ mod tests {
         let vault = standard_space(dir.path());
         std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let member = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.element_path("Cards/Sunset"), member).unwrap();
+        std::fs::write(vault.element_path("Elements/Sunset"), member).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1889,7 +1889,7 @@ mod tests {
             std::fs::read_to_string(vault.element_path("Collections/Photos")).unwrap(),
             WRITTEN_PAGE
         );
-        assert_eq!(std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap(), member);
+        assert_eq!(std::fs::read_to_string(vault.element_path("Elements/Sunset")).unwrap(), member);
         assert_eq!(
             index::list_channels(&vs.conn)
                 .unwrap()
@@ -1910,7 +1910,7 @@ mod tests {
         std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let state = app_state(&vault);
         let late = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nLate\n";
-        std::fs::write(vault.element_path("Cards/Late"), late).unwrap();
+        std::fs::write(vault.element_path("Elements/Late"), late).unwrap();
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
         let vs = guard.as_ref().unwrap();
@@ -1918,7 +1918,7 @@ mod tests {
         rename_channel_inner(None, &vs.conn, &vs.vault, "Photos", "Pictures").unwrap();
 
         assert_eq!(
-            std::fs::read_to_string(vault.element_path("Cards/Late")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Elements/Late")).unwrap(),
             late.replace("[[Photos]]", "[[Pictures]]")
         );
     }
@@ -2126,7 +2126,7 @@ mod tests {
         let vault = standard_space(dir.path());
         std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let element = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.element_path("Cards/Sunset"), element).unwrap();
+        std::fs::write(vault.element_path("Elements/Sunset"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -2146,7 +2146,7 @@ mod tests {
             WRITTEN_PAGE
         );
         assert_eq!(
-            std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Elements/Sunset")).unwrap(),
             element.replace("[[Photos]]", "[[photos]]")
         );
         let tags: Vec<String> =

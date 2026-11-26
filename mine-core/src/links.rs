@@ -324,7 +324,7 @@ impl LinkIndex {
 /// (SPEC_AUDIT_FIXES.md, Ф3).
 ///
 /// A link names a note the way Obsidian resolves it: `[[Foo]]` names
-/// `Cards/Foo.md` as much as `[[Cards/Foo]]` does. Comparing link text with
+/// `Elements/Foo.md` as much as `[[Elements/Foo]]` does. Comparing link text with
 /// the old path misses the short form, which is the form Obsidian writes.
 #[derive(Debug, Clone)]
 pub struct NoteMoves {
@@ -463,7 +463,7 @@ impl NoteMoves {
 }
 
 /// The Markdown path from the note at `note` to the file at `target`, both
-/// relative to the space's root: `../Media/a.jpg` from `Cards/Foo.md` to
+/// relative to the space's root: `../Media/a.jpg` from `Elements/Foo.md` to
 /// `Media/a.jpg`. Folders are compared in one Unicode normalization; the
 /// target's own spelling is written.
 #[must_use]
@@ -490,7 +490,7 @@ pub fn relative_markdown_path(note: &str, target: &str) -> String {
 }
 
 /// The name a note answers to in an Obsidian link: the last segment of its
-/// path without `.md`, in NFC (`Cards/Foo` gives `Foo`).
+/// path without `.md`, in NFC (`Elements/Foo` gives `Foo`).
 ///
 /// An Obsidian target resolves only to notes whose last segment it names
 /// (`LinkIndex::resolve_obsidian_target` compares exact paths, path suffixes
@@ -515,7 +515,7 @@ pub fn obsidian_target_name_keys(raw_target: &str) -> Vec<String> {
     let Some(target) = parse_target(raw_target, LinkSyntax::Obsidian) else {
         return Vec::new();
     };
-    // A path from the note's folder (`../Cards/Foo`) still ends in the name.
+    // A path from the note's folder (`../Elements/Foo`) still ends in the name.
     let mut path = target.strip_prefix('/').unwrap_or(&target);
     while let Some(rest) = path.strip_prefix("../") {
         path = rest;
@@ -626,9 +626,9 @@ mod tests {
     /// forms, nested folders, a note and a picture of one name.
     const KEPT_FILES: &[&str] = &[
         "Top.md",
-        "Cards/Foo.md",
-        "Cards/Sub/Foo.md",
-        "Cards/foo.md",
+        "Elements/Foo.md",
+        "Elements/Sub/Foo.md",
+        "Elements/foo.md",
         "Media/Foo.jpg",
         "Media/Sub/Deep/clip.mp4",
         "Media/\u{439}.png",
@@ -655,7 +655,7 @@ mod tests {
         assert_eq!(forward, built);
         assert_eq!(backward, built);
         assert_eq!(
-            forward.resolve("Cards/Note.md", "Top", LinkSyntax::Obsidian),
+            forward.resolve("Elements/Note.md", "Top", LinkSyntax::Obsidian),
             LinkResolution::Resolved("Top.md".to_string())
         );
     }
@@ -697,11 +697,11 @@ mod tests {
     #[test]
     fn a_short_link_to_a_moved_note_is_retargeted() {
         let moves = NoteMoves::new(
-            ["Cards/Foo.md", "Cards/Other.md", "Media/Foo.jpg"],
-            &[("Cards/Foo.md".to_string(), "Cards/Bar.md".to_string())],
+            ["Elements/Foo.md", "Elements/Other.md", "Media/Foo.jpg"],
+            &[("Elements/Foo.md".to_string(), "Elements/Bar.md".to_string())],
         );
         assert_eq!(moves.retarget("Foo"), Some("Bar".to_string()));
-        assert_eq!(moves.retarget("Cards/Foo"), Some("Bar".to_string()));
+        assert_eq!(moves.retarget("Elements/Foo"), Some("Bar".to_string()));
         assert_eq!(moves.retarget("Foo.md"), Some("Bar.md".to_string()));
         assert_eq!(moves.retarget("Other"), None);
         assert_eq!(moves.retarget("Foo.jpg"), None);
@@ -734,23 +734,23 @@ mod tests {
 
     #[test]
     fn a_markdown_link_to_a_note_may_omit_its_extension_or_be_encoded() {
-        let index = LinkIndex::new(["Cards/Foo Bar.md", "Cards/Foo.v1.md", "Media/Foo.jpg"]);
+        let index = LinkIndex::new(["Elements/Foo Bar.md", "Elements/Foo.v1.md", "Media/Foo.jpg"]);
         assert_eq!(
-            index.resolve("Cards/x.md", "Foo%20Bar", LinkSyntax::Markdown),
-            LinkResolution::Resolved("Cards/Foo Bar.md".into())
+            index.resolve("Elements/x.md", "Foo%20Bar", LinkSyntax::Markdown),
+            LinkResolution::Resolved("Elements/Foo Bar.md".into())
         );
         assert_eq!(
-            index.resolve("Cards/x.md", "Foo.v1", LinkSyntax::Markdown),
-            LinkResolution::Resolved("Cards/Foo.v1.md".into())
+            index.resolve("Elements/x.md", "Foo.v1", LinkSyntax::Markdown),
+            LinkResolution::Resolved("Elements/Foo.v1.md".into())
         );
         assert_eq!(
-            index.resolve("Cards/x.md", "../Media/Foo\\(1\\).jpg", LinkSyntax::Markdown),
+            index.resolve("Elements/x.md", "../Media/Foo\\(1\\).jpg", LinkSyntax::Markdown),
             LinkResolution::Missing
         );
-        let moves = NoteMoves::new(["Cards/Foo Bar.md"], &[("Cards/Foo Bar.md".into(), "Cards/Baz.md".into())]);
+        let moves = NoteMoves::new(["Elements/Foo Bar.md"], &[("Elements/Foo Bar.md".into(), "Elements/Baz.md".into())]);
         assert!(moves.may_be_linked_from("[f](Foo%20Bar.md)"));
         assert!(!moves.may_be_linked_from("[f](Other%20Note.md)"));
-        assert_eq!(relative_markdown_path("Cards/Foo.md", "Media/a.jpg"), "../Media/a.jpg");
+        assert_eq!(relative_markdown_path("Elements/Foo.md", "Media/a.jpg"), "../Media/a.jpg");
         assert_eq!(relative_markdown_path("Foo.md", "Media/a.jpg"), "Media/a.jpg");
         assert_eq!(relative_markdown_path("A/B/Foo.md", "A/C/x.md"), "../C/x.md");
     }
@@ -758,29 +758,29 @@ mod tests {
     #[test]
     fn a_new_name_shared_with_another_note_keeps_its_folder() {
         let moves = NoteMoves::new(
-            ["Cards/Foo.md", "Archive/Bar.md"],
-            &[("Cards/Foo.md".to_string(), "Cards/Bar.md".to_string())],
+            ["Elements/Foo.md", "Archive/Bar.md"],
+            &[("Elements/Foo.md".to_string(), "Elements/Bar.md".to_string())],
         );
-        assert_eq!(moves.retarget("Foo"), Some("Cards/Bar".to_string()));
+        assert_eq!(moves.retarget("Foo"), Some("Elements/Bar".to_string()));
     }
 
     #[test]
     fn an_ambiguous_link_is_left_alone() {
         let moves = NoteMoves::new(
-            ["Cards/Foo.md", "Archive/Foo.md"],
-            &[("Cards/Foo.md".to_string(), "Cards/Bar.md".to_string())],
+            ["Elements/Foo.md", "Archive/Foo.md"],
+            &[("Elements/Foo.md".to_string(), "Elements/Bar.md".to_string())],
         );
         assert_eq!(moves.retarget("Foo"), None);
-        assert_eq!(moves.retarget("Cards/Foo"), Some("Bar".to_string()));
+        assert_eq!(moves.retarget("Elements/Foo"), Some("Bar".to_string()));
     }
 
     #[test]
     fn merged_notes_all_point_to_the_merged_note() {
         let moves = NoteMoves::new(
-            ["Cards/A.md", "Cards/B.md", "Cards/C.md"],
+            ["Elements/A.md", "Elements/B.md", "Elements/C.md"],
             &[
-                ("Cards/A.md".to_string(), "Cards/A — merged.md".to_string()),
-                ("Cards/B.md".to_string(), "Cards/A — merged.md".to_string()),
+                ("Elements/A.md".to_string(), "Elements/A — merged.md".to_string()),
+                ("Elements/B.md".to_string(), "Elements/A — merged.md".to_string()),
             ],
         );
         assert_eq!(moves.retarget("A"), Some("A — merged".to_string()));
@@ -792,11 +792,11 @@ mod tests {
     fn a_hash_inside_a_file_name_is_part_of_the_name() {
         let index = LinkIndex::new([
             "Media/Force-directed #touchdesigner graph (video 1).mp4",
-            "Cards/Заметка.md",
+            "Elements/Заметка.md",
         ]);
         assert_eq!(
             index.resolve(
-                "Cards/Force-directed #touchdesigner graph.md",
+                "Elements/Force-directed #touchdesigner graph.md",
                 "Force-directed #touchdesigner graph (video 1).mp4",
                 LinkSyntax::Obsidian
             ),
@@ -813,19 +813,19 @@ mod tests {
     fn unique_name_survives_move_and_shortest_path_disambiguates() {
         let index = LinkIndex::new(["A/photo.jpg", "B/photo.jpg", "Moved/Заметка.md"]);
         assert_eq!(
-            index.resolve("Cards/element.md", "Заметка", LinkSyntax::Obsidian),
+            index.resolve("Elements/element.md", "Заметка", LinkSyntax::Obsidian),
             LinkResolution::Resolved("Moved/Заметка.md".into())
         );
         assert_eq!(
             index.resolve(
-                "Cards/element.md",
+                "Elements/element.md",
                 "Old/Заметка#Раздел|Текст",
                 LinkSyntax::Obsidian
             ),
             LinkResolution::Resolved("Moved/Заметка.md".into())
         );
         assert_eq!(
-            index.resolve("Cards/element.md", "photo.jpg", LinkSyntax::Obsidian),
+            index.resolve("Elements/element.md", "photo.jpg", LinkSyntax::Obsidian),
             LinkResolution::Ambiguous(vec!["A/photo.jpg".into(), "B/photo.jpg".into()])
         );
         assert_eq!(
@@ -882,8 +882,8 @@ mod tests {
                 Some(path)
             );
             let expected = LinkResolution::Resolved(file.into());
-            assert_eq!(index.resolve("Cards/x.md", written, LinkSyntax::Markdown), expected, "{written}");
-            assert_eq!(index.resolve("Cards/x.md", path, LinkSyntax::MarkdownPath), expected, "{path}");
+            assert_eq!(index.resolve("Elements/x.md", written, LinkSyntax::Markdown), expected, "{written}");
+            assert_eq!(index.resolve("Elements/x.md", path, LinkSyntax::MarkdownPath), expected, "{path}");
         }
     }
 
@@ -947,19 +947,19 @@ mod tests {
     fn strict_resolution_excludes_stale_basename_fallback() {
         let index = LinkIndex::new(["Design.md", "Nested/Design.md", "Moved/Note.v1.md"]);
         assert_eq!(
-            index.resolve_strict("Cards/Source.md", "Design", LinkSyntax::Obsidian),
+            index.resolve_strict("Elements/Source.md", "Design", LinkSyntax::Obsidian),
             LinkResolution::Resolved("Design.md".into())
         );
         assert_eq!(
-            index.resolve_strict("Cards/Source.md", "Note.v1", LinkSyntax::Obsidian),
+            index.resolve_strict("Elements/Source.md", "Note.v1", LinkSyntax::Obsidian),
             LinkResolution::Resolved("Moved/Note.v1.md".into())
         );
         assert_eq!(
-            index.resolve_strict("Cards/Source.md", "Old/Note.v1", LinkSyntax::Obsidian),
+            index.resolve_strict("Elements/Source.md", "Old/Note.v1", LinkSyntax::Obsidian),
             LinkResolution::Missing
         );
         assert_eq!(
-            index.resolve("Cards/Source.md", "Old/Note.v1", LinkSyntax::Obsidian),
+            index.resolve("Elements/Source.md", "Old/Note.v1", LinkSyntax::Obsidian),
             LinkResolution::Resolved("Moved/Note.v1.md".into())
         );
     }
@@ -986,23 +986,23 @@ mod tests {
 
     #[test]
     fn a_note_answers_to_the_last_segment_of_its_path() {
-        assert_eq!(note_name_key("Cards/Foo").as_deref(), Some("Foo"));
+        assert_eq!(note_name_key("Elements/Foo").as_deref(), Some("Foo"));
         assert_eq!(note_name_key("Foo").as_deref(), Some("Foo"));
-        assert_eq!(note_name_key("Cards/cafe\u{301}").as_deref(), Some("café"));
+        assert_eq!(note_name_key("Elements/cafe\u{301}").as_deref(), Some("café"));
         assert_eq!(note_name_key(""), None);
     }
 
     #[test]
     fn a_target_names_its_last_segment_without_fragment_alias_or_md() {
         assert_eq!(obsidian_target_name_keys("Foo"), vec!["Foo"]);
-        assert_eq!(obsidian_target_name_keys("Cards/Foo"), vec!["Foo"]);
+        assert_eq!(obsidian_target_name_keys("Elements/Foo"), vec!["Foo"]);
         assert_eq!(obsidian_target_name_keys("Foo#^abc"), vec!["Foo"]);
         assert_eq!(obsidian_target_name_keys("Foo|alias"), vec!["Foo"]);
         assert_eq!(obsidian_target_name_keys("Foo.md"), vec!["Foo", "Foo.md"]);
         assert_eq!(obsidian_target_name_keys("cafe\u{301}"), vec!["café"]);
         assert!(obsidian_target_name_keys("https://example.com/a").is_empty());
         assert!(obsidian_target_name_keys("").is_empty());
-        assert_eq!(obsidian_target_name_keys("../Cards/Foo"), vec!["Foo"]);
+        assert_eq!(obsidian_target_name_keys("../Elements/Foo"), vec!["Foo"]);
         assert_eq!(obsidian_target_name_keys("../../Foo|alias"), vec!["Foo"]);
     }
 
@@ -1048,19 +1048,19 @@ mod tests {
     #[test]
     fn resolution_among_named_candidates_equals_resolution_among_all_notes() {
         let notes = [
-            "Cards/Foo",
+            "Elements/Foo",
             "Archive/Foo",
-            "Cards/Bar",
-            "Cards/Deep/Baz",
+            "Elements/Bar",
+            "Elements/Deep/Baz",
             "Qux",
-            "Cards/cafe\u{301}",
+            "Elements/cafe\u{301}",
             "Collections/Ideas",
         ];
         let paths: Vec<String> = notes.iter().map(|note| format!("{note}.md")).collect();
         let everything = LinkIndex::new(&paths);
         let targets = [
             "Foo",
-            "Cards/Foo",
+            "Elements/Foo",
             "Archive/Foo#^id",
             "Bar|label",
             "Bar.md",
@@ -1072,7 +1072,7 @@ mod tests {
             "Missing",
             "Foo.md",
             "../Qux",
-            "../Cards/Bar",
+            "../Elements/Bar",
             "../Bar",
             "../../Qux",
         ];
@@ -1085,8 +1085,8 @@ mod tests {
                 .map(|(_, path)| path)
                 .collect();
             assert_eq!(
-                LinkIndex::new(candidates).resolve("Cards/Source.md", target, LinkSyntax::Obsidian),
-                everything.resolve("Cards/Source.md", target, LinkSyntax::Obsidian),
+                LinkIndex::new(candidates).resolve("Elements/Source.md", target, LinkSyntax::Obsidian),
+                everything.resolve("Elements/Source.md", target, LinkSyntax::Obsidian),
                 "target {target}"
             );
         }

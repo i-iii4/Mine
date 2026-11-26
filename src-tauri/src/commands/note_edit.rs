@@ -96,6 +96,9 @@ async fn save_note_body_unannounced(
     let (vault_id, vault) = tab_vault(state, webview).ok_or(NoteSaveError::NoVault)?;
     let preview_vault = vault.clone();
     let saved = tauri::async_runtime::spawn_blocking(move || {
+        // The folder of elements stays put while the note is written
+        // (SPEC_ELEMENT_NAMING.md, ЭН7.5).
+        let _hold = crate::storage::element_folder::hold_shared(&vault).map_err(NoteSaveError::internal)?;
         let conn = db::open_or_create(&vault.index_db_path()).map_err(NoteSaveError::internal)?;
         note_edit::save_note_body(&conn, &vault, &params)
     })
@@ -327,10 +330,10 @@ mod tests {
                 file_name: "Note.md".into(),
             },
             NoteEditError::SourceNotFound {
-                source_slug: "Cards/Note".into(),
+                source_slug: "Elements/Note".into(),
             },
             NoteEditError::NotAnElement {
-                source_slug: "Cards/Note".into(),
+                source_slug: "Elements/Note".into(),
             },
             NoteEditError::internal("cannot open /Users/someone/space/.mine/index.db"),
         ];
@@ -338,13 +341,13 @@ mod tests {
         for refusal in refusals {
             let tag = serde_json::to_value(&refusal).unwrap()["kind"].as_str().unwrap().to_string();
             assert_eq!(refusal.kind(), tag);
-            kinds.push(refused_edit("Cards/Note", refusal).kind());
+            kinds.push(refused_edit("Elements/Note", refusal).kind());
         }
         assert_eq!(
             log.lines(),
             kinds
                 .iter()
-                .map(|kind| (log::Level::Info, format!("begin_note_edit refused for Cards/Note: {kind}")))
+                .map(|kind| (log::Level::Info, format!("begin_note_edit refused for Elements/Note: {kind}")))
                 .collect::<Vec<_>>()
         );
     }

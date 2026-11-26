@@ -58,6 +58,14 @@ fn import_arena_channels_unannounced(
     // before the import's network and file IO. Holding the mutex across a
     // multi-channel import froze every other command for minutes; the import
     // runs on its own SQLite connection instead (mirrors start_background_sync).
+    // The folder of elements stays put from the layout read to the last
+    // imported note (SPEC_ELEMENT_NAMING.md, ЭН7.5). Taken before the
+    // session, as the move takes them.
+    let _hold = {
+        let space = state.space_for(webview.label()).ok_or(CommandError::NoVault)?;
+        crate::storage::element_folder::hold_shared(&space.layout()?)
+            .map_err(|error| CommandError::Internal(format!("{error:#}")))?
+    };
     let (vault, db_path) = {
         let space = state.space_for(webview.label()).ok_or(CommandError::NoVault)?;
         let vault_state = space

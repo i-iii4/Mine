@@ -20,7 +20,7 @@ function savedMarkdown(title: string, body: string, source: string): string {
   const reply = JSON.parse(core.execute_json(JSON.stringify({
     op: "capture",
     request: {
-      slug: "Cards/Meridian", frontmatter_type: "article", title, body, url,
+      slug: "Elements/Meridian", frontmatter_type: "article", title, body, url,
       author: null, source: "web-clipper", tags: [], saved_at: "2026-09-21T12:00:00Z",
       ...(source === "selection" ? { selection: true } : {}),
     },

@@ -40,12 +40,12 @@ const STAND = `
   window.__TAURI_INTERNALS__ = { invoke: async () => null };
   answerSwipeQuestion();
   const h = React.createElement;
-  const lookups = new NoteEmbedLookups('Cards/Stand');
+  const lookups = new NoteEmbedLookups('Elements/Stand');
   const image = () => null;
   createRoot(document.getElementById('root')).render(
     h('div', { id: 'pane', 'data-detail-scroll': '', style: { position: 'fixed', inset: 0, overflowX: 'hidden', overflowY: 'auto', padding: 40 } },
       h('div', { style: { maxWidth: 680 } },
-        h(ArticleMarkdown, { body: ${JSON.stringify(BODY)}, sourceSlug: 'Cards/Stand', vaultPath: '/vault', noteEmbeds: lookups, tasks: null, image, onOpenNote: () => undefined }),
+        h(ArticleMarkdown, { body: ${JSON.stringify(BODY)}, sourceSlug: 'Elements/Stand', vaultPath: '/vault', noteEmbeds: lookups, tasks: null, image, onOpenNote: () => undefined }),
         h('div', { id: 'clipped', style: { overflowX: 'hidden', height: 60 } }, h('div', { style: { width: 3000, height: 60 } }))),
       h('div', { style: { height: 2000 } })));
 `;

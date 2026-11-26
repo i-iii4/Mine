@@ -118,7 +118,7 @@ impl VaultLayout {
     /// Slug for a newly created element with the given base name.
     ///
     /// An element's identity is its vault-relative path, so the write layout is
-    /// applied here rather than at write time: `Cards/Note` under the standard
+    /// applied here rather than at write time: `Elements/Note` under the standard
     /// layout, plain `Note` on a flat vault. Everything downstream — writing,
     /// indexing, resolving — keeps treating the slug as the path it always was.
     pub fn new_element_slug(&self, name: &str) -> String {
@@ -164,8 +164,8 @@ impl VaultLayout {
     /// configured media folder.
     ///
     /// The file name is the element's base name, never its folder path: media is
-    /// referenced from frontmatter as a bare wikilink, so `Cards/Note` owns
-    /// `Media/Note.jpg`, not `Media/Cards/Note.jpg`. On a flat vault the media
+    /// referenced from frontmatter as a bare wikilink, so `Elements/Note` owns
+    /// `Media/Note.jpg`, not `Media/Elements/Note.jpg`. On a flat vault the media
     /// folder is the root and this is the historical `root/<slug>.<ext>`.
     ///
     /// Panics in debug builds if slug fails validation.
@@ -710,7 +710,7 @@ mod tests {
             &VaultWriteLayout::flat()
         );
 
-        std::fs::create_dir_all(dir.path().join("Cards")).unwrap();
+        std::fs::create_dir_all(dir.path().join("Elements")).unwrap();
         std::fs::create_dir_all(dir.path().join("Media")).unwrap();
         std::fs::create_dir_all(dir.path().join("Collections")).unwrap();
         assert_eq!(
@@ -725,7 +725,7 @@ mod tests {
         let layout = VaultLayout::new(dir.path().to_path_buf())
             .with_write_layout(VaultWriteLayout::standard());
 
-        assert_eq!(layout.new_element_slug("Note"), "Cards/Note");
+        assert_eq!(layout.new_element_slug("Note"), "Elements/Note");
         assert_eq!(
             layout.new_collection_slug("Каталоги"),
             "Collections/Каталоги"
@@ -759,10 +759,10 @@ mod tests {
         let layout = VaultLayout::new(dir.path().to_path_buf())
             .with_write_layout(VaultWriteLayout::standard());
 
-        // An element at `Cards/Note` owns `Media/Note.jpg`: the frontmatter
+        // An element at `Elements/Note` owns `Media/Note.jpg`: the frontmatter
         // reference is a bare wikilink, so nesting must not leak into it.
         assert_eq!(
-            layout.media_path("Cards/Note", "jpg"),
+            layout.media_path("Elements/Note", "jpg"),
             dir.path().join("Media/Note.jpg")
         );
     }
@@ -781,7 +781,7 @@ mod tests {
 
     #[test]
     fn write_layout_cannot_escape_the_vault_or_hide() {
-        for bad in ["../outside", "/etc", "Cards/../..", ".hidden"] {
+        for bad in ["../outside", "/etc", "Elements/../..", ".hidden"] {
             let result = VaultWriteLayout {
                 elements: bad.to_string(),
                 media: "Media".to_string(),
@@ -795,13 +795,13 @@ mod tests {
     #[test]
     fn nested_write_folders_are_allowed() {
         let layout = VaultWriteLayout {
-            elements: "Mine/Cards".to_string(),
+            elements: "Mine/Elements".to_string(),
             media: "Mine/Media".to_string(),
             collections: "Mine/Collections".to_string(),
         }
         .validate()
         .unwrap();
-        assert_eq!(layout.elements, "Mine/Cards");
+        assert_eq!(layout.elements, "Mine/Elements");
     }
 
     // ── resolve_element_name_conflict ──────────────────────────────────────
@@ -812,10 +812,10 @@ mod tests {
 
     #[test]
     fn element_name_conflict_sees_an_element_that_lives_in_the_elements_folder() {
-        // The bug this exists for: the vault holds `Cards/Inspora`, the name
+        // The bug this exists for: the vault holds `Elements/Inspora`, the name
         // asked for is `Inspora`, and a bare comparison finds nothing — so the
         // clipper kept the taken name and failed to create the file.
-        let existing: HashSet<String> = ["Cards/Inspora".to_string()].into_iter().collect();
+        let existing: HashSet<String> = ["Elements/Inspora".to_string()].into_iter().collect();
         assert_eq!(
             resolve_element_name_conflict(&standard_layout(), "Inspora", &existing).unwrap(),
             "Inspora (2)",
@@ -836,8 +836,8 @@ mod tests {
     #[test]
     fn element_name_conflict_keeps_counting_until_both_paths_are_free() {
         let existing: HashSet<String> = [
-            "Cards/Shot".to_string(),
-            "Cards/Shot (2)".to_string(),
+            "Elements/Shot".to_string(),
+            "Elements/Shot (2)".to_string(),
             "Media/Shot (3)".to_string(),
         ]
         .into_iter()

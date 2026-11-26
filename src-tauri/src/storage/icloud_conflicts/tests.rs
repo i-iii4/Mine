@@ -257,10 +257,10 @@ fn a_scan_without_its_last_line_is_refused_and_a_told_failure_is_kept() {
 #[test]
 fn a_full_pass_records_what_the_helper_found_and_forgets_the_rest() {
     let fixture = Fixture::new();
-    let conflicted = fixture.note("Cards/Note.md", NOTE);
-    let unanswered = fixture.note("Cards/Busy.md", NOTE);
+    let conflicted = fixture.note("Elements/Note.md", NOTE);
+    let unanswered = fixture.note("Elements/Busy.md", NOTE);
     fixture.note("Plain.md", NOTE);
-    fixture.record(&["Gone.md", "Plain.md", "Cards/Busy.md"]);
+    fixture.record(&["Gone.md", "Plain.md", "Elements/Busy.md"]);
     fixture.answer_scan(&[conflict_line(&conflicted)], &[&unanswered]);
 
     let outcome = run_check(
@@ -275,7 +275,7 @@ fn a_full_pass_records_what_the_helper_found_and_forgets_the_rest() {
     assert_eq!(outcome, CheckOutcome { changed: true, count: 2 });
     let mut asked = fixture.scan_input();
     asked.sort();
-    let mut expected: Vec<String> = ["Cards/Busy.md", "Cards/Note.md", "Plain.md"]
+    let mut expected: Vec<String> = ["Elements/Busy.md", "Elements/Note.md", "Plain.md"]
         .iter()
         .map(|relative| fixture.vault.root().join(relative).to_string_lossy().into_owned())
         .collect();
@@ -283,14 +283,14 @@ fn a_full_pass_records_what_the_helper_found_and_forgets_the_rest() {
     assert_eq!(asked, expected);
     assert_eq!(
         vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(),
-        vec!["Cards/Note.md", "Cards/Busy.md"]
+        vec!["Elements/Note.md", "Elements/Busy.md"]
     );
 }
 
 #[test]
 fn a_watcher_batch_checks_only_its_notes() {
     let fixture = Fixture::new();
-    let changed = fixture.note("Cards/Note.md", NOTE);
+    let changed = fixture.note("Elements/Note.md", NOTE);
     fixture.record(&["Other.md"]);
     fixture.answer_scan(&[conflict_line(&changed)], &[]);
     let media = fixture.vault.root().join("Media/photo.jpg");
@@ -313,10 +313,10 @@ fn a_watcher_batch_checks_only_its_notes() {
 #[test]
 fn the_list_reads_versions_again_and_drops_conflicts_resolved_elsewhere() {
     let fixture = Fixture::new();
-    let conflicted = fixture.note("Cards/Note.md", NOTE);
+    let conflicted = fixture.note("Elements/Note.md", NOTE);
     let unanswered = fixture.note("Busy.md", NOTE);
     fixture.note("Resolved.md", NOTE);
-    fixture.record(&["Cards/Note.md", "Busy.md", "Resolved.md"]);
+    fixture.record(&["Elements/Note.md", "Busy.md", "Resolved.md"]);
     fixture.answer_scan(&[conflict_line(&conflicted)], &[&unanswered]);
 
     let list = list_conflicts(&fixture.conn, &fixture.vault, &fixture.helper).unwrap();
@@ -326,7 +326,7 @@ fn the_list_reads_versions_again_and_drops_conflicts_resolved_elsewhere() {
     let conflict = list
         .conflicts
         .iter()
-        .find(|conflict| conflict.path == "Cards/Note.md")
+        .find(|conflict| conflict.path == "Elements/Note.md")
         .unwrap();
     assert_eq!(conflict.name, "Note");
     assert!(!conflict.unanswered);
@@ -339,7 +339,7 @@ fn the_list_reads_versions_again_and_drops_conflicts_resolved_elsewhere() {
     assert!(busy.versions.is_empty());
     assert_eq!(
         vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(),
-        vec!["Busy.md", "Cards/Note.md"]
+        vec!["Busy.md", "Elements/Note.md"]
     );
 }
 
@@ -347,7 +347,7 @@ fn the_list_reads_versions_again_and_drops_conflicts_resolved_elsewhere() {
 
 #[test]
 fn keeping_the_version_in_the_folder_trashes_the_others_in_both_layouts() {
-    for relative in ["Note.md", "Cards/Note.md"] {
+    for relative in ["Note.md", "Elements/Note.md"] {
         let fixture = Fixture::new();
         fixture.conflict(relative);
         let folder = relative.strip_suffix("Note.md").unwrap();
@@ -373,7 +373,7 @@ fn keeping_the_version_in_the_folder_trashes_the_others_in_both_layouts() {
 
 #[test]
 fn keeping_a_hidden_version_puts_it_in_the_note_in_both_layouts() {
-    for relative in ["Note.md", "Cards/Note.md"] {
+    for relative in ["Note.md", "Elements/Note.md"] {
         let fixture = Fixture::new();
         fixture.conflict(relative);
         let folder = relative.strip_suffix("Note.md").unwrap();
@@ -406,7 +406,7 @@ fn keeping_a_hidden_version_puts_it_in_the_note_in_both_layouts() {
 
 #[test]
 fn keeping_all_puts_every_version_next_to_the_note_in_both_layouts() {
-    for relative in ["Note.md", "Cards/Note.md"] {
+    for relative in ["Note.md", "Elements/Note.md"] {
         let fixture = Fixture::new();
         fixture.conflict(relative);
         let folder = relative.strip_suffix("Note.md").unwrap();
@@ -433,15 +433,15 @@ fn keeping_all_puts_every_version_next_to_the_note_in_both_layouts() {
 #[test]
 fn a_taken_name_gives_the_separate_note_a_free_one() {
     let fixture = Fixture::new();
-    fixture.conflict("Cards/Note.md");
+    fixture.conflict("Elements/Note.md");
     let laptop = separate_name("Note", "i_iii’s MacBook Pro", "2026-10-10T12:54:00Z");
     // The same name elsewhere in the space takes it too: names are unique
     // in the whole space.
     fixture.note(&format!("Archive/{laptop}"), "someone's note");
 
-    let resolution = fixture.resolve("Cards/Note.md", ConflictChoice::KeepAll, &["tok-a", "tok-b"]).unwrap();
+    let resolution = fixture.resolve("Elements/Note.md", ConflictChoice::KeepAll, &["tok-a", "tok-b"]).unwrap();
 
-    let expected = format!("Cards/{} (2).md", laptop.strip_suffix(".md").unwrap());
+    let expected = format!("Elements/{} (2).md", laptop.strip_suffix(".md").unwrap());
     assert_eq!(resolution.kept_separately[0], expected);
     assert_eq!(fixture.read(&expected), VERSION_A);
     assert_eq!(fixture.read(&format!("Archive/{laptop}")), "someone's note");
@@ -450,61 +450,61 @@ fn a_taken_name_gives_the_separate_note_a_free_one() {
 #[test]
 fn a_note_edited_after_it_was_read_refuses_and_changes_nothing() {
     let fixture = Fixture::new();
-    fixture.conflict("Cards/Note.md");
+    fixture.conflict("Elements/Note.md");
     fixture.edit_on_read();
 
     let refused = fixture.resolve(
-        "Cards/Note.md",
+        "Elements/Note.md",
         ConflictChoice::KeepVersion { token: Some("tok-a".into()) },
         &["tok-a", "tok-b"],
     );
 
     assert!(matches!(refused, Err(VaultConflictError::SourceChanged { .. })), "{refused:?}");
-    assert!(fixture.read("Cards/Note.md").ends_with(" edited meanwhile"));
-    assert_eq!(fixture.files(), vec!["Cards/Note.md"]);
+    assert!(fixture.read("Elements/Note.md").ends_with(" edited meanwhile"));
+    assert_eq!(fixture.files(), vec!["Elements/Note.md"]);
     assert!(fixture.settled().is_empty());
-    assert_eq!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(), vec!["Cards/Note.md"]);
+    assert_eq!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(), vec!["Elements/Note.md"]);
 }
 
 #[test]
 fn other_versions_than_the_window_showed_refuse_and_change_nothing() {
     let fixture = Fixture::new();
-    fixture.conflict("Cards/Note.md");
+    fixture.conflict("Elements/Note.md");
 
     for shown in [&["tok-a"][..], &["tok-a", "tok-b", "tok-c"][..]] {
-        let refused = fixture.resolve("Cards/Note.md", ConflictChoice::KeepAll, shown);
+        let refused = fixture.resolve("Elements/Note.md", ConflictChoice::KeepAll, shown);
         assert!(matches!(refused, Err(VaultConflictError::VersionsChanged { .. })), "{refused:?}");
     }
     let refused = fixture.resolve(
-        "Cards/Note.md",
+        "Elements/Note.md",
         ConflictChoice::KeepVersion { token: Some("tok-c".into()) },
         &["tok-a", "tok-b"],
     );
     assert!(matches!(refused, Err(VaultConflictError::VersionsChanged { .. })), "{refused:?}");
 
-    assert_eq!(fixture.read("Cards/Note.md"), NOTE);
-    assert_eq!(fixture.files(), vec!["Cards/Note.md"]);
+    assert_eq!(fixture.read("Elements/Note.md"), NOTE);
+    assert_eq!(fixture.files(), vec!["Elements/Note.md"]);
     assert!(fixture.settled().is_empty());
-    assert_eq!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(), vec!["Cards/Note.md"]);
+    assert_eq!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(), vec!["Elements/Note.md"]);
 }
 
 #[test]
 fn a_failed_settle_keeps_the_conflict_and_the_retry_passes() {
     let fixture = Fixture::new();
-    fixture.conflict("Cards/Note.md");
+    fixture.conflict("Elements/Note.md");
     fixture.fail_next_settle();
     let keep_laptop = || ConflictChoice::KeepVersion { token: Some("tok-a".into()) };
 
-    let failed = fixture.resolve("Cards/Note.md", keep_laptop(), &["tok-a", "tok-b"]);
+    let failed = fixture.resolve("Elements/Note.md", keep_laptop(), &["tok-a", "tok-b"]);
 
     assert!(matches!(failed, Err(VaultConflictError::HelperFailed { .. })), "{failed:?}");
-    assert_eq!(fixture.read("Cards/Note.md"), VERSION_A);
-    assert_eq!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(), vec!["Cards/Note.md"]);
+    assert_eq!(fixture.read("Elements/Note.md"), VERSION_A);
+    assert_eq!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(), vec!["Elements/Note.md"]);
 
-    fixture.resolve("Cards/Note.md", keep_laptop(), &["tok-a", "tok-b"]).unwrap();
+    fixture.resolve("Elements/Note.md", keep_laptop(), &["tok-a", "tok-b"]).unwrap();
 
-    assert_eq!(fixture.read("Cards/Note.md"), VERSION_A);
-    assert_eq!(fixture.files(), vec!["Cards/Note.md"]);
+    assert_eq!(fixture.read("Elements/Note.md"), VERSION_A);
+    assert_eq!(fixture.files(), vec!["Elements/Note.md"]);
     assert_eq!(fixture.settled().len(), 1);
     assert!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap().is_empty());
 }
@@ -512,10 +512,10 @@ fn a_failed_settle_keeps_the_conflict_and_the_retry_passes() {
 #[test]
 fn only_a_recorded_note_of_the_space_is_resolved() {
     let fixture = Fixture::new();
-    fixture.conflict("Cards/Note.md");
+    fixture.conflict("Elements/Note.md");
     fixture.note("Other.md", NOTE);
 
-    for path in ["", "/etc/hosts.md", "../Note.md", "Cards/../Note.md", "Cards/Note.txt"] {
+    for path in ["", "/etc/hosts.md", "../Note.md", "Elements/../Note.md", "Elements/Note.txt"] {
         let refused = fixture.resolve(path, ConflictChoice::KeepAll, &["tok-a", "tok-b"]);
         assert!(matches!(refused, Err(VaultConflictError::InvalidPath { .. })), "{path}: {refused:?}");
     }
@@ -552,19 +552,19 @@ fn a_separate_note_is_named_by_device_and_local_minute() {
 #[test]
 fn keeping_all_again_after_a_failed_settle_makes_one_set_of_separate_notes() {
     let fixture = Fixture::new();
-    fixture.conflict("Cards/Note.md");
+    fixture.conflict("Elements/Note.md");
     fixture.fail_next_settle();
 
-    let failed = fixture.resolve("Cards/Note.md", ConflictChoice::KeepAll, &["tok-a", "tok-b"]);
+    let failed = fixture.resolve("Elements/Note.md", ConflictChoice::KeepAll, &["tok-a", "tok-b"]);
     assert!(matches!(failed, Err(VaultConflictError::HelperFailed { .. })), "{failed:?}");
 
     let resolution = fixture
-        .resolve("Cards/Note.md", ConflictChoice::KeepAll, &["tok-a", "tok-b"])
+        .resolve("Elements/Note.md", ConflictChoice::KeepAll, &["tok-a", "tok-b"])
         .unwrap();
 
-    let laptop = format!("Cards/{}", separate_name("Note", "i_iii’s MacBook Pro", "2026-10-10T12:54:00Z"));
-    let unknown = format!("Cards/{}", separate_name("Note", "another device", "2026-10-09T07:05:00Z"));
-    let mut expected = vec!["Cards/Note.md".to_string(), laptop.clone(), unknown.clone()];
+    let laptop = format!("Elements/{}", separate_name("Note", "i_iii’s MacBook Pro", "2026-10-10T12:54:00Z"));
+    let unknown = format!("Elements/{}", separate_name("Note", "another device", "2026-10-09T07:05:00Z"));
+    let mut expected = vec!["Elements/Note.md".to_string(), laptop.clone(), unknown.clone()];
     expected.sort();
     assert_eq!(fixture.files(), expected);
     assert_eq!(resolution.kept_separately, vec![laptop, unknown]);
@@ -577,7 +577,7 @@ fn keeping_all_again_after_a_failed_settle_makes_one_set_of_separate_notes() {
 #[test]
 fn a_line_mine_cannot_read_does_not_fail_the_pass() {
     let fixture = Fixture::new();
-    let conflicted = fixture.note("Cards/Note.md", NOTE);
+    let conflicted = fixture.note("Elements/Note.md", NOTE);
     fixture.note("Busy.md", NOTE);
     fixture.record(&["Busy.md"]);
     let mut text = format!("{}\n", conflict_line(&conflicted));
@@ -597,7 +597,7 @@ fn a_line_mine_cannot_read_does_not_fail_the_pass() {
     assert_eq!(outcome.count, 2);
     assert_eq!(
         vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(),
-        vec!["Cards/Note.md", "Busy.md"]
+        vec!["Elements/Note.md", "Busy.md"]
     );
 }
 
@@ -607,17 +607,17 @@ fn a_line_mine_cannot_read_does_not_fail_the_pass() {
 #[test]
 fn a_settle_that_leaves_versions_keeps_the_conflict() {
     let fixture = Fixture::new();
-    fixture.conflict("Cards/Note.md");
+    fixture.conflict("Elements/Note.md");
     fixture.settle_partly();
 
     let refused = fixture.resolve(
-        "Cards/Note.md",
+        "Elements/Note.md",
         ConflictChoice::KeepVersion { token: None },
         &["tok-a", "tok-b"],
     );
 
     assert!(matches!(refused, Err(VaultConflictError::HelperFailed { .. })), "{refused:?}");
-    assert_eq!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(), vec!["Cards/Note.md"]);
+    assert_eq!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap(), vec!["Elements/Note.md"]);
 }
 
 /// Е5.12: a recorded conflict the helper cannot answer for is in the list:
@@ -625,9 +625,9 @@ fn a_settle_that_leaves_versions_keeps_the_conflict() {
 #[test]
 fn a_conflict_the_helper_cannot_answer_for_is_listed() {
     let fixture = Fixture::new();
-    let conflicted = fixture.note("Cards/Note.md", NOTE);
+    let conflicted = fixture.note("Elements/Note.md", NOTE);
     let unanswered = fixture.note("Busy.md", NOTE);
-    fixture.record(&["Cards/Note.md", "Busy.md"]);
+    fixture.record(&["Elements/Note.md", "Busy.md"]);
     fixture.answer_scan(&[conflict_line(&conflicted)], &[&unanswered]);
 
     let list = list_conflicts(&fixture.conn, &fixture.vault, &fixture.helper).unwrap();
@@ -659,7 +659,7 @@ fn local_space() -> (tempfile::TempDir, VaultLayout, Connection, Vec<PathBuf>) {
     let dir = tempfile::tempdir().unwrap();
     let root = std::fs::canonicalize(dir.path()).unwrap();
     let vault = VaultLayout::with_derived_root(root.join("space"), root.join("derived"));
-    let notes: Vec<PathBuf> = ["Cards/Note.md", "Cards/Café ü.md", "Plain note.md"]
+    let notes: Vec<PathBuf> = ["Elements/Note.md", "Elements/Café ü.md", "Plain note.md"]
         .iter()
         .map(|relative| {
             let path = vault.root().join(relative);
@@ -695,7 +695,7 @@ fn the_real_helper_finds_no_conflict_in_local_notes() {
 #[test]
 fn the_real_helper_clears_a_conflict_that_has_no_versions_any_more() {
     let (_dir, vault, conn, _notes) = local_space();
-    let set: BTreeSet<String> = ["Cards/Note.md".to_string()].into();
+    let set: BTreeSet<String> = ["Elements/Note.md".to_string()].into();
     vault_conflicts::apply_check(
         &conn,
         CheckResult { checked: &set, found: &set, inventory: None },
@@ -706,7 +706,7 @@ fn the_real_helper_clears_a_conflict_that_has_no_versions_any_more() {
     let list = list_conflicts(&conn, &vault, &real_helper()).unwrap();
 
     assert!(list.conflicts.is_empty(), "{list:?}");
-    assert_eq!(list.removed, vec!["Cards/Note.md".to_string()]);
+    assert_eq!(list.removed, vec!["Elements/Note.md".to_string()]);
     assert!(vault_conflicts::list_conflict_paths(&conn).unwrap().is_empty());
 }
 

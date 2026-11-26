@@ -191,6 +191,32 @@ impl EditSessions {
         }
     }
 
+    /// The notes of the space `vault_id` whose slug starts with `from` now
+    /// start with `to`: the folder of elements moved
+    /// (SPEC_ELEMENT_NAMING.md, ЭН7.4, step 6). Their sessions follow.
+    pub fn rename_prefix(&self, vault_id: &str, from: &str, to: &str) {
+        let moved: Vec<String> = self
+            .registry()
+            .sessions
+            .iter()
+            .filter(|((_, slug), session)| session.vault_id == vault_id && slug.starts_with(from))
+            .map(|((_, slug), _)| slug.clone())
+            .collect();
+        for slug in moved {
+            self.rename(vault_id, &slug, &format!("{to}{}", &slug[from.len()..]));
+        }
+    }
+
+    /// Whether a page holds edits of a note of the space `vault_id` not yet
+    /// in its file: the folder of elements does not move meanwhile (ЭН7.4,
+    /// step 1).
+    pub fn space_has_unsaved(&self, vault_id: &str) -> bool {
+        self.registry()
+            .sessions
+            .values()
+            .any(|session| session.vault_id == vault_id && session.unsaved)
+    }
+
     /// Which of `labels` have a session with unsaved edits.
     pub fn unsaved_pages(&self, labels: &[String]) -> Vec<String> {
         let registry = self.registry();
@@ -797,16 +823,16 @@ mod tests {
     #[test]
     fn every_note_changed_sent_is_logged_with_its_pages() {
         let space = space();
-        std::fs::create_dir_all(space.vault.root().join("Cards")).unwrap();
-        std::fs::write(space.vault.element_path("Cards/Note"), "private words\n").unwrap();
+        std::fs::create_dir_all(space.vault.root().join("Elements")).unwrap();
+        std::fs::write(space.vault.element_path("Elements/Note"), "private words\n").unwrap();
         let sessions = EditSessions::default();
-        sessions.begin("tab-a", "space-x", "Cards/Note");
-        sessions.begin("tab-b", "space-x", "Cards/Note");
-        let mut news = note_changes(&sessions, "space-x", &space.vault, labels(&["Cards/Note"]), None);
+        sessions.begin("tab-a", "space-x", "Elements/Note");
+        sessions.begin("tab-b", "space-x", "Elements/Note");
+        let mut news = note_changes(&sessions, "space-x", &space.vault, labels(&["Elements/Note"]), None);
         news.push((
             Vec::new(),
             NoteChangedPayload {
-                slug: "Cards/Unwatched".into(),
+                slug: "Elements/Unwatched".into(),
                 body_hash: "hash".into(),
             },
         ));
@@ -817,13 +843,13 @@ mod tests {
             sent.push((labels, payload.slug));
         });
 
-        assert_eq!(sent, vec![(labels(&["tab-a", "tab-b"]), "Cards/Note".to_string())]);
+        assert_eq!(sent, vec![(labels(&["tab-a", "tab-b"]), "Elements/Note".to_string())]);
         let lines = log.lines();
         assert_eq!(
             lines,
             vec![(
                 log::Level::Info,
-                "note-changed for Cards/Note to 2 page(s) after an outside write".to_string()
+                "note-changed for Elements/Note to 2 page(s) after an outside write".to_string()
             )]
         );
         let root = space.vault.root().to_string_lossy().into_owned();
@@ -831,7 +857,7 @@ mod tests {
 
         let log = crate::test_log::capture();
         let other = NoteChangedPayload {
-            slug: "Cards/Note".into(),
+            slug: "Elements/Note".into(),
             body_hash: "hash".into(),
         };
         send_note_changes(vec![(labels(&["tab-b"]), other.clone())], NoteChangeCause::OtherTabSave, |_, _| {});
@@ -839,8 +865,8 @@ mod tests {
         assert_eq!(
             log.lines(),
             vec![
-                (log::Level::Info, "note-changed for Cards/Note to 1 page(s) after a save of another tab".to_string()),
-                (log::Level::Info, "note-changed for Cards/Note to 1 page(s) after a command of Mine".to_string()),
+                (log::Level::Info, "note-changed for Elements/Note to 1 page(s) after a save of another tab".to_string()),
+                (log::Level::Info, "note-changed for Elements/Note to 1 page(s) after a command of Mine".to_string()),
             ]
         );
     }

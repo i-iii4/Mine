@@ -88,5 +88,30 @@
     "file": "src-tauri/src/mcp.rs",
     "text": "const FORMER_TOOLS: [&str; 9] = [\"cards\", \"card\", \"card_body\", \"card_set\", \"card_unset\", \"card_set_body\", \"card_create\", \"card_rename\", \"card_delete\"];",
     "reason": "the test that proves the former names of the commands and tools gone names them once (SPEC_ELEMENT_NAMING.md, ЭН8.3, ЭН-Т26, ЭН-Т27)"
+  },
+  {
+    "file": "mine-core/tests/save-fixtures.json",
+    "text": "\"cards\": \"Elements\"",
+    "reason": "the layout an earlier Mine wrote, which the save core reads natively and in WASM alike (SPEC_ELEMENT_NAMING.md, ЭН5.1, ЭН-Т24)"
+  },
+  {
+    "file": "mine-core/tests/save-fixtures.json",
+    "text": "\"cards\": \"Cards\"",
+    "reason": "the layout an earlier Mine wrote, which the save core reads natively and in WASM alike (SPEC_ELEMENT_NAMING.md, ЭН5.1, ЭН-Т24)"
+  },
+  {
+    "file": "mine-core/tests/save-fixtures.json",
+    "text": "\"elements\": \"Cards\"",
+    "reason": "the layout an earlier Mine wrote, which the save core reads natively and in WASM alike (SPEC_ELEMENT_NAMING.md, ЭН5.1, ЭН-Т24)"
+  },
+  {
+    "file": "mine-core/tests/save-fixtures.json",
+    "text": "\"Cards/Note.md\"",
+    "reason": "a path kept from before the folder of elements moved, which the save core finds in its new place (SPEC_ELEMENT_NAMING.md, ЭН5.4)"
+  },
+  {
+    "file": "scripts/fixtures/reliability/registry.json",
+    "text": "ЭН7. Переезд папки `Cards/` в `Elements/`",
+    "reason": "the heading of the section of the specification of the renaming that a change is bound to (SPEC_ELEMENT_NAMING.md, ЭН7, ЭН9.4)"
   }
 ]

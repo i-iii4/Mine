@@ -13,12 +13,15 @@ import {
 } from "react";
 import type {
   DeleteElementsPlan,
+  ElementFolderMovedPayload,
   LightElement,
   ScrollAnchor as TabScrollAnchor,
   TabLocation,
   TagCount,
 } from "@/types";
 import { placeKey } from "@/lib/tabPage";
+import { listenPage } from "@/lib/pageEvents";
+import { ELEMENT_FOLDER_MOVED_EVENT, followElementFolder, followElementFolderSet } from "@/lib/elementFolderMove";
 import { onPointerOffMenus } from "@/lib/openMenus";
 import { useTabVisible } from "@/lib/tabVisibility";
 import { useDensity } from "@/lib/density";
@@ -620,6 +623,22 @@ export function Grid({
   const [focusedSlug, setFocusedSlug] = useState<string | null>(null);
 
   const [selectedSlugs, setSelectedSlugs] = useState<Set<string>>(() => new Set());
+  // The folder of elements moved (SPEC_ELEMENT_NAMING.md, ЭН7.4, step 6):
+  // the selection and the focus follow their elements to the new paths
+  // before the feed reads again. Outside a Tauri page nothing is heard.
+  useEffect(() => {
+    const subscription = listenPage<ElementFolderMovedPayload>(ELEMENT_FOLDER_MOVED_EVENT, ({ payload }) => {
+      setSelectedSlugs((current) => {
+        const next = followElementFolderSet(current, payload);
+        return next === current ? current : new Set(next);
+      });
+      setFocusedSlug((current) => (current === null ? current : followElementFolder(current, payload)));
+    });
+    subscription.catch(() => {});
+    return () => {
+      void subscription.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
   const [marqueeSelection, setMarqueeSelection] = useState<MarqueeSelection | null>(null);
   // Last pointer position of the held marquee drag, in client coordinates. The

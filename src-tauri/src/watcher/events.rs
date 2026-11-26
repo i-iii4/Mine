@@ -174,11 +174,11 @@ mod tests {
     fn files_no_note_names_raise_no_event() {
         for path in [
             "/vault/.DS_Store",
-            "/vault/Cards/.DS_Store",
+            "/vault/Elements/.DS_Store",
             "/vault/Media/.photo.jpg.icloud",
-            "/vault/Cards/Note.md.tmp.4242.1760350000000000000.0",
+            "/vault/Elements/Note.md.tmp.4242.1760350000000000000.0",
             "/vault/Media/photo.jpg.tmp.4242.1760350000000000000.7",
-            "/vault/Cards/Old Notes.MD",
+            "/vault/Elements/Old Notes.MD",
         ] {
             for kind in [
                 EventKind::Create(CreateKind::File),

@@ -8,7 +8,10 @@
 //! functions. The readers stay for good (ЭН6.2): a space that nobody opened for
 //! years still holds what its last Mine wrote.
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::domain::vault::VaultWriteLayout;
 
 /// `windows.json`, the saved windows and tabs of the app: a tab saved before
 /// 25.11.2026 names its open element `open_card` (ЭН5, «Открытый элемент
@@ -42,6 +45,86 @@ pub const LEGACY_ONBOARDING_RECORD: &str = r#"{"had_cards":true}"#;
 /// TypeScript is `TRANSITION_OPEN` of `extension/popup/lib/legacyNames.ts`,
 /// whose test reads this line.
 pub const TRANSITION_OPEN: bool = true;
+
+/// The folder of elements an earlier Mine made in a space: the standard
+/// layout until part Ч5 (SPEC_ELEMENT_NAMING.md, ЭН7). A space whose layout
+/// still points at it moves to `DEFAULT_ELEMENTS_DIR` once (ЭН7.3, case А),
+/// and while the transition term lasts a folder of this name that comes back
+/// moves again (case В). The move reads it for good (ЭН6.2).
+pub const LEGACY_ELEMENTS_DIR: &str = "Cards";
+
+/// The key of the folder of elements in `.mine/layout.json` and in this
+/// Mac's copy of it, as an earlier Mine and an earlier extension read and
+/// write it (ЭН5.1).
+pub const LEGACY_LAYOUT_ELEMENTS_KEY: &str = "cards";
+
+/// `.mine/layout.json` as it is on disk (ЭН5.1). Reading takes `elements`,
+/// and without it the old key; writing puts both with one value while the
+/// transition term lasts: a Mine of another Mac and an extension in the
+/// mode of a browser folder that came before part Ч5 read only the old key,
+/// and without it would write new elements at the space root. Both keys are
+/// there and differ only after an edit by hand; `elements` wins.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct StoredLayout {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    elements: Option<String>,
+    #[serde(default, rename = "cards", skip_serializing_if = "Option::is_none")]
+    old_elements: Option<String>,
+    #[serde(default)]
+    media: String,
+    #[serde(default)]
+    collections: String,
+}
+
+impl StoredLayout {
+    /// What is written for `layout`.
+    #[must_use]
+    pub fn of(layout: &VaultWriteLayout) -> Self {
+        Self {
+            elements: Some(layout.elements.clone()),
+            old_elements: TRANSITION_OPEN.then(|| layout.elements.clone()),
+            media: layout.media.clone(),
+            collections: layout.collections.clone(),
+        }
+    }
+
+    /// The layout this text means.
+    #[must_use]
+    pub fn layout(self) -> VaultWriteLayout {
+        VaultWriteLayout {
+            elements: self.elements.or(self.old_elements).unwrap_or_default(),
+            media: self.media,
+            collections: self.collections,
+        }
+    }
+}
+
+/// Where a saved path to an element is now, after the folder moved
+/// (ЭН5.4): `path`, relative to the space, starts with the old folder, the
+/// space's folder of elements is the new standard one, nothing is at `path`
+/// and the file at the same place inside the new folder is there. Then that
+/// path, otherwise `None`. It only looks; it writes nothing. Every place
+/// that opens a path it kept uses it: a tab coming back, the outcome of a
+/// Save in the journals of the helper and the extension, `mine restore`,
+/// and a slug given to the CLI or MCP. Without it a Save that lost its
+/// answer before the move would count itself unwritten after it and write a
+/// duplicate.
+#[must_use]
+pub fn moved_element_path(path: &str, layout: &VaultWriteLayout, exists: impl Fn(&str) -> bool) -> Option<String> {
+    let rest = path.strip_prefix(LEGACY_ELEMENTS_DIR)?.strip_prefix('/')?;
+    if rest.is_empty() || layout.elements != crate::domain::vault::DEFAULT_ELEMENTS_DIR || exists(path) {
+        return None;
+    }
+    let moved = format!("{}/{rest}", crate::domain::vault::DEFAULT_ELEMENTS_DIR);
+    exists(&moved).then_some(moved)
+}
+
+/// [`moved_element_path`] for the slug of an element, a path without `.md`.
+#[must_use]
+pub fn moved_element_slug(slug: &str, layout: &VaultWriteLayout, exists: impl Fn(&str) -> bool) -> Option<String> {
+    let moved = moved_element_path(&format!("{slug}.md"), layout, exists)?;
+    moved.strip_suffix(".md").map(str::to_owned)
+}
 
 /// The clipper save protocol whose requests and answers carry the old names
 /// (ЭН5.3). The helper still accepts it from an extension the browser has not

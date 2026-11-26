@@ -13,7 +13,7 @@ fn space() -> (TempDir, VaultLayout) {
     let tmp = TempDir::new().unwrap();
     let vault = VaultLayout::with_derived_root(tmp.path().join("space"), tmp.path().join("derived"))
         .with_write_layout(VaultWriteLayout::standard());
-    for folder in ["Cards", "Collections", "Media"] {
+    for folder in ["Elements", "Collections", "Media"] {
         std::fs::create_dir_all(vault.root().join(folder)).unwrap();
     }
     std::fs::write(vault.root().join("Collections/Art.md"), "---\ntype: channel\n---\n").unwrap();
@@ -436,7 +436,7 @@ fn an_element_name_taken_at_publication_is_saved_under_a_free_name() {
         "url": "https://example.com", "body": "", "tags": [],
     });
     let response = save_publishing(&vault, &request, |staged, path| {
-        if path.ends_with("Cards/Taken.md") {
+        if path.ends_with("Elements/Taken.md") {
             std::fs::write(path, "another writer").unwrap();
         }
         files::copy_new_atomically(staged, path)
@@ -444,12 +444,12 @@ fn an_element_name_taken_at_publication_is_saved_under_a_free_name() {
     .expect("the Save is decided");
 
     assert_eq!(response["outcome"], "committed", "{response}");
-    assert_eq!(response["slug"], "Cards/Taken (2)", "{response}");
-    assert_eq!(std::fs::read_to_string(vault.root().join("Cards/Taken.md")).unwrap(), "another writer");
-    assert!(vault.root().join("Cards/Taken (2).md").is_file());
+    assert_eq!(response["slug"], "Elements/Taken (2)", "{response}");
+    assert_eq!(std::fs::read_to_string(vault.root().join("Elements/Taken.md")).unwrap(), "another writer");
+    assert!(vault.root().join("Elements/Taken (2).md").is_file());
     let looked_up = responses(|| handle_get_save_operation(&vault, serde_json::json!({ "operation_id": "e4-14-race" })));
     assert_eq!(looked_up[0]["outcome"], "committed", "{looked_up:?}");
-    assert_eq!(looked_up[0]["slug"], "Cards/Taken (2)");
+    assert_eq!(looked_up[0]["slug"], "Elements/Taken (2)");
 }
 
 /// Е4.14: the name was taken after the media were published and before the
@@ -462,7 +462,7 @@ fn an_element_name_taken_after_its_media_is_saved_under_a_free_name() {
         "operation_id": upload.upload_id, "frontmatter_type": "image", "title": "Shot",
         "pre_uploaded_id": upload.upload_id, "body": "", "tags": [],
     });
-    let element = vault.root().join("Cards/Shot.md");
+    let element = vault.root().join("Elements/Shot.md");
     let response = save_publishing(&vault, &request, |staged, path| {
         files::copy_new_atomically(staged, path)?;
         if path.extension().is_some_and(|ext| ext != "md") {
@@ -473,9 +473,9 @@ fn an_element_name_taken_after_its_media_is_saved_under_a_free_name() {
     .expect("the Save is decided");
 
     assert_eq!(response["outcome"], "committed", "{response}");
-    assert_eq!(response["slug"], "Cards/Shot (2)", "{response}");
+    assert_eq!(response["slug"], "Elements/Shot (2)", "{response}");
     assert_eq!(std::fs::read_to_string(&element).unwrap(), "another writer");
-    let note = std::fs::read_to_string(vault.root().join("Cards/Shot (2).md")).unwrap();
+    let note = std::fs::read_to_string(vault.root().join("Elements/Shot (2).md")).unwrap();
     assert!(note.contains("Shot.jpg"), "{note}");
 }
 
@@ -621,7 +621,7 @@ fn the_next_pass_knows_a_saved_element_without_reading_it() {
 #[test]
 fn a_new_collection_reads_no_other_note() {
     let (_tmp, vault) = space();
-    let synced = vault.root().join("Cards/From another Mac.md");
+    let synced = vault.root().join("Elements/From another Mac.md");
     std::fs::write(&synced, "# From another Mac\n\nText.\n").unwrap();
     test_seam::mark_offloaded(&synced);
 
@@ -750,7 +750,7 @@ fn an_objkt_video_without_a_file_type_is_saved_as_a_local_mp4() {
     assert_eq!(response["outcome"], "committed", "{response}");
     assert_eq!(response["remote_media"], serde_json::json!([]), "{response}");
     let element = vault.element_path(response["slug"].as_str().unwrap());
-    assert!(element.starts_with(vault.root().join("Cards")), "{}", element.display());
+    assert!(element.starts_with(vault.root().join("Elements")), "{}", element.display());
     let note = note_of(&vault, &response);
     assert!(!note.contains(media), "{note}");
     assert!(note.contains(text), "{note}");

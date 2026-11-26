@@ -114,7 +114,7 @@ beforeEach(() => {
   answers.capture = (_message, reply) => reply({ ok: true, dataUrl: frameA, screenshotId: "shot-a" });
   answers.openClipWrite = () => undefined;
   standaloneSave.mockReset();
-  standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Cards/Story" });
+  standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Elements/Story" });
   (globalThis as unknown as { __mineOverlay?: unknown }).__mineOverlay = { hide: () => undefined, show: () => undefined };
 });
 

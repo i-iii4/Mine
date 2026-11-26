@@ -194,7 +194,7 @@ describe("table Б13, row by row", () => {
     expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, outcome: "committed", remote_media: [] });
     expect(asked).toEqual([]);
     expect(folder.names()).toEqual(["Article (image 1).jpg"]);
-    const markdown = await folder.text("Cards/Article.md");
+    const markdown = await folder.text("Elements/Article.md");
     expect(markdown).toContain("![[Article (image 1).jpg|a]]");
     expect(markdown).not.toContain(PICTURE);
   });
@@ -227,7 +227,7 @@ describe("table Б13, row by row", () => {
     const reason = "cdn.example.net is not giving the file right now (HTTP 429). Try again in 10 min.";
     expect(saved.media_reasons).toEqual([{ url: SECOND, reason }, { url: FOURTH, reason }]);
     expect(folder.names()).toEqual(["Article (image 2).jpg"]);
-    const markdown = await folder.text("Cards/Article.md");
+    const markdown = await folder.text("Elements/Article.md");
     expect(markdown).toContain(`![b](${SECOND})`);
     expect(markdown).toContain(`![d](${FOURTH})`);
   });
@@ -244,7 +244,7 @@ describe("table Б13, row by row", () => {
       remote_media: [{ url: SECOND, kind: "image", reason: "download_failed" }],
       media_reasons: [{ url: SECOND, reason }] });
     expect(count(asked, SECOND)).toBe(1);
-    expect(await folder.text("Cards/Article.md")).toContain(`![b](${SECOND})`);
+    expect(await folder.text("Elements/Article.md")).toContain(`![b](${SECOND})`);
   });
 
   it("a 5xx is asked for up to three times and gives the file when it comes", async () => {
@@ -295,7 +295,7 @@ describe("table Б13, row by row", () => {
     expect(saved).toMatchObject({ ok: true, remote_media: [{ url: VIDEO, kind: "video", reason: "download_failed" }],
       media_reasons: [{ url: VIDEO, reason: "cdn.example.net did not give the file: the file is larger than 500 MiB." }] });
     expect(folder.names()).toEqual(["Article (poster).jpg"]);
-    const markdown = await folder.text("Cards/Article.md");
+    const markdown = await folder.text("Elements/Article.md");
     expect(markdown).toContain(`![v](${VIDEO})`);
     expect(markdown).toMatch(/thumbnail: .*Article \(poster\)\.jpg/);
   });
@@ -354,7 +354,7 @@ describe("table Б13, row by row", () => {
     const saved = await vault.saveStandaloneElement(request({ body: `![b](${SECOND})`, browser_files: [] }), options());
     expect(saved).toMatchObject({ ok: true,
       media_reasons: [{ url: SECOND, reason: "cdn.example.net did not give the file: the browser did not ask for the file." }] });
-    expect(await folder.text("Cards/Article.md")).toContain(`![b](${SECOND})`);
+    expect(await folder.text("Elements/Article.md")).toContain(`![b](${SECOND})`);
   });
 });
 
@@ -362,8 +362,8 @@ describe("the same result as with the helper", () => {
   it("writes every file before the note", async () => {
     const { fetchFile } = network({ [SECOND]: () => answer(JPEG("two")), [THIRD]: () => answer(PNG, "image/png"), [POSTER]: () => answer(JPEG("og")) });
     const clip = await collected({ frontmatter_type: "link", image_url: POSTER, body: `![b](${SECOND})\n\n![c](${THIRD})` }, fetchFile);
-    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, slug: "Cards/Article" });
-    expect(written.at(-1)).toBe("Cards/Article.md");
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, slug: "Elements/Article" });
+    expect(written.at(-1)).toBe("Elements/Article.md");
     expect(written.filter((path) => path.startsWith("Media/")).sort()).toEqual(["Media/Article (image 1).jpg", "Media/Article (image 2).png", "Media/Article.jpg"]);
   });
 
@@ -372,7 +372,7 @@ describe("the same result as with the helper", () => {
     const clip = await collected({ body: `![b](${SECOND})` }, fetchFile);
     await vault.saveStandaloneElement(clip, options());
     expect(folder.names()).toEqual(["Article (image 1).png"]);
-    expect(await folder.text("Cards/Article.md")).toContain("![[Article (image 1).png|b]]");
+    expect(await folder.text("Elements/Article.md")).toContain("![[Article (image 1).png|b]]");
   });
 
   it("gives an address without a type the type of its answer, and the assumption of the helper in silence", async () => {
@@ -390,7 +390,7 @@ describe("the same result as with the helper", () => {
     await vault.saveStandaloneElement(clip, options());
     expect(count(asked, SECOND)).toBe(1);
     expect(folder.names()).toEqual(["Article (image 1).jpg"]);
-    const markdown = await folder.text("Cards/Article.md");
+    const markdown = await folder.text("Elements/Article.md");
     expect(markdown).toContain("![[Article (image 1).jpg|one]]");
     expect(markdown).toContain("![[Article (image 1).jpg|two]]");
   });
@@ -400,7 +400,7 @@ describe("the same result as with the helper", () => {
     const clip = await collected({ body: `![one](${SECOND})\n\n![two](${THIRD})` }, fetchFile);
     await vault.saveStandaloneElement(clip, options());
     expect(folder.names()).toEqual(["Article (image 1).jpg"]);
-    const markdown = await folder.text("Cards/Article.md");
+    const markdown = await folder.text("Elements/Article.md");
     expect(markdown).toContain("![[Article (image 1).jpg|one]]");
     expect(markdown).toContain("![[Article (image 1).jpg|two]]");
     expect(store.kept()).toEqual([]);
@@ -410,7 +410,7 @@ describe("the same result as with the helper", () => {
     const { fetchFile } = network({ [POSTER]: () => answer(JPEG("preview")) });
     const clip = await collected({ frontmatter_type: "video", title: "Video", body: "", image_url: POSTER }, fetchFile);
     expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true });
-    const markdown = await folder.text("Cards/Video.md");
+    const markdown = await folder.text("Elements/Video.md");
     expect(markdown).toMatch(/thumbnail: .*Video\.jpg/);
     expect(markdown).not.toMatch(/\nfile:/);
   });
@@ -421,7 +421,7 @@ describe("the same result as with the helper", () => {
     const saved = await vault.saveStandaloneElement(clip, options());
     expect(saved).toMatchObject({ ok: true, warning: "cdn.example.net did not give the file (HTTP 404)." });
     expect(folder.names()).toEqual([]);
-    expect(await folder.text("Cards/Article.md")).not.toMatch(/thumbnail|\nfile:/);
+    expect(await folder.text("Elements/Article.md")).not.toMatch(/thumbnail|\nfile:/);
   });
 
   it("does not save a picture element without its file and names the reason (Б3)", async () => {
@@ -486,7 +486,7 @@ describe("the journal", () => {
         if (effect === "media" && ++effects === breakAt) throw new Error("worker stopped");
       } });
       expect(broken).toMatchObject({ ok: false, outcome: "unknown" });
-      expect(folder.directories.get("Cards")?.files.size ?? 0).toBe(0);
+      expect(folder.directories.get("Elements")?.files.size ?? 0).toBe(0);
       expect(folder.names()).toHaveLength(breakAt);
       if (breakAt === 1) {
         // The next file is not there: the save is not repeated over it.
@@ -494,7 +494,7 @@ describe("the journal", () => {
         expect(await vault.saveStandaloneElement({ ...clip, operation_mode: "resume" }, options())).toMatchObject({ outcome: "unknown" });
         expect(folder.names()).toHaveLength(1);
       }
-      expect(folder.directories.get("Cards")?.files.size ?? 0).toBe(0);
+      expect(folder.directories.get("Elements")?.files.size ?? 0).toBe(0);
       expect(store.kept()).toHaveLength(2);
     }
   });
@@ -502,10 +502,10 @@ describe("the journal", () => {
   it("gives a refused write among the files the outcome unknown", async () => {
     const clip = await prepared();
     const media = await folder.getDirectoryHandle("Media", { create: true });
-    await folder.getDirectoryHandle("Cards", { create: true });
+    await folder.getDirectoryHandle("Elements", { create: true });
     await folder.getDirectoryHandle("Collections", { create: true });
     const mine = await folder.getDirectoryHandle(".mine", { create: true });
-    mine.files.set("layout.json", new FakeFile(".mine/layout.json", JSON.stringify({ cards: "Cards", media: "Media", collections: "Collections" })));
+    mine.files.set("layout.json", new FakeFile(".mine/layout.json", JSON.stringify({ elements: "Elements", media: "Media", collections: "Collections" })));
     const create = media.getFileHandle.bind(media);
     let creations = 0;
     media.getFileHandle = async (name: string, how?: { create?: boolean }) => {
@@ -513,7 +513,7 @@ describe("the journal", () => {
       return create(name, how);
     };
     expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: false, outcome: "unknown" });
-    expect(folder.directories.get("Cards")!.files.size).toBe(0);
+    expect(folder.directories.get("Elements")!.files.size).toBe(0);
     expect(store.kept()).toHaveLength(2);
   });
 
@@ -579,24 +579,24 @@ describe("the journal", () => {
     const bytes = new NodeBlob([JPEG("old")]);
     const hash = createHash("sha256").update(JPEG("old")).digest("hex");
     const markdown = "---\nsaved_at: 2026-08-31T12:00:00Z\n---\n# Old";
-    await folder.getDirectoryHandle("Cards", { create: true });
+    await folder.getDirectoryHandle("Elements", { create: true });
     await folder.getDirectoryHandle("Media", { create: true });
     await folder.getDirectoryHandle("Collections", { create: true });
     const mine = await folder.getDirectoryHandle(".mine", { create: true });
-    mine.files.set("layout.json", new FakeFile(".mine/layout.json", JSON.stringify({ cards: "Cards", media: "Media", collections: "Collections" })));
+    mine.files.set("layout.json", new FakeFile(".mine/layout.json", JSON.stringify({ elements: "Elements", media: "Media", collections: "Collections" })));
     const fingerprint = await call({ op: "fingerprint", value: JSON.stringify({ kind: "capture", request: toSaveProtocol1({ frontmatter_type: "image", title: "Old" }) }) });
     await store.put("operations", "old-1", toSaveProtocol1({
       id: "old-1", binding: "test-vault", fingerprint, kind: "capture", phase: "prepared",
-      layout: { cards: "Cards", media: "Media", collections: "Collections" }, newSpace: false,
-      slug: "Cards/Old", frontmatter_type: "image", markdown,
+      layout: { elements: "Elements", media: "Media", collections: "Collections" }, newSpace: false,
+      slug: "Elements/Old", frontmatter_type: "image", markdown,
       hash: createHash("sha256").update(markdown).digest("hex"),
       media: { blob: bytes, extension: "jpg", hash, path: "Media/Old.jpg" },
     }));
     expect(await vault.lookupOperation("old-1", "test-vault", options())).toMatchObject({ resumable: true });
     expect(await vault.saveStandaloneElement({ operation_id: "old-1", frontmatter_type: "image", title: "Old", operation_mode: "resume" }, options()))
-      .toMatchObject({ ok: true, slug: "Cards/Old" });
+      .toMatchObject({ ok: true, slug: "Elements/Old" });
     expect(await folder.text("Media/Old.jpg")).toBe(await bytes.text());
-    expect(await folder.text("Cards/Old.md")).toBe(markdown);
+    expect(await folder.text("Elements/Old.md")).toBe(markdown);
     expect(await store.get("operations", "old-1")).not.toHaveProperty("media");
   });
 
@@ -604,14 +604,14 @@ describe("the journal", () => {
     const hash = createHash("sha256").update(JPEG("old")).digest("hex");
     const markdown = "---\nsaved_at: 2026-08-31T12:00:00Z\n---\n# Old";
     const media = await folder.getDirectoryHandle("Media", { create: true });
-    await folder.getDirectoryHandle("Cards", { create: true });
+    await folder.getDirectoryHandle("Elements", { create: true });
     const mine = await folder.getDirectoryHandle(".mine", { create: true });
-    mine.files.set("layout.json", new FakeFile(".mine/layout.json", JSON.stringify({ cards: "Cards", media: "Media", collections: "Collections" })));
+    mine.files.set("layout.json", new FakeFile(".mine/layout.json", JSON.stringify({ elements: "Elements", media: "Media", collections: "Collections" })));
     media.files.set("Old.jpg", new FakeFile("Media/Old.jpg", new NodeBlob([JPEG("old")])));
     await store.put("operations", "old-2", {
       id: "old-2", binding: "test-vault", fingerprint: "f", kind: "capture", phase: "media_published",
-      layout: { cards: "Cards", media: "Media", collections: "Collections" }, newSpace: false,
-      slug: "Cards/Old", frontmatter_type: "image", markdown,
+      layout: { elements: "Elements", media: "Media", collections: "Collections" }, newSpace: false,
+      slug: "Elements/Old", frontmatter_type: "image", markdown,
       hash: createHash("sha256").update(markdown).digest("hex"),
       media: { blob: new NodeBlob([JPEG("old")]), extension: "jpg", hash, path: "Media/Old.jpg" },
     });
@@ -681,7 +681,7 @@ describe("the files of page_files", () => {
     await store.put("page_files", "journal", { id: "journal", blob, stored_at: old });
     await store.put("page_files", "pinned", { id: "pinned", blob, stored_at: old });
     await store.put("operations", "open", { id: "open", phase: "media_publishing", uploads: ["journal"] });
-    await store.put("operations", "done", { id: "done", phase: "committed", slug: "Cards/A" });
+    await store.put("operations", "done", { id: "done", phase: "committed", slug: "Elements/A" });
     await vault.sweepPageFiles(async () => ["pinned"], options());
     expect(store.kept().sort()).toEqual(["page_files:journal", "page_files:pinned", "page_files:young"]);
   });

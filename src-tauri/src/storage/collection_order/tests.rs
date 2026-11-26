@@ -19,7 +19,7 @@ impl Space {
         let vault = VaultLayout::with_derived_root(dir.path().join("space"), dir.path().join("derived"))
             .with_write_layout(crate::domain::vault::VaultWriteLayout::standard());
         std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         Self { _dir: dir, vault, conn }
     }
@@ -431,7 +431,7 @@ fn an_outside_write_of_the_file_places_the_collections_again() {
     assert_eq!(space.listed(), ["C", "A", "B"]);
 
     // The layout is another file: the order does not change with it.
-    std::fs::write(space.vault.write_layout_path(), r#"{"cards":"Cards","media":"Media","collections":"Collections"}"#).unwrap();
+    std::fs::write(space.vault.write_layout_path(), r#"{"elements":"Elements","media":"Media","collections":"Collections"}"#).unwrap();
     assert!(!apply_current(&space.conn, &space.vault).unwrap());
     assert_eq!(space.listed(), ["C", "A", "B"]);
 }

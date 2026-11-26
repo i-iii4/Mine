@@ -633,8 +633,6 @@ pub fn set_vault_write_layout(
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
 pub struct VaultWriteLayoutDto {
-    /// The layout key until part Ч5 (SPEC_ELEMENT_NAMING.md, ЭН5.1).
-    #[serde(rename = "cards")]
     pub elements: String,
     pub media: String,
     pub collections: String,
@@ -1936,6 +1934,9 @@ fn start_background_sync(app: AppHandle, path: String) -> Result<bool, CommandEr
                     // is read, restored or moved from the pages
                     // (SPEC_COLLECTION_ORDER.md, КП11, КП12, КП14).
                     super::collection_order::after_opening(&app_for_thread, &vault);
+                    // Then the folder of elements moves, once
+                    // (SPEC_ELEMENT_NAMING.md, ЭН7.2).
+                    super::element_folder::after_opening(&app_for_thread, &vault);
                     // The opening's pass is followed by a conflict check of
                     // the whole space (SPEC_ICLOUD_CONFLICTS.md, ВК4).
                     super::conflicts::schedule_conflict_check(
@@ -2153,12 +2154,9 @@ fn load_opening_write_layout(vault: &VaultLayout) -> Result<VaultWriteLayout, Co
 fn save_write_layout(vault: &VaultLayout, layout: &VaultWriteLayout) -> Result<(), CommandError> {
     let _write = crate::storage::source_mutation::begin_write()
         .map_err(|error| CommandError::Internal(error.to_string()))?;
-    let stored = StoredWriteLayout {
-        elements: layout.elements.clone(),
-        media: layout.media.clone(),
-        collections: layout.collections.clone(),
-    };
-    let raw = serde_json::to_vec_pretty(&stored)
+    // The file names the folder of elements by both keys while the
+    // transition term lasts (SPEC_ELEMENT_NAMING.md, ЭН5.1).
+    let raw = serde_json::to_vec_pretty(layout)
         .map_err(|e| CommandError::Internal(format!("failed to serialize write layout: {e}")))?;
     std::fs::create_dir_all(vault.mine_dir())
         .map_err(|e| CommandError::Internal(format!("failed to create Mine metadata dir: {e}")))?;
@@ -2167,15 +2165,6 @@ fn save_write_layout(vault: &VaultLayout, layout: &VaultWriteLayout) -> Result<(
     // Reading it back leaves this Mac's copy of the new layout, for when
     // iCloud takes the file away (SPEC_CLOUD_STORAGE.md, Х12).
     load_write_layout(vault).map(|_| ())
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-struct StoredWriteLayout {
-    /// The layout key until part Ч5 (SPEC_ELEMENT_NAMING.md, ЭН5.1).
-    #[serde(rename = "cards")]
-    elements: String,
-    media: String,
-    collections: String,
 }
 
 fn ensure_vault_id(vault: &VaultLayout) -> Result<String, CommandError> {
@@ -2488,7 +2477,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(root.path().to_path_buf());
         initialize_new_space_layout(&vault).unwrap();
-        for folder in ["Cards", "Media", "Collections"] {
+        for folder in ["Elements", "Media", "Collections"] {
             assert!(root.path().join(folder).is_dir());
         }
         assert_eq!(
@@ -2504,7 +2493,7 @@ mod tests {
     #[test]
     fn connecting_existing_content_does_not_infer_folders() {
         let root = tempfile::tempdir().unwrap();
-        for folder in ["Cards", "Media", "Collections"] {
+        for folder in ["Elements", "Media", "Collections"] {
             std::fs::create_dir(root.path().join(folder)).unwrap();
         }
         let vault = VaultLayout::new(root.path().to_path_buf());
@@ -2967,7 +2956,7 @@ mod identity_claim_tests {
         let chosen = resolve_space_layout(&vaults, &folder, SpaceOpening::Chosen).unwrap();
         let id = space_registry::read_space_id(&folder).expect("a chosen folder gets an identity");
         assert_eq!(chosen.derived_root(), vaults.join(&id));
-        for name in ["Cards", "Media", "Collections"] {
+        for name in ["Elements", "Media", "Collections"] {
             assert!(folder.join(name).is_dir());
         }
     }

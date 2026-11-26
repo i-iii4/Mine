@@ -248,7 +248,7 @@
     let empty = true;
     for await (const [name] of handle.entries()) if (!name.startsWith(".")) { empty = false; break; }
     const newSpace = stored === null && !initialized && empty;
-    const layout = await core({ op: "detect_layout", stored, empty: newSpace, cards: false, media: false, collections: false });
+    const layout = await core({ op: "detect_layout", stored, empty: newSpace, elements: false, media: false, collections: false });
     return { layout, newSpace };
   }
   /**
@@ -264,6 +264,18 @@
       else result.push(join(prefix, name));
     }
     return result;
+  }
+  /**
+   * Where the note of `slug` is now, after the folder of elements moved:
+   * `null` when it stands where it was (SPEC_ELEMENT_NAMING.md, ЭН5.4).
+   * @param {FileSystemDirectoryHandle} handle
+   * @param {string} slug
+   * @returns {Promise<string | null>}
+   */
+  async function movedSlug(handle, slug) {
+    const { layout } = await resolveLayout(handle);
+    const { path } = await core({ op: "moved_element_path", path: `${slug}.md`, layout, paths: await existingPaths(handle) });
+    return path === null ? null : path.replace(/\.md$/, "");
   }
   /** @param {FileSystemDirectoryHandle} handle */
   async function existingStems(handle) { return (await existingPaths(handle)).map(path => path.replace(/\.[^.]+$/, "")); }
@@ -285,10 +297,13 @@
       recorded = layout;
     }
     const normalized = await core({ op: "layout", layout: recorded });
-    if (/** @type {const} */ (["cards", "media", "collections"]).some(key => normalized[key] !== layout[key])) {
+    // The layout of an entry an earlier extension prepared names the folder
+    // of elements by its old key; the core reads both (SPEC_ELEMENT_NAMING.md, ЭН5.1).
+    const expected = await core({ op: "layout", layout });
+    if (/** @type {const} */ (["elements", "media", "collections"]).some(key => normalized[key] !== expected[key])) {
       throw error("layout_changed", "Folder layout changed since this operation was prepared");
     }
-    if (newSpace) for (const path of [layout.cards, layout.media, layout.collections]) await directory(handle, path, true);
+    if (newSpace) for (const path of [expected.elements, expected.media, expected.collections]) await directory(handle, path, true);
   }
   /** @param {BufferSource} bytes */
   const digest = async (bytes) => new Uint8Array(await root.crypto.subtle.digest("SHA-256", bytes));
@@ -785,7 +800,17 @@
     await requirePermission(binding.handle);
     if (execute && record.phase === "prepared") await ensureLayout(binding.handle, record.layout, record.newSpace);
     const files = filesOf(record);
-    const md = await evidence(binding.handle, `${record.slug}.md`, record.hash);
+    let md = await evidence(binding.handle, `${record.slug}.md`, record.hash);
+    if (md === "missing" && ["markdown_publishing", "source_committed"].includes(record.phase)) {
+      // A note written before the folder of elements moved is found in its
+      // new place, never written a second time (SPEC_ELEMENT_NAMING.md, ЭН5.4).
+      const moved = await movedSlug(binding.handle, record.slug);
+      if (moved !== null) {
+        record.slug = moved;
+        await store.put("operations", record.id, record);
+        md = await evidence(binding.handle, `${record.slug}.md`, record.hash);
+      }
+    }
     /** @type {PublicationEvidence[]} */
     const media = known ?? [];
     if (!known) for (const file of files) media.push(await fileEvidence(binding.handle, file));
@@ -918,7 +943,7 @@
         await core({ op: "collection_pages", selected: tags,
           with_pages: await collectionsWithPages(binding.handle, layout, tags) });
       }
-      const namingLayout = kind === "collection" ? { ...layout, cards: layout.collections } : layout;
+      const namingLayout = kind === "collection" ? { ...layout, elements: layout.collections } : layout;
       const paths = await existingPaths(binding.handle);
       const named = await core({ op: "name", title: request.title ?? null, url: request.url ?? null,
         layout: namingLayout, existing: paths });

@@ -2628,7 +2628,7 @@ mod tests {
     /// element, then its picture. Indexed in that gap, the element used to get a
     /// baked text placeholder naming its own file, and the feed showed that
     /// text image for seconds until the real thumbnail replaced it.
-    /// The real vault keeps elements in `Cards/` and pictures in `Media/`, and a
+    /// The real vault keeps elements in `Elements/` and pictures in `Media/`, and a
     /// frontmatter `file:` is a bare name, not a path. The picture must be
     /// found from there — anything else bakes a text placeholder over an element
     /// that has a perfectly good image sitting next to it.
@@ -2636,11 +2636,11 @@ mod tests {
     fn media_in_a_sibling_folder_produces_an_image_thumb() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
-        std::fs::create_dir_all(dir.path().join("Cards")).unwrap();
+        std::fs::create_dir_all(dir.path().join("Elements")).unwrap();
         std::fs::create_dir_all(dir.path().join("Media")).unwrap();
         create_test_image(&dir.path().join("Media/laid-out.jpg"), 640, 480);
-        let element = make_media_element("Cards/laid-out", "laid-out.jpg");
-        std::fs::write(vault.element_path("Cards/laid-out"), "---\n---\n").unwrap();
+        let element = make_media_element("Elements/laid-out", "laid-out.jpg");
+        std::fs::write(vault.element_path("Elements/laid-out"), "---\n---\n").unwrap();
 
         assert_eq!(generate_for_element(&element, &vault), ThumbSource::Image);
     }
@@ -3298,7 +3298,7 @@ mod tests {
     #[test]
     fn preview_bytes_are_written_in_place_of_what_was_there() {
         let dir = tempfile::tempdir().unwrap();
-        let dest = dir.path().join("Cards").join("thumb.jpg");
+        let dest = dir.path().join("Elements").join("thumb.jpg");
         write_preview_bytes(&dest, b"first").unwrap();
         write_preview_bytes(&dest, b"second and longer").unwrap();
 

@@ -127,7 +127,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 describe("standalone mode decision", () => {
   it("saves into the browser folder while the helper does not answer (А3.11)", async () => {
     standalone.getStandaloneStatus.mockResolvedValue({ configured: true, folderName: "Mine", permission: "granted", bindingId: "browser-original" });
-    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Cards/Clip" });
+    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Elements/Clip" });
     await chrome.storage.local.set({ mineSaveDestination: { executor: "browser", bindingId: "browser-original" } });
     sendToNative.mockImplementation(() => new Promise(() => undefined));
     const { result } = renderHook(() => useClipperState());
@@ -203,7 +203,7 @@ describe("standalone mode decision", () => {
     await chrome.storage.local.set({ [key]: { schemaVersion: 1, id: "left-behind", executor: "browser", bindingId: "browser-original",
       vaultPath: null, sourceUrl: "https://example.com", attempted: true,
       payload: { action: "save_element", url: "https://example.com", title: "Saved before" },
-      terminalResult: { ok: true, outcome: "committed", slug: "Cards/Saved-before" } } });
+      terminalResult: { ok: true, outcome: "committed", slug: "Elements/Saved-before" } } });
     const { result } = renderHook(() => useClipperState());
     await settled(result);
     await waitFor(async () => expect((await chrome.storage.local.get(null))[key]).toBeUndefined());
@@ -352,7 +352,7 @@ describe("standalone mode decision", () => {
   function browserDestination() {
     sendToNative.mockResolvedValue({ ok: false, error: "No helper" });
     standalone.getStandaloneStatus.mockResolvedValue({ configured: true, folderName: "Mine", permission: "granted", bindingId: "browser-original" });
-    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Cards/Clip" });
+    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Elements/Clip" });
   }
 
   it("keeps the second X photo as an image with the post source", async () => {
@@ -423,10 +423,10 @@ describe("standalone mode decision", () => {
     let markdown = "";
     const execute = async (payload: Record<string, unknown>) => {
       const reply = JSON.parse(wasm.execute_json(JSON.stringify({ op: "capture", request: {
-        ...payload, slug: "Cards/Post", tags: payload.tags ?? [], source: "web-clipper",
+        ...payload, slug: "Elements/Post", tags: payload.tags ?? [], source: "web-clipper",
       } })));
       markdown = reply.value?.markdown ?? "";
-      return { ok: reply.ok, outcome: "committed", slug: "Cards/Post" };
+      return { ok: reply.ok, outcome: "committed", slug: "Elements/Post" };
     };
     standalone.standaloneSave.mockImplementation(execute);
     sendToNative.mockImplementation(async (payload: Record<string, unknown>) => {
@@ -460,7 +460,7 @@ describe("standalone mode decision", () => {
     standalone.getStandaloneStatus.mockResolvedValue(executor === "browser"
       ? { configured: true, folderName: "Mine", permission: "granted", bindingId: "browser-original" }
       : { configured: false });
-    const save = vi.fn(async () => ({ ok: true, outcome: "committed", slug: "Cards/Objkt" }));
+    const save = vi.fn(async () => ({ ok: true, outcome: "committed", slug: "Elements/Objkt" }));
     standalone.standaloneSave.mockImplementation(save);
     sendToNative.mockImplementation(async (payload: Record<string, unknown>) => {
       if (payload.action === "get_status") return executor === "native" ? nativeStatus() : { ok: false, error: "No helper" };
@@ -602,7 +602,7 @@ describe("standalone mode decision", () => {
       outgoingTimestamp = payload.saved_at;
       const reply: { ok: boolean; value?: { slug: string; markdown: string }; error?: { code: string; message: string } } =
         JSON.parse(wasm.execute_json(JSON.stringify({ op: "capture", request: {
-          ...payload, slug: "Cards/Page", tags: payload.tags ?? [], source: "web-clipper",
+          ...payload, slug: "Elements/Page", tags: payload.tags ?? [], source: "web-clipper",
         } })));
       markdown = reply.value?.markdown;
       return reply.ok
@@ -639,7 +639,7 @@ describe("standalone mode decision", () => {
       if (payload.action === "get_status") return nativeStatus();
       if (payload.action === "save_element") {
         sent = payload;
-        return { ok: true, outcome: "committed", slug: "Cards/Page", operation_id: payload.operation_id };
+        return { ok: true, outcome: "committed", slug: "Elements/Page", operation_id: payload.operation_id };
       }
       return { ok: true, channels: [], vaults: ["/v"] };
     });
@@ -917,7 +917,7 @@ describe("standalone mode decision", () => {
     expect(result.current.state).toBe("main");
     expect(result.current.pendingOperation).toBe(false);
 
-    standalone.standaloneSave.mockResolvedValueOnce({ ok: true, outcome: "committed", slug: "Cards/Page" });
+    standalone.standaloneSave.mockResolvedValueOnce({ ok: true, outcome: "committed", slug: "Elements/Page" });
     await act(async () => { await result.current.save(); });
     expect(standalone.standaloneSave.mock.calls[1]![0]).toMatchObject({ tags: ["Art"] });
     expect(result.current.collectionError).toBeNull();
@@ -1258,7 +1258,7 @@ describe("screenshots in the editor (SPEC_AUDIT_FIXES.md, Б4.5, Б4.6)", () => 
   });
 
   it("keeps Save unavailable during a retake and saves the new frame once it arrives (В4.5)", async () => {
-    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Cards/Shot" });
+    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Elements/Shot" });
     const { captures } = answerLater();
     const { result } = renderHook(() => useClipperState());
     await waitFor(() => expect(captures).toHaveLength(1));
@@ -1356,7 +1356,7 @@ describe("a clip is never moved to another browser folder in silence (SPEC_AUDIT
 
   beforeEach(() => {
     sendToNative.mockResolvedValue({ ok: false, error: "No helper" });
-    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Cards/Clip" });
+    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Elements/Clip" });
     selectedFolder("Folder B", "browser-b");
   });
 
@@ -1386,7 +1386,7 @@ describe("Save while the folder is being checked (SPEC_AUDIT_FIXES.md, Г3.2)", 
 
   beforeEach(() => {
     sendToNative.mockResolvedValue({ ok: false, error: "No helper" });
-    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Cards/Clip" });
+    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Elements/Clip" });
   });
 
   it("a Save pressed while a folder change is being checked refuses with the notice; the next one saves to B without A's collections", async () => {
@@ -1470,7 +1470,7 @@ describe("Save link clips the link, not the page it was clicked on (SPEC_AUDIT_F
   beforeEach(() => {
     sendToNative.mockResolvedValue({ ok: false, error: "No helper" });
     standalone.getStandaloneStatus.mockResolvedValue({ configured: true, folderName: "Mine", permission: "granted", bindingId: "browser-original" });
-    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Cards/Link" });
+    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Elements/Link" });
     clipperLaunch.value = { sourceTabId: 7, sourceUrl: pageA, sourceTitle: "Page A title", preloaded: null,
       contextMenu: { menuItemId: "save-link", linkUrl: linkB, pageUrl: pageA } };
     vi.spyOn(messaging, "extractMetadata").mockResolvedValue({ url: pageA, documentUrl: pageA, captureGeneration: "a:1",
@@ -1589,7 +1589,7 @@ describe("the channel is the author of a YouTube clip (SPEC_ELEMENT_ASSOCIATIONS
   beforeEach(() => {
     sendToNative.mockResolvedValue({ ok: false, error: "No helper" });
     standalone.getStandaloneStatus.mockResolvedValue({ configured: true, folderName: "Mine", permission: "granted", bindingId: "browser-original" });
-    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Cards/Video" });
+    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Elements/Video" });
     vi.spyOn(messaging, "extractMetadata").mockResolvedValue(video);
     // Defuddle's byline may name the video shown before an in-page navigation.
     vi.spyOn(messaging, "extractArticleAsync").mockResolvedValue({ title: "Video", content: "Transcript", byline: "Previous video channel",
@@ -1653,7 +1653,7 @@ describe("the files of a clip", () => {
       if (request.action === "save_element") {
         order.push("save");
         saves.push(request);
-        return { ok: true, outcome: "committed", slug: "Cards/Clip" };
+        return { ok: true, outcome: "committed", slug: "Elements/Clip" };
       }
       return { ok: true, channels: [], vaults: ["/v"] };
     });
@@ -1778,7 +1778,7 @@ describe("the files of a clip", () => {
     const order: string[] = [];
     standalone.standaloneSave.mockImplementation(async () => {
       order.push("save");
-      return { ok: true, outcome: "committed", slug: "Cards/Clip" };
+      return { ok: true, outcome: "committed", slug: "Elements/Clip" };
     });
     const open = collecting(order);
     pageWith({ image: PICTURE });
@@ -1826,6 +1826,6 @@ describe("the files of a clip", () => {
   function browserDestination() {
     sendToNative.mockResolvedValue({ ok: false, error: "No helper" });
     standalone.getStandaloneStatus.mockResolvedValue({ configured: true, folderName: "Mine", permission: "granted", bindingId: "browser-original" });
-    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Cards/Clip" });
+    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Elements/Clip" });
   }
 });

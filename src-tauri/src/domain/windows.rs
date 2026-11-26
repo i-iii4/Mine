@@ -263,6 +263,33 @@ pub fn sidebar_shown(sidebar: SidebarLayout, overlay: SidebarOverlay) -> bool {
     }
 }
 
+impl SavedWindows {
+    /// The tabs of the space `vault_id` follow its folder of elements from
+    /// `from` to `to` (SPEC_ELEMENT_NAMING.md, ЭН7.4, step 6): the open
+    /// element and the element the scroll is anchored to. Returns whether
+    /// a tab changed.
+    pub fn follow_element_folder(&mut self, vault_id: &str, from: &str, to: &str) -> bool {
+        let moved = |slug: &mut String| {
+            let Some(rest) = slug.strip_prefix(from) else { return false };
+            *slug = format!("{to}{rest}");
+            true
+        };
+        let mut changed = false;
+        for tab in self.windows.iter_mut().flat_map(|window| window.tabs.iter_mut()) {
+            if !matches!(&tab.space, TabSpace::Space { vault_id: id } if id == vault_id) {
+                continue;
+            }
+            if let Some(element) = tab.view.open_element.as_mut() {
+                changed |= moved(&mut element.slug);
+            }
+            if let Some(anchor) = tab.view.scroll_anchor.as_mut() {
+                changed |= moved(&mut anchor.slug);
+            }
+        }
+        changed
+    }
+}
+
 /// One tab.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedTab {
@@ -1124,14 +1151,30 @@ mod tests {
     #[test]
     fn an_open_element_saved_with_the_removed_link_mode_still_reads() {
         let element: OpenElement =
-            serde_json::from_str(r#"{"slug":"Cards/Kura","link_mode":"linked","title":"Kura"}"#)
+            serde_json::from_str(r#"{"slug":"Elements/Kura","link_mode":"linked","title":"Kura"}"#)
                 .expect("an element saved before 07.10.2026 reads");
         assert_eq!(
             element,
-            OpenElement { slug: "Cards/Kura".to_owned(), title: "Kura".to_owned() }
+            OpenElement { slug: "Elements/Kura".to_owned(), title: "Kura".to_owned() }
         );
         let written = serde_json::to_string(&element).expect("the element writes");
         assert!(!written.contains("link_mode"));
+    }
+
+    /// ЭН7.4, step 6: the saved tabs of the space follow its folder of
+    /// elements; another space's tabs and other paths stay.
+    #[test]
+    fn the_tabs_of_a_space_follow_its_folder_of_elements() {
+        let mut windows = SavedWindows::fresh(TabSpace::Space { vault_id: "a".into() }, WindowId("w".into()), TabId("t".into()), &screen());
+        windows.windows[0].tabs[0].view.open_element = Some(OpenElement { slug: "Old/Note".into(), title: "Note".into() });
+        windows.windows[0].tabs[0].view.scroll_anchor = Some(ScrollAnchor { slug: "Old/Sub/Two".into(), offset_px: 3.0 });
+        let mut other = windows.clone();
+        assert!(windows.follow_element_folder("a", "Old/", "Elements/"));
+        let view = &windows.windows[0].tabs[0].view;
+        assert_eq!(view.open_element.as_ref().unwrap().slug, "Elements/Note");
+        assert_eq!(view.scroll_anchor.as_ref().unwrap().slug, "Elements/Sub/Two");
+        assert!(!windows.follow_element_folder("a", "Old/", "Elements/"));
+        assert!(!other.follow_element_folder("b", "Old/", "Elements/"));
     }
 
     /// ЭН-Т6: a tab saved before 25.11.2026 names its open element by the
@@ -1140,7 +1183,7 @@ mod tests {
     fn a_tab_saved_with_the_old_name_of_its_open_element_reads() {
         let mut fresh = SavedWindows::fresh(TabSpace::Picker, WindowId("w".into()), TabId("t".into()), &screen());
         fresh.windows[0].tabs[0].view.open_element =
-            Some(OpenElement { slug: "Cards/Kura".to_owned(), title: "Kura".to_owned() });
+            Some(OpenElement { slug: "Elements/Kura".to_owned(), title: "Kura".to_owned() });
         let (old, new) = mine_core::legacy_names::SAVED_WINDOWS_KEYS[0];
         let text = serde_json::to_string(&fresh).expect("the windows write").replace(new, old);
         assert!(text.contains(old));

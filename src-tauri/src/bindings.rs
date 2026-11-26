@@ -71,6 +71,7 @@ use crate::storage::note_edit::{
 };
 use crate::storage::note_links::{LabelMatch, NoteLinkQuery, NoteLinkSuggestion};
 use crate::commands::edit_sessions::{FlushEditsPayload, NoteChangedPayload};
+use crate::commands::element_folder::ElementFolderMovedPayload;
 use crate::domain::edit_menu::{EditMenuCommand, FocusedEditor};
 use crate::watcher::handler::ScanResult;
 use crate::menu_panel::geometry::{
@@ -221,6 +222,7 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<NoteLinkSuggestion>()
         .register::<LabelMatch>()
         .register::<NoteChangedPayload>()
+        .register::<ElementFolderMovedPayload>()
         .register::<FlushEditsPayload>()
         .register::<EditMenuCommand>()
         .register::<FocusedEditor>()

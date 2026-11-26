@@ -309,6 +309,15 @@ pub fn start_watching(app: &AppHandle, vault: &VaultLayout) -> Result<VaultWatch
             }) {
                 crate::commands::collection_order::order_file_changed(&app_clone, &vault_clone);
             }
+            // The contents of the layout arrived, or the old folder of
+            // elements appeared at the root: the move looks again
+            // (SPEC_ELEMENT_NAMING.md, ЭН7.2).
+            if event.paths.iter().any(|path| {
+                crate::commands::element_folder::is_move_event(&vault_clone, path)
+                    && !state.is_path_suppressed(path)
+            }) {
+                crate::commands::element_folder::on_event(&app_clone, &vault_clone);
+            }
             // The names kept for the space follow every event, the ones not
             // handled further included (Mine's own writes).
             let vault_events: Vec<_> = events::classify_notify_event(&event, &vault_clone)

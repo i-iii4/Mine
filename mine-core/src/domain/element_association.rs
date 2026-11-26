@@ -385,8 +385,8 @@ mod tests {
 
         let mut media_element = frontmatter();
         media_element.source_media = Some("[[photo.jpg]]".into());
-        media_element.related_notes = vec!["Cards/Source".into()];
-        assert_eq!(extraction_source_target(&media_element), Some("Cards/Source"));
+        media_element.related_notes = vec!["Elements/Source".into()];
+        assert_eq!(extraction_source_target(&media_element), Some("Elements/Source"));
     }
 
     #[test]
@@ -409,9 +409,9 @@ mod tests {
         element_frontmatter.author = Some(" @poellll ".into());
         element_frontmatter.url = Some("https://www.mek.gallery/item?utm_source=x".into());
         element_frontmatter.source = Some(INLINE_MEDIA_EXTRACTION_SOURCE.into());
-        element_frontmatter.related_notes = vec!["Cards/Source.md".into()];
+        element_frontmatter.related_notes = vec!["Elements/Source.md".into()];
         let element = ElementFile {
-            slug: "Cards/Piece".into(),
+            slug: "Elements/Piece".into(),
             frontmatter: element_frontmatter,
             body: String::new(),
         };

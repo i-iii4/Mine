@@ -9,7 +9,7 @@
     "A/Same.md": "# First duplicate basename\n",
     "B/Same.md": "# Second duplicate basename\n",
     "Collections/Collection.md": "---\ntype: channel\nposition: 1\ncolor: green\n---\n# Collection\n",
-    "Cards/Element.md": "---\ntype: article\nMine Collections:\n  - \"[[Collections/Collection]]\"\n---\n# Element\n\n[[Plain note]]\n",
+    "Elements/Element.md": "---\ntype: article\nMine Collections:\n  - \"[[Collections/Collection]]\"\n---\n# Element\n\n[[Plain note]]\n",
     "Media/one.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><rect width=\"1\" height=\"1\"/></svg>\n",
     "Media/two.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2\" height=\"1\"><rect width=\"2\" height=\"1\"/></svg>\n"
   },

@@ -43,8 +43,8 @@ use crate::storage::source_mutation::{SourceFileWrite, SourceMutationError, Stag
 use crate::storage::note_links::{self, NoteLinkQuery, NoteLinkSuggestion};
 use crate::storage::task_toggle::{self, TaskToggleError, ToggleTaskItemParams};
 use crate::storage::{
-    article_audio, element_queries, db, derived_preview, files, index, media_refs, projection,
-    reconcile, thumbnails,
+    article_audio, element_folder, element_queries, db, derived_preview, files, index, media_refs,
+    projection, reconcile, thumbnails,
 };
 use crate::util::append_startup_trace;
 
@@ -557,7 +557,19 @@ pub async fn get_element(
     let vault = tab_layout(&state, &webview)?;
     ensure_vault_fresh(&app, vault.clone()).await?;
     tauri::async_runtime::spawn_blocking(move || -> Result<Option<IndexedElement>, CommandError> {
-        read_owned_projection(&app, &vault, |conn| index::get_element(conn, &slug))
+        let found = read_owned_projection(&app, &vault, |conn| index::get_element(conn, &slug))?;
+        if found.is_some() {
+            return Ok(found);
+        }
+        // A slug a tab kept from before the folder of elements moved names
+        // the element in its new place (SPEC_ELEMENT_NAMING.md, ЭН5.4).
+        let layout = files::load_vault_write_layout(&vault).unwrap_or_else(|_| vault.write_layout().clone());
+        let Some(moved) = mine_core::legacy_names::moved_element_slug(&slug, &layout, |path| {
+            std::fs::symlink_metadata(vault.root().join(path)).is_ok()
+        }) else {
+            return Ok(None);
+        };
+        read_owned_projection(&app, &vault, |conn| index::get_element(conn, &moved))
     })
     .await
     .map_err(|error| CommandError::Internal(format!("get_element task join failed: {error}")))?
@@ -764,6 +776,9 @@ async fn create_media_asset_element_unannounced(
 
     let event_vault = vault.clone();
     let indexed = tauri::async_runtime::spawn_blocking(move || {
+        // The folder of elements stays put from the layout read to the new
+        // note (SPEC_ELEMENT_NAMING.md, ЭН7.5).
+        let _hold = element_folder::hold_shared(&vault).map_err(internal_media_asset_error)?;
         let conn =
             db::open_or_create(&vault.index_db_path()).map_err(internal_media_asset_error)?;
         create_media_asset_element_inner(&conn, &vault, media_ref, target_tag, source_slug)
@@ -1217,6 +1232,7 @@ async fn extract_text_selection_unannounced(
 
     let event_vault = vault.clone();
     let indexed = tauri::async_runtime::spawn_blocking(move || {
+        let _hold = element_folder::hold_shared(&vault).map_err(internal_text_selection_error)?;
         let conn =
             db::open_or_create(&vault.index_db_path()).map_err(internal_text_selection_error)?;
         extract_text_selection_inner(
@@ -1303,6 +1319,7 @@ async fn delete_text_selection_unannounced(
 
     let event_vault = vault.clone();
     let indexed = tauri::async_runtime::spawn_blocking(move || {
+        let _hold = element_folder::hold_shared(&vault).map_err(internal_text_selection_error)?;
         let conn =
             db::open_or_create(&vault.index_db_path()).map_err(internal_text_selection_error)?;
         delete_text_selection_inner(
@@ -1365,6 +1382,7 @@ async fn toggle_task_item_unannounced(
     // Л3.6).
     let event_vault = vault.clone();
     let toggled = tauri::async_runtime::spawn_blocking(move || {
+        let _hold = element_folder::hold_shared(&vault).map_err(TaskToggleError::internal)?;
         let conn = db::open_or_create(&vault.index_db_path()).map_err(TaskToggleError::internal)?;
         task_toggle::toggle_task_item(&conn, &vault, &params)
     })
@@ -5653,15 +5671,15 @@ fn extraction_and_merge_names_respect_other_folders() {
     std::fs::write(dir.path().join("Elsewhere/Example.md"), b"User note").unwrap();
     assert_eq!(
         resolve_unique_extraction_slug(&conn, &vault, "Example", "png").unwrap(),
-        "Cards/Example (2)"
+        "Elements/Example (2)"
     );
     assert_eq!(
         resolve_unique_text_selection_slug(&conn, &vault, "Example").unwrap(),
-        "Cards/Example (2)"
+        "Elements/Example (2)"
     );
     assert_eq!(
         resolve_unique_element_slug(&conn, &vault, "Example", None).unwrap(),
-        "Cards/Example (2)"
+        "Elements/Example (2)"
     );
 }
 
@@ -6150,41 +6168,41 @@ mod tests {
     /// Delete checks the files against the notes on disk before any goes: a
     /// file the window offered, which a note the index has not seen uses,
     /// stays and comes back in `kept_media`. A selected note on disk does not
-    /// count as a user. Layout `Cards/` and `Media/`.
+    /// count as a user. Layout `Elements/` and `Media/`.
     #[test]
     fn group_delete_keeps_a_file_the_stale_index_called_unused() {
         let (_root, _derived, vault, conn) = make_vault();
         let photo = write_media(&vault, "Media/photo.jpg");
         let lone = write_media(&vault, "Media/lone.jpg");
-        write_note(&vault, "Cards/One", "![[photo.jpg]]\n\n![[lone.jpg]]\n");
-        write_note(&vault, "Cards/Two", "![[lone.jpg]]\n");
+        write_note(&vault, "Elements/One", "![[photo.jpg]]\n\n![[lone.jpg]]\n");
+        write_note(&vault, "Elements/Two", "![[lone.jpg]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        let window = group_window_plan(&conn, &vault, &["Cards/One", "Cards/Two"]);
+        let window = group_window_plan(&conn, &vault, &["Elements/One", "Elements/Two"]);
         assert_eq!(
             window.unused_media.iter().map(|media| media.path.as_str()).collect::<Vec<_>>(),
             vec!["Media/lone.jpg", "Media/photo.jpg"]
         );
         // Saved while the window was open: on disk, not yet in the index.
-        write_note(&vault, "Cards/Late", "![[photo.jpg]]\n");
+        write_note(&vault, "Elements/Late", "![[photo.jpg]]\n");
 
         let outcome = delete_elements_inner(
             None,
             &conn,
             &vault,
-            vec!["Cards/One".into(), "Cards/Two".into()],
+            vec!["Elements/One".into(), "Elements/Two".into()],
             true, None,
         )
         .unwrap();
 
         assert_eq!(outcome.removed, 2);
-        assert!(!vault.element_path("Cards/One").exists());
-        assert!(!vault.element_path("Cards/Two").exists());
+        assert!(!vault.element_path("Elements/One").exists());
+        assert!(!vault.element_path("Elements/Two").exists());
         assert!(!lone.exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert_eq!(
             media_paths(&outcome.kept_media),
-            vec![("Media/photo.jpg", vec!["Cards/Late".to_string()])]
+            vec![("Media/photo.jpg", vec!["Elements/Late".to_string()])]
         );
     }
 
@@ -6402,7 +6420,7 @@ mod tests {
         let vault = vault.with_write_layout(crate::domain::vault::VaultWriteLayout::standard());
         std::fs::create_dir_all(vault.elements_dir()).unwrap();
         std::fs::create_dir_all(vault.media_dir()).unwrap();
-        std::fs::write(vault.element_path("Cards/Note"), b"external element").unwrap();
+        std::fs::write(vault.element_path("Elements/Note"), b"external element").unwrap();
         std::fs::write(vault.new_media_path("Note (2).png"), b"external media").unwrap();
 
         let created = create_element_inner(
@@ -6419,9 +6437,9 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(created.slug, "Cards/Note (2)");
+        assert_eq!(created.slug, "Elements/Note (2)");
         assert_eq!(
-            std::fs::read(vault.element_path("Cards/Note")).unwrap(),
+            std::fs::read(vault.element_path("Elements/Note")).unwrap(),
             b"external element"
         );
         assert_eq!(
@@ -7038,13 +7056,13 @@ mod tests {
         picture(&vault.root().join("Media/blue.jpg"), Colour::Blue);
         write_note(
             &vault,
-            "Cards/Gallery",
+            "Elements/Gallery",
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nText.\n\n![[red.jpg]]\n\n![[green.jpg]]\n\n![[blue.jpg]]\n",
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         derived_preview::reconcile_all_previews(&conn, &vault).unwrap();
         assert_eq!(
-            drawn_tiles(&conn, &vault, "Cards/Gallery")
+            drawn_tiles(&conn, &vault, "Elements/Gallery")
                 .into_iter()
                 .map(|(_, colour)| colour)
                 .collect::<Vec<_>>(),
@@ -7054,14 +7072,14 @@ mod tests {
         delete_media_asset_inner(&state, &conn, &vault, "Media/red.jpg".to_string()).unwrap();
 
         assert_eq!(
-            drawn_tiles(&conn, &vault, "Cards/Gallery"),
+            drawn_tiles(&conn, &vault, "Elements/Gallery"),
             [
                 ("Media/green.jpg".to_string(), Colour::Green),
                 ("Media/blue.jpg".to_string(), Colour::Blue),
             ],
             "the feed draws the element from the pictures it still shows",
         );
-        assert_eq!(preview_state(&conn, "Cards/Gallery"), "ready");
+        assert_eq!(preview_state(&conn, "Elements/Gallery"), "ready");
         let pass = crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         assert!(
             pass.upserted.is_empty() && pass.dependency_changed.is_empty(),
@@ -7121,7 +7139,7 @@ mod tests {
         std::fs::write(vault.root().join("Media/old.jpg"), b"image-bytes").unwrap();
         write_note(
             &vault,
-            "Cards/Note",
+            "Elements/Note",
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nA ![shot](../Media/old.jpg) and ![[old.jpg]].\n",
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
@@ -7136,13 +7154,13 @@ mod tests {
         .unwrap();
 
         assert_eq!(result.new_media_ref.as_deref(), Some("Media/new.jpg"));
-        let note = read_note(&vault, "Cards/Note");
+        let note = read_note(&vault, "Elements/Note");
         assert_eq!(
             note,
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nA ![shot](../Media/new.jpg) and ![[Media/new.jpg]].\n"
         );
         let element = parse_markdown_document(
-            "Cards/Note",
+            "Elements/Note",
             &note,
             DateTime::new("2026-04-22T00:00:00Z").unwrap(),
         )
@@ -7152,7 +7170,7 @@ mod tests {
         let references = iter_inline_media_references(&element.body);
         assert_eq!(references.len(), 2);
         for reference in &references {
-            let resolved = media_refs::resolve_inline_media(&vault, "Cards/Note", reference);
+            let resolved = media_refs::resolve_inline_media(&vault, "Elements/Note", reference);
             assert!(
                 resolved.is_some_and(|path| same_path(&path, &new_path)),
                 "{reference:?} must resolve to the renamed file"
@@ -8802,7 +8820,7 @@ mod tests {
     /// section's `Source:` as a Markdown link, so the rendered text the reader
     /// selects (`x.com`) is not the text of the note (`[x.com](<…>)`).
     const MERGED_WOOLROOL_NOTE: &str = "---\nurl: https://x.com/WoolRool/status/1983915769260839212\nsaved_at: 2026-10-09T18:45:39\nsource: element-merge\nauthor: \"@WoolRool\"\n---\n![[(1) WoolRool🔞 (@WoolRool) X.jpg]]\n\nSource: [x.com](<https://x.com/WoolRool/status/1983915769260839212>)\n\nAuthor: @WoolRool\n\n---\n\n![[@WoolRool (image 1).jpg]]\n\nSource: [x.com](<https://x.com/WoolRool/status/2026674550063157523>)\n\nAuthor: @WoolRool";
-    const MERGED_WOOLROOL_SLUG: &str = "Cards/(1) WoolRool🔞 (@WoolRool) X — merged";
+    const MERGED_WOOLROOL_SLUG: &str = "Elements/(1) WoolRool🔞 (@WoolRool) X — merged";
 
     fn merged_woolrool_vault() -> (
         tempfile::TempDir,
@@ -8812,7 +8830,7 @@ mod tests {
         String,
     ) {
         let (root, derived, vault, conn) = make_vault();
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
         std::fs::write(vault.element_path(MERGED_WOOLROOL_SLUG), MERGED_WOOLROOL_NOTE).unwrap();
         let parsed = parse_markdown_document(
             MERGED_WOOLROOL_SLUG,
@@ -9406,29 +9424,29 @@ mod tests {
         let foo = format!(
             "---\n{USER_PROPERTIES}saved_at: 2026-04-22T00:00:00Z\n---\n# Foo\n\nText.\n\n\n\nEnd.\n"
         );
-        write_note(&vault, "Cards/Foo", &foo);
+        write_note(&vault, "Elements/Foo", &foo);
         let other = format!(
-            "---\n{USER_PROPERTIES}Mine Related Notes:\n  - \"[[Foo#^abc]]\"\nsaved_at: 2026-04-22T00:00:00Z\n---\nSee [[Foo]], [[Foo#Part|alias]] and [[Cards/Foo]].\n\n\n\nKeep [[Other]].\n"
+            "---\n{USER_PROPERTIES}Mine Related Notes:\n  - \"[[Foo#^abc]]\"\nsaved_at: 2026-04-22T00:00:00Z\n---\nSee [[Foo]], [[Foo#Part|alias]] and [[Elements/Foo]].\n\n\n\nKeep [[Other]].\n"
         );
-        write_note(&vault, "Cards/Other", &other);
+        write_note(&vault, "Elements/Other", &other);
         write_note(&vault, "Notes/Plain", "# Plain\n\nLinks [[Foo]].\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_element_file_inner(None, &conn, &vault, "Cards/Foo", "Bar").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Elements/Foo", "Bar").unwrap();
 
-        assert!(!vault.element_path("Cards/Foo").exists());
-        assert_eq!(read_note(&vault, "Cards/Bar"), foo);
+        assert!(!vault.element_path("Elements/Foo").exists());
+        assert_eq!(read_note(&vault, "Elements/Bar"), foo);
         assert_eq!(
-            read_note(&vault, "Cards/Other"),
+            read_note(&vault, "Elements/Other"),
             other
                 .replace("[[Foo#^abc]]", "[[Bar#^abc]]")
                 .replace("[[Foo]]", "[[Bar]]")
                 .replace("[[Foo#Part|alias]]", "[[Bar#Part|alias]]")
-                .replace("[[Cards/Foo]]", "[[Bar]]")
+                .replace("[[Elements/Foo]]", "[[Bar]]")
         );
         // A plain note gets its link and nothing else: no properties appear.
         assert_eq!(read_note(&vault, "Notes/Plain"), "# Plain\n\nLinks [[Bar]].\n");
-        assert!(index::get_element(&conn, "Cards/Bar").unwrap().is_some());
+        assert!(index::get_element(&conn, "Elements/Bar").unwrap().is_some());
     }
 
     /// The visible names in a folder, as the disk spells them.
@@ -9455,30 +9473,30 @@ mod tests {
         std::fs::create_dir_all(&media).unwrap();
         std::fs::write(media.join("foo.jpg"), b"photo").unwrap();
         let element = "---\nfile: \"[[foo.jpg]]\"\nsaved_at: 2026-04-22T00:00:00Z\n---\nText.\n";
-        write_note(&vault, "Cards/foo", element);
-        write_note(&vault, "Cards/Other", "See [[foo]] and ![[foo.jpg]].\n");
-        write_note(&vault, "Cards/quiet", "# Quiet\n\nNo link to itself.\n");
+        write_note(&vault, "Elements/foo", element);
+        write_note(&vault, "Elements/Other", "See [[foo]] and ![[foo.jpg]].\n");
+        write_note(&vault, "Elements/quiet", "# Quiet\n\nNo link to itself.\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let id = index::get_element(&conn, "Cards/foo").unwrap().unwrap().id;
-        let thumb = vault.thumb_path("Cards/foo");
+        let id = index::get_element(&conn, "Elements/foo").unwrap().unwrap().id;
+        let thumb = vault.thumb_path("Elements/foo");
         std::fs::create_dir_all(thumb.parent().unwrap()).unwrap();
         std::fs::write(&thumb, b"preview").unwrap();
 
-        assert!(check_element_rename_inner(&conn, &vault, "Cards/foo", "Foo").is_ok());
+        assert!(check_element_rename_inner(&conn, &vault, "Elements/foo", "Foo").is_ok());
         let result =
-            rename_element_file_inner(Some(&state), &conn, &vault, "Cards/foo", "Foo").unwrap();
+            rename_element_file_inner(Some(&state), &conn, &vault, "Elements/foo", "Foo").unwrap();
 
-        assert_eq!(result.new_slug, "Cards/Foo");
-        assert_eq!(names_in(&vault.root().join("Cards")), ["Foo.md", "Other.md", "quiet.md"]);
+        assert_eq!(result.new_slug, "Elements/Foo");
+        assert_eq!(names_in(&vault.root().join("Elements")), ["Foo.md", "Other.md", "quiet.md"]);
         assert_eq!(names_in(&media), ["Foo.jpg"]);
-        assert_eq!(read_note(&vault, "Cards/Foo"), element.replace("[[foo.jpg]]", "[[Foo.jpg]]"));
-        assert_eq!(read_note(&vault, "Cards/Other"), "See [[Foo]] and ![[Foo.jpg]].\n");
-        assert_eq!(index::get_element(&conn, "Cards/Foo").unwrap().unwrap().id, id);
-        assert!(index::get_element(&conn, "Cards/foo").unwrap().is_none());
+        assert_eq!(read_note(&vault, "Elements/Foo"), element.replace("[[foo.jpg]]", "[[Foo.jpg]]"));
+        assert_eq!(read_note(&vault, "Elements/Other"), "See [[Foo]] and ![[Foo.jpg]].\n");
+        assert_eq!(index::get_element(&conn, "Elements/Foo").unwrap().unwrap().id, id);
+        assert!(index::get_element(&conn, "Elements/foo").unwrap().is_none());
         assert_eq!(names_in(thumb.parent().unwrap()), ["Foo.jpg"]);
         for path in [
-            vault.element_path("Cards/foo"),
-            vault.element_path("Cards/Foo"),
+            vault.element_path("Elements/foo"),
+            vault.element_path("Elements/Foo"),
             media.join("foo.jpg"),
             media.join("Foo.jpg"),
         ] {
@@ -9487,18 +9505,18 @@ mod tests {
 
         // Only the name is respelled: the element's folder typed in other case
         // is the folder it is in, and its file stays taken there.
-        if vault.element_path("cards/Foo").exists() {
+        if vault.element_path("elements/Foo").exists() {
             assert!(matches!(
-                check_element_rename_inner(&conn, &vault, "Cards/Foo", "cards/Foo"),
+                check_element_rename_inner(&conn, &vault, "Elements/Foo", "elements/Foo"),
                 Err(RenameElementError::NameTaken { .. }),
             ));
         }
 
         // An element whose text stays as it is moves in one step.
-        assert!(check_element_rename_inner(&conn, &vault, "Cards/quiet", "Quiet").is_ok());
-        rename_element_file_inner(None, &conn, &vault, "Cards/quiet", "Quiet").unwrap();
-        assert_eq!(names_in(&vault.root().join("Cards")), ["Foo.md", "Other.md", "Quiet.md"]);
-        assert_eq!(read_note(&vault, "Cards/Quiet"), "# Quiet\n\nNo link to itself.\n");
+        assert!(check_element_rename_inner(&conn, &vault, "Elements/quiet", "Quiet").is_ok());
+        rename_element_file_inner(None, &conn, &vault, "Elements/quiet", "Quiet").unwrap();
+        assert_eq!(names_in(&vault.root().join("Elements")), ["Foo.md", "Other.md", "Quiet.md"]);
+        assert_eq!(read_note(&vault, "Elements/Quiet"), "# Quiet\n\nNo link to itself.\n");
     }
 
     /// 06.10.2026: a spelling that names another file stays taken, for the
@@ -9550,28 +9568,28 @@ mod tests {
         std::fs::write(&photo, b"photo bytes").unwrap();
         write_note(
             &vault,
-            "Cards/Фото",
+            "Elements/Фото",
             "---\nfile: \"[[Фото.jpg]]\"\nsaved_at: 2026-04-22T00:00:00Z\n---\n",
         );
-        write_note(&vault, "Cards/Plain", "Look: ![](../Media/Фото.jpg)\n");
+        write_note(&vault, "Elements/Plain", "Look: ![](../Media/Фото.jpg)\n");
         write_note(
             &vault,
-            "Cards/Encoded",
+            "Elements/Encoded",
             "Look: ![](../Media/%D0%A4%D0%BE%D1%82%D0%BE.jpg)\n",
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_element_file_inner(None, &conn, &vault, "Cards/Фото", "Снимок").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Elements/Фото", "Снимок").unwrap();
 
         let renamed = vault.root().join("Media/Снимок.jpg");
         assert!(!photo.exists());
         assert_eq!(std::fs::read(&renamed).unwrap(), b"photo bytes");
-        assert_eq!(read_note(&vault, "Cards/Plain"), "Look: ![](../Media/Снимок.jpg)\n");
+        assert_eq!(read_note(&vault, "Elements/Plain"), "Look: ![](../Media/Снимок.jpg)\n");
         assert_eq!(
-            read_note(&vault, "Cards/Encoded"),
+            read_note(&vault, "Elements/Encoded"),
             "Look: ![](../Media/%D0%A1%D0%BD%D0%B8%D0%BC%D0%BE%D0%BA.jpg)\n"
         );
-        for slug in ["Cards/Plain", "Cards/Encoded"] {
+        for slug in ["Elements/Plain", "Elements/Encoded"] {
             // Plain notes: the whole text is the body.
             let reference = iter_inline_media_references(&read_note(&vault, slug)).remove(0);
             assert_eq!(
@@ -9580,7 +9598,7 @@ mod tests {
                 "{slug}"
             );
         }
-        let element = read_note(&vault, "Cards/Снимок");
+        let element = read_note(&vault, "Elements/Снимок");
         assert!(element.contains("[[Снимок.jpg]]"), "{element}");
         assert!(!element.contains("Фото"), "{element}");
     }
@@ -9622,16 +9640,16 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         write_note(
             &vault,
-            "Cards/First",
+            "Elements/First",
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# First\n\nAlpha.\n",
         );
         write_note(
             &vault,
-            "Cards/Second",
+            "Elements/Second",
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Second\n\nBeta.\n",
         );
         let external = format!(
-            "---\n{USER_PROPERTIES}saved_at: 2026-04-22T00:00:00Z\n---\nSee [[First]] and [[Cards/Second|the second]].\n\n\n\nEnd.\n"
+            "---\n{USER_PROPERTIES}saved_at: 2026-04-22T00:00:00Z\n---\nSee [[First]] and [[Elements/Second|the second]].\n\n\n\nEnd.\n"
         );
         write_note(&vault, "Notes/External", &external);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
@@ -9640,7 +9658,7 @@ mod tests {
             None,
             &conn,
             &vault,
-            vec!["Cards/First".to_string(), "Cards/Second".to_string()],
+            vec!["Elements/First".to_string(), "Elements/Second".to_string()],
         )
         .unwrap();
 
@@ -9650,7 +9668,7 @@ mod tests {
             read_note(&vault, "Notes/External"),
             external
                 .replace("[[First]]", &format!("[[{link}]]"))
-                .replace("[[Cards/Second|the second]]", &format!("[[{link}|the second]]"))
+                .replace("[[Elements/Second|the second]]", &format!("[[{link}|the second]]"))
         );
     }
 
@@ -9665,21 +9683,21 @@ mod tests {
         std::fs::write(&photo, b"photo bytes").unwrap();
         write_note(
             &vault,
-            "Cards/Owner",
+            "Elements/Owner",
             "---\nfile: \"[[фото.jpg]]\"\nsaved_at: 2026-04-22T00:00:00Z\n---\n",
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         // Saved a moment ago: on disk, not yet in the index.
-        write_note(&vault, "Cards/Note", &format!("Look: {ENCODED_PHOTO_LINK}\n"));
+        write_note(&vault, "Elements/Note", &format!("Look: {ENCODED_PHOTO_LINK}\n"));
 
-        let plan = build_delete_element_plan(&conn, &vault, "Cards/Owner").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Elements/Owner").unwrap();
         assert!(plan.unused_media.is_empty());
         assert_eq!(plan.shared_media.len(), 1);
-        assert_eq!(plan.shared_media[0].referenced_by, vec!["Cards/Note".to_string()]);
+        assert_eq!(plan.shared_media[0].referenced_by, vec!["Elements/Note".to_string()]);
 
-        assert!(delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
+        assert!(delete_element_inner(None, &conn, &vault, "Elements/Owner", Some(true), None).unwrap().removed);
 
-        assert!(!vault.element_path("Cards/Owner").exists());
+        assert!(!vault.element_path("Elements/Owner").exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"photo bytes");
     }
 
@@ -9690,14 +9708,14 @@ mod tests {
         std::fs::create_dir_all(photo.parent().unwrap()).unwrap();
         std::fs::write(&photo, b"photo bytes").unwrap();
         let nfd: String = "фото.jpg".nfd().collect();
-        write_note(&vault, "Cards/Encoded", &format!("{ENCODED_PHOTO_LINK}\n"));
+        write_note(&vault, "Elements/Encoded", &format!("{ENCODED_PHOTO_LINK}\n"));
         write_note(
             &vault,
-            "Cards/Escaped",
+            "Elements/Escaped",
             "---\nthumbnail: \"Media/\\u0444\\u043e\\u0442\\u043e.jpg\"\nsaved_at: 2026-04-22T00:00:00Z\n---\n",
         );
-        write_note(&vault, "Cards/Decomposed", &format!("![[{nfd}]]\n"));
-        write_note(&vault, "Cards/Unrelated", "![](../Media/%D1%84.jpg) and фото elsewhere\n");
+        write_note(&vault, "Elements/Decomposed", &format!("![[{nfd}]]\n"));
+        write_note(&vault, "Elements/Unrelated", "![](../Media/%D1%84.jpg) and фото elsewhere\n");
 
         bring_index_up_to_files(&conn, &vault).unwrap();
         let users =
@@ -9706,9 +9724,9 @@ mod tests {
         assert_eq!(
             users.get(&photo).cloned().unwrap_or_default(),
             BTreeSet::from([
-                "Cards/Decomposed".to_string(),
-                "Cards/Encoded".to_string(),
-                "Cards/Escaped".to_string(),
+                "Elements/Decomposed".to_string(),
+                "Elements/Encoded".to_string(),
+                "Elements/Escaped".to_string(),
             ])
         );
     }
@@ -9734,29 +9752,29 @@ mod tests {
                 std::fs::write(&doc, b"pdf bytes").unwrap();
                 write_note(
                     &vault,
-                    "Cards/Owner",
+                    "Elements/Owner",
                     "---\nfile: \"[[doc.pdf]]\"\nsaved_at: 2026-04-22T00:00:00Z\n---\n",
                 );
                 let reader = format!("Read {link}\n");
                 if indexed {
-                    write_note(&vault, "Cards/Reader", &reader);
+                    write_note(&vault, "Elements/Reader", &reader);
                 }
                 crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
                 if !indexed {
-                    write_note(&vault, "Cards/Reader", &reader);
+                    write_note(&vault, "Elements/Reader", &reader);
                 }
 
-                let plan = build_delete_element_plan(&conn, &vault, "Cards/Owner").unwrap();
+                let plan = build_delete_element_plan(&conn, &vault, "Elements/Owner").unwrap();
                 assert!(plan.unused_media.is_empty(), "{link} (indexed: {indexed})");
                 assert_eq!(
                     plan.shared_media
                         .iter()
                         .map(|media| (media.path.as_str(), media.referenced_by.clone()))
                         .collect::<Vec<_>>(),
-                    vec![("Media/doc.pdf", vec!["Cards/Reader".to_string()])],
+                    vec![("Media/doc.pdf", vec!["Elements/Reader".to_string()])],
                     "{link} (indexed: {indexed})"
                 );
-                assert!(delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
+                assert!(delete_element_inner(None, &conn, &vault, "Elements/Owner", Some(true), None).unwrap().removed);
                 assert_eq!(std::fs::read(&doc).unwrap(), b"pdf bytes", "{link} (indexed: {indexed})");
             }
         }
@@ -9774,27 +9792,27 @@ mod tests {
             std::fs::write(path, name.as_bytes()).unwrap();
         }
         let body = "![](../Media/photo%23tag.jpg)\n\n![](../Media/a%2520b.jpg)\n";
-        write_note(&vault, "Cards/Lone", body);
-        write_note(&vault, "Cards/Owner", body);
-        write_note(&vault, "Cards/Reader", &format!("Same pictures:\n\n{body}"));
+        write_note(&vault, "Elements/Lone", body);
+        write_note(&vault, "Elements/Owner", body);
+        write_note(&vault, "Elements/Reader", &format!("Same pictures:\n\n{body}"));
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         // Owner shares both with Reader; Lone too. Nothing goes, the decoy
         // least of all.
-        let plan = build_delete_element_plan(&conn, &vault, "Cards/Owner").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Elements/Owner").unwrap();
         assert!(plan.unused_media.is_empty());
         assert_eq!(
             plan.shared_media.iter().map(|media| media.path.as_str()).collect::<BTreeSet<_>>(),
             BTreeSet::from(["Media/a%20b.jpg", "Media/photo#tag.jpg"])
         );
-        assert!(delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
-        assert!(delete_element_inner(None, &conn, &vault, "Cards/Reader", Some(true), None).unwrap().removed);
+        assert!(delete_element_inner(None, &conn, &vault, "Elements/Owner", Some(true), None).unwrap().removed);
+        assert!(delete_element_inner(None, &conn, &vault, "Elements/Reader", Some(true), None).unwrap().removed);
         for name in ["photo#tag.jpg", "a%20b.jpg", "a b.jpg"] {
             assert!(vault.root().join("Media").join(name).is_file(), "{name}");
         }
 
         // The last element that shows them offers exactly its two files.
-        let plan = build_delete_element_plan(&conn, &vault, "Cards/Lone").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Elements/Lone").unwrap();
         assert!(plan.shared_media.is_empty());
         assert_eq!(
             plan.unused_media.iter().map(|media| media.path.as_str()).collect::<BTreeSet<_>>(),
@@ -9816,22 +9834,22 @@ mod tests {
         write_media(&vault, "Media/фото.jpg");
         write_note(
             &vault,
-            "Cards/Owner",
+            "Elements/Owner",
             "---\nfile: \"[[photo.jpg]]\"\nsaved_at: 2026-04-22T00:00:00Z\n---\n![[shared.jpg]]\n\n![[doc.pdf]]\n\n![[фото.jpg]]\n",
         );
         // Each indexed reader names one file in another form: an embed, a
         // plain link, a percent-encoded Markdown path.
-        write_note(&vault, "Cards/Embeds", "Same picture: ![[shared.jpg]]\n");
+        write_note(&vault, "Elements/Embeds", "Same picture: ![[shared.jpg]]\n");
         write_note(&vault, "Notes/Links", "Read [[doc.pdf|the paper]].\n");
         write_note(&vault, "Notes/Encoded", &format!("{ENCODED_PHOTO_LINK}\n"));
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         // After indexing: a new note uses the primary file, and the plain
         // link is edited away. The index has seen neither.
-        write_note(&vault, "Cards/Late", "![[photo.jpg]]\n");
+        write_note(&vault, "Elements/Late", "![[photo.jpg]]\n");
         write_note(&vault, "Notes/Links", "No link any more.\n");
 
         let walks_before = media_refs::link_index_builds();
-        let plan = build_delete_element_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
+        let plan = build_delete_element_plan_from_index(&conn, &vault, "Elements/Owner").unwrap();
         assert!(
             media_refs::link_index_builds() - walks_before <= 1,
             "the plan walks the file list at most once"
@@ -9848,7 +9866,7 @@ mod tests {
                 .collect::<BTreeSet<_>>(),
             BTreeSet::from([
                 ("Media/doc.pdf", vec!["Notes/Links".to_string()]),
-                ("Media/shared.jpg", vec!["Cards/Embeds".to_string()]),
+                ("Media/shared.jpg", vec!["Elements/Embeds".to_string()]),
                 ("Media/фото.jpg", vec!["Notes/Encoded".to_string()]),
             ])
         );
@@ -9865,23 +9883,23 @@ mod tests {
         let lone = write_media(&vault, "Media/lone.jpg");
         write_note(
             &vault,
-            "Cards/Owner",
+            "Elements/Owner",
             "---\nfile: \"[[photo.jpg]]\"\nsaved_at: 2026-04-22T00:00:00Z\n---\n![[lone.jpg]]\n",
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        let window = build_delete_element_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
+        let window = build_delete_element_plan_from_index(&conn, &vault, "Elements/Owner").unwrap();
         assert_eq!(
             window.unused_media.iter().map(|media| media.path.as_str()).collect::<BTreeSet<_>>(),
             BTreeSet::from(["Media/lone.jpg", "Media/photo.jpg"])
         );
         // Saved while the window was open: on disk, not yet in the index.
-        write_note(&vault, "Cards/Late", "![[photo.jpg]]\n");
+        write_note(&vault, "Elements/Late", "![[photo.jpg]]\n");
 
-        let outcome = delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap();
+        let outcome = delete_element_inner(None, &conn, &vault, "Elements/Owner", Some(true), None).unwrap();
 
         assert!(outcome.removed);
-        assert!(!vault.element_path("Cards/Owner").exists());
+        assert!(!vault.element_path("Elements/Owner").exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert!(!lone.exists());
         assert_eq!(
@@ -9890,7 +9908,7 @@ mod tests {
                 .iter()
                 .map(|media| (media.path.as_str(), media.referenced_by.clone()))
                 .collect::<Vec<_>>(),
-            vec![("Media/photo.jpg", vec!["Cards/Late".to_string()])]
+            vec![("Media/photo.jpg", vec!["Elements/Late".to_string()])]
         );
     }
 
@@ -9916,25 +9934,25 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let photo = write_media(&vault, "Media/photo.jpg");
         let lone = write_media(&vault, "Media/lone.jpg");
-        write_note(&vault, "Cards/Owner", "![[photo.jpg]]\n\n![[lone.jpg]]\n");
-        write_note(&vault, "Cards/Other", "![[photo.jpg]]\n");
+        write_note(&vault, "Elements/Owner", "![[photo.jpg]]\n\n![[lone.jpg]]\n");
+        write_note(&vault, "Elements/Other", "![[photo.jpg]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let window = build_delete_element_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
+        let window = build_delete_element_plan_from_index(&conn, &vault, "Elements/Owner").unwrap();
         assert_eq!(media_paths(&window.unused_media), vec![("Media/lone.jpg", Vec::new())]);
         assert_eq!(
             media_paths(&window.shared_media),
-            vec![("Media/photo.jpg", vec!["Cards/Other".to_string()])]
+            vec![("Media/photo.jpg", vec!["Elements/Other".to_string()])]
         );
         // The other note lets the photo go while the window is open.
-        write_note(&vault, "Cards/Other", "No pictures now.\n");
+        write_note(&vault, "Elements/Other", "No pictures now.\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let offered: Vec<String> = window.unused_media.iter().map(|media| media.path.clone()).collect();
         let outcome =
-            delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), Some(&offered)).unwrap();
+            delete_element_inner(None, &conn, &vault, "Elements/Owner", Some(true), Some(&offered)).unwrap();
 
         assert!(outcome.removed);
-        assert!(!vault.element_path("Cards/Owner").exists());
+        assert!(!vault.element_path("Elements/Owner").exists());
         assert!(!lone.exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert!(outcome.kept_media.is_empty(), "{:?}", media_paths(&outcome.kept_media));
@@ -9948,26 +9966,26 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let photo = write_media(&vault, "Media/photo.jpg");
         let lone = write_media(&vault, "Media/lone.jpg");
-        write_note(&vault, "Cards/Owner", "![[photo.jpg]]\n\n![[lone.jpg]]\n");
+        write_note(&vault, "Elements/Owner", "![[photo.jpg]]\n\n![[lone.jpg]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let window = build_delete_element_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
+        let window = build_delete_element_plan_from_index(&conn, &vault, "Elements/Owner").unwrap();
         assert_eq!(
             window.unused_media.iter().map(|media| media.path.as_str()).collect::<BTreeSet<_>>(),
             BTreeSet::from(["Media/lone.jpg", "Media/photo.jpg"])
         );
-        write_note(&vault, "Cards/Late", "![[photo.jpg]]\n");
+        write_note(&vault, "Elements/Late", "![[photo.jpg]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let offered: Vec<String> = window.unused_media.iter().map(|media| media.path.clone()).collect();
         let outcome =
-            delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), Some(&offered)).unwrap();
+            delete_element_inner(None, &conn, &vault, "Elements/Owner", Some(true), Some(&offered)).unwrap();
 
-        assert!(!vault.element_path("Cards/Owner").exists());
+        assert!(!vault.element_path("Elements/Owner").exists());
         assert!(!lone.exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert_eq!(
             media_paths(&outcome.kept_media),
-            vec![("Media/photo.jpg", vec!["Cards/Late".to_string()])]
+            vec![("Media/photo.jpg", vec!["Elements/Late".to_string()])]
         );
     }
 
@@ -9979,16 +9997,16 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let photo = write_media(&vault, "Media/photo.jpg");
         let lone = write_media(&vault, "Media/lone.jpg");
-        write_note(&vault, "Cards/One", "![[photo.jpg]]\n\n![[lone.jpg]]\n");
-        write_note(&vault, "Cards/Two", "![[lone.jpg]]\n");
-        write_note(&vault, "Cards/Other", "![[photo.jpg]]\n");
+        write_note(&vault, "Elements/One", "![[photo.jpg]]\n\n![[lone.jpg]]\n");
+        write_note(&vault, "Elements/Two", "![[lone.jpg]]\n");
+        write_note(&vault, "Elements/Other", "![[photo.jpg]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let window = group_window_plan(&conn, &vault, &["Cards/One", "Cards/Two"]);
+        let window = group_window_plan(&conn, &vault, &["Elements/One", "Elements/Two"]);
         assert_eq!(
             window.unused_media.iter().map(|media| media.path.as_str()).collect::<Vec<_>>(),
             vec!["Media/lone.jpg"]
         );
-        write_note(&vault, "Cards/Other", "No pictures now.\n");
+        write_note(&vault, "Elements/Other", "No pictures now.\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let offered: Vec<String> = window.unused_media.iter().map(|media| media.path.clone()).collect();
@@ -9996,15 +10014,15 @@ mod tests {
             None,
             &conn,
             &vault,
-            vec!["Cards/One".into(), "Cards/Two".into()],
+            vec!["Elements/One".into(), "Elements/Two".into()],
             true,
             Some(&offered),
         )
         .unwrap();
 
         assert_eq!(outcome.removed, 2);
-        assert!(!vault.element_path("Cards/One").exists());
-        assert!(!vault.element_path("Cards/Two").exists());
+        assert!(!vault.element_path("Elements/One").exists());
+        assert!(!vault.element_path("Elements/Two").exists());
         assert!(!lone.exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert!(outcome.kept_media.is_empty(), "{:?}", media_paths(&outcome.kept_media));
@@ -10016,11 +10034,11 @@ mod tests {
     fn group_delete_keeps_an_offered_file_another_element_took_up_and_names_it() {
         let (_root, _derived, vault, conn) = make_vault();
         let photo = write_media(&vault, "Media/photo.jpg");
-        write_note(&vault, "Cards/One", "![[photo.jpg]]\n");
-        write_note(&vault, "Cards/Two", "![[photo.jpg]]\n");
+        write_note(&vault, "Elements/One", "![[photo.jpg]]\n");
+        write_note(&vault, "Elements/Two", "![[photo.jpg]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let window = group_window_plan(&conn, &vault, &["Cards/One", "Cards/Two"]);
-        write_note(&vault, "Cards/Late", "![[photo.jpg]]\n");
+        let window = group_window_plan(&conn, &vault, &["Elements/One", "Elements/Two"]);
+        write_note(&vault, "Elements/Late", "![[photo.jpg]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let offered: Vec<String> = window.unused_media.iter().map(|media| media.path.clone()).collect();
@@ -10028,7 +10046,7 @@ mod tests {
             None,
             &conn,
             &vault,
-            vec!["Cards/One".into(), "Cards/Two".into()],
+            vec!["Elements/One".into(), "Elements/Two".into()],
             true,
             Some(&offered),
         )
@@ -10038,7 +10056,7 @@ mod tests {
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert_eq!(
             media_paths(&outcome.kept_media),
-            vec![("Media/photo.jpg", vec!["Cards/Late".to_string()])]
+            vec![("Media/photo.jpg", vec!["Elements/Late".to_string()])]
         );
     }
 
@@ -10052,20 +10070,20 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         for round in ["first", "second"] {
             let photo = write_media(&vault, "Media/photo.jpg");
-            write_note(&vault, "Cards/Owner", "![[photo.jpg]]\n");
+            write_note(&vault, "Elements/Owner", "![[photo.jpg]]\n");
             crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-            let window = build_delete_element_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
+            let window = build_delete_element_plan_from_index(&conn, &vault, "Elements/Owner").unwrap();
             let offered: Vec<String> =
                 window.unused_media.iter().map(|media| media.path.clone()).collect();
 
             let outcome =
-                delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), Some(&offered))
+                delete_element_inner(None, &conn, &vault, "Elements/Owner", Some(true), Some(&offered))
                     .unwrap();
 
             assert!(outcome.removed, "{round}");
-            assert!(!vault.element_path("Cards/Owner").exists(), "{round}");
+            assert!(!vault.element_path("Elements/Owner").exists(), "{round}");
             assert!(!photo.exists(), "{round}");
-            assert!(hidden_entries(&vault.root().join("Cards")).is_empty(), "{round}");
+            assert!(hidden_entries(&vault.root().join("Elements")).is_empty(), "{round}");
             assert!(hidden_entries(&vault.root().join("Media")).is_empty(), "{round}");
         }
     }
@@ -10075,22 +10093,22 @@ mod tests {
     #[test]
     fn merging_elements_sends_the_sources_to_the_trash_and_leaves_nothing_hidden() {
         let (_root, _derived, vault, conn) = make_vault();
-        write_note(&vault, "Cards/A", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# A\n\nAlpha.\n");
-        write_note(&vault, "Cards/B", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# B\n\nBeta.\n");
+        write_note(&vault, "Elements/A", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# A\n\nAlpha.\n");
+        write_note(&vault, "Elements/B", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# B\n\nBeta.\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let mutation = merge_elements_inner(
             None,
             &conn,
             &vault,
-            vec!["Cards/A".to_string(), "Cards/B".to_string()],
+            vec!["Elements/A".to_string(), "Elements/B".to_string()],
         )
         .unwrap();
 
-        assert!(!vault.element_path("Cards/A").exists());
-        assert!(!vault.element_path("Cards/B").exists());
+        assert!(!vault.element_path("Elements/A").exists());
+        assert!(!vault.element_path("Elements/B").exists());
         assert!(vault.element_path(&mutation.result.merged_slug).exists());
-        assert!(hidden_entries(&vault.root().join("Cards")).is_empty(), "{:?}", hidden_entries(&vault.root().join("Cards")));
+        assert!(hidden_entries(&vault.root().join("Elements")).is_empty(), "{:?}", hidden_entries(&vault.root().join("Elements")));
     }
 
     /// SPEC_DEEP_AUDIT.md, Е1.8 (SPEC_ELEMENT_MERGE.md, «New Frontmatter»): the
@@ -10104,12 +10122,12 @@ mod tests {
         write_media(&vault, "Media/photo.jpg");
         write_note(
             &vault,
-            "Cards/First",
+            "Elements/First",
             "---\nthumbnail: \"[[first-cover.jpg]]\"\nMine Source Media: photo.jpg\naliases:\n  - Alpha\ntags:\n  - design\nrating: 5\nsaved_at: 2026-04-22T00:00:00Z\n---\nAlpha text.\n",
         );
         write_note(
             &vault,
-            "Cards/Second",
+            "Elements/Second",
             "---\nthumbnail: \"[[second-cover.jpg]]\"\naliases: [Beta]\ntags: [design, print]\nrating: 3\nstatus: draft\nsaved_at: 2026-04-22T00:00:00Z\n---\nBeta text.\n",
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
@@ -10118,7 +10136,7 @@ mod tests {
             None,
             &conn,
             &vault,
-            vec!["Cards/First".to_string(), "Cards/Second".to_string()],
+            vec!["Elements/First".to_string(), "Elements/Second".to_string()],
         )
         .unwrap();
 
@@ -10146,14 +10164,14 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let first = "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# First\n\nAlpha.\n";
         let second = "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Second\n\nBeta.\n";
-        write_note(&vault, "Cards/First", first);
-        write_note(&vault, "Cards/Second", second);
+        write_note(&vault, "Elements/First", first);
+        write_note(&vault, "Elements/Second", second);
         write_note(&vault, "Notes/External", "See [[First]].\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         let plan = plan_merge_elements(
             &conn,
             &vault,
-            vec!["Cards/First".to_string(), "Cards/Second".to_string()],
+            vec!["Elements/First".to_string(), "Elements/Second".to_string()],
             &mut MergeTiming::default(),
         )
         .unwrap();
@@ -10162,7 +10180,7 @@ mod tests {
         let edited = format!("{second}\nWritten in Obsidian meanwhile.\n");
         std::fs::OpenOptions::new()
             .append(true)
-            .open(vault.element_path("Cards/Second"))
+            .open(vault.element_path("Elements/Second"))
             .and_then(|mut file| {
                 std::io::Write::write_all(&mut file, b"\nWritten in Obsidian meanwhile.\n")
             })
@@ -10171,12 +10189,12 @@ mod tests {
         let error = apply_merge_plan(None, &conn, &vault, plan, MergeTiming::default()).unwrap_err();
 
         assert!(matches!(error, MergeElementsError::SourceChanged { .. }), "{error}");
-        assert_eq!(read_note(&vault, "Cards/Second"), edited);
-        assert_eq!(read_note(&vault, "Cards/First"), first);
+        assert_eq!(read_note(&vault, "Elements/Second"), edited);
+        assert_eq!(read_note(&vault, "Elements/First"), first);
         assert_eq!(read_note(&vault, "Notes/External"), "See [[First]].\n");
         assert!(!vault.element_path(&merged_slug).exists());
         assert!(index::get_element(&conn, &merged_slug).unwrap().is_none());
-        assert!(index::get_element(&conn, "Cards/Second").unwrap().is_some());
+        assert!(index::get_element(&conn, "Elements/Second").unwrap().is_some());
     }
 
     /// Б1.7: the outside edit that made a merge refuse reaches the index at
@@ -10187,12 +10205,12 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         write_note(
             &vault,
-            "Cards/First",
+            "Elements/First",
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# First\n\nAlpha.\n",
         );
         write_note(
             &vault,
-            "Cards/Second",
+            "Elements/Second",
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Second\n\nBeta.\n",
         );
         write_note(&vault, "Notes/External", "See [[First]].\n");
@@ -10201,13 +10219,13 @@ mod tests {
         let plan = plan_merge_elements(
             &conn,
             &vault,
-            vec!["Cards/First".to_string(), "Cards/Second".to_string()],
+            vec!["Elements/First".to_string(), "Elements/Second".to_string()],
             &mut MergeTiming::default(),
         )
         .unwrap();
         std::fs::OpenOptions::new()
             .append(true)
-            .open(vault.element_path("Cards/Second"))
+            .open(vault.element_path("Elements/Second"))
             .and_then(|mut file| {
                 std::io::Write::write_all(&mut file, b"\nWritten in Obsidian meanwhile.\n")
             })
@@ -10216,12 +10234,12 @@ mod tests {
         let error = apply_merge_plan(Some(&state), &conn, &vault, plan, MergeTiming::default()).unwrap_err();
 
         assert!(matches!(error, MergeElementsError::SourceChanged { .. }), "{error}");
-        let indexed = index::get_element(&conn, "Cards/Second").unwrap().unwrap();
+        let indexed = index::get_element(&conn, "Elements/Second").unwrap().unwrap();
         assert!(indexed.body.contains("Written in Obsidian meanwhile."), "{}", indexed.body);
-        for slug in ["Cards/First", "Cards/Second", "Notes/External"] {
+        for slug in ["Elements/First", "Elements/Second", "Notes/External"] {
             assert!(!state.is_path_suppressed(&vault.element_path(slug)), "{slug}");
         }
-        assert!(index::get_element(&conn, "Cards/First").unwrap().is_some());
+        assert!(index::get_element(&conn, "Elements/First").unwrap().is_some());
     }
 
     #[test]
@@ -10523,16 +10541,16 @@ mod tests {
         let owner_body: String = TITLED_IMAGES.iter().map(|name| ["![[", name, "]]\n"].concat()).collect();
         write_note(
             &vault,
-            "Cards/Owner",
+            "Elements/Owner",
             &format!("---\nsaved_at: 2026-04-22T00:00:00Z\n---\n{owner_body}"),
         );
-        write_note(&vault, "Cards/Note", TITLED_IMAGE_LINKS);
+        write_note(&vault, "Elements/Note", TITLED_IMAGE_LINKS);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        let plan = build_delete_element_plan(&conn, &vault, "Cards/Owner").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Elements/Owner").unwrap();
         assert!(plan.unused_media.is_empty(), "{:?}", plan.unused_media);
         assert_eq!(plan.shared_media.len(), TITLED_IMAGES.len());
-        assert!(delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
+        assert!(delete_element_inner(None, &conn, &vault, "Elements/Owner", Some(true), None).unwrap().removed);
 
         for name in TITLED_IMAGES {
             let relative = format!("Media/{name}");
@@ -10551,7 +10569,7 @@ mod tests {
         }
         write_note(
             &vault,
-            "Cards/Note",
+            "Elements/Note",
             "![x](../Media/p.jpg \"t\") ![y](<../Media/a b.jpg> 't') ![z](../Media/Foo (image 1).jpg (t))\n",
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
@@ -10561,7 +10579,7 @@ mod tests {
         }
 
         assert_eq!(
-            read_note(&vault, "Cards/Note"),
+            read_note(&vault, "Elements/Note"),
             "![x](../Media/new.jpg \"t\") ![y](<../Media/c d.jpg> 't') ![z](../Media/Bar%20%28image%201%29.jpg (t))\n"
         );
     }
@@ -10575,8 +10593,8 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let first = "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# First\n\nAlpha.\n";
         let second = "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Second\n\nBeta.\n";
-        write_note(&vault, "Cards/First", first);
-        write_note(&vault, "Cards/Second", second);
+        write_note(&vault, "Elements/First", first);
+        write_note(&vault, "Elements/Second", second);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         let saved = format!("{first}\nSaved by an editor.\n");
         let saved_by_editor = saved.clone();
@@ -10590,17 +10608,17 @@ mod tests {
             None,
             &conn,
             &vault,
-            vec!["Cards/First".to_string(), "Cards/Second".to_string()],
+            vec!["Elements/First".to_string(), "Elements/Second".to_string()],
         )
         .unwrap_err();
 
         assert!(matches!(error, MergeElementsError::SourceChanged { .. }), "{error}");
-        assert_eq!(read_note(&vault, "Cards/First"), saved);
-        assert_eq!(read_note(&vault, "Cards/Second"), second);
+        assert_eq!(read_note(&vault, "Elements/First"), saved);
+        assert_eq!(read_note(&vault, "Elements/Second"), second);
         let notes: Vec<PathBuf> = files::scan_md_files(&vault).unwrap();
         assert_eq!(
             notes,
-            vec![vault.element_path("Cards/First"), vault.element_path("Cards/Second")]
+            vec![vault.element_path("Elements/First"), vault.element_path("Elements/Second")]
         );
     }
 
@@ -10659,15 +10677,15 @@ mod tests {
     #[test]
     fn renaming_an_element_rewrites_markdown_links_to_it() {
         let (_root, _derived, vault, conn) = make_vault();
-        write_note(&vault, "Cards/Foo", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Foo\n");
-        write_note(&vault, "Notes/Other", "[f](../Cards/Foo.md) [g](<../Cards/Foo.md> \"t\") [[Foo]]\n");
+        write_note(&vault, "Elements/Foo", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Foo\n");
+        write_note(&vault, "Notes/Other", "[f](../Elements/Foo.md) [g](<../Elements/Foo.md> \"t\") [[Foo]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_element_file_inner(None, &conn, &vault, "Cards/Foo", "Bar Baz").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Elements/Foo", "Bar Baz").unwrap();
 
         assert_eq!(
             read_note(&vault, "Notes/Other"),
-            "[f](../Cards/Bar%20Baz.md) [g](<../Cards/Bar Baz.md> \"t\") [[Bar Baz]]\n"
+            "[f](../Elements/Bar%20Baz.md) [g](<../Elements/Bar Baz.md> \"t\") [[Bar Baz]]\n"
         );
     }
 
@@ -10681,18 +10699,18 @@ mod tests {
         let y = write_media(&vault, "Media/y.jpg");
         write_note(
             &vault,
-            "Cards/A",
+            "Elements/A",
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# A\n\n![](../Media/x.jpg)\n",
         );
         write_note(&vault, "B", "# B\n\n![](Media/y.jpg \"why\")\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let mutation =
-            merge_elements_inner(None, &conn, &vault, vec!["Cards/A".to_string(), "B".to_string()])
+            merge_elements_inner(None, &conn, &vault, vec!["Elements/A".to_string(), "B".to_string()])
                 .unwrap();
 
         let merged = mutation.result.merged_slug;
-        assert!(merged.starts_with("Cards/"), "{merged}");
+        assert!(merged.starts_with("Elements/"), "{merged}");
         let text = read_note(&vault, &merged);
         assert!(text.contains("![](../Media/y.jpg \"why\")"), "{text}");
         let resolved: Vec<Option<PathBuf>> = iter_inline_media_references(&text)
@@ -10732,14 +10750,14 @@ mod tests {
         let y = write_media(&vault, "Media/y.jpg");
         write_note(
             &vault,
-            "Cards/A",
+            "Elements/A",
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# A\n\n![](../Media/x.jpg)\n",
         );
         write_note(&vault, "B", "# B\n\n[![y](Media/y.jpg)](https://e.com/y)\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let mutation =
-            merge_elements_inner(None, &conn, &vault, vec!["Cards/A".to_string(), "B".to_string()])
+            merge_elements_inner(None, &conn, &vault, vec!["Elements/A".to_string(), "B".to_string()])
                 .unwrap();
 
         let merged = mutation.result.merged_slug;
@@ -10757,16 +10775,16 @@ mod tests {
     #[test]
     fn renaming_an_element_leaves_its_name_in_code_alone() {
         let (_root, _derived, vault, conn) = make_vault();
-        write_note(&vault, "Cards/Foo", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Foo\n");
-        let other = "See [[Foo]] and [f](../Cards/Foo.md).\n\n```\n[[Foo]] [f](../Cards/Foo.md)\n```\n\n`[[Foo]]`\n\n    [[Foo]] [f](../Cards/Foo.md)\n";
+        write_note(&vault, "Elements/Foo", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Foo\n");
+        let other = "See [[Foo]] and [f](../Elements/Foo.md).\n\n```\n[[Foo]] [f](../Elements/Foo.md)\n```\n\n`[[Foo]]`\n\n    [[Foo]] [f](../Elements/Foo.md)\n";
         write_note(&vault, "Notes/Other", other);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_element_file_inner(None, &conn, &vault, "Cards/Foo", "Bar").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Elements/Foo", "Bar").unwrap();
 
         assert_eq!(
             read_note(&vault, "Notes/Other"),
-            other.replacen("See [[Foo]] and [f](../Cards/Foo.md)", "See [[Bar]] and [f](../Cards/Bar.md)", 1)
+            other.replacen("See [[Foo]] and [f](../Elements/Foo.md)", "See [[Bar]] and [f](../Elements/Bar.md)", 1)
         );
     }
 
@@ -10776,12 +10794,12 @@ mod tests {
     #[test]
     fn renaming_an_element_leaves_its_name_in_a_fence_after_a_list_marker_alone() {
         let (_root, _derived, vault, conn) = make_vault();
-        write_note(&vault, "Cards/Foo", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Foo\n");
+        write_note(&vault, "Elements/Foo", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Foo\n");
         let other = "- ```md\n  [[Foo]]\n  ```\n  See [[Foo]].\n";
         write_note(&vault, "Notes/Other", other);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_element_file_inner(None, &conn, &vault, "Cards/Foo", "Bar").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Elements/Foo", "Bar").unwrap();
 
         assert_eq!(
             read_note(&vault, "Notes/Other"),
@@ -10834,14 +10852,14 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         let (vault, conn) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
-        persist_element(&conn, &vault, &youtube_element("Cards/Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Elements/Film", "poster.jpg"));
         let downloaded = dir.path().join("joined.mp4");
         std::fs::write(&downloaded, b"video-bytes").unwrap();
-        crate::source_video_download::keep_download(&vault, "Cards/Film", None, "9KDDhAOyv9k", &downloaded)
+        crate::source_video_download::keep_download(&vault, "Elements/Film", None, "9KDDhAOyv9k", &downloaded)
             .unwrap();
         let kept = crate::source_video_download::kept_downloads(&vault).remove(0);
         let kept_path = vault.derived_root().join("source-videos").join(&kept.file);
-        let elements = vault.root().join("Cards");
+        let elements = vault.root().join("Elements");
         let permissions = std::fs::metadata(&elements).unwrap().permissions();
         let restore = PermissionsBack(elements.clone(), permissions);
         std::fs::set_permissions(&elements, std::fs::Permissions::from_mode(0o000)).unwrap();

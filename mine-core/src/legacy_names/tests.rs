@@ -69,3 +69,49 @@ fn a_value_already_in_protocol_2_stays() {
     assert_eq!(save_action_of_protocol_2("save_block"), "save_element");
     assert_eq!(save_action_of_protocol_2("list_channels"), "list_channels");
 }
+
+/// ЭН5.1: a layout written before part Ч5 names the folder of elements by
+/// the old key only, and reads as the same layout; a new layout is written
+/// with both keys while the transition term lasts; both keys that differ
+/// (an edit by hand) read as `elements`.
+#[test]
+fn the_layout_reads_the_old_key_and_writes_both() {
+    let earlier: VaultWriteLayout =
+        serde_json::from_value(json!({ "cards": "Cards", "media": "Media", "collections": "Collections" })).unwrap();
+    assert_eq!(earlier.elements, "Cards");
+    assert_eq!(
+        serde_json::to_value(&earlier).unwrap(),
+        if TRANSITION_OPEN {
+            json!({ "elements": "Cards", "cards": "Cards", "media": "Media", "collections": "Collections" })
+        } else {
+            json!({ "elements": "Cards", "media": "Media", "collections": "Collections" })
+        }
+    );
+    let by_hand: VaultWriteLayout =
+        serde_json::from_value(json!({ "elements": "Elements", "cards": "Notes", "media": "", "collections": "" })).unwrap();
+    assert_eq!(by_hand.elements, "Elements");
+    let partial: VaultWriteLayout = serde_json::from_value(json!({ "media": "Media" })).unwrap();
+    assert_eq!(partial, VaultWriteLayout { elements: String::new(), media: "Media".into(), collections: String::new() });
+    let round: VaultWriteLayout = serde_json::from_value(serde_json::to_value(VaultWriteLayout::standard()).unwrap()).unwrap();
+    assert_eq!(round, VaultWriteLayout::standard());
+}
+
+/// ЭН5.4, ЭН-Т22: a path kept from before the move names the element in
+/// its new place; a space that did not move, a path whose file is still
+/// there and a path outside the old folder stay as they are.
+#[test]
+fn a_kept_path_finds_the_moved_element() {
+    let moved_space = VaultWriteLayout::standard();
+    let present = |paths: &'static [&'static str]| move |path: &str| paths.contains(&path);
+    assert_eq!(
+        moved_element_path("Cards/Sub/Note.md", &moved_space, present(&["Elements/Sub/Note.md"])),
+        Some("Elements/Sub/Note.md".to_string())
+    );
+    assert_eq!(moved_element_slug("Cards/Note", &moved_space, present(&["Elements/Note.md"])), Some("Elements/Note".into()));
+    let not_moved = VaultWriteLayout { elements: LEGACY_ELEMENTS_DIR.into(), ..VaultWriteLayout::standard() };
+    assert_eq!(moved_element_path("Cards/Note.md", &not_moved, present(&["Elements/Note.md"])), None);
+    assert_eq!(moved_element_path("Cards/Note.md", &moved_space, present(&["Cards/Note.md", "Elements/Note.md"])), None);
+    assert_eq!(moved_element_path("Cards/Note.md", &moved_space, present(&[])), None);
+    assert_eq!(moved_element_path("Notes/Note.md", &moved_space, present(&["Elements/Note.md"])), None);
+    assert_eq!(moved_element_path("Cardsx/Note.md", &moved_space, present(&["Elements/Note.md"])), None);
+}

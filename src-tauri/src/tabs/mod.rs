@@ -1613,6 +1613,15 @@ pub fn space_renamed(app: &AppHandle, vault_id: &str) {
     }
 }
 
+/// The folder of elements of the space `vault_id` moved from `from` to
+/// `to` (SPEC_ELEMENT_NAMING.md, ЭН7.4, step 6): every tab of the space,
+/// loaded or not, keeps its open element and scroll by their new paths, and
+/// `windows.json` is written. A loaded page follows by the event too.
+pub fn element_folder_moved(app: &AppHandle, vault_id: &str, from: &str, to: &str) {
+    let shell = shell(app);
+    shell.change(|model| model.follow_element_folder(vault_id, from, to));
+}
+
 /// A two-finger swipe opens (right) or closes (left) the sidebar of the
 /// visible tab of the window in front (В56; SPEC_NARROW_WINDOW.md, У11).
 pub fn swipe_sidebar(app: &AppHandle, open: bool) {

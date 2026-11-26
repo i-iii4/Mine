@@ -1000,7 +1000,7 @@ mod tests {
     }
 
     fn suggest(conn: &Connection, query: &NoteLinkQuery) -> Vec<NoteLinkSuggestion> {
-        suggest_note_links(conn, "Cards/Source", query).unwrap()
+        suggest_note_links(conn, "Elements/Source", query).unwrap()
     }
 
     fn notes(text: &str) -> NoteLinkQuery {
@@ -1044,12 +1044,12 @@ mod tests {
             .collect();
         let (file, _) = split_link_fragment(&row.target);
         assert_eq!(
-            LinkIndex::new(paths).resolve("Cards/Source.md", file, LinkSyntax::Obsidian),
+            LinkIndex::new(paths).resolve("Elements/Source.md", file, LinkSyntax::Obsidian),
             LinkResolution::Resolved(format!("{}.md", row.slug)),
             "{row:?}"
         );
         assert_eq!(
-            element_queries::resolve_note_link(conn, "Cards/Source", &row.target).unwrap().as_deref(),
+            element_queries::resolve_note_link(conn, "Elements/Source", &row.target).unwrap().as_deref(),
             Some(row.slug.as_str()),
             "{row:?}"
         );
@@ -1057,7 +1057,7 @@ mod tests {
 
     #[test]
     fn notes_are_found_by_name_with_their_folder_and_matched_part() {
-        let conn = space(&[("Cards/Source", ""), ("Notes/Пример заметки", ""), ("Other", "")], &[]);
+        let conn = space(&[("Elements/Source", ""), ("Notes/Пример заметки", ""), ("Other", "")], &[]);
 
         let rows = suggest(&conn, &notes("Пример"));
 
@@ -1071,7 +1071,7 @@ mod tests {
     #[test]
     fn a_query_with_a_slash_matches_the_path() {
         let conn = space(
-            &[("Cards/Source", ""), ("Notes/Пример заметки", ""), ("Archive/Пример заметки", "")],
+            &[("Elements/Source", ""), ("Notes/Пример заметки", ""), ("Archive/Пример заметки", "")],
             &[],
         );
 
@@ -1086,7 +1086,7 @@ mod tests {
 
     #[test]
     fn a_fuzzy_query_finds_a_note_by_word_starts_and_spaced_parts() {
-        let conn = space(&[("Cards/Source", ""), ("Notes/Пример заметки", ""), ("Подзаголовок", "")], &[]);
+        let conn = space(&[("Elements/Source", ""), ("Notes/Пример заметки", ""), ("Подзаголовок", "")], &[]);
 
         let initials = suggest(&conn, &notes("пз"));
         let spaced = suggest(&conn, &notes("прим зам"));
@@ -1099,7 +1099,7 @@ mod tests {
 
     #[test]
     fn matched_parts_count_utf16_code_units() {
-        let conn = space(&[("Cards/Source", ""), ("🙂 Smile", "")], &[]);
+        let conn = space(&[("Elements/Source", ""), ("🙂 Smile", "")], &[]);
 
         let rows = suggest(&conn, &notes("smile"));
 
@@ -1111,7 +1111,7 @@ mod tests {
     fn notes_rank_exact_prefix_word_start_substring_then_subsequence() {
         let conn = space(
             &[
-                ("Cards/Source", ""),
+                ("Elements/Source", ""),
                 ("Pelican", ""),
                 ("Explanation", ""),
                 ("Big plan", ""),
@@ -1129,26 +1129,26 @@ mod tests {
 
     #[test]
     fn an_empty_query_lists_every_element_by_name() {
-        let conn = space(&[("b", ""), ("c/a", ""), ("A", ""), ("Cards/Source", "")], &[]);
+        let conn = space(&[("b", ""), ("c/a", ""), ("A", ""), ("Elements/Source", "")], &[]);
 
         let rows = suggest(&conn, &notes("  "));
 
-        assert_eq!(slugs(&rows), vec!["A", "c/a", "b", "Cards/Source"]);
+        assert_eq!(slugs(&rows), vec!["A", "c/a", "b", "Elements/Source"]);
         assert!(rows.iter().all(|row| row.matches.is_empty()));
     }
 
     #[test]
     fn collection_pages_are_never_offered_but_make_a_name_ambiguous() {
         let conn = space(
-            &[("Cards/Source", ""), ("Cards/Design", ""), ("Cards/Design notes", "")],
+            &[("Elements/Source", ""), ("Elements/Design", ""), ("Elements/Design notes", "")],
             &["Collections/Design"],
         );
 
         let rows = suggest(&conn, &notes("design"));
         let all = suggest(&conn, &notes(""));
 
-        assert_eq!(slugs(&rows), vec!["Cards/Design", "Cards/Design notes"]);
-        assert_eq!(targets(&rows), vec!["Cards/Design", "Design notes"]);
+        assert_eq!(slugs(&rows), vec!["Elements/Design", "Elements/Design notes"]);
+        assert_eq!(targets(&rows), vec!["Elements/Design", "Design notes"]);
         assert!(!slugs(&all).contains(&"Collections/Design"));
         for row in &rows {
             assert_round_trip(&conn, row);
@@ -1169,8 +1169,8 @@ mod tests {
     fn every_emitted_note_target_resolves_to_the_chosen_note() {
         let conn = space(
             &[
-                ("Cards/Source", ""),
-                ("Cards/Unique", ""),
+                ("Elements/Source", ""),
+                ("Elements/Unique", ""),
                 ("A/Twin", ""),
                 ("B/Twin", ""),
                 ("Folder/Deep", ""),
@@ -1186,7 +1186,7 @@ mod tests {
             rows.iter().map(|row| (row.slug.as_str(), row.target.as_str())).collect();
         // A unique name is bare; twins in two folders carry their folder; a
         // root note keeps the bare name and its folder namesake its path.
-        assert_eq!(by_slug["Cards/Unique"], "Unique");
+        assert_eq!(by_slug["Elements/Unique"], "Unique");
         assert_eq!(by_slug["A/Twin"], "A/Twin");
         assert_eq!(by_slug["B/Twin"], "B/Twin");
         assert_eq!(by_slug["Folder/Deep"], "Deep");
@@ -1199,12 +1199,12 @@ mod tests {
 
     #[test]
     fn a_note_whose_link_would_read_as_another_is_left_out() {
-        let conn = space(&[("Cards/Source", ""), ("Book [2020]", ""), ("C# notes", ""), ("C", "")], &[]);
+        let conn = space(&[("Elements/Source", ""), ("Book [2020]", ""), ("C# notes", ""), ("C", "")], &[]);
 
         let rows = suggest(&conn, &notes(""));
 
         // `[[Book [2020]]]` ends at the first `]]`; `C# notes` opens `C`.
-        assert_eq!(slugs(&rows), vec!["C", "Cards/Source"]);
+        assert_eq!(slugs(&rows), vec!["C", "Elements/Source"]);
     }
 
     const HEADINGS_BODY: &str = "# Title **bold** [[Link]]\n\n\
@@ -1219,7 +1219,7 @@ $$\n# not a heading either\n$$\n\n\
 
     #[test]
     fn headings_are_the_top_level_ones_with_their_text_as_written() {
-        let conn = space(&[("Cards/Source", ""), ("Notes/Guide", HEADINGS_BODY)], &[]);
+        let conn = space(&[("Elements/Source", ""), ("Notes/Guide", HEADINGS_BODY)], &[]);
 
         let rows = suggest(&conn, &headings("Guide", ""));
 
@@ -1242,7 +1242,7 @@ $$\n# not a heading either\n$$\n\n\
     #[test]
     fn heading_parts_leave_out_what_would_break_the_link() {
         let body = "# What? A|B #1 [x] ^y\n\n## Read README.md\n";
-        let conn = space(&[("Cards/Source", ""), ("Guide", body)], &[]);
+        let conn = space(&[("Elements/Source", ""), ("Guide", body)], &[]);
 
         let rows = suggest(&conn, &headings("Guide", ""));
 
@@ -1261,7 +1261,7 @@ $$\n# not a heading either\n$$\n\n\
     #[test]
     fn a_duplicate_heading_gets_the_path_that_reaches_it_or_is_left_out() {
         let body = "# A\n## Setup\n# B\n## Setup\n## SETUP\n";
-        let conn = space(&[("Cards/Source", ""), ("Guide", body)], &[]);
+        let conn = space(&[("Elements/Source", ""), ("Guide", body)], &[]);
 
         let rows = suggest(&conn, &headings("Guide", ""));
         let filtered = suggest(&conn, &headings("Guide", "setup"));
@@ -1305,7 +1305,7 @@ Footnote ref[^1] text\n\n\
 {long} ^long\n\n\
 Again ^FIRST-ID\n"
         );
-        let conn = space(&[("Cards/Source", ""), ("Guide", &body)], &[]);
+        let conn = space(&[("Elements/Source", ""), ("Guide", &body)], &[]);
 
         let rows = suggest(&conn, &obsidian_blocks("Guide", ""));
 
@@ -1324,7 +1324,7 @@ Again ^FIRST-ID\n"
     #[test]
     fn headings_and_obsidian_blocks_of_no_element_are_empty() {
         let conn = space(
-            &[("Cards/Source", ""), ("A/Twin", "# Heading ^id"), ("B/Twin", "# Heading ^id")],
+            &[("Elements/Source", ""), ("A/Twin", "# Heading ^id"), ("B/Twin", "# Heading ^id")],
             &["Collections/Design"],
         );
 

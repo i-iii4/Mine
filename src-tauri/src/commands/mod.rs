@@ -7,6 +7,7 @@ pub mod article_audio;
 #[cfg(feature = "article-audio")]
 mod article_audio_desktop;
 pub mod elements;
+pub mod element_folder;
 pub mod app_open;
 pub mod element_associations;
 pub mod channels;

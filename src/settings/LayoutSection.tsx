@@ -135,10 +135,10 @@ function SpaceLayout({ vaultId, selector }: { vaultId: string; selector: ReactNo
         <>
           <FolderField
             label="Elements"
-            caption={`New element documents, currently ${displayValue(layout.cards)}`}
-            value={layout.cards}
+            caption={`New element documents, currently ${displayValue(layout.elements)}`}
+            value={layout.elements}
             disabled={busy}
-            onCommit={(cards) => void commit({ ...layout, cards })}
+            onCommit={(elements) => void commit({ ...layout, elements })}
           />
           <FolderField
             label="Media"

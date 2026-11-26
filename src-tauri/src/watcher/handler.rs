@@ -2690,13 +2690,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
-        for folder in ["Cards", "Media"] {
+        for folder in ["Elements", "Media"] {
             std::fs::create_dir_all(dir.path().join(folder)).unwrap();
         }
         for element in 0..elements {
             std::fs::write(dir.path().join(format!("Media/picture-{element}.jpg")), b"picture").unwrap();
             std::fs::write(
-                dir.path().join(format!("Cards/Element {element}.md")),
+                dir.path().join(format!("Elements/Element {element}.md")),
                 format!("---\ntype: image\nfile: \"[[picture-{element}.jpg]]\"\nsaved_at: 2026-07-10T00:00:00Z\n---\n"),
             )
             .unwrap();
@@ -2734,7 +2734,7 @@ mod tests {
             walks,
             "the batch walked the space"
         );
-        let mut expected = (0..100).map(|element| format!("Cards/Element {element}")).collect::<Vec<_>>();
+        let mut expected = (0..100).map(|element| format!("Elements/Element {element}")).collect::<Vec<_>>();
         expected.sort();
         assert_eq!(outcome.reread, expected);
         assert!(outcome.changed);
@@ -2746,24 +2746,24 @@ mod tests {
 
     /// Поправка пользователя 15.11.2026: a file that lands in `Media/` after
     /// the note that names it finds the note by its name. The note recorded
-    /// the missing file at a path beside itself (`Cards/late.jpg`), which
+    /// the missing file at a path beside itself (`Elements/late.jpg`), which
     /// the file never takes; the event is enough, with no pass over the
     /// space and no file identity pass.
     #[test]
     fn a_file_that_lands_in_media_after_its_note_finds_the_note_by_name() {
         let (dir, vault, conn) = space_of_picture_elements(2);
         std::fs::write(
-            dir.path().join("Cards/Late.md"),
+            dir.path().join("Elements/Late.md"),
             "---\ntype: image\nfile: \"[[late.jpg]]\"\nsaved_at: 2026-07-10T00:00:00Z\n---\n",
         )
         .unwrap();
         std::fs::write(
-            dir.path().join("Cards/Article.md"),
+            dir.path().join("Elements/Article.md"),
             "---\ntype: article\nsaved_at: 2026-07-10T00:00:00Z\n---\nText.\n\n![](../Media/Late.JPG)\n",
         )
         .unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let element = index::get_element(&conn, "Cards/Late").unwrap().unwrap();
+        let element = index::get_element(&conn, "Elements/Late").unwrap().unwrap();
         assert_ne!(element.media_file.as_deref(), Some("Media/late.jpg"), "the file is not there yet");
         let walks = reconcile::inventory_walks();
 
@@ -2777,13 +2777,13 @@ mod tests {
         );
 
         assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
-        assert_eq!(outcome.reread, ["Cards/Article", "Cards/Late"]);
+        assert_eq!(outcome.reread, ["Elements/Article", "Elements/Late"]);
         assert!(outcome.changed && !outcome.full_pass);
         assert_eq!(reconcile::inventory_walks(), walks, "the event walked the space");
-        let element = index::get_element(&conn, "Cards/Late").unwrap().unwrap();
+        let element = index::get_element(&conn, "Elements/Late").unwrap().unwrap();
         assert_eq!(element.media_file.as_deref(), Some("Media/late.jpg"));
         assert_eq!(
-            crate::storage::media_refs::resolve_indexed_media(&vault, "Cards/Late", "Media/late.jpg"),
+            crate::storage::media_refs::resolve_indexed_media(&vault, "Elements/Late", "Media/late.jpg"),
             Some(landed)
         );
         // The stamps hold the file where it is: a pass finds nothing to read.
@@ -2797,7 +2797,7 @@ mod tests {
     #[test]
     fn notes_of_a_batch_are_handled_before_its_media() {
         let (dir, vault, conn) = space_of_picture_elements(1);
-        let note = dir.path().join("Cards/Late.md");
+        let note = dir.path().join("Elements/Late.md");
         let source = |text: &str| {
             format!("---\ntype: image\nfile: \"[[late.jpg]]\"\nsaved_at: 2026-07-10T00:00:00Z\n---\n{text}")
         };
@@ -2819,7 +2819,7 @@ mod tests {
 
         assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
         assert!(outcome.reread.is_empty(), "the note was read a second time: {:?}", outcome.reread);
-        let element = index::get_element(&conn, "Cards/Late").unwrap().unwrap();
+        let element = index::get_element(&conn, "Elements/Late").unwrap().unwrap();
         assert_eq!(element.media_file.as_deref(), Some("Media/late.jpg"));
         assert!(element.body.contains("Edited as the picture came."));
     }
@@ -2916,7 +2916,7 @@ mod tests {
             let outcome = handle_batch(&conn, &vault, &[seen], None);
             times.push(started.elapsed());
             assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
-            assert_eq!(outcome.reread, [format!("Cards/Note {note:05}")]);
+            assert_eq!(outcome.reread, [format!("Elements/Note {note:05}")]);
             assert!(outcome.changed && !outcome.full_pass);
         }
         assert_eq!(reconcile::inventory_walks(), walks, "a media event walked the space");
@@ -3050,18 +3050,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
-        std::fs::create_dir_all(dir.path().join("Cards")).unwrap();
+        std::fs::create_dir_all(dir.path().join("Elements")).unwrap();
         std::fs::create_dir_all(dir.path().join("Media")).unwrap();
         let media_path = dir.path().join("Media/shot.png");
         std::fs::write(&media_path, b"picture").unwrap();
         std::fs::write(
-            dir.path().join("Cards/shot.md"),
+            dir.path().join("Elements/shot.md"),
             "---\nfile: \"[[Media/shot.png]]\"\nsaved_at: 2026-01-15T12:00:00Z\n---\n",
         )
         .unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        assert_eq!(media_thumb_targets(&conn, &vault, &media_path), ["Cards/shot"]);
+        assert_eq!(media_thumb_targets(&conn, &vault, &media_path), ["Elements/shot"]);
     }
 
     /// Е5.3: in a flat space a picture that only shares an element's name is not
@@ -3111,7 +3111,7 @@ mod tests {
         assert!(!thumb.exists());
     }
 
-    /// A space in three folders: the element in `Cards/`, its media in
+    /// A space in three folders: the element in `Elements/`, its media in
     /// `Media/`, indexed, with a preview standing for the element.
     fn element_with_media_in_folders(
         element: &str,
@@ -3123,17 +3123,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
-        std::fs::create_dir_all(dir.path().join("Cards")).unwrap();
+        std::fs::create_dir_all(dir.path().join("Elements")).unwrap();
         std::fs::create_dir_all(dir.path().join("Media")).unwrap();
         let media_path = dir.path().join("Media").join(media);
         std::fs::write(&media_path, bytes).unwrap();
         std::fs::write(
-            dir.path().join("Cards").join(format!("{element}.md")),
+            dir.path().join("Elements").join(format!("{element}.md")),
             format!("---\n{frontmatter}saved_at: 2026-07-10T00:00:00Z\n---\n{body}"),
         )
         .unwrap();
         reconcile::reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
-        let preview = vault.thumb_path(&format!("Cards/{element}"));
+        let preview = vault.thumb_path(&format!("Elements/{element}"));
         std::fs::create_dir_all(preview.parent().unwrap()).unwrap();
         std::fs::write(&preview, b"preview of the first media").unwrap();
         (dir, vault, conn, media_path, preview)
@@ -3163,7 +3163,7 @@ mod tests {
 
         // The preview pass the change queues makes the element's preview again,
         // from the new video (here a stand-in the browser has to decode).
-        crate::storage::derived_preview::reconcile_preview_for_slug(&conn, &vault, "Cards/Film")
+        crate::storage::derived_preview::reconcile_preview_for_slug(&conn, &vault, "Elements/Film")
             .unwrap()
             .expect("the element has a preview to reconcile");
         let remade = std::fs::read(&preview).expect("the preview is made again");
@@ -3196,7 +3196,7 @@ mod tests {
         assert!(!changed, "an eviction is no news for the feed");
         assert_eq!(std::fs::read(&preview).unwrap(), b"preview of the first media");
 
-        let outcome = crate::storage::derived_preview::reconcile_preview_for_slug(&conn, &vault, "Cards/Film")
+        let outcome = crate::storage::derived_preview::reconcile_preview_for_slug(&conn, &vault, "Elements/Film")
             .unwrap()
             .expect("the element has a preview to reconcile");
         assert_eq!(

@@ -37,16 +37,32 @@ fn join_slug(dir: &str, name: &str) -> String {
 /// An empty string means the vault root, which is both the historical layout
 /// and a legitimate configuration: a user may point all three at the root and
 /// keep everything flat. See SPEC_VAULT_LIFECYCLE.md П1–П4.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+///
+/// On disk the folder of elements is the key `elements`; a layout an earlier
+/// Mine wrote names it by its old key, and while the transition term lasts
+/// both keys are written (SPEC_ELEMENT_NAMING.md, ЭН5.1). Both rules live in
+/// `legacy_names::StoredLayout`, which (de)serializes this type everywhere:
+/// in the app, the helper, the CLI and the browser folder through WASM.
+#[derive(Debug, Clone, PartialEq, Eq, specta::Type)]
 pub struct VaultWriteLayout {
-    /// The name on disk and in the extension until part Ч5
-    /// (SPEC_ELEMENT_NAMING.md, ЭН5.1).
-    #[serde(default, rename = "cards")]
+    #[serde(default)]
     pub elements: String,
     #[serde(default)]
     pub media: String,
     #[serde(default)]
     pub collections: String,
+}
+
+impl serde::Serialize for VaultWriteLayout {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serde::Serialize::serialize(&crate::legacy_names::StoredLayout::of(self), serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for VaultWriteLayout {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        <crate::legacy_names::StoredLayout as serde::Deserialize>::deserialize(deserializer).map(crate::legacy_names::StoredLayout::layout)
+    }
 }
 
 /// Directory facts gathered by an executor, never by the pure layout rules.
@@ -61,7 +77,7 @@ pub struct VaultLayoutFacts {
 }
 
 /// Standard relative destination for new elements.
-pub const DEFAULT_ELEMENTS_DIR: &str = "Cards";
+pub const DEFAULT_ELEMENTS_DIR: &str = "Elements";
 /// Standard relative destination for captured media.
 pub const DEFAULT_MEDIA_DIR: &str = "Media";
 /// Standard relative destination for collection documents.
@@ -249,7 +265,7 @@ pub fn normalize_path_slug(slug: &str) -> String {
 ///
 /// The distinction from `resolve_slug_conflict` is the whole point: an element's
 /// name is bare (`Inspora`) while the stem it occupies carries the configured
-/// folder (`Cards/Inspora`). Comparing the bare name against a set of stems
+/// folder (`Elements/Inspora`). Comparing the bare name against a set of stems
 /// finds nothing, so every clip of an already-clipped page kept the taken name
 /// and then failed to create the file. Both places the name lands are checked —
 /// the element's own path and the media file named after it.
@@ -318,15 +334,15 @@ mod tests {
     #[test]
     fn relative_layout_preserves_nested_folders_and_unicode() {
         let layout = VaultWriteLayout {
-            elements: "Mine/Cards".into(),
+            elements: "Mine/Elements".into(),
             media: "Mine/Media".into(),
             collections: "Mine/Collections".into(),
         }
         .validate()
         .expect("relative layout is valid");
-        assert_eq!(layout.new_element_slug("Заметка"), "Mine/Cards/Заметка");
+        assert_eq!(layout.new_element_slug("Заметка"), "Mine/Elements/Заметка");
         assert_eq!(
-            layout.new_media_stem("Mine/Cards/Заметка"),
+            layout.new_media_stem("Mine/Elements/Заметка"),
             "Mine/Media/Заметка"
         );
         assert_eq!(
@@ -337,7 +353,7 @@ mod tests {
 
     #[test]
     fn element_names_check_element_media_and_legacy_root_stems() {
-        let existing = ["Cards/Note", "Media/Note (2)", "Note (3)"]
+        let existing = ["Elements/Note", "Media/Note (2)", "Note (3)"]
             .into_iter()
             .map(str::to_owned)
             .collect();
@@ -395,6 +411,6 @@ mod tests {
 
     #[test]
     fn unicode_normalization_is_platform_independent() {
-        assert_eq!(normalize_path_slug("Cards/cafe\u{301}"), "Cards/café");
+        assert_eq!(normalize_path_slug("Elements/cafe\u{301}"), "Elements/café");
     }
 }

@@ -277,6 +277,7 @@ import type {
   MediaAssetRef,
   ProjectionRevision,
   ScrollAnchor,
+  ElementFolderMovedPayload,
   SidebarLayout,
   SpaceLead,
   SpaceMovedPayload,
@@ -370,6 +371,8 @@ import {
   type MineTextSelectionDragPayload,
 } from "@/lib/textSelectionDrag";
 import { followNoteRename, isNoteHeldForEditing, noteMissingFromIndex } from "@/lib/noteEditSessions";
+import { ELEMENT_FOLDER_MOVED_EVENT, followElementFolder } from "@/lib/elementFolderMove";
+import { LEGACY_ELEMENTS_DIR } from "@/lib/legacyNames";
 import { useSidebarResize } from "@/hooks/useSidebarResize";
 import { useSidebarOverlay } from "@/hooks/useSidebarOverlay";
 import { useSidebarKeyboardFocus, type FeedKeyboardFocus } from "@/hooks/useSidebarKeyboardFocus";
@@ -3006,6 +3009,26 @@ export function AppWithVault({
   ));
   const pendingScrollRef = useRef(pendingScroll);
   pendingScrollRef.current = pendingScroll;
+  // A scroll kept before the folder of elements moved finds its element in
+  // the new place, the way the open element does: the backend answers its
+  // old slug with the element (SPEC_ELEMENT_NAMING.md, ЭН5.4). Only a slug
+  // in the old folder asks.
+  useEffect(() => {
+    const anchor = restoreView?.scroll_anchor;
+    if (!anchor?.slug.startsWith(`${LEGACY_ELEMENTS_DIR}/`)) return;
+    let cancelled = false;
+    void getElement(anchor.slug)
+      .then((full) => {
+        if (cancelled || !full || full.slug === anchor.slug) return;
+        setPendingScroll((current) => (
+          current?.anchor.slug === anchor.slug ? { ...current, anchor: { ...current.anchor, slug: full.slug } } : current
+        ));
+      })
+      .catch((error: unknown) => console.error("Could not find the tab's scroll element:", error));
+    return () => {
+      cancelled = true;
+    };
+  }, [restoreView]);
   // Pages asked for on the scroll's behalf: bounded, so a feed that never
   // brings the element back cannot be read forever.
   const scrollRestorePagesRef = useRef(0);
@@ -3176,6 +3199,30 @@ export function AppWithVault({
         taxonomy: true,
         previews: true,
       });
+    }));
+
+    // The folder of elements moved (SPEC_ELEMENT_NAMING.md, ЭН7.4, step 6):
+    // the open element, its editor's session and the scroll anchor follow;
+    // the feed reads again with the same ids, so no tile is drawn again.
+    unlistenFns.push(listenPage<ElementFolderMovedPayload>(ELEMENT_FOLDER_MOVED_EVENT, (event) => {
+      const move = event.payload;
+      const open = selectedElementRef.current;
+      if (open) {
+        const to = followElementFolder(open.slug, move);
+        if (to !== open.slug) {
+          followNoteRename(open.slug, to);
+          setSelectedElement((current) => (
+            current && current.slug === open.slug ? { ...current, slug: to } : current
+          ));
+        }
+      }
+      setPendingScroll((current) => (
+        current && followElementFolder(current.anchor.slug, move) !== current.anchor.slug
+          ? { ...current, anchor: { ...current.anchor, slug: followElementFolder(current.anchor.slug, move) } }
+          : current
+      ));
+      invalidateRouteSnapshots();
+      scheduleRefresh({ grid: true, taxonomy: true, previews: true }, 0);
     }));
 
     unlistenFns.push(listenPage<ElementRenamedEvent>("element:renamed", (event) => {

@@ -33,3 +33,9 @@ export function moveLegacyStorageKey(key: string, storage: Storage = window.loca
     // Unreadable or unwritable storage (private mode, quota): nothing moves.
   }
 }
+
+/** The folder of elements of a space laid out before the renaming
+ *  (SPEC_ELEMENT_NAMING.md, ЭН7). The app moves it to `Elements/` once; a
+ *  tab saved before the move may still name an element by a path in it, and
+ *  the backend finds the element in its new place (ЭН5.4). */
+export const LEGACY_ELEMENTS_DIR = "Cards";

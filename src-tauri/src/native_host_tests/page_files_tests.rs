@@ -12,7 +12,7 @@ fn space() -> (TempDir, VaultLayout) {
     let tmp = TempDir::new().unwrap();
     let vault = VaultLayout::with_derived_root(tmp.path().join("space"), tmp.path().join("derived"))
         .with_write_layout(VaultWriteLayout::standard());
-    for folder in ["Cards", "Collections", "Media"] {
+    for folder in ["Elements", "Collections", "Media"] {
         std::fs::create_dir_all(vault.root().join(folder)).unwrap();
     }
     (tmp, vault)
@@ -590,7 +590,7 @@ fn a_picture_element_without_its_file_is_rejected_and_keeps_nothing() {
     assert_eq!(response["terminal_rejected"], true, "{response}");
     assert_eq!(response["error"], "cdn.b9-no-file.test did not give the file (HTTP 404).");
     assert!(upload_gone(&vault, &stranger));
-    assert!(std::fs::read_dir(vault.root().join("Cards")).unwrap().next().is_none());
+    assert!(std::fs::read_dir(vault.root().join("Elements")).unwrap().next().is_none());
 }
 
 /// Б9: the same operation again answers with its receipt and asks nobody; the

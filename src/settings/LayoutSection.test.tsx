@@ -20,8 +20,8 @@ vi.mock("@/lib/commands", () => ({
 const getMock = vi.mocked(getVaultWriteLayout);
 const setMock = vi.mocked(setVaultWriteLayout);
 
-const STANDARD = { cards: "Cards", media: "Media", collections: "Collections" };
-const FLAT = { cards: "", media: "", collections: "" };
+const STANDARD = { elements: "Elements", media: "Media", collections: "Collections" };
+const FLAT = { elements: "", media: "", collections: "" };
 
 const MINE = "mine-id";
 const ARCHIVE = "archive-id";
@@ -53,7 +53,7 @@ describe("LayoutSection", () => {
     render(<LayoutSection />);
 
     // The first open space by default.
-    expect(await screen.findByLabelText("Elements")).toHaveValue("Cards");
+    expect(await screen.findByLabelText("Elements")).toHaveValue("Elements");
     expect(getMock).toHaveBeenCalledWith(MINE);
 
     const trigger = screen.getByRole("button", { name: "Space: Mine" });
@@ -77,7 +77,7 @@ describe("LayoutSection", () => {
     getMock.mockResolvedValue(STANDARD);
     render(<LayoutSection />);
 
-    expect(await screen.findByLabelText("Elements")).toHaveValue("Cards");
+    expect(await screen.findByLabelText("Elements")).toHaveValue("Elements");
     expect(screen.getByLabelText("Media")).toHaveValue("Media");
     expect(screen.getByLabelText("Collections")).toHaveValue("Collections");
   });

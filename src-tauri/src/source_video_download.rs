@@ -1183,7 +1183,7 @@ mod tests {
     use serde_json::json;
 
     fn job() -> Job {
-        Job::new(VaultLayout::new(PathBuf::from("/space")), "9KDDhAOyv9k", "Cards/Film", None)
+        Job::new(VaultLayout::new(PathBuf::from("/space")), "9KDDhAOyv9k", "Elements/Film", None)
     }
 
     /// A cancel must end the job's wait well before a 30 second process would.
@@ -1445,21 +1445,21 @@ mod tests {
     fn a_renamed_element_keeps_its_download() {
         let dir = tempfile::tempdir().unwrap();
         let vault = space_in(dir.path());
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
-        std::fs::write(vault.element_path("Cards/Film"), b"# Film\n").unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
+        std::fs::write(vault.element_path("Elements/Film"), b"# Film\n").unwrap();
         let downloads = SourceVideoDownloads::default();
-        let job = downloads.register(&vault, "Cards/Film", "9KDDhAOyv9k").unwrap().unwrap();
+        let job = downloads.register(&vault, "Elements/Film", "9KDDhAOyv9k").unwrap().unwrap();
         *lock(&job.state) = DownloadState::Downloading { percent: 40 };
 
         // Renamed in Mine.
-        std::fs::rename(vault.element_path("Cards/Film"), vault.element_path("Cards/Movie")).unwrap();
-        downloads.follow_rename(&vault, "Cards/Film", "Cards/Movie");
-        assert_eq!(downloads.status(&vault, "Cards/Movie"), Some(DownloadState::Downloading { percent: 40 }));
-        assert_eq!(job.slug(), "Cards/Movie");
+        std::fs::rename(vault.element_path("Elements/Film"), vault.element_path("Elements/Movie")).unwrap();
+        downloads.follow_rename(&vault, "Elements/Film", "Elements/Movie");
+        assert_eq!(downloads.status(&vault, "Elements/Movie"), Some(DownloadState::Downloading { percent: 40 }));
+        assert_eq!(job.slug(), "Elements/Movie");
 
         // Moved outside Mine: found by its file.
         std::fs::create_dir_all(vault.root().join("Archive")).unwrap();
-        std::fs::rename(vault.element_path("Cards/Movie"), vault.element_path("Archive/Movie")).unwrap();
+        std::fs::rename(vault.element_path("Elements/Movie"), vault.element_path("Archive/Movie")).unwrap();
         assert_eq!(downloads.status(&vault, "Archive/Movie"), Some(DownloadState::Downloading { percent: 40 }));
         assert_eq!(job.slug(), "Archive/Movie", "events name the element as it is called now");
         // A new download of the same element is not started beside it.
@@ -1501,7 +1501,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = space_in(dir.path());
         let downloads = SourceVideoDownloads::default();
-        let running = downloads.register(&vault, "Cards/Film", "9KDDhAOyv9k").unwrap().unwrap();
+        let running = downloads.register(&vault, "Elements/Film", "9KDDhAOyv9k").unwrap().unwrap();
         let staging_path = dir.path().join("staging");
         let thread = {
             let running = Arc::clone(&running);
@@ -1515,7 +1515,7 @@ mod tests {
         lock(&downloads.threads).push(std::thread::spawn(move || {
             let _ = thread.join();
         }));
-        let finishing = downloads.register(&vault, "Cards/Other", "abcdefghijk").unwrap().unwrap();
+        let finishing = downloads.register(&vault, "Elements/Other", "abcdefghijk").unwrap().unwrap();
         std::thread::sleep(WAITING);
 
         let started = Instant::now();
@@ -1530,12 +1530,12 @@ mod tests {
         assert!(outcome.is_err());
         let kept = kept_downloads(&vault);
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].slug, "Cards/Other");
+        assert_eq!(kept[0].slug, "Elements/Other");
         assert!(kept_dir(&vault).join(&kept[0].file).is_file());
         // And nothing starts any more; that is said only in the log.
         let capture = crate::test_log::capture();
-        assert!(downloads.register(&vault, "Cards/Third", "9KDDhAOyv9k").unwrap().is_none());
-        assert!(downloads.status(&vault, "Cards/Third").is_none());
+        assert!(downloads.register(&vault, "Elements/Third", "9KDDhAOyv9k").unwrap().is_none());
+        assert!(downloads.status(&vault, "Elements/Third").is_none());
         assert!(capture.lines().iter().any(|(_, line)| line.contains("Mine is quitting")));
     }
 
@@ -1546,7 +1546,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = space_in(dir.path());
         let finished = finished_video(dir.path(), "joined.mp4");
-        let outcome = deliver_download(&vault, "Cards/Film", None, "9KDDhAOyv9k", &finished, |_| {
+        let outcome = deliver_download(&vault, "Elements/Film", None, "9KDDhAOyv9k", &finished, |_| {
             Err(MediaAssetActionError::Internal { message: "the element of this download was not found".into() })
         });
         assert_eq!(outcome, Ok(Delivered::Kept));
@@ -1564,10 +1564,10 @@ mod tests {
         let finished = dir.path().join("joined.mp4");
         std::fs::write(&finished, b"video").unwrap();
         let key = Some(ElementFileKey { device: 1, inode: 2 });
-        keep_download(&vault, "Cards/Film", key, "9KDDhAOyv9k", &finished).unwrap();
+        keep_download(&vault, "Elements/Film", key, "9KDDhAOyv9k", &finished).unwrap();
         let kept = kept_downloads(&vault);
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].slug, "Cards/Film");
+        assert_eq!(kept[0].slug, "Elements/Film");
         assert_eq!(kept[0].element, key);
         assert_eq!(std::fs::read(kept_dir(&vault).join(&kept[0].file)).unwrap(), b"video");
         assert!(!finished.exists());
@@ -1577,7 +1577,7 @@ mod tests {
     #[test]
     fn a_kept_list_without_element_keys_reads() {
         let kept: Vec<KeptDownload> =
-            serde_json::from_str(r#"[{"slug":"Cards/Film","video_id":"9KDDhAOyv9k","file":"a.mp4"}]"#).unwrap();
+            serde_json::from_str(r#"[{"slug":"Elements/Film","video_id":"9KDDhAOyv9k","file":"a.mp4"}]"#).unwrap();
         assert_eq!(kept[0].element, None);
     }
 
@@ -1592,7 +1592,7 @@ mod tests {
         std::fs::create_dir_all(kept_dir(&vault)).unwrap();
         std::fs::write(
             kept_list(&vault),
-            format!(r#"[{{"slug":"Cards/Film","video_id":"9KDDhAOyv9k","file":"a.mp4","{old}":{{"device":1,"inode":2}}}}]"#),
+            format!(r#"[{{"slug":"Elements/Film","video_id":"9KDDhAOyv9k","file":"a.mp4","{old}":{{"device":1,"inode":2}}}}]"#),
         )
         .unwrap();
         let kept = read_kept(&vault).unwrap();
@@ -1615,7 +1615,7 @@ mod tests {
                 let (vault, start) = (&vault, &start);
                 scope.spawn(move || {
                     start.wait();
-                    keep_download(vault, &format!("Cards/Film {index}"), None, "9KDDhAOyv9k", file).unwrap();
+                    keep_download(vault, &format!("Elements/Film {index}"), None, "9KDDhAOyv9k", file).unwrap();
                 });
             }
         });
@@ -1634,7 +1634,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = space_in(dir.path());
         for index in 0..EACH {
-            keep_download(&vault, &format!("Cards/Old {index}"), None, "9KDDhAOyv9k", &finished_video(dir.path(), &format!("old-{index}.mp4")))
+            keep_download(&vault, &format!("Elements/Old {index}"), None, "9KDDhAOyv9k", &finished_video(dir.path(), &format!("old-{index}.mp4")))
                 .unwrap();
         }
         let old = kept_downloads(&vault);
@@ -1650,13 +1650,13 @@ mod tests {
                 });
                 scope.spawn(move || {
                     start.wait();
-                    keep_download(vault, &format!("Cards/New {index}"), None, "9KDDhAOyv9k", file).unwrap();
+                    keep_download(vault, &format!("Elements/New {index}"), None, "9KDDhAOyv9k", file).unwrap();
                 });
             }
         });
         let mut slugs: Vec<String> = kept_downloads(&vault).into_iter().map(|entry| entry.slug).collect();
         slugs.sort();
-        let mut expected: Vec<String> = (0..EACH).map(|index| format!("Cards/New {index}")).collect();
+        let mut expected: Vec<String> = (0..EACH).map(|index| format!("Elements/New {index}")).collect();
         expected.sort();
         assert_eq!(slugs, expected);
     }
@@ -1667,13 +1667,13 @@ mod tests {
     fn only_a_final_answer_removes_a_kept_video() {
         let dir = tempfile::tempdir().unwrap();
         let vault = space_in(dir.path());
-        keep_download(&vault, "Cards/Film", None, "9KDDhAOyv9k", &finished_video(dir.path(), "joined.mp4")).unwrap();
+        keep_download(&vault, "Elements/Film", None, "9KDDhAOyv9k", &finished_video(dir.path(), "joined.mp4")).unwrap();
         let kept = kept_downloads(&vault).remove(0);
         let file = kept_dir(&vault).join(&kept.file);
 
         for passing in [
             "database is locked",
-            "'Cards/Film.md' changed outside Mine; nothing was written",
+            "'Elements/Film.md' changed outside Mine; nothing was written",
             "the element of this download was not found",
         ] {
             settle_kept_download(&vault, &kept, &Err(MediaAssetActionError::Internal { message: passing.into() }));
@@ -1759,7 +1759,7 @@ mod tests {
         let binaries = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries");
         let tools = Tools { ytdlp: crate::tool_process::ytdlp_in(&binaries), joiner: binaries.join("video-mux-helper") };
         // "Me at the zoo": 19 seconds, small in every format.
-        let job = Job::new(VaultLayout::new(PathBuf::from("/space")), "jNQXAC9IVRw", "Cards/Zoo", None);
+        let job = Job::new(VaultLayout::new(PathBuf::from("/space")), "jNQXAC9IVRw", "Elements/Zoo", None);
         let staging = tempfile::tempdir().unwrap();
         let mut states = Vec::new();
         let file = download_to_file(&job, &tools, staging.path(), |state| states.push(state))

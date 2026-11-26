@@ -3,6 +3,7 @@
 pub mod article_audio;
 pub mod element_queries;
 pub mod element_associations;
+pub mod element_folder;
 pub mod channel_index;
 pub mod clipper_connection;
 pub mod clipper_uploads;

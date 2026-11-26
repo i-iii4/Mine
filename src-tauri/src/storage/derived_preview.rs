@@ -1829,14 +1829,14 @@ mod tests {
     fn the_preview_pass_walks_the_space_once_however_many_elements_it_builds() {
         const ELEMENTS: usize = 5;
         let (_source, vault, conn) = setup();
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
         std::fs::create_dir_all(vault.root().join("Media")).unwrap();
         for index in 0..ELEMENTS {
             let image = image::RgbImage::from_pixel(32, 24, image::Rgb([10, 20, 30]));
             image
                 .save(vault.root().join(format!("Media/photo-{index}.png")))
                 .unwrap();
-            let element = image_element(&format!("Cards/Element {index}"), &format!("photo-{index}.png"));
+            let element = image_element(&format!("Elements/Element {index}"), &format!("photo-{index}.png"));
             files::write_element_file(&vault, &element).unwrap();
         }
         reconcile::reconcile_vault(&conn, &vault).unwrap();
@@ -2866,7 +2866,7 @@ mod tests {
     #[ignore = "asserts a speed limit of an optimised build: bun run test:rust-speed"]
     fn a_preview_pass_of_2_000_elements_answers_within_its_limit() {
         let (_source, vault, conn) = setup();
-        for folder in ["Cards", "Media"] {
+        for folder in ["Elements", "Media"] {
             std::fs::create_dir_all(vault.root().join(folder)).unwrap();
         }
         let caption = "Подпись к картинке: город на реке и дома вдоль набережной. ".repeat(5);
@@ -2876,7 +2876,7 @@ mod tests {
                 .save(vault.root().join(format!("Media/photo-{element:04}.jpg")))
                 .unwrap();
             std::fs::write(
-                vault.root().join(format!("Cards/Element {element:04}.md")),
+                vault.root().join(format!("Elements/Element {element:04}.md")),
                 format!(
                     "---\ntype: image\nfile: \"[[photo-{element:04}.jpg]]\"\nsaved_at: 2026-07-10T00:00:00Z\n---\n{caption}\n"
                 ),

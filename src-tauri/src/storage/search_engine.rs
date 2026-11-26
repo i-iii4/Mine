@@ -3374,7 +3374,7 @@ mod tests {
         upsert_element(
             &conn,
             &make_element_full(
-                "Cards/Шуховская башня",
+                "Elements/Шуховская башня",
                 "article",
                 None,
                 "2026-01-01T00:00:00Z",
@@ -3387,7 +3387,7 @@ mod tests {
         upsert_element(
             &conn,
             &make_element_full(
-                "Cards/tower-notes",
+                "Elements/tower-notes",
                 "article",
                 None,
                 "2026-01-02T00:00:00Z",
@@ -3399,11 +3399,11 @@ mod tests {
         .unwrap();
         warm_search_index(&conn, None).unwrap();
 
-        assert_eq!(title_chunk_text(&conn, "Cards/Шуховская башня"), "Шуховская башня");
-        assert_eq!(title_chunk_text(&conn, "Cards/tower-notes"), "tower-notes");
+        assert_eq!(title_chunk_text(&conn, "Elements/Шуховская башня"), "Шуховская башня");
+        assert_eq!(title_chunk_text(&conn, "Elements/tower-notes"), "tower-notes");
         let body_chunk: String = conn
             .query_row(
-                "SELECT text FROM search_chunks WHERE slug = 'Cards/tower-notes' AND field = 'body'",
+                "SELECT text FROM search_chunks WHERE slug = 'Elements/tower-notes' AND field = 'body'",
                 [],
                 |row| row.get(0),
             )
@@ -3414,7 +3414,7 @@ mod tests {
         let (elements, _) =
             search_grid_elements_with_provider(&conn, None, 0, 20, "шуховская", None).unwrap();
         let slugs = elements.iter().map(|element| element.slug.as_str()).collect::<Vec<_>>();
-        assert_eq!(slugs, vec!["Cards/Шуховская башня", "Cards/tower-notes"]);
+        assert_eq!(slugs, vec!["Elements/Шуховская башня", "Elements/tower-notes"]);
 
         let name_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(name_match.field, SearchMatchField::Title);
@@ -3441,7 +3441,7 @@ mod tests {
         upsert_element(
             &conn,
             &make_element_full(
-                "Cards/Lighthouse keeper",
+                "Elements/Lighthouse keeper",
                 "article",
                 None,
                 "2026-01-01T00:00:00Z",
@@ -3474,7 +3474,7 @@ mod tests {
         upsert_element(
             &conn,
             &make_element_full(
-                "Cards/tower-notes",
+                "Elements/tower-notes",
                 "article",
                 None,
                 "2026-01-01T00:00:00Z",
@@ -3505,7 +3505,7 @@ mod tests {
 
         assert!(warm_search_index(&conn, Some(&provider)).unwrap() > 0);
 
-        assert_eq!(title_chunk_text(&conn, "Cards/tower-notes"), "tower-notes");
+        assert_eq!(title_chunk_text(&conn, "Elements/tower-notes"), "tower-notes");
         let (chunks, embedded, current): (i64, i64, i64) = conn
             .query_row(
                 "SELECT
@@ -3622,12 +3622,12 @@ mod tests {
     #[test]
     fn one_character_finds_file_names_with_a_word_starting_with_it_newest_first() {
         let conn = test_conn();
-        upsert_initial_element(&conn, "Cards/Город света", "2026-01-03T00:00:00Z", None, None, None, "Plain body.");
-        upsert_initial_element(&conn, "Cards/Старый город", "2026-01-05T00:00:00Z", None, None, None, "Plain body.");
-        upsert_initial_element(&conn, "Cards/огород", "2026-01-09T00:00:00Z", None, None, None, "Plain body.");
+        upsert_initial_element(&conn, "Elements/Город света", "2026-01-03T00:00:00Z", None, None, None, "Plain body.");
+        upsert_initial_element(&conn, "Elements/Старый город", "2026-01-05T00:00:00Z", None, None, None, "Plain body.");
+        upsert_initial_element(&conn, "Elements/огород", "2026-01-09T00:00:00Z", None, None, None, "Plain body.");
         upsert_initial_element(
             &conn,
-            "Cards/Notes",
+            "Elements/Notes",
             "2026-01-10T00:00:00Z",
             Some("Город в описании"),
             Some("Горький"),
@@ -3639,7 +3639,7 @@ mod tests {
         let (elements, has_more) =
             search_grid_elements_with_provider(&conn, None, 0, 20, "г", Some(&provider)).unwrap();
         assert!(!has_more);
-        assert_eq!(slugs_of(&elements), ["Cards/Старый город", "Cards/Город света"]);
+        assert_eq!(slugs_of(&elements), ["Elements/Старый город", "Elements/Город света"]);
 
         let (upper, _) =
             search_grid_elements_with_provider(&conn, None, 0, 20, " Г ", Some(&provider)).unwrap();
@@ -3657,18 +3657,18 @@ mod tests {
     #[test]
     fn one_character_has_no_stop_words_and_no_transliteration() {
         let conn = test_conn();
-        upsert_initial_element(&conn, "Cards/A frame house", "2026-01-01T00:00:00Z", None, None, None, "");
-        upsert_initial_element(&conn, "Cards/Gorod", "2026-01-02T00:00:00Z", None, None, None, "");
-        upsert_initial_element(&conn, "Cards/2025 plans", "2026-01-03T00:00:00Z", None, None, None, "");
-        upsert_initial_element(&conn, "Cards/Year 2025", "2026-01-04T00:00:00Z", None, None, None, "");
+        upsert_initial_element(&conn, "Elements/A frame house", "2026-01-01T00:00:00Z", None, None, None, "");
+        upsert_initial_element(&conn, "Elements/Gorod", "2026-01-02T00:00:00Z", None, None, None, "");
+        upsert_initial_element(&conn, "Elements/2025 plans", "2026-01-03T00:00:00Z", None, None, None, "");
+        upsert_initial_element(&conn, "Elements/Year 2025", "2026-01-04T00:00:00Z", None, None, None, "");
 
         let provider = PanicSemanticProvider;
         let search = |query: &str| {
             search_grid_elements_with_provider(&conn, None, 0, 20, query, Some(&provider)).unwrap().0
         };
-        assert_eq!(slugs_of(&search("a")), ["Cards/A frame house"], "the stop word `a` is a letter here");
+        assert_eq!(slugs_of(&search("a")), ["Elements/A frame house"], "the stop word `a` is a letter here");
         assert!(search("г").is_empty(), "`г` is not `g*`");
-        assert_eq!(slugs_of(&search("2")), ["Cards/Year 2025", "Cards/2025 plans"]);
+        assert_eq!(slugs_of(&search("2")), ["Elements/Year 2025", "Elements/2025 plans"]);
     }
 
     /// A character that is neither a letter nor a digit is still waiting,
@@ -3676,7 +3676,7 @@ mod tests {
     #[test]
     fn one_character_that_is_no_letter_or_digit_finds_nothing() {
         let conn = test_conn();
-        upsert_initial_element(&conn, "Cards/#tag and - dash", "2026-01-01T00:00:00Z", None, None, None, "# - .");
+        upsert_initial_element(&conn, "Elements/#tag and - dash", "2026-01-01T00:00:00Z", None, None, None, "# - .");
         let provider = PanicSemanticProvider;
         for query in ["#", "-", ".", "\"", "*"] {
             let (elements, has_more) =
@@ -3691,15 +3691,15 @@ mod tests {
     fn one_character_pages_by_offset_and_limit() {
         let conn = test_conn();
         for day in 1..=5 {
-            upsert_initial_element(&conn, &format!("Cards/Note {day}"), &format!("2026-01-0{day}T00:00:00Z"), None, None, None, "");
+            upsert_initial_element(&conn, &format!("Elements/Note {day}"), &format!("2026-01-0{day}T00:00:00Z"), None, None, None, "");
         }
         let (first, has_more) =
             search_grid_elements_prepared(&conn, None, 0, 2, "n", &mut SearchRun::unobserved()).unwrap();
-        assert_eq!(slugs_of(&first), ["Cards/Note 5", "Cards/Note 4"]);
+        assert_eq!(slugs_of(&first), ["Elements/Note 5", "Elements/Note 4"]);
         assert!(has_more);
         let (last, has_more) =
             search_grid_elements_prepared(&conn, None, 4, 2, "n", &mut SearchRun::unobserved()).unwrap();
-        assert_eq!(slugs_of(&last), ["Cards/Note 1"]);
+        assert_eq!(slugs_of(&last), ["Elements/Note 1"]);
         assert!(!has_more);
     }
 
@@ -3708,12 +3708,12 @@ mod tests {
     #[test]
     fn two_characters_keep_the_full_search() {
         let conn = test_conn();
-        upsert_initial_element(&conn, "Cards/Город света", "2026-01-03T00:00:00Z", None, None, None, "Plain body.");
-        upsert_initial_element(&conn, "Cards/Notes", "2026-01-10T00:00:00Z", Some("Город в описании"), None, None, "Город в тексте.");
+        upsert_initial_element(&conn, "Elements/Город света", "2026-01-03T00:00:00Z", None, None, None, "Plain body.");
+        upsert_initial_element(&conn, "Elements/Notes", "2026-01-10T00:00:00Z", Some("Город в описании"), None, None, "Город в тексте.");
         let provider = PanicSemanticProvider;
         let (elements, _) =
             search_grid_elements_with_provider(&conn, None, 0, 20, "го", Some(&provider)).unwrap();
-        assert_eq!(slugs_of(&elements), ["Cards/Город света", "Cards/Notes"]);
+        assert_eq!(slugs_of(&elements), ["Elements/Город света", "Elements/Notes"]);
         assert_eq!(elements[1].search_match.as_ref().unwrap().field, SearchMatchField::Description);
     }
 
@@ -3736,7 +3736,7 @@ mod tests {
             let name = format!("{} {} {element}", words[element % words.len()], words[(element / 8) % words.len()]);
             let saved_at = format!("2026-01-01T{:02}:{:02}:{:02}Z", element / 3600 % 24, element / 60 % 60, element % 60);
             let body = format!("Текст заметки {element}: город, дом и сад вдоль реки.");
-            upsert_initial_element(&conn, &format!("Cards/{name}"), &saved_at, None, None, None, &body);
+            upsert_initial_element(&conn, &format!("Elements/{name}"), &saved_at, None, None, None, &body);
         }
         conn.execute_batch("COMMIT").unwrap();
         sync_search_documents(&conn).unwrap();
@@ -4071,7 +4071,7 @@ mod tests {
             .unwrap();
         }
         for number in 0..size.elements {
-            let name = format!("Cards/{} {} {number}", zipf.word(&mut sequence), zipf.word(&mut sequence));
+            let name = format!("Elements/{} {} {number}", zipf.word(&mut sequence), zipf.word(&mut sequence));
             let saved_at = format!(
                 "2026-{:02}-{:02}T{:02}:{:02}:{:02}Z",
                 1 + number / 28 / 24 / 60 % 12,
@@ -4619,7 +4619,7 @@ mod tests {
             (2, "Foo-Bar baz", "https://example.com/foo.bar_baz"),
         ] {
             let mut element = make_element_full(
-                &format!("Cards/unaligned {number}"),
+                &format!("Elements/unaligned {number}"),
                 "link",
                 None,
                 "2026-02-01T00:00:00Z",
@@ -4632,9 +4632,9 @@ mod tests {
         }
         // Words with aliases in the other language.
         for (name, body) in [
-            ("Cards/Memory palace", "Memory is a flock of birds over the network."),
-            ("Cards/Память", "Память как стая птиц, а поиск как сеть."),
-            ("Cards/Mine notes", "Mine keeps a visual collection."),
+            ("Elements/Memory palace", "Memory is a flock of birds over the network."),
+            ("Elements/Память", "Память как стая птиц, а поиск как сеть."),
+            ("Elements/Mine notes", "Mine keeps a visual collection."),
         ] {
             upsert_element(
                 &conn,

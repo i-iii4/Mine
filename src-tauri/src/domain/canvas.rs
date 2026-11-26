@@ -74,14 +74,14 @@ mod tests {
                 {"id": "b", "type": "group", "label": "Board", "background": "Media/bg.png"},
                 {"id": "c", "type": "text", "text": "Look: ![[shot.png]] and [doc](../Docs/a%20b.pdf)"},
                 {"id": "d", "type": "link", "url": "https://example.com/x.jpg"},
-                {"id": "e", "type": "file", "file": "Cards/Note.md", "subpath": "#Part"}
+                {"id": "e", "type": "file", "file": "Elements/Note.md", "subpath": "#Part"}
             ],
             "edges": [{"id": "f", "fromNode": "a", "toNode": "b"}]
         }"##;
 
         let found = canvas_file_references(json).unwrap();
 
-        assert_eq!(found.root_paths, ["Media/photo one.jpg", "Media/bg.png", "Cards/Note.md"]);
+        assert_eq!(found.root_paths, ["Media/photo one.jpg", "Media/bg.png", "Elements/Note.md"]);
         assert_eq!(targets(&found.text_references), ["shot.png", "../Docs/a b.pdf"]);
     }
 

@@ -119,6 +119,38 @@ impl SourceArtifact {
     }
 }
 
+/// The record's note where it is now, after the folder of elements moved
+/// (SPEC_ELEMENT_NAMING.md, ЭН5.4): an unfinished record whose note is no
+/// longer at its path but at the same place in the new folder names the new
+/// path, and the answer it holds names the new slug. Another Mac moved the
+/// folder, or this one did after the record finished. Returns whether the
+/// record changed; the caller stores it under the journal lock.
+pub fn follow_moved_folder(record: &mut SaveOperationRecord, vault: &VaultLayout) -> bool {
+    let layout = files::load_vault_write_layout(vault).unwrap_or_else(|_| vault.write_layout().clone());
+    let exists = |path: &str| std::fs::symlink_metadata(vault.root().join(path)).is_ok();
+    let moved = |path: &str| mine_core::legacy_names::moved_element_path(path, &layout, exists);
+    let (markdown, response) = match &mut record.phase {
+        OperationPhase::PlannedV2 { plan, .. } => (Some(&mut plan.markdown.source.relative_path), &mut plan.response),
+        OperationPhase::Publishing { markdown, response, .. } => (Some(&mut markdown.relative_path), response),
+        OperationPhase::Committed { response } => (None, response),
+        _ => return false,
+    };
+    let mut changed = false;
+    if let Some(path) = markdown {
+        if let Some(new_path) = moved(path) {
+            *path = new_path;
+            changed = true;
+        }
+    }
+    if let Some(slug) = response.get("slug").and_then(serde_json::Value::as_str) {
+        if let Some(new_slug) = mine_core::legacy_names::moved_element_slug(slug, &layout, exists) {
+            response["slug"] = serde_json::Value::String(new_slug);
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// Native persistence of a capture, not a second save algorithm.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "phase", rename_all = "snake_case")]
@@ -285,6 +317,55 @@ pub struct SaveOperationStore {
 impl SaveOperationStore {
     pub fn new(root: PathBuf) -> Self {
         Self { root }
+    }
+
+    /// The journal the helper keeps beside the derived stores of the spaces
+    /// (`vaults/operations/v1`), or `None` for a store without a parent.
+    #[must_use]
+    pub fn for_space(vault: &VaultLayout) -> Option<Self> {
+        let parent = vault.derived_root().parent()?;
+        Some(Self::new(parent.join("operations").join("v1")))
+    }
+
+    /// The unfinished records of `binding`, read without the journal lock,
+    /// each with the files it names in the space: what a move of the folder
+    /// of elements waits for (SPEC_ELEMENT_NAMING.md, ЭН7.4, step 1). A
+    /// record in preparation names none yet; a finished one is done.
+    pub fn unfinished_targets(&self, binding: &str) -> Result<Vec<(String, Vec<String>)>> {
+        validate_id(binding)?;
+        let directory = self.root.join(binding);
+        let entries = match std::fs::read_dir(&directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error.into()),
+        };
+        let mut unfinished = Vec::new();
+        for entry in entries {
+            let name = entry?.file_name();
+            let Some(id) = name.to_str().and_then(|name| name.strip_suffix(".json")) else {
+                continue;
+            };
+            if id.ends_with(".request") || validate_id(id).is_err() {
+                continue;
+            }
+            let Ok(Some(record)) = LockedSaveOperations::read_record(&directory, binding, id) else {
+                continue;
+            };
+            let paths: Vec<String> = match &record.phase {
+                OperationPhase::PlannedV2 { plan, .. } => std::iter::once(&plan.markdown)
+                    .chain(plan.media.iter())
+                    .map(|artifact| artifact.source.relative_path.clone())
+                    .collect(),
+                OperationPhase::Publishing { markdown, media, .. } => std::iter::once(markdown)
+                    .chain(media.iter())
+                    .map(|artifact| artifact.relative_path.clone())
+                    .collect(),
+                _ => continue,
+            };
+            unfinished.push((record.operation_id, paths));
+        }
+        unfinished.sort();
+        Ok(unfinished)
     }
 
     /// Serialize native operations for a binding across independent processes.
@@ -1109,7 +1190,7 @@ mod tests {
             .begin(id, "fingerprint".into(), &json!({"body":"payload"}))
             .unwrap();
         let staging = VaultLayout::new(locked.create_staging(id).unwrap());
-        let markdown = staging.root().join("Cards/Element.md");
+        let markdown = staging.root().join("Elements/Element.md");
         files::write_new_atomically(
             &markdown,
             b"---\nsaved_at: 2026-08-31T12:00:00Z\n---\nbody ![[Element-0.png]]\n",
@@ -1126,9 +1207,43 @@ mod tests {
         locked.prepare_plan(&mut record, StagedSavePlan {
             write_layout: Some(crate::domain::vault::VaultWriteLayout::standard()),
             markdown: PlannedArtifact::inspect(&staging, &markdown).unwrap(), media,
-            response: json!({"ok":true,"outcome":"committed","operation_id":id,"slug":"Cards/Element"}),
+            response: json!({"ok":true,"outcome":"committed","operation_id":id,"slug":"Elements/Element"}),
         }).unwrap();
         record
+    }
+
+    /// ЭН5.4, ЭН-Т22: a Save that published its note before the folder of
+    /// elements moved finds it in the new place and commits it, without
+    /// writing a second note; its answer names the new slug.
+    #[test]
+    fn a_save_that_lost_its_answer_before_the_move_finds_its_note() {
+        use mine_core::legacy_names::LEGACY_ELEMENTS_DIR;
+        let (_tmp, vault, store) = setup();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
+        std::fs::create_dir_all(vault.mine_dir()).unwrap();
+        std::fs::write(vault.write_layout_path(), r#"{"elements":"Elements","media":"Media","collections":"Collections"}"#).unwrap();
+        let note = b"---\ntype: link\n---\n";
+        std::fs::write(vault.root().join("Elements/Clip.md"), note).unwrap();
+        let locked = store.lock("binding").unwrap();
+        let mut record = locked.begin("op", "fingerprint".into(), &json!({})).unwrap();
+        record.phase = OperationPhase::Publishing {
+            markdown: SourceArtifact {
+                relative_path: format!("{LEGACY_ELEMENTS_DIR}/Clip.md"),
+                sha256: sha256_bytes(note),
+            },
+            media: Vec::new(),
+            response: json!({ "ok": true, "slug": format!("{LEGACY_ELEMENTS_DIR}/Clip") }),
+        };
+        locked.store(&record).unwrap();
+        assert_eq!(store.unfinished_targets("binding").unwrap(), vec![("op".to_string(), vec![format!("{LEGACY_ELEMENTS_DIR}/Clip.md")])]);
+
+        assert!(follow_moved_folder(&mut record, &vault));
+        let response = locked.recovered_response(&mut record, &vault).unwrap().expect("committed");
+        assert_eq!(response["slug"], "Elements/Clip");
+        assert!(!vault.root().join(LEGACY_ELEMENTS_DIR).exists());
+        assert!(store.unfinished_targets("binding").unwrap().is_empty());
+        // Again: nothing more to follow.
+        assert!(!follow_moved_folder(&mut record, &vault));
     }
 
     #[test]
@@ -1144,7 +1259,7 @@ mod tests {
             std::fs::read(vault.root().join("Elsewhere/Element.md")).unwrap(),
             b"foreign"
         );
-        assert!(!vault.root().join("Cards/Element.md").exists());
+        assert!(!vault.root().join("Elements/Element.md").exists());
         assert!(!vault.root().join("Media/Element-0.png").exists());
     }
 
@@ -1166,7 +1281,7 @@ mod tests {
             .unwrap();
         assert_eq!(response["outcome"], "committed");
         assert_eq!(published, 2);
-        assert!(vault.root().join("Cards/Element.md").is_file());
+        assert!(vault.root().join("Elements/Element.md").is_file());
         assert!(vault.root().join("Media/Element-0.png").is_file());
         let mut disk = locked.load("identity-retry").unwrap().unwrap();
         assert_eq!(disk.operation_id, "identity-retry");
@@ -1286,7 +1401,7 @@ mod tests {
                     index < fail_at
                 );
             }
-            assert!(!vault.root().join("Cards/Element.md").exists());
+            assert!(!vault.root().join("Elements/Element.md").exists());
         }
     }
 
@@ -1325,7 +1440,7 @@ mod tests {
                     .unwrap()
                     .is_none());
                 assert!(locked.staging_root("lost-media-ack").unwrap().exists());
-                assert!(!vault.root().join("Cards/Element.md").exists());
+                assert!(!vault.root().join("Elements/Element.md").exists());
             }
         }
     }
@@ -1363,7 +1478,7 @@ mod tests {
             .unwrap()
             .is_none());
         assert!(locked.staging_root("before-markdown").unwrap().exists());
-        assert!(!vault.root().join("Cards/Element.md").exists());
+        assert!(!vault.root().join("Elements/Element.md").exists());
     }
 
     #[test]
@@ -1385,13 +1500,13 @@ mod tests {
         assert!(locked.can_resume(&disk, &vault));
         let response = locked.publish_plan(&mut disk, &vault).unwrap();
         assert_eq!(
-            std::fs::read(vault.root().join("Cards/Element.md")).unwrap(),
+            std::fs::read(vault.root().join("Elements/Element.md")).unwrap(),
             expected
         );
         // Lost response after receipt: replay cannot re-publish deleted/edited source.
-        std::fs::remove_file(vault.root().join("Cards/Element.md")).unwrap();
+        std::fs::remove_file(vault.root().join("Elements/Element.md")).unwrap();
         assert_eq!(locked.publish_plan(&mut disk, &vault).unwrap(), response);
-        assert!(!vault.root().join("Cards/Element.md").exists());
+        assert!(!vault.root().join("Elements/Element.md").exists());
     }
 
     #[test]
@@ -1402,7 +1517,7 @@ mod tests {
             let locked = store.lock(&binding).unwrap();
             staged_plan(&locked, "layout-resume", 1);
             assert!(!vault.write_layout_path().exists());
-            std::fs::create_dir(vault.root().join("Cards")).unwrap();
+            std::fs::create_dir(vault.root().join("Elements")).unwrap();
         }
         // This caller's fresh default is flat. Resume must use the journal's
         // standard snapshot, not re-infer a different target configuration.
@@ -1432,7 +1547,7 @@ mod tests {
                     }
                 ));
                 assert!(!vault.root().join("Media/Element-0.png").exists());
-                assert!(!vault.root().join("Cards/Element.md").exists());
+                assert!(!vault.root().join("Elements/Element.md").exists());
                 anyhow::bail!("injected first-artifact fault after layout initialization")
             })
             .is_err());
@@ -1482,7 +1597,7 @@ mod tests {
             b"keep me"
         );
         assert_eq!(
-            std::fs::read(staging.join("Cards/Element.md")).unwrap(),
+            std::fs::read(staging.join("Elements/Element.md")).unwrap(),
             b"changed staged bytes"
         );
     }
@@ -1505,7 +1620,7 @@ mod tests {
         )
         .unwrap();
         locked.store(&record).unwrap();
-        files::write_new_atomically(&vault.root().join("Cards/Element.md"), b"foreign Markdown")
+        files::write_new_atomically(&vault.root().join("Elements/Element.md"), b"foreign Markdown")
             .unwrap();
         assert!(locked.publish_plan(&mut record, &vault).is_err());
         assert!(locked
@@ -1593,7 +1708,7 @@ mod tests {
             .directory
             .join("receipt-failure.request.json")
             .exists());
-        assert!(vault.root().join("Cards/Element.md").is_file());
+        assert!(vault.root().join("Elements/Element.md").is_file());
     }
 
     #[test]
@@ -1756,7 +1871,7 @@ mod tests {
         assert!(locked.can_resume(&record, &vault));
         let response = locked.publish_plan(&mut record, &vault).unwrap();
         assert_eq!(response["outcome"], "committed");
-        assert!(vault.root().join("Cards/Element.md").is_file());
+        assert!(vault.root().join("Elements/Element.md").is_file());
         drop(locked);
 
         let old = store.lock(&legacy).unwrap();

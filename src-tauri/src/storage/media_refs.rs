@@ -600,20 +600,20 @@ mod tests {
 
     #[test]
     fn indexed_media_finds_a_frontmatter_file_that_moved_to_another_folder() {
-        // The layout this exists for: notes in Cards/, media in Media/, and
+        // The layout this exists for: notes in Elements/, media in Media/, and
         // `file: "[[photo.jpg]]"` naming the file without a path. Resolving that
         // only against the note's folder finds nothing, and every element with a
         // frontmatter medium loses its preview.
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
-        std::fs::create_dir_all(dir.path().join("Cards")).unwrap();
+        std::fs::create_dir_all(dir.path().join("Elements")).unwrap();
         std::fs::create_dir_all(dir.path().join("Media")).unwrap();
-        std::fs::write(dir.path().join("Cards/note.md"), "").unwrap();
+        std::fs::write(dir.path().join("Elements/note.md"), "").unwrap();
         let image = dir.path().join("Media/photo.jpg");
         std::fs::write(&image, b"img").unwrap();
 
         assert_eq!(
-            resolve_indexed_media(&vault, "Cards/note", "photo.jpg"),
+            resolve_indexed_media(&vault, "Elements/note", "photo.jpg"),
             Some(image),
         );
     }
@@ -624,15 +624,15 @@ mod tests {
         // is a fallback, not an override.
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
-        std::fs::create_dir_all(dir.path().join("Cards")).unwrap();
+        std::fs::create_dir_all(dir.path().join("Elements")).unwrap();
         std::fs::create_dir_all(dir.path().join("Media")).unwrap();
-        std::fs::write(dir.path().join("Cards/note.md"), "").unwrap();
+        std::fs::write(dir.path().join("Elements/note.md"), "").unwrap();
         let stated = dir.path().join("Media/photo.jpg");
         std::fs::write(&stated, b"img").unwrap();
-        std::fs::write(dir.path().join("Cards/photo.jpg"), b"other").unwrap();
+        std::fs::write(dir.path().join("Elements/photo.jpg"), b"other").unwrap();
 
         assert_eq!(
-            resolve_indexed_media(&vault, "Cards/note", "Media/photo.jpg"),
+            resolve_indexed_media(&vault, "Elements/note", "Media/photo.jpg"),
             Some(stated),
         );
     }
@@ -641,11 +641,11 @@ mod tests {
     fn indexed_media_still_reports_a_missing_file_as_missing() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
-        std::fs::create_dir_all(dir.path().join("Cards")).unwrap();
-        std::fs::write(dir.path().join("Cards/note.md"), "").unwrap();
+        std::fs::create_dir_all(dir.path().join("Elements")).unwrap();
+        std::fs::write(dir.path().join("Elements/note.md"), "").unwrap();
 
         assert_eq!(
-            resolve_indexed_media(&vault, "Cards/note", "gone.jpg"),
+            resolve_indexed_media(&vault, "Elements/note", "gone.jpg"),
             None
         );
     }
@@ -745,10 +745,10 @@ mod tests {
     fn a_resolver_walks_the_vault_once_for_all_its_lookups() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
-        for folder in ["Cards", "Media", "Collections"] {
+        for folder in ["Elements", "Media", "Collections"] {
             std::fs::create_dir_all(dir.path().join(folder)).unwrap();
         }
-        std::fs::write(dir.path().join("Cards/Note.md"), "").unwrap();
+        std::fs::write(dir.path().join("Elements/Note.md"), "").unwrap();
         let photo = dir.path().join("Media/photo.jpg");
         let clip = dir.path().join("Media/clip.png");
         let collection = dir.path().join("Collections/Каталоги.md");
@@ -760,30 +760,30 @@ mod tests {
 
         // An exact vault-root path needs no list of files at all.
         assert_eq!(
-            resolver.resolve_indexed_media("Cards/Note", "Media/photo.jpg"),
+            resolver.resolve_indexed_media("Elements/Note", "Media/photo.jpg"),
             Some(photo.clone())
         );
         assert_eq!(link_index_builds() - before, 0);
 
         assert_eq!(
-            resolver.resolve_frontmatter_media("Cards/Note", "photo.jpg"),
+            resolver.resolve_frontmatter_media("Elements/Note", "photo.jpg"),
             Some(photo)
         );
         assert_eq!(
             resolver.resolve_inline_media(
-                "Cards/Note",
+                "Elements/Note",
                 &reference("clip.png", InlineMediaSyntax::ObsidianEmbed)
             ),
             Some(clip.clone())
         );
         assert_eq!(
             resolver.resolve_inline_media_root_relative(
-                "Cards/Note",
+                "Elements/Note",
                 &reference("../Media/clip.png", InlineMediaSyntax::MarkdownImage)
             ),
             Some("Media/clip.png".to_string())
         );
-        assert_eq!(resolver.resolve_indexed_media("Cards/Note", "clip.png"), Some(clip));
+        assert_eq!(resolver.resolve_indexed_media("Elements/Note", "clip.png"), Some(clip));
         assert_eq!(resolver.resolve_collection_document("Каталоги"), Some(collection));
         assert_eq!(link_index_builds() - before, 1, "one walk serves every lookup");
     }
@@ -796,13 +796,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         for file in [
-            "Cards/Note.md",
-            "Cards/Sub/Deep.md",
+            "Elements/Note.md",
+            "Elements/Sub/Deep.md",
             "Collections/Каталоги.md",
             "Media/photo.jpg",
             "Media/twice.png",
             "Other/twice.png",
-            "Cards/beside.png",
+            "Elements/beside.png",
             "Media/Sub/nested clip.mp4",
             ".obsidian/hidden.png",
             "node_modules/vendored.png",
@@ -820,7 +820,7 @@ mod tests {
             MediaResolver::with_link_index(&vault, Arc::new(LinkIndex::new(listed)));
         let mut walked = MediaResolver::new(&vault);
 
-        for slug in ["Cards/Note", "Cards/Sub/Deep"] {
+        for slug in ["Elements/Note", "Elements/Sub/Deep"] {
             for name in [
                 "photo.jpg",
                 "twice.png",
@@ -872,10 +872,10 @@ mod tests {
             }
         }
         assert_eq!(
-            ready.resolve_frontmatter_media("Cards/Note", "photo.jpg"),
+            ready.resolve_frontmatter_media("Elements/Note", "photo.jpg"),
             Some(dir.path().join("Media/photo.jpg"))
         );
-        assert_eq!(ready.resolve_frontmatter_media("Cards/Note", "twice.png"), None);
+        assert_eq!(ready.resolve_frontmatter_media("Elements/Note", "twice.png"), None);
         assert_eq!(link_index_builds() - before, 1, "only the resolver without an index walked");
     }
 

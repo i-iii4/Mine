@@ -792,11 +792,11 @@ mod tests {
     fn foldered_collections_pass_and_duplicates_are_reported() {
         let source = tempfile::tempdir().unwrap();
         let derived = tempfile::tempdir().unwrap();
-        fs::create_dir_all(source.path().join("Cards")).unwrap();
+        fs::create_dir_all(source.path().join("Elements")).unwrap();
         fs::create_dir_all(source.path().join("Collections/Sub")).unwrap();
 
         write(
-            &source.path().join("Cards/note.md"),
+            &source.path().join("Elements/note.md"),
             "---\ntype: article\nsaved_at: 2026-03-10T00:00:00Z\nMine Collections:\n  - \"[[Каталоги]]\"\n---\n\n# Карточка\n\nтекст\n",
         );
         write(

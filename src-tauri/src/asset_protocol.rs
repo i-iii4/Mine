@@ -78,7 +78,7 @@ fn build_asset_response<R: Runtime>(
         Ok(_) => path,
         // The frontend builds `<vault>/<name>` from the index, where a medium
         // is stored the way the note writes it — an Obsidian wikilink, a bare
-        // name with no folder. Once a vault is sorted into Cards/ and Media/,
+        // name with no folder. Once a vault is sorted into Elements/ and Media/,
         // that URL points at a file which is not there, and every full-size
         // image in Detail broke. Resolving the name inside the vault mirrors
         // both Obsidian's own wikilink rule and `resolve_indexed_media`, which

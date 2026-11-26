@@ -13,7 +13,7 @@ fn space() -> (TempDir, VaultLayout) {
     let tmp = TempDir::new().unwrap();
     let vault = VaultLayout::with_derived_root(tmp.path().join("space"), tmp.path().join("derived"))
         .with_write_layout(VaultWriteLayout::standard());
-    for folder in ["Cards", "Collections", "Media"] {
+    for folder in ["Elements", "Collections", "Media"] {
         std::fs::create_dir_all(vault.root().join(folder)).unwrap();
     }
     (tmp, vault)
@@ -42,7 +42,7 @@ fn picture_request(id: &str, image_url: &str) -> serde_json::Value {
 
 /// No element note was written in the space.
 fn no_element_written(vault: &VaultLayout) -> bool {
-    std::fs::read_dir(vault.root().join("Cards")).unwrap().next().is_none()
+    std::fs::read_dir(vault.root().join("Elements")).unwrap().next().is_none()
 }
 
 /// The head of a JPEG: enough for its type by bytes.

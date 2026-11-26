@@ -39,8 +39,8 @@ describe("standaloneSave", () => {
     const saved = standaloneSave(PAYLOAD);
     expect(runtime.connect).toHaveBeenCalledWith({ name: "mine-standalone-save:port-id" });
     expect(runtime.posted).toEqual([{ kind: "start", payload: PAYLOAD }]);
-    runtime.answer({ kind: "done", response: { ok: true, outcome: "committed", slug: "Cards/Clip" } });
-    await expect(saved).resolves.toEqual({ ok: true, outcome: "committed", slug: "Cards/Clip" });
+    runtime.answer({ kind: "done", response: { ok: true, outcome: "committed", slug: "Elements/Clip" } });
+    await expect(saved).resolves.toEqual({ ok: true, outcome: "committed", slug: "Elements/Clip" });
     expect(runtime.disconnect).toHaveBeenCalledOnce();
     expect(runtime.sendMessage).not.toHaveBeenCalled();
   });

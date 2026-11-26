@@ -67,7 +67,7 @@ pub struct ConflictVersion {
 /// A note in conflict, as the window shows it (ВК7).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 pub struct VaultConflict {
-    /// From the space root, with folders: `Cards/Note.md`.
+    /// From the space root, with folders: `Elements/Note.md`.
     pub path: String,
     /// The note's name: `Note`.
     pub name: String,
@@ -430,7 +430,7 @@ pub fn note_path(vault: &VaultLayout, absolute: &Path) -> Option<String> {
         .map(|slug| format!("{slug}.md"))
 }
 
-/// The note's name from its path: `Cards/Note.md` is `Note`.
+/// The note's name from its path: `Elements/Note.md` is `Note`.
 fn note_name(path: &str) -> String {
     let file = path.rsplit('/').next().unwrap_or(path);
     file.strip_suffix(".md").unwrap_or(file).to_string()

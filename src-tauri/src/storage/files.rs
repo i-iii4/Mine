@@ -2269,7 +2269,7 @@ mod tests {
         let vault = VaultLayout::with_derived_root(tmp.path().join("space"), tmp.path().join("derived"));
         std::fs::create_dir_all(vault.mine_dir()).unwrap();
         let marker = vault.write_layout_path();
-        std::fs::write(&marker, br#"{"cards":"Cards","media":"Media","collections":"Collections"}"#).unwrap();
+        std::fs::write(&marker, br#"{"elements":"Elements","media":"Media","collections":"Collections"}"#).unwrap();
         assert_eq!(load_vault_write_layout(&vault).unwrap(), VaultWriteLayout::standard());
 
         test_seam::mark_offloaded(&marker);
@@ -2294,7 +2294,7 @@ mod tests {
         assert!(crate::storage::layout_copy::read(&vault).is_none());
 
         let inside = VaultLayout::new(tmp.path().join("space"));
-        std::fs::write(&marker, br#"{"cards":"Cards"}"#).unwrap();
+        std::fs::write(&marker, br#"{"elements":"Elements"}"#).unwrap();
         load_vault_write_layout(&inside).unwrap();
         assert!(crate::storage::layout_copy::read(&inside).is_none());
     }
@@ -2307,7 +2307,7 @@ mod tests {
             load_vault_write_layout(&vault).unwrap(),
             crate::domain::vault::VaultWriteLayout::flat()
         );
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
         std::fs::create_dir_all(vault.root().join("Media")).unwrap();
         std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
         assert_eq!(
@@ -2317,20 +2317,20 @@ mod tests {
         std::fs::create_dir(vault.mine_dir()).unwrap();
         std::fs::write(
             vault.write_layout_path(),
-            br#"{"cards":"Mine/Notes","media":"Mine/Files","collections":"Mine/Sets"}"#,
+            br#"{"elements":"Mine/Notes","media":"Mine/Files","collections":"Mine/Sets"}"#,
         )
         .unwrap();
         let selected = load_vault_write_layout(&vault).unwrap();
         assert_eq!(selected.elements, "Mine/Notes");
         assert_eq!(selected.media, "Mine/Files");
-        std::fs::write(vault.write_layout_path(), br#"{"cards":"Notes"}"#).unwrap();
+        std::fs::write(vault.write_layout_path(), br#"{"elements":"Notes"}"#).unwrap();
         let partial = load_vault_write_layout(&vault).unwrap();
         assert_eq!(partial.elements, "Notes");
         assert_eq!(partial.media, "");
         assert_eq!(partial.collections, "");
         std::fs::write(
             vault.write_layout_path(),
-            br#"{"cards":"../outside","media":"Files","collections":"Sets"}"#,
+            br#"{"elements":"../outside","media":"Files","collections":"Sets"}"#,
         )
         .unwrap();
         assert!(load_vault_write_layout(&vault).is_err());
@@ -2401,9 +2401,9 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         std::fs::create_dir(&outside).unwrap();
         std::fs::write(outside.join("Foreign.md"), b"foreign").unwrap();
-        std::os::unix::fs::symlink(&outside, root.join("Cards")).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("Elements")).unwrap();
         let vault = VaultLayout::new(root.clone());
-        assert!(validate_vault_write_target(&vault, &root.join("Cards/New.md")).is_err());
+        assert!(validate_vault_write_target(&vault, &root.join("Elements/New.md")).is_err());
         assert!(validate_vault_write_target(&vault, &root.join("../outside/New.md")).is_err());
         assert!(scan_vault_file_stems(&vault).unwrap().is_empty());
         assert_eq!(

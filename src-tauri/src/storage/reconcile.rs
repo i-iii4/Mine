@@ -1834,7 +1834,7 @@ pub(crate) mod timed_space {
     /// what a limit that must not grow with the space is timed on beside
     /// the timed space itself. Returns how many media files it holds.
     pub(crate) fn write_notes(root: &Path, notes: usize) -> usize {
-        for folder in ["Collections", "Cards", "Media"] {
+        for folder in ["Collections", "Elements", "Media"] {
             std::fs::create_dir_all(root.join(folder)).expect("a folder of the timed space");
         }
         for collection in 0..COLLECTIONS {
@@ -1877,7 +1877,7 @@ pub(crate) mod timed_space {
             }
             front.push_str("---\n");
             std::fs::write(
-                root.join(format!("Cards/Note {note:05}.md")),
+                root.join(format!("Elements/Note {note:05}.md")),
                 format!("{front}{body}{prose}\n"),
             )
             .expect("a note of the timed space");
@@ -2045,7 +2045,7 @@ mod tests {
     fn a_pass_walks_the_space_once_however_many_notes_it_indexes() {
         const NOTES: usize = 6;
         let (_dir, vault, conn) = setup();
-        for folder in ["Cards", "Media", "Collections"] {
+        for folder in ["Elements", "Media", "Collections"] {
             std::fs::create_dir_all(vault.root().join(folder)).unwrap();
         }
         std::fs::write(
@@ -2069,7 +2069,7 @@ mod tests {
             ] {
                 std::fs::write(vault.root().join("Media").join(name), b"media").unwrap();
             }
-            std::fs::write(vault.root().join(format!("Cards/Note {index}.md")), note(index))
+            std::fs::write(vault.root().join(format!("Elements/Note {index}.md")), note(index))
                 .unwrap();
         }
 
@@ -2082,7 +2082,7 @@ mod tests {
         assert_eq!(report.upserted.len(), NOTES + 1, "every note and the collection");
         assert_eq!(walks, (1, 0), "one walk for the pass, none for a reference");
         // The shared snapshot resolves what a walk per reference resolved.
-        let indexed = index::get_element(&conn, "Cards/Note 3").unwrap().unwrap();
+        let indexed = index::get_element(&conn, "Elements/Note 3").unwrap().unwrap();
         assert_eq!(indexed.media_file.as_deref(), Some("Media/photo-3.jpg"));
         assert_eq!(indexed.thumbnail.as_deref(), Some("Media/cover-3.jpg"));
         assert_eq!(
@@ -2092,9 +2092,9 @@ mod tests {
         assert_eq!(index::list_channels(&conn).unwrap()[0].tag, "Каталоги");
 
         // A later pass that reads one note and removes another walks once too.
-        std::fs::remove_file(vault.root().join("Cards/Note 0.md")).unwrap();
+        std::fs::remove_file(vault.root().join("Elements/Note 0.md")).unwrap();
         std::fs::write(
-            vault.root().join("Cards/Note 1.md"),
+            vault.root().join("Elements/Note 1.md"),
             format!("{}\nEdited.\n", note(1)),
         )
         .unwrap();
@@ -2102,8 +2102,8 @@ mod tests {
         let report = reconcile_vault(&conn, &vault).unwrap();
         let walks = (walked().0 - before.0, walked().1 - before.1);
 
-        assert_eq!(report.upserted, vec!["Cards/Note 1".to_string()]);
-        assert_eq!(report.removed, vec!["Cards/Note 0".to_string()]);
+        assert_eq!(report.upserted, vec!["Elements/Note 1".to_string()]);
+        assert_eq!(report.removed, vec!["Elements/Note 0".to_string()]);
         assert_eq!(walks, (1, 0));
     }
 
@@ -2119,23 +2119,23 @@ mod tests {
     fn moving_an_element_between_folders_carries_its_preview_across() {
         let (_dir, vault, conn) = setup();
         std::fs::create_dir_all(vault.thumbs_dir()).unwrap();
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
         write_note(&vault, "Note", "the very same words");
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
 
         // Stand in for whatever the derived store keyed by this slug.
         std::fs::write(vault.thumb_path("Note"), b"preview").unwrap();
 
-        std::fs::rename(vault.element_path("Note"), vault.element_path("Cards/Note")).unwrap();
+        std::fs::rename(vault.element_path("Note"), vault.element_path("Elements/Note")).unwrap();
         let report = reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
 
-        assert_eq!(report.upserted, vec!["Cards/Note"]);
+        assert_eq!(report.upserted, vec!["Elements/Note"]);
         assert_eq!(report.removed, vec!["Note"]);
         // One element that moved, so its preview moved with it instead of being
         // thrown away and regenerated.
         assert!(!vault.thumb_path("Note").exists());
         assert_eq!(
-            std::fs::read(vault.thumb_path("Cards/Note")).unwrap(),
+            std::fs::read(vault.thumb_path("Elements/Note")).unwrap(),
             b"preview"
         );
     }
@@ -2144,40 +2144,40 @@ mod tests {
     fn two_identical_bodies_moving_at_once_keep_separate_source_identities() {
         let (_dir, vault, conn) = setup();
         std::fs::create_dir_all(vault.thumbs_dir()).unwrap();
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
         write_note(&vault, "First", "identical");
         write_note(&vault, "Second", "identical");
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
         std::fs::write(vault.thumb_path("First"), b"first").unwrap();
 
-        std::fs::rename(vault.element_path("First"), vault.element_path("Cards/First")).unwrap();
-        std::fs::rename(vault.element_path("Second"), vault.element_path("Cards/Second")).unwrap();
+        std::fs::rename(vault.element_path("First"), vault.element_path("Elements/First")).unwrap();
+        std::fs::rename(vault.element_path("Second"), vault.element_path("Elements/Second")).unwrap();
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
 
         // Native file locators distinguish both notes despite identical bodies.
         assert_eq!(
-            std::fs::read(vault.thumb_path("Cards/First")).unwrap(),
+            std::fs::read(vault.thumb_path("Elements/First")).unwrap(),
             b"first"
         );
-        assert!(!vault.thumb_path("Cards/Second").exists());
+        assert!(!vault.thumb_path("Elements/Second").exists());
     }
 
     #[test]
     fn an_edited_element_is_not_mistaken_for_a_move() {
         let (_dir, vault, conn) = setup();
         std::fs::create_dir_all(vault.thumbs_dir()).unwrap();
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
         write_note(&vault, "Note", "original body");
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
         std::fs::write(vault.thumb_path("Note"), b"preview").unwrap();
 
         std::fs::remove_file(vault.element_path("Note")).unwrap();
-        write_note(&vault, "Cards/Note", "different body entirely");
+        write_note(&vault, "Elements/Note", "different body entirely");
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
 
         // Same name, different content: a new element, and inheriting the old
         // preview would show the wrong picture.
-        assert!(!vault.thumb_path("Cards/Note").exists());
+        assert!(!vault.thumb_path("Elements/Note").exists());
     }
 
     #[test]
@@ -2751,9 +2751,9 @@ mod tests {
         let (_dir, vault, _conn) = setup();
         for file in [
             "Top.md",
-            "Cards/Note.md",
-            "Cards/Sub/Deep.md",
-            "Cards/.hidden note.md",
+            "Elements/Note.md",
+            "Elements/Sub/Deep.md",
+            "Elements/.hidden note.md",
             "Collections/Видео.md",
             "Media/photo.jpg",
             "Media/Sub/clip.mp4",
@@ -2764,7 +2764,7 @@ mod tests {
             "node_modules/pkg/readme.md",
             "target/built.md",
             "__pycache__/cached.md",
-            "Cards/.trash/Gone.md",
+            "Elements/.trash/Gone.md",
         ] {
             let path = vault.root().join(file);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -2792,17 +2792,17 @@ mod tests {
         let root = vault.root();
         let files = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
 
-        let first = keep_files(root, files(&["Cards/A.md", "Media/a.jpg"]));
-        let same = keep_files(root, files(&["Media/a.jpg", "Cards/A.md"]));
+        let first = keep_files(root, files(&["Elements/A.md", "Media/a.jpg"]));
+        let same = keep_files(root, files(&["Media/a.jpg", "Elements/A.md"]));
         assert!(Arc::ptr_eq(&first, &same), "the same files built an index again");
 
-        let more = keep_files(root, files(&["Cards/A.md", "Media/a.jpg", "Media/b.jpg"]));
+        let more = keep_files(root, files(&["Elements/A.md", "Media/a.jpg", "Media/b.jpg"]));
         assert!(!Arc::ptr_eq(&first, &more));
         assert!(more.shortest_link("Media/b.jpg", false).is_some());
-        let renamed = keep_files(root, files(&["Cards/A.md", "Media/a.jpg", "Media/c.jpg"]));
+        let renamed = keep_files(root, files(&["Elements/A.md", "Media/a.jpg", "Media/c.jpg"]));
         assert!(renamed.shortest_link("Media/b.jpg", false).is_none(), "a file that is gone stayed");
         assert!(renamed.shortest_link("Media/c.jpg", false).is_some());
-        let again = keep_files(root, files(&["Media/c.jpg", "Media/a.jpg", "Cards/A.md"]));
+        let again = keep_files(root, files(&["Media/c.jpg", "Media/a.jpg", "Elements/A.md"]));
         assert!(Arc::ptr_eq(&renamed, &again));
     }
 
@@ -2968,12 +2968,12 @@ mod tests {
     #[test]
     fn reading_again_for_a_file_reads_only_the_notes_that_name_it() {
         let (_dir, vault, conn) = setup();
-        for folder in ["Cards", "Media"] {
+        for folder in ["Elements", "Media"] {
             std::fs::create_dir_all(vault.root().join(folder)).unwrap();
         }
         let note = |name: &str, body: &str| {
             std::fs::write(
-                vault.root().join(format!("Cards/{name}.md")),
+                vault.root().join(format!("Elements/{name}.md")),
                 format!("---\ntype: article\nsaved_at: 2026-07-10T00:00:00Z\n---\n{body}\n"),
             )
             .unwrap();
@@ -2993,15 +2993,15 @@ mod tests {
         assert_eq!(follow_path(&vault, &landed), SeenPath::File);
         let reread = reread_notes_naming(&conn, &vault, &[landed], &BTreeSet::new()).unwrap();
 
-        assert_eq!(reread.reread, ["Cards/Decomposed", "Cards/Embed", "Cards/Path", "Cards/Upper"]);
+        assert_eq!(reread.reread, ["Elements/Decomposed", "Elements/Embed", "Elements/Path", "Elements/Upper"]);
         assert!(reread.errors.is_empty() && !reread.left_in_cloud, "{:?}", reread.errors);
         assert_eq!(reread_passes() - passes, 1);
         assert_eq!(
             reread.naming.keys().collect::<Vec<_>>(),
-            ["Cards/Decomposed", "Cards/Embed", "Cards/Path", "Cards/Upper"]
+            ["Elements/Decomposed", "Elements/Embed", "Elements/Path", "Elements/Upper"]
         );
         // The notes that resolve the name are projected with the file.
-        for slug in ["Cards/Embed", "Cards/Path"] {
+        for slug in ["Elements/Embed", "Elements/Path"] {
             let element = index::get_element(&conn, slug).unwrap().unwrap();
             assert!(
                 element.media_urls.as_deref().is_some_and(|urls| urls.contains("Media/")),
@@ -3014,10 +3014,10 @@ mod tests {
             &conn,
             &vault,
             &[vault.root().join("Media/other.jpg")],
-            &BTreeSet::from(["Cards/Other".to_string()]),
+            &BTreeSet::from(["Elements/Other".to_string()]),
         )
         .unwrap();
-        assert_eq!(again.naming.keys().collect::<Vec<_>>(), ["Cards/Other"]);
+        assert_eq!(again.naming.keys().collect::<Vec<_>>(), ["Elements/Other"]);
         assert!(again.reread.is_empty());
     }
 

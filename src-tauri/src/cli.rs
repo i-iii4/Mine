@@ -151,6 +151,28 @@ pub(crate) fn resolve_space(
     env: &CliEnv,
     requested: Option<&str>,
 ) -> Result<VaultLayout, CliError> {
+    resolve_space_held(env, requested, false).map(|(_, vault)| vault)
+}
+
+/// [`resolve_space`] for a command that writes an element: the lock of the
+/// folder of elements is held from before the layout is read to the end of
+/// the command, so a move of the folder in the app waits for the write and
+/// the write never aims at a folder that moved (SPEC_ELEMENT_NAMING.md,
+/// ЭН7.5).
+fn resolve_space_for_write(
+    env: &CliEnv,
+    requested: Option<&str>,
+) -> Result<(crate::storage::element_folder::ElementFolderHold, VaultLayout), CliError> {
+    let (hold, vault) = resolve_space_held(env, requested, true)?;
+    let hold = hold.ok_or_else(|| CliError::internal("the lock of the folder of elements was not taken".into()))?;
+    Ok((hold, vault))
+}
+
+fn resolve_space_held(
+    env: &CliEnv,
+    requested: Option<&str>,
+    writes: bool,
+) -> Result<(Option<crate::storage::element_folder::ElementFolderHold>, VaultLayout), CliError> {
     let config = load_space_config(env);
     let root = match requested {
         Some(path) => {
@@ -169,6 +191,10 @@ pub(crate) fn resolve_space(
     let vault_id = space_identity_of(&config, &root)?;
     let derived = env.app_data_dir.join("vaults").join(vault_id);
     let vault = VaultLayout::with_derived_root(root, derived);
+    let hold = writes
+        .then(|| crate::storage::element_folder::hold_shared(&vault))
+        .transpose()
+        .map_err(|error| CliError::internal(format!("{error:#}")))?;
     // What writes no new file needs no layout: one in iCloud this Mac has
     // no copy of leaves the default, and every command that creates a file
     // reads it again strictly (`for_new_files`), so a new file never lands
@@ -188,10 +214,17 @@ pub(crate) fn resolve_space(
     // A space without one keeps the layout's own path, and opening it says
     // the space needs Mine first.
     match db::existing_selected_index(&vault) {
-        Ok(Some(selected)) => Ok(selected),
-        Ok(None) => Ok(vault),
+        Ok(Some(selected)) => Ok((hold, selected)),
+        Ok(None) => Ok((hold, vault)),
         Err(error) => Err(CliError::space(format!("index of {}: {error:#}", vault.root().display()))),
     }
+}
+
+/// The slug of an element as it is now: a slug kept from before the folder
+/// of elements moved names the element in its new place
+/// (SPEC_ELEMENT_NAMING.md, ЭН5.4).
+fn element_slug(vault: &VaultLayout, slug: &str) -> String {
+    cli_mutations::element_slug_now(vault, slug)
 }
 
 /// The space with the layout new files go by, read again strictly: a layout
@@ -647,6 +680,7 @@ fn cmd_element(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
         return Err(CliError::usage("element needs a slug".into()));
     };
     let vault = resolve_space(env, flags.space.as_deref())?;
+    let slug = &element_slug(&vault, slug);
     let conn = open_index(&vault)?;
     let Some(element) =
         read_index(&conn, |conn| element_queries::get_element(conn, slug))
@@ -779,6 +813,7 @@ fn cmd_element_body(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
         return Err(CliError::usage("element body needs a slug".into()));
     };
     let vault = resolve_space(env, flags.space.as_deref())?;
+    let slug = &element_slug(&vault, slug);
     // The part after the closing fence the app finds; `element set-body`
     // writes exactly this part (SPEC_DEEP_AUDIT.md, Н1).
     Ok(cli_mutations::element_body(&vault, slug)?)
@@ -801,7 +836,8 @@ fn cmd_element_set(env: &CliEnv, flags: &Flags, set: bool) -> Result<String, Cli
     } else {
         None
     };
-    let vault = resolve_space(env, flags.space.as_deref())?;
+    let (_hold, vault) = resolve_space_for_write(env, flags.space.as_deref())?;
+    let slug = &element_slug(&vault, slug);
     let outcome = cli_mutations::set_field(&vault, slug, field, value, flags.dry_run)?;
     let index = reindex_applied(&vault, slug, &outcome);
     Ok(mutation_report(outcome, flags.json, index))
@@ -823,7 +859,8 @@ fn cmd_element_set_body(env: &CliEnv, flags: &Flags) -> Result<String, CliError>
             buffer
         }
     };
-    let vault = resolve_space(env, flags.space.as_deref())?;
+    let (_hold, vault) = resolve_space_for_write(env, flags.space.as_deref())?;
+    let slug = &element_slug(&vault, slug);
     let outcome = cli_mutations::set_body(
         &vault,
         slug,
@@ -841,7 +878,8 @@ fn cmd_membership(env: &CliEnv, flags: &Flags, connected: bool) -> Result<String
             "connect/disconnect needs <slug> <collection>".into(),
         ));
     };
-    let vault = resolve_space(env, flags.space.as_deref())?;
+    let (_hold, vault) = resolve_space_for_write(env, flags.space.as_deref())?;
+    let slug = &element_slug(&vault, slug);
     // A link by the page's path names the collection too (К4): where the
     // index last saw the page. Without an index only the name matches.
     let page_slug = open_index(&vault).ok().and_then(|conn| {
@@ -872,9 +910,12 @@ fn cmd_restore(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(slug) = flags.positional.first() else {
         return Err(CliError::usage("restore needs a slug".into()));
     };
-    let vault = resolve_space(env, flags.space.as_deref())?;
-    let outcome = cli_mutations::restore(&vault, slug)?;
-    let index = reindex_applied(&vault, slug, &outcome);
+    let (_hold, vault) = resolve_space_for_write(env, flags.space.as_deref())?;
+    // The backup keeps the slug it was made under; the element may have
+    // moved with its folder since (ЭН5.4).
+    let current = element_slug(&vault, slug);
+    let outcome = cli_mutations::restore_to(&vault, slug, &current)?;
+    let index = reindex_applied(&vault, &current, &outcome);
     Ok(mutation_report(outcome, flags.json, index))
 }
 
@@ -912,7 +953,8 @@ fn open_index_rw(vault: &VaultLayout) -> Result<rusqlite::Connection, CliError> 
 }
 
 fn cmd_element_create(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
-    let vault = for_new_files(&resolve_space(env, flags.space.as_deref())?)?;
+    let (_hold, space) = resolve_space_for_write(env, flags.space.as_deref())?;
+    let vault = for_new_files(&space)?;
     let conn = open_index_rw(&vault)?;
     let body = match flags.from_file.as_deref() {
         Some(path) => std::fs::read_to_string(path)
@@ -991,7 +1033,8 @@ fn cmd_element_rename(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
             "element rename needs <slug> <new-name>".into(),
         ));
     };
-    let vault = resolve_space(env, flags.space.as_deref())?;
+    let (_hold, vault) = resolve_space_for_write(env, flags.space.as_deref())?;
+    let slug = &element_slug(&vault, slug);
     let conn = open_index_rw(&vault)?;
     let result =
         crate::commands::elements::rename_element_file_inner(None, &conn, &vault, slug, new_name)
@@ -1009,7 +1052,8 @@ fn cmd_element_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(slug) = flags.positional.get(1) else {
         return Err(CliError::usage("element delete needs a slug".into()));
     };
-    let vault = resolve_space(env, flags.space.as_deref())?;
+    let (_hold, vault) = resolve_space_for_write(env, flags.space.as_deref())?;
+    let slug = &element_slug(&vault, slug);
     let conn = open_index_rw(&vault)?;
     if flags.dry_run {
         // The deletion builds its own plan: only a dry run needs one here.
@@ -1086,10 +1130,11 @@ fn cmd_merge(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     if flags.positional.len() < 2 {
         return Err(CliError::usage("merge needs at least two slugs".into()));
     }
-    let vault = for_new_files(&resolve_space(env, flags.space.as_deref())?)?;
+    let (_hold, space) = resolve_space_for_write(env, flags.space.as_deref())?;
+    let vault = for_new_files(&space)?;
     let conn = open_index_rw(&vault)?;
     let mutation =
-        crate::commands::elements::merge_elements_inner(None, &conn, &vault, flags.positional.clone())
+        crate::commands::elements::merge_elements_inner(None, &conn, &vault, flags.positional.iter().map(|slug| element_slug(&vault, slug)).collect())
             .map_err(|e| CliError::internal(format!("merge: {e:?}")))?;
     if flags.json {
         return Ok(format!(
@@ -1108,7 +1153,8 @@ fn cmd_collection_create(env: &CliEnv, flags: &Flags) -> Result<String, CliError
     let Some(name) = flags.positional.get(1) else {
         return Err(CliError::usage("collection create needs a name".into()));
     };
-    let vault = for_new_files(&resolve_space(env, flags.space.as_deref())?)?;
+    let (_hold, space) = resolve_space_for_write(env, flags.space.as_deref())?;
+    let vault = for_new_files(&space)?;
     let conn = open_index_rw(&vault)?;
     let dto = crate::commands::channels::create_channel_inner(&conn, &vault, name)
         .map_err(|e| CliError::internal(format!("collection create: {e:?}")))?;
@@ -1127,7 +1173,7 @@ fn cmd_collection_rename(env: &CliEnv, flags: &Flags) -> Result<String, CliError
             "collection rename needs <old> <new>".into(),
         ));
     };
-    let vault = resolve_space(env, flags.space.as_deref())?;
+    let (_hold, vault) = resolve_space_for_write(env, flags.space.as_deref())?;
     let conn = open_index_rw(&vault)?;
     let dto = crate::commands::channels::rename_channel_inner(None, &conn, &vault, old, new)
         .map_err(|e| CliError::internal(format!("collection rename: {e:?}")))?;
@@ -1144,7 +1190,7 @@ fn cmd_collection_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError
     let Some(name) = flags.positional.get(1) else {
         return Err(CliError::usage("collection delete needs a name".into()));
     };
-    let vault = resolve_space(env, flags.space.as_deref())?;
+    let (_hold, vault) = resolve_space_for_write(env, flags.space.as_deref())?;
     let conn = open_index_rw(&vault)?;
     // One deletion with the app's: the page goes to the Trash and its link
     // comes off every element, in one mutation (SPEC_DEEP_AUDIT.md, Н2).
@@ -1293,7 +1339,7 @@ pub(crate) mod tests {
         let marker = root.join(".mine/layout.json");
         std::fs::write(
             &marker,
-            r#"{"cards":"Notes/Clips","media":"Assets","collections":"Sets"}"#,
+            r#"{"elements":"Notes/Clips","media":"Assets","collections":"Sets"}"#,
         )
         .unwrap();
         let vault = resolve_space(&env, None).unwrap_or_else(|error| panic!("{}", error.message));
@@ -1795,7 +1841,7 @@ mod mutation_tests {
         std::fs::write(root.join(".mine/vault-id"), format!("{CLOUD_SPACE_ID}\n")).unwrap();
         std::fs::write(
             root.join(".mine/layout.json"),
-            r#"{"cards":"Elements","media":"Media","collections":"Collections"}"#,
+            r#"{"elements":"Elements","media":"Media","collections":"Collections"}"#,
         )
         .unwrap();
         std::fs::write(root.join("Media/Gone (image 1).jpg"), b"\xff\xd8\xff\xdbphoto").unwrap();
@@ -2020,6 +2066,80 @@ mod mutation_tests {
         // Back in the index too: the read side sees the element again.
         let out = run(&env, &args(&["element", "Elements/plain"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+    }
+
+    /// The fixture laid out by an earlier Mine: its elements in the old
+    /// folder, the layout pointing there.
+    fn earlier_fixture() -> (tempfile::TempDir, CliEnv, PathBuf, VaultLayout) {
+        use mine_core::legacy_names::{LEGACY_ELEMENTS_DIR, LEGACY_LAYOUT_ELEMENTS_KEY};
+        let (dir, env, root) = fixture();
+        std::fs::rename(root.join("Elements"), root.join(LEGACY_ELEMENTS_DIR)).unwrap();
+        std::fs::write(
+            root.join(".mine/layout.json"),
+            format!(r#"{{"{LEGACY_LAYOUT_ELEMENTS_KEY}":"{LEGACY_ELEMENTS_DIR}","media":"Media","collections":"Collections"}}"#),
+        )
+        .unwrap();
+        let vault = VaultLayout::with_derived_root(root.clone(), env.app_data_dir.join("vaults/testspace"));
+        let conn = db::open_or_create(&vault.index_db_path()).unwrap();
+        crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
+        (dir, env, root, vault)
+    }
+
+    fn move_folder(vault: &VaultLayout) {
+        use crate::storage::element_folder::{hold_exclusive, move_locked, MoveChecks, MoveOutcome};
+        let conn = db::open_or_create(&vault.index_db_path()).unwrap();
+        let hold = hold_exclusive(vault).unwrap();
+        let outcome = move_locked(&hold, vault, &conn, &MoveChecks { unsaved_edits: &|| false }).unwrap();
+        assert!(matches!(outcome, MoveOutcome::Moved(_)), "{outcome:?}");
+    }
+
+    /// ЭН5.4, ЭН-Т22: a slug kept from before the folder of elements moved
+    /// names the element in its new place, and `mine restore` of a backup
+    /// made under it puts the text back into the moved element.
+    #[test]
+    fn a_slug_and_a_backup_of_the_old_folder_follow_the_move() {
+        use mine_core::legacy_names::LEGACY_ELEMENTS_DIR;
+        let (_dir, env, root, vault) = earlier_fixture();
+        let old = format!("{LEGACY_ELEMENTS_DIR}/plain");
+        let before = element_content(&root, &old);
+        let out = run(&env, &args(&["element", "set", &old, "title", "Changed"]));
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+
+        move_folder(&vault);
+
+        let out = run(&env, &args(&["element", &old, "--json"]));
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+        let shown: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(shown["slug"], "Elements/plain");
+        let out = run(&env, &args(&["restore", &old]));
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+        assert_eq!(element_content(&root, "Elements/plain"), before);
+        assert!(!root.join(LEGACY_ELEMENTS_DIR).exists());
+    }
+
+    /// ЭН7.5, ЭН-Т20: a write of the CLI that starts while the folder moves
+    /// waits for the move and lands in the new folder; it never writes into
+    /// the old one.
+    #[test]
+    fn a_cli_write_during_the_move_waits_and_lands_in_the_new_folder() {
+        use crate::storage::element_folder::{hold_exclusive, move_locked, MoveChecks};
+        use mine_core::legacy_names::LEGACY_ELEMENTS_DIR;
+        let (_dir, env, root, vault) = earlier_fixture();
+        let conn = db::open_or_create(&vault.index_db_path()).unwrap();
+        let hold = hold_exclusive(&vault).unwrap();
+        let (sender, written) = std::sync::mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            let out = run(&env, &args(&["element", "create", "--title", "During the move"]));
+            sender.send(()).unwrap();
+            out
+        });
+        assert!(written.recv_timeout(std::time::Duration::from_millis(400)).is_err(), "the write waits for the move");
+        move_locked(&hold, &vault, &conn, &MoveChecks { unsaved_edits: &|| false }).unwrap();
+        drop(hold);
+        let out = writer.join().unwrap();
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+        assert!(root.join("Elements/During the move.md").is_file(), "{}", out.stdout);
+        assert!(!root.join(LEGACY_ELEMENTS_DIR).exists());
     }
 
     #[test]

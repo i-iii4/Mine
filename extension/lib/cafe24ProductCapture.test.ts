@@ -32,7 +32,7 @@ function coreValue(command: object) {
 function savedName(title: string): string {
   return coreValue({
     op: "name", title, url,
-    layout: { cards: "Cards", media: "Media", collections: "Collections" }, existing: [],
+    layout: { elements: "Elements", media: "Media", collections: "Collections" }, existing: [],
   }).name ?? "";
 }
 
@@ -40,7 +40,7 @@ function savedName(title: string): string {
 function savedMarkdown(title: string, body: string): string {
   return coreValue({
     op: "capture",
-    request: { slug: "Cards/Product", frontmatter_type: "article", title, body, url, tags: [], saved_at: "2026-10-19T18:05:33Z" },
+    request: { slug: "Elements/Product", frontmatter_type: "article", title, body, url, tags: [], saved_at: "2026-10-19T18:05:33Z" },
   }).markdown ?? "";
 }
 

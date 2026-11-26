@@ -17,6 +17,14 @@
  *  Part Ч8 removes it with protocol 1. */
 export const TRANSITION_OPEN = true;
 
+/** The folder of elements of a space laid out before the renaming, and the
+ *  key of `.mine/layout.json` that names the folder of elements in a layout
+ *  an earlier Mine or extension wrote (ЭН5.1, ЭН7). The save core reads both
+ *  in the browser folder too; the tests of the folder executor build such a
+ *  space with them. */
+export const LEGACY_ELEMENTS_DIR = "Cards";
+export const LEGACY_LAYOUT_ELEMENTS_KEY = "cards";
+
 /** Save protocol 1, the protocol of the old names. */
 export const SAVE_PROTOCOL_1 = 1;
 

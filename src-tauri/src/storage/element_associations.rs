@@ -731,7 +731,7 @@ mod tests {
     #[test]
     fn a_written_element_carries_its_keys() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Post")
+        AssociationCandidate::new("Elements/Post")
             .author(" @Kotecinho ")
             .url("https://www.mek.gallery/item?utm_source=x")
             .write(&conn);
@@ -747,7 +747,7 @@ mod tests {
             .query_row(
                 "SELECT note_name, association_author, association_author_key, association_site,
                         association_address, association_index_version
-                   FROM elements WHERE slug = 'Cards/Post'",
+                   FROM elements WHERE slug = 'Elements/Post'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
             )
@@ -768,26 +768,26 @@ mod tests {
     #[test]
     fn an_extracted_element_takes_the_author_of_its_source() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Notebook").author("@kotecinho").write(&conn);
-        AssociationCandidate::new("Cards/Notebook (image 1)").from("Notebook").write(&conn);
-        AssociationCandidate::new("Cards/Own").author("@someone").from("Notebook").write(&conn);
+        AssociationCandidate::new("Elements/Notebook").author("@kotecinho").write(&conn);
+        AssociationCandidate::new("Elements/Notebook (image 1)").from("Notebook").write(&conn);
+        AssociationCandidate::new("Elements/Own").author("@someone").from("Notebook").write(&conn);
 
-        assert_eq!(author_of(&conn, "Cards/Notebook (image 1)").as_deref(), Some("@kotecinho"));
-        assert_eq!(author_of(&conn, "Cards/Own").as_deref(), Some("@someone"));
+        assert_eq!(author_of(&conn, "Elements/Notebook (image 1)").as_deref(), Some("@kotecinho"));
+        assert_eq!(author_of(&conn, "Elements/Own").as_deref(), Some("@someone"));
     }
 
     #[test]
     fn a_missing_ambiguous_or_own_source_gives_no_author() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Twin").author("@a").write(&conn);
+        AssociationCandidate::new("Elements/Twin").author("@a").write(&conn);
         AssociationCandidate::new("Archive/Twin").author("@b").write(&conn);
-        AssociationCandidate::new("Cards/From twin").from("Twin").write(&conn);
-        AssociationCandidate::new("Cards/From nothing").from("Nothing").write(&conn);
-        AssociationCandidate::new("Cards/Self").author("").from("Self").write(&conn);
+        AssociationCandidate::new("Elements/From twin").from("Twin").write(&conn);
+        AssociationCandidate::new("Elements/From nothing").from("Nothing").write(&conn);
+        AssociationCandidate::new("Elements/Self").author("").from("Self").write(&conn);
         AssociationCandidate::new("Collections/Ideas").author("@c").collection().write(&conn);
-        AssociationCandidate::new("Cards/From collection").from("Ideas").write(&conn);
+        AssociationCandidate::new("Elements/From collection").from("Ideas").write(&conn);
 
-        for slug in ["Cards/From twin", "Cards/From nothing", "Cards/Self", "Cards/From collection"] {
+        for slug in ["Elements/From twin", "Elements/From nothing", "Elements/Self", "Elements/From collection"] {
             assert_eq!(author_of(&conn, slug), None, "{slug}");
         }
     }
@@ -795,17 +795,17 @@ mod tests {
     #[test]
     fn a_chain_of_extractions_reaches_the_first_own_author() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Root").author("@root").write(&conn);
-        AssociationCandidate::new("Cards/Middle").from("Root").write(&conn);
-        AssociationCandidate::new("Cards/Leaf").from("Middle").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/Leaf").as_deref(), Some("@root"));
+        AssociationCandidate::new("Elements/Root").author("@root").write(&conn);
+        AssociationCandidate::new("Elements/Middle").from("Root").write(&conn);
+        AssociationCandidate::new("Elements/Leaf").from("Middle").write(&conn);
+        assert_eq!(author_of(&conn, "Elements/Leaf").as_deref(), Some("@root"));
     }
 
     #[test]
     fn a_chain_longer_than_the_limit_gives_no_author() {
         let conn = db::open_memory().unwrap();
         let steps = ASSOCIATION_SOURCE_CHAIN_MAX_STEPS + 1;
-        let slugs: Vec<String> = (0..=steps).map(|step| format!("Cards/c{step}")).collect();
+        let slugs: Vec<String> = (0..=steps).map(|step| format!("Elements/c{step}")).collect();
         let links: Vec<String> = (0..=steps).map(|step| format!("c{step}")).collect();
         AssociationCandidate::new(&slugs[0]).author("@root").write(&conn);
         for step in 1..=steps {
@@ -821,95 +821,95 @@ mod tests {
     #[test]
     fn an_author_removed_inside_a_cycle_does_not_stay() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/A").author("@x").from("B").write(&conn);
-        AssociationCandidate::new("Cards/B").from("A").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/B").as_deref(), Some("@x"));
+        AssociationCandidate::new("Elements/A").author("@x").from("B").write(&conn);
+        AssociationCandidate::new("Elements/B").from("A").write(&conn);
+        assert_eq!(author_of(&conn, "Elements/B").as_deref(), Some("@x"));
 
-        AssociationCandidate::new("Cards/A").from("B").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/A"), None);
-        assert_eq!(author_of(&conn, "Cards/B"), None);
+        AssociationCandidate::new("Elements/A").from("B").write(&conn);
+        assert_eq!(author_of(&conn, "Elements/A"), None);
+        assert_eq!(author_of(&conn, "Elements/B"), None);
     }
 
     #[test]
     fn a_new_author_of_the_source_reaches_every_element_extracted_from_it() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Root").author("@old").write(&conn);
-        AssociationCandidate::new("Cards/Middle").from("Root").write(&conn);
-        AssociationCandidate::new("Cards/Leaf").from("Middle").write(&conn);
+        AssociationCandidate::new("Elements/Root").author("@old").write(&conn);
+        AssociationCandidate::new("Elements/Middle").from("Root").write(&conn);
+        AssociationCandidate::new("Elements/Leaf").from("Middle").write(&conn);
 
-        AssociationCandidate::new("Cards/Root").author("@New").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/Middle").as_deref(), Some("@New"));
-        assert_eq!(author_of(&conn, "Cards/Leaf").as_deref(), Some("@New"));
+        AssociationCandidate::new("Elements/Root").author("@New").write(&conn);
+        assert_eq!(author_of(&conn, "Elements/Middle").as_deref(), Some("@New"));
+        assert_eq!(author_of(&conn, "Elements/Leaf").as_deref(), Some("@New"));
 
-        AssociationCandidate::new("Cards/Root").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/Leaf"), None);
+        AssociationCandidate::new("Elements/Root").write(&conn);
+        assert_eq!(author_of(&conn, "Elements/Leaf"), None);
     }
 
     #[test]
     fn a_source_written_after_its_extraction_still_gives_its_author() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Piece").from("Source").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/Piece"), None);
-        AssociationCandidate::new("Cards/Source").author("@late").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/Piece").as_deref(), Some("@late"));
+        AssociationCandidate::new("Elements/Piece").from("Source").write(&conn);
+        assert_eq!(author_of(&conn, "Elements/Piece"), None);
+        AssociationCandidate::new("Elements/Source").author("@late").write(&conn);
+        assert_eq!(author_of(&conn, "Elements/Piece").as_deref(), Some("@late"));
     }
 
     #[test]
     fn deleting_a_source_clears_or_moves_the_inherited_author() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Source").author("@a").write(&conn);
-        AssociationCandidate::new("Cards/Piece").from("Source").write(&conn);
-        index::remove_element(&conn, "Cards/Source").unwrap();
-        assert_eq!(author_of(&conn, "Cards/Piece"), None);
+        AssociationCandidate::new("Elements/Source").author("@a").write(&conn);
+        AssociationCandidate::new("Elements/Piece").from("Source").write(&conn);
+        index::remove_element(&conn, "Elements/Source").unwrap();
+        assert_eq!(author_of(&conn, "Elements/Piece"), None);
 
         // Two notes named alike: the bare link is ambiguous until one goes.
-        AssociationCandidate::new("Cards/Twin").author("@kept").write(&conn);
+        AssociationCandidate::new("Elements/Twin").author("@kept").write(&conn);
         AssociationCandidate::new("Archive/Twin").author("@gone").write(&conn);
-        AssociationCandidate::new("Cards/From twin").from("Twin").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/From twin"), None);
+        AssociationCandidate::new("Elements/From twin").from("Twin").write(&conn);
+        assert_eq!(author_of(&conn, "Elements/From twin"), None);
         index::remove_element(&conn, "Archive/Twin").unwrap();
-        assert_eq!(author_of(&conn, "Cards/From twin").as_deref(), Some("@kept"));
+        assert_eq!(author_of(&conn, "Elements/From twin").as_deref(), Some("@kept"));
     }
 
     #[test]
     fn a_new_note_of_the_same_name_makes_the_source_ambiguous() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Source").author("@a").write(&conn);
-        AssociationCandidate::new("Cards/Piece").from("Source").write(&conn);
+        AssociationCandidate::new("Elements/Source").author("@a").write(&conn);
+        AssociationCandidate::new("Elements/Piece").from("Source").write(&conn);
         AssociationCandidate::new("Archive/Source").author("@b").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/Piece"), None);
+        assert_eq!(author_of(&conn, "Elements/Piece"), None);
     }
 
     #[test]
     fn renaming_a_source_follows_its_links() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Source").author("@a").write(&conn);
-        AssociationCandidate::new("Cards/Piece").from("Source").write(&conn);
+        AssociationCandidate::new("Elements/Source").author("@a").write(&conn);
+        AssociationCandidate::new("Elements/Piece").from("Source").write(&conn);
 
-        index::rename_slug(&conn, "Cards/Source", "Cards/Renamed").unwrap();
-        assert_eq!(author_of(&conn, "Cards/Piece"), None);
+        index::rename_slug(&conn, "Elements/Source", "Elements/Renamed").unwrap();
+        assert_eq!(author_of(&conn, "Elements/Piece"), None);
         // The in-app rename rewrites the link; the rewritten element follows.
-        AssociationCandidate::new("Cards/Piece").from("Renamed").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/Piece").as_deref(), Some("@a"));
+        AssociationCandidate::new("Elements/Piece").from("Renamed").write(&conn);
+        assert_eq!(author_of(&conn, "Elements/Piece").as_deref(), Some("@a"));
 
         // A note taking the old name back becomes the source again.
-        AssociationCandidate::new("Cards/Other").from("Source").write(&conn);
-        assert_eq!(author_of(&conn, "Cards/Other"), None);
-        index::rename_slug(&conn, "Cards/Renamed", "Cards/Source").unwrap();
-        assert_eq!(author_of(&conn, "Cards/Other").as_deref(), Some("@a"));
+        AssociationCandidate::new("Elements/Other").from("Source").write(&conn);
+        assert_eq!(author_of(&conn, "Elements/Other"), None);
+        index::rename_slug(&conn, "Elements/Renamed", "Elements/Source").unwrap();
+        assert_eq!(author_of(&conn, "Elements/Other").as_deref(), Some("@a"));
     }
 
     #[test]
     fn an_inherited_author_written_alone_advances_the_projection() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Source").author("@a").write(&conn);
-        AssociationCandidate::new("Cards/Piece").from("Source").write(&conn);
-        conn.execute("UPDATE elements SET author = '@b' WHERE slug = 'Cards/Source'", [])
+        AssociationCandidate::new("Elements/Source").author("@a").write(&conn);
+        AssociationCandidate::new("Elements/Piece").from("Source").write(&conn);
+        conn.execute("UPDATE elements SET author = '@b' WHERE slug = 'Elements/Source'", [])
             .unwrap();
         let before = current_generation(&conn).unwrap();
         assert_eq!(refresh_inherited_authors(&conn, &["Source".to_string()]).unwrap(), 1);
         assert!(current_generation(&conn).unwrap() > before);
-        assert_eq!(author_of(&conn, "Cards/Piece").as_deref(), Some("@b"));
+        assert_eq!(author_of(&conn, "Elements/Piece").as_deref(), Some("@b"));
     }
 
     #[test]
@@ -917,16 +917,16 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let vault =
             VaultLayout::with_derived_root(dir.path().join("vault"), dir.path().join("derived"));
-        std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Source").author("@a").url("https://www.a.com/x#top").write(&conn);
+        AssociationCandidate::new("Elements/Source").author("@a").url("https://www.a.com/x#top").write(&conn);
         // A media element made from an open element: `source` is empty, only the
         // note's `Mine Source Media` says it was extracted.
-        let mut media_element = AssociationCandidate::new("Cards/Photo").element();
+        let mut media_element = AssociationCandidate::new("Elements/Photo").element();
         media_element.frontmatter.related_notes = vec!["Source".into()];
         index::upsert_element(&conn, &media_element, None).unwrap();
         std::fs::write(
-            vault.element_path("Cards/Photo"),
+            vault.element_path("Elements/Photo"),
             "---\nMine Related Notes:\n  - \"[[Source]]\"\nMine Source Media: \"[[photo.jpg]]\"\nsaved_at: 2026-01-01T00:00:00Z\n---\n",
         )
         .unwrap();
@@ -939,10 +939,10 @@ mod tests {
         .unwrap();
 
         assert_eq!(backfill_association_index(&conn, &vault).unwrap(), 2);
-        assert_eq!(author_of(&conn, "Cards/Photo").as_deref(), Some("@a"));
+        assert_eq!(author_of(&conn, "Elements/Photo").as_deref(), Some("@a"));
         let address: Option<String> = conn
             .query_row(
-                "SELECT association_address FROM elements WHERE slug = 'Cards/Source'",
+                "SELECT association_address FROM elements WHERE slug = 'Elements/Source'",
                 [],
                 |row| row.get(0),
             )
@@ -958,30 +958,30 @@ mod tests {
         let conn = db::open_memory().unwrap();
         let post = "https://x.com/kotecinho/status/1";
         let fragment = format!("{post}#m");
-        AssociationCandidate::new("Cards/Open").author("@kotecinho").url(post).at("2026-01-05T00:00:00Z").write(&conn);
-        AssociationCandidate::new("Cards/Piece").author("@Kotecinho").url(&fragment).at("2026-01-04T00:00:00Z").write(&conn);
-        AssociationCandidate::new("Cards/Other post")
+        AssociationCandidate::new("Elements/Open").author("@kotecinho").url(post).at("2026-01-05T00:00:00Z").write(&conn);
+        AssociationCandidate::new("Elements/Piece").author("@Kotecinho").url(&fragment).at("2026-01-04T00:00:00Z").write(&conn);
+        AssociationCandidate::new("Elements/Other post")
             .author("@kotecinho")
             .url("https://x.com/kotecinho/status/2")
             .at("2026-01-03T00:00:00Z")
             .write(&conn);
-        AssociationCandidate::new("Cards/No address").author("@kotecinho").at("2026-01-02T00:00:00Z").write(&conn);
-        AssociationCandidate::new("Cards/Stranger").author("@other").url("https://x.com/other/status/3").write(&conn);
+        AssociationCandidate::new("Elements/No address").author("@kotecinho").at("2026-01-02T00:00:00Z").write(&conn);
+        AssociationCandidate::new("Elements/Stranger").author("@other").url("https://x.com/other/status/3").write(&conn);
 
         assert_eq!(
-            groups(&conn, "Cards/Open"),
+            groups(&conn, "Elements/Open"),
             vec![
-                view(ElementAssociationKind::Address, post, &["Cards/Piece"]),
-                view(ElementAssociationKind::Author, "@kotecinho", &["Cards/Other post", "Cards/No address"]),
+                view(ElementAssociationKind::Address, post, &["Elements/Piece"]),
+                view(ElementAssociationKind::Author, "@kotecinho", &["Elements/Other post", "Elements/No address"]),
             ]
         );
         // Without an address the author group keeps elements without one.
         assert_eq!(
-            groups(&conn, "Cards/No address"),
+            groups(&conn, "Elements/No address"),
             vec![view(
                 ElementAssociationKind::Author,
                 "@kotecinho",
-                &["Cards/Open", "Cards/Piece", "Cards/Other post"],
+                &["Elements/Open", "Elements/Piece", "Elements/Other post"],
             )]
         );
     }
@@ -989,43 +989,43 @@ mod tests {
     #[test]
     fn related_notes_the_element_itself_and_collections_stay_out() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Open").author("@a").write(&conn);
-        AssociationCandidate::new("Cards/Related").author("@a").write(&conn);
-        AssociationCandidate::new("Cards/Kept").author("@a").write(&conn);
+        AssociationCandidate::new("Elements/Open").author("@a").write(&conn);
+        AssociationCandidate::new("Elements/Related").author("@a").write(&conn);
+        AssociationCandidate::new("Elements/Kept").author("@a").write(&conn);
         AssociationCandidate::new("Collections/A").author("@a").collection().write(&conn);
         assert_eq!(
-            groups_with(&conn, "Cards/Open", &["Cards/Related"]),
-            vec![view(ElementAssociationKind::Author, "@a", &["Cards/Kept"])]
+            groups_with(&conn, "Elements/Open", &["Elements/Related"]),
+            vec![view(ElementAssociationKind::Author, "@a", &["Elements/Kept"])]
         );
     }
 
     #[test]
     fn a_site_groups_only_elements_without_an_author() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Open").url("https://www.niklasrosen.se/a").write(&conn);
-        AssociationCandidate::new("Cards/Page").url("https://niklasrosen.se/b").write(&conn);
-        AssociationCandidate::new("Cards/Authored").author("@niklas").url("https://niklasrosen.se/c").write(&conn);
-        AssociationCandidate::new("Cards/Same").url("https://niklasrosen.se/a#x").write(&conn);
-        AssociationCandidate::new("Cards/Platform").url("https://x.com/a").write(&conn);
-        AssociationCandidate::new("Cards/Platform 2").url("https://x.com/b").write(&conn);
+        AssociationCandidate::new("Elements/Open").url("https://www.niklasrosen.se/a").write(&conn);
+        AssociationCandidate::new("Elements/Page").url("https://niklasrosen.se/b").write(&conn);
+        AssociationCandidate::new("Elements/Authored").author("@niklas").url("https://niklasrosen.se/c").write(&conn);
+        AssociationCandidate::new("Elements/Same").url("https://niklasrosen.se/a#x").write(&conn);
+        AssociationCandidate::new("Elements/Platform").url("https://x.com/a").write(&conn);
+        AssociationCandidate::new("Elements/Platform 2").url("https://x.com/b").write(&conn);
 
         assert_eq!(
-            groups(&conn, "Cards/Open"),
+            groups(&conn, "Elements/Open"),
             vec![
-                view(ElementAssociationKind::Address, "https://niklasrosen.se/a", &["Cards/Same"]),
-                view(ElementAssociationKind::Site, "niklasrosen.se", &["Cards/Page"]),
+                view(ElementAssociationKind::Address, "https://niklasrosen.se/a", &["Elements/Same"]),
+                view(ElementAssociationKind::Site, "niklasrosen.se", &["Elements/Page"]),
             ]
         );
-        assert!(groups(&conn, "Cards/Authored").is_empty());
-        assert!(groups(&conn, "Cards/Platform").is_empty());
+        assert!(groups(&conn, "Elements/Authored").is_empty());
+        assert!(groups(&conn, "Elements/Platform").is_empty());
     }
 
     #[test]
     fn a_group_shows_all_its_rows_newest_first_up_to_its_bound() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Open").url("https://door.link/").at("2026-02-01T00:00:00Z").write(&conn);
+        AssociationCandidate::new("Elements/Open").url("https://door.link/").at("2026-02-01T00:00:00Z").write(&conn);
         let save = |step: usize| {
-            let slug = format!("Cards/Save {step}");
+            let slug = format!("Elements/Save {step}");
             let date = format!("2026-01-01T{:02}:{:02}:00Z", step / 60, step % 60);
             AssociationCandidate::new(&slug).url("https://door.link").at(&date).write(&conn);
         };
@@ -1033,27 +1033,27 @@ mod tests {
             save(step);
         }
         assert_eq!(
-            groups(&conn, "Cards/Open")[0].2,
-            (1..=8).rev().map(|step| format!("Cards/Save {step}")).collect::<Vec<_>>()
+            groups(&conn, "Elements/Open")[0].2,
+            (1..=8).rev().map(|step| format!("Elements/Save {step}")).collect::<Vec<_>>()
         );
 
         // Past the bound the newest stay and the oldest is left out.
         for step in 9..=ELEMENT_ASSOCIATION_MAX_ROWS + 1 {
             save(step);
         }
-        let bounded = &groups(&conn, "Cards/Open")[0].2;
+        let bounded = &groups(&conn, "Elements/Open")[0].2;
         assert_eq!(bounded.len(), ELEMENT_ASSOCIATION_MAX_ROWS);
-        assert_eq!(bounded[0], format!("Cards/Save {}", ELEMENT_ASSOCIATION_MAX_ROWS + 1));
-        assert_eq!(bounded[ELEMENT_ASSOCIATION_MAX_ROWS - 1], "Cards/Save 2");
+        assert_eq!(bounded[0], format!("Elements/Save {}", ELEMENT_ASSOCIATION_MAX_ROWS + 1));
+        assert_eq!(bounded[ELEMENT_ASSOCIATION_MAX_ROWS - 1], "Elements/Save 2");
     }
 
     #[test]
     fn elements_without_keys_and_unknown_elements_have_no_groups() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/Bare").write(&conn);
-        AssociationCandidate::new("Cards/Bare 2").write(&conn);
-        assert!(groups(&conn, "Cards/Bare").is_empty());
-        assert!(groups(&conn, "Cards/Unknown").is_empty());
+        AssociationCandidate::new("Elements/Bare").write(&conn);
+        AssociationCandidate::new("Elements/Bare 2").write(&conn);
+        assert!(groups(&conn, "Elements/Bare").is_empty());
+        assert!(groups(&conn, "Elements/Unknown").is_empty());
     }
 
     // ─── The author's feed ──────────────────────────────────────────────
@@ -1061,20 +1061,20 @@ mod tests {
     #[test]
     fn the_author_feed_reads_every_element_of_the_author_in_feed_order() {
         let conn = db::open_memory().unwrap();
-        AssociationCandidate::new("Cards/One").author("@Kotecinho").at("2026-01-01T00:00:00Z").write(&conn);
-        AssociationCandidate::new("Cards/Two").author("@kotecinho").at("2026-01-02T00:00:00Z").write(&conn);
-        AssociationCandidate::new("Cards/Piece").from("Two").at("2026-01-03T00:00:00Z").write(&conn);
-        AssociationCandidate::new("Cards/Other").author("@other").write(&conn);
+        AssociationCandidate::new("Elements/One").author("@Kotecinho").at("2026-01-01T00:00:00Z").write(&conn);
+        AssociationCandidate::new("Elements/Two").author("@kotecinho").at("2026-01-02T00:00:00Z").write(&conn);
+        AssociationCandidate::new("Elements/Piece").from("Two").at("2026-01-03T00:00:00Z").write(&conn);
+        AssociationCandidate::new("Elements/Other").author("@other").write(&conn);
         let location = TabLocation::Author { author: "@KOTECINHO".into() };
         let slugs = |order, limit| {
             let (elements, has_more) =
                 list_grid_elements_in_order(&conn, &location, None, limit, order).unwrap();
             (elements.into_iter().map(|element| element.slug).collect::<Vec<_>>(), has_more)
         };
-        assert_eq!(slugs(FeedOrder::Newest, 10).0, ["Cards/Piece", "Cards/Two", "Cards/One"]);
+        assert_eq!(slugs(FeedOrder::Newest, 10).0, ["Elements/Piece", "Elements/Two", "Elements/One"]);
         assert_eq!(
             slugs(FeedOrder::Oldest, 2),
-            (vec!["Cards/One".to_string(), "Cards/Two".to_string()], true)
+            (vec!["Elements/One".to_string(), "Elements/Two".to_string()], true)
         );
         let empty = TabLocation::Author { author: "  ".into() };
         assert!(list_grid_elements_in_order(&conn, &empty, None, 10, FeedOrder::Newest)
@@ -1087,7 +1087,7 @@ mod tests {
     fn groups_and_the_author_feed_read_through_their_indexes() {
         let conn = db::open_memory().unwrap();
         for step in 0..50 {
-            let slug = format!("Cards/Element {step}");
+            let slug = format!("Elements/Element {step}");
             let author = format!("@author{}", step % 5);
             let url = format!("https://site{}.com/page{}", step % 7, step % 11);
             AssociationCandidate::new(&slug).author(&author).url(&url).write(&conn);

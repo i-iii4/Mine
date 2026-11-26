@@ -1134,7 +1134,7 @@ mod tests {
         conn.execute_batch("COMMIT").unwrap();
         conn.execute(
             "INSERT INTO elements (slug, frontmatter_type, saved_at, author, url)
-             VALUES ('Cards/Post', 'article', '2026-01-01T00:00:00Z', '@a', 'https://x.com/a/status/1')",
+             VALUES ('Elements/Post', 'article', '2026-01-01T00:00:00Z', '@a', 'https://x.com/a/status/1')",
             [],
         )
         .unwrap();
@@ -1145,7 +1145,7 @@ mod tests {
         let (author, version): (Option<String>, Option<i64>) = conn
             .query_row(
                 "SELECT association_author_key, association_index_version
-                 FROM elements WHERE slug = 'Cards/Post'",
+                 FROM elements WHERE slug = 'Elements/Post'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -1195,7 +1195,7 @@ mod tests {
         assert_eq!(rows, 0);
         assert!(validate_schema_object(&conn, "index", "idx_vault_conflicts_base_slug").is_err());
         conn.execute(
-            "INSERT INTO vault_conflicts (path, detected_at) VALUES ('Cards/Note.md', '2026-10-11T09:00:00Z')",
+            "INSERT INTO vault_conflicts (path, detected_at) VALUES ('Elements/Note.md', '2026-10-11T09:00:00Z')",
             [],
         )
         .unwrap();

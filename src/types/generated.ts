@@ -229,7 +229,7 @@ device?: string | null }
 /**
  * Commands supported by the JSON/WASM bridge, generated into TypeScript.
  */
-export type CoreCommand = { op: "capture"; request: CaptureRequest } | { op: "name"; title: string | null; url: string | null; layout: VaultWriteLayout; existing: string[] } | { op: "unique_file_name"; name: string; extension: string; existing: string[] } | { op: "shortest_link"; target: string; paths: string[]; omit_md_ext: boolean } | { op: "layout"; layout: VaultWriteLayout } | { op: "detect_layout"; stored: VaultWriteLayout | null; empty: boolean; cards: boolean; media: boolean; collections: boolean } |
+export type CoreCommand = { op: "capture"; request: CaptureRequest } | { op: "name"; title: string | null; url: string | null; layout: VaultWriteLayout; existing: string[] } | { op: "unique_file_name"; name: string; extension: string; existing: string[] } | { op: "shortest_link"; target: string; paths: string[]; omit_md_ext: boolean } | { op: "layout"; layout: VaultWriteLayout } | { op: "detect_layout"; stored: VaultWriteLayout | null; empty: boolean; elements: boolean; media: boolean; collections: boolean } |
 /**
  * A new collection page. It carries no `position`: a page the order
  * file does not know stands first (SPEC_COLLECTION_ORDER.md, КП5). A
@@ -285,6 +285,13 @@ export type CoreCommand = { op: "capture"; request: CaptureRequest } | { op: "na
  * Why a file was not obtained, in the clipper's words (Б3).
  */
 { op: "media_failure"; url: string; failure: MediaFailure } |
+/**
+ * Where a saved path of an element is now, after the folder of
+ * elements moved (SPEC_ELEMENT_NAMING.md, ЭН5.4): `paths` are the
+ * files of the space, `layout` its layout now. Answers `null` when the
+ * path stands as it was.
+ */
+{ op: "moved_element_path"; path: string; layout: VaultWriteLayout; paths: string[] } |
 /**
  * What the file at an element's `image_url` becomes (Б9).
  */
@@ -492,6 +499,13 @@ export type ElementDragUpdate = { title: string; stack: ElementStack | null }
  * outside.
  */
 export type ElementDragViewShown = { seq: number }
+
+/**
+ * `element-folder-moved`: every path of the space that started with `from`
+ * starts with `to` now. A tab moves its open element, its scroll anchor and
+ * its selection by it.
+ */
+export type ElementFolderMovedPayload = { from: string; to: string }
 
 /**
  * Runtime element category derived from the Markdown document shape.
@@ -2469,7 +2483,7 @@ elements: number[] | null }
  */
 export type VaultConflict = {
 /**
- * From the space root, with folders: `Cards/Note.md`.
+ * From the space root, with folders: `Elements/Note.md`.
  */
 path: string;
 /**
@@ -2554,19 +2568,16 @@ derived_store_ready: boolean; thumbs_root: string }
  * An empty string means the vault root, which is both the historical layout
  * and a legitimate configuration: a user may point all three at the root and
  * keep everything flat. See SPEC_VAULT_LIFECYCLE.md П1–П4.
+ *
+ * On disk the folder of elements is the key `elements`; a layout an earlier
+ * Mine wrote names it by its old key, and while the transition term lasts
+ * both keys are written (SPEC_ELEMENT_NAMING.md, ЭН5.1). Both rules live in
+ * `legacy_names::StoredLayout`, which (de)serializes this type everywhere:
+ * in the app, the helper, the CLI and the browser folder through WASM.
  */
-export type VaultWriteLayout = {
-/**
- * The name on disk and in the extension until part Ч5
- * (SPEC_ELEMENT_NAMING.md, ЭН5.1).
- */
-cards?: string; media?: string; collections?: string }
+export type VaultWriteLayout = { elements?: string; media?: string; collections?: string }
 
-export type VaultWriteLayoutDto = {
-/**
- * The layout key until part Ч5 (SPEC_ELEMENT_NAMING.md, ЭН5.1).
- */
-cards: string; media: string; collections: string }
+export type VaultWriteLayoutDto = { elements: string; media: string; collections: string }
 
 /**
  * A poster of a video the body shows.

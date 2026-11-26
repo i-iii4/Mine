@@ -212,7 +212,7 @@ pub struct SpaceStats {
 /// (SPEC_SETTINGS_WINDOW.md Р-3/Р-8).
 ///
 /// The walk goes into subfolders because a space is no longer flat: with the
-/// standard layout every element is under `Cards/` and every media file under
+/// standard layout every element is under `Elements/` and every media file under
 /// `Media/`, so a top-level scan would report a space full of files as empty.
 pub(crate) fn scan_space_files(root: &Path) -> Result<SpaceStats, CommandError> {
     let mut stats = SpaceStats {
@@ -989,14 +989,14 @@ mod tests {
         for indexed in [true, false] {
             let (root, _derived, vs) = make_vault();
             std::fs::create_dir_all(root.path().join("Media")).unwrap();
-            std::fs::create_dir_all(root.path().join("Cards")).unwrap();
+            std::fs::create_dir_all(root.path().join("Elements")).unwrap();
             for name in names {
                 write_media(&vs, &format!("Media/{name}"));
             }
             if indexed {
                 index_markdown(
                     &vs,
-                    "Cards/Note",
+                    "Elements/Note",
                     &format!("---\nsaved_at: 2026-01-01T00:00:00Z\n---\n{body}"),
                 );
                 let orphans = scan_orphans(&vs).expect("scan");
@@ -1005,7 +1005,7 @@ mod tests {
                     vec!["Media/a b.jpg", "Media/lonely.jpg"]
                 );
             } else {
-                std::fs::write(vs.vault.element_path("Cards/Note"), body).unwrap();
+                std::fs::write(vs.vault.element_path("Elements/Note"), body).unwrap();
             }
 
             let result = delete_orphan_media_with(
@@ -1214,8 +1214,8 @@ mod tests {
         std::fs::write(root.path().join(".DS_Store"), b"x").unwrap();
         // The standard layout puts nothing at the root: a scan that stopped
         // there would report a full space as empty.
-        std::fs::create_dir(root.path().join("Cards")).unwrap();
-        std::fs::write(root.path().join("Cards").join("inner.md"), b"1").unwrap();
+        std::fs::create_dir(root.path().join("Elements")).unwrap();
+        std::fs::write(root.path().join("Elements").join("inner.md"), b"1").unwrap();
         std::fs::create_dir(root.path().join("Media")).unwrap();
         std::fs::write(root.path().join("Media").join("photo.jpg"), b"123").unwrap();
         std::fs::write(root.path().join("Media").join("clip.mp4"), b"1234").unwrap();
@@ -1350,11 +1350,11 @@ mod tests {
     fn orphan_delete_keeps_media_an_unindexed_note_links_percent_encoded() {
         let (root, _derived, vs) = make_vault();
         std::fs::create_dir_all(root.path().join("Media")).unwrap();
-        std::fs::create_dir_all(root.path().join("Cards")).unwrap();
+        std::fs::create_dir_all(root.path().join("Elements")).unwrap();
         write_media(&vs, "Media/фото.jpg");
         // Saved a moment ago: on disk, not yet in the index.
         std::fs::write(
-            vs.vault.element_path("Cards/Note"),
+            vs.vault.element_path("Elements/Note"),
             "Look: ![](../Media/%D1%84%D0%BE%D1%82%D0%BE.jpg)\n",
         )
         .unwrap();

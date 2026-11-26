@@ -488,12 +488,12 @@ mod tests {
 
     #[test]
     fn notes_in_any_folder_get_their_media_in_the_media_folder() {
-        // В4.7: the three-folder layout keeps notes in `Cards/` and deeper;
+        // В4.7: the three-folder layout keeps notes in `Elements/` and deeper;
         // media goes to `Media/`, created on first use, and the embed resolves
         // from the note. Hidden folders are not notes.
         let space = Space::standard();
         let element = "---\ntype: article\n---\n# Element\n\n![a](https://h.com/a.jpg)\n";
-        space.write("Cards/Element.md", element);
+        space.write("Elements/Element.md", element);
         space.write("Projects/Deep/Diagram.md", "![d](https://h.com/d.svg)\n");
         let hidden = "![h](https://h.com/h.jpg)\n";
         space.write(".obsidian/Hidden.md", hidden);
@@ -515,9 +515,9 @@ mod tests {
             "https://h.com/d.svg"
         );
         assert!(!space.path("Element (media 1).jpg").exists());
-        assert!(!space.path("Cards/Element (media 1).jpg").exists());
+        assert!(!space.path("Elements/Element (media 1).jpg").exists());
         assert_eq!(
-            space.read("Cards/Element.md"),
+            space.read("Elements/Element.md"),
             element.replace("![a](https://h.com/a.jpg)", "![[Element (media 1).jpg|a]]")
         );
         assert_eq!(
@@ -525,7 +525,7 @@ mod tests {
             "![[Diagram (media 1).svg|d]]\n"
         );
         assert_eq!(
-            space.resolve("Cards/Element.md", "Element (media 1).jpg"),
+            space.resolve("Elements/Element.md", "Element (media 1).jpg"),
             LinkResolution::Resolved("Media/Element (media 1).jpg".to_string())
         );
         assert_eq!(
@@ -538,7 +538,7 @@ mod tests {
     #[test]
     fn dry_run_downloads_and_writes_nothing() {
         let space = Space::standard();
-        space.write("Cards/Element.md", "![a](https://h.com/a.jpg)\n");
+        space.write("Elements/Element.md", "![a](https://h.com/a.jpg)\n");
         let before = space.files();
         let remote = FakeRemote::new(&[("https://h.com/a.jpg", "image/jpeg")]);
 
@@ -562,7 +562,7 @@ mod tests {
             let space = Self::flat();
             space.write(
                 ".mine/layout.json",
-                r#"{"cards":"Cards","media":"Media","collections":"Collections"}"#,
+                r#"{"elements":"Elements","media":"Media","collections":"Collections"}"#,
             );
             space
         }

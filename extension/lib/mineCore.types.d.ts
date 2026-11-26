@@ -38,6 +38,7 @@ export interface CoreResults {
   rewrite_body: { body: string };
   media_failure: { reason: string };
   element_picture_role: ElementPictureRole;
+  moved_element_path: { path: string | null };
 }
 
 declare global {

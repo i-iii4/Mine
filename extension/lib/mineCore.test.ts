@@ -35,17 +35,17 @@ describe("packaged classic-worker save core", () => {
     expect(runInContext("typeof globalThis.wasm_bindgen", context)).toBe("undefined");
     const replies = await runInContext(`Promise.all([1, 2, 3].map(() => MineCore.call({
       op: "name", title: "One element", url: null,
-      layout: { cards: "Cards", media: "Media", collections: "Collections" }, existing: []
+      layout: { elements: "Elements", media: "Media", collections: "Collections" }, existing: []
     })))`, context);
-    expect(replies).toEqual(Array(3).fill({ name: "One element", slug: "Cards/One element" }));
+    expect(replies).toEqual(Array(3).fill({ name: "One element", slug: "Elements/One element" }));
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("retries a failed load without falling back to another save engine", async () => {
     const { context, fetch } = worker(true);
-    const command = `MineCore.call({op:"layout", layout:{cards:"",media:"",collections:""}})`;
+    const command = `MineCore.call({op:"layout", layout:{elements:"",media:"",collections:""}})`;
     await expect(runInContext(command, context)).rejects.toThrow("injected load failure");
-    await expect(runInContext(command, context)).resolves.toEqual({ cards: "", media: "", collections: "" });
+    await expect(runInContext(command, context)).resolves.toMatchObject({ elements: "", media: "", collections: "" });
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -100,13 +100,13 @@ describe("the save core binary is of the glue's build", () => {
     runInContext(glue, context, { filename: "mine_core.js" });
     runInContext(extensionBuild, context, { filename: "extensionBuild.js" });
     runInContext(adapter, context, { filename: "mineCore.js" });
-    const call = () => runInContext(`MineCore.call({op:"layout", layout:{cards:"",media:"",collections:""}})`, context) as Promise<unknown>;
+    const call = () => runInContext(`MineCore.call({op:"layout", layout:{elements:"",media:"",collections:""}})`, context) as Promise<unknown>;
     return { call, reads, session };
   }
 
   it("reads the binary while the files on disk are of the running build, and checks them again after", async () => {
     const core = builtWorker("b1", ["b1"]);
-    await expect(core.call()).resolves.toEqual({ cards: "", media: "", collections: "" });
+    await expect(core.call()).resolves.toMatchObject({ elements: "", media: "", collections: "" });
     expect(core.reads).toEqual([
       "chrome-extension://test/dist/runtime-identity.json",
       "chrome-extension://test/generated/save-core/mine_core_bg.wasm",

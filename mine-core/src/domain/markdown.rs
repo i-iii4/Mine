@@ -89,7 +89,7 @@ pub fn convert_markdown_images_to_wikilinks(body: &str) -> String {
 /// `retarget` receives the target without its `#...` fragment and alias; both
 /// are kept. The caller decides what a target means, typically by resolving
 /// it the way Obsidian does (SPEC_AUDIT_FIXES.md, Ф3): `[[Foo]]` names
-/// `Cards/Foo.md` as much as `[[Cards/Foo]]` does. A wikilink in code is no
+/// `Elements/Foo.md` as much as `[[Elements/Foo]]` does. A wikilink in code is no
 /// link to Obsidian and stays as written (Г1.7,
 /// `markdown_link::wikilinks_outside_code`); so do other wikilinks and all
 /// other text, byte for byte.
@@ -644,13 +644,13 @@ mod tests {
     #[test]
     fn retarget_wikilinks_hands_the_bare_target_to_the_resolver() {
         let mut seen = Vec::new();
-        let input = "[[Cards/Foo#Heading|alias]] [[Foo]]";
+        let input = "[[Elements/Foo#Heading|alias]] [[Foo]]";
         let output = retarget_wikilinks(input, |target| {
             seen.push(target.to_string());
             None
         });
         assert_eq!(output, input);
-        assert_eq!(seen, ["Cards/Foo", "Foo"]);
+        assert_eq!(seen, ["Elements/Foo", "Foo"]);
     }
 
     #[test]

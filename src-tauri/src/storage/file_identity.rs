@@ -263,7 +263,7 @@ fn key_of(_metadata: &std::fs::Metadata) -> Result<FileKey> {
 
 /// Folders of the space listed at once. A pass over a space is mostly reads
 /// of file attributes, and the layout of three folders splits them between
-/// `Cards` and `Media`; the rest of the reads share the remaining lists.
+/// `Elements` and `Media`; the rest of the reads share the remaining lists.
 const INVENTORY_LISTS: usize = 4;
 
 /// Every file of the space under `root`, in no order. The folders of the
@@ -1425,10 +1425,10 @@ mod tests {
     fn parent_relative_markdown_attachment_survives_independent_moves() {
         let directory = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(directory.path().to_path_buf());
-        std::fs::create_dir_all(directory.path().join("Cards")).unwrap();
+        std::fs::create_dir_all(directory.path().join("Elements")).unwrap();
         std::fs::create_dir_all(directory.path().join("Media")).unwrap();
         std::fs::write(
-            directory.path().join("Cards/Note.md"),
+            directory.path().join("Elements/Note.md"),
             "![photo](../Media/photo.jpg)",
         )
         .unwrap();
@@ -1437,7 +1437,7 @@ mod tests {
         std::fs::create_dir_all(directory.path().join("Archive")).unwrap();
         std::fs::create_dir_all(directory.path().join("Moved")).unwrap();
         std::fs::rename(
-            directory.path().join("Cards/Note.md"),
+            directory.path().join("Elements/Note.md"),
             directory.path().join("Archive/Note.md"),
         )
         .unwrap();
@@ -1456,10 +1456,10 @@ mod tests {
     fn delayed_parent_relative_attachment_is_bound_when_it_arrives() {
         let directory = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(directory.path().to_path_buf());
-        std::fs::create_dir_all(directory.path().join("Cards")).unwrap();
+        std::fs::create_dir_all(directory.path().join("Elements")).unwrap();
         std::fs::create_dir_all(directory.path().join("Media")).unwrap();
         std::fs::write(
-            directory.path().join("Cards/Note.md"),
+            directory.path().join("Elements/Note.md"),
             "![photo](../Media/later%20photo.jpg)",
         )
         .unwrap();
@@ -1471,7 +1471,7 @@ mod tests {
         std::fs::rename(directory.path().join("Media/later photo.jpg"), &moved).unwrap();
         reconcile(&vault).unwrap();
         assert_eq!(
-            bound_markdown_target(&vault, "Cards/Note", "../Media/renamed.jpg").unwrap(),
+            bound_markdown_target(&vault, "Elements/Note", "../Media/renamed.jpg").unwrap(),
             Some(Some(moved))
         );
     }
@@ -1730,7 +1730,7 @@ mod tests {
     /// Writes the timed set under `root`; returns its files and its
     /// references.
     fn write_timed_space(root: &Path) -> (usize, usize) {
-        for folder in ["Collections", "Cards", "Media"] {
+        for folder in ["Collections", "Elements", "Media"] {
             std::fs::create_dir_all(root.join(folder)).unwrap();
         }
         for collection in 0..TIMED_COLLECTIONS {
@@ -1782,7 +1782,7 @@ mod tests {
             }
             front.push_str("---\n");
             std::fs::write(
-                root.join(format!("Cards/Note {note:05}.md")),
+                root.join(format!("Elements/Note {note:05}.md")),
                 format!("{front}{body}{prose}\n"),
             )
             .unwrap();

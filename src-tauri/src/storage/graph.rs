@@ -816,7 +816,7 @@ mod tests {
     #[test]
     fn short_wikilink_reaches_nested_note_in_graph_and_detail_both_directions() {
         let conn = db::open_memory().unwrap();
-        insert_element(&conn, "Cards/Source", "See [[Peer]]", &[]);
+        insert_element(&conn, "Elements/Source", "See [[Peer]]", &[]);
         insert_element(&conn, "Notes/Peer", "", &[]);
 
         let snapshot = graph_snapshot(&conn, &library_scope(), &options()).unwrap();
@@ -824,10 +824,10 @@ mod tests {
             .links
             .iter()
             .any(|link| link.kind == GraphLinkKind::Wikilink
-                && link.source == "element:Cards/Source"
+                && link.source == "element:Elements/Source"
                 && link.target == "element:Notes/Peer"));
         assert_eq!(
-            index::get_element(&conn, "Cards/Source")
+            index::get_element(&conn, "Elements/Source")
                 .unwrap()
                 .unwrap()
                 .related_notes,
@@ -838,10 +838,10 @@ mod tests {
                 .unwrap()
                 .unwrap()
                 .related_notes,
-            vec!["Cards/Source"]
+            vec!["Elements/Source"]
         );
         assert_eq!(
-            crate::storage::element_queries::resolve_note_link(&conn, "Cards/Source", "Peer#Heading")
+            crate::storage::element_queries::resolve_note_link(&conn, "Elements/Source", "Peer#Heading")
                 .unwrap()
                 .as_deref(),
             Some("Notes/Peer")
@@ -851,7 +851,7 @@ mod tests {
     #[test]
     fn duplicate_short_name_needs_explicit_target() {
         let conn = db::open_memory().unwrap();
-        insert_element(&conn, "Cards/Source", "See [[Peer]]", &[]);
+        insert_element(&conn, "Elements/Source", "See [[Peer]]", &[]);
         insert_element(&conn, "A/Peer", "", &[]);
         insert_element(&conn, "B/Peer", "", &[]);
         let snapshot = graph_snapshot(&conn, &library_scope(), &options()).unwrap();
@@ -859,18 +859,18 @@ mod tests {
             .links
             .iter()
             .any(|link| link.kind == GraphLinkKind::Wikilink));
-        assert!(index::get_element(&conn, "Cards/Source")
+        assert!(index::get_element(&conn, "Elements/Source")
             .unwrap()
             .unwrap()
             .related_notes
             .is_empty());
-        assert_eq!(crate::storage::element_queries::resolve_note_link(&conn, "Cards/Source", "Peer").unwrap(), None);
+        assert_eq!(crate::storage::element_queries::resolve_note_link(&conn, "Elements/Source", "Peer").unwrap(), None);
     }
 
     #[test]
     fn wikilink_to_collection_document_reaches_collection_node() {
         let conn = db::open_memory().unwrap();
-        insert_element(&conn, "Cards/Source", "See [[Design]]", &[]);
+        insert_element(&conn, "Elements/Source", "See [[Design]]", &[]);
         let mut page = element("Collections/Design", "", &[]);
         page.frontmatter.frontmatter_type = FrontmatterType::Channel;
         index::upsert_element(&conn, &page, None).unwrap();
@@ -886,7 +886,7 @@ mod tests {
             .links
             .iter()
             .any(|link| link.kind == GraphLinkKind::Wikilink
-                && link.source == "element:Cards/Source"
+                && link.source == "element:Elements/Source"
                 && link.target == "collection:Design"));
     }
 

@@ -1509,15 +1509,15 @@ mod tests {
     fn failed_publication_reads_down_to_the_system_reason() {
         let refusal = std::io::Error::other("Not authorized to send Apple events to Finder. (-1743)");
         let error = SourceMutationError::CommitFile {
-            path: PathBuf::from("/vault/Cards/Note.md"),
+            path: PathBuf::from("/vault/Elements/Note.md"),
             source: anyhow::Error::new(refusal)
                 .context("failed to move files to the system Trash")
-                .context("delete /vault/Cards/Note.md"),
+                .context("delete /vault/Elements/Note.md"),
         };
         assert_eq!(
             format!("{error:#}"),
-            "failed to publish source mutation for /vault/Cards/Note.md: \
-             delete /vault/Cards/Note.md: failed to move files to the system Trash: \
+            "failed to publish source mutation for /vault/Elements/Note.md: \
+             delete /vault/Elements/Note.md: failed to move files to the system Trash: \
              Not authorized to send Apple events to Finder. (-1743)"
         );
         // Code that walks the causes still finds them, each once.

@@ -31,7 +31,7 @@ it("preserves nine ordered product embeds, title and source in final save-core M
     const result = JSON.parse(wasm.execute_json(JSON.stringify({
       op: "capture",
       request: {
-        slug: "Cards/Meridian", frontmatter_type: "article", title: article!.title,
+        slug: "Elements/Meridian", frontmatter_type: "article", title: article!.title,
         body: article!.content, url, author: article!.byline,
         source: "web-clipper", tags: [], saved_at: "2026-09-21T12:00:00Z",
       },

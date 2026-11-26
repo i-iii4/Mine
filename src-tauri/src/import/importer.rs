@@ -436,7 +436,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::with_derived_root(dir.path().join("space"), dir.path().join("derived"))
             .with_write_layout(crate::domain::vault::VaultWriteLayout::standard());
-        for folder in ["Cards", "Collections", "Media"] {
+        for folder in ["Elements", "Collections", "Media"] {
             std::fs::create_dir_all(vault.root().join(folder)).unwrap();
         }
         let conn = crate::storage::db::open_or_create(&vault.index_db_path()).unwrap();
@@ -472,7 +472,7 @@ mod tests {
         assert_eq!(result.imported, 2, "{:?}", result.errors);
         assert_eq!(result.channel_title, "Reading");
         assert_eq!(collection_pages(&vault), vec!["Collections/Reading.md".to_string()]);
-        let element = std::fs::read_to_string(vault.element_path("Cards/First")).unwrap();
+        let element = std::fs::read_to_string(vault.element_path("Elements/First")).unwrap();
         assert!(element.contains("\"[[Reading]]\""), "{element}");
         let counts = index::get_all_tags(&conn).unwrap();
         assert_eq!(counts.len(), 1);
