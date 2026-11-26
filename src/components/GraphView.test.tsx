@@ -7,8 +7,8 @@ import type {
   GraphOptions,
   GraphScope,
   GraphSnapshot,
-  IndexedBlock,
-  LightBlock,
+  IndexedElement,
+  LightElement,
 } from "@/types";
 import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
@@ -83,7 +83,7 @@ const commandMocks = vi.hoisted(() => ({
     scope: GraphScope,
     options: GraphOptions,
   ) => Promise<GraphSnapshot>>(),
-  getBlock: vi.fn<(slug: string) => Promise<IndexedBlock | null>>(),
+  getBlock: vi.fn<(slug: string) => Promise<IndexedElement | null>>(),
   collectionPagePath: vi.fn<(tag: string) => Promise<string | null>>(),
 }));
 
@@ -464,12 +464,12 @@ function paintNodeAlpha(
   return paintedAlpha;
 }
 
-function makeBlock(overrides: Partial<LightBlock> = {}): LightBlock {
+function makeBlock(overrides: Partial<LightElement> = {}): LightElement {
   return lightBlock({
     id: 1,
     slug: "alpha-card",
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: "Alpha card",
     url: null,
     media_file: null,
@@ -489,7 +489,7 @@ function makeBlock(overrides: Partial<LightBlock> = {}): LightBlock {
   });
 }
 
-function makeIndexedBlock(block: LightBlock): IndexedBlock {
+function makeIndexedBlock(block: LightElement): IndexedElement {
   return indexedBlock({
     ...block,
     description: null,
@@ -514,7 +514,7 @@ function makeSnapshotFromNodes(
     generation: 1,
     nodes,
     links: [],
-    total_cards: nodes.filter((node) => node.kind === "card").length,
+    total_elements: nodes.filter((node) => node.kind === "element").length,
     total_collections: nodes.filter((node) => node.kind === "collection").length,
     current_collection: null,
     truncated: false,
@@ -534,13 +534,13 @@ function graphCardNode(
   position: { x?: number; y?: number } = {},
 ): MockGraphNode {
   return {
-    id: `card:${slug}`,
-    kind: "card",
+    id: `element:${slug}`,
+    kind: "element",
     label,
     slug,
     collection_ref: null,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     thumbnail: null,
     preview_manifest: null,
     degree: 1,
@@ -555,8 +555,8 @@ function graphCollectionNode(ref: string, degree = 1): GraphNode {
     label: ref,
     slug: null,
     collection_ref: ref,
-    card_kind: null,
-    block_type: null,
+    element_kind: null,
+    frontmatter_type: null,
     thumbnail: null,
     preview_manifest: null,
     degree,
@@ -748,8 +748,8 @@ describe("GraphView", () => {
       label: "Design",
       slug: null,
       collection_ref: "Design",
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -771,7 +771,7 @@ describe("GraphView", () => {
             id: "wikilink:alpha-card:beta-card",
             kind: "wikilink",
             source: card.id,
-            target: "card:beta-card",
+            target: "element:beta-card",
             directed: true,
             count: 1,
             target_ref: "beta-card",
@@ -796,13 +796,13 @@ describe("GraphView", () => {
   it("opens the block on card node left click", async () => {
     const block = makeBlock();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot({
-      id: "card:alpha-card",
-      kind: "card",
+      id: "element:alpha-card",
+      kind: "element",
       label: "Alpha card",
       slug: block.slug,
       collection_ref: null,
-      card_kind: "article",
-      block_type: "article",
+      element_kind: "article",
+      frontmatter_type: "article",
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -823,13 +823,13 @@ describe("GraphView", () => {
   it("opens the shared card action menu request on card node right click", async () => {
     const block = makeBlock();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot({
-      id: "card:alpha-card",
-      kind: "card",
+      id: "element:alpha-card",
+      kind: "element",
       label: "Alpha card",
       slug: block.slug,
       collection_ref: null,
-      card_kind: "article",
-      block_type: "article",
+      element_kind: "article",
+      frontmatter_type: "article",
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -850,13 +850,13 @@ describe("GraphView", () => {
   it("keeps an open hover preview when right clicking a card node", async () => {
     const block = makeBlock();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot({
-      id: "card:alpha-card",
-      kind: "card",
+      id: "element:alpha-card",
+      kind: "element",
       label: "Alpha card",
       slug: block.slug,
       collection_ref: null,
-      card_kind: "article",
-      block_type: "article",
+      element_kind: "article",
+      frontmatter_type: "article",
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -890,25 +890,25 @@ describe("GraphView", () => {
     const beta = makeBlock({ id: 2, slug: "beta-card", title: "Beta card" });
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshotFromNodes([
       {
-        id: "card:alpha-card",
-        kind: "card",
+        id: "element:alpha-card",
+        kind: "element",
         label: "Alpha card",
         slug: alpha.slug,
         collection_ref: null,
-        card_kind: "article",
-        block_type: "article",
+        element_kind: "article",
+        frontmatter_type: "article",
         thumbnail: null,
         preview_manifest: null,
         degree: 1,
       },
       {
-        id: "card:beta-card",
-        kind: "card",
+        id: "element:beta-card",
+        kind: "element",
         label: "Beta card",
         slug: beta.slug,
         collection_ref: null,
-        card_kind: "article",
-        block_type: "article",
+        element_kind: "article",
+        frontmatter_type: "article",
         thumbnail: null,
         preview_manifest: null,
         degree: 1,
@@ -939,14 +939,14 @@ describe("GraphView", () => {
   describe("the one preview window (SPEC_ELEMENT_STATES.md, С7.11; SPEC_GRAPH_VIEW.md, «Hover»)", () => {
     const alpha = makeBlock({ slug: "alpha-card", title: "Alpha card" });
     const beta = makeBlock({ id: 2, slug: "beta-card", title: "Beta card" });
-    const cardNode = (block: LightBlock): GraphNode => ({
-      id: `card:${block.slug}`,
-      kind: "card",
+    const cardNode = (block: LightElement): GraphNode => ({
+      id: `element:${block.slug}`,
+      kind: "element",
       label: block.title ?? block.slug,
       slug: block.slug,
       collection_ref: null,
-      card_kind: "article",
-      block_type: "article",
+      element_kind: "article",
+      frontmatter_type: "article",
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -1154,13 +1154,13 @@ describe("GraphView", () => {
   it("reheats the force simulation when hover preview freeze is released", async () => {
     const block = makeBlock();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot({
-      id: "card:alpha-card",
-      kind: "card",
+      id: "element:alpha-card",
+      kind: "element",
       label: "Alpha card",
       slug: block.slug,
       collection_ref: null,
-      card_kind: "article",
-      block_type: "article",
+      element_kind: "article",
+      frontmatter_type: "article",
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -1190,13 +1190,13 @@ describe("GraphView", () => {
   it("closes a frozen card hover preview when the menu closes away from the node", async () => {
     const block = makeBlock();
     commandMocks.listGraphSnapshot.mockResolvedValue(makeSnapshot({
-      id: "card:alpha-card",
-      kind: "card",
+      id: "element:alpha-card",
+      kind: "element",
       label: "Alpha card",
       slug: block.slug,
       collection_ref: null,
-      card_kind: "article",
-      block_type: "article",
+      element_kind: "article",
+      frontmatter_type: "article",
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -1228,8 +1228,8 @@ describe("GraphView", () => {
       label: "Design",
       slug: null,
       collection_ref: "Design",
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -1270,8 +1270,8 @@ describe("GraphView", () => {
       label: "Design",
       slug: null,
       collection_ref: "Design",
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -1315,8 +1315,8 @@ describe("GraphView", () => {
       label: "Design",
       slug: null,
       collection_ref: "Design",
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -1409,7 +1409,7 @@ describe("GraphView", () => {
       fillRect: (x: number, _y: number, w: number) => { seeX(x); seeX(x + w); },
       strokeRect: (x: number, _y: number, w: number) => { seeX(x); seeX(x + w); },
     };
-    const node = graphDataSpy.current?.nodes.find((n) => n.kind === "card");
+    const node = graphDataSpy.current?.nodes.find((n) => n.kind === "element");
     paintSpy.current?.(node as never, context as never, zoom);
     if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return 0;
     return (maxX - minX) * zoom;
@@ -1618,7 +1618,7 @@ describe("GraphView", () => {
         measureText: () => ({ width: 40 }),
         stroke() { drawn.push(String(this.strokeStyle)); },
       };
-      const node = graphDataSpy.current?.nodes.find((n) => n.id === "card:alpha-card");
+      const node = graphDataSpy.current?.nodes.find((n) => n.id === "element:alpha-card");
       paintSpy.current?.(node as never, context as never, 1);
       return drawn;
     };
@@ -1650,7 +1650,7 @@ describe("GraphView", () => {
       id: `membership:${name}:${slug}`,
       kind: "collection_membership",
       source: `collection:${name}`,
-      target: `card:${slug}`,
+      target: `element:${slug}`,
       directed: false,
       count: 1,
       target_ref: null,
@@ -1663,8 +1663,8 @@ describe("GraphView", () => {
       {
         id: "wikilink:a:b",
         kind: "wikilink",
-        source: "card:a",
-        target: "card:b",
+        source: "element:a",
+        target: "element:b",
         directed: true,
         count: 1,
         target_ref: "b",
@@ -1704,7 +1704,7 @@ describe("GraphView", () => {
         paintSpy.current?.(node as never, context as never, 1);
         return alpha;
       };
-      const ids = ["collection:Design", "collection:Research", "card:a", "card:b", "card:c"];
+      const ids = ["collection:Design", "collection:Research", "element:a", "element:b", "element:c"];
       const canvas = () => screen.getByTestId("force-graph");
       const node = (name: string) => screen.getByRole("button", { name });
       // Off a node onto the empty canvas, which unhovers it.
@@ -1754,11 +1754,11 @@ describe("GraphView", () => {
       await settle(40);
       const dimmed = alphas();
       expect(dimmed["collection:Design"]).toBe(1);
-      expect(dimmed["card:a"]).toBe(1);
-      expect(dimmed["card:b"]).toBe(1);
+      expect(dimmed["element:a"]).toBe(1);
+      expect(dimmed["element:b"]).toBe(1);
       // Collections never dim (16.10.2026).
       expect(dimmed["collection:Research"]).toBe(1);
-      expect(dimmed["card:c"]).toBe(GRAPH_CONTEXT_OPACITY);
+      expect(dimmed["element:c"]).toBe(GRAPH_CONTEXT_OPACITY);
       expect(colorOf("membership:Design:a")).toBe(lit);
       expect(colorOf("membership:Design:b")).toBe(lit);
       // Strict: neither the wikilink between two of its cards nor a member's
@@ -1775,8 +1775,8 @@ describe("GraphView", () => {
       stepOnto("Research");
       await settle(0);
       expect(alphaOf("collection:Research")).toBe(1);
-      expect(alphaOf("card:c")).toBe(1);
-      expect(alphaOf("card:b")).toBe(GRAPH_CONTEXT_OPACITY);
+      expect(alphaOf("element:c")).toBe(1);
+      expect(alphaOf("element:b")).toBe(GRAPH_CONTEXT_OPACITY);
       expect(alphaOf("collection:Design")).toBe(1);
       leaveForCanvas("Research");
       stepOnto("Design");
@@ -1804,7 +1804,7 @@ describe("GraphView", () => {
       fireEvent.click(node("Card C"));
       stepOnto("Design");
       await settle(HOVER_INTENT.dwellMs + 20);
-      expect(alphaOf("card:c")).toBe(GRAPH_CONTEXT_OPACITY);
+      expect(alphaOf("element:c")).toBe(GRAPH_CONTEXT_OPACITY);
       leaveForCanvas("Design");
       await settle(HOVER_INTENT.leaveGraceMs + 20);
 
@@ -1837,7 +1837,7 @@ describe("GraphView", () => {
       measureText: () => ({ width: 40 }),
       fillText: (value: string) => { texts.push(value); },
     };
-    const node = graphDataSpy.current?.nodes.find((n) => n.id === "card:alpha-card");
+    const node = graphDataSpy.current?.nodes.find((n) => n.id === "element:alpha-card");
     paintSpy.current?.(node as never, context as never, 1);
 
     // The selection outline says which node is selected; a caption repeated it a
@@ -1874,8 +1874,8 @@ describe("GraphView", () => {
       label: "Design",
       slug: null,
       collection_ref: "Design",
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -1934,8 +1934,8 @@ describe("GraphView", () => {
       label: "Design",
       slug: null,
       collection_ref: "Design",
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -1969,8 +1969,8 @@ describe("GraphView", () => {
       label: "Design",
       slug: null,
       collection_ref: "Design",
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -2130,27 +2130,27 @@ describe("GraphView", () => {
       label: "Design",
       slug: null,
       collection_ref: "Design",
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
     };
     const nodes = () => [graphCardNode("alpha-card", "Alpha card"), graphCardNode("beta-card", "Beta card"), design];
     const membership: GraphLink = {
-      id: "collection_membership|collection:Design|card:alpha-card",
+      id: "collection_membership|collection:Design|element:alpha-card",
       kind: "collection_membership",
       source: "collection:Design",
-      target: "card:alpha-card",
+      target: "element:alpha-card",
       directed: false,
       count: 1,
       target_ref: "Design",
     };
     const wikilink = (source: string, target: string): GraphLink => ({
-      id: `wikilink|card:${source}|card:${target}`,
+      id: `wikilink|element:${source}|element:${target}`,
       kind: "wikilink",
-      source: `card:${source}`,
-      target: `card:${target}`,
+      source: `element:${source}`,
+      target: `element:${target}`,
       directed: true,
       count: 1,
       target_ref: target,
@@ -2309,7 +2309,7 @@ describe("GraphView", () => {
     await screen.findByRole("button", { name: "Alpha card" });
 
     // The node is not in the graph yet, so the request waits.
-    act(() => graph.current?.centerOnNode("card:late-card"));
+    act(() => graph.current?.centerOnNode("element:late-card"));
     fireEvent.pointerDown(document.querySelector("[data-graph-view]")!);
 
     // The node arrives after the gesture: nothing may move the view for it.
@@ -2340,8 +2340,8 @@ describe("GraphView", () => {
       label: name,
       slug: null,
       collection_ref: name,
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -2368,7 +2368,7 @@ describe("GraphView", () => {
         id: "membership:Design:a",
         kind: "collection_membership",
         source: "collection:Design",
-        target: "card:a",
+        target: "element:a",
         directed: false,
         count: 1,
         target_ref: null,
@@ -2583,8 +2583,8 @@ describe("GraphView", () => {
       label: "Design",
       slug: null,
       collection_ref: "Design",
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,
@@ -2760,8 +2760,8 @@ describe("GraphView", () => {
       label: ref,
       slug: null,
       collection_ref: ref,
-      card_kind: null,
-      block_type: null,
+      element_kind: null,
+      frontmatter_type: null,
       thumbnail: null,
       preview_manifest: null,
       degree: 1,

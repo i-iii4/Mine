@@ -333,7 +333,7 @@ fn plan_file_changes(
         if yaml_type(yaml).as_deref() == Some("channel") {
             continue;
         }
-        let mine_authored = is_mine_authored_block(yaml);
+        let mine_authored = is_mine_authored_element(yaml);
         let collections = extract_collections(yaml, collection_map, mine_authored);
         if collections.is_empty() && !yaml_has_key(yaml, MINE_COLLECTIONS_FIELD) {
             continue;
@@ -403,7 +403,7 @@ fn resolve_collection_ref(raw: &str, collection_map: &HashMap<String, String>) -
     Some(humanize_legacy_ref(&raw))
 }
 
-fn is_mine_authored_block(yaml: &Value) -> bool {
+fn is_mine_authored_element(yaml: &Value) -> bool {
     matches!(
         yaml_type(yaml).as_deref(),
         Some("article" | "image" | "link" | "social" | "video")
@@ -593,19 +593,19 @@ mod tests {
     }
 
     #[test]
-    fn extract_collections_reads_legacy_tags_only_for_mine_blocks() {
+    fn extract_collections_reads_legacy_tags_only_for_mine_elements() {
         let yaml =
             parse_yaml("type: image\nsaved_at: 2026-04-29T00:00:00Z\ntags:\n  - красивый-веб");
         let mut map = HashMap::new();
         insert_mapping(&mut map, "красивый-веб", "Красивый веб", &mut Vec::new());
 
         assert_eq!(
-            extract_collections(&yaml, &map, is_mine_authored_block(&yaml)),
+            extract_collections(&yaml, &map, is_mine_authored_element(&yaml)),
             vec!["Красивый веб".to_string()]
         );
 
         let foreign = parse_yaml("tags:\n  - personal");
-        assert!(extract_collections(&foreign, &map, is_mine_authored_block(&foreign)).is_empty());
+        assert!(extract_collections(&foreign, &map, is_mine_authored_element(&foreign)).is_empty());
     }
 
     #[test]

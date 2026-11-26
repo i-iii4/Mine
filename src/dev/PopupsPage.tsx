@@ -26,10 +26,10 @@ import { RemoveSpaceDialog } from "@/components/RemoveSpaceDialog";
 import { DeleteSourceVideoDialog } from "@/components/YoutubeSourcePlayer";
 import { DeleteOrphansDialog } from "@/settings/OrphansSection";
 import type {
-  DeleteBlockPlan,
-  DeleteBlocksPlan,
+  DeleteElementPlan,
+  DeleteElementsPlan,
   DeleteMediaAssetPlan,
-  LightBlock,
+  LightElement,
   MediaAssetRef,
   VaultConflict,
 } from "@/types";
@@ -46,12 +46,12 @@ async function noopAsync() {
   return undefined;
 }
 
-function block(id: number, title: string): LightBlock {
+function block(id: number, title: string): LightElement {
   return {
     id,
     slug: `popup-${id}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title,
     content_heading: null,
     display_title: title,
@@ -75,20 +75,20 @@ function block(id: number, title: string): LightBlock {
   };
 }
 
-const BLOCKS: LightBlock[] = [
+const BLOCKS: LightElement[] = [
   block(1, "Local-first software"),
   block(2, "CRDTs explained"),
   block(3, "Designing calm interfaces"),
 ];
 
-const DELETE_PLAN: DeleteBlockPlan = {
+const DELETE_PLAN: DeleteElementPlan = {
   slug: "popup-1",
   markdown_file: "Cards/popup-1.md",
   unused_media: [],
   shared_media: [],
 };
 
-const DELETE_PLAN_WITH_MEDIA: DeleteBlockPlan = {
+const DELETE_PLAN_WITH_MEDIA: DeleteElementPlan = {
   slug: "popup-1",
   markdown_file: "Cards/popup-1.md",
   unused_media: [
@@ -99,7 +99,7 @@ const DELETE_PLAN_WITH_MEDIA: DeleteBlockPlan = {
   shared_media: [],
 };
 
-const DELETE_SELECTION_PLAN: DeleteBlocksPlan = {
+const DELETE_SELECTION_PLAN: DeleteElementsPlan = {
   slugs: ["popup-1", "popup-2", "popup-3"],
   markdown_files: ["popup-1.md", "popup-2.md", "popup-3.md"],
   unused_media: [],
@@ -108,7 +108,7 @@ const DELETE_SELECTION_PLAN: DeleteBlocksPlan = {
   ],
 };
 
-const DELETE_SELECTION_PLAN_WITH_MEDIA: DeleteBlocksPlan = {
+const DELETE_SELECTION_PLAN_WITH_MEDIA: DeleteElementsPlan = {
   ...DELETE_SELECTION_PLAN,
   unused_media: [
     { path: "Media/tokyo-sunset.jpg", file_name: "tokyo-sunset.jpg", kind: "image", referenced_by: ["popup-1", "popup-2"] },
@@ -127,8 +127,8 @@ const MEDIA_PLAN: DeleteMediaAssetPlan = {
   media_ref: "Media/tokyo-sunset.jpg",
   media_kind: "image",
   referenced_by: [
-    { slug: "popup-1", title: "Local-first software", display_title: "Local-first software", fallback_label: "Local-first software", card_kind: "article", reference_kinds: ["frontmatter_file"] },
-    { slug: "popup-2", title: "CRDTs explained", display_title: "CRDTs explained", fallback_label: "CRDTs explained", card_kind: "article", reference_kinds: ["body_embed"] },
+    { slug: "popup-1", title: "Local-first software", display_title: "Local-first software", fallback_label: "Local-first software", element_kind: "article", reference_kinds: ["frontmatter_file"] },
+    { slug: "popup-2", title: "CRDTs explained", display_title: "CRDTs explained", fallback_label: "CRDTs explained", element_kind: "article", reference_kinds: ["body_embed"] },
   ],
   canvases: [],
 };

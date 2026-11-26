@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { indexedBlock, lightBlock } from "@/test/blocks";
 import {
   isDropOnSourceCollection,
@@ -11,12 +11,12 @@ import {
   type BlockDragData,
 } from "./blockDrag";
 
-function block(slug: string): LightBlock {
+function block(slug: string): LightElement {
   return lightBlock({
     id: slug.length,
     slug,
-    card_kind: "media",
-    block_type: "image",
+    element_kind: "media",
+    frontmatter_type: "image",
     title: slug,
     media_file: `${slug}.jpg`,
     width: 100,
@@ -74,8 +74,8 @@ describe("block drag helpers", () => {
     const full = indexedBlock({
       id: 5,
       slug: "alpha",
-      card_kind: "media",
-      block_type: "image",
+      element_kind: "media",
+      frontmatter_type: "image",
       title: "alpha",
       media_file: "alpha.jpg",
       width: 100,

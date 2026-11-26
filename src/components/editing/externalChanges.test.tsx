@@ -12,7 +12,7 @@ import { NoteEmbedLookups } from "@/components/reading/NoteEmbed";
 import { TASK_NOTE_GONE, taskInCloudLine } from "@/components/reading/TaskCheckbox";
 import { indexedBlock } from "@/test/blocks";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
-import type { IndexedBlock, NoteBodyState, NoteEditError, NoteSaveError, SavedNoteBody, SaveNoteBodyParams } from "@/types";
+import type { IndexedElement, NoteBodyState, NoteEditError, NoteSaveError, SavedNoteBody, SaveNoteBodyParams } from "@/types";
 import { NoteEditor } from "./NoteEditor";
 import { NOTE_CHANGED_ON_DISK, NOTE_TEXT_KEPT } from "./noteEditMessages";
 
@@ -48,7 +48,7 @@ function TestImage({ src, alt }: ComponentProps<"img"> & ExtraProps) {
   return <img src={src} alt={alt} />;
 }
 
-function card(slug: string, body: string, hash: string): IndexedBlock {
+function card(slug: string, body: string, hash: string): IndexedElement {
   return indexedBlock({ slug, body, body_hash: hash });
 }
 
@@ -92,7 +92,7 @@ function fakeDisk(initial: string) {
       hash = hashFor(params.body);
       body = params.body;
     }
-    return { block: card(params.source_slug, body, hash), split_changed: false, unchanged };
+    return { element: card(params.source_slug, body, hash), split_changed: false, unchanged };
   };
   vi.mocked(saveNoteBody).mockImplementation((params) => {
     writes.push(params);

@@ -1,4 +1,4 @@
-//! The body of a note saved from the editor of the open card
+//! The body of a note saved from the editor of the open element
 //! (SPEC_EDITING.md, Л2, Л3.3, Л3.4), the entry into editing (Л2.8) and the
 //! body on disk an edit session compares with (Л4.1).
 //!
@@ -8,7 +8,7 @@
 //! write, then the document, and nothing else: no line break is added or
 //! taken away, no whitespace, Unicode form or line separator changes. The
 //! properties never pass through the editor, so an action of Mine on them
-//! during an edit session neither blocks nor is overwritten by the next save
+//! during an edit session neither elements nor is overwritten by the next save
 //! (Л2.3). The checks, the read and the checked publication are the ones the
 //! task checkbox uses (`storage::note_write`).
 
@@ -16,11 +16,11 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::domain::block::{compute_body_hash, BlockType, ParsedMarkdownBlock};
+use crate::domain::element::{compute_body_hash, FrontmatterType, ParsedElementFile};
 use crate::domain::vault::{validate_slug, VaultLayout};
-use crate::storage::index::IndexedBlock;
+use crate::storage::index::IndexedElement;
 use crate::storage::note_write::{self, NoteWriteRefusal, ReadNote};
-use crate::storage::derived_preview::{self, WrittenCardPictures};
+use crate::storage::derived_preview::{self, WrittenElementPictures};
 use crate::storage::{cloud_files, index};
 
 /// The index operation a save commits with.
@@ -42,15 +42,15 @@ pub struct SaveNoteBodyParams {
 /// A saved body (Л3.3).
 #[derive(Debug, Serialize, specta::Type)]
 pub struct SavedNoteBody {
-    /// The card as the index holds it now: the new `body_hash` is the next
+    /// The element as the index holds it now: the new `body_hash` is the next
     /// base, `display_title` follows the first H1 (Л2.2).
-    pub block: IndexedBlock,
+    pub element: IndexedElement,
     /// The written file divides into front matter and body differently from
-    /// before (Л2.4): the editor takes `block.body` as its document.
+    /// before (Л2.4): the editor takes `element.body` as its document.
     pub split_changed: bool,
     /// The file already held this body: nothing was written.
     pub unchanged: bool,
-    /// The save draws the card from other pictures than before: a picture
+    /// The save draws the element from other pictures than before: a picture
     /// was added, dropped, moved or renamed. Its preview is made at once,
     /// not when the note rests (Л3.3 step 8, Л3.7).
     #[serde(skip_serializing)]
@@ -98,7 +98,7 @@ pub enum NoteSaveError {
     /// The note is a collection page, or the new body would make it one
     /// (Л2.5).
     #[error("'{source_slug}' is a collection page, not an element")]
-    NotACard { source_slug: String },
+    NotAnElement { source_slug: String },
     #[error("{message}")]
     Internal { message: String },
 }
@@ -125,8 +125,8 @@ impl NoteSaveError {
         }
     }
 
-    fn not_a_card(slug: &str) -> Self {
-        Self::NotACard {
+    fn not_an_element(slug: &str) -> Self {
+        Self::NotAnElement {
             source_slug: slug.to_string(),
         }
     }
@@ -152,7 +152,7 @@ pub enum NoteEditError {
     SourceNotFound { source_slug: String },
     /// The note is a collection page: the editor does not open it (Л2.5).
     #[error("'{source_slug}' is a collection page, not an element")]
-    NotACard { source_slug: String },
+    NotAnElement { source_slug: String },
     #[error("{message}")]
     Internal { message: String },
 }
@@ -173,7 +173,7 @@ impl NoteEditError {
             Self::InCloud { .. } => "in_cloud",
             Self::ReadOnly { .. } => "read_only",
             Self::SourceNotFound { .. } => "source_not_found",
-            Self::NotACard { .. } => "not_a_card",
+            Self::NotAnElement { .. } => "not_an_element",
             Self::Internal { .. } => "internal",
         }
     }
@@ -193,8 +193,8 @@ impl NoteEditError {
         }
     }
 
-    fn not_a_card(slug: &str) -> Self {
-        Self::NotACard {
+    fn not_an_element(slug: &str) -> Self {
+        Self::NotAnElement {
             source_slug: slug.to_string(),
         }
     }
@@ -224,9 +224,9 @@ pub fn save_note_body(
     let note = note_write::writable_note(vault, slug).map_err(refused)?;
     let read = note_write::read_note(vault, &note.path).map_err(refused)?;
     if is_collection_page(&read.parsed) {
-        return Err(NoteSaveError::not_a_card(slug));
+        return Err(NoteSaveError::not_an_element(slug));
     }
-    let disk_body = read.parsed.block.body.as_str();
+    let disk_body = read.parsed.element.body.as_str();
     let disk_body_hash = compute_body_hash(disk_body);
     if disk_body_hash != params.base_body_hash.trim() {
         return Err(NoteSaveError::StaleBody {
@@ -238,9 +238,9 @@ pub fn save_note_body(
     let body_start = read.body_start().map_err(refused)?;
     let written_text = new_file_text(&read.text, body_start, &params.body);
     if written_text == read.text {
-        let block = current_row(conn, vault, &read).map_err(refused)?;
+        let element = current_row(conn, vault, &read).map_err(refused)?;
         return Ok(SavedNoteBody {
-            block,
+            element,
             split_changed: false,
             unchanged: true,
             pictures_changed: false,
@@ -248,10 +248,10 @@ pub fn save_note_body(
     }
     let written = read.read_back(&written_text).map_err(refused)?;
     if is_collection_page(&written) {
-        return Err(NoteSaveError::not_a_card(slug));
+        return Err(NoteSaveError::not_an_element(slug));
     }
-    let split_changed = written.block.body != params.body;
-    let pictures_before = index::get_block(conn, slug)
+    let split_changed = written.element.body != params.body;
+    let pictures_before = index::get_element(conn, slug)
         .map_err(|error| refused(NoteWriteRefusal::internal(error)))?
         .and_then(|row| row.preview_manifest);
     let published =
@@ -262,16 +262,16 @@ pub fn save_note_body(
         published.indexed.preview_manifest.as_deref(),
     );
     Ok(SavedNoteBody {
-        block: published.indexed,
+        element: published.indexed,
         split_changed,
         unchanged: false,
         pictures_changed,
     })
 }
 
-/// The card `slug` for the editor to begin with (Л2.8): the checks the
+/// The element `slug` for the editor to begin with (Л2.8): the checks the
 /// task checkbox makes, without reading contents, then the note as it is on
-/// disk. An index row behind the file catches up with it, so the card's
+/// disk. An index row behind the file catches up with it, so the element's
 /// `body_hash` is the one a save compares with.
 ///
 /// # Errors
@@ -282,12 +282,12 @@ pub fn begin_note_edit(
     conn: &Connection,
     vault: &VaultLayout,
     slug: &str,
-) -> Result<IndexedBlock, NoteEditError> {
+) -> Result<IndexedElement, NoteEditError> {
     let refused = |refusal| NoteEditError::refused(refusal, slug);
     let note = note_write::writable_note(vault, slug).map_err(refused)?;
     let read = note_write::read_note(vault, &note.path).map_err(refused)?;
     if is_collection_page(&read.parsed) {
-        return Err(NoteEditError::not_a_card(slug));
+        return Err(NoteEditError::not_an_element(slug));
     }
     current_row(conn, vault, &read).map_err(refused)
 }
@@ -304,9 +304,9 @@ pub fn note_body_state(vault: &VaultLayout, slug: &str) -> Result<NoteBodyState,
     let path = note_write::local_note(vault, slug).map_err(refused)?;
     let read = note_write::read_note(vault, &path).map_err(refused)?;
     if is_collection_page(&read.parsed) {
-        return Err(NoteEditError::not_a_card(slug));
+        return Err(NoteEditError::not_an_element(slug));
     }
-    let body = read.parsed.block.body;
+    let body = read.parsed.element.body;
     Ok(NoteBodyState {
         body_hash: compute_body_hash(&body),
         body,
@@ -319,19 +319,19 @@ pub fn note_body_state(vault: &VaultLayout, slug: &str) -> Result<NoteBodyState,
 /// page.
 pub fn current_body_hash(vault: &VaultLayout, slug: &str) -> Option<String> {
     validate_slug(slug).ok()?;
-    let path = vault.block_path(slug);
+    let path = vault.element_path(slug);
     if !path.is_file() || cloud_files::is_content_offloaded(&path) {
         return None;
     }
     let read = note_write::read_note(vault, &path).ok()?;
-    (!is_collection_page(&read.parsed)).then(|| compute_body_hash(&read.parsed.block.body))
+    (!is_collection_page(&read.parsed)).then(|| compute_body_hash(&read.parsed.element.body))
 }
 
-/// Make the pictures of the card `slug` from its index row (Л3.3 step 8):
-/// the deferred task after a save, at once when the save changed the card's
+/// Make the pictures of the element `slug` from its index row (Л3.3 step 8):
+/// the deferred task after a save, at once when the save changed the element's
 /// pictures. Its tiles, previews and thumbnail follow the saved note
-/// (`derived_preview::refresh_written_card`); pictures that are already
-/// fresh are kept. `None` when the card is no longer indexed.
+/// (`derived_preview::refresh_written_element`); pictures that are already
+/// fresh are kept. `None` when the element is no longer indexed.
 ///
 /// # Errors
 ///
@@ -341,8 +341,8 @@ pub fn generate_note_preview(
     conn: &Connection,
     vault: &VaultLayout,
     slug: &str,
-) -> anyhow::Result<Option<WrittenCardPictures>> {
-    derived_preview::refresh_written_card(conn, vault, slug)
+) -> anyhow::Result<Option<WrittenElementPictures>> {
+    derived_preview::refresh_written_element(conn, vault, slug)
 }
 
 /// The new file: the start of the file as it is now, then `body` (Л2.3,
@@ -380,25 +380,25 @@ fn current_row(
     conn: &Connection,
     vault: &VaultLayout,
     read: &ReadNote,
-) -> Result<IndexedBlock, NoteWriteRefusal> {
-    let slug = read.parsed.block.slug.as_str();
-    let disk_hash = compute_body_hash(&read.parsed.block.body);
-    let row = index::get_block(conn, slug).map_err(NoteWriteRefusal::internal)?;
+) -> Result<IndexedElement, NoteWriteRefusal> {
+    let slug = read.parsed.element.slug.as_str();
+    let disk_hash = compute_body_hash(&read.parsed.element.body);
+    let row = index::get_element(conn, slug).map_err(NoteWriteRefusal::internal)?;
     match row {
         Some(row) if row.body_hash.as_deref() == Some(disk_hash.as_str()) => Ok(row),
         _ => note_write::index_read_note(conn, vault, read),
     }
 }
 
-/// Whether the parse is a collection page, which is no card (Л2.5).
-fn is_collection_page(parsed: &ParsedMarkdownBlock) -> bool {
-    parsed.block.frontmatter.block_type == BlockType::Channel
+/// Whether the parse is a collection page, which is no element (Л2.5).
+fn is_collection_page(parsed: &ParsedElementFile) -> bool {
+    parsed.element.frontmatter.frontmatter_type == FrontmatterType::Channel
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{parse_markdown_document, DateTime};
+    use crate::domain::element::{parse_markdown_document, DateTime};
     use crate::storage::db;
     use crate::storage::note_write::hooks;
     use std::os::unix::fs::PermissionsExt;
@@ -432,7 +432,7 @@ mod tests {
     /// Write `content` as the note `slug` and index it as reconciliation
     /// does.
     fn note(space: &Space, slug: &str, content: &str) -> PathBuf {
-        let path = space.vault.block_path(slug);
+        let path = space.vault.element_path(slug);
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).unwrap();
         }
@@ -443,10 +443,10 @@ mod tests {
             DateTime::new("2026-10-18T00:00:00Z").unwrap(),
         )
         .unwrap();
-        if parsed.block.frontmatter.block_type != BlockType::Channel {
-            index::upsert_block_with_diagnostics(
+        if parsed.element.frontmatter.frontmatter_type != FrontmatterType::Channel {
+            index::upsert_element_with_diagnostics(
                 &space.conn,
-                &parsed.block,
+                &parsed.element,
                 Some(space.vault.root()),
                 Some(parsed.origin.as_str()),
                 parsed.index_warning.as_deref(),
@@ -460,7 +460,7 @@ mod tests {
     fn body_of(content: &str) -> String {
         parse_markdown_document("x", content, DateTime::new("2026-10-18T00:00:00Z").unwrap())
             .unwrap()
-            .block
+            .element
             .body
     }
 
@@ -526,10 +526,10 @@ mod tests {
             let after = std::fs::read(&path).unwrap();
             assert_eq!(after, format!("{front}{new_body}").into_bytes(), "{front:?}");
             assert!(!saved.unchanged && !saved.split_changed);
-            assert_eq!(saved.block.body, new_body);
-            assert_eq!(saved.block.body_hash.as_deref(), Some(compute_body_hash(new_body).as_str()));
-            assert_eq!(saved.block.display_title.as_deref(), Some("Новый заголовок"));
-            assert_eq!(index::get_block(&space.conn, "Note").unwrap().unwrap().body, new_body);
+            assert_eq!(saved.element.body, new_body);
+            assert_eq!(saved.element.body_hash.as_deref(), Some(compute_body_hash(new_body).as_str()));
+            assert_eq!(saved.element.display_title.as_deref(), Some("Новый заголовок"));
+            assert_eq!(index::get_element(&space.conn, "Note").unwrap().unwrap().body, new_body);
             assert_eq!(folder_names(&path), ["Note.md"]);
         }
     }
@@ -564,19 +564,19 @@ mod tests {
 
     /// Л3.3 step 4, Л3.4: the body the file already holds writes nothing:
     /// the file keeps its bytes and its modification time, and the answer
-    /// is the card as it is.
+    /// is the element as it is.
     #[test]
     fn an_unchanged_body_writes_nothing() {
         let space = space();
         let body = "text\n";
         let path = note(&space, "Note", &format!("{FRONT}{body}"));
         let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
-        let row_before = index::get_block(&space.conn, "Note").unwrap().unwrap();
+        let row_before = index::get_element(&space.conn, "Note").unwrap().unwrap();
 
         let saved = save(&space, "Note", body, body).unwrap();
 
         assert!(saved.unchanged && !saved.split_changed);
-        assert_eq!(saved.block.body_hash, row_before.body_hash);
+        assert_eq!(saved.element.body_hash, row_before.body_hash);
         assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), modified);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("{FRONT}{body}"));
     }
@@ -593,7 +593,7 @@ mod tests {
         let saved = save(&space, "Note", "new on disk\n", "new on disk\n").unwrap();
 
         assert!(saved.unchanged);
-        assert_eq!(saved.block.body, "new on disk\n");
+        assert_eq!(saved.element.body, "new on disk\n");
         assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), modified);
     }
 
@@ -627,7 +627,7 @@ mod tests {
             assert_eq!(after, format!("{front}{line_break}First line"));
             assert!(after.starts_with(front));
             assert!(!saved.split_changed);
-            assert_eq!(saved.block.body, "First line", "the properties became body");
+            assert_eq!(saved.element.body, "First line", "the properties became body");
         }
     }
 
@@ -641,7 +641,7 @@ mod tests {
         let fixed = "---\nsaved_at: 2026-10-18T00:00:00Z\n---\nbody\n";
         let saved = save(&space, "Broken", broken, fixed).unwrap();
         assert!(saved.split_changed);
-        assert_eq!(saved.block.body, "body\n");
+        assert_eq!(saved.element.body, "body\n");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), fixed);
 
         let plain = "text\n";
@@ -649,7 +649,7 @@ mod tests {
         let fenced = "---\ntags: x\n---\ntext\n";
         let saved = save(&space, "Plain", plain, fenced).unwrap();
         assert!(saved.split_changed);
-        assert_eq!(saved.block.body, "text\n");
+        assert_eq!(saved.element.body, "text\n");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), fenced);
     }
 
@@ -690,7 +690,7 @@ mod tests {
 
         assert!(matches!(error, NoteSaveError::Changed { ref source_slug } if source_slug == "Note"), "{error}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), outside);
-        assert_eq!(index::get_block(&space.conn, "Note").unwrap().unwrap().body, body);
+        assert_eq!(index::get_element(&space.conn, "Note").unwrap().unwrap().body, body);
         assert_eq!(folder_names(&path), ["Note.md"]);
     }
 
@@ -754,7 +754,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("{FRONT}{body}"));
     }
 
-    /// Л2.5, Л4.9: a collection page is no card, a body that would make the
+    /// Л2.5, Л4.9: a collection page is no element, a body that would make the
     /// note one is refused, and a note gone during the session is reported
     /// as gone; nothing is written.
     #[test]
@@ -765,15 +765,15 @@ mod tests {
 
         let page = "---\ntype: channel\nsaved_at: 2026-10-18T00:00:00Z\n---\nAbout\n";
         let path = note(&space, "Reading", page);
-        assert_eq!(kind(&save(&space, "Reading", "About\n", "Edited\n").unwrap_err()), "not_a_card");
-        assert_eq!(kind(&begin_note_edit(&space.conn, &space.vault, "Reading").unwrap_err()), "not_a_card");
-        assert_eq!(kind(&note_body_state(&space.vault, "Reading").unwrap_err()), "not_a_card");
+        assert_eq!(kind(&save(&space, "Reading", "About\n", "Edited\n").unwrap_err()), "not_an_element");
+        assert_eq!(kind(&begin_note_edit(&space.conn, &space.vault, "Reading").unwrap_err()), "not_an_element");
+        assert_eq!(kind(&note_body_state(&space.vault, "Reading").unwrap_err()), "not_an_element");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), page);
 
         let plain = "text\n";
         let path = note(&space, "Plain", plain);
         let made_page = "---\ntype: channel\nsaved_at: 2026-10-18T00:00:00Z\n---\ntext\n";
-        assert_eq!(kind(&save(&space, "Plain", plain, made_page).unwrap_err()), "not_a_card");
+        assert_eq!(kind(&save(&space, "Plain", plain, made_page).unwrap_err()), "not_an_element");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), plain);
 
         let path = note(&space, "Deleted", plain);
@@ -789,7 +789,7 @@ mod tests {
         let space = space();
         let body = "text\n";
         let path = note(&space, "Old", &format!("{FRONT}{body}"));
-        let renamed = space.vault.block_path("New");
+        let renamed = space.vault.element_path("New");
         std::fs::rename(&path, &renamed).unwrap();
         assert_eq!(kind(&save(&space, "Old", body, "edited\n").unwrap_err()), "source_not_found");
         save(&space, "New", body, "edited\n").unwrap();
@@ -808,19 +808,19 @@ mod tests {
         assert!(!thumb.exists(), "the save made a preview");
 
         let made = generate_note_preview(&space.conn, &space.vault, "Note").unwrap();
-        assert_eq!(made, Some(WrittenCardPictures { changed: true, is_text: true }));
+        assert_eq!(made, Some(WrittenElementPictures { changed: true, is_text: true }));
         assert!(thumb.exists());
         assert_eq!(generate_note_preview(&space.conn, &space.vault, "Gone").unwrap(), None);
     }
 
     /// Л3.7 (решение пользователя 09.11.2026): a save that drops a picture
-    /// moves the card's source stamp with its index row, and the preview
-    /// made for the save draws the card from the pictures it still shows.
+    /// moves the element's source stamp with its index row, and the preview
+    /// made for the save draws the element from the pictures it still shows.
     /// The watcher ignores the save as Mine's own (Л3.6), so before
-    /// 09.11.2026 the feed kept the dropped picture in the card's first tile
+    /// 09.11.2026 the feed kept the dropped picture in the element's first tile
     /// until the next pass over the space.
     #[test]
-    fn a_save_that_drops_a_picture_redraws_the_card_from_what_remains() {
+    fn a_save_that_drops_a_picture_redraws_the_element_from_what_remains() {
         use crate::storage::derived_preview::{
             self,
             fixtures::{drawn_tiles, picture, preview_state, Colour},
@@ -831,13 +831,13 @@ mod tests {
         picture(&space.vault.root().join("green.jpg"), Colour::Green);
         picture(&space.vault.root().join("blue.jpg"), Colour::Blue);
         let body = "Text.\n\n![[red.jpg]]\n\n![[green.jpg]]\n\n![[blue.jpg]]\n";
-        std::fs::write(space.vault.block_path("Gallery"), format!("{FRONT}{body}")).unwrap();
+        std::fs::write(space.vault.element_path("Gallery"), format!("{FRONT}{body}")).unwrap();
         reconcile::reconcile_vault(&space.conn, &space.vault).unwrap();
         derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
         assert_eq!(drawn_tiles(&space.conn, &space.vault, "Gallery").len(), 3);
 
         let saved = save(&space, "Gallery", body, "Text.\n\n![[green.jpg]]\n\n![[blue.jpg]]\n").unwrap();
-        assert!(saved.pictures_changed, "dropping a picture changes what the card is drawn from");
+        assert!(saved.pictures_changed, "dropping a picture changes what the element is drawn from");
         generate_note_preview(&space.conn, &space.vault, "Gallery").unwrap();
         assert_eq!(
             drawn_tiles(&space.conn, &space.vault, "Gallery"),
@@ -860,23 +860,23 @@ mod tests {
             "Other text.\n\n![[green.jpg]]\n\n![[blue.jpg]]\n",
         )
         .unwrap();
-        assert!(!text_only.pictures_changed, "new words draw the card from the same pictures");
+        assert!(!text_only.pictures_changed, "new words draw the element from the same pictures");
     }
 
-    /// Л2.8: entering editing gives the card with the body on disk, catching
+    /// Л2.8: entering editing gives the element with the body on disk, catching
     /// a lagging index up; a note Mine may not write or that is gone is
     /// refused.
     #[test]
-    fn beginning_an_edit_gives_the_card_as_it_is_on_disk() {
+    fn beginning_an_edit_gives_the_element_as_it_is_on_disk() {
         let space = space();
         let path = note(&space, "Note", &format!("{FRONT}old\n"));
-        let card = begin_note_edit(&space.conn, &space.vault, "Note").unwrap();
-        assert_eq!(card.body, "old\n");
+        let element = begin_note_edit(&space.conn, &space.vault, "Note").unwrap();
+        assert_eq!(element.body, "old\n");
 
         std::fs::write(&path, format!("{FRONT}changed in Obsidian\n")).unwrap();
-        let card = begin_note_edit(&space.conn, &space.vault, "Note").unwrap();
-        assert_eq!(card.body, "changed in Obsidian\n");
-        assert_eq!(card.body_hash.as_deref(), Some(compute_body_hash("changed in Obsidian\n").as_str()));
+        let element = begin_note_edit(&space.conn, &space.vault, "Note").unwrap();
+        assert_eq!(element.body, "changed in Obsidian\n");
+        assert_eq!(element.body_hash.as_deref(), Some(compute_body_hash("changed in Obsidian\n").as_str()));
 
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).unwrap();
         let read_only = begin_note_edit(&space.conn, &space.vault, "Note");
@@ -939,7 +939,7 @@ mod tests {
 
     /// Л3.4, Л17: on the fixture and each variant, a session without edits
     /// writes nothing; an edit at the end of a line, in lines spread over
-    /// every block of the body, changes only its own bytes, and undoing it
+    /// every element of the body, changes only its own bytes, and undoing it
     /// gives the file back byte for byte.
     #[test]
     fn the_fixture_and_its_variants_round_trip_byte_for_byte() {
@@ -947,8 +947,8 @@ mod tests {
             let space = space();
             let path = note(&space, "Fixture", &content);
             let original = std::fs::read(&path).unwrap();
-            let card = begin_note_edit(&space.conn, &space.vault, "Fixture").unwrap();
-            let body = card.body.clone();
+            let element = begin_note_edit(&space.conn, &space.vault, "Fixture").unwrap();
+            let body = element.body.clone();
             let start = content.len() - body.len();
             assert_eq!(&content[start..], body, "{name}");
 

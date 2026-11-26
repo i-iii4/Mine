@@ -13,7 +13,7 @@ use crate::cli::{run, CliEnv};
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const SERVER_NAME: &str = "mine";
 
-/// Serve MCP over the process's stdin/stdout. Blocks until stdin closes.
+/// Serve MCP over the process's stdin/stdout. Runs until stdin closes.
 pub fn serve(env: &CliEnv) {
     use std::io::{BufRead, Write};
     let stdin = std::io::stdin();
@@ -667,7 +667,7 @@ mod tests {
     }
 
     /// К7 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): `connect` to a name without a
-    /// page is a tool failure with the CLI's words, and the card stays as it
+    /// page is a tool failure with the CLI's words, and the element stays as it
     /// was.
     #[test]
     fn connect_to_a_name_without_a_page_is_a_tool_failure() {
@@ -721,7 +721,7 @@ mod tests {
     }
 
     /// SPEC_DEEP_AUDIT.md, Е1.1 and Е1.2 (Н1) through the MCP: a CRLF note
-    /// keeps its properties under a new body, and a field set over a block
+    /// keeps its properties under a new body, and a field set over an element
     /// scalar reads back as the value written, line breaks included.
     #[test]
     fn field_and_body_tools_keep_the_note_as_the_app_reads_it() {
@@ -743,13 +743,13 @@ mod tests {
         }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
         let note = parsed(&root, "Cards/multi");
-        assert_eq!(note.block.frontmatter.description.as_deref(), Some(value));
-        assert_eq!(note.block.frontmatter.author.as_deref(), Some("Ann"));
+        assert_eq!(note.element.frontmatter.description.as_deref(), Some(value));
+        assert_eq!(note.element.frontmatter.author.as_deref(), Some("Ann"));
         assert!(!read(&root, "Cards/multi").contains("First line"));
     }
 
     /// SPEC_DEEP_AUDIT.md, Е1.3 and Е1.5 (Н2) through the MCP: deleting a
-    /// collection takes its links off the cards; renaming its page renames it.
+    /// collection takes its links off the elements; renaming its page renames it.
     #[test]
     fn collection_tools_keep_membership_whole() {
         use crate::cli::source_fidelity_tests::parsed;
@@ -757,12 +757,12 @@ mod tests {
 
         let result = call(&env, "card_rename", json!({ "slug": "Collections/Nature", "new_name": "Wild" }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
-        assert_eq!(parsed(&root, "Cards/sunset").block.frontmatter.tags, vec!["Wild"]);
+        assert_eq!(parsed(&root, "Cards/sunset").element.frontmatter.tags, vec!["Wild"]);
 
         let result = call(&env, "collection_delete", json!({ "name": "Wild" }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
         assert!(!root.join("Collections/Wild.md").exists());
-        assert!(parsed(&root, "Cards/sunset").block.frontmatter.tags.is_empty());
+        assert!(parsed(&root, "Cards/sunset").element.frontmatter.tags.is_empty());
         assert!(!std::fs::read_to_string(root.join("Cards/sunset.md")).unwrap().contains("Wild"));
     }
 }

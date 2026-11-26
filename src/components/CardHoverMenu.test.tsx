@@ -9,7 +9,7 @@ import { clearActionFailures } from "@/lib/actionFailures";
 import { offerEditorTableMenu, withdrawEditorTableMenu } from "@/lib/editorTableMenu";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { indexedBlock, lightBlock } from "@/test/blocks";
 
 vi.mock("@/lib/commands", () => ({
@@ -25,13 +25,13 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 const writeText = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText }));
 
-function makeBlock(): LightBlock {
+function makeBlock(): LightElement {
   return lightBlock({
     id: 1,
     slug: "alpha-block",
-    block_type: "article",
+    frontmatter_type: "article",
     // A note with an address and no text: the feed shows it as a link.
-    card_kind: "link",
+    element_kind: "link",
     title: "Alpha Title",
     url: "https://example.com",
     media_file: null,

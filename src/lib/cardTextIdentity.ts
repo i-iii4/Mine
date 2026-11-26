@@ -1,4 +1,4 @@
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { FontMetricsCacheIdentity } from "@/types/fontMetrics";
 import { createFontMetricsCacheIdentity, getFontHash } from "@/lib/fontMetrics";
 
@@ -9,11 +9,11 @@ import { createFontMetricsCacheIdentity, getFontHash } from "@/lib/fontMetrics";
 // object, so the identity read from an object stays true of it while the font
 // is the same.
 
-const identities = new WeakMap<LightBlock, FontMetricsCacheIdentity>();
+const identities = new WeakMap<LightElement, FontMetricsCacheIdentity>();
 
 /** The font-metrics identity of the row (`createFontMetricsCacheIdentity`),
  *  kept by the row object under the font it was read for. */
-export function cardTextIdentity(block: LightBlock): FontMetricsCacheIdentity {
+export function cardTextIdentity(block: LightElement): FontMetricsCacheIdentity {
   const held = identities.get(block);
   if (held !== undefined && held.fontHash === getFontHash()) return held;
   const identity = createFontMetricsCacheIdentity(block);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import {
   CARD_HEIGHT_DRIFT_HARD_BUDGET_PX,
   CARD_HEIGHT_DRIFT_SOFT_BUDGET_PX,
@@ -7,12 +7,12 @@ import {
 } from "./cardHeightDrift";
 import { lightBlock } from "@/test/blocks";
 
-function block(id: number, overrides: Partial<LightBlock> = {}): LightBlock {
+function block(id: number, overrides: Partial<LightElement> = {}): LightElement {
   return lightBlock({
     id,
     slug: `block-${id}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: `Block ${id}`,
     url: null,
     media_file: null,
@@ -59,7 +59,7 @@ describe("createCardHeightDriftReport", () => {
           wordMetricsReady: true,
         },
         {
-          block: block(2, { card_kind: "media", block_type: "image" }),
+          block: block(2, { element_kind: "media", frontmatter_type: "image" }),
           measuredHeight: 120,
           deterministicHeight: 119,
           wordMetricsReady: true,

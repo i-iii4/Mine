@@ -16,7 +16,7 @@ file, and sidebar drag uses the generalized `media_asset` payload.
 (`ExtractInlineMediaParams`, `InlineMediaExtractError`), обёртки
 `extractInlineMedia` и полезной нагрузки `inline_media` в коде нет (срез 46.10,
 SPEC_DEEP_AUDIT.md, Е8.2): интерфейс её не вызывал, медиа на коллекцию идёт
-через `create_media_asset_card`. Документ ниже описывает историю этого среза.
+через `create_media_asset_element`. Документ ниже описывает историю этого среза.
 
 ## Цель
 
@@ -134,7 +134,7 @@ Mine Related Notes:
 1. Values are Obsidian wikilinks, not raw file paths.
 2. Parser normalizes each value to a target slug by stripping `[[...]]` and optional alias.
 3. Indexer inserts these targets into the existing `wikilinks` relation table in addition to body wikilinks.
-4. `IndexedBlock` exposes `related_notes: string[]` for Detail metadata rendering.
+4. `IndexedElement` exposes `related_notes: string[]` for Detail metadata rendering.
 5. In-app rename of the source note must rewrite `Mine Related Notes` in every parseable `.md` file, exactly like body wikilinks.
 6. External rename keeps the current resilience contract: no silent vault-wide rewrite.
 
@@ -192,7 +192,7 @@ async extract_inline_media(
 8. Generate thumbnail from the existing referenced media file.
 9. Index block, including `Mine Collections`, `Mine Related Notes`, media dimensions and preview manifest.
 10. Emit `block:added` and `thumb:updated` through existing event paths.
-11. Return `IndexedBlock` for immediate UI update.
+11. Return `IndexedElement` for immediate UI update.
 
 ### Ошибки
 
@@ -308,13 +308,13 @@ source_media: Option<String>,
 Связанные заметки индексируются явно:
 
 1. Add `related_notes TEXT` JSON column to `blocks`.
-2. Populate `IndexedBlock.related_notes` from this JSON.
+2. Populate `IndexedElement.related_notes` from this JSON.
 3. Insert related-note targets into `wikilinks` together with body wikilinks.
-4. `list_grid_blocks` does not need `related_notes` in `LightBlock`.
+4. `list_grid_elements` does not need `related_notes` in `LightElement`.
 
 ### commands/blocks
 
-Добавить `extract_inline_media` рядом с `create_block`, потому что операции нужны валидация исходного блока и metadata связи. Не перегружать `create_block`: его текущий контракт — общий импорт файла.
+Добавить `extract_inline_media` рядом с `create_element`, потому что операции нужны валидация исходного блока и metadata связи. Не перегружать `create_element`: его текущий контракт — общий импорт файла.
 
 Команда должна быть async на IPC boundary и выполнять parse/write/thumbnail/index в blocking worker с короткоживущим SQLite connection. Она не должна держать `AppState.vault_state` mutex во время filesystem/thumbnail работы: из shared state берётся только `VaultLayout`, затем работа продолжается вне UI-facing command path.
 
@@ -337,7 +337,7 @@ Sidebar drop targets use the same hover contract for card drags and inline-media
 | Область | Сценарии |
 |---|---|
 | `domain/block` | parse/serialize `Mine Related Notes`, raw slug input, wikilink input, malformed list |
-| `storage/index` | related notes stored on block, inserted into `wikilinks`, returned by `get_block` |
+| `storage/index` | related notes stored on block, inserted into `wikilinks`, returned by `get_element` |
 | `commands/blocks` | successful image extraction, source article untouched, shared media reference, no copied media file, delete extracted block leaves shared media, related notes, unsupported remote media, missing media, non-referenced media |
 | rename | in-app rename source note rewrites `Mine Related Notes` in extracted block |
 

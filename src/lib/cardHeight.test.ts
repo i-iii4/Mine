@@ -7,11 +7,11 @@ import {
   computeFeedPlaybackSurfaceEnvelope,
 } from "./cardHeight";
 import { PROVISIONAL_MEDIA_ASPECT } from "./cardAspect";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import { lightBlock } from "@/test/blocks";
 
-function cardKindForBlockType(blockType: LightBlock["block_type"]): LightBlock["card_kind"] {
+function cardKindForBlockType(blockType: LightElement["frontmatter_type"]): LightElement["element_kind"] {
   return blockType === "article"
     ? "article"
     : blockType === "link"
@@ -21,12 +21,12 @@ function cardKindForBlockType(blockType: LightBlock["block_type"]): LightBlock["
       : "media";
 }
 
-function makeBlock(overrides: Partial<LightBlock> & { block_type: LightBlock["block_type"] }): LightBlock {
-  const cardKind = overrides.card_kind ?? cardKindForBlockType(overrides.block_type);
+function makeBlock(overrides: Partial<LightElement> & { frontmatter_type: LightElement["frontmatter_type"] }): LightElement {
+  const cardKind = overrides.element_kind ?? cardKindForBlockType(overrides.frontmatter_type);
   return lightBlock({
     id: 1,
     slug: "test",
-    card_kind: cardKind,
+    element_kind: cardKind,
     title: null,
     url: null,
     media_file: null,
@@ -49,12 +49,12 @@ function makeBlock(overrides: Partial<LightBlock> & { block_type: LightBlock["bl
 function pageLink(options: {
   source: [number, number];
   artifact: [number, number] | null;
-}): LightBlock {
+}): LightElement {
   const [sourceWidth, sourceHeight] = options.source;
   const artifactWidth = options.artifact?.[0] ?? null;
   const artifactHeight = options.artifact?.[1] ?? null;
   return makeBlock({
-    block_type: "link",
+    frontmatter_type: "link",
     title: "A page",
     url: "https://example.com/page",
     preview_manifest: JSON.stringify({
@@ -138,7 +138,7 @@ const ONE_LINE: WordWidths = {
 describe("computeCardHeight — image", () => {
   it("reserves height from the artifact ratio", () => {
     const block = makeBlock({
-      block_type: "image",
+      frontmatter_type: "image",
       media_file: "photo.jpg",
       // Stale source metadata that disagrees with the artifact.
       width: 1000,
@@ -152,7 +152,7 @@ describe("computeCardHeight — image", () => {
 
   it("keeps a tall portrait whole up to the clamp", () => {
     const block = makeBlock({
-      block_type: "image",
+      frontmatter_type: "image",
       media_file: "photo.jpg",
       preview_manifest: artifactManifest(506, 640),
     });
@@ -164,7 +164,7 @@ describe("computeCardHeight — image", () => {
 
   it("clamps a panorama to twice its width instead of collapsing it", () => {
     const block = makeBlock({
-      block_type: "image",
+      frontmatter_type: "image",
       media_file: "photo.jpg",
       preview_manifest: artifactManifest(2000, 100),
     });
@@ -174,7 +174,7 @@ describe("computeCardHeight — image", () => {
 
   it("clamps a scroll-shaped screenshot to twice its height", () => {
     const block = makeBlock({
-      block_type: "image",
+      frontmatter_type: "image",
       media_file: "photo.jpg",
       preview_manifest: artifactManifest(100, 2000),
     });
@@ -184,7 +184,7 @@ describe("computeCardHeight — image", () => {
 
   it("still honours the interactive floor on very narrow columns", () => {
     const block = makeBlock({
-      block_type: "image",
+      frontmatter_type: "image",
       media_file: "photo.jpg",
       preview_manifest: artifactManifest(2000, 100),
     });
@@ -193,7 +193,7 @@ describe("computeCardHeight — image", () => {
   });
 
   it("reserves the provisional envelope while the artifact is not measured", () => {
-    const block = makeBlock({ block_type: "image", width: null, height: null, thumbnail: "thumb.jpg" });
+    const block = makeBlock({ frontmatter_type: "image", width: null, height: null, thumbnail: "thumb.jpg" });
     expect(computeCardHeight(block, 280, null)).toBe(Math.round(278 / PROVISIONAL_MEDIA_ASPECT) + CARD_BORDER);
   });
 
@@ -201,14 +201,14 @@ describe("computeCardHeight — image", () => {
   // until the artifact is measured, the envelope takes the shape the row
   // declares, clamped like any media; the measured artifact then wins.
   it("reserves the envelope at the shape the row declares while the artifact is not measured", () => {
-    const portrait = makeBlock({ block_type: "image", width: 600, height: 900, thumbnail: "thumb.jpg" });
+    const portrait = makeBlock({ frontmatter_type: "image", width: 600, height: 900, thumbnail: "thumb.jpg" });
     expect(computeCardHeight(portrait, 280, null)).toBe(Math.round(278 / (600 / 900)) + CARD_BORDER);
 
-    const strip = makeBlock({ block_type: "image", width: 100, height: 1000, thumbnail: "thumb.jpg" });
+    const strip = makeBlock({ frontmatter_type: "image", width: 100, height: 1000, thumbnail: "thumb.jpg" });
     expect(computeCardHeight(strip, 280, null)).toBe(Math.round(278 / (1 / 2)) + CARD_BORDER);
 
     const measured = makeBlock({
-      block_type: "image",
+      frontmatter_type: "image",
       media_file: "photo.jpg",
       width: 600,
       height: 900,
@@ -217,10 +217,10 @@ describe("computeCardHeight — image", () => {
     expect(computeCardHeight(measured, 280, null)).toBe(Math.round(278 / 2) + CARD_BORDER);
   });
 
-  it("uses card_kind media with image metadata even when legacy type says article", () => {
+  it("uses element_kind media with image metadata even when legacy type says article", () => {
     const block = makeBlock({
-      card_kind: "media",
-      block_type: "article",
+      element_kind: "media",
+      frontmatter_type: "article",
       media_file: "photo.jpg",
       width: 1600,
       height: 900,
@@ -257,7 +257,7 @@ function videoPosterManifest(width: number, height: number, previewWidth: number
 
 describe("computeCardHeight — video / link / file", () => {
   it("video without a poster yet keeps the provisional 16:9 envelope", () => {
-    const block = makeBlock({ block_type: "video", media_file: "clip.mp4" });
+    const block = makeBlock({ frontmatter_type: "video", media_file: "clip.mp4" });
     // inner width 320 - 2 = 318; height = round(318 * 9/16) + border
     expect(computeCardHeight(block, 320, null)).toBe(
       Math.round(318 * 9 / 16) + CARD_BORDER,
@@ -267,7 +267,7 @@ describe("computeCardHeight — video / link / file", () => {
   it("a video card takes its poster's shape, not a fixed 16:9 slot (30.09.2026)", () => {
     // The square video restored from Orphans: 1080×1080, poster 640×640.
     const square = makeBlock({
-      block_type: "video",
+      frontmatter_type: "video",
       media_file: "clip.mp4",
       preview_manifest: videoPosterManifest(1080, 1080, 640, 640),
     });
@@ -276,7 +276,7 @@ describe("computeCardHeight — video / link / file", () => {
 
     // A vertical 4:5 video stands taller than wide.
     const vertical = makeBlock({
-      block_type: "video",
+      frontmatter_type: "video",
       media_file: "clip.mp4",
       preview_manifest: videoPosterManifest(2160, 2700, 512, 640),
     });
@@ -284,7 +284,7 @@ describe("computeCardHeight — video / link / file", () => {
 
     // A 9:16 phone video fits inside the card limits whole.
     const phone = makeBlock({
-      block_type: "video",
+      frontmatter_type: "video",
       media_file: "clip.mp4",
       preview_manifest: videoPosterManifest(1080, 1920, 360, 640),
     });
@@ -292,7 +292,7 @@ describe("computeCardHeight — video / link / file", () => {
 
     // Narrower than 1:2 stops at the card limit.
     const strip = makeBlock({
-      block_type: "video",
+      frontmatter_type: "video",
       media_file: "clip.mp4",
       preview_manifest: videoPosterManifest(360, 1080, 214, 640),
     });
@@ -312,23 +312,23 @@ describe("computeCardHeight — video / link / file", () => {
 
   it("metadata-only link uses text-card geometry", () => {
     const link = makeBlock({
-      block_type: "link",
-      card_kind: "link",
+      frontmatter_type: "link",
+      element_kind: "link",
       title: "AI 2027",
       url: "https://ai-2027.com/race",
     });
     const article = makeBlock({
-      block_type: "article",
-      card_kind: "article",
+      frontmatter_type: "article",
+      element_kind: "article",
       title: "AI 2027",
     });
     expect(computeCardHeight(link, 320, null)).toBe(computeCardHeight(article, 320, null));
   });
 
   it.each([
-    ["a file without a preview", () => makeBlock({ block_type: "file", media_file: "archive.zip" })],
-    ["a link without a picture, title or description", () => makeBlock({ block_type: "link", url: "https://example.com/bare" })],
-    ["a note with an empty body", () => makeBlock({ block_type: "article", body: "" })],
+    ["a file without a preview", () => makeBlock({ frontmatter_type: "file", media_file: "archive.zip" })],
+    ["a link without a picture, title or description", () => makeBlock({ frontmatter_type: "link", url: "https://example.com/bare" })],
+    ["a note with an empty body", () => makeBlock({ frontmatter_type: "article", body: "" })],
   ])("gives %s, a card without content, the minimum height alone (Е8, Е9)", (_card, make) => {
     for (const column of [280, 500]) {
       for (const show of ["cards", "media"] as const) {
@@ -340,7 +340,7 @@ describe("computeCardHeight — video / link / file", () => {
 
 describe("computeFeedPlaybackSurfaceEnvelope", () => {
   it("returns the dedicated video surface inside the bordered card frame", () => {
-    const block = makeBlock({ block_type: "video", media_file: "clip.mp4" });
+    const block = makeBlock({ frontmatter_type: "video", media_file: "clip.mp4" });
     expect(computeFeedPlaybackSurfaceEnvelope(block, 320)).toEqual({
       topOffsetPx: 1,
       heightPx: Math.round(318 * 9 / 16),
@@ -349,7 +349,7 @@ describe("computeFeedPlaybackSurfaceEnvelope", () => {
 
   it("returns the media-first surface for single-video article cards", () => {
     const block = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Glass browser",
       body: "hello\n![](clip.mp4)",
       media_urls: "[\"clip.mp4\"]",
@@ -394,7 +394,7 @@ describe("computeFeedPlaybackSurfaceEnvelope", () => {
 
   it("returns null for multi-media galleries", () => {
     const block = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://x.com/a/status/1",
       body: "hello\n![](clip.mp4)\n![](still.jpg)",
       media_urls: "[\"clip.mp4\",\"still.jpg\"]",
@@ -430,10 +430,10 @@ describe("computeFeedPlaybackSurfaceEnvelope", () => {
     expect(computeFeedPlaybackSurfaceEnvelope(block, 280)).toBeNull();
   });
 
-  it("does not use legacy video type when card_kind is article", () => {
+  it("does not use legacy video type when element_kind is article", () => {
     const block = makeBlock({
-      card_kind: "article",
-      block_type: "video",
+      element_kind: "article",
+      frontmatter_type: "video",
       body: "Plain article",
       media_file: "clip.mp4",
     });
@@ -453,19 +453,19 @@ describe("computeCardHeight — article", () => {
   };
 
   it("returns positive height with word widths", () => {
-    const block = makeBlock({ block_type: "article", title: "T", body: "b" });
+    const block = makeBlock({ frontmatter_type: "article", title: "T", body: "b" });
     const h = computeCardHeight(block, 280, wordWidths);
     expect(h).toBeGreaterThan(0);
   });
 
   it("returns positive height without word widths (fallback)", () => {
-    const block = makeBlock({ block_type: "article", title: "T", body: "b" });
+    const block = makeBlock({ frontmatter_type: "article", title: "T", body: "b" });
     const h = computeCardHeight(block, 280, null);
     expect(h).toBeGreaterThan(0);
   });
 
   it("fallback height reserves at least as much space as measured height", () => {
-    const block = makeBlock({ block_type: "article", title: "Long title", body: "Long body" });
+    const block = makeBlock({ frontmatter_type: "article", title: "Long title", body: "Long body" });
     const fallback = computeCardHeight(block, 280, null);
     const measured = computeCardHeight(block, 280, wordWidths);
     expect(fallback).toBeGreaterThanOrEqual(measured);
@@ -473,7 +473,7 @@ describe("computeCardHeight — article", () => {
 
   it("article with a ready derived preview is taller than without", () => {
     const withImage = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "T",
       body: "b",
       first_image: "some.jpg",
@@ -481,7 +481,7 @@ describe("computeCardHeight — article", () => {
         "some.jpg": [1200, 800],
       }),
     });
-    const without = makeBlock({ block_type: "article", title: "T", body: "b" });
+    const without = makeBlock({ frontmatter_type: "article", title: "T", body: "b" });
     const a = computeCardHeight(withImage, 280, wordWidths);
     const b = computeCardHeight(without, 280, wordWidths);
     expect(a).toBeGreaterThan(b);
@@ -489,12 +489,12 @@ describe("computeCardHeight — article", () => {
 
   it("article with author is slightly taller", () => {
     const withAuthor = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "T",
       body: "b",
       author: "Somebody",
     });
-    const without = makeBlock({ block_type: "article", title: "T", body: "b" });
+    const without = makeBlock({ frontmatter_type: "article", title: "T", body: "b" });
     expect(
       computeCardHeight(withAuthor, 280, wordWidths),
     ).toBeGreaterThan(computeCardHeight(without, 280, wordWidths));
@@ -513,7 +513,7 @@ describe("computeCardHeight — social", () => {
 
   it("single-media social card uses exact media aspect ratio", () => {
     const block = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://x.com/a/status/1",
       body: "hello\n![](photo.jpg)",
       media_dimensions: "{\"photo.jpg\":[1200,800]}",
@@ -528,14 +528,14 @@ describe("computeCardHeight — social", () => {
 
   it("grid social card with 4 items is taller than with 2 items", () => {
     const two = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://instagram.com/p/1",
       body: "hello\n![](a.jpg)\n![](b.jpg)",
       media_urls: "[\"a.jpg\",\"b.jpg\"]",
       preview_manifest: derivedPreviewManifest(["a.jpg", "b.jpg"]),
     });
     const four = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://instagram.com/p/1",
       body: "hello\n![](a.jpg)\n![](b.jpg)\n![](c.jpg)\n![](d.jpg)",
       media_urls: "[\"a.jpg\",\"b.jpg\",\"c.jpg\",\"d.jpg\"]",
@@ -546,7 +546,7 @@ describe("computeCardHeight — social", () => {
 
   it("keeps the text-stack gap under social media even when byline is the first text block", () => {
     const block = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://instagram.com/p/1",
       author: "@artist",
       body: "![](a.jpg)\n![](b.jpg)",
@@ -570,7 +570,7 @@ describe("computeCardHeight — social", () => {
       previewNoSpaceBefore: Array.from({ length: 10 }, () => false),
     };
     const post = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://x.com/a/status/2",
       body: "Ten long words",
       preview_text: "Ten long words",
@@ -581,7 +581,7 @@ describe("computeCardHeight — social", () => {
 
   it("enforces the interactive minimum for empty social cards", () => {
     const block = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://x.com/a/status/1",
       body: "",
     });
@@ -592,7 +592,7 @@ describe("computeCardHeight — social", () => {
 
 describe("computeCardHeight — determinism", () => {
   it("same inputs always produce same output", () => {
-    const block = makeBlock({ block_type: "image", width: 1000, height: 600 });
+    const block = makeBlock({ frontmatter_type: "image", width: 1000, height: 600 });
     const h1 = computeCardHeight(block, 280, null);
     const h2 = computeCardHeight(block, 280, null);
     const h3 = computeCardHeight(block, 280, null);
@@ -611,7 +611,7 @@ describe("card presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
     previewNoSpaceBefore: [],
   };
   const picture = () => makeBlock({
-    block_type: "image",
+    frontmatter_type: "image",
     media_file: "photo.jpg",
     fallback_label: "Sunset",
     preview_manifest: artifactManifest(640, 480),
@@ -619,7 +619,7 @@ describe("card presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
 
   it("Cards lays a picture out exactly as the post card it looks like", () => {
     const post = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Sunset",
       body: "![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -645,7 +645,7 @@ describe("card presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
       previewNoSpaceBefore: [false, false, false],
     };
     const described = makeBlock({
-      block_type: "image",
+      frontmatter_type: "image",
       media_file: "photo.jpg",
       fallback_label: "Sunset",
       content_heading: "Sunset",
@@ -654,7 +654,7 @@ describe("card presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
       preview_manifest: artifactManifest(640, 480),
     });
     const post = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Sunset",
       body: "Evening over the bay\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -695,7 +695,7 @@ describe("card presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
 
   it("Media gives a post exactly the height of its picture alone", () => {
     const post = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "A post with words",
       body: "Some words\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -709,7 +709,7 @@ describe("card presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
 
   it("Media plays a post's single video over the whole card", () => {
     const post = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Clip",
       body: "words\n\n![](clip.mp4)",
       media_urls: "[\"clip.mp4\"]",
@@ -735,7 +735,7 @@ describe("card presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
 
 describe("Media Only heights (SPEC_FEED_DISPLAY.md, Д15, Д31)", () => {
   const videoPost = () => makeBlock({
-    block_type: "article", title: "Clip", body: "words\n\n![](clip.mp4)", media_urls: "[\"clip.mp4\"]",
+    frontmatter_type: "article", title: "Clip", body: "words\n\n![](clip.mp4)", media_urls: "[\"clip.mp4\"]",
     preview_manifest: JSON.stringify({
       kind: "video_poster", primary_preview_path: "test.jpg", width: 1080, height: 1080,
       preview_width: 640, preview_height: 640,
@@ -747,13 +747,13 @@ describe("Media Only heights (SPEC_FEED_DISPLAY.md, Д15, Д31)", () => {
     }),
   });
   const cards = [
-    makeBlock({ block_type: "image", media_file: "photo.jpg", content_heading: "Sunset", preview_text: "Evening", preview_manifest: artifactManifest(640, 480) }),
-    makeBlock({ block_type: "article", title: "A post", body: "Words\n\n![](photo.jpg)", media_urls: "[\"photo.jpg\"]", author: "@someone", preview_manifest: artifactManifest(640, 480) }),
+    makeBlock({ frontmatter_type: "image", media_file: "photo.jpg", content_heading: "Sunset", preview_text: "Evening", preview_manifest: artifactManifest(640, 480) }),
+    makeBlock({ frontmatter_type: "article", title: "A post", body: "Words\n\n![](photo.jpg)", media_urls: "[\"photo.jpg\"]", author: "@someone", preview_manifest: artifactManifest(640, 480) }),
     pageLink({ source: [1200, 630], artifact: [600, 900] }),
     pageLink({ source: [1200, 630], artifact: null }),
     videoPost(),
-    makeBlock({ block_type: "article", title: "Only words", body: "Just text", preview_text: "Just text" }),
-    makeBlock({ block_type: "link", url: "https://example.com/bare" }),
+    makeBlock({ frontmatter_type: "article", title: "Only words", body: "Just text", preview_text: "Just text" }),
+    makeBlock({ frontmatter_type: "link", url: "https://example.com/bare" }),
   ];
 
   it("reserves every card exactly the height Text on Hover reserves, with or without word metrics", () => {
@@ -809,7 +809,7 @@ describe("post card geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
   it("plays a post's single video over its media, right under the border (Д24)", () => {
     for (const post of [
       makeBlock({
-        block_type: "article",
+        frontmatter_type: "article",
         title: "Clip",
         body: "words\n\n![](clip.mp4)",
         media_urls: "[\"clip.mp4\"]",
@@ -818,7 +818,7 @@ describe("post card geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
         feed_playback: playback,
       }),
       makeBlock({
-        block_type: "article",
+        frontmatter_type: "article",
         url: "https://x.com/someone/status/1",
         body: "![](clip.mp4)",
         media_urls: "[\"clip.mp4\"]",
@@ -844,7 +844,7 @@ describe("post card geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
       previewNoSpaceBefore: [false, false, false],
     };
     const post = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Sunset",
       body: "Evening over the bay\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -867,7 +867,7 @@ describe("post card geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
       previewNoSpaceBefore: [false, false],
     };
     const article = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Sunset",
       body: "Evening over the bay\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -879,7 +879,7 @@ describe("post card geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
     );
 
     const xPost = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://x.com/someone/status/1",
       body: "Evening over the bay\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -903,7 +903,7 @@ describe("post card geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
       previewNoSpaceBefore: [false, false, false],
     };
     const text = makeBlock({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Only words",
       body: "Evening over the bay",
       preview_text: "Evening over the bay",
@@ -925,7 +925,7 @@ describe("text under media on a narrow column (SPEC_NARROW_WINDOW.md, У14)", ()
     previewNoSpaceBefore: Array.from({ length: 10 }, () => false),
   };
   const post = (manifest: string | null) => makeBlock({
-    block_type: "article",
+    frontmatter_type: "article",
     url: "https://x.com/a/status/3",
     body: "Ten long words",
     preview_text: "Ten long words",

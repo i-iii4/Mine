@@ -70,11 +70,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { MODAL_DETAIL_CLASS, MODAL_ERROR_CLASS } from "@/components/ui/modal-window";
 import type {
-  CardAssociationGroup,
-  CardKind,
+  ElementAssociationGroup,
+  ElementKind,
   DeleteMediaAssetPlan,
-  IndexedBlock,
-  LightBlock,
+  IndexedElement,
+  LightElement,
   MediaAssetRef,
   MenuAction,
   MenuAnswer,
@@ -223,7 +223,7 @@ const HOVER_CARD_VIEWPORT_MARGIN = 16;
 const TEXT_SELECTION_ACTION_BAR_FALLBACK_WIDTH_PX = 296;
 
 interface DetailProps {
-  block: LightBlock | IndexedBlock;
+  block: LightElement | IndexedElement;
   scrollAnchor?: string | null;
   vaultPath: string;
   thumbsRootPath?: string;
@@ -238,7 +238,7 @@ interface DetailProps {
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
   onCreateAndAssign: (tag: string, blockSlug: string) => void;
   onTagsChanged: () => void;
-  onRequestRename: (block: LightBlock | IndexedBlock) => void;
+  onRequestRename: (block: LightElement | IndexedElement) => void;
   onRequestDelete: (slug: string) => void;
   onCreateMediaAssetCard?: (asset: MediaAssetRef, tag: string) => Promise<void>;
   onCreateChannelAndMediaAssetCard?: (asset: MediaAssetRef, tag: string) => Promise<void>;
@@ -266,7 +266,7 @@ interface DetailProps {
   onRelatedKeys?: (keys: RelatedKeys | null) => void;
 }
 
-function isIndexedBlock(block: LightBlock | IndexedBlock): block is IndexedBlock {
+function isIndexedBlock(block: LightElement | IndexedElement): block is IndexedElement {
   return "tags" in block;
 }
 
@@ -287,7 +287,7 @@ export const ONLY_TEXT_BEGINNING_SHOWN = "The open element shows only the beginn
 /// Only the feed's light shape carries this: a block fetched by slug does not
 /// know where its media currently lives, and absence means nothing claims it
 /// is in the cloud. See SPEC_CLOUD_STORAGE.md Х5.
-function isContentInCloud(block: LightBlock | IndexedBlock): boolean {
+function isContentInCloud(block: LightElement | IndexedElement): boolean {
   return "content_in_cloud" in block && block.content_in_cloud === true;
 }
 
@@ -368,7 +368,7 @@ function getElementLayoutWidth(node: HTMLElement): number {
  * another proportion (Р6): the width follows the frame the reader sees.
  */
 export function detailContentFullWidth(
-  block: LightBlock | IndexedBlock,
+  block: LightElement | IndexedElement,
   viewportHeight: number,
   pictureOwnSize: DetailMediaSize | null = null,
 ): number {
@@ -391,7 +391,7 @@ interface LonePictureOwnSize {
  *  `null` when the content is anything else (text, a video with text under
  *  it, the YouTube player) or the record has no size. */
 function loneMediaSize(
-  block: LightBlock | IndexedBlock,
+  block: LightElement | IndexedElement,
   pictureOwnSize: DetailMediaSize | null,
 ): DetailMediaSize | null {
   const content = deriveCardContent(block);
@@ -480,7 +480,7 @@ export function Detail({
   sizedBy = "window",
   onRelatedKeys,
 }: DetailProps) {
-  const [fullBlock, setFullBlock] = useState<IndexedBlock | null>(
+  const [fullBlock, setFullBlock] = useState<IndexedElement | null>(
     isIndexedBlock(block) ? block : null,
   );
   // The card the reading mode's derivations read (SPEC_EDITING.md, Л14):
@@ -488,7 +488,7 @@ export function Detail({
   // writes, which come on every keystroke while the editor holds the text.
   // The lead media, the content's kind and width and the article's own data
   // are derived from it, so a keystroke goes through none of the body.
-  const [readingCard, setReadingCard] = useState<LightBlock | IndexedBlock>(block);
+  const [readingCard, setReadingCard] = useState<LightElement | IndexedElement>(block);
   const [topMenuRequestSequence, setTopMenuRequestSequence] = useState(0);
   const [topMenuOpen, setTopMenuOpen] = useState(false);
   const displayBlock = fullBlock ?? block;
@@ -585,7 +585,7 @@ export function Detail({
   // In the card's window the whole file lands once the window rests, and the
   // window waits a moment for it before it starts (detailMotionGate.ts).
   const motionGate = useDetailMotionGate();
-  const refreshFullBlock = useCallback((slug: string, shown: LightBlock | IndexedBlock) => {
+  const refreshFullBlock = useCallback((slug: string, shown: LightElement | IndexedElement) => {
     void motionGate.track(getBlock(slug)).then(
       (full) => {
         if (!full || currentBlockSlugRef.current !== slug) {
@@ -618,7 +618,7 @@ export function Detail({
   // A task box wrote the file: the card read anew carries the new body and
   // its hash (SPEC_READING_MODE.md, Ч12.3). A write that found the file
   // changed reads it again.
-  const handleBodyWritten = useCallback((written: IndexedBlock) => {
+  const handleBodyWritten = useCallback((written: IndexedElement) => {
     if (currentBlockSlugRef.current !== written.slug) return;
     setFullBlock(written);
     setReadingCard(written);
@@ -626,7 +626,7 @@ export function Detail({
   // The editor wrote its text: the card's fields follow it (the panel, the
   // chrome, Л3.7); the reading mode's derivations keep the card they read
   // (Л14), the editor holds the text.
-  const handleEditedBodyWritten = useCallback((written: IndexedBlock) => {
+  const handleEditedBodyWritten = useCallback((written: IndexedElement) => {
     if (currentBlockSlugRef.current === written.slug) setFullBlock(written);
   }, []);
   // A check of the reading surface turned the editor off: the card is the
@@ -927,8 +927,8 @@ export function Detail({
 // ─── Metadata panel ─────────────────────────────────────────────────────────
 
 interface MetadataPanelProps {
-  block: LightBlock | IndexedBlock;
-  fullBlock: IndexedBlock | null;
+  block: LightElement | IndexedElement;
+  fullBlock: IndexedElement | null;
   formattedDate: string;
   vaultPath: string;
   thumbsRootPath?: string;
@@ -936,7 +936,7 @@ interface MetadataPanelProps {
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
   onCreateAndAssign: (tag: string, blockSlug: string) => void;
-  onRequestRename: (block: LightBlock | IndexedBlock) => void;
+  onRequestRename: (block: LightElement | IndexedElement) => void;
   onRequestDelete: (slug: string) => void;
   onOpenRelatedNote: (slug: string) => void;
   onOpenAuthorFeed?: (author: string) => void;
@@ -970,7 +970,7 @@ function MetadataPanel({
   // The pointer's speed over the panel's rows, for their preview window.
   const rowPointer = useHoverIntent();
   // The one preview window over the rows, as the sidebar's (С7.11).
-  const rowPreview = useHoverPreviewWindow<HoverPreviewElementTarget, LightBlock | IndexedBlock>({
+  const rowPreview = useHoverPreviewWindow<HoverPreviewElementTarget, LightElement | IndexedElement>({
     intent: rowPointer,
     readCard: getBlock,
     place: hoverPreviewBesidePanel(() => detailPanelBox(panelSectionsRef.current), "before"),
@@ -1008,7 +1008,7 @@ function MetadataPanel({
   );
   const associationGroups = useCardAssociations(displayBlock.slug, associationExclusions);
   const resolvedThumbsRoot = thumbsRootPath ?? fallbackThumbsRoot(vaultPath);
-  const [relatedNoteBlocks, setRelatedNoteBlocks] = useState<Map<string, IndexedBlock | null> | null>(null);
+  const [relatedNoteBlocks, setRelatedNoteBlocks] = useState<Map<string, IndexedElement | null> | null>(null);
   const motionGate = useDetailMotionGate();
 
   useEffect(() => {
@@ -1068,7 +1068,7 @@ function MetadataPanel({
     displayBlock.slug,
     isIndexedBlock(displayBlock),
     ...relatedNotes.map((note) => `${note}:${relatedNoteBlocks?.get(baseRelatedNoteSlug(note)) ? 1 : 0}`),
-    ...associationGroups.flatMap((group) => [group.kind, ...group.blocks.map((associated) => associated.slug)]),
+    ...associationGroups.flatMap((group) => [group.kind, ...group.elements.map((associated) => associated.slug)]),
   ].join("\u0000"), [associationGroups, displayBlock, relatedNoteBlocks, relatedNotes]);
 
   useLayoutEffect(() => {
@@ -1119,7 +1119,7 @@ function MetadataPanel({
         {ARTICLE_AUDIO_ENABLED && (
           <ArticleAudioControls
             slug={displayBlock.slug}
-            blockType={displayBlock.card_kind === "article" ? "article" : displayBlock.card_kind}
+            blockType={displayBlock.element_kind === "article" ? "article" : displayBlock.element_kind}
             url={displayBlock.url}
           />
         )}
@@ -1294,7 +1294,7 @@ function DetailActionRow({
   onToggleTag,
   onCreateAndAssign,
 }: {
-  block: LightBlock | IndexedBlock;
+  block: LightElement | IndexedElement;
   tags: TagCount[];
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
@@ -1354,7 +1354,7 @@ interface PanelRowsProps {
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
   onCreateAndAssign: (tag: string, blockSlug: string) => void;
-  onRequestRename: (block: LightBlock | IndexedBlock) => void;
+  onRequestRename: (block: LightElement | IndexedElement) => void;
   onRequestDelete: (slug: string) => void;
   /** Opens the card of a row. */
   onOpenRow: (slug: string) => void;
@@ -1376,7 +1376,7 @@ interface PanelRowsProps {
  *  card is not read or when the link names no card. */
 interface PanelRow {
   slug: string;
-  block: LightBlock | IndexedBlock | null;
+  block: LightElement | IndexedElement | null;
 }
 
 /**
@@ -1530,7 +1530,7 @@ function RelatedNotesSection({
   ...rowProps
 }: PanelRowsProps & {
   relatedNotes: string[];
-  relatedNoteBlocks: Map<string, IndexedBlock | null> | null;
+  relatedNoteBlocks: Map<string, IndexedElement | null> | null;
 }) {
   const rows = relatedNotes.map((note) => {
     const slug = baseRelatedNoteSlug(note);
@@ -1559,7 +1559,7 @@ function CardAssociationSection({
   onOpenAuthorFeed,
   ...rowProps
 }: PanelRowsProps & {
-  group: CardAssociationGroup;
+  group: ElementAssociationGroup;
   onOpenAuthorFeed?: (author: string) => void;
 }) {
   const heading = associationHeading(group);
@@ -1594,7 +1594,7 @@ function CardAssociationSection({
       </div>
       <PanelCardRows
         listKey={group.kind}
-        rows={group.blocks.map((block) => ({ slug: block.slug, block }))}
+        rows={group.elements.map((block) => ({ slug: block.slug, block }))}
         kind="association"
         {...rowProps}
       />
@@ -1618,7 +1618,7 @@ function CardReferenceList({
   referencePointer,
 }: {
   references: string[];
-  referenceBlocks: Map<string, IndexedBlock | null> | null;
+  referenceBlocks: Map<string, IndexedElement | null> | null;
   fallbackLabels: Map<string, string>;
   resolvedThumbsRoot: string;
   onOpenReference: (slug: string) => void;
@@ -1686,7 +1686,7 @@ function CardReferenceList({
   );
 }
 
-function getIndexWarning(block: LightBlock | IndexedBlock): string | null {
+function getIndexWarning(block: LightElement | IndexedElement): string | null {
   return "index_warning" in block ? block.index_warning ?? null : null;
 }
 
@@ -1821,7 +1821,7 @@ function bodyHasMoreThanEmbed(
 }
 
 /** The card's own file when it is a local video. */
-function primaryLocalVideoRef(block: LightBlock | IndexedBlock): string | null {
+function primaryLocalVideoRef(block: LightElement | IndexedElement): string | null {
   return block.media_file
     && !isSafeUrl(block.media_file)
     && /\.(?:mp4|webm|m4v|mov)$/i.test(block.media_file)
@@ -1832,7 +1832,7 @@ function primaryLocalVideoRef(block: LightBlock | IndexedBlock): string | null {
 /** Whether the open card plays its YouTube source in the player: the card
  *  has neither a local video file nor a video in its body. */
 function playsYoutubeSource(
-  block: LightBlock | IndexedBlock,
+  block: LightElement | IndexedElement,
   bodyVideoReferences: string[],
 ): boolean {
   return parseYoutubeSource(block.url) !== null
@@ -1853,7 +1853,7 @@ interface VideoCardLead {
 }
 
 function videoCardLead(
-  block: LightBlock | IndexedBlock,
+  block: LightElement | IndexedElement,
   content: CardContent,
   body: string,
   manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
@@ -1876,7 +1876,7 @@ function videoCardLead(
 /** A video's size as the record knows it (Р6): its tile in the preview
  *  manifest, else the card's own size when it is the card's file. */
 function recordedVideoSize(
-  block: LightBlock | IndexedBlock,
+  block: LightElement | IndexedElement,
   manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
   sourcePath: string | null,
 ): DetailMediaSize | null {
@@ -1930,7 +1930,7 @@ function detailPreviewImageSource({
   vaultPath,
   thumbsRootPath,
 }: {
-  block: LightBlock | IndexedBlock;
+  block: LightElement | IndexedElement;
   previewManifest: ReturnType<typeof normalizeDetailPreviewManifest>;
   vaultPath: string;
   thumbsRootPath: string;
@@ -1954,7 +1954,7 @@ function detailBackingPreviewSource({
   previewManifest,
   thumbsRootPath,
 }: {
-  block: LightBlock | IndexedBlock;
+  block: LightElement | IndexedElement;
   previewManifest: ReturnType<typeof normalizeDetailPreviewManifest>;
   thumbsRootPath: string;
 }): string | null {
@@ -1992,10 +1992,10 @@ function BlockContent({
   onEditedBodyWritten,
   onBodyStale,
 }: {
-  block: LightBlock | IndexedBlock;
-  fullBlock: IndexedBlock | null;
+  block: LightElement | IndexedElement;
+  fullBlock: IndexedElement | null;
   /** The card the reading mode's derivations read (Л14). */
-  readingCard: LightBlock | IndexedBlock;
+  readingCard: LightElement | IndexedElement;
   scrollAnchor?: string | null;
   vaultPath: string;
   thumbsRootPath?: string;
@@ -2019,9 +2019,9 @@ function BlockContent({
   /** The lone picture corrected its record's size (Р6). */
   onLonePictureOwnSize: (own: LonePictureOwnSize) => void;
   /** A task write changed the file: the card read anew (Ч12.3). */
-  onBodyWritten: (block: IndexedBlock) => void;
+  onBodyWritten: (block: IndexedElement) => void;
   /** The editor wrote its text: the card read anew (Л3.7). */
-  onEditedBodyWritten: (block: IndexedBlock) => void;
+  onEditedBodyWritten: (block: IndexedElement) => void;
   /** A task write found the file changed: read the body again. */
   onBodyStale: () => void;
 }) {
@@ -2043,7 +2043,7 @@ function BlockContent({
   // read by Detail, which reports a read that fails); until then the feed's
   // start of it.
   const body = readingCard.body;
-  const description = "description" in block ? (block as IndexedBlock).description : null;
+  const description = "description" in block ? (block as IndexedElement).description : null;
   const displayTitle = getDisplayTitle(block);
   const navigationLabel = getNavigationLabel(block);
   const sourceVideo = parseYoutubeSource(block.url);
@@ -2066,7 +2066,7 @@ function BlockContent({
     />
   ) : null;
 
-  switch (block.card_kind) {
+  switch (block.element_kind) {
     case "article": {
       return (
         <div>
@@ -2099,7 +2099,7 @@ function BlockContent({
             </div>
           ) : sourcePlayer}
           <ArticleBody
-            cardKind={block.card_kind}
+            cardKind={block.element_kind}
             body={body}
             vaultPath={vaultPath}
             thumbsRootPath={resolvedThumbsRoot}
@@ -2132,7 +2132,7 @@ function BlockContent({
         return (
           <div>
             <ArticleBody
-              cardKind={block.card_kind}
+              cardKind={block.element_kind}
               body={body}
               vaultPath={vaultPath}
               thumbsRootPath={resolvedThumbsRoot}
@@ -2326,7 +2326,7 @@ function BlockContent({
             {showBody && (
               <div className="p-6">
                 <ArticleBody
-                  cardKind={block.card_kind}
+                  cardKind={block.element_kind}
                   omittedEmbed={omittedEmbed}
                   body={body}
                   vaultPath={vaultPath}
@@ -2388,7 +2388,7 @@ function DetailLinkPage({
   description,
   onOpenImagePreview,
 }: {
-  block: LightBlock | IndexedBlock;
+  block: LightElement | IndexedElement;
   previewManifest: ReturnType<typeof normalizeDetailPreviewManifest>;
   vaultPath: string;
   thumbsRootPath: string;
@@ -2965,7 +2965,7 @@ function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
     // Create Element's picker: a new card of the file, in the collection
     // chosen or in none. The card made closes the menu it was chosen in,
     // unless that one closed meanwhile: a menu opened since stays.
-    if (action.kind !== "widget" || action.action.kind !== "create_card") return { kind: "done" };
+    if (action.kind !== "widget" || action.action.kind !== "create_element") return { kind: "done" };
     const { collection, new_collection: create } = action.action;
     const opening = openingRef.current;
     try {
@@ -3416,7 +3416,7 @@ function MediaAssetReferenceCards({
       ),
     [references],
   );
-  const [relatedNoteBlocks, setRelatedNoteBlocks] = useState<Map<string, IndexedBlock | null> | null>(null);
+  const [relatedNoteBlocks, setRelatedNoteBlocks] = useState<Map<string, IndexedElement | null> | null>(null);
   const motionGate = useDetailMotionGate();
   const [hoveredRelatedNote, setHoveredRelatedNote] = useState<HoveredRelatedNote | null>(null);
   const [hoverPreviewPosition, setHoverPreviewPosition] = useState<HoverPreviewPosition | null>(null);
@@ -3598,7 +3598,7 @@ function ArticleBody({
   omittedEmbed?: { source: string } | null;
   /** The card's kind: a collection page is never edited (SPEC_EDITING.md,
    *  Л2.5). */
-  cardKind: CardKind;
+  cardKind: ElementKind;
   body: string;
   vaultPath: string;
   thumbsRootPath: string;
@@ -3624,10 +3624,10 @@ function ArticleBody({
   ) => Promise<void>;
   onTextSelectionDelete?: (payload: MineTextSelectionDragPayload) => void | Promise<void>;
   /** A task write changed the file: the card read anew (Ч12.3). */
-  onBodyWritten: (block: IndexedBlock) => void;
+  onBodyWritten: (block: IndexedElement) => void;
   /** The editor wrote its text: the card read anew (Л3.7); the body the
    *  article reads stays (Л14). */
-  onEditedBodyWritten: (block: IndexedBlock) => void;
+  onEditedBodyWritten: (block: IndexedElement) => void;
   /** A task write found the file changed: the card reads its body again. */
   onBodyStale: () => void;
 }) {
@@ -3885,7 +3885,7 @@ function ArticleBody({
   // backend refuses it (in iCloud, read-only, gone: Л2.8, said in the tab's
   // notice), the article stays. The editor follows its note through a rename
   // by itself (Л4.8): it is not keyed by the slug.
-  const surface = noteSurface({ card_kind: cardKind, body_hash: sourceBodyHash }, useContext(NoteEditingSwitch));
+  const surface = noteSurface({ element_kind: cardKind, body_hash: sourceBodyHash }, useContext(NoteEditingSwitch));
   // Where the lead video's embed starts in the body as written: the editor
   // takes it once, when its session opens (Л2.7).
   const omittedEmbedOffset = useMemo(
@@ -4197,7 +4197,7 @@ function TextSelectionActionBar({
   /** The picker's choice: the card is made, then the menu and the bar go.
    *  A card that could not be made keeps both, and the picker says why. */
   const createCard = async (action: MenuAction): Promise<MenuAnswer> => {
-    if (!onCreateCard || action.kind !== "widget" || action.action.kind !== "create_card") return { kind: "done" };
+    if (!onCreateCard || action.kind !== "widget" || action.action.kind !== "create_element") return { kind: "done" };
     const { collection, new_collection: create } = action.action;
     try {
       if (create && collection !== null) await onCreateChannelAndCard(state.payload, collection);
@@ -4766,7 +4766,7 @@ function resolveImageSrc(src: string, vaultPath: string): string {
 }
 
 function mediaAssetFromPrimary(
-  block: LightBlock | IndexedBlock,
+  block: LightElement | IndexedElement,
   mediaKind: MediaAssetRef["media_kind"],
 ): MediaAssetRef | null {
   const mediaRef = block.media_file;

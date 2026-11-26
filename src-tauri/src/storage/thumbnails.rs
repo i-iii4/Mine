@@ -1,6 +1,6 @@
 // Thumbnails: image resize and caching.
 //
-// Generates thumbnail previews for block images.
+// Generates thumbnail previews for element images.
 // Max side = 640px (2x for Retina), saves as JPEG (quality 85).
 // Does not upscale images smaller than max_size.
 //
@@ -16,7 +16,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 use std::time::{Duration, SystemTime};
 
-use crate::domain::block::{derive_title_fields, strip_first_markdown_h1, Block};
+use crate::domain::element::{derive_title_fields, strip_first_markdown_h1, ElementFile};
 use crate::domain::vault::{ThumbLevel, VaultLayout};
 use crate::storage::media_dimensions::PreviewDimensions;
 use crate::storage::preview_plan::{
@@ -28,7 +28,7 @@ use crate::storage::{files, media_refs};
 
 /// Default max side for thumbnails: 640px covers masonry columns up to
 /// ~320px CSS at 2x Retina. Real columns run 220-304+ CSS px, and portrait
-/// content cropped to the card aspect needs headroom above a flat 2x, so the
+/// content cropped to the element aspect needs headroom above a flat 2x, so the
 /// earlier 480px (a strict "240px column × 2x") upscaled in narrow windows.
 pub const DEFAULT_MAX_SIZE: u32 = 640;
 const JPEG_QUALITY: u8 = 85;
@@ -118,7 +118,7 @@ where
 /// Hand the bytes of a cache file to the system: `fsync(2)`. On macOS
 /// `File::sync_all` and `File::sync_data` are both `F_FULLFSYNC`, the wait
 /// for the disk itself, about 8 ms a file against 0,15 ms here; three files a
-/// card made the first preview pass of a space wait for the disk 26 ms of
+/// element made the first preview pass of a space wait for the disk 26 ms of
 /// every 34 (AUDIT_PERFORMANCE.md, Б5). The notes and media of the space keep
 /// the full flush (`files::write_atomically`): they are the person's data.
 #[cfg(unix)]
@@ -160,39 +160,39 @@ pub enum ThumbDiskState {
     Invalid,
 }
 
-/// What thumb file format a block is expected to have on disk. Used
+/// What thumb file format an element is expected to have on disk. Used
 /// by `is_thumb_fresh` to detect stale thumbs that were written by
 /// an older version of the pipeline in a format the current code
 /// wouldn't produce (e.g. pure-text articles that have a JPEG thumb
 /// from pre-PNG-switch days).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExpectedThumb {
-    /// Rust can definitively produce a JPEG from the block's media
+    /// Rust can definitively produce a JPEG from the element's media
     /// (source is sniffed JPEG/PNG/GIF, or H.264 MP4 via openh264).
     /// Only a JPEG thumb is considered fresh.
     OnlyJpeg,
-    /// Block has no usable media — only a text placeholder PNG makes
+    /// Element has no usable media — only a text placeholder PNG makes
     /// sense. Only a PNG thumb is considered fresh.
     OnlyPng,
-    /// Block has media the WebView can decode but Rust can't
+    /// Element has media the WebView can decode but Rust can't
     /// (HEIC / VP8X WebP / AVIF / HEVC video). Phase 1 writes PNG
     /// placeholder, Phase 2 may overwrite with JPEG. Both valid.
     Either,
 }
 
-/// Classify what thumb format is expected for `block`. Mirrors the
-/// cascade logic in `generate_for_block` but returns the CLASSIFICATION
+/// Classify what thumb format is expected for `element`. Mirrors the
+/// cascade logic in `generate_for_element` but returns the CLASSIFICATION
 /// of the final result rather than producing a thumb.
 pub fn expected_thumb(
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> ExpectedThumb {
-    // 1. Block has an explicit media file. Use the filename from
+    // 1. Element has an explicit media file. Use the filename from
     //    frontmatter directly — it IS the source of truth per
     //    Markdown File First principle. Do not construct from slug.
-    if let Some(ref file_name) = block.frontmatter.file {
+    if let Some(ref file_name) = element.frontmatter.file {
         let ext = ext_lower(file_name);
-        if let Some(media_path) = resolve_block_media_path(block, resolver, file_name) {
+        if let Some(media_path) = resolve_element_media_path(element, resolver, file_name) {
             if is_image_ext(&ext) {
                 if is_rust_decodable(&media_path) {
                     return ExpectedThumb::OnlyJpeg;
@@ -208,11 +208,11 @@ pub fn expected_thumb(
     }
 
     // 2. Frontmatter thumbnail field (OG image for link, video poster).
-    if let Some(thumb_file) = block.frontmatter.thumbnail.as_ref()
-        .filter(|_| !preview_plan::body_precedes_source_poster(block)) {
+    if let Some(thumb_file) = element.frontmatter.thumbnail.as_ref()
+        .filter(|_| !preview_plan::body_precedes_source_poster(element)) {
         let ext = ext_lower(thumb_file);
         if is_image_ext(&ext) {
-            if let Some(media_path) = resolve_block_media_path(block, resolver, thumb_file) {
+            if let Some(media_path) = resolve_element_media_path(element, resolver, thumb_file) {
                 if is_rust_decodable(&media_path) {
                     return ExpectedThumb::OnlyJpeg;
                 }
@@ -224,8 +224,8 @@ pub fn expected_thumb(
     // 3. Article body: first embedded media in markdown order. If the
     //    article starts with a video and later includes images, the feed
     //    poster must still be derived from the video source.
-    if preview_plan::has_body_media(block) {
-        if let Some(media) = preview_plan::find_first_existing_article_media(block, resolver) {
+    if preview_plan::has_body_media(element) {
+        if let Some(media) = preview_plan::find_first_existing_article_media(element, resolver) {
             if media.kind == PreviewMediaKind::Video {
                 return ExpectedThumb::Either;
             }
@@ -233,7 +233,7 @@ pub fn expected_thumb(
         }
 
         let article_images = preview_plan::collect_article_preview_images(
-            block,
+            element,
             resolver,
             MICRO_PREVIEW_IMAGE_LIMIT,
             is_rust_decodable,
@@ -242,7 +242,7 @@ pub fn expected_thumb(
             return ExpectedThumb::OnlyJpeg;
         }
         // 4. Article body: first video.
-        if preview_plan::find_first_existing_body_media(block, resolver, is_video_ext).is_some() {
+        if preview_plan::find_first_existing_body_media(element, resolver, is_video_ext).is_some() {
             // Video: Rust may succeed or fall through. Accept either.
             return ExpectedThumb::Either;
         }
@@ -253,34 +253,34 @@ pub fn expected_thumb(
 }
 
 /// Resolve the media dependencies that actually feed the current preview
-/// cascade. Mirrors the precedence in `generate_for_block` / `expected_thumb`
+/// cascade. Mirrors the precedence in `generate_for_element` / `expected_thumb`
 /// so freshness only depends on files that the current thumbnail would use.
 fn preview_dependency_paths(
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> Vec<std::path::PathBuf> {
-    if let Some(ref file_name) = block.frontmatter.file {
-        if let Some(media_path) = resolve_block_media_path(block, resolver, file_name) {
+    if let Some(ref file_name) = element.frontmatter.file {
+        if let Some(media_path) = resolve_element_media_path(element, resolver, file_name) {
             return vec![media_path];
         }
     }
 
-    if let Some(thumb_file) = block.frontmatter.thumbnail.as_ref()
-        .filter(|_| !preview_plan::body_precedes_source_poster(block)) {
-        if let Some(media_path) = resolve_block_media_path(block, resolver, thumb_file) {
+    if let Some(thumb_file) = element.frontmatter.thumbnail.as_ref()
+        .filter(|_| !preview_plan::body_precedes_source_poster(element)) {
+        if let Some(media_path) = resolve_element_media_path(element, resolver, thumb_file) {
             return vec![media_path];
         }
     }
 
-    if preview_plan::has_body_media(block) {
-        if let Some(media) = preview_plan::find_first_existing_article_media(block, resolver) {
+    if preview_plan::has_body_media(element) {
+        if let Some(media) = preview_plan::find_first_existing_article_media(element, resolver) {
             if media.kind == PreviewMediaKind::Video {
                 return vec![media.path];
             }
         }
 
         let article_images = preview_plan::collect_article_preview_images(
-            block,
+            element,
             resolver,
             MICRO_PREVIEW_IMAGE_LIMIT,
             is_rust_decodable,
@@ -289,7 +289,7 @@ fn preview_dependency_paths(
             return vec![media_path];
         }
         if let Some((_first_video, media_path)) =
-            preview_plan::find_first_existing_body_media(block, resolver, is_video_ext)
+            preview_plan::find_first_existing_body_media(element, resolver, is_video_ext)
         {
             return vec![media_path];
         }
@@ -298,19 +298,19 @@ fn preview_dependency_paths(
     Vec::new()
 }
 
-/// True when `generate_for_block` could produce something for this block: it
+/// True when `generate_for_element` could produce something for this element: it
 /// has a media file, a poster, a title, or non-empty body to bake into a text
-/// thumb. A block with none of these (an empty `.md`) produces no thumb at
+/// thumb. An element with none of these (an empty `.md`) produces no thumb at
 /// all, so there is nothing to draw, ever.
-pub fn block_has_renderable_source(block: &Block) -> bool {
-    block.frontmatter.file.is_some()
-        || block.frontmatter.thumbnail.is_some()
-        || block.frontmatter.title.is_some()
-        || !block.body.trim().is_empty()
+pub fn element_has_renderable_source(element: &ElementFile) -> bool {
+    element.frontmatter.file.is_some()
+        || element.frontmatter.thumbnail.is_some()
+        || element.frontmatter.title.is_some()
+        || !element.body.trim().is_empty()
 }
 
 /// Returns `true` if the thumbnail at `thumb_path` is still usable for
-/// `block`. False means the thumb must be regenerated.
+/// `element`. False means the thumb must be regenerated.
 ///
 /// Freshness checks, in order:
 /// 1. File exists on disk.
@@ -319,7 +319,7 @@ pub fn block_has_renderable_source(block: &Block) -> bool {
 ///    drives the preview cascade.
 /// 3. Magic bytes match a recognized image format (JPEG or PNG).
 /// 4. The on-disk format matches what the current pipeline would
-///    produce for this block. Catches legacy thumbs written by earlier
+///    produce for this element. Catches legacy thumbs written by earlier
 ///    code — e.g. JPEG text placeholders from before the switch to PNG
 ///    — so they auto-regenerate on the next full_scan without any
 ///    manual migration step.
@@ -332,7 +332,7 @@ pub fn block_has_renderable_source(block: &Block) -> bool {
 /// SOURCE image's dimensions (the thumb is not upscaled, so its expected
 /// longest side is `min(DEFAULT_MAX_SIZE, source_longest_side)`), but this
 /// function is a stat-only hot path — it runs on every window-focus sweep and
-/// is budgeted at ~50 ms for a 5000-block vault (see `thumb_sweep`). Opening
+/// is budgeted at ~50 ms for a 5000-element vault (see `thumb_sweep`). Opening
 /// and header-reading every source image here would blow that budget and
 /// re-introduce the multi-second focus stall the sweep was built to avoid, and
 /// a thumb-only size heuristic cannot distinguish a legitimately small thumb
@@ -341,43 +341,43 @@ pub fn block_has_renderable_source(block: &Block) -> bool {
 /// every thumb in one storm. Forward-only trades an eventual size upgrade for a
 /// cheap, storm-free sweep.
 ///
-/// One-off check: a sweep over many blocks uses
+/// One-off check: a sweep over many elements uses
 /// [`is_thumb_fresh_with_resolver`] with one resolver for all of them.
 pub fn is_thumb_fresh(
     thumb_path: &Path,
     source_path: &Path,
-    block: &Block,
+    element: &ElementFile,
     vault: &VaultLayout,
 ) -> bool {
     is_thumb_fresh_with_resolver(
         thumb_path,
         source_path,
-        block,
+        element,
         &mut media_refs::MediaResolver::new(vault),
     )
 }
 
-/// [`is_thumb_fresh`] resolving the block's media through `resolver`, so a
-/// sweep over every block walks the vault once rather than once per block.
+/// [`is_thumb_fresh`] resolving the element's media through `resolver`, so a
+/// sweep over every element walks the vault once rather than once per element.
 pub fn is_thumb_fresh_with_resolver(
     thumb_path: &Path,
     source_path: &Path,
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> bool {
-    // A block with no renderable source can never produce a thumb, so treat it
+    // An element with no renderable source can never produce a thumb, so treat it
     // as fresh — otherwise the sweep loops forever on it: thumb missing →
     // regenerate → ThumbSource::None → still missing → regenerate → … An empty
     // `.md` file is the canonical trigger for this.
-    if !block_has_renderable_source(block) {
+    if !element_has_renderable_source(element) {
         return true;
     }
     let Ok(thumb_meta) = std::fs::metadata(thumb_path) else {
-        log::debug!("is_thumb_fresh({}): thumb missing", block.slug);
+        log::debug!("is_thumb_fresh({}): thumb missing", element.slug);
         return false;
     };
     let Ok(source_meta) = std::fs::metadata(source_path) else {
-        log::debug!("is_thumb_fresh({}): source missing", block.slug);
+        log::debug!("is_thumb_fresh({}): source missing", element.slug);
         return false;
     };
     let Ok(thumb_mtime) = thumb_meta.modified() else {
@@ -389,27 +389,27 @@ pub fn is_thumb_fresh_with_resolver(
     if thumb_mtime < source_mtime {
         log::debug!(
             "is_thumb_fresh({}): thumb older than source .md",
-            block.slug
+            element.slug
         );
         return false;
     }
     // Which file the thumbnail depends on is found by reading the head of
     // each candidate picture; a candidate in iCloud would be brought down
     // for it, on every sweep, and a refused read would name another
-    // candidate each time. With media of the card in iCloud the thumbnail
+    // candidate each time. With media of the element in iCloud the thumbnail
     // there is kept as it is (SPEC_CLOUD_STORAGE.md, Х5): iCloud keeps a
     // file's size and time when it takes the contents, and a file that did
     // change is the preview pass's, which sees it in the note's source stamp.
-    let dependencies = if preview_plan::first_preview_source_in_cloud(block, resolver).is_some() {
+    let dependencies = if preview_plan::first_preview_source_in_cloud(element, resolver).is_some() {
         Vec::new()
     } else {
-        preview_dependency_paths(block, resolver)
+        preview_dependency_paths(element, resolver)
     };
     for dependency in dependencies {
         let Ok(dep_meta) = std::fs::metadata(&dependency) else {
             log::debug!(
                 "is_thumb_fresh({}): dependency missing: {}",
-                block.slug,
+                element.slug,
                 dependency.display()
             );
             return false;
@@ -420,7 +420,7 @@ pub fn is_thumb_fresh_with_resolver(
         if thumb_mtime < dep_mtime {
             log::debug!(
                 "is_thumb_fresh({}): thumb older than dep {}",
-                block.slug,
+                element.slug,
                 dependency.display()
             );
             return false;
@@ -437,9 +437,9 @@ pub fn is_thumb_fresh_with_resolver(
     // `collect_article_preview_images` needs `exists()` +
     // `is_rust_decodable()` to both succeed, and iCloud flips that
     // state back and forth as it offloads cold files and rehydrates
-    // them on access. A block whose inline images are offloaded when
+    // them on access. An element whose inline images are offloaded when
     // the sweep checks freshness, then rehydrated a millisecond later
-    // when `generate_for_block` runs, produces a composite JPEG that
+    // when `generate_for_element` runs, produces a composite JPEG that
     // the next sweep reads back as "format mismatch" — a thrash loop
     // that touches the same slug every focus event without delivering
     // a different thumb.
@@ -449,7 +449,7 @@ pub fn is_thumb_fresh_with_resolver(
     // that the preview is out of date. The format equality check was
     // only meant to catch legacy JPEG text-placeholders written before
     // the PNG migration, and those are already covered by mtime drift
-    // the first time `generate_for_block` rewrites them.
+    // the first time `generate_for_element` rewrites them.
     match thumb_disk_state(thumb_path) {
         ThumbDiskState::Jpeg | ThumbDiskState::Png => true,
         ThumbDiskState::Missing | ThumbDiskState::Invalid => false,
@@ -514,7 +514,7 @@ fn read_preview_ends(path: &Path) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
 
 /// What a derived preview on disk is (SPEC_THUMBNAILS.md, rule П7).
 ///
-/// A preview is either a picture of the card's media (decoded by Rust, or by
+/// A preview is either a picture of the element's media (decoded by Rust, or by
 /// the browser when Rust cannot read the format) or the text placeholder that
 /// stands in until such a picture exists. Both may be PNG (rule П6), so the
 /// format cannot tell them apart, and neither can the source: an AVIF with
@@ -523,9 +523,9 @@ fn read_preview_ends(path: &Path) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
 /// record is the only thing "is this preview done" asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreviewOrigin {
-    /// Decoded from the card's media, by Rust or by the browser.
+    /// Decoded from the element's media, by Rust or by the browser.
     Picture,
-    /// Baked from the card's text by [`generate_text_thumbnail`].
+    /// Baked from the element's text by [`generate_text_thumbnail`].
     TextPlaceholder,
 }
 
@@ -562,7 +562,7 @@ pub enum PreviewReadiness {
     /// Nothing to draw: the file is missing, unreadable, neither JPEG nor PNG,
     /// or cut short (П10).
     Absent,
-    /// The text placeholder, waiting for a picture of the card's media.
+    /// The text placeholder, waiting for a picture of the element's media.
     Placeholder,
     /// A picture an earlier generator version wrote. It is drawn until its
     /// rebuild replaces it, and it is never done: a placeholder written before
@@ -848,7 +848,7 @@ pub fn generate_thumbnail(source: &Path, dest: &Path, max_size: u32) -> Result<P
     // Guessed from the bytes, not from the extension. Text placeholders are
     // PNGs written as `<slug>.jpg`, and `image::open` picks its decoder by
     // extension — it handed those files to the JPEG decoder and failed, which
-    // is why 38 cards had no levels and drew as dark squares.
+    // is why 38 elements had no levels and drew as dark squares.
     let img = open_source_image(source)?
         .decode()
         .with_context(|| format!("failed to decode image: {}", source.display()))?;
@@ -1001,7 +1001,7 @@ static FONT: LazyLock<FontArc> = LazyLock::new(|| {
         .expect("embedded Geist font must be valid")
 });
 
-/// Thumbnail dimensions for text blocks (square, 2x Retina at 240 CSS px).
+/// Thumbnail dimensions for text elements (square, 2x Retina at 240 CSS px).
 const TEXT_THUMB_SIZE: u32 = 480;
 
 /// Font size in pixels for text rendering.
@@ -1410,8 +1410,8 @@ fn ext_lower(path_str: &str) -> String {
 ///
 /// This is the critical gate for Phase 1 of the two-phase pipeline (see
 /// SPEC_THUMBNAILS.md): if the media file is not one of these formats,
-/// `generate_for_block` must NOT call `generate_thumbnail` on it; instead it
-/// falls through the cascade to the text placeholder and the block gets queued
+/// `generate_for_element` must NOT call `generate_thumbnail` on it; instead it
+/// falls through the cascade to the text placeholder and the element gets queued
 /// for WebView upgrade in Phase 2.
 ///
 /// The format is read from the bytes (`mine_core::domain::media_type`), never
@@ -1427,7 +1427,7 @@ pub fn is_rust_decodable(path: &std::path::Path) -> bool {
     )
 }
 
-/// Outcome of `generate_for_block` — which source pipeline produced the thumb.
+/// Outcome of `generate_for_element` — which source pipeline produced the thumb.
 /// Returned for telemetry and tests; callers can ignore it.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ThumbSource {
@@ -1443,11 +1443,11 @@ pub enum ThumbSource {
     /// or when video frame extraction failed and we fell back.
     Text,
     /// No thumbnail was produced (not an article, no media) — valid for
-    /// non-article blocks that have no visible preview.
+    /// non-article elements that have no visible preview.
     None,
 }
 
-/// Generate a thumbnail for a block following the full cascade:
+/// Generate a thumbnail for an element following the full cascade:
 ///
 /// 1. `frontmatter.file` points to an existing image or video
 /// 2. `frontmatter.thumbnail` points to an existing image
@@ -1458,7 +1458,7 @@ pub enum ThumbSource {
 /// At each step a failure falls through to the next source. Video frame
 /// extraction specifically falls through to text fallback on failure,
 /// because openh264 can fail on exotic profiles (HEVC, fragmented MP4)
-/// and we don't want the block to disappear from sidebar previews.
+/// and we don't want the element to disappear from sidebar previews.
 ///
 /// This is the SINGLE source of truth for thumbnail generation — both
 /// the native host (at clip time) and the watcher handler (at full_scan
@@ -1470,28 +1470,28 @@ pub enum ThumbSource {
 /// dozen ways to finish, and levels must exist after every one of them that
 /// leaves a file on disk.
 ///
-/// One-off generation: a pass over many blocks uses
-/// [`generate_for_block_with_resolver`] with one resolver for all of them.
-pub fn generate_for_block(block: &Block, vault: &VaultLayout) -> ThumbSource {
-    generate_for_block_with_resolver(block, &mut media_refs::MediaResolver::new(vault))
+/// One-off generation: a pass over many elements uses
+/// [`generate_for_element_with_resolver`] with one resolver for all of them.
+pub fn generate_for_element(element: &ElementFile, vault: &VaultLayout) -> ThumbSource {
+    generate_for_element_with_resolver(element, &mut media_refs::MediaResolver::new(vault))
 }
 
-/// [`generate_for_block`] resolving the block's media through `resolver`, so
+/// [`generate_for_element`] resolving the element's media through `resolver`, so
 /// a pass that generates many thumbnails walks the vault once in all.
-pub fn generate_for_block_with_resolver(
-    block: &Block,
+pub fn generate_for_element_with_resolver(
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> ThumbSource {
     let Ok(_write) = crate::storage::source_mutation::begin_write() else {
         return ThumbSource::None;
     };
-    let source = generate_for_block_inner(block, resolver, TextFallback::Always);
-    generate_thumb_levels(resolver.vault(), &block.slug);
+    let source = generate_for_element_inner(element, resolver, TextFallback::Always);
+    generate_thumb_levels(resolver.vault(), &element.slug);
     source
 }
 
 /// Rebuild `<slug>.jpg` that an earlier generator version wrote (П8) and whose
-/// source has not changed since. `upgrade` is the block's browser upgrade media
+/// source has not changed since. `upgrade` is the element's browser upgrade media
 /// (`preview_plan::resolve_upgrade_media`).
 ///
 /// The outdated file stays until a finished successor replaces it:
@@ -1499,12 +1499,12 @@ pub fn generate_for_block_with_resolver(
 ///   queue, and nothing is written here;
 /// - media Rust decodes is rebuilt here, and if decoding fails the outdated
 ///   picture stays rather than a text placeholder taking its place;
-/// - a card without media gets its text placeholder baked again: there the
+/// - an element without media gets its text placeholder baked again: there the
 ///   placeholder is the finished preview.
 ///
 /// Returns [`ThumbSource::None`] when nothing was written.
 pub fn rebuild_outdated_with_resolver(
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
     upgrade: Option<&ResolvedPreviewMedia>,
 ) -> ThumbSource {
@@ -1516,9 +1516,9 @@ pub fn rebuild_outdated_with_resolver(
     let Ok(_write) = crate::storage::source_mutation::begin_write() else {
         return ThumbSource::None;
     };
-    let source = generate_for_block_inner(block, resolver, fallback);
+    let source = generate_for_element_inner(element, resolver, fallback);
     if source != ThumbSource::None {
-        generate_thumb_levels(resolver.vault(), &block.slug);
+        generate_thumb_levels(resolver.vault(), &element.slug);
     }
     source
 }
@@ -1529,7 +1529,7 @@ pub fn rebuild_outdated_with_resolver(
 enum TextFallback {
     Always,
     /// Not over a picture: rebuilding an outdated preview must never trade a
-    /// picture of the card's media for its text (П8).
+    /// picture of the element's media for its text (П8).
     NotOverPicture,
 }
 
@@ -1541,7 +1541,7 @@ impl TextFallback {
 
 /// Write `micro` and `zoom` from the full thumbnail, replacing whatever was
 /// there. Failure is never fatal: a missing level means a surface falls back to
-/// its waiting state, not that the card disappears.
+/// its waiting state, not that the element disappears.
 pub fn generate_thumb_levels(vault: &VaultLayout, slug: &str) {
     let Ok(_write) = crate::storage::source_mutation::begin_write() else {
         return;
@@ -1585,7 +1585,7 @@ pub fn ensure_thumb_levels(vault: &VaultLayout, slug: &str) -> bool {
 /// Write missing levels for thumbnails that predate them.
 ///
 /// Existing vaults hold full thumbnails and nothing else, and the surfaces that
-/// now read `micro` would show their waiting state for every card until the
+/// now read `micro` would show their waiting state for every element until the
 /// file was touched. One pass on startup fixes that; it skips whatever is
 /// already there, so the second launch costs a directory walk.
 ///
@@ -1672,13 +1672,13 @@ fn levels_dropped_alpha(full: &Path, micro: &Path) -> bool {
     files::image_type(micro) != Some(ImageType::Png)
 }
 
-/// Remove every derived picture of a card that left the space: its
+/// Remove every derived picture of an element that left the space: its
 /// thumbnail, the thumbnail's levels and its feed tiles
 /// (`<slug>.preview-<n>.jpg`, at most `PREVIEW_TILE_LIMIT`). Every command
-/// that removes cards (delete, group delete, merge) comes here. Until
-/// 10.11.2026 each removed only the thumbnail: the tiles of a removed card
+/// that removes elements (delete, group delete, merge) comes here. Until
+/// 10.11.2026 each removed only the thumbnail: the tiles of a removed element
 /// stayed until a full preview pass, its levels for good.
-pub fn remove_card_pictures(vault: &VaultLayout, slug: &str) {
+pub fn remove_element_pictures(vault: &VaultLayout, slug: &str) {
     let thumb = vault.thumb_path(slug);
     if let Err(error) = std::fs::remove_file(&thumb) {
         if error.kind() != std::io::ErrorKind::NotFound {
@@ -1711,25 +1711,25 @@ pub fn remove_thumb_levels(vault: &VaultLayout, slug: &str) {
     }
 }
 
-fn generate_for_block_inner(
-    block: &Block,
+fn generate_for_element_inner(
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
     text_fallback: TextFallback,
 ) -> ThumbSource {
     let vault = resolver.vault();
-    let slug = &block.slug;
+    let slug = &element.slug;
     let thumb_path = vault.thumb_path(slug);
-    let title_fields = derive_title_fields(slug, block.frontmatter.title.as_deref(), &block.body);
-    let preview_body = strip_first_markdown_h1(&block.body);
+    let title_fields = derive_title_fields(slug, element.frontmatter.title.as_deref(), &element.body);
+    let preview_body = strip_first_markdown_h1(&element.body);
 
-    // 1. Block has an explicit media file. We only try Rust decode if the
+    // 1. Element has an explicit media file. We only try Rust decode if the
     //    file bytes start with one of the formats image crate can actually
     //    handle (JPEG/PNG/GIF). Everything else — VP8X WebP, HEIC, AVIF,
     //    TIFF — goes through the cascade so text placeholder can be written
-    //    and the block gets queued for WebView upgrade in Phase 2.
-    if let Some(ref file_name) = block.frontmatter.file {
+    //    and the element gets queued for WebView upgrade in Phase 2.
+    if let Some(ref file_name) = element.frontmatter.file {
         let ext = ext_lower(file_name);
-        if let Some(media_path) = resolve_block_media_path(block, resolver, file_name) {
+        if let Some(media_path) = resolve_element_media_path(element, resolver, file_name) {
             if is_image_ext(&ext) && is_rust_decodable(&media_path) {
                 match generate_thumbnail(&media_path, &thumb_path, DEFAULT_MAX_SIZE) {
                     Ok(_) => return ThumbSource::Image,
@@ -1746,11 +1746,11 @@ fn generate_for_block_inner(
 
     // 2. Frontmatter thumbnail field (video poster, OG image). Same
     //    content-sniff gate as above.
-    if let Some(thumb_file) = block.frontmatter.thumbnail.as_ref()
-        .filter(|_| !preview_plan::body_precedes_source_poster(block)) {
+    if let Some(thumb_file) = element.frontmatter.thumbnail.as_ref()
+        .filter(|_| !preview_plan::body_precedes_source_poster(element)) {
         let ext = ext_lower(thumb_file);
         if is_image_ext(&ext) {
-            if let Some(media_path) = resolve_block_media_path(block, resolver, thumb_file) {
+            if let Some(media_path) = resolve_element_media_path(element, resolver, thumb_file) {
                 if is_rust_decodable(&media_path) {
                     match generate_thumbnail(&media_path, &thumb_path, DEFAULT_MAX_SIZE) {
                         Ok(_) => return ThumbSource::Image,
@@ -1765,8 +1765,8 @@ fn generate_for_block_inner(
     //      is a micro-preview asset: use one representative media file, never a
     //      baked composite. Rich multi-tile rendering belongs to
     //      `preview_manifest`, not the hot sidebar/related-notes thumbnail.
-    if preview_plan::has_body_media(block) {
-        if let Some(media) = preview_plan::find_first_existing_article_media(block, resolver) {
+    if preview_plan::has_body_media(element) {
+        if let Some(media) = preview_plan::find_first_existing_article_media(element, resolver) {
             if media.kind == PreviewMediaKind::Video {
                 match generate_video_thumbnail(&media.path, &thumb_path, DEFAULT_MAX_SIZE) {
                     Ok(_) => return ThumbSource::Video,
@@ -1780,7 +1780,7 @@ fn generate_for_block_inner(
         }
 
         let article_images = preview_plan::collect_article_preview_images(
-            block,
+            element,
             resolver,
             MICRO_PREVIEW_IMAGE_LIMIT,
             is_rust_decodable,
@@ -1792,7 +1792,7 @@ fn generate_for_block_inner(
             }
         }
         if let Some((_first_video, media_path)) =
-            preview_plan::find_first_existing_body_media(block, resolver, is_video_ext)
+            preview_plan::find_first_existing_body_media(element, resolver, is_video_ext)
         {
             match generate_video_thumbnail(&media_path, &thumb_path, DEFAULT_MAX_SIZE) {
                 Ok(_) => return ThumbSource::Video,
@@ -1808,7 +1808,7 @@ fn generate_for_block_inner(
         //    whose embedded media isn't Rust-decodable. In the latter case
         //    the placeholder is temporary: Phase 2 will overwrite it with
         //    a WebView-decoded JPEG.
-        if !text_fallback.allows(&thumb_path) || media_left_in_cloud(block, resolver) {
+        if !text_fallback.allows(&thumb_path) || media_left_in_cloud(element, resolver) {
             return ThumbSource::None;
         }
         let title = title_fields.display_title.as_deref();
@@ -1818,7 +1818,7 @@ fn generate_for_block_inner(
         }
     }
 
-    // 6. Universal fallback for media-bearing blocks with
+    // 6. Universal fallback for media-bearing elements with
     //    non-Rust-decodable media (HEIC, VP8X WebP, AVIF, HEVC video,
     //    missing file, etc.): write a text placeholder using the best
     //    available label. New media clips intentionally do not synthesize
@@ -1826,17 +1826,17 @@ fn generate_for_block_inner(
     //    (derived from the slug/file stem) is the only stable material here.
     //
     //    This maintains the invariant "Phase 1 always leaves a thumb file
-    //    on disk" for blocks that have preview intent, so Phase 2
+    //    on disk" for elements that have preview intent, so Phase 2
     //    (list_pending_thumb_upgrades) can upgrade to a real decoded JPEG
     //    via the WebView.
-    let has_preview_intent = block.frontmatter.file.is_some()
-        || block.frontmatter.thumbnail.is_some()
+    let has_preview_intent = element.frontmatter.file.is_some()
+        || element.frontmatter.thumbnail.is_some()
         || title_fields.display_title.is_some()
         || !preview_body.is_empty();
     if has_preview_intent
         && text_fallback.allows(&thumb_path)
-        && !media_may_still_be_arriving(block, resolver)
-        && !media_left_in_cloud(block, resolver)
+        && !media_may_still_be_arriving(element, resolver)
+        && !media_left_in_cloud(element, resolver)
     {
         let title = title_fields
             .display_title
@@ -1863,53 +1863,53 @@ pub fn find_first_local_media_any(body: &str) -> Option<(String, &'static str)> 
 }
 
 /// Whether the cascade reached its text placeholder because media of the
-/// card is in iCloud: its read was refused, or this reader did not wait for
+/// element is in iCloud: its read was refused, or this reader did not wait for
 /// it. The media is elsewhere, not missing nor undecodable, and the text of
-/// the card must not stand for it: the picture already there stays, a card
+/// the element must not stand for it: the picture already there stays, an element
 /// without one waits for its media as `content_in_cloud`
 /// (SPEC_CLOUD_STORAGE.md, «Отказ чтения»). Until 17.11.2026 every refused
-/// read of a picture wrote the card's text over its thumbnail.
-fn media_left_in_cloud(block: &Block, resolver: &mut media_refs::MediaResolver<'_>) -> bool {
-    preview_plan::first_preview_source_in_cloud(block, resolver).is_some()
+/// read of a picture wrote the element's text over its thumbnail.
+fn media_left_in_cloud(element: &ElementFile, resolver: &mut media_refs::MediaResolver<'_>) -> bool {
+    preview_plan::first_preview_source_in_cloud(element, resolver).is_some()
 }
 
-/// How long a card's declared-but-absent media counts as still on its way.
+/// How long an element's declared-but-absent media counts as still on its way.
 const MEDIA_ARRIVAL_GRACE: Duration = Duration::from_secs(30);
 
-/// Whether the block names local media that is missing on a card that has
+/// Whether the element names local media that is missing on an element that has
 /// only just appeared on disk.
 ///
-/// A card and its media land as two separate filesystem events, so a card is
+/// An element and its media land as two separate filesystem events, so an element is
 /// routinely indexed a moment before its picture exists. Baking the text
-/// placeholder for that instant publishes a lie: the feed paints the card as
+/// placeholder for that instant publishes a lie: the feed paints the element as
 /// text, its own file name standing in for a body, until the real thumbnail
 /// replaces it seconds later. Inside the grace window the picture counts as
-/// arriving and the card waits with an empty tile instead — an absent preview
+/// arriving and the element waits with an empty tile instead — an absent preview
 /// is not a failed one. Past the window the reference counts as broken and the
-/// placeholder is written as before, so a card whose media is genuinely gone
+/// placeholder is written as before, so an element whose media is genuinely gone
 /// still shows its name. The existence-backed preview reconciliation
 /// (storage/derived_preview.rs) revisits whatever stays without a thumb.
 fn media_may_still_be_arriving(
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> bool {
     let vault = resolver.vault();
-    let declares_missing = block
+    let declares_missing = element
         .frontmatter
         .file
         .as_deref()
         .into_iter()
-        .chain(block.frontmatter.thumbnail.as_deref())
+        .chain(element.frontmatter.thumbnail.as_deref())
         .filter(|reference| !preview_plan::is_remote_media(reference))
-        .any(|reference| resolve_block_media_path(block, resolver, reference).is_none());
+        .any(|reference| resolve_element_media_path(element, resolver, reference).is_none());
     if !declares_missing {
         return false;
     }
-    // Freshness comes from the card file, not from `saved_at`: a card synced
+    // Freshness comes from the element file, not from `saved_at`: an element synced
     // in from another device carries an old timestamp while its media is only
     // now downloading.
     let Ok(modified) =
-        std::fs::metadata(vault.block_path(&block.slug)).and_then(|metadata| metadata.modified())
+        std::fs::metadata(vault.element_path(&element.slug)).and_then(|metadata| metadata.modified())
     else {
         return false;
     };
@@ -1919,12 +1919,12 @@ fn media_may_still_be_arriving(
         .unwrap_or(true)
 }
 
-fn resolve_block_media_path(
-    block: &Block,
+fn resolve_element_media_path(
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
     reference: &str,
 ) -> Option<std::path::PathBuf> {
-    resolver.resolve_indexed_media(&block.slug, reference)
+    resolver.resolve_indexed_media(&element.slug, reference)
 }
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
@@ -1956,7 +1956,7 @@ mod tests {
     }
 
     use super::*;
-    use crate::domain::block::BlockType;
+    use crate::domain::element::FrontmatterType;
     use ab_glyph::Font;
 
     /// Create a solid-color test image of given dimensions.
@@ -2109,17 +2109,17 @@ mod tests {
     }
 
     #[test]
-    fn is_thumb_fresh_true_for_contentless_block_avoids_regenerate_loop() {
-        use crate::domain::block::{DateTime, Frontmatter};
+    fn is_thumb_fresh_true_for_contentless_element_avoids_regenerate_loop() {
+        use crate::domain::element::{DateTime, Frontmatter};
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         // Empty `.md`: no media, no title, empty body → ThumbSource::None.
         // Without the freshness guard this loops forever: missing thumb →
         // regenerate → None → still missing → regenerate → …
-        let block = Block {
+        let element = ElementFile {
             slug: "ghost".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: None,
                 description: None,
                 url: None,
@@ -2141,8 +2141,8 @@ mod tests {
         };
         assert!(is_thumb_fresh(
             &vault.thumb_path("ghost"),
-            &vault.block_path("ghost"),
-            &block,
+            &vault.element_path("ghost"),
+            &element,
             &vault,
         ));
     }
@@ -2178,12 +2178,12 @@ mod tests {
     fn levels_are_written_beside_the_full_thumbnail_at_their_own_sizes() {
         let tmp = tempfile::tempdir().unwrap();
         let vault = make_vault(tmp.path());
-        write_source_jpeg(&vault.thumb_path("Card"), 640, 480);
+        write_source_jpeg(&vault.thumb_path("Element"), 640, 480);
 
-        generate_thumb_levels(&vault, "Card");
+        generate_thumb_levels(&vault, "Element");
 
         for (level, expected_long_side) in [(ThumbLevel::Micro, 64), (ThumbLevel::Zoom, 256)] {
-            let path = vault.thumb_level_path("Card", level);
+            let path = vault.thumb_level_path("Element", level);
             assert!(path.is_file(), "{} level missing", level.suffix());
             let (w, h) = image::image_dimensions(&path).unwrap();
             assert_eq!(
@@ -2201,12 +2201,12 @@ mod tests {
         // would move the cost around instead of removing it.
         let tmp = tempfile::tempdir().unwrap();
         let vault = make_vault(tmp.path());
-        write_source_jpeg(&vault.thumb_path("Card"), 640, 480);
+        write_source_jpeg(&vault.thumb_path("Element"), 640, 480);
 
-        generate_thumb_levels(&vault, "Card");
+        generate_thumb_levels(&vault, "Element");
 
-        let full = std::fs::metadata(vault.thumb_path("Card")).unwrap().len();
-        let micro = std::fs::metadata(vault.thumb_level_path("Card", ThumbLevel::Micro))
+        let full = std::fs::metadata(vault.thumb_path("Element")).unwrap().len();
+        let micro = std::fs::metadata(vault.thumb_level_path("Element", ThumbLevel::Micro))
             .unwrap()
             .len();
         assert!(
@@ -2222,13 +2222,13 @@ mod tests {
         // the feed no longer shows.
         let tmp = tempfile::tempdir().unwrap();
         let vault = make_vault(tmp.path());
-        write_source_jpeg(&vault.thumb_path("Card"), 640, 480);
-        generate_thumb_levels(&vault, "Card");
-        let first = std::fs::read(vault.thumb_level_path("Card", ThumbLevel::Micro)).unwrap();
+        write_source_jpeg(&vault.thumb_path("Element"), 640, 480);
+        generate_thumb_levels(&vault, "Element");
+        let first = std::fs::read(vault.thumb_level_path("Element", ThumbLevel::Micro)).unwrap();
 
-        write_source_jpeg(&vault.thumb_path("Card"), 400, 400);
-        generate_thumb_levels(&vault, "Card");
-        let second = std::fs::read(vault.thumb_level_path("Card", ThumbLevel::Micro)).unwrap();
+        write_source_jpeg(&vault.thumb_path("Element"), 400, 400);
+        generate_thumb_levels(&vault, "Element");
+        let second = std::fs::read(vault.thumb_level_path("Element", ThumbLevel::Micro)).unwrap();
 
         assert_ne!(first, second);
     }
@@ -2252,7 +2252,7 @@ mod tests {
         write_source_jpeg(&vault.thumb_path("Old"), 640, 480);
         write_source_jpeg(&vault.thumb_path("Fresh"), 640, 480);
         generate_thumb_levels(&vault, "Fresh");
-        // A multi-tile preview file is not a card thumbnail and must not gain
+        // A multi-tile preview file is not an element thumbnail and must not gain
         // levels of its own.
         write_source_jpeg(&vault.thumbs_dir().join("Old.preview-2.jpg"), 640, 480);
 
@@ -2267,7 +2267,7 @@ mod tests {
     fn levels_are_written_for_a_png_saved_under_a_jpg_name() {
         // Text placeholders are PNGs written as `<slug>.jpg`. Choosing the
         // decoder by extension handed them to the JPEG decoder, which failed,
-        // and the card drew as a dark square with no levels at all.
+        // and the element drew as a dark square with no levels at all.
         let tmp = tempfile::tempdir().unwrap();
         let vault = make_vault(tmp.path());
         let path = vault.thumb_path("Placeholder");
@@ -2293,7 +2293,7 @@ mod tests {
     fn a_transparent_source_keeps_its_alpha_through_a_level() {
         // The whole point of a text placeholder is that the surface under it
         // supplies the background. A level that drops alpha cannot sit on any
-        // background: RGBA(0,0,0,0) becomes RGB(0,0,0) and the card draws as a
+        // background: RGBA(0,0,0,0) becomes RGB(0,0,0) and the element draws as a
         // black square wherever the level is read — the sidebar and the graph.
         let tmp = tempfile::tempdir().unwrap();
         let source = tmp.path().join("text.png");
@@ -2378,7 +2378,7 @@ mod tests {
 
     #[test]
     fn backfill_leaves_media_levels_alone() {
-        // A media card has a JPEG full thumbnail, so the alpha check must stop
+        // A media element has a JPEG full thumbnail, so the alpha check must stop
         // at the first read and never touch its levels.
         let tmp = tempfile::tempdir().unwrap();
         let vault = make_vault(tmp.path());
@@ -2395,7 +2395,7 @@ mod tests {
     fn backfill_is_idempotent() {
         let tmp = tempfile::tempdir().unwrap();
         let vault = make_vault(tmp.path());
-        write_source_jpeg(&vault.thumb_path("Card"), 640, 480);
+        write_source_jpeg(&vault.thumb_path("Element"), 640, 480);
 
         assert_eq!(backfill_thumb_levels(&vault), 1);
         assert_eq!(
@@ -2412,12 +2412,12 @@ mod tests {
     fn a_level_cut_short_is_made_again_on_launch() {
         let tmp = tempfile::tempdir().unwrap();
         let vault = make_vault(tmp.path());
-        write_source_jpeg(&vault.thumb_path("Card"), 640, 480);
-        generate_thumb_levels(&vault, "Card");
+        write_source_jpeg(&vault.thumb_path("Element"), 640, 480);
+        generate_thumb_levels(&vault, "Element");
         assert_eq!(backfill_thumb_levels(&vault), 0);
 
         for level in ThumbLevel::ALL {
-            let path = vault.thumb_level_path("Card", level);
+            let path = vault.thumb_level_path("Element", level);
             let whole = std::fs::read(&path).unwrap();
             let mut without_end = whole.clone();
             let end = without_end.len() - 2;
@@ -2447,17 +2447,17 @@ mod tests {
     fn removing_levels_leaves_the_full_thumbnail_alone() {
         let tmp = tempfile::tempdir().unwrap();
         let vault = make_vault(tmp.path());
-        write_source_jpeg(&vault.thumb_path("Card"), 640, 480);
-        generate_thumb_levels(&vault, "Card");
+        write_source_jpeg(&vault.thumb_path("Element"), 640, 480);
+        generate_thumb_levels(&vault, "Element");
 
-        remove_thumb_levels(&vault, "Card");
+        remove_thumb_levels(&vault, "Element");
 
-        assert!(!vault.thumb_level_path("Card", ThumbLevel::Micro).exists());
-        assert!(!vault.thumb_level_path("Card", ThumbLevel::Zoom).exists());
-        assert!(vault.thumb_path("Card").is_file());
+        assert!(!vault.thumb_level_path("Element", ThumbLevel::Micro).exists());
+        assert!(!vault.thumb_level_path("Element", ThumbLevel::Zoom).exists());
+        assert!(vault.thumb_path("Element").is_file());
     }
 
-    // ─── Tests for generate_for_block cascade ──────────────────────────────
+    // ─── Tests for generate_for_element cascade ──────────────────────────────
 
     fn make_vault(root: &Path) -> VaultLayout {
         let vault = VaultLayout::new(root.to_path_buf());
@@ -2465,12 +2465,12 @@ mod tests {
         vault
     }
 
-    fn make_article(slug: &str, body: &str) -> Block {
-        use crate::domain::block::{DateTime, Frontmatter};
-        Block {
+    fn make_article(slug: &str, body: &str) -> ElementFile {
+        use crate::domain::element::{DateTime, Frontmatter};
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: Some(format!("Title of {}", slug)),
                 description: None,
                 url: None,
@@ -2492,12 +2492,12 @@ mod tests {
         }
     }
 
-    fn make_media_block(slug: &str, file: &str) -> Block {
-        use crate::domain::block::{DateTime, Frontmatter};
-        Block {
+    fn make_media_element(slug: &str, file: &str) -> ElementFile {
+        use crate::domain::element::{DateTime, Frontmatter};
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Image,
+                frontmatter_type: FrontmatterType::Image,
                 title: None,
                 description: None,
                 url: Some("https://example.com/image".into()),
@@ -2520,12 +2520,12 @@ mod tests {
     }
 
     /// «Отказ чтения» (SPEC_CLOUD_STORAGE.md): iCloud took the picture of a
-    /// card and refuses this Mac's reads of it (`EDEADLK`). Making the card's
+    /// element and refuses this Mac's reads of it (`EDEADLK`). Making the element's
     /// thumbnail again writes nothing: the picture made while the file was
     /// here stays, and no text placeholder takes its place. A sweep finds that
     /// thumbnail fresh without reading the picture. Until 17.11.2026 the
     /// refused read made the picture look undecodable, and the cascade wrote
-    /// the card's text over its thumbnail.
+    /// the element's text over its thumbnail.
     #[test]
     fn a_picture_icloud_refuses_never_trades_its_thumbnail_for_text() {
         use crate::storage::cloud_files::test_seam;
@@ -2533,13 +2533,13 @@ mod tests {
         let vault = make_vault(dir.path());
         let picture = vault.root().join("photo.jpg");
         create_test_image(&picture, 120, 80);
-        let block = make_media_block("photo", "photo.jpg");
-        assert_eq!(generate_for_block(&block, &vault), ThumbSource::Image);
-        let thumb = vault.thumb_path(&block.slug);
+        let element = make_media_element("photo", "photo.jpg");
+        assert_eq!(generate_for_element(&element, &vault), ThumbSource::Image);
+        let thumb = vault.thumb_path(&element.slug);
         let made = std::fs::read(&thumb).unwrap();
         test_seam::refuse_reads_of(&picture);
 
-        assert_eq!(generate_for_block(&block, &vault), ThumbSource::None);
+        assert_eq!(generate_for_element(&element, &vault), ThumbSource::None);
         assert_eq!(std::fs::read(&thumb).unwrap(), made);
         assert_eq!(preview_origin(&thumb), Some(PreviewOrigin::Picture));
 
@@ -2557,14 +2557,14 @@ mod tests {
         let vault = make_vault(dir.path());
         let picture = vault.root().join("inside.jpg");
         create_test_image(&picture, 120, 80);
-        let block = make_article("article", "Text\n\n![](inside.jpg)");
-        let source = vault.block_path(&block.slug);
+        let element = make_article("article", "Text\n\n![](inside.jpg)");
+        let source = vault.element_path(&element.slug);
         std::fs::write(&source, "---\ntype: article\n---\nText\n\n![](inside.jpg)\n").unwrap();
-        assert_eq!(generate_for_block(&block, &vault), ThumbSource::Image);
+        assert_eq!(generate_for_element(&element, &vault), ThumbSource::Image);
         test_seam::refuse_reads_of(&picture);
 
-        let thumb = vault.thumb_path(&block.slug);
-        assert!(is_thumb_fresh(&thumb, &source, &block, &vault));
+        let thumb = vault.thumb_path(&element.slug);
+        assert!(is_thumb_fresh(&thumb, &source, &element, &vault));
         assert_eq!(test_seam::reads_of(&picture), 0, "freshness read the picture in iCloud");
     }
 
@@ -2574,15 +2574,15 @@ mod tests {
         let vault = make_vault(dir.path());
         create_test_image_with_color(&vault.root().join("body.jpg"), 120, 240, [220, 10, 10]);
         create_test_image_with_color(&vault.root().join("poster.jpg"), 240, 120, [10, 10, 220]);
-        let mut block = make_article("youtube-gallery", "Transcript\n\n![](body.jpg)");
-        block.frontmatter.url = Some("https://youtu.be/9KDDhAOyv9k".into());
-        block.frontmatter.thumbnail = Some("poster.jpg".into());
-        assert_eq!(generate_for_block(&block, &vault), ThumbSource::Image);
-        let generated = image::open(vault.thumb_path(&block.slug)).unwrap();
+        let mut element = make_article("youtube-gallery", "Transcript\n\n![](body.jpg)");
+        element.frontmatter.url = Some("https://youtu.be/9KDDhAOyv9k".into());
+        element.frontmatter.thumbnail = Some("poster.jpg".into());
+        assert_eq!(generate_for_element(&element, &vault), ThumbSource::Image);
+        let generated = image::open(vault.thumb_path(&element.slug)).unwrap();
         assert_eq!(generated.dimensions(), (120, 240));
         let mut resolver = media_refs::MediaResolver::new(&vault);
-        assert_eq!(preview_dependency_paths(&block, &mut resolver), vec![vault.root().join("body.jpg")]);
-        assert_eq!(expected_thumb(&block, &mut resolver), ExpectedThumb::OnlyJpeg);
+        assert_eq!(preview_dependency_paths(&element, &mut resolver), vec![vault.root().join("body.jpg")]);
+        assert_eq!(expected_thumb(&element, &mut resolver), ExpectedThumb::OnlyJpeg);
     }
 
     #[test]
@@ -2590,17 +2590,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         create_test_image(&vault.root().join("poster.jpg"), 1280, 720);
-        let mut block = make_article("youtube-transcript", "# Film\n\nTranscript");
-        block.frontmatter.url = Some("https://www.youtube.com/watch?v=9KDDhAOyv9k".into());
-        block.frontmatter.thumbnail = Some("poster.jpg".into());
-        assert_eq!(generate_for_block(&block, &vault), ThumbSource::Image);
-        assert_eq!(image::open(vault.thumb_path(&block.slug)).unwrap().dimensions(), (640, 360));
+        let mut element = make_article("youtube-transcript", "# Film\n\nTranscript");
+        element.frontmatter.url = Some("https://www.youtube.com/watch?v=9KDDhAOyv9k".into());
+        element.frontmatter.thumbnail = Some("poster.jpg".into());
+        assert_eq!(generate_for_element(&element, &vault), ThumbSource::Image);
+        assert_eq!(image::open(vault.thumb_path(&element.slug)).unwrap().dimensions(), (640, 360));
         let mut resolver = media_refs::MediaResolver::new(&vault);
-        assert_eq!(preview_dependency_paths(&block, &mut resolver), vec![vault.root().join("poster.jpg")]);
+        assert_eq!(preview_dependency_paths(&element, &mut resolver), vec![vault.root().join("poster.jpg")]);
     }
 
     #[test]
-    fn generate_for_block_article_with_first_image() {
+    fn generate_for_element_article_with_first_image() {
         // Article with an inline image that actually exists on disk
         // should produce a JPEG image thumbnail, not a text fallback.
         let dir = tempfile::tempdir().unwrap();
@@ -2609,12 +2609,12 @@ mod tests {
         let img_path = dir.path().join("my-article-img0.jpg");
         create_test_image(&img_path, 800, 600);
 
-        let block = make_article(
+        let element = make_article(
             "my-article",
             "Hello world\n\n![](my-article-img0.jpg)\n\nMore text.",
         );
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
         assert_eq!(source, ThumbSource::Image);
 
         let thumb_path = vault.thumb_path("my-article");
@@ -2625,12 +2625,12 @@ mod tests {
     }
 
     /// A screenshot saved into the vault arrives as two filesystem events: the
-    /// card, then its picture. Indexed in that gap, the card used to get a
+    /// element, then its picture. Indexed in that gap, the element used to get a
     /// baked text placeholder naming its own file, and the feed showed that
     /// text image for seconds until the real thumbnail replaced it.
-    /// The real vault keeps cards in `Cards/` and pictures in `Media/`, and a
+    /// The real vault keeps elements in `Cards/` and pictures in `Media/`, and a
     /// frontmatter `file:` is a bare name, not a path. The picture must be
-    /// found from there — anything else bakes a text placeholder over a card
+    /// found from there — anything else bakes a text placeholder over an element
     /// that has a perfectly good image sitting next to it.
     #[test]
     fn media_in_a_sibling_folder_produces_an_image_thumb() {
@@ -2639,46 +2639,46 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("Cards")).unwrap();
         std::fs::create_dir_all(dir.path().join("Media")).unwrap();
         create_test_image(&dir.path().join("Media/laid-out.jpg"), 640, 480);
-        let block = make_media_block("Cards/laid-out", "laid-out.jpg");
-        std::fs::write(vault.block_path("Cards/laid-out"), "---\n---\n").unwrap();
+        let element = make_media_element("Cards/laid-out", "laid-out.jpg");
+        std::fs::write(vault.element_path("Cards/laid-out"), "---\n---\n").unwrap();
 
-        assert_eq!(generate_for_block(&block, &vault), ThumbSource::Image);
+        assert_eq!(generate_for_element(&element, &vault), ThumbSource::Image);
     }
 
     #[test]
-    fn missing_media_on_a_fresh_card_waits_instead_of_baking_a_text_placeholder() {
+    fn missing_media_on_a_fresh_element_waits_instead_of_baking_a_text_placeholder() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
-        let block = make_media_block("just-saved", "just-saved.png");
-        std::fs::write(vault.block_path("just-saved"), "---\n---\n").unwrap();
+        let element = make_media_element("just-saved", "just-saved.png");
+        std::fs::write(vault.element_path("just-saved"), "---\n---\n").unwrap();
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
 
         assert_eq!(source, ThumbSource::None);
         assert!(
             !vault.thumb_path("just-saved").exists(),
-            "no thumb at all beats a text thumb that lies about the card",
+            "no thumb at all beats a text thumb that lies about the element",
         );
     }
 
     #[test]
-    fn missing_media_on_an_old_card_still_gets_its_placeholder() {
+    fn missing_media_on_an_old_element_still_gets_its_placeholder() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
-        let block = make_media_block("long-broken", "long-broken.png");
-        let card_path = vault.block_path("long-broken");
-        std::fs::write(&card_path, "---\n---\n").unwrap();
+        let element = make_media_element("long-broken", "long-broken.png");
+        let element_path = vault.element_path("long-broken");
+        std::fs::write(&element_path, "---\n---\n").unwrap();
         // Past the arrival window the reference is broken, not in flight, and
-        // the card must still show its name rather than vanish into a blank.
+        // the element must still show its name rather than vanish into a blank.
         let file = std::fs::OpenOptions::new()
             .write(true)
-            .open(&card_path)
+            .open(&element_path)
             .unwrap();
         file.set_modified(SystemTime::now() - Duration::from_secs(600))
             .unwrap();
         drop(file);
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
 
         assert_eq!(source, ThumbSource::Text);
         assert!(vault.thumb_path("long-broken").exists());
@@ -2690,14 +2690,14 @@ mod tests {
         let vault = make_vault(dir.path());
         let media = vault.root().join("with-media.jpg");
         create_test_image(&media, 640, 480);
-        let block = make_media_block("with-media", "with-media.jpg");
-        std::fs::write(vault.block_path("with-media"), "---\n---\n").unwrap();
+        let element = make_media_element("with-media", "with-media.jpg");
+        std::fs::write(vault.element_path("with-media"), "---\n---\n").unwrap();
 
-        assert_eq!(generate_for_block(&block, &vault), ThumbSource::Image);
+        assert_eq!(generate_for_element(&element, &vault), ThumbSource::Image);
     }
 
     #[test]
-    fn generate_for_block_article_with_multiple_images_uses_first_image_jpeg() {
+    fn generate_for_element_article_with_multiple_images_uses_first_image_jpeg() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
 
@@ -2708,12 +2708,12 @@ mod tests {
         create_test_image_with_color(&green, 480, 240, [20, 240, 20]);
         create_test_image_with_color(&blue, 360, 360, [20, 20, 240]);
 
-        let block = make_article(
+        let element = make_article(
             "multi-image",
             "![](img-red.jpg)\n![](img-green.jpg)\n![](img-blue.jpg)\n",
         );
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
         assert_eq!(source, ThumbSource::Image);
 
         let thumb_path = vault.thumb_path("multi-image");
@@ -2736,24 +2736,24 @@ mod tests {
         std::fs::write(&video, b"fake mp4").unwrap();
         create_test_image(&image, 120, 80);
 
-        let block = make_article("video-first", "![](clip.mp4)\n\n![](later.jpg)\n");
+        let element = make_article("video-first", "![](clip.mp4)\n\n![](later.jpg)\n");
 
         let mut resolver = media_refs::MediaResolver::new(&vault);
-        assert_eq!(expected_thumb(&block, &mut resolver), ExpectedThumb::Either);
-        assert_eq!(preview_dependency_paths(&block, &mut resolver), vec![video]);
+        assert_eq!(expected_thumb(&element, &mut resolver), ExpectedThumb::Either);
+        assert_eq!(preview_dependency_paths(&element, &mut resolver), vec![video]);
     }
 
     #[test]
-    fn generate_for_block_article_pure_text_falls_back_to_text_png() {
+    fn generate_for_element_article_pure_text_falls_back_to_text_png() {
         // Article with no media — falls through the whole cascade to
         // text thumbnail (which is PNG with transparency for dark-mode
         // invert effect).
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
 
-        let block = make_article("pure-text", "Just some plain text, no images or videos.");
+        let element = make_article("pure-text", "Just some plain text, no images or videos.");
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
         assert_eq!(source, ThumbSource::Text);
 
         let thumb_path = vault.thumb_path("pure-text");
@@ -2764,24 +2764,24 @@ mod tests {
     }
 
     #[test]
-    fn generate_for_block_article_with_missing_image_falls_back_to_text() {
+    fn generate_for_element_article_with_missing_image_falls_back_to_text() {
         // Body references an image that doesn't exist on disk — cascade
         // should skip it and land on text fallback without panicking.
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
 
-        let block = make_article(
+        let element = make_article(
             "ghost-image",
             "See this image:\n\n![](does-not-exist.jpg)\n\nEnd.",
         );
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
         assert_eq!(source, ThumbSource::Text);
         assert!(vault.thumb_path("ghost-image").exists());
     }
 
     #[test]
-    fn generate_for_block_article_skips_non_decodable_first_image_and_uses_next_decodable_image() {
+    fn generate_for_element_article_skips_non_decodable_first_image_and_uses_next_decodable_image() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
 
@@ -2791,9 +2791,9 @@ mod tests {
         let decodable = dir.path().join("fallback.jpg");
         create_test_image(&decodable, 640, 480);
 
-        let block = make_article("mixed-article", "![](cover.webp)\n![](fallback.jpg)\n");
+        let element = make_article("mixed-article", "![](cover.webp)\n![](fallback.jpg)\n");
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
         assert_eq!(source, ThumbSource::Image);
 
         let thumb_path = vault.thumb_path("mixed-article");
@@ -2812,25 +2812,25 @@ mod tests {
 
         // Article where the first image is non-Rust-decodable but a later
         // image is decodable. The new preview pipeline must still classify
-        // the block as JPEG-backed via the later image, so this test keeps
+        // the element as JPEG-backed via the later image, so this test keeps
         // exercising the magic-bytes freshness gate rather than the format
         // classifier itself.
         let webp = dir.path().join("source-img0.webp");
         std::fs::write(&webp, b"RIFF\x00\x00\x00\x00WEBPVP8X").unwrap();
         let fallback = dir.path().join("source-img1.jpg");
         create_test_image(&fallback, 100, 100);
-        let block = make_article("source", "![](source-img0.webp)\n![](source-img1.jpg)");
+        let element = make_article("source", "![](source-img0.webp)\n![](source-img1.jpg)");
 
         let thumb = vault.thumb_path("source");
         std::fs::create_dir_all(thumb.parent().unwrap()).unwrap();
         std::fs::write(&thumb, b"\x00\x01\x02garbage").unwrap();
-        assert!(!is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(!is_thumb_fresh(&thumb, &source, &element, &vault));
 
         // Write a real JPEG — freshness check passes because the preview
         // classifier now resolves to the later decodable image.
         create_test_image(&dir.path().join("real.png"), 100, 100);
         generate_thumbnail(&dir.path().join("real.png"), &thumb, 240).unwrap();
-        assert!(is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(is_thumb_fresh(&thumb, &source, &element, &vault));
     }
 
     #[test]
@@ -2849,18 +2849,18 @@ mod tests {
         let vault = make_vault(dir.path());
         let source = dir.path().join("pure.md");
         std::fs::write(&source, "# Source\n").unwrap();
-        let block = make_article("pure", "Just plain text, no images.");
+        let element = make_article("pure", "Just plain text, no images.");
 
         let thumb = vault.thumb_path("pure");
         // JPEG thumb for a pure-text article — previously rejected,
         // now accepted as long as the magic bytes are valid.
         create_test_image(&dir.path().join("real.png"), 100, 100);
         generate_thumbnail(&dir.path().join("real.png"), &thumb, 240).unwrap();
-        assert!(is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(is_thumb_fresh(&thumb, &source, &element, &vault));
 
         // PNG thumb — also accepted.
         generate_text_thumbnail(Some("pure"), "body", &thumb).unwrap();
-        assert!(is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(is_thumb_fresh(&thumb, &source, &element, &vault));
     }
 
     #[test]
@@ -2872,16 +2872,16 @@ mod tests {
 
         let embedded = dir.path().join("hero.png");
         create_test_image(&embedded, 80, 80);
-        let block = make_article("article", "![](hero.png)");
+        let element = make_article("article", "![](hero.png)");
 
         let thumb = vault.thumb_path("article");
         generate_thumbnail(&embedded, &thumb, 240).unwrap();
-        assert!(is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(is_thumb_fresh(&thumb, &source, &element, &vault));
 
         std::thread::sleep(std::time::Duration::from_millis(20));
         create_test_image(&embedded, 120, 120);
 
-        assert!(!is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(!is_thumb_fresh(&thumb, &source, &element, &vault));
     }
 
     #[test]
@@ -2899,7 +2899,7 @@ mod tests {
         // legacy 480-cap thumb produced below.
         let embedded = dir.path().join("hero.png");
         create_test_image(&embedded, 1200, 900);
-        let block = make_article("article", "![](hero.png)");
+        let element = make_article("article", "![](hero.png)");
 
         let thumb = vault.thumb_path("article");
         generate_thumbnail(&embedded, &thumb, 480).unwrap();
@@ -2907,7 +2907,7 @@ mod tests {
         assert_eq!(tw.max(th), 480);
 
         // Smaller than DEFAULT_MAX_SIZE, yet still fresh — size is not a signal.
-        assert!(is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(is_thumb_fresh(&thumb, &source, &element, &vault));
     }
 
     #[test]
@@ -2921,26 +2921,26 @@ mod tests {
         let second = dir.path().join("second.png");
         create_test_image(&first, 80, 80);
         create_test_image(&second, 90, 90);
-        let block = make_article("article", "![](first.png)\n![](second.png)\n");
+        let element = make_article("article", "![](first.png)\n![](second.png)\n");
 
         let thumb = vault.thumb_path("article");
         generate_thumbnail(&first, &thumb, 240).unwrap();
-        assert!(is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(is_thumb_fresh(&thumb, &source, &element, &vault));
 
         std::thread::sleep(std::time::Duration::from_millis(20));
         create_test_image(&second, 120, 120);
 
-        assert!(is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(is_thumb_fresh(&thumb, &source, &element, &vault));
 
         std::thread::sleep(std::time::Duration::from_millis(20));
         create_test_image(&first, 130, 130);
 
-        assert!(!is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(!is_thumb_fresh(&thumb, &source, &element, &vault));
     }
 
     #[test]
     fn is_thumb_fresh_rejects_thumb_older_than_frontmatter_thumbnail_dependency() {
-        use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
+        use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
 
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
@@ -2950,10 +2950,10 @@ mod tests {
         let poster = dir.path().join("poster.jpg");
         create_test_image(&poster, 80, 80);
 
-        let block = Block {
+        let element = ElementFile {
             slug: "link".into(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Link,
+                frontmatter_type: FrontmatterType::Link,
                 title: Some("Link".into()),
                 description: None,
                 url: Some("https://example.com".into()),
@@ -2976,12 +2976,12 @@ mod tests {
 
         let thumb = vault.thumb_path("link");
         generate_thumbnail(&poster, &thumb, 240).unwrap();
-        assert!(is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(is_thumb_fresh(&thumb, &source, &element, &vault));
 
         std::thread::sleep(std::time::Duration::from_millis(20));
         create_test_image(&poster, 120, 120);
 
-        assert!(!is_thumb_fresh(&thumb, &source, &block, &vault));
+        assert!(!is_thumb_fresh(&thumb, &source, &element, &vault));
     }
 
     // ─── Tests for is_rust_decodable content sniff ─────────────────────────
@@ -3091,21 +3091,21 @@ mod tests {
     }
 
     #[test]
-    fn generate_for_block_resolves_obsidian_attachment_by_basename() {
+    fn generate_for_element_resolves_obsidian_attachment_by_basename() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         std::fs::create_dir_all(dir.path().join("Библиотека/images/images")).unwrap();
         create_test_image(&dir.path().join("Библиотека/images/images/01.jpg"), 120, 80);
-        let block = make_article("Библиотека/Азбука", "![[01.jpg]]");
+        let element = make_article("Библиотека/Азбука", "![[01.jpg]]");
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
 
         assert_eq!(source, ThumbSource::Image);
         assert!(vault.thumb_path("Библиотека/Азбука").exists());
     }
 
     #[test]
-    fn generate_for_block_article_with_non_decodable_webp_falls_back_to_text() {
+    fn generate_for_element_article_with_non_decodable_webp_falls_back_to_text() {
         // Article embeds a WebP file that Rust's image crate cannot decode
         // (VP8X with alpha, animation, etc). The cascade must NOT attempt
         // Rust decode — instead it should fall through to the text
@@ -3119,12 +3119,12 @@ mod tests {
         let webp_path = dir.path().join("webp-article-img0.webp");
         std::fs::write(&webp_path, b"RIFF\x00\x00\x00\x00WEBPVP8X\x00\x00").unwrap();
 
-        let block = make_article(
+        let element = make_article(
             "webp-article",
             "Article with unsupported image:\n\n![](webp-article-img0.webp)\n\nEnd.",
         );
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
         assert_eq!(source, ThumbSource::Text);
 
         let thumb_path = vault.thumb_path("webp-article");
@@ -3135,15 +3135,15 @@ mod tests {
     }
 
     #[test]
-    fn generate_for_block_media_avif_empty_body_writes_fallback_label_placeholder() {
+    fn generate_for_element_media_avif_empty_body_writes_fallback_label_placeholder() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         let avif_path = dir.path().join("Opal Camera.avif");
         std::fs::write(&avif_path, b"\x00\x00\x00\x1cftypavif\x00\x00").unwrap();
 
-        let block = make_media_block("Opal Camera", "Opal Camera.avif");
+        let element = make_media_element("Opal Camera", "Opal Camera.avif");
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
         assert_eq!(source, ThumbSource::Text);
 
         let thumb_path = vault.thumb_path("Opal Camera");
@@ -3152,19 +3152,19 @@ mod tests {
     }
 
     #[test]
-    fn generate_for_block_article_with_wikilink_image_returns_image() {
+    fn generate_for_element_article_with_wikilink_image_returns_image() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
 
         let image_path = dir.path().join("Title (image 1).jpg");
         create_test_image(&image_path, 120, 80);
 
-        let block = make_article(
+        let element = make_article(
             "Human Readable Title",
             "Article with image\n\n![[Title (image 1).jpg]]\n",
         );
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
         assert_eq!(source, ThumbSource::Image);
 
         let thumb_path = vault.thumb_path("Human Readable Title");
@@ -3172,19 +3172,19 @@ mod tests {
     }
 
     #[test]
-    fn generate_for_block_article_with_two_wikilink_images_uses_first_image_jpeg() {
+    fn generate_for_element_article_with_two_wikilink_images_uses_first_image_jpeg() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
 
         create_test_image(&dir.path().join("First (image 1).jpg"), 120, 80);
         create_test_image(&dir.path().join("Second (image 2).jpg"), 90, 90);
 
-        let block = make_article(
+        let element = make_article(
             "Human Readable Title",
             "![[First (image 1).jpg]]\n\n![[Second (image 2).jpg]]",
         );
 
-        let source = generate_for_block(&block, &vault);
+        let source = generate_for_element(&element, &vault);
         assert_eq!(source, ThumbSource::Image);
 
         let thumb_path = vault.thumb_path("Human Readable Title");
@@ -3456,7 +3456,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         create_test_image(&dir.path().join("photo.png"), 80, 60);
-        let block = make_media_block("photo", "photo.png");
+        let element = make_media_element("photo", "photo.png");
         let thumb = vault.thumb_path("photo");
         recordless_placeholder(&thumb);
         written_by_version_7(&vault, &[&thumb]);
@@ -3476,7 +3476,7 @@ mod tests {
         assert_eq!(preview_readiness(&thumb, epoch), PreviewReadiness::Outdated);
 
         let source = rebuild_outdated_with_resolver(
-            &block,
+            &element,
             &mut media_refs::MediaResolver::new(&vault),
             upgrade.as_ref(),
         );
@@ -3497,7 +3497,7 @@ mod tests {
             b"\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1miaf",
         )
         .unwrap();
-        let block = make_media_block("logo", "logo.avif");
+        let element = make_media_element("logo", "logo.avif");
         let thumb = vault.thumb_path("logo");
         transparent_png(&thumb);
         let before = std::fs::read(&thumb).unwrap();
@@ -3519,7 +3519,7 @@ mod tests {
         .expect("the AVIF is the browser's source");
         assert!(waits_for_browser(&thumb, epoch, &upgrade.path, upgrade.kind));
 
-        let source = rebuild_outdated_with_resolver(&block, &mut resolver, Some(&upgrade));
+        let source = rebuild_outdated_with_resolver(&element, &mut resolver, Some(&upgrade));
 
         assert_eq!(source, ThumbSource::None);
         assert_eq!(std::fs::read(&thumb).unwrap(), before, "the outdated picture stays");
@@ -3532,7 +3532,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         std::fs::write(dir.path().join("broken.jpg"), b"\xff\xd8\xffnot a picture at all").unwrap();
-        let block = make_media_block("broken", "broken.jpg");
+        let element = make_media_element("broken", "broken.jpg");
         let thumb = vault.thumb_path("broken");
         create_test_image(&thumb, 40, 30);
         let before = std::fs::read(&thumb).unwrap();
@@ -3551,20 +3551,20 @@ mod tests {
             },
         );
 
-        let source = rebuild_outdated_with_resolver(&block, &mut resolver, upgrade.as_ref());
+        let source = rebuild_outdated_with_resolver(&element, &mut resolver, upgrade.as_ref());
 
         assert_eq!(source, ThumbSource::None);
         assert_eq!(std::fs::read(&thumb).unwrap(), before);
     }
 
     /// The trap the version check exists for: a placeholder from before the
-    /// placeholder record reads as a picture. On a card without media it is
+    /// placeholder record reads as a picture. On an element without media it is
     /// outdated, never finished, and is baked again with its record.
     #[test]
-    fn a_recordless_placeholder_of_a_text_card_is_baked_again_with_its_record() {
+    fn a_recordless_placeholder_of_a_text_element_is_baked_again_with_its_record() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
-        let block = make_article("note", "Some text");
+        let element = make_article("note", "Some text");
         let thumb = vault.thumb_path("note");
         recordless_placeholder(&thumb);
         written_by_version_7(&vault, &[&thumb]);
@@ -3573,7 +3573,7 @@ mod tests {
         assert!(!is_finished_picture(&thumb, epoch));
 
         let source =
-            rebuild_outdated_with_resolver(&block, &mut media_refs::MediaResolver::new(&vault), None);
+            rebuild_outdated_with_resolver(&element, &mut media_refs::MediaResolver::new(&vault), None);
 
         assert_eq!(source, ThumbSource::Text);
         assert_eq!(preview_readiness(&thumb, epoch), PreviewReadiness::Placeholder);

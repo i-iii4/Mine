@@ -79,7 +79,7 @@ describe("the context of the `[[` menu (SPEC_EDITING.md, Л10.2)", () => {
   it("switches to headings after `#` and to blocks after `^`, and ends at `|`", () => {
     expect(contextAt("[[Пример заметки#Раз‸")?.query).toEqual({ kind: "headings", note: "Пример заметки", text: "Раз" });
     expect(contextAt("[[Пример заметки#Раз#Два‸")?.query).toEqual({ kind: "headings", note: "Пример заметки", text: "Два" });
-    expect(contextAt("[[Пример заметки#^abc‸")?.query).toEqual({ kind: "blocks", note: "Пример заметки", text: "abc" });
+    expect(contextAt("[[Пример заметки#^abc‸")?.query).toEqual({ kind: "obsidian_blocks", note: "Пример заметки", text: "abc" });
     expect(contextAt("[[Пример заметки|подп‸")).toBeNull();
     expect(contextAt("[[#Раз‸")).toBeNull();
   });

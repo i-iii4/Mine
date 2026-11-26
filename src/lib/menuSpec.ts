@@ -72,7 +72,7 @@ function widgetHeight(widget: MenuWidget): number {
   switch (widget.kind) {
     case "collection_picker":
     case "batch_collection_picker":
-    case "new_card_picker":
+    case "new_element_picker":
       return COLLECTION_PICKER_MAX_HEIGHT_PX;
     case "space_list":
       return SPACE_LIST_MAX_HEIGHT_PX;

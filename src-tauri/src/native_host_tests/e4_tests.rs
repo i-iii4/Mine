@@ -155,7 +155,7 @@ fn list_and_save_take_an_evicted_collection_page_by_one_rule() {
     let listed = list_channels_response(&vault);
     assert_eq!(listed["channels"][0]["tag"], "Art", "{listed}");
 
-    let saved = responses(|| handle_save_block(&vault, link_request("e4-6-save", &["Art"])));
+    let saved = responses(|| handle_save_element(&vault, link_request("e4-6-save", &["Art"])));
     assert_eq!(saved.last().unwrap()["outcome"], "committed", "{saved:?}");
     assert_eq!(test_seam::reads_of(&page), 0, "the Save brought down a page the list took unread");
 
@@ -199,7 +199,7 @@ fn a_collection_is_created_without_a_working_index_and_failures_are_journaled() 
 /// Е4.9: after an update the browser runs the old helper until the updated
 /// app installs its own (SPEC_ONBOARDING.md, О5). The app indexes the space
 /// under its newer generation; the old helper does not build its old one
-/// beside it, which would read every card of the space. A space indexed only
+/// beside it, which would read every element of the space. A space indexed only
 /// under an older generation, or not at all, is still built by the helper.
 #[test]
 fn an_old_helper_leaves_the_index_to_the_newer_app() {
@@ -314,7 +314,7 @@ fn article_request(id: &str, body: &str) -> serde_json::Value {
 
 /// The one answer of a Save.
 fn saved(vault: &VaultLayout, request: serde_json::Value) -> serde_json::Value {
-    let mut answers = responses(|| handle_save_block(vault, request));
+    let mut answers = responses(|| handle_save_element(vault, request));
     answers.retain(|answer| answer.get("progress").is_none());
     assert_eq!(answers.len(), 1, "{answers:?}");
     answers.pop().unwrap()
@@ -322,7 +322,7 @@ fn saved(vault: &VaultLayout, request: serde_json::Value) -> serde_json::Value {
 
 /// The note a committed Save wrote.
 fn note_of(vault: &VaultLayout, response: &serde_json::Value) -> String {
-    std::fs::read_to_string(vault.block_path(response["slug"].as_str().unwrap())).unwrap()
+    std::fs::read_to_string(vault.element_path(response["slug"].as_str().unwrap())).unwrap()
 }
 
 /// Е4.1, Н10: a picture that stays a link to its server is named in the
@@ -415,21 +415,21 @@ fn save_publishing(
     request: &serde_json::Value,
     publish: impl FnMut(&Path, &Path) -> anyhow::Result<()>,
 ) -> anyhow::Result<serde_json::Value> {
-    let p: SaveBlockParams = serde_json::from_value(request.clone()).unwrap();
+    let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
     let binding = save_operations::binding_id(vault).unwrap();
     let store = operation_store(vault).unwrap();
     let locked = store.lock(&binding).unwrap();
     let id = request["operation_id"].as_str().unwrap();
     let mut record = locked.begin(id, fingerprint_capture(&p, &binding), request).unwrap();
-    perform_save_block_with_publisher(vault, p, &locked, &mut record, publish)
+    perform_save_element_with_publisher(vault, p, &locked, &mut record, publish)
 }
 
-/// Е4.14: the card's name was taken by another writer the moment the card
-/// was published (`EEXIST`). Nothing of the card was written, so it is
+/// Е4.14: the element's name was taken by another writer the moment the element
+/// was published (`EEXIST`). Nothing of the element was written, so it is
 /// published under the next free name; before, the Save stayed `unknown`
 /// for good. The other writer's file is left as it is.
 #[test]
-fn a_card_name_taken_at_publication_is_saved_under_a_free_name() {
+fn an_element_name_taken_at_publication_is_saved_under_a_free_name() {
     let (_tmp, vault) = space();
     let request = serde_json::json!({
         "operation_id": "e4-14-race", "block_type": "link", "title": "Taken",
@@ -453,20 +453,20 @@ fn a_card_name_taken_at_publication_is_saved_under_a_free_name() {
 }
 
 /// Е4.14: the name was taken after the media were published and before the
-/// card was: the card goes under the next free name, beside its media.
+/// element was: the element goes under the next free name, beside its media.
 #[test]
-fn a_card_name_taken_after_its_media_is_saved_under_a_free_name() {
+fn an_element_name_taken_after_its_media_is_saved_under_a_free_name() {
     let (_tmp, vault) = space();
     let upload = clipper_uploads::write_pending_upload(&vault, "shot.jpg", None, JPEG).unwrap();
     let request = serde_json::json!({
         "operation_id": upload.upload_id, "block_type": "image", "title": "Shot",
         "pre_uploaded_id": upload.upload_id, "body": "", "tags": [],
     });
-    let card = vault.root().join("Cards/Shot.md");
+    let element = vault.root().join("Cards/Shot.md");
     let response = save_publishing(&vault, &request, |staged, path| {
         files::copy_new_atomically(staged, path)?;
         if path.extension().is_some_and(|ext| ext != "md") {
-            std::fs::write(&card, "another writer").unwrap();
+            std::fs::write(&element, "another writer").unwrap();
         }
         Ok(())
     })
@@ -474,7 +474,7 @@ fn a_card_name_taken_after_its_media_is_saved_under_a_free_name() {
 
     assert_eq!(response["outcome"], "committed", "{response}");
     assert_eq!(response["slug"], "Cards/Shot (2)", "{response}");
-    assert_eq!(std::fs::read_to_string(&card).unwrap(), "another writer");
+    assert_eq!(std::fs::read_to_string(&element).unwrap(), "another writer");
     let note = std::fs::read_to_string(vault.root().join("Cards/Shot (2).md")).unwrap();
     assert!(note.contains("Shot.jpg"), "{note}");
 }
@@ -491,7 +491,7 @@ fn a_lookup_answers_while_a_save_holds_the_journal() {
     let store = operation_store(&vault).unwrap();
     let held = store.lock(&binding).unwrap();
     {
-        let p: SaveBlockParams = serde_json::from_value(link_request("e4-n9-running", &[])).unwrap();
+        let p: SaveElementParams = serde_json::from_value(link_request("e4-n9-running", &[])).unwrap();
         held.begin("e4-n9-running", fingerprint_capture(&p, &binding), &link_request("e4-n9-running", &[]))
             .unwrap();
     }
@@ -580,21 +580,21 @@ fn the_parts_of_a_slow_download_are_signs_of_work() {
         move || {
             counted.fetch_add(1, Ordering::SeqCst);
         },
-        || save_block_response(&vault, request),
+        || save_element_response(&vault, request),
     );
     assert_eq!(response["outcome"], "committed", "{response}");
     assert_eq!(response["remote_media"], serde_json::json!([]), "{response}");
     assert!(reports.load(Ordering::SeqCst) >= 3, "the download said nothing while it ran");
 }
 
-/// The card a Save wrote is in the index as a pass of the app would put it,
+/// The element a Save wrote is in the index as a pass of the app would put it,
 /// with the stamp of its file: the next pass knows it unchanged and never
 /// reads it again. Before, the helper wrote the row without the stamp, the
-/// next pass took the card for a new one, and in an iCloud space that had
+/// next pass took the element for a new one, and in an iCloud space that had
 /// evicted it a user's action waited for its download (live case,
-/// 13.10.2026: `mine card delete` read a card the clipper had saved).
+/// 13.10.2026: `mine element delete` read an element the clipper had saved).
 #[test]
-fn the_next_pass_knows_a_saved_card_without_reading_it() {
+fn the_next_pass_knows_a_saved_element_without_reading_it() {
     let (_tmp, vault) = space();
     {
         let (vault, conn, _) = db::open_vault_index(vault.clone()).unwrap();
@@ -602,19 +602,19 @@ fn the_next_pass_knows_a_saved_card_without_reading_it() {
     }
     let response = saved(&vault, link_request("e4-stamp", &[]));
     assert_eq!(response["outcome"], "committed", "{response}");
-    let note = vault.block_path(response["slug"].as_str().unwrap());
-    // iCloud takes the card's contents off this Mac.
+    let note = vault.element_path(response["slug"].as_str().unwrap());
+    // iCloud takes the element's contents off this Mac.
     test_seam::mark_offloaded(&note);
 
     let (selected, conn, _) = db::open_vault_index(vault.clone()).unwrap();
     let action = mine_lib::storage::reconcile::reconcile_vault_for_action(&conn, &selected).unwrap();
-    assert!(action.deferred.is_empty(), "the action's pass took the card for a new one: {:?}", action.deferred);
+    assert!(action.deferred.is_empty(), "the action's pass took the element for a new one: {:?}", action.deferred);
     mine_lib::storage::reconcile::reconcile_vault(&conn, &selected).unwrap();
-    assert_eq!(test_seam::reads_of(&note), 0, "a pass read the card the Save had just indexed");
+    assert_eq!(test_seam::reads_of(&note), 0, "a pass read the element the Save had just indexed");
     test_seam::mark_downloaded(&note);
 }
 
-/// A new collection waits for no other note: a card synced from another
+/// A new collection waits for no other note: an element synced from another
 /// Mac whose contents iCloud keeps off this one is not read, where the
 /// identity history read every new note of the space (SPEC_CLOUD_STORAGE.md,
 /// Х12). The app's next pass enrolls the page, as any note written beside it.
@@ -729,7 +729,7 @@ fn an_x_posts_video_and_gif_are_saved_as_two_local_files() {
 }
 
 /// The objkt video, whose address names no file type, is saved by the type
-/// its server declares: one MP4 in the media folder, embedded in the card in
+/// its server declares: one MP4 in the media folder, embedded in the element in
 /// place of the remote address, with the server's bytes. The body is what
 /// `normalizeArticleMedia` makes of the page's `<video>`
 /// (normalizeArticleMedia.test.ts, «normalizes the saved objkt failure
@@ -749,8 +749,8 @@ fn an_objkt_video_without_a_file_type_is_saved_as_a_local_mp4() {
 
     assert_eq!(response["outcome"], "committed", "{response}");
     assert_eq!(response["remote_media"], serde_json::json!([]), "{response}");
-    let card = vault.block_path(response["slug"].as_str().unwrap());
-    assert!(card.starts_with(vault.root().join("Cards")), "{}", card.display());
+    let element = vault.element_path(response["slug"].as_str().unwrap());
+    assert!(element.starts_with(vault.root().join("Cards")), "{}", element.display());
     let note = note_of(&vault, &response);
     assert!(!note.contains(media), "{note}");
     assert!(note.contains(text), "{note}");

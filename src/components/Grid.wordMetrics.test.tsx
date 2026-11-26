@@ -9,11 +9,11 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, act } from "@testing-library/react";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 
 const { fetchWordWidthsMock } = vi.hoisted(() => ({
-  fetchWordWidthsMock: vi.fn<(blocks: LightBlock[]) => Promise<Map<number, WordWidths>>>(),
+  fetchWordWidthsMock: vi.fn<(blocks: LightElement[]) => Promise<Map<number, WordWidths>>>(),
 }));
 
 // Keep createFontMetricsCacheIdentity real (it derives the cache identity used
@@ -35,12 +35,12 @@ const FEED_WIDTH = 400;
 const COLUMN_MIN_WIDTH = 220;
 const DEFAULT_GAP = 32;
 
-function makeBlock(id: number, overrides: Partial<LightBlock> = {}): LightBlock {
+function makeBlock(id: number, overrides: Partial<LightElement> = {}): LightElement {
   return lightBlock({
     id,
     slug: `block-${id}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: `Block ${id}`,
     url: null,
     media_file: null,
@@ -174,7 +174,7 @@ beforeEach(() => {
   globalThis.ResizeObserver = NoopResizeObserver as unknown as typeof ResizeObserver;
   Element.prototype.scrollTo = vi.fn();
   fetchWordWidthsMock.mockReset();
-  fetchWordWidthsMock.mockImplementation(async (blocks: LightBlock[]) => {
+  fetchWordWidthsMock.mockImplementation(async (blocks: LightElement[]) => {
     const map = new Map<number, WordWidths>();
     for (const block of blocks) {
       map.set(block.id, EMPTY_WIDTHS);
@@ -334,8 +334,8 @@ describe("Grid incremental word metrics", () => {
     setFeedShow("cards");
     try {
       const picture = makeBlock(60, {
-        card_kind: "media",
-        block_type: "image",
+        element_kind: "media",
+        frontmatter_type: "image",
         title: null,
         // A picture's name in Cards is the heading its body opens with.
         content_heading: "Sunset",

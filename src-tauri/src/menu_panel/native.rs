@@ -679,13 +679,13 @@ mod imp {
 
     /// Hear `name` from `center` for the app's run.
     fn observe(center: &AnyObject, name: &NSString, run: Rc<dyn Fn()>) {
-        let block = block2::RcBlock::new(move |_note: *mut AnyObject| run());
+        let callback = block2::RcBlock::new(move |_note: *mut AnyObject| run());
         let nothing: *mut AnyObject = std::ptr::null_mut();
-        // SAFETY: a notification centre on the main thread; the block is
+        // SAFETY: a notification centre on the main thread; the closure is
         // copied by the centre and runs on the posting thread, the main one
         // for these notifications.
         let token: Option<Retained<AnyObject>> = unsafe {
-            msg_send![center, addObserverForName: name, object: nothing, queue: nothing, usingBlock: &*block]
+            msg_send![center, addObserverForName: name, object: nothing, queue: nothing, usingBlock: &*callback]
         };
         // The observer stands for the app's run.
         std::mem::forget(token);
@@ -696,7 +696,7 @@ mod imp {
     /// the key window, and by then a later menu may hold the keyboard
     /// (МО44). No Tauri event tells of it: the window is not Tauri's (МО62).
     fn observe_key_lost(center: &AnyObject, run: Rc<dyn Fn()>) {
-        let block = block2::RcBlock::new(move |note: *mut AnyObject| {
+        let callback = block2::RcBlock::new(move |note: *mut AnyObject| {
             // SAFETY: the notification AppKit posts on the main thread and
             // the main operation queue.
             unsafe {
@@ -716,7 +716,7 @@ mod imp {
         let nothing: *mut AnyObject = std::ptr::null_mut();
         // SAFETY: as in `observe`.
         let token: Option<Retained<AnyObject>> = unsafe {
-            msg_send![center, addObserverForName: NSWindowDidResignKeyNotification, object: nothing, queue: nothing, usingBlock: &*block]
+            msg_send![center, addObserverForName: NSWindowDidResignKeyNotification, object: nothing, queue: nothing, usingBlock: &*callback]
         };
         // The observer stands for the app's run.
         std::mem::forget(token);

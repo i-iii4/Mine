@@ -39,7 +39,7 @@ import {
 } from "@/lib/collectionHover";
 import type { ComponentProps } from "react";
 import type { FeedKeyboardFocus } from "@/hooks/useSidebarKeyboardFocus";
-import type { DeleteBlockMedia, DeleteBlocksPlan, LightBlock } from "@/types";
+import type { DeleteElementMedia, DeleteElementsPlan, LightElement } from "@/types";
 import { lightBlock } from "@/test/blocks";
 import { MOTION_MOVE_EASE, MOTION_MOVE_MS } from "@/lib/motion";
 import { setMotionLevel } from "@/test/motionLevel";
@@ -59,11 +59,11 @@ const TWO_COLUMNS_OF_280 = 2 * 280 + TEST_GAP;
 
 // ─── Test fixtures ──────────────────────────────────────────────────────────
 
-function makeBlock(id: number, overrides: Partial<LightBlock> = {}): LightBlock {
+function makeBlock(id: number, overrides: Partial<LightElement> = {}): LightElement {
   return lightBlock({
     id,
     slug: `block-${id}`,
-    block_type: "article",
+    frontmatter_type: "article",
     title: `Block ${id}`,
     url: null,
     media_file: null,
@@ -84,10 +84,10 @@ function makeBlock(id: number, overrides: Partial<LightBlock> = {}): LightBlock 
 }
 
 /// A video as a capture saves it: its file, its poster, no words of its own.
-function makeVideoBlock(id: number, overrides: Partial<LightBlock> = {}): LightBlock {
+function makeVideoBlock(id: number, overrides: Partial<LightElement> = {}): LightElement {
   return makeBlock(id, {
-    block_type: "video",
-    card_kind: "media",
+    frontmatter_type: "video",
+    element_kind: "media",
     title: null,
     body: "",
     media_file: `clip-${id}.mp4`,
@@ -127,10 +127,10 @@ function makeVideoBlock(id: number, overrides: Partial<LightBlock> = {}): LightB
 }
 
 /// A picture as a capture saves it: its file, its preview, no words of its own.
-function makeImageBlock(id: number, overrides: Partial<LightBlock> = {}): LightBlock {
+function makeImageBlock(id: number, overrides: Partial<LightElement> = {}): LightElement {
   return makeBlock(id, {
-    block_type: "image",
-    card_kind: "media",
+    frontmatter_type: "image",
+    element_kind: "media",
     title: null,
     body: "",
     media_file: `image-${id}.jpg`,
@@ -165,8 +165,8 @@ function makeImageBlock(id: number, overrides: Partial<LightBlock> = {}): LightB
 
 function makeHeavyVideoBlock(
   id: number,
-  overrides: Partial<LightBlock> = {},
-): LightBlock {
+  overrides: Partial<LightElement> = {},
+): LightElement {
   const block = makeVideoBlock(id, overrides);
   const playback = JSON.parse(block.feed_playback ?? "{}") as Record<string, unknown>;
   block.feed_playback = JSON.stringify({
@@ -178,8 +178,8 @@ function makeHeavyVideoBlock(
 
 function makeArticleVideoBlock(
   id: number,
-  overrides: Partial<LightBlock> = {},
-): LightBlock {
+  overrides: Partial<LightElement> = {},
+): LightElement {
   return makeBlock(id, {
     title: `Article video ${id}`,
     body: "Video preview text that continues below the media surface.",
@@ -244,7 +244,7 @@ function testColumnWidth(parentWidth: number): number {
 }
 
 /** The layout a fresh computation gives the blocks at this feed width. */
-function freshLayout(blocks: LightBlock[], parentWidth: number): MasonryLayout {
+function freshLayout(blocks: LightElement[], parentWidth: number): MasonryLayout {
   const columnWidth = testColumnWidth(parentWidth);
   const heights = blocks.map((block) => computeCardHeight(block, columnWidth, null));
   return computeMasonryLayout(heights, parentWidth, TEST_COLUMN_MIN_WIDTH, TEST_GAP);
@@ -603,8 +603,8 @@ describe("Grid — no collapse after add / revisit", () => {
       const id = 9800 + index;
       setBlockHeight(id, 260);
       return makeBlock(id, {
-        block_type: "image",
-        card_kind: "media",
+        frontmatter_type: "image",
+        element_kind: "media",
         media_file: `source-${id}.png`,
         width: 1200,
         height: 800,
@@ -1226,8 +1226,8 @@ describe("Grid — no collapse after add / revisit", () => {
       [700, 700], [800, 500], [600, 900], [900, 600],
     ];
     const picture = (id: number, [width, height]: [number, number]) => makeBlock(id, {
-      block_type: "image",
-      card_kind: "media",
+      frontmatter_type: "image",
+      element_kind: "media",
       title: null,
       body: "",
       media_file: `p${id}.jpg`,
@@ -1306,8 +1306,8 @@ describe("Grid — no collapse after add / revisit", () => {
     });
     Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
     const picture = (id: number, [width, height]: [number, number]) => makeBlock(id, {
-      block_type: "image",
-      card_kind: "media",
+      frontmatter_type: "image",
+      element_kind: "media",
       title: null,
       body: "",
       media_file: `p${id}.jpg`,
@@ -1529,7 +1529,7 @@ describe("Grid — no collapse after add / revisit", () => {
   it("lights the chosen collection's cards; Everything lights none", async () => {
     vi.useFakeTimers();
     resetCollectionHover();
-    setCollectionMemberships([{ block_id: 9401, tag: "alpha" }]);
+    setCollectionMemberships([{ element_id: 9401, tag: "alpha" }]);
     const blocks = [makeBlock(9401), makeBlock(9402)];
     setBlockHeight(9401, 200);
     setBlockHeight(9402, 220);
@@ -1564,8 +1564,8 @@ describe("Grid — no collapse after add / revisit", () => {
       resetCollectionHover();
       at.x = 0;
       setCollectionMemberships([
-        { block_id: 9451, tag: "alpha" },
-        { block_id: 9452, tag: "beta" },
+        { element_id: 9451, tag: "alpha" },
+        { element_id: 9452, tag: "beta" },
       ]);
       setBlockHeight(9451, 200);
       setBlockHeight(9452, 220);
@@ -1873,7 +1873,7 @@ describe("Grid — no collapse after add / revisit", () => {
   it("tells the sidebar which cards are selected", async () => {
     vi.useFakeTimers();
     resetCollectionHover();
-    setCollectionMemberships([{ block_id: 9461, tag: "alpha" }]);
+    setCollectionMemberships([{ element_id: 9461, tag: "alpha" }]);
     const blocks = [makeBlock(9461), makeBlock(9462)];
     setBlockHeight(9461, 200);
     setBlockHeight(9462, 220);
@@ -2186,7 +2186,7 @@ describe("Grid — no collapse after add / revisit", () => {
     for (const id of [9601, 9602, 9603, 9604, 9605, 9700]) setBlockHeight(id, 200);
     const merged = makeBlock(9700, { slug: "merged", title: "Merged" });
     const after = [merged, before[1]!, before[3]!, before[4]!];
-    let showBlocks: (blocks: LightBlock[]) => void = () => {};
+    let showBlocks: (blocks: LightElement[]) => void = () => {};
     const onMergeSelectedBlocks = vi.fn(async () => { showBlocks(after); });
     const { rerender } = render(<Grid {...BASE_PROPS} blocks={before} onMergeSelectedBlocks={onMergeSelectedBlocks} />);
     showBlocks = (blocks) => rerender(<Grid {...BASE_PROPS} blocks={blocks} onMergeSelectedBlocks={onMergeSelectedBlocks} />);
@@ -2498,8 +2498,8 @@ describe("Grid — no collapse after add / revisit", () => {
   // its right. The pictures' shapes come from their rows.
   describe("the columns of a feed", () => {
     const picture = (id: number, [width, height]: [number, number]) => makeBlock(id, {
-      block_type: "image",
-      card_kind: "media",
+      frontmatter_type: "image",
+      element_kind: "media",
       title: null,
       body: "",
       media_file: `p${id}.jpg`,
@@ -2546,7 +2546,7 @@ describe("Grid — no collapse after add / revisit", () => {
       act(() => { triggerResize(900, 4000); });
       await flushAsync();
       const lefts = new Map(readRenderedPositions().map((item) => [item.slug, item.left]));
-      const leftOf = (block: LightBlock) => lefts.get(block.slug)!;
+      const leftOf = (block: LightElement) => lefts.get(block.slug)!;
       const second = everything.findIndex((block) => leftOf(block) > 0);
       const third = everything.findIndex((block, index) => index > second && leftOf(block) === 0);
       const collection = [everything[0]!, everything[second]!, everything[third]!];
@@ -2615,8 +2615,8 @@ describe("Grid — no collapse after add / revisit", () => {
   // from it by the rule always lands on the top one.
   describe("the pair of horizontal arrows", () => {
     const picture = (id: number, [width, height]: [number, number]) => makeBlock(id, {
-      block_type: "image",
-      card_kind: "media",
+      frontmatter_type: "image",
+      element_kind: "media",
       title: null,
       body: "",
       media_file: `p${id}.jpg`,
@@ -3945,8 +3945,8 @@ describe("Grid — no collapse after add / revisit", () => {
 
     // One tall spacer per column pushes the video card past the viewport.
     const spacer = (id: number) => makeBlock(id, {
-      block_type: "image",
-      card_kind: "media",
+      frontmatter_type: "image",
+      element_kind: "media",
       body: "",
       media_file: "tall-prewarm-spacer.jpg",
       width: 100,
@@ -4201,13 +4201,13 @@ describe("Grid — no collapse after add / revisit", () => {
 // `Delete` of the selection goes through `requestDeleteSelection()` to one
 // window of the feed.
 describe("Grid — group delete window", () => {
-  const PHOTO: DeleteBlockMedia = {
+  const PHOTO: DeleteElementMedia = {
     path: "Media/photo.jpg",
     file_name: "photo.jpg",
     kind: "image",
     referenced_by: ["block-9601"],
   };
-  const COVER: DeleteBlockMedia = {
+  const COVER: DeleteElementMedia = {
     path: "Media/cover.jpg",
     file_name: "cover.jpg",
     kind: "image",
@@ -4216,9 +4216,9 @@ describe("Grid — group delete window", () => {
 
   function planWith(
     slugs: string[],
-    unused: DeleteBlockMedia[] = [],
-    shared: DeleteBlockMedia[] = [],
-  ): DeleteBlocksPlan {
+    unused: DeleteElementMedia[] = [],
+    shared: DeleteElementMedia[] = [],
+  ): DeleteElementsPlan {
     return {
       slugs,
       markdown_files: slugs.map((slug) => `${slug}.md`),
@@ -4412,7 +4412,7 @@ describe("Grid — group delete window", () => {
  * real heights (larger) cause visual overlap on screen.
  */
 function assertPositionsMatchFreshLayout(
-  blocks: LightBlock[],
+  blocks: LightElement[],
   rendered: RenderedPosition[],
   parentWidth: number,
 ): void {
@@ -4422,7 +4422,7 @@ function assertPositionsMatchFreshLayout(
 }
 
 function assertPositionsMatchExplicitLayout(
-  blocks: LightBlock[],
+  blocks: LightElement[],
   rendered: RenderedPosition[],
   parentWidth: number,
   heights: number[],

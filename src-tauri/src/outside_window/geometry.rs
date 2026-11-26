@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::menu_panel::geometry::{ScreenPoint, ScreenRect, EDGE_PX};
 
-/// The hover preview window's width: the card's of the sidebar, the graph and
+/// The hover preview window's width: the element's of the sidebar, the graph and
 /// the related notes (SPEC_ELEMENT_STATES.md, С10.4); `HOVER_PREVIEW_WINDOW_WIDTH_PX`
 /// on the page.
 pub const PREVIEW_WIDTH_PX: f64 = 240.0;
@@ -33,7 +33,7 @@ pub const PREVIEW_GAP_PX: f64 = 8.0;
 pub const SHADOW_FIELD_PX: f64 = 22.0;
 
 /// Which side of its panel the window would rather stand on: after the
-/// sidebar, before the open card's panel (С7.11, «Место»).
+/// sidebar, before the open element's panel (С7.11, «Место»).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum PreviewSide {
@@ -96,23 +96,23 @@ pub fn on_page(rect: ScreenRect, frame: ScreenRect) -> ScreenRect {
     ScreenRect { x: rect.x - frame.x, y: rect.y - frame.y, width: rect.width, height: rect.height }
 }
 
-/// How far the cursor's tip stands inside the dragged card's top left corner
-/// (`snapToCursor` in App.tsx, its `INSET`): the card's corner is 4 points
+/// How far the cursor's tip stands inside the dragged element's top left corner
+/// (`snapToCursor` in App.tsx, its `INSET`): the element's corner is 4 points
 /// up and left of the tip, inside the app window and outside it (ПК1).
 pub const DRAG_CURSOR_INSET_PX: f64 = 4.0;
 
-/// Where the front card of the dragged stack stands on the outside window's
+/// Where the front element of the dragged stack stands on the outside window's
 /// page, past the shadow's field: room for the stack's back layers
 /// (`DRAG_STACK_LAYERS` in Card.tsx: up to 6 points across and 16 up) turned
-/// by up to 0.9° about their centre, which moves a corner of a card 600
+/// by up to 0.9° about their centre, which moves a corner of an element 600
 /// points tall by 600 / 2 × sin 0.9° ≈ 4.7 points.
 pub const DRAG_STACK_SIDE_PX: f64 = 12.0;
 pub const DRAG_STACK_TOP_PX: f64 = 22.0;
 
-/// The outside window's frame for a dragged card with the cursor's tip at
-/// `cursor`: the card's width with the stack's room and the shadow's field
-/// across, the tallest screen down, so no card of any height is cut and the
-/// frame never changes while the card is dragged (ПК3).
+/// The outside window's frame for a dragged element with the cursor's tip at
+/// `cursor`: the element's width with the stack's room and the shadow's field
+/// across, the tallest screen down, so no element of any height is cut and the
+/// frame never changes while the element is dragged (ПК3).
 pub fn drag_frame(cursor: ScreenPoint, tallest_screen: f64) -> ScreenRect {
     let origin = drag_frame_origin(cursor);
     ScreenRect {
@@ -123,7 +123,7 @@ pub fn drag_frame(cursor: ScreenPoint, tallest_screen: f64) -> ScreenRect {
     }
 }
 
-/// The frame's top left for the cursor's tip at `cursor`: the front card's
+/// The frame's top left for the cursor's tip at `cursor`: the front element's
 /// corner `DRAG_CURSOR_INSET_PX` up and left of the tip.
 pub fn drag_frame_origin(cursor: ScreenPoint) -> ScreenPoint {
     ScreenPoint {
@@ -132,7 +132,7 @@ pub fn drag_frame_origin(cursor: ScreenPoint) -> ScreenPoint {
     }
 }
 
-/// Where the front card stands on the dragged card's page.
+/// Where the front element stands on the dragged element's page.
 pub fn drag_stack_on_page() -> ScreenPoint {
     ScreenPoint { x: SHADOW_FIELD_PX + DRAG_STACK_SIDE_PX, y: SHADOW_FIELD_PX + DRAG_STACK_TOP_PX }
 }
@@ -151,7 +151,7 @@ mod tests {
     fn stands_beside_the_panel_on_its_side_eight_points_off() {
         // A narrow window at x 400: the sidebar over the feed, 350 wide.
         assert_eq!(preview_column_left(panel(400.0, 350.0), BOUND, PreviewSide::After), Some(758.0));
-        // The open card's stacked panel: before it.
+        // The open element's stacked panel: before it.
         assert_eq!(preview_column_left(panel(400.0, 350.0), BOUND, PreviewSide::Before), Some(152.0));
     }
 
@@ -199,7 +199,7 @@ mod tests {
     }
 
     #[test]
-    fn puts_the_dragged_cards_corner_four_points_up_and_left_of_the_cursors_tip() {
+    fn puts_the_dragged_elements_corner_four_points_up_and_left_of_the_cursors_tip() {
         let cursor = ScreenPoint { x: 900.0, y: 500.0 };
         let frame = drag_frame(cursor, 1117.0);
         let stack = drag_stack_on_page();

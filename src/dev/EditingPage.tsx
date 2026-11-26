@@ -28,7 +28,7 @@ import { NotificationAnchor } from "@/components/NotificationCard";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { MineTextSelectionDragPayload } from "@/lib/textSelectionDrag";
 import type { DetailLayoutMode } from "@/lib/detailLayout";
-import type { CardAssociations, FocusedEditor, IndexedBlock, NoteEditError, NoteLinkQuery, SaveNoteBodyParams } from "@/types";
+import type { ElementAssociations, FocusedEditor, IndexedElement, NoteEditError, NoteLinkQuery, SaveNoteBodyParams } from "@/types";
 import fixture from "../../scripts/fixtures/reading-mode.md?raw";
 import listOfImages from "../../scripts/fixtures/list-of-images.md?raw";
 import mediaShapes from "../../scripts/fixtures/media-shapes.md?raw";
@@ -75,10 +75,10 @@ function fixtureBody(): string {
 /** A note of two paragraphs: the card's lists stand in view as it opens. */
 const SHORT_BODY = "Короткая заметка.\n\nВторой абзац заметки.";
 
-const NEUTRAL_CARD: Omit<IndexedBlock, "slug" | "body" | "body_hash" | "display_title" | "fallback_label"> = {
+const NEUTRAL_CARD: Omit<IndexedElement, "slug" | "body" | "body_hash" | "display_title" | "fallback_label"> = {
   id: 1,
-  block_type: "article",
-  card_kind: "article",
+  frontmatter_type: "article",
+  element_kind: "article",
   title: null,
   content_heading: null,
   description: null,
@@ -112,7 +112,7 @@ const ROW_AUTHOR = "@konstructivizm";
 const ROW_SOURCE = "https://example.com/source";
 
 /** A card of the lists `?rows=on` gives, by its place among them. */
-function rowCard(kind: "related" | "author", index: number): IndexedBlock {
+function rowCard(kind: "related" | "author", index: number): IndexedElement {
   const name = kind === "related" ? `Связанная заметка ${index + 1}` : `Пост автора ${index + 1}`;
   return {
     ...NEUTRAL_CARD,
@@ -147,7 +147,7 @@ const FRAME_INSET_PX = 40;
  *  and the place it opened at (Л11.8). */
 interface PageControls {
   editing: boolean;
-  card: IndexedBlock | null;
+  card: IndexedElement | null;
   anchor: string | null;
 }
 
@@ -252,9 +252,9 @@ function installBackend(initialBody: string): EditingRecord {
   const refusal = refusalOf(query.get("refuse"));
   const collection = query.get("card") === "collection";
   const rows = query.get("rows") === "on";
-  let card: IndexedBlock = {
+  let card: IndexedElement = {
     ...NEUTRAL_CARD,
-    ...(collection ? { block_type: "channel" as const, card_kind: "channel" as const } : {}),
+    ...(collection ? { frontmatter_type: "channel" as const, element_kind: "channel" as const } : {}),
     // A source, so the panel has its two buttons (SPEC_KEYBOARD.md, СК10).
     ...(rows ? { related_notes: RELATED_ROWS.map((row) => row.slug), author: ROW_AUTHOR, url: ROW_SOURCE } : {}),
     slug: EDITING_PAGE_SLUG,
@@ -263,7 +263,7 @@ function installBackend(initialBody: string): EditingRecord {
     body: initialBody,
     body_hash: nextHash(),
   };
-  const embedded: IndexedBlock = {
+  const embedded: IndexedElement = {
     ...NEUTRAL_CARD,
     id: 2,
     slug: EMBED_SLUG,
@@ -299,7 +299,7 @@ function installBackend(initialBody: string): EditingRecord {
   };
   const answer = async (command: string, args: Record<string, unknown>): Promise<unknown> => {
     switch (command) {
-      case "get_block":
+      case "get_element":
         if (args.slug === card.slug) return card;
         if (args.slug === EMBED_SLUG) return embedded;
         return [...RELATED_ROWS, ...AUTHOR_ROWS].find((row) => row.slug === args.slug) ?? null;
@@ -324,7 +324,7 @@ function installBackend(initialBody: string): EditingRecord {
         }
         const unchanged = params.body === card.body;
         if (!unchanged) card = { ...card, body: params.body, body_hash: nextHash() };
-        return { block: card, split_changed: false, unchanged };
+        return { element: card, split_changed: false, unchanged };
       }
       case "report_note_edits":
         record.sessions.push(`unsaved ${String(args.unsaved)}`);
@@ -339,12 +339,12 @@ function installBackend(initialBody: string): EditingRecord {
         // The page sends `{ editor }` of this shape (commands.ts).
         record.focusReports.push((args.editor ?? null) as FocusedEditor | null);
         return null;
-      case "list_card_associations": {
-        const associations: CardAssociations = {
+      case "list_element_associations": {
+        const associations: ElementAssociations = {
           generation: 0,
           slug: String(args.slug),
           // The group's cards are light cards: no collections, no search's mark.
-          groups: rows ? [{ kind: "author", label: ROW_AUTHOR, blocks: AUTHOR_ROWS.map((row) => ({ ...row, collections: [], search_match: null })) }] : [],
+          groups: rows ? [{ kind: "author", label: ROW_AUTHOR, elements: AUTHOR_ROWS.map((row) => ({ ...row, collections: [], search_match: null })) }] : [],
         };
         return associations;
       }
@@ -442,8 +442,8 @@ function refusalOf(kind: string | null): NoteEditError | null {
       return { kind: "read_only", file_name: fileName };
     case "source_not_found":
       return { kind: "source_not_found", source_slug: EDITING_PAGE_SLUG };
-    case "not_a_card":
-      return { kind: "not_a_card", source_slug: EDITING_PAGE_SLUG };
+    case "not_an_element":
+      return { kind: "not_an_element", source_slug: EDITING_PAGE_SLUG };
     default:
       return null;
   }

@@ -1,4 +1,4 @@
-// Import commands: fetch Are.na channels and import blocks.
+// Import commands: fetch Are.na channels and import elements.
 //
 // The import runs synchronously on a Tauri command thread.
 // Progress is reported via Tauri events so the frontend can
@@ -44,7 +44,7 @@ pub fn list_arena_channels(username: String) -> Result<Vec<ArenaChannelInfo>, Co
         .collect())
 }
 
-/// Import blocks from selected Are.na channels.
+/// Import elements from selected Are.na channels.
 ///
 /// Each channel is imported with its title as the local tag.
 /// Progress events are emitted as "import-progress".

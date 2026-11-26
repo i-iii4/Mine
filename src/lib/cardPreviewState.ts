@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 /// Why a card's media slot has no picture to paint. Only consulted when the
 /// card has no preview it can show: no derived preview in the row, or one
@@ -35,7 +35,7 @@ export const PreviewsPendingContext = createContext(false);
 /// whatever the pass is doing (SPEC_CLOUD_STORAGE.md, Х6). Everything else
 /// is pending exactly while the preview pass runs.
 export function cardPreviewState(
-  block: Pick<LightBlock, "content_in_cloud" | "preview_unreadable">,
+  block: Pick<LightElement, "content_in_cloud" | "preview_unreadable">,
   previewsPending: boolean,
 ): CardPreviewState {
   if (block.preview_unreadable) return "unreadable";

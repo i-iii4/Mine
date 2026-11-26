@@ -1,6 +1,6 @@
 // Media dimensions extraction and serialization.
 //
-// At index time we walk every media file referenced by a block (main
+// At index time we walk every media file referenced by an element (main
 // media_file, first_image extracted from body, every markdown image URL),
 // read each file's image header via `image::ImageReader::into_dimensions`,
 // and collect the results into a JSON object:
@@ -8,18 +8,18 @@
 //     {"photo.jpg": [1920, 1080], "diagram.png": [800, 600]}
 //
 // This is cheap — ImageReader reads only the header bytes, typically ~1ms
-// per file. Called once per block at index time and never at render time,
+// per file. Called once per element at index time and never at render time,
 // so it has zero impact on runtime performance.
 //
-// The JSON string is stored in `blocks.media_dimensions` and returned to
-// the frontend inside LightBlock, so ArticleCard and SocialCard can render
+// The JSON string is stored in `elements.media_dimensions` and returned to
+// the frontend inside LightElement, so ArticleElement and SocialElement can render
 // every embedded image at its exact aspect ratio — no fixed aspect crops,
 // no runtime image loading.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
-use crate::domain::block::iter_inline_media_references;
+use crate::domain::element::iter_inline_media_references;
 use crate::storage::media_refs;
 use image::ImageReader;
 use serde::{Deserialize, Serialize};
@@ -40,7 +40,7 @@ pub struct SourceDimensions {
 /// Pixel size of a derived preview artifact in the local derived store.
 ///
 /// This is what the feed actually paints, and therefore the only legitimate
-/// input to card geometry. Distinct from [`SourceDimensions`] by design.
+/// input to element geometry. Distinct from [`SourceDimensions`] by design.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct PreviewDimensions {
     pub width: u32,
@@ -131,10 +131,10 @@ pub fn extract_video_dimensions(path: &Path) -> Option<(u32, u32)> {
     None
 }
 
-/// Build the `media_dimensions` JSON string for a block.
+/// Build the `media_dimensions` JSON string for an element.
 ///
 /// The set of files we measure is the union of:
-///   - `primary_media`: the block's main `media_file` if it is an image or MP4 video
+///   - `primary_media`: the element's main `media_file` if it is an image or MP4 video
 ///   - every filename extracted from markdown image syntax in the body
 ///
 /// For each file we resolve its absolute path relative to the resolver's
@@ -144,14 +144,14 @@ pub fn extract_video_dimensions(path: &Path) -> Option<(u32, u32)> {
 /// absence means the frontend will fall back to a fixed aspect.
 ///
 /// Body references are resolved through `resolver`, so an indexing pass that
-/// shares one resolver across its cards walks the vault once in all.
+/// shares one resolver across its elements walks the vault once in all.
 ///
-/// Returns `None` when no dimensions could be extracted at all (block has
+/// Returns `None` when no dimensions could be extracted at all (element has
 /// no media, or all files failed to read). The caller stores the result
 /// as a nullable TEXT column.
 pub fn build_media_dimensions_json(
     resolver: &mut media_refs::MediaResolver<'_>,
-    block_slug: &str,
+    element_slug: &str,
     primary_media: Option<&str>,
     body: &str,
 ) -> Option<String> {
@@ -163,7 +163,7 @@ pub fn build_media_dimensions_json(
             }
             Some(
                 resolver
-                    .resolve_inline_media_root_relative(block_slug, &reference)
+                    .resolve_inline_media_root_relative(element_slug, &reference)
                     .unwrap_or(reference.source),
             )
         })
@@ -275,14 +275,14 @@ mod tests {
 
     fn dimensions_json(
         root: &Path,
-        block_slug: &str,
+        element_slug: &str,
         primary_media: Option<&str>,
         body: &str,
     ) -> Option<String> {
         let vault = VaultLayout::new(root.to_path_buf());
         build_media_dimensions_json(
             &mut media_refs::MediaResolver::new(&vault),
-            block_slug,
+            element_slug,
             primary_media,
             body,
         )
@@ -343,7 +343,7 @@ mod tests {
     /// image are read, TIFF included: a scan saved as `.tiff` got no size.
     #[test]
     fn every_image_extension_of_the_one_list_is_measured() {
-        for extension in mine_core::domain::block::IMAGE_MEDIA_EXTS {
+        for extension in mine_core::domain::element::IMAGE_MEDIA_EXTS {
             assert!(is_image_extension(&format!("picture.{extension}")), "{extension}");
         }
         let dir = tempdir().unwrap();

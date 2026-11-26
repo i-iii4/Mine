@@ -469,7 +469,7 @@ try {
       await page.locator("[data-menu-panel-surface] [role='menuitem']").first().click();
       await asked();
       const creating = await requests(page);
-      if (creating.length !== 1 || creating[0].action?.action?.kind !== "create_card" || creating[0].close !== null) {
+      if (creating.length !== 1 || creating[0].action?.action?.kind !== "create_element" || creating[0].close !== null) {
         failures.push(`${label}: a choice in the picker did not ask for the card alone: ${JSON.stringify(creating)}`);
       }
       const why = "This selection cannot be mapped safely to the note. Select a smaller text fragment.";

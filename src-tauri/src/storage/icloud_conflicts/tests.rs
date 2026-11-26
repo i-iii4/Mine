@@ -398,7 +398,7 @@ fn keeping_a_hidden_version_puts_it_in_the_note_in_both_layouts() {
             ]
         );
         let slug = relative.strip_suffix(".md").unwrap();
-        let indexed = index::get_block(&fixture.conn, slug).unwrap().expect("the note is indexed");
+        let indexed = index::get_element(&fixture.conn, slug).unwrap().expect("the note is indexed");
         assert!(indexed.body.contains("From the laptop"), "{}", indexed.body);
         assert!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap().is_empty());
     }
@@ -424,7 +424,7 @@ fn keeping_all_puts_every_version_next_to_the_note_in_both_layouts() {
         assert!(resolution.trashed.is_empty());
         for separate in [&laptop, &unknown] {
             let slug = separate.strip_suffix(".md").unwrap();
-            assert!(index::get_block(&fixture.conn, slug).unwrap().is_some(), "{slug}");
+            assert!(index::get_element(&fixture.conn, slug).unwrap().is_some(), "{slug}");
         }
         assert!(vault_conflicts::list_conflict_paths(&fixture.conn).unwrap().is_empty());
     }

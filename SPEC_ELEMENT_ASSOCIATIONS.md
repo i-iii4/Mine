@@ -87,9 +87,9 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 ## Нормализация
 
 Правила это чистые функции общего ядра: модуль
-`mine-core/src/domain/card_association.rs`, путь совместимости
-`src-tauri/src/domain/card_association.rs` (`pub use
-mine_core::domain::card_association::*;`, как у `domain/block.rs`). Модуль не
+`mine-core/src/domain/element_association.rs`, путь совместимости
+`src-tauri/src/domain/element_association.rs` (`pub use
+mine_core::domain::card_association::*;`, как у `domain/element.rs`). Модуль не
 знает о SQLite, файлах и сети. Каждая функция возвращает `None`, когда
 связи по этому правилу нет.
 
@@ -161,7 +161,7 @@ pub fn site_key(url: &str) -> Option<String>;
    `.домен`: `None`. Совпадение по целым ярлыкам: `notx.com` и
    `cosmos.so.example.com` остаются сайтами.
 3. Последний сегмент пути кончается расширением из `IMAGE_MEDIA_EXTS` или
-   `VIDEO_MEDIA_EXTS` (`mine-core/src/domain/block.rs`, единый список «это
+   `VIDEO_MEDIA_EXTS` (`mine-core/src/domain/element.rs`, единый список «это
    картинка, это видео», без учёта регистра): `None`, адрес ведёт прямо на
    файл. Расширение определяется только по тексту адреса, без запросов в
    сеть.
@@ -191,7 +191,7 @@ pub fn extraction_source_target(frontmatter: &Frontmatter) -> Option<&str>;
 - Исходная записана первой ссылкой `Mine Related Notes`: оба пути извлечения
   пишут ровно одну ссылку на исходную при создании, позже пользователь может
   дописать другие, первая остаётся происхождением. Нет ссылок: исходной нет.
-- Обе константы заменяют строки в `commands/blocks.rs`, где извлечения
+- Обе константы заменяют строки в `commands/elements.rs`, где извлечения
   пишут `source`: писатель и читатель берут одно значение.
 - Слияние (`source: card-merge`) вытащенной карточкой не считается: у него
   свой автор (SPEC_ELEMENT_MERGE.md).
@@ -308,10 +308,10 @@ CREATE INDEX idx_blocks_association_address ON blocks(association_address, saved
   WHERE association_address IS NOT NULL;
 ```
 
-Столбцы входят в `BLOCK_COLUMNS`, индексы в `REQUIRED_INDEXES`:
+Столбцы входят в `ELEMENT_COLUMNS`, индексы в `REQUIRED_INDEXES`:
 `validate_schema` отвергает неполную схему, как сейчас.
 
-`ASSOCIATION_INDEX_VERSION = 1` (`storage/card_associations.rs`) поднимается
+`ASSOCIATION_INDEX_VERSION = 1` (`storage/element_associations.rs`) поднимается
 при каждом изменении правил нормализации, списка площадок или наследования.
 `backfill_association_index(conn, vault)` пересчитывает строки старой версии:
 читает их `.md` (только файл знает `Mine Source Media`), пишет ключи, затем
@@ -324,14 +324,14 @@ CREATE INDEX idx_blocks_association_address ON blocks(association_address, saved
 ## Поддержание при изменениях
 
 Все записи строк `blocks` уже идут через три функции `storage/index.rs`:
-`upsert_block_inner`, `remove_block`, `rename_slug`. Связи поддерживаются
+`upsert_element_inner`, `remove_element`, `rename_slug`. Связи поддерживаются
 только в них, в той же точке сохранения (`SAVEPOINT`), что сама запись; новых
 путей записи нет. Наблюдатель, полный и частичный обход (`reconcile`),
 команды приложения, клиппер и дозаполнение получают связи без отдельного
 кода.
 
 ```rust
-// storage/card_associations.rs
+// storage/element_associations.rs
 /// Write the association columns of one row from its card; returns the
 /// row's association author (as written) before and after.
 pub(crate) fn write_row_keys(conn: &Connection, block_id: i64, block: &Block)
@@ -346,14 +346,14 @@ pub(crate) fn refresh_inherited_authors(conn: &Connection, names: &[String])
 
 | Событие | Что пересчитывается |
 |---|---|
-| Запись карточки (`upsert_block_inner`) | Её столбцы; её автор (свой или по цепочке). Если автор изменился, в том числе только написание: `refresh_inherited_authors([note_name])`, подпись вытащенных карточек следует за исходной |
+| Запись карточки (`upsert_element_inner`) | Её столбцы; её автор (свой или по цепочке). Если автор изменился, в том числе только написание: `refresh_inherited_authors([note_name])`, подпись вытащенных карточек следует за исходной |
 | Новая карточка | То же; плюс `refresh_inherited_authors([note_name])` всегда: новое имя может сделать ссылку чужой вытащенной карточки найденной или неоднозначной |
-| Удаление (`remove_block`) | `note_name` читается до удаления; после: `refresh_inherited_authors([note_name])` |
+| Удаление (`remove_element`) | `note_name` читается до удаления; после: `refresh_inherited_authors([note_name])` |
 | Переименование (`rename_slug`) | Новый `note_name`; `refresh_inherited_authors([старое имя, новое имя])`. Переименование в приложении переписывает `Mine Related Notes` вытащенных карточек, их записи приходят обычным путём |
 | Изменение `url` | Только столбцы своей строки: сайт и адрес не зависят от других карточек |
 
 `refresh_inherited_authors` идёт по списку имён: для каждого имени выбирает
-по `idx_blocks_extraction_source_name` вытащенные карточки без своего автора,
+по `idx_elements_extraction_source_name` вытащенные карточки без своего автора,
 пересчитывает их автора проходом цепочки и пишет только изменившиеся строки;
 имя изменившейся карточки добавляется в список. Множество посещённых строк
 не даёт обойти карточку дважды. Порядок записи файлов при полном обходе не
@@ -372,7 +372,7 @@ pub(crate) fn refresh_inherited_authors(conn: &Connection, names: &[String])
 ### Связи открытой карточки
 
 ```rust
-// storage/card_associations.rs, exported through Specta (bindings.rs)
+// storage/element_associations.rs, exported through Specta (bindings.rs)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum CardAssociationKind { Address, Author, Site }
@@ -424,13 +424,13 @@ pub fn read_card_associations(
    на адрес, что у автора.
 6. Порядок строк: `saved_at DESC`, затем имя, как `FeedOrder::Newest`. Для
    каждой группы один запрос по своему индексу, не больше
-   `CARD_ASSOCIATION_MAX_ROWS` строк («Большие группы»).
-7. Строки читаются тем же `light_block_from_row` и теми же правилами
-   видимости превью, что лента (`list_grid_blocks_filtered`): одна модель
+   `ELEMENT_ASSOCIATION_MAX_ROWS` строк («Большие группы»).
+7. Строки читаются тем же `light_element_from_row` и теми же правилами
+   видимости превью, что лента (`list_grid_elements_filtered`): одна модель
    строки для ленты, поиска и связей.
 
-Команда (`src-tauri/src/commands/card_associations.rs`, тонкий слой, путь
-чтения как у `get_block`: `tab_layout`, `ensure_vault_fresh`,
+Команда (`src-tauri/src/commands/element_associations.rs`, тонкий слой, путь
+чтения как у `get_element`: `tab_layout`, `ensure_vault_fresh`,
 `spawn_blocking`, `read_owned_projection`):
 
 ```rust
@@ -445,7 +445,7 @@ pub async fn list_card_associations(
 ) -> Result<CardAssociations, CommandError>;
 ```
 
-`slug` проверяется `validate_slug`, как в `get_block`. Ошибки базы приходят
+`slug` проверяется `validate_slug`, как в `get_element`. Ошибки базы приходят
 существующим `CommandError`; отсутствие исходной, пустые группы и карточка
 без связей не ошибки.
 
@@ -465,11 +465,11 @@ pub enum TabLocation {
 }
 ```
 
-- `list_grid_blocks` принимает `location: TabLocation` вместо
+- `list_grid_elements` принимает `location: TabLocation` вместо
   `current_tag: Option<String>`; `projection::read_grid_snapshot` и
-  `block_queries::list_grid_blocks_in_order` тоже. Для `Author` запрос
+  `element_queries::list_grid_elements_in_order` тоже. Для `Author` запрос
   ставит `association_author_key = author_key(author)` по индексу
-  `idx_blocks_association_author`; порядок и страницы те же, что у ленты.
+  `idx_elements_association_author`; порядок и страницы те же, что у ленты.
   Пустое имя после `author_key` даёт пустую ленту.
 - `SAVED_WINDOWS_VERSION` поднимается с 1 до 2. Файл версии 1 читается как
   есть (он не знает третьего варианта); прежняя сборка по правилу «файл
@@ -511,7 +511,7 @@ pub enum TabLocation {
   или сайта, каждая следующей карточкой панели под Related notes;
 - подпись внутри коробки сверху, тем же классом и с теми же отступами, что
   подпись `Related notes`;
-- строки стоят так же, как строки Related notes (`CardRow`), по системе
+- строки стоят так же, как строки Related notes (`ElementRow`), по системе
   отступов поверхностей (DESIGN_SYSTEM.md, «Система отступов поверхностей»,
   08.10.2026): свет строки на 4 от рамки, миниатюра и правая кнопка на 8 от
   краёв света, на одной вертикали с подписями сведений;
@@ -533,7 +533,7 @@ pub enum TabLocation {
 
 ### Строки
 
-Строки это общий `CardRow` один в один, как в Related notes и поиске
+Строки это общий `ElementRow` один в один, как в Related notes и поиске
 (SPEC_SEARCH_OVERLAY.md, «Строка результата» и «Команды строки»): миниатюра,
 имя файла, тусклым начало текста; под указателем команды `More`, `Source`
 (при безопасном адресе), `Connect`; нажатие вне команд открывает карточку тем
@@ -555,7 +555,7 @@ notes и блоками связей; копия запрещена. Ключ с
 Related notes.
 
 - Одно чтение отдаёт все строки группы, не больше
-  `CARD_ASSOCIATION_MAX_ROWS = 200` (предел поиска, SPEC_SEARCH_OVERLAY.md:
+  `ELEMENT_ASSOCIATION_MAX_ROWS = 200` (предел поиска, SPEC_SEARCH_OVERLAY.md:
   «Хвост за пределами 200 недостижим»). Предел защищает открытие карточки от
   тысяч строк в одном ответе. В пространстве пользователя самая большая
   группа 37 карточек (`@kotecinho`), группы адреса не больше 7, сайта не
@@ -574,7 +574,7 @@ Related notes.
 (`src/hooks/useCardAssociations.ts`):
 
 - запрашивает `listCardAssociations`, когда загружена полная карточка
-  (`IndexedBlock` с `related_notes`): исключения известны до первого ответа,
+  (`IndexedElement` с `related_notes`): исключения известны до первого ответа,
   строки не появляются и не исчезают повторно;
 - перечитывает при смене карточки, исключений и на событие
   `vault-refreshed`, как `refreshFullBlock`;
@@ -740,12 +740,12 @@ TabLocation`, выведенным из маршрута; все места, г�
   (уникальный индекс) и не больше двух групп, каждая одним запросом по своему
   частичному индексу. Ответ не больше двух групп по 200 лёгких строк; сегодня
   самая большая группа 37.
-- Лента автора: фильтр по `idx_blocks_association_author`, страницы и порядок
+- Лента автора: фильтр по `idx_elements_association_author`, страницы и порядок
   как у ленты.
 - Запись карточки: столбцы своей строки; для новой карточки, смены автора,
-  удаления и переименования один поиск по `idx_blocks_extraction_source_name`
+  удаления и переименования один поиск по `idx_elements_extraction_source_name`
   (обычно пусто); для вытащенной без автора цепочка до 8 поисков по
-  `idx_blocks_note_name` с разрешением ссылки среди нескольких кандидатов.
+  `idx_elements_note_name` с разрешением ссылки среди нескольких кандидатов.
   Индекс всех путей не строится.
 - Дозаполнение: один раз на версию правил, чтение `.md` каждой строки, как
   у дозаполнения коллекций; после первого кадра, не на пути запуска.
@@ -762,7 +762,7 @@ TabLocation`, выведенным из маршрута; все места, г�
 компонентов в обоих видах открытой карточки, одна живая приёмка. Без листов
 снимков, одна тема, одна ширина окна на каждый вид.
 
-### Правила (`mine-core`, `domain/card_association.rs`, `links.rs`)
+### Правила (`mine-core`, `domain/element_association.rs`, `links.rs`)
 
 - `author_label` и `author_key`: пробелы по краям; регистр; NFC против NFD
   дают один ключ; пустая строка и одни пробелы дают `None`; `Jane  Doe` и
@@ -788,7 +788,7 @@ TabLocation`, выведенным из маршрута; все места, г�
   папках, целью с папкой, устаревшей папкой и неоднозначной целью
   разрешение среди кандидатов совпадает с разрешением среди всех путей.
 
-### Индекс (`storage/card_associations.rs`, `storage/migrations.rs`)
+### Индекс (`storage/element_associations.rs`, `storage/migrations.rs`)
 
 - Миграция 5 на 6 добавляет столбцы и индексы, `validate_schema` проходит;
   новая база сразу версии 6; неполная схема отвергается.
@@ -808,14 +808,14 @@ TabLocation`, выведенным из маршрута; все места, г�
 
 ### Чтение
 
-- `read_card_associations`: сама карточка исключена; коллекции исключены;
+- `read_element_associations`: сама карточка исключена; коллекции исключены;
   `exclude_slugs` исключены; блок автора без карточек блока адреса; у
   открытой карточки без адреса блок автора включает карточки без адреса; сайт
   только у открытой карточки без автора и только среди карточек без автора;
   пустые группы опущены; порядок групп; все строки группы от новых, при
   201 карточке 200 самых новых; карточка без адреса и автора без групп;
   неизвестный `slug` без групп.
-- `list_grid_blocks` с `TabLocation::Author`: регистр не важен,
+- `list_grid_elements` с `TabLocation::Author`: регистр не важен,
   унаследованные карточки входят, страницы и `has_more`, оба порядка ленты.
 - План запросов групп и ленты автора по индексам.
 - `windows.json`: `Author` записывается и читается; файл версии 1 читается;
@@ -826,10 +826,10 @@ TabLocation`, выведенным из маршрута; все места, г�
 - В обоих видах (`rail` и `stacked`) блоки стоят под Related notes в порядке
   адрес, затем автор или сайт.
 - Каждый блок это своя коробка `data-detail-panel-card` с подписью внутри,
-  та же, что у Related notes; строки `CardRow` на поле плашки.
+  та же, что у Related notes; строки `ElementRow` на поле плашки.
 - Подписи: `Same URL`; автор как написан и как кнопка, нажатие вызывает
   открытие ленты с этим автором; хост сайта текстом.
-- Строки это `CardRow` с командами под указателем и открытием карточки;
+- Строки это `ElementRow` с командами под указателем и открытием карточки;
   превью при наведении различает одну карточку в двух списках.
 - Все строки группы сразу, у автора и у сайта; после списка в коробке
   ничего нет, кнопок `Show …` нет; чтение без раскрытия.
@@ -870,9 +870,9 @@ TabLocation`, выведенным из маршрута; все места, г�
 
 | # | Этап | Содержание |
 |---|---|---|
-| 41.1 | Правила в ядре | `domain/card_association.rs`, ключи имён в `links.rs`, константы источников извлечения, тесты правил и инварианта кандидатов |
+| 41.1 | Правила в ядре | `domain/element_association.rs`, ключи имён в `links.rs`, константы источников извлечения, тесты правил и инварианта кандидатов |
 | 41.2 | Индекс | миграция 6, столбцы и индексы, запись, удаление и переименование, наследование, дозаполнение, тесты |
-| 41.3 | Чтение и команды | `read_card_associations`, `list_card_associations`, `TabLocation::Author` и `list_grid_blocks` по месту, `windows.json` версии 2, привязки, тесты |
+| 41.3 | Чтение и команды | `read_element_associations`, `list_element_associations`, `TabLocation::Author` и `list_grid_elements` по месту, `windows.json` версии 2, привязки, тесты |
 | 41.4 | Открытая карточка | общий список строк панели, блоки связей в обоих видах, `useCardAssociations`, тесты |
 | 41.5 | Лента автора | место в странице вкладки, путь, подпись вкладки, боковое меню, сетка без графа, заглушка, тесты |
 | 41.6 | Канал YouTube | oEmbed в фоновом скрипте, автор в запросе сохранения, тесты |
@@ -887,11 +887,11 @@ TabLocation`, выведенным из маршрута; все места, г�
 | 1. Контракт первичен | Этот документ: функции, столбцы, команды, поведение, краевые случаи, тесты |
 | 2. Нулевой долг | Ни одного «потом»: дозаполнение, версия правил и выход из ленты описаны сразу |
 | 3. Границы модулей | Правила в `domain` без SQLite и файлов; столбцы, наследование и запросы в `storage`; команда только читает |
-| 4. Сквозные типы | `CardAssociations`, `CardAssociationKind`, `TabLocation::Author` из Rust через Specta; ручных типов TypeScript нет |
+| 4. Сквозные типы | `ElementAssociations`, `ElementAssociationKind`, `TabLocation::Author` из Rust через Specta; ручных типов TypeScript нет |
 | 5. Ошибки | Ошибки базы через существующий `CommandError` с контекстом; «связи нет» не ошибка, а пустая группа |
 | 6. Тесты | На каждое правило, исключение, событие индекса и оба вида открытой карточки |
 | 8. Производительность | Частичные индексы, ни одного полного прохода на открытие и на запись |
-| 9. Константы | `SHARED_PLATFORM_DOMAINS`, `CARD_ASSOCIATION_MAX_ROWS`, `ASSOCIATION_SOURCE_CHAIN_MAX_STEPS`, `ASSOCIATION_INDEX_VERSION`, `YOUTUBE_CHANNEL_TIMEOUT_MS`, литералы источников извлечения |
+| 9. Константы | `SHARED_PLATFORM_DOMAINS`, `ELEMENT_ASSOCIATION_MAX_ROWS`, `ASSOCIATION_SOURCE_CHAIN_MAX_STEPS`, `ASSOCIATION_INDEX_VERSION`, `YOUTUBE_CHANNEL_TIMEOUT_MS`, литералы источников извлечения |
 | 10. Markdown первичен | Ничего не пишется в файлы; всё выводится из `.md` и пересоздаётся с индексом |
 | 11. Идемпотентность | Запись строки и пересчёт наследования дают тот же результат при повторе; дозаполнение по версии |
 

@@ -39,7 +39,7 @@ const STAND_PAGE = `
   installMotionLevel();
   const h=React.createElement;
   const media=name=>location.origin+'/audit-media/'+name;
-  window.__TAURI_INTERNALS__={convertFileSrc:path=>media(path.split('/').pop().split('?')[0]),invoke:async command=>{if(command==='get_block')return null;throw Error(command);}};
+  window.__TAURI_INTERNALS__={convertFileSrc:path=>media(path.split('/').pop().split('?')[0]),invoke:async command=>{if(command==='get_element')return null;throw Error(command);}};
   const fill={position:'absolute',inset:0,width:'100%',height:'100%',display:'block'};
   function Stand(){
     const [preview,setPreview]=React.useState(null);
@@ -59,7 +59,7 @@ const STAND_PAGE = `
   }
   function DetailPage(){
     const [preview,setPreview]=React.useState(null);
-    const base={id:1,slug:'card',card_kind:'media',block_type:'image',title:'Card',display_title:'Card',fallback_label:'Card',description:null,url:null,media_file:'Media/photo.png',thumbnail:null,saved_at:'2026-09-19T00:00:00Z',source:null,width:${PICTURE.width},height:${PICTURE.height},author:null,body:'',preview_text:null,first_image:null,media_urls:null,media_dimensions:null,preview_manifest:null,feed_playback:null,thumb_format:null,thumb_mtime:0,related_notes:[],tags:[]};
+    const base={id:1,slug:'card',element_kind:'media',frontmatter_type:'image',title:'Card',display_title:'Card',fallback_label:'Card',description:null,url:null,media_file:'Media/photo.png',thumbnail:null,saved_at:'2026-09-19T00:00:00Z',source:null,width:${PICTURE.width},height:${PICTURE.height},author:null,body:'',preview_text:null,first_image:null,media_urls:null,media_dimensions:null,preview_manifest:null,feed_playback:null,thumb_format:null,thumb_mtime:0,related_notes:[],tags:[]};
     const noop=()=>{};
     // The app's press: 8 px of travel make it a drag, less stays a click.
     const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:8}}));

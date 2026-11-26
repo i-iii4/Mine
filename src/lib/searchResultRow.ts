@@ -1,4 +1,4 @@
-// Pure mapping from a search-result LightBlock to the overlay list row.
+// Pure mapping from a search-result LightElement to the overlay list row.
 //
 // The row names the result by its file name (user's decision of 05.10.2026),
 // and the search `title` field is that same name end to end (SPEC_SEARCH.md),
@@ -21,7 +21,7 @@
 // the line continues at the first word the name does not already say. The
 // cut never touches the user's data, only what this row shows.
 
-import type { LightBlock, SearchMatch } from "@/types";
+import type { LightElement, SearchMatch } from "@/types";
 import { getFileName } from "@/lib/displayTitle";
 
 export interface SearchResultRow {
@@ -51,7 +51,7 @@ const SNIPPET_MATCH_FIELDS: ReadonlySet<SearchMatch["field"]> = new Set([
 
 /** What the row reads: a search result, or any card without a match (an open
  *  card's related note), whose row shows its preview text. */
-export type SearchResultRowSource = Pick<LightBlock, "slug" | "preview_text"> & {
+export type SearchResultRowSource = Pick<LightElement, "slug" | "preview_text"> & {
   search_match?: SearchMatch | null;
 };
 

@@ -110,7 +110,7 @@
 
 ## Что меняется
 
-**Бэкенд.** `list_channel_previews` без предела (ЛМ1); запросы `list_preview_blocks` и `list_preview_blocks_by_tag` в [block_queries.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/block_queries.rs>) без предела; их тесты в [index.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/index.rs>) без аргумента предела. Привязки ответа не меняются.
+**Бэкенд.** `list_channel_previews` без предела (ЛМ1); запросы `list_preview_elements` и `list_preview_elements_by_tag` в [block_queries.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/element_queries.rs>) без предела; их тесты в [index.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/index.rs>) без аргумента предела. Привязки ответа не меняются.
 
 **Страница.** Чтение без предела (ЛМ1); число плиток ленты по её ширине (ЛМ2); заглушки по `N(W)` (ЛМ3, `sidebarPreviewPlaceholderCount` в Sidebar.tsx); уровень `micro` и `decoding="async"` у плиток ленты, загруженные картинки ленты держатся в кэше страницы, пока их карточка в прочитанном списке (`stripPictures.ts`, ЛМ4).
 

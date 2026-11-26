@@ -8,7 +8,7 @@ import {
   type HoverPreviewWindowPaint,
 } from "@/lib/hoverPreviewPresenter";
 import { setMotionLevel } from "@/test/motionLevel";
-import type { LightBlock, OutsidePageMessage, OutsidePageReport, PageArea, PreviewContent, PreviewStep } from "@/types";
+import type { LightElement, OutsidePageMessage, OutsidePageReport, PageArea, PreviewContent, PreviewStep } from "@/types";
 import { OutsidePreviewPage, type OutsidePreviewTarget } from "./outsidePreviewPage";
 
 const FRAME_MS = 16;
@@ -18,7 +18,7 @@ const LOOK = { vault_path: "/vault", thumbs_root_path: null, collection_order: [
 function card(slug: string): PreviewContent {
   // The window here never draws its card: only the slug is read, as the key
   // of the layer's content. A full record would say nothing more.
-  return { kind: "card", block: { slug } as unknown as LightBlock, thumb_version: null };
+  return { kind: "element", element: { slug } as unknown as LightElement, thumb_version: null };
 }
 
 function trigger(centerY: number) {

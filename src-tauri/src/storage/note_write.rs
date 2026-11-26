@@ -1,4 +1,4 @@
-//! The steps every write of a note's body from the open card shares
+//! The steps every write of a note's body from the open element shares
 //! (SPEC_EDITING.md, Л3.3 steps 1, 2, 6 and 7, Л3.6; SPEC_READING_MODE.md,
 //! Ч12.3): a toggled task (`task_toggle`) and a saved body (`note_edit`).
 //!
@@ -27,9 +27,9 @@ use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-use crate::domain::block::{parse_markdown_document, Block, DateTime, ParsedMarkdownBlock};
+use crate::domain::element::{parse_markdown_document, ElementFile, DateTime, ParsedElementFile};
 use crate::domain::vault::{validate_slug, VaultLayout};
-use crate::storage::index::IndexedBlock;
+use crate::storage::index::IndexedElement;
 use crate::storage::source_mutation::{SourceFileWrite, SourceMutationError, StagedSourceMutation};
 use crate::storage::{cloud_files, files, icloud_downloads, index, media_refs, reconcile};
 
@@ -109,7 +109,7 @@ pub fn local_note(vault: &VaultLayout, slug: &str) -> Result<PathBuf, NoteWriteR
     validate_slug(slug).map_err(|error| {
         NoteWriteRefusal::internal(format!("'{slug}' names no note of the space: {error}"))
     })?;
-    let path = vault.block_path(slug);
+    let path = vault.element_path(slug);
     if !path.is_file() {
         return Err(NoteWriteRefusal::SourceNotFound);
     }
@@ -163,7 +163,7 @@ pub struct ReadNote {
     /// it when the new version is published.
     pub text: String,
     /// `text` read the way reconciliation reads the file.
-    pub parsed: ParsedMarkdownBlock,
+    pub parsed: ParsedElementFile,
     /// The fallback `saved_at` of the read, for a new version read back.
     pub read_at: DateTime,
 }
@@ -175,8 +175,8 @@ impl ReadNote {
     /// # Errors
     ///
     /// `Internal` when the parser refuses it.
-    pub fn read_back(&self, text: &str) -> Result<ParsedMarkdownBlock, NoteWriteRefusal> {
-        let slug = self.parsed.block.slug.as_str();
+    pub fn read_back(&self, text: &str) -> Result<ParsedElementFile, NoteWriteRefusal> {
+        let slug = self.parsed.element.slug.as_str();
         parse_markdown_document(slug, text, self.read_at.clone()).map_err(|error| {
             NoteWriteRefusal::internal(format!("failed to read back '{slug}': {error}"))
         })
@@ -189,10 +189,10 @@ impl ReadNote {
     /// `Internal` when the body is not the end of the file, which the parser
     /// never gives.
     pub fn body_start(&self) -> Result<usize, NoteWriteRefusal> {
-        body_start(&self.text, &self.parsed.block.body).ok_or_else(|| {
+        body_start(&self.text, &self.parsed.element.body).ok_or_else(|| {
             NoteWriteRefusal::internal(format!(
                 "the body of '{}' does not end its file",
-                self.parsed.block.slug
+                self.parsed.element.slug
             ))
         })
     }
@@ -205,7 +205,7 @@ impl ReadNote {
 /// `SourceNotFound` when the file is gone, `Internal` when it cannot be read
 /// (not UTF-8) or parsed.
 pub fn read_note(vault: &VaultLayout, path: &Path) -> Result<ReadNote, NoteWriteRefusal> {
-    let (slug, text) = files::read_block_file(vault, path).map_err(|error| {
+    let (slug, text) = files::read_element_file(vault, path).map_err(|error| {
         if path.exists() {
             NoteWriteRefusal::internal(error)
         } else {
@@ -235,10 +235,10 @@ pub fn body_start(content: &str, body: &str) -> Option<usize> {
 /// A note written and indexed.
 #[derive(Debug)]
 pub struct PublishedNote {
-    /// The card as the index holds it now.
-    pub indexed: IndexedBlock,
+    /// The element as the index holds it now.
+    pub indexed: IndexedElement,
     /// The written note as the index took it, media references resolved.
-    pub block: Block,
+    pub element: ElementFile,
 }
 
 /// Publish `written_text` over `read`, the note at `path` as it was read,
@@ -246,7 +246,7 @@ pub struct PublishedNote {
 /// included (Л3.3 steps 6 and 7, Л3.7). `written` is `written_text` read
 /// back. The write is marked as Mine's own for the watcher before it becomes
 /// visible (Л3.6). The pictures made from the note are the caller's to make
-/// (`derived_preview::refresh_written_card`): no pass reads the note again.
+/// (`derived_preview::refresh_written_element`): no pass reads the note again.
 ///
 /// # Errors
 ///
@@ -259,7 +259,7 @@ pub fn publish_note(
     note: &WritableNote,
     read: ReadNote,
     written_text: String,
-    written: &ParsedMarkdownBlock,
+    written: &ParsedElementFile,
     operation: &'static str,
 ) -> Result<PublishedNote, NoteWriteRefusal> {
     let refused = |error: SourceMutationError| mutation_refusal(&error, &note.path, &note.file_name);
@@ -271,22 +271,22 @@ pub fn publish_note(
         bytes,
     )])
     .map_err(refused)?;
-    OWN_WRITES.record(vault.root(), &written.block.slug, hash, Instant::now());
-    let (indexed, block) = staged
+    OWN_WRITES.record(vault.root(), &written.element.slug, hash, Instant::now());
+    let (indexed, element) = staged
         .commit_with_index(conn, operation, |index_conn| {
             // The watcher drops this write as Mine's own (Л3.6), so the note
             // is projected here as a pass over the space projects it: the
             // row and the source stamp together. With the stamp left behind,
             // only the next pass read the note again and made its pictures
             // anew; until then the feed drew the old ones (Л3.7, 09.11.2026).
-            let block = reconcile::project_source_path(index_conn, vault, &note.path)?;
-            let indexed = index::get_block(index_conn, &block.slug)?.ok_or_else(|| {
-                anyhow::anyhow!("'{}' is missing from the index after it was written", block.slug)
+            let element = reconcile::project_source_path(index_conn, vault, &note.path)?;
+            let indexed = index::get_element(index_conn, &element.slug)?.ok_or_else(|| {
+                anyhow::anyhow!("'{}' is missing from the index after it was written", element.slug)
             })?;
-            Ok((indexed, block))
+            Ok((indexed, element))
         })
         .map_err(refused)?;
-    Ok(PublishedNote { indexed, block })
+    Ok(PublishedNote { indexed, element })
 }
 
 /// Index `read`, a note as it is on disk, without writing it: the index
@@ -300,22 +300,22 @@ pub fn index_read_note(
     conn: &Connection,
     vault: &VaultLayout,
     read: &ReadNote,
-) -> Result<IndexedBlock, NoteWriteRefusal> {
+) -> Result<IndexedElement, NoteWriteRefusal> {
     let _write = crate::storage::source_mutation::begin_write().map_err(NoteWriteRefusal::internal)?;
-    let mut block = read.parsed.block.clone();
-    files::normalize_block_media_refs_for_index(&mut media_refs::MediaResolver::new(vault), &mut block);
-    index::upsert_block_with_diagnostics(
+    let mut element = read.parsed.element.clone();
+    files::normalize_element_media_refs_for_index(&mut media_refs::MediaResolver::new(vault), &mut element);
+    index::upsert_element_with_diagnostics(
         conn,
-        &block,
+        &element,
         Some(vault.root()),
         Some(read.parsed.origin.as_str()),
         read.parsed.index_warning.as_deref(),
     )
     .map_err(NoteWriteRefusal::internal)?;
-    index::get_block(conn, &block.slug)
+    index::get_element(conn, &element.slug)
         .map_err(NoteWriteRefusal::internal)?
         .ok_or_else(|| {
-            NoteWriteRefusal::internal(format!("'{}' is missing from the index after it was read", block.slug))
+            NoteWriteRefusal::internal(format!("'{}' is missing from the index after it was read", element.slug))
         })
 }
 
@@ -527,7 +527,7 @@ mod tests {
     #[test]
     fn the_watcher_asks_the_file_on_disk() {
         let (_root, _derived, vault) = space();
-        let path = vault.block_path("Заметка");
+        let path = vault.element_path("Заметка");
         std::fs::write(&path, "written by Mine\n").unwrap();
         OWN_WRITES.record(vault.root(), "Заметка", content_hash(b"written by Mine\n"), Instant::now());
         assert!(is_own_write(&vault, &path));
@@ -555,7 +555,7 @@ mod tests {
             Err(NoteWriteRefusal::SourceNotFound)
         ));
 
-        let path = vault.block_path("Note");
+        let path = vault.element_path("Note");
         std::fs::write(&path, "text\n").unwrap();
         let note = writable_note(&vault, "Note").unwrap();
         assert_eq!(note.path, path);
@@ -581,7 +581,7 @@ mod tests {
     fn a_published_note_is_indexed_and_marked_as_own() {
         let (_root, _derived, vault) = space();
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
-        let path = vault.block_path("Note");
+        let path = vault.element_path("Note");
         std::fs::write(&path, "before\n").unwrap();
 
         let note = writable_note(&vault, "Note").unwrap();
@@ -601,7 +601,7 @@ mod tests {
             publish_note(&conn, &vault, &note, read, "mine\n".into(), &written, "note_write_test").unwrap_err();
         assert!(matches!(refusal, NoteWriteRefusal::Changed), "{refusal}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "outside\n");
-        assert_eq!(index::get_block(&conn, "Note").unwrap().unwrap().body, "after\n");
+        assert_eq!(index::get_element(&conn, "Note").unwrap().unwrap().body, "after\n");
         assert!(!is_own_write(&vault, &path));
     }
 }

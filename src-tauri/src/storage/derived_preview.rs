@@ -12,7 +12,7 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
-use crate::domain::block::{parse_markdown_document, Block, BlockType, CardKind, DateTime};
+use crate::domain::element::{parse_markdown_document, ElementFile, FrontmatterType, ElementKind, DateTime};
 use crate::domain::vault::VaultLayout;
 use crate::storage::index::{self, FeedPreviewKind, FeedPreviewManifest};
 use crate::storage::preview_plan::{
@@ -53,7 +53,7 @@ pub enum PreviewErrorKind {
     BrowserDecodeRequired,
     /// The source file exists but its contents live in iCloud right now.
     ///
-    /// Not a failure of the file or of Mine: the card simply cannot be drawn
+    /// Not a failure of the file or of Mine: the element simply cannot be drawn
     /// until the contents come back. Kept apart from every other kind so the
     /// interface can say so plainly. See SPEC_CLOUD_STORAGE.md Х6.
     ContentInCloud,
@@ -62,7 +62,7 @@ pub enum PreviewErrorKind {
     ///
     /// Readiness looks at the first bytes only, so a truncated or corrupt file
     /// with an intact header counts as present. Without a kind of its own such
-    /// a preview reported `ready` while carrying no geometry, and a card with
+    /// a preview reported `ready` while carrying no geometry, and an element with
     /// no geometry silently falls back to a placeholder envelope — a defect
     /// that looks like a design decision. See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
     UnreadableArtifact,
@@ -102,10 +102,10 @@ pub struct PreviewReconcileReport {
     pub cancelled: bool,
 }
 
-/// How far a full preview pass has come: cards whose preview this pass has
-/// settled, out of every card it checks.
+/// How far a full preview pass has come: elements whose preview this pass has
+/// settled, out of every element it checks.
 ///
-/// A card whose media is only in iCloud settles in the second pass, after its
+/// An element whose media is only in iCloud settles in the second pass, after its
 /// download, so the count reaches `total` only when the last preview is built
 /// (SPEC_ONBOARDING.md, О13).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,8 +128,8 @@ struct PreviewRecord {
     manifest: Option<String>,
     state: String,
     source_stamp: Option<String>,
-    block_type: BlockType,
-    card_kind: CardKind,
+    frontmatter_type: FrontmatterType,
+    element_kind: ElementKind,
     media_file: Option<String>,
     schema_version: i64,
 }
@@ -142,7 +142,7 @@ pub fn reconcile_all_previews(
 }
 
 /// Reconcile the active vault while `should_continue` remains true. The
-/// callback is checked between blocks so switching vaults cancels obsolete
+/// callback is checked between elements so switching vaults cancels obsolete
 /// decode work without exposing partial files or stale UI events.
 pub fn reconcile_all_previews_while(
     conn: &Connection,
@@ -152,13 +152,13 @@ pub fn reconcile_all_previews_while(
     reconcile_all_previews_with_progress(conn, vault, should_continue, &mut |_| {}, &mut |_| {})
 }
 
-/// Reconcile every card of the vault, reporting as it goes.
+/// Reconcile every element of the vault, reporting as it goes.
 ///
-/// `on_batch` receives each finished batch, so its changed cards can be
+/// `on_batch` receives each finished batch, so its changed elements can be
 /// published before the whole pass ends. `on_progress` receives `0 / total`
-/// once the cards are counted, then the count after every card that settles;
+/// once the elements are counted, then the count after every element that settles;
 /// the caller decides how often to pass it on. The count comes from the same
-/// card list the pass walks: nothing is read twice to know the total.
+/// element list the pass walks: nothing is read twice to know the total.
 pub fn reconcile_all_previews_with_progress(
     conn: &Connection,
     vault: &VaultLayout,
@@ -169,8 +169,8 @@ pub fn reconcile_all_previews_with_progress(
     index::backfill_missing_preview_manifest(conn)?;
     let mut stmt = conn.prepare(
         "SELECT slug
-         FROM blocks
-         WHERE card_kind != 'channel'
+         FROM elements
+         WHERE element_kind != 'channel'
          ORDER BY saved_at DESC",
     )?;
     let slugs = stmt
@@ -178,10 +178,10 @@ pub fn reconcile_all_previews_with_progress(
         .collect::<std::result::Result<Vec<_>, _>>()?;
     drop(stmt);
 
-    // One snapshot of the vault's file list serves every card of this call,
-    // both passes included; resolving per card walked the whole vault for
+    // One snapshot of the vault's file list serves every element of this call,
+    // both passes included; resolving per element walked the whole vault for
     // each of them. A media file that appears while the pass runs is a
-    // watcher event that reconciles the space and queues the cards showing
+    // watcher event that reconciles the space and queues the elements showing
     // it for another preview pass, which reads them with a fresh snapshot.
     // iCloud keeps the names of files whose contents it holds, so fetching
     // them in the second pass does not change the list.
@@ -199,7 +199,7 @@ pub fn reconcile_all_previews_with_progress(
     };
 
     // Two passes (SPEC_CLOUD_STORAGE.md, Х1, Х6, Х16). The first never waits
-    // for iCloud: a card whose media is only in the cloud is marked as such
+    // for iCloud: an element whose media is only in the cloud is marked as such
     // at once, so the feed shows why it waits and the wait is counted. The
     // second fetches those files and builds their previews, as before.
     let mut report = PreviewReconcileReport::default();
@@ -247,13 +247,13 @@ pub fn reconcile_all_previews_with_progress(
 /// Whether a pass may wait for iCloud to deliver a source file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CloudSources {
-    /// Mark the card as waiting for iCloud and move on.
+    /// Mark the element as waiting for iCloud and move on.
     Defer,
     /// Read the file; the system downloads it first.
     Fetch,
 }
 
-/// Cards the first pass left waiting for iCloud.
+/// Elements the first pass left waiting for iCloud.
 fn deferred_to_cloud(report: &PreviewReconcileReport) -> Vec<String> {
     report
         .failed
@@ -263,7 +263,7 @@ fn deferred_to_cloud(report: &PreviewReconcileReport) -> Vec<String> {
         .collect()
 }
 
-/// The second pass reports these cards again; count each once.
+/// The second pass reports these elements again; count each once.
 fn forget_deferred(report: &mut PreviewReconcileReport, deferred: &[String]) {
     report
         .failed
@@ -285,7 +285,7 @@ pub fn reconcile_preview_slugs_while<'a>(
     slugs: impl IntoIterator<Item = &'a str>,
     should_continue: &mut dyn FnMut() -> bool,
 ) -> Result<PreviewReconcileReport> {
-    // One snapshot for the cards of this call; see
+    // One snapshot for the elements of this call; see
     // `reconcile_all_previews_with_progress` for why a snapshot is safe.
     let mut resolver = media_refs::MediaResolver::new(vault);
     reconcile_slugs(
@@ -298,8 +298,8 @@ pub fn reconcile_preview_slugs_while<'a>(
     )
 }
 
-/// Reconcile `slugs` in order. `on_settled` runs once for every card whose
-/// preview this call settles: built, ready, failed or gone. A card left
+/// Reconcile `slugs` in order. `on_settled` runs once for every element whose
+/// preview this call settles: built, ready, failed or gone. An element left
 /// waiting for iCloud in a deferring pass is not settled yet; the pass that
 /// fetches it settles it.
 fn reconcile_slugs<'a>(
@@ -374,18 +374,18 @@ pub fn reconcile_preview_for_slug(
     )
 }
 
-/// What [`refresh_written_card`] did to the pictures of a card.
+/// What [`refresh_written_element`] did to the pictures of an element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WrittenCardPictures {
-    /// A picture of the card or the state of its preview changed: whatever
-    /// draws the card reads it again (`thumb:updated`).
+pub struct WrittenElementPictures {
+    /// A picture of the element or the state of its preview changed: whatever
+    /// draws the element reads it again (`thumb:updated`).
     pub changed: bool,
-    /// The card's thumbnail is its text placeholder.
+    /// The element's thumbnail is its text placeholder.
     pub is_text: bool,
 }
 
-/// Make every picture of the card `slug` from the card as the index now
-/// holds it, right after Mine wrote the card itself (SPEC_THUMBNAILS.md,
+/// Make every picture of the element `slug` from the element as the index now
+/// holds it, right after Mine wrote the element itself (SPEC_THUMBNAILS.md,
 /// «Свои записи Mine»).
 ///
 /// The watcher never hears of Mine's own writes (SPEC_EDITING.md, Л3.6, and
@@ -394,33 +394,33 @@ pub struct WrittenCardPictures {
 /// later pass finds anything to do: the pictures are made here or not at
 /// all. The plan's artifacts, the feed's tiles and the primary preview with
 /// its levels, are made anew when the stamp moved, as a pass over the space
-/// would make them; the card's thumbnail follows, the text placeholder of a
-/// card without pictures included; a card left with nothing to draw loses
+/// would make them; the element's thumbnail follows, the text placeholder of a
+/// element without pictures included; an element left with nothing to draw loses
 /// the thumbnail it had.
 ///
-/// `None` when the card is not in the index (a collection page, a card gone).
+/// `None` when the element is not in the index (a collection page, an element gone).
 ///
 /// # Errors
 ///
 /// When the index cannot be read or written, or holds a row that does not
 /// read back.
-pub fn refresh_written_card(
+pub fn refresh_written_element(
     conn: &Connection,
     vault: &VaultLayout,
     slug: &str,
-) -> Result<Option<WrittenCardPictures>> {
-    let Some(row) = index::get_block(conn, slug)? else {
+) -> Result<Option<WrittenElementPictures>> {
+    let Some(row) = index::get_element(conn, slug)? else {
         return Ok(None);
     };
-    let block = row
-        .to_domain_block()
+    let element = row
+        .to_domain_element()
         .with_context(|| format!("the index row of '{slug}' does not read back"))?;
     let plan = reconcile_preview_for_slug(conn, vault, slug)?;
     let mut changed = plan
         .as_ref()
         .is_some_and(|outcome| outcome.regenerated || outcome.state_changed);
     let thumb_path = vault.thumb_path(slug);
-    if !thumbnails::block_has_renderable_source(&block) {
+    if !thumbnails::element_has_renderable_source(&element) {
         if thumb_path.exists() {
             std::fs::remove_file(&thumb_path).with_context(|| {
                 format!("the thumbnail of '{slug}', which has nothing to draw, stays")
@@ -428,14 +428,14 @@ pub fn refresh_written_card(
             thumbnails::remove_thumb_levels(vault, slug);
             changed = true;
         }
-    } else if !thumbnails::is_thumb_fresh(&thumb_path, &vault.block_path(slug), &block, vault) {
-        changed |= thumbnails::generate_for_block(&block, vault) != thumbnails::ThumbSource::None;
+    } else if !thumbnails::is_thumb_fresh(&thumb_path, &vault.element_path(slug), &element, vault) {
+        changed |= thumbnails::generate_for_element(&element, vault) != thumbnails::ThumbSource::None;
     } else {
         // SPEC_THUMBNAILS.md, «Уровни миниатюр».
         changed |= thumbnails::ensure_thumb_levels(vault, slug);
     }
     index::sync_thumb_metadata(conn, slug, &thumb_path, Some(vault.root()))?;
-    Ok(Some(WrittenCardPictures {
+    Ok(Some(WrittenElementPictures {
         changed,
         is_text: thumbnails::preview_origin(&thumb_path)
             == Some(thumbnails::PreviewOrigin::TextPlaceholder),
@@ -519,9 +519,9 @@ fn reconcile_slug(
             .map(Some);
         }
     };
-    if !manifest_matches_card_kind(
-        record.block_type,
-        record.card_kind,
+    if !manifest_matches_element_kind(
+        record.frontmatter_type,
+        record.element_kind,
         record.media_file.as_deref(),
         manifest.kind,
     ) {
@@ -534,9 +534,9 @@ fn reconcile_slug(
             PreviewErrorKind::InvalidManifest,
             false,
             format!(
-                "preview kind '{}' is incompatible with card kind '{}'",
+                "preview kind '{}' is incompatible with element kind '{}'",
                 manifest.kind.as_str(),
-                record.card_kind.as_str()
+                record.element_kind.as_str()
             ),
         )
         .map(Some);
@@ -587,8 +587,8 @@ fn reconcile_slug(
             .map(Some);
     }
 
-    let block = match read_source_block(vault, slug) {
-        Ok(block) => block,
+    let element = match read_source_element(vault, slug) {
+        Ok(element) => element,
         Err(error) => {
             return mark_non_ready(
                 conn,
@@ -604,11 +604,11 @@ fn reconcile_slug(
         }
     };
 
-    // Outdated artifacts of an unchanged source keep a card that was drawn
+    // Outdated artifacts of an unchanged source keep an element that was drawn
     // drawn while they are rebuilt (SPEC_THUMBNAILS.md, П8). They never make a
-    // card drawn that was not: a placeholder written before the placeholder
+    // element drawn that was not: a placeholder written before the placeholder
     // record existed reads as an outdated picture, and the feed would paint
-    // that text as the card's media.
+    // that text as the element's media.
     let keeps_drawn = !source_changed && record_was_drawn(&record);
     let all_drawable = |expected: &[PathBuf]| {
         expected.iter().all(|path| {
@@ -620,7 +620,7 @@ fn reconcile_slug(
     };
     if keeps_drawn
         && all_drawable(&expected)
-        && source_waiting_for_cloud(resolver, slug, &block, &manifest, false, epoch)?.is_some()
+        && source_waiting_for_cloud(resolver, slug, &element, &manifest, false, epoch)?.is_some()
     {
         // An outdated preview does not make iCloud download its source: it
         // stays on screen and is rebuilt by a pass that finds the source local.
@@ -630,9 +630,9 @@ fn reconcile_slug(
 
     if cloud == CloudSources::Defer {
         if let Some((reference, path)) =
-            source_waiting_for_cloud(resolver, slug, &block, &manifest, source_changed, epoch)?
+            source_waiting_for_cloud(resolver, slug, &element, &manifest, source_changed, epoch)?
         {
-            // Asked for at once, side by side with every other card of the
+            // Asked for at once, side by side with every other element of the
             // pass, so the fetching pass that follows waits less, and so the
             // file comes down even when a read here may not bring it
             // (SPEC_CLOUD_STORAGE.md, Х24, «Отказ чтения»).
@@ -665,12 +665,12 @@ fn reconcile_slug(
         if source_changed || primary_readiness != PreviewReadiness::Finished {
             let source = if !source_changed && primary_readiness == PreviewReadiness::Outdated {
                 // The outdated picture stays until a finished one replaces it.
-                let upgrade = index::get_pending_thumb_upgrade_block(conn, slug)?.and_then(
+                let upgrade = index::get_pending_thumb_upgrade_element(conn, slug)?.and_then(
                     |pending| resolve_upgrade_media_with(resolver, pending.upgrade_input()),
                 );
-                thumbnails::rebuild_outdated_with_resolver(&block, resolver, upgrade.as_ref())
+                thumbnails::rebuild_outdated_with_resolver(&element, resolver, upgrade.as_ref())
             } else {
-                thumbnails::generate_for_block_with_resolver(&block, resolver)
+                thumbnails::generate_for_element_with_resolver(&element, resolver)
             };
             regenerated |= matches!(
                 source,
@@ -681,7 +681,7 @@ fn reconcile_slug(
                 // it here". Reporting a missing file as a decoding problem sent
                 // the reader looking for a format issue that does not exist.
                 // See SPEC_VAULT_LIFECYCLE.md П23.
-                generation_failure = Some(match primary_source_state(resolver, &block) {
+                generation_failure = Some(match primary_source_state(resolver, &element) {
                     PrimarySourceState::Missing(reference) => (
                         PreviewErrorKind::MissingSource,
                         format!("media file is missing from the vault: {reference}"),
@@ -811,7 +811,7 @@ fn reconcile_slug(
     }
     if keeps_drawn && all_drawable(&expected) {
         // Some artifacts are still outdated, waiting for the browser or for a
-        // decode that failed; the card goes on showing them.
+        // decode that failed; the element goes on showing them.
         return publish_ready(conn, vault, slug, &record, &source_stamp, regenerated)
             .map(Some);
     }
@@ -838,7 +838,7 @@ fn reconcile_slug(
 
 /// The failure of a tile whose source a fetching pass could not read because
 /// its contents are still in iCloud: iCloud refused the read (`EDEADLK`) or
-/// has not delivered the file. The card waits as `content_in_cloud`, with the
+/// has not delivered the file. The element waits as `content_in_cloud`, with the
 /// wait counted (Х16), not as a file that cannot be decoded
 /// (SPEC_CLOUD_STORAGE.md, «Отказ чтения»).
 fn tile_in_cloud(vault: &VaultLayout, slug: &str, source: &str) -> (PreviewErrorKind, String) {
@@ -850,7 +850,7 @@ fn tile_in_cloud(vault: &VaultLayout, slug: &str, source: &str) -> (PreviewError
 }
 
 /// Whether the feed draws this row's preview: the same rule as
-/// `block_queries::grid_row_columns_sql`, `ready`, or `stale` with the stamp of
+/// `element_queries::grid_row_columns_sql`, `ready`, or `stale` with the stamp of
 /// an artifact already on disk.
 fn record_was_drawn(record: &PreviewRecord) -> bool {
     record.state == DerivedPreviewState::Ready.as_str()
@@ -859,16 +859,16 @@ fn record_was_drawn(record: &PreviewRecord) -> bool {
 
 fn load_preview_record(conn: &Connection, slug: &str) -> Result<Option<PreviewRecord>> {
     conn.query_row(
-        "SELECT preview_manifest, preview_state, preview_source_stamp, block_type, card_kind, media_file, preview_schema_version
-         FROM blocks WHERE slug = ?1",
+        "SELECT preview_manifest, preview_state, preview_source_stamp, frontmatter_type, element_kind, media_file, preview_schema_version
+         FROM elements WHERE slug = ?1",
         [slug],
         |row| {
             Ok(PreviewRecord {
                 manifest: row.get(0)?,
                 state: row.get(1)?,
                 source_stamp: row.get(2)?,
-                block_type: index::parse_block_type_row(row, 3)?,
-                card_kind: index::parse_card_kind_row(row, 4)?,
+                frontmatter_type: index::parse_frontmatter_type_row(row, 3)?,
+                element_kind: index::parse_element_kind_row(row, 4)?,
                 media_file: row.get(5)?,
                 schema_version: row.get(6)?,
             })
@@ -878,32 +878,32 @@ fn load_preview_record(conn: &Connection, slug: &str) -> Result<Option<PreviewRe
     .map_err(Into::into)
 }
 
-fn manifest_matches_card_kind(
-    block_type: BlockType,
-    card_kind: CardKind,
+fn manifest_matches_element_kind(
+    frontmatter_type: FrontmatterType,
+    element_kind: ElementKind,
     media_file: Option<&str>,
     preview_kind: FeedPreviewKind,
 ) -> bool {
-    match card_kind {
-        CardKind::Media => {
-            let visual_media = matches!(block_type, BlockType::Image | BlockType::Video)
+    match element_kind {
+        ElementKind::Media => {
+            let visual_media = matches!(frontmatter_type, FrontmatterType::Image | FrontmatterType::Video)
                 || media_file
                     .is_some_and(|source| is_image_media(source) || is_video_media(source));
             preview_kind != FeedPreviewKind::Text || !visual_media
         }
-        CardKind::Article => true,
-        CardKind::Link => matches!(preview_kind, FeedPreviewKind::Text | FeedPreviewKind::Image),
-        CardKind::Channel => preview_kind == FeedPreviewKind::Text,
+        ElementKind::Article => true,
+        ElementKind::Link => matches!(preview_kind, FeedPreviewKind::Text | FeedPreviewKind::Image),
+        ElementKind::Channel => preview_kind == FeedPreviewKind::Text,
     }
 }
 
-/// Run `publish`, the last step of a pass over the card `slug`, on the
+/// Run `publish`, the last step of a pass over the element `slug`, on the
 /// manifest the index holds now (SPEC_STORAGE.md, «Публикация сверяет план,
 /// а не байты манифеста»).
 ///
-/// A pass reads the card's plan in `record`, makes its pictures, which takes
+/// A pass reads the element's plan in `record`, makes its pictures, which takes
 /// as long as decoding takes, and only then publishes. Meanwhile whoever
-/// rewrote the card's thumbnail stamps its size into the same manifest on
+/// rewrote the element's thumbnail stamps its size into the same manifest on
 /// another thread (`index::sync_thumb_metadata`: the watcher's preview queue,
 /// the thumbnail sweep, `save_thumb`). A size is no input of the pass:
 /// `publish` gets the manifest as stored, sizes stamped meanwhile included,
@@ -947,14 +947,14 @@ fn in_write_transaction<T>(conn: &Connection, work: impl FnOnce() -> Result<T>) 
     Ok(value)
 }
 
-/// The manifest of the card `slug` as the index holds it now, when it names
+/// The manifest of the element `slug` as the index holds it now, when it names
 /// the same pictures as the manifest the pass read in `record`
 /// (`index::picture_plans_differ`): the same bytes, or the same plan with
 /// other sizes measured into it.
 ///
 /// # Errors
 ///
-/// When the card left the index, or its manifest names other pictures now:
+/// When the element left the index, or its manifest names other pictures now:
 /// what the pass made is not what the index asks for any more.
 fn stored_manifest_of_read_plan(
     conn: &Connection,
@@ -963,7 +963,7 @@ fn stored_manifest_of_read_plan(
 ) -> Result<Option<String>> {
     let stored = conn
         .query_row(
-            "SELECT preview_manifest FROM blocks WHERE slug = ?1",
+            "SELECT preview_manifest FROM elements WHERE slug = ?1",
             [slug],
             |row| row.get::<_, Option<String>>(0),
         )
@@ -989,7 +989,7 @@ fn inputs_changed(slug: &str) -> anyhow::Error {
     anyhow::anyhow!("preview inputs changed while publishing: {slug}")
 }
 
-/// What a pass publishes of a card whose preview is not ready.
+/// What a pass publishes of an element whose preview is not ready.
 struct NonReady<'a> {
     state: DerivedPreviewState,
     source_stamp: Option<&'a str>,
@@ -1021,7 +1021,7 @@ fn mark_non_ready(
     })
 }
 
-/// Write `non_ready` as the state of the card `slug`, whose stored manifest
+/// Write `non_ready` as the state of the element `slug`, whose stored manifest
 /// is `stored`: the body of a publish (`publish_on_stored_manifest`).
 fn write_non_ready(
     conn: &Connection,
@@ -1068,7 +1068,7 @@ fn update_preview_state(
     expected_manifest: Option<&str>,
 ) -> Result<bool> {
     let changed = conn.execute(
-        "UPDATE blocks
+        "UPDATE elements
          SET preview_state = ?2,
              preview_source_stamp = ?3,
              preview_error_kind = ?4
@@ -1076,7 +1076,7 @@ fn update_preview_state(
            AND preview_manifest IS ?5
            AND (?3 IS NULL OR EXISTS (
              SELECT 1 FROM source_index_state source
-             WHERE source.slug = blocks.slug AND source.source_stamp = ?3
+             WHERE source.slug = elements.slug AND source.source_stamp = ?3
            ))
            AND (preview_state IS NOT ?2
              OR preview_source_stamp IS NOT ?3
@@ -1097,7 +1097,7 @@ fn update_preview_state(
         .query_row(
             "SELECT b.preview_state, b.preview_source_stamp, b.preview_error_kind,
                     b.preview_manifest, source.source_stamp
-             FROM blocks b
+             FROM elements b
              LEFT JOIN source_index_state source ON source.slug = b.slug
              WHERE b.slug = ?1",
             [slug],
@@ -1161,7 +1161,7 @@ fn preview_disk_path(vault: &VaultLayout, relative: &str) -> Result<PathBuf> {
 }
 
 /// The standing record behind the Keep Downloaded recommendation (Х16): one
-/// wait per block per session. Best effort: failing to count must not fail
+/// wait per element per session. Best effort: failing to count must not fail
 /// the reconcile.
 fn record_cloud_wait(vault: &VaultLayout, slug: &str) {
     if let Err(error) = crate::storage::cloud_waits::record_wait(vault.derived_root(), slug) {
@@ -1170,12 +1170,12 @@ fn record_cloud_wait(vault: &VaultLayout, slug: &str) {
 }
 
 /// A source this pass would have to read whose contents are only in iCloud:
-/// the block's own media, or a tile source, among the previews that still
+/// the element's own media, or a tile source, among the previews that still
 /// need building. Checked by allocation, never by reading (Х3).
 fn source_waiting_for_cloud(
     resolver: &mut media_refs::MediaResolver<'_>,
     slug: &str,
-    block: &Block,
+    element: &ElementFile,
     manifest: &FeedPreviewManifest,
     source_changed: bool,
     epoch: thumbnails::GeneratorEpoch,
@@ -1186,7 +1186,7 @@ fn source_waiting_for_cloud(
     };
     if let Some(primary) = manifest.primary_preview_path.as_deref() {
         if needs(resolver, primary)? {
-            if let PrimarySourceState::InCloud(reference, path) = primary_source_state(resolver, block) {
+            if let PrimarySourceState::InCloud(reference, path) = primary_source_state(resolver, element) {
                 return Ok(Some((reference, path)));
             }
         }
@@ -1216,23 +1216,23 @@ enum PrimarySourceState {
     InCloud(String, PathBuf),
 }
 
-/// Why a block's own media could not be turned into a preview.
+/// Why an element's own media could not be turned into a preview.
 ///
 /// Three outcomes that used to be reported as one: a deleted file, contents
 /// parked in iCloud, and a format this build cannot decode all sent the reader
 /// looking for the wrong problem.
 ///
-/// The primary preview of a card without a media file is made from its
+/// The primary preview of an element without a media file is made from its
 /// poster or from the media of its body (a post, an article): media of
 /// either kind in iCloud is `InCloud` too. Until 17.11.2026 only the media
 /// file was asked, and a post whose video iCloud held was reported as a
 /// picture the browser must decode, without the `In iCloud` mark.
 fn primary_source_state(
     resolver: &mut media_refs::MediaResolver<'_>,
-    block: &Block,
+    element: &ElementFile,
 ) -> PrimarySourceState {
-    if let Some(reference) = block.frontmatter.file.as_deref() {
-        let Some(path) = resolver.resolve_indexed_media(&block.slug, reference) else {
+    if let Some(reference) = element.frontmatter.file.as_deref() {
+        let Some(path) = resolver.resolve_indexed_media(&element.slug, reference) else {
             return PrimarySourceState::Missing(reference.to_string());
         };
         if crate::storage::cloud_files::is_content_offloaded(&path) {
@@ -1240,7 +1240,7 @@ fn primary_source_state(
         }
         return PrimarySourceState::Present;
     }
-    match preview_plan::first_preview_source_in_cloud(block, resolver) {
+    match preview_plan::first_preview_source_in_cloud(element, resolver) {
         Some((reference, path)) => PrimarySourceState::InCloud(reference, path),
         None => PrimarySourceState::Present,
     }
@@ -1251,19 +1251,19 @@ fn primary_source_state(
 /// Guarded by the manifest it replaces, so a concurrent writer that changed the
 /// plan wins and this pass leaves the row alone.
 /// Measure every existing preview artifact and publish the result, returning
-/// the manifest that is now current for this block.
+/// the manifest that is now current for this element.
 ///
 /// The returned value is what the caller must pass to `update_preview_state`,
 /// which takes the manifest as an optimistic-locking condition rather than a
 /// value: publishing a rewritten manifest through it would look like a stale
 /// worker and be rejected. If another writer changed the manifest first, this
 /// pass keeps the old one and the next reconcile stamps it.
-/// The one way a block becomes `ready`.
+/// The one way an element becomes `ready`.
 ///
-/// Reconciliation reaches "everything this block needs exists" from three
+/// Reconciliation reaches "everything this element needs exists" from three
 /// places — the fast path, the no-artifacts path, and the path after
 /// generation — and every one of them must do the same four things: measure
-/// the artifacts, refuse a block whose artifacts cannot be measured, write the
+/// the artifacts, refuse an element whose artifacts cannot be measured, write the
 /// state, and report the outcome. While these lived as three near-copies they
 /// agreed by discipline, and the unmeasured-manifest defect was exactly the
 /// discipline slipping: one copy measured, another did not. A copy cannot
@@ -1317,14 +1317,14 @@ fn publish_ready(
 }
 
 struct StampOutcome {
-    /// The manifest now stored for this block.
+    /// The manifest now stored for this element.
     manifest: String,
-    /// An artifact exists but could not be measured, so this block's geometry
+    /// An artifact exists but could not be measured, so this element's geometry
     /// stays unknown however many times the sweep runs.
     unmeasurable: bool,
 }
 
-/// Measure the artifacts of the card `slug` into its manifest `stored`, the
+/// Measure the artifacts of the element `slug` into its manifest `stored`, the
 /// one the index holds now: a part of a publish
 /// (`publish_on_stored_manifest`), under its write transaction.
 fn stamp_stored_dimensions(
@@ -1346,7 +1346,7 @@ fn stamp_stored_dimensions(
         // Nothing changed. Where geometry is still missing, every artifact
         // was opened and none gave up its size: the files are present but
         // unusable. Reporting `ready` there is what turned a broken artifact
-        // into a card that merely looked oddly shaped.
+        // into an element that merely looked oddly shaped.
         return Ok(StampOutcome {
             manifest: stored.to_string(),
             unmeasurable: manifest_needs_dimensions(&manifest),
@@ -1383,7 +1383,7 @@ fn store_stamped_manifest(
     stamped_manifest: &str,
 ) -> Result<bool> {
     let changed = conn.execute(
-        "UPDATE blocks
+        "UPDATE elements
          SET preview_manifest = ?3
          WHERE slug = ?1 AND preview_manifest IS ?2",
         params![slug, expected_manifest, stamped_manifest],
@@ -1393,7 +1393,7 @@ fn store_stamped_manifest(
 
 /// Record the geometry of every existing preview artifact in the manifest.
 ///
-/// The feed lays cards out from the artifact it paints, so the artifact's own
+/// The feed lays elements out from the artifact it paints, so the artifact's own
 /// size is the authority; see `SPEC_ELEMENT_MEDIA_GEOMETRY.md`. Returns the
 /// re-serialized manifest when anything changed, and `None` when it already
 /// matched — so an unchanged manifest is not rewritten on every reconcile.
@@ -1440,12 +1440,12 @@ fn stamp_preview_dimensions(
         .context("failed to serialize preview manifest with artifact dimensions")
 }
 
-fn read_source_block(vault: &VaultLayout, slug: &str) -> Result<Block> {
-    let path = vault.block_path(slug);
-    let (read_slug, content) = files::read_block_file(vault, &path)
+fn read_source_element(vault: &VaultLayout, slug: &str) -> Result<ElementFile> {
+    let path = vault.element_path(slug);
+    let (read_slug, content) = files::read_element_file(vault, &path)
         .with_context(|| format!("failed to read preview source: {}", path.display()))?;
     parse_markdown_document(&read_slug, &content, file_saved_at(&path))
-        .map(|parsed| parsed.block)
+        .map(|parsed| parsed.element)
         .map_err(|error| anyhow::anyhow!("failed to parse preview source: {error}"))
 }
 
@@ -1464,7 +1464,7 @@ fn cleanup_orphan_tile_previews(conn: &Connection, vault: &VaultLayout) -> Resul
     crate::storage::root_guard::ensure_root_present(vault)?;
     let mut expected = BTreeSet::new();
     let mut stmt =
-        conn.prepare("SELECT preview_manifest FROM blocks WHERE preview_manifest IS NOT NULL")?;
+        conn.prepare("SELECT preview_manifest FROM elements WHERE preview_manifest IS NOT NULL")?;
     for raw in stmt.query_map([], |row| row.get::<_, String>(0))? {
         let Ok(manifest) = serde_json::from_str::<FeedPreviewManifest>(&raw?) else {
             continue;
@@ -1527,7 +1527,7 @@ pub(crate) mod publish_hooks {
         static BEFORE_NEXT_PUBLISH: RefCell<Option<Step>> = const { RefCell::new(None) };
     }
 
-    /// Run `step` with the card's slug right before the next publish of a
+    /// Run `step` with the element's slug right before the next publish of a
     /// pass on this thread.
     pub(crate) fn before_next_publish(step: impl FnOnce(&str) + 'static) {
         BEFORE_NEXT_PUBLISH.with(|slot| *slot.borrow_mut() = Some(Box::new(step)));
@@ -1542,8 +1542,8 @@ pub(crate) mod publish_hooks {
     }
 }
 
-/// Pictures of one colour and what the feed draws of a card, for the tests
-/// of the commands that write cards (SPEC_THUMBNAILS.md, «Свои записи Mine»).
+/// Pictures of one colour and what the feed draws of an element, for the tests
+/// of the commands that write elements (SPEC_THUMBNAILS.md, «Свои записи Mine»).
 #[cfg(test)]
 pub(crate) mod fixtures {
     use std::path::Path;
@@ -1551,7 +1551,7 @@ pub(crate) mod fixtures {
     use rusqlite::Connection;
 
     use crate::domain::vault::VaultLayout;
-    use crate::storage::block_queries;
+    use crate::storage::element_queries;
     use crate::storage::index::FeedPreviewManifest;
 
     /// The colours the fixtures paint, told apart by their strongest channel.
@@ -1598,16 +1598,16 @@ pub(crate) mod fixtures {
         }
     }
 
-    /// The tiles the feed draws for the card `slug`, as the feed reads its
+    /// The tiles the feed draws for the element `slug`, as the feed reads its
     /// row: each tile's source and the colour of the picture it paints.
-    /// Empty when the feed draws no plan for the card.
+    /// Empty when the feed draws no plan for the element.
     pub(crate) fn drawn_tiles(
         conn: &Connection,
         vault: &VaultLayout,
         slug: &str,
     ) -> Vec<(String, Colour)> {
-        let rows = block_queries::grid_rows_by_slug(conn, &[slug.to_string()])
-            .expect("the feed reads the card's row");
+        let rows = element_queries::grid_rows_by_slug(conn, &[slug.to_string()])
+            .expect("the feed reads the element's row");
         let Some(raw) = rows.first().and_then(|row| row.preview_manifest.as_deref()) else {
             return Vec::new();
         };
@@ -1629,21 +1629,21 @@ pub(crate) mod fixtures {
             .collect()
     }
 
-    /// The preview state of the card `slug` in the index.
+    /// The preview state of the element `slug` in the index.
     pub(crate) fn preview_state(conn: &Connection, slug: &str) -> String {
         conn.query_row(
-            "SELECT preview_state FROM blocks WHERE slug = ?1",
+            "SELECT preview_state FROM elements WHERE slug = ?1",
             [slug],
             |row| row.get(0),
         )
-        .expect("the card has a row")
+        .expect("the element has a row")
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{BlockType, Frontmatter};
+    use crate::domain::element::{FrontmatterType, Frontmatter};
     use crate::storage::index::FeedPreviewKind;
     use crate::storage::{db, index, reconcile};
 
@@ -1656,11 +1656,11 @@ mod tests {
         (source, vault, conn)
     }
 
-    fn image_block(slug: &str, file: &str) -> Block {
-        Block {
+    fn image_element(slug: &str, file: &str) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Image,
+                frontmatter_type: FrontmatterType::Image,
                 title: None,
                 description: None,
                 url: None,
@@ -1682,28 +1682,28 @@ mod tests {
         }
     }
 
-    fn text_block(slug: &str) -> Block {
-        let mut block = image_block(slug, "unused.txt");
-        block.frontmatter.block_type = BlockType::Article;
-        block.frontmatter.file = None;
-        block.body = format!("# {slug}\n\nPreview body");
-        block
+    fn text_element(slug: &str) -> ElementFile {
+        let mut element = image_element(slug, "unused.txt");
+        element.frontmatter.frontmatter_type = FrontmatterType::Article;
+        element.frontmatter.file = None;
+        element.body = format!("# {slug}\n\nPreview body");
+        element
     }
 
-    fn link_block(slug: &str) -> Block {
-        let mut block = image_block(slug, "unused.txt");
-        block.frontmatter.block_type = BlockType::Link;
-        block.frontmatter.file = None;
-        block.frontmatter.url = Some("https://example.com".to_string());
-        block.body.clear();
-        block
+    fn link_element(slug: &str) -> ElementFile {
+        let mut element = image_element(slug, "unused.txt");
+        element.frontmatter.frontmatter_type = FrontmatterType::Link;
+        element.frontmatter.file = None;
+        element.frontmatter.url = Some("https://example.com".to_string());
+        element.body.clear();
+        element
     }
 
-    /// SPEC_CLOUD_STORAGE.md, Х6 and Х16: the first pass marks a card whose
+    /// SPEC_CLOUD_STORAGE.md, Х6 and Х16: the first pass marks an element whose
     /// media is only in iCloud at once and counts the wait; building its
-    /// preview, which downloads the file, comes after every other card.
+    /// preview, which downloads the file, comes after every other element.
     #[test]
-    fn a_card_waiting_for_icloud_is_marked_before_anything_is_downloaded() {
+    fn an_element_waiting_for_icloud_is_marked_before_anything_is_downloaded() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("Space");
         std::fs::create_dir_all(&root).unwrap();
@@ -1720,8 +1720,8 @@ mod tests {
             .save_with_format(root.join("cloud.jpg"), image::ImageFormat::Jpeg)
             .unwrap();
         crate::storage::cloud_files::test_seam::mark_offloaded(&root.join("cloud.jpg"));
-        files::write_block_file(&vault, &image_block("Cloud", "cloud.jpg")).unwrap();
-        files::write_block_file(&vault, &text_block("Local")).unwrap();
+        files::write_element_file(&vault, &image_element("Cloud", "cloud.jpg")).unwrap();
+        files::write_element_file(&vault, &text_element("Local")).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         // Each count is recorded with the number of batches published by then.
@@ -1737,21 +1737,21 @@ mod tests {
         .unwrap();
         let batches = batches.into_inner();
 
-        // The local card settles in the first pass; the cloud card only once
+        // The local element settles in the first pass; the cloud element only once
         // the second pass has fetched it, so the count never claims a preview
         // that is still waiting for its download.
         assert_eq!(counts, vec![(0, 0), (1, 0), (2, 1)]);
         let first = &batches[0];
         assert_eq!(first.checked, 2);
-        assert_eq!(first.ready, 1, "the local card is ready in the first pass");
+        assert_eq!(first.ready, 1, "the local element is ready in the first pass");
         assert!(first.failed.iter().any(|failure| failure.slug == "Cloud"
             && failure.error_kind == PreviewErrorKind::ContentInCloud));
         assert!(first.changed_slugs.contains(&"Cloud".to_string()));
-        // The second pass fetched the cloud card and built its preview, and
-        // the card is counted once.
+        // The second pass fetched the cloud element and built its preview, and
+        // the element is counted once.
         assert_eq!(batches.len(), 2);
         assert_eq!(batches[1].checked, 1);
-        assert_eq!(batches[1].ready, 1, "the fetched card got its preview");
+        assert_eq!(batches[1].ready, 1, "the fetched element got its preview");
         assert_eq!(report.checked, 2);
         assert!(
             report.failed.iter().all(|failure| failure.slug != "Cloud"),
@@ -1764,16 +1764,16 @@ mod tests {
 
     /// «Отказ чтения» (SPEC_CLOUD_STORAGE.md): a full pass over a space where
     /// iCloud refuses the reads of a picture and of a post's video
-    /// (`EDEADLK`) settles every card, so its count reaches the total and
-    /// the «Preparing previews» notice goes. Both cards wait as
+    /// (`EDEADLK`) settles every element, so its count reaches the total and
+    /// the «Preparing previews» notice goes. Both elements wait as
     /// `content_in_cloud`, with the `In iCloud` mark, and no text stands for
     /// their media. The next full pass finds nothing to do: nothing is
-    /// written again and no card is announced as changed. Until 17.11.2026
+    /// written again and no element is announced as changed. Until 17.11.2026
     /// the post was reported as media the browser must decode, its text was
     /// written as its preview on every pass, and each pass handed the
     /// browser the same refused files again.
     #[test]
-    fn a_full_pass_over_media_icloud_refuses_settles_every_card_once() {
+    fn a_full_pass_over_media_icloud_refuses_settles_every_element_once() {
         use crate::storage::cloud_files::test_seam;
         let (_source, vault, conn) = setup();
         let root = vault.root().to_path_buf();
@@ -1781,13 +1781,13 @@ mod tests {
             .save_with_format(root.join("cloud.jpg"), image::ImageFormat::Jpeg)
             .unwrap();
         std::fs::write(root.join("clip.mp4"), b"the video").unwrap();
-        files::write_block_file(&vault, &image_block("Picture", "cloud.jpg")).unwrap();
+        files::write_element_file(&vault, &image_element("Picture", "cloud.jpg")).unwrap();
         std::fs::write(
             root.join("Post.md"),
             "---\ntype: article\nsaved_at: 2026-07-10T00:00:00Z\n---\n# Post\n\n![[clip.mp4]]\n",
         )
         .unwrap();
-        files::write_block_file(&vault, &text_block("Local")).unwrap();
+        files::write_element_file(&vault, &text_element("Local")).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         test_seam::refuse_reads_of(&root.join("cloud.jpg"));
         test_seam::refuse_reads_of(&root.join("clip.mp4"));
@@ -1802,7 +1802,7 @@ mod tests {
         )
         .unwrap();
 
-        let last = counts.last().copied().expect("the pass counted its cards");
+        let last = counts.last().copied().expect("the pass counted its elements");
         assert_eq!((last.processed, last.total), (3, 3), "{counts:?}");
         for slug in ["Picture", "Post"] {
             let failure = first
@@ -1811,8 +1811,8 @@ mod tests {
                 .find(|failure| failure.slug == slug)
                 .unwrap_or_else(|| panic!("{slug} is not waiting: {first:?}"));
             assert_eq!(failure.error_kind, PreviewErrorKind::ContentInCloud, "{failure:?}");
-            let light = crate::storage::block_queries::list_blocks_light(&conn).unwrap();
-            assert!(light.iter().any(|block| block.slug == slug && block.content_in_cloud));
+            let light = crate::storage::element_queries::list_elements_light(&conn).unwrap();
+            assert!(light.iter().any(|element| element.slug == slug && element.content_in_cloud));
             assert!(!vault.thumb_path(slug).exists(), "a text placeholder stands for {slug}'s media");
         }
 
@@ -1823,21 +1823,21 @@ mod tests {
     }
 
     /// The preview pass that follows the first index resolves the media of
-    /// every card it builds. Resolving per card walked the whole space for
+    /// every element it builds. Resolving per element walked the whole space for
     /// each of them; the pass walks it once.
     #[test]
-    fn the_preview_pass_walks_the_space_once_however_many_cards_it_builds() {
-        const CARDS: usize = 5;
+    fn the_preview_pass_walks_the_space_once_however_many_elements_it_builds() {
+        const ELEMENTS: usize = 5;
         let (_source, vault, conn) = setup();
         std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
         std::fs::create_dir_all(vault.root().join("Media")).unwrap();
-        for index in 0..CARDS {
+        for index in 0..ELEMENTS {
             let image = image::RgbImage::from_pixel(32, 24, image::Rgb([10, 20, 30]));
             image
                 .save(vault.root().join(format!("Media/photo-{index}.png")))
                 .unwrap();
-            let block = image_block(&format!("Cards/Card {index}"), &format!("photo-{index}.png"));
-            files::write_block_file(&vault, &block).unwrap();
+            let element = image_element(&format!("Cards/Element {index}"), &format!("photo-{index}.png"));
+            files::write_element_file(&vault, &element).unwrap();
         }
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
@@ -1845,16 +1845,16 @@ mod tests {
         let report = reconcile_all_previews(&conn, &vault).unwrap();
         let walks = media_refs::link_index_builds() - before;
 
-        assert_eq!(report.ready, CARDS, "{report:?}");
-        assert_eq!(report.regenerated, CARDS, "{report:?}");
-        assert_eq!(walks, 1, "one walk for the pass, not one per card");
+        assert_eq!(report.ready, ELEMENTS, "{report:?}");
+        assert_eq!(report.regenerated, ELEMENTS, "{report:?}");
+        assert_eq!(walks, 1, "one walk for the pass, not one per element");
     }
 
     #[test]
     fn full_reconcile_publishes_bounded_progress_batches() {
         let (_source, vault, conn) = setup();
         for index in 0..30 {
-            files::write_block_file(&vault, &text_block(&format!("Note {index:02}"))).unwrap();
+            files::write_element_file(&vault, &text_element(&format!("Note {index:02}"))).unwrap();
         }
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
@@ -1874,15 +1874,15 @@ mod tests {
         assert!(!report.cancelled);
     }
 
-    /// SPEC_ONBOARDING.md, О13: a full pass counts its cards out loud, from
-    /// `0 / total` before the first card to `total / total` after the last,
-    /// one step per card, with the total the pass itself walks.
+    /// SPEC_ONBOARDING.md, О13: a full pass counts its elements out loud, from
+    /// `0 / total` before the first element to `total / total` after the last,
+    /// one step per element, with the total the pass itself walks.
     #[test]
-    fn full_reconcile_counts_every_card_against_the_cards_it_checks() {
-        const CARDS: usize = 30;
+    fn full_reconcile_counts_every_element_against_the_elements_it_checks() {
+        const ELEMENTS: usize = 30;
         let (_source, vault, conn) = setup();
-        for index in 0..CARDS {
-            files::write_block_file(&vault, &text_block(&format!("Note {index:02}"))).unwrap();
+        for index in 0..ELEMENTS {
+            files::write_element_file(&vault, &text_element(&format!("Note {index:02}"))).unwrap();
         }
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
@@ -1896,22 +1896,22 @@ mod tests {
         )
         .unwrap();
 
-        let expected = (0..=CARDS)
+        let expected = (0..=ELEMENTS)
             .map(|processed| PreviewPassProgress {
                 processed,
-                total: CARDS,
+                total: ELEMENTS,
             })
             .collect::<Vec<_>>();
         assert_eq!(counts, expected);
     }
 
-    /// A cancelled pass stops counting with the card it stopped before: it
+    /// A cancelled pass stops counting with the element it stopped before: it
     /// never reports a total it did not reach.
     #[test]
     fn a_cancelled_pass_stops_counting_where_it_stopped() {
         let (_source, vault, conn) = setup();
         for index in 0..5 {
-            files::write_block_file(&vault, &text_block(&format!("Note {index}"))).unwrap();
+            files::write_element_file(&vault, &text_element(&format!("Note {index}"))).unwrap();
         }
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
@@ -1937,17 +1937,17 @@ mod tests {
     }
 
     /// A screenshot with transparent corners produces a PNG artifact by rule
-    /// П6. Readiness used to be "the file is JPEG", so such a block was parked
+    /// П6. Readiness used to be "the file is JPEG", so such an element was parked
     /// in `failed / browser_decode_required`, the grid withheld its manifest,
-    /// and the feed painted the card as its own file name instead of the
+    /// and the feed painted the element as its own file name instead of the
     /// picture.
     #[test]
     fn a_transparent_picture_is_ready_even_though_its_artifact_is_png() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Shot", "shot.png");
+        let element = image_element("Shot", "shot.png");
         let transparent = image::RgbaImage::from_pixel(48, 32, image::Rgba([10, 20, 30, 0]));
         transparent.save(vault.root().join("shot.png")).unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let outcome = reconcile_preview_for_slug(&conn, &vault, "Shot")
@@ -1961,7 +1961,7 @@ mod tests {
         ));
         let (state, error_kind): (String, Option<String>) = conn
             .query_row(
-                "SELECT preview_state, preview_error_kind FROM blocks WHERE slug = 'Shot'",
+                "SELECT preview_state, preview_error_kind FROM elements WHERE slug = 'Shot'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -1973,10 +1973,10 @@ mod tests {
     #[test]
     fn missing_cache_is_regenerated_and_marked_ready() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Photo", "photo.png");
+        let element = image_element("Photo", "photo.png");
         let image = image::RgbImage::from_pixel(32, 24, image::Rgb([10, 20, 30]));
         image.save(vault.root().join("photo.png")).unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let outcome = reconcile_preview_for_slug(&conn, &vault, "Photo")
@@ -1988,7 +1988,7 @@ mod tests {
         assert!(vault.thumbs_dir().join("Photo.preview-1.jpg").exists());
         let state: String = conn
             .query_row(
-                "SELECT preview_state FROM blocks WHERE slug = 'Photo'",
+                "SELECT preview_state FROM elements WHERE slug = 'Photo'",
                 [],
                 |row| row.get(0),
             )
@@ -1999,8 +1999,8 @@ mod tests {
     #[test]
     fn metadata_only_link_is_ready_without_bitmap_artifact() {
         let (_source, vault, conn) = setup();
-        let block = link_block("AI 2027");
-        files::write_block_file(&vault, &block).unwrap();
+        let element = link_element("AI 2027");
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let outcome = reconcile_preview_for_slug(&conn, &vault, "AI 2027")
@@ -2009,14 +2009,14 @@ mod tests {
         assert_eq!(outcome.state, DerivedPreviewState::Ready);
         assert!(!vault.thumb_path("AI 2027").exists());
 
-        let (card_kind, manifest): (String, String) = conn
+        let (element_kind, manifest): (String, String) = conn
             .query_row(
-                "SELECT card_kind, preview_manifest FROM blocks WHERE slug = 'AI 2027'",
+                "SELECT element_kind, preview_manifest FROM elements WHERE slug = 'AI 2027'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .unwrap();
-        assert_eq!(card_kind, "link");
+        assert_eq!(element_kind, "link");
         assert_eq!(
             serde_json::from_str::<FeedPreviewManifest>(&manifest)
                 .unwrap()
@@ -2028,8 +2028,8 @@ mod tests {
     #[test]
     fn media_row_rejects_text_manifest_even_when_placeholder_exists() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Broken media", "missing.png");
-        files::write_block_file(&vault, &block).unwrap();
+        let element = image_element("Broken media", "missing.png");
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         let text_manifest = serde_json::to_string(&FeedPreviewManifest {
             kind: FeedPreviewKind::Text,
@@ -2043,7 +2043,7 @@ mod tests {
         })
         .unwrap();
         conn.execute(
-            "UPDATE blocks
+            "UPDATE elements
              SET preview_manifest = ?1,
                  preview_state = 'ready',
                  preview_schema_version = ?2
@@ -2065,9 +2065,9 @@ mod tests {
     #[test]
     fn nonvisual_file_accepts_text_manifest_without_bitmap_artifact() {
         let (_source, vault, conn) = setup();
-        let mut block = image_block("Document", "document.pdf");
-        block.frontmatter.block_type = BlockType::File;
-        files::write_block_file(&vault, &block).unwrap();
+        let mut element = image_element("Document", "document.pdf");
+        element.frontmatter.frontmatter_type = FrontmatterType::File;
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let outcome = reconcile_preview_for_slug(&conn, &vault, "Document")
@@ -2081,10 +2081,10 @@ mod tests {
     #[test]
     fn changed_dependency_stamp_replaces_ready_preview() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Photo", "photo.png");
+        let element = image_element("Photo", "photo.png");
         let first = image::RgbImage::from_pixel(32, 24, image::Rgb([10, 20, 30]));
         first.save(vault.root().join("photo.png")).unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         reconcile_preview_for_slug(&conn, &vault, "Photo").unwrap();
         let before = std::fs::read(vault.thumbs_dir().join("Photo.preview-1.jpg")).unwrap();
@@ -2108,13 +2108,13 @@ mod tests {
     #[test]
     fn unsupported_image_stays_failed_until_browser_writes_every_asset() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Modern", "modern.avif");
+        let element = image_element("Modern", "modern.avif");
         std::fs::write(
             vault.root().join("modern.avif"),
             b"\x00\x00\x00\x1cftypavif-not-decodable",
         )
         .unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let outcome = reconcile_preview_for_slug(&conn, &vault, "Modern")
@@ -2144,18 +2144,18 @@ mod tests {
     /// browser decodes, and the browser keeps its alpha by writing PNG (rule
     /// П6). Readiness used to ask the source whether Rust decodes it, so a PNG
     /// over undecodable media counted as a text placeholder: the browser's
-    /// picture was overwritten by the placeholder again and the card stayed
+    /// picture was overwritten by the placeholder again and the element stayed
     /// empty, queued on every launch.
     #[test]
     fn a_transparent_picture_from_the_browser_is_ready() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Logo", "logo.png");
+        let element = image_element("Logo", "logo.png");
         std::fs::write(
             vault.root().join("logo.png"),
             b"\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1miaf",
         )
         .unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let waiting = reconcile_preview_for_slug(&conn, &vault, "Logo")
@@ -2225,7 +2225,7 @@ mod tests {
         image::RgbImage::from_pixel(64, 48, image::Rgb([10, 120, 200]))
             .save(vault.root().join("photo.png"))
             .unwrap();
-        files::write_block_file(&vault, &image_block("Photo", "photo.png")).unwrap();
+        files::write_element_file(&vault, &image_element("Photo", "photo.png")).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         let first = reconcile_preview_for_slug(&conn, &vault, "Photo").unwrap().unwrap();
         assert_eq!(first.state, DerivedPreviewState::Ready);
@@ -2237,7 +2237,7 @@ mod tests {
         assert_eq!(readiness_of(&vault, &primary), PreviewReadiness::Outdated);
         let (manifest, state): (Option<String>, String) = conn
             .query_row(
-                "SELECT preview_manifest, preview_state FROM blocks WHERE slug = 'Photo'",
+                "SELECT preview_manifest, preview_state FROM elements WHERE slug = 'Photo'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -2259,7 +2259,7 @@ mod tests {
     }
 
     /// The browser's own picture of an AVIF outlives a version change on
-    /// screen: no text placeholder is written over it, the card stays drawn,
+    /// screen: no text placeholder is written over it, the element stays drawn,
     /// and only the browser's new picture replaces it.
     #[test]
     fn an_outdated_browser_picture_stays_drawn_until_the_browser_replaces_it() {
@@ -2269,7 +2269,7 @@ mod tests {
             b"\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1miaf",
         )
         .unwrap();
-        files::write_block_file(&vault, &image_block("Logo", "logo.png")).unwrap();
+        files::write_element_file(&vault, &image_element("Logo", "logo.png")).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         reconcile_preview_for_slug(&conn, &vault, "Logo").unwrap();
         let picture = image::RgbaImage::from_fn(32, 24, |x, _| {
@@ -2306,20 +2306,20 @@ mod tests {
         }
     }
 
-    /// An outdated file never makes a card drawn that was not: a placeholder
+    /// An outdated file never makes an element drawn that was not: a placeholder
     /// from before the placeholder record reads as a picture, and the feed
-    /// would paint that text as the card's media.
+    /// would paint that text as the element's media.
     #[test]
-    fn an_outdated_file_does_not_make_a_failed_card_drawn() {
+    fn an_outdated_file_does_not_make_a_failed_element_drawn() {
         let (_source, vault, conn) = setup();
         std::fs::write(
             vault.root().join("modern.avif"),
             b"\x00\x00\x00\x1cftypavif-not-decodable",
         )
         .unwrap();
-        files::write_block_file(&vault, &image_block("Modern", "modern.avif")).unwrap();
+        files::write_element_file(&vault, &image_element("Modern", "modern.avif")).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
-        // Version 7 wrote recordless placeholders and left the card failed.
+        // Version 7 wrote recordless placeholders and left the element failed.
         let ink = image::RgbaImage::from_pixel(32, 24, image::Rgba([80, 80, 80, 0]));
         for path in [
             vault.thumb_path("Modern"),
@@ -2328,7 +2328,7 @@ mod tests {
             ink.save_with_format(&path, image::ImageFormat::Png).unwrap();
         }
         conn.execute(
-            "UPDATE blocks SET preview_state = 'failed' WHERE slug = 'Modern'",
+            "UPDATE elements SET preview_state = 'failed' WHERE slug = 'Modern'",
             [],
         )
         .unwrap();
@@ -2346,13 +2346,13 @@ mod tests {
     #[test]
     fn legacy_primary_preview_materializes_single_tile_without_source_decode() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Modern", "modern.avif");
+        let element = image_element("Modern", "modern.avif");
         std::fs::write(
             vault.root().join("modern.avif"),
             b"\x00\x00\x00\x1cftypavif-not-decodable",
         )
         .unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let decoded = image::RgbImage::from_pixel(32, 24, image::Rgb([90, 120, 180]));
@@ -2375,11 +2375,11 @@ mod tests {
     #[test]
     fn text_manifest_is_ready_without_cache_files() {
         let (_source, vault, conn) = setup();
-        let mut block = image_block("Text", "unused.txt");
-        block.frontmatter.block_type = BlockType::Article;
-        block.frontmatter.file = None;
-        block.body = "Plain text note".to_string();
-        files::write_block_file(&vault, &block).unwrap();
+        let mut element = image_element("Text", "unused.txt");
+        element.frontmatter.frontmatter_type = FrontmatterType::Article;
+        element.frontmatter.file = None;
+        element.body = "Plain text note".to_string();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let outcome = reconcile_preview_for_slug(&conn, &vault, "Text")
@@ -2391,14 +2391,14 @@ mod tests {
     }
 
     #[test]
-    fn active_vault_cancellation_stops_before_the_next_block() {
+    fn active_vault_cancellation_stops_before_the_next_element() {
         let (_source, vault, conn) = setup();
         for slug in ["First", "Second"] {
-            let mut block = image_block(slug, "unused.txt");
-            block.frontmatter.block_type = BlockType::Article;
-            block.frontmatter.file = None;
-            block.body = format!("Plain text note {slug}");
-            files::write_block_file(&vault, &block).unwrap();
+            let mut element = image_element(slug, "unused.txt");
+            element.frontmatter.frontmatter_type = FrontmatterType::Article;
+            element.frontmatter.file = None;
+            element.body = format!("Plain text note {slug}");
+            files::write_element_file(&vault, &element).unwrap();
         }
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
@@ -2413,14 +2413,14 @@ mod tests {
         assert_eq!(report.checked, 1);
         let first: String = conn
             .query_row(
-                "SELECT preview_state FROM blocks WHERE slug = 'First'",
+                "SELECT preview_state FROM elements WHERE slug = 'First'",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
         let second: String = conn
             .query_row(
-                "SELECT preview_state FROM blocks WHERE slug = 'Second'",
+                "SELECT preview_state FROM elements WHERE slug = 'Second'",
                 [],
                 |row| row.get(0),
             )
@@ -2432,10 +2432,10 @@ mod tests {
     #[test]
     fn ready_manifest_becomes_failed_when_derived_tile_is_deleted() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Photo", "photo.png");
+        let element = image_element("Photo", "photo.png");
         let image = image::RgbImage::from_pixel(32, 24, image::Rgb([10, 20, 30]));
         image.save(vault.root().join("photo.png")).unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         reconcile_preview_for_slug(&conn, &vault, "Photo").unwrap();
         std::fs::remove_file(vault.thumbs_dir().join("Photo.preview-1.jpg")).unwrap();
@@ -2451,12 +2451,12 @@ mod tests {
     #[test]
     fn manifest_paths_cannot_escape_derived_cache() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Photo", "photo.png");
+        let element = image_element("Photo", "photo.png");
         std::fs::write(vault.root().join("photo.png"), b"not-used").unwrap();
-        files::write_block_file(&vault, &block).unwrap();
-        index::upsert_block(&conn, &block, Some(vault.root())).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
+        index::upsert_element(&conn, &element, Some(vault.root())).unwrap();
         conn.execute(
-            "UPDATE blocks SET preview_manifest = ?2 WHERE slug = ?1",
+            "UPDATE elements SET preview_manifest = ?2 WHERE slug = ?1",
             params![
                 "Photo",
                 r#"{"kind":"image","primary_preview_path":"../escape.jpg","width":1,"height":1,"tiles":[],"overflow_count":0}"#
@@ -2465,7 +2465,7 @@ mod tests {
         .unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         conn.execute(
-            "UPDATE blocks SET preview_manifest = ?2 WHERE slug = ?1",
+            "UPDATE elements SET preview_manifest = ?2 WHERE slug = ?1",
             params![
                 "Photo",
                 r#"{"kind":"image","primary_preview_path":"../escape.jpg","width":1,"height":1,"tiles":[],"overflow_count":0}"#
@@ -2484,15 +2484,15 @@ mod tests {
     #[test]
     fn a_vanished_media_file_is_reported_as_missing_not_as_a_format_problem() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Gone", "gone.png");
+        let element = image_element("Gone", "gone.png");
         image::RgbImage::from_pixel(8, 8, image::Rgb([1, 2, 3]))
             .save(vault.root().join("gone.png"))
             .unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         reconcile_preview_for_slug(&conn, &vault, "Gone").unwrap();
 
-        // The user deletes the image in Finder but keeps the card.
+        // The user deletes the image in Finder but keeps the element.
         std::fs::remove_file(vault.root().join("gone.png")).unwrap();
         std::fs::remove_file(vault.thumb_path("Gone")).ok();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
@@ -2512,18 +2512,18 @@ mod tests {
     #[test]
     fn ready_preview_records_artifact_dimensions_not_source_dimensions() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Tall", "tall.png");
+        let element = image_element("Tall", "tall.png");
         // Larger than DEFAULT_MAX_SIZE on the long side, so the artifact is
         // downscaled and its pixel size cannot equal the source's.
         let image = image::RgbImage::from_pixel(500, 1000, image::Rgb([10, 20, 30]));
         image.save(vault.root().join("tall.png")).unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         reconcile_preview_for_slug(&conn, &vault, "Tall").unwrap();
 
         let raw: String = conn
             .query_row(
-                "SELECT preview_manifest FROM blocks WHERE slug = 'Tall'",
+                "SELECT preview_manifest FROM elements WHERE slug = 'Tall'",
                 [],
                 |row| row.get(0),
             )
@@ -2553,22 +2553,22 @@ mod tests {
     /// This is the whole installed base at the moment the field is introduced:
     /// artifacts on disk, source untouched, manifest silent about geometry. It
     /// reaches only the "nothing to generate" branch, so if that branch does
-    /// not measure, the dimensions never arrive — and a card with no
+    /// not measure, the dimensions never arrive — and an element with no
     /// proportion falls back to a fixed height, which reads as a square.
     #[test]
     fn ready_preview_written_before_dimensions_existed_is_measured() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Legacy", "legacy.png");
+        let element = image_element("Legacy", "legacy.png");
         let image = image::RgbImage::from_pixel(500, 1000, image::Rgb([10, 20, 30]));
         image.save(vault.root().join("legacy.png")).unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         reconcile_preview_for_slug(&conn, &vault, "Legacy").unwrap();
 
         let read_manifest = |conn: &Connection| -> FeedPreviewManifest {
             let raw: String = conn
                 .query_row(
-                    "SELECT preview_manifest FROM blocks WHERE slug = 'Legacy'",
+                    "SELECT preview_manifest FROM elements WHERE slug = 'Legacy'",
                     [],
                     |row| row.get(0),
                 )
@@ -2586,7 +2586,7 @@ mod tests {
             tile.preview_height = None;
         }
         conn.execute(
-            "UPDATE blocks SET preview_manifest = ?2 WHERE slug = ?1",
+            "UPDATE elements SET preview_manifest = ?2 WHERE slug = ?1",
             params!["Legacy", serde_json::to_string(&legacy).unwrap()],
         )
         .unwrap();
@@ -2594,7 +2594,7 @@ mod tests {
 
         let outcome = reconcile_preview_for_slug(&conn, &vault, "Legacy")
             .unwrap()
-            .expect("the block is known");
+            .expect("the element is known");
         assert_eq!(outcome.state, DerivedPreviewState::Ready);
         assert!(
             !outcome.regenerated,
@@ -2618,24 +2618,24 @@ mod tests {
 
     /// An artifact rewritten in place after its size was recorded.
     ///
-    /// A card saved before its cover arrived got a 480x480 text preview; the
+    /// An element saved before its cover arrived got a 480x480 text preview; the
     /// poster that replaced it at the same path is 16:9, and the manifest kept
-    /// 480x480, so the card stayed square. The next pass must carry the size
+    /// 480x480, so the element stayed square. The next pass must carry the size
     /// of the file now on disk.
     #[test]
     fn ready_preview_rewritten_in_place_is_measured_again() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Rewritten", "rewritten.png");
+        let element = image_element("Rewritten", "rewritten.png");
         let image = image::RgbImage::from_pixel(1000, 500, image::Rgb([10, 20, 30]));
         image.save(vault.root().join("rewritten.png")).unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         reconcile_preview_for_slug(&conn, &vault, "Rewritten").unwrap();
 
         let read_manifest = |conn: &Connection| -> FeedPreviewManifest {
             let raw: String = conn
                 .query_row(
-                    "SELECT preview_manifest FROM blocks WHERE slug = 'Rewritten'",
+                    "SELECT preview_manifest FROM elements WHERE slug = 'Rewritten'",
                     [],
                     |row| row.get(0),
                 )
@@ -2653,14 +2653,14 @@ mod tests {
             tile.preview_height = Some(480);
         }
         conn.execute(
-            "UPDATE blocks SET preview_manifest = ?2 WHERE slug = ?1",
+            "UPDATE elements SET preview_manifest = ?2 WHERE slug = ?1",
             params!["Rewritten", serde_json::to_string(&stale).unwrap()],
         )
         .unwrap();
 
         let outcome = reconcile_preview_for_slug(&conn, &vault, "Rewritten")
             .unwrap()
-            .expect("the block is known");
+            .expect("the element is known");
         assert_eq!(outcome.state, DerivedPreviewState::Ready);
         assert!(!outcome.regenerated, "measuring must not redecode the artifact");
 
@@ -2674,16 +2674,16 @@ mod tests {
     ///
     /// Readiness reads the first bytes only, so a file with an intact JPEG
     /// header and garbage behind it counts as present. Before this had a kind
-    /// of its own, such a block reported `ready` while carrying no dimensions,
-    /// and a card with no dimensions quietly takes a placeholder envelope —
+    /// of its own, such an element reported `ready` while carrying no dimensions,
+    /// and an element with no dimensions quietly takes a placeholder envelope —
     /// which looks like a layout decision rather than a broken file.
     #[test]
     fn artifact_that_cannot_be_measured_is_reported_not_called_ready() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Corrupt", "corrupt.png");
+        let element = image_element("Corrupt", "corrupt.png");
         let image = image::RgbImage::from_pixel(500, 1000, image::Rgb([10, 20, 30]));
         image.save(vault.root().join("corrupt.png")).unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         reconcile_preview_for_slug(&conn, &vault, "Corrupt").unwrap();
 
@@ -2693,7 +2693,7 @@ mod tests {
         // no preview and is built again (SPEC_THUMBNAILS.md, П10).
         let raw: String = conn
             .query_row(
-                "SELECT preview_manifest FROM blocks WHERE slug = 'Corrupt'",
+                "SELECT preview_manifest FROM elements WHERE slug = 'Corrupt'",
                 [],
                 |row| row.get(0),
             )
@@ -2723,14 +2723,14 @@ mod tests {
             );
         }
         conn.execute(
-            "UPDATE blocks SET preview_manifest = ?2 WHERE slug = ?1",
+            "UPDATE elements SET preview_manifest = ?2 WHERE slug = ?1",
             params!["Corrupt", serde_json::to_string(&manifest).unwrap()],
         )
         .unwrap();
 
         let outcome = reconcile_preview_for_slug(&conn, &vault, "Corrupt")
             .unwrap()
-            .expect("the block is known");
+            .expect("the element is known");
 
         assert_eq!(outcome.state, DerivedPreviewState::Failed);
         let failure = outcome.failure.expect("an unmeasurable artifact is reported");
@@ -2742,7 +2742,7 @@ mod tests {
 
         let (state, kind): (String, Option<String>) = conn
             .query_row(
-                "SELECT preview_state, preview_error_kind FROM blocks WHERE slug = 'Corrupt'",
+                "SELECT preview_state, preview_error_kind FROM elements WHERE slug = 'Corrupt'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -2750,19 +2750,19 @@ mod tests {
         assert_eq!(state, "failed");
         assert_eq!(kind.as_deref(), Some("unreadable_artifact"));
 
-        // And the card sees it by name: the state rides the wire as its own
+        // And the element sees it by name: the state rides the wire as its own
         // flag, distinct from "contents in iCloud".
-        let light = crate::storage::block_queries::list_blocks_light(&conn).unwrap();
-        let block = light.iter().find(|b| b.slug == "Corrupt").unwrap();
-        assert!(block.preview_unreadable);
-        assert!(!block.content_in_cloud);
+        let light = crate::storage::element_queries::list_elements_light(&conn).unwrap();
+        let element = light.iter().find(|b| b.slug == "Corrupt").unwrap();
+        assert!(element.preview_unreadable);
+        assert!(!element.content_in_cloud);
     }
 
-    /// The preview files of the card `slug`: its primary and its tiles.
+    /// The preview files of the element `slug`: its primary and its tiles.
     fn preview_files(conn: &Connection, vault: &VaultLayout, slug: &str) -> Vec<PathBuf> {
         let raw: String = conn
             .query_row(
-                "SELECT preview_manifest FROM blocks WHERE slug = ?1",
+                "SELECT preview_manifest FROM elements WHERE slug = ?1",
                 [slug],
                 |row| row.get(0),
             )
@@ -2774,14 +2774,14 @@ mod tests {
     /// SPEC_THUMBNAILS.md, П10: files of the preview cache are not waited
     /// onto the disk, so a power loss may leave one as `damaged` makes it of
     /// its whole bytes. The next pass over the space builds every such file
-    /// again, whichever of the card's files were damaged, and the card stays
+    /// again, whichever of the element's files were damaged, and the element stays
     /// ready.
     fn assert_damaged_preview_files_are_built_again(damaged: impl Fn(&[u8]) -> Vec<u8>) {
         let (_source, vault, conn) = setup();
         image::RgbImage::from_pixel(500, 1000, image::Rgb([10, 20, 30]))
             .save(vault.root().join("photo.png"))
             .unwrap();
-        files::write_block_file(&vault, &image_block("Photo", "photo.png")).unwrap();
+        files::write_element_file(&vault, &image_element("Photo", "photo.png")).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(reconcile_all_previews(&conn, &vault).unwrap().ready, 1);
         let previews = preview_files(&conn, &vault, "Photo");
@@ -2807,7 +2807,7 @@ mod tests {
             }
             let (state, kind): (String, Option<String>) = conn
                 .query_row(
-                    "SELECT preview_state, preview_error_kind FROM blocks WHERE slug = 'Photo'",
+                    "SELECT preview_state, preview_error_kind FROM elements WHERE slug = 'Photo'",
                     [],
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
@@ -2824,7 +2824,7 @@ mod tests {
     }
 
     /// Cut inside the header, where its size no longer reads (until
-    /// 15.11.2026 such a card was `unreadable_artifact` on every pass), in
+    /// 15.11.2026 such an element was `unreadable_artifact` on every pass), in
     /// the middle, where the header is whole, and one byte short.
     #[test]
     fn a_preview_file_cut_short_is_built_again_by_the_next_pass() {
@@ -2851,34 +2851,34 @@ mod tests {
     }
 
     /// The set of the pass's limit (AUDIT_PERFORMANCE.md, Б5): 2 000 picture
-    /// cards, each with a small picture of its own and a caption.
-    const TIMED_CARDS: usize = 2_000;
-    /// Б5: the first preview pass of a space, a card.
-    const PASS_LIMIT_A_CARD: std::time::Duration = std::time::Duration::from_millis(10);
+    /// elements, each with a small picture of its own and a caption.
+    const TIMED_ELEMENTS: usize = 2_000;
+    /// Б5: the first preview pass of a space, an element.
+    const PASS_LIMIT_AN_ELEMENT: std::time::Duration = std::time::Duration::from_millis(10);
 
     /// Б5: the first preview pass of a space, which builds the thumbnail,
-    /// its levels and the tile of every card, takes no longer than
-    /// `PASS_LIMIT_A_CARD` a card. The limit is an optimised build's: a speed
+    /// its levels and the tile of every element, takes no longer than
+    /// `PASS_LIMIT_AN_ELEMENT` an element. The limit is an optimised build's: a speed
     /// test, run by `test:rust-speed` alone (ARCHITECTURE.md, «Тесты скорости
     /// Rust»). Until 15.11.2026 every file of the cache waited for the disk,
-    /// 34 ms a card.
+    /// 34 ms an element.
     #[test]
     #[ignore = "asserts a speed limit of an optimised build: bun run test:rust-speed"]
-    fn a_preview_pass_of_2_000_cards_answers_within_its_limit() {
+    fn a_preview_pass_of_2_000_elements_answers_within_its_limit() {
         let (_source, vault, conn) = setup();
         for folder in ["Cards", "Media"] {
             std::fs::create_dir_all(vault.root().join(folder)).unwrap();
         }
         let caption = "Подпись к картинке: город на реке и дома вдоль набережной. ".repeat(5);
-        for card in 0..TIMED_CARDS {
-            let shade = u8::try_from(card % 200).unwrap();
+        for element in 0..TIMED_ELEMENTS {
+            let shade = u8::try_from(element % 200).unwrap();
             image::RgbImage::from_pixel(64, 48, image::Rgb([shade, 120, 200 - shade]))
-                .save(vault.root().join(format!("Media/photo-{card:04}.jpg")))
+                .save(vault.root().join(format!("Media/photo-{element:04}.jpg")))
                 .unwrap();
             std::fs::write(
-                vault.root().join(format!("Cards/Card {card:04}.md")),
+                vault.root().join(format!("Cards/Element {element:04}.md")),
                 format!(
-                    "---\ntype: image\nfile: \"[[photo-{card:04}.jpg]]\"\nsaved_at: 2026-07-10T00:00:00Z\n---\n{caption}\n"
+                    "---\ntype: image\nfile: \"[[photo-{element:04}.jpg]]\"\nsaved_at: 2026-07-10T00:00:00Z\n---\n{caption}\n"
                 ),
             )
             .unwrap();
@@ -2890,25 +2890,25 @@ mod tests {
         let pass = started.elapsed();
         assert_eq!(
             (report.ready, report.regenerated, report.failed.len()),
-            (TIMED_CARDS, TIMED_CARDS, 0),
+            (TIMED_ELEMENTS, TIMED_ELEMENTS, 0),
             "{:?}",
             report.failed.first()
         );
-        let a_card = pass / u32::try_from(TIMED_CARDS).unwrap();
+        let an_element = pass / u32::try_from(TIMED_ELEMENTS).unwrap();
         let started = std::time::Instant::now();
         let settled = reconcile_all_previews(&conn, &vault).unwrap();
         let nothing_to_build = started.elapsed();
-        assert_eq!((settled.ready, settled.regenerated), (TIMED_CARDS, 0));
+        assert_eq!((settled.ready, settled.regenerated), (TIMED_ELEMENTS, 0));
         eprintln!(
-            "preview pass, {TIMED_CARDS} cards: {pass:?}, {a_card:?} a card, limit {PASS_LIMIT_A_CARD:?} a card; a pass with nothing to build: {nothing_to_build:?}, asserted",
+            "preview pass, {TIMED_ELEMENTS} elements: {pass:?}, {an_element:?} an element, limit {PASS_LIMIT_AN_ELEMENT:?} an element; a pass with nothing to build: {nothing_to_build:?}, asserted",
         );
         assert!(
-            a_card <= PASS_LIMIT_A_CARD,
-            "preview pass {a_card:?} a card over {PASS_LIMIT_A_CARD:?} ({pass:?} for {TIMED_CARDS} cards)"
+            an_element <= PASS_LIMIT_AN_ELEMENT,
+            "preview pass {an_element:?} an element over {PASS_LIMIT_AN_ELEMENT:?} ({pass:?} for {TIMED_ELEMENTS} elements)"
         );
     }
 
-    /// What another writer of the manifest does once it rewrote the card's
+    /// What another writer of the manifest does once it rewrote the element's
     /// thumbnail (the watcher's preview queue, the thumbnail sweep,
     /// `save_thumb`): on a connection of its own it writes the thumbnail's
     /// size into the manifest.
@@ -2924,7 +2924,7 @@ mod tests {
     fn stored_manifest(conn: &Connection, slug: &str) -> FeedPreviewManifest {
         let raw: String = conn
             .query_row(
-                "SELECT preview_manifest FROM blocks WHERE slug = ?1",
+                "SELECT preview_manifest FROM elements WHERE slug = ?1",
                 [slug],
                 |row| row.get(0),
             )
@@ -2934,7 +2934,7 @@ mod tests {
 
     fn stored_state(conn: &Connection, slug: &str) -> (String, Option<String>) {
         conn.query_row(
-            "SELECT preview_state, preview_error_kind FROM blocks WHERE slug = ?1",
+            "SELECT preview_state, preview_error_kind FROM elements WHERE slug = ?1",
             [slug],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -2967,14 +2967,14 @@ mod tests {
     /// and before the pass publishes is no changed input. The pass publishes
     /// `ready`, and the manifest holds the size of every file on disk. Until
     /// 15.11.2026 the pass refused: «preview inputs changed while
-    /// publishing», and the card stayed `stale` with its pictures made.
+    /// publishing», and the element stayed `stale` with its pictures made.
     #[test]
     fn a_size_stamped_while_the_pass_made_its_pictures_does_not_refuse_the_publish() {
         let (_source, vault, conn) = setup();
         image::RgbImage::from_pixel(500, 1000, image::Rgb([10, 20, 30]))
             .save(vault.root().join("photo.png"))
             .unwrap();
-        files::write_block_file(&vault, &image_block("Photo", "photo.png")).unwrap();
+        files::write_element_file(&vault, &image_element("Photo", "photo.png")).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         let read = stored_manifest(&conn, "Photo");
         assert_eq!((read.preview_width, read.preview_height), (None, None));
@@ -3004,7 +3004,7 @@ mod tests {
         assert_manifest_holds_the_sizes_on_disk(&conn, &vault, "Photo");
     }
 
-    /// The same for a card the pass cannot make ready: the kind of the wait
+    /// The same for an element the pass cannot make ready: the kind of the wait
     /// is published over a manifest another writer stamped meanwhile. The
     /// picture is one only the browser decodes, and the other writer stamps
     /// the size of the text placeholder that stands at the thumbnail's place.
@@ -3016,7 +3016,7 @@ mod tests {
             b"\x00\x00\x00\x1cftypavif-not-decodable",
         )
         .unwrap();
-        files::write_block_file(&vault, &image_block("Modern", "modern.avif")).unwrap();
+        files::write_element_file(&vault, &image_element("Modern", "modern.avif")).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
         let read = stored_manifest(&conn, "Modern");
         assert_eq!((read.preview_width, read.preview_height), (None, None));
@@ -3043,14 +3043,14 @@ mod tests {
 
     /// A plan that changed while the pass made its pictures still refuses
     /// the publish: the pictures of the pass are not the pictures the index
-    /// names now, and the card keeps the state the change gave it.
+    /// names now, and the element keeps the state the change gave it.
     #[test]
     fn a_plan_changed_while_the_pass_made_its_pictures_refuses_the_publish() {
         let (_source, vault, conn) = setup();
         image::RgbImage::from_pixel(64, 48, image::Rgb([10, 20, 30]))
             .save(vault.root().join("photo.png"))
             .unwrap();
-        files::write_block_file(&vault, &image_block("Photo", "photo.png")).unwrap();
+        files::write_element_file(&vault, &image_element("Photo", "photo.png")).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let writer_vault = vault.clone();
@@ -3058,7 +3058,7 @@ mod tests {
             let other = db::open_or_create(&writer_vault.index_db_path()).unwrap();
             let moved = other
                 .execute(
-                    "UPDATE blocks
+                    "UPDATE elements
                      SET preview_manifest = replace(preview_manifest, 'Photo.preview-1.jpg', 'Photo.preview-2.jpg')
                      WHERE slug = ?1",
                     [slug],
@@ -3088,15 +3088,15 @@ mod tests {
     #[test]
     fn stale_worker_cannot_publish_ready_after_manifest_changes() {
         let (_source, vault, conn) = setup();
-        let block = image_block("Photo", "photo.png");
+        let element = image_element("Photo", "photo.png");
         let image = image::RgbImage::from_pixel(16, 16, image::Rgb([10, 20, 30]));
         image.save(vault.root().join("photo.png")).unwrap();
-        files::write_block_file(&vault, &block).unwrap();
+        files::write_element_file(&vault, &element).unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let old_manifest: String = conn
             .query_row(
-                "SELECT preview_manifest FROM blocks WHERE slug = 'Photo'",
+                "SELECT preview_manifest FROM elements WHERE slug = 'Photo'",
                 [],
                 |row| row.get(0),
             )
@@ -3109,7 +3109,7 @@ mod tests {
             )
             .unwrap();
         conn.execute(
-            "UPDATE blocks
+            "UPDATE elements
              SET preview_manifest = replace(preview_manifest, 'Photo.preview-1.jpg', 'Photo.preview-2.jpg'),
                  preview_state = 'stale'
              WHERE slug = 'Photo'",
@@ -3128,7 +3128,7 @@ mod tests {
         assert!(publish.is_err());
         let state: String = conn
             .query_row(
-                "SELECT preview_state FROM blocks WHERE slug = 'Photo'",
+                "SELECT preview_state FROM elements WHERE slug = 'Photo'",
                 [],
                 |row| row.get(0),
             )
@@ -3139,16 +3139,16 @@ mod tests {
     #[test]
     fn planned_manifest_uses_derived_paths_for_every_tile() {
         let (_source, vault, conn) = setup();
-        let mut block = image_block("Gallery", "unused.txt");
-        block.frontmatter.block_type = BlockType::Article;
-        block.frontmatter.file = None;
-        block.body = "![[a.jpg]]\n\n![[b.jpg]]".to_string();
+        let mut element = image_element("Gallery", "unused.txt");
+        element.frontmatter.frontmatter_type = FrontmatterType::Article;
+        element.frontmatter.file = None;
+        element.body = "![[a.jpg]]\n\n![[b.jpg]]".to_string();
         std::fs::write(vault.root().join("a.jpg"), b"a").unwrap();
         std::fs::write(vault.root().join("b.jpg"), b"b").unwrap();
-        index::upsert_block(&conn, &block, Some(vault.root())).unwrap();
+        index::upsert_element(&conn, &element, Some(vault.root())).unwrap();
         let raw: String = conn
             .query_row(
-                "SELECT preview_manifest FROM blocks WHERE slug = 'Gallery'",
+                "SELECT preview_manifest FROM elements WHERE slug = 'Gallery'",
                 [],
                 |row| row.get(0),
             )

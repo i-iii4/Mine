@@ -347,7 +347,7 @@ cardHeight    = max(columnInnerWidth / renderAspect, CARD_MIN_HEIGHT) + CARD_BOR
 **Решено не делать, чтобы решения не потерялись:**
 
 - Интерфейсное состояние для `unreadable_artifact` — сделано 17.08.2026.
-  Флаг `preview_unreadable` едет в `LightBlock` из той же колонки
+  Флаг `preview_unreadable` едет в `LightElement` из той же колонки
   `preview_error_kind`, что и `content_in_cloud`; карточка изображения без
   источника показывает собственную строку `Preview file can’t be read` —
   повреждённый файл кэша перестал выглядеть как «ещё не готово». Исходный файл
@@ -371,8 +371,8 @@ cardHeight    = max(columnInnerWidth / renderAspect, CARD_MIN_HEIGHT) + CARD_BOR
 
 **Сигнал.** В строке карточки надёжного признака пропавшего исходника нет.
 Согласование превью записывает его как `preview_error_kind = missing_source`,
-и чтение ленты выбирает этот столбец, но `light_block_from_row` в
-`src-tauri/src/storage/block_queries.rs` сводит его к двум флагам,
+и чтение ленты выбирает этот столбец, но `light_element_from_row` в
+`src-tauri/src/storage/element_queries.rs` сводит его к двум флагам,
 `content_in_cloud` и `preview_unreadable`. Строка ещё не построенного превью и
 строка с пропавшим исходником приходят одинаковыми: без манифеста и без
 флагов. Поэтому их различает признак приложения `PreviewsPendingContext`: идёт
@@ -380,7 +380,7 @@ cardHeight    = max(columnInnerWidth / renderAspect, CARD_MIN_HEIGHT) + CARD_BOR
 карточка ведёт себя как раньше, так что пропавший файл не выдаётся за
 загрузку. Содержимое в iCloud считается ожиданием всегда (Х6 в
 SPEC_CLOUD_STORAGE.md), а нечитаемый файл превью остаётся `unreadable` и во
-время прохода. Точный признак дал бы третий флаг `LightBlock` из того же
+время прохода. Точный признак дал бы третий флаг `LightElement` из того же
 столбца; он не добавлен.
 
 **Варианты.** Состояние разрешается один раз в `CardContent`, носители медиа

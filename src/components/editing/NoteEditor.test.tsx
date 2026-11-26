@@ -23,7 +23,7 @@ import { NoteEmbedLookups } from "@/components/reading/NoteEmbed";
 import { taskInCloudLine, taskReadOnlyLine } from "@/components/reading/TaskCheckbox";
 import { indexedBlock } from "@/test/blocks";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
-import type { IndexedBlock, NoteBodyState, NoteSaveError, SavedNoteBody, SaveNoteBodyParams } from "@/types";
+import type { IndexedElement, NoteBodyState, NoteSaveError, SavedNoteBody, SaveNoteBodyParams } from "@/types";
 import { NoteEditor } from "./NoteEditor";
 import {
   NOTE_CHANGED_ON_DISK,
@@ -62,7 +62,7 @@ function TestImage({ src, alt }: ComponentProps<"img"> & ExtraProps) {
   return <img data-test-image="" src={src} alt={alt} />;
 }
 
-function card(body: string, hash: string): IndexedBlock {
+function card(body: string, hash: string): IndexedElement {
   return indexedBlock({ slug: SLUG, body, body_hash: hash });
 }
 
@@ -71,7 +71,7 @@ function card(body: string, hash: string): IndexedBlock {
 let file: NoteBodyState = { body: "", body_hash: "hash-0" };
 
 /** The session opens on `block`, which the file holds. */
-function opensOn(block: IndexedBlock) {
+function opensOn(block: IndexedElement) {
   file = { body: block.body, body_hash: block.body_hash ?? "" };
   return block;
 }
@@ -91,7 +91,7 @@ function pendingSaves() {
       hashes += 1;
       file = { body: call.params.body, body_hash: `hash-${hashes}` };
       await act(async () => {
-        call.resolve({ block: card(call.params.body, `hash-${hashes}`), split_changed: false, unchanged: false });
+        call.resolve({ element: card(call.params.body, `hash-${hashes}`), split_changed: false, unchanged: false });
       });
     },
     async refuse(error: NoteSaveError) {
@@ -172,7 +172,7 @@ beforeEach(() => {
 
 describe("NoteEditor (SPEC_EDITING.md, Л2.8, Л3)", () => {
   it("opens the session first and shows the reading article until it opens", async () => {
-    let open: (block: IndexedBlock) => void = () => undefined;
+    let open: (block: IndexedElement) => void = () => undefined;
     vi.mocked(beginNoteEdit).mockImplementation(() => new Promise((resolve) => { open = resolve; }));
     render(
       <NoteEditor
@@ -443,7 +443,7 @@ describe("what a failure means and says (Л2.8, Л3.8, Л4.3, Л4.9)", () => {
     expect(noteSaveDisposition({ kind: "stale_body", source_slug: SLUG, disk_body: "", disk_body_hash: "h" })).toBe("conflict");
     expect(noteSaveDisposition({ kind: "changed", source_slug: SLUG })).toBe("conflict");
     expect(noteSaveDisposition({ kind: "source_not_found", source_slug: SLUG })).toBe("stop");
-    expect(noteSaveDisposition({ kind: "not_a_card", source_slug: SLUG })).toBe("stop");
+    expect(noteSaveDisposition({ kind: "not_an_element", source_slug: SLUG })).toBe("stop");
     expect(noteSaveDisposition({ kind: "in_cloud", file_name: "Note.md" })).toBe("retry");
     expect(noteSaveDisposition({ kind: "read_only", file_name: "Note.md" })).toBe("retry");
     expect(noteSaveDisposition({ kind: "no_vault" })).toBe("retry");
@@ -451,9 +451,9 @@ describe("what a failure means and says (Л2.8, Л3.8, Л4.3, Л4.9)", () => {
   });
 
   it("says the lines of the task box's notices, and nothing for a collection page", () => {
-    expect(noteEditErrorLine({ kind: "not_a_card", source_slug: SLUG })).toBeNull();
+    expect(noteEditErrorLine({ kind: "not_an_element", source_slug: SLUG })).toBeNull();
     expect(noteEditErrorLine({ kind: "read_only", file_name: "Note.md" })).toBe(taskReadOnlyLine("Note.md"));
     expect(noteSaveErrorLine({ kind: "in_cloud", file_name: "Note.md" })).toBe(taskInCloudLine("Note.md"));
-    expect(noteSaveErrorLine({ kind: "not_a_card", source_slug: SLUG })).toBe(NOTE_WOULD_BE_COLLECTION);
+    expect(noteSaveErrorLine({ kind: "not_an_element", source_slug: SLUG })).toBe(NOTE_WOULD_BE_COLLECTION);
   });
 });

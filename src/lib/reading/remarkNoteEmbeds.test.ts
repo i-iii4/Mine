@@ -52,7 +52,7 @@ describe("noteEmbedTarget", () => {
   });
 
   it("knows the core's extensions of media and files", () => {
-    const block = readFileSync("mine-core/src/domain/block.rs", "utf8");
+    const block = readFileSync("mine-core/src/domain/element.rs", "utf8");
     const links = readFileSync("mine-core/src/links.rs", "utf8");
     const core = [
       ...rustStrings(block, "IMAGE_MEDIA_EXTS"),

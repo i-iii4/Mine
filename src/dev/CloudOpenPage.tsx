@@ -17,7 +17,7 @@ import { computeCardHeight } from "@/lib/cardHeight";
 import { commandById } from "@/lib/commandRegistry";
 import { FeedShowContext } from "@/lib/feedDisplay";
 import { publishNotificationBottom } from "@/lib/notificationPlacement";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 const PICTURES = [0, 1, 2, 3, 4, 5].map((index) => `/feed-scroll-audit/audit-${index}.svg`);
 
@@ -28,12 +28,12 @@ interface Shape {
   actual: [number, number];
 }
 
-function pictureBlock(id: number, shape: Shape, overrides: Partial<LightBlock> = {}): LightBlock {
+function pictureBlock(id: number, shape: Shape, overrides: Partial<LightElement> = {}): LightElement {
   return {
     id,
     slug: `cloud-open-${id}`,
-    card_kind: "media",
-    block_type: "image",
+    element_kind: "media",
+    frontmatter_type: "image",
     title: null,
     content_heading: null,
     display_title: null,
@@ -58,7 +58,7 @@ function pictureBlock(id: number, shape: Shape, overrides: Partial<LightBlock> =
   };
 }
 
-function withPreview(block: LightBlock, [width, height]: [number, number]): LightBlock {
+function withPreview(block: LightElement, [width, height]: [number, number]): LightElement {
   const picture = PICTURES[block.id % PICTURES.length]!;
   return {
     ...block,
@@ -76,10 +76,10 @@ function withPreview(block: LightBlock, [width, height]: [number, number]): Ligh
   };
 }
 
-function textBlock(id: number, title: string, text: string): LightBlock {
+function textBlock(id: number, title: string, text: string): LightElement {
   return pictureBlock(id, { declared: null, actual: [1, 1] }, {
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     media_file: null,
     title,
     display_title: title,
@@ -94,7 +94,7 @@ const SQUARE: Shape = { declared: [900, 900], actual: [900, 900] };
 const UNSIZED_TALL: Shape = { declared: null, actual: [600, 900] };
 const UNSIZED_WIDE: Shape = { declared: null, actual: [1600, 900] };
 
-const FEED: { block: LightBlock; actual: [number, number] | null }[] = [
+const FEED: { block: LightElement; actual: [number, number] | null }[] = [
   PORTRAIT, UNSIZED_TALL, LANDSCAPE, null, SQUARE, UNSIZED_WIDE,
   UNSIZED_TALL, PORTRAIT, null, LANDSCAPE, UNSIZED_TALL, SQUARE,
   LANDSCAPE, null, UNSIZED_TALL, PORTRAIT, SQUARE, UNSIZED_WIDE,
@@ -225,7 +225,7 @@ function OpeningWindow() {
 
 const CARD_WIDTH = 224;
 
-function FeedCard({ block }: { block: LightBlock }) {
+function FeedCard({ block }: { block: LightElement }) {
   return (
     <FeedShowContext.Provider value="cards">
       <div style={{ width: CARD_WIDTH, height: computeCardHeight(block, CARD_WIDTH, null, "cards") }}>
@@ -254,7 +254,7 @@ function Labeled({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const CARD_STATES: { label: string; block: LightBlock }[] = [
+const CARD_STATES: { label: string; block: LightElement }[] = [
   { label: "3:4 из заметки", block: pictureBlock(2001, PORTRAIT) },
   { label: "3:2 из заметки", block: pictureBlock(2002, LANDSCAPE) },
   { label: "без размера, 16:9", block: pictureBlock(2003, UNSIZED_TALL) },

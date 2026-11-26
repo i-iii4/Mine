@@ -1,4 +1,4 @@
-//! Validated external video identity, independent of the card's content kind.
+//! Validated external video identity, independent of the element's content kind.
 //!
 //! Browser consumers use the shared JS grammar; both implementations run the
 //! same fixtures so preview classification and actual embedding cannot drift.

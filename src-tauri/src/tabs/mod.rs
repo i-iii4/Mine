@@ -71,8 +71,8 @@ pub struct TabBarTab {
     /// The place the tab is in, as its path names it: the collection or the
     /// author (SPEC_ELEMENT_ASSOCIATIONS.md); `None` on Everything.
     pub place: Option<String>,
-    /// The title of the card open in the tab; `None` with no card open.
-    pub card: Option<String>,
+    /// The title of the element open in the tab; `None` with no element open.
+    pub element: Option<String>,
     /// The tab has a page now.
     pub live: bool,
     /// The tab's page has places to go back and forward to (В81). An
@@ -109,7 +109,7 @@ pub struct TabHistoryStep {
 /// The event that tells a tab page to step through its places (В81).
 pub const TAB_HISTORY_GO_EVENT: &str = "tab-history-go";
 
-/// The event that tells a tab page to open a search: `"main"` the cards'
+/// The event that tells a tab page to open a search: `"main"` the elements'
 /// search overlay, `"sidebar"` the collections' filter field.
 pub const SURFACE_SEARCH_EVENT: &str = "surface-search-shortcut";
 
@@ -891,7 +891,7 @@ fn on_window_focused(app: &AppHandle, window_id: &WindowId) {
     if shell.quitting() {
         return;
     }
-    // TRIAL: the window takes the keyboard back from the card menu's panel
+    // TRIAL: the window takes the keyboard back from the element menu's panel
     // (DESIGN_SYSTEM.md, «Меню карточки в отдельном окне: проба»). It is no
     // return to the app: the window stayed the last one, its page kept the
     // keyboard's place, and the disk was not left (В42).
@@ -1062,7 +1062,7 @@ pub fn bar_state(app: &AppHandle, window_id: &WindowId) -> Option<TabBarState> {
             id: tab.id.clone(),
             space_name: space_name(&tab.space, &paths),
             place: tab.view.location.label().map(str::to_string),
-            card: open_card_title(&tab.view),
+            element: open_element_title(&tab.view),
             live: live.contains(&tab.id),
             history: history.get(&tab.id).copied().unwrap_or_default(),
         })
@@ -1077,11 +1077,11 @@ pub fn bar_state(app: &AppHandle, window_id: &WindowId) -> Option<TabBarState> {
     })
 }
 
-/// The title a tab is labelled with while a card is open in it.
-fn open_card_title(view: &TabView) -> Option<String> {
-    view.open_card
+/// The title a tab is labelled with while an element is open in it.
+fn open_element_title(view: &TabView) -> Option<String> {
+    view.open_element
         .as_ref()
-        .map(|card| card.title.trim().to_string())
+        .map(|element| element.title.trim().to_string())
         .filter(|title| !title.is_empty())
 }
 
@@ -1289,7 +1289,7 @@ fn forget_page(app: &AppHandle, tab: &TabId) -> String {
     }
     let label = tab.label();
     crate::frame_context_menu::unregister_page(&label);
-    drag::forget_card_reports(&label);
+    drag::forget_element_reports(&label);
     label
 }
 
@@ -1637,9 +1637,9 @@ pub fn report_view(app: &AppHandle, label: &str, view: TabView) {
         return;
     };
     let shell = shell(app);
-    // The label follows the place and the open card (В47).
+    // The label follows the place and the open element (В47).
     let label_changed = shell.snapshot().tab(&tab).is_some_and(|saved| {
-        saved.view.location != view.location || open_card_title(&saved.view) != open_card_title(&view)
+        saved.view.location != view.location || open_element_title(&saved.view) != open_element_title(&view)
     });
     shell.change(|model| model.set_view(&tab, view));
     if label_changed {
@@ -1674,7 +1674,7 @@ pub fn step_history(app: &AppHandle, bar_label: &str, forward: bool) {
     space_events::emit_to_labels(app, [tab.label()], TAB_HISTORY_GO_EVENT, TabHistoryStep { forward });
 }
 
-/// The tab bar's search button: its window's visible tab opens the cards'
+/// The tab bar's search button: its window's visible tab opens the elements'
 /// search, as the Find menu item and Cmd+F do (SPEC_TABS.md, В43). The
 /// payload says a button was pressed: the page moves the search as the
 /// pointer's, not as a key's (SPEC_MOTION_LEVELS.md, УД4, п. 2), and over the
@@ -2233,9 +2233,9 @@ mod tests {
         assert_eq!(written.windows[0].active_tab, TabId("b".into()));
     }
 
-    /// В86: the tabs of dropped cards are written with their places.
+    /// В86: the tabs of dropped elements are written with their places.
     #[test]
-    fn the_tabs_of_dropped_cards_are_written_to_the_saved_windows() {
+    fn the_tabs_of_dropped_elements_are_written_to_the_saved_windows() {
         let written = written_after(|model| {
             let tabs = ["grabbed", "n2"]
                 .into_iter()

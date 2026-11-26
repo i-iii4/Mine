@@ -399,7 +399,7 @@ Graph View не содержит собственного поиска, scope sw
 (канон `preview_plan`: image + video; `.md` и служебные файлы исключены), на
 который не ссылается ни один блок ни одним способом учёта медиа (frontmatter
 `file`/`thumbnail` и inline-ссылки тела, wikilinks и markdown, через тот же
-`MediaResolver`, что использует delete-план, `collect_delete_media_for_block`)
+`MediaResolver`, что использует delete-план, `collect_delete_media_for_element`)
 и который не показывает ни один холст Obsidian (`.canvas`, файловый узел, фон
 группы или ссылка в тексте узла; SPEC_DEEP_AUDIT.md, Е5.6).
 
@@ -440,7 +440,7 @@ UI:
   + счётчик выбранного.
 - Панель действий под списком (видна при выборе ≥1):
   - `Convert to Elements` — `Button default`: батч-команда
-    `promote_orphan_media(request: OrphanMediaBatchRequest) -> Vec<IndexedBlock>`;
+    `promote_orphan_media(request: OrphanMediaBatchRequest) -> Vec<IndexedElement>`;
   - `Delete` — `Button destructive`: `AlertDialog` подтверждение
     («Delete N files? Files are moved to the system Trash.»), затем
     `delete_orphan_media(request: OrphanMediaBatchRequest)` (crate `trash`).
@@ -451,7 +451,7 @@ UI:
 
 **Promote-семантика** (`promote_orphan_media`): для каждого файла создаётся
 `.md` **рядом, без копирования медиа** (файл уже в vault — этим отличается от
-`create_block(file_path)`, который копирует внешний источник):
+`create_element(file_path)`, который копирует внешний источник):
 
 - slug = stem имени файла; коллизии — по существующим правилам identity
   (semantic collision suffix, SPEC_IDENTITY_ROBUSTNESS);

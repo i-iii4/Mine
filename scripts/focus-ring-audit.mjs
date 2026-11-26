@@ -76,8 +76,8 @@ function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow =
   const card = (i) => {
     const kind = i % 3 === 1 ? "note" : i % 3 === 2 ? "link" : "image";
     return {
-      id: i, slug: `card-${i}`, block_type: kind === "note" ? "article" : kind,
-      card_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
+      id: i, slug: `card-${i}`, frontmatter_type: kind === "note" ? "article" : kind,
+      element_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
       title: `Card ${i}`, display_title: `Card ${i}`, fallback_label: `Card ${i}`,
       content_heading: null, description: null,
       url: kind === "link" ? `https://example.com/${i}` : null,
@@ -106,22 +106,22 @@ function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow =
     list_vault_conflict_paths: [],
     list_channel_previews: { generation: 1, previews: {} },
     space_onboarding_pending: false,
-    list_grid_blocks: { generation: 1, blocks, total_blocks: blocks.length, has_more: false },
-    list_taxonomy_snapshot: { generation: 1, tags: [{ tag: "Inbox", count: blocks.length }], channels: [], total_blocks: blocks.length, memberships: blocks.map((b) => ({ block_id: b.id, tag: "Inbox" })) },
+    list_grid_elements: { generation: 1, elements: blocks, total_elements: blocks.length, has_more: false },
+    list_taxonomy_snapshot: { generation: 1, tags: [{ tag: "Inbox", count: blocks.length }], channels: [], total_elements: blocks.length, memberships: blocks.map((b) => ({ element_id: b.id, tag: "Inbox" })) },
     list_pending_thumb_upgrades: [],
-    search_grid_blocks: { generation: 1, search_generation: 1, blocks, has_more: false, next_cursor: null, cursor_reset: false },
+    search_grid_elements: { generation: 1, search_generation: 1, elements: blocks, has_more: false, next_cursor: null, cursor_reset: false },
     begin_note_edit: (args) => {
       if (readOnly) throw new Error("The note is read-only.");
       return find(args);
     },
     // The open card checks the file once its listener is in place (SPEC_EDITING.md, Л4.1).
     note_body_state: (args) => { const b = find(args); return { body_hash: b.body_hash, body: b.body }; },
-    get_block: find,
+    get_element: find,
     end_note_edit: null,
-    list_card_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [{ kind: "site", label: "example.com", blocks: blocks.slice(1, 4) }] }),
+    list_element_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [{ kind: "site", label: "example.com", elements: blocks.slice(1, 4) }] }),
     youtube_player_url: `${location.origin}/__focus-ring-player.html`,
     // Copy Media and Create Element succeed: their menu closes.
-    create_media_asset_card: { value: null, cards: [] },
+    create_media_asset_element: { value: null, elements: [] },
     ...(menuWindow ? { menu_panel_prepare: { ready: true } } : {}),
   };
   try {

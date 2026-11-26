@@ -15,12 +15,12 @@ cargo run --manifest-path src-tauri/Cargo.toml --bin migrate-collections-to-wiki
 ```
 
 The SQLite schema still contains legacy physical names (`channels.tag`,
-`block_tags.tag`), but their semantic value is now `CollectionRef`. Legacy
+`element_tags.tag`), but their semantic value is now `CollectionRef`. Legacy
 normalized values and raw `Mine Collections` values are migration inputs only,
 not normal runtime formats.
 
 `blocks.collection_index_version` protects the derived SQLite read model from
-older parser rules. On upgrade, Mine may rebuild `block_tags` from source
+older parser rules. On upgrade, Mine may rebuild `element_tags` from source
 Markdown in the local index only; this is not a source-file migration and must
 not rewrite user files.
 
@@ -221,7 +221,7 @@ rewrite `tags` unless the user explicitly chooses a cleanup mode for files that
 are proven Mine-authored legacy files.
 
 Local indexes created by older versions may still contain user-owned Obsidian
-`tags` in `block_tags`. Runtime startup and native-host channel listing must
+`tags` in `element_tags`. Runtime startup and native-host channel listing must
 run the versioned collection-index backfill, replacing those stale rows with
 memberships parsed only from `Mine Collections`.
 
@@ -291,7 +291,7 @@ After apply:
 
 ## Storage Migration Notes
 
-The current schema names (`channels.tag`, `block_tags.tag`) are legacy names.
+The current schema names (`channels.tag`, `element_tags.tag`) are legacy names.
 During implementation they may either be:
 
 1. renamed to collection-oriented names, or
@@ -301,7 +301,7 @@ During implementation they may either be:
 Either way, the data stored after migration must be the Obsidian collection ref,
 not a normalized tag.
 
-`block_tags` is a derived read model. Its rows must be rebuilt from
+`element_tags` is a derived read model. Its rows must be rebuilt from
 `Mine Collections` when `blocks.collection_index_version` is absent or older
 than the current parser version. Rebuilding this table must not mutate the
 Markdown source.
@@ -321,7 +321,7 @@ sidebar filtering all operate on `CollectionRef`.
 - Existing vault files can be migrated in one explicit apply step.
 - After migration, no normal Mine write path emits raw collection strings or
   legacy `tags` membership.
-- After upgrade, stale `block_tags` rows derived from Obsidian `tags` disappear
+- After upgrade, stale `element_tags` rows derived from Obsidian `tags` disappear
   after the background collection-index backfill.
 - Проверки решения 10.10.2026 о коллекции только как странице: раздел
   «Коллекция существует только как страница», «Проверки».
@@ -362,7 +362,7 @@ notes, групповое выделение, переключатель кол�
 создали (в Mine или в Obsidian) или вернули её файл (из Корзины, из
 резервной копии, синхронизацией): карточки снова в коллекции без записи в
 карточки и без их переиндексации. Наблюдатель индексирует страницу в
-`channels`, и пара с уже записанными строками `block_tags` даёт членство (К9).
+`channels`, и пара с уже записанными строками `element_tags` даёт членство (К9).
 Удаление страницы вне Mine (Finder, Obsidian) прячет коллекцию из всех мест
 К1; ссылки в карточках остаются.
 
@@ -425,8 +425,8 @@ notes, групповое выделение, переключатель кол�
 
 - команда `add_tag`: бросок карточки на строку коллекции и в открытую
   коллекцию, `Connect` в выборе коллекций, групповое присоединение;
-- создание карточки сразу в коллекции: `create_block` (поле `tags`),
-  `create_media_asset_card`, `extract_text_selection` (поле `target_tag`);
+- создание карточки сразу в коллекции: `create_element` (поле `tags`),
+  `create_media_asset_element`, `extract_text_selection` (поле `target_tag`);
   команды `extract_inline_media` нет с 13.10.2026 (срез 46.10);
 - `mine connect` и инструмент MCP `connect` (`set_collection_membership` в
   [cli_mutations.rs](src-tauri/src/cli_mutations.rs); до 10.10.2026 он писал
@@ -473,23 +473,23 @@ notes, групповое выделение, переключатель кол�
 снимает ссылку и тогда, когда страницы нет. В интерфейсе такая ссылка не
 видна (К2), поэтому снять её можно из CLI, MCP или в Obsidian.
 
-**К9. Чтение: членство это пара с `channels`.** `block_tags` по-прежнему
+**К9. Чтение: членство это пара с `channels`.** `element_tags` по-прежнему
 хранит каждую ссылку `Mine Collections`: это отражение файла, а не членство.
-Членство это строка `block_tags`, для которой есть строка `channels` с тем же
+Членство это строка `element_tags`, для которой есть строка `channels` с тем же
 `tag` или с этим путём страницы (К4); имя коллекции берётся из `channels.tag`. Все чтения, которые показывают или считают коллекции, берут только
 членство через одно общее условие (общий фрагмент SQL в
-[block_queries.rs](src-tauri/src/storage/block_queries.rs)), без своего
+[block_queries.rs](src-tauri/src/storage/element_queries.rs)), без своего
 фильтра в каждом месте:
 
 - `get_all_tags` (`TaxonomySnapshot.tags`, `TagCount`): счётчики коллекций;
-- `collections_column_sql` (`LightBlock.collections`): ряд коллекций
+- `collections_column_sql` (`LightElement.collections`): ряд коллекций
   карточки, строки поиска и Related notes;
-- `IndexedBlock.tags` у `get_block`: отметки в выборе коллекций, строка
+- `IndexedElement.tags` у `get_element`: отметки в выборе коллекций, строка
   `Collections` в поиске, проверка членства при броске, вывод `mine card`;
-- `list_block_collections` (`TaxonomySnapshot.memberships`): подсветка С3 и
+- `list_element_collections` (`TaxonomySnapshot.memberships`): подсветка С3 и
   С4 ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md));
-- `list_grid_blocks`, `count_current_collection_cards` и
-  `list_preview_blocks_by_tag` для коллекции;
+- `list_grid_elements`, `count_current_collection_elements` и
+  `list_preview_elements_by_tag` для коллекции;
 - фильтр `tag:` в поиске;
 - `build_graph_snapshot` ([graph.rs](src-tauri/src/storage/graph.rs)): узлы
   коллекций только из `channels`, ребро членства только к такому узлу. До
@@ -545,7 +545,7 @@ notes, групповое выделение, переключатель кол�
 Rust:
 
 - индекс: ссылка без страницы не попадает в `get_all_tags`,
-  `LightBlock.collections`, `IndexedBlock.tags`, `list_block_collections` и
+  `LightElement.collections`, `IndexedElement.tags`, `list_element_collections` и
   ленту коллекции; запись страницы с этим именем в `channels` возвращает
   членство без переиндексации карточки; удаление страницы снова его прячет;
 - ядро: `list_collections` отдаёт только страницы, пустую со счётчиком 0,
@@ -560,7 +560,7 @@ Rust:
 - граф: ссылка без страницы не даёт ни узла, ни ребра;
 - CLI: фикстура в [cli.rs](src-tauri/src/cli.rs) получает страницу
   `Nature.md` с `type: channel`, и `lists_collections_with_counts`,
-  `lists_cards_of_a_collection`, `connect_disconnect_and_restore_round_trip` и
+  `lists_elements_of_a_collection`, `connect_disconnect_and_restore_round_trip` и
   проверка «чтение не меняет индекс» идут против неё. Новый тест: `connect` к
   имени без страницы отвечает кодом 4 и не меняет файл, `disconnect` такой
   ссылки её снимает, `collections` и `card` её не показывают,
@@ -603,12 +603,12 @@ Rust:
 1. **Общее условие членства.** Это фрагмент соединения
    `JOIN channels <страница> ON <страница>.tag = <ссылка>.tag`
    (`collection_membership_join_sql` в
-   [block_queries.rs](src-tauri/src/storage/block_queries.rs)). Его берут все
+   [block_queries.rs](src-tauri/src/storage/element_queries.rs)). Его берут все
    чтения из К9 и ещё поиск по месту коллекции в
    [search_engine.rs](src-tauri/src/storage/search_engine.rs) (лента коллекции
    с текстом поиска). `channels.tag` уникален, поэтому соединение строк не
    повторяет.
-2. **Отражение файлов остаётся без условия.** `list_blocks_by_tag` ищет все
+2. **Отражение файлов остаётся без условия.** `list_elements_by_tag` ищет все
    карточки, чьи `Mine Collections` называют имя, есть страница или нет: по
    нему переименование и удаление коллекции находят файлы, которые
    переписывают, после сверки индекса с диском (К13). Переименование ещё и
@@ -665,7 +665,7 @@ Rust:
     не присоединяет; у одной карточки и у группового выделения он одинаково
     уведомление вкладки `Could not create the collection` с причиной, затем
     снимки перечитываются (до 13.10.2026 у одной карточки отказ уходил в
-    консоль). Выделение присоединяется одной командой `set_blocks_membership`.
+    консоль). Выделение присоединяется одной командой `set_elements_membership`.
 13. **Отказ в интерфейсе.** Текст `CommandError` вида `collection_not_found`:
     `Collection “<имя>” has no page; nothing was written.` Команды со своим
     типом ошибки (бросок медиа, выделенного текста, создание карточки из
@@ -776,7 +776,7 @@ Rust:
 **К14. Переименование переписывает всё, что ведёт к странице.** Страница
 переезжает, а заметки, которые на неё ссылаются, переписываются планом
 переименования карточки (`plan_note_move` в
-[blocks.rs](src-tauri/src/commands/blocks.rs)): ссылки `[[Имя]]`,
+[blocks.rs](src-tauri/src/commands/elements.rs)): ссылки `[[Имя]]`,
 `[[Имя|подпись]]` и Markdown-ссылки в тексте, `Mine Related Notes`. В том же
 проходе у каждой прочитанной заметки имя коллекции меняется в
 `Mine Collections` на своём месте в списке; участник из индекса, до которого
@@ -786,7 +786,7 @@ Rust:
 (`FrontmatterNotWritable`), ни один файл не меняется.
 
 **К15. Страница коллекции остаётся коллекцией.** Переименование страницы как
-заметки (`rename_block_file`, `mine card rename`, инструмент MCP
+заметки (`rename_element_file`, `mine card rename`, инструмент MCP
 `card_rename`) выполняет переименование коллекции по К13 и К14; имя с другой
 папкой отказывает словами `A collection stays in its folder: type its name
 without /.`. Правка полей, тела и членства страницы через CLI и MCP
@@ -798,11 +798,11 @@ without /.`. Правка полей, тела и членства страни�
   (`source_fidelity_tests` в [cli.rs](src-tauri/src/cli.rs)):
   `deleting_a_collection_takes_its_links_off_and_a_new_page_starts_empty`,
   `renaming_a_collection_finds_members_the_index_missed_and_rewrites_links`,
-  `card_rename_of_a_collection_page_renames_the_collection`,
-  `card_set_on_a_collection_page_keeps_it_a_collection`;
+  `element_rename_of_a_collection_page_renames_the_collection`,
+  `element_set_on_a_collection_page_keeps_it_a_collection`;
 - MCP: `collection_tools_keep_membership_whole` в
   [mcp.rs](src-tauri/src/mcp.rs);
-- приложение: `deleting_a_collection_takes_its_links_off_past_a_card_it_cannot_read`
+- приложение: `deleting_a_collection_takes_its_links_off_past_an_element_it_cannot_read`
   и `renaming_a_collection_moves_a_member_the_index_had_not_seen` в
   [channels.rs](src-tauri/src/commands/channels.rs);
 - интерфейс: `tells that the collection was not deleted and that nothing

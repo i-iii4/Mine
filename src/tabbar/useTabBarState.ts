@@ -68,12 +68,12 @@ function reduce(model: BarModel, action: BarAction): BarModel {
         dropHover: model.landing === null ? model.dropHover : null,
       };
     case "drop-hover":
-      if (action.hover.item.kind === "cards" && action.hover.item.dropped) {
+      if (action.hover.item.kind === "elements" && action.hover.item.dropped) {
         return { ...model, landing: action.hover };
       }
       // A report of the pointer that reached the backend after the drop
       // changes nothing; the end of the drop ends the landing.
-      if (model.landing !== null && action.hover.item.kind === "cards" && action.hover.x !== null) {
+      if (model.landing !== null && action.hover.item.kind === "elements" && action.hover.x !== null) {
         return model;
       }
       return { ...model, dropHover: action.hover.x === null ? null : action.hover, landing: null };

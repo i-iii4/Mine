@@ -518,6 +518,7 @@ bun run test                   # Полная проверка: Vitest + Rust wo
 bun run test:frontend          # Сборка actual WASM + Vitest
 bun run test:save-core         # Native/WASM byte/error/recovery parity
 bun run test:rust              # Только Rust workspace tests; тесты скорости пропущены (ignored)
+bun run test:article-audio     # Тесты библиотеки с выключенной функцией article-audio: она собирается и её файлы проверяются
 bun run test:rust-speed        # Тесты скорости Rust (`…_within_its_limit`) в сборке с opt-level 3, каталог target/sidebar-strip: по одному, предел времени утверждается всегда (ARCHITECTURE.md, 073)
 bun run test:scripts           # Тесты сценариев Node: свой HOME для прогонов помощника; каждая проверка package.json входит в verify или verify:built-app либо названа с причиной в scripts/verify-commands.mjs; каждый импорт в scripts/ разрешается; кадры сообщений помощника; payload расширения
 bun run test:feed-scroll       # Browser Grid acceptance (своя сборка для продакшена; MINE_FEED_SCROLL_AUDIT_URL — чужая страница)

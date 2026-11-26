@@ -74,8 +74,8 @@ pub(crate) fn generate_desktop_article_audio(
     config: &DesktopArticleAudioConfig,
     helper_path: &Path,
 ) -> Result<ArticleAudioState, CommandError> {
-    let block = article_audio::load_block_for_audio(vault, slug)?;
-    let prepared = prepare_article_speech(&block)
+    let element = article_audio::load_element_for_audio(vault, slug)?;
+    let prepared = prepare_article_speech(&element)
         .map_err(|error| CommandError::Internal(error.to_string()))?;
 
     article_audio::delete_all_artifacts(vault, slug)?;

@@ -212,11 +212,11 @@ try {
   assert.equal(scanned.stable_after_reopen, true);
   for (const cycle of scanned.cycles) {
     const snapshot = cycle.settled.grid_snapshot;
-    assert.equal(snapshot.total_blocks, 1);
-    assert.equal(snapshot.blocks.length, 1);
-    const block = snapshot.blocks[0];
+    assert.equal(snapshot.total_elements, 1);
+    assert.equal(snapshot.elements.length, 1);
+    const block = snapshot.elements[0];
     assert.equal(block.slug, dropped.response.slug);
-    assert.equal(block.block_type, 'article');
+    assert.equal(block.frontmatter_type, 'article');
     assert.equal(block.url, fixtureUrl);
     assert.ok(block.body.includes(selection));
     assert.equal(cycle.settled.collection_rows, 2);

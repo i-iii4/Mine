@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { lightBlock } from "@/test/blocks";
 import { indexFeed, listGrowth, type FeedIndex } from "./feedIndex";
 
-const card = (id: number, overrides: Partial<LightBlock> = {}): LightBlock =>
+const card = (id: number, overrides: Partial<LightElement> = {}): LightElement =>
   lightBlock({ id, slug: `card-${id}`, ...overrides });
 
 /** The index holds exactly the cards of the list. */
-function expectIndexOf(index: FeedIndex, blocks: LightBlock[]): void {
+function expectIndexOf(index: FeedIndex, blocks: LightElement[]): void {
   expect(index.blocks).toBe(blocks);
   expect([...index.ids].sort((a, b) => a - b)).toEqual(blocks.map((block) => block.id).sort((a, b) => a - b));
   expect(index.bySlug.size).toBe(blocks.length);

@@ -163,7 +163,7 @@ type LayoutMode = "gallery" | "grid" | "table" | "columns";
 - Изменения в thumbnail pipeline
 - Изменения в sidebar preview logic
 - Изменения в индексации, парсинге frontmatter, watcher
-- Изменения в типах `LightBlock`, `IndexedBlock`, `PreviewItem`
+- Изменения в типах `LightElement`, `IndexedElement`, `PreviewItem`
 - Drag-and-drop между modes (каждый mode реализует свой DnD если нужно)
 
 ## Graph View Exception
@@ -171,8 +171,8 @@ type LayoutMode = "gallery" | "grid" | "table" | "columns";
 Graph View is a special display surface, not a pure renderer over
 `DisplayModeProps.blocks`.
 
-Reason: graph edges are not present in `LightBlock[]`. They come from
-`block_tags`, `wikilinks`, `related_notes`, and `channels`, so the frontend must
+Reason: graph edges are not present in `LightElement[]`. They come from
+`element_tags`, `wikilinks`, `related_notes`, and `channels`, so the frontend must
 request a dedicated backend `GraphSnapshot`.
 
 Rules:

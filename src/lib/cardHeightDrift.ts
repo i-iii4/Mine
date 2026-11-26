@@ -1,4 +1,4 @@
-import type { BlockType, CardKind, LightBlock } from "@/types";
+import type { FrontmatterType, ElementKind, LightElement } from "@/types";
 import type { LayoutGenerationKey } from "@/lib/layoutGeneration";
 
 export const CARD_HEIGHT_DRIFT_SOFT_BUDGET_PX = 2;
@@ -7,7 +7,7 @@ export const CARD_HEIGHT_DRIFT_HARD_BUDGET_PX = 8;
 export type CardHeightDriftStatus = "empty" | "ok" | "over-budget";
 
 export interface CardHeightDriftObservation {
-  block: LightBlock;
+  block: LightElement;
   measuredHeight: number;
   deterministicHeight: number;
   wordMetricsReady: boolean;
@@ -16,8 +16,8 @@ export interface CardHeightDriftObservation {
 export interface CardHeightDriftSample {
   blockId: number;
   slug: string;
-  cardKind: CardKind;
-  blockType: BlockType;
+  cardKind: ElementKind;
+  blockType: FrontmatterType;
   measuredHeight: number;
   deterministicHeight: number;
   deltaPx: number;
@@ -45,13 +45,13 @@ export interface CardHeightDriftReport extends CardHeightDriftSummary {
   hardBudgetPx: number;
   exactSampleCount: number;
   fallbackSampleCount: number;
-  byCardKind: Partial<Record<CardKind, CardHeightDriftSummary>>;
-  byBlockType: Partial<Record<BlockType, CardHeightDriftSummary>>;
+  byCardKind: Partial<Record<ElementKind, CardHeightDriftSummary>>;
+  byBlockType: Partial<Record<FrontmatterType, CardHeightDriftSummary>>;
   samples: CardHeightDriftSample[];
 }
 
-const CARD_KINDS: readonly CardKind[] = ["article", "media", "channel"];
-const BLOCK_TYPES: readonly BlockType[] = [
+const CARD_KINDS: readonly ElementKind[] = ["article", "media", "channel"];
+const BLOCK_TYPES: readonly FrontmatterType[] = [
   "image",
   "article",
   "link",
@@ -120,8 +120,8 @@ function summarize(samples: readonly CardHeightDriftSample[]): CardHeightDriftSu
 
 function groupByCardKind(
   samples: readonly CardHeightDriftSample[],
-): Partial<Record<CardKind, CardHeightDriftSummary>> {
-  const summaries: Partial<Record<CardKind, CardHeightDriftSummary>> = {};
+): Partial<Record<ElementKind, CardHeightDriftSummary>> {
+  const summaries: Partial<Record<ElementKind, CardHeightDriftSummary>> = {};
   for (const kind of CARD_KINDS) {
     const group = samples.filter((sample) => sample.cardKind === kind);
     if (group.length > 0) {
@@ -133,8 +133,8 @@ function groupByCardKind(
 
 function groupByBlockType(
   samples: readonly CardHeightDriftSample[],
-): Partial<Record<BlockType, CardHeightDriftSummary>> {
-  const summaries: Partial<Record<BlockType, CardHeightDriftSummary>> = {};
+): Partial<Record<FrontmatterType, CardHeightDriftSummary>> {
+  const summaries: Partial<Record<FrontmatterType, CardHeightDriftSummary>> = {};
   for (const blockType of BLOCK_TYPES) {
     const group = samples.filter((sample) => sample.blockType === blockType);
     if (group.length > 0) {
@@ -177,8 +177,8 @@ export function createCardHeightDriftReport({
     return {
       blockId: observation.block.id,
       slug: observation.block.slug,
-      cardKind: observation.block.card_kind,
-      blockType: observation.block.block_type,
+      cardKind: observation.block.element_kind,
+      blockType: observation.block.frontmatter_type,
       measuredHeight: observation.measuredHeight,
       deterministicHeight: observation.deterministicHeight,
       deltaPx,

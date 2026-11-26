@@ -3,12 +3,12 @@
 // this page, and this page finds what of it is there. The events are the
 // backend's (src-tauri/src/tabs/drag.rs).
 
-/** Dragged cards are over this page, or left it (`CardDragOver`). */
-export const CARD_DRAG_OVER_EVENT = "card-drag-over";
-/** Dragged cards were let go over this page (`CardDragDrop`). */
-export const CARD_DRAG_DROP_EVENT = "card-drag-drop";
-/** This window's bar takes cards once `Open N tabs?` is answered (`CardTabsConfirm`). */
-export const CARD_TABS_CONFIRM_EVENT = "card-tabs-confirm";
+/** Dragged cards are over this page, or left it (`ElementDragOver`). */
+export const CARD_DRAG_OVER_EVENT = "element-drag-over";
+/** Dragged cards were let go over this page (`ElementDragDrop`). */
+export const CARD_DRAG_DROP_EVENT = "element-drag-drop";
+/** This window's bar takes cards once `Open N tabs?` is answered (`ElementTabsConfirm`). */
+export const CARD_TABS_CONFIRM_EVENT = "element-tabs-confirm";
 
 /** The open collection whose feed or graph is at (`x`, `y`) on this page,
  *  or `null`: the drop target of its right part (`data-open-collection-drop`,

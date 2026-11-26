@@ -3,16 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
 import { resetMenuPanelSourceForTests } from "@/lib/menuPanelSource";
-import type { LightBlock, MenuSpec, TagCount } from "@/types";
+import type { LightElement, MenuSpec, TagCount } from "@/types";
 import { GroupSelectionCommands } from "./GroupSelectionCommands";
 import { GroupSelectionCardMenu } from "./GroupSelectionCardMenu";
 
-function block(slug: string): LightBlock {
+function block(slug: string): LightElement {
   return {
     id: 1,
     slug,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: slug,
     url: null,
     media_file: null,
@@ -28,7 +28,7 @@ function block(slug: string): LightBlock {
     preview_manifest: null,
     collections: ["alpha"],
     feed_playback: null,
-  } as LightBlock;
+  } as LightElement;
 }
 
 const selection = [block("one"), block("two")];

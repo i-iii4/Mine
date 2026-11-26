@@ -773,7 +773,7 @@ describe("one source for all the surfaces (SPEC_ELEMENT_STATES.md, С7.11)", () 
     expect(detail).toContain("readCard: getBlock");
     // The sidebar's window shows a card or a collection over its name
     // (С7.12): the same window, its content drawn by the sidebar, the card
-    // still read through `get_block`.
+    // still read through `get_element`.
     expect(sidebar).toContain("<HoverPreviewWindowSurface");
     expect(sidebar).toContain("readCard: readPreviewContent");
     expect(sidebar).toContain("await getBlock(slug)");

@@ -10,13 +10,13 @@
 //
 // The migration is intentionally narrow: only the frontmatter `file`
 // scalar is changed. Markdown body embeds are left untouched because the
-// current runtime contract derives card kind from body presence.
+// current runtime contract derives element kind from body presence.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::Context;
-use mine_lib::domain::block::{canonical_attachment_wikilink, normalize_attachment_reference};
+use mine_lib::domain::element::{canonical_attachment_wikilink, normalize_attachment_reference};
 use mine_lib::storage::files;
 use mine_lib::util::now_iso8601;
 

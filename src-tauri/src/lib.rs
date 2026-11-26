@@ -94,7 +94,7 @@ const MENU_ID_MOVE_TAB_TO_NEW_WINDOW: &str = "tabs-move-to-new-window";
 #[cfg(feature = "desktop")]
 const MENU_ID_SELECT_TAB_PREFIX: &str = "tabs-select-";
 #[cfg(feature = "desktop")]
-const MENU_ID_FIND_CARDS: &str = "surface-search-find-cards";
+const MENU_ID_FIND_ELEMENTS: &str = "surface-search-find-elements";
 #[cfg(feature = "desktop")]
 const MENU_ID_FIND_CHANNELS: &str = "surface-search-find-channels";
 /// App menu item opening the standalone settings window (`Cmd+,`).
@@ -154,10 +154,10 @@ pub fn run() {
             commands::tabs::move_tab_to_new_window,
             commands::tabs::begin_tab_drag,
             commands::tabs::report_drop_slot,
-            commands::tabs::begin_card_drag,
-            commands::tabs::update_card_drag,
-            commands::tabs::end_card_drag,
-            commands::tabs::answer_card_tabs,
+            commands::tabs::begin_element_drag,
+            commands::tabs::update_element_drag,
+            commands::tabs::end_element_drag,
+            commands::tabs::answer_element_tabs,
             #[cfg(feature = "article-audio")]
             commands::article_audio::get_article_audio_state,
             #[cfg(feature = "article-audio")]
@@ -184,36 +184,36 @@ pub fn run() {
             commands::icloud_progress::icloud_download_progress,
             commands::cloud_recommendation::cloud_recommendation_state,
             commands::cloud_recommendation::dismiss_cloud_recommendation,
-            commands::vault::first_card_marker_pending,
-            commands::vault::complete_first_card_marker,
+            commands::vault::first_element_marker_pending,
+            commands::vault::complete_first_element_marker,
             commands::vault::space_onboarding_pending,
             commands::clipper_setup::clipper_extension_folder,
             commands::vault::get_unavailable_vault,
             commands::vault::forget_unavailable_vault,
             commands::vault::get_vault_write_layout,
             commands::vault::set_vault_write_layout,
-            commands::blocks::list_grid_blocks,
-            commands::blocks::read_feed_changes,
+            commands::elements::list_grid_elements,
+            commands::elements::read_feed_changes,
             commands::graph::list_graph_snapshot,
-            commands::blocks::get_block,
-            commands::card_associations::list_card_associations,
-            commands::blocks::resolve_note_link,
-            commands::blocks::suggest_note_links,
-            commands::blocks::create_block,
-            commands::blocks::create_media_asset_card,
-            commands::blocks::rename_media_asset,
-            commands::blocks::prepare_delete_media_asset,
-            commands::blocks::delete_media_asset,
-            commands::blocks::remove_media_asset_from_card,
-            commands::blocks::delete_source_video,
-            commands::blocks::copy_media_asset_to_clipboard,
+            commands::elements::get_element,
+            commands::element_associations::list_element_associations,
+            commands::elements::resolve_note_link,
+            commands::elements::suggest_note_links,
+            commands::elements::create_element,
+            commands::elements::create_media_asset_element,
+            commands::elements::rename_media_asset,
+            commands::elements::prepare_delete_media_asset,
+            commands::elements::delete_media_asset,
+            commands::elements::remove_media_asset_from_element,
+            commands::elements::delete_source_video,
+            commands::elements::copy_media_asset_to_clipboard,
             commands::clipboard::read_clipboard_payload,
             commands::shortcuts::list_shortcut_overrides,
             commands::shortcuts::save_shortcut_overrides,
             commands::shortcuts::set_shortcut_capture_active,
-            commands::blocks::extract_text_selection,
-            commands::blocks::delete_text_selection,
-            commands::blocks::toggle_task_item,
+            commands::elements::extract_text_selection,
+            commands::elements::delete_text_selection,
+            commands::elements::toggle_task_item,
             commands::note_edit::begin_note_edit,
             commands::note_edit::save_note_body,
             commands::note_edit::note_body_state,
@@ -221,17 +221,17 @@ pub fn run() {
             commands::edit_sessions::end_note_edit,
             commands::edit_sessions::report_edits_flushed,
             commands::edit_menu::report_focused_editor,
-            commands::blocks::rename_block_file,
-            commands::blocks::check_block_rename,
-            commands::blocks::prepare_delete_block,
-            commands::blocks::prepare_delete_blocks,
-            commands::blocks::delete_block,
-            commands::blocks::delete_blocks,
-            commands::blocks::merge_blocks,
+            commands::elements::rename_element_file,
+            commands::elements::check_element_rename,
+            commands::elements::prepare_delete_element,
+            commands::elements::prepare_delete_elements,
+            commands::elements::delete_element,
+            commands::elements::delete_elements,
+            commands::elements::merge_elements,
             commands::tags::add_tag,
             commands::tags::remove_tag,
-            commands::tags::set_blocks_membership,
-            commands::search::search_grid_blocks,
+            commands::tags::set_elements_membership,
+            commands::search::search_grid_elements,
             commands::channels::list_taxonomy_snapshot,
             commands::channels::create_channel,
             commands::channels::create_untitled_channel,
@@ -389,7 +389,7 @@ pub fn run() {
                 }
             }
             app.manage(tabs::TabShell::new(saved_windows_dir));
-            // TRIAL: the card menu's own window, made on the first page's
+            // TRIAL: the element menu's own window, made on the first page's
             // request (DESIGN_SYSTEM.md, «Меню карточки в отдельном окне:
             // проба»).
             app.manage(menu_panel::MenuPanel::default());
@@ -461,7 +461,7 @@ fn build_app_menu(
         .quit()
         .build()?;
 
-    let find_cards_item = MenuItemBuilder::with_id(MENU_ID_FIND_CARDS, "Find Elements")
+    let find_elements_item = MenuItemBuilder::with_id(MENU_ID_FIND_ELEMENTS, "Find Elements")
         .accelerator(accelerator("find-elements", "CmdOrCtrl+F"))
         .build(app)?;
     let find_channels_item = MenuItemBuilder::with_id(MENU_ID_FIND_CHANNELS, "Find Collections")
@@ -486,7 +486,7 @@ fn build_app_menu(
         .paste()
         .item(&edit_item(domain::edit_menu::EditMenuCommand::SelectAll)?)
         .separator()
-        .item(&find_cards_item)
+        .item(&find_elements_item)
         .item(&find_channels_item)
         .build()?;
 
@@ -570,7 +570,7 @@ fn on_menu_event(app: &tauri::AppHandle, id: &str) {
     }
     match id {
         // Menu commands act on the tab in use (SPEC_TABS.md, В21).
-        MENU_ID_FIND_CARDS => {
+        MENU_ID_FIND_ELEMENTS => {
             commands::space_events::emit_to_active_tab(app, tabs::SURFACE_SEARCH_EVENT, "main");
         }
         MENU_ID_FIND_CHANNELS => {

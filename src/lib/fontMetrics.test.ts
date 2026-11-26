@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { FONT_METRICS_PREVIEW_MAX_CHARS } from "@/types/fontMetrics";
 import {
   createFontMetricsCacheIdentity,
@@ -13,12 +13,12 @@ import { SYSTEM_SANS_STACK } from "./fontChoice";
 import type { WordWidths, WorkerInMessage, WorkerOutMessage } from "@/types/fontMetrics";
 import { lightBlock } from "@/test/blocks";
 
-function makeBlock(overrides: Partial<LightBlock> = {}): LightBlock {
+function makeBlock(overrides: Partial<LightElement> = {}): LightElement {
   return lightBlock({
     id: 1,
     slug: "test-block",
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: "Original title",
     url: null,
     media_file: null,
@@ -100,14 +100,14 @@ describe("createFontMetricsCacheIdentity", () => {
 
 describe("measuring a newly opened space", () => {
   const blocks = Array.from({ length: 130 }, (_, index) => makeBlock({ id: index + 1, slug: `b-${index + 1}` }));
-  const widthsFor = (batch: LightBlock[]) =>
+  const widthsFor = (batch: LightElement[]) =>
     new Map(batch.map((block) => [block.id, {} as unknown as WordWidths]));
 
   it("publishes the top of the feed before the rest is measured", async () => {
     let finishRest: (() => void) | undefined;
     const calls: number[][] = [];
     const published: number[] = [];
-    const fetch = (batch: LightBlock[]) => {
+    const fetch = (batch: LightElement[]) => {
       calls.push(batch.map((block) => block.id));
       if (calls.length === 1) return Promise.resolve(widthsFor(batch));
       return new Promise<Map<number, WordWidths>>((resolve) => { finishRest = () => resolve(widthsFor(batch)); });

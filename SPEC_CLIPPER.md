@@ -3901,7 +3901,7 @@ Cafe24 (`m.en.anglan.co.kr`) объявляет `og:title` как `-`. Это з
    блоков Юникода: ASCII без букв и цифр, знаки Latin-1, General Punctuation,
    Supplemental Punctuation, CJK Symbols and Punctuation, `・`, вертикальные,
    малые и полноширинные формы. Таблица одинакова в `extension/lib/pageTitle.js`
-   и `mine-core/src/domain/block.rs`.
+   и `mine-core/src/domain/element.rs`.
 2. Клиппер берёт название страницы в прежнем порядке `og:title`,
    `twitter:title`, `<title>` и пропускает пустые по смыслу. Если объявленное
    название (`og:title` или `twitter:title`) есть, но пустое по смыслу,
@@ -4309,7 +4309,7 @@ vault от битых media-карточек без `file:`. Ошибка неу
 
 Архитектурный инвариант: `.md` записывается **одним атомарным write** после Phase C — Obsidian видит либо ничего, либо полностью локализованную статью. Промежуточного состояния «.md существует, но картинки ещё качаются» **нет**. Файлы от браузера приходят до `save_block`, поэтому инвариант держится и для них (Б9).
 
-Потолок на размер файла — `MAX_MEDIA_BYTES = 500 МиБ`. Он рассчитан на то, что люди реально сохраняют: прежние 50 МиБ отсекали обычный ролик 1080p, и заметка молча оставалась со ссылкой на чужой сервер — то есть переставала быть самодостаточной и ломалась насовсем, стоило источнику удалить файл. Если видео всё же не помещается, расширение передаёт в `video_posters` постер, хост сохраняет его как `thumbnail` блока, а лента строит карточку из постера (ветка `CardKind::Article` без локальных плиток). Видео при этом остаётся удалённой ссылкой и играет только при наличии сети — это осознанная деградация, а не норма.
+Потолок на размер файла — `MAX_MEDIA_BYTES = 500 МиБ`. Он рассчитан на то, что люди реально сохраняют: прежние 50 МиБ отсекали обычный ролик 1080p, и заметка молча оставалась со ссылкой на чужой сервер — то есть переставала быть самодостаточной и ломалась насовсем, стоило источнику удалить файл. Если видео всё же не помещается, расширение передаёт в `video_posters` постер, хост сохраняет его как `thumbnail` блока, а лента строит карточку из постера (ветка `ElementKind::Article` без локальных плиток). Видео при этом остаётся удалённой ссылкой и играет только при наличии сети — это осознанная деградация, а не норма.
 
 Заметки, испорченные прежним потолком, чинятся разово: `cargo run -p mine --bin localize-remote-media --features tooling -- --dry-run <vault>` показывает, что осталось удалённым, `--apply` докачивает и переписывает ссылки на wikilink. Перед загрузкой выполняется HEAD: тело статьи содержит и ссылки-сокращалки (`t.co`), которые ведут на страницу, а не на медиа, и скачивать их нельзя.
 
@@ -4473,7 +4473,7 @@ Pending manifest помечается committed только после успе
 файла со страницы», Б9); правила привязки и commit те же.
 
 После source-vault commit native host best-effort обновляет local derived index
-тем же `upsert_block` контрактом, что и desktop watcher, затем создаёт Phase 1
+тем же `upsert_element` контрактом, что и desktop watcher, затем создаёт Phase 1
 thumbnail и пишет thumbnail metadata в SQLite. Если SQLite занят запущенным
 приложением, сохранение не откатывается: `.md` и media уже являются source of
 truth, а watcher/startup scan догонят индекс и thumb metadata. При выключенном
@@ -4626,7 +4626,7 @@ Settings показывает дату ДД.ММ.ГГГГ и местное вр
 голым именем). Сравнивать голое имя со списком путей нельзя — совпадений не
 будет никогда, и клипер возьмёт занятое имя, а потом упадёт на
 `failed to create block file`. Правило и его история:
-[SPEC_DOMAIN.md](SPEC_DOMAIN.md), `resolve_card_name_conflict`.
+[SPEC_DOMAIN.md](SPEC_DOMAIN.md), `resolve_element_name_conflict`.
 
 ### Manifest (Chromium)
 
@@ -5036,7 +5036,7 @@ bun run test:frontend -- extension/popup extension/lib/standaloneVault.test.ts
 | 11 | Lost save acknowledgement | Тот же operation ID проверяется/возвращает прежний receipt; ни duplicate, ни другой executor |
 | 12 | Source commit without index | Повреждённый/недоступный SQLite не отменяет сохранённые исходники |
 | 13 | Registration | Dev key выводит точный allowlisted ID; wrong path/wildcard не считается регистрацией; binary replacement сохраняет старый inode |
-| 14 | Коллекции только со страницей (Phase 44) | `list_channels` без имён, которые называют только карточки; `save_block` с коллекцией без страницы ничего не пишет и отвечает `collection_not_found` (`list_channels_offers_pages_only_not_names_cards_link`, `a_save_into_a_collection_without_a_page_writes_nothing`, `a_save_finds_a_page_through_a_ready_index` в `native_host.rs`) |
+| 14 | Коллекции только со страницей (Phase 44) | `list_channels` без имён, которые называют только карточки; `save_block` с коллекцией без страницы ничего не пишет и отвечает `collection_not_found` (`list_channels_offers_pages_only_not_names_elements_link`, `a_save_into_a_collection_without_a_page_writes_nothing`, `a_save_finds_a_page_through_a_ready_index` в `native_host.rs`) |
 | 15 | Находки Е4 (раздел «Помощник после глубокого аудита») | `e4_tests.rs` на временных папках и подставном вебе; настоящий бинарник в `tests/native_host_requests.rs`: короткие запросы во время Save и открытого выбора папки, сбой выбора папки |
 
 ### Extension (manual)

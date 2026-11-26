@@ -11,7 +11,7 @@ import { observeNoteIntents, type NoteInteractionIntent, type NoteSurface } from
 import { indexedBlock } from "@/test/blocks";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import { READING_FIXTURE_BODY } from "@/test/editingFixture";
-import type { IndexedBlock, SaveNoteBodyParams } from "@/types";
+import type { IndexedElement, SaveNoteBodyParams } from "@/types";
 import { NoteEditingSwitch } from "./noteEditingSwitch";
 
 // The parity corpus (SPEC_EDITING.md, Л11.1; Local MD, SPEC_SURFACE_PARITY):
@@ -91,7 +91,7 @@ const CORPUS_PARTS = [
 ];
 const [FIRST_PART = "", SECOND_PART = ""] = CORPUS_PARTS;
 
-const EMBEDDED: IndexedBlock = indexedBlock({
+const EMBEDDED: IndexedElement = indexedBlock({
   slug: EMBED_SLUG,
   display_title: "Пример заметки",
   body: "Текст примера заметки.",
@@ -121,7 +121,7 @@ beforeEach(() => {
   });
   vi.mocked(saveNoteBody).mockImplementation(async (params: SaveNoteBodyParams) => {
     file = { body: params.body, body_hash: "hash-1" };
-    return { block: indexedBlock({ slug: SLUG, ...file }), split_changed: false, unchanged: false };
+    return { element: indexedBlock({ slug: SLUG, ...file }), split_changed: false, unchanged: false };
   });
   vi.mocked(noteBodyState).mockImplementation(async () => file);
   vi.mocked(openUrl).mockClear();

@@ -45,7 +45,7 @@ function recordingContext() {
 
 function card(kind: "text" | "image" | null): PositionedGraphCanvasNode {
   return {
-    id: "card:a",
+    id: "element:a",
     slug: "a",
     x: 0,
     y: 0,

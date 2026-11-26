@@ -7,7 +7,7 @@ import {
   reportActionFailure,
   TASK_TOGGLE_FAILED_TITLE,
 } from "@/lib/actionFailures";
-import type { IndexedBlock, TaskToggleError } from "@/types";
+import type { IndexedElement, TaskToggleError } from "@/types";
 import { cn } from "@/lib/utils";
 
 /** The lines a failed toggle says (Ч12.3, the table of errors). The words
@@ -61,7 +61,7 @@ interface TaskWrite {
 /** What the open card does with the answers of its writes. */
 export interface TaskToggleHost {
   /** The card read anew after a write: its body and `body_hash`. */
-  onWritten(block: IndexedBlock): void;
+  onWritten(block: IndexedElement): void;
   /** The body is not the reader's: read it again. */
   onStale(): void;
 }

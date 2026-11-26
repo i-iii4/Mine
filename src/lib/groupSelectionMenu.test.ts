@@ -66,7 +66,7 @@ describe("groupSelectionSpec", () => {
   it("ticks a collection only when every selected card is in it", () => {
     expect(groupPickerWidget(PICKER)).toEqual({
       kind: "batch_collection_picker",
-      cards: ["one", "two"],
+      elements: ["one", "two"],
       // Web is both cards'; Read is one card's alone.
       in_all: ["Web"],
       collections: [{ name: "Web", count: 3 }, { name: "Read", count: 1 }, { name: "Later", count: 0 }],

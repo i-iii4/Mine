@@ -256,7 +256,7 @@ fallback only; new write paths do not create it.
 ```
 ~/Library/Application Support/com.mine.app/vaults/<vault-id>/
 ├── indexes/
-│   └── schema-11-semantics-1/
+│   └── schema-12-semantics-1/
 │       ├── index.db                 ← производный индекс
 │       ├── recovery-<slot>/index.db  ← база после восстановления
 │       ├── active-slot              ← выбранный номер базы
@@ -313,7 +313,7 @@ watcher пропустил событие или native host сохранял cl
 
 `NoteMoves` применяет то же разрешение к переименованию и слиянию: ссылка переписывается, если до операции она разрешалась в перемещённую заметку, включая короткую форму `[[Foo]]` для `Cards/Foo.md`; новый текст ссылки выбирает `shortest_link`.
 
-[Патчер исходника](</Users/i_iii/Проекты/Личные проекты/local-arena/mine-core/src/domain/source_patch.rs>) единственный путь изменения существующей заметки: `apply_block_changes(исходный текст, прочитанная модель, изменённая модель)` переносит в текст только изменённые поля Mine и тело и сверяет результат повторным чтением. `serialize_block` собирает только новые заметки. Запись публикуется со сверкой байтов (SPEC_STORAGE.md, раздел Checked publication).
+[Патчер исходника](</Users/i_iii/Проекты/Личные проекты/local-arena/mine-core/src/domain/source_patch.rs>) единственный путь изменения существующей заметки: `apply_element_changes(исходный текст, прочитанная модель, изменённая модель)` переносит в текст только изменённые поля Mine и тело и сверяет результат повторным чтением. `serialize_element` собирает только новые заметки. Запись публикуется со сверкой байтов (SPEC_STORAGE.md, раздел Checked publication).
 
 [Определитель типа изображения](</Users/i_iii/Проекты/Личные проекты/local-arena/mine-core/src/domain/media_type.rs>) единственное место, где Mine узнаёт формат картинки по первым байтам: протокол `asset://` берёт из него MIME, конвейер превью решает с его помощью, что декодирует Rust и что лежит в файле превью, ядро сохранения выбирает расширение нового медиафайла. Имя файла и `Content-Type` используются, только когда байты ответа не дают (SPEC_SAVE_CORE.md, «Имя медиафайла по содержимому»; SPEC_THUMBNAILS.md, П7).
 
@@ -553,8 +553,8 @@ UI contract:
 
 ### Frontend rendering model
 
-- `App.tsx` больше не хранит в памяти весь корпус `LightBlock` ради клиентской фильтрации. Горячий путь: `list_grid_blocks(current_tag)`, backend сразу отдаёт карточки текущего маршрута и исключает channel-документы. Каждая строка несёт `collections`: ссылки коллекций карточки, у которых есть страница (решение 055), в порядке бокового меню, одним подзапросом на страницу, для ряда коллекций карточки (SPEC_ELEMENT_STATES.md, С8.9). Полный блок догружается через `get_block(slug)` только когда открыт Connect, context menu или Detail.
-- Surface Search имеет отдельный route-facing read model: `Cmd+F` открывает overlay, непустой query идёт в `search_grid_blocks`, а обычный `list_grid_blocks` и Grid snapshot под overlay не меняются. `SearchSnapshot` несёт `ProjectionRevision`, независимый `SearchRevision` и opaque cursor, связанный также с query fingerprint; несовпадение любой части сбрасывает pagination на offset zero. Retrieval остаётся в `storage::search_engine`: SQLite FTS5 lexical/alias retrieval, searchable metadata chunks (`author`, `url` без видимого highlight), chunk-based fuzzy matching, local multilingual `fastembed` semantic vectors и deterministic fusion/rerank. Single-token Latin queries are strict, bypass semantic embedding work and do not inject semantic-only cards without a visible match; semantic-only retrieval is reserved for Cyrillic cross-language and multi-token semantic queries. Отдельной Search route/palette нет; `Shift+Cmd+F` фильтрует только sidebar taxonomy. Полный контракт: [SPEC_SEARCH.md](SPEC_SEARCH.md).
+- `App.tsx` больше не хранит в памяти весь корпус `LightElement` ради клиентской фильтрации. Горячий путь: `list_grid_elements(current_tag)`, backend сразу отдаёт карточки текущего маршрута и исключает channel-документы. Каждая строка несёт `collections`: ссылки коллекций карточки, у которых есть страница (решение 055), в порядке бокового меню, одним подзапросом на страницу, для ряда коллекций карточки (SPEC_ELEMENT_STATES.md, С8.9). Полный блок догружается через `get_element(slug)` только когда открыт Connect, context menu или Detail.
+- Surface Search имеет отдельный route-facing read model: `Cmd+F` открывает overlay, непустой query идёт в `search_grid_elements`, а обычный `list_grid_elements` и Grid snapshot под overlay не меняются. `SearchSnapshot` несёт `ProjectionRevision`, независимый `SearchRevision` и opaque cursor, связанный также с query fingerprint; несовпадение любой части сбрасывает pagination на offset zero. Retrieval остаётся в `storage::search_engine`: SQLite FTS5 lexical/alias retrieval, searchable metadata chunks (`author`, `url` без видимого highlight), chunk-based fuzzy matching, local multilingual `fastembed` semantic vectors и deterministic fusion/rerank. Single-token Latin queries are strict, bypass semantic embedding work and do not inject semantic-only cards without a visible match; semantic-only retrieval is reserved for Cyrillic cross-language and multi-token semantic queries. Отдельной Search route/palette нет; `Shift+Cmd+F` фильтрует только sidebar taxonomy. Полный контракт: [SPEC_SEARCH.md](SPEC_SEARCH.md).
 - Открытие vault двухфазное: `select_vault` / `get_vault_path` поднимают SQLite,
   watcher и последний индексированный snapshot сразу, а единый
   `VaultReconciler` выполняет коалесцированный metadata-first catch-up в фоне.
@@ -565,9 +565,9 @@ UI contract:
   fresh snapshot после committed reconciliation без блокировки первого usable
   paint.
 - Переключение vault не делает `window.location.reload()`. `App.tsx` remount'ит `AppWithVault` по `key={vaultPath}`, сбрасывает локальное состояние и игнорирует stale async-ответы через `vaultPathRef + requestId`.
-- `App.tsx` держит per-route snapshot cache (`tag -> GridSnapshot`). Повторный переход в уже посещённый канал сначала применяет локальный snapshot синхронно, а taxonomy (`list_taxonomy_snapshot`) не перезапрашивается на чистом route switch. Это убирает лишний IPC round-trip и второй `list_grid_blocks` на старте после `setTags/setChannels`.
+- `App.tsx` держит per-route snapshot cache (`tag -> GridSnapshot`). Повторный переход в уже посещённый канал сначала применяет локальный snapshot синхронно, а taxonomy (`list_taxonomy_snapshot`) не перезапрашивается на чистом route switch. Это убирает лишний IPC round-trip и второй `list_grid_elements` на старте после `setTags/setChannels`.
 - Каждый `GridSnapshot` несёт typed persisted SQLite `ProjectionRevision`. Триггеры на
-  `blocks`, `channels`, `block_tags` и `source_index_state` повышают generation
+  `blocks`, `channels`, `element_tags` и `source_index_state` повышают generation
   внутри той же транзакции, где меняется index, preview readiness или route
   membership. `storage::projection::read_grid_snapshot` читает generation,
   rows, total и pagination state одной SQLite snapshot-транзакцией. App
@@ -589,7 +589,7 @@ UI contract:
   является доказательством пустого канала: во время быстрого uncached route
   switch это может быть pending state предыдущего snapshot.
 - Graph View добавляет отдельный route-facing read model `GraphSnapshot` вместо
-  попытки строить связи из `LightBlock[]` на фронтенде. M1 projection собирает
+  попытки строить связи из `LightElement[]` на фронтенде. M1 projection собирает
   из SQLite card/collection nodes и
   collection-membership/wikilink/related-note edges, сохраняет provenance,
   direction и duplicate count. Route автоматически выбирает `current_route`
@@ -661,7 +661,7 @@ UI contract:
 - `commands/state.rs` остаётся composition root. Freshness, preview reconcile и
   thumbnail sweeps имеют отдельных владельцев. `storage/index.rs` владеет
   block writes/backfills; route/utility query hydration вынесена в
-  `block_queries.rs`, channel persistence и vault conflicts — в
+  `element_queries.rs`, channel persistence и vault conflicts — в
   `channel_index.rs` и `vault_conflicts.rs`; DB migrations вынесены из `db.rs`.
 - Frontend composition root `App.tsx` владеет routes/IPC/DnD, а secondary
   chrome, Grid interaction geometry и Graph paint/physics/interaction живут в
@@ -794,7 +794,7 @@ UI contract:
 
 ### Sidebar preview pipeline
 
-- Sidebar previews больше не строятся через полный `list_blocks_light()` с фильтрацией по всем тегам в памяти. Бэкенд отдаёт top-N preview rows отдельными SQL-запросами: один для `__all__`, один window-function запрос для `top N per tag`.
+- Sidebar previews больше не строятся через полный `list_elements_light()` с фильтрацией по всем тегам в памяти. Бэкенд отдаёт top-N preview rows отдельными SQL-запросами: один для `__all__`, один window-function запрос для `top N per tag`.
 - Frontend считает previews производным состоянием сервера: `useChannelPreviewsEvents` делает initial refresh и затем коалесцирует `block:added`, `block:removed`, `thumb:updated`, `vault-changed` в повторный `list_channel_previews`, вместо локального patch-state.
 - Каждый preview refresh помечается request sequence и root snapshot. Ответ от
   предыдущего `thumbsRootPath`/vault игнорируется, даже если IPC завершился
@@ -803,9 +803,9 @@ UI contract:
 - Recovery refresh запускается на `focus`, `visibilitychange` и внутренний
   `vault-refreshed` с коротким throttle. Это восстанавливает уже устаревший
   in-memory preview map без ручного reload окна.
-- Таблица `blocks` хранит `thumb_format` (`jpeg` / `png`) и `thumb_mtime`. Эти поля синхронизируются в точках записи thumb (`generate_for_block`, `save_thumb`, direct create path) и позволяют `list_channel_previews` отвечать без filesystem syscall-ов на горячем пути.
-- Native host после source-vault commit делает best-effort `upsert_block`,
-  затем `generate_for_block` и `sync_thumb_metadata`. Поэтому расширение при
+- Таблица `blocks` хранит `thumb_format` (`jpeg` / `png`) и `thumb_mtime`. Эти поля синхронизируются в точках записи thumb (`generate_for_element`, `save_thumb`, direct create path) и позволяют `list_channel_previews` отвечать без filesystem syscall-ов на горячем пути.
+- Native host после source-vault commit делает best-effort `upsert_element`,
+  затем `generate_for_element` и `sync_thumb_metadata`. Поэтому расширение при
   закрытом desktop app оставляет не только `.md` + media, но и подтверждённый
   Phase 1 thumb metadata row.
 - `list_channel_previews` возвращает только rows с `thumb_format IS NOT NULL`.
@@ -825,7 +825,7 @@ UI contract:
   shared by watcher and thumbnail command paths.
   `<slug>.jpg` — быстрый representative asset для sidebar/Related Notes, не
   baked composite; rich gallery/composite semantics живут в `preview_manifest`.
-- Полный `IndexedBlock` тоже отдаёт `thumb_format` / `thumb_mtime`. Поэтому
+- Полный `IndexedElement` тоже отдаёт `thumb_format` / `thumb_mtime`. Поэтому
   right-side `RELATED NOTES` больше не угадывает наличие `<slug>.jpg` по slug,
   а строит micro-preview из тех же подтверждённых metadata, что и sidebar.
   Frontend-компонент `MicroPreviewThumbnail` общий для sidebar strip и Related
@@ -1132,7 +1132,7 @@ lifecycle contract. Он отражает режим просмотра/линк
 MainSecondaryChrome.tsx) и с 05.10.2026 не перетаскивается: щелчок (с
 16.10.2026, прежде двойной клик) открывает поле имени, и файл
 переименовывается прямо в пути через `onRenameFile` (`handleRenameBlock`,
-команда `rename_block_file`). Пока имя набирается, команда `check_block_rename`
+команда `rename_element_file`). Пока имя набирается, команда `check_element_rename`
 отвечает теми же правилами и той же проверкой занятого имени, ничего не
 записывая (`requested_rename_slug`, `refuse_taken_name`), и причина отказа
 стоит под именем. Окно сохраняет drag-поверхность на пустых участках top
@@ -1167,7 +1167,7 @@ payload карточки всегда передаёт `{ type: "block", slug, b
 Когда Detail открыт, sidebar становится link-editor для открытого блока:
 `App.tsx` передаёт `linkedBlockSlug`, текущие `linkedTags` и
 `onToggleLinkedTag`. Если выбранный блок пришёл из лёгкого grid DTO без tags,
-полные tags догружаются через `get_block(slug)`. Верхняя surface sidebar
+полные tags догружаются через `get_element(slug)`. Верхняя surface sidebar
 показывает `Channels:` + selector `All / Connected`; `Connected` фильтрует
 список до связанных каналов. Строка канала сохраняет обычную навигацию, а
 membership меняется только прямым click/key на checkbox. Optimistic local update
@@ -1234,7 +1234,7 @@ outputs. Через `Load unpacked` выбирается только этот �
 | Нормализация при записи (clipper, create_block) | Ненормализованные теги из ручного редактирования .md или старых данных просачиваются в индекс, rename_channel не находит их (case-sensitive сравнение) |
 | Нормализация при чтении из YAML (`parse_tags`) + при записи (chosen) | Двойной барьер: любой тег в любом файле нормализуется при индексации. Файл на диске может содержать `"Япония"` — в индексе будет `"япония"`. Rename сравнивает нормализованные значения. |
 
-Rationale: файлы — источник правды (решение 001), и пользователь может редактировать их вручную. `parse_tags()` — единственная точка входа тегов из файлов в систему. Нормализация здесь гарантирует согласованность `block_tags ↔ channels` в SQLite.
+Rationale: файлы — источник правды (решение 001), и пользователь может редактировать их вручную. `parse_tags()` — единственная точка входа тегов из файлов в систему. Нормализация здесь гарантирует согласованность `element_tags ↔ channels` в SQLite.
 
 Status: historical decision for the tag-based architecture. Obsidian-first
 collections supersede this for Mine collection membership:
@@ -1516,10 +1516,10 @@ Backspace) идёт в одну функцию Grid `requestDeleteSelection()`: 
 `DeleteSelectedCardsDialog.tsx`). Части, общие с `Delete element?` (описание,
 превью медиа, уведомление `Media kept`), живут в одном модуле
 `src/components/DeleteWindowParts.tsx`. Бэкенд строит план всего выделения
-только из индекса (`prepare_delete_blocks`), а удаление (`delete_blocks`)
+только из индекса (`prepare_delete_elements`), а удаление (`delete_elements`)
 строит его заново и сверяет предложенные медиа с заметками на диске; файлы и
 строки индекса уходят одной `StagedSourceMutation`, сбой не трогает ни одного
-файла. Пакет никогда не выполняется как N вызовов `delete_block`
+файла. Пакет никогда не выполняется как N вызовов `delete_element`
 (SPEC_INTEGRATION.md, «Поведение batch delete»).
 
 Детальная спецификация: [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md).
@@ -1730,7 +1730,7 @@ visually aligned when row tokens change.
 |---|---|
 | Frontend creates a new card, then loops over selected `deleteBlock` calls | Filesystem writes become partially ordered, media cleanup semantics diverge from card deletion, and relationship rewrites can happen after source cards are already gone |
 | Treat Merge as body concatenation only | Incoming links and `Mine Related Notes` from external excerpt cards keep pointing to deleted source slugs, so the note graph silently breaks |
-| One backend `merge_blocks(ordered_slugs)` command (chosen) | Backend can plan the whole filesystem mutation, compose one canonical Markdown article, rewrite external references many-to-one, delete source `.md` files only after successful writes, and preserve media binaries |
+| One backend `merge_elements(ordered_slugs)` command (chosen) | Backend can plan the whole filesystem mutation, compose one canonical Markdown article, rewrite external references many-to-one, delete source `.md` files only after successful writes, and preserve media binaries |
 
 Rationale: Merge changes identity, content and graph edges at the same time.
 The source of truth is the Markdown vault, so the correct boundary is one
@@ -1792,8 +1792,8 @@ not leak page-level UI into the popup.
 
 | Approach | Problem |
 |---|---|
-| Полный рефетч ленты на каждый `thumb:updated` | Во время Phase-2 backlog это тысячи `LightBlock` через IPC каждые ~2 с; вдобавок `reconcileBlocks` (по object-identity) делает такой рефетч no-op'ом — пиксели тайловых постеров не обновляются вовсе |
-| Cache-buster по `thumb_mtime` из БД в feed | `LightBlock` не несёт `thumb_mtime`; тянуть его в горячий route read — лишний вес на каждый кадр |
+| Полный рефетч ленты на каждый `thumb:updated` | Во время Phase-2 backlog это тысячи `LightElement` через IPC каждые ~2 с; вдобавок `reconcileBlocks` (по object-identity) делает такой рефетч no-op'ом — пиксели тайловых постеров не обновляются вовсе |
+| Cache-buster по `thumb_mtime` из БД в feed | `LightElement` не несёт `thumb_mtime`; тянуть его в горячий route read — лишний вес на каждый кадр |
 | Per-slug feed thumb-версия `?v=N` (chosen) | `App` держит `Map<slug, version>`, инкремент в обработчике `thumb:updated` только для slug в текущей ленте; версия прокинута отдельным примитивным пропом `App → Grid → GridItem → Card` и дописана в URL тумба/постера |
 
 Rationale: `thumb:updated` — точечное событие про один блок, а не сигнал
@@ -1813,7 +1813,7 @@ Phase-2 тайловые постеры галерейных видео до у�
 
 | Approach | Problem |
 |---|---|
-| Build graph from frontend `LightBlock[]` | `LightBlock` carries only the card's own collection refs, not relation edges; frontend would need hidden refetches or stale ad-hoc joins |
+| Build graph from frontend `LightElement[]` | `LightElement` carries only the card's own collection refs, not relation edges; frontend would need hidden refetches or stale ad-hoc joins |
 | `@xyflow/react` / SVG flow editor | Good for node editors and DAG-like canvases, not dense knowledge graphs with pan/zoom/physics |
 | Sigma.js + Graphology | Strong WebGL graph stack, but custom Mine node rendering would move into shader/WebGL complexity too early |
 | Handwritten D3-force + Canvas | Maximum control, but repeats zoom, pan, hit-testing and pointer-area infrastructure |
@@ -1864,7 +1864,7 @@ The common browser runner creates a temporary sanitized source vault, asks the
 Rust `cold-space-audit` binary to build two empty derived stores, and serves the
 binary's serialized production `GridSnapshot` DTO plus cycle-1 derived JPEGs to
 the dev-only `/__cold-space-audit` route. There are no handwritten
-`LightBlock`s in the browser fixture. Its Playwright gate therefore covers one
+`LightElement`s in the browser fixture. Its Playwright gate therefore covers one
 path from real Markdown through parser, SQLite, Rust serialization and the
 frontend DTO into first/settled/deep Grid viewports; it rejects blank cards,
 source-vault media requests, semantic media shells and non-advancing projection
@@ -2013,7 +2013,7 @@ Access выдаёт хэндл, хэндл живёт в IndexedDB и переж
 21.08.2026: повторный клип брал занятое имя и падал на создании файла.
 
 Контракт: [SPEC_DOMAIN.md](SPEC_DOMAIN.md), раздел
-`resolve_card_name_conflict`.
+`resolve_element_name_conflict`.
 
 ### 037: Установленный хост клипера обновляется из бандла при старте
 
@@ -2525,11 +2525,11 @@ feature `tooling`. В release acceptance shell p95 составил 216 мс, п
 [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md).
 
 1. **Ничего в файлах.** Правила это чистые функции общего ядра
-   ([card_association.rs](mine-core/src/domain/card_association.rs)), ключи
+   ([card_association.rs](mine-core/src/domain/element_association.rs)), ключи
    хранятся столбцами `blocks` (миграция 6) и пересоздаются с индексом.
 2. **Один путь записи.** Столбцы и унаследованный автор пишут только
-   `upsert_block_inner`, `remove_block` и `rename_slug`
-   ([card_associations.rs](src-tauri/src/storage/card_associations.rs)), в
+   `upsert_element_inner`, `remove_element` и `rename_slug`
+   ([card_associations.rs](src-tauri/src/storage/element_associations.rs)), в
    своей точке сохранения; наблюдатель, обход и команды получают связи без
    своего кода, поколение проекции растёт триггерами `blocks`.
 3. **Исходная без индекса всех путей.** Ссылка Obsidian разрешается только в
@@ -2539,7 +2539,7 @@ feature `tooling`. В release acceptance shell p95 составил 216 мс, п
    проходом цепочки до карточки со своим полем, не чтением сохранённых
    промежуточных значений.
 4. **Место ленты одно.** `TabLocation` получил `Author { author }` и стал
-   параметром `list_grid_blocks`; `windows.json` версии 2.
+   параметром `list_grid_elements`; `windows.json` версии 2.
 
 | Вариант | Результат выбора |
 |---|---|
@@ -2581,9 +2581,9 @@ none`, и указатель не доходит ни до чего под ме�
 1. **Страница и есть коллекция.** Список коллекций, счётчики, выбор
    коллекций, граф, CLI и MCP строятся из страниц с `type: channel` (таблица
    `channels`). Ссылка `Mine Collections` на имя без страницы остаётся в файле
-   и в `block_tags`, но членством не считается и нигде не показывается. В
+   и в `element_tags`, но членством не считается и нигде не показывается. В
    Obsidian она видна как неразрешённая.
-2. **Членство вычисляется при чтении.** `block_tags` по-прежнему хранит каждую
+2. **Членство вычисляется при чтении.** `element_tags` по-прежнему хранит каждую
    ссылку файла; членство это пара с `channels`, одно общее условие запросов.
    Поэтому появление страницы возвращает карточки в коллекцию без записи в
    карточки и без их переиндексации, а удаление страницы вне Mine прячет

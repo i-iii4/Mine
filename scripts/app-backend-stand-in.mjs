@@ -21,8 +21,8 @@ export function spaceCards({ count = 60, inCloud = [], thumbless = [] } = {}) {
     const cloud = inCloud.includes(slug);
     const noThumb = cloud || thumbless.includes(slug);
     return {
-      id: i, slug, block_type: kind === "note" ? "article" : kind,
-      card_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
+      id: i, slug, frontmatter_type: kind === "note" ? "article" : kind,
+      element_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
       title: `Card ${i}`, display_title: `Card ${i}`, fallback_label: `Card ${i}`,
       content_heading: null, description: null,
       url: kind === "link" ? `https://example.com/${i}` : null,
@@ -65,7 +65,7 @@ export function installBackend(config) {
   for (const tag of ["Inbox", ...(config.collections ?? [])]) channels.push(channel(tag, channels.length));
   const memberships = () => {
     const rows = [];
-    for (const card of cards) for (const tag of card.collections) rows.push({ block_id: card.id, tag });
+    for (const card of cards) for (const tag of card.collections) rows.push({ element_id: card.id, tag });
     return rows;
   };
   const taxonomy = () => {
@@ -75,14 +75,14 @@ export function installBackend(config) {
       generation: generation,
       tags: channels.map((item) => ({ tag: item.tag, count: counts.get(item.tag) ?? 0 })),
       channels: channels.map((item) => ({ ...item, block_count: counts.get(item.tag) ?? 0 })),
-      total_blocks: cards.length,
+      total_elements: cards.length,
       memberships: memberships(),
     };
   };
   let generation = 1;
   const changed = (value, ids = null) => {
     generation += 1;
-    return { value, cards: ids };
+    return { value, elements: ids };
   };
   const find = (slug) => cards.find((card) => card.slug === slug) ?? null;
   const freeName = (base) => {
@@ -90,7 +90,7 @@ export function installBackend(config) {
     if (!taken(base)) return base;
     for (let n = 2; ; n += 1) if (!taken(`${base} (${n})`)) return `${base} (${n})`;
   };
-  const feed = (blocks) => ({ generation, blocks, total_blocks: blocks.length, has_more: false });
+  const feed = (blocks) => ({ generation, elements: blocks, total_elements: blocks.length, has_more: false });
   const answers = {
     get_vault_path: "/vault",
     open_vault: { indexed: cards.length, derived_store_ready: true, thumbs_root: "/thumbs" },
@@ -101,17 +101,17 @@ export function installBackend(config) {
     list_vault_conflict_paths: [],
     list_channel_previews: () => ({ generation, previews: {} }),
     space_onboarding_pending: false,
-    list_grid_blocks: (args) => {
+    list_grid_elements: (args) => {
       const tag = args?.tag ?? args?.route?.tag ?? null;
       return feed(tag ? cards.filter((card) => card.collections.includes(tag)) : cards);
     },
     list_taxonomy_snapshot: taxonomy,
     list_pending_thumb_upgrades: [],
-    search_grid_blocks: () => ({ generation, search_generation: 1, blocks: cards, has_more: false, next_cursor: null, cursor_reset: false }),
+    search_grid_elements: () => ({ generation, search_generation: 1, elements: cards, has_more: false, next_cursor: null, cursor_reset: false }),
     begin_note_edit: (args) => find(args?.slug) ?? cards[0],
-    get_block: (args) => find(args?.slug) ?? cards[0],
+    get_element: (args) => find(args?.slug) ?? cards[0],
     end_note_edit: null,
-    list_card_associations: (args) => ({ generation, slug: args?.slug, groups: [] }),
+    list_element_associations: (args) => ({ generation, slug: args?.slug, groups: [] }),
     icloud_download_progress: (args) => config.icloud?.[args?.mediaRef] ?? { status: "current", percent: null },
     check_collection_name: null,
     create_channel: (args) => {
@@ -124,7 +124,7 @@ export function installBackend(config) {
       channels.push(made);
       return changed(made);
     },
-    set_blocks_membership: (args) => {
+    set_elements_membership: (args) => {
       const ids = [];
       for (const slug of args.slugs) {
         const card = find(slug);

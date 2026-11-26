@@ -127,7 +127,7 @@ async function main() {
     "--browser-output",
     coldPayload,
   ]);
-  const coldFirst = JSON.parse(fs.readFileSync(coldPayload, "utf8")).first.blocks;
+  const coldFirst = JSON.parse(fs.readFileSync(coldPayload, "utf8")).first.elements;
   const inIcloud = coldFirst.filter((block) => block.media_file?.endsWith("cold-icloud-image.png"));
   if (inIcloud.length === 0 || inIcloud.some((block) => block.width != null || block.height != null)) {
     throw new Error(`The cold space has no card whose picture waits in iCloud: ${JSON.stringify(inIcloud)}`);

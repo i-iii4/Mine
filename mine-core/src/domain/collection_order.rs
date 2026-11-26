@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use thiserror::Error;
 use unicode_normalization::UnicodeNormalization;
 
-use super::block::DateTime;
+use super::element::DateTime;
 use super::collection::validate_collection_ref;
 
 /// Where the order lives inside the space's `.mine/` folder (КП1).

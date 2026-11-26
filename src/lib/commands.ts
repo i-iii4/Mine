@@ -7,8 +7,8 @@ import {
   type InvokeOptions,
 } from "@tauri-apps/api/core";
 import type {
-  CardDragBegin,
-  CardDragUpdate,
+  ElementDragBegin,
+  ElementDragUpdate,
   SidebarLayout,
   SidebarOverlay,
   TabBarState,
@@ -17,21 +17,21 @@ import type {
   TabSide,
   TabLocation,
   TabView,
-  IndexedBlock,
+  IndexedElement,
   GridSnapshot,
-  CardAssociations,
+  ElementAssociations,
   FeedOrder,
   SearchPageToken,
   SearchSnapshot,
   GraphSnapshot,
   GraphOptions,
   GraphScope,
-  DeleteBlockOutcome,
-  DeleteBlockPlan,
-  DeleteBlocksOutcome,
-  DeleteBlocksPlan,
-  RenameBlockError,
-  RenameBlockResult,
+  DeleteElementOutcome,
+  DeleteElementPlan,
+  DeleteElementsOutcome,
+  DeleteElementsPlan,
+  RenameElementError,
+  RenameElementResult,
   ChannelDto,
   CollectionDeleted,
   ChannelPreviewsSnapshot,
@@ -42,18 +42,18 @@ import type {
   SpaceEntry,
   ClipboardPayload,
   ShortcutBinding,
-  CreateBlockParams,
+  CreateElementParams,
   ArticleAudioState,
-  CreateMediaAssetCardParams,
+  CreateMediaAssetElementParams,
   DeleteMediaAssetPlan,
   MediaAssetActionError,
   MediaAssetMutationResult,
   RenameMediaAssetParams,
-  RemoveMediaAssetFromCardParams,
+  RemoveMediaAssetFromElementParams,
   DeleteTextSelectionParams,
   ExtractTextSelectionParams,
-  MergeBlocksError,
-  MergeBlocksResult,
+  MergeElementsError,
+  MergeElementsResult,
   TextSelectionExtractError,
   TaskToggleError,
   ToggleTaskItemParams,
@@ -204,7 +204,7 @@ async function changed<T>(answer: Promise<Changed<T>>): Promise<T> {
     noteOwnFeedChangeFailed();
     throw error;
   }
-  noteOwnFeedChange(answered.cards);
+  noteOwnFeedChange(answered.elements);
   return answered.value;
 }
 
@@ -239,7 +239,7 @@ export type StartupMilestone =
   | "frontend_entry"
   | "window_shell_painted"
   | "first_route_committed"
-  | "first_cards_painted"
+  | "first_elements_painted"
   | "space_switch_requested"
   | "tag_reorder_dropped"
   | "tag_reorder_written"
@@ -292,7 +292,7 @@ export const readFeedChanges = (
   end: number | null,
   reason: FeedReadReason,
 ) =>
-  invoke<FeedPatch>("read_feed_changes", { path, location, order, cards, end, reason });
+  invoke<FeedPatch>("read_feed_changes", { path, location, order, elements: cards, end, reason });
 
 /** A page of the feed of `location`: `limit` cards after the place `after`
  *  names, or the feed's first cards when it is `null` (SPEC_STORAGE.md,
@@ -305,7 +305,7 @@ export const listGridBlocks = (
   order?: FeedOrder,
   reason?: FeedReadReason,
 ) =>
-  invoke<GridSnapshot>("list_grid_blocks", {
+  invoke<GridSnapshot>("list_grid_elements", {
     location,
     after,
     limit: limit ?? null,
@@ -316,7 +316,7 @@ export const listGridBlocks = (
 /** The open card's associations (SPEC_ELEMENT_ASSOCIATIONS.md): `exclude_slugs`
  *  are its Related notes. */
 export const listCardAssociations = (slug: string, exclude_slugs: string[]) =>
-  invoke<CardAssociations>("list_card_associations", { slug, exclude_slugs });
+  invoke<ElementAssociations>("list_element_associations", { slug, exclude_slugs });
 
 export const searchGridBlocks = (
   current_tag: string | undefined,
@@ -324,7 +324,7 @@ export const searchGridBlocks = (
   limit: number,
   cursor?: SearchPageToken,
 ) =>
-  invoke<SearchSnapshot>("search_grid_blocks", {
+  invoke<SearchSnapshot>("search_grid_elements", {
     current_tag: current_tag ?? null,
     query,
     limit,
@@ -338,7 +338,7 @@ export const listGraphSnapshot = (scope: GraphScope, options: GraphOptions) =>
   });
 
 export const getBlock = (slug: string) =>
-  invoke<IndexedBlock | null>("get_block", { slug });
+  invoke<IndexedElement | null>("get_element", { slug });
 
 export const resolveNoteLink = (sourceSlug: string, rawTarget: string) =>
   invoke<string | null>("resolve_note_link", { sourceSlug, rawTarget });
@@ -349,8 +349,8 @@ export const resolveNoteLink = (sourceSlug: string, rawTarget: string) =>
 export const suggestNoteLinks = (sourceSlug: string, query: NoteLinkQuery) =>
   invoke<NoteLinkSuggestion[]>("suggest_note_links", { sourceSlug, query });
 
-export const createBlock = (params: CreateBlockParams) =>
-  changed(invoke<Changed<IndexedBlock>>("create_block", { params }));
+export const createBlock = (params: CreateElementParams) =>
+  changed(invoke<Changed<IndexedElement>>("create_element", { params }));
 
 export const readClipboardPayload = () =>
   invoke<ClipboardPayload>("read_clipboard_payload");
@@ -377,9 +377,9 @@ function normalizeMediaAssetActionError(error: unknown): MediaAssetActionError {
   return { kind: "internal", message: String(error) };
 }
 
-export const createMediaAssetCard = async (params: CreateMediaAssetCardParams) => {
+export const createMediaAssetCard = async (params: CreateMediaAssetElementParams) => {
   try {
-    return await changed(tauriInvoke<Changed<IndexedBlock>>("create_media_asset_card", { params }));
+    return await changed(tauriInvoke<Changed<IndexedElement>>("create_media_asset_element", { params }));
   } catch (error) {
     throw normalizeMediaAssetActionError(error);
   }
@@ -419,9 +419,9 @@ export const deleteSourceVideo = async (slug: string) => {
   }
 };
 
-export const removeMediaAssetFromCard = async (params: RemoveMediaAssetFromCardParams) => {
+export const removeMediaAssetFromCard = async (params: RemoveMediaAssetFromElementParams) => {
   try {
-    return await changed(tauriInvoke<Changed<MediaAssetMutationResult>>("remove_media_asset_from_card", { params }));
+    return await changed(tauriInvoke<Changed<MediaAssetMutationResult>>("remove_media_asset_from_element", { params }));
   } catch (error) {
     throw normalizeMediaAssetActionError(error);
   }
@@ -450,7 +450,7 @@ function normalizeTextSelectionExtractError(error: unknown): TextSelectionExtrac
 
 export const extractTextSelection = async (params: ExtractTextSelectionParams) => {
   try {
-    return await changed(tauriInvoke<Changed<IndexedBlock>>("extract_text_selection", { params }));
+    return await changed(tauriInvoke<Changed<IndexedElement>>("extract_text_selection", { params }));
   } catch (error) {
     throw normalizeTextSelectionExtractError(error);
   }
@@ -458,7 +458,7 @@ export const extractTextSelection = async (params: ExtractTextSelectionParams) =
 
 export const deleteTextSelection = async (params: DeleteTextSelectionParams) => {
   try {
-    return await changed(tauriInvoke<Changed<IndexedBlock>>("delete_text_selection", { params }));
+    return await changed(tauriInvoke<Changed<IndexedElement>>("delete_text_selection", { params }));
   } catch (error) {
     throw normalizeTextSelectionExtractError(error);
   }
@@ -482,7 +482,7 @@ function normalizeTaskToggleError(error: unknown): TaskToggleError {
  *  with a `TaskToggleError`. */
 export const toggleTaskItem = async (params: ToggleTaskItemParams) => {
   try {
-    return await changed(tauriInvoke<Changed<IndexedBlock>>("toggle_task_item", { params }));
+    return await changed(tauriInvoke<Changed<IndexedElement>>("toggle_task_item", { params }));
   } catch (error) {
     throw normalizeTaskToggleError(error);
   }
@@ -505,7 +505,7 @@ function normalizeKindError<Typed extends { kind: string }>(error: unknown): Typ
  *  with a `NoteEditError`. */
 export const beginNoteEdit = async (slug: string) => {
   try {
-    return await tauriInvoke<IndexedBlock>("begin_note_edit", { slug });
+    return await tauriInvoke<IndexedElement>("begin_note_edit", { slug });
   } catch (error) {
     throw normalizeKindError<NoteEditError>(error);
   }
@@ -551,9 +551,9 @@ export const reportEditsFlushed = (request_id: number) =>
 export const reportFocusedEditor = (editor: FocusedEditor | null) =>
   tauriInvoke<void>("report_focused_editor", { editor });
 
-function normalizeRenameBlockError(error: unknown): RenameBlockError {
+function normalizeRenameBlockError(error: unknown): RenameElementError {
   if (error && typeof error === "object" && "kind" in error) {
-    return error as RenameBlockError;
+    return error as RenameElementError;
   }
   if (typeof error === "string") {
     return { kind: "internal", message: error };
@@ -566,7 +566,7 @@ function normalizeRenameBlockError(error: unknown): RenameBlockError {
 
 export const renameBlockFile = async (old_slug: string, new_stem: string) => {
   try {
-    return await changed(tauriInvoke<Changed<RenameBlockResult>>("rename_block_file", { old_slug, new_stem }));
+    return await changed(tauriInvoke<Changed<RenameElementResult>>("rename_element_file", { old_slug, new_stem }));
   } catch (error) {
     throw normalizeRenameBlockError(error);
   }
@@ -577,9 +577,9 @@ export const renameBlockFile = async (old_slug: string, new_stem: string) => {
 export const checkBlockRename = async (
   old_slug: string,
   new_stem: string,
-): Promise<RenameBlockError | null> => {
+): Promise<RenameElementError | null> => {
   try {
-    await tauriInvoke<null>("check_block_rename", { old_slug, new_stem });
+    await tauriInvoke<null>("check_element_rename", { old_slug, new_stem });
     return null;
   } catch (error) {
     return normalizeRenameBlockError(error);
@@ -588,12 +588,12 @@ export const checkBlockRename = async (
 
 /** The delete window's plan, read from the index alone (11.10.2026). */
 export const prepareDeleteBlock = (slug: string) =>
-  invoke<DeleteBlockPlan>("prepare_delete_block", { slug });
+  invoke<DeleteElementPlan>("prepare_delete_element", { slug });
 
 /** The group delete window's plan, read from the index alone
  *  (SPEC_GROUP_SELECTION.md, «Batch Delete», 11.10.2026). */
 export const prepareDeleteBlocks = (slugs: string[]) =>
-  invoke<DeleteBlocksPlan>("prepare_delete_blocks", { slugs });
+  invoke<DeleteElementsPlan>("prepare_delete_elements", { slugs });
 
 /** Delete the selection in one atomic batch; with its media, the files are
  *  checked against the notes on disk first, and `kept_media` names the ones
@@ -605,7 +605,7 @@ export const deleteBlocks = (
   delete_unused_media: boolean,
   offered_media?: string[],
 ) =>
-  changed(invoke<Changed<DeleteBlocksOutcome>>("delete_blocks", { slugs, delete_unused_media, offered_media }));
+  changed(invoke<Changed<DeleteElementsOutcome>>("delete_elements", { slugs, delete_unused_media, offered_media }));
 
 /** Delete one card; with its media, the files are checked against the notes
  *  on disk first, and `kept_media` names the ones another note uses.
@@ -615,14 +615,14 @@ export const deleteBlock = (
   delete_unused_media?: boolean,
   offered_media?: string[],
 ) =>
-  changed(invoke<Changed<DeleteBlockOutcome>>(
-    "delete_block",
+  changed(invoke<Changed<DeleteElementOutcome>>(
+    "delete_element",
     delete_unused_media === undefined ? { slug } : { slug, delete_unused_media, offered_media },
   ));
 
-function normalizeMergeBlocksError(error: unknown): MergeBlocksError {
+function normalizeMergeBlocksError(error: unknown): MergeElementsError {
   if (error && typeof error === "object" && "kind" in error) {
-    return error as MergeBlocksError;
+    return error as MergeElementsError;
   }
   if (typeof error === "string") {
     return { kind: "internal", message: error };
@@ -635,7 +635,7 @@ function normalizeMergeBlocksError(error: unknown): MergeBlocksError {
 
 export const mergeBlocks = async (ordered_slugs: string[]) => {
   try {
-    return await changed(tauriInvoke<Changed<MergeBlocksResult>>("merge_blocks", { ordered_slugs }));
+    return await changed(tauriInvoke<Changed<MergeElementsResult>>("merge_elements", { ordered_slugs }));
   } catch (error) {
     throw normalizeMergeBlocksError(error);
   }
@@ -652,7 +652,7 @@ export const removeTag = (slug: string, tag: string) =>
  *  all, in one source mutation: all of them change or none does
  *  (SPEC_DEEP_AUDIT.md, Е6.1). */
 export const setBlocksMembership = (slugs: string[], tag: string, connected: boolean) =>
-  changed(invoke<Changed<null>>("set_blocks_membership", { slugs, tag, connected })).then(() => undefined);
+  changed(invoke<Changed<null>>("set_elements_membership", { slugs, tag, connected })).then(() => undefined);
 
 export const renameChannel = (old_tag: string, new_tag: string) =>
   changed(invoke<Changed<ChannelDto>>("rename_channel", { old_tag, new_tag }));
@@ -782,11 +782,11 @@ export const clipperExtensionFolder = () =>
 
 /** Whether the first-card marker has not been shown in this space yet (О19). */
 export const firstCardMarkerPending = () =>
-  invoke<boolean>("first_card_marker_pending");
+  invoke<boolean>("first_element_marker_pending");
 
 /** The marker was shown or dismissed; it never returns in this space. */
 export const completeFirstCardMarker = () =>
-  invoke<null>("complete_first_card_marker");
+  invoke<null>("complete_first_element_marker");
 
 /** Whether this space never had a card, so its feed still owes the
  *  onboarding; the first card ends it for good (О14, О15). */
@@ -1056,17 +1056,17 @@ export const reportDropSlot = (index: number | null) =>
  *  window until the button goes up (SPEC_OUTSIDE_WINDOW.md, ПК8). `seq`
  *  numbers this page's card reports, each above the one before: calls may
  *  arrive out of order (SPEC_TABS.md, В10), and the backend drops a late one. */
-export const beginCardDrag = (seq: number, begin: CardDragBegin) =>
-  invoke<void>("begin_card_drag", { seq, begin });
+export const beginCardDrag = (seq: number, begin: ElementDragBegin) =>
+  invoke<void>("begin_element_drag", { seq, begin });
 
 /** The dragged card's title and look, read after the drag began. */
-export const updateCardDrag = (seq: number, update: CardDragUpdate) =>
-  invoke<void>("update_card_drag", { seq, update });
+export const updateCardDrag = (seq: number, update: ElementDragUpdate) =>
+  invoke<void>("update_element_drag", { seq, update });
 
 /** This tab's drag of cards ended: let go or cancelled. */
 export const endCardDrag = (seq: number) =>
-  invoke<void>("end_card_drag", { seq });
+  invoke<void>("end_element_drag", { seq });
 
 /** `Open N tabs?` of cards let go over this window's bar was answered. */
 export const answerCardTabs = (open: boolean) =>
-  invoke<void>("answer_card_tabs", { open });
+  invoke<void>("answer_element_tabs", { open });

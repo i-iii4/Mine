@@ -951,11 +951,11 @@ pub fn open(app: &AppHandle, caller: &Webview, request: MenuPanelOpenRequest) ->
     let replaced = state.book().begin(&source, &window, &request, how, opened_at, shown_at);
     if let Some(replaced) = replaced {
         // The panel stays up for the new menu: the old one only hears.
-        log::info!("card menu panel: menu {} of {} closed (source), replaced", replaced.menu, replaced.source);
+        log::info!("element menu panel: menu {} of {} closed (source), replaced", replaced.menu, replaced.source);
         tell_closed(app, &replaced, MenuPanelCloseReason::Source, false);
     }
     log::info!(
-        "card menu panel: menu {} of {source} shown ({}), screen={} fullscreen={} split={}",
+        "element menu panel: menu {} of {source} shown ({}), screen={} fullscreen={} split={}",
         request.menu,
         shown.describe(),
         placed.placement.screen,
@@ -991,7 +991,7 @@ fn watch_paint(app: &AppHandle, source: String, menu: u32) {
             let stalled = panel_state(&inner).and_then(|state| state.book().unpainted(&source, menu));
             if let Some(stalled) = stalled {
                 log::warn!(
-                    "card menu panel: menu {menu} of {source} drew nothing within {} ms, opened on the page; {stalled}",
+                    "element menu panel: menu {menu} of {source} drew nothing within {} ms, opened on the page; {stalled}",
                     PAINT_DEADLINE.as_millis()
                 );
                 close(&inner, Some((&source, menu)), MenuPanelCloseReason::Unresponsive);
@@ -1120,7 +1120,7 @@ fn settle(app: &AppHandle, closed: &OpenMenu, reason: MenuPanelCloseReason) -> M
         }
     }
     log::info!(
-        "card menu panel: menu {} of {} closed ({}), key_returned={key_returned}",
+        "element menu panel: menu {} of {} closed ({}), key_returned={key_returned}",
         closed.menu,
         closed.source,
         reason.as_str()
@@ -1189,7 +1189,7 @@ pub fn painted(app: &AppHandle, paint: &MenuPanelPaint) {
         None => ("request", "unknown".to_string()),
     };
     log::info!(
-        "card menu panel opened: menu={} source={} {from}_to_frame_ms={:.1} tab_ms={tab_text} to_backend_ms={:.1} backend_ms={:.1} to_panel_ms={:.1} frame_wait_ms={:.1} render_ms={:.1} to_frame_ms={:.1} frame_changed={} size={}x{} measured={}x{} size_matches={size_matches} screen={} fullscreen={} split={} {look_text} open={still_open}",
+        "element menu panel opened: menu={} source={} {from}_to_frame_ms={:.1} tab_ms={tab_text} to_backend_ms={:.1} backend_ms={:.1} to_panel_ms={:.1} frame_wait_ms={:.1} render_ms={:.1} to_frame_ms={:.1} frame_changed={} size={}x{} measured={}x{} size_matches={size_matches} screen={} fullscreen={} split={} {look_text} open={still_open}",
         paint.menu,
         paint.source,
         time.total,

@@ -76,9 +76,9 @@ const ENTRANCE_CAP_MS = 1000;
 const PICTURE = "card-3";
 const PICTURE_FILE = "Media/picture-3.png";
 const COPY = "copy_media_asset_to_clipboard";
-const CREATE = "create_media_asset_card";
+const CREATE = "create_media_asset_element";
 /** The backend's word on a card made: no card of the feed changed yet. */
-const MADE = { value: null, cards: [] };
+const MADE = { value: null, elements: [] };
 
 const picture = (() => {
   const png = new PNG({ width: 400, height: 300 });

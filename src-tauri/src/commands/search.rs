@@ -46,9 +46,9 @@ struct SearchConnection {
     /// the search itself while it holds `conn`, read by a newer search that
     /// decides whether to interrupt.
     running: Mutex<Option<SearchRequest>>,
-    /// The number of cards of the space for the timing line, counted again
+    /// The number of elements of the space for the timing line, counted again
     /// only when the projection changed.
-    cards: Mutex<Option<(ProjectionRevision, usize)>>,
+    elements: Mutex<Option<(ProjectionRevision, usize)>>,
 }
 
 /// Clears the running search when it ends, however it ends.
@@ -68,7 +68,7 @@ impl SearchConnection {
             conn: Mutex::new(conn),
             interrupt,
             running: Mutex::new(None),
-            cards: Mutex::new(None),
+            elements: Mutex::new(None),
         })
     }
 
@@ -90,16 +90,16 @@ impl SearchConnection {
         search(&conn, run)
     }
 
-    /// The number of cards of the space at `generation`.
-    fn cards(&self, conn: &Connection, generation: ProjectionRevision) -> anyhow::Result<usize> {
-        let mut cards = lock(&self.cards);
-        if let Some((counted_at, count)) = *cards {
+    /// The number of elements of the space at `generation`.
+    fn elements(&self, conn: &Connection, generation: ProjectionRevision) -> anyhow::Result<usize> {
+        let mut elements = lock(&self.elements);
+        if let Some((counted_at, count)) = *elements {
             if counted_at == generation {
                 return Ok(count);
             }
         }
-        let count = index::count_grid_blocks(conn)?;
-        *cards = Some((generation, count));
+        let count = index::count_grid_elements(conn)?;
+        *elements = Some((generation, count));
         Ok(count)
     }
 
@@ -192,7 +192,7 @@ impl SearchSessions {
 /// How a search ended, for its timing line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SearchEnd {
-    Done { cards: usize, results: usize },
+    Done { elements: usize, results: usize },
     Superseded,
     Failed,
 }
@@ -211,8 +211,8 @@ fn search_timing_line(end: SearchEnd, query_chars: usize, run: &SearchRun<'_>, t
         SearchEnd::Failed => String::from("search timing: failed"),
     };
     line.push_str(&format!(" chars={query_chars} terms={}", run.terms()));
-    if let SearchEnd::Done { cards, results } = end {
-        line.push_str(&format!(" cards={cards} results={results}"));
+    if let SearchEnd::Done { elements, results } = end {
+        line.push_str(&format!(" elements={elements} results={results}"));
     }
     line.push_str(&format!(" total_ms={} steps:", milliseconds(total)));
     for (step, took) in run.steps() {
@@ -233,7 +233,7 @@ struct SearchPage {
 
 /// One revision-safe page of search results for the overlay (SPEC_SEARCH.md).
 #[tauri::command(rename_all = "snake_case")]
-pub async fn search_grid_blocks(
+pub async fn search_grid_elements(
     webview: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
@@ -258,7 +258,7 @@ pub async fn search_grid_blocks(
     tauri::async_runtime::spawn_blocking(move || search_page(&app, &vault, &request, &page, received))
         .await
         .map_err(|error| {
-            CommandError::Internal(format!("search_grid_blocks task join failed: {error}"))
+            CommandError::Internal(format!("search_grid_elements task join failed: {error}"))
         })?
 }
 
@@ -306,8 +306,8 @@ fn search_page(
                 page.cursor.as_ref(),
                 run,
             )?;
-            let cards = connection.cards(conn, snapshot.generation)?;
-            Ok((snapshot, cards))
+            let elements = connection.elements(conn, snapshot.generation)?;
+            Ok((snapshot, elements))
         })
     })();
 
@@ -316,10 +316,10 @@ fn search_page(
         log::info!("{}", search_timing_line(end, query_chars, &run, received.elapsed()));
     };
     match outcome {
-        Ok((snapshot, cards)) => {
+        Ok((snapshot, elements)) => {
             line(SearchEnd::Done {
-                cards,
-                results: snapshot.blocks.len(),
+                elements,
+                results: snapshot.elements.len(),
             });
             // The answer counts only while the same space and index are open.
             adopt_recovered_projection(app, &owned, owned.clone(), snapshot)
@@ -505,7 +505,7 @@ mod tests {
 
         let done = search_timing_line(
             SearchEnd::Done {
-                cards: 10_000,
+                elements: 10_000,
                 results: 200,
             },
             5,
@@ -514,7 +514,7 @@ mod tests {
         );
         assert_eq!(
             done,
-            "search timing: done chars=5 terms=0 cards=10000 results=200 total_ms=41.3 steps: wait=0.3 sync=0.1 lexical=20.1 fuse=1.2"
+            "search timing: done chars=5 terms=0 elements=10000 results=200 total_ms=41.3 steps: wait=0.3 sync=0.1 lexical=20.1 fuse=1.2"
         );
 
         let superseded = search_timing_line(SearchEnd::Superseded, 5, &run, Duration::from_millis(3));

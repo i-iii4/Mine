@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LightBlock, OutsideSourceMessage, PreviewOpenRequest, PreviewReport, PreviewStepRequest } from "@/types";
+import type { LightElement, OutsideSourceMessage, PreviewOpenRequest, PreviewReport, PreviewStepRequest } from "@/types";
 
 const backend = vi.hoisted(() => ({
   opens: [] as PreviewOpenRequest[],
@@ -36,7 +36,7 @@ const {
 followOutsideWindow();
 await Promise.resolve();
 
-type Card = LightBlock;
+type Card = LightElement;
 
 function box(left: number, top: number, width: number, height: number): DOMRect {
   return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => null } as DOMRect;
@@ -120,7 +120,7 @@ describe("a preview with no room beside its panel goes outside (SPEC_OUTSIDE_WIN
     expect(backend.opens).toHaveLength(1);
     expect(backend.opens[0]).toMatchObject({ panel: { x: 0, y: 0, width: 350, height: 800 }, trigger: { x: 0, y: 200, width: 350, height: 40 }, side: "after" });
     expect(backend.steps.map(({ number, step }) => [number, step.kind])).toEqual([[1, "offer"]]);
-    expect(backend.steps[0]!.step).toMatchObject({ key: "row:a", content: { kind: "card", block: { slug: "a" } } });
+    expect(backend.steps[0]!.step).toMatchObject({ key: "row:a", content: { kind: "element", element: { slug: "a" } } });
     // Nothing is drawn in this page.
     expect(context.preview.getView()).toBeNull();
     context.preview.dispose();
@@ -143,7 +143,7 @@ describe("a preview with no room beside its panel goes outside (SPEC_OUTSIDE_WIN
       placeholders: 2,
     })).toEqual({
       kind: "collection",
-      collection: { row_key: "tag:Reading", name: "Reading", count: 3, cards: [{ slug: null, url: "asset://a", text: false, has_thumb: true }], placeholders: 2 },
+      collection: { row_key: "tag:Reading", name: "Reading", count: 3, elements: [{ slug: null, url: "asset://a", text: false, has_thumb: true }], placeholders: 2 },
     });
   });
 

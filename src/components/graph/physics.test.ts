@@ -4,8 +4,8 @@ import type { GraphCanvasNode } from "./contracts";
 
 function card(degree: number): GraphCanvasNode {
   return {
-    id: `card-${degree}`, kind: "card", label: "Card", slug: "card",
-    collection_ref: null, card_kind: null, block_type: null,
+    id: `card-${degree}`, kind: "element", label: "Card", slug: "card",
+    collection_ref: null, element_kind: null, frontmatter_type: null,
     thumbnail: null, preview_manifest: null, degree,
   } as GraphCanvasNode;
 }
@@ -13,7 +13,7 @@ function card(degree: number): GraphCanvasNode {
 function collection(): GraphCanvasNode {
   return {
     id: "collection:Design", kind: "collection", label: "Design", slug: null,
-    collection_ref: "Design", card_kind: null, block_type: null,
+    collection_ref: "Design", element_kind: null, frontmatter_type: null,
     thumbnail: null, preview_manifest: null, degree: 4,
   } as GraphCanvasNode;
 }

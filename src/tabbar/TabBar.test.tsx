@@ -94,7 +94,7 @@ function tab(
     id,
     space_name,
     place,
-    card: null,
+    element: null,
     live: true,
     history: { back: false, forward: false },
     ...overrides,
@@ -283,7 +283,7 @@ describe("tab labels (В46, В47)", () => {
     renderBar(barState([
       tab("a", "Mine"),
       tab("b", "Mine", "Beautiful web"),
-      tab("c", "Mine", "Beautiful web", { card: "Stripe homepage" }),
+      tab("c", "Mine", "Beautiful web", { element: "Stripe homepage" }),
     ]));
 
     expect(tabById("a")).toHaveTextContent("Mine");
@@ -1022,7 +1022,7 @@ describe("a tab from another window (В63)", () => {
 
 /** Cards of this window's visible tab held over the bar at `x` (В86). */
 function cards(x: number | null, dropped = false): DropHover {
-  return { x, item: { kind: "cards", title: "Jacket", dropped } };
+  return { x, item: { kind: "elements", title: "Jacket", dropped } };
 }
 
 /** How the row opens and closes the gap for cards: Перемещение, the same
@@ -1147,7 +1147,7 @@ describe("cards held over the bar (В86)", () => {
 
     // The state with the card's tab ends the gap in the same frame: nothing
     // left to move.
-    const landed = barState([tab("a"), tab("n", "Mine", null, { card: "Jacket" }), tab("b"), tab("c")], { active_tab: "n" });
+    const landed = barState([tab("a"), tab("n", "Mine", null, { element: "Jacket" }), tab("b"), tab("c")], { active_tab: "n" });
     view.rerender(<TabBar bar={landed} dropHover={null} landing={dropped} />);
     expect(placeholder(view.container)).toBeNull();
     expect(tabsShown().map((node) => node.dataset.tabId)).toEqual(["a", "n", "b", "c"]);

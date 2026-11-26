@@ -131,7 +131,7 @@ beforeEach(() => {
   vi.mocked(listCardAssociations).mockImplementation(async (slug: string) => ({
     generation: 1,
     slug,
-    groups: [{ kind: "author", label: "@konstructivizm", blocks: AUTHOR.map((author, index) => lightBlock({ id: 10 + index, slug: author })) }],
+    groups: [{ kind: "author", label: "@konstructivizm", elements: AUTHOR.map((author, index) => lightBlock({ id: 10 + index, slug: author })) }],
   }));
 });
 

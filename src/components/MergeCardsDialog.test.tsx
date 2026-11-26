@@ -1,15 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { MergeCardsDialog } from "./MergeCardsDialog";
 
-function lightBlock(id: number, slug: string): LightBlock {
+function lightBlock(id: number, slug: string): LightElement {
   return {
     id,
     slug,
-    block_type: "article",
-    card_kind: "article",
+    frontmatter_type: "article",
+    element_kind: "article",
     title: slug,
     content_heading: null,
     display_title: slug,

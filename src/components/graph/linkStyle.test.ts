@@ -11,7 +11,7 @@ describe("graph link style", () => {
     const link = {
       kind: "collection_membership" as const,
       source: "collection:Design",
-      target: "card:example",
+      target: "element:example",
     };
 
     expect(graphLinkCurvature(link)).toBe(0);
@@ -21,8 +21,8 @@ describe("graph link style", () => {
   it("uses curved dashed wikilinks with screen-fixed dash segments", () => {
     const link = {
       kind: "wikilink" as const,
-      source: "card:source",
-      target: "card:target",
+      source: "element:source",
+      target: "element:target",
     };
 
     expect(Math.abs(graphLinkCurvature(link))).toBe(GRAPH_WIKILINK_CURVATURE);
@@ -34,8 +34,8 @@ describe("graph link style", () => {
   it("keeps pair curvature stable across direction and separates relation kinds", () => {
     const wikilink = {
       kind: "wikilink" as const,
-      source: "card:alpha",
-      target: "card:beta",
+      source: "element:alpha",
+      target: "element:beta",
     };
     const reverse = {
       ...wikilink,

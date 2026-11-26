@@ -3,7 +3,7 @@
 // into its list. The backend owns order and membership; the page places each
 // answered row after the card the answer names and computes neither.
 
-import type { FeedPatchRow, LightBlock } from "@/types";
+import type { FeedPatchRow, LightElement } from "@/types";
 
 /** Where the page's list ends, for a partial read of the cards `named`:
  *  `null` when the list holds the whole feed, otherwise the last card of the
@@ -11,7 +11,7 @@ import type { FeedPatchRow, LightBlock } from "@/types";
  *  of the list is named: the range cannot be told, and the page reads the
  *  feed in full. */
 export function feedPatchEnd(
-  list: readonly LightBlock[],
+  list: readonly LightElement[],
   named: ReadonlySet<number>,
   hasMore: boolean,
 ): number | null | undefined {
@@ -32,18 +32,18 @@ export function feedPatchEnd(
  *  the feed's beginning the answer was read for, and the page reads the feed
  *  in full. */
 export function applyFeedPatch(
-  list: readonly LightBlock[],
+  list: readonly LightElement[],
   named: ReadonlySet<number>,
   rows: readonly FeedPatchRow[],
-): LightBlock[] | null {
-  const rowsAfter = new Map<number | null, LightBlock[]>();
+): LightElement[] | null {
+  const rowsAfter = new Map<number | null, LightElement[]>();
   for (const row of rows) {
     const standing = rowsAfter.get(row.after);
-    if (standing) standing.push(row.block);
-    else rowsAfter.set(row.after, [row.block]);
+    if (standing) standing.push(row.element);
+    else rowsAfter.set(row.after, [row.element]);
   }
   const first = rowsAfter.get(null) ?? [];
-  const next: LightBlock[] = [...first];
+  const next: LightElement[] = [...first];
   let placed = first.length;
   for (const card of list) {
     if (named.has(card.id)) continue;

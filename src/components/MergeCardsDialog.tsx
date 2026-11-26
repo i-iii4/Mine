@@ -31,13 +31,13 @@ import { thumbnailUrl } from "@/lib/assets";
 import { getNavigationLabel } from "@/lib/displayTitle";
 import { useSortableMove } from "@/lib/sortableMotion";
 import { cn } from "@/lib/utils";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { CardReferenceRow } from "./CardReferenceRow";
 import type { MicroPreviewModel } from "./MicroPreviewThumbnail";
 
 interface MergeCardsDialogProps {
   open: boolean;
-  selectedBlocks: readonly LightBlock[];
+  selectedBlocks: readonly LightElement[];
   thumbsRootPath?: string;
   onOpenChange: (open: boolean) => void;
   onConfirm: (orderedSlugs: string[]) => Promise<void>;
@@ -50,7 +50,7 @@ export function MergeCardsDialog({
   onOpenChange,
   onConfirm,
 }: MergeCardsDialogProps) {
-  const [orderedBlocks, setOrderedBlocks] = useState<readonly LightBlock[]>([]);
+  const [orderedBlocks, setOrderedBlocks] = useState<readonly LightElement[]>([]);
   const [shownOpen, setShownOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,7 +149,7 @@ function MergeCardsDialogRow({
   block,
   thumbsRootPath,
 }: {
-  block: LightBlock;
+  block: LightElement;
   thumbsRootPath?: string;
 }) {
   // The rows make room by the level (SPEC_MOTION_LEVELS.md, М8).
@@ -197,10 +197,10 @@ function mergeErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (error && typeof error === "object" && "kind" in error) {
     const kind = String((error as { kind: unknown }).kind);
-    if (kind === "too_few_cards") return "Select at least two elements.";
+    if (kind === "too_few_elements") return "Select at least two elements.";
     if (kind === "duplicate_slug") return "The merge list contains the same element twice.";
-    if (kind === "block_not_found") return "One of the selected elements no longer exists.";
-    if (kind === "block_not_mergeable") return "Collections cannot be merged.";
+    if (kind === "element_not_found") return "One of the selected elements no longer exists.";
+    if (kind === "element_not_mergeable") return "Collections cannot be merged.";
     if (kind === "source_changed") {
       return "An element changed outside Mine while merging. Nothing was merged; try again.";
     }
@@ -213,14 +213,14 @@ function mergeErrorMessage(error: unknown): string {
 }
 
 function previewFromLightBlock(
-  block: LightBlock,
+  block: LightElement,
   thumbsRootPath?: string,
 ): MicroPreviewModel | null {
   if (!thumbsRootPath) return null;
   return {
     slug: block.slug,
     url: thumbnailUrl(thumbsRootPath, block.slug),
-    text: block.card_kind === "article",
+    text: block.element_kind === "article",
     hasThumb: true,
   };
 }

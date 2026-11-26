@@ -10,8 +10,8 @@
 //! draws only what has this shape (МО17).
 //!
 //! The entries here are the ones the menus moved into the panel hold: a
-//! card's menus, a selection's, those of an open card's content (a media
-//! file's, a new card's collection, an embedded video's), the chrome's (the
+//! element's menus, a selection's, those of an open element's content (a media
+//! file's, a new element's collection, an embedded video's), the chrome's (the
 //! Display panels, the settings' sections, the list of spaces, a
 //! collection's row in the sidebar), the settings window's and the tab
 //! bar's. A stage that moves
@@ -54,7 +54,7 @@ pub enum MenuItemVariant {
     Destructive,
 }
 
-/// A collection in a picker, with the count of its cards.
+/// A collection in a picker, with the count of its elements.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct MenuCollection {
     pub name: String,
@@ -76,32 +76,32 @@ pub struct MenuSpace {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MenuWidget {
-    /// The collections of one card: a search field, every collection of the
-    /// space with the card's own ticked, a row to create one.
+    /// The collections of one element: a search field, every collection of the
+    /// space with the element's own ticked, a row to create one.
     CollectionPicker {
-        /// The card's slug.
-        card: String,
-        /// The collections the card is in.
+        /// The element's slug.
+        element: String,
+        /// The collections the element is in.
         selected: Vec<String>,
         /// Every collection of the space, in the order the menu shows them.
         collections: Vec<MenuCollection>,
         /// The collection the feed stands on, if any.
         current: Option<String>,
     },
-    /// The collections of a selection of cards: the same list, a collection
-    /// ticked when every card of the selection is in it.
+    /// The collections of a selection of elements: the same list, a collection
+    /// ticked when every element of the selection is in it.
     BatchCollectionPicker {
-        /// The selected cards' slugs.
-        cards: Vec<String>,
-        /// The collections every selected card is in.
+        /// The selected elements' slugs.
+        elements: Vec<String>,
+        /// The collections every selected element is in.
         in_all: Vec<String>,
         /// Every collection of the space, in the order the menu shows them.
         collections: Vec<MenuCollection>,
     },
-    /// Where a new card goes: a search field, a row for no collection, every
+    /// Where a new element goes: a search field, a row for no collection, every
     /// collection of the space, a row to create one. A choice creates the
-    /// card; what the card is made of, the page the menu came from knows.
-    NewCardPicker {
+    /// element; what the element is made of, the page the menu came from knows.
+    NewElementPicker {
         /// Every collection of the space, in the order the space keeps them.
         collections: Vec<String>,
         /// The collection the feed stands on, if any: the list starts with it.
@@ -280,23 +280,23 @@ impl MenuSpec {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MenuWidgetAction {
-    /// Connect the card to `collection`, or disconnect it when `connected`
+    /// Connect the element to `collection`, or disconnect it when `connected`
     /// says it is in it now. Answered with `MenuAnswer::Membership`.
     ToggleCollection { collection: String, connected: bool },
-    /// Connect every card of the selection to `collection`, or disconnect
+    /// Connect every element of the selection to `collection`, or disconnect
     /// them all when `connected` is false. Answered with
     /// `MenuAnswer::Membership`.
-    ConnectCards { collection: String, connected: bool },
-    /// Create the collection `name` and connect the card, or the selection's
-    /// cards, to it.
+    ConnectElements { collection: String, connected: bool },
+    /// Create the collection `name` and connect the element, or the selection's
+    /// elements, to it.
     CreateCollection { name: String },
     /// Why `name` would be refused as a new collection's. Answered with
     /// `MenuAnswer::NameRefusal`.
     CheckCollectionName { name: String },
-    /// Create the new card in `collection`, or in none; `new_collection`
+    /// Create the new element in `collection`, or in none; `new_collection`
     /// says the collection is created first. Answered with
     /// `MenuAnswer::Done`, or with `MenuAnswer::Failed` and why.
-    CreateCard { collection: Option<String>, new_collection: bool },
+    CreateElement { collection: Option<String>, new_collection: bool },
     /// Go to the space at `path`: in this tab, or in a new one. Closes the
     /// menu.
     SwitchSpace { path: String, new_tab: bool },
@@ -378,7 +378,7 @@ mod tests {
         let picker = MenuEntry::Widget {
             id: "connect.picker".to_string(),
             widget: MenuWidget::CollectionPicker {
-                card: "card".to_string(),
+                element: "element".to_string(),
                 selected: vec!["Web".to_string()],
                 collections: vec![MenuCollection { name: "Web".to_string(), count: 3 }],
                 current: None,
@@ -405,7 +405,7 @@ mod tests {
         let picker = MenuEntry::Widget {
             id: "connect.picker".to_string(),
             widget: MenuWidget::BatchCollectionPicker {
-                cards: vec!["one".to_string(), "two".to_string()],
+                elements: vec!["one".to_string(), "two".to_string()],
                 in_all: vec!["Web".to_string()],
                 collections: vec![MenuCollection { name: "Web".to_string(), count: 3 }],
             },
@@ -436,16 +436,16 @@ mod tests {
             r#"{"kind":"note","text":"Downloading from iCloud","tone":"waiting"}"#,
         );
         assert_eq!(
-            serde_json::to_string(&MenuWidgetAction::ConnectCards { collection: "Web".to_string(), connected: true }).unwrap(),
-            r#"{"kind":"connect_cards","collection":"Web","connected":true}"#,
+            serde_json::to_string(&MenuWidgetAction::ConnectElements { collection: "Web".to_string(), connected: true }).unwrap(),
+            r#"{"kind":"connect_elements","collection":"Web","connected":true}"#,
         );
     }
 
     #[test]
-    fn an_open_cards_menus_are_menus_with_their_picker_and_their_rows_states() {
+    fn an_open_elements_menus_are_menus_with_their_picker_and_their_rows_states() {
         let picker = MenuEntry::Widget {
             id: "create.picker".to_string(),
-            widget: MenuWidget::NewCardPicker { collections: vec!["Web".to_string()], current: Some("Web".to_string()) },
+            widget: MenuWidget::NewElementPicker { collections: vec!["Web".to_string()], current: Some("Web".to_string()) },
         };
         let copy = MenuEntry::Item {
             id: "copy-media".to_string(),
@@ -476,11 +476,11 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&picker).unwrap(),
-            r#"{"kind":"widget","id":"create.picker","widget":{"kind":"new_card_picker","collections":["Web"],"current":"Web"}}"#,
+            r#"{"kind":"widget","id":"create.picker","widget":{"kind":"new_element_picker","collections":["Web"],"current":"Web"}}"#,
         );
         assert_eq!(
-            serde_json::to_string(&MenuWidgetAction::CreateCard { collection: None, new_collection: false }).unwrap(),
-            r#"{"kind":"create_card","collection":null,"new_collection":false}"#,
+            serde_json::to_string(&MenuWidgetAction::CreateElement { collection: None, new_collection: false }).unwrap(),
+            r#"{"kind":"create_element","collection":null,"new_collection":false}"#,
         );
         assert_eq!(
             serde_json::to_string(&MenuAnswer::Failed { message: "The note changed.".to_string() }).unwrap(),

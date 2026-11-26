@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { THEME_STORAGE_KEY } from "@/lib/themeMode";
-import type { LightBlock, OutsidePageMessage, OutsidePageReport } from "@/types";
+import type { LightElement, OutsidePageMessage, OutsidePageReport } from "@/types";
 
 type Handler = (event: { payload: unknown }) => void;
 const heard = vi.hoisted(() => new Map<string, Handler>());
@@ -21,8 +21,8 @@ function send(message: OutsidePageMessage) {
 const CARD = {
   id: 1,
   slug: "a-note",
-  block_type: "article",
-  card_kind: "article",
+  frontmatter_type: "article",
+  element_kind: "article",
   title: "A note kept for later",
   content_heading: null,
   display_title: "A note kept for later",
@@ -43,7 +43,7 @@ const CARD = {
   feed_playback: null,
   collections: [],
   search_match: null,
-} satisfies LightBlock;
+} satisfies LightElement;
 
 describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () => {
   beforeEach(() => {
@@ -61,7 +61,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
       kind: "preview_step",
       session: 1,
       number: 1,
-      step: { kind: "offer", key: "row", trigger: { x: -300, y: 380, width: 280, height: 40 }, content: { kind: "card", block: CARD, thumb_version: null } },
+      step: { kind: "offer", key: "row", trigger: { x: -300, y: 380, width: 280, height: 40 }, content: { kind: "element", element: CARD, thumb_version: null } },
     });
     await waitFor(() => expect(told.some((report) => report.kind === "preview" && report.report.event?.kind === "settled")).toBe(true));
     expect(screen.getByText("A note kept for later")).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
       kind: "drag",
       session: 7,
       at: { x: 34, y: 44 },
-      stack: { blocks: [CARD], thumb_versions: [null], look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
+      stack: { elements: [CARD], thumb_versions: [null], look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
     });
     const card = document.querySelector<HTMLElement>("[data-outside-drag]");
     expect(card).not.toBeNull();
@@ -98,7 +98,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
       row_key: "tag:Reading",
       name: "Reading",
       count: 2,
-      cards: [{ slug: null, url: "asset://a", text: true, has_thumb: false }],
+      elements: [{ slug: null, url: "asset://a", text: true, has_thumb: false }],
       placeholders: 1,
     })).toEqual({
       kind: "collection",

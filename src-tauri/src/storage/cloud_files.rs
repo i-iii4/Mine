@@ -12,7 +12,7 @@
 //! - Contents absent: the file carries `SF_DATALESS`, the flag the kernel
 //!   sets on a dataless placeholder (`ls -lO` shows `dataless`). Reading the
 //!   flag is a `stat`: it never brings the file down. A sparse local file has
-//!   the old signature (full size, no blocks) and no such flag.
+//!   the old signature (full size, no elements) and no such flag.
 //! - In iCloud: `NSFileManager isUbiquitousItemAtURL`, true for iCloud Drive
 //!   and for the Desktop and Documents folders it syncs.
 //!
@@ -412,7 +412,7 @@ mod tests {
 
     /// Е5.2: a path through a folder named `Mobile Documents` proves nothing.
     /// A sparse file there has the old signature of an evicted one (its full
-    /// size, no blocks) and is a local file all the same.
+    /// size, no elements) and is a local file all the same.
     #[test]
     fn a_sparse_file_under_mobile_documents_is_local() {
         let temp = tempfile::tempdir().unwrap();

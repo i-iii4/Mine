@@ -32,7 +32,7 @@ const STEPS: MergeStep[] = [
 ];
 
 const timing: MergeTiming = {
-  cards: 3,
+  elements: 3,
   pictures: 5,
   steps: STEPS.map((step, index) => ({ step, ms: index + 0.25 })),
 };

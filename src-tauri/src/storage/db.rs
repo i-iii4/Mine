@@ -112,7 +112,7 @@ pub fn recover_vault_index_after_error(
 }
 
 /// Open a vault snapshot with one automatic retry for detected data corruption.
-/// The data read is the same block count required by the opening UI, not a full
+/// The data read is the same element count required by the opening UI, not a full
 /// SQLite integrity scan. Later query owners can use the same recovery signal.
 pub fn open_vault_index(
     vault: VaultLayout,
@@ -246,8 +246,8 @@ fn locked_by_another_process(path: &Path) -> Result<bool> {
 
 fn open_snapshot(path: &Path) -> Result<(Connection, usize)> {
     let conn = open_or_create(path)?;
-    let count: i64 = conn.query_row("SELECT COUNT(*) FROM blocks", [], |row| row.get(0))?;
-    Ok((conn, count.try_into().context("invalid block count")?))
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM elements", [], |row| row.get(0))?;
+    Ok((conn, count.try_into().context("invalid element count")?))
 }
 
 /// Execute a read-only projection query and rebuild once on a detected corrupt
@@ -496,7 +496,7 @@ fn init_connection(conn: &Connection) -> Result<()> {
     apply_pragmas(conn)?;
     migrations::migrate_and_validate(conn)?;
     // Every row this connection writes to the tables a feed row is read from
-    // is told to the commands that name the cards they changed
+    // is told to the commands that name the elements they changed
     // (SPEC_INTEGRATION.md, «Список изменённых карточек»).
     crate::storage::feed_changes::listen(conn);
     Ok(())
@@ -548,7 +548,7 @@ mod tests {
             .spawn()
             .expect("the system sqlite3");
         let stdin = child.stdin.as_mut().unwrap();
-        writeln!(stdin, "SELECT 'open' FROM blocks LIMIT 1; SELECT 'ready';").unwrap();
+        writeln!(stdin, "SELECT 'open' FROM elements LIMIT 1; SELECT 'ready';").unwrap();
         stdin.flush().unwrap();
         let mut line = String::new();
         std::io::BufReader::new(child.stdout.as_mut().unwrap())
@@ -585,6 +585,34 @@ mod tests {
         open_vault_index(vault.clone()).unwrap();
         assert!(!in_use.exists());
         assert!(vault.index_generation_dir().join("index.db").exists());
+    }
+
+    /// ЭН-Т5 (SPEC_ELEMENT_NAMING.md): schema 12 is built in its own
+    /// generation from the sources, with the element names, while the
+    /// generation of schema 11 another process holds open stays untouched.
+    #[test]
+    fn schema_12_is_built_in_its_own_generation_beside_one_still_in_use() {
+        let directory = tempfile::tempdir().unwrap();
+        let vault = fixture_vault(directory.path());
+        let previous = vault.derived_root().join("indexes").join("schema-11-semantics-1");
+        drop(open_or_create(&previous.join("index.db")).unwrap());
+        let mut holder = hold_open_elsewhere(&previous.join("index.db"));
+
+        let (opened, conn, _) = open_vault_index(vault.clone()).unwrap();
+
+        assert!(vault.index_generation_dir().ends_with("schema-12-semantics-1"));
+        assert!(opened.index_db_path().starts_with(vault.index_generation_dir()));
+        let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(version, 12);
+        for table in ["elements", "element_tags", "elements_fts"] {
+            let found: i64 = conn
+                .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = ?1", [table], |row| row.get(0))
+                .unwrap();
+            assert_eq!(found, 1, "{table}");
+        }
+        assert!(previous.join("index.db").exists(), "a generation in use was removed");
+        drop(holder.stdin.take());
+        holder.wait().unwrap();
     }
 
     #[test]
@@ -685,11 +713,11 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let vault = resolve_vault_index(fixture_vault(directory.path())).unwrap();
         let conn = open_or_create(&vault.index_db_path()).unwrap();
-        conn.execute("INSERT INTO blocks (slug, block_type, saved_at, body) VALUES ('broken', 'article', '2026-01-01T00:00:00Z', 'content')", []).unwrap();
+        conn.execute("INSERT INTO elements (slug, frontmatter_type, saved_at, body) VALUES ('broken', 'article', '2026-01-01T00:00:00Z', 'content')", []).unwrap();
         let page_size = scalar(&conn, "PRAGMA page_size") as usize;
         let root_page: i64 = conn
             .query_row(
-                "SELECT rootpage FROM sqlite_master WHERE name = 'blocks'",
+                "SELECT rootpage FROM sqlite_master WHERE name = 'elements'",
                 [],
                 |row| row.get(0),
             )
@@ -738,7 +766,7 @@ mod tests {
         let page_size = scalar(&conn, "PRAGMA page_size") as usize;
         let root_page: i64 = conn
             .query_row(
-                "SELECT rootpage FROM sqlite_master WHERE name = 'blocks_fts_data'",
+                "SELECT rootpage FROM sqlite_master WHERE name = 'elements_fts_data'",
                 [],
                 |row| row.get(0),
             )
@@ -754,7 +782,7 @@ mod tests {
         let (recovered, count) = read_vault_projection(&vault, |conn| {
             attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Ok(conn.query_row(
-                "SELECT COUNT(*) FROM blocks_fts WHERE blocks_fts MATCH 'needle'",
+                "SELECT COUNT(*) FROM elements_fts WHERE elements_fts MATCH 'needle'",
                 [],
                 |row| row.get::<_, i64>(0),
             )?)
@@ -785,7 +813,7 @@ mod tests {
         assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 1);
         assert!(!vault.index_generation_dir().join("recovery-1").exists());
         assert!(
-            read_vault_projection(&vault, |conn| Ok(conn.execute("DELETE FROM blocks", [])?))
+            read_vault_projection(&vault, |conn| Ok(conn.execute("DELETE FROM elements", [])?))
                 .is_err()
         );
         assert!(!vault.index_generation_dir().join("recovery-1").exists());
@@ -844,7 +872,7 @@ mod tests {
         }
         let selected = resolve_vault_index(vault.clone()).unwrap();
         let conn = open_read_only(&selected.index_db_path()).unwrap();
-        assert_eq!(scalar(&conn, "SELECT COUNT(*) FROM blocks"), 1);
+        assert_eq!(scalar(&conn, "SELECT COUNT(*) FROM elements"), 1);
         assert!(index_is_ready(&conn).unwrap());
         assert_eq!(std::fs::read(vault.index_db_path()).unwrap(), b"damaged");
     }
@@ -885,12 +913,12 @@ mod tests {
         assert!(report.is_fresh());
         assert!(index_is_ready(&conn).unwrap());
         let body: String = conn
-            .query_row("SELECT body FROM blocks WHERE slug = 'a'", [], |row| {
+            .query_row("SELECT body FROM elements WHERE slug = 'a'", [], |row| {
                 row.get(0)
             })
             .unwrap();
         assert!(body.contains("Changed during build"));
-        assert_eq!(scalar(&conn, "SELECT COUNT(*) FROM blocks"), 2);
+        assert_eq!(scalar(&conn, "SELECT COUNT(*) FROM elements"), 2);
     }
 
     #[test]
@@ -991,15 +1019,15 @@ mod tests {
         let conn = open_or_create(&vault.index_db_path()).unwrap();
         let report = crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         assert!(report.is_fresh(), "{:?}", report.errors);
-        let card = |slug: &str| {
-            index::get_block(&conn, slug)
+        let indexed = |slug: &str| {
+            index::get_element(&conn, slug)
                 .unwrap()
                 .unwrap_or_else(|| panic!("{slug} is not in the index"))
         };
         let resolved = |slug: &str| -> Vec<Option<String>> {
-            let block = card(slug);
+            let element = indexed(slug);
             let mut resolver = crate::storage::media_refs::MediaResolver::new(&vault);
-            crate::domain::block::iter_file_references(&block.body)
+            crate::domain::element::iter_file_references(&element.body)
                 .iter()
                 .map(|reference| {
                     resolver
@@ -1014,26 +1042,26 @@ mod tests {
             let case = case.as_str().unwrap();
             match case {
                 "plain-markdown" => {
-                    let plain = card("Plain note");
+                    let plain = indexed("Plain note");
                     assert!(plain.body.contains("No Mine metadata."), "{plain:?}");
                     assert_eq!(plain.display_title.as_deref(), Some("Ordinary Markdown"));
                 }
                 "unknown-properties" => {
-                    // The card opens; its properties stay in the file (checked
+                    // The element opens; its properties stay in the file (checked
                     // below), not in the text.
-                    let block = card(unicode);
-                    assert!(!block.body.contains("unknown_property"), "{block:?}");
+                    let element = indexed(unicode);
+                    assert!(!element.body.contains("unknown_property"), "{element:?}");
                 }
                 "malformed-frontmatter" => {
-                    let broken = card("Broken metadata");
+                    let broken = indexed("Broken metadata");
                     assert!(broken.body.contains("Original malformed metadata must survive."), "{broken:?}");
                 }
-                "unicode" => assert_eq!(card(unicode).display_title.as_deref(), Some("Unicode ñ 日本")),
-                "spaces" => assert_eq!(card("Plain note").slug, "Plain note"),
-                "nested-folders" => assert_eq!(card(unicode).slug, unicode),
+                "unicode" => assert_eq!(indexed(unicode).display_title.as_deref(), Some("Unicode ñ 日本")),
+                "spaces" => assert_eq!(indexed("Plain note").slug, "Plain note"),
+                "nested-folders" => assert_eq!(indexed(unicode).slug, unicode),
                 "duplicate-basenames" => {
-                    assert!(card("A/Same").body.contains("First duplicate basename"));
-                    assert!(card("B/Same").body.contains("Second duplicate basename"));
+                    assert!(indexed("A/Same").body.contains("First duplicate basename"));
+                    assert!(indexed("B/Same").body.contains("Second duplicate basename"));
                 }
                 "relative-links" => {
                     assert!(resolved(unicode).contains(&Some("Plain note.md".to_string())), "{:?}", resolved(unicode));
@@ -1044,7 +1072,7 @@ mod tests {
                 }
                 "collections" => {
                     // The page is a collection with its own order and colour,
-                    // not a card. The card names it with its folder,
+                    // not an element. The element names it with its folder,
                     // `[[Collections/Collection]]`, and is in it under the
                     // page's name; the file keeps its link as written.
                     // `position` of the page is read as its old order; the
@@ -1056,10 +1084,10 @@ mod tests {
                         })
                         .unwrap();
                     assert_eq!(collection, ("Collection".to_string(), Some(1), 0, Some("green".to_string())));
-                    assert!(index::get_block(&conn, "Collections/Collection").unwrap().is_none_or(|page| {
-                        page.card_kind == crate::domain::block::CardKind::Channel
+                    assert!(index::get_element(&conn, "Collections/Collection").unwrap().is_none_or(|page| {
+                        page.element_kind == crate::domain::element::ElementKind::Channel
                     }));
-                    assert_eq!(card("Cards/Card").tags, vec!["Collection"]);
+                    assert_eq!(indexed("Cards/Card").tags, vec!["Collection"]);
                     let counted: Vec<(String, usize)> = index::get_all_tags(&conn)
                         .unwrap()
                         .into_iter()
@@ -1068,7 +1096,7 @@ mod tests {
                     assert_eq!(counted, vec![("Collection".to_string(), 1)]);
                 }
                 "multiple-media" => {
-                    // Both pictures stay with the one card, each found from
+                    // Both pictures stay with the one element, each found from
                     // the note's folder by its `../` path.
                     let pictures: Vec<Option<String>> = resolved(unicode)
                         .into_iter()
@@ -1080,8 +1108,8 @@ mod tests {
                     );
                 }
                 "missing-attachment" => {
-                    // The card stands; its missing picture resolves to nothing.
-                    let missing = crate::domain::block::iter_file_references(&card(unicode).body)
+                    // The element stands; its missing picture resolves to nothing.
+                    let missing = crate::domain::element::iter_file_references(&indexed(unicode).body)
                         .into_iter()
                         .find(|reference| reference.target == "missing.png")
                         .expect("the missing picture's link stays in the text");
@@ -1090,9 +1118,9 @@ mod tests {
                 }
                 "unavailable-cloud-file" => {
                     // The index pass brings the note down once and shows it;
-                    // no other card waits for it.
+                    // no other element waits for it.
                     assert_eq!(test_seam::reads_of(&cloud_note), 1);
-                    assert!(card("B/Same").body.contains("Second duplicate basename"));
+                    assert!(indexed("B/Same").body.contains("Second duplicate basename"));
                 }
                 other => panic!("the fixture case {other} has no behavior check"),
             }
@@ -1111,7 +1139,7 @@ mod tests {
         assert_eq!(
             scalar(
                 &conn,
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='blocks'",
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='elements'",
             ),
             1
         );
@@ -1119,7 +1147,7 @@ mod tests {
             scalar(
                 &conn,
                 "SELECT COUNT(*) FROM sqlite_master
-                 WHERE type='trigger' AND name IN ('blocks_ai', 'blocks_ad', 'blocks_au')",
+                 WHERE type='trigger' AND name IN ('elements_ai', 'elements_ad', 'elements_au')",
             ),
             3
         );
@@ -1156,7 +1184,7 @@ mod tests {
                         scalar(
                             &conn,
                             "SELECT COUNT(*) FROM sqlite_master
-                             WHERE type='trigger' AND name IN ('blocks_ai', 'blocks_ad', 'blocks_au')",
+                             WHERE type='trigger' AND name IN ('elements_ai', 'elements_ad', 'elements_au')",
                         ),
                     )
                 })
@@ -1172,27 +1200,27 @@ mod tests {
     fn foreign_keys_cascade_owned_relations() {
         let conn = open_memory().unwrap();
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, saved_at, body)
+            "INSERT INTO elements (slug, frontmatter_type, saved_at, body)
              VALUES ('source', 'article', '2026-01-01T00:00:00Z', '')",
             [],
         )
         .unwrap();
-        let block_id = conn.last_insert_rowid();
+        let element_id = conn.last_insert_rowid();
         conn.execute(
-            "INSERT INTO block_tags (block_id, tag) VALUES (?1, 'design')",
-            [block_id],
+            "INSERT INTO element_tags (element_id, tag) VALUES (?1, 'design')",
+            [element_id],
         )
         .unwrap();
         conn.execute(
             "INSERT INTO wikilinks (source_id, target_slug) VALUES (?1, 'target')",
-            [block_id],
+            [element_id],
         )
         .unwrap();
 
-        conn.execute("DELETE FROM blocks WHERE id = ?1", [block_id])
+        conn.execute("DELETE FROM elements WHERE id = ?1", [element_id])
             .unwrap();
 
-        assert_eq!(scalar(&conn, "SELECT COUNT(*) FROM block_tags"), 0);
+        assert_eq!(scalar(&conn, "SELECT COUNT(*) FROM element_tags"), 0);
         assert_eq!(scalar(&conn, "SELECT COUNT(*) FROM wikilinks"), 0);
     }
 
@@ -1200,20 +1228,20 @@ mod tests {
     fn graph_link_backfill_restores_provenance_from_indexed_columns() {
         let conn = open_memory().unwrap();
         conn.execute(
-            "INSERT INTO blocks (
-                slug, block_type, saved_at, body, related_notes, graph_link_index_version
+            "INSERT INTO elements (
+                slug, frontmatter_type, saved_at, body, related_notes, graph_link_index_version
              ) VALUES (?1, 'article', '2026-01-01T00:00:00Z', ?2, ?3, NULL)",
             rusqlite::params![
                 "source",
                 "See [[body-target]]",
-                r#"["related-target#^block"]"#
+                r#"["related-target#^element"]"#
             ],
         )
         .unwrap();
-        let block_id = conn.last_insert_rowid();
+        let element_id = conn.last_insert_rowid();
         conn.execute(
             "INSERT INTO wikilinks (source_id, target_slug) VALUES (?1, 'legacy-mixed')",
-            [block_id],
+            [element_id],
         )
         .unwrap();
 
@@ -1222,27 +1250,27 @@ mod tests {
         let body_target: String = conn
             .query_row(
                 "SELECT target_slug FROM wikilinks WHERE source_id = ?1",
-                [block_id],
+                [element_id],
                 |row| row.get(0),
             )
             .unwrap();
         let related_target: String = conn
             .query_row(
                 "SELECT target_slug FROM related_note_links WHERE source_id = ?1",
-                [block_id],
+                [element_id],
                 |row| row.get(0),
             )
             .unwrap();
         let version: i64 = conn
             .query_row(
-                "SELECT graph_link_index_version FROM blocks WHERE id = ?1",
-                [block_id],
+                "SELECT graph_link_index_version FROM elements WHERE id = ?1",
+                [element_id],
                 |row| row.get(0),
             )
             .unwrap();
 
         assert_eq!(body_target, "body-target");
-        assert_eq!(related_target, "related-target#^block");
+        assert_eq!(related_target, "related-target#^element");
         assert_eq!(version, GRAPH_LINK_INDEX_VERSION);
     }
 
@@ -1250,8 +1278,8 @@ mod tests {
     fn reopening_schema_is_idempotent_and_preserves_projection_generation() {
         let conn = open_memory().unwrap();
         conn.execute(
-            "INSERT INTO blocks (
-                slug, block_type, saved_at, body, graph_link_index_version
+            "INSERT INTO elements (
+                slug, frontmatter_type, saved_at, body, graph_link_index_version
              ) VALUES ('stable', 'article', '2026-07-11T00:00:00Z', 'body', ?1)",
             [GRAPH_LINK_INDEX_VERSION],
         )
@@ -1269,16 +1297,16 @@ mod tests {
     }
 
     #[test]
-    fn upgrades_representative_unversioned_database_without_card_kind() {
+    fn upgrades_representative_unversioned_database_without_element_kind() {
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("legacy.db");
         {
             let conn = Connection::open(&db_path).unwrap();
             conn.execute_batch(
-                "CREATE TABLE blocks (
+                "CREATE TABLE elements (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     slug TEXT UNIQUE NOT NULL,
-                    block_type TEXT NOT NULL,
+                    frontmatter_type TEXT NOT NULL,
                     title TEXT,
                     description TEXT,
                     url TEXT,
@@ -1292,13 +1320,13 @@ mod tests {
                     body TEXT DEFAULT '',
                     indexed_at TEXT NOT NULL DEFAULT (datetime('now'))
                 );
-                INSERT INTO blocks (slug, block_type, saved_at, body)
+                INSERT INTO elements (slug, frontmatter_type, saved_at, body)
                     VALUES ('legacy-media', 'image', '2026-01-01T00:00:00Z', '');
-                INSERT INTO blocks (slug, block_type, saved_at, body)
+                INSERT INTO elements (slug, frontmatter_type, saved_at, body)
                     VALUES ('legacy-article', 'image', '2026-01-01T00:00:00Z', '# Heading');
-                INSERT INTO blocks (slug, block_type, saved_at, body)
+                INSERT INTO elements (slug, frontmatter_type, saved_at, body)
                     VALUES ('legacy-channel', 'channel', '2026-01-01T00:00:00Z', '');
-                INSERT INTO blocks (slug, block_type, saved_at, body, url)
+                INSERT INTO elements (slug, frontmatter_type, saved_at, body, url)
                     VALUES ('legacy-link', 'video', '2026-01-01T00:00:00Z', '', 'https://example.test');",
             )
             .unwrap();
@@ -1307,7 +1335,7 @@ mod tests {
         let conn = open_or_create(&db_path).unwrap();
         let kind = |slug: &str| -> String {
             conn.query_row(
-                "SELECT card_kind FROM blocks WHERE slug = ?1",
+                "SELECT element_kind FROM elements WHERE slug = ?1",
                 [slug],
                 |row| row.get(0),
             )
@@ -1325,7 +1353,7 @@ mod tests {
     fn fts_triggers_cover_insert_update_and_delete() {
         let conn = open_memory().unwrap();
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, title, saved_at, body)
+            "INSERT INTO elements (slug, frontmatter_type, title, saved_at, body)
              VALUES ('test', 'article', 'Hello', '2026-01-01T00:00:00Z', '')",
             [],
         )
@@ -1333,37 +1361,37 @@ mod tests {
         assert_eq!(
             scalar(
                 &conn,
-                "SELECT COUNT(*) FROM blocks_fts WHERE blocks_fts MATCH 'hello'",
+                "SELECT COUNT(*) FROM elements_fts WHERE elements_fts MATCH 'hello'",
             ),
             1
         );
 
         conn.execute(
-            "UPDATE blocks SET title = 'Goodbye' WHERE slug = 'test'",
+            "UPDATE elements SET title = 'Goodbye' WHERE slug = 'test'",
             [],
         )
         .unwrap();
         assert_eq!(
             scalar(
                 &conn,
-                "SELECT COUNT(*) FROM blocks_fts WHERE blocks_fts MATCH 'hello'",
+                "SELECT COUNT(*) FROM elements_fts WHERE elements_fts MATCH 'hello'",
             ),
             0
         );
         assert_eq!(
             scalar(
                 &conn,
-                "SELECT COUNT(*) FROM blocks_fts WHERE blocks_fts MATCH 'goodbye'",
+                "SELECT COUNT(*) FROM elements_fts WHERE elements_fts MATCH 'goodbye'",
             ),
             1
         );
 
-        conn.execute("DELETE FROM blocks WHERE slug = 'test'", [])
+        conn.execute("DELETE FROM elements WHERE slug = 'test'", [])
             .unwrap();
         assert_eq!(
             scalar(
                 &conn,
-                "SELECT COUNT(*) FROM blocks_fts WHERE blocks_fts MATCH 'goodbye'",
+                "SELECT COUNT(*) FROM elements_fts WHERE elements_fts MATCH 'goodbye'",
             ),
             0
         );

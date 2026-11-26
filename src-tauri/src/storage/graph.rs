@@ -6,17 +6,17 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::domain::block::{BlockType, CardKind};
+use crate::domain::element::{FrontmatterType, ElementKind};
 use crate::storage::{index, projection};
 
 pub const FULL_LIBRARY_NODE_LIMIT: usize = 1_000;
 pub const EXPLICIT_LARGE_LIBRARY_LIMIT: usize = 5_000;
-pub const MATERIALIZED_CARD_LIMIT: usize = 1_000;
+pub const MATERIALIZED_ELEMENT_LIMIT: usize = 1_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum GraphNodeKind {
-    Card,
+    Element,
     Collection,
 }
 
@@ -70,7 +70,7 @@ impl Default for GraphScope {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(default)]
 pub struct GraphOptions {
-    /// Body wikilinks between cards, and from a card to a collection page.
+    /// Body wikilinks between elements, and from an element to a collection page.
     pub include_wikilinks: bool,
     /// Related-note provenance links recorded by Mine.
     pub include_related_notes: bool,
@@ -100,8 +100,8 @@ pub struct GraphNode {
     pub label: String,
     pub slug: Option<String>,
     pub collection_ref: Option<String>,
-    pub card_kind: Option<CardKind>,
-    pub block_type: Option<BlockType>,
+    pub element_kind: Option<ElementKind>,
+    pub frontmatter_type: Option<FrontmatterType>,
     pub thumbnail: Option<String>,
     pub preview_manifest: Option<String>,
     pub degree: usize,
@@ -123,7 +123,7 @@ pub struct GraphSnapshot {
     pub generation: projection::ProjectionRevision,
     pub nodes: Vec<GraphNode>,
     pub links: Vec<GraphLink>,
-    pub total_cards: usize,
+    pub total_elements: usize,
     pub total_collections: usize,
     pub current_collection: Option<String>,
     pub truncated: bool,
@@ -136,10 +136,10 @@ pub struct GraphSnapshot {
 }
 
 #[derive(Debug)]
-struct CardRow {
+struct ElementRow {
     slug: String,
-    block_type: String,
-    card_kind: String,
+    frontmatter_type: String,
+    element_kind: String,
     title: Option<String>,
     display_title: Option<String>,
     fallback_label: String,
@@ -158,8 +158,8 @@ struct EdgeKey {
 struct GraphModel {
     nodes: BTreeMap<String, GraphNode>,
     links: BTreeMap<EdgeKey, GraphLink>,
-    card_order: Vec<String>,
-    card_slugs: BTreeSet<String>,
+    element_order: Vec<String>,
+    element_slugs: BTreeSet<String>,
     collection_refs: BTreeSet<String>,
     adjacency: BTreeMap<String, BTreeSet<String>>,
 }
@@ -183,10 +183,10 @@ fn build_graph_snapshot(
     let model = build_graph_model(conn, options)?;
     let total_nodes = model.nodes.len();
     let total_links = model.links.len();
-    let library_card_count = model.card_slugs.len();
+    let library_element_count = model.element_slugs.len();
     let (mut selected, mut truncated) = select_scope(&model, scope, options);
     let explicit_full_library = options.materialize_large_library
-        && library_card_count <= EXPLICIT_LARGE_LIBRARY_LIMIT
+        && library_element_count <= EXPLICIT_LARGE_LIBRARY_LIMIT
         && matches!(
             scope.kind,
             GraphScopeKind::Library | GraphScopeKind::CurrentRoute
@@ -197,8 +197,8 @@ fn build_graph_snapshot(
             .map(str::trim)
             .map_or(true, str::is_empty);
 
-    if !explicit_full_library && selected_card_count(&model, &selected) > MATERIALIZED_CARD_LIMIT {
-        cap_selected_cards(&model, &mut selected, MATERIALIZED_CARD_LIMIT);
+    if !explicit_full_library && selected_element_count(&model, &selected) > MATERIALIZED_ELEMENT_LIMIT {
+        cap_selected_elements(&model, &mut selected, MATERIALIZED_ELEMENT_LIMIT);
         truncated = true;
     }
 
@@ -225,9 +225,9 @@ fn build_graph_snapshot(
         .collect::<Vec<_>>();
     nodes.sort_by(|left, right| left.id.cmp(&right.id));
 
-    let total_cards = nodes
+    let total_elements = nodes
         .iter()
-        .filter(|node| node.kind == GraphNodeKind::Card)
+        .filter(|node| node.kind == GraphNodeKind::Element)
         .count();
     let total_collections = nodes
         .iter()
@@ -235,13 +235,13 @@ fn build_graph_snapshot(
         .count();
     let visible_nodes = nodes.len();
     let visible_links = links.len();
-    let large_library = library_card_count > FULL_LIBRARY_NODE_LIMIT;
+    let large_library = library_element_count > FULL_LIBRARY_NODE_LIMIT;
 
     Ok(GraphSnapshot {
         generation,
         nodes,
         links,
-        total_cards,
+        total_elements,
         total_collections,
         current_collection: scope
             .collection_ref
@@ -252,7 +252,7 @@ fn build_graph_snapshot(
         truncated,
         truncation_reason: (truncated && large_library)
             .then_some(GraphTruncationReason::LargeLibrary),
-        can_materialize_full: large_library && library_card_count <= EXPLICIT_LARGE_LIBRARY_LIMIT,
+        can_materialize_full: large_library && library_element_count <= EXPLICIT_LARGE_LIBRARY_LIMIT,
         visible_nodes,
         visible_links,
         total_nodes,
@@ -261,7 +261,7 @@ fn build_graph_snapshot(
 }
 
 fn build_graph_model(conn: &Connection, options: &GraphOptions) -> Result<GraphModel> {
-    let mut path_stmt = conn.prepare("SELECT slug FROM blocks")?;
+    let mut path_stmt = conn.prepare("SELECT slug FROM elements")?;
     let paths = path_stmt
         .query_map([], |row| row.get::<_, String>(0))?
         .collect::<std::result::Result<Vec<_>, _>>()?
@@ -278,28 +278,28 @@ fn build_graph_model(conn: &Connection, options: &GraphOptions) -> Result<GraphM
         let (slug, tag) = row?;
         collection_sources.insert(slug, tag);
     }
-    let cards = load_cards(conn)?;
+    let elements = load_elements(conn)?;
     let mut model = GraphModel::default();
-    for card in cards {
-        let card_kind = CardKind::from_str(&card.card_kind)
-            .with_context(|| format!("invalid graph card_kind for {}", card.slug))?;
-        let block_type = BlockType::from_str(&card.block_type)
-            .with_context(|| format!("invalid graph block_type for {}", card.slug))?;
-        let id = card_node_id(&card.slug);
-        model.card_order.push(id.clone());
-        model.card_slugs.insert(card.slug.clone());
+    for element in elements {
+        let element_kind = ElementKind::from_str(&element.element_kind)
+            .with_context(|| format!("invalid graph element_kind for {}", element.slug))?;
+        let frontmatter_type = FrontmatterType::from_str(&element.frontmatter_type)
+            .with_context(|| format!("invalid graph frontmatter_type for {}", element.slug))?;
+        let id = element_node_id(&element.slug);
+        model.element_order.push(id.clone());
+        model.element_slugs.insert(element.slug.clone());
         model.nodes.insert(
             id.clone(),
             GraphNode {
                 id,
-                kind: GraphNodeKind::Card,
-                label: card_label(&card),
-                slug: Some(card.slug),
+                kind: GraphNodeKind::Element,
+                label: element_label(&element),
+                slug: Some(element.slug),
                 collection_ref: None,
-                card_kind: Some(card_kind),
-                block_type: Some(block_type),
-                thumbnail: card.thumbnail,
-                preview_manifest: card.preview_manifest,
+                element_kind: Some(element_kind),
+                frontmatter_type: Some(frontmatter_type),
+                thumbnail: element.thumbnail,
+                preview_manifest: element.preview_manifest,
                 degree: 0,
             },
         );
@@ -314,14 +314,14 @@ fn build_graph_model(conn: &Connection, options: &GraphOptions) -> Result<GraphM
         insert_collection_node(&mut model.nodes, &channel.tag);
     }
     for (slug, collection_ref) in load_memberships(conn)? {
-        if !model.card_slugs.contains(&slug) {
+        if !model.element_slugs.contains(&slug) {
             continue;
         }
         insert_or_increment_edge(
             &mut model.links,
             GraphLinkKind::CollectionMembership,
             collection_node_id(&collection_ref),
-            card_node_id(&slug),
+            element_node_id(&slug),
             false,
             Some(collection_ref),
         );
@@ -363,7 +363,7 @@ fn insert_reference_edge(
     source_slug: String,
     target_ref: String,
 ) {
-    if !model.card_slugs.contains(&source_slug) {
+    if !model.element_slugs.contains(&source_slug) {
         return;
     }
     let LinkResolution::Resolved(target_path) = link_index.resolve(
@@ -380,8 +380,8 @@ fn insert_reference_edge(
         return;
     }
 
-    let target = if model.card_slugs.contains(target_slug) {
-        card_node_id(target_slug)
+    let target = if model.element_slugs.contains(target_slug) {
+        element_node_id(target_slug)
     } else if collection_sources
         .get(target_slug)
         .is_some_and(|reference| model.collection_refs.contains(reference))
@@ -394,7 +394,7 @@ fn insert_reference_edge(
     insert_or_increment_edge(
         &mut model.links,
         kind,
-        card_node_id(&source_slug),
+        element_node_id(&source_slug),
         target,
         true,
         Some(target_ref),
@@ -454,9 +454,9 @@ fn select_scope(
 }
 
 fn select_library_scope(model: &GraphModel, options: &GraphOptions) -> (BTreeSet<String>, bool) {
-    let card_count = model.card_slugs.len();
-    let full_allowed = card_count <= FULL_LIBRARY_NODE_LIMIT
-        || (options.materialize_large_library && card_count <= EXPLICIT_LARGE_LIBRARY_LIMIT);
+    let element_count = model.element_slugs.len();
+    let full_allowed = element_count <= FULL_LIBRARY_NODE_LIMIT
+        || (options.materialize_large_library && element_count <= EXPLICIT_LARGE_LIBRARY_LIMIT);
     if full_allowed {
         return (model.nodes.keys().cloned().collect(), false);
     }
@@ -484,18 +484,18 @@ fn select_current_route(model: &GraphModel, collection_ref: &str) -> BTreeSet<St
     selected.extend(members.iter().cloned());
     expand_neighbors(model, &mut selected, &members);
 
-    let selected_cards = selected
+    let selected_elements = selected
         .iter()
         .filter(|node_id| {
             model
                 .nodes
                 .get(*node_id)
-                .is_some_and(|node| node.kind == GraphNodeKind::Card)
+                .is_some_and(|node| node.kind == GraphNodeKind::Element)
         })
         .cloned()
         .collect::<BTreeSet<_>>();
     for link in model.links.values() {
-        if link.kind == GraphLinkKind::CollectionMembership && selected_cards.contains(&link.target)
+        if link.kind == GraphLinkKind::CollectionMembership && selected_elements.contains(&link.target)
         {
             selected.insert(link.source.clone());
         }
@@ -532,9 +532,9 @@ fn build_adjacency(links: &BTreeMap<EdgeKey, GraphLink>) -> BTreeMap<String, BTr
     adjacency
 }
 
-fn cap_selected_cards(model: &GraphModel, selected: &mut BTreeSet<String>, limit: usize) {
+fn cap_selected_elements(model: &GraphModel, selected: &mut BTreeSet<String>, limit: usize) {
     let keep = model
-        .card_order
+        .element_order
         .iter()
         .filter(|node_id| selected.contains(*node_id))
         .take(limit)
@@ -542,38 +542,38 @@ fn cap_selected_cards(model: &GraphModel, selected: &mut BTreeSet<String>, limit
         .collect::<BTreeSet<_>>();
     selected.retain(|node_id| {
         model.nodes.get(node_id).map_or(true, |node| {
-            node.kind != GraphNodeKind::Card || keep.contains(node_id)
+            node.kind != GraphNodeKind::Element || keep.contains(node_id)
         })
     });
 }
 
-fn selected_card_count(model: &GraphModel, selected: &BTreeSet<String>) -> usize {
+fn selected_element_count(model: &GraphModel, selected: &BTreeSet<String>) -> usize {
     selected
         .iter()
         .filter(|node_id| {
             model
                 .nodes
                 .get(*node_id)
-                .is_some_and(|node| node.kind == GraphNodeKind::Card)
+                .is_some_and(|node| node.kind == GraphNodeKind::Element)
         })
         .count()
 }
 
-fn load_cards(conn: &Connection) -> Result<Vec<CardRow>> {
+fn load_elements(conn: &Connection) -> Result<Vec<ElementRow>> {
     let mut stmt = conn.prepare(
-        "SELECT b.slug, b.block_type, b.card_kind, b.title, b.display_title,
+        "SELECT b.slug, b.frontmatter_type, b.element_kind, b.title, b.display_title,
                 COALESCE(b.fallback_label, b.slug), b.thumbnail,
                 CASE WHEN b.preview_state = 'ready' THEN b.preview_manifest END
-         FROM blocks b
-         WHERE b.card_kind != 'channel'
+         FROM elements b
+         WHERE b.element_kind != 'channel'
          ORDER BY b.saved_at DESC, b.slug ASC",
     )?;
     let rows = stmt
         .query_map([], |row| {
-            Ok(CardRow {
+            Ok(ElementRow {
                 slug: row.get(0)?,
-                block_type: row.get(1)?,
-                card_kind: row.get(2)?,
+                frontmatter_type: row.get(1)?,
+                element_kind: row.get(2)?,
                 title: row.get(3)?,
                 display_title: row.get(4)?,
                 fallback_label: row.get(5)?,
@@ -585,17 +585,17 @@ fn load_cards(conn: &Connection) -> Result<Vec<CardRow>> {
     Ok(rows)
 }
 
-/// Every card's memberships as `(slug, collection)`: members only, through
+/// Every element's memberships as `(slug, collection)`: members only, through
 /// the one membership condition of the index
-/// ([`crate::storage::block_queries::collection_membership_join_sql`]).
+/// ([`crate::storage::element_queries::collection_membership_join_sql`]).
 fn load_memberships(conn: &Connection) -> Result<Vec<(String, String)>> {
-    let membership = crate::storage::block_queries::collection_membership_join_sql("bt", "page");
+    let membership = crate::storage::element_queries::collection_membership_join_sql("bt", "page");
     let mut stmt = conn.prepare(&format!(
         "SELECT b.slug, page.tag
-         FROM block_tags bt
+         FROM element_tags bt
          {membership}
-         JOIN blocks b ON b.id = bt.block_id
-         WHERE b.card_kind != 'channel'
+         JOIN elements b ON b.id = bt.element_id
+         WHERE b.element_kind != 'channel'
          ORDER BY page.tag ASC, b.slug ASC"
     ))?;
     let rows = stmt
@@ -613,8 +613,8 @@ fn load_reference_links(conn: &Connection, kind: GraphLinkKind) -> Result<Vec<(S
     let sql = format!(
         "SELECT source.slug, link.target_slug
          FROM {table} link
-         JOIN blocks source ON source.id = link.source_id
-         WHERE source.card_kind != 'channel'
+         JOIN elements source ON source.id = link.source_id
+         WHERE source.element_kind != 'channel'
          ORDER BY source.slug ASC, link.target_slug ASC"
     );
     let mut stmt = conn.prepare(&sql)?;
@@ -632,27 +632,27 @@ fn insert_collection_node(nodes: &mut BTreeMap<String, GraphNode>, collection_re
         label: collection_label(collection_ref),
         slug: None,
         collection_ref: Some(collection_ref.to_string()),
-        card_kind: None,
-        block_type: None,
+        element_kind: None,
+        frontmatter_type: None,
         thumbnail: None,
         preview_manifest: None,
         degree: 0,
     });
 }
 
-fn card_node_id(slug: &str) -> String {
-    format!("card:{slug}")
+fn element_node_id(slug: &str) -> String {
+    format!("element:{slug}")
 }
 
 fn collection_node_id(collection_ref: &str) -> String {
     format!("collection:{collection_ref}")
 }
 
-fn card_label(card: &CardRow) -> String {
-    card.display_title
+fn element_label(element: &ElementRow) -> String {
+    element.display_title
         .as_deref()
-        .or(card.title.as_deref())
-        .unwrap_or(&card.fallback_label)
+        .or(element.title.as_deref())
+        .unwrap_or(&element.fallback_label)
         .trim()
         .to_string()
 }
@@ -669,7 +669,7 @@ fn collection_label(collection_ref: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
+    use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
     use crate::storage::{db, index};
 
     fn options() -> GraphOptions {
@@ -680,11 +680,11 @@ mod tests {
         GraphScope::default()
     }
 
-    fn block(slug: &str, body: &str, related: &[&str]) -> Block {
-        Block {
+    fn element(slug: &str, body: &str, related: &[&str]) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: Some(slug.to_string()),
                 description: None,
                 url: None,
@@ -706,19 +706,19 @@ mod tests {
         }
     }
 
-    fn insert_block(conn: &Connection, slug: &str, body: &str, related: &[&str]) {
-        index::upsert_block(conn, &block(slug, body, related), None).unwrap();
+    fn insert_element(conn: &Connection, slug: &str, body: &str, related: &[&str]) {
+        index::upsert_element(conn, &element(slug, body, related), None).unwrap();
     }
 
     fn attach(conn: &Connection, slug: &str, tag: &str) {
-        let block_id: i64 = conn
-            .query_row("SELECT id FROM blocks WHERE slug = ?1", [slug], |row| {
+        let element_id: i64 = conn
+            .query_row("SELECT id FROM elements WHERE slug = ?1", [slug], |row| {
                 row.get(0)
             })
             .unwrap();
         conn.execute(
-            "INSERT INTO block_tags (block_id, tag) VALUES (?1, ?2)",
-            params![block_id, tag],
+            "INSERT INTO element_tags (element_id, tag) VALUES (?1, ?2)",
+            params![element_id, tag],
         )
         .unwrap();
     }
@@ -733,9 +733,9 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_returns_card_collection_and_membership() {
+    fn snapshot_returns_element_collection_and_membership() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "first", "", &[]);
+        insert_element(&conn, "first", "", &[]);
         seed_collection(&conn, "Design");
         attach(&conn, "first", "Design");
 
@@ -744,7 +744,7 @@ mod tests {
             snapshot.generation,
             projection::current_generation(&conn).unwrap()
         );
-        assert!(snapshot.nodes.iter().any(|node| node.id == "card:first"));
+        assert!(snapshot.nodes.iter().any(|node| node.id == "element:first"));
         assert!(snapshot
             .nodes
             .iter()
@@ -759,7 +759,7 @@ mod tests {
     #[test]
     fn a_link_without_a_collection_page_is_neither_node_nor_edge() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "first", "", &[]);
+        insert_element(&conn, "first", "", &[]);
         seed_collection(&conn, "Design");
         attach(&conn, "first", "Design");
         attach(&conn, "first", "Pageless");
@@ -797,10 +797,10 @@ mod tests {
     }
 
     #[test]
-    fn body_wikilink_becomes_directed_card_edge() {
+    fn body_wikilink_becomes_directed_element_edge() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "source", "See [[target]]", &[]);
-        insert_block(&conn, "target", "", &[]);
+        insert_element(&conn, "source", "See [[target]]", &[]);
+        insert_element(&conn, "target", "", &[]);
 
         let snapshot = graph_snapshot(&conn, &library_scope(), &options()).unwrap();
         let link = snapshot
@@ -808,40 +808,40 @@ mod tests {
             .iter()
             .find(|link| link.kind == GraphLinkKind::Wikilink)
             .unwrap();
-        assert_eq!(link.source, "card:source");
-        assert_eq!(link.target, "card:target");
+        assert_eq!(link.source, "element:source");
+        assert_eq!(link.target, "element:target");
         assert!(link.directed);
     }
 
     #[test]
     fn short_wikilink_reaches_nested_note_in_graph_and_detail_both_directions() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "Cards/Source", "See [[Peer]]", &[]);
-        insert_block(&conn, "Notes/Peer", "", &[]);
+        insert_element(&conn, "Cards/Source", "See [[Peer]]", &[]);
+        insert_element(&conn, "Notes/Peer", "", &[]);
 
         let snapshot = graph_snapshot(&conn, &library_scope(), &options()).unwrap();
         assert!(snapshot
             .links
             .iter()
             .any(|link| link.kind == GraphLinkKind::Wikilink
-                && link.source == "card:Cards/Source"
-                && link.target == "card:Notes/Peer"));
+                && link.source == "element:Cards/Source"
+                && link.target == "element:Notes/Peer"));
         assert_eq!(
-            index::get_block(&conn, "Cards/Source")
+            index::get_element(&conn, "Cards/Source")
                 .unwrap()
                 .unwrap()
                 .related_notes,
             vec!["Notes/Peer"]
         );
         assert_eq!(
-            index::get_block(&conn, "Notes/Peer")
+            index::get_element(&conn, "Notes/Peer")
                 .unwrap()
                 .unwrap()
                 .related_notes,
             vec!["Cards/Source"]
         );
         assert_eq!(
-            crate::storage::block_queries::resolve_note_link(&conn, "Cards/Source", "Peer#Heading")
+            crate::storage::element_queries::resolve_note_link(&conn, "Cards/Source", "Peer#Heading")
                 .unwrap()
                 .as_deref(),
             Some("Notes/Peer")
@@ -851,29 +851,29 @@ mod tests {
     #[test]
     fn duplicate_short_name_needs_explicit_target() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "Cards/Source", "See [[Peer]]", &[]);
-        insert_block(&conn, "A/Peer", "", &[]);
-        insert_block(&conn, "B/Peer", "", &[]);
+        insert_element(&conn, "Cards/Source", "See [[Peer]]", &[]);
+        insert_element(&conn, "A/Peer", "", &[]);
+        insert_element(&conn, "B/Peer", "", &[]);
         let snapshot = graph_snapshot(&conn, &library_scope(), &options()).unwrap();
         assert!(!snapshot
             .links
             .iter()
             .any(|link| link.kind == GraphLinkKind::Wikilink));
-        assert!(index::get_block(&conn, "Cards/Source")
+        assert!(index::get_element(&conn, "Cards/Source")
             .unwrap()
             .unwrap()
             .related_notes
             .is_empty());
-        assert_eq!(crate::storage::block_queries::resolve_note_link(&conn, "Cards/Source", "Peer").unwrap(), None);
+        assert_eq!(crate::storage::element_queries::resolve_note_link(&conn, "Cards/Source", "Peer").unwrap(), None);
     }
 
     #[test]
     fn wikilink_to_collection_document_reaches_collection_node() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "Cards/Source", "See [[Design]]", &[]);
-        let mut page = block("Collections/Design", "", &[]);
-        page.frontmatter.block_type = BlockType::Channel;
-        index::upsert_block(&conn, &page, None).unwrap();
+        insert_element(&conn, "Cards/Source", "See [[Design]]", &[]);
+        let mut page = element("Collections/Design", "", &[]);
+        page.frontmatter.frontmatter_type = FrontmatterType::Channel;
+        index::upsert_element(&conn, &page, None).unwrap();
         conn.execute(
             "INSERT INTO channels (tag, source_slug, title, position, created_at)
              VALUES ('Design', 'Collections/Design', 'Design', 0, '2026-01-01T00:00:00Z')",
@@ -886,7 +886,7 @@ mod tests {
             .links
             .iter()
             .any(|link| link.kind == GraphLinkKind::Wikilink
-                && link.source == "card:Cards/Source"
+                && link.source == "element:Cards/Source"
                 && link.target == "collection:Design"));
     }
 
@@ -896,7 +896,7 @@ mod tests {
     #[test]
     fn a_stale_request_to_hide_collections_still_gets_them() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "first", "", &[]);
+        insert_element(&conn, "first", "", &[]);
         seed_collection(&conn, "Design");
         attach(&conn, "first", "Design");
 
@@ -919,17 +919,17 @@ mod tests {
             .iter()
             .any(|link| link.kind == GraphLinkKind::CollectionMembership
                 && link.source == "collection:Design"
-                && link.target == "card:first"));
+                && link.target == "element:first"));
     }
 
-    /// The panel's switches take away only the extra links between cards:
-    /// every card, every collection and every membership edge stays.
+    /// The panel's switches take away only the extra links between elements:
+    /// every element, every collection and every membership edge stays.
     #[test]
-    fn switching_extra_links_off_keeps_collections_and_cards() {
+    fn switching_extra_links_off_keeps_collections_and_elements() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "source", "See [[target]]", &["origin"]);
-        insert_block(&conn, "target", "", &[]);
-        insert_block(&conn, "origin", "", &[]);
+        insert_element(&conn, "source", "See [[target]]", &["origin"]);
+        insert_element(&conn, "target", "", &[]);
+        insert_element(&conn, "origin", "", &[]);
         seed_collection(&conn, "Design");
         attach(&conn, "source", "Design");
         let read = |options: &GraphOptions| {
@@ -946,7 +946,7 @@ mod tests {
                 .collect::<BTreeSet<_>>();
             (nodes, kinds)
         };
-        let every_node = ["card:origin", "card:source", "card:target", "collection:Design"]
+        let every_node = ["element:origin", "element:source", "element:target", "collection:Design"]
             .map(str::to_string)
             .into_iter()
             .collect::<BTreeSet<_>>();
@@ -992,8 +992,8 @@ mod tests {
     #[test]
     fn related_note_fragment_resolves_to_base_slug() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "extract", "", &["source#^block-id"]);
-        insert_block(&conn, "source", "", &[]);
+        insert_element(&conn, "extract", "", &["source#^block-id"]);
+        insert_element(&conn, "source", "", &[]);
 
         let snapshot = graph_snapshot(&conn, &library_scope(), &options()).unwrap();
         let link = snapshot
@@ -1001,14 +1001,14 @@ mod tests {
             .iter()
             .find(|link| link.kind == GraphLinkKind::RelatedNote)
             .unwrap();
-        assert_eq!(link.target, "card:source");
+        assert_eq!(link.target, "element:source");
         assert_eq!(link.target_ref.as_deref(), Some("source#^block-id"));
     }
 
     #[test]
     fn missing_targets_are_omitted_with_their_edges() {
         let conn = db::open_memory().unwrap();
-        insert_block(
+        insert_element(
             &conn,
             "source",
             "See [[missing]] and ![[existing #1.jpg|Preview]]",
@@ -1022,7 +1022,7 @@ mod tests {
                 .iter()
                 .map(|node| node.id.as_str())
                 .collect::<Vec<_>>(),
-            vec!["card:source"]
+            vec!["element:source"]
         );
         assert!(snapshot.links.is_empty());
     }
@@ -1030,9 +1030,9 @@ mod tests {
     #[test]
     fn current_route_includes_members_and_one_hop_neighbors() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "member", "[[neighbor]]", &[]);
-        insert_block(&conn, "neighbor", "", &[]);
-        insert_block(&conn, "outside", "", &[]);
+        insert_element(&conn, "member", "[[neighbor]]", &[]);
+        insert_element(&conn, "neighbor", "", &[]);
+        insert_element(&conn, "outside", "", &[]);
         seed_collection(&conn, "Design");
         seed_collection(&conn, "Research");
         attach(&conn, "member", "Design");
@@ -1049,10 +1049,10 @@ mod tests {
             .iter()
             .map(|node| node.id.as_str())
             .collect::<BTreeSet<_>>();
-        assert!(ids.contains("card:member"));
-        assert!(ids.contains("card:neighbor"));
+        assert!(ids.contains("element:member"));
+        assert!(ids.contains("element:neighbor"));
         assert!(ids.contains("collection:Research"));
-        assert!(!ids.contains("card:outside"));
+        assert!(!ids.contains("element:outside"));
     }
 
     #[test]
@@ -1062,8 +1062,8 @@ mod tests {
             insert_or_increment_edge(
                 &mut links,
                 GraphLinkKind::Wikilink,
-                "card:a".to_string(),
-                "card:b".to_string(),
+                "element:a".to_string(),
+                "element:b".to_string(),
                 true,
                 Some(target_ref.to_string()),
             );
@@ -1080,8 +1080,8 @@ mod tests {
         let tx = conn.unchecked_transaction().unwrap();
         for index in 0..=FULL_LIBRARY_NODE_LIMIT {
             tx.execute(
-                "INSERT INTO blocks (
-                    slug, block_type, card_kind, title, fallback_label, saved_at, body,
+                "INSERT INTO elements (
+                    slug, frontmatter_type, element_kind, title, fallback_label, saved_at, body,
                     graph_link_index_version
                  ) VALUES (?1, 'article', 'article', ?1, ?1, '2026-01-01T00:00:00Z', '', ?2)",
                 params![format!("note-{index:04}"), db::GRAPH_LINK_INDEX_VERSION],
@@ -1097,7 +1097,7 @@ mod tests {
             overview.truncation_reason,
             Some(GraphTruncationReason::LargeLibrary)
         );
-        assert_eq!(overview.total_cards, 0);
+        assert_eq!(overview.total_elements, 0);
         assert_eq!(overview.total_nodes, FULL_LIBRARY_NODE_LIMIT + 2);
         assert!(overview.can_materialize_full);
 
@@ -1105,15 +1105,15 @@ mod tests {
         explicit.materialize_large_library = true;
         let full = graph_snapshot(&conn, &library_scope(), &explicit).unwrap();
         assert!(!full.truncated);
-        assert_eq!(full.total_cards, FULL_LIBRARY_NODE_LIMIT + 1);
+        assert_eq!(full.total_elements, FULL_LIBRARY_NODE_LIMIT + 1);
     }
 
     #[test]
     fn preview_manifest_is_visible_only_when_ready() {
         let conn = db::open_memory().unwrap();
-        insert_block(&conn, "preview", "", &[]);
+        insert_element(&conn, "preview", "", &[]);
         conn.execute(
-            "UPDATE blocks
+            "UPDATE elements
              SET preview_manifest = '{\"kind\":\"image\",\"primary_preview_path\":\"preview.jpg\",\"width\":1,\"height\":1,\"tiles\":[],\"overflow_count\":0}',
                  preview_state = 'stale'
              WHERE slug = 'preview'",
@@ -1123,7 +1123,7 @@ mod tests {
         let stale = graph_snapshot(&conn, &library_scope(), &options()).unwrap();
         assert_eq!(stale.nodes[0].preview_manifest, None);
         conn.execute(
-            "UPDATE blocks SET preview_state = 'ready' WHERE slug = 'preview'",
+            "UPDATE elements SET preview_state = 'ready' WHERE slug = 'preview'",
             [],
         )
         .unwrap();

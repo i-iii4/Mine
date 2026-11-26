@@ -1,4 +1,4 @@
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 // The feed's cards by id and by slug, made from the index of the list before
 // when the list only grew (SPEC_GRID.md, «Кэш при карточке и продолжение
@@ -17,8 +17,8 @@ export interface ListGrowth {
 /** How `blocks` grew out of `previous`; null when cards left the list,
  *  changed places, or a place holds another card. */
 export function listGrowth(
-  previous: readonly LightBlock[],
-  blocks: readonly LightBlock[],
+  previous: readonly LightElement[],
+  blocks: readonly LightElement[],
 ): ListGrowth | null {
   if (blocks.length < previous.length) return null;
   const replaced: number[] = [];
@@ -34,19 +34,19 @@ export function listGrowth(
 
 export interface FeedIndex {
   /** The list the index is of. */
-  blocks: readonly LightBlock[];
+  blocks: readonly LightElement[];
   /** The id of every card. */
   ids: ReadonlySet<number>;
-  bySlug: ReadonlyMap<string, LightBlock>;
+  bySlug: ReadonlyMap<string, LightElement>;
 }
 
 /** The index of `blocks`, the same whatever `previous` is. The set of ids and
  *  the map by slug are `previous`'s own objects when they hold the same. */
-export function indexFeed(blocks: readonly LightBlock[], previous?: FeedIndex | null): FeedIndex {
+export function indexFeed(blocks: readonly LightElement[], previous?: FeedIndex | null): FeedIndex {
   const growth = previous ? listGrowth(previous.blocks, blocks) : null;
   if (!previous || growth === null) {
     const ids = new Set<number>();
-    const bySlug = new Map<string, LightBlock>();
+    const bySlug = new Map<string, LightElement>();
     for (const block of blocks) {
       ids.add(block.id);
       bySlug.set(block.slug, block);

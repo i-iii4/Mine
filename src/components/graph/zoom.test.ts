@@ -5,12 +5,12 @@ import type { GraphCanvasNode } from "./contracts";
 function node(id: string, x: number, y: number): GraphCanvasNode {
   return {
     id,
-    kind: "card",
+    kind: "element",
     label: id,
     slug: id,
     collection_ref: null,
-    card_kind: null,
-    block_type: null,
+    element_kind: null,
+    frontmatter_type: null,
     thumbnail: null,
     preview_manifest: null,
     degree: 1,

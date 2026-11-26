@@ -267,28 +267,28 @@ struct OutsideCode {
 }
 
 fn scan_outside_code(text: &str) -> OutsideCode {
-    let blocks = code_block_ranges(text);
+    let code_blocks = code_block_ranges(text);
     let mut found = OutsideCode::default();
-    scan_inline(text, 0..text.len(), &blocks, &mut found);
+    scan_inline(text, 0..text.len(), &code_blocks, &mut found);
     found
 }
 
 /// Walk `range` of `text` the way an inline parser does, skipping the code
-/// blocks in `blocks` and code spans, and collect links and wikilinks. A
+/// Markdown blocks in `code_blocks` and code spans, and collect links and wikilinks. A
 /// link's text is walked in turn: an image may stand inside it.
-fn scan_inline(text: &str, range: Range<usize>, blocks: &[Range<usize>], found: &mut OutsideCode) {
+fn scan_inline(text: &str, range: Range<usize>, code_blocks: &[Range<usize>], found: &mut OutsideCode) {
     let bytes = text.as_bytes();
     let mut index = range.start;
     // The first code block that ends after `index`; `index` only grows.
-    let mut block = blocks.partition_point(|block| block.end <= index);
+    let mut code_block = code_blocks.partition_point(|code_block| code_block.end <= index);
     // Where a code span opened in the current paragraph may close at the
     // latest: the paragraph's end, the next code block, the walked range.
     let mut span_limit = index;
     while index < range.end {
-        while blocks.get(block).is_some_and(|code| code.end <= index) {
-            block += 1;
+        while code_blocks.get(code_block).is_some_and(|code| code.end <= index) {
+            code_block += 1;
         }
-        if let Some(code) = blocks.get(block).filter(|code| code.start <= index) {
+        if let Some(code) = code_blocks.get(code_block).filter(|code| code.start <= index) {
             index = code.end;
             continue;
         }
@@ -296,8 +296,8 @@ fn scan_inline(text: &str, range: Range<usize>, blocks: &[Range<usize>], found: 
             b'\\' => index += 2,
             b'`' => {
                 if index >= span_limit {
-                    let next_block = blocks.get(block).map_or(text.len(), |code| code.start);
-                    span_limit = paragraph_end(text, index).min(next_block).min(range.end);
+                    let next_code_block = code_blocks.get(code_block).map_or(text.len(), |code| code.start);
+                    span_limit = paragraph_end(text, index).min(next_code_block).min(range.end);
                 }
                 let width = run_length(bytes, index, b'`');
                 index = closing_backticks(bytes, index + width, width, span_limit)
@@ -325,7 +325,7 @@ fn scan_inline(text: &str, range: Range<usize>, blocks: &[Range<usize>], found: 
                     let link_text = (!link.image).then(|| link.text.clone());
                     found.links.push(link);
                     if let Some(link_text) = link_text {
-                        scan_inline(text, link_text, blocks, found);
+                        scan_inline(text, link_text, code_blocks, found);
                     }
                 }
                 None => index += 1,
@@ -419,7 +419,7 @@ fn code_block_ranges(text: &str) -> Vec<Range<usize>> {
         }
 
         if depth != quote_depth {
-            if paragraph && !blank && depth < quote_depth && !starts_block(content) {
+            if paragraph && !blank && depth < quote_depth && !starts_markdown_block(content) {
                 // A lazy continuation line of the quoted paragraph.
                 line_start = next_line;
                 continue;
@@ -437,7 +437,7 @@ fn code_block_ranges(text: &str) -> Vec<Range<usize>> {
         }
         if paragraph {
             let base = lists.last().copied().unwrap_or(0);
-            if indent >= base + CODE_INDENT || !starts_block(content) {
+            if indent >= base + CODE_INDENT || !starts_markdown_block(content) {
                 if is_setext_underline(content) {
                     paragraph = false;
                 }
@@ -458,7 +458,7 @@ fn code_block_ranges(text: &str) -> Vec<Range<usize>> {
             continue;
         }
         ranges.extend(indented.take());
-        paragraph = match open_blocks(content, indent, &mut lists) {
+        paragraph = match open_markdown_blocks(content, indent, &mut lists) {
             Opened::IndentedCode => {
                 indented = Some(line_start..next_line);
                 false
@@ -503,7 +503,7 @@ enum Opened {
 /// line of its own at the item's content column (`CommonMark` 5.2,
 /// `SPEC_AUDIT_FIXES.md`, Д2.5): `- ```js` opens a fence inside the item,
 /// `-     code` indented code, `- - item` a nested item.
-fn open_blocks(content: &str, indent: usize, lists: &mut Vec<usize>) -> Opened {
+fn open_markdown_blocks(content: &str, indent: usize, lists: &mut Vec<usize>) -> Opened {
     let mut column = indent;
     let mut rest = content;
     loop {
@@ -561,9 +561,9 @@ fn indentation(line: &str) -> (usize, &str) {
     (columns, "")
 }
 
-/// Whether `content`, a line without its indentation, opens a block that
+/// Whether `content`, a line without its indentation, opens a Markdown block that
 /// ends a paragraph: a fence, a thematic break, a heading or a list item.
-fn starts_block(content: &str) -> bool {
+fn starts_markdown_block(content: &str) -> bool {
     fence_marker(content).is_some()
         || is_thematic_break(content)
         || is_atx_heading(content)
@@ -886,7 +886,7 @@ fn closing_backticks(bytes: &[u8], mut index: usize, width: usize, limit: usize)
     None
 }
 
-/// A code fence opening or closing a fenced block: up to three spaces, then
+/// A code fence opening or closing a fenced Markdown block: up to three spaces, then
 /// three or more backticks or tildes; returns the marker, its width and the
 /// rest of the line.
 fn fence_marker(line: &str) -> Option<(u8, usize, &str)> {

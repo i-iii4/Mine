@@ -11,8 +11,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import type {
-  DeleteBlocksPlan,
-  LightBlock,
+  DeleteElementsPlan,
+  LightElement,
   ScrollAnchor as TabScrollAnchor,
   TabLocation,
   TagCount,
@@ -188,7 +188,7 @@ function windowByDirection(
 // One number with the card's narrow text (SPEC_NARROW_WINDOW.md, У14).
 const COLUMN_MIN_WIDTH = FEED_COLUMN_MIN_WIDTH_PX;
 const EMPTY_WORD_WIDTHS: ReadonlyMap<number, WordWidths> = new Map();
-const NO_SELECTED_BLOCKS: LightBlock[] = [];
+const NO_SELECTED_BLOCKS: LightElement[] = [];
 const NO_BLOCK_IDS: ReadonlySet<number> = new Set();
 // Card gap and container insets both follow the app-wide spacing setting; they
 // used to be design-variant constants baked into the alt design. See
@@ -250,7 +250,7 @@ function EmptyChannelPlaceholder({
 // ─── Types ─────────────────────────────────────────────────────────────────
 
 interface GridProps {
-  blocks: LightBlock[];
+  blocks: LightElement[];
   /// Reports whether a card currently holds keyboard focus, and how to open
   /// it, so the bottom bar can offer Focus only when there is something to
   /// open — and act on it when pressed.
@@ -307,10 +307,10 @@ interface GridProps {
   keyboardNavigationDisabled?: boolean;
   restoreFocusSlug?: string | null;
   restoreFocusSequence?: number;
-  onBlockClick: (block: LightBlock) => void;
+  onBlockClick: (block: LightElement) => void;
   /// ⇧⌘-click opens the card in a new window (SPEC_TABS.md, В82). Absent on a
   /// page that is not a tab. ⌘-click selects on every page, as ⇧-click does.
-  onOpenBlockElsewhere?: (block: LightBlock, newWindow: boolean) => void;
+  onOpenBlockElsewhere?: (block: LightElement, newWindow: boolean) => void;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
   onCreateAndAssign: (tag: string, blockSlug: string) => void;
   onLoadBlockTags: (slugs: string[]) => Promise<Map<string, string[]>>;
@@ -318,7 +318,7 @@ interface GridProps {
   onCreateAndAssignBatch: (tag: string, slugs: string[]) => void | Promise<unknown>;
   /// The group delete window's plan, read from the index alone
   /// (SPEC_GROUP_SELECTION.md, «Batch Delete», «План»).
-  onPrepareDeleteSelectedBlocks: (slugs: string[]) => Promise<DeleteBlocksPlan>;
+  onPrepareDeleteSelectedBlocks: (slugs: string[]) => Promise<DeleteElementsPlan>;
   /// Deletes the selection in one batch; rejects when nothing was deleted.
   onDeleteSelectedBlocks: DeleteSelectionAction;
   onMergeSelectedBlocks: (orderedSlugs: string[]) => void | Promise<void>;
@@ -327,7 +327,7 @@ interface GridProps {
   /// the card in place while its menu is open, even after an edit drops it out
   /// of the current collection.
   onCardMenuOpenChange?: (slug: string, open: boolean) => void;
-  onRequestRename: (block: LightBlock) => void;
+  onRequestRename: (block: LightElement) => void;
   onRequestDelete: (slug: string) => void;
   onColumnCountChange?: (count: number) => void;
   heightDriftAuditMode?: boolean;
@@ -365,7 +365,7 @@ interface GridContext {
   /** The card a right click's menu holds in its hover look (С7.8). */
   menuHeldSlug: string | null;
   selectedSlugs: ReadonlySet<string>;
-  selectedBlocks: readonly LightBlock[];
+  selectedBlocks: readonly LightElement[];
   actionMenuRequest: { slug: string; sequence: number } | null;
   selectionBatchMenuRequest: { slug: string; sequence: number } | null;
   hoverEnabled: boolean;
@@ -375,8 +375,8 @@ interface GridContext {
   onKeyboardActionMenuOpenChange: (slug: string, open: boolean) => void;
   onCardMenuOpenChange?: (slug: string, open: boolean) => void;
   onClearSelection: () => void;
-  onModifiedCardClick: (block: LightBlock, event: ReactMouseEvent<HTMLDivElement>) => boolean;
-  onBlockClick: (block: LightBlock) => void;
+  onModifiedCardClick: (block: LightElement, event: ReactMouseEvent<HTMLDivElement>) => boolean;
+  onBlockClick: (block: LightElement) => void;
   tags: TagCount[];
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
@@ -387,7 +387,7 @@ interface GridContext {
   /** `requestDeleteSelection()` of the feed: the ⌘K menu's `Delete`. */
   onRequestDeleteSelection: () => void;
   onMergeSelectedBlocks: () => void;
-  onRequestRename: (block: LightBlock) => void;
+  onRequestRename: (block: LightElement) => void;
   onRequestDelete: (slug: string) => void;
 }
 
@@ -607,7 +607,7 @@ export function Grid({
   /// way (SPEC_MENU_WINDOW.md, МО10, МО19, МО41, МО68; А2, Б1). Which of the
   /// two opens is decided when the menu is summoned: that is the only moment
   /// the clicked card and the selection are both known.
-  const cardPointMenuRef = useRef<CardPointMenuHandle<LightBlock>>(null);
+  const cardPointMenuRef = useRef<CardPointMenuHandle<LightElement>>(null);
   const selectionPointMenuRef = useRef<GroupSelectionPointMenuHandle>(null);
   /// The group delete window: the request it answers, and whether it is open.
   /// A closed window keeps its request while it leaves.
@@ -686,7 +686,7 @@ export function Grid({
   const heightDriftIdleTaskRef = useRef<number | null>(null);
   const heightDriftAuditInputRef = useRef<{
     canMeasure: boolean;
-    blocks: readonly LightBlock[];
+    blocks: readonly LightElement[];
     positions: readonly MasonryPosition[];
     visibleItems: readonly MasonryPosition[];
     scrollTop: number;
@@ -700,7 +700,7 @@ export function Grid({
   // only as an explicit drift-audit probe in development.
   const [wordWidthsMap, setWordWidthsMap] = useState<Map<number, WordWidths>>(new Map());
   const [wordMetricsSettled, setWordMetricsSettled] = useState(blocks.length === 0);
-  const [heightDriftAuditBatch, setHeightDriftAuditBatch] = useState<LightBlock[]>([]);
+  const [heightDriftAuditBatch, setHeightDriftAuditBatch] = useState<LightElement[]>([]);
   // Which measured text each entry of the map was computed for, and which
   // cards still wait for theirs (src/components/grid/wordMetrics.ts). Lets the
   // metrics effect ask only for genuinely new or edited blocks, and look only
@@ -921,7 +921,7 @@ export function Grid({
     [columnCount, columnWidth, routeKey, layoutGap, show],
   );
   const heightDriftContextRef = useRef<{
-    blocks: readonly LightBlock[];
+    blocks: readonly LightElement[];
     generationKey: LayoutGenerationKey;
     parentWidth: number;
     wordWidthsMap: Map<number, WordWidths>;
@@ -1865,7 +1865,7 @@ export function Grid({
     });
   }, []);
 
-  const handleBlockClick = useCallback((block: LightBlock) => {
+  const handleBlockClick = useCallback((block: LightElement) => {
     clearSelection();
     onBlockClick(block);
   }, [clearSelection, onBlockClick]);
@@ -1904,7 +1904,7 @@ export function Grid({
   }, [onCardMenuShortcutChange, onKeyboardFocusChange, onKeyboardFocusReturnChange, onSelectionCommandChange]);
 
   const handleModifiedCardClick = useCallback((
-    block: LightBlock,
+    block: LightElement,
     event: ReactMouseEvent<HTMLDivElement>,
   ): boolean => {
     // In a tab ⇧⌘ opens the card in a new window (В82); ⌘ alone selects it
@@ -2837,7 +2837,7 @@ function VirtualMasonryLayout({
   marqueeRect,
   context,
 }: {
-  blocks: LightBlock[];
+  blocks: LightElement[];
   visibleItems: MasonryPosition[];
   totalHeight: number;
   priorityBounds: { start: number; end: number };
@@ -2904,7 +2904,7 @@ const GridItem = memo(function GridItem({
   isSelected,
   context,
 }: {
-  block: LightBlock;
+  block: LightElement;
   item: MasonryPosition;
   priority: boolean;
   isCommitted: boolean;
@@ -3062,7 +3062,7 @@ const GridItem = memo(function GridItem({
 // into media readiness and recreate the fast-scroll blank-viewport problem.
 
 interface MeasurementPassProps {
-  blocks: LightBlock[];
+  blocks: LightElement[];
   columnWidth: number;
   vaultPath: string;
   thumbsRootPath?: string;

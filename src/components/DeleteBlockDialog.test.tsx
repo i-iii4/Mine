@@ -2,17 +2,17 @@ import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { DeleteBlockDialog } from "./DeleteBlockDialog";
 import { DeleteKeptMediaNotice, DeleteMediaPreviewGrid, keptOfferedMedia } from "./DeleteWindowParts";
-import type { DeleteBlockMedia, DeleteBlockPlan } from "@/types";
+import type { DeleteElementMedia, DeleteElementPlan } from "@/types";
 
-const PHOTO: DeleteBlockMedia = { path: "Media/photo.jpg", file_name: "photo.jpg", kind: "image", referenced_by: [] };
-const PAPER: DeleteBlockMedia = { path: "Media/paper.pdf", file_name: "paper.pdf", kind: "document", referenced_by: [] };
-const COVER: DeleteBlockMedia = { path: "Media/cover.jpg", file_name: "cover.jpg", kind: "image", referenced_by: ["Other"] };
+const PHOTO: DeleteElementMedia = { path: "Media/photo.jpg", file_name: "photo.jpg", kind: "image", referenced_by: [] };
+const PAPER: DeleteElementMedia = { path: "Media/paper.pdf", file_name: "paper.pdf", kind: "document", referenced_by: [] };
+const COVER: DeleteElementMedia = { path: "Media/cover.jpg", file_name: "cover.jpg", kind: "image", referenced_by: ["Other"] };
 
-function planWith(unused: DeleteBlockMedia[], shared: DeleteBlockMedia[]): DeleteBlockPlan {
+function planWith(unused: DeleteElementMedia[], shared: DeleteElementMedia[]): DeleteElementPlan {
   return { slug: "note", markdown_file: "note.md", unused_media: unused, shared_media: shared };
 }
 
-function description(plan: DeleteBlockPlan): string | null {
+function description(plan: DeleteElementPlan): string | null {
   render(
     <DeleteBlockDialog
       open
@@ -58,7 +58,7 @@ describe("Delete element? description", () => {
 // User's decision of 11.10.2026: the window waits for its plan, read from the
 // index at once, and opens already at its width.
 describe("DeleteBlockDialog opening", () => {
-  function dialog(plan: DeleteBlockPlan | null, error: string | null = null) {
+  function dialog(plan: DeleteElementPlan | null, error: string | null = null) {
     return (
       <DeleteBlockDialog
         open

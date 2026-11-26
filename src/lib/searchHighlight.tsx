@@ -8,11 +8,11 @@
 // renders as plain text.
 
 import type { ReactNode } from "react";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 export function renderSearchHighlightedText(
   text: string,
-  match: LightBlock["search_match"] | null | undefined,
+  match: LightElement["search_match"] | null | undefined,
 ): ReactNode {
   if (!match || match.ranges.length === 0 || match.excerpt !== text) {
     return text;
@@ -47,7 +47,7 @@ export function renderSearchHighlightedText(
 }
 
 export function searchExcerptText(
-  match: LightBlock["search_match"] | null | undefined,
+  match: LightElement["search_match"] | null | undefined,
   fallback: string,
 ): string {
   const excerpt = match?.excerpt;

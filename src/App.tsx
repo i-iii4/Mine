@@ -246,7 +246,7 @@ function fetchGridBlocks(
   // The card the page comes after: the last card of the list on screen, or
   // none for the feed's first cards (SPEC_STORAGE.md, «Страница ленты по
   // ключу»). Its place in the order is its `saved_at` and `slug`.
-  after: LightBlock | null,
+  after: LightElement | null,
   limit: number,
   // The feed's order, as chosen in the Display panel (SPEC_FEED_DISPLAY.md, Д8).
   order: FeedOrder,
@@ -261,13 +261,13 @@ import type {
   ClipboardPayload,
   UnavailableVault,
   UnavailableVaultReason,
-  DeleteBlockMedia,
-  DeleteBlockPlan,
-  DeleteBlocksPlan,
+  DeleteElementMedia,
+  DeleteElementPlan,
+  DeleteElementsPlan,
   FeedOrder,
   FeedReadReason,
-  IndexedBlock,
-  LightBlock,
+  IndexedElement,
+  LightElement,
   MainViewMode,
   TagCount,
   ChannelDto,
@@ -283,9 +283,9 @@ import type {
   TabHistoryStep,
   TabLocation,
   TabView,
-  CardDragDrop,
-  CardDragOver,
-  CardTabsConfirm,
+  ElementDragDrop,
+  ElementDragOver,
+  ElementTabsConfirm,
   MergeTiming,
   TabVisibility,
   VaultChangedPayload,
@@ -495,10 +495,10 @@ const SCROLL_RESTORE_PAGE_LIMIT = 25;
 /// `vault-changed`. A command's news names what it renamed (SPEC_TABS.md,
 /// В17); the watcher's names nothing, and a preview pass's carries
 /// `preview_only` and no renames at all.
-type VaultChangedEvent = Omit<VaultChangedPayload, "renames" | "cards"> & {
+type VaultChangedEvent = Omit<VaultChangedPayload, "renames" | "elements"> & {
   renames?: SpaceRename[];
   /** The cards a command changed; absent or `null` when they are not known. */
-  cards?: number[] | null;
+  elements?: number[] | null;
   preview_only?: boolean;
 };
 
@@ -1020,7 +1020,7 @@ export function AppWithVault({
   // its own mode for the places that have one.
   const onAuthorPlace = currentLocation.kind === "author";
 
-  const [blocks, setBlocks] = useState<LightBlock[]>([]);
+  const [blocks, setBlocks] = useState<LightElement[]>([]);
   // Cards whose action menu is open. While a menu is open its card stays in the
   // feed even if an edit made it fail the current collection filter — the write
   // already happened, only the reflow waits, so the menu does not slide out from
@@ -1221,8 +1221,8 @@ export function AppWithVault({
     selectionClearRef.current = clear;
     setHasSelection(clear !== null);
   }, []);
-  const [renamingBlock, setRenamingBlock] = useState<LightBlock | IndexedBlock | null>(null);
-  const [selectedBlock, setSelectedBlock] = useState<LightBlock | IndexedBlock | null>(null);
+  const [renamingBlock, setRenamingBlock] = useState<LightElement | IndexedElement | null>(null);
+  const [selectedBlock, setSelectedBlock] = useState<LightElement | IndexedElement | null>(null);
   const selectedBlockRef = useRef(selectedBlock);
   selectedBlockRef.current = selectedBlock;
   // SPEC_ELEMENT_PEEK.md, О1, О9, О16: the «Element view» the open card
@@ -1268,11 +1268,11 @@ export function AppWithVault({
   const [selectedBlockAnchor, setSelectedBlockAnchor] = useState<string | null>(null);
   const [selectedBlockTags, setSelectedBlockTags] = useState<string[]>([]);
   const [deleteTargetSlug, setDeleteTargetSlug] = useState<string | null>(null);
-  const [deletePlan, setDeletePlan] = useState<DeleteBlockPlan | null>(null);
+  const [deletePlan, setDeletePlan] = useState<DeleteElementPlan | null>(null);
   const [deletePlanError, setDeletePlanError] = useState<string | null>(null);
   // Files the delete window offered that the deletion left: another note
   // uses them, as the notes on disk showed.
-  const [deleteKeptMedia, setDeleteKeptMedia] = useState<DeleteBlockMedia[] | null>(null);
+  const [deleteKeptMedia, setDeleteKeptMedia] = useState<DeleteElementMedia[] | null>(null);
   // Why this tab's `Delete element?` deleted nothing: its window had closed
   // on the press, so the failure is a notice (DESIGN_SYSTEM.md, «Сбой после
   // закрытия окна»).
@@ -1289,7 +1289,7 @@ export function AppWithVault({
     slugs: string[];
   } | null>(null);
   const [detailChromeClosing, setDetailChromeClosing] = useState(false);
-  const [closingDetailBlock, setClosingDetailBlock] = useState<LightBlock | IndexedBlock | null>(null);
+  const [closingDetailBlock, setClosingDetailBlock] = useState<LightElement | IndexedElement | null>(null);
   const [closingDetailTags, setClosingDetailTags] = useState<string[]>([]);
   const [gridFocusRestore, setGridFocusRestore] = useState<{
     slug: string;
@@ -1315,7 +1315,7 @@ export function AppWithVault({
   } | null>(null);
   /// The cards the DragOverlay draws. Empty for a moment when the drag began
   /// on a sidebar thumbnail whose card is not in the feed: it is being read.
-  const [activeDragBlocks, setActiveDragBlocks] = useState<LightBlock[]>([]);
+  const [activeDragBlocks, setActiveDragBlocks] = useState<LightElement[]>([]);
   /// A card is being dragged, from its first frame: the sidebar takes the drop
   /// before the card a thumbnail carries has been read (SPEC_FRONTEND.md,
   /// «Перетаскивание миниатюры»).
@@ -1464,7 +1464,7 @@ export function AppWithVault({
   }, []);
 
   const openDetailBlock = useCallback((
-    block: LightBlock | IndexedBlock,
+    block: LightElement | IndexedElement,
     anchor: string | null = null,
     restored = false,
   ) => {
@@ -1495,7 +1495,7 @@ export function AppWithVault({
   }, [cancelPendingDetailClose]);
 
   const openCardActionsMenu = useCallback((
-    block: LightBlock | IndexedBlock,
+    block: LightElement | IndexedElement,
     point: { x: number; y: number },
   ) => {
     cardPointMenuRef.current?.open(block, point);
@@ -1514,9 +1514,9 @@ export function AppWithVault({
     // Preserve object identity for blocks whose content did not change so a
     // no-op refresh does not invalidate the grid's downstream memos or remount
     // any cards.
-    setBlocks((prev) => reconcileBlocks(prev, grid.blocks, heldSlugsRef.current));
+    setBlocks((prev) => reconcileBlocks(prev, grid.elements, heldSlugsRef.current));
     setGridSnapshotIdentity({ routeKey, generation: grid.generation });
-    setTotalBlocks(grid.total_blocks);
+    setTotalBlocks(grid.total_elements);
     setHasMoreBlocks(grid.has_more);
     setLoadingMoreBlocks(false);
     return true;
@@ -1588,7 +1588,7 @@ export function AppWithVault({
       current === list ? reconcileBlocks(current, patched, heldSlugsRef.current) : current
     ));
     setGridSnapshotIdentity({ routeKey, generation: patch.generation });
-    setTotalBlocks(patch.total_blocks);
+    setTotalBlocks(patch.total_elements);
     setHasMoreBlocks(patch.has_more);
     if (feedPatchAnnounces(reason)) window.dispatchEvent(new Event("vault-refreshed"));
     return "applied";
@@ -1808,7 +1808,7 @@ export function AppWithVault({
   // over the feed is inert. Stable, so a card opening re-renders no feed card.
   const topRowNameFieldRef = useRef<ChromeNameFieldHandle>(null);
   const peekNameFieldRef = useRef<ChromeNameFieldHandle>(null);
-  const handleRequestRename = useCallback((block: LightBlock | IndexedBlock) => {
+  const handleRequestRename = useCallback((block: LightElement | IndexedElement) => {
     const nameField = () => {
       if (selectedBlockRef.current?.slug !== block.slug || sidebarOverlayOpenRef.current) return null;
       return (detailViewRef.current === "peek" ? peekNameFieldRef : topRowNameFieldRef).current;
@@ -2095,7 +2095,7 @@ export function AppWithVault({
       window.dispatchEvent(new Event("vault-refreshed"));
       console.info("[startup] loadGrid:done", {
         requestId,
-        blocks: grid.blocks.length,
+        blocks: grid.elements.length,
         elapsedMs: Math.round(performance.now() - started),
       });
       return true;
@@ -2143,7 +2143,7 @@ export function AppWithVault({
       setTags(snapshot.tags);
       setChannels(snapshot.channels);
       setTaxonomyLoaded(true);
-      setTotalBlocks(snapshot.total_blocks);
+      setTotalBlocks(snapshot.total_elements);
       // Kept outside React state: hovering cards and rows reads it on every
       // pointer move (SPEC_ELEMENT_STATES.md, С3 and С4).
       setCollectionMemberships(snapshot.memberships ?? []);
@@ -2371,7 +2371,7 @@ export function AppWithVault({
     // until 15.11.2026 every closed card menu read the whole loaded feed
     // again (SPEC_FRONTEND.md, «Обновление ленты»).
     const released = blocksRef.current.find((block) => block.slug === slug);
-    if (released) feedPatchQueueRef.current?.note([released.id], "card_menu");
+    if (released) feedPatchQueueRef.current?.note([released.id], "element_menu");
   }, []);
 
   /// The feed after this page's own commands: the cards they named are read
@@ -2502,17 +2502,17 @@ export function AppWithVault({
       gridGenerationRef.current = grid.generation;
       setBlocks((prev) => {
         const seen = new Set(prev.map((block) => block.id));
-        const appended = grid.blocks.filter((block) => !seen.has(block.id));
+        const appended = grid.elements.filter((block) => !seen.has(block.id));
         const nextBlocks = appended.length > 0 ? [...prev, ...appended] : prev;
         routeSnapshotCacheRef.current.set(placeKeyAtStart, {
           generation: grid.generation,
-          blocks: nextBlocks,
-          total_blocks: grid.total_blocks,
+          elements: nextBlocks,
+          total_elements: grid.total_elements,
           has_more: grid.has_more,
         });
         return nextBlocks;
       });
-      setTotalBlocks(grid.total_blocks);
+      setTotalBlocks(grid.total_elements);
       setHasMoreBlocks(grid.has_more);
       pageRetryAttemptsRef.current = 0;
       // Paging is refused while a feed read has failed, so the error a retried
@@ -2717,7 +2717,7 @@ export function AppWithVault({
           // Recorded when the feed shows cards with their content, not when
           // the route commits under skeletons (SPEC_AUDIT_FIXES.md, А8.2).
           void whenCardsRendered()
-            .then(() => recordStartupMilestone("first_cards_painted"))
+            .then(() => recordStartupMilestone("first_elements_painted"))
             .catch(() => {});
           void recordStartupMilestone("interactive").catch(() => {});
           void recordStartupMilestone("update_ready").catch(() => {});
@@ -2803,11 +2803,11 @@ export function AppWithVault({
     // The editor's sessions follow their renamed notes before the open card
     // does (SPEC_EDITING.md, Л4.8).
     for (const rename of renames) {
-      if (rename.kind === "card") followNoteRename(rename.from, rename.to);
+      if (rename.kind === "element") followNoteRename(rename.from, rename.to);
     }
     const open = selectedBlockRef.current;
     if (!open) return;
-    const cardRename = renames.find((rename) => rename.kind === "card" && rename.from === open.slug);
+    const cardRename = renames.find((rename) => rename.kind === "element" && rename.from === open.slug);
     const slug = cardRename?.to ?? open.slug;
     if (cardRename) {
       setSelectedBlock((current) => (
@@ -2847,7 +2847,7 @@ export function AppWithVault({
       setViewRestored(true);
       onRestoredRef.current?.();
     };
-    const card = restoreView?.open_card ?? null;
+    const card = restoreView?.open_element ?? null;
     if (!card) {
       finish();
       return;
@@ -3053,7 +3053,7 @@ export function AppWithVault({
     return {
       location: input.currentLocation,
       mode: input.mainViewMode,
-      open_card: input.selectedBlock
+      open_element: input.selectedBlock
         ? {
           slug: input.selectedBlock.slug,
           // The card's visible title, else its label without folder or
@@ -3146,7 +3146,7 @@ export function AppWithVault({
 
     const unlistenFns: Array<Promise<() => void>> = [];
 
-    unlistenFns.push(listenPage<BlockAddedEvent>("block:added", (event) => {
+    unlistenFns.push(listenPage<BlockAddedEvent>("element:added", (event) => {
       // The very first card this space ever saved gets its one sentence about
       // being a file (О19): the feed was empty, the marker was never shown.
       // The lead tab alone marks it (SPEC_TABS.md, В19).
@@ -3163,7 +3163,7 @@ export function AppWithVault({
       });
     }));
 
-    unlistenFns.push(listenPage<BlockRemovedEvent>("block:removed", (event) => {
+    unlistenFns.push(listenPage<BlockRemovedEvent>("element:removed", (event) => {
       invalidateRoutesForTags(event.payload.tags);
       scheduleRefresh({
         grid: currentTagRef.current === undefined || event.payload.tags.includes(currentTagRef.current),
@@ -3172,7 +3172,7 @@ export function AppWithVault({
       });
     }));
 
-    unlistenFns.push(listenPage<BlockRenamedEvent>("block:renamed", (event) => {
+    unlistenFns.push(listenPage<BlockRenamedEvent>("element:renamed", (event) => {
       // The editor's session of the note follows it first (SPEC_EDITING.md,
       // Л4.8).
       followNoteRename(event.payload.old_slug, event.payload.new_slug);
@@ -3244,7 +3244,7 @@ export function AppWithVault({
       // A command of another tab names the cards it changed: this tab reads
       // those rows. News without the names is read in full (SPEC_FRONTEND.md,
       // «Обновление ленты»).
-      const cards = event.payload.cards ?? null;
+      const cards = event.payload.elements ?? null;
       if (cards === null) {
         invalidateRouteSnapshots();
       } else {
@@ -3368,7 +3368,7 @@ export function AppWithVault({
     setSearchOverlayOpen((open) => !open);
   }, []);
 
-  const handleSearchOverlayOpenBlock = useCallback((block: LightBlock) => {
+  const handleSearchOverlayOpenBlock = useCallback((block: LightElement) => {
     setSearchOverlayOpen(false);
     openDetailBlock(block);
   }, [openDetailBlock]);
@@ -3473,13 +3473,13 @@ export function AppWithVault({
   /// space, in this tab's mode (SPEC_TABS.md, В82).
   const openPlaceElsewhere = useCallback((
     place: TabLocation,
-    card: LightBlock | null,
+    card: LightElement | null,
     newWindow: boolean,
   ) => {
     const view: TabView = {
       location: place,
       mode: mainViewMode,
-      open_card: card ? { slug: card.slug, title: getNavigationLabel(card) } : null,
+      open_element: card ? { slug: card.slug, title: getNavigationLabel(card) } : null,
       scroll_anchor: null,
       collection_filter: "",
     };
@@ -3488,7 +3488,7 @@ export function AppWithVault({
     });
   }, [mainViewMode]);
   const handleOpenBlockElsewhere = useCallback(
-    (block: LightBlock, newWindow: boolean) => openPlaceElsewhere(currentLocation, block, newWindow),
+    (block: LightElement, newWindow: boolean) => openPlaceElsewhere(currentLocation, block, newWindow),
     [currentLocation, openPlaceElsewhere],
   );
   const handleOpenRouteElsewhere = useCallback((to: string, newWindow: boolean) => {
@@ -3509,7 +3509,7 @@ export function AppWithVault({
     cardTabsOrder(slugs, blocks.map((block) => block.slug), grabbed).map((slug) => ({
       location: currentLocation,
       mode: mainViewMode,
-      open_card: { slug, title: cardTitleOf(slug) },
+      open_element: { slug, title: cardTitleOf(slug) },
       scroll_anchor: null,
       collection_filter: "",
     }))
@@ -3528,7 +3528,7 @@ export function AppWithVault({
       confirm: asksBeforeOpening(views.length),
       stack: vaultPath && stacked.length > 0
         ? {
-            blocks: stacked,
+            elements: stacked,
             thumb_versions: stacked.map((block) => feedThumbVersions.get(block.slug) ?? null),
             look: outsideLook(vaultPath, thumbsRootPath),
           }
@@ -3564,7 +3564,7 @@ export function AppWithVault({
   useEffect(() => {
     if (!tabPage) return;
     const subscriptions = [
-      listenPage<CardDragOver>(CARD_DRAG_OVER_EVENT, (event) => {
+      listenPage<ElementDragOver>(CARD_DRAG_OVER_EVENT, (event) => {
         const { point, thumbnail } = event.payload;
         const row = point ? collectionRowAt(point.x, point.y) : null;
         setRemoteDropRowKey(row);
@@ -3573,7 +3573,7 @@ export function AppWithVault({
         // the open collection takes a thumbnail's card, as its own does.
         setRemoteFeedOver(row === null && point !== null && thumbnail && openCollectionAt(point.x, point.y) !== null);
       }),
-      listenPage<CardDragDrop>(CARD_DRAG_DROP_EVENT, (event) => {
+      listenPage<ElementDragDrop>(CARD_DRAG_DROP_EVENT, (event) => {
         setRemoteDropRowKey(null);
         setRemoteFeedOver(false);
         setRemoteSearchOver(false);
@@ -3590,7 +3590,7 @@ export function AppWithVault({
         const open = thumbnail ? openCollectionAt(point.x, point.y) : null;
         if (open !== null) attachRemoteToOpenRef.current(slugs, open);
       }),
-      listenPage<CardTabsConfirm>(CARD_TABS_CONFIRM_EVENT, (event) => setCardTabsAsked(event.payload.count)),
+      listenPage<ElementTabsConfirm>(CARD_TABS_CONFIRM_EVENT, (event) => setCardTabsAsked(event.payload.count)),
     ];
     return () => {
       for (const subscription of subscriptions) void subscription.then((unlisten) => unlisten(), () => undefined);
@@ -3770,7 +3770,7 @@ export function AppWithVault({
 
   // ── Block navigation ──────────────────────────────────────────────────────
 
-  const handleBlockClick = useCallback((block: LightBlock) => {
+  const handleBlockClick = useCallback((block: LightElement) => {
     openDetailBlock(block);
   }, [openDetailBlock]);
 
@@ -4064,7 +4064,7 @@ export function AppWithVault({
       ))
       .map((ch) => ({
         tag: ch.tag,
-        count: tagCounts.get(ch.tag) ?? ch.block_count,
+        count: tagCounts.get(ch.tag) ?? ch.element_count,
       }));
 
     return applyPendingTagOrder(pages, pendingTagOrder);
@@ -4454,8 +4454,8 @@ export function AppWithVault({
             source_slug: payload.sourceSlug,
             target_tag: channel.tag,
             selected_text: payload.selectedText,
-            first_block_start: payload.firstBlockStart,
-            first_block_end: payload.firstBlockEnd,
+            first_markdown_block_start: payload.firstBlockStart,
+            first_markdown_block_end: payload.firstBlockEnd,
             source_body_hash: payload.sourceBodyHash,
             source_range: payload.sourceRange ?? null,
           });
@@ -4581,7 +4581,7 @@ export function AppWithVault({
     // Shown for the keyboard, it goes only as the focus leaves it (SPEC_KEYBOARD.md, М8).
     if (!sidebarOpenedForKeyboard) closeSidebarOverlay();
   }, [closeSidebarOverlay, handleScrollToTop, sidebarOpenedForKeyboard]);
-  const handleSidebarOpenBlock = useCallback((block: IndexedBlock) => {
+  const handleSidebarOpenBlock = useCallback((block: IndexedElement) => {
     openDetailBlock(block);
     closeSidebarOverlay();
   }, [closeSidebarOverlay, openDetailBlock]);
@@ -4673,7 +4673,7 @@ export function AppWithVault({
   /// (SPEC_FRONTEND.md, «Бросок миниатюры в открытую коллекцию»).
   const handleCardDropOnOpenCollection = useCallback(
     async (slug: string, tag: string) => {
-      let card: IndexedBlock | null;
+      let card: IndexedElement | null;
       try {
         card = await getBlock(slug);
       } catch (err) {
@@ -4825,8 +4825,8 @@ export function AppWithVault({
           source_slug: payload.sourceSlug,
           target_tag: tag,
           selected_text: payload.selectedText,
-          first_block_start: payload.firstBlockStart,
-          first_block_end: payload.firstBlockEnd,
+          first_markdown_block_start: payload.firstBlockStart,
+          first_markdown_block_end: payload.firstBlockEnd,
           source_body_hash: payload.sourceBodyHash,
           source_range: payload.sourceRange ?? null,
         });
@@ -4855,8 +4855,8 @@ export function AppWithVault({
         const block = await deleteTextSelection({
           source_slug: payload.sourceSlug,
           selected_text: payload.selectedText,
-          first_block_start: payload.firstBlockStart,
-          first_block_end: payload.firstBlockEnd,
+          first_markdown_block_start: payload.firstBlockStart,
+          first_markdown_block_end: payload.firstBlockEnd,
           source_body_hash: payload.sourceBodyHash,
         });
         setSelectedBlock((current) => (
@@ -4885,7 +4885,7 @@ export function AppWithVault({
       const data = event.active.data.current as ({
         type?: string;
         slug?: string;
-        block?: LightBlock;
+        block?: LightElement;
       } & Partial<BlockDragData> & Partial<MediaAssetDragPayload> & Partial<MineTextSelectionDragPayload>) | undefined;
       if (data?.type === "media_asset") {
         setActiveDragMediaAsset({
@@ -5184,7 +5184,7 @@ export function AppWithVault({
   );
 
   const handlePrepareDeleteSelectedBlocks = useCallback(
-    (slugs: string[]): Promise<DeleteBlocksPlan> => prepareDeleteBlocks(slugs),
+    (slugs: string[]): Promise<DeleteElementsPlan> => prepareDeleteBlocks(slugs),
     [],
   );
 
@@ -5242,7 +5242,7 @@ export function AppWithVault({
   }, []);
 
   const performDeleteBlock = useCallback(
-    async (slug: string, deleteUnusedMedia: boolean, offeredMedia: DeleteBlockMedia[]) => {
+    async (slug: string, deleteUnusedMedia: boolean, offeredMedia: DeleteElementMedia[]) => {
       // The open card closes when it is the one deleted. A card deleted from
       // a row over it (a related note, a search result) leaves it open.
       if (selectedBlockRef.current?.slug === slug) {
@@ -5287,7 +5287,7 @@ export function AppWithVault({
   );
 
   const handleRenameBlock = useCallback(
-    async (block: LightBlock | IndexedBlock, newStem: string) => {
+    async (block: LightElement | IndexedElement, newStem: string) => {
       const result = await renameBlockFile(block.slug, newStem);
       // The editor's session of the note follows it before the open card
       // does (SPEC_EDITING.md, Л4.8).
@@ -5317,7 +5317,7 @@ export function AppWithVault({
   );
 
   const handleCheckFileName = useCallback(
-    (block: LightBlock | IndexedBlock, newStem: string) => checkBlockRename(block.slug, newStem),
+    (block: LightElement | IndexedElement, newStem: string) => checkBlockRename(block.slug, newStem),
     [],
   );
 
@@ -5749,7 +5749,7 @@ export function AppWithVault({
   // The open card's body, full page or in its window over the right part
   // (SPEC_ELEMENT_PEEK.md, О8): the same card sized by the window or its frame.
   const renderDetail = (
-    block: LightBlock | IndexedBlock,
+    block: LightElement | IndexedElement,
     isClosing: boolean,
     sizedBy: "window" | "frame",
   ) => (
@@ -6175,7 +6175,7 @@ export function AppWithVault({
             (selectedBlock && selectedBlock.slug === currentSlug ? selectedBlock : null)
             ?? renamingBlock;
           if (!current) {
-            throw { kind: "block_not_found", slug: currentSlug } as const;
+            throw { kind: "element_not_found", slug: currentSlug } as const;
           }
           await handleRenameBlock(current, newStem);
           setRenamingBlock(null);
@@ -6387,7 +6387,7 @@ export function AppWithVault({
 // ─── Route context ─────────────────────────────────────────────────────────
 
 interface RouteContext {
-  blocks: LightBlock[];
+  blocks: LightElement[];
   vaultPath: string;
   thumbsRootPath?: string;
   thumbVersions: ReadonlyMap<string, number>;
@@ -6406,26 +6406,26 @@ interface RouteContext {
   keyboardNavigationDisabled: boolean;
   restoreFocusSlug: string | null;
   restoreFocusSequence: number;
-  onBlockClick: (block: LightBlock) => void;
-  onOpenBlockElsewhere?: (block: LightBlock, newWindow: boolean) => void;
+  onBlockClick: (block: LightElement) => void;
+  onOpenBlockElsewhere?: (block: LightElement, newWindow: boolean) => void;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
   onCreateAndAssign: (tag: string, blockSlug: string) => void;
   onLoadBlockTags: (slugs: string[]) => Promise<Map<string, string[]>>;
   onBatchSetTag: (slugs: string[], tag: string, connected: boolean) => MembershipAnswer;
   onCreateAndAssignBatch: (tag: string, slugs: string[]) => void | Promise<unknown>;
-  onPrepareDeleteSelectedBlocks: (slugs: string[]) => Promise<DeleteBlocksPlan>;
+  onPrepareDeleteSelectedBlocks: (slugs: string[]) => Promise<DeleteElementsPlan>;
   onDeleteSelectedBlocks: DeleteSelectionAction;
   onMergeSelectedBlocks: (orderedSlugs: string[]) => void | Promise<void>;
   onGroupSelectionStart?: () => void;
   onCardMenuOpenChange?: (slug: string, open: boolean) => void;
-  onRequestRename: (block: LightBlock | IndexedBlock) => void;
+  onRequestRename: (block: LightElement | IndexedElement) => void;
   onRequestDelete: (slug: string) => void;
   onColumnCountChange: (count: number) => void;
   hasMoreBlocks: boolean;
   loadingMoreBlocks: boolean;
   onLoadMoreBlocks: () => void;
-  onOpenBlock: (block: LightBlock | IndexedBlock) => void;
-  onOpenCardMenu: (block: LightBlock | IndexedBlock, point: { x: number; y: number }) => void;
+  onOpenBlock: (block: LightElement | IndexedElement) => void;
+  onOpenCardMenu: (block: LightElement | IndexedElement, point: { x: number; y: number }) => void;
   hoverPreviewFrozen: boolean;
   onNavigateCollection: (collectionRef?: string) => void;
   /// The collection's commands from its pill in the graph: the sidebar's and

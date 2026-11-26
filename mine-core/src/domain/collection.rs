@@ -4,7 +4,7 @@
 // `Mine Collections` frontmatter field. Runtime identity is the wikilink
 // target, not a normalized tag.
 
-use crate::domain::block::{parse_markdown_document, DateTime};
+use crate::domain::element::{parse_markdown_document, DateTime};
 use crate::domain::collection_order;
 use crate::domain::source_patch::{
     body_of, is_top_level_key, properties_layout, replace_top_level_key, source_shape,
@@ -31,9 +31,9 @@ pub fn normalize_collection_ref(raw: &str) -> String {
 /// Membership is written as `[[Каталоги]]` — a wikilink target, which Obsidian
 /// resolves by name anywhere in the vault. The document's slug, on the other
 /// hand, is its path: once collections live in their own folder it becomes
-/// `Collections/Каталоги`. Registering the channel under the path while cards
+/// `Collections/Каталоги`. Registering the channel under the path while elements
 /// are tagged by the name splits one collection into two — an empty one from
-/// the document and a real one from the cards.
+/// the document and a real one from the elements.
 pub fn collection_ref_from_slug(slug: &str) -> String {
     let normalized = normalize_collection_ref(slug);
     normalized
@@ -77,8 +77,8 @@ pub fn link_names_collection(link: &str, collection_ref: &str, page_slug: Option
             || page_slug.is_some_and(|page| link == normalize_collection_ref(page)))
 }
 
-/// The link a card keeps when its collection is renamed, in the form the
-/// card wrote it: the new ref for a link by ref, the page's new path for a
+/// The link an element keeps when its collection is renamed, in the form the
+/// element wrote it: the new ref for a link by ref, the page's new path for a
 /// link by path (К4). `None` for a link to another collection.
 #[must_use]
 pub fn renamed_collection_link(
@@ -126,16 +126,19 @@ pub struct CollectionPage {
     #[serde(default)]
     pub position: Option<i64>,
     /// `saved_at` as the page holds it, nothing substituted
-    /// ([`crate::domain::block::written_saved_at`]).
+    /// ([`crate::domain::element::written_saved_at`]).
     #[serde(default)]
     pub saved_at: Option<String>,
 }
 
-/// One collection of a space: the reference cards use and how many name it.
+/// One collection of a space: the reference elements use and how many name it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct CollectionCount {
     pub tag: String,
-    pub block_count: usize,
+    /// The name of clipper protocol 1, which answers a collection list with
+    /// it, until part Ч4 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+    #[serde(rename = "block_count")]
+    pub element_count: usize,
 }
 
 /// The collections of a space from its notes alone, by the rule the index
@@ -143,8 +146,8 @@ pub struct CollectionCount {
 /// К1 and К9), so the list is the collection pages in the order of
 /// collections ([`collection_order::arrange`], SPEC_COLLECTION_ORDER.md, КП4)
 /// by `order`, the space's order file (`None` without a usable one), each
-/// with how many cards are in it; a page no card names counts 0.
-/// `memberships` holds each card's `Mine Collections`; a link whose name has
+/// with how many elements are in it; a page no element names counts 0.
+/// `memberships` holds each element's `Mine Collections`; a link whose name has
 /// no page is in no list and no count. A space read without an index (the
 /// browser folder) lists the same collections in the same order the app
 /// does.
@@ -176,8 +179,8 @@ pub fn list_collections(
         page_of_link.insert(fact.name.clone(), fact.name.clone());
     }
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for card in memberships {
-        let collections: BTreeSet<&String> = card
+    for element in memberships {
+        let collections: BTreeSet<&String> = element
             .iter()
             .filter_map(|raw| page_of_link.get(&normalize_collection_ref(raw)))
             .collect();
@@ -188,7 +191,7 @@ pub fn list_collections(
     collection_order::arrange(&facts, order)
         .into_iter()
         .map(|tag| CollectionCount {
-            block_count: counts.get(&tag).copied().unwrap_or(0),
+            element_count: counts.get(&tag).copied().unwrap_or(0),
             tag,
         })
         .collect()
@@ -267,7 +270,7 @@ pub(crate) fn patch_collections_yaml(
         field: MINE_COLLECTIONS_FIELD,
     };
     match properties_layout(yaml) {
-        PropertiesLayout::Block => Ok(patch_block_collections(yaml, collections)),
+        PropertiesLayout::BlockStyle => Ok(patch_block_style_collections(yaml, collections)),
         PropertiesLayout::Flow(mapping) => {
             let patched = if collections.is_empty() && !mapping.has_key(LEGACY_TAGS_FIELD) {
                 // Removing the entry would take a comment beside it out; an
@@ -287,8 +290,8 @@ pub(crate) fn patch_collections_yaml(
 /// The key that held membership before `Mine Collections`.
 const LEGACY_TAGS_FIELD: &str = "tags";
 
-/// Membership in block-style properties: the block of the key is replaced.
-fn patch_block_collections(yaml: &str, collections: &[String]) -> String {
+/// Membership in block-style properties: the lines of the key are replaced.
+fn patch_block_style_collections(yaml: &str, collections: &[String]) -> String {
     let newline = if yaml.contains("\r\n") { "\r\n" } else { "\n" };
     let lines: Vec<&str> = yaml.split_inclusive('\n').collect();
     let has_legacy_tags = lines.iter().any(|line| is_top_level_key(line, LEGACY_TAGS_FIELD));
@@ -340,7 +343,7 @@ fn verify_membership_patch(
             intended.push(collection_ref);
         }
     }
-    if read.block.frontmatter.tags != intended {
+    if read.element.frontmatter.tags != intended {
         return Err(round_trip(MINE_COLLECTIONS_FIELD));
     }
     Ok(())
@@ -398,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn patch_collections_frontmatter_keeps_comments_of_the_membership_block() {
+    fn patch_collections_frontmatter_keeps_comments_of_the_membership_lines() {
         let input = "---\nMine Collections: # boards\n  - \"[[Design]]\" # main\n  # archived: Old board\n  - \"[[Research]]\"\nrating: 5\n---\nBody";
         let output = patch_collections_frontmatter(
             input,
@@ -455,14 +458,14 @@ mod tests {
             Ok(serde_yaml::Value::Mapping(mapping)) => mapping,
             other => panic!("the properties are not valid YAML ({other:?}):\n{note}"),
         };
-        let parsed = crate::domain::block::parse_markdown_document(
+        let parsed = crate::domain::element::parse_markdown_document(
             "Note",
             note,
-            crate::domain::block::DateTime::new("2026-01-01").unwrap(),
+            crate::domain::element::DateTime::new("2026-01-01").unwrap(),
         )
         .unwrap();
         assert_eq!(parsed.origin, "partial_frontmatter", "{note}");
-        (properties, parsed.block.frontmatter.tags)
+        (properties, parsed.element.frontmatter.tags)
     }
 
     #[test]
@@ -602,7 +605,7 @@ mod tests {
     }
 
     /// К1 and К9 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): only pages are
-    /// collections, empty ones with a count of 0; names cards link without a
+    /// collections, empty ones with a count of 0; names elements link without a
     /// page are in no list and no count.
     #[test]
     fn collections_list_only_pages_in_manual_order() {
@@ -621,18 +624,18 @@ mod tests {
             vec![
                 // Without a file a page without `position` is unknown and
                 // stands above the others (SPEC_COLLECTION_ORDER.md, КП4).
-                CollectionCount { tag: "Empty".into(), block_count: 0 },
-                CollectionCount { tag: "Art".into(), block_count: 0 },
-                CollectionCount { tag: "Travel".into(), block_count: 2 },
+                CollectionCount { tag: "Empty".into(), element_count: 0 },
+                CollectionCount { tag: "Art".into(), element_count: 0 },
+                CollectionCount { tag: "Travel".into(), element_count: 2 },
             ]
         );
-        // Cards alone make no collection.
+        // Elements alone make no collection.
         assert!(list_collections(&[], &memberships, None).is_empty());
     }
 
     /// К4 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): a link by the page's path,
     /// `[[Collections/Travel]]`, names the page Obsidian opens for it, so the
-    /// card is in that collection, listed under the page's own name; a card
+    /// element is in that collection, listed under the page's own name; an element
     /// naming it both ways counts once.
     #[test]
     fn a_link_by_the_page_path_is_a_membership_under_the_page_name() {
@@ -649,9 +652,9 @@ mod tests {
         assert_eq!(
             list_collections(&pages, &memberships, None),
             vec![
-                CollectionCount { tag: "Travel".into(), block_count: 2 },
-                CollectionCount { tag: "A/Design".into(), block_count: 1 },
-                CollectionCount { tag: "B/Design".into(), block_count: 0 },
+                CollectionCount { tag: "Travel".into(), element_count: 2 },
+                CollectionCount { tag: "A/Design".into(), element_count: 1 },
+                CollectionCount { tag: "B/Design".into(), element_count: 0 },
             ]
         );
     }
@@ -712,10 +715,10 @@ mod tests {
 
     #[test]
     fn collection_ref_uses_the_document_name_not_its_folder() {
-        // Cards tag themselves `[[Каталоги]]`, so a collection whose document
+        // Elements tag themselves `[[Каталоги]]`, so a collection whose document
         // moved into a folder must keep answering to that name. Registering it
         // under the path split one collection into two in the sidebar: an empty
-        // one from the document, a populated one from the cards.
+        // one from the document, a populated one from the elements.
         assert_eq!(collection_ref_from_slug("Collections/Каталоги"), "Каталоги");
         assert_eq!(collection_ref_from_slug("a/b/c/Design"), "Design");
         assert_eq!(collection_ref_from_slug("Каталоги"), "Каталоги");

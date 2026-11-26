@@ -43,7 +43,7 @@ pub const SIDEBAR_OVERLAY_STRIP_PX: u32 = 40;
 pub const WINDOW_MIN_WIDTH_PX: u32 = 390;
 /// Narrowest the feed gets beside the sidebar (`F_min`): always the window's
 /// narrowest, one value for both (user's decision of 16.10.2026, instead of
-/// the smallest card and two side insets, 304).
+/// the smallest element and two side insets, 304).
 pub const APP_MAIN_MIN_WIDTH_PX: u32 = WINDOW_MIN_WIDTH_PX;
 /// The sidebar over the feed of the narrowest window (`S_min`): the
 /// narrowest window less the strip (user's decision of 16.10.2026;
@@ -290,7 +290,7 @@ pub enum TabSpace {
 pub struct TabView {
     pub location: TabLocation,
     pub mode: MainViewMode,
-    pub open_card: Option<OpenCard>,
+    pub open_element: Option<OpenElement>,
     pub scroll_anchor: Option<ScrollAnchor>,
     pub collection_filter: String,
 }
@@ -300,7 +300,7 @@ impl Default for TabView {
         Self {
             location: TabLocation::Everything,
             mode: MainViewMode::Grid,
-            open_card: None,
+            open_element: None,
             scroll_anchor: None,
             collection_filter: String::new(),
         }
@@ -313,8 +313,8 @@ impl Default for TabView {
 pub enum TabLocation {
     Everything,
     Collection { tag: String },
-    /// The cards of one author, named as written on the card the person came
-    /// from; compared by `card_association::author_key`
+    /// The elements of one author, named as written on the element the person came
+    /// from; compared by `element_association::author_key`
     /// (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»).
     Author { author: String },
 }
@@ -339,20 +339,20 @@ pub enum MainViewMode {
     Graph,
 }
 
-/// The card open in a tab. A session saved before 07.10.2026 also holds the
-/// card's `link_mode`, the All / Connected filter removed with its switch;
+/// The element open in a tab. A session saved before 07.10.2026 also holds the
+/// element's `link_mode`, the All / Connected filter removed with its switch;
 /// reading ignores it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-pub struct OpenCard {
+pub struct OpenElement {
     pub slug: String,
-    /// The card's visible title, the tab's label while it is open (В47).
+    /// The element's visible title, the tab's label while it is open (В47).
     /// Kept so an unloaded tab is labelled without its page; empty in a
-    /// session saved before labels named cards.
+    /// session saved before labels named elements.
     #[serde(default)]
     pub title: String,
 }
 
-/// The first card whose top edge is at or below the feed's top edge, and
+/// The first element whose top edge is at or below the feed's top edge, and
 /// how far below.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct ScrollAnchor {
@@ -494,7 +494,7 @@ impl SavedWindows {
 
     /// Put `tabs` into `window` from `index` on (clamped to the end), in
     /// their order, and make `tabs[visible]` the visible one, or keep the
-    /// visible tab with `None`: a new tab at the end shows (В51), cards
+    /// visible tab with `None`: a new tab at the end shows (В51), elements
     /// dropped on the tab bar do not (В86, decision of 16.11.2026). Every new
     /// tab opens with the sidebar of the tab that was visible (В56). Returns
     /// whether anything was added: the window exists, `tabs` is not empty
@@ -993,7 +993,9 @@ pub fn parse(text: &str) -> Result<SavedWindows, ReadIssue> {
             found: head.version,
         });
     }
-    serde_json::from_str(text).map_err(|_| ReadIssue::Corrupt)
+    let mut saved: serde_json::Value = serde_json::from_str(text).map_err(|_| ReadIssue::Corrupt)?;
+    mine_core::legacy_names::rename_keys(&mut saved, mine_core::legacy_names::SAVED_WINDOWS_KEYS);
+    serde_json::from_value(saved).map_err(|_| ReadIssue::Corrupt)
 }
 
 #[cfg(test)]
@@ -1120,16 +1122,32 @@ mod tests {
     }
 
     #[test]
-    fn an_open_card_saved_with_the_removed_link_mode_still_reads() {
-        let card: OpenCard =
+    fn an_open_element_saved_with_the_removed_link_mode_still_reads() {
+        let element: OpenElement =
             serde_json::from_str(r#"{"slug":"Cards/Kura","link_mode":"linked","title":"Kura"}"#)
-                .expect("a card saved before 07.10.2026 reads");
+                .expect("an element saved before 07.10.2026 reads");
         assert_eq!(
-            card,
-            OpenCard { slug: "Cards/Kura".to_owned(), title: "Kura".to_owned() }
+            element,
+            OpenElement { slug: "Cards/Kura".to_owned(), title: "Kura".to_owned() }
         );
-        let written = serde_json::to_string(&card).expect("the card writes");
+        let written = serde_json::to_string(&element).expect("the element writes");
         assert!(!written.contains("link_mode"));
+    }
+
+    /// ЭН-Т6: a tab saved before 25.11.2026 names its open element by the
+    /// old key; it reads, and the file is written with `open_element`.
+    #[test]
+    fn a_tab_saved_with_the_old_name_of_its_open_element_reads() {
+        let mut fresh = SavedWindows::fresh(TabSpace::Picker, WindowId("w".into()), TabId("t".into()), &screen());
+        fresh.windows[0].tabs[0].view.open_element =
+            Some(OpenElement { slug: "Cards/Kura".to_owned(), title: "Kura".to_owned() });
+        let (old, new) = mine_core::legacy_names::SAVED_WINDOWS_KEYS[0];
+        let text = serde_json::to_string(&fresh).expect("the windows write").replace(new, old);
+        assert!(text.contains(old));
+        let read = parse(&text).expect("the old file reads");
+        assert_eq!(read.windows[0].tabs[0].view.open_element, fresh.windows[0].tabs[0].view.open_element);
+        let written = serde_json::to_string(&read).expect("the windows write");
+        assert!(written.contains(new) && !written.contains(old));
     }
 
     fn screen() -> Vec<ScreenArea> {
@@ -1528,12 +1546,12 @@ mod tests {
         model.windows[0].tabs.iter().map(|tab| tab.id.0.clone()).collect()
     }
 
-    fn card_tab(id: &str, slug: &str) -> NewTab {
+    fn element_tab(id: &str, slug: &str) -> NewTab {
         NewTab {
             id: TabId(id.into()),
             space: TabSpace::Space { vault_id: "x".into() },
             view: TabView {
-                open_card: Some(OpenCard {
+                open_element: Some(OpenElement {
                     slug: slug.into(),
                     title: slug.into(),
                 }),
@@ -1542,17 +1560,17 @@ mod tests {
         }
     }
 
-    /// В86 (decisions of 15.11.2026 and 16.11.2026): cards dropped on the bar
-    /// become tabs from the slot on in the order given, the grabbed card's
+    /// В86 (decisions of 15.11.2026 and 16.11.2026): elements dropped on the bar
+    /// become tabs from the slot on in the order given, the grabbed element's
     /// first, on the placeholder's slot; the tab that was visible stays so;
     /// each takes the sidebar of the visible tab. А, Б, В in the feed's
     /// order, В grabbed: В, А, Б.
     #[test]
-    fn dropped_cards_become_tabs_at_the_slot_with_the_grabbed_one_first_and_the_visible_tab_kept() {
+    fn dropped_elements_become_tabs_at_the_slot_with_the_grabbed_one_first_and_the_visible_tab_kept() {
         let shown_sidebar = SidebarLayout { width_px: 300, collapsed: true };
         let mut model = saved(vec![window("w1", vec![tab("a", "x"), tab("b", "x"), tab("c", "x")], "b")]);
         model.windows[0].tabs[1].sidebar = Some(shown_sidebar);
-        let tabs = vec![card_tab("v", "three"), card_tab("a1", "one"), card_tab("b1", "two")];
+        let tabs = vec![element_tab("v", "three"), element_tab("a1", "one"), element_tab("b1", "two")];
         assert!(model.insert_tabs(&WindowId("w1".into()), 1, tabs, None));
         assert_eq!(order(&model), vec!["a", "v", "a1", "b1", "b", "c"]);
         assert_eq!(model.windows[0].active_tab, TabId("b".into()));
@@ -1560,21 +1578,21 @@ mod tests {
             assert_eq!(model.windows[0].tab_sidebar(&TabId(id.into())), shown_sidebar);
         }
         assert_eq!(
-            model.tab(&TabId("v".into())).and_then(|tab| tab.view.open_card.as_ref()).map(|card| card.slug.as_str()),
+            model.tab(&TabId("v".into())).and_then(|tab| tab.view.open_element.as_ref()).map(|element| element.slug.as_str()),
             Some("three"),
         );
     }
 
     #[test]
-    fn dropped_cards_past_the_last_tab_go_to_the_end() {
+    fn dropped_elements_past_the_last_tab_go_to_the_end() {
         let mut model = saved(vec![window("w1", vec![tab("a", "x"), tab("b", "x")], "a")]);
-        assert!(model.insert_tabs(&WindowId("w1".into()), 9, vec![card_tab("n", "one")], None));
+        assert!(model.insert_tabs(&WindowId("w1".into()), 9, vec![element_tab("n", "one")], None));
         assert_eq!(order(&model), vec!["a", "b", "n"]);
-        assert!(model.insert_tabs(&WindowId("w1".into()), 0, vec![card_tab("m", "two")], None));
+        assert!(model.insert_tabs(&WindowId("w1".into()), 0, vec![element_tab("m", "two")], None));
         assert_eq!(order(&model), vec!["m", "a", "b", "n"]);
         assert_eq!(model.windows[0].active_tab, TabId("a".into()));
         // A new tab at the end shows (В51).
-        assert!(model.insert_tabs(&WindowId("w1".into()), 9, vec![card_tab("t", "three")], Some(0)));
+        assert!(model.insert_tabs(&WindowId("w1".into()), 9, vec![element_tab("t", "three")], Some(0)));
         assert_eq!(model.windows[0].active_tab, TabId("t".into()));
     }
 
@@ -1582,9 +1600,9 @@ mod tests {
     fn nothing_is_added_without_a_window_tabs_or_a_tab_to_show() {
         let mut model = saved(vec![window("w1", vec![tab("a", "x")], "a")]);
         let before = model.clone();
-        assert!(!model.insert_tabs(&WindowId("gone".into()), 0, vec![card_tab("n", "one")], None));
+        assert!(!model.insert_tabs(&WindowId("gone".into()), 0, vec![element_tab("n", "one")], None));
         assert!(!model.insert_tabs(&WindowId("w1".into()), 0, Vec::new(), None));
-        assert!(!model.insert_tabs(&WindowId("w1".into()), 0, vec![card_tab("n", "one")], Some(1)));
+        assert!(!model.insert_tabs(&WindowId("w1".into()), 0, vec![element_tab("n", "one")], Some(1)));
         assert_eq!(model, before);
     }
 

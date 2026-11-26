@@ -1,4 +1,4 @@
-//! Download Media for a card's source video: start, cancel, status.
+//! Download Media for an element's source video: start, cancel, status.
 //!
 //! Each command waits for the space's lock through `tab_layout`, so none runs
 //! on the main thread (SPEC_INTEGRATION.md, «Команды записи вне главного
@@ -21,7 +21,7 @@ pub fn start_source_video_download(
         .map_err(CommandError::Internal)
 }
 
-/// Cancel the card's download. A tab without a space has nothing to cancel.
+/// Cancel the element's download. A tab without a space has nothing to cancel.
 #[tauri::command(async)]
 pub fn cancel_source_video_download(
     webview: tauri::Webview,
@@ -35,7 +35,7 @@ pub fn cancel_source_video_download(
     Ok(())
 }
 
-/// The last known state of the card's download; none without a space or a
+/// The last known state of the element's download; none without a space or a
 /// download in this session.
 #[tauri::command(async)]
 pub fn source_video_download_status(

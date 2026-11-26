@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { ReadOnlyCardPreview } from "@/components/Card";
 import { getBlock, resolveNoteLink } from "@/lib/commands";
 import { logFailure } from "@/lib/appLog";
-import type { IndexedBlock } from "@/types";
+import type { IndexedElement } from "@/types";
 import { actOnReadingElement, clickEvent } from "./readingIntents";
 
 /** A note embed's card: as wide as the previews of related notes, the graph
@@ -15,7 +15,7 @@ export const NOTE_EMBED_LOOKUP_FAILED_TITLE = "Could not find the embedded note"
 /** What a note embed knows of its target. */
 export type NoteEmbedLookup =
   | { state: "loading" }
-  | { state: "found"; block: IndexedBlock }
+  | { state: "found"; block: IndexedElement }
   | { state: "missing" };
 
 const LOADING: NoteEmbedLookup = { state: "loading" };
@@ -85,7 +85,7 @@ export class NoteEmbedLookups {
     const targets = [...this.queued];
     this.queued.clear();
     const generation = this.generation;
-    const blocks = new Map<string, Promise<IndexedBlock | null>>();
+    const blocks = new Map<string, Promise<IndexedElement | null>>();
     const blockOf = (slug: string) => {
       let block = blocks.get(slug);
       if (!block) {

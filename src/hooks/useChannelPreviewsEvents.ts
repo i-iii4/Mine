@@ -10,7 +10,7 @@
 // its own dedup logic, which produced three independent writers with
 // divergent predicates. Newly-saved blocks could be missed (initial
 // snapshot didn't include them, thumb:updated only patches existing
-// entries, block:added ran before the thumb file existed). The derived-
+// entries, element:added ran before the thumb file existed). The derived-
 // state approach collapses the race surface to a single writer.
 //
 // `versionsRef` is kept — on `thumb:updated` we bump the per-slug

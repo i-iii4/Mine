@@ -1,7 +1,7 @@
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 type DisplayTitleBlock = Pick<
-  LightBlock,
+  LightElement,
   "slug" | "fallback_label" | "content_heading" | "display_title" | "title"
 >;
 
@@ -28,7 +28,7 @@ export function getDisplayTitle(block: DisplayTitleBlock): string | null {
  * decision of 05.10.2026, SPEC_SEARCH.md): the backend's `title` match field
  * is this very text, so its ranges index it.
  */
-export function getFileName(block: Pick<LightBlock, "slug">): string {
+export function getFileName(block: Pick<LightElement, "slug">): string {
   return block.slug.slice(block.slug.lastIndexOf("/") + 1) || block.slug;
 }
 
@@ -43,7 +43,7 @@ export function getNavigationLabel(block: DisplayTitleBlock): string {
  * shown: the open card does not show them over its content either (user's
  * decision of 02.10.2026). Both stay the card's accessible name.
  */
-export function getMediaOwnTitle(block: Pick<LightBlock, "content_heading">): string | null {
+export function getMediaOwnTitle(block: Pick<LightElement, "content_heading">): string | null {
   return block.content_heading?.trim() || null;
 }
 

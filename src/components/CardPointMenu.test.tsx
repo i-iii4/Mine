@@ -6,7 +6,7 @@
 // dropdown off the point of the click (SPEC_MENU_WINDOW.md, МО68).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { CardPointMenu } from "./CardHoverMenu";
 
 vi.mock("@/lib/commands", () => ({
@@ -16,8 +16,8 @@ vi.mock("@/lib/commands", () => ({
 const BLOCK = {
   id: 1,
   slug: "card",
-  card_kind: "media",
-  block_type: "image",
+  element_kind: "media",
+  frontmatter_type: "image",
   title: "Card",
   display_title: "Card",
   fallback_label: "Card",
@@ -41,7 +41,7 @@ const BLOCK = {
   thumb_mtime: 0,
   related_notes: [],
   tags: [],
-} as unknown as LightBlock;
+} as unknown as LightElement;
 
 function renderMenu() {
   render(

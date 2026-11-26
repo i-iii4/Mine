@@ -35,8 +35,8 @@ import type {
   GraphOptions,
   GraphScope,
   GraphSnapshot,
-  IndexedBlock,
-  LightBlock,
+  IndexedElement,
+  LightElement,
   ProjectionRevision,
 } from "@/types";
 import {
@@ -107,7 +107,7 @@ export interface GraphViewProps {
   currentCollection?: string;
   vaultPath: string;
   thumbsRootPath?: string;
-  loadedBlocks: LightBlock[];
+  loadedBlocks: LightElement[];
   thumbVersions: ReadonlyMap<string, number>;
   graphPreferences: GraphPreferences;
   /// Where a collection opened by a switch enters when the graph on screen
@@ -119,8 +119,8 @@ export interface GraphViewProps {
   detailOpen?: boolean;
   loadSnapshot?: (scope: GraphScope, options: GraphOptions) => Promise<GraphSnapshot>;
   acceptSnapshotRevision?: (revision: ProjectionRevision) => boolean;
-  onOpenBlock: (block: LightBlock | IndexedBlock) => void;
-  onOpenCardMenu: (block: LightBlock | IndexedBlock, point: GraphCardMenuPoint) => void;
+  onOpenBlock: (block: LightElement | IndexedElement) => void;
+  onOpenCardMenu: (block: LightElement | IndexedElement, point: GraphCardMenuPoint) => void;
   onNavigateCollection: (collectionRef?: string) => void;
   /// Renames the collection `tag` to the typed name by the sidebar's and the
   /// top row's command; a refused name rejects. Resolves to the collection's
@@ -662,7 +662,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
 
   useEffect(() => {
     if (!selectedSlug) return;
-    const nodeId = `card:${selectedSlug}`;
+    const nodeId = `element:${selectedSlug}`;
     if (!graphData.nodes.some((node) => node.id === nodeId)) return;
     setSelectedNodeId(nodeId);
     pendingCenterNodeIdRef.current = nodeId;
@@ -701,7 +701,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     if (!renderThumbnails) return;
     const cache = imageCacheRef.current;
     for (const node of graphData.nodes) {
-      if (node.kind !== "card" || !node.slug) continue;
+      if (node.kind !== "element" || !node.slug) continue;
       // Every node gets the micro level; the heavy zoom level is fetched only
       // for what the frame actually holds, in `ensureZoomLevelInFrame`.
       const url = graphThumbnailUrl(
@@ -796,7 +796,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
 
     const cache = imageCacheRef.current;
     for (const node of graphData.nodes) {
-      if (node.kind !== "card" || !node.slug || !hasNodePosition(node)) continue;
+      if (node.kind !== "element" || !node.slug || !hasNodePosition(node)) continue;
       const point = graph.graph2ScreenCoords(node.x, node.y);
       const margin = GRAPH_ZOOM_LEVEL_MARGIN_PX;
       if (
@@ -986,7 +986,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
 
   // The one preview window, as the sidebar's and the open card's panel's
   // (SPEC_ELEMENT_STATES.md, С7.11). It stands by the node and moves with it.
-  const previewWindow = useHoverPreviewWindow<GraphPreviewTarget, LightBlock | IndexedBlock>({
+  const previewWindow = useHoverPreviewWindow<GraphPreviewTarget, LightElement | IndexedElement>({
     intent: nodePointer,
     readCard: async (slug) => loadedBlocksBySlug.get(slug) ?? getBlock(slug),
     place: (target, height, moment) => {
@@ -1058,8 +1058,8 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     const node = nodeUnderPointerRef.current;
     reportCollectionUnderPointer(node?.kind === "collection" ? node.id : null);
     setHoveredCollectionId(node?.kind === "collection" ? node.id : null);
-    setHoveredCardId(node?.kind === "card" ? node.id : null);
-    previewWindow.pointer(node?.kind === "card" && node.slug ? { key: node.id, slug: node.slug } : null);
+    setHoveredCardId(node?.kind === "element" ? node.id : null);
+    previewWindow.pointer(node?.kind === "element" && node.slug ? { key: node.id, slug: node.slug } : null);
   }, [previewWindow, reportCollectionUnderPointer]);
 
   // A node being dragged answers nothing, and the answer in place clears at
@@ -1306,7 +1306,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
     const graph = graphRef.current;
     const container = containerRef.current;
     const state = peekSourceStateRef.current;
-    const node = state.nodes.find((candidate) => candidate.id === `card:${slug}`);
+    const node = state.nodes.find((candidate) => candidate.id === `element:${slug}`);
     if (!graph || !container || !node || !hasNodePosition(node)) return null;
     const box = container.getBoundingClientRect();
     const point = graph.graph2ScreenCoords(node.x, node.y);

@@ -79,7 +79,7 @@ fn read_payload() -> Result<ClipboardPayload, CommandError> {
     Ok(ClipboardPayload::Empty)
 }
 
-/// Save clipboard bitmap bytes as a temporary PNG the block importer can copy
+/// Save clipboard bitmap bytes as a temporary PNG the element importer can copy
 /// from. TIFF (the common interchange type) is transcoded; PNG is written as
 /// is. The OS owns the temp directory's lifetime.
 #[cfg(target_os = "macos")]

@@ -496,7 +496,7 @@ arrives ([SPEC_KEYBOARD.md](SPEC_KEYBOARD.md)).
 
 ### Что было (проверка по коду 11.10.2026)
 
-- `delete_blocks(slugs)` в `src-tauri/src/commands/blocks.rs` удаляет только
+- `delete_elements(slugs)` в `src-tauri/src/commands/elements.rs` удаляет только
   `.md` выбранных карточек и никогда не трогает медиа, а удаление одного
   элемента предлагает удалить медиа, которыми пользуется только он.
 - Одна выделенная карточка по Backspace идёт групповым путём и теряет это
@@ -526,7 +526,7 @@ Grid (`DeleteSelectionWindow`, новый на каждый запрос). Св�
 
 ### План
 
-Бэкенд строит общий план всего выделения, как `prepare_delete_block` для
+Бэкенд строит общий план всего выделения, как `prepare_delete_element` для
 одного элемента: из индекса, без чтения заметок с диска (решение пользователя
 11.10.2026: окно ждёт план и открывается сразу в своей ширине).
 
@@ -552,17 +552,17 @@ pub struct DeleteBlocksOutcome {
     pub removed: usize,
     /// Медиа выделения, которые удаление оставило, потому что ими пользуется
     /// невыбранная заметка по индексу или по сверке с диском; как
-    /// `DeleteBlockOutcome::kept_media`. Предложенные окном среди них
+    /// `DeleteElementOutcome::kept_media`. Предложенные окном среди них
     /// выбирает окно (`keptOfferedMedia`). Заполняется только при
     /// `delete_unused_media = true`.
     pub kept_media: Vec<DeleteBlockMedia>,
 }
 ```
 
-`prepare_delete_blocks(slugs) -> Result<DeleteBlocksPlan, CommandError>`:
+`prepare_delete_elements(slugs) -> Result<DeleteElementsPlan, CommandError>`:
 
 1. Медиа каждой выбранной карточки собираются тем же сборщиком, что у одного
-   элемента (`collect_delete_media_for_block`), и объединяются по абсолютному
+   элемента (`collect_delete_media_for_element`), и объединяются по абсолютному
    пути.
 2. Кто ещё пользуется файлом, читается из индекса так же, как у одного
    элемента (`list_note_file_mentions`), но исключаются все выбранные
@@ -588,12 +588,12 @@ CommandError>`, одна команда вне потока интерфейса
    называет неиспользуемыми, сверяются с заметками на диске
    (`media_users_on_disk`, пропуская все выбранные `.md`); файл, которым
    пользуется заметка на диске, переходит в `kept_media` и остаётся. Так же
-   поступает удаление одного элемента (`build_delete_block_plan`). Окно
+   поступает удаление одного элемента (`build_delete_element_plan`). Окно
    передаёт `offered_media`, и уходят ровно показанные им файлы: файл,
    ставший ненужным, пока окно было открыто, остаётся на месте (решение
    пользователя 13.10.2026, SPEC_DEEP_AUDIT.md, Е1.12).
 2. `delete_unused_media = false`: медиа не трогаются, разбор ссылок всего
-   пространства не выполняется (быстрый путь `delete_blocks_inner`, прежде
+   пространства не выполняется (быстрый путь `delete_elements_inner`, прежде
    единственный путь временной версии).
 3. Все `.md` выбранных карточек и подходящие медиа уходят в Корзину одной
    `StagedSourceMutation` с подавлением наблюдателя; строки индекса
@@ -601,7 +601,7 @@ CommandError>`, одна команда вне потока интерфейса
    не тронут.
 4. После фиксации убираются превью и звук статей удалённых карточек.
 5. Удаление одного элемента с `Keep media` по-прежнему идёт через
-   `delete_blocks_inner` с одним именем и `delete_unused_media = false`.
+   `delete_elements_inner` с одним именем и `delete_unused_media = false`.
 
 ### Окно
 
@@ -699,7 +699,7 @@ previews through the coalesced refresh queue instead of blocking the open menu
 with `reloadAllSnapshots()`.
 
 All the selected cards change in one backend command,
-`set_blocks_membership(slugs, tag, connected)` (`commands/tags.rs`): one
+`set_elements_membership(slugs, tag, connected)` (`commands/tags.rs`): one
 source mutation, every card or none. A card already as asked is not written,
 a card whose file is gone is skipped, connecting needs the collection's page
 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7), and one card that cannot take the
@@ -780,8 +780,8 @@ Frontend tests must cover:
   коллекций выделения после ответа `false` возвращается к прежнему виду
   (`CollectionPicker.test.tsx`).
 
-Rust tests (`commands/blocks.rs`) must cover `prepare_delete_blocks` and
-`delete_blocks`:
+Rust tests (`commands/elements.rs`) must cover `prepare_delete_elements` and
+`delete_elements`:
 
 - медиа, общее только внутри выделения, попадает в `unused_media` один раз и
   удаляется при `delete_unused_media = true`;

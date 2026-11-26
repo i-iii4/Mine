@@ -25,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import type { IndexedBlock, LightBlock, MenuAction, MenuAnswer, MenuOpener, MenuSpec, MenuWidgetAction, TagCount } from "@/types";
+import type { IndexedElement, LightElement, MenuAction, MenuAnswer, MenuOpener, MenuSpec, MenuWidgetAction, TagCount } from "@/types";
 import { collectionRefLabel } from "@/lib/collections";
 import { isSafeUrl } from "@/lib/assets";
 import { MenuSpecView, menuSurfaceClass, type MenuDispatch } from "./MenuSpecView";
@@ -49,7 +49,7 @@ import { lastInputIsKey } from "@/lib/motionInput";
 import { currentInputAt, type MenuPanelSession } from "@/lib/menuPanelSource";
 import { usePanelMenu } from "@/hooks/usePanelMenu";
 
-interface CardMenuActionsProps<TBlock extends LightBlock | IndexedBlock> {
+interface CardMenuActionsProps<TBlock extends LightElement | IndexedElement> {
   block: TBlock;
   vaultPath: string;
   tags: TagCount[];
@@ -60,7 +60,7 @@ interface CardMenuActionsProps<TBlock extends LightBlock | IndexedBlock> {
   onRequestDelete: (slug: string) => void;
 }
 
-interface CardMoreMenuProps<TBlock extends LightBlock | IndexedBlock> extends CardMenuActionsProps<TBlock> {
+interface CardMoreMenuProps<TBlock extends LightElement | IndexedElement> extends CardMenuActionsProps<TBlock> {
   className?: string;
   onOpenChange?: (open: boolean) => void;
   openRequestSequence?: number;
@@ -76,14 +76,14 @@ interface CardMoreMenuProps<TBlock extends LightBlock | IndexedBlock> extends Ca
   plateOf?: ComponentProps<typeof DropdownMenuContent>["plateOf"];
 }
 
-interface CardPointMenuProps<TBlock extends LightBlock | IndexedBlock> extends CardMenuActionsProps<TBlock> {
+interface CardPointMenuProps<TBlock extends LightElement | IndexedElement> extends CardMenuActionsProps<TBlock> {
   x: number;
   y: number;
   openRequestSequence: number;
   onOpenChange?: (open: boolean) => void;
 }
 
-interface CardMenuDropdownContentProps<TBlock extends LightBlock | IndexedBlock>
+interface CardMenuDropdownContentProps<TBlock extends LightElement | IndexedElement>
   extends CardMenuActionsProps<TBlock> {
   menuOpen: boolean;
   /** The menu stands at a point, its corner on it, not off a button's plate. */
@@ -93,7 +93,7 @@ interface CardMenuDropdownContentProps<TBlock extends LightBlock | IndexedBlock>
   onKeyDownCapture?: (event: ReactKeyboardEvent) => void;
 }
 
-type CardHoverMenuProps = CardMenuActionsProps<LightBlock>;
+type CardHoverMenuProps = CardMenuActionsProps<LightElement>;
 type CardHoverMenuPropsWithState = CardHoverMenuProps & {
   openMoreMenuRequestSequence?: number;
   hoverEnabled?: boolean;
@@ -227,12 +227,12 @@ const POINT_OPENER: MenuOpener = { kind: "point" };
 
 /** What a card menu acts on: the card's own menu props and the app's check
  *  of a new collection's name. */
-type CardPanelCard<TBlock extends LightBlock | IndexedBlock> = CardMenuActionsProps<TBlock> & {
+type CardPanelCard<TBlock extends LightElement | IndexedElement> = CardMenuActionsProps<TBlock> & {
   checkName: CollectionNameCheck | undefined;
 };
 
 /** What Connect's picker acts on: the card and its collections' handlers. */
-type CardPickerTarget = Pick<CardPanelCard<LightBlock | IndexedBlock>, "block" | "onToggleTag" | "onCreateAndAssign" | "checkName">;
+type CardPickerTarget = Pick<CardPanelCard<LightElement | IndexedElement>, "block" | "onToggleTag" | "onCreateAndAssign" | "checkName">;
 
 /** Which of the card's menus: the whole menu of `More`, the right click and
  *  ⌘K, or Connect's picker alone, the card's `+`. */
@@ -242,7 +242,7 @@ type CardMenuKind = "menu" | "connect";
  *  keeps its identity while no table is active. */
 const NO_TABLE_COMMANDS: readonly CardMenuTableCommand[] = [];
 
-function knownMembership(block: LightBlock | IndexedBlock): string[] {
+function knownMembership(block: LightElement | IndexedElement): string[] {
   return "tags" in block ? block.tags : block.collections;
 }
 
@@ -255,7 +255,7 @@ function activeTableCommands(slug: string): readonly CardMenuTableCommand[] {
  *  the page's menu and the panel's draw. */
 function cardSpec(
   kind: CardMenuKind,
-  { block, tags, currentTag }: Pick<CardMenuActionsProps<LightBlock | IndexedBlock>, "block" | "tags" | "currentTag">,
+  { block, tags, currentTag }: Pick<CardMenuActionsProps<LightElement | IndexedElement>, "block" | "tags" | "currentTag">,
   selectedTags: readonly string[],
   tableCommands: readonly CardMenuTableCommand[],
 ): MenuSpec {
@@ -287,7 +287,7 @@ async function actOnPicker({ block, onToggleTag, onCreateAndAssign, checkName }:
 
 /** Carry out a choice made in a card's menu with the card's own handlers:
  *  the menu on the page and the menu in the panel both come here. */
-async function actOnCard<TBlock extends LightBlock | IndexedBlock>(card: CardPanelCard<TBlock>, action: MenuAction): Promise<MenuAnswer> {
+async function actOnCard<TBlock extends LightElement | IndexedElement>(card: CardPanelCard<TBlock>, action: MenuAction): Promise<MenuAnswer> {
   const { block } = card;
   if (action.kind === "run") {
     const tableCommand = cardMenuTableCommand(action.id);
@@ -319,7 +319,7 @@ async function actOnCard<TBlock extends LightBlock | IndexedBlock>(card: CardPan
  *  While `open`, the card's file is read for its collections (Е6.12). */
 function useCardSpec(
   kind: CardMenuKind,
-  { block, tags, currentTag }: Pick<CardMenuActionsProps<LightBlock | IndexedBlock>, "block" | "tags" | "currentTag">,
+  { block, tags, currentTag }: Pick<CardMenuActionsProps<LightElement | IndexedElement>, "block" | "tags" | "currentTag">,
   open: boolean,
 ): MenuSpec {
   // The collections the feed knows, then what the file says (Е6.12).
@@ -346,7 +346,7 @@ function CardMenuPanelUpdates({
   block,
   tags,
   currentTag,
-}: { session: MenuPanelSession; kind: CardMenuKind } & Pick<CardMenuActionsProps<LightBlock | IndexedBlock>, "block" | "tags" | "currentTag">) {
+}: { session: MenuPanelSession; kind: CardMenuKind } & Pick<CardMenuActionsProps<LightElement | IndexedElement>, "block" | "tags" | "currentTag">) {
   const spec = useCardSpec(kind, { block, tags, currentTag }, true);
   const first = useRef(true);
   useEffect(() => {
@@ -365,7 +365,7 @@ function CardMenuPanelUpdates({
  * description the panel draws (`MenuSpecView`), its choices run with the
  * card's own handlers.
  */
-function CardMenuRows<TBlock extends LightBlock | IndexedBlock>({
+function CardMenuRows<TBlock extends LightElement | IndexedElement>({
   menuOpen,
   onKeyDownCapture,
   onTableCommand,
@@ -392,7 +392,7 @@ function CardMenuRows<TBlock extends LightBlock | IndexedBlock>({
 
 /** A card's menu on the page: the surface of a dropdown with the card
  *  menu's entries in it. */
-function CardMenuDropdownContent<TBlock extends LightBlock | IndexedBlock>({
+function CardMenuDropdownContent<TBlock extends LightElement | IndexedElement>({
   menuOpen,
   onCloseAutoFocus,
   onKeyDownCapture,
@@ -426,7 +426,7 @@ function CardMenuDropdownContent<TBlock extends LightBlock | IndexedBlock>({
   );
 }
 
-export function CardMoreMenu<TBlock extends LightBlock | IndexedBlock>({
+export function CardMoreMenu<TBlock extends LightElement | IndexedElement>({
   block,
   vaultPath,
   tags,
@@ -550,7 +550,7 @@ export function CardMoreMenu<TBlock extends LightBlock | IndexedBlock>({
   );
 }
 
-export function CardPointMenu<TBlock extends LightBlock | IndexedBlock>({
+export function CardPointMenu<TBlock extends LightElement | IndexedElement>({
   x,
   y,
   openRequestSequence,
@@ -617,7 +617,7 @@ export function CardPointMenu<TBlock extends LightBlock | IndexedBlock>({
 }
 
 /** The handle of `CardPointMenuHost`. */
-export interface CardPointMenuHandle<TBlock extends LightBlock | IndexedBlock = LightBlock | IndexedBlock> {
+export interface CardPointMenuHandle<TBlock extends LightElement | IndexedElement = LightElement | IndexedElement> {
   /** Open `block`'s menu at `point` of the page. */
   open: (block: TBlock, point: { x: number; y: number }) => void;
   /** Take the menu away. */
@@ -636,7 +636,7 @@ export interface CardPointMenuHandle<TBlock extends LightBlock | IndexedBlock = 
  * menu is open or not: React's trial run of its mount in StrictMode finds
  * no menu to close.
  */
-export function CardPointMenuHost<TBlock extends LightBlock | IndexedBlock = LightBlock | IndexedBlock>({
+export function CardPointMenuHost<TBlock extends LightElement | IndexedElement = LightElement | IndexedElement>({
   handleRef,
   onOpenChange,
   ...card
@@ -986,7 +986,7 @@ export function CardConnectMenu({
   onOpenChange,
   onCloseAutoFocus,
   children,
-}: Pick<CardMenuActionsProps<LightBlock | IndexedBlock>, "block" | "tags" | "currentTag" | "onToggleTag" | "onCreateAndAssign"> & {
+}: Pick<CardMenuActionsProps<LightElement | IndexedElement>, "block" | "tags" | "currentTag" | "onToggleTag" | "onCreateAndAssign"> & {
   className?: string;
   onOpenChange?: (open: boolean) => void;
   /** Where focus goes when the picker closes; the button by default. */
@@ -1001,7 +1001,7 @@ export function CardConnectMenu({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const checkName = useCollectionNameCheck(undefined);
   // What the picker's choices act on when they come: the props as they stand.
-  const targetRef = useRef<CardPickerTarget & Pick<CardMenuActionsProps<LightBlock | IndexedBlock>, "tags" | "currentTag">>({ block, tags, currentTag, onToggleTag, onCreateAndAssign, checkName });
+  const targetRef = useRef<CardPickerTarget & Pick<CardMenuActionsProps<LightElement | IndexedElement>, "tags" | "currentTag">>({ block, tags, currentTag, onToggleTag, onCreateAndAssign, checkName });
   targetRef.current = { block, tags, currentTag, onToggleTag, onCreateAndAssign, checkName };
   const closeRef = useRef<() => void>(() => undefined);
   const onPage = open && panel.session === null;

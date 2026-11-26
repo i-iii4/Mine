@@ -134,7 +134,7 @@ beforeEach(() => {
   vi.useFakeTimers(INTENT_TIMERS);
   vi.mocked(invoke).mockClear();
   vi.mocked(invoke).mockImplementation(async (command, args) => (
-    command === "get_block" ? indexedBlock({ slug: (args as { slug: string }).slug }) : null
+    command === "get_element" ? indexedBlock({ slug: (args as { slug: string }).slug }) : null
   ));
 });
 afterEach(() => {
@@ -158,7 +158,7 @@ describe.each<MotionLevel>(["full", "minimal", "off"])("the window over a collec
     expect(shown?.querySelector("[data-collection-preview-name]")).toHaveTextContent("alpha");
     expect(shown?.querySelector("[data-collection-preview-count]")).toHaveTextContent("12 elements");
     // The collection's window reads nothing: no card is asked for.
-    expect(invoke).not.toHaveBeenCalledWith("get_block", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("get_element", expect.anything());
   });
 
   it("shows fewer rows for a short collection, and Everything's with the space's count", async () => {

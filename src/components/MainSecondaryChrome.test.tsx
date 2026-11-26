@@ -3,18 +3,18 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { getGraphPreferences, reloadGraphPreferences } from "@/lib/graphPreferences";
 import { MainSecondaryTopBar } from "./MainSecondaryChrome";
-import type { IndexedBlock, LightBlock, MainViewMode, RenameBlockError } from "@/types";
+import type { IndexedElement, LightElement, MainViewMode, RenameElementError } from "@/types";
 
 vi.mock("@tauri-apps/api/event", () => ({
   emit: vi.fn(() => Promise.resolve()),
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));
 
-const BLOCK: LightBlock = {
+const BLOCK: LightElement = {
   id: 1,
   slug: "nogal-house",
-  block_type: "article",
-  card_kind: "article",
+  frontmatter_type: "article",
+  element_kind: "article",
   title: null,
   content_heading: null,
   display_title: "Nogal House",
@@ -38,10 +38,10 @@ const BLOCK: LightBlock = {
 };
 
 function bar(
-  detailBlock: LightBlock | null,
+  detailBlock: LightElement | null,
   viewMode: MainViewMode = "grid",
-  onRenameFile: (block: LightBlock | IndexedBlock, newStem: string) => Promise<void> = vi.fn(),
-  onCheckFileName: (block: LightBlock | IndexedBlock, newStem: string) => Promise<RenameBlockError | null> =
+  onRenameFile: (block: LightElement | IndexedElement, newStem: string) => Promise<void> = vi.fn(),
+  onCheckFileName: (block: LightElement | IndexedElement, newStem: string) => Promise<RenameElementError | null> =
     vi.fn(() => Promise.resolve(null)),
   onDetailCollapse?: () => void,
 ) {
@@ -110,7 +110,7 @@ describe("MainSecondaryTopBar", () => {
   });
 
   it("renames the card's file in place: leaving the field saves, Escape keeps the name", async () => {
-    const onRenameFile = vi.fn<(block: LightBlock | IndexedBlock, newStem: string) => Promise<void>>()
+    const onRenameFile = vi.fn<(block: LightElement | IndexedElement, newStem: string) => Promise<void>>()
       .mockResolvedValue(undefined);
     renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", onRenameFile);
 
@@ -177,7 +177,7 @@ describe("MainSecondaryTopBar", () => {
   });
 
   it("does nothing more on the rest of a double click than open the field", () => {
-    const onRenameFile = vi.fn<(block: LightBlock | IndexedBlock, newStem: string) => Promise<void>>();
+    const onRenameFile = vi.fn<(block: LightElement | IndexedElement, newStem: string) => Promise<void>>();
     renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", onRenameFile);
 
     const name = screen.getByTitle("Nogal House");
@@ -206,7 +206,7 @@ describe("MainSecondaryTopBar", () => {
   });
 
   it("says under the name why a typed name would be refused", async () => {
-    const onCheckFileName = vi.fn((_block: LightBlock | IndexedBlock, stem: string) => Promise.resolve<RenameBlockError | null>(
+    const onCheckFileName = vi.fn((_block: LightElement | IndexedElement, stem: string) => Promise.resolve<RenameElementError | null>(
       stem.includes("#")
         ? { kind: "invalid_filename", reason: "A name cannot contain \\ : # ^ | [ or ]." }
         : null,
@@ -229,7 +229,7 @@ describe("MainSecondaryTopBar", () => {
   });
 
   it("keeps the field, the cursor and the typed name when Enter is refused", async () => {
-    const onRenameFile = vi.fn<(block: LightBlock | IndexedBlock, newStem: string) => Promise<void>>()
+    const onRenameFile = vi.fn<(block: LightElement | IndexedElement, newStem: string) => Promise<void>>()
       .mockRejectedValue({ kind: "name_taken", requested: "Cards/Taken" });
     renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", onRenameFile);
     fireEvent.click(screen.getByTitle("Nogal House"));
@@ -250,7 +250,7 @@ describe("MainSecondaryTopBar", () => {
   });
 
   it("returns the old name when a refused name is left, its reason staying a moment", async () => {
-    const onRenameFile = vi.fn<(block: LightBlock | IndexedBlock, newStem: string) => Promise<void>>()
+    const onRenameFile = vi.fn<(block: LightElement | IndexedElement, newStem: string) => Promise<void>>()
       .mockRejectedValue({ kind: "name_taken", requested: "Cards/Taken" });
     renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", onRenameFile);
     fireEvent.click(screen.getByTitle("Nogal House"));
@@ -268,7 +268,7 @@ describe("MainSecondaryTopBar", () => {
   });
 
   it("ends the edit when another card takes the path, saving nothing", () => {
-    const onRenameFile = vi.fn<(block: LightBlock | IndexedBlock, newStem: string) => Promise<void>>();
+    const onRenameFile = vi.fn<(block: LightElement | IndexedElement, newStem: string) => Promise<void>>();
     const { rerender } = renderBar({ ...BLOCK, slug: "Cards/Nogal House" }, "grid", onRenameFile);
     fireEvent.click(screen.getByTitle("Nogal House"));
     fireEvent.change(screen.getByRole("textbox", { name: "Rename file" }), { target: { value: "Casa" } });

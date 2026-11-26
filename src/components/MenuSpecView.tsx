@@ -105,7 +105,7 @@ function CollectionPickerView({
   const tags = useMemo(() => widget.collections.map(({ name, count }) => ({ tag: name, count })), [widget.collections]);
   return (
     <CollectionPicker
-      blockSlug={widget.card}
+      blockSlug={widget.element}
       selectedTags={widget.selected}
       tags={tags}
       currentTag={widget.current ?? undefined}
@@ -136,7 +136,7 @@ function BatchCollectionPickerView({
 }) {
   const connect = useCallback(
     (_cards: string[], collection: string, connected: boolean) =>
-      dispatch({ kind: "widget", id, action: { kind: "connect_cards", collection, connected } }).then((answer) =>
+      dispatch({ kind: "widget", id, action: { kind: "connect_elements", collection, connected } }).then((answer) =>
         answer === null ? false : answer.kind === "membership" && answer.made !== null ? answer.made : undefined),
     [dispatch, id],
   );
@@ -151,10 +151,10 @@ function BatchCollectionPickerView({
     [dispatch, id],
   );
   const tags = useMemo(() => widget.collections.map(({ name, count }) => ({ tag: name, count })), [widget.collections]);
-  const lookup = useMemo(() => new Map(widget.cards.map((card) => [card, widget.in_all])), [widget.cards, widget.in_all]);
+  const lookup = useMemo(() => new Map(widget.elements.map((card) => [card, widget.in_all])), [widget.elements, widget.in_all]);
   return (
     <BatchCollectionPicker
-      selectedSlugs={widget.cards}
+      selectedSlugs={widget.elements}
       tags={tags}
       tagLookup={lookup}
       onBatchSetTag={connect}
@@ -165,7 +165,7 @@ function BatchCollectionPickerView({
   );
 }
 
-type NewCardPickerWidget = Extract<MenuWidget, { kind: "new_card_picker" }>;
+type NewCardPickerWidget = Extract<MenuWidget, { kind: "new_element_picker" }>;
 
 /** The picker of a new card's collection: a choice leaves as the widget's
  *  action, and the picker shows why the card could not be made. A choice
@@ -181,7 +181,7 @@ function NewCardPickerView({
 }) {
   const choose = useCallback(
     (collection: string | null, create: boolean) =>
-      dispatch({ kind: "widget", id, action: { kind: "create_card", collection, new_collection: create } }).then((answer) =>
+      dispatch({ kind: "widget", id, action: { kind: "create_element", collection, new_collection: create } }).then((answer) =>
         answer?.kind === "failed" ? answer.message : null),
     [dispatch, id],
   );
@@ -249,7 +249,7 @@ function WidgetView({
       return <CollectionPickerView id={id} widget={widget} dispatch={dispatch} onRequestClose={onRequestClose} />;
     case "batch_collection_picker":
       return <BatchCollectionPickerView id={id} widget={widget} dispatch={dispatch} onRequestClose={onRequestClose} />;
-    case "new_card_picker":
+    case "new_element_picker":
       return <NewCardPickerView id={id} widget={widget} dispatch={dispatch} />;
     case "space_list":
       return <SpaceListView id={id} widget={widget} dispatch={dispatch} open={open} />;

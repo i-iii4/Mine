@@ -11,12 +11,12 @@ use crate::commands::state::{
     tab_layout, ensure_vault_fresh, read_owned_projection, AppState, CommandError,
 };
 use crate::commands::tags::MembershipRewrite;
-use crate::domain::block::{
-    parse_markdown_document, serialize_block, Block, BlockType, DateTime, Frontmatter,
+use crate::domain::element::{
+    parse_markdown_document, serialize_element, ElementFile, FrontmatterType, DateTime, Frontmatter,
 };
 use crate::domain::channel::Channel;
 use crate::domain::collection::{normalize_collection_ref, validate_collection_ref};
-use crate::domain::source_patch::apply_block_changes;
+use crate::domain::source_patch::apply_element_changes;
 use crate::domain::vault::{name_problem, normalize_typed_name, VaultLayout};
 #[cfg(test)]
 use crate::storage::db;
@@ -39,12 +39,12 @@ pub struct ChannelDto {
     /// (SPEC_COLLECTION_ORDER.md, КП11).
     pub position: i64,
     pub created_at: String,
-    /// Number of blocks with this tag.
-    pub block_count: usize,
+    /// Number of elements with this tag.
+    pub element_count: usize,
 }
 
 impl ChannelDto {
-    fn from_channel(channel: &Channel, block_count: usize) -> Self {
+    fn from_channel(channel: &Channel, element_count: usize) -> Self {
         Self {
             tag: channel.tag.clone(),
             description: channel.description.clone(),
@@ -52,7 +52,7 @@ impl ChannelDto {
             icon: channel.icon.clone(),
             position: channel.position,
             created_at: channel.created_at.as_str().to_string(),
-            block_count,
+            element_count,
         }
     }
 }
@@ -62,16 +62,16 @@ pub struct TaxonomySnapshot {
     pub generation: projection::ProjectionRevision,
     pub tags: Vec<index::TagCount>,
     pub channels: Vec<ChannelDto>,
-    pub total_blocks: usize,
-    /// Which collections each card is in, from the same projection revision
+    pub total_elements: usize,
+    /// Which collections each element is in, from the same projection revision
     /// as `tags`. See SPEC_ELEMENT_STATES.md, С3 and С4.
-    pub memberships: Vec<BlockCollection>,
+    pub memberships: Vec<ElementCollection>,
 }
 
-/// One card in one collection.
+/// One element in one collection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
-pub struct BlockCollection {
-    pub block_id: i64,
+pub struct ElementCollection {
+    pub element_id: i64,
     pub tag: String,
 }
 
@@ -97,10 +97,10 @@ pub async fn list_taxonomy_snapshot(
                             generation,
                             tags: index::get_all_tags(conn)?,
                             channels: load_channels(conn)?,
-                            total_blocks: index::count_grid_blocks(conn)?,
-                            memberships: crate::storage::block_queries::list_block_collections(conn)?
+                            total_elements: index::count_grid_elements(conn)?,
+                            memberships: crate::storage::element_queries::list_element_collections(conn)?
                                 .into_iter()
-                                .map(|(block_id, tag)| BlockCollection { block_id, tag })
+                                .map(|(element_id, tag)| ElementCollection { element_id, tag })
                                 .collect(),
                         })
                     },
@@ -118,7 +118,7 @@ pub async fn list_taxonomy_snapshot(
             "done tags={} channels={} total={}",
             snapshot.tags.len(),
             snapshot.channels.len(),
-            snapshot.total_blocks
+            snapshot.total_elements
         ),
     );
     Ok(snapshot)
@@ -150,7 +150,7 @@ pub fn create_channel(webview: tauri::Webview, state: State<'_, AppState>, tag: 
 }
 
 /// The name of a collection made with none typed (decisions of 16.11.2026:
-/// the sidebar's `+` with an empty filter, a card dropped on the filter).
+/// the sidebar's `+` with an empty filter, an element dropped on the filter).
 pub const UNTITLED_COLLECTION_NAME: &str = "Untitled Collection";
 
 /// The first free untitled name, by the project's rule for a taken name
@@ -262,13 +262,13 @@ pub(crate) fn create_channel_inner(
     // (SPEC_COLLECTION_ORDER.md, КП5).
     channel.page_saved_at = Some(dt);
 
-    let block = channel_to_block(&channel);
+    let element = channel_to_element(&channel);
     // Existing documents keep their paths; new ones follow the configured layout.
     let source_slug = vault.new_collection_slug(&channel.tag);
-    let path = vault.block_path(&source_slug);
+    let path = vault.element_path(&source_slug);
     let staged = StagedSourceMutation::stage(vec![SourceFileWrite::create(
         path,
-        serialize_block(&block).into_bytes(),
+        serialize_element(&element).into_bytes(),
     )])
     .map_err(CommandError::from)?;
     staged
@@ -277,7 +277,7 @@ pub(crate) fn create_channel_inner(
         })
         .map_err(CommandError::from)?;
 
-    // Get block count for this tag
+    // Get element count for this tag
     let tags = index::get_all_tags(conn)?;
     let count = tags
         .iter()
@@ -337,18 +337,18 @@ pub(crate) fn rename_channel_inner(
 /// Whether the note `slug` is a collection page: its file says
 /// `type: channel`. A missing file is no page.
 pub(crate) fn is_collection_page(vault: &VaultLayout, slug: &str) -> Result<bool, CommandError> {
-    let path = vault.block_path(slug);
+    let path = vault.element_path(slug);
     if !path.is_file() {
         return Ok(false);
     }
-    let (read_slug, content) = files::read_block_file(vault, &path)?;
+    let (read_slug, content) = files::read_element_file(vault, &path)?;
     let parsed = parse_markdown_document(&read_slug, &content, file_saved_at(&path))
         .map_err(|error| CommandError::Internal(error.to_string()))?;
-    Ok(parsed.block.frontmatter.block_type == BlockType::Channel)
+    Ok(parsed.element.frontmatter.frontmatter_type == FrontmatterType::Channel)
 }
 
 /// Rename the collection whose page is the note `page_slug` to the name
-/// `new_stem` gives, the way a card's rename names it (a bare name stays in
+/// `new_stem` gives, the way an element's rename names it (a bare name stays in
 /// the page's folder). A collection page renamed as a note is its collection
 /// renamed, membership included (SPEC_DEEP_AUDIT.md, Н2, Е1.5). Returns the
 /// page's new slug.
@@ -385,7 +385,7 @@ struct CollectionRenamed {
 }
 
 /// Bring the index up to the files before a collection mutation reads the
-/// collection's members and pages from it: a card connected in Obsidian
+/// collection's members and pages from it: an element connected in Obsidian
 /// while nothing watched the space is a member, as its file says
 /// (SPEC_DEEP_AUDIT.md, Н2). Notes the pass cannot read, or whose contents
 /// are in iCloud, stay as the index held them (SPEC_CLOUD_STORAGE.md, Х12);
@@ -423,7 +423,7 @@ fn rename_membership(tags: &mut Vec<String>, old: (&str, &str), new: (&str, &str
 
 /// The rename over an index already brought up to the files.
 ///
-/// The page moves and the notes that link it are rewritten by the card
+/// The page moves and the notes that link it are rewritten by the element
 /// rename's own plan (`plan_note_move`: wikilinks and Markdown links in the
 /// text, `Mine Related Notes`, SPEC_AUDIT_FIXES.md, Ф3), with the members'
 /// `Mine Collections` renamed in the same pass; a member the index knows that
@@ -461,36 +461,36 @@ fn rename_reconciled_collection(
     let retag = |tags: &mut Vec<String>| {
         rename_membership(tags, (&normalized_old, &old_slug), (&normalized_new, &new_slug));
     };
-    let mut planned = crate::commands::blocks::plan_note_move(conn, vault, &old_slug, &new_slug, &retag)
+    let mut planned = crate::commands::elements::plan_note_move(conn, vault, &old_slug, &new_slug, &retag)
         .map_err(|error| CommandError::Internal(error.to_string()))?;
     let mut reached: std::collections::BTreeSet<std::path::PathBuf> =
         planned.iter().map(|write| write.original_path.clone()).collect();
     // Members name the collection by its name or by its page's path (К4).
-    let mut members = index::list_blocks_by_tag(conn, &normalized_old)?;
-    members.extend(index::list_blocks_by_tag(conn, &old_slug)?);
+    let mut members = index::list_elements_by_tag(conn, &normalized_old)?;
+    members.extend(index::list_elements_by_tag(conn, &old_slug)?);
     for member in members {
         if member.slug.is_empty() {
             continue;
         }
-        let path = vault.block_path(&member.slug);
+        let path = vault.element_path(&member.slug);
         if !reached.insert(path.clone()) {
             continue;
         }
-        let (read_slug, content) = files::read_block_file(vault, &path)?;
+        let (read_slug, content) = files::read_element_file(vault, &path)?;
         let before = parse_markdown_document(&read_slug, &content, file_saved_at(&path))
             .map_err(|error| CommandError::Internal(error.to_string()))?
-            .block;
-        let mut block = before.clone();
-        retag(&mut block.frontmatter.tags);
-        if block.frontmatter.tags == before.frontmatter.tags {
+            .element;
+        let mut element = before.clone();
+        retag(&mut element.frontmatter.tags);
+        if element.frontmatter.tags == before.frontmatter.tags {
             continue;
         }
-        planned.push(crate::commands::blocks::PlannedBlockWrite {
+        planned.push(crate::commands::elements::PlannedElementWrite {
             original_path: path.clone(),
             target_path: path,
             source: content,
             before,
-            block,
+            element,
         });
     }
 
@@ -504,7 +504,7 @@ fn rename_reconciled_collection(
     let mut writes = Vec::with_capacity(planned.len());
     let mut written = Vec::with_capacity(planned.len());
     for write in &planned {
-        let patched = apply_block_changes(&write.source, &write.before, &write.block).map_err(|_| {
+        let patched = apply_element_changes(&write.source, &write.before, &write.element).map_err(|_| {
             CommandError::FrontmatterNotWritable {
                 path: write.original_path.display().to_string(),
             }
@@ -595,7 +595,7 @@ fn channel_dto(conn: &rusqlite::Connection, channel: &Channel) -> Result<Channel
 // ─── Names ──────────────────────────────────────────────────────────────────
 //
 // A collection's name follows the rules of every name the user types (the
-// card's file name too, `name_problem`), and a refusal says why in words the
+// element's file name too, `name_problem`), and a refusal says why in words the
 // sidebar shows under the name (05.10.2026).
 
 /// A collection name the user typed, normalized, or why it is refused.
@@ -723,12 +723,12 @@ impl CollectionRename {
         let to = from
             .parent()
             .map(|parent| parent.join(&file_name))
-            .unwrap_or_else(|| vault.block_path(&new));
+            .unwrap_or_else(|| vault.element_path(&new));
         let slug = vault
             .slug_for_path(&to)
             .map_err(|error| CommandError::Internal(error.to_string()))?;
-        // A note already there (a card of that name in the folder) keeps its
-        // file: the page moves to a free name only, as a card's file does.
+        // A note already there (an element of that name in the folder) keeps its
+        // file: the page moves to a free name only, as an element's file does.
         // The page's own name in other letter case finds the page itself
         // where the disk ignores case, and is free (06.10.2026).
         if (to.exists() && !files::names_same_entry(&from, &to)) || index::slug_exists(conn, &slug)? {
@@ -766,10 +766,10 @@ pub struct PreviewItem {
     /// refetches when the file changes on disk (e.g. Phase 2 worker
     /// overwrites a PNG placeholder with a decoded JPEG).
     pub mtime: u64,
-    /// True if the thumb file exists on disk. False means the block was
+    /// True if the thumb file exists on disk. False means the element was
     /// just saved and Phase 1/2 hasn't produced a thumb yet. Frontend
     /// renders a neutral placeholder tile for `has_thumb=false` so the
-    /// card never collapses to empty space. Renamed from camelCase at
+    /// element never collapses to empty space. Renamed from camelCase at
     /// the serde boundary via the struct default (snake_case in JSON).
     pub has_thumb: bool,
 }
@@ -780,19 +780,19 @@ pub struct ChannelPreviewsSnapshot {
     pub previews: HashMap<String, Vec<PreviewItem>>,
 }
 
-/// Every card with a thumbnail per collection, newest first, and under
-/// `__all__` every such card of the space: the whole list, never a page of it
+/// Every element with a thumbnail per collection, newest first, and under
+/// `__all__` every such element of the space: the whole list, never a page of it
 /// (SPEC_SIDEBAR_STRIP.md, ЛМ1). A strip draws as many as its width shows. A
-/// known collection without such cards has its key with an empty list, so the
+/// known collection without such elements has its key with an empty list, so the
 /// page tells "no thumbnails" from "not read yet".
 pub(crate) fn channel_previews(
     conn: &rusqlite::Connection,
 ) -> anyhow::Result<HashMap<String, Vec<PreviewItem>>> {
     let collections = index::list_channels(conn)?;
-    let all_previews = index::list_preview_blocks(conn)?;
-    let per_tag_previews = index::list_preview_blocks_by_tag(conn)?;
+    let all_previews = index::list_preview_elements(conn)?;
+    let per_tag_previews = index::list_preview_elements_by_tag(conn)?;
 
-    let to_item = |preview: &index::PreviewBlock| -> PreviewItem {
+    let to_item = |preview: &index::PreviewElement| -> PreviewItem {
         PreviewItem {
             slug: preview.slug.clone(),
             // Text-ness comes from the preview manifest, not from the
@@ -819,7 +819,7 @@ pub(crate) fn channel_previews(
 }
 
 /// Return preview items per channel for sidebar thumbnails
-/// ([`channel_previews`]): every card with a thumbnail, per collection and
+/// ([`channel_previews`]): every element with a thumbnail, per collection and
 /// under `__all__` for the whole space.
 #[tauri::command]
 pub async fn list_channel_previews(
@@ -853,13 +853,13 @@ pub async fn list_channel_previews(
 pub struct CollectionDeleted {
     /// Whether there was a collection to delete: its page or its row.
     pub deleted: bool,
-    /// Cards that still link the collection, by slug: the deletion could not
+    /// Elements that still link the collection, by slug: the deletion could not
     /// read them, or their properties cannot take the change in place. Their
     /// files are as they were; every other link is gone.
     pub kept_links: Vec<String>,
 }
 
-/// Delete a collection: take its link off every card that has it and send its
+/// Delete a collection: take its link off every element that has it and send its
 /// page to the Trash, as it was read, in one source mutation with the index
 /// (SPEC_DEEP_AUDIT.md, Н2).
 fn delete_channel_unannounced(webview: tauri::Webview, state: State<'_, AppState>, tag: String) -> Result<CollectionDeleted, CommandError> {
@@ -903,7 +903,7 @@ struct ChannelDeletion {
     page: Option<CollectionPage>,
     /// The members' links taken off, each written over the bytes it was
     /// read from.
-    members: Vec<(SourceFileWrite, crate::commands::tags::BlockProjection)>,
+    members: Vec<(SourceFileWrite, crate::commands::tags::ElementProjection)>,
     kept_links: Vec<String>,
 }
 
@@ -933,16 +933,16 @@ impl ChannelDeletion {
     fn with_members(mut self, conn: &rusqlite::Connection, vault: &VaultLayout) -> Result<Self, CommandError> {
         let page_path = self.page.as_ref().map(|page| page.path.clone());
         // Members name the collection by its name or by its page's path (К4).
-        let mut members = index::list_blocks_by_tag(conn, &self.tag)?;
+        let mut members = index::list_elements_by_tag(conn, &self.tag)?;
         if let Some(page) = &self.page {
-            members.extend(index::list_blocks_by_tag(conn, &page.slug)?);
+            members.extend(index::list_elements_by_tag(conn, &page.slug)?);
         }
         let mut seen = std::collections::BTreeSet::new();
         for member in members {
             if member.slug.is_empty() || !seen.insert(member.slug.clone()) {
                 continue;
             }
-            let path = vault.block_path(&member.slug);
+            let path = vault.element_path(&member.slug);
             if Some(&path) == page_path.as_ref() {
                 continue;
             }
@@ -968,10 +968,10 @@ impl ChannelDeletion {
         slug: &str,
         path: std::path::PathBuf,
     ) -> Result<Option<MembershipRewrite>, CommandError> {
-        let (read_slug, content) = files::read_block_file(vault, &path)?;
+        let (read_slug, content) = files::read_element_file(vault, &path)?;
         let parsed = parse_markdown_document(&read_slug, &content, file_saved_at(&path))
             .map_err(|error| CommandError::Internal(error.to_string()))?;
-        let mut collections = parsed.block.frontmatter.tags;
+        let mut collections = parsed.element.frontmatter.tags;
         let before = collections.len();
         let page_slug = self.page.as_ref().map(|page| page.slug.as_str());
         collections.retain(|collection| {
@@ -1019,7 +1019,7 @@ impl ChannelDeletion {
                     projection.upsert(index_conn, vault)?;
                 }
                 for slug in &slugs {
-                    index::remove_block(index_conn, slug)?;
+                    index::remove_element(index_conn, slug)?;
                 }
                 let removed = index::remove_channel(index_conn, &tag)?;
                 Ok(removed || !slugs.is_empty())
@@ -1055,10 +1055,10 @@ fn collection_pages_on_disk(
         .map_err(|error| CommandError::Internal(error.to_string()))?;
     let mut pages = Vec::new();
     for path in candidates {
-        let (slug, content) = files::read_block_file(vault, &path)?;
+        let (slug, content) = files::read_element_file(vault, &path)?;
         let parsed = parse_markdown_document(&slug, &content, fallback_date.clone())
             .map_err(|error| CommandError::Internal(error.to_string()))?;
-        if parsed.block.frontmatter.block_type == BlockType::Channel {
+        if parsed.element.frontmatter.frontmatter_type == FrontmatterType::Channel {
             pages.push(CollectionPage {
                 path,
                 slug,
@@ -1104,7 +1104,7 @@ fn collection_document_for_mutation(
     Ok(result)
 }
 
-/// The collection an Are.na import writes its cards into
+/// The collection an Are.na import writes its elements into
 /// (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К5).
 pub(crate) enum ImportCollection {
     /// The page of that name is there: its collection is reused.
@@ -1114,10 +1114,10 @@ pub(crate) enum ImportCollection {
     Create(String),
 }
 
-/// Where an import of a channel called `name` puts its cards: the page with
+/// Where an import of a channel called `name` puts its elements: the page with
 /// this name when there is one (found as rename and delete find it),
 /// otherwise a new page. A name the rules of a new collection refuse
-/// refuses the import of this channel, before any card is written.
+/// refuses the import of this channel, before any element is written.
 pub(crate) fn import_collection(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
@@ -1156,12 +1156,12 @@ pub(crate) fn require_collection_page(
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-/// Convert a Channel to a Block with type: channel for writing to .md file.
-fn channel_to_block(channel: &Channel) -> Block {
-    Block {
+/// Convert a Channel to an Element with type: channel for writing to .md file.
+fn channel_to_element(channel: &Channel) -> ElementFile {
+    ElementFile {
         slug: channel.tag.clone(),
         frontmatter: Frontmatter {
-            block_type: BlockType::Channel,
+            frontmatter_type: FrontmatterType::Channel,
             title: None,
             description: channel.description.clone(),
             url: None,
@@ -1235,7 +1235,7 @@ mod tests {
         std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
         for (name, position) in [("Art", 0), ("Cities", 1), ("Games", 2)] {
             std::fs::write(
-                vault.block_path(&format!("Collections/{name}")),
+                vault.element_path(&format!("Collections/{name}")),
                 format!("---\ntype: channel\nposition: {position}\nsaved_at: 2026-04-25T14:00:4{position}Z\n---\n"),
             )
             .unwrap();
@@ -1284,7 +1284,7 @@ mod tests {
         std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
         for name in ["Art", "Cities"] {
             std::fs::write(
-                vault.block_path(&format!("Collections/{name}")),
+                vault.element_path(&format!("Collections/{name}")),
                 "---\ntype: channel\nsaved_at: 2026-04-25T14:00:40Z\n---\n",
             )
             .unwrap();
@@ -1297,7 +1297,7 @@ mod tests {
         create_channel_inner(&conn, &vault, "Fresh").unwrap();
 
         assert_eq!(std::fs::read(crate::storage::collection_order::order_path(&vault)).unwrap(), order_before);
-        let page = std::fs::read_to_string(vault.block_path("Collections/Fresh")).unwrap();
+        let page = std::fs::read_to_string(vault.element_path("Collections/Fresh")).unwrap();
         assert!(!page.contains("position"), "{page}");
         assert_eq!(listed(&conn), ["Fresh", "Cities", "Art"]);
     }
@@ -1314,13 +1314,13 @@ mod tests {
         std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
         for name in ["Art", "Cities", "Games"] {
             std::fs::write(
-                vault.block_path(&format!("Collections/{name}")),
+                vault.element_path(&format!("Collections/{name}")),
                 "---\ntype: channel\n---\n",
             )
             .unwrap();
         }
         std::fs::write(
-            vault.block_path("Cards/Member"),
+            vault.element_path("Cards/Member"),
             "---\nsaved_at: 2026-04-25T14:00:40Z\nMine Collections:\n  - \"[[Cities]]\"\n---\nBody",
         )
         .unwrap();
@@ -1339,7 +1339,7 @@ mod tests {
             .collect();
         assert_eq!(after, expected);
         assert_eq!(listed(&conn), expected);
-        let member = std::fs::read_to_string(vault.block_path("Cards/Member")).unwrap();
+        let member = std::fs::read_to_string(vault.element_path("Cards/Member")).unwrap();
         assert!(member.contains("[[Towns]]"), "{member}");
     }
 
@@ -1349,14 +1349,14 @@ mod tests {
     fn a_refused_rename_leaves_the_order_file() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         std::fs::write(
-            vault.block_path("Collections/Art"),
+            vault.element_path("Collections/Art"),
             "---\ntype: channel\nsaved_at: 2026-04-25T14:00:41Z\n---\n",
         )
         .unwrap();
-        let card = "---\n  Mine Collections: [\"[[Photos]]\"]\n  saved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.block_path("Cards/Sunset"), card).unwrap();
+        let element = "---\n  Mine Collections: [\"[[Photos]]\"]\n  saved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
+        std::fs::write(vault.element_path("Cards/Sunset"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1384,7 +1384,7 @@ mod tests {
         std::fs::create_dir_all(vault.mine_dir()).unwrap();
         for name in ["Art", "Cities"] {
             std::fs::write(
-                vault.block_path(&format!("Collections/{name}")),
+                vault.element_path(&format!("Collections/{name}")),
                 "---\ntype: channel\nsaved_at: 2026-04-25T14:00:40Z\n---\n",
             )
             .unwrap();
@@ -1412,7 +1412,7 @@ mod tests {
         let vault = VaultLayout::with_derived_root(dir.path().join("space"), dir.path().join("derived"));
         std::fs::create_dir_all(vault.root()).unwrap();
         std::fs::write(
-            vault.block_path("Loose"),
+            vault.element_path("Loose"),
             "---\nsaved_at: 2026-04-25T14:00:40Z\nMine Collections:\n  - \"[[Pageless]]\"\n---\nBody",
         )
         .unwrap();
@@ -1438,20 +1438,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf()).with_write_layout(
             crate::domain::vault::VaultWriteLayout {
-                cards: "Notes".into(),
+                elements: "Notes".into(),
                 media: "Assets".into(),
                 collections: "Groups/Sets".into(),
             },
         );
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let legacy = "---\ntype: channel\nsaved_at: 2026-04-25T14:00:40Z\n---\n";
-        std::fs::write(vault.block_path("Legacy"), legacy).unwrap();
+        std::fs::write(vault.element_path("Legacy"), legacy).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         create_channel_inner(&conn, &vault, "New").unwrap();
-        assert!(vault.block_path("Groups/Sets/New").exists());
-        assert!(!vault.block_path("New").exists());
+        assert!(vault.element_path("Groups/Sets/New").exists());
+        assert!(!vault.element_path("New").exists());
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Legacy")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Legacy")).unwrap(),
             legacy
         );
     }
@@ -1466,18 +1466,18 @@ mod tests {
         let channel = "---\ntype: channel\nsaved_at: 2026-04-25T14:00:40Z\n---\n";
         let article = "---\ntype: article\nsaved_at: 2026-04-25T14:00:40Z\n---\nKeep this note";
         for name in ["Design", "Collections/Design"] {
-            std::fs::write(vault.block_path(name), channel).unwrap();
+            std::fs::write(vault.element_path(name), channel).unwrap();
         }
-        std::fs::write(vault.block_path("Cards/Design"), article).unwrap();
+        std::fs::write(vault.element_path("Cards/Design"), article).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         assert!(delete_channel_inner(None, &conn, &vault, "Design").unwrap().deleted);
-        assert!(!vault.block_path("Design").exists());
-        assert!(vault.block_path("Collections/Design").exists());
+        assert!(!vault.element_path("Design").exists());
+        assert!(vault.element_path("Collections/Design").exists());
         assert!(delete_channel_inner(None, &conn, &vault, "Collections/Design").unwrap().deleted);
-        assert!(!vault.block_path("Collections/Design").exists());
+        assert!(!vault.element_path("Collections/Design").exists());
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Cards/Design")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Cards/Design")).unwrap(),
             article
         );
         for _ in 0..2 {
@@ -1494,18 +1494,18 @@ mod tests {
     fn deleting_a_collection_refuses_when_its_page_changed_after_it_was_read() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         let deletion = ChannelDeletion::plan(&conn, &vault, "Photos").unwrap();
         let edited = WRITTEN_PAGE.replace("Why I keep these.", "Why I keep these, edited in Obsidian.");
-        std::fs::write(vault.block_path("Collections/Photos"), &edited).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), &edited).unwrap();
 
         let refused = deletion.apply(None, &conn, &vault);
 
         assert!(matches!(refused, Err(CommandError::SourceChanged { .. })), "{refused:?}");
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Collections/Photos")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Collections/Photos")).unwrap(),
             edited
         );
         let listed: Vec<String> = index::list_channels(&conn)
@@ -1548,8 +1548,8 @@ mod tests {
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         assert!(delete_channel_inner(None, &conn, &vault, "Design").is_err());
-        assert!(vault.block_path("A/Design").exists());
-        assert!(vault.block_path("B/Design").exists());
+        assert!(vault.element_path("A/Design").exists());
+        assert!(vault.element_path("B/Design").exists());
     }
 
     #[test]
@@ -1559,19 +1559,19 @@ mod tests {
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         std::fs::write(
-            vault.block_path("Collections/Design"),
+            vault.element_path("Collections/Design"),
             "---\ntype: channel\nsaved_at: 2026-04-25T14:00:40Z\n---\n",
         )
         .unwrap();
         for _ in 0..2 {
             crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-            assert!(!vault.block_path("Design").exists());
+            assert!(!vault.element_path("Design").exists());
             assert_eq!(index::list_channels(&conn).unwrap().len(), 1);
         }
-        std::fs::remove_file(vault.block_path("Collections/Design")).unwrap();
+        std::fs::remove_file(vault.element_path("Collections/Design")).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         assert!(index::list_channels(&conn).unwrap().is_empty());
-        assert!(!vault.block_path("Design").exists());
+        assert!(!vault.element_path("Design").exists());
     }
 
     #[test]
@@ -1642,12 +1642,12 @@ mod tests {
     const WRITTEN_PAGE: &str = "---\ntype: channel\n# my note on this collection\naliases:\n  - Pics\nMine Collections:\n  - \"[[Archive]]\"\n\nposition: 0\nsaved_at: 2026-04-25T14:00:40Z\n---\n# Photos\n\nWhy I keep these.\n\n\n\nEnd.\n";
 
     #[test]
-    fn a_rename_moves_a_written_page_unchanged_and_updates_member_cards() {
+    fn a_rename_moves_a_written_page_unchanged_and_updates_member_elements() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
-        let card = "---\naliases:\n  - Sunset\n# kept\nMine Collections:\n  - \"[[Photos]]\"\n\nrating: 5\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.block_path("Cards/Sunset"), card).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        let element = "---\naliases:\n  - Sunset\n# kept\nMine Collections:\n  - \"[[Photos]]\"\n\nrating: 5\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
+        std::fs::write(vault.element_path("Cards/Sunset"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1655,29 +1655,29 @@ mod tests {
 
         rename_channel_inner(None, &vs.conn, &vs.vault, "Photos", "Pictures").unwrap();
 
-        assert!(!vault.block_path("Collections/Photos").exists());
+        assert!(!vault.element_path("Collections/Photos").exists());
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Collections/Pictures")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Collections/Pictures")).unwrap(),
             WRITTEN_PAGE
         );
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Cards/Sunset")).unwrap(),
-            card.replace("[[Photos]]", "[[Pictures]]")
+            std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap(),
+            element.replace("[[Photos]]", "[[Pictures]]")
         );
     }
 
-    /// К4: a card that names the collection with its page's folder keeps that
-    /// form through a rename, the folder with the page's new name; a card
+    /// К4: an element that names the collection with its page's folder keeps that
+    /// form through a rename, the folder with the page's new name; an element
     /// naming it by name gets the new name.
     #[test]
     fn a_rename_keeps_a_link_with_the_page_folder_in_that_form() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let by_folder = "---\nMine Collections:\n  - \"[[Collections/Photos]]\"\n  - \"[[Other]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
         let by_name = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.block_path("Cards/Folder"), by_folder).unwrap();
-        std::fs::write(vault.block_path("Cards/Name"), by_name).unwrap();
+        std::fs::write(vault.element_path("Cards/Folder"), by_folder).unwrap();
+        std::fs::write(vault.element_path("Cards/Name"), by_name).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1686,11 +1686,11 @@ mod tests {
         rename_channel_inner(None, &vs.conn, &vs.vault, "Photos", "Pictures").unwrap();
 
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Cards/Folder")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Cards/Folder")).unwrap(),
             by_folder.replace("[[Collections/Photos]]", "[[Collections/Pictures]]")
         );
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Cards/Name")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Cards/Name")).unwrap(),
             by_name.replace("[[Photos]]", "[[Pictures]]")
         );
         let counted: Vec<(String, usize)> = index::get_all_tags(&vs.conn)
@@ -1701,15 +1701,15 @@ mod tests {
         assert_eq!(counted, vec![("Pictures".to_string(), 2)]);
     }
 
-    /// К4 and К12: deleting a collection takes its link off a card that names
+    /// К4 and К12: deleting a collection takes its link off an element that names
     /// it with its page's folder too; other links stay.
     #[test]
     fn a_delete_takes_off_a_link_with_the_page_folder() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let by_folder = "---\nMine Collections:\n  - \"[[Collections/Photos]]\"\n  - \"[[Other]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.block_path("Cards/Folder"), by_folder).unwrap();
+        std::fs::write(vault.element_path("Cards/Folder"), by_folder).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1718,20 +1718,20 @@ mod tests {
         assert!(delete_channel_inner(None, &vs.conn, &vs.vault, "Photos").unwrap().deleted);
 
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Cards/Folder")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Cards/Folder")).unwrap(),
             by_folder.replace("  - \"[[Collections/Photos]]\"\n", "")
         );
     }
 
-    /// Г1.5: a member card whose properties are a flow mapping is renamed
+    /// Г1.5: a member element whose properties are a flow mapping is renamed
     /// inside the braces and indexed as the file reads.
     #[test]
-    fn a_rename_keeps_a_flow_mapping_card_valid() {
+    fn a_rename_keeps_a_flow_mapping_element_valid() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
-        let card = "---\n{aliases: [Sunset], Mine Collections: [\"[[Photos]]\"], saved_at: 2026-04-25T14:00:40Z}\n---\nBody\n";
-        std::fs::write(vault.block_path("Cards/Sunset"), card).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        let element = "---\n{aliases: [Sunset], Mine Collections: [\"[[Photos]]\"], saved_at: 2026-04-25T14:00:40Z}\n---\nBody\n";
+        std::fs::write(vault.element_path("Cards/Sunset"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1739,27 +1739,27 @@ mod tests {
 
         rename_channel_inner(None, &vs.conn, &vs.vault, "Photos", "Pictures").unwrap();
 
-        let written = std::fs::read_to_string(vault.block_path("Cards/Sunset")).unwrap();
-        assert_eq!(written, card.replace("[[Photos]]", "[[Pictures]]"));
+        let written = std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap();
+        assert_eq!(written, element.replace("[[Photos]]", "[[Pictures]]"));
         let fallback = DateTime::new("2026-01-01").unwrap();
         let read = parse_markdown_document("Cards/Sunset", &written, fallback).unwrap();
         assert_eq!(read.origin, "partial_frontmatter");
-        assert_eq!(read.block.frontmatter.tags, vec!["Pictures"]);
+        assert_eq!(read.element.frontmatter.tags, vec!["Pictures"]);
         assert_eq!(
-            index::get_block(&vs.conn, "Cards/Sunset").unwrap().unwrap().tags,
+            index::get_element(&vs.conn, "Cards/Sunset").unwrap().unwrap().tags,
             vec!["Pictures"]
         );
     }
 
-    /// Г1.5: a member card whose properties cannot take the rename refuses
-    /// the whole rename: no card, no page moves.
+    /// Г1.5: a member element whose properties cannot take the rename refuses
+    /// the whole rename: no element, no page moves.
     #[test]
-    fn a_rename_with_an_unwritable_member_card_changes_nothing() {
+    fn a_rename_with_an_unwritable_member_element_changes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
-        let card = "---\n  Mine Collections: [\"[[Photos]]\"]\n  saved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.block_path("Cards/Sunset"), card).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        let element = "---\n  Mine Collections: [\"[[Photos]]\"]\n  saved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
+        std::fs::write(vault.element_path("Cards/Sunset"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1771,12 +1771,12 @@ mod tests {
             matches!(refused, Err(CommandError::FrontmatterNotWritable { .. })),
             "{refused:?}"
         );
-        assert_eq!(std::fs::read_to_string(vault.block_path("Cards/Sunset")).unwrap(), card);
+        assert_eq!(std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap(), element);
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Collections/Photos")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Collections/Photos")).unwrap(),
             WRITTEN_PAGE
         );
-        assert!(!vault.block_path("Collections/Pictures").exists());
+        assert!(!vault.element_path("Collections/Pictures").exists());
     }
 
     /// SPEC_DEEP_AUDIT.md, Е1.3 (Н2): deleting a collection takes its links
@@ -1784,17 +1784,17 @@ mod tests {
     /// member the deletion cannot read keeps its link and is named; it does
     /// not stop the deletion.
     #[test]
-    fn deleting_a_collection_takes_its_links_off_past_a_card_it_cannot_read() {
+    fn deleting_a_collection_takes_its_links_off_past_an_element_it_cannot_read() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let member = "---\naliases:\n  - Sunset\nMine Collections:\n  - \"[[Photos]]\"\n  - \"[[Archive]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.block_path("Cards/Sunset"), member).unwrap();
+        std::fs::write(vault.element_path("Cards/Sunset"), member).unwrap();
         let locked = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nLocked\n";
-        std::fs::write(vault.block_path("Cards/Locked"), locked).unwrap();
+        std::fs::write(vault.element_path("Cards/Locked"), locked).unwrap();
         let state = app_state(&vault);
-        let locked_path = vault.block_path("Cards/Locked");
+        let locked_path = vault.element_path("Cards/Locked");
         std::fs::set_permissions(&locked_path, std::fs::Permissions::from_mode(0o000)).unwrap();
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1810,14 +1810,14 @@ mod tests {
                 kept_links: vec!["Cards/Locked".to_string()],
             }
         );
-        assert!(!vault.block_path("Collections/Photos").exists());
+        assert!(!vault.element_path("Collections/Photos").exists());
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Cards/Sunset")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap(),
             "---\naliases:\n  - Sunset\nMine Collections:\n  - \"[[Archive]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n"
         );
         assert_eq!(std::fs::read_to_string(&locked_path).unwrap(), locked);
         assert_eq!(
-            index::get_block(&vs.conn, "Cards/Sunset").unwrap().unwrap().tags,
+            index::get_element(&vs.conn, "Cards/Sunset").unwrap().unwrap().tags,
             Vec::<String>::new(),
             "Archive has no page, so the index shows no membership"
         );
@@ -1837,7 +1837,7 @@ mod tests {
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
         let vs = guard.as_ref().unwrap();
-        let page = vault.block_path("Collections/Проба 2");
+        let page = vault.element_path("Collections/Проба 2");
 
         for round in ["first", "second"] {
             let created = create_channel_inner(&vs.conn, &vs.vault, "Проба 2").unwrap();
@@ -1873,9 +1873,9 @@ mod tests {
     fn a_collection_page_the_trash_left_keeps_the_collection_whole() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let member = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.block_path("Cards/Sunset"), member).unwrap();
+        std::fs::write(vault.element_path("Cards/Sunset"), member).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -1886,10 +1886,10 @@ mod tests {
 
         assert_eq!(refused.to_string(), "Could not move “Photos.md” to the Trash. Nothing was deleted.");
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Collections/Photos")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Collections/Photos")).unwrap(),
             WRITTEN_PAGE
         );
-        assert_eq!(std::fs::read_to_string(vault.block_path("Cards/Sunset")).unwrap(), member);
+        assert_eq!(std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap(), member);
         assert_eq!(
             index::list_channels(&vs.conn)
                 .unwrap()
@@ -1907,10 +1907,10 @@ mod tests {
     fn renaming_a_collection_moves_a_member_the_index_had_not_seen() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let state = app_state(&vault);
         let late = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nLate\n";
-        std::fs::write(vault.block_path("Cards/Late"), late).unwrap();
+        std::fs::write(vault.element_path("Cards/Late"), late).unwrap();
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
         let vs = guard.as_ref().unwrap();
@@ -1918,7 +1918,7 @@ mod tests {
         rename_channel_inner(None, &vs.conn, &vs.vault, "Photos", "Pictures").unwrap();
 
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Cards/Late")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Cards/Late")).unwrap(),
             late.replace("[[Photos]]", "[[Pictures]]")
         );
     }
@@ -1976,13 +1976,13 @@ mod tests {
         assert_eq!(untitled(), "Untitled Collection (4)");
     }
 
-    /// 05.10.2026: a new collection's name follows the card's rules and is
+    /// 05.10.2026: a new collection's name follows the element's rules and is
     /// refused in words, and nothing is written.
     #[test]
-    fn a_new_collection_name_follows_the_card_rules_and_says_why() {
+    fn a_new_collection_name_follows_the_element_rules_and_says_why() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -2002,7 +2002,7 @@ mod tests {
         assert_eq!(space_files(&vault), before);
 
         assert_eq!(create(" Books.md ").unwrap().tag, "Books");
-        assert!(vault.block_path("Collections/Books").exists());
+        assert!(vault.element_path("Collections/Books").exists());
     }
 
     /// SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К1 (10.10.2026): an index row whose
@@ -2013,7 +2013,7 @@ mod tests {
     fn a_collection_whose_page_left_unwatched_can_be_created_again() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -2023,12 +2023,12 @@ mod tests {
             "A collection named \"Photos\" already exists."
         );
 
-        std::fs::remove_file(vault.block_path("Collections/Photos")).unwrap();
+        std::fs::remove_file(vault.element_path("Collections/Photos")).unwrap();
         assert!(index::list_channels(&vs.conn).unwrap().iter().any(|channel| channel.tag == "Photos"));
         assert!(check_collection_name_inner(&vs.conn, &vs.vault, None, "Photos").is_ok());
         assert!(check_collection_name_inner(&vs.conn, &vs.vault, None, "photos").is_ok());
         assert_eq!(create_channel_inner(&vs.conn, &vs.vault, "Photos").unwrap().tag, "Photos");
-        let page = std::fs::read_to_string(vault.block_path("Collections/Photos")).unwrap();
+        let page = std::fs::read_to_string(vault.element_path("Collections/Photos")).unwrap();
         assert!(page.contains("type: channel"), "{page}");
 
         let before = space_files(&vault);
@@ -2039,15 +2039,15 @@ mod tests {
         assert_eq!(space_files(&vault), before);
     }
 
-    /// 05.10.2026: a rename to a name a card already has in the page's folder
-    /// is refused up front, in words; the card and the page stay.
+    /// 05.10.2026: a rename to a name an element already has in the page's folder
+    /// is refused up front, in words; the element and the page stay.
     #[test]
     fn a_collection_rename_refuses_a_file_already_in_its_folder() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
-        let card = "---\nsaved_at: 2026-04-25T14:00:40Z\n---\nA note, not a collection\n";
-        std::fs::write(vault.block_path("Collections/Pictures"), card).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        let element = "---\nsaved_at: 2026-04-25T14:00:40Z\n---\nA note, not a collection\n";
+        std::fs::write(vault.element_path("Collections/Pictures"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -2064,9 +2064,9 @@ mod tests {
     fn a_collection_rename_refuses_another_collection_name_and_another_folder() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
         std::fs::write(
-            vault.block_path("Collections/Art"),
+            vault.element_path("Collections/Art"),
             "---\ntype: channel\nposition: 1\nsaved_at: 2026-04-25T14:00:40Z\n---\n",
         )
         .unwrap();
@@ -2094,8 +2094,8 @@ mod tests {
     fn the_collection_name_check_answers_as_the_write_would_and_writes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
-        std::fs::write(vault.block_path("Collections/Taken"), "A note\n").unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        std::fs::write(vault.element_path("Collections/Taken"), "A note\n").unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -2118,15 +2118,15 @@ mod tests {
     /// 06.10.2026: a collection renamed to its own name in other letter case
     /// is not in its own way, nor is its page, which the new spelling names
     /// where the disk ignores case. The page takes the new spelling and every
-    /// member card links it so; a new collection that differs from it only in
+    /// member element links it so; a new collection that differs from it only in
     /// case stays refused.
     #[test]
     fn a_case_only_collection_rename_respells_the_page_and_memberships() {
         let dir = tempfile::tempdir().unwrap();
         let vault = standard_space(dir.path());
-        std::fs::write(vault.block_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
-        let card = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
-        std::fs::write(vault.block_path("Cards/Sunset"), card).unwrap();
+        std::fs::write(vault.element_path("Collections/Photos"), WRITTEN_PAGE).unwrap();
+        let element = "---\nMine Collections:\n  - \"[[Photos]]\"\nsaved_at: 2026-04-25T14:00:40Z\n---\nBody\n";
+        std::fs::write(vault.element_path("Cards/Sunset"), element).unwrap();
         let state = app_state(&vault);
         let main_space = state.space_for("main").expect("main tab");
         let guard = main_space.vault_state.lock().unwrap();
@@ -2142,12 +2142,12 @@ mod tests {
             .collect();
         assert_eq!(pages, ["photos.md"]);
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Collections/photos")).unwrap(),
+            std::fs::read_to_string(vault.element_path("Collections/photos")).unwrap(),
             WRITTEN_PAGE
         );
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("Cards/Sunset")).unwrap(),
-            card.replace("[[Photos]]", "[[photos]]")
+            std::fs::read_to_string(vault.element_path("Cards/Sunset")).unwrap(),
+            element.replace("[[Photos]]", "[[photos]]")
         );
         let tags: Vec<String> =
             index::list_channels(&vs.conn).unwrap().into_iter().map(|channel| channel.tag).collect();
@@ -2164,9 +2164,9 @@ mod tests {
 
     // ── Sidebar previews (SPEC_SIDEBAR_STRIP.md, ЛМ1, ЛМВ1) ─────────────────
 
-    /// A card of the space in `collections`, saved `minute` minutes into
+    /// An element of the space in `collections`, saved `minute` minutes into
     /// January 2026, with a thumbnail when `thumb`.
-    fn preview_card(conn: &rusqlite::Connection, slug: &str, minute: u32, collections: &[String], thumb: bool) {
+    fn preview_element(conn: &rusqlite::Connection, slug: &str, minute: u32, collections: &[String], thumb: bool) {
         let mut front = format!(
             "---\ntype: image\nsaved_at: 2026-01-{:02}T{:02}:{:02}:00Z\n",
             minute / 1440 + 1,
@@ -2181,11 +2181,11 @@ mod tests {
         }
         front.push_str("---\n");
         let fallback = DateTime::new("2026-01-01T00:00:00Z").unwrap();
-        let block = parse_markdown_document(slug, &front, fallback).unwrap().block;
-        index::upsert_block(conn, &block, None).unwrap();
+        let element = parse_markdown_document(slug, &front, fallback).unwrap().element;
+        index::upsert_element(conn, &element, None).unwrap();
         if thumb {
             conn.execute(
-                "UPDATE blocks SET thumb_format = 'jpeg', thumb_mtime = ?2 WHERE slug = ?1",
+                "UPDATE elements SET thumb_format = 'jpeg', thumb_mtime = ?2 WHERE slug = ?1",
                 rusqlite::params![slug, i64::from(minute) + 1],
             )
             .unwrap();
@@ -2203,21 +2203,21 @@ mod tests {
         items.iter().map(|item| item.slug.as_str()).collect()
     }
 
-    /// ЛМ1, приёмка 1: the read has no limit. A collection of 100 cards with
-    /// thumbnails gives all 100, newest first; `__all__` every card of the
-    /// space with a thumbnail; a card without one is in no list; a collection
+    /// ЛМ1, приёмка 1: the read has no limit. A collection of 100 elements with
+    /// thumbnails gives all 100, newest first; `__all__` every element of the
+    /// space with a thumbnail; an element without one is in no list; a collection
     /// with none keeps its key with an empty list.
     #[test]
-    fn the_preview_read_lists_every_card_with_a_thumbnail() {
+    fn the_preview_read_lists_every_element_with_a_thumbnail() {
         let conn = db::open_memory().unwrap();
         let names = ["Art", "Empty", "Plain"].map(String::from);
         preview_collections(&conn, &names);
         for minute in 0..100 {
-            preview_card(&conn, &format!("art-{minute:03}"), minute, &names[..1], true);
+            preview_element(&conn, &format!("art-{minute:03}"), minute, &names[..1], true);
         }
-        preview_card(&conn, "art-bare", 200, &names[..1], false);
-        preview_card(&conn, "plain-bare", 201, &names[2..], false);
-        preview_card(&conn, "loose", 150, &[], true);
+        preview_element(&conn, "art-bare", 200, &names[..1], false);
+        preview_element(&conn, "plain-bare", 201, &names[2..], false);
+        preview_element(&conn, "loose", 150, &[], true);
 
         let previews = channel_previews(&conn).unwrap();
 
@@ -2233,9 +2233,9 @@ mod tests {
         assert_eq!(previews.len(), 4, "{:?}", previews.keys().collect::<Vec<_>>());
     }
 
-    /// The set of the read's limit (ЛМВ1, приёмка 5): 10 000 cards with
-    /// thumbnails, 100 collections of 300 cards, each card in three.
-    const TIMED_CARDS: usize = 10_000;
+    /// The set of the read's limit (ЛМВ1, приёмка 5): 10 000 elements with
+    /// thumbnails, 100 collections of 300 elements, each element in three.
+    const TIMED_ELEMENTS: usize = 10_000;
     const TIMED_COLLECTIONS: usize = 100;
     const TIMED_MEMBERSHIPS: usize = 3;
     /// Reads timed; the limit holds for the slowest of them.
@@ -2274,31 +2274,31 @@ mod tests {
         let names: Vec<String> = (0..TIMED_COLLECTIONS).map(|index| format!("Collection {index:03}")).collect();
         preview_collections(&conn, &names);
         conn.execute_batch("BEGIN").unwrap();
-        for card in 0..TIMED_CARDS {
+        for element in 0..TIMED_ELEMENTS {
             let member: Vec<String> = (0..TIMED_MEMBERSHIPS)
-                .map(|offset| names[(card * TIMED_MEMBERSHIPS + offset) % TIMED_COLLECTIONS].clone())
+                .map(|offset| names[(element * TIMED_MEMBERSHIPS + offset) % TIMED_COLLECTIONS].clone())
                 .collect();
-            preview_card(&conn, &format!("card-{card:05}"), u32::try_from(card).unwrap(), &member, true);
+            preview_element(&conn, &format!("element-{element:05}"), u32::try_from(element).unwrap(), &member, true);
         }
         conn.execute_batch("COMMIT").unwrap();
 
         let previews = channel_previews(&conn).unwrap();
-        assert_eq!(previews["__all__"].len(), TIMED_CARDS);
-        assert!(names.iter().all(|name| previews[name].len() == TIMED_CARDS * TIMED_MEMBERSHIPS / TIMED_COLLECTIONS));
+        assert_eq!(previews["__all__"].len(), TIMED_ELEMENTS);
+        assert!(names.iter().all(|name| previews[name].len() == TIMED_ELEMENTS * TIMED_MEMBERSHIPS / TIMED_COLLECTIONS));
         let (median, slowest, bytes) = time_preview_reads(&conn);
         if let Ok(path) = std::env::var(PREVIEW_SPACE_INDEX_ENV) {
             let space = rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
             let previews = channel_previews(&space).unwrap();
             let (space_median, space_slowest, space_bytes) = time_preview_reads(&space);
             eprintln!(
-                "list_channel_previews on {path}: {} cards, {} keys, {space_bytes} B: median {space_median:?}, slowest {space_slowest:?}",
+                "list_channel_previews on {path}: {} elements, {} keys, {space_bytes} B: median {space_median:?}, slowest {space_slowest:?}",
                 previews["__all__"].len(),
                 previews.len(),
             );
         }
         eprintln!(
-            "list_channel_previews, {TIMED_CARDS} cards, {TIMED_COLLECTIONS}×{} members, {bytes} B: median {median:?}, slowest {slowest:?}, limit {PREVIEW_READ_LIMIT:?}, asserted",
-            TIMED_CARDS * TIMED_MEMBERSHIPS / TIMED_COLLECTIONS,
+            "list_channel_previews, {TIMED_ELEMENTS} elements, {TIMED_COLLECTIONS}×{} members, {bytes} B: median {median:?}, slowest {slowest:?}, limit {PREVIEW_READ_LIMIT:?}, asserted",
+            TIMED_ELEMENTS * TIMED_MEMBERSHIPS / TIMED_COLLECTIONS,
         );
         assert!(slowest <= PREVIEW_READ_LIMIT, "list_channel_previews {slowest:?} over {PREVIEW_READ_LIMIT:?} (median {median:?})");
     }

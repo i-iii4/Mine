@@ -173,7 +173,7 @@ describe("the feed card's menu with the menu mode Window", () => {
       id: "connect.picker",
       widget: {
         kind: "collection_picker",
-        card: "alpha-block",
+        element: "alpha-block",
         selected: ["Web"],
         collections: [{ name: "Web", count: 1 }, { name: "Read", count: 2 }],
         current: "Web",

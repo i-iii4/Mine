@@ -2,20 +2,20 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DetailMotionGateContext, type DetailMotionGate } from "@/components/detailMotionGate";
-import type { CardAssociationGroup, CardAssociations } from "@/types";
+import type { ElementAssociationGroup, ElementAssociations } from "@/types";
 import { useCardAssociations } from "./useCardAssociations";
 
 const commands = vi.hoisted(() => ({
-  listCardAssociations: vi.fn<(slug: string, exclude: string[]) => Promise<CardAssociations>>(),
+  listCardAssociations: vi.fn<(slug: string, exclude: string[]) => Promise<ElementAssociations>>(),
 }));
 
 vi.mock("@/lib/commands", () => ({
   listCardAssociations: commands.listCardAssociations,
 }));
 
-const GROUP: CardAssociationGroup = { kind: "site", label: "example.com", blocks: [] };
+const GROUP: ElementAssociationGroup = { kind: "site", label: "example.com", elements: [] };
 
-function answer(slug: string, generation: number, groups: CardAssociationGroup[] = [GROUP]): CardAssociations {
+function answer(slug: string, generation: number, groups: ElementAssociationGroup[] = [GROUP]): ElementAssociations {
   return { slug, generation, groups };
 }
 

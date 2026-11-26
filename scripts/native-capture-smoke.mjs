@@ -173,7 +173,7 @@ try {
           const fallback = new DatabaseSync(entry.selectedIndex, { readOnly: true });
           try {
             assert.equal(fallback.prepare('PRAGMA user_version').get().user_version, currentSchemaVersion);
-            assert.ok(fallback.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='blocks'").get());
+            assert.ok(fallback.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='elements'").get());
           } finally { fallback.close(); }
           entry.indexFaultObserved = 'newer index preserved and compatible recovery slot selected';
         }
@@ -220,7 +220,7 @@ try {
         assert.equal(hash(JSON.stringify(database.prepare('SELECT name, sql FROM sqlite_master ORDER BY name').all())), entry.originalSchemaSha256);
         if (mode === 'locked') {
           assert.equal(database.prepare('PRAGMA user_version').get().user_version, currentSchemaVersion);
-          assert.equal(database.prepare('SELECT COUNT(*) AS count FROM blocks').get().count, 0,
+          assert.equal(database.prepare('SELECT COUNT(*) AS count FROM elements').get().count, 0,
             'Source commit must not silently bypass the held index write lock');
           const contender = new DatabaseSync(originalIndex);
           try {
@@ -256,7 +256,7 @@ try {
         assert.equal(cycle.settled.source_markdown, 1);
         assert.equal(cycle.settled.content_rows, 1);
         assert.equal(cycle.settled.rows[0].slug, saved.response.slug);
-        assert.equal(cycle.settled.rows[0].block_type, blockType);
+        assert.equal(cycle.settled.rows[0].frontmatter_type, blockType);
       }
       if (blockType === 'image') {
         const media = join(source, audit.cycles[0].settled.rows[0].media_file);

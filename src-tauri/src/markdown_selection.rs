@@ -6,7 +6,7 @@
 //! selects is rendered text: `x.com` of `[x.com](<https://x.com/…>)`, nothing
 //! of `![[photo.jpg]]` or of a `---` rule. Looked up in the source as written,
 //! a selection that crosses such syntax is found nowhere (09.10.2026: the
-//! `Source:` line card merge writes is a Markdown link, and selecting it
+//! `Source:` line element merge writes is a Markdown link, and selecting it
 //! together with the `Author:` line under it could not be deleted).
 //!
 //! Here the body is read by a standard Markdown parser (`pulldown_cmark`) with
@@ -28,8 +28,8 @@ pub enum SelectionMappingError {
     /// The selected text occurs more than once where the selection starts.
     Ambiguous,
     /// Deleting the selection would cut a code block, a table or an HTML
-    /// block apart; what remains of it would render as something else.
-    CutsBlock,
+    /// Markdown block apart; what remains of it would render as something else.
+    CutsMarkdownBlock,
 }
 
 /// A body as the renderer shows it, character by character, with the source
@@ -43,7 +43,7 @@ pub struct RenderedBody {
     /// For every character of `text`: its byte offset there and its glyph.
     chars: Vec<NormalizedChar>,
     inline: Vec<InlineConstruct>,
-    atomic: Vec<AtomicBlock>,
+    atomic: Vec<AtomicMarkdownBlock>,
     images: Vec<Range<usize>>,
 }
 
@@ -73,11 +73,11 @@ struct InlineConstruct {
     visible: Option<Range<usize>>,
 }
 
-/// A code block, an HTML block or a table: blocks whose syntax spans lines,
+/// A code block, an HTML block or a table: Markdown blocks whose syntax spans lines,
 /// so a deletion may stay inside one of their `editable` parts or take them
 /// whole, nothing in between.
 #[derive(Debug, Clone)]
-struct AtomicBlock {
+struct AtomicMarkdownBlock {
     whole: Range<usize>,
     editable: Vec<Range<usize>>,
 }
@@ -88,7 +88,7 @@ enum FrameKind {
     Image,
     Atomic,
     Cell,
-    Block,
+    MarkdownBlock,
 }
 
 #[derive(Debug)]
@@ -135,8 +135,8 @@ impl RenderedBody {
     /// Source bytes of the rendered text `selected_text` covers, from its
     /// first to its last character.
     ///
-    /// With `first_block`, the source range of the first block the selection
-    /// touches, the selection starts inside that block, or, when the block is
+    /// With `first_markdown_block`, the source range of the first Markdown block the selection
+    /// touches, the selection starts inside that Markdown block, or, when the Markdown block is
     /// an image without text, at the first text after it. Without it, the
     /// selected text must occur once in the whole body.
     ///
@@ -146,16 +146,16 @@ impl RenderedBody {
     /// [`SelectionMappingError::Ambiguous`] when it is there more than once.
     pub fn locate(
         &self,
-        first_block: Option<Range<usize>>,
+        first_markdown_block: Option<Range<usize>>,
         selected_text: &str,
     ) -> Result<Range<usize>, SelectionMappingError> {
         let needle = normalize_text(selected_text);
         if needle.is_empty() {
             return Err(SelectionMappingError::NotFound);
         }
-        let start = match first_block {
+        let start = match first_markdown_block {
             None => self.single_match(&needle, 0..self.chars.len())?,
-            Some(block) => self.match_in_block(&needle, &block)?,
+            Some(markdown_block) => self.match_in_markdown_block(&needle, &markdown_block)?,
         };
         let end = start + needle.chars().count() - 1;
         let first = self.chars[start].glyph;
@@ -166,25 +166,25 @@ impl RenderedBody {
         Ok(self.glyphs[first].source.start..self.glyphs[last].source.end)
     }
 
-    /// Whether a selection starts inside `block`, possibly running on past
+    /// Whether a selection starts inside `markdown_block`, possibly running on past
     /// it into text this reading does not render the same way. Anchoring a
-    /// selection needs only its first block.
+    /// selection needs only its first Markdown block.
     #[must_use]
-    pub fn starts_in_block(&self, block: Range<usize>, selected_text: &str) -> bool {
-        match self.locate(Some(block.clone()), selected_text) {
+    pub fn starts_in_markdown_block(&self, markdown_block: Range<usize>, selected_text: &str) -> bool {
+        match self.locate(Some(markdown_block.clone()), selected_text) {
             Ok(_) | Err(SelectionMappingError::Ambiguous) => return true,
             Err(_) => {}
         }
         let needle = normalize_text(selected_text);
-        let in_block: Vec<usize> = (0..self.chars.len())
-            .filter(|&index| self.char_in_block(index, &block))
+        let in_markdown_block: Vec<usize> = (0..self.chars.len())
+            .filter(|&index| self.char_in_markdown_block(index, &markdown_block))
             .collect();
-        let Some(&last) = in_block.last() else {
+        let Some(&last) = in_markdown_block.last() else {
             return false;
         };
-        let block_end = self.char_end_byte(last);
-        in_block.iter().any(|&index| {
-            let tail = &self.text[self.chars[index].byte..block_end];
+        let markdown_block_end = self.char_end_byte(last);
+        in_markdown_block.iter().any(|&index| {
+            let tail = &self.text[self.chars[index].byte..markdown_block_end];
             needle
                 .strip_prefix(tail)
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
@@ -203,7 +203,7 @@ impl RenderedBody {
     ///
     /// # Errors
     ///
-    /// [`SelectionMappingError::CutsBlock`] when the selection runs into a
+    /// [`SelectionMappingError::CutsMarkdownBlock`] when the selection runs into a
     /// code block, an HTML block or a table without taking it whole and
     /// without staying inside one code block or one table cell.
     pub fn deletion_ranges(
@@ -211,12 +211,12 @@ impl RenderedBody {
         selection: Range<usize>,
     ) -> Result<Vec<Range<usize>>, SelectionMappingError> {
         let span = self.grow_over_selected_constructs(selection);
-        for block in &self.atomic {
-            let untouched = !overlaps(&block.whole, &span);
-            let whole = contains(&span, &block.whole);
-            let inside = block.editable.iter().any(|part| contains(part, &span));
+        for markdown_block in &self.atomic {
+            let untouched = !overlaps(&markdown_block.whole, &span);
+            let whole = contains(&span, &markdown_block.whole);
+            let inside = markdown_block.editable.iter().any(|part| contains(part, &span));
             if !(untouched || whole || inside) {
-                return Err(SelectionMappingError::CutsBlock);
+                return Err(SelectionMappingError::CutsMarkdownBlock);
             }
         }
         let mut kept: Vec<Range<usize>> = Vec::new();
@@ -257,27 +257,27 @@ impl RenderedBody {
         }
     }
 
-    fn match_in_block(
+    fn match_in_markdown_block(
         &self,
         needle: &str,
-        block: &Range<usize>,
+        markdown_block: &Range<usize>,
     ) -> Result<usize, SelectionMappingError> {
-        let in_block = |index: usize| self.char_in_block(index, block);
-        if let Some(first) = (0..self.chars.len()).find(|&index| in_block(index)) {
+        let in_markdown_block = |index: usize| self.char_in_markdown_block(index, markdown_block);
+        if let Some(first) = (0..self.chars.len()).find(|&index| in_markdown_block(index)) {
             let last = (first..self.chars.len())
-                .rfind(|&index| in_block(index))
+                .rfind(|&index| in_markdown_block(index))
                 .unwrap_or(first);
             return self.single_match(needle, first..last + 1);
         }
         // An image paragraph has no text of its own: a selection that starts
         // on it starts at the text after it.
-        if !self.images.iter().any(|image| contains(block, image)) {
+        if !self.images.iter().any(|image| contains(markdown_block, image)) {
             return Err(SelectionMappingError::NotFound);
         }
         let next = (0..self.chars.len())
             .find(|&index| {
                 let glyph = &self.glyphs[self.chars[index].glyph];
-                !glyph.ch.is_whitespace() && glyph.source.start >= block.end
+                !glyph.ch.is_whitespace() && glyph.source.start >= markdown_block.end
             })
             .ok_or(SelectionMappingError::NotFound)?;
         if self.text[self.chars[next].byte..].starts_with(needle) {
@@ -314,9 +314,9 @@ impl RenderedBody {
         found.ok_or(SelectionMappingError::NotFound)
     }
 
-    fn char_in_block(&self, index: usize, block: &Range<usize>) -> bool {
+    fn char_in_markdown_block(&self, index: usize, markdown_block: &Range<usize>) -> bool {
         let glyph = &self.glyphs[self.chars[index].glyph];
-        !glyph.ch.is_whitespace() && block.contains(&glyph.source.start)
+        !glyph.ch.is_whitespace() && markdown_block.contains(&glyph.source.start)
     }
 
     fn char_at_byte(&self, byte: usize) -> usize {
@@ -345,7 +345,7 @@ struct Reader<'a> {
     glyphs: Vec<Glyph>,
     frames: Vec<Frame>,
     inline: Vec<InlineConstruct>,
-    atomic: Vec<AtomicBlock>,
+    atomic: Vec<AtomicMarkdownBlock>,
     images: Vec<Range<usize>>,
 }
 
@@ -355,7 +355,7 @@ impl Reader<'_> {
             Event::Start(tag) => {
                 self.touch(&range);
                 let kind = frame_kind(&tag);
-                if kind == FrameKind::Block || kind == FrameKind::Atomic || kind == FrameKind::Cell {
+                if kind == FrameKind::MarkdownBlock || kind == FrameKind::Atomic || kind == FrameKind::Cell {
                     self.push_separator(range.start);
                 }
                 self.frames.push(Frame {
@@ -447,7 +447,7 @@ impl Reader<'_> {
                 } else {
                     frame.parts
                 };
-                self.atomic.push(AtomicBlock {
+                self.atomic.push(AtomicMarkdownBlock {
                     whole: frame.whole,
                     editable,
                 });
@@ -463,7 +463,7 @@ impl Reader<'_> {
                     table.parts.push(inner);
                 }
             }
-            FrameKind::Block => {}
+            FrameKind::MarkdownBlock => {}
         }
     }
 
@@ -491,7 +491,7 @@ impl Reader<'_> {
         }
     }
 
-    /// Blocks are apart in the rendered text: their boundary reads as
+    /// Markdown blocks are apart in the rendered text: their boundary reads as
     /// whitespace, which takes no source bytes of its own.
     fn push_separator(&mut self, at: usize) {
         self.push_glyph('\n', at..at, false);
@@ -529,7 +529,7 @@ fn frame_kind(tag: &Tag<'_>) -> FrameKind {
         | Tag::DefinitionListDefinition
         | Tag::TableHead
         | Tag::TableRow
-        | Tag::MetadataBlock(_) => FrameKind::Block,
+        | Tag::MetadataBlock(_) => FrameKind::MarkdownBlock,
     }
 }
 
@@ -629,11 +629,11 @@ fn normalize_text(value: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Delete what `selected` covers, starting in the block `block` of `body`.
-    fn delete(body: &str, block: &str, selected: &str) -> Result<String, SelectionMappingError> {
-        let start = body.find(block).expect("block in body");
+    /// Delete what `selected` covers, starting in the Markdown block `markdown_block` of `body`.
+    fn delete(body: &str, markdown_block: &str, selected: &str) -> Result<String, SelectionMappingError> {
+        let start = body.find(markdown_block).expect("Markdown block in body");
         let rendered = RenderedBody::parse(body);
-        let selection = rendered.locate(Some(start..start + block.len()), selected)?;
+        let selection = rendered.locate(Some(start..start + markdown_block.len()), selected)?;
         let mut out = body.to_string();
         for range in rendered.deletion_ranges(selection)?.into_iter().rev() {
             out.replace_range(range, "");
@@ -703,7 +703,7 @@ mod tests {
     }
 
     #[test]
-    fn the_supplied_block_decides_between_equal_paragraphs() {
+    fn the_supplied_markdown_block_decides_between_equal_paragraphs() {
         let body = "Repeat\n\nRepeat";
         assert_eq!(delete(body, "Repeat", "Repeat").unwrap(), "\n\nRepeat");
         let second = body.rfind("Repeat").unwrap();
@@ -716,7 +716,7 @@ mod tests {
     }
 
     #[test]
-    fn a_repeat_inside_the_first_block_is_ambiguous() {
+    fn a_repeat_inside_the_first_markdown_block_is_ambiguous() {
         let body = "word and word";
         let rendered = RenderedBody::parse(body);
         assert_eq!(
@@ -726,7 +726,7 @@ mod tests {
     }
 
     #[test]
-    fn text_from_another_block_or_from_syntax_is_not_found() {
+    fn text_from_another_markdown_block_or_from_syntax_is_not_found() {
         let body = "First\n\nSecond [x.com](<https://x.com/WoolRool>)";
         let rendered = RenderedBody::parse(body);
         assert_eq!(rendered.locate(Some(0..5), "Second"), Err(SelectionMappingError::NotFound));
@@ -758,7 +758,7 @@ mod tests {
         assert_eq!(delete(body, "Intro", "Intro let a = 1; Outro").unwrap(), "");
         assert_eq!(
             delete(body, "Intro", "Intro let a"),
-            Err(SelectionMappingError::CutsBlock)
+            Err(SelectionMappingError::CutsMarkdownBlock)
         );
     }
 
@@ -767,7 +767,7 @@ mod tests {
         let body = "| a | b |\n|---|---|\n| one | two |";
         let row = "| one | two |";
         assert_eq!(delete(body, row, "on").unwrap(), "| a | b |\n|---|---|\n| e | two |");
-        assert_eq!(delete(body, row, "one two"), Err(SelectionMappingError::CutsBlock));
+        assert_eq!(delete(body, row, "one two"), Err(SelectionMappingError::CutsMarkdownBlock));
     }
 
     #[test]
@@ -777,11 +777,11 @@ mod tests {
     }
 
     #[test]
-    fn a_selection_running_past_its_first_block_into_unread_text_still_starts_there() {
+    fn a_selection_running_past_its_first_markdown_block_into_unread_text_still_starts_there() {
         let body = "Text with [link](https://example.org) end\n\nNext";
         let rendered = RenderedBody::parse(body);
-        let block = 0..body.find("\n\n").unwrap();
-        assert!(rendered.starts_in_block(block.clone(), "link end\n\nNext 1 ↩"));
-        assert!(!rendered.starts_in_block(block, "Next"));
+        let markdown_block = 0..body.find("\n\n").unwrap();
+        assert!(rendered.starts_in_markdown_block(markdown_block.clone(), "link end\n\nNext 1 ↩"));
+        assert!(!rendered.starts_in_markdown_block(markdown_block, "Next"));
     }
 }

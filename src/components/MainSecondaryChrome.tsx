@@ -4,10 +4,10 @@ import { commandById } from "@/lib/commandRegistry";
 import { cn } from "@/lib/utils";
 import { useChromeDragGesture } from "@/hooks/useChromeDragGesture";
 import type {
-  IndexedBlock,
-  LightBlock,
+  IndexedElement,
+  LightElement,
   MainViewMode,
-  RenameBlockError,
+  RenameElementError,
   TagCount,
 } from "@/types";
 import { ChromeActions } from "./ChromeRow";
@@ -85,7 +85,7 @@ export function MainSecondaryTopBar({
   selectionActive = false,
   selectionHostRef,
 }: {
-  detailBlock?: LightBlock | IndexedBlock | null;
+  detailBlock?: LightElement | IndexedElement | null;
   detailEntered?: boolean;
   viewMode: MainViewMode;
   /// Whether `Grid / Graph` is offered: not in an author's feed.
@@ -96,13 +96,13 @@ export function MainSecondaryTopBar({
   currentTag?: string;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
   onCreateAndAssign: (tag: string, blockSlug: string) => void;
-  onRequestRename: (block: LightBlock | IndexedBlock) => void;
+  onRequestRename: (block: LightElement | IndexedElement) => void;
   /// Renames the open card's file to a new name without its folder; rejects
-  /// with a `RenameBlockError` when the name is refused.
-  onRenameFile: (block: LightBlock | IndexedBlock, newStem: string) => Promise<void>;
+  /// with a `RenameElementError` when the name is refused.
+  onRenameFile: (block: LightElement | IndexedElement, newStem: string) => Promise<void>;
   /// Whether a name typed for the open card would be refused, and why;
   /// writes nothing.
-  onCheckFileName: (block: LightBlock | IndexedBlock, newStem: string) => Promise<RenameBlockError | null>;
+  onCheckFileName: (block: LightElement | IndexedElement, newStem: string) => Promise<RenameElementError | null>;
   /// The open card's name, for the card's `Rename…` to reach.
   nameFieldRef?: Ref<ChromeNameFieldHandle>;
   onRequestDelete: (slug: string) => void;
@@ -227,7 +227,7 @@ export function MainSecondaryTopBar({
 }
 
 
-function isRenameBlockError(value: unknown): value is RenameBlockError {
+function isRenameBlockError(value: unknown): value is RenameElementError {
   return typeof value === "object" && value !== null && "kind" in value;
 }
 
@@ -235,7 +235,7 @@ function refusalMessage(raw: unknown): string {
   return isRenameBlockError(raw) ? renameErrorMessage(raw) : "Could not rename the file.";
 }
 
-type FileNameCheck = (block: LightBlock | IndexedBlock, newStem: string) => Promise<RenameBlockError | null>;
+type FileNameCheck = (block: LightElement | IndexedElement, newStem: string) => Promise<RenameElementError | null>;
 
 /// The open card in the path is named by its file and renamed right there
 /// (user's decisions of 05.10.2026), as `ChromeNameField` renames a name in
@@ -247,8 +247,8 @@ export function DetailCardFileName({
   onCheck,
   fieldRef,
 }: {
-  block: LightBlock | IndexedBlock;
-  onRename: (block: LightBlock | IndexedBlock, newStem: string) => Promise<void>;
+  block: LightElement | IndexedElement;
+  onRename: (block: LightElement | IndexedElement, newStem: string) => Promise<void>;
   onCheck: FileNameCheck;
   fieldRef?: Ref<ChromeNameFieldHandle>;
 }) {

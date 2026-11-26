@@ -27,7 +27,7 @@ use crate::menu_panel::native::Transparency;
 pub enum OutsideUse {
     /// The hover preview window: above every window, under the menus.
     Preview,
-    /// The dragged card: where the system draws a dragged thing.
+    /// The dragged element: where the system draws a dragged thing.
     Drag,
 }
 
@@ -290,13 +290,13 @@ mod imp {
 
     /// Hear `name` from `center` for the app's run.
     fn observe(center: &AnyObject, name: &NSString, run: Rc<dyn Fn()>) {
-        let block = block2::RcBlock::new(move |_note: *mut AnyObject| run());
+        let callback = block2::RcBlock::new(move |_note: *mut AnyObject| run());
         let nothing: *mut AnyObject = std::ptr::null_mut();
-        // SAFETY: a notification centre on the main thread; the block is
+        // SAFETY: a notification centre on the main thread; the closure is
         // copied by the centre and runs on the posting thread, the main one
         // for these notifications.
         let token: Option<Retained<AnyObject>> = unsafe {
-            msg_send![center, addObserverForName: name, object: nothing, queue: nothing, usingBlock: &*block]
+            msg_send![center, addObserverForName: name, object: nothing, queue: nothing, usingBlock: &*callback]
         };
         // The observer stands for the app's run.
         std::mem::forget(token);
@@ -389,7 +389,7 @@ pub fn place_window(window: &WebviewWindow, frame: ScreenRect, what: OutsideUse)
 }
 
 /// Move the window's top left corner to `origin`, in points from the main
-/// screen's top left, its frame `height` tall: the dragged card follows the
+/// screen's top left, its frame `height` tall: the dragged element follows the
 /// pointer in the handler of the pointer's move (ПК3).
 pub fn move_window(window: &WebviewWindow, origin: ScreenPoint, height: f64) {
     #[cfg(target_os = "macos")]

@@ -15,7 +15,7 @@ import { Suspense, useEffect, useState } from "react";
 import { DndContext } from "@dnd-kit/core";
 import { DetailView, useDetailPreload, whenDetailPreloaded } from "@/components/DetailView";
 import { reportCardsRendered, scheduleAfterNextPaint } from "@/lib/startup";
-import type { IndexedBlock, LightBlock } from "@/types";
+import type { IndexedElement, LightElement } from "@/types";
 import { CARD_OPEN_ARTICLE_END, CARD_OPEN_ARTICLE_TITLE, cardOpenArticle } from "./cardOpenArticle";
 
 /** The article's size: the limit of the check is given for an article of
@@ -30,8 +30,8 @@ const BODY = cardOpenArticle(ARTICLE_BYTES);
 const SHARED = {
   id: 1,
   slug: SLUG,
-  block_type: "article",
-  card_kind: "article",
+  frontmatter_type: "article",
+  element_kind: "article",
   title: null,
   content_heading: null,
   display_title: CARD_OPEN_ARTICLE_TITLE,
@@ -52,7 +52,7 @@ const SHARED = {
 } as const;
 
 /** The card as the feed holds it. */
-const LIGHT_CARD: LightBlock = {
+const LIGHT_CARD: LightElement = {
   ...SHARED,
   body: BODY.slice(0, LIGHT_BODY_CHARS),
   search_match: null,
@@ -60,7 +60,7 @@ const LIGHT_CARD: LightBlock = {
 };
 
 /** The card as its file gives it. */
-const WHOLE_CARD: IndexedBlock = {
+const WHOLE_CARD: IndexedElement = {
   ...SHARED,
   description: null,
   source: null,
@@ -148,13 +148,13 @@ function installBackend(): CardOpenRecord {
   let nextId = 1;
   const answer = (command: string, args: Record<string, unknown>): unknown => {
     switch (command) {
-      case "get_block":
+      case "get_element":
         return args.slug === SLUG ? WHOLE_CARD : null;
       case "begin_note_edit":
         return WHOLE_CARD;
       case "note_body_state":
         return { body_hash: WHOLE_CARD.body_hash, body: WHOLE_CARD.body };
-      case "list_card_associations":
+      case "list_element_associations":
         return { generation: 0, slug: String(args.slug), groups: [] };
       case "plugin:event|listen": {
         const id = nextId;

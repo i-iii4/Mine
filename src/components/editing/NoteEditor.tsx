@@ -69,7 +69,7 @@ import { matchHeading, parseArticleAnchor, sourceHeadings, type ArticleAnchor } 
 import { openLinkInBrowser } from "@/lib/systemActions";
 import type { MineTextSelectionDragPayload } from "@/lib/textSelectionDrag";
 import { cn } from "@/lib/utils";
-import type { FlushEditsPayload, IndexedBlock, NoteChangedPayload, NoteEditError, NoteSaveError } from "@/types";
+import type { FlushEditsPayload, IndexedElement, NoteChangedPayload, NoteEditError, NoteSaveError } from "@/types";
 import { EditorWidgets, WidgetPortals, type EditorArticleHost } from "./EditorWidgets";
 import {
   asNoteSaveError,
@@ -131,9 +131,9 @@ function fieldLabel(fileName: string): Extension {
 }
 
 /** A card with its whole body read and hashed: what a session edits. */
-type EditableCard = IndexedBlock & { body_hash: string };
+type EditableCard = IndexedElement & { body_hash: string };
 
-function isEditable(block: IndexedBlock): block is EditableCard {
+function isEditable(block: IndexedElement): block is EditableCard {
   return block.body_hash !== null;
 }
 
@@ -142,7 +142,7 @@ const NO_BODY_HASH = "The note came without the hash of its text.";
 
 /** A write's answer as the queue reads it, with the card it carries. */
 interface NoteSaveAnswer extends SaveAnswer {
-  block: IndexedBlock;
+  block: IndexedElement;
 }
 
 /** The selection of the editor as the open card's action bar takes it
@@ -172,7 +172,7 @@ export interface NoteEditorProps {
   onOpenNote: (slug: string) => void;
   /** A write went through: the card read anew, for the panel and the
    *  chrome (Л3.7). */
-  onSaved: (block: IndexedBlock) => void;
+  onSaved: (block: IndexedElement) => void;
   /** Where the embed shown above the body starts, as a position of the body
    *  as written (Л2.7). */
   omittedEmbed: number | null;
@@ -423,13 +423,13 @@ function EditorSession({
           base_body_hash: request.baseBodyHash,
           body: request.body,
         });
-        if (saved.block.body_hash === null) throw new Error(NO_BODY_HASH);
+        if (saved.element.body_hash === null) throw new Error(NO_BODY_HASH);
         return {
-          bodyHash: saved.block.body_hash,
-          body: saved.block.body,
+          bodyHash: saved.element.body_hash,
+          body: saved.element.body,
           splitChanged: saved.split_changed,
           unchanged: saved.unchanged,
-          block: saved.block,
+          block: saved.element,
         };
       },
       classify: (error) => noteSaveDisposition(asNoteSaveError(error)),

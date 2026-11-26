@@ -47,7 +47,7 @@ classify_notify_event(event: &notify::Event, vault: &VaultLayout) -> Vec<VaultEv
   записываемым (`files::is_mine_temp_file_name`); расширение `md` в другом
   регистре (`.MD`), которое ни Mine, ни Obsidian не читают как заметку. До
   13.10.2026 каждый из них запускал полную сверку как изменение медиа.
-- `.md` файлы → `BlockChanged` / `BlockDeleted`
+- `.md` файлы → `ElementChanged` / `ElementDeleted`
 - Остальные файлы → `MediaChanged` / `MediaDeleted`
 - Create/Modify → `*Changed`, Remove → `*Deleted`
 - Перед dispatch watcher может отбросить event, если path временно находится в `AppState.suppressed_paths` (in-app rename suppresses its own write/rename burst)
@@ -93,7 +93,7 @@ handle_batch(conn: &Connection, vault: &VaultLayout, events: &[SeenEvent], app: 
 ### Поведение index_md_file
 
 - Читает файл, парсит блок, индексирует
-- Генерирует thumbnail через `generate_for_block` в очереди превью
+- Генерирует thumbnail через `generate_for_element` в очереди превью
   пространства: один поток на пространство берёт задания по порядку, новое
   задание карточки заменяет ждущее, а задание карточки или картинки,
   изменившейся после постановки в очередь (размер и время файла), пропускается,
@@ -101,19 +101,19 @@ handle_batch(conn: &Connection, vault: &VaultLayout, events: &[SeenEvent], app: 
   13.10.2026 каждое событие делало превью в своём потоке, и медленное превью
   прежней версии ставило старую картинку поверх новой
 - Ошибки пробрасываются (не логируются)
-- Эмитит Tauri event `block:added { slug, tags, is_text }` после успешного `upsert_block`
-- Если `generate_for_block` вернул `ThumbSource::Text` но block имеет embedded media → эмитит `thumb:upgrade-requested { slug, media_path, kind }` для Phase 2 WebView upgrade (см. [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md))
+- Эмитит Tauri event `block:added { slug, tags, is_text }` после успешного `upsert_element`
+- Если `generate_for_element` вернул `ThumbSource::Text` но block имеет embedded media → эмитит `thumb:upgrade-requested { slug, media_path, kind }` для Phase 2 WebView upgrade (см. [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md))
 
 ### Поведение handle_event
 
 С 16.11.2026 события обрабатывает `handle_batch`, пачками («Пачки событий и точное перечитывание» ниже); одно событие это пачка из одного события. Правила по видам событий:
 
-- `BlockChanged` → `index_md_file`
-- `BlockDeleted` → `storage::index::remove_block` (slug из имени файла) + Tauri event `block:removed { slug, tags }`
+- `ElementChanged` → `index_md_file`
+- `ElementDeleted` → `storage::index::remove_element` (slug из имени файла) + Tauri event `block:removed { slug, tags }`
 - `MediaChanged` → перечитываются заметки, которые называют файл («Пачки событий и точное перечитывание» ниже; до 16.11.2026 полная сверка пространства на каждое событие), затем превью карточек, чьим медиафайлом картинка является (`media_thumb_targets`), строится из неё в очереди превью пространства и эмитит `thumb:updated { slug }`. Владелец это карточка, у которой `media_file` в индексе равен пути файла от корня или ведёт к нему сейчас (SPEC_DEEP_AUDIT.md, Е5.3). Путь самого файла карточкой не считается: до 13.10.2026 картинка `x.jpg` в плоском пространстве становилась превью карточки `x`, что бы та ни показывала, а в раскладке по папкам владельца по голому имени не находилось. Превью остальных карточек, чья зависимость изменилась, пересобирает проход превью.
 - `MediaDeleted` → перечитываются заметки, которые называли файл, и удаляются превью карточек, которые его показывали (по тому же правилу владельца и по изменённым зависимостям); пачка с таким событием дополнительно ставит фоновый проход сразу (ниже, «Переименование медиа снаружи»)
 - External rename `.md` файла проходит через pending-remove queue + `body_hash` match (подробности в [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md)): при match handler вызывает `storage::index::rename_slug`, переносит derived artifacts и эмитит `block:renamed { old_slug, new_slug }`. Другие `.md` файлы и source media не переписываются.
-- Событие переименования (`Modify(Name)`) означает место, которое файл покинул или занял; какое из двух, решает диск: путь без файла становится `BlockDeleted`, путь с файлом `BlockChanged`. Так перемещение в Корзину или за пределы пространства доходит до индекса удалением (SPEC_AUDIT_FIXES.md, Ф7).
+- Событие переименования (`Modify(Name)`) означает место, которое файл покинул или занял; какое из двух, решает диск: путь без файла становится `ElementDeleted`, путь с файлом `ElementChanged`. Так перемещение в Корзину или за пределы пространства доходит до индекса удалением (SPEC_AUDIT_FIXES.md, Ф7).
 - Отложенное удаление исполняет таймер наблюдателя по окончании окна переименования (500 мс), без ожидания следующего события. Перед удалением из индекса проверяется, что заметки на диске нет: восстановленная заметка остаётся, а её событие появления отменяет отложенное удаление.
 - Восстановление наблюдателя после серии ошибок ставит новый наблюдатель, только если его пространство всё ещё открыто.
 
@@ -134,7 +134,7 @@ route-facing snapshots.
 - Сессии правки узнают о внешнем изменении своей заметки сразу, при приходе события, мимо очереди ([SPEC_EDITING.md](SPEC_EDITING.md), Л4.1), как прежде.
 - Если в момент обработки пачки идёт полный проход (координатор свежести или синхронизация), пачка помечает его устаревшим и сама ничего не делает: проход пройдёт заново и увидит всё.
 
-**Порядок в пачке.** Повторы одного события о том же пути схлопываются. Сначала обрабатываются события о заметках (`BlockChanged`, `BlockDeleted`) в порядке прихода, затем события о медиа. Заметку, проиндексированную в этой пачке, событие о медиа не перечитывает: она уже прочитана с файлом на месте. Сверка идентичности файлов (`file_identity::reconcile`) для событий о заметках идёт один раз на пачку, а не на каждое событие.
+**Порядок в пачке.** Повторы одного события о том же пути схлопываются. Сначала обрабатываются события о заметках (`ElementChanged`, `ElementDeleted`) в порядке прихода, затем события о медиа. Заметку, проиндексированную в этой пачке, событие о медиа не перечитывает: она уже прочитана с файлом на месте. Сверка идентичности файлов (`file_identity::reconcile`) для событий о заметках идёт один раз на пачку, а не на каждое событие.
 
 **Точное перечитывание.** Все события о файлах медиа одной пачки дают один проход `reconcile::reread_notes_naming`. Он не обходит пространство и не читает заметки, которые файл не называют.
 
@@ -179,9 +179,9 @@ route-facing snapshots.
 
 | Event | Payload | Emitted by |
 |---|---|---|
-| `block:added` | `{ slug: string, tags: string[], is_text: boolean }` | `index_md_file` после `upsert_block` |
-| `block:removed` | `{ slug: string, tags: string[] }` | `handle_event::BlockDeleted` |
-| `block:renamed` | `{ old_slug: string, new_slug: string }` | watcher external rename path и `rename_block_file` |
+| `block:added` | `{ slug: string, tags: string[], is_text: boolean }` | `index_md_file` после `upsert_element` |
+| `block:removed` | `{ slug: string, tags: string[] }` | `handle_event::ElementDeleted` |
+| `block:renamed` | `{ old_slug: string, new_slug: string }` | watcher external rename path и `rename_element_file` |
 | `thumb:updated` | `{ slug: string }` | `save_thumb` command и фоновая генерация |
 | `thumb:upgrade-requested` | `{ slug: string, media_path: string, kind: "image" \| "video" }` | `index_md_file` когда Rust cascade дал text placeholder для block с embedded media |
 | `vault-conflicts-changed` | `{ count: number }` (`VaultConflictsChanged`) | вкладкам пространства: проход проверки конфликтов iCloud, изменивший множество путей; `list_vault_conflicts`, убравший путь; каждый `resolve_vault_conflict` (раздел «Конфликты iCloud»). Сбой проверки пишется в журнал, поля сбоя в событии нет (решение пользователя 14.10.2026, SPEC_ICLOUD_CONFLICTS.md) |
@@ -229,8 +229,8 @@ missed watcher event and never blocks a readable route snapshot.
 ### Route-facing read sequence
 
 The following commands use one shared helper before their final query:
-`list_grid_blocks`, `list_taxonomy_snapshot`, `list_channel_previews`,
-`search_grid_blocks`, `get_block`, and `list_graph_snapshot`.
+`list_grid_elements`, `list_taxonomy_snapshot`, `list_channel_previews`,
+`search_grid_elements`, `get_element`, and `list_graph_snapshot`.
 
 1. Capture vault identity/path without retaining `vault_state` mutex ownership.
 2. If no committed local snapshot exists, join the first reconciliation until a
@@ -311,8 +311,8 @@ contract»). Страница вызывает команды только че�
 `get_article_audio_state`, `set_article_audio_position`,
 `cloud_recommendation_state`, `dismiss_cloud_recommendation`,
 `add_known_vault`, `get_unavailable_vault`, `get_vault_path`,
-`get_vault_write_layout`, `first_card_marker_pending` и
-`complete_first_card_marker`.
+`get_vault_write_layout`, `first_element_marker_pending` и
+`complete_first_element_marker`.
 
 В главном потоке остаются только команды из `MAIN_THREAD_COMMANDS` в
 `commands/effects.rs`, каждая с причиной: окна и вкладки (`commands/tabs.rs`),
@@ -358,7 +358,7 @@ contract»). Страница вызывает команды только че�
 | Таблица | Что из неё читает лента | Что называет запись строки |
 |---|---|---|
 | `blocks` | все поля карточки, в том числе манифест и состояние превью, размеры, автора, ключ автора для ленты автора, дату и имя для порядка | карточку по номеру строки (`blocks.id`), при вставке, изменении и удалении |
-| `block_tags` | ссылки карточки на коллекции: поле `collections` и принадлежность ленте коллекции | при вставке и изменении ссылки её карточку (`block_id` читается из индекса по номеру строки). Удалённую ссылку SQLite называет только номером строки; ссылки удаляют два места кода (`index::upsert_block` и дозаполнение членства) и каскад при удалении карточки, и все три в том же шаге пишут строку `blocks` этой карточки |
+| `element_tags` | ссылки карточки на коллекции: поле `collections` и принадлежность ленте коллекции | при вставке и изменении ссылки её карточку (`element_id` читается из индекса по номеру строки). Удалённую ссылку SQLite называет только номером строки; ссылки удаляют два места кода (`index::upsert_element` и дозаполнение членства) и каскад при удалении карточки, и все три в том же шаге пишут строку `blocks` этой карточки |
 | `channels` | страницу коллекции: только ссылка на имя со страницей есть членство; порядок коллекций в поле `collections` | при вставке страницы карточки, которые ссылаются на её имя или путь: они становятся участниками без записи своих строк ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К3). Изменение и удаление строки делают список неизвестным |
 
 Строка `channels` изменена или удалена (переименование, удаление,
@@ -390,8 +390,8 @@ sqlite.org/lang_delete.html). Каждый случай закрыт устро�
 - Записи другого процесса (CLI, MCP, помощник клиппера) в тот же файл
   индекса. Это изменения снаружи: вкладки узнают о них от наблюдателя и
   читают ленту целиком.
-- Удалённая ссылка `block_tags` называется только номером строки (таблица
-  выше): `links_are_deleted_only_where_the_card_row_is_written` держит
+- Удалённая ссылка `element_tags` называется только номером строки (таблица
+  выше): `links_are_deleted_only_where_the_element_row_is_written` держит
   перечень мест, удаляющих и меняющих ссылки, и падает на новом.
 
 **Предел списка.** Команда называет не больше `FEED_CHANGE_LIMIT` карточек.
@@ -403,7 +403,7 @@ sqlite.org/lang_delete.html). Каждый случай закрыт устро�
 чтения».
 
 **Ответ команды.** Команды изменения из `commands/tags.rs`,
-`commands/blocks.rs` и `commands/channels.rs` отвечают обёрткой:
+`commands/elements.rs` и `commands/channels.rs` отвечают обёрткой:
 
 ```rust
 /// What a command answers with, and the cards it changed.
@@ -429,7 +429,7 @@ struct Changed<T> {
 **Вызвавшая вкладка получает только ответ.** Второго чтения после своей
 команды у неё быть не должно. До 15.11.2026 оно было, по трём причинам:
 
-- Команды членства (`add_tag`, `remove_tag`, `set_blocks_membership`) не
+- Команды членства (`add_tag`, `remove_tag`, `set_elements_membership`) не
   следовали правилу своих записей ([SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md),
   «Свои записи Mine»): писали строку индекса без отпечатка источника и
   оставляли остальное наблюдателю. Наблюдатель индексировал записанную
@@ -444,8 +444,8 @@ struct Changed<T> {
   в ней ровно записанные командой байты, и слышит любую другую правку
   заметки, пришедшую следом. Отметка пути на время (`suppress_paths`)
   спрятала бы такую правку до следующего прохода по пространству.
-  `create_block` пока пишет по-прежнему и второе чтение после него остаётся:
-  его запись (`files::persist_new_block`) общая с CLI и окном настроек, а
+  `create_element` пока пишет по-прежнему и второе чтение после него остаётся:
+  его запись (`files::persist_new_element`) общая с CLI и окном настроек, а
   событие о файле медиа новой карточки обрабатывает наблюдатель.
 - Команды медиа, слияния, переименования и извлечения текста сами слали
   `vault-changed`, `block:added`, `block:removed` и `block:renamed` всем
@@ -479,12 +479,12 @@ struct Changed<T> {
 feed read: command=read_feed_changes reason=own_command rows=1 bytes=1412 backend_ms=0
 ```
 
-- `command`: `list_grid_blocks` (страница ленты или вся загруженная лента) или
+- `command`: `list_grid_elements` (страница ленты или вся загруженная лента) или
   `read_feed_changes` (частичное чтение).
 - `reason`: зачем страница читает; его передаёт страница аргументом `reason`.
   `route` (место, порядок или пространство открыты или сменились), `page`
   (следующая страница), `own_command` (своя команда), `news` (известие
-  пространства), `preview` (готово превью карточки), `card_menu` (закрылось
+  пространства), `preview` (готово превью карточки), `element_menu` (закрылось
   меню удержанной карточки), `retry` (повтор после сбоя чтения), `search`
   (недавние карточки окна поиска до набора запроса).
 - `rows`: число строк карточек в ответе; `bytes`: размер ответа в JSON;
@@ -561,7 +561,7 @@ enum CommandError {
 
 `toggle_task_item` переключает флажок задачи из режима чтения: меняется ровно один знак исходника, логика записи в `storage::task_toggle`, отказы типизированы (`stale_body`, `changed`, `state_changed`, `in_cloud`, `read_only`, `source_not_found`, `no_vault`, `internal`). Контракт: [SPEC_READING_MODE.md](SPEC_READING_MODE.md), Ч12.3.
 
-### Поведение create_block
+### Поведение create_element
 
 1. Сгенерировать slug из first body H1 / readable seed / url, without
    synthesizing `frontmatter.title`
@@ -574,7 +574,7 @@ enum CommandError {
    copy, удалить только что скопированный media файл
 7. Сгенерировать thumbnail (если изображение)
 8. Проиндексировать
-9. Вернуть `IndexedBlock`
+9. Вернуть `IndexedElement`
 
 ### Конфликты iCloud (commands/conflicts)
 
@@ -651,14 +651,14 @@ enum CommandError {
    block range. Это защищает повторяющиеся фрагменты от удаления не из того
    параграфа.
 5. Patch source body range in place, сохранить остальные байты файла, re-index
-   source block и вернуть обновлённый `IndexedBlock`.
+   source block и вернуть обновлённый `IndexedElement`.
 6. Если patch/reindex unsafe или падает, восстановить original source content и
    вернуть typed error.
 7. Эмитить `thumb:updated` для source block; `block:added` не эмитится.
 
-### Поведение merge_blocks
+### Поведение merge_elements
 
-`merge_blocks(ordered_slugs)` объединяет две и более выбранные карточки в одну
+`merge_elements(ordered_slugs)` объединяет две и более выбранные карточки в одну
 новую article-карточку. Детальный продуктовый и файловый контракт описан в
 [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md).
 
@@ -687,7 +687,7 @@ enum CommandError {
    files и восстановить index rows из восстановленного Markdown.
 10. Эмитить `block:added` для merged block, `block:removed` для source slugs,
    `thumb:updated` для merged slug и `vault-changed` для route/index refresh.
-11. Вернуть `MergeBlocksResult` с новым `IndexedBlock`, `merged_slug` and
+11. Вернуть `MergeElementsResult` с новым `IndexedElement`, `merged_slug` and
     `removed_slugs`.
 
 In-app rename must preserve block-reference anchors when rewriting source
@@ -698,21 +698,21 @@ targets:
 + [[New Source#^attention-is-selection]]
 ```
 
-### Поведение delete_block
+### Поведение delete_element
 
 Решение пользователя 11.10.2026: окно удаления открывается сразу и сразу нужного размера, без ожидания и без скачка ширины. Окну хватает индекса, диск проверяется в момент удаления.
 
-1. `prepare_delete_block` строит `DeleteBlockPlan` только из индекса: строка карточки (`get_block`) и для каждой другой заметки её `media_file`, `thumbnail` и тело (`block_queries::list_note_file_mentions`). Заметки с диска не читаются (`build_delete_block_plan_from_index`); читаются только холсты Obsidian (`.canvas`), которых индекс не знает: файл, который показывает холст, используется и к удалению не предлагается, `referenced_by` называет холст его путём от корня (SPEC_DEEP_AUDIT.md, Е5.6; разбор холста в SPEC_MEDIA_ASSET_ACTIONS.md, «Холсты Obsidian»). Медиа карточки, ссылки других заметок и холстов разрешает один `MediaResolver`, поэтому список файлов пространства обходится не больше одного раза. Ссылки заметки разрешаются, только если среди них есть имя одного из файлов карточки (та же сверка имён, что у `media_users_on_disk`).
+1. `prepare_delete_element` строит `DeleteElementPlan` только из индекса: строка карточки (`get_element`) и для каждой другой заметки её `media_file`, `thumbnail` и тело (`element_queries::list_note_file_mentions`). Заметки с диска не читаются (`build_delete_element_plan_from_index`); читаются только холсты Obsidian (`.canvas`), которых индекс не знает: файл, который показывает холст, используется и к удалению не предлагается, `referenced_by` называет холст его путём от корня (SPEC_DEEP_AUDIT.md, Е5.6; разбор холста в SPEC_MEDIA_ASSET_ACTIONS.md, «Холсты Obsidian»). Медиа карточки, ссылки других заметок и холстов разрешает один `MediaResolver`, поэтому список файлов пространства обходится не больше одного раза. Ссылки заметки разрешаются, только если среди них есть имя одного из файлов карточки (та же сверка имён, что у `media_users_on_disk`).
 2. Media refs резолвятся через общий backend resolver (`frontmatter.file`, `thumbnail`, `![[...]]`, `![](...)`, nested/relative/Obsidian basename lookup). Заметка пользуется файлом, если на него указывает любая форма ссылки, которую читает Obsidian (`iter_file_references`, SPEC_AUDIT_FIXES.md, Г1.1).
 3. Фронтенд открывает окно, когда пришёл план или ошибка; до этого окна нет. Ширина задаётся сразу: `content`, если в плане есть медиа к удалению, иначе `question`. Закрытое окно хранит свой план до следующего запроса и уходит в той же ширине.
-4. `delete_block(..., delete_unused_media=true)` строит план заново (`build_delete_block_plan`): индекс сначала приводится к файлам (`bring_index_up_to_files`, сверка читает только заметки, изменившиеся после прошлой, и не читает заметку, содержимое которой в iCloud: она остаётся фоновому проходу, SPEC_CLOUD_STORAGE.md, Х12), затем план из индекса, затем каждый файл, который индекс считает неиспользуемым, сверяется с заметками на диске и холстами (`media_users_on_disk`). С диска читаются только кандидаты: заметки, у которых в индексе `media_file`, `thumbnail` или ссылка тела содержат имя одного из файлов, и страницы коллекций (`notes_that_may_name`, SPEC_DEEP_AUDIT.md, Н5, Е5.5). Заметка вне кандидатов не читается: выгруженная из iCloud не скачивается, нечитаемая ничего не останавливает. Живой случай 13.10.2026: `mine card delete … --delete-unused-media` на пространстве «Тест» минутами читал чужую выгруженную заметку. Файл, которым пользуется другая заметка (индекс отстал), не удаляется и переходит в shared media. Удаляются `.md` и только оставшиеся unused media. Окно передаёт `offered_media`, пути файлов, которые оно предложило удалить (`unused_media` своего плана), и удаление берёт ровно их (решение пользователя 13.10.2026, SPEC_DEEP_AUDIT.md, Е1.12). Файл, ставший ненужным, пока окно было открыто (заметка, которая им пользовалась, его отпустила), остаётся на месте, его покажет раздел Orphans. Показанный файл, которым за это время стала пользоваться другая заметка, остаётся и попадает в `kept_media`, окно говорит о нём уведомлением `Media kept`. Показанный файл, о котором свежий план уже не знает (карточка перестала на него ссылаться), тоже остаётся. Отказа при этом нет. Без `offered_media` (CLI) удаление идёт по свежему плану.
-5. `delete_block` возвращает `DeleteBlockOutcome { removed, kept_media }`. `kept_media` перечисляет медиа карточки, которые остались, потому что ими пользуется другая заметка; список заполняется только при `delete_unused_media=true`.
+4. `delete_element(..., delete_unused_media=true)` строит план заново (`build_delete_element_plan`): индекс сначала приводится к файлам (`bring_index_up_to_files`, сверка читает только заметки, изменившиеся после прошлой, и не читает заметку, содержимое которой в iCloud: она остаётся фоновому проходу, SPEC_CLOUD_STORAGE.md, Х12), затем план из индекса, затем каждый файл, который индекс считает неиспользуемым, сверяется с заметками на диске и холстами (`media_users_on_disk`). С диска читаются только кандидаты: заметки, у которых в индексе `media_file`, `thumbnail` или ссылка тела содержат имя одного из файлов, и страницы коллекций (`notes_that_may_name`, SPEC_DEEP_AUDIT.md, Н5, Е5.5). Заметка вне кандидатов не читается: выгруженная из iCloud не скачивается, нечитаемая ничего не останавливает. Живой случай 13.10.2026: `mine card delete … --delete-unused-media` на пространстве «Тест» минутами читал чужую выгруженную заметку. Файл, которым пользуется другая заметка (индекс отстал), не удаляется и переходит в shared media. Удаляются `.md` и только оставшиеся unused media. Окно передаёт `offered_media`, пути файлов, которые оно предложило удалить (`unused_media` своего плана), и удаление берёт ровно их (решение пользователя 13.10.2026, SPEC_DEEP_AUDIT.md, Е1.12). Файл, ставший ненужным, пока окно было открыто (заметка, которая им пользовалась, его отпустила), остаётся на месте, его покажет раздел Orphans. Показанный файл, которым за это время стала пользоваться другая заметка, остаётся и попадает в `kept_media`, окно говорит о нём уведомлением `Media kept`. Показанный файл, о котором свежий план уже не знает (карточка перестала на него ссылаться), тоже остаётся. Отказа при этом нет. Без `offered_media` (CLI) удаление идёт по свежему плану.
+5. `delete_element` возвращает `DeleteElementOutcome { removed, kept_media }`. `kept_media` перечисляет медиа карточки, которые остались, потому что ими пользуется другая заметка; список заполняется только при `delete_unused_media=true`.
 6. Фронтенд сверяет `kept_media` с файлами, которые окно предлагало удалить (`unused_media` плана окна). Если такой файл остался, лента показывает уведомление `NotificationCard` в правом нижнем углу, как остальные уведомления ленты (DESIGN_SYSTEM.md, «Уведомления»): заголовок `Media kept`, текст `photo.jpg is used by another element and stayed in the space.` для одного файла и `N media files are used by other elements and stayed in the space.` для нескольких. Уведомление закрывается кнопкой и сбрасывается при новом запросе удаления или смене пространства. Файлы, о которых окно уже сказало, что они останутся, в уведомлении не упоминаются.
-7. `delete_block(..., delete_unused_media=false)` удаляет только `.md` и derived artifacts.
+7. `delete_element(..., delete_unused_media=false)` удаляет только `.md` и derived artifacts.
 8. Legacy-вызов без `delete_unused_media` сохраняет старый режим: удаляет `.md` и только slug-owned primary media.
 9. Индекс удаляется только после успешного file cleanup; если удаление файлов упало, карточка не получает ложный successful delete.
 
-Проверки: `the_delete_window_plan_comes_from_the_index_alone` и `delete_keeps_a_file_the_stale_index_called_unused_and_names_it` в `commands/blocks.rs`; открытие окна и уведомление в `DeleteBlockDialog.test.tsx` и `App.test.tsx`.
+Проверки: `the_delete_window_plan_comes_from_the_index_alone` и `delete_keeps_a_file_the_stale_index_called_unused_and_names_it` в `commands/elements.rs`; открытие окна и уведомление в `DeleteBlockDialog.test.tsx` и `App.test.tsx`.
 
 ### Поведение batch delete
 
@@ -723,14 +723,14 @@ Delete».
 
 1. Обе команды сводят `slugs` в множество без повторов и проверяют каждое имя
    (`validated_slug_set`); план идёт по алфавиту.
-2. `prepare_delete_blocks(slugs)` строит один `DeleteBlocksPlan` только из
-   индекса, как `prepare_delete_block`: строки выбранных карточек
-   (`indexed_blocks`) и для каждой невыбранной заметки её `media_file`,
-   `thumbnail` и тело (`block_queries::list_note_file_mentions` с множеством
+2. `prepare_delete_elements(slugs)` строит один `DeleteElementsPlan` только из
+   индекса, как `prepare_delete_element`: строки выбранных карточек
+   (`indexed_elements`) и для каждой невыбранной заметки её `media_file`,
+   `thumbnail` и тело (`element_queries::list_note_file_mentions` с множеством
    исключаемых имён). Заметки с диска не читаются. Выбранной карточки нет в
    индексе: она не попадает в `slugs` плана, отказа нет.
 3. Медиа каждой выбранной карточки собирает тот же сборщик, что у одного
-   элемента (`collect_delete_media_for_block`), и они объединяются по пути;
+   элемента (`collect_delete_media_for_element`), и они объединяются по пути;
    ссылки разрешает один `MediaResolver` на весь план, с теми же формами
    ссылок, что у одного элемента.
 4. `unused_media`: файлы, которыми после удаления всего выделения не
@@ -739,8 +739,8 @@ Delete».
    `shared_media`: файлы, которыми пользуется хотя бы одна невыбранная
    заметка; `referenced_by` называет её; к удалению они не предлагаются
    никогда.
-5. `delete_blocks(..., delete_unused_media=true)` строит план заново
-   (`build_delete_blocks_plan`): план из индекса, затем каждый файл, который
+5. `delete_elements(..., delete_unused_media=true)` строит план заново
+   (`build_delete_elements_plan`): план из индекса, затем каждый файл, который
    индекс считает неиспользуемым, сверяется с заметками на диске и холстами
    (`media_users_on_disk`, все выбранные `.md` пропускаются). Как у одного
    элемента, индекс сначала приводится к файлам и с диска читаются только
@@ -750,9 +750,9 @@ Delete».
    одного элемента, окно передаёт `offered_media`, и удаление берёт ровно
    показанные окном файлы: файл, которого окно не предлагало, остаётся на
    месте (решение пользователя 13.10.2026, SPEC_DEEP_AUDIT.md, Е1.12).
-6. `delete_blocks(..., delete_unused_media=false)` медиа не трогает: план не
+6. `delete_elements(..., delete_unused_media=false)` медиа не трогает: план не
    строится, ни одна заметка пространства не читается. Этим же путём
-   (`delete_blocks_inner` с одним именем) идёт удаление одного элемента с
+   (`delete_elements_inner` с одним именем) идёт удаление одного элемента с
    `Keep media`.
 7. `.md` выбранных карточек и подходящие медиа уходят в Корзину одной
    `StagedSourceMutation` с подавлением наблюдателя; строки индекса удаляются
@@ -762,34 +762,34 @@ Delete».
 8. Команда работает вне потока интерфейса (`spawn_blocking`) и отказывает, если
    пространство вкладки сменилось до удаления. После успеха другие вкладки
    пространства узнают об изменении (SPEC_TABS.md, В15).
-9. `delete_blocks` возвращает `DeleteBlocksOutcome { removed, kept_media }`:
+9. `delete_elements` возвращает `DeleteElementsOutcome { removed, kept_media }`:
    `removed` это число удалённых строк индекса, `kept_media` это shared media
    свежего плана, то есть медиа выделения, которыми пользуется заметка вне
    него по индексу или по диску. Список заполняется только при
    `delete_unused_media=true`; окно само выбирает из него предложенные им
    файлы (`keptOfferedMedia`) для уведомления `Media kept`.
-10. Фронтенд не выполняет групповое удаление как N вызовов `delete_block`: одна
+10. Фронтенд не выполняет групповое удаление как N вызовов `delete_element`: одна
     команда даёт единый план, медиа без повторов, одно перечитывание и один
     понятный сбой.
 
-Проверки в `commands/blocks.rs`:
+Проверки в `commands/elements.rs`:
 `group_plan_offers_media_used_only_inside_the_selection_once`,
 `group_delete_with_media_takes_unused_files_and_keeps_shared_ones`,
 `group_delete_keeping_media_leaves_every_file`,
 `group_delete_keeps_a_file_the_stale_index_called_unused`,
-`group_plan_skips_a_card_the_index_no_longer_holds`,
-`group_delete_with_media_failure_restores_cards_and_media`; окно в
+`group_plan_skips_an_element_the_index_no_longer_holds`,
+`group_delete_with_media_failure_restores_elements_and_media`; окно в
 `DeleteSelectedCardsDialog.test.tsx`, точки входа в `Grid.test.tsx`,
 уведомление в `App.test.tsx`.
 
-### Поведение rename_block_file
+### Поведение rename_element_file
 
 1. NFC-normalize `new_stem`, удалить опциональное `.md`, провалидировать как safe filename stem
 2. Если target имя уже занято — вернуть typed error `NameTaken`
 3. Спланировать source-vault rewrite:
    - переименовать `.md` файл блока; без изменений внутри он переносится целиком
    - переименовать Mine-owned rename-family (`old_slug.ext`, `old_slug (image N).*`, `old_slug (video N).*`)
-   - переписать ссылки, которые разрешаются в переименованную заметку, включая короткую форму `[[Foo]]` (`NoteMoves`), и file references; правки переносятся в исходный текст (`apply_block_changes`), остальное остаётся байт в байт
+   - переписать ссылки, которые разрешаются в переименованную заметку, включая короткую форму `[[Foo]]` (`NoteMoves`), и file references; правки переносятся в исходный текст (`apply_element_changes`), остальное остаётся байт в байт
    - читать с диска только кандидатов: индекс, приведённый к файлам, называет заметки, в тексте, `Mine Related Notes`, коллекциях, `file` или `thumbnail` которых есть имя переименованной заметки или её медиафайла (`notes_that_may_link`), и все страницы коллекций (SPEC_DEEP_AUDIT.md, Н5, Е5.5); решение о ссылке принимает текст кандидата
 4. Временно suppress'ить затрагиваемые paths в `AppState`
 5. Записать переписанные `.md`, выполнить file renames, перенести derived artifacts
@@ -807,7 +807,7 @@ Boundary:
 
 ## commands/tags
 
-### Поведение set_blocks_membership
+### Поведение set_elements_membership
 
 Групповое присоединение и отсоединение (SPEC_DEEP_AUDIT.md, Е6.1,
 13.10.2026; SPEC_GROUP_SELECTION.md, «Batch Connect»): все карточки одной
@@ -839,10 +839,10 @@ Boundary:
 
 ## commands/search
 
-Поиск карточек идёт одной командой `search_grid_blocks`.
+Поиск карточек идёт одной командой `search_grid_elements`.
 Пользовательский Surface Search не должен восстанавливать отдельный Search
 frontend или `Cmd+K` command palette:
-Search Overlay идёт через `search_grid_blocks` и возвращает `SearchSnapshot`,
+Search Overlay идёт через `search_grid_elements` и возвращает `SearchSnapshot`,
 не изменяя обычный Grid route. Snapshot содержит `ProjectionRevision`,
 независимый `SearchRevision` и opaque pagination cursor. Hybrid Search остаётся
 за тем же command boundary: lexical/alias/fuzzy/semantic retrieval и
@@ -869,7 +869,7 @@ query fingerprint устарел, сбрасывается на offset zero.
 ## Пакетное удаление карточек
 
 Контракт в разделе «Поведение batch delete» выше. До 11.10.2026 здесь была
-временная версия: `delete_blocks(slugs: Vec<String>) -> Result<usize,
+временная версия: `delete_elements(slugs: Vec<String>) -> Result<usize,
 CommandError>` удаляла только `.md` выбранных карточек одной транзакцией
 исходников и индекса и никогда не трогала медиа. Её быстрый путь остался
 режимом `delete_unused_media=false`: медиа остаются, ссылки пространства не

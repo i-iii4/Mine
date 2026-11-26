@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { MasonryPosition } from "@/lib/masonryLayout";
 import {
   blockHasExactDeterministicHeight,
@@ -10,11 +10,11 @@ import {
 } from "./gridLayoutReadiness";
 import { lightBlock } from "@/test/blocks";
 
-function block(id: number): LightBlock {
+function block(id: number): LightElement {
   return lightBlock({
     id,
     slug: `block-${id}`,
-    block_type: "article",
+    frontmatter_type: "article",
     title: `Block ${id}`,
     url: null,
     media_file: null,
@@ -110,7 +110,7 @@ describe("exact deterministic heights", () => {
 
   /// A picture without words of its own.
   const picture = (id: number) => ({
-    ...block(id), card_kind: "media" as const, block_type: "image" as const, media_file: "a.jpg", body: "",
+    ...block(id), element_kind: "media" as const, frontmatter_type: "image" as const, media_file: "a.jpg", body: "",
   });
 
   it("a card with no title or text to wrap is exact without word metrics", () => {
@@ -129,7 +129,7 @@ describe("exact deterministic heights", () => {
   });
 
   it("text cards are exact only once their word widths are computed", () => {
-    const article = { ...block(2), card_kind: "article" as const };
+    const article = { ...block(2), element_kind: "article" as const };
     expect(blockHasExactDeterministicHeight(article, new Map())).toBe(false);
     expect(
       blockHasExactDeterministicHeight(article, new Map([[2, widths]])),
@@ -137,7 +137,7 @@ describe("exact deterministic heights", () => {
   });
 
   it("a generation is cacheable only when every text card has exact metrics", () => {
-    const blocks = [picture(1), { ...block(2), card_kind: "article" as const }];
+    const blocks = [picture(1), { ...block(2), element_kind: "article" as const }];
 
     // The text card still on the worst-clamped fallback must not be cached,
     // otherwise its oversized height survives the arrival of word metrics.

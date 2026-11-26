@@ -13,14 +13,14 @@ import {
   deletePlanErrorDescription,
   deleteWindowDescription,
 } from "@/components/DeleteWindowParts";
-import type { DeleteBlockPlan } from "@/types";
+import type { DeleteElementPlan } from "@/types";
 
 interface DeleteBlockDialogProps {
   /** Asked for: the window shows once the plan or its error is here. */
   open: boolean;
   vaultPath: string;
   thumbsRootPath?: string;
-  plan: DeleteBlockPlan | null;
+  plan: DeleteElementPlan | null;
   error: string | null;
   onOpenChange: (open: boolean) => void;
   onKeepMedia: () => void;

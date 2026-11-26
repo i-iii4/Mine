@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(extension_for_content_type(""), None);
     }
 
-    /// The case that left a card empty: a URL ending in `.png` answered with
+    /// The case that left an element empty: a URL ending in `.png` answered with
     /// AVIF. The file is named by what it is.
     #[test]
     fn a_media_file_is_named_by_its_bytes_not_its_address() {

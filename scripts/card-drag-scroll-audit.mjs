@@ -15,8 +15,8 @@ function tauriMock() {
   const card = (i) => {
     const kind = i % 3 === 1 ? "note" : i % 3 === 2 ? "link" : "image";
     return {
-      id: i, slug: `card-${i}`, block_type: kind === "note" ? "article" : kind,
-      card_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
+      id: i, slug: `card-${i}`, frontmatter_type: kind === "note" ? "article" : kind,
+      element_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
       title: `Card ${i}`, display_title: `Card ${i}`, fallback_label: `Card ${i}`,
       content_heading: null, description: null,
       url: kind === "link" ? `https://example.com/${i}` : null,
@@ -42,7 +42,7 @@ function tauriMock() {
     list_vault_conflict_paths: [],
     list_channel_previews: { generation: 1, previews: {} },
     space_onboarding_pending: false,
-    list_grid_blocks: { generation: 1, blocks, total_blocks: blocks.length, has_more: false },
+    list_grid_elements: { generation: 1, elements: blocks, total_elements: blocks.length, has_more: false },
     list_taxonomy_snapshot: {
       generation: 1,
       // More collections than the sidebar's list shows, so the list scrolls.
@@ -50,11 +50,11 @@ function tauriMock() {
       channels: Array.from({ length: 40 }, (_, i) => ({
         tag: `Collection ${i}`, description: null, color: null, icon: null,
         position: i, created_at: "2026-10-18T14:23:24Z", block_count: 3,
-      })), total_blocks: blocks.length,
-      memberships: blocks.map((b) => ({ block_id: b.id, tag: "Inbox" })),
+      })), total_elements: blocks.length,
+      memberships: blocks.map((b) => ({ element_id: b.id, tag: "Inbox" })),
     },
     list_pending_thumb_upgrades: [],
-    search_grid_blocks: { generation: 1, search_generation: 1, blocks, has_more: false, next_cursor: null, cursor_reset: false },
+    search_grid_elements: { generation: 1, search_generation: 1, elements: blocks, has_more: false, next_cursor: null, cursor_reset: false },
     begin_note_edit: find,
     // What the note's file holds, which the open card's editor asks once it
     // listens for the file's news (NoteEditor.tsx, Л4.1).
@@ -62,9 +62,9 @@ function tauriMock() {
       const block = find(args);
       return { body_hash: block.body_hash, body: block.body };
     },
-    get_block: find,
+    get_element: find,
     end_note_edit: null,
-    list_card_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [] }),
+    list_element_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [] }),
     read_clipboard_payload: { kind: "text", text: "Pasted text" },
   };
   let callback = 1;

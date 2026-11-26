@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 const { font, reads } = vi.hoisted(() => ({ font: { hash: "font-a" }, reads: { count: 0 } }));
 
 vi.mock("@/lib/fontMetrics", () => ({
   getFontHash: () => font.hash,
-  createFontMetricsCacheIdentity: (block: LightBlock) => {
+  createFontMetricsCacheIdentity: (block: LightElement) => {
     reads.count += 1;
     return {
       blockId: block.id,

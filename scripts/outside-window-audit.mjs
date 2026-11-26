@@ -64,8 +64,8 @@ function installTauri() {
 const CARD = {
   id: 1,
   slug: "a-note",
-  block_type: "article",
-  card_kind: "article",
+  frontmatter_type: "article",
+  element_kind: "article",
   title: "A note kept for later",
   content_heading: null,
   display_title: "A note kept for later",
@@ -88,7 +88,7 @@ const CARD = {
   search_match: null,
 };
 
-const COLLECTION = { row_key: "tag:Reading", name: "Reading", count: 5, cards: [], placeholders: 5 };
+const COLLECTION = { row_key: "tag:Reading", name: "Reading", count: 5, elements: [], placeholders: 5 };
 
 /** The dragged card's frame and where its front card stands on the page
  *  (src-tauri/src/outside_window/geometry.rs: 240 + 2 × (22 + 12) across,
@@ -97,7 +97,7 @@ const DRAG_FRAME = { width: 240 + 2 * (FIELD + 12), height: 640 };
 const DRAG_AT = { x: FIELD + 12, y: FIELD + 22 };
 
 const SHAPES = [
-  { name: "a card", content: { kind: "card", block: CARD, thumb_version: null } },
+  { name: "a card", content: { kind: "element", element: CARD, thumb_version: null } },
   { name: "a collection", content: { kind: "collection", collection: COLLECTION } },
 ];
 
@@ -198,7 +198,7 @@ try {
           kind: "drag",
           session,
           at,
-          stack: { blocks: [block], thumb_versions: [null], look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
+          stack: { elements: [block], thumb_versions: [null], look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
         });
       }, { session, at: DRAG_AT, block: CARD });
       try {

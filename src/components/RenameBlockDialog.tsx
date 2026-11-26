@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { RenameBlockError } from "@/types";
+import type { RenameElementError } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogCancel, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -13,13 +13,13 @@ interface RenameBlockDialogProps {
   onRename: (currentSlug: string, newStem: string) => Promise<void>;
 }
 
-export function renameErrorMessage(error: RenameBlockError): string {
+export function renameErrorMessage(error: RenameElementError): string {
   switch (error.kind) {
     case "name_taken":
       return `A file named "${error.requested}.md" already exists.`;
     case "invalid_filename":
       return error.reason;
-    case "block_not_found":
+    case "element_not_found":
       return `Element "${error.slug}" no longer exists.`;
     case "no_vault":
       return "No space is currently open.";
@@ -36,7 +36,7 @@ export function RenameBlockDialog({
 }: RenameBlockDialogProps) {
   const [value, setValue] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<RenameBlockError | null>(null);
+  const [error, setError] = useState<RenameElementError | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -79,7 +79,7 @@ export function RenameBlockDialog({
                       await onRename(currentSlug, value);
                       onOpenChange(false);
                     } catch (rawError) {
-                      setError(rawError as RenameBlockError);
+                      setError(rawError as RenameElementError);
                     } finally {
                       setSubmitting(false);
                     }
@@ -108,7 +108,7 @@ export function RenameBlockDialog({
                 await onRename(currentSlug, value);
                 onOpenChange(false);
               } catch (rawError) {
-                setError(rawError as RenameBlockError);
+                setError(rawError as RenameElementError);
               } finally {
                 setSubmitting(false);
               }

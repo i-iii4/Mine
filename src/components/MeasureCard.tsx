@@ -9,11 +9,11 @@
 // columnWidth bucket. Not used in the visible render path.
 
 import { memo } from "react";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { CardContent, MeasuredCardFrame } from "./Card";
 
 interface MeasureCardProps {
-  block: LightBlock;
+  block: LightElement;
   vaultPath: string;
   thumbsRootPath?: string;
 }

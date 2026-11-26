@@ -2,9 +2,9 @@
 //!
 //! One principle: the CLI never edits a file as text. A mutation is a surgical
 //! patch of one named part — a single front-matter field, the collections
-//! block, or the body — with everything else byte-identical. The front matter
+//! element, or the body — with everything else byte-identical. The front matter
 //! is found by the app's own boundary (`frontmatter_bounds`), a field is
-//! written by the app's own source-preserving writer (`apply_block_changes`),
+//! written by the app's own source-preserving writer (`apply_element_changes`),
 //! and every write goes through the same guards (SPEC_DEEP_AUDIT.md, Н1):
 //!
 //! 1. the patched content is read back the way the app reads notes: the
@@ -20,15 +20,15 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::domain::block::{
+use crate::domain::element::{
     body_without_media_embeds, iter_inline_media_sources, parse_markdown_document, DateTime,
-    Frontmatter, ParsedMarkdownBlock,
+    Frontmatter, ParsedElementFile,
 };
 use crate::domain::collection::{
     normalize_collection_ref, patch_collections_frontmatter, MINE_COLLECTIONS_FIELD,
 };
 use crate::domain::source_patch::{
-    apply_block_changes, body_of, frontmatter_bounds, verify_other_properties, FrontmatterBounds,
+    apply_element_changes, body_of, frontmatter_bounds, verify_other_properties, FrontmatterBounds,
 };
 use crate::domain::vault::{validate_slug, VaultLayout};
 use crate::storage::files::{
@@ -56,7 +56,7 @@ pub struct MutationOutcome {
 pub enum MutationError {
     Usage(String),
     NotFound(String),
-    /// A card was to be connected to `collection`, which has no page
+    /// An element was to be connected to `collection`, which has no page
     /// (`type: channel`): a collection exists only as its page, and nothing
     /// was written (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).
     CollectionNotFound { collection: String },
@@ -113,9 +113,9 @@ pub fn checked_slug(slug: &str) -> Result<(), MutationError> {
     validate_slug(slug).map_err(|error| MutationError::Usage(format!("{slug}: {error}")))
 }
 
-fn read_card(vault: &VaultLayout, slug: &str) -> Result<(PathBuf, String), MutationError> {
+fn read_element(vault: &VaultLayout, slug: &str) -> Result<(PathBuf, String), MutationError> {
     checked_slug(slug)?;
-    let path = vault.block_path(slug);
+    let path = vault.element_path(slug);
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -135,7 +135,7 @@ fn read_card(vault: &VaultLayout, slug: &str) -> Result<(PathBuf, String), Mutat
 }
 
 /// The note as the app reads it.
-fn read_as_app(slug: &str, content: &str) -> Result<ParsedMarkdownBlock, MutationError> {
+fn read_as_app(slug: &str, content: &str) -> Result<ParsedElementFile, MutationError> {
     let fallback = DateTime::new(READ_BACK_SAVED_AT)
         .map_err(|error| MutationError::Internal(error.to_string()))?;
     parse_markdown_document(slug, content, fallback)
@@ -151,7 +151,7 @@ struct PatchScope<'a> {
     body: Option<&'a str>,
 }
 
-/// Every guard a patched card must clear before it may touch the disk: it is
+/// Every guard a patched element must clear before it may touch the disk: it is
 /// read back the way the app reads notes (SPEC_DEEP_AUDIT.md, Н1).
 fn verify_patched(
     slug: &str,
@@ -279,7 +279,7 @@ fn publish_over(
 
 // ─── Backups ────────────────────────────────────────────────────────────────
 
-/// What a CLI mutation left at the card's path: these bytes, or no file.
+/// What a CLI mutation left at the element's path: these bytes, or no file.
 pub enum Left<'a> {
     Bytes(&'a [u8]),
     Absent,
@@ -300,9 +300,9 @@ impl Left<'_> {
 /// A backup file's bytes before a mutation replaced them, if it was there.
 type EarlierBackup = (Option<Vec<u8>>, Option<Vec<u8>>);
 
-/// The one level of undo of a card: its text before the last CLI mutation
+/// The one level of undo of an element: its text before the last CLI mutation
 /// (`cli-backups/<slug>.md`) and a fingerprint of what that mutation left at
-/// the card's path (`<slug>.md.left`). `mine restore` puts the text back only
+/// the element's path (`<slug>.md.left`). `mine restore` puts the text back only
 /// while the path still holds what the mutation left, so it never writes over
 /// an edit made since, nor over another note that took the name
 /// (SPEC_DEEP_AUDIT.md, Е1.9).
@@ -433,7 +433,7 @@ pub fn set_field(
             SETTABLE_FIELDS.join(", ")
         )));
     }
-    let (path, content) = read_card(vault, slug)?;
+    let (path, content) = read_element(vault, slug)?;
     if !matches!(frontmatter_bounds(&content), FrontmatterBounds::Valid { .. }) {
         return Err(MutationError::Refused(
             "this note has no front matter; the CLI does not invent one".into(),
@@ -445,7 +445,7 @@ pub fn set_field(
             "the front matter of {slug} is not valid YAML properties; nothing was written"
         )));
     }
-    let before = read.block;
+    let before = read.element;
     let mut after = before.clone();
     let Some(slot) = settable_field(&mut after.frontmatter, field) else {
         return Err(MutationError::Usage(format!("field {field} is not settable")));
@@ -474,7 +474,7 @@ pub fn set_field(
             .map_or_else(|| "(absent)".to_string(), |old| format!("{old:?}")),
         value.map_or_else(|| "(absent)".to_string(), |new| format!("{new:?}")),
     );
-    let new_content = apply_block_changes(&content, &before, &after).map_err(|error| {
+    let new_content = apply_element_changes(&content, &before, &after).map_err(|error| {
         MutationError::Refused(format!("{slug}: {error}; nothing was written"))
     })?;
     guarded_write(
@@ -508,7 +508,7 @@ pub fn set_body(
     allow_media_changes: bool,
     dry_run: bool,
 ) -> Result<MutationOutcome, MutationError> {
-    let (path, content) = read_card(vault, slug)?;
+    let (path, content) = read_element(vault, slug)?;
     let (prefix, old_body) = match frontmatter_bounds(&content) {
         FrontmatterBounds::Valid { body_start, .. } => {
             let mut prefix = content[..body_start].to_string();
@@ -566,23 +566,23 @@ pub fn set_body(
     )
 }
 
-/// The text `mine card body` prints: what follows the closing fence the app
-/// finds, or the whole note without front matter. `card set-body` writes
+/// The text `mine element body` prints: what follows the closing fence the app
+/// finds, or the whole note without front matter. `element set-body` writes
 /// exactly this part.
-pub fn card_body(vault: &VaultLayout, slug: &str) -> Result<String, MutationError> {
-    let (_, content) = read_card(vault, slug)?;
+pub fn element_body(vault: &VaultLayout, slug: &str) -> Result<String, MutationError> {
+    let (_, content) = read_element(vault, slug)?;
     Ok(body_of(&content).to_string())
 }
 
-/// Connect or disconnect a card and a collection — the only door to
+/// Connect or disconnect an element and a collection — the only door to
 /// `Mine Collections`.
 ///
 /// Connecting needs the collection's page: `collection_page` answers whether
 /// the normalized name has one ([`require_collection_page`] in the CLI), and
 /// a refusal stops the connect before anything is written, even when the
-/// card already names it. Disconnecting takes the link off whether the page
+/// element already names it. Disconnecting takes the link off whether the page
 /// exists or not (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7 and К8). The new
-/// list is built from the card's text, so links to names without a page
+/// list is built from the element's text, so links to names without a page
 /// stay where they are (К2). `page_slug` is where the index last saw the
 /// collection's page: a link by that path names the collection too (К4).
 pub fn set_collection_membership(
@@ -594,7 +594,7 @@ pub fn set_collection_membership(
     dry_run: bool,
     collection_page: impl FnOnce(&str) -> Result<(), MutationError>,
 ) -> Result<MutationOutcome, MutationError> {
-    let (path, content) = read_card(vault, slug)?;
+    let (path, content) = read_element(vault, slug)?;
     let collection_ref = normalize_collection_ref(collection);
     if collection_ref.is_empty() {
         return Err(MutationError::Usage("empty collection name".into()));
@@ -603,7 +603,7 @@ pub fn set_collection_membership(
         collection_page(&collection_ref)?;
     }
     let parsed = read_as_app(slug, &content)?;
-    let mut tags = parsed.block.frontmatter.tags.clone();
+    let mut tags = parsed.element.frontmatter.tags.clone();
     let names = |link: &String| {
         crate::domain::collection::link_names_collection(link, &collection_ref, page_slug)
     };
@@ -645,8 +645,8 @@ pub fn set_collection_membership(
     )
 }
 
-/// Bring back the version saved before the last CLI mutation of this card,
-/// only while the card's path holds what that mutation left there: an edit
+/// Bring back the version saved before the last CLI mutation of this element,
+/// only while the element's path holds what that mutation left there: an edit
 /// made since, or another note that took the name, stays and the restore
 /// refuses (SPEC_DEEP_AUDIT.md, Е1.9; SPEC_AUDIT_FIXES.md, Ф2).
 pub fn restore(vault: &VaultLayout, slug: &str) -> Result<MutationOutcome, MutationError> {
@@ -663,7 +663,7 @@ pub fn restore(vault: &VaultLayout, slug: &str) -> Result<MutationOutcome, Mutat
             text_path.display()
         )));
     };
-    let path = vault.block_path(slug);
+    let path = vault.element_path(slug);
     let current = read_optional(&path)?;
     let still_left = match &current {
         Some(bytes) => Left::Bytes(bytes).marker(),
@@ -722,12 +722,12 @@ pub fn restore(vault: &VaultLayout, slug: &str) -> Result<MutationOutcome, Mutat
 mod tests {
     use super::*;
 
-    fn space_with_card(source: &str) -> (tempfile::TempDir, VaultLayout) {
+    fn space_with_element(source: &str) -> (tempfile::TempDir, VaultLayout) {
         let dir = tempfile::tempdir().unwrap();
         let vault =
             VaultLayout::with_derived_root(dir.path().join("space"), dir.path().join("derived"));
         std::fs::create_dir_all(vault.root()).unwrap();
-        std::fs::write(vault.block_path("Note"), source).unwrap();
+        std::fs::write(vault.element_path("Note"), source).unwrap();
         (dir, vault)
     }
 
@@ -744,12 +744,12 @@ mod tests {
     }
 
     /// К7 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): a connect the page check
-    /// refuses writes nothing, even when the card already names it; К8: a
+    /// refuses writes nothing, even when the element already names it; К8: a
     /// disconnect never asks for the page.
     #[test]
     fn connect_needs_the_page_and_disconnect_does_not() {
         let source = "---\nsaved_at: 2026-07-10\nMine Collections:\n  - \"[[Pageless]]\"\n---\nBody\n";
-        let (_dir, vault) = space_with_card(source);
+        let (_dir, vault) = space_with_element(source);
 
         for name in ["Design", "Pageless"] {
             let refused = set_collection_membership(&vault, "Note", name, None, true, false, no_page);
@@ -757,27 +757,27 @@ mod tests {
                 matches!(&refused, Err(MutationError::CollectionNotFound { collection }) if collection == name),
                 "connect to {name} was not refused"
             );
-            assert_eq!(std::fs::read_to_string(vault.block_path("Note")).unwrap(), source);
+            assert_eq!(std::fs::read_to_string(vault.element_path("Note")).unwrap(), source);
         }
 
         let removed = set_collection_membership(&vault, "Note", "Pageless", None, false, false, |_: &str| {
             panic!("disconnect asked for the page")
         });
         assert!(removed.is_ok());
-        let written = std::fs::read_to_string(vault.block_path("Note")).unwrap();
+        let written = std::fs::read_to_string(vault.element_path("Note")).unwrap();
         assert!(!written.contains("Pageless"), "{written}");
     }
 
-    /// Г1.5: `mine connect` on a card whose properties are a flow mapping
+    /// Г1.5: `mine connect` on an element whose properties are a flow mapping
     /// writes the membership inside the braces; the file stays valid YAML.
     #[test]
     fn connect_keeps_flow_mapping_properties_valid() {
         let (_dir, vault) =
-            space_with_card("---\n{aliases: [A], saved_at: 2026-07-10}\n---\nBody\n");
+            space_with_element("---\n{aliases: [A], saved_at: 2026-07-10}\n---\nBody\n");
 
         assert!(set_collection_membership(&vault, "Note", "Design", None, true, false, page_exists).is_ok());
 
-        let written = std::fs::read_to_string(vault.block_path("Note")).unwrap();
+        let written = std::fs::read_to_string(vault.element_path("Note")).unwrap();
         assert_eq!(
             written,
             "---\n{aliases: [A], saved_at: 2026-07-10, Mine Collections: [\"[[Design]]\"]}\n---\nBody\n"
@@ -786,20 +786,20 @@ mod tests {
             parse_markdown_document("Note", &written, DateTime::new("2000-01-01").unwrap())
                 .unwrap();
         assert_eq!(read.origin, "partial_frontmatter");
-        assert_eq!(read.block.frontmatter.tags, vec!["Design"]);
+        assert_eq!(read.element.frontmatter.tags, vec!["Design"]);
     }
 
-    /// Г1.5: properties the writer would break are refused; the card stays
+    /// Г1.5: properties the writer would break are refused; the element stays
     /// byte for byte.
     #[test]
     fn connect_refuses_properties_it_would_break() {
         let source = "---\n  aliases: [A]\n  saved_at: 2026-07-10\n---\nBody\n";
-        let (_dir, vault) = space_with_card(source);
+        let (_dir, vault) = space_with_element(source);
 
         let refused = set_collection_membership(&vault, "Note", "Design", None, true, false, page_exists);
 
         assert!(matches!(refused, Err(MutationError::Refused(_))));
-        assert_eq!(std::fs::read_to_string(vault.block_path("Note")).unwrap(), source);
+        assert_eq!(std::fs::read_to_string(vault.element_path("Note")).unwrap(), source);
     }
 
     /// SPEC_DEEP_AUDIT.md, Е1.9 (Ф2): a write whose file changed after it
@@ -807,14 +807,14 @@ mod tests {
     #[test]
     fn a_write_refuses_a_file_changed_after_it_was_read() {
         let source = "---\nsaved_at: 2026-07-10\n---\nBody\n";
-        let (_dir, vault) = space_with_card(source);
+        let (_dir, vault) = space_with_element(source);
         let edited = "---\nsaved_at: 2026-07-10\n---\nEdited elsewhere\n";
-        std::fs::write(vault.block_path("Note"), edited).unwrap();
+        std::fs::write(vault.element_path("Note"), edited).unwrap();
 
         let outcome = guarded_write(
             &vault,
             "Note",
-            &vault.block_path("Note"),
+            &vault.element_path("Note"),
             source,
             "---\nsaved_at: 2026-07-10\nauthor: Ann\n---\nBody\n",
             &PatchScope {
@@ -826,7 +826,7 @@ mod tests {
         );
 
         assert!(matches!(outcome, Err(MutationError::Refused(_))));
-        assert_eq!(std::fs::read_to_string(vault.block_path("Note")).unwrap(), edited);
+        assert_eq!(std::fs::read_to_string(vault.element_path("Note")).unwrap(), edited);
         // The refused write left no backup to restore over the edit.
         assert!(matches!(restore(&vault, "Note"), Err(MutationError::NotFound(_))));
     }

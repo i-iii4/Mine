@@ -28,11 +28,11 @@ open_memory() -> Result<Connection>                  // для тестов
 
 ### Поколения и восстановление индекса
 
-Общий выбор производной базы реализован в [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs). Приложение, CLI, нативный обработчик и FFI выбирают индекс через `resolve_vault_index` или `open_vault_index`, а не копируют прежнюю базу. Номер схемы принадлежит [migrations.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/migrations.rs). Чистый контракт `INDEX_GENERATION` находится в [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs): `schema-11-semantics-1` (с 24.11.2026: схема 11, порядок коллекций в индексе, SPEC_COLLECTION_ORDER.md, КП11; до неё `schema-7-semantics-1`, с 11.10.2026: схема 7, таблица `vault_conflicts` по полному пути, SPEC_ICLOUD_CONFLICTS.md; до неё `schema-6-semantics-1`, столбцы связей карточек, SPEC_ELEMENT_ASSOCIATIONS.md). Его совместимость определяется схемой и смыслом проекции, а не версией приложения. База другой версии схемы в выбранном поколении не мигрирует, а откладывается, и строится новая; поэтому каждое изменение схемы меняет и этот ключ: сборки разных схем не делят одно поколение и не откладывают базы друг друга.
+Общий выбор производной базы реализован в [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs). Приложение, CLI, нативный обработчик и FFI выбирают индекс через `resolve_vault_index` или `open_vault_index`, а не копируют прежнюю базу. Номер схемы принадлежит [migrations.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/migrations.rs). Чистый контракт `INDEX_GENERATION` находится в [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs): `schema-12-semantics-1` (с 25.11.2026: схема 12, одно имя элемента в таблицах, столбцах, индексах и триггерах, SPEC_ELEMENT_NAMING.md, ЭН4; до неё `schema-11-semantics-1`, с 24.11.2026: схема 11, порядок коллекций в индексе, SPEC_COLLECTION_ORDER.md, КП11; до неё `schema-7-semantics-1`, с 11.10.2026: схема 7, таблица `vault_conflicts` по полному пути, SPEC_ICLOUD_CONFLICTS.md; до неё `schema-6-semantics-1`, столбцы связей карточек, SPEC_ELEMENT_ASSOCIATIONS.md). Его совместимость определяется схемой и смыслом проекции, а не версией приложения. База другой версии схемы в выбранном поколении не мигрирует, а откладывается, и строится новая; поэтому каждое изменение схемы меняет и этот ключ: сборки разных схем не делят одно поколение и не откладывают базы друг друга.
 
 ```text
-<derived_root>/indexes/schema-11-semantics-1/index.db
-<derived_root>/indexes/schema-11-semantics-1/recovery-<slot>/index.db
+<derived_root>/indexes/schema-12-semantics-1/index.db
+<derived_root>/indexes/schema-12-semantics-1/recovery-<slot>/index.db
 ```
 
 После того как `open_vault_index` открыл текущее поколение, остальные поколения пространства (`indexes/<другое поколение>/`) удаляются целиком (SPEC_DEEP_AUDIT.md, Н14, Е5.14). Поколение остаётся, если им пользуется другой процесс: процесс, который выбирает или строит там базу, держит её `selection.lock` или `build.lock`, а процесс с открытой базой держит блокировку SQLite на байте 128 её файла общей памяти `-shm` (`UNIX_SHM_DMS`), и `fcntl(F_GETLK)` её видит. Сбой удаления пишется в журнал и оставляет поколение до следующего открытия. До 13.10.2026 каждое изменение схемы оставляло прежнее поколение навсегда, 150 МБ у одного пространства.
@@ -70,7 +70,7 @@ open_memory() -> Result<Connection>                  // для тестов
 
 Проход, который записывает, дальше идёт по-прежнему: одна транзакция, проверка после прохода со своим обходом заметок, не больше трёх проходов.
 
-Предел: проход перед действием и фоновый проход по пространству из 10 000 заметок без изменений не дольше 100 мс в сборке, оптимизированной как приложение. Проверки: `a_pass_over_10_000_unchanged_notes_answers_within_its_limit` (`storage/reconcile.rs`, запускает `bun run test:rust-speed`); `a_pass_that_finds_nothing_walks_the_space_once_and_writes_nothing`, `the_walk_of_a_pass_lists_what_the_two_walks_listed`, `a_pass_keeps_the_index_of_names_only_of_the_files_it_listed`, `a_pass_walks_the_space_once_however_many_notes_it_indexes`, `a_pass_that_finds_nothing_makes_an_unready_index_ready`, `a_pass_that_finds_nothing_is_not_checked_against_the_files_again`, `a_pass_that_writes_is_checked_against_the_files_again`, `a_failed_inventory_leaves_readiness_as_it_was`, `a_collection_row_without_a_page_is_swept_by_a_pass_that_reads_no_note`, `a_background_pass_brings_a_note_in_icloud_down_and_reads_it` (`storage/reconcile.rs`); распознаватель от готового индекса отвечает так же, как от собственного обхода: `a_resolver_over_a_ready_index_answers_as_one_that_walked` (`storage/media_refs.rs`); действие не ждёт за загрузкой фонового прохода: `an_action_does_not_wait_behind_a_pass_waiting_for_a_download` (`commands/blocks.rs`).
+Предел: проход перед действием и фоновый проход по пространству из 10 000 заметок без изменений не дольше 100 мс в сборке, оптимизированной как приложение. Проверки: `a_pass_over_10_000_unchanged_notes_answers_within_its_limit` (`storage/reconcile.rs`, запускает `bun run test:rust-speed`); `a_pass_that_finds_nothing_walks_the_space_once_and_writes_nothing`, `the_walk_of_a_pass_lists_what_the_two_walks_listed`, `a_pass_keeps_the_index_of_names_only_of_the_files_it_listed`, `a_pass_walks_the_space_once_however_many_notes_it_indexes`, `a_pass_that_finds_nothing_makes_an_unready_index_ready`, `a_pass_that_finds_nothing_is_not_checked_against_the_files_again`, `a_pass_that_writes_is_checked_against_the_files_again`, `a_failed_inventory_leaves_readiness_as_it_was`, `a_collection_row_without_a_page_is_swept_by_a_pass_that_reads_no_note`, `a_background_pass_brings_a_note_in_icloud_down_and_reads_it` (`storage/reconcile.rs`); распознаватель от готового индекса отвечает так же, как от собственного обхода: `a_resolver_over_a_ready_index_answers_as_one_that_walked` (`storage/media_refs.rs`); действие не ждёт за загрузкой фонового прохода: `an_action_does_not_wait_behind_a_pass_waiting_for_a_download` (`commands/elements.rs`).
 
 Перечисленные правила реализованы в Rust. Они не подтверждают приёмку интерфейса, установленных версий, холодного запуска или принудительного завершения на каждой фазе. Критерии остаются в [SPEC_SYSTEM_RELIABILITY.md](/Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SYSTEM_RELIABILITY.md). Журналы и история не считаются кэшем.
 
@@ -360,15 +360,15 @@ struct TagCount {
 ```
 
 `collections` несёт коллекции карточки так, как их хранит таблица связей
-(`block_tags.tag`, те же ссылки, что `TagCount::tag` и текущая коллекция
+(`element_tags.tag`, те же ссылки, что `TagCount::tag` и текущая коллекция
 маршрута), в порядке бокового меню: по `channels.position`, затем по имени в
 байтовом порядке SQLite. В список входят только коллекции со страницей:
 ссылка на имя без страницы в строку ленты не попадает (решение пользователя
 10.10.2026, [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md),
 К9; реализовано 10.10.2026, Phase 44). Каждый
-запрос `LightBlock` собирает их одним коррелированным подзапросом
+запрос `LightElement` собирает их одним коррелированным подзапросом
 `json_group_array` (`collections_column_sql` в
-[block_queries.rs](src-tauri/src/storage/block_queries.rs)), поэтому страница
+[block_queries.rs](src-tauri/src/storage/element_queries.rs)), поэтому страница
 ленты остаётся одним запросом, без запроса на карточку. Колонка читается по
 имени `collections`, не по позиции. Значение, которое не разбирается как
 массив JSON, это ошибка запроса, а не карточка без коллекций. Строка ленты
@@ -415,7 +415,7 @@ iCloud: сверка, проход превью, метка `In iCloud`, про�
   `.mine/vault-id`). Кто не должен ждать, сначала спрашивает
   `is_content_offloaded`.
 - `open(path)`, `read(path)`, `read_to_string(path)`: одна дверь каждого
-  чтения файла пространства, то есть заметок (`files::read_block_file`,
+  чтения файла пространства, то есть заметок (`files::read_element_file`,
   история переименований), медиа для превью и размеров (`thumbnails`,
   `media_dimensions`, `files::image_type`) и протокола `asset`
   (17.11.2026). В выпускной сборке это `std::fs`.
@@ -601,7 +601,7 @@ fn read_grid_snapshot(
 
 Rules:
 
-- `blocks`, `channels`, `block_tags`, `source_index_state` and every
+- `blocks`, `channels`, `element_tags`, `source_index_state` and every
   preview/thumbnail column stored on a block are projection inputs.
   Insert/update/delete advances one monotonic SQLite generation inside the same
   transaction as that write. Multiple row writes in one source transaction may
@@ -698,8 +698,8 @@ fn read_feed_patch(
 списка страницы, который до изменения был началом ленты места, список после
 частичного чтения равен началу ленты той же длины, которое вернуло бы полное
 чтение в тот же момент: те же карточки в том же порядке с теми же полями,
-тот же `has_more` и тот же `total_blocks`. Тест
-`partial_read_gives_the_feed_a_full_read_gives` в `block_queries.rs`
+тот же `has_more` и тот же `total_elements`. Тест
+`partial_read_gives_the_feed_a_full_read_gives` в `element_queries.rs`
 проверяет это для каждого вида изменения: подключение и отключение коллекции
 в Everything, в ленте этой коллекции и в ленте автора; создание карточки;
 удаление одной и нескольких; переименование со сменой места среди карточек с
@@ -748,7 +748,7 @@ struct FeedPageToken {
 }
 ```
 
-- Страница читается после карточки, а не по её номеру: `list_grid_blocks`
+- Страница читается после карточки, а не по её номеру: `list_grid_elements`
   принимает `after: Option<FeedPageToken>` вместо `offset`. `None` читает
   ленту с первой карточки. Токен это место последней карточки списка
   страницы в порядке ленты: её `saved_at` и `slug`. Страница берёт оба поля
@@ -763,10 +763,10 @@ struct FeedPageToken {
 
   | Индекс | Столбцы | Чья страница |
   |---|---|---|
-  | `idx_blocks_feed_newest` | `saved_at DESC, slug COLLATE NOCASE, slug` | Everything, сначала новые |
-  | `idx_blocks_feed_oldest` | `saved_at, slug COLLATE NOCASE, slug` | Everything, сначала старые |
-  | `idx_blocks_author_feed_newest` | `association_author_key, saved_at DESC, slug COLLATE NOCASE, slug` | лента автора, сначала новые |
-  | `idx_blocks_author_feed_oldest` | `association_author_key, saved_at, slug COLLATE NOCASE, slug` | лента автора, сначала старые |
+  | `idx_elements_feed_newest` | `saved_at DESC, slug COLLATE NOCASE, slug` | Everything, сначала новые |
+  | `idx_elements_feed_oldest` | `saved_at, slug COLLATE NOCASE, slug` | Everything, сначала старые |
+  | `idx_elements_author_feed_newest` | `association_author_key, saved_at DESC, slug COLLATE NOCASE, slug` | лента автора, сначала новые |
+  | `idx_elements_author_feed_oldest` | `association_author_key, saved_at, slug COLLATE NOCASE, slug` | лента автора, сначала старые |
 
   На каждый порядок свой индекс: дата в двух порядках идёт в разные стороны,
   а имя в обоих по возрастанию, поэтому один индекс, прочитанный с конца,
@@ -779,7 +779,7 @@ struct FeedPageToken {
   `a_feed_page_is_read_through_the_index_of_its_order`.
 - Страница коллекции читается одним из двух путей; оба дают одну и ту же
   страницу (тест `both_ways_of_reading_a_collection_give_the_same_pages`):
-  - **от участников:** запрос идёт от ссылок коллекции (`block_tags`),
+  - **от участников:** запрос идёт от ссылок коллекции (`element_tags`),
     сортирует места её карточек в порядке ленты по узким строкам и читает
     полные строки только у карточек страницы. Посещает столько карточек,
     сколько в коллекции, где бы в ленте они ни стояли;
@@ -809,7 +809,7 @@ struct FeedPageToken {
   чтение находит ближайшую карточку перед названной рядом с ней, по индексу
   порядка, а не сортирует всю коллекцию на каждую названную карточку.
 - Командная строка читает ленту по номеру карточки (`--offset`,
-  [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md)): `block_queries::list_grid_blocks`
+  [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md)): `element_queries::list_grid_elements`
   оставлен для неё, приложение его не вызывает.
 - Страница с более новым поколением, чем у списка, принимается: смещения нет,
   поэтому вставки и удаления раньше токена страницу не сдвигают. Страница с
@@ -1038,11 +1038,11 @@ while publishing» и ничего не пишет, а публикует тот
 писатель встаёт между картинками прохода и публикацией через тестовую точку
 `publish_hooks`. `watcher/handler.rs`: правка заметки снаружи с настоящей
 очередью наблюдателя в трёх порядках,
-`an_outside_edit_that_drops_a_picture_redraws_the_card_at_once` (второй
+`an_outside_edit_that_drops_a_picture_redraws_the_element_at_once` (второй
 порядок, падала до исправления),
-`an_outside_edit_redraws_the_card_when_the_watchers_preview_lands_before_the_pass`
+`an_outside_edit_redraws_the_element_when_the_watchers_preview_lands_before_the_pass`
 и
-`an_outside_edit_redraws_the_card_when_the_watchers_preview_lands_after_the_pass`.
+`an_outside_edit_redraws_the_element_when_the_watchers_preview_lands_after_the_pass`.
 Порядок задают точки `preview_hooks` и `publish_hooks`, без таймеров.
 
 ## storage/cold_space_audit — disposable acceptance contract
@@ -1070,7 +1070,7 @@ fn run_cold_space_audit(
   reopening SQLite read-only.
 - Each semantic snapshot also contains the exact production `GridSnapshot`
   DTO, including its persisted projection generation. This DTO is the fixture
-  consumed by browser acceptance; tests must not recreate `LightBlock` rows in
+  consumed by browser acceptance; tests must not recreate `LightElement` rows in
   TypeScript.
 - Snapshots include deterministic Grid order, source/projection counts,
   runtime card kinds, preview state/manifests and semantic/fallback violations;
@@ -1140,7 +1140,7 @@ enum SourceMutationError {
   годится: 08.10.2026 диалог удаления показал путь без причины отказа.
   Причины остаются доступны через `source()`, поэтому код, который ищет в
   цепочке ошибку SQLite или `SourceChanged`, находит её как прежде.
-  `CommandError::from` и помощники `internal_*_error` в `commands/blocks.rs`
+  `CommandError::from` и помощники `internal_*_error` в `commands/elements.rs`
   пишут сообщение в этом формате; `Rollback.original` хранит его же.
 
 - New/replacement files use same-directory temp + file `fsync` + atomic rename;
@@ -1187,7 +1187,7 @@ not started», а выход ждёт окончания начатых запи
 ### Checked publication (SPEC_AUDIT_FIXES.md, Ф1, Ф2)
 
 - A write never rebuilds an existing note from the `Block` model:
-  `serialize_block` is for new notes only. Changes to an existing note go
+  `serialize_element` is for new notes only. Changes to an existing note go
   through `mine_core::domain::source_patch::apply_block_changes(source,
   before, after)`: only Mine fields whose rendering changed and a changed body
   are carried into the original text; unknown keys, their order, YAML
@@ -1310,12 +1310,12 @@ remove_channel(conn: &Connection, tag: &str) -> Result<bool>
 - `sync_thumb_metadata` читает on-disk thumb magic bytes и mtime, затем пишет
   `thumb_format = jpeg|png` и `thumb_mtime`; если файл отсутствует или не
   является валидным JPEG/PNG, поля очищаются.
-- `list_preview_blocks` и `list_preview_blocks_by_tag` возвращают только
+- `list_preview_elements` и `list_preview_elements_by_tag` возвращают только
   non-channel rows с `thumb_format IS NOT NULL`. Отсутствующий thumb не должен
   превращаться в пустую sidebar preview-card.
 - `backfill_missing_thumb_metadata` восстанавливает metadata для legacy rows,
   у которых thumb file уже лежит на диске, но SQLite columns ещё пустые.
-- `list_pending_thumb_upgrade_blocks` отдаёт кандидатов для Phase 2 upgrade,
+- `list_pending_thumb_upgrade_elements` отдаёт кандидатов для Phase 2 upgrade,
   включая PNG placeholder rows и rows с missing/NULL metadata; command layer
   обязан проверить реальный disk state перед возвратом upgrade request.
 
@@ -1348,7 +1348,7 @@ remove_channel(conn: &Connection, tag: &str) -> Result<bool>
 - `new_channel_position` и `update_channel_positions` удалены: новая коллекция
   встаёт первой по правилу порядка без записи файла (КП5).
 
-The implementation still uses `channels.tag` and `block_tags.tag` physical
+The implementation still uses `channels.tag` and `element_tags.tag` physical
 column names for compatibility, but their semantic value is now
 `CollectionRef`: the Obsidian wikilink target stored in `Mine Collections`, not
 a normalized tag. Legacy normalized values are migration inputs only.
@@ -1359,26 +1359,26 @@ a normalized tag. Legacy normalized values are migration inputs only.
 ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К1,
 К3 и К9). Реализовано 10.10.2026 (PLAN.md, Phase 44): общее условие это
 `collection_membership_join_sql` в
-[block_queries.rs](src-tauri/src/storage/block_queries.rs), соединение
-`block_tags` со строкой `channels` того же `tag`; его же берёт поиск по месту
-коллекции в `search_engine.rs`. `list_blocks_by_tag` остаётся отражением
+[block_queries.rs](src-tauri/src/storage/element_queries.rs), соединение
+`element_tags` со строкой `channels` того же `tag`; его же берёт поиск по месту
+коллекции в `search_engine.rs`. `list_elements_by_tag` остаётся отражением
 файлов без условия: по нему переименование и удаление коллекции находят
 файлы, которые переписывают.
 
-- `block_tags` хранит каждую ссылку `Mine Collections` карточки, как сейчас:
-  это отражение файла, а не членство. `upsert_block` не проверяет страницы.
-- Членство это строка `block_tags`, для которой есть строка `channels` с тем
+- `element_tags` хранит каждую ссылку `Mine Collections` карточки, как сейчас:
+  это отражение файла, а не членство. `upsert_element` не проверяет страницы.
+- Членство это строка `element_tags`, для которой есть строка `channels` с тем
   же `tag`. Одно общее условие (общий фрагмент SQL в
-  [block_queries.rs](src-tauri/src/storage/block_queries.rs)) применяют все
+  [block_queries.rs](src-tauri/src/storage/element_queries.rs)) применяют все
   чтения, которые показывают или считают коллекции: `get_all_tags`,
-  `collections_column_sql`, `IndexedBlock.tags` у `get_block`,
-  `list_block_collections`, `list_grid_blocks` и `list_preview_blocks_by_tag`
-  для коллекции, `count_current_collection_cards`, фильтр `tag:` в
-  `search_blocks`, `build_graph_snapshot`.
+  `collections_column_sql`, `IndexedElement.tags` у `get_element`,
+  `list_element_collections`, `list_grid_elements` и `list_preview_elements_by_tag`
+  для коллекции, `count_current_collection_elements`, фильтр `tag:` в
+  `search_elements`, `build_graph_snapshot`.
 - Страница появилась в `channels` (создана, возвращена из Корзины, пришла
   синхронизацией): членство её карточек видно сразу, без переиндексации
   карточек. Строка `channels` удалена вместе со страницей: членство пропадает,
-  `block_tags` не меняется.
+  `element_tags` не меняется.
 - Ни одна запись `Mine Collections` не строится из индекса: она читает текст
   файла, поэтому ссылки без страницы при записи не теряются (К2).
 
@@ -1400,24 +1400,24 @@ a normalized tag. Legacy normalized values are migration inputs only.
 
 ### Поведение search_blocks
 
-- Свободный текст: `WHERE blocks_fts MATCH ?`
+- Свободный текст: `WHERE elements_fts MATCH ?`
 - Фильтр type/card kind: against derived runtime card kind, not raw
   `frontmatter.type`
-- Фильтр tag: `JOIN block_tags WHERE tag = ?`, только при паре в `channels`
+- Фильтр tag: `JOIN element_tags WHERE tag = ?`, только при паре в `channels`
   (членство по разделу «Членство в коллекции»)
 - Комбинация: AND между фильтрами
 
 ### Поведение Grid search
 
-Surface Search не возвращает отдельный `IndexedBlock` result set в frontend.
-Он использует отдельный route-facing `search_grid_blocks`, а обычный Grid
-остаётся на `list_grid_blocks` без query-параметра:
+Surface Search не возвращает отдельный `IndexedElement` result set в frontend.
+Он использует отдельный route-facing `search_grid_elements`, а обычный Grid
+остаётся на `list_grid_elements` без query-параметра:
 
-- пустой overlay использует обычный vault-wide `list_grid_blocks` для recent;
-- непустой query идёт через `search_grid_blocks`, optional collection filter,
-  `WHERE blocks_fts MATCH ?`;
-- ranking: `ORDER BY bm25(blocks_fts, 8.0, 3.0, 1.0) ASC, b.saved_at DESC`;
-- projection остаётся lightweight `LightBlock`, без полного body payload для
+- пустой overlay использует обычный vault-wide `list_grid_elements` для recent;
+- непустой query идёт через `search_grid_elements`, optional collection filter,
+  `WHERE elements_fts MATCH ?`;
+- ranking: `ORDER BY bm25(elements_fts, 8.0, 3.0, 1.0) ASC, b.saved_at DESC`;
+- projection остаётся lightweight `LightElement`, без полного body payload для
   media cards и без per-block tags;
 - search excerpt/highlight metadata строится только для возвращаемых rows;
 - pagination uses `SearchPageToken`; raw offsets are not accepted for a
@@ -1478,7 +1478,7 @@ count_current_collection_cards(conn: &Connection, current_collection: Option<&st
 - `current_collection = None` (`Everything`) считает все indexed rows, где
   `card_kind != channel`.
 - `Some(collection_ref)` считает indexed non-channel rows, связанные с этим
-  `CollectionRef` через `block_tags`, если у него есть страница в `channels`;
+  `CollectionRef` через `element_tags`, если у него есть страница в `channels`;
   без страницы маршрута коллекции нет.
 - Count строится из SQLite read-model, а не из frontend массива карточек.
 
@@ -1641,9 +1641,9 @@ classify_notify_event»).
   `Проба 2.md 15-15-18-508.md`, как в Корзине тома APFS; у файла со второй
   жёсткой ссылкой рядом уходит вторая ссылка, как в Корзине iCloud (худший
   случай: Корзина iCloud сделала так один раз из двух).
-- `delete_block_files` сохраняет legacy contract: удаляет `.md`, slug-owned primary media `<slug>.<ext>` и derived thumbnail.
-- `delete_block_files_with_media_paths` получает уже проверенный higher-level deletion plan и удаляет `.md`, перечисленные media paths и derived thumbnail.
-- Shared/orphan решение не принимается в storage layer; оно принадлежит `commands::blocks::prepare_delete_block`.
+- `delete_element_files` сохраняет legacy contract: удаляет `.md`, slug-owned primary media `<slug>.<ext>` и derived thumbnail.
+- `delete_element_files_with_media_paths` получает уже проверенный higher-level deletion plan и удаляет `.md`, перечисленные media paths и derived thumbnail.
+- Shared/orphan решение не принимается в storage layer; оно принадлежит `commands::blocks::prepare_delete_element`.
 
 ### Поведение media reference resolution
 
@@ -1687,8 +1687,8 @@ classify_notify_event»).
 
 - Записывает только новый `.md` файл.
 - Не копирует media-файл и не объявляет новый блок владельцем `frontmatter.file`.
-- Генерирует thumbnail через общий `generate_for_block`, то есть из уже существующего файла, на который указывает `frontmatter.file`.
-- Индексирует блок и синхронизирует thumbnail metadata так же, как `persist_new_block`.
+- Генерирует thumbnail через общий `generate_for_element`, то есть из уже существующего файла, на который указывает `frontmatter.file`.
+- Индексирует блок и синхронизирует thumbnail metadata так же, как `persist_new_element`.
 - Используется для inline-media extraction: новый media-card копирует ссылку
   на media из исходной статьи, а не бинарный файл, и пишет empty body. Source
   article body is not changed.
@@ -1723,9 +1723,9 @@ Storage rules:
 
 ## storage/thumbnails
 
-Генерация превью: resize для изображений, text-to-image для статей, unified cascade через `generate_for_block`.
+Генерация превью: resize для изображений, text-to-image для статей, unified cascade через `generate_for_element`.
 
-> **Note**: Этот раздел описывает Rust-side API модуля `storage/thumbnails`. Полная архитектура thumbnail pipeline (включая WebView upgrade path, event flow, Phase 1/Phase 2 разделение) — в [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md). Следующие функции — это building blocks, вызываемые из shared dispatch `generate_for_block`.
+> **Note**: Этот раздел описывает Rust-side API модуля `storage/thumbnails`. Полная архитектура thumbnail pipeline (включая WebView upgrade path, event flow, Phase 1/Phase 2 разделение) — в [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md). Следующие функции — это building blocks, вызываемые из shared dispatch `generate_for_element`.
 
 ### Функции
 

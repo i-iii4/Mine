@@ -4,7 +4,7 @@
 // then the first-match text) on the left, a real read-only card preview of the active result on
 // the right while the list beside it keeps at least the preview's width.
 // Reuses the existing hybrid-search backend contract
-// (`search_grid_blocks` + `search_match`) and the standalone card
+// (`search_grid_elements` + `search_match`) and the standalone card
 // renderer; owns no IPC beyond the debounced search request.
 
 import {
@@ -42,7 +42,7 @@ import { CardRow } from "@/components/CardRow";
 import type { MembershipAnswer } from "@/components/CollectionPicker";
 import { CardRowActions, cardRowActionsReservePx } from "@/components/CardRowActions";
 import { cn } from "@/lib/utils";
-import type { LightBlock, TagCount } from "@/types";
+import type { LightElement, TagCount } from "@/types";
 
 /** One request, top results only — refining the query beats paging (SPEC). */
 export const SEARCH_OVERLAY_RESULT_LIMIT = 200;
@@ -100,7 +100,7 @@ interface SearchOverlayProps {
   thumbsRootPath?: string;
   onQueryChange: (query: string) => void;
   onClose: () => void;
-  onOpenBlock: (block: LightBlock) => void;
+  onOpenBlock: (block: LightElement) => void;
   /** Lazy collections for the metadata block (existing batched tags command). */
   loadBlockTags?: (slugs: string[]) => Promise<Map<string, string[]>>;
   /** A result row's commands (Connect, Source, More) are the feed card's. */
@@ -108,7 +108,7 @@ interface SearchOverlayProps {
   currentTag?: string;
   onToggleTag?: (slug: string, tag: string, hasTag: boolean) => MembershipAnswer;
   onCreateAndAssign?: (tag: string, blockSlug: string) => void | Promise<unknown>;
-  onRequestRename?: (block: LightBlock) => void;
+  onRequestRename?: (block: LightElement) => void;
   onRequestDelete?: (slug: string) => void;
   /** Opened from over the image preview by a press: the preview's scrim is
    *  this one's, standing, and it does not come in again (user's decision
@@ -133,7 +133,7 @@ export function SearchOverlay({
   onRequestDelete,
   scrimHandedOver = false,
 }: SearchOverlayProps) {
-  const [results, setResults] = useState<LightBlock[] | null>(null);
+  const [results, setResults] = useState<LightElement[] | null>(null);
   const [resultHasMore, setResultHasMore] = useState(false);
   const [settledQueryKey, setSettledQueryKey] = useState<string | null>(null);
   // The text whose request failed, with the reason. The error belongs to that
@@ -215,15 +215,15 @@ export function SearchOverlay({
                 setActiveIndex((index) => {
                   const activeSlugBefore = previous?.[index]?.slug ?? null;
                   const followed = activeSlugBefore
-                    ? snapshot.blocks.findIndex((candidate) => candidate.slug === activeSlugBefore)
+                    ? snapshot.elements.findIndex((candidate) => candidate.slug === activeSlugBefore)
                     : -1;
                   if (followed >= 0) return followed;
-                  return Math.min(index, Math.max(0, snapshot.blocks.length - 1));
+                  return Math.min(index, Math.max(0, snapshot.elements.length - 1));
                 });
               } else {
                 setActiveIndex(0);
               }
-              return snapshot.blocks;
+              return snapshot.elements;
             });
             setResultHasMore(snapshot.has_more);
             setSettledQueryKey(queryKey);
@@ -548,7 +548,7 @@ export function SearchOverlay({
   }, []);
 
   const handleRequestRename = useCallback(
-    (block: LightBlock) => onRequestRename?.(block),
+    (block: LightElement) => onRequestRename?.(block),
     [onRequestRename],
   );
   const handleRequestDelete = useCallback(

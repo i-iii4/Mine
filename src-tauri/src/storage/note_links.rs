@@ -4,7 +4,7 @@
 //!
 //! Every row carries the text the editor writes between `[[` and `]]`. Its
 //! note part is the shortest form that the core `LinkIndex`, the one
-//! `block_queries::resolve_note_link` opens links with, resolves to the chosen
+//! `element_queries::resolve_note_link` opens links with, resolves to the chosen
 //! note: the bare name when it names that note, else a path. A row whose text
 //! would open another note, or would read back as another wikilink, is left
 //! out rather than offered: an inserted link always opens what was chosen.
@@ -29,8 +29,8 @@ use serde::{Deserialize, Serialize};
 /// The most rows one answer of the menu holds.
 pub const NOTE_LINK_SUGGESTION_LIMIT: usize = 50;
 
-/// The most characters of a block's text the second line of its row shows.
-const BLOCK_DETAIL_MAX_CHARS: usize = 80;
+/// The most characters of an Obsidian block's text the second line of its row shows.
+const OBSIDIAN_BLOCK_DETAIL_MAX_CHARS: usize = 80;
 
 /// What every matched character of a subsequence match is worth.
 const SUBSEQUENCE_CHAR_SCORE: u32 = 1;
@@ -51,7 +51,7 @@ pub enum NoteLinkQuery {
     /// Headings of the note that the link target `note` resolves to from the source note.
     Headings { note: String, text: String },
     /// Block ids `^id` of the note that `note` resolves to.
-    Blocks { note: String, text: String },
+    ObsidianBlocks { note: String, text: String },
 }
 
 /// One row of the `[[` menu.
@@ -59,7 +59,7 @@ pub enum NoteLinkQuery {
 pub struct NoteLinkSuggestion {
     /// The row's text: the note's name (file name without `.md`), the heading's text, or the block id without `^`.
     pub label: String,
-    /// The second line: the note's folder (`""` at the space root); `H1`..`H6` for a heading; the start of the block's text for a block.
+    /// The second line: the note's folder (`""` at the space root); `H1`..`H6` for a heading; the start of the Obsidian block's text for an Obsidian block.
     pub detail: String,
     /// What goes between `[[` and `]]`: `Name`, `Folder/Name`, `Name#Heading`, `Name#Parent#Heading`, `Name#^id`.
     pub target: String,
@@ -100,31 +100,31 @@ pub fn suggest_note_links(
             };
             Ok(chosen.headings(&notes, source_slug, text))
         }
-        NoteLinkQuery::Blocks { note, text } => {
+        NoteLinkQuery::ObsidianBlocks { note, text } => {
             let Some(chosen) = notes.chosen_note(conn, source_slug, note)? else {
                 return Ok(Vec::new());
             };
-            Ok(chosen.blocks(&notes, source_slug, text))
+            Ok(chosen.obsidian_blocks(&notes, source_slug, text))
         }
     }
 }
 
-/// Every note of the space as the link index knows it: cards and collection
-/// pages, since a page's name makes a card's short name ambiguous all the same.
+/// Every note of the space as the link index knows it: elements and collection
+/// pages, since a page's name makes an element's short name ambiguous all the same.
 struct SpaceNotes {
     index: LinkIndex,
-    /// Slug of every note, and whether it is a card (the menu offers only cards).
-    cards: HashMap<String, bool>,
+    /// Slug of every note, and whether it is an element (the menu offers only elements).
+    elements: HashMap<String, bool>,
 }
 
 impl SpaceNotes {
     fn load(conn: &Connection) -> Result<Self> {
-        let mut stmt = conn.prepare("SELECT slug, card_kind != 'channel' FROM blocks")?;
-        let cards = stmt
+        let mut stmt = conn.prepare("SELECT slug, element_kind != 'channel' FROM elements")?;
+        let elements = stmt
             .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)))?
             .collect::<std::result::Result<HashMap<_, _>, _>>()?;
-        let index = LinkIndex::new(cards.keys().map(|slug| format!("{slug}{NOTE_EXTENSION}")));
-        Ok(Self { index, cards })
+        let index = LinkIndex::new(elements.keys().map(|slug| format!("{slug}{NOTE_EXTENSION}")));
+        Ok(Self { index, elements })
     }
 
     /// The shortest link text naming the note `slug` (emission invariant).
@@ -157,9 +157,9 @@ impl SpaceNotes {
         )
     }
 
-    /// The card the link target `note` opens from `source_slug`, with its
+    /// The element the link target `note` opens from `source_slug`, with its
     /// body and its link text; `None` when it opens nothing, a collection
-    /// page, or a card no link text names.
+    /// page, or an element no link text names.
     fn chosen_note(&self, conn: &Connection, source_slug: &str, note: &str) -> Result<Option<ChosenNote>> {
         let LinkResolution::Resolved(path) =
             self.index.resolve(&format!("{source_slug}{NOTE_EXTENSION}"), note, LinkSyntax::Obsidian)
@@ -169,14 +169,14 @@ impl SpaceNotes {
         let Some(slug) = path.strip_suffix(NOTE_EXTENSION) else {
             return Ok(None);
         };
-        if self.cards.get(slug) != Some(&true) {
+        if self.elements.get(slug) != Some(&true) {
             return Ok(None);
         }
         let Some(link) = self.note_link(slug) else {
             return Ok(None);
         };
         let body: Option<Option<String>> = conn
-            .query_row("SELECT body FROM blocks WHERE slug = ?1", [slug], |row| row.get(0))
+            .query_row("SELECT body FROM elements WHERE slug = ?1", [slug], |row| row.get(0))
             .optional()?;
         Ok(body.map(|body| ChosenNote {
             slug: slug.to_string(),
@@ -185,14 +185,14 @@ impl SpaceNotes {
         }))
     }
 
-    /// Notes mode: cards whose name (or, for a query with `/`, whose path)
-    /// matches `text`, best first; every card by name for an empty `text`.
+    /// Notes mode: elements whose name (or, for a query with `/`, whose path)
+    /// matches `text`, best first; every element by name for an empty `text`.
     fn suggest_notes(&self, source_slug: &str, text: &str) -> Vec<NoteLinkSuggestion> {
         let query = Query::new(text);
         let mut candidates: Vec<NoteCandidate<'_>> = self
-            .cards
+            .elements
             .iter()
-            .filter(|(_, is_card)| **is_card)
+            .filter(|(_, is_element)| **is_element)
             .filter_map(|(slug, _)| NoteCandidate::new(slug, &query))
             .collect();
         candidates.sort_by_cached_key(NoteCandidate::order_key);
@@ -213,7 +213,7 @@ impl SpaceNotes {
     }
 }
 
-/// A card offered in notes mode, and how it matched the query.
+/// An element offered in notes mode, and how it matched the query.
 struct NoteCandidate<'a> {
     slug: &'a str,
     name: &'a str,
@@ -267,7 +267,7 @@ impl<'a> NoteCandidate<'a> {
     }
 }
 
-/// The card a heading or block query names.
+/// The element a heading or Obsidian block query names.
 struct ChosenNote {
     slug: String,
     /// The shortest link text naming it, the note part of every row.
@@ -293,15 +293,15 @@ impl ChosenNote {
         self.ranked(rows.collect(), text)
     }
 
-    /// Blocks mode: the note's block ids matching `text`, in document order
+    /// Obsidian blocks mode: the note's block ids matching `text`, in document order
     /// for an empty `text`.
-    fn blocks(&self, notes: &SpaceNotes, source_slug: &str, text: &str) -> Vec<NoteLinkSuggestion> {
-        let rows = block_ids(&self.body).into_iter().filter_map(|block| {
-            let fragment = format!("^{}", block.id);
+    fn obsidian_blocks(&self, notes: &SpaceNotes, source_slug: &str, text: &str) -> Vec<NoteLinkSuggestion> {
+        let rows = obsidian_block_ids(&self.body).into_iter().filter_map(|obsidian_block| {
+            let fragment = format!("^{}", obsidian_block.id);
             let target = format!("{}#{fragment}", self.link);
             notes.emits(source_slug, &target, Some(&fragment), &self.slug).then_some(Row {
-                label: block.id,
-                detail: block.detail,
+                label: obsidian_block.id,
+                detail: obsidian_block.detail,
                 target,
             })
         });
@@ -341,14 +341,14 @@ impl ChosenNote {
     }
 }
 
-/// A heading or block row before the query ranks it.
+/// A heading or Obsidian block row before the query ranks it.
 struct Row {
     label: String,
     detail: String,
     target: String,
 }
 
-/// A heading or block row, how the query matched it, and where it stands in
+/// A heading or Obsidian block row, how the query matched it, and where it stands in
 /// the note.
 struct RankedRow {
     matched: Option<TextMatch>,
@@ -624,7 +624,7 @@ fn source_headings(body: &str) -> Vec<SourceHeading> {
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_MATH;
     // `pulldown_cmark` reads `$$` only inside a paragraph; the reading mode
-    // reads a `$$` block as a formula, with no heading in it. Its lines turn
+    // reads a `$$` math block as a formula, with no heading in it. Its lines turn
     // blank, keeping every offset.
     let parsed = blank_math_blocks(body);
     let mut depth = 0usize;
@@ -762,7 +762,7 @@ fn match_heading(headings: &[SourceHeading], path: &[&str]) -> Option<usize> {
 
 /// The heading a link fragment names on the frontend: its `#` parts without
 /// empty ones (`parseArticleAnchor`), walked by [`match_heading`]; `None`
-/// when the fragment names a block or nothing.
+/// when the fragment names an Obsidian block or nothing.
 fn fragment_heading(headings: &[SourceHeading], fragment: &str) -> Option<usize> {
     let parts: Vec<&str> = fragment.split('#').filter(|part| !part.is_empty()).collect();
     if let [only] = parts.as_slice() {
@@ -817,9 +817,9 @@ fn parent_heading(headings: &[SourceHeading], index: usize) -> Option<usize> {
 
 /// A block id of a note and the text it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct BlockId {
+struct ObsidianBlockId {
     id: String,
-    /// The start of the block's text: its line before the id, or for an id
+    /// The start of the Obsidian block's text: its line before the id, or for an id
     /// alone on its line the nearest line above with text.
     detail: String,
 }
@@ -828,19 +828,19 @@ struct BlockId {
 /// after whitespace or stand alone on it, outside fenced code and `$$`
 /// formulas. A link matches an id in any letter case, so of `^a` and `^A`
 /// only the first, the one a link reaches, is listed.
-fn block_ids(body: &str) -> Vec<BlockId> {
+fn obsidian_block_ids(body: &str) -> Vec<ObsidianBlockId> {
     let mut seen = HashSet::new();
     let mut ids = Vec::new();
     let mut last_text: Option<&str> = None;
     for line in body_lines(body) {
         let text = line.text.trim();
         if line.kind == LineKind::Text {
-            if let Some((before, id)) = line_block_id(text) {
+            if let Some((before, id)) = line_obsidian_block_id(text) {
                 let detail = if before.is_empty() { last_text.unwrap_or("") } else { before };
                 if seen.insert(id.to_ascii_lowercase()) {
-                    ids.push(BlockId {
+                    ids.push(ObsidianBlockId {
                         id: id.to_string(),
-                        detail: detail.chars().take(BLOCK_DETAIL_MAX_CHARS).collect(),
+                        detail: detail.chars().take(OBSIDIAN_BLOCK_DETAIL_MAX_CHARS).collect(),
                     });
                 }
             }
@@ -854,7 +854,7 @@ fn block_ids(body: &str) -> Vec<BlockId> {
 
 /// The id `^id` that ends `line` (trimmed) after whitespace or makes up all
 /// of it, and the text before it, trimmed.
-fn line_block_id(line: &str) -> Option<(&str, &str)> {
+fn line_obsidian_block_id(line: &str) -> Option<(&str, &str)> {
     let caret = line.rfind('^')?;
     let id = &line[caret + 1..];
     if id.is_empty() || !id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-') {
@@ -958,14 +958,14 @@ fn blank_math_blocks(body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
-    use crate::storage::{block_queries, db, index};
+    use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
+    use crate::storage::{element_queries, db, index};
 
-    fn note(slug: &str, body: &str, block_type: BlockType) -> Block {
-        Block {
+    fn note(slug: &str, body: &str, frontmatter_type: FrontmatterType) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type,
+                frontmatter_type,
                 title: None,
                 description: None,
                 url: None,
@@ -987,14 +987,14 @@ mod tests {
         }
     }
 
-    /// An index of cards `(slug, body)` and collection pages.
-    fn space(cards: &[(&str, &str)], pages: &[&str]) -> Connection {
+    /// An index of elements `(slug, body)` and collection pages.
+    fn space(elements: &[(&str, &str)], pages: &[&str]) -> Connection {
         let conn = db::open_memory().unwrap();
-        for (slug, body) in cards {
-            index::upsert_block(&conn, &note(slug, body, BlockType::Article), None).unwrap();
+        for (slug, body) in elements {
+            index::upsert_element(&conn, &note(slug, body, FrontmatterType::Article), None).unwrap();
         }
         for slug in pages {
-            index::upsert_block(&conn, &note(slug, "", BlockType::Channel), None).unwrap();
+            index::upsert_element(&conn, &note(slug, "", FrontmatterType::Channel), None).unwrap();
         }
         conn
     }
@@ -1011,8 +1011,8 @@ mod tests {
         NoteLinkQuery::Headings { note: note.to_string(), text: text.to_string() }
     }
 
-    fn blocks(note: &str, text: &str) -> NoteLinkQuery {
-        NoteLinkQuery::Blocks { note: note.to_string(), text: text.to_string() }
+    fn obsidian_blocks(note: &str, text: &str) -> NoteLinkQuery {
+        NoteLinkQuery::ObsidianBlocks { note: note.to_string(), text: text.to_string() }
     }
 
     fn slugs(rows: &[NoteLinkSuggestion]) -> Vec<&str> {
@@ -1036,7 +1036,7 @@ mod tests {
     /// opens the row's note, and navigation (`resolve_note_link`) agrees.
     fn assert_round_trip(conn: &Connection, row: &NoteLinkSuggestion) {
         let paths: Vec<String> = conn
-            .prepare("SELECT slug FROM blocks")
+            .prepare("SELECT slug FROM elements")
             .unwrap()
             .query_map([], |row| row.get::<_, String>(0))
             .unwrap()
@@ -1049,7 +1049,7 @@ mod tests {
             "{row:?}"
         );
         assert_eq!(
-            block_queries::resolve_note_link(conn, "Cards/Source", &row.target).unwrap().as_deref(),
+            element_queries::resolve_note_link(conn, "Cards/Source", &row.target).unwrap().as_deref(),
             Some(row.slug.as_str()),
             "{row:?}"
         );
@@ -1128,7 +1128,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_query_lists_every_card_by_name() {
+    fn an_empty_query_lists_every_element_by_name() {
         let conn = space(&[("b", ""), ("c/a", ""), ("A", ""), ("Cards/Source", "")], &[]);
 
         let rows = suggest(&conn, &notes("  "));
@@ -1158,8 +1158,8 @@ mod tests {
     #[test]
     fn at_most_the_limit_of_rows_is_returned() {
         let names: Vec<String> = (0..60).map(|number| format!("Note {number:02}")).collect();
-        let cards: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "")).collect();
-        let conn = space(&cards, &[]);
+        let elements: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "")).collect();
+        let conn = space(&elements, &[]);
 
         assert_eq!(suggest(&conn, &notes("")).len(), NOTE_LINK_SUGGESTION_LIMIT);
         assert_eq!(suggest(&conn, &notes("note")).len(), NOTE_LINK_SUGGESTION_LIMIT);
@@ -1292,7 +1292,7 @@ $$\n# not a heading either\n$$\n\n\
     }
 
     #[test]
-    fn block_ids_end_their_line_or_stand_alone_outside_code_and_formulas() {
+    fn obsidian_block_ids_end_their_line_or_stand_alone_outside_code_and_formulas() {
         let long = "x".repeat(100);
         let body = format!(
             "First paragraph text. ^first-id\n\n\
@@ -1307,7 +1307,7 @@ Again ^FIRST-ID\n"
         );
         let conn = space(&[("Cards/Source", ""), ("Guide", &body)], &[]);
 
-        let rows = suggest(&conn, &blocks("Guide", ""));
+        let rows = suggest(&conn, &obsidian_blocks("Guide", ""));
 
         assert_eq!(labels(&rows), vec!["first-id", "item-1", "table-id", "long"]);
         let details: Vec<&str> = rows.iter().map(|row| row.detail.as_str()).collect();
@@ -1316,13 +1316,13 @@ Again ^FIRST-ID\n"
         for row in &rows {
             assert_round_trip(&conn, row);
         }
-        let filtered = suggest(&conn, &blocks("Guide", "item"));
+        let filtered = suggest(&conn, &obsidian_blocks("Guide", "item"));
         assert_eq!(labels(&filtered), vec!["item-1"]);
         assert_eq!(matched(&filtered, 0), vec![(0, 4)]);
     }
 
     #[test]
-    fn headings_and_blocks_of_no_card_are_empty() {
+    fn headings_and_obsidian_blocks_of_no_element_are_empty() {
         let conn = space(
             &[("Cards/Source", ""), ("A/Twin", "# Heading ^id"), ("B/Twin", "# Heading ^id")],
             &["Collections/Design"],
@@ -1330,7 +1330,7 @@ Again ^FIRST-ID\n"
 
         for note in ["Missing", "Design", "Twin", ""] {
             assert!(suggest(&conn, &headings(note, "")).is_empty(), "{note}");
-            assert!(suggest(&conn, &blocks(note, "")).is_empty(), "{note}");
+            assert!(suggest(&conn, &obsidian_blocks(note, "")).is_empty(), "{note}");
         }
         assert_eq!(suggest(&conn, &headings("A/Twin", "")).len(), 1);
     }

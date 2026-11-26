@@ -250,7 +250,7 @@ saved cards» это карточки видимой вкладки послед
 - `saved_vault_resolved`;
 - `local_snapshot_opened`;
 - `first_route_committed`;
-- `first_cards_painted`;
+- `first_elements_painted`;
 - `interactive`;
 - начало/конец каждой maintenance-задачи;
 - что начало обслуживание: `startup_maintenance scheduled trigger=first_frame`

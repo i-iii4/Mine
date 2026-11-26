@@ -1,6 +1,6 @@
 //! The per-space record of waiting on iCloud for file contents.
 //!
-//! People who hit slow cards go to a forum and find the same advice every
+//! People who hit slow elements go to a forum and find the same advice every
 //! time: mark the folder Keep Downloaded. The app brings that advice itself —
 //! but only to people who actually live with the problem, which takes memory:
 //! opening an old archive once is normal, waiting session after session is
@@ -30,7 +30,7 @@ const KEPT_SLUGS: usize = 500;
 pub struct CloudWaitSession {
     pub started_at: String,
     pub waits: u32,
-    /// Blocks already counted this session — one block is one wait, however
+    /// Elements already counted this session — one element is one wait, however
     /// many times its preview is reconciled.
     #[serde(default)]
     pub slugs: Vec<String>,
@@ -84,8 +84,8 @@ pub fn begin_session(derived_root: &Path, started_at: &str) -> Result<()> {
     store(derived_root, &log)
 }
 
-/// Count one block whose contents the interface waited on. Deduplicated per
-/// session: a block reconciled ten times is still one wait.
+/// Count one element whose contents the interface waited on. Deduplicated per
+/// session: an element reconciled ten times is still one wait.
 pub fn record_wait(derived_root: &Path, slug: &str) -> Result<()> {
     let mut log = load(derived_root);
     let Some(current) = log.sessions.last_mut() else {
@@ -120,7 +120,7 @@ pub fn recommendation_due(log: &CloudWaitLog) -> bool {
     recent.take(2).any(|session| session.waits > 0)
 }
 
-/// The person closed the card in this space; it does not come back here.
+/// The person closed the element in this space; it does not come back here.
 pub fn dismiss(derived_root: &Path) -> Result<()> {
     let mut log = load(derived_root);
     log.dismissed = true;
@@ -136,7 +136,7 @@ mod tests {
     }
 
     #[test]
-    fn waits_count_once_per_block_per_session() {
+    fn waits_count_once_per_element_per_session() {
         let dir = root();
         begin_session(dir.path(), "2026-08-16T10:00:00Z").unwrap();
         record_wait(dir.path(), "a").unwrap();

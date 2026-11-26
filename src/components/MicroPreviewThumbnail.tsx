@@ -9,7 +9,7 @@ import { usePreviewFileRetry } from "@/hooks/usePreviewFileRetry";
 import { thumbnailLevelUrl, withQueryParam } from "@/lib/assets";
 import { parsePreviewManifest } from "@/lib/cardLayout";
 import { cn } from "@/lib/utils";
-import type { IndexedBlock, LightBlock, PreviewCard } from "@/types";
+import type { IndexedElement, LightElement, PreviewCard } from "@/types";
 
 export interface MicroPreviewModel {
   slug?: string;
@@ -23,7 +23,7 @@ export function microPreviewFromPreviewCard(card: PreviewCard): MicroPreviewMode
 }
 
 export function microPreviewFromIndexedBlock(
-  block: Pick<IndexedBlock, "slug" | "thumb_format" | "thumb_mtime" | "preview_manifest">,
+  block: Pick<IndexedElement, "slug" | "thumb_format" | "thumb_mtime" | "preview_manifest">,
   thumbsRootPath: string,
 ): MicroPreviewModel {
   const micro = thumbnailLevelUrl(thumbsRootPath, block.slug, "micro");
@@ -47,14 +47,14 @@ export function microPreviewFromIndexedBlock(
 }
 
 /**
- * LightBlock carries no thumb metadata (`thumb_format`/`thumb_mtime`), but the
+ * LightElement carries no thumb metadata (`thumb_format`/`thumb_mtime`), but the
  * thumbnail pipeline guarantees a thumb file per block (SPEC_THUMBNAILS Phase
  * 1) and the preview manifest tells text apart from media: `kind: "text"`
  * thumbs are dark-ink PNGs that need `dark:invert`. Legacy blocks without a
  * manifest fall back to "no media signals → text".
  */
 export function microPreviewFromLightBlock(
-  block: LightBlock,
+  block: LightElement,
   thumbsRootPath: string,
 ): MicroPreviewModel {
   const manifest = parsePreviewManifest(block);

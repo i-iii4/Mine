@@ -6,20 +6,20 @@ use anyhow::{bail, Context, Result};
 use specta::TypeCollection;
 use specta_typescript::{BigIntExportBehavior, Typescript};
 
-use crate::commands::blocks::{
-    CreateBlockParams, CreateMediaAssetCardParams, DeleteBlockMedia, DeleteBlockOutcome,
-    DeleteBlocksOutcome, DeleteBlocksPlan,
-    DeleteBlockPlan, DeleteMediaAssetKind, DeleteMediaAssetPlan, DeleteTextSelectionParams,
+use crate::commands::elements::{
+    CreateElementParams, CreateMediaAssetElementParams, DeleteElementMedia, DeleteElementOutcome,
+    DeleteElementsOutcome, DeleteElementsPlan,
+    DeleteElementPlan, DeleteMediaAssetKind, DeleteMediaAssetPlan, DeleteTextSelectionParams,
     ExtractTextSelectionParams,
-    MediaAssetActionError, MediaAssetMutationResult, MediaAssetReferenceBlock,
-    MediaAssetReferenceKind, MergeBlocksError, MergeBlocksResult, RemoveMediaAssetFromCardParams,
-    RenameBlockError, RenameBlockResult, RenameMediaAssetParams, TextSelectionExtractError,
+    MediaAssetActionError, MediaAssetMutationResult, MediaAssetReferenceElement,
+    MediaAssetReferenceKind, MergeElementsError, MergeElementsResult, RemoveMediaAssetFromElementParams,
+    RenameElementError, RenameElementResult, RenameMediaAssetParams, TextSelectionExtractError,
     TextSourceRange,
 };
 use crate::commands::clipboard::ClipboardPayload;
 use crate::commands::shortcuts::ShortcutBinding;
 use crate::commands::channels::{
-    BlockCollection, ChannelDto, ChannelPreviewsSnapshot, CollectionDeleted, PreviewItem,
+    ElementCollection, ChannelDto, ChannelPreviewsSnapshot, CollectionDeleted, PreviewItem,
     TaxonomySnapshot,
 };
 use crate::commands::import::{ArenaChannelInfo, ImportChannelRequest};
@@ -33,10 +33,10 @@ use crate::commands::spaces::SelectionStamp;
 use crate::commands::state::CommandError;
 use crate::commands::vault::SpaceMovedPayload;
 use crate::domain::windows::{
-    MainViewMode, OpenCard, ScrollAnchor, SidebarIntent, SidebarLayout, SidebarOverlay, TabId,
+    MainViewMode, OpenElement, ScrollAnchor, SidebarIntent, SidebarLayout, SidebarOverlay, TabId,
     TabLocation, TabSide, TabSpace, TabView, WindowId,
 };
-use crate::tabs::drag::{CardDragBegin, CardDragDrop, CardDragUpdate, CardDragOver, CardTabsConfirm, DropHover, DropItem};
+use crate::tabs::drag::{ElementDragBegin, ElementDragDrop, ElementDragUpdate, ElementDragOver, ElementTabsConfirm, DropHover, DropItem};
 use crate::tabs::{
     SpaceLead, TabBarState, TabBarTab, TabBootstrap, TabFileDrag, TabHistory, TabHistoryStep, TabVisibility,
 };
@@ -56,11 +56,11 @@ use crate::storage::graph::{
 };
 use crate::storage::index::{
     FeedPlaybackContainer, FeedPlaybackDescriptor, FeedPlaybackKind, FeedPlaybackProfile,
-    FeedPreviewKind, FeedPreviewManifest, FeedPreviewTile, IndexedBlock, LightBlock, SearchMatch,
+    FeedPreviewKind, FeedPreviewManifest, FeedPreviewTile, IndexedElement, LightElement, SearchMatch,
     SearchMatchField, SearchMatchKind, SearchTextRange, TagCount, ThumbFormat,
 };
 use crate::storage::projection::{FeedPatch, GridSnapshot, ProjectionRevision};
-use crate::storage::block_queries::{FeedPageToken, FeedPatchRow};
+use crate::storage::element_queries::{FeedPageToken, FeedPatchRow};
 use crate::commands::feed_read_log::FeedReadReason;
 use crate::storage::search_projection::{SearchPageToken, SearchRevision, SearchSnapshot};
 use crate::storage::task_toggle::{TaskToggleError, ToggleTaskItemParams};
@@ -80,7 +80,7 @@ use crate::menu_panel::spec::{
 };
 use crate::outside_window::geometry::{PageArea, PreviewSide};
 use crate::outside_window::{
-    CardDragViewShown, CardStack, OutsideCloseReason, OutsideCollection, OutsideLook, OutsidePageMessage, OutsidePageReport, OutsideRefusal,
+    ElementDragViewShown, ElementStack, OutsideCloseReason, OutsideCollection, OutsideLook, OutsidePageMessage, OutsidePageReport, OutsideRefusal,
     OutsideSourceMessage, OutsideTile, OutsideWindowStatus, PreviewContent, PreviewDropReason, PreviewEvent,
     PreviewOpenRequest, PreviewPhase, PreviewReport, PreviewStep, PreviewStepRequest,
 };
@@ -97,20 +97,20 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<mine_core::save::CoreCommand>()
         .register::<mine_core::page_files::PageFilePlan>()
         .register::<mine_core::page_files::InlineMedia>()
-        .register::<mine_core::page_files::CardFileRole>()
+        .register::<mine_core::page_files::ElementPictureRole>()
         .register::<mine_core::page_files::AddressRefusal>()
         .register::<mine_core::save::SaveError>()
         .register::<mine_core::save::SaveAction>()
         .register::<mine_core::save::SaveOutcome>()
         .register::<mine_core::save::SaveExecutor>()
-        .register::<IndexedBlock>()
+        .register::<IndexedElement>()
         .register::<TabId>()
         .register::<WindowId>()
         .register::<TabSpace>()
         .register::<TabView>()
         .register::<TabLocation>()
         .register::<MainViewMode>()
-        .register::<OpenCard>()
+        .register::<OpenElement>()
         .register::<ScrollAnchor>()
         .register::<SidebarLayout>()
         .register::<SidebarOverlay>()
@@ -130,15 +130,15 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<SpaceMovedPayload>()
         .register::<DropHover>()
         .register::<DropItem>()
-        .register::<CardDragBegin>()
-        .register::<CardDragUpdate>()
-        .register::<CardDragOver>()
-        .register::<CardDragDrop>()
-        .register::<CardTabsConfirm>()
+        .register::<ElementDragBegin>()
+        .register::<ElementDragUpdate>()
+        .register::<ElementDragOver>()
+        .register::<ElementDragDrop>()
+        .register::<ElementTabsConfirm>()
         .register::<TabSide>()
         .register::<ClipboardPayload>()
         .register::<ShortcutBinding>()
-        .register::<LightBlock>()
+        .register::<LightElement>()
         .register::<FeedPreviewKind>()
         .register::<FeedPreviewTile>()
         .register::<FeedPreviewManifest>()
@@ -155,15 +155,15 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<TagCount>()
         .register::<ThumbFormat>()
         .register::<GridSnapshot>()
-        .register::<crate::storage::block_queries::FeedOrder>()
+        .register::<crate::storage::element_queries::FeedOrder>()
         .register::<FeedPatch>()
         .register::<FeedPatchRow>()
         .register::<FeedPageToken>()
         .register::<FeedReadReason>()
         .register::<Changed<()>>()
-        .register::<crate::storage::card_associations::CardAssociationKind>()
-        .register::<crate::storage::card_associations::CardAssociationGroup>()
-        .register::<crate::storage::card_associations::CardAssociations>()
+        .register::<crate::storage::element_associations::ElementAssociationKind>()
+        .register::<crate::storage::element_associations::ElementAssociationGroup>()
+        .register::<crate::storage::element_associations::ElementAssociations>()
         .register::<ProjectionRevision>()
         .register::<SearchPageToken>()
         .register::<SearchRevision>()
@@ -180,33 +180,33 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<ChannelDto>()
         .register::<CollectionDeleted>()
         .register::<TaxonomySnapshot>()
-        .register::<BlockCollection>()
+        .register::<ElementCollection>()
         .register::<PreviewItem>()
         .register::<ChannelPreviewsSnapshot>()
-        .register::<RenameBlockResult>()
-        .register::<CreateBlockParams>()
-        .register::<CreateMediaAssetCardParams>()
+        .register::<RenameElementResult>()
+        .register::<CreateElementParams>()
+        .register::<CreateMediaAssetElementParams>()
         .register::<RenameMediaAssetParams>()
         .register::<MediaAssetReferenceKind>()
-        .register::<RemoveMediaAssetFromCardParams>()
+        .register::<RemoveMediaAssetFromElementParams>()
         .register::<ExtractTextSelectionParams>()
         .register::<TextSourceRange>()
         .register::<DeleteTextSelectionParams>()
         .register::<ToggleTaskItemParams>()
         .register::<DeleteMediaAssetKind>()
-        .register::<DeleteBlockMedia>()
-        .register::<DeleteBlockPlan>()
-        .register::<DeleteBlockOutcome>()
-        .register::<DeleteBlocksPlan>()
-        .register::<DeleteBlocksOutcome>()
-        .register::<MergeBlocksResult>()
+        .register::<DeleteElementMedia>()
+        .register::<DeleteElementPlan>()
+        .register::<DeleteElementOutcome>()
+        .register::<DeleteElementsPlan>()
+        .register::<DeleteElementsOutcome>()
+        .register::<MergeElementsResult>()
         .register::<crate::commands::merge_timing::MergeTiming>()
         .register::<crate::commands::merge_timing::MergeStepTime>()
         .register::<crate::commands::merge_timing::MergeStep>()
         .register::<MediaAssetMutationResult>()
-        .register::<MediaAssetReferenceBlock>()
+        .register::<MediaAssetReferenceElement>()
         .register::<DeleteMediaAssetPlan>()
-        .register::<RenameBlockError>()
+        .register::<RenameElementError>()
         .register::<MediaAssetActionError>()
         .register::<TextSelectionExtractError>()
         .register::<TaskToggleError>()
@@ -222,7 +222,7 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<FlushEditsPayload>()
         .register::<EditMenuCommand>()
         .register::<FocusedEditor>()
-        .register::<MergeBlocksError>()
+        .register::<MergeElementsError>()
         .register::<ScanResult>()
         .register::<VaultOpenResult>()
         .register::<VaultWriteLayoutDto>()
@@ -308,8 +308,8 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<OutsidePageMessage>()
         .register::<OutsidePageReport>()
         .register::<OutsideSourceMessage>()
-        .register::<CardStack>()
-        .register::<CardDragViewShown>();
+        .register::<ElementStack>()
+        .register::<ElementDragViewShown>();
 
     let output = Typescript::default()
         .bigint(BigIntExportBehavior::Number)

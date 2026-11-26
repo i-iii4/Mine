@@ -2,7 +2,7 @@
 // every collection of the space, with a row to create one. An open card's
 // content offers it: a media file's Create Element and the selected text's
 // (SPEC_MEDIA_ASSET_ACTIONS.md; SPEC_TEXT_SELECTION_EXTRACTION.md). The menu
-// described as data holds it as a widget (`new_card_picker`,
+// described as data holds it as a widget (`new_element_picker`,
 // src/components/MenuSpecView.tsx; SPEC_MENU_WINDOW.md, МО27): the query,
 // the row a card is being made for and the words of a failure live here.
 //

@@ -18,7 +18,7 @@ import {
   edgeTextBottom,
   edgeTextTop,
 } from "@/lib/cardTypography";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import { lightBlock } from "@/test/blocks";
 import { MOTION_ENTER_MS, MOTION_EXIT_MS, MOTION_LEVELS, type MotionLevel } from "@/lib/motion";
@@ -34,7 +34,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   revealItemInDir: vi.fn(async () => undefined),
 }));
 
-function cardKindForBlockType(blockType: LightBlock["block_type"]): LightBlock["card_kind"] {
+function cardKindForBlockType(blockType: LightElement["frontmatter_type"]): LightElement["element_kind"] {
   return blockType === "article"
     ? "article"
     : blockType === "link"
@@ -45,7 +45,7 @@ function cardKindForBlockType(blockType: LightBlock["block_type"]): LightBlock["
 }
 
 it("sizes a dragged portrait from artifact geometry and loads it eagerly", () => {
-  const row = block({ block_type: "image", media_file: "photo.jpg",
+  const row = block({ frontmatter_type: "image", media_file: "photo.jpg",
     preview_manifest: JSON.stringify({ kind: "image", primary_preview_path: "preview.jpg",
       preview_width: 480, preview_height: 640, tiles: [], overflow_count: 0 }) });
   const { container } = render(<DragCardStackPreview blocks={[row]} vaultPath="/vault"
@@ -57,7 +57,7 @@ it("sizes a dragged portrait from artifact geometry and loads it eagerly", () =>
 
 it("retries a transient preview failure with a new URL and stops after two retries", async () => {
   vi.useFakeTimers();
-  const row = block({ block_type: "image", media_file: "photo.jpg",
+  const row = block({ frontmatter_type: "image", media_file: "photo.jpg",
     preview_manifest: JSON.stringify({ kind: "image", primary_preview_path: "preview.jpg",
       preview_width: 480, preview_height: 640, tiles: [], overflow_count: 0 }) });
   const { container, unmount } = render(<ReadOnlyCardPreview block={row} vaultPath="/vault" thumbsRootPath="/thumbs" />);
@@ -76,21 +76,21 @@ it("retries a transient preview failure with a new URL and stops after two retri
 
 /// SPEC_FEED_SCROLL_PERFORMANCE.md, «Подготовка картинки карточки».
 describe("preparing a card's pictures", () => {
-  const picture = () => block({ block_type: "image", url: null, media_file: "photo.jpg",
+  const picture = () => block({ frontmatter_type: "image", url: null, media_file: "photo.jpg",
     preview_manifest: JSON.stringify({ kind: "image", primary_preview_path: "preview.jpg",
       preview_width: 480, preview_height: 640, tiles: [], overflow_count: 0 }) });
-  const gallery = () => block({ block_type: "article", title: "Gallery", url: null, body: "Three pictures",
+  const gallery = () => block({ frontmatter_type: "article", title: "Gallery", url: null, body: "Three pictures",
     preview_manifest: JSON.stringify({ kind: "composite", primary_preview_path: "gallery.jpg", width: 1, height: 1,
       tiles: ["a", "b", "c"].map((name) => ({ source_path: `Media/${name}.jpg`, preview_path: `${name}.jpg`,
         width: 800, height: 600, is_video: false, is_video_poster: false })),
       overflow_count: 0 }) });
-  const video = () => block({ block_type: "video", url: null, title: "Clip", media_file: "Media/clip.mp4",
+  const video = () => block({ frontmatter_type: "video", url: null, title: "Clip", media_file: "Media/clip.mp4",
     preview_manifest: JSON.stringify({ kind: "video_poster", primary_preview_path: "clip.jpg", width: 1280, height: 720,
       preview_width: 640, preview_height: 360,
       tiles: [{ source_path: "Media/clip.mp4", preview_path: "clip.preview-1.jpg", width: 1280, height: 720,
         preview_width: 640, preview_height: 360, is_video: true, is_video_poster: true }],
       overflow_count: 0 }) });
-  const renderInFeed = (value: LightBlock) =>
+  const renderInFeed = (value: LightElement) =>
     render(<Card block={value} vaultPath="/vault" thumbsRootPath="/thumbs" priority onClick={vi.fn()} />);
   /// Every decode() fails; the element says its bytes arrived. `asked` lists
   /// the sources decode() was called for.
@@ -153,14 +153,14 @@ describe("preparing a card's pictures", () => {
   });
 });
 
-function block(overrides: Partial<LightBlock> = {}): LightBlock {
-  const blockType = overrides.block_type ?? "link";
-  const cardKind = overrides.card_kind ?? cardKindForBlockType(blockType);
-  const value: LightBlock = lightBlock({
+function block(overrides: Partial<LightElement> = {}): LightElement {
+  const blockType = overrides.frontmatter_type ?? "link";
+  const cardKind = overrides.element_kind ?? cardKindForBlockType(blockType);
+  const value: LightElement = lightBlock({
     id: 1,
     slug: "test-block",
-    card_kind: cardKind,
-    block_type: blockType,
+    element_kind: cardKind,
+    frontmatter_type: blockType,
     title: "Test Block",
     url: "https://example.com",
     ...overrides,
@@ -284,8 +284,8 @@ describe("Card", () => {
       <ReadOnlyCardPreview
         block={{
           ...block({
-            block_type: "article",
-            card_kind: "article",
+            frontmatter_type: "article",
+            element_kind: "article",
             title: null,
             author: "@fish_elysium",
             body: "Авторка задает хороший вопрос",
@@ -327,7 +327,7 @@ describe("Card", () => {
   it("uses the article feed fill for read-only article hover previews", () => {
     const { container } = render(
       <ReadOnlyCardPreview
-        block={block({ block_type: "article", card_kind: "article" })}
+        block={block({ frontmatter_type: "article", element_kind: "article" })}
         vaultPath={VAULT}
         thumbsRootPath="/tmp/thumbs"
       />,
@@ -341,8 +341,8 @@ describe("Card", () => {
     render(
       <ReadOnlyCardPreview
         block={block({
-          block_type: "article",
-          card_kind: "article",
+          frontmatter_type: "article",
+          element_kind: "article",
           title: "Card title",
           preview_text: "Regular preview",
           search_match: {
@@ -377,8 +377,8 @@ describe("Card", () => {
     const { rerender } = render(
       <ReadOnlyCardPreview
         block={block({
-          block_type: "article",
-          card_kind: "article",
+          frontmatter_type: "article",
+          element_kind: "article",
           slug: "Cards/Radio notes",
           title: null,
           content_heading: "Radio tower",
@@ -401,8 +401,8 @@ describe("Card", () => {
     rerender(
       <ReadOnlyCardPreview
         block={block({
-          block_type: "article",
-          card_kind: "article",
+          frontmatter_type: "article",
+          element_kind: "article",
           slug: "Cards/Radio tower",
           title: null,
           content_heading: "Radio tower",
@@ -423,8 +423,8 @@ describe("Card", () => {
     render(
       <Card
         block={block({
-          block_type: "article",
-          card_kind: "article",
+          frontmatter_type: "article",
+          element_kind: "article",
           title: "Greek philosophy",
           body: "Regular body",
           preview_text: "Regular preview",
@@ -452,8 +452,8 @@ describe("Card", () => {
     render(
       <Card
         block={block({
-          block_type: "article",
-          card_kind: "article",
+          frontmatter_type: "article",
+          element_kind: "article",
           url: "https://x.com/a/status/1",
           author: "@artist",
           body: "Social body text\n![](tweet-photo.jpg)",
@@ -483,8 +483,8 @@ describe("Card", () => {
     render(
       <Card
         block={block({
-          block_type: "article",
-          card_kind: "article",
+          frontmatter_type: "article",
+          element_kind: "article",
           title: "Postcards",
           body: "Regular body",
           preview_text: "Regular preview",
@@ -515,8 +515,8 @@ describe("Card", () => {
     render(
       <Card
         block={block({
-          block_type: "article",
-          card_kind: "article",
+          frontmatter_type: "article",
+          element_kind: "article",
           title: "Neural archive",
           body: "Regular body",
           preview_text: "Regular preview",
@@ -543,8 +543,8 @@ describe("Card", () => {
     render(
       <Card
         block={block({
-          block_type: "article",
-          card_kind: "article",
+          frontmatter_type: "article",
+          element_kind: "article",
           title: "Visible title",
           body: "Regular body",
           preview_text: "Regular preview",
@@ -572,8 +572,8 @@ describe("Card", () => {
     render(
       <Card
         block={block({
-          block_type: "article",
-          card_kind: "article",
+          frontmatter_type: "article",
+          element_kind: "article",
           title: "Visible title",
           body: "Regular body",
           preview_text: "Regular preview",
@@ -657,11 +657,11 @@ describe("Card", () => {
 
   it("renders selected drags as a bounded macOS-style stack preview", () => {
     const blocks = [
-      block({ slug: "front", block_type: "image", media_file: "front.jpg" }),
-      block({ slug: "second", block_type: "image", media_file: "second.jpg" }),
-      block({ slug: "third", block_type: "image", media_file: "third.jpg" }),
-      block({ slug: "fourth", block_type: "image", media_file: "fourth.jpg" }),
-      block({ slug: "fifth", block_type: "image", media_file: "fifth.jpg" }),
+      block({ slug: "front", frontmatter_type: "image", media_file: "front.jpg" }),
+      block({ slug: "second", frontmatter_type: "image", media_file: "second.jpg" }),
+      block({ slug: "third", frontmatter_type: "image", media_file: "third.jpg" }),
+      block({ slug: "fourth", frontmatter_type: "image", media_file: "fourth.jpg" }),
+      block({ slug: "fifth", frontmatter_type: "image", media_file: "fifth.jpg" }),
     ];
 
     const { container } = render(
@@ -706,7 +706,7 @@ describe("Card", () => {
   it("marks real graphic surfaces without adding a focus prop to Card", () => {
     const { container, rerender } = render(
       <Card
-        block={block({ block_type: "image", media_file: "sunset.jpg" })}
+        block={block({ frontmatter_type: "image", media_file: "sunset.jpg" })}
         vaultPath={VAULT}
         onClick={vi.fn()}
       />,
@@ -724,8 +724,8 @@ describe("Card", () => {
     rerender(
       <Card
         block={block({
-          block_type: "article",
-          card_kind: "article",
+          frontmatter_type: "article",
+          element_kind: "article",
           body: "Only text",
           first_image: null,
           media_urls: null,
@@ -746,7 +746,7 @@ describe("Card", () => {
     // thumbnail/poster is the first visual surface, while the original media is
     // only a fallback for missing derived previews.
     const b = block({
-      block_type: "image",
+      frontmatter_type: "image",
       media_file: "sunset.jpg",
     });
     const { container } = render(<Card block={b} vaultPath={VAULT} onClick={vi.fn()} />);
@@ -760,7 +760,7 @@ describe("Card", () => {
   });
 
   it("renders image cards as a single generated thumbnail surface", () => {
-    const b = block({ block_type: "image", title: "Sunset", media_file: "sunset.jpg" });
+    const b = block({ frontmatter_type: "image", title: "Sunset", media_file: "sunset.jpg" });
     const { container } = render(
       <Card block={b} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} />,
     );
@@ -774,7 +774,7 @@ describe("Card", () => {
   });
 
   it("does not fall through to the original image when a derived preview fails", () => {
-    const b = block({ block_type: "image", title: "Sunset", media_file: "sunset.jpg" });
+    const b = block({ frontmatter_type: "image", title: "Sunset", media_file: "sunset.jpg" });
     const { container } = render(
       <Card block={b} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} />,
     );
@@ -794,7 +794,7 @@ describe("Card", () => {
 
   it("renders a neutral surface when the ready derived preview becomes unavailable", () => {
     const b = block({
-      block_type: "image",
+      frontmatter_type: "image",
       media_file: "sunset.jpg",
     });
     const { container } = render(<Card block={b} vaultPath={VAULT} onClick={vi.fn()} />);
@@ -805,7 +805,7 @@ describe("Card", () => {
   });
 
   it("names the card, not its picture: the picture is decorative (Г4.7)", () => {
-    const b = block({ block_type: "image", title: "Sunset", media_file: "sunset.jpg" });
+    const b = block({ frontmatter_type: "image", title: "Sunset", media_file: "sunset.jpg" });
     const { container } = render(<Card block={b} vaultPath={VAULT} onClick={vi.fn()} />);
     expect(container.querySelector("img")!).toHaveAttribute("alt", "");
     expect(screen.getByRole("button", { name: "Sunset" })).toBeInTheDocument();
@@ -813,7 +813,7 @@ describe("Card", () => {
 
   it("sizes image cards from media_dimensions without letterboxing", () => {
     const b = block({
-      block_type: "image",
+      frontmatter_type: "image",
       title: "Wide Screenshot",
       media_file: "wide-screenshot.jpg",
       width: 4036,
@@ -829,7 +829,7 @@ describe("Card", () => {
 
   it("renders the broken-image surface after the derived preview fails", () => {
     const b = block({
-      block_type: "image",
+      frontmatter_type: "image",
       media_file: "missing.jpg",
       title: "Missing Image",
     });
@@ -843,7 +843,7 @@ describe("Card", () => {
 
   it("shows a link's title as any card's, with no domain line and no placeholder (Е6)", () => {
     const b = block({
-      block_type: "link",
+      frontmatter_type: "link",
       title: "Example Site",
       url: "https://www.example.com/page",
     });
@@ -857,7 +857,7 @@ describe("Card", () => {
 
   it("shows a link's description as its text, under its page picture (Е6)", () => {
     const b = block({
-      block_type: "link", title: "Linked page", url: "https://example.com/page", preview_text: "What the page says",
+      frontmatter_type: "link", title: "Linked page", url: "https://example.com/page", preview_text: "What the page says",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "page.jpg", width: 1200, height: 630,
         preview_width: 600, preview_height: 900, tiles: [], overflow_count: 0,
@@ -873,7 +873,7 @@ describe("Card", () => {
   });
 
   it("puts nothing in place of a link that has neither picture, title nor description (Е8)", () => {
-    const b = block({ block_type: "link", title: null });
+    const b = block({ frontmatter_type: "link", title: null });
     const { container } = render(<Card block={b} vaultPath={VAULT} onClick={vi.fn()} />);
     expect(screen.queryByText("test-block")).not.toBeInTheDocument();
     expect(screen.queryByText("example.com")).not.toBeInTheDocument();
@@ -884,7 +884,7 @@ describe("Card", () => {
 
   it("renders article card with title and body preview", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "My Article",
       body: "This is a long article body text for testing.",
       author: "Author Name",
@@ -899,7 +899,7 @@ describe("Card", () => {
 
   it("renders article media above the full text stack", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "My Article",
       body: "This is a long article body text for testing.",
       author: "Author Name",
@@ -919,7 +919,7 @@ describe("Card", () => {
   it.each([1, 2, 3, 4])("rounds only the enclosing media surface for %i tiles in content cards", (count) => {
     for (const social of [false, true]) {
       const sources = Array.from({ length: count }, (_, index) => `photo-${index}.jpg`);
-      const b = block({ block_type: "article", body: sources.map(src => `![](${src})`).join("\n"),
+      const b = block({ frontmatter_type: "article", body: sources.map(src => `![](${src})`).join("\n"),
         url: social ? "https://x.com/a/status/1" : null,
         media_urls: JSON.stringify(sources),
       });
@@ -939,7 +939,7 @@ describe("Card", () => {
 
   it.each([1, 2])("uses the same rounded outer surface for %i video posters", (count) => {
     const sources = Array.from({ length: count }, (_, index) => `clip-${index}.mp4`);
-    const b = block({ block_type: "article", url: "https://x.com/a/status/1",
+    const b = block({ frontmatter_type: "article", url: "https://x.com/a/status/1",
       body: sources.map(src => `![](${src})`).join("\n"), media_urls: JSON.stringify(sources) });
     const { container } = render(<Card block={b} vaultPath={VAULT} onClick={vi.fn()} />);
     expect(container.querySelector('[data-card-graphic-surface] > [data-card-media-clip]')).toHaveClass('absolute', '-inset-[0.5px]', 'overflow-hidden', 'rounded-[var(--card-frame-line-radius)]');
@@ -948,7 +948,7 @@ describe("Card", () => {
 
   it("renders a single-image article from its derived tile", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Single Image Article",
       body: "![[hero.webp]]\n\nArticle body.",
       first_image: "hero.webp",
@@ -964,7 +964,7 @@ describe("Card", () => {
 
   it("article card hides author when absent", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "No Author Article",
       body: "Body text",
       author: null,
@@ -985,7 +985,7 @@ describe("Card", () => {
 
   it("renders article multi-image preview as a tiled gallery without a counter", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Gallery Article",
       body: "One",
       preview_manifest: JSON.stringify({
@@ -1016,7 +1016,7 @@ describe("Card", () => {
     // so without per-tile posters every tile falls back to the single
     // <slug>.jpg and repeats the same frame.
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://www.instagram.com/p/X/",
       author: "@a",
       body: "![[clip (video 1).mp4]]\n![[clip (video 2).mp4]]",
@@ -1044,7 +1044,7 @@ describe("Card", () => {
 
   it("rejects legacy gallery tiles that have no derived preview path", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://www.instagram.com/p/Y/",
       author: "@a",
       body: "![[a (video 1).mp4]]\n![[b (video 2).mp4]]",
@@ -1068,7 +1068,7 @@ describe("Card", () => {
 
   it("renders backfilled article galleries from unique derived tiles", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Legacy Gallery Article",
       body: "![](img0.webp)\n![](img1.webp)",
       first_image: "img0.webp",
@@ -1084,7 +1084,7 @@ describe("Card", () => {
 
   it("renders social galleries from distinct derived tiles", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://x.com/a/status/1",
       author: "@artist",
       body: "![](img0.jpg)\n![](img1.jpg)\n![](img2.jpg)\n![](img3.jpg)",
@@ -1107,7 +1107,7 @@ describe("Card", () => {
   // the event came (09.11.2026: two of four tiles kept the old pictures).
   it("gives every tile of a card a new address once its pictures were rebuilt", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://x.com/a/status/1",
       author: "@artist",
       body: "![](img0.jpg)\n![](img1.jpg)\n![](img2.jpg)\n![](img3.jpg)",
@@ -1135,7 +1135,7 @@ describe("Card", () => {
 
   it("does not add a phantom top gap before social media when top content is absent", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://instagram.com/p/1",
       author: "@sorochii_",
       body: "![](photo-a.jpg)\n![](photo-b.jpg)",
@@ -1151,7 +1151,7 @@ describe("Card", () => {
 
   it("renders social media above text and byline", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://x.com/a/status/1",
       author: "@artist",
       body: "Social preview body text\n![](img0.jpg)",
@@ -1168,7 +1168,7 @@ describe("Card", () => {
 
   it("renders social single-image cards from the manifest-derived path", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       slug: "tweet-block",
       url: "https://x.com/a/status/1",
       author: "@artist",
@@ -1203,7 +1203,7 @@ describe("Card", () => {
 
   it("renders social preview text with the same article line-height contract", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       url: "https://x.com/a/status/1",
       body: "Social preview body text",
     });
@@ -1217,7 +1217,7 @@ describe("Card", () => {
 
   it("renders video card with autoplay video in feed", () => {
     const b = block({
-      block_type: "video",
+      frontmatter_type: "video",
       title: "Demo Video",
       media_file: "demo.mp4",
       preview_manifest: JSON.stringify({
@@ -1250,7 +1250,7 @@ describe("Card", () => {
 
   it("draws a square video square, not in a 16:9 slot (30.09.2026)", () => {
     const b = block({
-      block_type: "video",
+      frontmatter_type: "video",
       media_file: "square.mp4",
       preview_manifest: JSON.stringify({
         kind: "video_poster",
@@ -1276,7 +1276,7 @@ describe("Card", () => {
   });
 
   it("keeps a video without a poster in the marked provisional envelope", () => {
-    const b = block({ block_type: "video", media_file: "fresh.mp4" });
+    const b = block({ frontmatter_type: "video", media_file: "fresh.mp4" });
     const { container } = render(<Card block={b} vaultPath={VAULT} onClick={vi.fn()} />);
     const surface = container.querySelector<HTMLElement>("[data-card-graphic-surface]")!;
     expect(surface).toHaveAttribute("data-card-preview-geometry", "pending");
@@ -1286,7 +1286,7 @@ describe("Card", () => {
     vi.useFakeTimers();
     try {
       const b = block({
-        block_type: "video",
+        frontmatter_type: "video",
         title: "Cloud Video",
         media_file: "cloud.mp4",
         content_in_cloud: true,
@@ -1312,7 +1312,7 @@ describe("Card", () => {
 
   it("renders poster-only video cards from preview metadata with play affordance", () => {
     const b = block({
-      block_type: "video",
+      frontmatter_type: "video",
       title: "YouTube Video",
       media_file: "poster.jpg",
       preview_manifest: JSON.stringify({
@@ -1336,7 +1336,7 @@ describe("Card", () => {
 
   it("keeps dedicated video cards poster-only when feed_playback is absent", () => {
     const b = block({
-      block_type: "video",
+      frontmatter_type: "video",
       title: "Poster Only Video",
       media_file: "demo.mp4",
       preview_manifest: JSON.stringify({
@@ -1362,7 +1362,7 @@ describe("Card", () => {
 
   it("uses the playback poster contract for dedicated video poster-only branches", () => {
     const b = block({
-      block_type: "video",
+      frontmatter_type: "video",
       title: "Poster Contract Video",
       media_file: "demo.mp4",
       preview_manifest: JSON.stringify({
@@ -1398,7 +1398,7 @@ describe("Card", () => {
 
   it("does not fall back from a missing video preview to an unverified block thumb", () => {
     const b = block({
-      block_type: "video",
+      frontmatter_type: "video",
       title: "Poster Fallback Video",
       media_file: "demo.mp4",
       preview_manifest: JSON.stringify({
@@ -1425,7 +1425,7 @@ describe("Card", () => {
 
   it("renders article single-video preview as autoplay video in feed", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Video Article",
       body: "Body text",
       preview_manifest: JSON.stringify({
@@ -1459,7 +1459,7 @@ describe("Card", () => {
 
   it("renders gallery tiles preview-only: video tile uses its own poster, image tile its source", () => {
     const b = block({
-      block_type: "article",
+      frontmatter_type: "article",
       title: "Mixed Gallery",
       preview_manifest: JSON.stringify({
         kind: "composite",
@@ -1492,7 +1492,7 @@ describe("Card", () => {
     ["with a file", { title: "Document", media_file: "document.pdf" }],
     ["without one", { title: "Unknown", url: null, media_file: null }],
   ])("puts nothing in place of a file card %s and no preview: no badge, no name (Е8)", (_case, overrides) => {
-    const b = block({ block_type: "file", ...overrides });
+    const b = block({ frontmatter_type: "file", ...overrides });
     const { container } = render(<Card block={b} vaultPath={VAULT} onClick={vi.fn()} />);
     for (const word of ["Document", "Unknown", "PDF", "FILE", "document.pdf"]) {
       expect(screen.queryByText(word)).not.toBeInTheDocument();
@@ -1501,10 +1501,10 @@ describe("Card", () => {
     expect(container.querySelector("[data-card-graphic-surface]")).toBeNull();
   });
 
-  it("renders media by card_kind and image metadata when legacy type is article", () => {
+  it("renders media by element_kind and image metadata when legacy type is article", () => {
     const b = block({
-      card_kind: "media",
-      block_type: "article",
+      element_kind: "media",
+      frontmatter_type: "article",
       title: "Photo",
       media_file: "photo.jpg",
     });
@@ -1518,8 +1518,8 @@ describe("Card", () => {
 
   it("keeps singleton media embeds on the article renderer", () => {
     const b = block({
-      card_kind: "article",
-      block_type: "image",
+      element_kind: "article",
+      frontmatter_type: "image",
       title: "Embedded note",
       body: "![[photo.jpg]]",
       media_file: "photo.jpg",
@@ -1535,8 +1535,8 @@ describe("unreadable preview artifact", () => {
     const { container } = render(
       <Card
         block={block({
-          block_type: "image",
-          card_kind: "media",
+          frontmatter_type: "image",
+          element_kind: "media",
           media_file: "photo.jpg",
           title: null,
           url: null,
@@ -1570,8 +1570,8 @@ describe("unreadable preview artifact", () => {
     const { container } = render(
       <Card
         block={block({
-          block_type: "image",
-          card_kind: "media",
+          frontmatter_type: "image",
+          element_kind: "media",
           media_file: "photo.jpg",
           title: null,
           url: null,
@@ -1614,7 +1614,7 @@ describe("Card presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)", (
     }],
     overflow_count: 0,
   });
-  const inFeed = (show: FeedShow, value: LightBlock) =>
+  const inFeed = (show: FeedShow, value: LightElement) =>
     render(
       <FeedShowContext.Provider value={show}>
         <Card block={value} vaultPath={VAULT} onClick={vi.fn()} />
@@ -1623,7 +1623,7 @@ describe("Card presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)", (
 
   it("Cards frames a picture as a post card with its name", () => {
     const picture = block({
-      block_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
+      frontmatter_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
       content_heading: "Sunset", fallback_label: "Sunset", preview_manifest: imageManifest,
     });
     const { container } = inFeed("cards", picture);
@@ -1633,7 +1633,7 @@ describe("Card presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)", (
 
   it("Cards names a picture only by a heading of its own, never by its file", () => {
     const picture = block({
-      block_type: "image", title: "Sunset title", url: null, media_file: "Media/Sunset.jpg",
+      frontmatter_type: "image", title: "Sunset title", url: null, media_file: "Media/Sunset.jpg",
       content_heading: null, fallback_label: "Sunset", preview_manifest: imageManifest,
     });
     inFeed("cards", picture);
@@ -1644,7 +1644,7 @@ describe("Card presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)", (
 
   it("Cards shows a picture's text and author under its name (Д12, В5.3)", () => {
     const picture = block({
-      block_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
+      frontmatter_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
       content_heading: "Sunset", fallback_label: "Sunset", author: "@someone",
       preview_text: "Evening over the bay", preview_manifest: imageManifest,
     });
@@ -1657,7 +1657,7 @@ describe("Card presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)", (
   /// A link whose page picture came from a source of one shape, with a
   /// preview artifact of another shape, or not measured yet.
   const pageLink = (source: [number, number], artifact: [number, number] | null) => block({
-    block_type: "link", title: "A page", url: "https://example.com/page",
+    frontmatter_type: "link", title: "A page", url: "https://example.com/page",
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: "page.jpg",
       width: source[0], height: source[1],
@@ -1671,7 +1671,7 @@ describe("Card presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)", (
   });
   /// The surface Media paints for a card. jsdom drops a unitless aspect-ratio
   /// from the style it keeps, so it is read from the markup React writes.
-  const mediaSurface = (value: LightBlock) => {
+  const mediaSurface = (value: LightElement) => {
     const markup = renderToStaticMarkup(
       <FeedShowContext.Provider value="media">
         <Card block={value} vaultPath={VAULT} onClick={vi.fn()} />
@@ -1711,7 +1711,7 @@ describe("Card presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)", (
 
   it("shows a picture without words of its own as its media alone, its file name nowhere (Е8)", () => {
     const picture = block({
-      block_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
+      frontmatter_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
       fallback_label: "Sunset", preview_manifest: imageManifest,
     });
     const { container } = inFeed("cards", picture);
@@ -1721,7 +1721,7 @@ describe("Card presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)", (
 
   it("Media shows a post's picture alone: no title, no text, no author", () => {
     const post = block({
-      block_type: "article", title: "A post", url: null,
+      frontmatter_type: "article", title: "A post", url: null,
       body: "Some words\n\n![](photo.jpg)", media_urls: "[\"photo.jpg\"]",
       author: "@someone", preview_manifest: imageManifest,
     });
@@ -1743,7 +1743,7 @@ describe("Card geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7)",
   /// A single-picture post from X or Instagram whose preview artifact is a
   /// 100×1000 strip: ten times taller than wide, far past the card's 1:2.
   const tallPost = (url: string, author: string | null = null) => block({
-    block_type: "article", card_kind: "article", title: null, url,
+    frontmatter_type: "article", element_kind: "article", title: null, url,
     body: "![](tall.jpg)", media_urls: "[\"tall.jpg\"]", author,
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: "tall.jpg", width: 100, height: 1000,
@@ -1758,7 +1758,7 @@ describe("Card geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7)",
   /// The card as the feed renders it in a presentation. jsdom drops a unitless
   /// aspect-ratio from the style it keeps, so the card is read from the markup
   /// React writes.
-  const renderedMarkup = (show: FeedShow, value: LightBlock) => new DOMParser().parseFromString(
+  const renderedMarkup = (show: FeedShow, value: LightElement) => new DOMParser().parseFromString(
     renderToStaticMarkup(
       <FeedShowContext.Provider value={show}>
         <Card block={value} vaultPath={VAULT} onClick={vi.fn()} />
@@ -1795,7 +1795,7 @@ describe("Card geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7)",
     ["Instagram", "https://instagram.com/p/1"],
   ])("shapes a single %s picture by the tile it paints, not by the poster in its preview (Д1.2)", (_network, url) => {
     const post = block({
-      block_type: "article", card_kind: "article", title: null, url,
+      frontmatter_type: "article", element_kind: "article", title: null, url,
       thumbnail: "Media/post-poster.jpg",
       body: "![](Media/post-1.jpg)", media_urls: "[\"Media/post-1.jpg\"]",
       preview_manifest: JSON.stringify({
@@ -1825,7 +1825,7 @@ describe("Card geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7)",
   /// built from `thumbnail` at 1600×900, and whose one tile, from the body, is
   /// 800×1200.
   const oneMediaCard = (url: string, media: "picture" | "video") => block({
-    block_type: "article", card_kind: "article", title: null, url,
+    frontmatter_type: "article", element_kind: "article", title: null, url,
     thumbnail: "Media/page-picture.jpg",
     body: media === "picture" ? "![](Media/body-1.jpg)" : "![](Media/body-1.mp4)",
     media_urls: media === "picture" ? "[\"Media/body-1.jpg\"]" : "[\"Media/body-1.mp4\"]",
@@ -1880,7 +1880,7 @@ describe("Card geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7)",
 
   const longAuthor = "An author whose name runs on far past the width of any column in the feed, and then some more";
   /// The author line a card paints, found by its text.
-  const authorLine = (value: LightBlock, text: string) => {
+  const authorLine = (value: LightElement, text: string) => {
     render(
       <FeedShowContext.Provider value="cards">
         <Card block={value} vaultPath={VAULT} onClick={vi.fn()} />
@@ -1920,7 +1920,7 @@ describe("Card geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7)",
 
   it("names a Media card after its card, not only its actions (Г4.7)", () => {
     const post = block({
-      block_type: "article", card_kind: "article", title: "Harbour at dusk", url: null,
+      frontmatter_type: "article", element_kind: "article", title: "Harbour at dusk", url: null,
       body: "Some words\n\n![](photo.jpg)", media_urls: "[\"photo.jpg\"]",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "test-block.jpg", width: 1280, height: 960,
@@ -1943,7 +1943,7 @@ describe("Card geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7)",
 
   it("names a video card after its card, its media decorative (Г4.7)", () => {
     const video = block({
-      block_type: "video", title: null, url: null, media_file: "Media/Clip.mp4",
+      frontmatter_type: "video", title: null, url: null, media_file: "Media/Clip.mp4",
       fallback_label: "Clip", preview_manifest: JSON.stringify({
         kind: "video_poster", primary_preview_path: "clip.jpg", width: null, height: null,
         preview_width: 640, preview_height: 360,
@@ -2106,7 +2106,7 @@ function layOutBox(
 /// as the feed hands it (У14). With `measure`, its paragraphs wrap at the
 /// width they get.
 function paintCard(
-  value: LightBlock,
+  value: LightElement,
   show: FeedShow,
   column: number,
   measure?: TextMeasure,
@@ -2193,12 +2193,12 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
   });
 
   const article = (manifest: string) => block({
-    block_type: "article", card_kind: "article", title: "A piece", url: null,
+    frontmatter_type: "article", element_kind: "article", title: "A piece", url: null,
     body: "Short words\n\n![](photo.jpg)", media_urls: "[\"photo.jpg\"]",
     preview_text: "Short words", author: "Ann", preview_manifest: manifest,
   });
   const xPost = (manifest: string) => block({
-    block_type: "article", card_kind: "article", title: null,
+    frontmatter_type: "article", element_kind: "article", title: null,
     url: "https://x.com/someone/status/1", body: "Hello there\n\n![](photo.jpg)",
     media_urls: "[\"photo.jpg\"]", preview_text: "Hello there", author: "@someone",
     preview_manifest: manifest,
@@ -2206,22 +2206,22 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
   /// A picture whose body opens with its own heading: the name `Cards` sets
   /// under it.
   const picture = () => block({
-    block_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
+    frontmatter_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
     content_heading: "Sunset", fallback_label: "Sunset", preview_manifest: imageManifest(640, 480),
   });
   const video = () => block({
-    block_type: "video", title: null, url: null, media_file: "Media/Clip.mp4",
+    frontmatter_type: "video", title: null, url: null, media_file: "Media/Clip.mp4",
     fallback_label: "Clip", author: "@filmmaker", preview_manifest: videoManifest,
   });
   /// The same picture and video with no words of their own: media alone.
   const barePicture = () => ({ ...picture(), content_heading: null });
   const bareVideo = () => ({ ...video(), author: null });
   const pageLink = () => block({
-    block_type: "link", title: "A page", url: "https://example.com/page",
+    frontmatter_type: "link", title: "A page", url: "https://example.com/page",
     preview_manifest: imageManifest(1200, 630),
   });
 
-  const framedCards: Array<[string, () => LightBlock, FeedShow]> = [
+  const framedCards: Array<[string, () => LightElement, FeedShow]> = [
     ["an article with one picture", () => article(imageManifest(800, 600)), "cards"],
     ["an article with a gallery", () => article(galleryManifest(2)), "cards"],
     ["an X post with one picture", () => xPost(imageManifest(800, 1000)), "cards"],
@@ -2257,7 +2257,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
   const outlinesOf = (frame: Element) =>
     Array.from(frame.querySelectorAll("[data-card-media-outline]"));
 
-  it.each([...framedCards, ["a link with its page picture", pageLink, "cards"] as [string, () => LightBlock, FeedShow]])(
+  it.each([...framedCards, ["a link with its page picture", pageLink, "cards"] as [string, () => LightElement, FeedShow]])(
     "closes the media of %s with its outline, opening the text part under it, at no height",
     (_card, make, show) => {
       const { frame, height } = paintCard(make(), show, COLUMN);
@@ -2272,7 +2272,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
     },
   );
 
-  it.each<[string, () => LightBlock, FeedShow]>([
+  it.each<[string, () => LightElement, FeedShow]>([
     ["a post whose media ends the card", () => ({
       ...article(imageManifest(800, 600)), title: null, preview_text: null, author: null, body: "![](photo.jpg)",
     }), "cards"],
@@ -2323,7 +2323,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
 
   it.each([
     ["a link with a picture and a domain", () => block({
-      block_type: "link",
+      frontmatter_type: "link",
       url: "https://example.com/page",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "link.jpg", width: 1600, height: 900,
@@ -2331,7 +2331,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
       }),
     })],
     ["a post with a picture and an author only", () => block({
-      block_type: "article",
+      frontmatter_type: "article",
       title: null,
      
       body: "![](photo.jpg)",
@@ -2341,7 +2341,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
       preview_manifest: imageManifest(800, 600),
     })],
     ["a text post without a title", () => block({
-      block_type: "article",
+      frontmatter_type: "article",
       title: null,
      
       body: "Just a few words",
@@ -2372,7 +2372,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
       };
     };
 
-    const cases: Array<[string, (text: string) => LightBlock, (text: string) => WordWidths, number]> = [
+    const cases: Array<[string, (text: string) => LightElement, (text: string) => WordWidths, number]> = [
       [
         "an article's title",
         (text) => ({ ...article(imageManifest(800, 600)), title: text }),
@@ -2460,7 +2460,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
   });
 
   it("fills the card with frameless media and Media cards from the frame's top (Д22)", () => {
-    const filling: Array<[LightBlock, FeedShow]> = [
+    const filling: Array<[LightElement, FeedShow]> = [
       [barePicture(), "cards"],
       [bareVideo(), "cards"],
       [picture(), "media"],
@@ -2475,13 +2475,13 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
   });
 
   it("sets a text post 8px from the sides and 14px from both edges, letter to letter (Д25)", () => {
-    const textOnly: LightBlock[] = [
+    const textOnly: LightElement[] = [
       block({
-        block_type: "article", card_kind: "article", title: "A piece", url: null,
+        frontmatter_type: "article", element_kind: "article", title: "A piece", url: null,
         body: "Short words", preview_text: "Short words", author: "Ann",
       }),
       block({
-        block_type: "article", card_kind: "article", title: null,
+        frontmatter_type: "article", element_kind: "article", title: null,
         url: "https://x.com/someone/status/2", body: "Hello there", preview_text: "Hello there",
         author: "@someone",
       }),
@@ -2549,18 +2549,18 @@ describe("Card titles differ from their text by color alone (01.10.2026)", () =>
   };
 
   const article = block({
-    block_type: "article", card_kind: "article", title: "Article title",
+    frontmatter_type: "article", element_kind: "article", title: "Article title",
     body: "Article text under the title.", preview_text: "Article text under the title.", url: null,
   });
   const pictureLink = block({
-    block_type: "link", title: "Linked page", url: "https://example.com/page",
+    frontmatter_type: "link", title: "Linked page", url: "https://example.com/page",
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: "page.jpg", width: 1200, height: 630,
       preview_width: 600, preview_height: 315, tiles: [], overflow_count: 0,
     }),
   });
-  const bareLink = block({ block_type: "link", title: "Bare page", url: "https://bare.example.com" });
-  const file = block({ block_type: "file", title: null, content_heading: "Quarterly report", media_file: "report.pdf", url: null });
+  const bareLink = block({ frontmatter_type: "link", title: "Bare page", url: "https://bare.example.com" });
+  const file = block({ frontmatter_type: "file", title: null, content_heading: "Quarterly report", media_file: "report.pdf", url: null });
 
   it.each([
     ["an article card", article, "Article title", false],
@@ -2576,7 +2576,7 @@ describe("Card titles differ from their text by color alone (01.10.2026)", () =>
 
   it("sets a picture's name in Cards like any other title", () => {
     const picture = block({
-      block_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
+      frontmatter_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
       content_heading: "Sunset", fallback_label: "Sunset",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "test-block.jpg", width: 1280, height: 960,
@@ -2649,7 +2649,7 @@ describe("Card lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
 
   it("rises by the row of collections' reach less the card's own space under its last letters", () => {
     /// The --card-lift a card sets on its frame, as React writes it.
-    const liftOf = (value: LightBlock) => {
+    const liftOf = (value: LightElement) => {
       const markup = renderToStaticMarkup(
         <Card block={value} vaultPath={VAULT} onClick={vi.fn()} {...menuProps} />,
       );
@@ -2663,19 +2663,19 @@ describe("Card lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
     const reach = 8 + 24 - 6 + EDGE_VISUAL_GAP_PX;
     // Any card whose text part ends it: its last letters stand 14px above the
     // edge already, a post's and a link's alike.
-    expect(liftOf(block({ block_type: "article", body: "Some words" }))).toBe(reach - EDGE_VISUAL_GAP_PX);
+    expect(liftOf(block({ frontmatter_type: "article", body: "Some words" }))).toBe(reach - EDGE_VISUAL_GAP_PX);
     expect(liftOf(block())).toBe(reach - EDGE_VISUAL_GAP_PX);
     // Media with no text under it ends at the edge: the whole reach, and so
     // does a card without content.
     expect(liftOf(block({
-      block_type: "article", title: null, body: "![](photo.jpg)",
+      frontmatter_type: "article", title: null, body: "![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
     }))).toBe(reach);
-    expect(liftOf(block({ block_type: "image", media_file: "photo.jpg" }))).toBe(reach);
-    expect(liftOf(block({ block_type: "file", media_file: "report.pdf", url: null }))).toBe(reach);
+    expect(liftOf(block({ frontmatter_type: "image", media_file: "photo.jpg" }))).toBe(reach);
+    expect(liftOf(block({ frontmatter_type: "file", media_file: "report.pdf", url: null }))).toBe(reach);
     // A picture whose text `Media` keeps for the lift rises by its caption's
     // height, which the caption sets.
-    const described = block({ block_type: "image", media_file: "photo.jpg", content_heading: "Sunset" });
+    const described = block({ frontmatter_type: "image", media_file: "photo.jpg", content_heading: "Sunset" });
     const pictureMarkup = renderToStaticMarkup(
       <FeedShowContext.Provider value="media">
         <Card block={described} vaultPath={VAULT} onClick={vi.fn()} {...menuProps} />
@@ -2691,8 +2691,8 @@ describe("Card lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
       source_path: "Media/one.jpg", preview_path: "post.preview-1.jpg", width: 800, height: 400,
       preview_width: 800, preview_height: 400, is_video: false, is_video_poster: false,
     };
-    const post = (overrides: Partial<LightBlock>) => block({
-      block_type: "article", card_kind: "article", url: null, body: "Words\n\n![](Media/one.jpg)",
+    const post = (overrides: Partial<LightElement>) => block({
+      frontmatter_type: "article", element_kind: "article", url: null, body: "Words\n\n![](Media/one.jpg)",
       preview_text: "Words of the post, long enough to run over two lines of a narrow card",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "post.jpg", width: 800, height: 400,
@@ -2709,7 +2709,7 @@ describe("Card lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
       return this.hasAttribute("data-card-frame-content") ? cardHeight : 0;
     });
     /// What the lifted card's caption shows at this card height.
-    const captionAt = (value: LightBlock, frameContentHeight: number) => {
+    const captionAt = (value: LightElement, frameContentHeight: number) => {
       cardHeight = frameContentHeight;
       const { container, unmount } = render(
         <FeedShowContext.Provider value="media">
@@ -2750,7 +2750,7 @@ describe("Card lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
 
   it("moves the media window and its picture plane, and keeps the cloud badge outside them", () => {
     const { container } = render(
-      <Card block={block({ block_type: "image", media_file: "photo.jpg" })} vaultPath={VAULT} onClick={vi.fn()} {...menuProps} />,
+      <Card block={block({ frontmatter_type: "image", media_file: "photo.jpg" })} vaultPath={VAULT} onClick={vi.fn()} {...menuProps} />,
     );
     const surface = container.querySelector("[data-card-graphic-surface]")!;
     const windowLayer = surface.querySelector(":scope > [data-card-media-clip] > [data-card-lift='window']");
@@ -2780,7 +2780,7 @@ describe("Card lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
 describe("a card with no picture", () => {
   it("has the frame clip and no picture layer", () => {
     const { container } = render(
-      <Card block={block({ card_kind: "article", block_type: "article", title: "Note", body: "Words", preview_text: "Words", media_file: null, first_image: null })} vaultPath={VAULT} onClick={vi.fn()} />,
+      <Card block={block({ element_kind: "article", frontmatter_type: "article", title: "Note", body: "Words", preview_text: "Words", media_file: null, first_image: null })} vaultPath={VAULT} onClick={vi.fn()} />,
     );
     expect(container.querySelector("[data-feed-card-frame] > [data-card-frame-clip]")).not.toBeNull();
     expect(container.querySelector("[data-card-graphic-surface]")).toBeNull();
@@ -2966,7 +2966,7 @@ describe("a video slot keeps one compositing layer through the lift (SPEC_ELEMEN
     profile: "standard",
   });
   const videoBlock = (feedPlayback: string | null) => block({
-    block_type: "video",
+    frontmatter_type: "video",
     media_file: "demo.mp4",
     preview_manifest: VIDEO_MANIFEST,
     feed_playback: feedPlayback,
@@ -2992,7 +2992,7 @@ describe("a video slot keeps one compositing layer through the lift (SPEC_ELEMEN
 
   it("leaves a picture's slot without a layer of its own", () => {
     const { container } = render(
-      <Card block={block({ block_type: "image", media_file: "photo.jpg", url: null })} vaultPath={VAULT} onClick={vi.fn()} />,
+      <Card block={block({ frontmatter_type: "image", media_file: "photo.jpg", url: null })} vaultPath={VAULT} onClick={vi.fn()} />,
     );
     expect(surfaceOf(container)).not.toHaveAttribute("data-card-video-layer");
   });
@@ -3026,18 +3026,18 @@ describe("Card previews show the feed card in its final hover state (SPEC_ELEMEN
     kind: "image", primary_preview_path: path, width: 1280, height: 960,
     preview_width: 640, preview_height: 480, tiles: [], overflow_count: 0,
   });
-  const picture = (overrides: Partial<LightBlock> = {}) => block({
-    block_type: "image", url: null, title: null, media_file: "Media/Sunset.jpg",
+  const picture = (overrides: Partial<LightElement> = {}) => block({
+    frontmatter_type: "image", url: null, title: null, media_file: "Media/Sunset.jpg",
     content_heading: "Sunset", display_title: "Sunset", fallback_label: "Sunset",
     preview_manifest: imageManifest("sunset.jpg"), collections: ["Art", "Web"], ...overrides,
   });
   const textPost = () => block({
-    block_type: "article", card_kind: "article", title: "A post", url: null,
+    frontmatter_type: "article", element_kind: "article", title: "A post", url: null,
     body: "Words of the post.", preview_text: "Words of the post.", author: "Author",
     collections: ["Art"],
   });
   const mediaPost = () => block({
-    block_type: "article", card_kind: "article", title: "A post with media", url: null,
+    frontmatter_type: "article", element_kind: "article", title: "A post with media", url: null,
     body: "Words\n\n![](Media/one.jpg)", preview_text: "Words", collections: ["Web"],
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: "post.jpg", width: 800, height: 600,
@@ -3049,7 +3049,7 @@ describe("Card previews show the feed card in its final hover state (SPEC_ELEMEN
     }),
   });
   const pictureLink = () => block({
-    block_type: "link", title: "Linked page", url: "https://example.com/page",
+    frontmatter_type: "link", title: "Linked page", url: "https://example.com/page",
     preview_manifest: imageManifest("page.jpg"), collections: [],
   });
   const samples = [
@@ -3078,12 +3078,12 @@ describe("Card previews show the feed card in its final hover state (SPEC_ELEMEN
     frame.querySelectorAll("[loading]").forEach((node) => node.removeAttribute("loading"));
     return frame.innerHTML;
   };
-  const feedMarkup = (value: LightBlock, show: FeedShow) => renderToStaticMarkup(
+  const feedMarkup = (value: LightElement, show: FeedShow) => renderToStaticMarkup(
     <FeedShowContext.Provider value={show}>
       <Card block={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} {...menuProps} />
     </FeedShowContext.Provider>,
   );
-  const previewMarkup = (value: LightBlock) => renderToStaticMarkup(
+  const previewMarkup = (value: LightElement) => renderToStaticMarkup(
     <ReadOnlyCardPreview block={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" width={288} />,
   );
 
@@ -3234,16 +3234,16 @@ describe("Media Only: no lift, the buttons alone answer the pointer (SPEC_FEED_D
     preview_width: 640, preview_height: 480, tiles: [], overflow_count: 0,
   });
   const picture = () => block({
-    block_type: "image", url: "https://example.com/sunset", title: null, media_file: "Media/Sunset.jpg",
+    frontmatter_type: "image", url: "https://example.com/sunset", title: null, media_file: "Media/Sunset.jpg",
     content_heading: "Sunset", display_title: "Sunset", fallback_label: "Sunset",
     preview_text: "Evening over the bay", preview_manifest: imageManifest("sunset.jpg"), collections: ["Art"],
   });
   const textPost = () => block({
-    block_type: "article", card_kind: "article", title: "A post", url: null,
+    frontmatter_type: "article", element_kind: "article", title: "A post", url: null,
     body: "Words of the post.", preview_text: "Words of the post.", author: "Author", collections: ["Art"],
   });
   const mediaPost = () => block({
-    block_type: "article", card_kind: "article", title: "A post with media", url: null,
+    frontmatter_type: "article", element_kind: "article", title: "A post with media", url: null,
     body: "Words\n\n![](Media/one.jpg)", preview_text: "Words", collections: ["Web"],
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: "post.jpg", width: 800, height: 600,
@@ -3255,7 +3255,7 @@ describe("Media Only: no lift, the buttons alone answer the pointer (SPEC_FEED_D
     }),
   });
   const pictureLink = () => block({
-    block_type: "link", title: "Linked page", url: "https://example.com/page",
+    frontmatter_type: "link", title: "Linked page", url: "https://example.com/page",
     preview_manifest: imageManifest("page.jpg"), collections: [],
   });
   const samples = [
@@ -3266,12 +3266,12 @@ describe("Media Only: no lift, the buttons alone answer the pointer (SPEC_FEED_D
   ] as const;
   const parse = (markup: string) => new DOMParser().parseFromString(markup, "text/html");
   const frameIn = (root: ParentNode) => root.querySelector<HTMLElement>("[data-feed-card-frame]")!;
-  const feedMarkup = (value: LightBlock, show: FeedShow, withActions: boolean) => renderToStaticMarkup(
+  const feedMarkup = (value: LightElement, show: FeedShow, withActions: boolean) => renderToStaticMarkup(
     <FeedShowContext.Provider value={show}>
       <Card block={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} {...(withActions ? menuProps : {})} />
     </FeedShowContext.Provider>,
   );
-  const inMediaOnly = (value: LightBlock, props: Partial<ComponentProps<typeof Card>> = {}) => render(
+  const inMediaOnly = (value: LightElement, props: Partial<ComponentProps<typeof Card>> = {}) => render(
     <FeedShowContext.Provider value="media-only">
       <Card block={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} {...menuProps} {...props} />
     </FeedShowContext.Provider>,
@@ -3448,27 +3448,27 @@ describe("Card without a preview: pending, missing, unreadable (SPEC_ELEMENT_MED
   const CARD_BORDER = 2;
 
   /// The card as the feed paints it, inside or outside a running preview pass.
-  const tree = (value: LightBlock, previewsPending: boolean, show: FeedShow = "cards") => (
+  const tree = (value: LightElement, previewsPending: boolean, show: FeedShow = "cards") => (
     <PreviewsPendingContext.Provider value={previewsPending}>
       <FeedShowContext.Provider value={show}>
         <Card block={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} />
       </FeedShowContext.Provider>
     </PreviewsPendingContext.Provider>
   );
-  const renderCard = (value: LightBlock, previewsPending: boolean, show: FeedShow = "cards") =>
+  const renderCard = (value: LightElement, previewsPending: boolean, show: FeedShow = "cards") =>
     render(tree(value, previewsPending, show));
-  const markupOf = (value: LightBlock, previewsPending: boolean) =>
+  const markupOf = (value: LightElement, previewsPending: boolean) =>
     new DOMParser().parseFromString(renderToStaticMarkup(tree(value, previewsPending)), "text/html");
 
   /// A picture the index knows, before any preview of it exists: the row
   /// carries no manifest and no flag, exactly like one whose file is gone.
-  const freshPicture = (overrides: Partial<LightBlock> = {}) => block({
-    block_type: "image", url: null, title: "Strategist Index Cards",
+  const freshPicture = (overrides: Partial<LightElement> = {}) => block({
+    frontmatter_type: "image", url: null, title: "Strategist Index Cards",
     media_file: "Media/Strategist Index Cards.jpg", preview_manifest: null, ...overrides,
   });
   /// A picture whose preview is measured but whose file is not there to paint.
   const measuredPicture = () => block({
-    block_type: "image", url: null, title: "Tall", media_file: "Media/Tall.jpg",
+    frontmatter_type: "image", url: null, title: "Tall", media_file: "Media/Tall.jpg",
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: null, width: 1200, height: 1600,
       preview_width: 480, preview_height: 640, tiles: [], overflow_count: 0,
@@ -3536,7 +3536,7 @@ describe("Card without a preview: pending, missing, unreadable (SPEC_ELEMENT_MED
     });
 
     it("turns a preview file that fails to load into the fill while the pass runs, and back into the name after it", () => {
-      const picture = block({ block_type: "image", url: null, title: "Sunset", media_file: "Media/Sunset.jpg" });
+      const picture = block({ frontmatter_type: "image", url: null, title: "Sunset", media_file: "Media/Sunset.jpg" });
       const { container, rerender } = renderCard(picture, true);
       fireEvent.error(container.querySelector("img")!);
       expect(pendingFill(container)).not.toBeNull();
@@ -3551,7 +3551,7 @@ describe("Card without a preview: pending, missing, unreadable (SPEC_ELEMENT_MED
 
   describe("post media", () => {
     const oneImagePost = () => block({
-      block_type: "article", title: "A post", url: null, body: "Words\n\n![](Media/one.jpg)",
+      frontmatter_type: "article", title: "A post", url: null, body: "Words\n\n![](Media/one.jpg)",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "post.jpg", width: 800, height: 600,
         preview_width: 800, preview_height: 600,
@@ -3594,7 +3594,7 @@ describe("Card without a preview: pending, missing, unreadable (SPEC_ELEMENT_MED
 
   describe("gallery tiles", () => {
     const gallery = () => block({
-      block_type: "article", title: "Gallery", url: null, body: "Three pictures",
+      frontmatter_type: "article", title: "Gallery", url: null, body: "Three pictures",
       preview_manifest: JSON.stringify({
         kind: "composite", primary_preview_path: "gallery.jpg", width: 1, height: 1,
         tiles: ["a", "b", "c"].map((name) => ({
@@ -3637,7 +3637,7 @@ describe("Card without a preview: pending, missing, unreadable (SPEC_ELEMENT_MED
 
   describe("video poster", () => {
     const freshVideo = () => block({
-      block_type: "video", url: null, title: "Clip", media_file: "Media/clip.mp4", preview_manifest: null,
+      frontmatter_type: "video", url: null, title: "Clip", media_file: "Media/clip.mp4", preview_manifest: null,
     });
 
     it("fills a video whose poster is being built, keeping its play badge and its envelope", () => {
@@ -3657,7 +3657,7 @@ describe("Card without a preview: pending, missing, unreadable (SPEC_ELEMENT_MED
 
     it("fills the slot once every poster candidate has failed during the pass", () => {
       const video = block({
-        block_type: "video", url: null, title: "Clip", media_file: "Media/clip.mp4",
+        frontmatter_type: "video", url: null, title: "Clip", media_file: "Media/clip.mp4",
         preview_manifest: JSON.stringify({
           kind: "video_poster", primary_preview_path: "clip.jpg", width: 1280, height: 720,
           preview_width: 640, preview_height: 360,
@@ -3679,7 +3679,7 @@ describe("Card without a preview: pending, missing, unreadable (SPEC_ELEMENT_MED
 
   describe("link thumbnail", () => {
     const pageLink = () => block({
-      block_type: "link", title: "A page", url: "https://example.com/page",
+      frontmatter_type: "link", title: "A page", url: "https://example.com/page",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "page.jpg", width: 1200, height: 630,
         preview_width: 600, preview_height: 315,
@@ -3711,7 +3711,7 @@ describe("Card without a preview: pending, missing, unreadable (SPEC_ELEMENT_MED
     });
 
     it("stays compact without a manifest even during the pass: the layout reserved no slot", () => {
-      const link = block({ block_type: "link", title: "Bare page", url: "https://example.com/bare" });
+      const link = block({ frontmatter_type: "link", title: "Bare page", url: "https://example.com/bare" });
       const { container } = renderCard(link, true);
       expect(container.querySelector("[data-card-graphic-surface]")).toBeNull();
       expect(computeCardHeight(link, COLUMN, null)).toBe(CARD_HOVER_ACTION_MIN_HEIGHT);

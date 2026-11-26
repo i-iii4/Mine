@@ -564,7 +564,7 @@ mod pressure {
     /// Call `handler` whenever the system reports memory pressure at the
     /// warning level or above (В39). The source lives for the process.
     pub fn on_memory_pressure(handler: impl Fn() + Send + 'static) {
-        let block = block2::RcBlock::new(handler);
+        let callback = block2::RcBlock::new(handler);
         // SAFETY: the documented libdispatch calls; the source is never
         // released, so the handler it copied stays valid for the process.
         unsafe {
@@ -579,7 +579,7 @@ mod pressure {
                 log::warn!("memory pressure source is unavailable");
                 return;
             }
-            dispatch_source_set_event_handler(source, &block);
+            dispatch_source_set_event_handler(source, &callback);
             dispatch_resume(source);
         }
     }

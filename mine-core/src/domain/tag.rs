@@ -1,4 +1,4 @@
-// Tag: shared legacy category label for blocks.
+// Tag: shared legacy category label for elements.
 //
 // Tags are Unicode-aware lowercase kebab-case strings.
 // Unlike slugs (ASCII-only), tags support any Unicode script.

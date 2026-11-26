@@ -16,10 +16,10 @@ use std::path::{Path, PathBuf};
 /// A classified file system event within the vault.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VaultEvent {
-    /// A .md block file was created or modified.
-    BlockChanged(PathBuf),
-    /// A .md block file was deleted.
-    BlockDeleted(PathBuf),
+    /// A .md element file was created or modified.
+    ElementChanged(PathBuf),
+    /// A .md element file was deleted.
+    ElementDeleted(PathBuf),
     /// A media file was created or modified.
     MediaChanged(PathBuf),
     /// A media file was deleted.
@@ -29,8 +29,8 @@ pub enum VaultEvent {
 impl VaultEvent {
     pub fn path(&self) -> &Path {
         match self {
-            Self::BlockChanged(path)
-            | Self::BlockDeleted(path)
+            Self::ElementChanged(path)
+            | Self::ElementDeleted(path)
             | Self::MediaChanged(path)
             | Self::MediaDeleted(path) => path.as_path(),
         }
@@ -43,7 +43,7 @@ impl VaultEvent {
 ///
 /// - Ignores paths inside hidden/service directories
 /// - Ignores directories
-/// - `.md` files produce Block events
+/// - `.md` files produce Element events
 /// - Other files produce Media events
 /// - Create/Modify → Changed, Remove → Deleted
 pub fn classify_notify_event(event: &notify::Event, vault: &VaultLayout) -> Vec<VaultEvent> {
@@ -79,9 +79,9 @@ pub fn classify_notify_event(event: &notify::Event, vault: &VaultLayout) -> Vec<
 
         let event = if is_md {
             if is_change {
-                VaultEvent::BlockChanged(path.clone())
+                VaultEvent::ElementChanged(path.clone())
             } else {
-                VaultEvent::BlockDeleted(path.clone())
+                VaultEvent::ElementDeleted(path.clone())
             }
         } else if is_change {
             VaultEvent::MediaChanged(path.clone())
@@ -191,10 +191,10 @@ mod tests {
         }
     }
 
-    // ── BlockChanged ─────────────────────────────────────────────────────
+    // ── ElementChanged ─────────────────────────────────────────────────────
 
     #[test]
-    fn md_create_produces_block_changed() {
+    fn md_create_produces_element_changed() {
         let event = make_event(
             EventKind::Create(CreateKind::File),
             vec![PathBuf::from("/vault/note.md")],
@@ -202,12 +202,12 @@ mod tests {
         let result = classify_notify_event(&event, &vault());
         assert_eq!(
             result,
-            vec![VaultEvent::BlockChanged(PathBuf::from("/vault/note.md"))]
+            vec![VaultEvent::ElementChanged(PathBuf::from("/vault/note.md"))]
         );
     }
 
     #[test]
-    fn md_modify_produces_block_changed() {
+    fn md_modify_produces_element_changed() {
         let event = make_event(
             EventKind::Modify(ModifyKind::Data(DataChange::Content)),
             vec![PathBuf::from("/vault/note.md")],
@@ -215,14 +215,14 @@ mod tests {
         let result = classify_notify_event(&event, &vault());
         assert_eq!(
             result,
-            vec![VaultEvent::BlockChanged(PathBuf::from("/vault/note.md"))]
+            vec![VaultEvent::ElementChanged(PathBuf::from("/vault/note.md"))]
         );
     }
 
-    // ── BlockDeleted ─────────────────────────────────────────────────────
+    // ── ElementDeleted ─────────────────────────────────────────────────────
 
     #[test]
-    fn md_remove_produces_block_deleted() {
+    fn md_remove_produces_element_deleted() {
         let event = make_event(
             EventKind::Remove(RemoveKind::File),
             vec![PathBuf::from("/vault/note.md")],
@@ -230,7 +230,7 @@ mod tests {
         let result = classify_notify_event(&event, &vault());
         assert_eq!(
             result,
-            vec![VaultEvent::BlockDeleted(PathBuf::from("/vault/note.md"))]
+            vec![VaultEvent::ElementDeleted(PathBuf::from("/vault/note.md"))]
         );
     }
 
@@ -283,7 +283,7 @@ mod tests {
         let result = classify_notify_event(&event, &vault());
         assert_eq!(
             result,
-            vec![VaultEvent::BlockChanged(PathBuf::from(
+            vec![VaultEvent::ElementChanged(PathBuf::from(
                 "/vault/subdir/note.md"
             ))]
         );
@@ -309,7 +309,7 @@ mod tests {
         assert_eq!(result.len(), 2);
         assert_eq!(
             result[0],
-            VaultEvent::BlockChanged(PathBuf::from("/vault/a.md"))
+            VaultEvent::ElementChanged(PathBuf::from("/vault/a.md"))
         );
         assert_eq!(
             result[1],
@@ -332,11 +332,11 @@ mod tests {
         };
         assert_eq!(
             classify_notify_event(&rename(&left), &vault),
-            vec![VaultEvent::BlockDeleted(left)]
+            vec![VaultEvent::ElementDeleted(left)]
         );
         assert_eq!(
             classify_notify_event(&rename(&arrived), &vault),
-            vec![VaultEvent::BlockChanged(arrived)]
+            vec![VaultEvent::ElementChanged(arrived)]
         );
     }
 
@@ -389,7 +389,7 @@ mod tests {
         while !deleted {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             let Ok(event) = rx.recv_timeout(remaining) else { break };
-            deleted = classify_notify_event(&event, &vault).contains(&VaultEvent::BlockDeleted(note.clone()));
+            deleted = classify_notify_event(&event, &vault).contains(&VaultEvent::ElementDeleted(note.clone()));
         }
         assert!(deleted, "a note moved out of the space was not reported as deleted");
     }

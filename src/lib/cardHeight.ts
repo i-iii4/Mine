@@ -12,7 +12,7 @@
 //
 // See SPEC_GRID.md for the architectural rationale.
 
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import { countLines } from "./wordWrap";
 import { deriveCardLayoutDescriptor, type CardLayoutDescriptor, type CardLayoutMedia } from "./cardLayout";
@@ -159,7 +159,7 @@ function textPartLines(
  * card (which is wrong for cards with long text stacks under the video).
  */
 export function computeFeedPlaybackSurfaceEnvelope(
-  block: LightBlock,
+  block: LightElement,
   columnWidth: number,
   show: FeedShow = "cards",
 ): FeedPlaybackSurfaceEnvelope | null {
@@ -189,7 +189,7 @@ export function computeFeedPlaybackSurfaceEnvelope(
  * for use in useMemo, in workers, and in unit tests without jsdom. The
  * height last computed for a row is kept by the row (`CardHeightMemo`).
  *
- * @param block       Block metadata from LightBlock.
+ * @param block       Block metadata from LightElement.
  * @param columnWidth Column width in pixels (derived from layout engine).
  * @param wordWidths  Pre-computed word widths for this block, or null if
  *                    not yet computed. When null, reserves the worst clamped
@@ -199,7 +199,7 @@ export function computeFeedPlaybackSurfaceEnvelope(
  * @returns Integer pixel height, always positive.
  */
 export function computeCardHeight(
-  block: LightBlock,
+  block: LightElement,
   columnWidth: number,
   wordWidths: WordWidths | null,
   show: FeedShow = "cards",
@@ -237,10 +237,10 @@ interface CardHeightMemo {
   height: number;
 }
 
-const heightMemos = new WeakMap<LightBlock, CardHeightMemo>();
+const heightMemos = new WeakMap<LightElement, CardHeightMemo>();
 
 function cardHeight(
-  block: LightBlock,
+  block: LightElement,
   columnWidth: number,
   wordWidths: WordWidths | null,
   show: FeedShow,

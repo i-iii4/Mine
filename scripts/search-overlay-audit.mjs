@@ -53,12 +53,12 @@ function installSearch() {
     const original = internals.invoke;
     const newest = (blocks) => [...blocks].sort((a, b) => b.saved_at.localeCompare(a.saved_at));
     internals.invoke = async (command, args) => {
-      if (command === "list_grid_blocks" && args?.reason === "search") {
+      if (command === "list_grid_elements" && args?.reason === "search") {
         window.__auditCommands.push({ command, args, at: performance.now() });
         const blocks = newest(window.__auditState.cards).slice(0, args.limit ?? 20);
-        return { generation: 1, blocks, total_blocks: blocks.length, has_more: false };
+        return { generation: 1, elements: blocks, total_elements: blocks.length, has_more: false };
       }
-      if (command !== "search_grid_blocks") return original(command, args);
+      if (command !== "search_grid_elements") return original(command, args);
       window.__auditCommands.push({ command, args, at: performance.now() });
       const text = args.query.trim().toLowerCase();
       let blocks = [];
@@ -76,7 +76,7 @@ function installSearch() {
         window.supersedeNext = null;
         throw { kind: "search_superseded" };
       }
-      return { generation: 1, search_generation: 1, blocks: blocks.slice(0, 200),
+      return { generation: 1, search_generation: 1, elements: blocks.slice(0, 200),
         has_more: blocks.length > 200, next_cursor: null, cursor_reset: false };
     };
   };

@@ -38,7 +38,7 @@ export function noteEditErrorLine(error: NoteEditError): string | null {
       return TASK_NOTE_GONE;
     case "no_vault":
       return NO_SPACE_FOR_TASK;
-    case "not_a_card":
+    case "not_an_element":
       return null;
     case "internal":
       return error.message;
@@ -59,7 +59,7 @@ export function noteSaveErrorLine(error: NoteSaveError): string {
       return TASK_NOTE_GONE;
     case "no_vault":
       return NO_SPACE_FOR_TASK;
-    case "not_a_card":
+    case "not_an_element":
       return NOTE_WOULD_BE_COLLECTION;
     case "internal":
       return error.message;
@@ -73,7 +73,7 @@ export function noteSaveDisposition(error: NoteSaveError): SaveDisposition {
     case "changed":
       return "conflict";
     case "source_not_found":
-    case "not_a_card":
+    case "not_an_element":
       return "stop";
     case "in_cloud":
     case "read_only":

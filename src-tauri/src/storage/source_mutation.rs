@@ -152,7 +152,7 @@ pub fn close_for_exit(deadline: Duration) -> ExitDrain {
 mod gate_tests {
     use super::*;
     #[test]
-    fn active_operation_blocks_activation_and_retains_lease_through_commit() {
+    fn active_operation_holds_off_activation_and_retains_lease_through_commit() {
         let gate = WriterGate::default();
         let staged = StagedSourceMutation {
             files: vec![],
@@ -1873,9 +1873,9 @@ mod tests {
         let capture = crate::test_log::capture();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("DOWN THE SPINAL LADDER.md");
-        std::fs::write(&path, b"card").unwrap();
+        std::fs::write(&path, b"element").unwrap();
         let staged =
-            StagedSourceMutation::stage(vec![SourceFileWrite::delete_if_unchanged(path.clone(), b"card".to_vec())])
+            StagedSourceMutation::stage(vec![SourceFileWrite::delete_if_unchanged(path.clone(), b"element".to_vec())])
                 .unwrap();
         files::test_trash::hooks::refuse_next(true);
 
@@ -1887,7 +1887,7 @@ mod tests {
             "Could not move “DOWN THE SPINAL LADDER.md” to the Trash. Nothing was deleted.\nAllow Mine to access iCloud Drive in System Settings, Privacy & Security, Files and Folders."
         );
         assert!(!format!("{error:#}").contains(&dir.path().display().to_string()));
-        assert_eq!(std::fs::read(&path).unwrap(), b"card");
+        assert_eq!(std::fs::read(&path).unwrap(), b"element");
         let warnings = capture.warnings();
         assert!(warnings.iter().any(|line| line.contains("don’t have permission")), "{warnings:?}");
 
@@ -1972,21 +1972,21 @@ mod tests {
         let trash = dir.path().join(".Trash");
         std::fs::create_dir_all(&trash).unwrap();
         let path = dir.path().join("DOWN THE SPINAL LADDER.md");
-        let card = unique_bytes("icloud card");
-        std::fs::write(&path, &card).unwrap();
+        let element = unique_bytes("icloud element");
+        std::fs::write(&path, &element).unwrap();
         let staged = StagedSourceMutation::stage(vec![SourceFileWrite::delete_if_unchanged(
             path.clone(),
-            card.clone(),
+            element.clone(),
         )])
         .unwrap();
         files::test_trash::hooks::refuse_next_in_icloud(&trash);
 
         let committed = staged.commit().unwrap();
         assert!(!path.exists());
-        assert_eq!(std::fs::read(trash.join("DOWN THE SPINAL LADDER.md")).unwrap(), card);
+        assert_eq!(std::fs::read(trash.join("DOWN THE SPINAL LADDER.md")).unwrap(), element);
         committed.rollback("injected database failure").unwrap();
 
-        assert_eq!(std::fs::read(&path).unwrap(), card);
+        assert_eq!(std::fs::read(&path).unwrap(), element);
         assert_eq!(std::fs::read_dir(&trash).unwrap().count(), 0);
     }
 

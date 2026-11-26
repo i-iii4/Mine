@@ -936,7 +936,7 @@
           const { file, reason } = await obtained.of(request.image_url);
           if (file) {
             const path = await namedInMedia(named.name, file.extension, layout, planned);
-            cardRole = await core({ op: "card_file_role", block_type: request.block_type ?? "", extension: file.extension });
+            cardRole = await core({ op: "element_picture_role", frontmatter_type: request.block_type ?? "", extension: file.extension });
             cardFile = { path, hash: file.hash, size: file.size, upload_id: file.upload_id };
           } else {
             warning = reason ?? null;

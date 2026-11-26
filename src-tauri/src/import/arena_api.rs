@@ -1,4 +1,4 @@
-// Are.na API client: fetches channels and blocks.
+// Are.na API client: fetches channels and Are.na blocks.
 //
 // Uses ureq for synchronous HTTP. All endpoints are public
 // (no authentication required for public channels).
@@ -118,10 +118,10 @@ pub fn fetch_user_channels(username: &str) -> Result<Vec<ArenaChannel>> {
     Ok(all_channels)
 }
 
-/// Fetch all blocks from a channel, paginating automatically.
+/// Fetch all Are.na blocks from a channel, paginating automatically.
 /// Skips connected channels (base_class == "Channel").
-pub fn fetch_channel_blocks(channel_slug: &str) -> Result<Vec<ArenaBlock>> {
-    let mut all_blocks = Vec::new();
+pub fn fetch_channel_arena_blocks(channel_slug: &str) -> Result<Vec<ArenaBlock>> {
+    let mut all_arena_blocks = Vec::new();
     let mut page = 1;
 
     loop {
@@ -133,7 +133,7 @@ pub fn fetch_channel_blocks(channel_slug: &str) -> Result<Vec<ArenaBlock>> {
         log::info!("fetching arena blocks: {} page {}", channel_slug, page);
 
         let response: ContentsResponse = net::fetch_validated_get(&url, ARENA_TIMEOUT, &[])
-            .with_context(|| format!("failed to fetch blocks for channel {}", channel_slug))?
+            .with_context(|| format!("failed to fetch Are.na blocks for channel {}", channel_slug))?
             .into_json()
             .context("failed to parse channel contents")?;
 
@@ -148,8 +148,8 @@ pub fn fetch_channel_blocks(channel_slug: &str) -> Result<Vec<ArenaBlock>> {
             }
 
             match serde_json::from_value::<ArenaBlock>(value) {
-                Ok(block) => all_blocks.push(block),
-                Err(e) => log::warn!("skipping unparseable block: {e}"),
+                Ok(arena_block) => all_arena_blocks.push(arena_block),
+                Err(e) => log::warn!("skipping unparseable Are.na block: {e}"),
             }
         }
 
@@ -161,7 +161,7 @@ pub fn fetch_channel_blocks(channel_slug: &str) -> Result<Vec<ArenaBlock>> {
         thread::sleep(Duration::from_millis(RATE_LIMIT_MS));
     }
 
-    Ok(all_blocks)
+    Ok(all_arena_blocks)
 }
 
 /// Download a file from a URL and return the raw bytes.

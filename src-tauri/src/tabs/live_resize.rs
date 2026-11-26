@@ -88,12 +88,12 @@ mod imp {
                 .map(|(name, live)| {
                     let app = app.clone();
                     let id = id.clone();
-                    // Without a queue the block runs where AppKit posts, on
+                    // Without a queue the closure runs where AppKit posts, on
                     // the main thread, before the start's first size change:
                     // the pages are told ahead of their first new size.
-                    let block = RcBlock::new(move |_: NonNull<NSNotification>| send(&app, &id, live));
+                    let callback = RcBlock::new(move |_: NonNull<NSNotification>| send(&app, &id, live));
                     // SAFETY: the notifications of this window only, no queue.
-                    unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), Some(ns_window), None, &block) }
+                    unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), Some(ns_window), None, &callback) }
                 })
                 .collect();
             let tokens = Arc::new(Mutex::new(Some(Tokens(tokens))));

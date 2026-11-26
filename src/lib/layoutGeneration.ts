@@ -1,4 +1,4 @@
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { parsePreviewManifest } from "@/lib/cardLayout";
 import { cardTextIdentity } from "@/lib/cardTextIdentity";
 
@@ -32,7 +32,7 @@ function hashText(h1: number, h2: number): string {
 /** Between two parts of a signature: no part holds it. */
 const PART_END = "\u0000";
 
-function previewManifestSignature(block: LightBlock): string {
+function previewManifestSignature(block: LightElement): string {
   const manifest = parsePreviewManifest(block);
   if (!manifest) return "none";
   return [
@@ -51,7 +51,7 @@ function previewManifestSignature(block: LightBlock): string {
   ].join(":");
 }
 
-export function buildBlockLayoutSignature(block: LightBlock): BlockLayoutSignature {
+export function buildBlockLayoutSignature(block: LightElement): BlockLayoutSignature {
   // The parts as they are, each ended by a sign none of them holds: the
   // signature is hashed whole, once (`blockLayoutSignatureHash`). The card's
   // title and text enter by the hash of the text its words are measured for
@@ -59,8 +59,8 @@ export function buildBlockLayoutSignature(block: LightBlock): BlockLayoutSignatu
   // and the row's text is then read once for the signature and the measure.
   return [
     `id=${block.id}`,
-    `type=${block.block_type}`,
-    `kind=${block.card_kind}`,
+    `type=${block.frontmatter_type}`,
+    `kind=${block.element_kind}`,
     `text=${cardTextIdentity(block).textHash}`,
     `author=${block.author ?? ""}`,
     `url=${block.url ?? ""}`,
@@ -79,9 +79,9 @@ export function buildBlockLayoutSignature(block: LightBlock): BlockLayoutSignatu
 /// The hash of a row's layout signature, kept by the row (SPEC_GRID.md, «Кэш
 /// при карточке и продолжение раскладки»): a row is a value, a card that
 /// changes is a new object, so the signature of an object is computed once.
-const signatureHashes = new WeakMap<LightBlock, HashPair>();
+const signatureHashes = new WeakMap<LightElement, HashPair>();
 
-export function blockLayoutSignatureHash(block: LightBlock): HashPair {
+export function blockLayoutSignatureHash(block: LightElement): HashPair {
   let hash = signatureHashes.get(block);
   if (hash === undefined) {
     hash = hashPair(buildBlockLayoutSignature(block));
@@ -99,7 +99,7 @@ export function blockLayoutSignatureHash(block: LightBlock): HashPair {
  */
 export interface FeedSignature {
   /** The list the signature is of. */
-  readonly blocks: readonly LightBlock[];
+  readonly blocks: readonly LightElement[];
   /** Each card's signature hash, by halves. */
   readonly card1: Uint32Array;
   readonly card2: Uint32Array;
@@ -117,7 +117,7 @@ export interface FeedSignature {
  * its own cards alone. The result is the same whatever `previous` is.
  */
 export function buildFeedSignature(
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   previous?: FeedSignature | null,
 ): FeedSignature {
   const count = blocks.length;
@@ -206,7 +206,7 @@ export function buildLayoutGenerationKey({
   signature,
   ...view
 }: LayoutView & {
-  blocks: readonly LightBlock[];
+  blocks: readonly LightElement[];
   /** The signature of `blocks`, when the caller holds it; computed otherwise. */
   signature?: FeedSignature;
 }): LayoutGenerationKey {

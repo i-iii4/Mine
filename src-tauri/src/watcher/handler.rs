@@ -17,9 +17,9 @@ use tauri::{AppHandle, Manager};
 
 use crate::commands::state::{schedule_preview_reconcile, AppState};
 #[cfg(test)]
-use crate::domain::block::parse_block;
-use crate::domain::block::{
-    derive_card_kind, parse_markdown_document, Block, BlockType, CardKind, DateTime,
+use crate::domain::element::parse_element;
+use crate::domain::element::{
+    derive_element_kind, parse_markdown_document, ElementFile, FrontmatterType, ElementKind, DateTime,
 };
 use crate::domain::vault::VaultLayout;
 use crate::storage::preview_plan::{
@@ -31,21 +31,21 @@ use crate::watcher::events::VaultEvent;
 
 // ─── Event payloads (Rust → Frontend) ───────────────────────────────────────
 
-/// Emitted after `index_md_file` upserts a block into the index. Carries
-/// just enough for `useChannelPreviewsEvents` to add a `PreviewCard` to
+/// Emitted after `index_md_file` upserts an element into the index. Carries
+/// just enough for `useChannelPreviewsEvents` to add a `PreviewElement` to
 /// every affected channel without refetching anything.
 #[derive(Debug, Clone, Serialize)]
-struct BlockAddedPayload {
+struct ElementAddedPayload {
     slug: String,
     tags: Vec<String>,
     is_text: bool,
 }
 
-/// Emitted after `handle_event(BlockDeleted)` strips a block from the
-/// index. Carries the tags the block HAD at delete time so the sidebar
-/// can drop the preview card from each matching channel.
+/// Emitted after `handle_event(ElementDeleted)` strips an element from the
+/// index. Carries the tags the element HAD at delete time so the sidebar
+/// can drop the preview element from each matching channel.
 #[derive(Debug, Clone, Serialize)]
-struct BlockRemovedPayload {
+struct ElementRemovedPayload {
     slug: String,
     tags: Vec<String>,
 }
@@ -59,7 +59,7 @@ struct ThumbUpdatedPayload {
     is_text: bool,
 }
 
-/// Emitted when Phase 1 produced a text placeholder for a block whose
+/// Emitted when Phase 1 produced a text placeholder for an element whose
 /// embedded media could, in principle, be rendered by the WebView
 /// decoder. Frontend worker picks it up and produces a real JPEG via
 /// `createImageBitmap` / `<video>` → `save_thumb`.
@@ -94,7 +94,7 @@ struct ArticleAudioUpdatedPayload {
 /// Result of a full vault scan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 pub struct ScanResult {
-    /// Number of blocks successfully indexed.
+    /// Number of elements successfully indexed.
     pub indexed: usize,
     /// Number of files that failed to parse.
     pub errors: usize,
@@ -148,14 +148,14 @@ fn reconcile_scan(
         .map_err(|error| anyhow::anyhow!("{label} reconciliation failed: {error:#}"))?;
     let mut thumb_jobs = Vec::with_capacity(report.upserted.len());
     for slug in &report.upserted {
-        match index::get_block(conn, slug)? {
-            Some(indexed) => match indexed.to_domain_block() {
-                Ok(block) => thumb_jobs.push(ThumbJob {
-                    block,
-                    source_path: vault.block_path(slug),
+        match index::get_element(conn, slug)? {
+            Some(indexed) => match indexed.to_domain_element() {
+                Ok(element) => thumb_jobs.push(ThumbJob {
+                    element,
+                    source_path: vault.element_path(slug),
                 }),
                 Err(error) => {
-                    log::warn!("{label}: failed to project reconciled block {slug}: {error}")
+                    log::warn!("{label}: failed to project reconciled element {slug}: {error}")
                 }
             },
             None => {
@@ -174,7 +174,7 @@ fn reconcile_scan(
     })
 }
 
-/// Scan every indexed block in the vault and regenerate any thumbnail
+/// Scan every indexed element in the vault and regenerate any thumbnail
 /// whose on-disk dependencies (media file, inline media, preview tiles)
 /// have drifted ahead of the cached thumb — regardless of whether the
 /// `.md` file itself was touched.
@@ -186,42 +186,42 @@ fn reconcile_scan(
 /// can invoke it on startup, on window focus, and on `refresh_vault`
 /// without paying for a full DB-side reindex.
 ///
-/// Reads block state from the SQLite index instead of reparsing every
+/// Reads element state from the SQLite index instead of reparsing every
 /// `.md` file — the DB is already consistent after `incremental_scan`
-/// and projecting `IndexedBlock` into a `Block` is O(N) copies with no
-/// YAML parsing. On a 5000-block vault this drops the sweep cost from
+/// and projecting `IndexedElement` into an `ElementFile` is O(N) copies with no
+/// YAML parsing. On a 5000-element vault this drops the sweep cost from
 /// ~0.5–2.5 s (read + YAML) to ~50 ms of `stat` calls in `is_thumb_fresh`,
 /// which matters most when the sweep runs on window focus.
 ///
 /// Work is delegated to the shared background worker used by `full_scan`
-/// and `incremental_scan`; `is_thumb_fresh` skips already-coherent blocks,
-/// so only the drifted subset actually reaches `generate_for_block`.
+/// and `incremental_scan`; `is_thumb_fresh` skips already-coherent elements,
+/// so only the drifted subset actually reaches `generate_for_element`.
 pub fn thumb_sweep(
     conn: &Connection,
     vault: &VaultLayout,
     app: Option<AppHandle>,
     on_done: Option<Box<dyn FnOnce() + Send>>,
 ) -> Result<usize> {
-    // A renamed or unmounted folder makes every card look deleted: never
+    // A renamed or unmounted folder makes every element look deleted: never
     // sweep a space that is not provably there (SPEC_VAULT_LIFECYCLE.md, П29).
     crate::storage::root_guard::ensure_root_present(vault)?;
-    let indexed = index::list_blocks(conn).context("thumb_sweep: failed to list blocks")?;
+    let indexed = index::list_elements(conn).context("thumb_sweep: failed to list elements")?;
 
     let mut jobs: Vec<ThumbJob> = Vec::with_capacity(indexed.len());
     let mut orphans_removed = 0usize;
     for row in indexed {
-        // A row with a slug that cannot form a valid block path (empty, path
+        // A row with a slug that cannot form a valid element path (empty, path
         // traversal, separator) is unreachable from the UI and a stale
         // artifact — legacy import, partial migration, or a deleted `.md`
         // whose slug never validated. Remove it so it stops resurfacing every
         // sweep instead of just being skipped.
         if crate::domain::vault::validate_slug(&row.slug).is_err() {
-            log::info!("thumb_sweep: removing invalid-slug block {:?}", row.slug);
-            let _ = index::remove_block(conn, &row.slug);
+            log::info!("thumb_sweep: removing invalid-slug element {:?}", row.slug);
+            let _ = index::remove_element(conn, &row.slug);
             orphans_removed += 1;
             continue;
         }
-        let source_path = vault.block_path(&row.slug);
+        let source_path = vault.element_path(&row.slug);
         if !source_path.exists() {
             // The folder may be renamed mid-sweep: then nothing is an orphan.
             if !crate::storage::root_guard::root_still_there(vault) {
@@ -234,26 +234,26 @@ pub fn thumb_sweep(
             // Orphan: the `.md` is gone (e.g. an iCloud delete event the notify
             // watcher never received). full_scan reconciles these on vault
             // open; do it here too so the sweep stops regenerating a thumb for
-            // a block that no longer exists on disk.
+            // an element that no longer exists on disk.
             log::info!(
-                "thumb_sweep: removing orphan block {:?} (no .md on disk)",
+                "thumb_sweep: removing orphan element {:?} (no .md on disk)",
                 row.slug
             );
-            let _ = index::remove_block(conn, &row.slug);
+            let _ = index::remove_element(conn, &row.slug);
             let _ = std::fs::remove_file(vault.thumb_path(&row.slug));
             orphans_removed += 1;
             continue;
         }
-        match row.to_domain_block() {
-            Ok(block) => jobs.push(ThumbJob { block, source_path }),
+        match row.to_domain_element() {
+            Ok(element) => jobs.push(ThumbJob { element, source_path }),
             Err(e) => log::warn!(
-                "thumb_sweep: failed to project block {} from DB: {e}",
+                "thumb_sweep: failed to project element {} from DB: {e}",
                 row.slug
             ),
         }
     }
     if orphans_removed > 0 {
-        log::info!("thumb_sweep: removed {orphans_removed} orphan/invalid block(s)");
+        log::info!("thumb_sweep: removed {orphans_removed} orphan/invalid element(s)");
     }
 
     let count = jobs.len();
@@ -305,7 +305,7 @@ fn spawn_thumb_jobs_worker(
                     })
                 };
                 // One snapshot of the vault's file list for every job: a
-                // sweep checks every card, and resolving per card walked the
+                // sweep checks every element, and resolving per element walked the
                 // whole vault for each. A media file that appears during the
                 // run is a watcher event that rebuilds its owners' previews.
                 let mut resolver = media_refs::MediaResolver::new(&vault);
@@ -315,12 +315,12 @@ fn spawn_thumb_jobs_worker(
                         cancelled = true;
                         break;
                     }
-                    let thumb_path = vault.thumb_path(&job.block.slug);
+                    let thumb_path = vault.thumb_path(&job.element.slug);
 
                     let fresh = thumbnails::is_thumb_fresh_with_resolver(
                         &thumb_path,
                         &job.source_path,
-                        &job.block,
+                        &job.element,
                         &mut resolver,
                     );
                     // Fresh against its sources, but written by an earlier
@@ -332,18 +332,18 @@ fn spawn_thumb_jobs_worker(
                         // A fresh thumbnail with a level missing: the level is
                         // made from it, and the surfaces that read levels hear
                         // of it (SPEC_THUMBNAILS.md, «Уровни миниатюр»).
-                        if thumbnails::ensure_thumb_levels(&vault, &job.block.slug) {
+                        if thumbnails::ensure_thumb_levels(&vault, &job.element.slug) {
                             levels_made += 1;
                             if is_active_vault() {
                                 if let Some(ref app) = app {
-                                    emit_levels_made(app, &vault, &job.block.slug, &thumb_path);
+                                    emit_levels_made(app, &vault, &job.element.slug, &thumb_path);
                                 }
                             }
                         }
                         if let Some(ref conn) = metadata_conn {
                             match index::sync_thumb_metadata(
                                 conn,
-                                &job.block.slug,
+                                &job.element.slug,
                                 &thumb_path,
                                 Some(vault.root()),
                             ) {
@@ -351,7 +351,7 @@ fn spawn_thumb_jobs_worker(
                                 Ok(false) => {}
                                 Err(e) => log::warn!(
                                     "thumb-gen({label}): sync fresh metadata failed for {}: {e:#}",
-                                    job.block.slug
+                                    job.element.slug
                                 ),
                             }
                         }
@@ -363,9 +363,9 @@ fn spawn_thumb_jobs_worker(
                         {
                             if let Some(ref app) = app {
                                 let upgrade = metadata_conn.as_ref().and_then(|conn| {
-                                    index::get_pending_thumb_upgrade_block(
+                                    index::get_pending_thumb_upgrade_element(
                                         conn,
-                                        &job.block.slug,
+                                        &job.element.slug,
                                     )
                                     .ok()
                                     .flatten()
@@ -373,7 +373,7 @@ fn spawn_thumb_jobs_worker(
                                 emit_thumb_events(
                                     app,
                                     &vault,
-                                    &job.block,
+                                    &job.element,
                                     upgrade.as_ref(),
                                     thumbnails::ThumbSource::Text,
                                 );
@@ -382,10 +382,10 @@ fn spawn_thumb_jobs_worker(
                         continue;
                     }
                     // A sweep runs on every return of the window and never
-                    // brings media down from iCloud: what the card shows stays,
+                    // brings media down from iCloud: what the element shows stays,
                     // and the preview pass, which may wait for iCloud, makes
                     // what is missing (SPEC_CLOUD_STORAGE.md, «Отказ чтения»).
-                    if preview_plan::first_preview_source_in_cloud(&job.block, &mut resolver)
+                    if preview_plan::first_preview_source_in_cloud(&job.element, &mut resolver)
                         .is_some()
                     {
                         skipped += 1;
@@ -396,7 +396,7 @@ fn spawn_thumb_jobs_worker(
                         let upgrade = metadata_conn
                             .as_ref()
                             .and_then(|conn| {
-                                index::get_pending_thumb_upgrade_block(conn, &job.block.slug)
+                                index::get_pending_thumb_upgrade_element(conn, &job.element.slug)
                                     .ok()
                                     .flatten()
                             })
@@ -404,7 +404,7 @@ fn spawn_thumb_jobs_worker(
                                 resolve_upgrade_media_with(&mut resolver, pending.upgrade_input())
                             });
                         let source = thumbnails::rebuild_outdated_with_resolver(
-                            &job.block,
+                            &job.element,
                             &mut resolver,
                             upgrade.as_ref(),
                         );
@@ -418,15 +418,15 @@ fn spawn_thumb_jobs_worker(
                     } else {
                         log::info!(
                             "thumb-gen({label}): regenerating {} (type={:?})",
-                            job.block.slug,
-                            job.block.frontmatter.block_type
+                            job.element.slug,
+                            job.element.frontmatter.frontmatter_type
                         );
-                        thumbnails::generate_for_block_with_resolver(&job.block, &mut resolver)
+                        thumbnails::generate_for_element_with_resolver(&job.element, &mut resolver)
                     };
                     if let Some(ref conn) = metadata_conn {
                         match index::sync_thumb_metadata(
                             conn,
-                            &job.block.slug,
+                            &job.element.slug,
                             &thumb_path,
                             Some(vault.root()),
                         ) {
@@ -434,7 +434,7 @@ fn spawn_thumb_jobs_worker(
                             Ok(false) => {}
                             Err(e) => log::warn!(
                                 "thumb-gen({label}): sync generated metadata failed for {}: {e:#}",
-                                job.block.slug
+                                job.element.slug
                             ),
                         }
                     }
@@ -443,9 +443,9 @@ fn spawn_thumb_jobs_worker(
                         if is_active_vault() {
                             if let Some(ref app) = app {
                                 let upgrade = metadata_conn.as_ref().and_then(|conn| {
-                                    index::get_pending_thumb_upgrade_block(
+                                    index::get_pending_thumb_upgrade_element(
                                         conn,
-                                        &job.block.slug,
+                                        &job.element.slug,
                                     )
                                     .ok()
                                     .flatten()
@@ -453,7 +453,7 @@ fn spawn_thumb_jobs_worker(
                                 emit_thumb_events(
                                     app,
                                     &vault,
-                                    &job.block,
+                                    &job.element,
                                     upgrade.as_ref(),
                                     source,
                                 );
@@ -488,7 +488,7 @@ fn spawn_thumb_jobs_worker(
 /// Used by handle_event for individual file changes. Thumbnail is generated
 /// in a background thread to avoid blocking the file watcher.
 ///
-/// When `app` is `Some`, emits `block:added` immediately after upsert and
+/// When `app` is `Some`, emits `element:added` immediately after upsert and
 /// `thumb:updated` / `thumb:upgrade-requested` from the background thumb
 /// thread. These events drive the event-driven sidebar (SPEC_THUMBNAILS.md
 /// Phase 3). `None` is used by unit tests that don't need emit plumbing.
@@ -524,54 +524,54 @@ pub fn index_md_file(
     }
 
     if let Some(job) = outcome.thumb_job {
-        // Emit block:added synchronously — frontend wants this latency to
-        // be as low as possible so newly-clipped blocks appear in the
+        // Emit element:added synchronously — frontend wants this latency to
+        // be as low as possible so newly-clipped elements appear in the
         // sidebar before the background thumb thread even wakes up. The
         // text-ness classification mirrors list_channel_previews so
         // incremental updates and the initial bulk load agree.
         if let Some(app) = app {
-            let is_text = derive_card_kind(&job.block) == CardKind::Article
-                && job.block.frontmatter.file.is_none()
-                && job.block.frontmatter.thumbnail.is_none()
-                && thumbnails::find_first_local_media(&job.block.body, thumbnails::is_image_ext)
+            let is_text = derive_element_kind(&job.element) == ElementKind::Article
+                && job.element.frontmatter.file.is_none()
+                && job.element.frontmatter.thumbnail.is_none()
+                && thumbnails::find_first_local_media(&job.element.body, thumbnails::is_image_ext)
                     .is_none();
             let _ = crate::commands::space_events::emit_to_vault(
                 app,
                 vault,
-                "block:added",
-                BlockAddedPayload {
-                    slug: job.block.slug.clone(),
-                    tags: job.block.frontmatter.tags.clone(),
+                "element:added",
+                ElementAddedPayload {
+                    slug: job.element.slug.clone(),
+                    tags: job.element.frontmatter.tags.clone(),
                     is_text,
                 },
             );
         }
 
-        let thumb_path = vault.thumb_path(&job.block.slug);
+        let thumb_path = vault.thumb_path(&job.element.slug);
 
-        if thumbnails::is_thumb_fresh(&thumb_path, &job.source_path, &job.block, vault) {
+        if thumbnails::is_thumb_fresh(&thumb_path, &job.source_path, &job.element, vault) {
             // A level missing beside it is made now (SPEC_THUMBNAILS.md,
             // «Уровни миниатюр»).
-            if thumbnails::ensure_thumb_levels(vault, &job.block.slug) {
+            if thumbnails::ensure_thumb_levels(vault, &job.element.slug) {
                 if let Some(app) = app {
-                    emit_levels_made(app, vault, &job.block.slug, &thumb_path);
+                    emit_levels_made(app, vault, &job.element.slug, &thumb_path);
                 }
             }
             let _ =
-                index::sync_thumb_metadata(conn, &job.block.slug, &thumb_path, Some(vault.root()));
+                index::sync_thumb_metadata(conn, &job.element.slug, &thumb_path, Some(vault.root()));
             // Only the text placeholder waits for the browser; a PNG may be a
             // finished transparent picture (SPEC_THUMBNAILS.md, П7).
             if thumbnails::preview_origin(&thumb_path)
                 == Some(thumbnails::PreviewOrigin::TextPlaceholder)
             {
                 if let Some(app) = app {
-                    let upgrade = index::get_pending_thumb_upgrade_block(conn, &job.block.slug)
+                    let upgrade = index::get_pending_thumb_upgrade_element(conn, &job.element.slug)
                         .ok()
                         .flatten();
                     emit_thumb_events(
                         app,
                         vault,
-                        &job.block,
+                        &job.element,
                         upgrade.as_ref(),
                         thumbnails::ThumbSource::Text,
                     );
@@ -583,14 +583,14 @@ pub fn index_md_file(
         // The preview is made off the watcher, in the space's preview queue
         // (SPEC_DEEP_AUDIT.md, Е5.13). After the cascade runs, the result
         // fires its events (thumb:updated always, upgrade-requested if the
-        // thumb is a text placeholder and the block has upgradable media).
+        // thumb is a text placeholder and the element has upgradable media).
         let stamp = preview_queue::stamp_of(&job.source_path);
         preview_queue::enqueue(
             app,
             vault,
-            job.block.slug.clone(),
-            preview_queue::Job::Card {
-                block: Box::new(job.block),
+            job.element.slug.clone(),
+            preview_queue::Job::Element {
+                element: Box::new(job.element),
                 source_path: job.source_path,
                 stamp,
             },
@@ -602,11 +602,11 @@ pub fn index_md_file(
 
 /// The watcher's previews of a space, one at a time (SPEC_DEEP_AUDIT.md,
 /// Е5.13). Until 13.10.2026 every event made its preview on a thread of its
-/// own, with no queue and no look at whether the card was still what the
+/// own, with no queue and no look at whether the element was still what the
 /// event read: a slow preview of an earlier version finished last and put
 /// the old picture back. Now each space has one worker that takes the jobs
-/// in order; a newer job for a card replaces its waiting one, and a job whose
-/// card or picture changed since it was queued is dropped, since the change
+/// in order; a newer job for an element replaces its waiting one, and a job whose
+/// element or picture changed since it was queued is dropped, since the change
 /// queued a job of its own.
 mod preview_queue {
     use std::collections::{HashMap, VecDeque};
@@ -617,7 +617,7 @@ mod preview_queue {
     use tauri::AppHandle;
 
     use super::{emit_thumb_events, media_thumb_targets, ThumbUpdatedPayload};
-    use crate::domain::block::Block;
+    use crate::domain::element::ElementFile;
     use crate::domain::vault::VaultLayout;
     use crate::storage::{db, index, thumbnails};
 
@@ -630,13 +630,13 @@ mod preview_queue {
     }
 
     pub(super) enum Job {
-        /// The preview of a card from the card as the event read it.
-        Card {
-            block: Box<Block>,
+        /// The preview of an element from the element as the event read it.
+        Element {
+            element: Box<ElementFile>,
             source_path: PathBuf,
             stamp: Stamp,
         },
-        /// The preview of a card made from the picture that is its media
+        /// The preview of an element made from the picture that is its media
         /// file, which just landed.
         Picture { picture: PathBuf, stamp: Stamp },
     }
@@ -650,7 +650,7 @@ mod preview_queue {
 
     static QUEUES: Mutex<Option<HashMap<PathBuf, Queue>>> = Mutex::new(None);
 
-    /// Queue `job` for the card `slug` of `vault`, replacing the one it
+    /// Queue `job` for the element `slug` of `vault`, replacing the one it
     /// waits with, and start the space's worker when none runs.
     pub(super) fn enqueue(app: Option<&AppHandle>, vault: &VaultLayout, slug: String, job: Job) {
         let root = vault.root().to_path_buf();
@@ -716,13 +716,13 @@ mod preview_queue {
         #[cfg(test)]
         super::preview_hooks::run(super::preview_hooks::Moment::Before, vault.root(), slug);
         match job {
-            Job::Card {
-                block,
+            Job::Element {
+                element,
                 source_path,
                 stamp,
             } => {
                 if stamp_of(&source_path) == stamp {
-                    make_card_preview(vault, app, &block);
+                    make_element_preview(vault, app, &element);
                 }
             }
             Job::Picture { picture, stamp } => {
@@ -735,12 +735,12 @@ mod preview_queue {
         super::preview_hooks::run(super::preview_hooks::Moment::After, vault.root(), slug);
     }
 
-    fn make_card_preview(vault: &VaultLayout, app: Option<&AppHandle>, block: &Block) {
-        // The watcher's queue never waits for iCloud: a card whose media is
+    fn make_element_preview(vault: &VaultLayout, app: Option<&AppHandle>, element: &ElementFile) {
+        // The watcher's queue never waits for iCloud: an element whose media is
         // there keeps what it shows, and the preview pass queued with this
         // job brings the media down (SPEC_CLOUD_STORAGE.md, «Отказ чтения»).
         if crate::storage::preview_plan::first_preview_source_in_cloud(
-            block,
+            element,
             &mut crate::storage::media_refs::MediaResolver::new(vault),
         )
         .is_some()
@@ -750,30 +750,30 @@ mod preview_queue {
         let Ok(_write) = crate::storage::source_mutation::begin_write() else {
             return;
         };
-        let thumb_path = vault.thumb_path(&block.slug);
-        let source = thumbnails::generate_for_block(block, vault);
+        let thumb_path = vault.thumb_path(&element.slug);
+        let source = thumbnails::generate_for_element(element, vault);
         let upgrade = match db::open_or_create(&vault.index_db_path()) {
             Ok(conn) => {
                 if let Err(error) =
-                    index::sync_thumb_metadata(&conn, &block.slug, &thumb_path, Some(vault.root()))
+                    index::sync_thumb_metadata(&conn, &element.slug, &thumb_path, Some(vault.root()))
                 {
-                    log::warn!("preview: sync metadata failed for {}: {error:#}", block.slug);
+                    log::warn!("preview: sync metadata failed for {}: {error:#}", element.slug);
                 }
-                index::get_pending_thumb_upgrade_block(&conn, &block.slug)
+                index::get_pending_thumb_upgrade_element(&conn, &element.slug)
                     .ok()
                     .flatten()
             }
             Err(error) => {
-                log::warn!("preview: open metadata db failed for {}: {error:#}", block.slug);
+                log::warn!("preview: open metadata db failed for {}: {error:#}", element.slug);
                 None
             }
         };
         if let Some(app) = app {
-            emit_thumb_events(app, vault, block, upgrade.as_ref(), source);
+            emit_thumb_events(app, vault, element, upgrade.as_ref(), source);
         }
     }
 
-    /// The card's preview from the picture, while the card still names the
+    /// The element's preview from the picture, while the element still names the
     /// picture as its media file.
     fn make_picture_preview(vault: &VaultLayout, app: Option<&AppHandle>, slug: &str, picture: &Path) {
         let owns = db::open_or_create(&vault.index_db_path())
@@ -826,16 +826,16 @@ fn emit_levels_made(app: &AppHandle, vault: &VaultLayout, slug: &str, thumb_path
 
 /// Emit `thumb:updated` and (when applicable) `thumb:upgrade-requested`
 /// after a Phase 1 cascade run. Lives as a free function so tests can
-/// call `generate_for_block` directly without an AppHandle.
+/// call `generate_for_element` directly without an AppHandle.
 fn emit_thumb_events(
     app: &AppHandle,
     vault: &VaultLayout,
-    block: &Block,
-    upgrade_block: Option<&index::PendingThumbUpgradeBlock>,
+    element: &ElementFile,
+    upgrade_element: Option<&index::PendingThumbUpgradeElement>,
     source: thumbnails::ThumbSource,
 ) {
     // `None` means the cascade decided not to write any thumb (non-article
-    // block with no resolvable media). Nothing for the sidebar to refresh.
+    // element with no resolvable media). Nothing for the sidebar to refresh.
     if source == thumbnails::ThumbSource::None {
         return;
     }
@@ -845,15 +845,15 @@ fn emit_thumb_events(
         "thumb:updated",
         ThumbUpdatedPayload {
             path: vault.root().to_string_lossy().into_owned(),
-            slug: block.slug.clone(),
+            slug: element.slug.clone(),
             is_text: source == thumbnails::ThumbSource::Text,
         },
     );
 
-    // Block <slug>.jpg upgrade — only when Phase 1 wrote a text placeholder.
+    // Element <slug>.jpg upgrade — only when Phase 1 wrote a text placeholder.
     // A real JPEG thumb from Rust decode is already the final result.
     let slug_upgrade = if source == thumbnails::ThumbSource::Text {
-        upgrade_block.and_then(|indexed| {
+        upgrade_element.and_then(|indexed| {
             resolve_upgrade_media(
                 vault,
                 PreviewUpgradeInput {
@@ -894,7 +894,7 @@ fn emit_thumb_events(
         vault.root(),
         "thumb:upgrade-requested",
         ThumbUpgradeRequestedPayload {
-            slug: block.slug.clone(),
+            slug: element.slug.clone(),
             media_path,
             kind,
             tile_posters: Vec::new(),
@@ -905,12 +905,12 @@ fn emit_thumb_events(
 
 // ─── Internal ───────────────────────────────────────────────────────────────
 
-/// Describes a pending thumbnail generation job. Owns the parsed Block —
-/// background thread calls `thumbnails::generate_for_block(&block, vault)`
+/// Describes a pending thumbnail generation job. Owns the parsed Element —
+/// background thread calls `thumbnails::generate_for_element(&element, vault)`
 /// which contains the full cascade (media file → thumbnail field → first
 /// body image → first body video → text fallback).
 struct ThumbJob {
-    block: Block,
+    element: ElementFile,
     /// Path to the source file (.md) for mtime comparison in is_thumb_fresh.
     source_path: PathBuf,
 }
@@ -933,24 +933,24 @@ fn index_md_file_inner(
     vault: &VaultLayout,
     path: &Path,
 ) -> Result<IndexMdOutcome> {
-    let (slug, content) = files::read_block_file(vault, path)
+    let (slug, content) = files::read_element_file(vault, path)
         .with_context(|| format!("reading {}", path.display()))?;
 
     let parsed = parse_markdown_document(&slug, &content, file_saved_at(path))
         .with_context(|| format!("parsing {}", path.display()))?;
-    let mut block = parsed.block;
+    let mut element = parsed.element;
     // The note's frontmatter and its index row resolve against one snapshot.
     let mut media_resolver = media_refs::MediaResolver::new(vault);
-    files::normalize_block_media_refs_for_index(&mut media_resolver, &mut block);
+    files::normalize_element_media_refs_for_index(&mut media_resolver, &mut element);
 
     // Channel files → index as channel, no thumbnail
-    if block.frontmatter.block_type == BlockType::Channel {
-        let facts = index::page_order_facts(&block, &content);
-        index::upsert_channel_from_block_in_vault(conn, vault, &block, &facts)
+    if element.frontmatter.frontmatter_type == FrontmatterType::Channel {
+        let facts = index::page_order_facts(&element, &content);
+        index::upsert_channel_from_element_in_vault(conn, vault, &element, &facts)
             .with_context(|| format!("indexing channel {}", path.display()))?;
-        let audio_invalidated = article_audio::delete_all_artifacts(vault, &block.slug)?;
+        let audio_invalidated = article_audio::delete_all_artifacts(vault, &element.slug)?;
         return Ok(IndexMdOutcome {
-            slug: block.slug,
+            slug: element.slug,
             thumb_job: None,
             audio_invalidated,
         });
@@ -958,17 +958,17 @@ fn index_md_file_inner(
 
     // The row and the source stamp together, as a pass over the space
     // projects the note: with the stamp left behind, the preview pass queued
-    // for the card saw no change and published the old tiles at their new
+    // for the element saw no change and published the old tiles at their new
     // places, until the next pass over the space (SPEC_THUMBNAILS.md, «Свои
     // записи Mine»; решение пользователя 09.11.2026).
-    let block = reconcile::project_source_path(conn, vault, path)
+    let element = reconcile::project_source_path(conn, vault, path)
         .with_context(|| format!("indexing {}", path.display()))?;
-    let audio_invalidated = article_audio::invalidate_for_block(vault, &block)?;
+    let audio_invalidated = article_audio::invalidate_for_element(vault, &element)?;
 
     Ok(IndexMdOutcome {
-        slug: block.slug.clone(),
+        slug: element.slug.clone(),
         thumb_job: Some(ThumbJob {
-            block,
+            element,
             source_path: path.to_path_buf(),
         }),
         audio_invalidated,
@@ -976,22 +976,22 @@ fn index_md_file_inner(
 }
 
 // Handle a single vault event by dispatching to the appropriate storage
-// operation. With an app handle, the path emits block/thumbnail events for the
+// operation. With an app handle, the path emits element/thumbnail events for the
 // frontend; tests pass `None` to exercise the pure storage behavior.
 // ─── Rename-detection pending queue (Phase 18.G) ────────────────────────────
 //
-// Filesystem-level rename on macOS surfaces as a BlockDeleted followed by a
-// BlockChanged. Without correlation, this class of events destroys block
+// Filesystem-level rename on macOS surfaces as an ElementDeleted followed by a
+// ElementChanged. Without correlation, this class of events destroys element
 // identity: thumb cache becomes an orphan, audio playback position is lost,
-// wikilinks break. We defer BlockDeleted events briefly and correlate them
-// with an incoming BlockChanged whose durable source locator confirms the
+// wikilinks break. We defer ElementDeleted events briefly and correlate them
+// with an incoming ElementChanged whose durable source locator confirms the
 // move. On a match within the debounce window, we issue a rename_slug and
 // migrate derived-store artifacts (thumb .jpg, audio .wav + sidecar) in
 // place. Entries that time out without a match fall through to a real
-// block removal as if they had been removed immediately.
+// element removal as if they had been removed immediately.
 
-/// Window during which a BlockDeleted event waits for a matching
-/// BlockChanged before being committed as a real removal.
+/// Window during which an ElementDeleted event waits for a matching
+/// ElementChanged before being committed as a real removal.
 const RENAME_MATCH_WINDOW_MS: u64 = 500;
 
 /// How many times a deferred removal the index refuses (a busy lock, a
@@ -1007,7 +1007,7 @@ const REMOVAL_RETRY_DELAY: Duration = Duration::from_millis(500);
 struct PendingRemove {
     vault_root: PathBuf,
     slug: String,
-    /// Tags captured before removal so the eventual `block:removed` event
+    /// Tags captured before removal so the eventual `element:removed` event
     /// tells the frontend which channels to invalidate.
     tags: Vec<String>,
     deadline: Instant,
@@ -1058,7 +1058,7 @@ fn take_pending_by_slug(vault: &VaultLayout, slug: &str) -> Option<PendingRemove
 }
 
 /// Drain entries whose deadline has already passed. Caller commits each
-/// as a real block removal.
+/// as a real element removal.
 fn drain_expired_pending(vault: &VaultLayout) -> Vec<PendingRemove> {
     drain_due(&mut pending_entries(), vault, Instant::now())
 }
@@ -1148,7 +1148,7 @@ fn wait_for_due_removals(
 /// The watcher's removal timer (Ф7): commits every deferred removal of
 /// `vault` when its rename window passes, without waiting for another file
 /// event, until `stop`. `pass` hears the outcome of each pass: whether a
-/// card left the index and whether the index fell behind the files, or why
+/// element left the index and whether the index fell behind the files, or why
 /// the removals could not be committed at all.
 pub fn run_removal_timer(
     conn: &Connection,
@@ -1167,9 +1167,9 @@ pub fn run_removal_timer(
 /// What one pass over due removals did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RemovalPass {
-    /// A card left the index.
+    /// An element left the index.
     pub removed: bool,
-    /// The index refused a removal: it lists a card whose note is gone until
+    /// The index refused a removal: it lists an element whose note is gone until
     /// a retry or the next reconciliation removes it (`SPEC_AUDIT_FIXES.md`,
     /// В2.3).
     pub stale: bool,
@@ -1178,7 +1178,7 @@ pub struct RemovalPass {
 /// What became of one deferred removal.
 #[derive(Debug)]
 enum RemovalOutcome {
-    /// The card left the index and was announced.
+    /// The element left the index and was announced.
     Removed,
     /// Nothing to remove: the space is not there (П29) or the note is back.
     Kept,
@@ -1189,9 +1189,9 @@ enum RemovalOutcome {
 }
 
 /// Commit removals already taken off the queue, announcing through
-/// `announce` each card that left the index. When writes are closed (an
+/// `announce` each element that left the index. When writes are closed (an
 /// update preparing to quit) they are not committed here: the caller learns
-/// it, and the next reconciliation removes cards whose notes are gone.
+/// it, and the next reconciliation removes elements whose notes are gone.
 fn commit_removals(
     conn: &Connection,
     vault: &VaultLayout,
@@ -1220,8 +1220,8 @@ fn settle_removals(
     pass
 }
 
-/// Commit one deferred removal. Only a card that actually left the index is
-/// announced: announcing a refused removal made the card vanish from the
+/// Commit one deferred removal. Only an element that actually left the index is
+/// announced: announcing a refused removal made the element vanish from the
 /// feed and come back on the next reload (`SPEC_AUDIT_FIXES.md`, В2.3). A
 /// refused removal is queued again, with a growing wait, until it commits or
 /// [`REMOVAL_ATTEMPTS`] run out.
@@ -1262,7 +1262,7 @@ fn removal_retry_delay(failed_attempts: u32) -> Duration {
     REMOVAL_RETRY_DELAY * 2u32.pow(failed_attempts.saturating_sub(1))
 }
 
-/// Tell the frontend a card left the index.
+/// Tell the frontend an element left the index.
 fn announce_removal(app: Option<&AppHandle>, vault: &VaultLayout, pending: &PendingRemove) {
     let Some(app) = app else {
         return;
@@ -1270,8 +1270,8 @@ fn announce_removal(app: Option<&AppHandle>, vault: &VaultLayout, pending: &Pend
     let _ = crate::commands::space_events::emit_to_vault(
         app,
         vault,
-        "block:removed",
-        BlockRemovedPayload {
+        "element:removed",
+        ElementRemovedPayload {
             slug: pending.slug.clone(),
             tags: pending.tags.clone(),
         },
@@ -1311,16 +1311,16 @@ fn flush_pending_for_test(conn: &Connection, vault: &VaultLayout, app: Option<&A
     });
 }
 
-/// Commit a deferred block removal as if it had been processed immediately.
+/// Commit a deferred element removal as if it had been processed immediately.
 /// Used when the rename-match window expires without an incoming Create.
-/// Returns whether the card left the index; an error when the index refused
-/// the removal and still lists the card.
+/// Returns whether the element left the index; an error when the index refused
+/// the removal and still lists the element.
 fn commit_deferred_removal(
     conn: &Connection,
     vault: &VaultLayout,
     pending: &PendingRemove,
 ) -> Result<bool> {
-    // A folder renamed or unmounted reports every file as deleted. The card
+    // A folder renamed or unmounted reports every file as deleted. The element
     // is only removed while the space itself is still there (П29).
     if let Err(unavailable) = crate::storage::root_guard::ensure_root_present(vault) {
         log::warn!("deferred removal of {} skipped: {unavailable}", pending.slug);
@@ -1328,22 +1328,22 @@ fn commit_deferred_removal(
     }
     // The note came back (restored from the Trash, an editor's save that
     // briefly removed it): the file on disk decides, not the old event (Ф7).
-    if vault.block_path(&pending.slug).exists() {
+    if vault.element_path(&pending.slug).exists() {
         log::info!("deferred removal of {} dropped: the note is back", pending.slug);
         return Ok(false);
     }
-    let is_card = index::get_block(conn, &pending.slug)
+    let is_element = index::get_element(conn, &pending.slug)
         .with_context(|| format!("deferred removal of {}: read its row", pending.slug))?
         .is_some();
     let tx = conn
         .unchecked_transaction()
         .with_context(|| format!("deferred removal of {}: begin", pending.slug))?;
-    if is_card {
-        index::remove_block(&tx, &pending.slug)
+    if is_element {
+        index::remove_element(&tx, &pending.slug)
             .with_context(|| format!("deferred removal of {} from the index", pending.slug))?;
     } else {
-        // A collection's document has no card row: what it projected is the
-        // collection itself and its source state. Removing a card row that
+        // A collection's document has no element row: what it projected is the
+        // collection itself and its source state. Removing an element row that
         // was never there left a collection deleted outside Mine listed
         // until some later reconciliation (`SPEC_AUDIT_FIXES.md`, Ф7, Г2.4).
         reconcile::remove_source_projection(&tx, vault, &pending.slug)
@@ -1356,7 +1356,7 @@ fn commit_deferred_removal(
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct BlockRenamedPayload {
+struct ElementRenamedPayload {
     old_slug: String,
     new_slug: String,
 }
@@ -1401,8 +1401,8 @@ fn perform_rename_match(
                 let _ = crate::commands::space_events::emit_to_vault(
                     app,
                     vault,
-                    "block:renamed",
-                    BlockRenamedPayload {
+                    "element:renamed",
+                    ElementRenamedPayload {
                         old_slug: pending.slug.clone(),
                         new_slug: new_slug.to_string(),
                     },
@@ -1420,13 +1420,13 @@ fn perform_rename_match(
         }
         Err(e) => {
             log::warn!(
-                "rename_slug {} -> {} failed: {}; treating as separate blocks",
+                "rename_slug {} -> {} failed: {}; treating as separate elements",
                 pending.slug,
                 new_slug,
                 e
             );
             // Commit the deferred removal and fall through to normal
-            // indexing so both blocks end up in a consistent state.
+            // indexing so both elements end up in a consistent state.
             let pass = settle_removals(conn, vault, [pending.clone()], &mut |removed| {
                 announce_removal(app, vault, removed);
             });
@@ -1533,7 +1533,7 @@ pub fn handle_batch(
     let mut read_now = std::collections::BTreeSet::new();
     let notes_changed = last
         .iter()
-        .any(|seen| matches!(seen.event, VaultEvent::BlockChanged(_)));
+        .any(|seen| matches!(seen.event, VaultEvent::ElementChanged(_)));
     let identity = if notes_changed {
         match crate::storage::file_identity::reconcile(vault) {
             Ok(identity) => Some(identity),
@@ -1555,13 +1555,13 @@ pub fn handle_batch(
             // reads it once it is here (SPEC_CLOUD_STORAGE.md, «Отказ
             // чтения»). Until 17.11.2026 every eviction of a note was read
             // here and failed: about 30 notes a batch.
-            VaultEvent::BlockChanged(path) if crate::storage::cloud_files::is_content_offloaded(path) => {
+            VaultEvent::ElementChanged(path) if crate::storage::cloud_files::is_content_offloaded(path) => {
                 if !reconcile::note_unchanged_since_indexed(conn, vault, path) {
                     crate::storage::icloud_downloads::request_downloads([path.as_path()]);
                     outcome.full_pass = true;
                 }
             }
-            VaultEvent::BlockChanged(path) => {
+            VaultEvent::ElementChanged(path) => {
                 // Without the file identity pass a move cannot be told from
                 // a new note: the note waits for the next pass.
                 let Some(identity) = &identity else {
@@ -1575,7 +1575,7 @@ pub fn handle_batch(
                     Err(error) => outcome.errors.push(error),
                 }
             }
-            VaultEvent::BlockDeleted(path) => note_deleted(conn, vault, path),
+            VaultEvent::ElementDeleted(path) => note_deleted(conn, vault, path),
             VaultEvent::MediaChanged(_) | VaultEvent::MediaDeleted(_) => {}
         }
     }
@@ -1586,12 +1586,12 @@ pub fn handle_batch(
             continue;
         };
         // A media file whose contents iCloud took is the file it was: the
-        // eviction keeps its name, size and time, and each card that shows it
+        // eviction keeps its name, size and time, and each element that shows it
         // keeps its pictures (SPEC_CLOUD_STORAGE.md, Х5). A file changed on
         // another Mac and not here yet is met by the pass over the space in
         // the source stamps of the notes that name it. Until 17.11.2026 the
         // eviction of a video or of a picture of an article discarded the
-        // thumbnails of the cards showing it, and nothing could make them
+        // thumbnails of the elements showing it, and nothing could make them
         // again while the file stayed in iCloud.
         if matches!(seen.event, VaultEvent::MediaChanged(_))
             && crate::storage::cloud_files::is_content_offloaded(path)
@@ -1660,7 +1660,7 @@ fn note_changed(
     app: Option<&AppHandle>,
 ) -> Result<bool> {
     if let Some(new_slug) = path_to_slug(vault, path) {
-        let already_indexed = index::get_block(conn, &new_slug).ok().flatten().is_some();
+        let already_indexed = index::get_element(conn, &new_slug).ok().flatten().is_some();
         if !already_indexed {
             for (old_slug, moved_slug) in &identity.moved_markdown {
                 if *moved_slug == new_slug {
@@ -1679,7 +1679,7 @@ fn note_changed(
 
 /// A note went: defer its removal into the rename-detection queue. Tags are
 /// captured now so either a matching appearance within the window can
-/// rename identity cleanly, or the expired drain can emit `block:removed`
+/// rename identity cleanly, or the expired drain can emit `element:removed`
 /// with the right channel list. The row itself is not removed yet:
 /// `rename_slug` on a match would fail if it were. If no match arrives, the
 /// watcher's timer commits the removal when the window passes.
@@ -1687,7 +1687,7 @@ fn note_deleted(conn: &Connection, vault: &VaultLayout, path: &Path) {
     let Some(slug) = path_to_slug(vault, path) else {
         return;
     };
-    let tags = index::get_block(conn, &slug)
+    let tags = index::get_element(conn, &slug)
         .ok()
         .flatten()
         .map(|b| b.tags)
@@ -1701,11 +1701,11 @@ fn note_deleted(conn: &Connection, vault: &VaultLayout, path: &Path) {
     });
 }
 
-/// Bring the previews of the cards that show the media `files` of a batch
+/// Bring the previews of the elements that show the media `files` of a batch
 /// up to what the files are now, after the notes that name them were read
 /// again. A picture is turned into its owners' thumbnails right here; any
-/// other preview of a card that shows a file (a video's frame, an article
-/// whose picture changed, a card whose file went) is discarded and made
+/// other preview of an element that shows a file (a video's frame, an article
+/// whose picture changed, an element whose file went) is discarded and made
 /// again by the preview pass from what the file is now. A frame of a
 /// replaced video is never kept (`SPEC_AUDIT_FIXES.md`, Ф7, Г2.3).
 ///
@@ -1738,7 +1738,7 @@ fn settle_media_previews(
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_lowercase();
-        // The cards whose media file this is, and every card that names it.
+        // The elements whose media file this is, and every element that names it.
         let targets = media_owners_among(vault, path, &rows, &mut resolver);
         let name = reconcile::file_name_key(path);
         let mut owners = targets.clone();
@@ -1768,7 +1768,7 @@ fn settle_media_previews(
     discarded || !reread.reread.is_empty()
 }
 
-/// The media file each of the cards `slugs` has in the index.
+/// The media file each of the elements `slugs` has in the index.
 fn media_files_of<'a>(
     conn: &Connection,
     slugs: impl Iterator<Item = &'a String>,
@@ -1776,7 +1776,7 @@ fn media_files_of<'a>(
     let mut rows = Vec::new();
     for slug in slugs {
         let media_file = conn.query_row(
-            "SELECT media_file FROM blocks
+            "SELECT media_file FROM elements
              WHERE slug = ?1 AND media_file IS NOT NULL AND media_file != ''",
             [slug],
             |row| row.get::<_, String>(0),
@@ -1830,19 +1830,19 @@ fn spawn_thumb_from_picture(
 
 // ─── Private helpers ────────────────────────────────────────────────────────
 
-/// The cards whose media file is the file at `path`: the ones whose preview
+/// The elements whose media file is the file at `path`: the ones whose preview
 /// a landed picture is made into right away (SPEC_DEEP_AUDIT.md, Е5.3).
 ///
-/// The index holds a card's media file as its path from the space root when
-/// the file was found, and as the card wrote it when it was not there yet.
-/// A card owns the file when that path is the file's own, or when what it
+/// The index holds an element's media file as its path from the space root when
+/// the file was found, and as the element wrote it when it was not there yet.
+/// An element owns the file when that path is the file's own, or when what it
 /// wrote leads to the file now. Until 13.10.2026 the owner was looked up by
 /// the bare file name, which a space laid out in folders never holds
-/// (`Media/x.jpg`), and the file's own path was taken for a card's: in a
-/// flat space a picture `x.jpg` became the preview of the card `x`, whatever
-/// that card showed, and in folders `Media/x` named no card at all.
+/// (`Media/x.jpg`), and the file's own path was taken for an element's: in a
+/// flat space a picture `x.jpg` became the preview of the element `x`, whatever
+/// that element showed, and in folders `Media/x` named no element at all.
 fn media_thumb_targets(conn: &Connection, vault: &VaultLayout, path: &Path) -> Vec<String> {
-    let rows = match crate::storage::block_queries::list_media_files(conn) {
+    let rows = match crate::storage::element_queries::list_media_files(conn) {
         Ok(rows) => rows,
         Err(error) => {
             log::warn!("media owner lookup failed for {}: {error:#}", path.display());
@@ -1852,7 +1852,7 @@ fn media_thumb_targets(conn: &Connection, vault: &VaultLayout, path: &Path) -> V
     media_owners_among(vault, path, &rows, &mut media_refs::MediaResolver::new(vault))
 }
 
-/// [`media_thumb_targets`] among the cards of `rows`, each with its media
+/// [`media_thumb_targets`] among the elements of `rows`, each with its media
 /// file as the index holds it.
 fn media_owners_among(
     vault: &VaultLayout,
@@ -1920,7 +1920,7 @@ fn emit_article_audio_updated(app: &AppHandle, vault: &VaultLayout, slug: &str) 
 // storage::thumbnails as the single source of truth.
 
 /// Moments of a watcher preview a test holds or watches: before the preview
-/// of a card is made and after it is written. A hook belongs to one space,
+/// of an element is made and after it is written. A hook belongs to one space,
 /// the space of its test: the previews of other tests' spaces, which run at
 /// the same time, never reach it.
 #[cfg(test)]
@@ -1975,13 +1975,13 @@ pub(crate) mod preview_hooks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{BlockType, DateTime, Frontmatter};
+    use crate::domain::element::{FrontmatterType, DateTime, Frontmatter};
     use crate::storage::db;
 
-    /// Е5.13: the preview of a card made from an earlier version of it must
+    /// Е5.13: the preview of an element made from an earlier version of it must
     /// never replace the preview of its latest version. Until 13.10.2026
     /// every watcher event made its preview on a thread of its own, with no
-    /// queue and no check that the card was still what the event read: a
+    /// queue and no check that the element was still what the event read: a
     /// slow first preview finished last and put back the old picture.
     #[test]
     fn a_late_preview_of_an_earlier_version_does_not_replace_the_latest() {
@@ -1997,8 +1997,8 @@ mod tests {
         image::RgbImage::from_pixel(40, 40, image::Rgb([20, 20, 220]))
             .save(dir.path().join("blue.png"))
             .unwrap();
-        let card = dir.path().join("Late preview.md");
-        std::fs::write(&card, "---\nfile: \"[[red.png]]\"\nsaved_at: 2026-01-15T12:00:00Z\n---\n").unwrap();
+        let element = dir.path().join("Late preview.md");
+        std::fs::write(&element, "---\nfile: \"[[red.png]]\"\nsaved_at: 2026-01-15T12:00:00Z\n---\n").unwrap();
 
         let (go_tx, go_rx) = mpsc::channel::<()>();
         let go_rx = Mutex::new(Some(go_rx));
@@ -2008,7 +2008,7 @@ mod tests {
         let after_tx = Mutex::new(after_tx);
         preview_hooks::set(vault.root(), move |moment, _slug| {
             match moment {
-                // The first preview of the card is slow: it says it started
+                // The first preview of the element is slow: it says it started
                 // and waits for `go`.
                 preview_hooks::Moment::Before => {
                     // Taken out first: the lock is not held while it waits.
@@ -2024,10 +2024,10 @@ mod tests {
             }
         });
 
-        index_md_file(&conn, &vault, &card, None).unwrap();
+        index_md_file(&conn, &vault, &element, None).unwrap();
         started_rx.recv_timeout(Duration::from_secs(30)).expect("the first preview starts");
-        std::fs::write(&card, "---\nfile: \"[[blue.png]]\"\nsaved_at: 2026-01-15T12:00:00Z\n---\n\n").unwrap();
-        index_md_file(&conn, &vault, &card, None).unwrap();
+        std::fs::write(&element, "---\nfile: \"[[blue.png]]\"\nsaved_at: 2026-01-15T12:00:00Z\n---\n\n").unwrap();
+        index_md_file(&conn, &vault, &element, None).unwrap();
         // A preview of the latest version may finish while the first waits;
         // a queue keeps it behind the first, and this wait only times out.
         let early = after_rx.recv_timeout(Duration::from_secs(2)).is_ok();
@@ -2047,21 +2047,21 @@ mod tests {
         db::open_memory().unwrap()
     }
 
-    fn write_md_file(vault: &VaultLayout, slug: &str, block_type: &str, tags: &[&str]) {
-        write_md_file_with_body(vault, slug, block_type, tags, "");
+    fn write_md_file(vault: &VaultLayout, slug: &str, frontmatter_type: &str, tags: &[&str]) {
+        write_md_file_with_body(vault, slug, frontmatter_type, tags, "");
     }
 
     fn write_md_file_with_body(
         vault: &VaultLayout,
         slug: &str,
-        block_type: &str,
+        frontmatter_type: &str,
         tags: &[&str],
         body: &str,
     ) {
-        let block = crate::domain::block::Block {
+        let element = crate::domain::element::ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::from_str(block_type).unwrap(),
+                frontmatter_type: FrontmatterType::from_str(frontmatter_type).unwrap(),
                 title: Some(slug.to_string()),
                 description: None,
                 url: None,
@@ -2081,7 +2081,7 @@ mod tests {
             },
             body: body.to_string(),
         };
-        files::write_block_file(vault, &block).unwrap();
+        files::write_element_file(vault, &element).unwrap();
     }
 
     // ── full_scan ────────────────────────────────────────────────────────
@@ -2121,11 +2121,11 @@ mod tests {
             }
         );
 
-        let blocks = index::list_blocks(&conn).unwrap();
-        assert_eq!(blocks.len(), 3);
+        let elements = index::list_elements(&conn).unwrap();
+        assert_eq!(elements.len(), 3);
     }
 
-    /// П29: the sweep on window focus erased every card and preview of a
+    /// П29: the sweep on window focus erased every element and preview of a
     /// space whose folder had just been renamed. It now leaves them alone, and
     /// so does the watcher when the rename reports every file as deleted.
     #[test]
@@ -2142,19 +2142,19 @@ mod tests {
         write_md_file(&vault, "keep", "article", &[]);
         full_scan(&conn, &vault, None, None).unwrap();
         std::fs::write(vault.thumb_path("keep"), b"preview").unwrap();
-        let path = vault.block_path("keep");
+        let path = vault.element_path("keep");
 
         std::fs::rename(&source, parent.path().join("Mine!")).unwrap();
         assert!(thumb_sweep(&conn, &vault, None, None).is_err());
-        handle_event(&conn, &vault, &VaultEvent::BlockDeleted(path), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementDeleted(path), None).unwrap();
         flush_pending_for_test(&conn, &vault, None);
 
-        assert!(index::get_block(&conn, "keep").unwrap().is_some());
+        assert!(index::get_element(&conn, "keep").unwrap().is_some());
         assert_eq!(std::fs::read(vault.thumb_path("keep")).unwrap(), b"preview");
     }
 
     #[test]
-    fn thumb_sweep_removes_orphan_block_whose_md_is_gone() {
+    fn thumb_sweep_removes_orphan_element_whose_md_is_gone() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         std::fs::create_dir_all(vault.thumbs_dir()).unwrap();
@@ -2163,15 +2163,15 @@ mod tests {
         write_md_file(&vault, "keep", "article", &[]);
         write_md_file(&vault, "gone", "article", &[]);
         full_scan(&conn, &vault, None, None).unwrap();
-        assert_eq!(index::list_blocks(&conn).unwrap().len(), 2);
+        assert_eq!(index::list_elements(&conn).unwrap().len(), 2);
 
         // Delete one .md while it is still indexed (an iCloud delete event the
         // notify watcher never received leaves exactly this orphan row).
-        std::fs::remove_file(vault.block_path("gone")).unwrap();
+        std::fs::remove_file(vault.element_path("gone")).unwrap();
 
         thumb_sweep(&conn, &vault, None, None).unwrap();
 
-        let slugs: Vec<String> = index::list_blocks(&conn)
+        let slugs: Vec<String> = index::list_elements(&conn)
             .unwrap()
             .into_iter()
             .map(|b| b.slug)
@@ -2185,7 +2185,7 @@ mod tests {
 
     /// SPEC_THUMBNAILS.md, «Уровни миниатюр» (09.11.2026): a level missing
     /// beside a fresh thumbnail is made again by the sweep, which says so to
-    /// the space. The sweep took such a card for fresh and left the sidebar
+    /// the space. The sweep took such an element for fresh and left the sidebar
     /// asking for a file that was not there.
     #[test]
     fn the_sweep_makes_a_missing_level_again() {
@@ -2232,7 +2232,7 @@ mod tests {
 
         write_md_file(&vault, "good", "image", &[]);
         // No frontmatter is valid Obsidian/foreign Markdown.
-        std::fs::write(vault.block_path("bad"), "not a valid block").unwrap();
+        std::fs::write(vault.element_path("bad"), "not a valid element").unwrap();
 
         let result = full_scan(&conn, &vault, None, None).unwrap();
         assert_eq!(result.indexed, 2);
@@ -2250,8 +2250,8 @@ mod tests {
         let result = full_scan(&conn, &vault, None, None).unwrap();
         assert_eq!(result.indexed, 1);
         assert_eq!(result.errors, 0);
-        assert!(vault.block_path("Красивый веб").exists());
-        assert!(!vault.block_path("красивый-веб").exists());
+        assert!(vault.element_path("Красивый веб").exists());
+        assert!(!vault.element_path("красивый-веб").exists());
 
         let channels = index::list_channels(&conn).unwrap();
         assert_eq!(channels.len(), 1);
@@ -2270,8 +2270,8 @@ mod tests {
         let result = full_scan(&conn, &vault, None, None).unwrap();
         assert_eq!(result.indexed, 2);
         assert_eq!(result.errors, 0);
-        assert!(vault.block_path("Красивый веб").exists());
-        assert!(vault.block_path("красивый-веб").exists());
+        assert!(vault.element_path("Красивый веб").exists());
+        assert!(vault.element_path("красивый-веб").exists());
 
         let channels = index::list_channels(&conn).unwrap();
         assert_eq!(channels.len(), 2);
@@ -2290,8 +2290,8 @@ mod tests {
         let result = full_scan(&conn, &vault, None, None).unwrap();
         assert_eq!(result.indexed, 1);
         assert_eq!(result.errors, 0);
-        assert!(vault.block_path("Красивый веб").exists());
-        assert!(!vault.block_path("красивый-веб").exists());
+        assert!(vault.element_path("Красивый веб").exists());
+        assert!(!vault.element_path("красивый-веб").exists());
     }
 
     // ── index_md_file ────────────────────────────────────────────────────
@@ -2303,21 +2303,21 @@ mod tests {
         let conn = test_conn();
 
         write_md_file(&vault, "note", "article", &["design"]);
-        let path = vault.block_path("note");
+        let path = vault.element_path("note");
         index_md_file(&conn, &vault, &path, None).unwrap();
 
-        let block = index::get_block(&conn, "note").unwrap().unwrap();
-        assert_eq!(block.block_type, BlockType::Article);
+        let element = index::get_element(&conn, "note").unwrap().unwrap();
+        assert_eq!(element.frontmatter_type, FrontmatterType::Article);
         // No page called "design" yet: the link is no collection
         // (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К2).
-        assert!(block.tags.is_empty());
+        assert!(element.tags.is_empty());
 
         // The page arrives: the note is in the collection without being
         // indexed again (К3).
         write_md_file(&vault, "design", "channel", &[]);
-        index_md_file(&conn, &vault, &vault.block_path("design"), None).unwrap();
-        let block = index::get_block(&conn, "note").unwrap().unwrap();
-        assert_eq!(block.tags, vec!["design"]);
+        index_md_file(&conn, &vault, &vault.element_path("design"), None).unwrap();
+        let element = index::get_element(&conn, "note").unwrap().unwrap();
+        assert_eq!(element.tags, vec!["design"]);
     }
 
     #[test]
@@ -2327,11 +2327,11 @@ mod tests {
         let conn = test_conn();
 
         write_md_file(&vault, "Красивый веб", "channel", &[]);
-        let path = vault.block_path("Красивый веб");
+        let path = vault.element_path("Красивый веб");
         index_md_file(&conn, &vault, &path, None).unwrap();
 
-        assert!(vault.block_path("Красивый веб").exists());
-        assert!(!vault.block_path("красивый-веб").exists());
+        assert!(vault.element_path("Красивый веб").exists());
+        assert!(!vault.element_path("красивый-веб").exists());
 
         let channels = index::list_channels(&conn).unwrap();
         assert_eq!(channels.len(), 1);
@@ -2344,31 +2344,31 @@ mod tests {
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
 
-        std::fs::write(vault.block_path("bad"), "garbage").unwrap();
-        let path = vault.block_path("bad");
+        std::fs::write(vault.element_path("bad"), "garbage").unwrap();
+        let path = vault.element_path("bad");
         assert!(index_md_file(&conn, &vault, &path, None).unwrap());
-        let block = index::get_block(&conn, "bad").unwrap().unwrap();
-        assert_eq!(block.block_type, BlockType::Article);
+        let element = index::get_element(&conn, "bad").unwrap().unwrap();
+        assert_eq!(element.frontmatter_type, FrontmatterType::Article);
     }
 
     // ── handle_event ─────────────────────────────────────────────────────
 
     #[test]
-    fn handle_block_changed() {
+    fn handle_element_changed() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
 
         write_md_file_with_body(&vault, "note", "link", &[], "unique-delete-body");
-        let path = vault.block_path("note");
-        handle_event(&conn, &vault, &VaultEvent::BlockChanged(path), None).unwrap();
+        let path = vault.element_path("note");
+        handle_event(&conn, &vault, &VaultEvent::ElementChanged(path), None).unwrap();
 
-        assert!(index::get_block(&conn, "note").unwrap().is_some());
+        assert!(index::get_element(&conn, "note").unwrap().is_some());
     }
 
     /// One pass of the watcher's timer: wait for the earliest deadline, then
     /// commit what has expired. No other file event is involved (Ф7).
-    /// Returns the pass and the cards it announced as removed.
+    /// Returns the pass and the elements it announced as removed.
     fn run_removal_timer_pass(conn: &Connection, vault: &VaultLayout) -> (RemovalPass, Vec<String>) {
         assert!(next_pending_deadline(vault).is_some(), "a removal is pending");
         let due = wait_for_due_removals(vault, &RemovalTimerStop::default())
@@ -2395,7 +2395,7 @@ mod tests {
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         write_md_file_with_body(&vault, "gone", "link", &[], "timer-ordering-body");
-        let path = vault.block_path("gone");
+        let path = vault.element_path("gone");
         index_md_file(&conn, &vault, &path, None).unwrap();
 
         let stop = RemovalTimerStop::default();
@@ -2419,18 +2419,18 @@ mod tests {
         std::thread::sleep(Duration::from_millis(5));
         std::fs::remove_file(&path).unwrap();
         let queued = Instant::now();
-        handle_event(&conn, &vault, &VaultEvent::BlockDeleted(path), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementDeleted(path), None).unwrap();
 
         let committed = removed_rx
             .recv_timeout(Duration::from_millis(RENAME_MATCH_WINDOW_MS + 1_000))
             .expect("the timer commits the deletion without another event");
         assert!(committed.duration_since(queued) >= Duration::from_millis(RENAME_MATCH_WINDOW_MS));
-        assert!(index::get_block(&conn, "gone").unwrap().is_none());
+        assert!(index::get_element(&conn, "gone").unwrap().is_none());
         stop.stop();
         timer.join().unwrap();
     }
 
-    /// A card indexed in `vault`'s own index file, its note then deleted and
+    /// An element indexed in `vault`'s own index file, its note then deleted and
     /// the deletion queued, and a second connection holding the index's
     /// write lock: the removal is refused the way a busy index refuses it.
     fn a_deletion_behind_a_locked_index(
@@ -2441,10 +2441,10 @@ mod tests {
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         conn.busy_timeout(Duration::from_millis(20)).unwrap();
         write_md_file_with_body(&vault, slug, "link", &[], "busy-index-body");
-        let path = vault.block_path(slug);
+        let path = vault.element_path(slug);
         index_md_file(&conn, &vault, &path, None).unwrap();
         std::fs::remove_file(&path).unwrap();
-        handle_event(&conn, &vault, &VaultEvent::BlockDeleted(path), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementDeleted(path), None).unwrap();
         let writer = db::open_or_create(&vault.index_db_path()).unwrap();
         writer.execute_batch("BEGIN IMMEDIATE").unwrap();
         (dir, vault, conn, writer)
@@ -2452,15 +2452,15 @@ mod tests {
 
     #[test]
     fn a_refused_removal_is_not_announced_and_commits_once_the_index_frees() {
-        // В2.3: the index refused the deletion, yet `block:removed` went out
-        // and the pass counted a removal; the card vanished from the feed and
+        // В2.3: the index refused the deletion, yet `element:removed` went out
+        // and the pass counted a removal; the element vanished from the feed and
         // came back on the next reload, until some unrelated reconciliation.
         let (_dir, vault, conn, writer) = a_deletion_behind_a_locked_index("busy");
 
         let (pass, announced) = run_removal_timer_pass(&conn, &vault);
         assert_eq!(pass, RemovalPass { removed: false, stale: true });
-        assert!(announced.is_empty(), "a card still in the index is announced as removed");
-        assert!(index::get_block(&conn, "busy").unwrap().is_some());
+        assert!(announced.is_empty(), "an element still in the index is announced as removed");
+        assert!(index::get_element(&conn, "busy").unwrap().is_some());
         let retry = next_pending_deadline(&vault).expect("the refused removal is queued again");
 
         // The lock clears; the timer's retry converges with no file event.
@@ -2469,7 +2469,7 @@ mod tests {
         assert!(Instant::now() >= retry);
         assert_eq!(pass, RemovalPass { removed: true, stale: false });
         assert_eq!(announced, vec!["busy".to_string()]);
-        assert!(index::get_block(&conn, "busy").unwrap().is_none());
+        assert!(index::get_element(&conn, "busy").unwrap().is_none());
         assert_eq!(next_pending_deadline(&vault), None);
     }
 
@@ -2487,34 +2487,34 @@ mod tests {
 
         assert_eq!(pass, RemovalPass { removed: false, stale: true });
         assert!(announced.is_empty());
-        assert!(index::get_block(&conn, "stuck").unwrap().is_some());
+        assert!(index::get_element(&conn, "stuck").unwrap().is_some());
         assert_eq!(next_pending_deadline(&vault), None, "the attempts are bounded");
         assert_eq!(removal_retry_delay(1), REMOVAL_RETRY_DELAY);
         assert_eq!(removal_retry_delay(REMOVAL_ATTEMPTS - 1), REMOVAL_RETRY_DELAY * 8);
     }
 
     #[test]
-    fn handle_block_deleted() {
+    fn handle_element_deleted() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
 
         write_md_file(&vault, "note", "link", &[]);
-        let path = vault.block_path("note");
+        let path = vault.element_path("note");
         index_md_file(&conn, &vault, &path, None).unwrap();
 
-        // BlockDeleted defers removal into the rename-match queue: the row
-        // stays so a matching BlockChanged can keep the card's identity.
+        // ElementDeleted defers removal into the rename-match queue: the row
+        // stays so a matching ElementChanged can keep the element's identity.
         std::fs::remove_file(&path).unwrap();
-        handle_event(&conn, &vault, &VaultEvent::BlockDeleted(path), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementDeleted(path), None).unwrap();
         assert!(
-            index::get_block(&conn, "note").unwrap().is_some(),
+            index::get_element(&conn, "note").unwrap().is_some(),
             "deferral preserves row until the window expires"
         );
 
         // The timer commits it once the window passes, without another event.
         assert!(run_removal_timer_once(&conn, &vault));
-        assert!(index::get_block(&conn, "note").unwrap().is_none());
+        assert!(index::get_element(&conn, "note").unwrap().is_none());
         assert_eq!(next_pending_deadline(&vault), None);
     }
 
@@ -2524,28 +2524,28 @@ mod tests {
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
         write_md_file_with_body(&vault, "back", "article", &[], "body");
-        let path = vault.block_path("back");
+        let path = vault.element_path("back");
         index_md_file(&conn, &vault, &path, None).unwrap();
 
         // Restored without any event reaching the watcher.
         let saved = std::fs::read(&path).unwrap();
         std::fs::remove_file(&path).unwrap();
-        handle_event(&conn, &vault, &VaultEvent::BlockDeleted(path.clone()), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementDeleted(path.clone()), None).unwrap();
         std::fs::write(&path, &saved).unwrap();
         assert!(!run_removal_timer_once(&conn, &vault));
-        assert!(index::get_block(&conn, "back").unwrap().is_some());
+        assert!(index::get_element(&conn, "back").unwrap().is_some());
 
         // Restored with its event: the pending removal is void at once.
         std::fs::remove_file(&path).unwrap();
-        handle_event(&conn, &vault, &VaultEvent::BlockDeleted(path.clone()), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementDeleted(path.clone()), None).unwrap();
         std::fs::write(&path, &saved).unwrap();
-        handle_event(&conn, &vault, &VaultEvent::BlockChanged(path), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementChanged(path), None).unwrap();
         assert_eq!(next_pending_deadline(&vault), None);
-        assert!(index::get_block(&conn, "back").unwrap().is_some());
+        assert!(index::get_element(&conn, "back").unwrap().is_some());
     }
 
     #[test]
-    fn handle_block_rename_preserves_identity() {
+    fn handle_element_rename_preserves_identity() {
         // A filesystem move retains its physical locator and index identity.
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
@@ -2557,18 +2557,18 @@ mod tests {
 
         let unique_body = format!("rename-identity-body-{:?}", std::thread::current().id());
         write_md_file_with_body(&vault, "old-name", "article", &[], &unique_body);
-        let old_path = vault.block_path("old-name");
+        let old_path = vault.element_path("old-name");
         index_md_file(&conn, &vault, &old_path, None).unwrap();
         crate::storage::file_identity::reconcile(&vault).unwrap();
-        let original = index::get_block(&conn, "old-name").unwrap().unwrap();
+        let original = index::get_element(&conn, "old-name").unwrap().unwrap();
         let original_id = original.id;
 
-        let new_path = vault.block_path("new-name");
+        let new_path = vault.element_path("new-name");
         std::fs::rename(&old_path, &new_path).unwrap();
         handle_event(
             &conn,
             &vault,
-            &VaultEvent::BlockDeleted(old_path.clone()),
+            &VaultEvent::ElementDeleted(old_path.clone()),
             None,
         )
         .unwrap();
@@ -2576,14 +2576,14 @@ mod tests {
         handle_event(
             &conn,
             &vault,
-            &VaultEvent::BlockChanged(new_path.clone()),
+            &VaultEvent::ElementChanged(new_path.clone()),
             None,
         )
         .unwrap();
 
         // Old slug gone, new slug present with same id (identity preserved).
-        assert!(index::get_block(&conn, "old-name").unwrap().is_none());
-        let renamed = index::get_block(&conn, "new-name").unwrap().unwrap();
+        assert!(index::get_element(&conn, "old-name").unwrap().is_none());
+        let renamed = index::get_element(&conn, "new-name").unwrap().unwrap();
         assert_eq!(renamed.id, original_id);
 
         flush_pending_for_test(&conn, &vault, None);
@@ -2607,29 +2607,29 @@ mod tests {
             "See [[old-name]] and ![[old-name]].",
         );
 
-        let old_path = vault.block_path("old-name");
-        let reference_path = vault.block_path("reference");
+        let old_path = vault.element_path("old-name");
+        let reference_path = vault.element_path("reference");
         index_md_file(&conn, &vault, &old_path, None).unwrap();
         index_md_file(&conn, &vault, &reference_path, None).unwrap();
         crate::storage::file_identity::reconcile(&vault).unwrap();
 
-        let new_path = vault.block_path("new-name");
+        let new_path = vault.element_path("new-name");
         std::fs::rename(&old_path, &new_path).unwrap();
         handle_event(
             &conn,
             &vault,
-            &VaultEvent::BlockDeleted(old_path.clone()),
+            &VaultEvent::ElementDeleted(old_path.clone()),
             None,
         )
         .unwrap();
 
-        handle_event(&conn, &vault, &VaultEvent::BlockChanged(new_path), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementChanged(new_path), None).unwrap();
 
-        let (_, reference_content) = files::read_block_file(&vault, &reference_path).unwrap();
-        let reference_block = parse_block("reference", &reference_content).unwrap();
-        assert!(reference_block.body.contains("[[new-name]]"));
-        assert!(reference_block.body.contains("![[new-name]]"));
-        assert!(!reference_block.body.contains("[[old-name]]"));
+        let (_, reference_content) = files::read_element_file(&vault, &reference_path).unwrap();
+        let reference_element = parse_element("reference", &reference_content).unwrap();
+        assert!(reference_element.body.contains("[[new-name]]"));
+        assert!(reference_element.body.contains("![[new-name]]"));
+        assert!(!reference_element.body.contains("[[old-name]]"));
 
         flush_pending_for_test(&conn, &vault, None);
     }
@@ -2649,7 +2649,7 @@ mod tests {
         let original = dir.path().join("Media/original.jpg");
         std::fs::write(&original, b"original").unwrap();
         std::fs::write(
-            dir.path().join("Card.md"),
+            dir.path().join("Element.md"),
             "---\ntype: image\nfile: \"[[Media/original.jpg]]\"\n---\n",
         )
         .unwrap();
@@ -2671,38 +2671,38 @@ mod tests {
         );
 
         assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
-        assert_eq!(outcome.reread, ["Card"], "the note that named the file is read at once");
+        assert_eq!(outcome.reread, ["Element"], "the note that named the file is read at once");
         assert!(outcome.full_pass, "a media file that went asks for a pass over the space");
         // The pass the watcher asks the freshness coordinator for.
         crate::storage::reconcile::reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {})
             .unwrap();
-        let card = index::get_block(&conn, "Card").unwrap().unwrap();
-        let reference = card.media_file.as_deref().unwrap();
+        let element = index::get_element(&conn, "Element").unwrap().unwrap();
+        let reference = element.media_file.as_deref().unwrap();
         assert_eq!(
-            crate::storage::media_refs::resolve_indexed_media(&vault, "Card", reference),
+            crate::storage::media_refs::resolve_indexed_media(&vault, "Element", reference),
             Some(moved)
         );
     }
 
-    /// A space in three folders with `cards` picture cards, each naming a
+    /// A space in three folders with `elements` picture elements, each naming a
     /// picture of its own in `Media/`, indexed by a pass over the space.
-    fn space_of_picture_cards(cards: usize) -> (tempfile::TempDir, VaultLayout, Connection) {
+    fn space_of_picture_elements(elements: usize) -> (tempfile::TempDir, VaultLayout, Connection) {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
         for folder in ["Cards", "Media"] {
             std::fs::create_dir_all(dir.path().join(folder)).unwrap();
         }
-        for card in 0..cards {
-            std::fs::write(dir.path().join(format!("Media/picture-{card}.jpg")), b"picture").unwrap();
+        for element in 0..elements {
+            std::fs::write(dir.path().join(format!("Media/picture-{element}.jpg")), b"picture").unwrap();
             std::fs::write(
-                dir.path().join(format!("Cards/Card {card}.md")),
-                format!("---\ntype: image\nfile: \"[[picture-{card}.jpg]]\"\nsaved_at: 2026-07-10T00:00:00Z\n---\n"),
+                dir.path().join(format!("Cards/Element {element}.md")),
+                format!("---\ntype: image\nfile: \"[[picture-{element}.jpg]]\"\nsaved_at: 2026-07-10T00:00:00Z\n---\n"),
             )
             .unwrap();
         }
         let report = reconcile::reconcile_vault(&conn, &vault).unwrap();
-        assert_eq!(report.upserted.len(), cards);
+        assert_eq!(report.upserted.len(), elements);
         (dir, vault, conn)
     }
 
@@ -2713,10 +2713,10 @@ mod tests {
     /// space.
     #[test]
     fn a_hundred_media_events_of_one_batch_make_one_pass() {
-        let (dir, vault, conn) = space_of_picture_cards(120);
+        let (dir, vault, conn) = space_of_picture_elements(120);
         let mut events = Vec::new();
-        for card in 0..100 {
-            let picture = dir.path().join(format!("Media/picture-{card}.jpg"));
+        for element in 0..100 {
+            let picture = dir.path().join(format!("Media/picture-{element}.jpg"));
             std::fs::write(&picture, b"another picture, longer").unwrap();
             // A file often reports more than once.
             events.push(see_event(&vault, VaultEvent::MediaChanged(picture.clone())));
@@ -2734,7 +2734,7 @@ mod tests {
             walks,
             "the batch walked the space"
         );
-        let mut expected = (0..100).map(|card| format!("Cards/Card {card}")).collect::<Vec<_>>();
+        let mut expected = (0..100).map(|element| format!("Cards/Element {element}")).collect::<Vec<_>>();
         expected.sort();
         assert_eq!(outcome.reread, expected);
         assert!(outcome.changed);
@@ -2751,7 +2751,7 @@ mod tests {
     /// space and no file identity pass.
     #[test]
     fn a_file_that_lands_in_media_after_its_note_finds_the_note_by_name() {
-        let (dir, vault, conn) = space_of_picture_cards(2);
+        let (dir, vault, conn) = space_of_picture_elements(2);
         std::fs::write(
             dir.path().join("Cards/Late.md"),
             "---\ntype: image\nfile: \"[[late.jpg]]\"\nsaved_at: 2026-07-10T00:00:00Z\n---\n",
@@ -2763,8 +2763,8 @@ mod tests {
         )
         .unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let card = index::get_block(&conn, "Cards/Late").unwrap().unwrap();
-        assert_ne!(card.media_file.as_deref(), Some("Media/late.jpg"), "the file is not there yet");
+        let element = index::get_element(&conn, "Cards/Late").unwrap().unwrap();
+        assert_ne!(element.media_file.as_deref(), Some("Media/late.jpg"), "the file is not there yet");
         let walks = reconcile::inventory_walks();
 
         let landed = dir.path().join("Media/late.jpg");
@@ -2780,8 +2780,8 @@ mod tests {
         assert_eq!(outcome.reread, ["Cards/Article", "Cards/Late"]);
         assert!(outcome.changed && !outcome.full_pass);
         assert_eq!(reconcile::inventory_walks(), walks, "the event walked the space");
-        let card = index::get_block(&conn, "Cards/Late").unwrap().unwrap();
-        assert_eq!(card.media_file.as_deref(), Some("Media/late.jpg"));
+        let element = index::get_element(&conn, "Cards/Late").unwrap().unwrap();
+        assert_eq!(element.media_file.as_deref(), Some("Media/late.jpg"));
         assert_eq!(
             crate::storage::media_refs::resolve_indexed_media(&vault, "Cards/Late", "Media/late.jpg"),
             Some(landed)
@@ -2796,7 +2796,7 @@ mod tests {
     /// and is not read again for the file.
     #[test]
     fn notes_of_a_batch_are_handled_before_its_media() {
-        let (dir, vault, conn) = space_of_picture_cards(1);
+        let (dir, vault, conn) = space_of_picture_elements(1);
         let note = dir.path().join("Cards/Late.md");
         let source = |text: &str| {
             format!("---\ntype: image\nfile: \"[[late.jpg]]\"\nsaved_at: 2026-07-10T00:00:00Z\n---\n{text}")
@@ -2812,16 +2812,16 @@ mod tests {
             &vault,
             &[
                 see_event(&vault, VaultEvent::MediaChanged(landed)),
-                see_event(&vault, VaultEvent::BlockChanged(note)),
+                see_event(&vault, VaultEvent::ElementChanged(note)),
             ],
             None,
         );
 
         assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
         assert!(outcome.reread.is_empty(), "the note was read a second time: {:?}", outcome.reread);
-        let card = index::get_block(&conn, "Cards/Late").unwrap().unwrap();
-        assert_eq!(card.media_file.as_deref(), Some("Media/late.jpg"));
-        assert!(card.body.contains("Edited as the picture came."));
+        let element = index::get_element(&conn, "Cards/Late").unwrap().unwrap();
+        assert_eq!(element.media_file.as_deref(), Some("Media/late.jpg"));
+        assert!(element.body.contains("Edited as the picture came."));
     }
 
     /// A folder that appears, moves or goes is no file a note names: only a
@@ -2830,7 +2830,7 @@ mod tests {
     /// listed again.
     #[test]
     fn a_folder_event_asks_for_a_full_pass_and_drops_the_kept_names() {
-        let (dir, vault, conn) = space_of_picture_cards(2);
+        let (dir, vault, conn) = space_of_picture_elements(2);
         assert_eq!(reconcile::kept_names_hold(vault.root(), "Media/picture-0.jpg"), Some(true));
 
         let moved = dir.path().join("Pictures");
@@ -2857,7 +2857,7 @@ mod tests {
     /// space, and a file whose removal it lost is out of them.
     #[test]
     fn a_full_pass_replaces_names_the_watcher_lost() {
-        let (dir, vault, conn) = space_of_picture_cards(2);
+        let (dir, vault, conn) = space_of_picture_elements(2);
         let followed = dir.path().join("Media/followed.jpg");
         std::fs::write(&followed, b"seen").unwrap();
         assert_eq!(
@@ -2956,52 +2956,52 @@ mod tests {
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
         write_md_file_with_body(&vault, "old", "article", &[], "identical body");
-        let old_path = vault.block_path("old");
+        let old_path = vault.element_path("old");
         index_md_file(&conn, &vault, &old_path, None).unwrap();
         crate::storage::file_identity::reconcile(&vault).unwrap();
-        let old_id = index::get_block(&conn, "old").unwrap().unwrap().id;
+        let old_id = index::get_element(&conn, "old").unwrap().unwrap().id;
         std::fs::remove_file(&old_path).unwrap();
-        handle_event(&conn, &vault, &VaultEvent::BlockDeleted(old_path), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementDeleted(old_path), None).unwrap();
         write_md_file_with_body(&vault, "new", "article", &[], "identical body");
         handle_event(
             &conn,
             &vault,
-            &VaultEvent::BlockChanged(vault.block_path("new")),
+            &VaultEvent::ElementChanged(vault.element_path("new")),
             None,
         )
         .unwrap();
-        let new_id = index::get_block(&conn, "new").unwrap().unwrap().id;
+        let new_id = index::get_element(&conn, "new").unwrap().unwrap().id;
         assert_ne!(new_id, old_id);
         flush_pending_for_test(&conn, &vault, None);
     }
 
     #[test]
-    fn handle_block_delete_without_matching_create_commits_removal() {
+    fn handle_element_delete_without_matching_create_commits_removal() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
 
         write_md_file_with_body(&vault, "solo", "link", &[], "body");
-        let path = vault.block_path("solo");
+        let path = vault.element_path("solo");
         index_md_file(&conn, &vault, &path, None).unwrap();
 
         std::fs::remove_file(&path).unwrap();
-        handle_event(&conn, &vault, &VaultEvent::BlockDeleted(path), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementDeleted(path), None).unwrap();
         // No matching create: the timer commits the deferred removal.
         assert!(run_removal_timer_once(&conn, &vault));
-        assert!(index::get_block(&conn, "solo").unwrap().is_none());
+        assert!(index::get_element(&conn, "solo").unwrap().is_none());
     }
 
     #[test]
-    fn handle_block_create_without_pending_remove_is_regular_index() {
+    fn handle_element_create_without_pending_remove_is_regular_index() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
 
         write_md_file_with_body(&vault, "fresh", "link", &[], "body");
-        let path = vault.block_path("fresh");
-        handle_event(&conn, &vault, &VaultEvent::BlockChanged(path), None).unwrap();
-        assert!(index::get_block(&conn, "fresh").unwrap().is_some());
+        let path = vault.element_path("fresh");
+        handle_event(&conn, &vault, &VaultEvent::ElementChanged(path), None).unwrap();
+        assert!(index::get_element(&conn, "fresh").unwrap().is_some());
     }
 
     /// ВК1: a name never makes a conflict. `Note 2.md`, the name iCloud
@@ -3016,9 +3016,9 @@ mod tests {
         let event_conn = test_conn();
         for name in names {
             write_md_file_with_body(&event_vault, name, "link", &[], "body");
-            let path = event_vault.block_path(name);
-            handle_event(&event_conn, &event_vault, &VaultEvent::BlockChanged(path), None).unwrap();
-            assert!(index::get_block(&event_conn, name).unwrap().is_some(), "{name}");
+            let path = event_vault.element_path(name);
+            handle_event(&event_conn, &event_vault, &VaultEvent::ElementChanged(path), None).unwrap();
+            assert!(index::get_element(&event_conn, name).unwrap().is_some(), "{name}");
         }
         assert!(crate::storage::vault_conflicts::list_conflict_paths(&event_conn)
             .unwrap()
@@ -3034,7 +3034,7 @@ mod tests {
             }
             scan(&conn, &vault, None, None).unwrap();
             for name in ["Note"].into_iter().chain(names) {
-                assert!(index::get_block(&conn, name).unwrap().is_some(), "{name}");
+                assert!(index::get_element(&conn, name).unwrap().is_some(), "{name}");
             }
             assert!(crate::storage::vault_conflicts::list_conflict_paths(&conn)
                 .unwrap()
@@ -3042,11 +3042,11 @@ mod tests {
         }
     }
 
-    /// Е5.3: in a space laid out in folders the index holds the card's media
+    /// Е5.3: in a space laid out in folders the index holds the element's media
     /// as the path from the root (`Media/shot.png`), so a lookup by the bare
-    /// file name never found the card the landing picture belongs to.
+    /// file name never found the element the landing picture belongs to.
     #[test]
-    fn a_picture_landing_in_the_media_folder_refreshes_the_card_that_names_it() {
+    fn a_picture_landing_in_the_media_folder_refreshes_the_element_that_names_it() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
@@ -3064,11 +3064,11 @@ mod tests {
         assert_eq!(media_thumb_targets(&conn, &vault, &media_path), ["Cards/shot"]);
     }
 
-    /// Е5.3: in a flat space a picture that only shares a card's name is not
-    /// that card's picture: `x.jpg` landing must not become the preview of
-    /// the card `x`, whose media is another file.
+    /// Е5.3: in a flat space a picture that only shares an element's name is not
+    /// that element's picture: `x.jpg` landing must not become the preview of
+    /// the element `x`, whose media is another file.
     #[test]
-    fn a_picture_named_like_a_card_is_not_its_preview() {
+    fn a_picture_named_like_an_element_is_not_its_preview() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
@@ -3093,28 +3093,28 @@ mod tests {
         let media_path = vault.media_path("photo", "jpg");
         std::fs::write(&media_path, b"picture").unwrap();
         std::fs::write(
-            vault.block_path("photo"),
+            vault.element_path("photo"),
             "---\nfile: \"[[photo.jpg]]\"\nsaved_at: 2026-01-15T12:00:00Z\n---\n",
         )
         .unwrap();
         reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        // The card's preview stands for its picture.
+        // The element's preview stands for its picture.
         std::fs::create_dir_all(vault.thumbs_dir()).unwrap();
         let thumb = vault.thumb_path("photo");
         std::fs::write(&thumb, b"fake thumb").unwrap();
         assert!(thumb.exists());
 
-        // The picture deleted: the card's preview goes with it.
+        // The picture deleted: the element's preview goes with it.
         std::fs::remove_file(&media_path).unwrap();
         handle_event(&conn, &vault, &VaultEvent::MediaDeleted(media_path), None).unwrap();
         assert!(!thumb.exists());
     }
 
-    /// A space in three folders: the card in `Cards/`, its media in
-    /// `Media/`, indexed, with a preview standing for the card.
-    fn card_with_media_in_folders(
-        card: &str,
+    /// A space in three folders: the element in `Cards/`, its media in
+    /// `Media/`, indexed, with a preview standing for the element.
+    fn element_with_media_in_folders(
+        element: &str,
         frontmatter: &str,
         body: &str,
         media: &str,
@@ -3128,23 +3128,23 @@ mod tests {
         let media_path = dir.path().join("Media").join(media);
         std::fs::write(&media_path, bytes).unwrap();
         std::fs::write(
-            dir.path().join("Cards").join(format!("{card}.md")),
+            dir.path().join("Cards").join(format!("{element}.md")),
             format!("---\n{frontmatter}saved_at: 2026-07-10T00:00:00Z\n---\n{body}"),
         )
         .unwrap();
         reconcile::reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
-        let preview = vault.thumb_path(&format!("Cards/{card}"));
+        let preview = vault.thumb_path(&format!("Cards/{element}"));
         std::fs::create_dir_all(preview.parent().unwrap()).unwrap();
         std::fs::write(&preview, b"preview of the first media").unwrap();
         (dir, vault, conn, media_path, preview)
     }
 
-    /// Г2.3: the video a card embeds is replaced outside Mine. The card's
+    /// Г2.3: the video an element embeds is replaced outside Mine. The element's
     /// preview is the old video's frame: it goes, so the poster is made
     /// again from the new video, and the feed is told.
     #[test]
-    fn a_replaced_video_invalidates_the_owning_cards_preview_and_notifies_the_feed() {
-        let (_dir, vault, conn, video, preview) = card_with_media_in_folders(
+    fn a_replaced_video_invalidates_the_owning_elements_preview_and_notifies_the_feed() {
+        let (_dir, vault, conn, video, preview) = element_with_media_in_folders(
             "Film",
             "type: article\n",
             "# Film\n\n![[clip.mp4]]\n",
@@ -3158,31 +3158,31 @@ mod tests {
         assert!(changed, "the feed is not told about the replaced video");
         assert!(
             !preview.exists(),
-            "the old video's frame still stands for the card"
+            "the old video's frame still stands for the element"
         );
 
-        // The preview pass the change queues makes the card's preview again,
+        // The preview pass the change queues makes the element's preview again,
         // from the new video (here a stand-in the browser has to decode).
         crate::storage::derived_preview::reconcile_preview_for_slug(&conn, &vault, "Cards/Film")
             .unwrap()
-            .expect("the card has a preview to reconcile");
+            .expect("the element has a preview to reconcile");
         let remade = std::fs::read(&preview).expect("the preview is made again");
         assert_ne!(remade, b"preview of the first media");
     }
 
     /// «Отказ чтения» (SPEC_CLOUD_STORAGE.md): iCloud takes away the video a
-    /// card embeds, and this Mac may not read it back (`EDEADLK`). The
+    /// element embeds, and this Mac may not read it back (`EDEADLK`). The
     /// eviction reaches the watcher as an event on the file, but the file is
-    /// the one the card's preview was made from: the preview stays (Х5).
-    /// The preview pass over the card does not trade it for the card's text
-    /// either, and says the card waits for iCloud. Until 17.11.2026 the
+    /// the one the element's preview was made from: the preview stays (Х5).
+    /// The preview pass over the element does not trade it for the element's text
+    /// either, and says the element waits for iCloud. Until 17.11.2026 the
     /// event discarded the preview, and nothing could make it again while the
     /// video stayed in iCloud: an empty tile in the sidebar, in the window on
-    /// hover and in the open card.
+    /// hover and in the open element.
     #[test]
-    fn an_evicted_video_keeps_the_preview_of_the_card_that_shows_it() {
+    fn an_evicted_video_keeps_the_preview_of_the_element_that_shows_it() {
         use crate::storage::cloud_files::test_seam;
-        let (_dir, vault, conn, video, preview) = card_with_media_in_folders(
+        let (_dir, vault, conn, video, preview) = element_with_media_in_folders(
             "Film",
             "type: article\n",
             "# Film\n\n![[clip.mp4]]\n",
@@ -3198,7 +3198,7 @@ mod tests {
 
         let outcome = crate::storage::derived_preview::reconcile_preview_for_slug(&conn, &vault, "Cards/Film")
             .unwrap()
-            .expect("the card has a preview to reconcile");
+            .expect("the element has a preview to reconcile");
         assert_eq!(
             outcome.failure.map(|failure| failure.error_kind),
             Some(crate::storage::derived_preview::PreviewErrorKind::ContentInCloud)
@@ -3207,9 +3207,9 @@ mod tests {
         assert!(test_seam::reads_of(&video) > 0, "the pass did not try the video");
     }
 
-    /// When the watcher's own preview of an edited card lands, relative to
-    /// the preview pass the same event queues for the card. The watcher's
-    /// preview is the card's thumbnail, with the thumbnail's size stamped
+    /// When the watcher's own preview of an edited element lands, relative to
+    /// the preview pass the same event queues for the element. The watcher's
+    /// preview is the element's thumbnail, with the thumbnail's size stamped
     /// into the manifest (`preview_queue`, `index::sync_thumb_metadata`); the
     /// pass makes the same thumbnail and the tiles, then publishes
     /// (`schedule_preview_reconcile`). In the application the two run on two
@@ -3217,8 +3217,8 @@ mod tests {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum WatcherPreview {
         BeforeThePass,
-        /// After the pass read the card's plan and made its pictures, before
-        /// it publishes: the order of an edited card with tiles, whose pass
+        /// After the pass read the element's plan and made its pictures, before
+        /// it publishes: the order of an edited element with tiles, whose pass
         /// has more pictures to make than the watcher.
         WhileThePassPublishes,
         AfterThePass,
@@ -3228,16 +3228,16 @@ mod tests {
     /// 09.11.2026): an edit made outside Mine that drops a picture reaches
     /// the feed at once too. The watcher indexes the note with its source
     /// stamp, so the preview pass it queues sees the change and draws the
-    /// card from the pictures it still shows. Before, the row moved without
+    /// element from the pictures it still shows. Before, the row moved without
     /// the stamp, the pass saw nothing new and published the old tiles at
     /// their new places.
     ///
     /// SPEC_STORAGE.md, «Публикация сверяет план, а не байты манифеста»: the
-    /// card is ready with the sizes of its files whenever the watcher's own
+    /// element is ready with the sizes of its files whenever the watcher's own
     /// preview lands. Until 15.11.2026 the size it stamped while the pass
     /// made the tiles refused the publish of the pass («preview inputs
-    /// changed while publishing»), and the card stayed `stale`.
-    fn assert_an_outside_edit_that_drops_a_picture_redraws_the_card(order: WatcherPreview) {
+    /// changed while publishing»), and the element stayed `stale`.
+    fn assert_an_outside_edit_that_drops_a_picture_redraws_the_element(order: WatcherPreview) {
         use crate::storage::derived_preview::fixtures::{
             drawn_tiles, picture, preview_state, Colour,
         };
@@ -3251,7 +3251,7 @@ mod tests {
         picture(&vault.root().join("red.jpg"), Colour::Red);
         picture(&vault.root().join("green.jpg"), Colour::Green);
         picture(&vault.root().join("blue.jpg"), Colour::Blue);
-        let path = vault.block_path("Gallery");
+        let path = vault.element_path("Gallery");
         let front = "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nText.\n\n";
         std::fs::write(&path, format!("{front}![[red.jpg]]\n\n![[green.jpg]]\n\n![[blue.jpg]]\n")).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
@@ -3276,7 +3276,7 @@ mod tests {
                 let raw: String = crate::storage::db::open_or_create(&index_path)
                     .unwrap()
                     .query_row(
-                        "SELECT preview_manifest FROM blocks WHERE slug = 'Gallery'",
+                        "SELECT preview_manifest FROM elements WHERE slug = 'Gallery'",
                         [],
                         |row| row.get(0),
                     )
@@ -3289,13 +3289,13 @@ mod tests {
             go_tx.send(()).unwrap();
             written_rx
                 .recv_timeout(Duration::from_secs(30))
-                .expect("the watcher's preview of the edited card is written");
+                .expect("the watcher's preview of the edited element is written");
         };
 
         std::fs::write(&path, format!("{front}![[green.jpg]]\n\n![[blue.jpg]]\n")).unwrap();
-        handle_event(&conn, &vault, &VaultEvent::BlockChanged(path), None).unwrap();
-        assert_eq!(primary_size(), (None, None), "{order:?}: the edit gave the card a new plan");
-        // The pass the watcher queues for the card (`schedule_preview_reconcile`).
+        handle_event(&conn, &vault, &VaultEvent::ElementChanged(path), None).unwrap();
+        assert_eq!(primary_size(), (None, None), "{order:?}: the edit gave the element a new plan");
+        // The pass the watcher queues for the element (`schedule_preview_reconcile`).
         let pass = || reconcile_preview_for_slug(&conn, &vault, "Gallery");
         let published = match order {
             WatcherPreview::BeforeThePass => {
@@ -3324,7 +3324,7 @@ mod tests {
 
         let outcome = published
             .unwrap_or_else(|error| panic!("{order:?}: the pass refused to publish: {error:#}"))
-            .expect("the card has a preview to reconcile");
+            .expect("the element has a preview to reconcile");
         assert_eq!(
             outcome.state,
             crate::storage::derived_preview::DerivedPreviewState::Ready,
@@ -3340,10 +3340,10 @@ mod tests {
         );
         assert_eq!(preview_state(&conn, "Gallery"), "ready", "{order:?}");
         // The size the manifest holds for every picture is the size of its
-        // file: the feed shapes the card from it.
+        // file: the feed shapes the element from it.
         let raw: String = conn
             .query_row(
-                "SELECT preview_manifest FROM blocks WHERE slug = 'Gallery'",
+                "SELECT preview_manifest FROM elements WHERE slug = 'Gallery'",
                 [],
                 |row| row.get(0),
             )
@@ -3376,27 +3376,27 @@ mod tests {
     }
 
     #[test]
-    fn an_outside_edit_that_drops_a_picture_redraws_the_card_at_once() {
-        assert_an_outside_edit_that_drops_a_picture_redraws_the_card(
+    fn an_outside_edit_that_drops_a_picture_redraws_the_element_at_once() {
+        assert_an_outside_edit_that_drops_a_picture_redraws_the_element(
             WatcherPreview::WhileThePassPublishes,
         );
     }
 
     #[test]
-    fn an_outside_edit_redraws_the_card_when_the_watchers_preview_lands_before_the_pass() {
-        assert_an_outside_edit_that_drops_a_picture_redraws_the_card(WatcherPreview::BeforeThePass);
+    fn an_outside_edit_redraws_the_element_when_the_watchers_preview_lands_before_the_pass() {
+        assert_an_outside_edit_that_drops_a_picture_redraws_the_element(WatcherPreview::BeforeThePass);
     }
 
     #[test]
-    fn an_outside_edit_redraws_the_card_when_the_watchers_preview_lands_after_the_pass() {
-        assert_an_outside_edit_that_drops_a_picture_redraws_the_card(WatcherPreview::AfterThePass);
+    fn an_outside_edit_redraws_the_element_when_the_watchers_preview_lands_after_the_pass() {
+        assert_an_outside_edit_that_drops_a_picture_redraws_the_element(WatcherPreview::AfterThePass);
     }
 
-    /// Г2.3: media deleted from `Media/`: the preview of the card that showed
-    /// it goes, though the media's own slug is `Media/shot`, not the card's.
+    /// Г2.3: media deleted from `Media/`: the preview of the element that showed
+    /// it goes, though the media's own slug is `Media/shot`, not the element's.
     #[test]
-    fn deleted_media_in_its_own_folder_removes_the_owning_cards_preview() {
-        let (_dir, vault, conn, media, preview) = card_with_media_in_folders(
+    fn deleted_media_in_its_own_folder_removes_the_owning_elements_preview() {
+        let (_dir, vault, conn, media, preview) = element_with_media_in_folders(
             "shot",
             "type: image\nfile: \"[[shot.png]]\"\n",
             "",
@@ -3407,14 +3407,14 @@ mod tests {
         std::fs::remove_file(&media).unwrap();
         let changed = handle_event(&conn, &vault, &VaultEvent::MediaDeleted(media), None).unwrap();
 
-        assert!(changed, "the feed is not told the card lost its media");
+        assert!(changed, "the feed is not told the element lost its media");
         assert!(
             !preview.exists(),
-            "the deleted media still stands for the card"
+            "the deleted media still stands for the element"
         );
     }
 
-    /// Г2.4: a collection's document deleted outside Mine. No card row
+    /// Г2.4: a collection's document deleted outside Mine. No element row
     /// stands for it; the collection itself leaves the index once the
     /// removal timer commits the deletion, with no other event.
     #[test]
@@ -3440,7 +3440,7 @@ mod tests {
         assert_eq!(listed(&conn), vec!["Research".to_string()]);
 
         std::fs::remove_file(&path).unwrap();
-        handle_event(&conn, &vault, &VaultEvent::BlockDeleted(path), None).unwrap();
+        handle_event(&conn, &vault, &VaultEvent::ElementDeleted(path), None).unwrap();
         assert!(run_removal_timer_once(&conn, &vault));
 
         assert!(
@@ -3472,17 +3472,17 @@ mod tests {
             "![[Title (image 1).jpg]]",
         );
 
-        let path = vault.block_path("Human Readable Title");
-        let (slug, content) = files::read_block_file(&vault, &path).unwrap();
-        let block = parse_block(&slug, &content).unwrap();
+        let path = vault.element_path("Human Readable Title");
+        let (slug, content) = files::read_element_file(&vault, &path).unwrap();
+        let element = parse_element(&slug, &content).unwrap();
 
         let media_urls = serde_json::to_string(&vec![image_name]).unwrap();
         let media = resolve_upgrade_media(
             &vault,
             PreviewUpgradeInput {
-                slug: &block.slug,
-                media_file: block.frontmatter.file.as_deref(),
-                thumbnail: block.frontmatter.thumbnail.as_deref(),
+                slug: &element.slug,
+                media_file: element.frontmatter.file.as_deref(),
+                thumbnail: element.frontmatter.thumbnail.as_deref(),
                 media_urls: Some(&media_urls),
                 first_image: Some(image_name),
                 preview_manifest: None,
@@ -3508,17 +3508,17 @@ mod tests {
             "![[clip.mp4]]\n\n![[later.jpg]]",
         );
 
-        let path = vault.block_path("Video First");
-        let (slug, content) = files::read_block_file(&vault, &path).unwrap();
-        let block = parse_block(&slug, &content).unwrap();
+        let path = vault.element_path("Video First");
+        let (slug, content) = files::read_element_file(&vault, &path).unwrap();
+        let element = parse_element(&slug, &content).unwrap();
 
         let media_urls = serde_json::to_string(&vec!["clip.mp4", "later.jpg"]).unwrap();
         let media = resolve_upgrade_media(
             &vault,
             PreviewUpgradeInput {
-                slug: &block.slug,
-                media_file: block.frontmatter.file.as_deref(),
-                thumbnail: block.frontmatter.thumbnail.as_deref(),
+                slug: &element.slug,
+                media_file: element.frontmatter.file.as_deref(),
+                thumbnail: element.frontmatter.thumbnail.as_deref(),
                 media_urls: Some(&media_urls),
                 first_image: Some("later.jpg"),
                 preview_manifest: None,

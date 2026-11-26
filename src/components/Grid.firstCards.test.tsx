@@ -7,11 +7,11 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, act } from "@testing-library/react";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 
 const { fetchWordWidthsMock } = vi.hoisted(() => ({
-  fetchWordWidthsMock: vi.fn<(blocks: LightBlock[]) => Promise<Map<number, WordWidths>>>(),
+  fetchWordWidthsMock: vi.fn<(blocks: LightElement[]) => Promise<Map<number, WordWidths>>>(),
 }));
 
 vi.mock("@/lib/fontMetrics", async (importOriginal) => {
@@ -37,12 +37,12 @@ import { Grid } from "./Grid";
 import { whenCardsRendered } from "@/lib/startup";
 import { lightBlock } from "@/test/blocks";
 
-function makeBlock(id: number): LightBlock {
+function makeBlock(id: number): LightElement {
   return lightBlock({
     id,
     slug: `block-${id}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: `Block ${id}`,
     url: null,
     media_file: null,

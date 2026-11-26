@@ -11,18 +11,18 @@ import {
   type HoverPreviewWindow,
 } from "@/lib/hoverPreviewWindow";
 import { indexedBlock } from "@/test/blocks";
-import type { IndexedBlock, LightBlock } from "@/types";
+import type { IndexedElement, LightElement } from "@/types";
 import { HoverPreviewWindowLayer, useHoverPreviewWindow } from "./HoverPreviewWindow";
 
 const FRAME_MS = 16;
 
-type Controller = HoverPreviewWindow<HoverPreviewElementTarget, LightBlock | IndexedBlock>;
+type Controller = HoverPreviewWindow<HoverPreviewElementTarget, LightElement | IndexedElement>;
 
-function card(slug: string): IndexedBlock {
+function card(slug: string): IndexedElement {
   if (slug.startsWith("picture")) {
     return indexedBlock({
       slug,
-      block_type: "image",
+      frontmatter_type: "image",
       title: null,
       fallback_label: slug,
       media_file: `Media/${slug}.jpg`,
@@ -51,7 +51,7 @@ function card(slug: string): IndexedBlock {
 
 function Stand({ expose }: { expose: (controller: Controller, intent: ReturnType<typeof useHoverIntent>) => void }) {
   const intent = useHoverIntent();
-  const controller = useHoverPreviewWindow<HoverPreviewElementTarget, LightBlock | IndexedBlock>({
+  const controller = useHoverPreviewWindow<HoverPreviewElementTarget, LightElement | IndexedElement>({
     intent,
     readCard: async (slug) => card(slug),
     place: hoverPreviewBesidePanel(() => document.body.getBoundingClientRect(), "after"),

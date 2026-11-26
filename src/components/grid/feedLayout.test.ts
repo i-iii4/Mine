@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import type { FeedShow } from "@/lib/feedDisplay";
 import { FEED_COLUMN_MIN_WIDTH_PX, computeCardHeight } from "@/lib/cardHeight";
@@ -43,7 +43,7 @@ interface ReferenceMemory {
 
 function referenceColumns(
   memory: ReferenceMemory | null,
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   parentWidth: number,
   show: FeedShow,
 ): ((index: number) => number | undefined) | null {
@@ -72,7 +72,7 @@ function referenceColumns(
 
 /** Every height from a copy of the row, which no cache has seen. */
 function referenceLayout(
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   parentWidth: number,
   wordWidths: ReadonlyMap<number, WordWidths>,
   gap: number,
@@ -88,7 +88,7 @@ function referenceLayout(
 }
 
 function referenceMemory(
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   layout: MasonryLayout,
   parentWidth: number,
   show: FeedShow,
@@ -116,7 +116,7 @@ function random(seed: number): () => number {
 const SHAPES = [[640, 360], [640, 480], [640, 640], [480, 640], [426, 640]] as const;
 
 /** A card of one of four kinds; `variant` changes what its height reads. */
-function card(id: number, variant = 0): LightBlock {
+function card(id: number, variant = 0): LightElement {
   const kind = id % 4;
   const [width, height] = SHAPES[(id + variant) % SHAPES.length]!;
   const manifest = JSON.stringify({
@@ -132,10 +132,10 @@ function card(id: number, variant = 0): LightBlock {
   const text = Array.from({ length: 4 + ((id * 7 + variant * 5) % 40) }, (_, word) => `word${(id + word) % 13}`).join(" ");
   const base = { id, slug: `card-${id}`, saved_at: "2026-01-01T00:00:00Z" };
   if (kind === 0) {
-    return lightBlock({ ...base, block_type: "image", card_kind: "media", media_file: `file-${id}.jpg`, width: 1600, height: 1200, preview_manifest: variant % 3 === 2 ? null : manifest });
+    return lightBlock({ ...base, frontmatter_type: "image", element_kind: "media", media_file: `file-${id}.jpg`, width: 1600, height: 1200, preview_manifest: variant % 3 === 2 ? null : manifest });
   }
   if (kind === 1) {
-    return lightBlock({ ...base, block_type: "link", card_kind: "link", title: `Title ${id} ${"more ".repeat(variant % 4)}`, url: `https://example.test/${id}`, preview_text: text, preview_manifest: manifest });
+    return lightBlock({ ...base, frontmatter_type: "link", element_kind: "link", title: `Title ${id} ${"more ".repeat(variant % 4)}`, url: `https://example.test/${id}`, preview_text: text, preview_manifest: manifest });
   }
   if (kind === 2) {
     return lightBlock({ ...base, title: `Article ${id}`, author: variant % 2 === 0 ? "Author" : null, body: text, preview_text: text });
@@ -144,7 +144,7 @@ function card(id: number, variant = 0): LightBlock {
 }
 
 /** Widths of a card's words: as many as its text has, by the card and `variant`. */
-function widthsOf(block: LightBlock, variant = 0): WordWidths {
+function widthsOf(block: LightElement, variant = 0): WordWidths {
   const words = (text: string | null) => (text ?? "").split(/\s+/).filter(Boolean).map((word, index) => 12 + ((word.length * 5 + index + variant) % 37));
   const title = words(block.title);
   const preview = words(block.preview_text);
@@ -161,7 +161,7 @@ function widthsOf(block: LightBlock, variant = 0): WordWidths {
 // ─── A feed that changes the way the Grid drives it ─────────────────────────
 
 interface Feed {
-  blocks: LightBlock[];
+  blocks: LightElement[];
   wordWidths: Map<number, WordWidths>;
   parentWidth: number;
   gap: number;
@@ -228,7 +228,7 @@ function expectSameLayout(layout: MasonryLayout, expected: MasonryLayout): void 
   expect(layout.positions).toEqual(expected.positions);
 }
 
-function measured(blocks: readonly LightBlock[], variant = 0): Map<number, WordWidths> {
+function measured(blocks: readonly LightElement[], variant = 0): Map<number, WordWidths> {
   return new Map(blocks.map((block) => [block.id, widthsOf(block, variant)]));
 }
 

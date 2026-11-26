@@ -11,7 +11,7 @@ import {
   hoverPreviewBounds,
 } from "./Detail";
 import { DETAIL_CONTENT_MAX_WIDTH_PX, detailLayout } from "@/lib/detailLayout";
-import type { CardAssociationGroup, CardAssociationKind, IndexedBlock, LightBlock, MediaAssetRef, MenuPanelToSource, MenuSpec } from "@/types";
+import type { ElementAssociationGroup, ElementAssociationKind, IndexedElement, LightElement, MediaAssetRef, MenuPanelToSource, MenuSpec } from "@/types";
 import { invoke } from "@tauri-apps/api/core";
 import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
 import { MENU_PANEL_TO_SOURCE_EVENT } from "@/lib/menuPanelProtocol";
@@ -113,7 +113,7 @@ vi.mock("@/lib/commands", () => ({
   listCardAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
 }));
 
-function cardKindForBlockType(blockType: IndexedBlock["block_type"]): IndexedBlock["card_kind"] {
+function cardKindForBlockType(blockType: IndexedElement["frontmatter_type"]): IndexedElement["element_kind"] {
   return blockType === "article"
     ? "article"
     : blockType === "link"
@@ -123,14 +123,14 @@ function cardKindForBlockType(blockType: IndexedBlock["block_type"]): IndexedBlo
       : "media";
 }
 
-function block(overrides: Partial<IndexedBlock> = {}): IndexedBlock {
-  const blockType = overrides.block_type ?? "article";
-  const cardKind = overrides.card_kind ?? cardKindForBlockType(blockType);
+function block(overrides: Partial<IndexedElement> = {}): IndexedElement {
+  const blockType = overrides.frontmatter_type ?? "article";
+  const cardKind = overrides.element_kind ?? cardKindForBlockType(blockType);
   return indexedBlock({
     id: 1,
     slug: "test-block",
-    card_kind: cardKind,
-    block_type: blockType,
+    element_kind: cardKind,
+    frontmatter_type: blockType,
     title: "Test Block",
     description: null,
     url: "https://example.com/article",
@@ -162,7 +162,7 @@ const copyMediaAssetToClipboardMock = vi.mocked(copyMediaAssetToClipboard);
 const prepareDeleteMediaAssetMock = vi.mocked(prepareDeleteMediaAsset);
 const resolveNoteLinkMock = vi.mocked(resolveNoteLink);
 
-function renderVideoDetail(overrides: Partial<IndexedBlock> = {}) {
+function renderVideoDetail(overrides: Partial<IndexedElement> = {}) {
   const props = {
     block: block({ url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", body: "# Film\n\nPreserved transcript.", thumbnail: "Media/film.jpg", ...overrides }),
     vaultPath: "/tmp/test-vault", thumbsRootPath: "/tmp/thumbs", tags: [],
@@ -219,7 +219,7 @@ describe("Detail source video independent of card kind", () => {
   });
 
   it("supports a metadata-only source link and leaves its direct source accessible on an error", async () => {
-    const { container } = renderVideoDetail({ card_kind: "link", block_type: "link", body: "" });
+    const { container } = renderVideoDetail({ element_kind: "link", frontmatter_type: "link", body: "" });
     await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
     fireEvent.error(container.querySelector("iframe")!);
     expect(screen.getByRole("link", { name: "Open Original" })).toHaveAttribute("href", "https://www.youtube.com/watch?v=9KDDhAOyv9k");
@@ -436,7 +436,7 @@ describe("deleteMediaFileDescription", () => {
     title: "Card",
     display_title: "Card",
     fallback_label: "Card",
-    card_kind: "media" as const,
+    element_kind: "media" as const,
     reference_kinds: kinds,
   });
   const cleared =
@@ -490,7 +490,7 @@ describe("Detail", () => {
     else prepareDeleteMediaAssetMock.mockResolvedValueOnce({ media_ref: "Media/photo.jpg", media_kind: "image", referenced_by: [], canvases: [] });
     const onDelete = vi.fn().mockResolvedValue(undefined);
     const { container } = render(<Detail
-      block={block({ card_kind: "media", block_type: "image", media_file: "photo.jpg", url: null })}
+      block={block({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
       vaultPath="/tmp/fixture" thumbsRootPath="/tmp/thumbs" tags={[]}
       onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
       onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()}
@@ -1173,7 +1173,7 @@ describe("Detail", () => {
     setViewportWidth(900);
     const { container } = render(
       <Detail
-        block={block({ card_kind: "media", block_type: "image", media_file: "Media/p.jpg", url: null, width: 880, height: 1100 })}
+        block={block({ element_kind: "media", frontmatter_type: "image", media_file: "Media/p.jpg", url: null, width: 880, height: 1100 })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1221,7 +1221,7 @@ describe("Detail", () => {
   });
 
   it("takes a lone picture's own size as the content's full width", () => {
-    const picture = block({ card_kind: "media", block_type: "image", media_file: "Media/p.jpg", width: 880, height: 1100 });
+    const picture = block({ element_kind: "media", frontmatter_type: "image", media_file: "Media/p.jpg", width: 880, height: 1100 });
     // Natural width under the column, and short of the 85vh limit.
     expect(detailContentFullWidth({ ...picture, width: 600, height: 400 }, 1000)).toBe(600);
     // The 85vh limit: 0.85 × 800 × 880 / 1100 = 544.
@@ -1237,7 +1237,7 @@ describe("Detail", () => {
   });
 
   it("takes a lone video's frame width as the content's full width, and keeps the column for a video with text", () => {
-    const clip = block({ card_kind: "media", block_type: "video", url: null, media_file: "Media/clip.mp4", width: 1080, height: 1920 });
+    const clip = block({ element_kind: "media", frontmatter_type: "video", url: null, media_file: "Media/clip.mp4", width: 1080, height: 1920 });
     // Portrait at the height limit: 0.85 × 800 × 1080 / 1920 = 382.5.
     expect(detailContentFullWidth(clip, 800)).toBe(383);
     // Its tile in the manifest is the video's size.
@@ -1257,7 +1257,7 @@ describe("Detail", () => {
     // Without a recorded size: the column, the frame learns the size inside it.
     expect(detailContentFullWidth({ ...clip, width: null, height: null }, 800)).toBe(680);
     // The YouTube player keeps its column.
-    expect(detailContentFullWidth(block({ card_kind: "media", block_type: "video", url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", width: 1080, height: 1920 }), 800)).toBe(680);
+    expect(detailContentFullWidth(block({ element_kind: "media", frontmatter_type: "video", url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", width: 1080, height: 1920 }), 800)).toBe(680);
   });
 
   it("keeps a related note's card preview inside the open card's area", () => {
@@ -1858,8 +1858,8 @@ describe("Detail", () => {
 
   it("decodes local wikilink video paths before handing them to VideoFromBlob", () => {
     const b = block({
-      card_kind: "article",
-      block_type: "image",
+      element_kind: "article",
+      frontmatter_type: "image",
       body: "![[Clip (video 1).mp4]]",
     });
 
@@ -1889,10 +1889,10 @@ describe("Detail", () => {
     expect(screen.getByTestId("video-from-blob")).toHaveAttribute("data-loop", "true");
   });
 
-  it("renders media detail from card_kind instead of legacy block_type", () => {
+  it("renders media detail from element_kind instead of legacy frontmatter_type", () => {
     const b = block({
-      card_kind: "media",
-      block_type: "article",
+      element_kind: "media",
+      frontmatter_type: "article",
       title: "Photo",
       media_file: "photo.jpg",
       body: "This markdown body must not drive media rendering.",
@@ -1925,8 +1925,8 @@ describe("Detail", () => {
 
   it("renders metadata-only link without a faux media panel", () => {
     const b = block({
-      card_kind: "link",
-      block_type: "link",
+      element_kind: "link",
+      frontmatter_type: "link",
       title: "AI 2027",
       url: "https://ai-2027.com/race",
       media_file: null,
@@ -1967,8 +1967,8 @@ describe("Detail", () => {
   it("shows the standard overflow menu trigger on image media surfaces", async () => {
     const onRenameMediaAsset = vi.fn().mockResolvedValue(undefined);
     const b = block({
-      card_kind: "media",
-      block_type: "image",
+      element_kind: "media",
+      frontmatter_type: "image",
       title: "Photo",
       url: null,
       media_file: "photo.jpg",
@@ -2062,8 +2062,8 @@ describe("Detail", () => {
   it("removes the clicked one of two images of the same file", async () => {
     const onRemoveMediaAssetFromCard = vi.fn().mockResolvedValue(undefined);
     const b = block({
-      card_kind: "article",
-      block_type: "article",
+      element_kind: "article",
+      frontmatter_type: "article",
       title: "Article",
       url: null,
       media_file: null,
@@ -2110,8 +2110,8 @@ describe("Detail", () => {
   it("opens the preview on image click and on Expand, and opens the media menu on right click", async () => {
     const onOpenImagePreview = vi.fn();
     const b = block({
-      card_kind: "media",
-      block_type: "image",
+      element_kind: "media",
+      frontmatter_type: "image",
       title: "Photo",
       url: null,
       media_file: "photo.jpg",
@@ -2175,7 +2175,7 @@ describe("Detail", () => {
   });
 
   it("opens the same menu items from the ellipsis and from a right click", async () => {
-    const b = block({ card_kind: "media", block_type: "image", title: "Photo", url: null, media_file: "photo.jpg" });
+    const b = block({ element_kind: "media", frontmatter_type: "image", title: "Photo", url: null, media_file: "photo.jpg" });
     const { container } = render(
       <Detail
         block={b}
@@ -2208,8 +2208,8 @@ describe("Detail", () => {
   it("opens Create Element from the right click menu of a body video", async () => {
     const onCreateMediaAssetCard = vi.fn().mockResolvedValue(undefined);
     const b = block({
-      card_kind: "article",
-      block_type: "article",
+      element_kind: "article",
+      frontmatter_type: "article",
       source: "web-clipper",
       url: "https://x.com/someone/status/1",
       body: "A post.\n\n![[post-img0.mp4]]",
@@ -2256,7 +2256,7 @@ describe("Detail", () => {
       onCreateChannelAndMediaAssetCard?: () => Promise<void>;
     }) {
       return render(<Detail
-        block={block({ card_kind: "media", block_type: "image", media_file: "photo.jpg", url: null })}
+        block={block({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
         vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[{ tag: "Biology", count: 3 }]}
         onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
         onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -2345,8 +2345,8 @@ describe("Detail", () => {
           slug: "Photo Card",
           fallback_label: "Photo Card",
           display_title: "Photo Card",
-          card_kind: "media",
-          block_type: "image",
+          element_kind: "media",
+          frontmatter_type: "image",
           media_file: "photo.jpg",
           thumb_format: "png",
           thumb_mtime: 111,
@@ -2358,8 +2358,8 @@ describe("Detail", () => {
           slug: "Source Article",
           fallback_label: "Source Article",
           display_title: "Source Article",
-          card_kind: "article",
-          block_type: "article",
+          element_kind: "article",
+          frontmatter_type: "article",
           body: "Article body",
           thumb_format: "jpeg",
           thumb_mtime: 222,
@@ -2377,7 +2377,7 @@ describe("Detail", () => {
           title: "Photo Card",
           display_title: "Photo Card",
           fallback_label: "Photo Card",
-          card_kind: "media",
+          element_kind: "media",
           reference_kinds: ["frontmatter_file"],
         },
         {
@@ -2385,7 +2385,7 @@ describe("Detail", () => {
           title: "Source Article",
           display_title: "Source Article",
           fallback_label: "Source Article",
-          card_kind: "article",
+          element_kind: "article",
           reference_kinds: ["body_embed"],
         },
       ],
@@ -2393,8 +2393,8 @@ describe("Detail", () => {
     const onDeleteMediaAsset = vi.fn().mockResolvedValue(undefined);
     const onOpenRelatedNote = vi.fn();
     const b = block({
-      card_kind: "media",
-      block_type: "image",
+      element_kind: "media",
+      frontmatter_type: "image",
       title: "Photo",
       url: null,
       media_file: "photo.jpg",
@@ -2507,8 +2507,8 @@ describe("Detail", () => {
       fallback_label: longTitle,
       display_title: longTitle,
       title: longTitle,
-      card_kind: "article",
-      block_type: "article",
+      element_kind: "article",
+      frontmatter_type: "article",
       body: "Article body",
     }));
     prepareDeleteMediaAssetMock.mockResolvedValueOnce({
@@ -2521,14 +2521,14 @@ describe("Detail", () => {
           title: longTitle,
           display_title: longTitle,
           fallback_label: longTitle,
-          card_kind: "article",
+          element_kind: "article",
           reference_kinds: ["body_embed"],
         },
       ],
     });
     const b = block({
-      card_kind: "media",
-      block_type: "image",
+      element_kind: "media",
+      frontmatter_type: "image",
       title: "Photo",
       url: null,
       media_file: "photo.jpg",
@@ -2584,8 +2584,8 @@ describe("Detail", () => {
           slug: "Source Article",
           fallback_label: "Source Article",
           display_title: "Source Article",
-          card_kind: "article",
-          block_type: "article",
+          element_kind: "article",
+          frontmatter_type: "article",
           body: "Article body",
         });
       }
@@ -2601,15 +2601,15 @@ describe("Detail", () => {
           title: "Source Article",
           display_title: "Source Article",
           fallback_label: "Source Article",
-          card_kind: "article",
+          element_kind: "article",
           reference_kinds: ["body_embed"],
         },
       ],
     });
     const onOpenRelatedNote = vi.fn();
     const b = block({
-      card_kind: "media",
-      block_type: "image",
+      element_kind: "media",
+      frontmatter_type: "image",
       title: "Photo",
       url: null,
       media_file: "photo.jpg",
@@ -2657,7 +2657,7 @@ describe("Detail", () => {
     function renderPost(body: string, sources: string[]) {
       return render(
         <Detail
-          block={block({ slug: "Cards/Post", card_kind: "media", block_type: "video", url: "https://x.com/a/status/1", media_file: null, body, preview_manifest: manifest(sources) })}
+          block={block({ slug: "Cards/Post", element_kind: "media", frontmatter_type: "video", url: "https://x.com/a/status/1", media_file: null, body, preview_manifest: manifest(sources) })}
           vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[]}
           onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
           onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -2694,7 +2694,7 @@ describe("Detail", () => {
       const { container } = render(
         <Detail
           block={block({
-            slug: "Cards/Post", card_kind: "media", block_type: "video", url: "https://x.com/a/status/1",
+            slug: "Cards/Post", element_kind: "media", frontmatter_type: "video", url: "https://x.com/a/status/1",
             media_file: null, body,
             preview_manifest: JSON.stringify({
               kind: "video_poster",
@@ -2764,8 +2764,8 @@ describe("Detail", () => {
 
   it("keeps the ellipsis off a video and opens its menu only on right click", async () => {
     const b = block({
-      card_kind: "media",
-      block_type: "video",
+      element_kind: "media",
+      frontmatter_type: "video",
       title: "Clip",
       url: null,
       media_file: "clip.mp4",
@@ -2799,8 +2799,8 @@ describe("Detail", () => {
 
   it("renders non-image media files as a file shell even with article legacy type", () => {
     const b = block({
-      card_kind: "media",
-      block_type: "article",
+      element_kind: "media",
+      frontmatter_type: "article",
       title: "Report",
       url: null,
       media_file: "report.pdf",
@@ -3212,8 +3212,8 @@ describe("Detail", () => {
       // (isContentInCloud in Detail.tsx, SPEC_CLOUD_STORAGE.md Х5).
       block: lightBlock({
         slug: "test-block",
-        card_kind: "media",
-        block_type: "image",
+        element_kind: "media",
+        frontmatter_type: "image",
         title: "Photo",
         media_file: "photo.jpg",
         content_in_cloud: contentInCloud,
@@ -3654,12 +3654,12 @@ describe("Detail association blocks", () => {
   const initialViewportWidth = window.innerWidth;
   const listCardAssociationsMock = vi.mocked(listCardAssociations);
 
-  function light(slug: string): LightBlock {
+  function light(slug: string): LightElement {
     return {
       id: slug.length + 100,
       slug,
-      block_type: "article",
-      card_kind: "article",
+      frontmatter_type: "article",
+      element_kind: "article",
       title: null,
       content_heading: null,
       display_title: null,
@@ -3683,8 +3683,8 @@ describe("Detail association blocks", () => {
     };
   }
 
-  function group(kind: CardAssociationKind, label: string, slugs: string[]): CardAssociationGroup {
-    return { kind, label, blocks: slugs.map((slug) => light(slug)) };
+  function group(kind: ElementAssociationKind, label: string, slugs: string[]): ElementAssociationGroup {
+    return { kind, label, elements: slugs.map((slug) => light(slug)) };
   }
 
   function renderOpenCard(props: Partial<Parameters<typeof Detail>[0]> = {}) {
@@ -3816,7 +3816,7 @@ describe("Detail association blocks", () => {
     listCardAssociationsMock.mockResolvedValue({
       generation: 5,
       slug: "open",
-      groups: [{ kind: "author", label: "@kotecinho", blocks: ["one", "two"].map(written) }],
+      groups: [{ kind: "author", label: "@kotecinho", elements: ["one", "two"].map(written) }],
     });
     // The preview reads its card as the sidebar's does.
     getBlockMock.mockImplementation(async (slug: string) => block({ slug, body: `Body of ${slug}` }));
@@ -3907,7 +3907,7 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
   const restingPoint = { clientX: 100, clientY: 100 };
   const movedPoint = { clientX: 101, clientY: 100 };
 
-  function note(slug: string, related_notes: string[] = []): IndexedBlock {
+  function note(slug: string, related_notes: string[] = []): IndexedElement {
     return block({
       id: slug.length + slug.charCodeAt(0),
       slug,
@@ -3918,7 +3918,7 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
     });
   }
 
-  function panel(current: IndexedBlock, onOpenRelatedNote = vi.fn()) {
+  function panel(current: IndexedElement, onOpenRelatedNote = vi.fn()) {
     return (
       <Detail
         block={current}
@@ -4041,7 +4041,7 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
     listCardAssociationsMock.mockImplementation(async (slug: string) => ({
       generation: 1,
       slug,
-      groups: [{ kind: "author", label: "@author", blocks: [lightBlock({ slug: "by-author", body: "Body of by-author" })] }],
+      groups: [{ kind: "author", label: "@author", elements: [lightBlock({ slug: "by-author", body: "Body of by-author" })] }],
     }));
     const { container } = render(panel(note("open")));
     await settle();
@@ -4056,8 +4056,8 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
   });
 
   it("stays silent when a row's card arrives under a pointer that moved over its placeholder", async () => {
-    let arrive: (card: IndexedBlock) => void = () => {};
-    const late = new Promise<IndexedBlock>((resolve) => { arrive = resolve; });
+    let arrive: (card: IndexedElement) => void = () => {};
+    const late = new Promise<IndexedElement>((resolve) => { arrive = resolve; });
     getBlockMock.mockImplementation((slug: string) => (
       slug === "late" ? late : Promise.resolve(note(slug))
     ));
@@ -4174,7 +4174,7 @@ describe("an open card whose text could not be read", () => {
 // One media frame for pictures and videos and one height limit
 // (SPEC_FRONTEND.md, «Раскладка открытой карточки», Р5 to Р7).
 describe("an open card's media frame", () => {
-  function renderCard(b: IndexedBlock) {
+  function renderCard(b: IndexedElement) {
     return render(
       <Detail
         block={b}
@@ -4245,7 +4245,7 @@ describe("an open card's media frame", () => {
   });
 
   it("keeps the recorded frame while the video's proportion matches, and takes the video's when it is turned", () => {
-    const clip = block({ card_kind: "media", block_type: "video", url: null, media_file: "Media/clip.mp4", width: 1920, height: 1080 });
+    const clip = block({ element_kind: "media", frontmatter_type: "video", url: null, media_file: "Media/clip.mp4", width: 1920, height: 1080 });
     const { container } = renderCard(clip);
     const frame = container.querySelector<HTMLElement>("[data-detail-video]")!;
     const video = frame.querySelector("video")!;
@@ -4300,8 +4300,8 @@ describe("an open link card's page picture", () => {
 
   function linkBlock(cardKind: "link" | "media", size: { width: number; height: number } | null) {
     return block({
-      card_kind: cardKind,
-      block_type: "link",
+      element_kind: cardKind,
+      frontmatter_type: "link",
       title: "Page Title",
       description: "The page's description.",
       url: "https://example.com/page",
@@ -4312,7 +4312,7 @@ describe("an open link card's page picture", () => {
     });
   }
 
-  function renderLink(b: IndexedBlock, onOpenImagePreview = vi.fn()) {
+  function renderLink(b: IndexedElement, onOpenImagePreview = vi.fn()) {
     return render(
       <Detail
         block={b}
@@ -4405,10 +4405,10 @@ describe("an open card's picture whose record has a wrong size", () => {
   });
 
   function pictureBlock(width: number, height: number) {
-    return block({ card_kind: "media", block_type: "image", url: null, media_file: "Media/wide.jpg", width, height });
+    return block({ element_kind: "media", frontmatter_type: "image", url: null, media_file: "Media/wide.jpg", width, height });
   }
 
-  function renderPicture(b: IndexedBlock) {
+  function renderPicture(b: IndexedElement) {
     const view = render(
       <Detail
         block={b}
@@ -4503,7 +4503,7 @@ describe("an open card's menus in the menu panel", () => {
 
   function renderImage(handlers: { onCreateMediaAssetCard?: () => Promise<void>; onRenameMediaAsset?: () => Promise<void> } = {}) {
     return render(<Detail
-      block={block({ card_kind: "media", block_type: "image", media_file: "photo.jpg", url: null })}
+      block={block({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
       vaultPath="/tmp/fixture" thumbsRootPath="/tmp/thumbs" tags={[{ tag: "Biology", count: 3 }]} currentTag="Biology"
       onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
       onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -4658,7 +4658,7 @@ describe("an open card's menus in the menu panel", () => {
     const create = (request: number, collection: string | null) => toSource(1, request, {
       kind: "action",
       request,
-      action: { kind: "widget", id: "create.picker", action: { kind: "create_card", collection, new_collection: false } },
+      action: { kind: "widget", id: "create.picker", action: { kind: "create_element", collection, new_collection: false } },
     });
     create(2, null);
     await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenCalledWith(expect.objectContaining({ media_ref: "photo.jpg" }), ""));
@@ -4692,7 +4692,7 @@ describe("an open card's menus in the menu panel", () => {
     toSource(first, 1, {
       kind: "action",
       request: 1,
-      action: { kind: "widget", id: "create.picker", action: { kind: "create_card", collection: "Biology", new_collection: false } },
+      action: { kind: "widget", id: "create.picker", action: { kind: "create_element", collection: "Biology", new_collection: false } },
     });
     await waitFor(() => expect(onCreateMediaAssetCard).toHaveBeenCalledTimes(1));
     // Escape in the panel while the card is made, then a right click again.
@@ -4738,7 +4738,7 @@ describe("an open card's menus in the menu panel", () => {
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
     expect(opens()[0]?.spec).toEqual({
       role: "search",
-      entries: [{ kind: "widget", id: "create.picker", widget: { kind: "new_card_picker", collections: ["Biology"], current: null } }],
+      entries: [{ kind: "widget", id: "create.picker", widget: { kind: "new_element_picker", collections: ["Biology"], current: null } }],
     });
     await waitFor(() => expect(createButton.getAttribute("data-state")).toBe("open"));
     expect(screen.queryByPlaceholderText("Search collections...")).toBeNull();
@@ -4746,7 +4746,7 @@ describe("an open card's menus in the menu panel", () => {
     const choose = (request: number) => toSource(1, request, {
       kind: "action",
       request,
-      action: { kind: "widget", id: "create.picker", action: { kind: "create_card", collection: "Biology", new_collection: false } },
+      action: { kind: "widget", id: "create.picker", action: { kind: "create_element", collection: "Biology", new_collection: false } },
     });
     // A card that could not be made keeps the menu and the bar: the picker
     // hears why.

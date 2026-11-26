@@ -16,7 +16,7 @@ export const NEW_CARD_PICKER_ID = "create.picker";
  *  collection of the space in its own order, the one the feed stands on
  *  named for the picker to list first. */
 export function newCardPickerWidget(tags: readonly TagCount[], currentTag: string | null): MenuWidget {
-  return { kind: "new_card_picker", collections: tags.map(({ tag }) => tag), current: currentTag };
+  return { kind: "new_element_picker", collections: tags.map(({ tag }) => tag), current: currentTag };
 }
 
 /** Create Element of a selected text: the picker as the whole menu. */

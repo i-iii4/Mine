@@ -24,8 +24,8 @@ use crate::storage::{db, index, thumbnails};
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
-/// One entry in the startup upgrade queue. Describes a block whose current
-/// on-disk thumb is a text placeholder (PNG) but whose block metadata or
+/// One entry in the startup upgrade queue. Describes an element whose current
+/// on-disk thumb is a text placeholder (PNG) but whose element metadata or
 /// body references an embedded media file that a browser decoder can
 /// render.
 #[derive(Debug, Clone, Serialize)]
@@ -39,11 +39,11 @@ pub struct ThumbUpgradeRequest {
     /// `"image"` or `"video"` — tells the worker which decoder branch to
     /// use (`createImageBitmap` vs `<video>` frame capture).
     pub kind: String,
-    /// Per-video gallery tile posters to (re)generate for this block, batched
-    /// into the block's request so one upgrade pass decodes every video the
-    /// card needs. Empty for non-gallery blocks. Each is decoded by the
+    /// Per-video gallery tile posters to (re)generate for this element, batched
+    /// into the element's request so one upgrade pass decodes every video the
+    /// element needs. Empty for non-gallery elements. Each is decoded by the
     /// browser and saved via `save_tile_poster`. Note `slug`/`media_path`
-    /// above may be empty when only tile posters are missing (the block thumb
+    /// above may be empty when only tile posters are missing (the element thumb
     /// is already a finished picture); the frontend skips an empty
     /// `media_path`.
     #[serde(rename = "tilePosters")]
@@ -56,7 +56,7 @@ pub struct ThumbUpgradeRequest {
 }
 
 /// The state of a media file a browser decode starts from: its size and
-/// modification time. A file replaced, or a card that moved to another file,
+/// modification time. A file replaced, or an element that moved to another file,
 /// gives another revision (SPEC_DEEP_AUDIT.md, Е2.20).
 pub(crate) fn media_revision(path: &std::path::Path) -> String {
     let Ok(metadata) = std::fs::metadata(path) else {
@@ -71,7 +71,7 @@ pub(crate) fn media_revision(path: &std::path::Path) -> String {
 }
 
 /// Whether a browser decode of `decoded` (its media path and revision, as
-/// the request carried them) is still the card's picture to write: the card
+/// the request carried them) is still the element's picture to write: the element
 /// still takes its preview from that file, and the file has not changed
 /// since. A decode from before carries neither and is written as before.
 fn decode_is_current(decoded: Option<(&str, &str)>, current: Option<&std::path::Path>) -> bool {
@@ -146,7 +146,7 @@ pub fn save_thumb(
     };
     let thumb_path = vault.thumb_path(&slug);
 
-    // A decode that started before the card's media changed is not written
+    // A decode that started before the element's media changed is not written
     // over the picture of the media it has now (Е2.20): the decode of the
     // current media is asked for instead.
     let decoded = match (
@@ -254,12 +254,12 @@ fn optional_header(request: &Request<'_>, name: &str) -> Result<Option<String>, 
     decode_header(request, name).map(Some)
 }
 
-/// The media the card `slug` takes its browser-decoded preview from now,
+/// The media the element `slug` takes its browser-decoded preview from now,
 /// per the index.
 fn current_upgrade_media(vault: &crate::domain::vault::VaultLayout, slug: &str) -> Option<ResolvedPreviewMedia> {
     let conn = db::open_read_only(&vault.index_db_path()).ok()?;
-    let block = index::get_pending_thumb_upgrade_block(&conn, slug).ok()??;
-    crate::storage::preview_plan::resolve_upgrade_media(vault, block.upgrade_input())
+    let element = index::get_pending_thumb_upgrade_element(&conn, slug).ok()??;
+    crate::storage::preview_plan::resolve_upgrade_media(vault, element.upgrade_input())
 }
 
 /// Read a required metadata header off a raw-IPC request and percent-decode it.
@@ -298,10 +298,10 @@ struct ThumbUpdatedPayload {
 
 /// Write a poster the browser decoded for a single gallery tile into the vault
 /// cache, JPEG or PNG as for `save_thumb`. `poster_name` is the tile's
-/// `preview_path` value (`<media-stem>.jpg`): a media filename, not a block
+/// `preview_path` value (`<media-stem>.jpg`): a media filename, not an element
 /// slug, so it is validated as a plain
-/// filename rather than via `validate_slug`. `slug` is the owning block, used
-/// only to emit `thumb:updated` so its card refreshes the tile.
+/// filename rather than via `validate_slug`. `slug` is the owning element, used
+/// only to emit `thumb:updated` so its element refreshes the tile.
 ///
 /// Transport mirrors `save_thumb`: the picture is the raw request body while
 /// `poster_name` and `slug` ride in the percent-encoded `x-poster-name` and
@@ -337,7 +337,7 @@ pub fn save_tile_poster(
     validate_tile_destination(&conn, &slug, &poster_name)?;
 
     let dest = thumbs_dir.join(&poster_name);
-    // The destination mirrors the block's own folder, so the parent is not
+    // The destination mirrors the element's own folder, so the parent is not
     // necessarily the thumbs root.
     let dest_dir = dest.parent().unwrap_or(&thumbs_dir);
     std::fs::create_dir_all(dest_dir)
@@ -347,7 +347,7 @@ pub fn save_tile_poster(
         .map_err(|e| CommandError::Internal(format!("write decoded tile poster: {e:#}")))?;
     schedule_preview_reconcile(&app, vault.clone(), [slug.clone()], false)?;
 
-    // The tile lives inside the block's card; refresh it.
+    // The tile lives inside the element's element; refresh it.
     let _ = crate::commands::space_events::emit_to_vault(&app, &vault, 
         "thumb:updated",
         ThumbUpdatedPayload {
@@ -364,10 +364,10 @@ fn validate_tile_destination(
     slug: &str,
     poster_name: &str,
 ) -> Result<(), CommandError> {
-    let block = index::get_block(conn, slug)
+    let element = index::get_element(conn, slug)
         .map_err(|error| CommandError::Internal(format!("load preview owner: {error:#}")))?
         .ok_or_else(|| CommandError::Internal(format!("preview owner not found: {slug}")))?;
-    let manifest = block
+    let manifest = element
         .preview_manifest
         .as_deref()
         .and_then(|raw| serde_json::from_str::<index::FeedPreviewManifest>(raw).ok())
@@ -385,14 +385,14 @@ fn validate_tile_destination(
 }
 
 fn validate_tile_poster_request(poster_name: &str, bytes: &[u8]) -> Result<(), CommandError> {
-    // poster_name is a preview destination derived from the block slug, so it
-    // carries the block's folder: `Cards/Note.preview-1.jpg`. Forbidding the
-    // separator outright — as this used to — rejected every card that lives in
-    // a subfolder, which is every card in a vault laid out into Cards/ and
+    // poster_name is a preview destination derived from the element slug, so it
+    // carries the element's folder: `Cards/Note.preview-1.jpg`. Forbidding the
+    // separator outright — as this used to — rejected every element that lives in
+    // a subfolder, which is every element in a vault laid out into Cards/ and
     // Media/. What must stay forbidden is escaping the thumbs directory:
     // traversal, absolute paths, backslashes and NUL. Ownership is a separate
     // gate: `validate_tile_destination` requires the name to be exactly what
-    // the block's own manifest asks for.
+    // the element's own manifest asks for.
     if poster_name.is_empty()
         || poster_name.starts_with('/')
         || poster_name.contains('\\')
@@ -407,16 +407,16 @@ fn validate_tile_poster_request(poster_name: &str, bytes: &[u8]) -> Result<(), C
     validate_picture_bytes("save_tile_poster", bytes)
 }
 
-/// Enumerate every indexed block whose current on-disk thumb is missing or
+/// Enumerate every indexed element whose current on-disk thumb is missing or
 /// is not a finished picture, and which references media the browser can
 /// decode.
 /// Returned list is what the frontend feeds into the worker queue at startup
 /// — each entry is a pending Phase 2 upgrade.
 ///
 /// Runs in `spawn_blocking` and re-opens SQLite from disk, so the startup
-/// backlog scan never blocks the WebView/main thread.
+/// backlog scan never stalls the WebView/main thread.
 ///
-/// Blocks without embedded media (pure-text articles) are skipped —
+/// Elements without embedded media (pure-text articles) are skipped —
 /// the text placeholder IS the final thumb for them, there's nothing
 /// better we could produce.
 #[tauri::command]
@@ -440,29 +440,29 @@ pub async fn list_pending_thumb_upgrades(
 
     let requests = tauri::async_runtime::spawn_blocking(
         move || -> Result<Vec<ThumbUpgradeRequest>, CommandError> {
-            let blocks =
-                read_owned_projection(&app, &vault, index::list_pending_thumb_upgrade_blocks)?;
+            let elements =
+                read_owned_projection(&app, &vault, index::list_pending_thumb_upgrade_elements)?;
 
             let epoch = thumbnails::GeneratorEpoch::read(&vault);
             let mut resolver = MediaResolver::new(&vault);
             let mut out: Vec<ThumbUpgradeRequest> = Vec::new();
-            for block in &blocks {
-                // Block <slug>.jpg upgrade — only when the current thumb is not
+            for element in &elements {
+                // Element <slug>.jpg upgrade — only when the current thumb is not
                 // already a finished picture.
                 // The browser reads the media through the asset protocol; a
                 // file whose contents are in iCloud is brought down by the
                 // preview pass and offered once it is here. Offered before,
                 // every refused read came back on the next call: some 190
-                // cards a call, about 15 000 refused reads on 17.11.2026
+                // elements a call, about 15 000 refused reads on 17.11.2026
                 // (SPEC_CLOUD_STORAGE.md, «Отказ чтения»).
-                let slug_upgrade = resolve_upgrade_media_with(&mut resolver, block.upgrade_input())
+                let slug_upgrade = resolve_upgrade_media_with(&mut resolver, element.upgrade_input())
                     .filter(|media| !crate::storage::cloud_files::is_content_offloaded(&media.path))
-                    .filter(|media| needs_browser_thumb_upgrade(&vault, block, epoch, media))
+                    .filter(|media| needs_browser_thumb_upgrade(&vault, element, epoch, media))
                     .map(|media| (media.path, media.kind.as_str()));
                 // Per-video gallery tile posters that are still missing. These
-                // are independent of the block thumb: a block can have a real
+                // are independent of the element thumb: an element can have a real
                 // <slug>.jpg yet still be missing its tile posters.
-                let tile_posters = resolve_tile_posters(&vault, block, epoch);
+                let tile_posters = resolve_tile_posters(&vault, element, epoch);
 
                 if slug_upgrade.is_none() && tile_posters.is_empty() {
                     continue;
@@ -476,7 +476,7 @@ pub async fn list_pending_thumb_upgrades(
                     .map(|(path, kind)| (path.to_string_lossy().into_owned(), kind.to_string()))
                     .unwrap_or_default();
                 out.push(ThumbUpgradeRequest {
-                    slug: block.slug.clone(),
+                    slug: element.slug.clone(),
                     media_path,
                     kind,
                     tile_posters,
@@ -484,7 +484,7 @@ pub async fn list_pending_thumb_upgrades(
                 });
             }
 
-            log::info!("list_pending_thumb_upgrades: {} block(s) queued", out.len());
+            log::info!("list_pending_thumb_upgrades: {} element(s) queued", out.len());
             Ok(out)
         },
     )
@@ -496,7 +496,7 @@ pub async fn list_pending_thumb_upgrades(
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-/// Whether the block's thumbnail still waits for the browser: it is missing,
+/// Whether the element's thumbnail still waits for the browser: it is missing,
 /// unreadable, or the text placeholder. A finished picture never goes back:
 /// neither the format (a transparent picture is PNG, rule П6) nor whether Rust
 /// decodes the source (the browser's own picture of an AVIF is finished) says
@@ -507,23 +507,23 @@ pub async fn list_pending_thumb_upgrades(
 /// rest in its own passes.
 fn needs_browser_thumb_upgrade(
     vault: &crate::domain::vault::VaultLayout,
-    block: &index::PendingThumbUpgradeBlock,
+    element: &index::PendingThumbUpgradeElement,
     epoch: thumbnails::GeneratorEpoch,
     media: &ResolvedPreviewMedia,
 ) -> bool {
-    thumbnails::waits_for_browser(&vault.thumb_path(&block.slug), epoch, &media.path, media.kind)
+    thumbnails::waits_for_browser(&vault.thumb_path(&element.slug), epoch, &media.path, media.kind)
 }
 
-/// Resolve every derived tile still missing for `block`. Rust handles formats
+/// Resolve every derived tile still missing for `element`. Rust handles formats
 /// supported by the `image` crate and common videos first; this queue is the
 /// decoder-independent fallback for any image or video still absent. An
 /// outdated tile waits here only when the browser rebuilds it (rule П8).
 fn resolve_tile_posters(
     vault: &crate::domain::vault::VaultLayout,
-    block: &index::PendingThumbUpgradeBlock,
+    element: &index::PendingThumbUpgradeElement,
     epoch: thumbnails::GeneratorEpoch,
 ) -> Vec<TilePosterUpgrade> {
-    let Some(ref manifest_json) = block.preview_manifest else {
+    let Some(ref manifest_json) = element.preview_manifest else {
         return Vec::new();
     };
     let Ok(manifest) = serde_json::from_str::<index::FeedPreviewManifest>(manifest_json) else {
@@ -539,7 +539,7 @@ fn resolve_tile_posters(
         if thumbnails::is_finished_picture(&poster, epoch) {
             continue;
         }
-        if let Some(media_path) = resolve_block_reference(vault, &block.slug, &tile.source_path)
+        if let Some(media_path) = resolve_element_reference(vault, &element.slug, &tile.source_path)
             .filter(|path| !crate::storage::cloud_files::is_content_offloaded(path))
         {
             let kind = if tile.is_video {
@@ -560,7 +560,7 @@ fn resolve_tile_posters(
     out
 }
 
-fn resolve_block_reference(
+fn resolve_element_reference(
     vault: &crate::domain::vault::VaultLayout,
     slug: &str,
     reference: &str,
@@ -573,10 +573,10 @@ fn resolve_block_reference(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
+    use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
     use crate::domain::vault::VaultLayout;
 
-    /// Е2.20: a browser decode is written only while the card still takes
+    /// Е2.20: a browser decode is written only while the element still takes
     /// its preview from the file it decoded, unchanged since the request.
     #[test]
     fn a_decode_of_media_that_changed_since_is_not_written() {
@@ -589,7 +589,7 @@ mod tests {
         let path = first.to_string_lossy().into_owned();
 
         assert!(decode_is_current(Some((&path, &asked)), Some(&first)));
-        // The card takes its preview from another file now.
+        // The element takes its preview from another file now.
         assert!(!decode_is_current(Some((&path, &asked)), Some(&second)));
         assert!(!decode_is_current(Some((&path, &asked)), None));
         // The file was replaced in place.
@@ -621,16 +621,16 @@ mod tests {
         img.save(path).unwrap();
     }
 
-    fn write_block(vault: &VaultLayout, conn: &rusqlite::Connection, block: Block) {
-        files::write_block_file(vault, &block).unwrap();
-        index::upsert_block(conn, &block, Some(vault.root())).unwrap();
+    fn write_element(vault: &VaultLayout, conn: &rusqlite::Connection, element: ElementFile) {
+        files::write_element_file(vault, &element).unwrap();
+        index::upsert_element(conn, &element, Some(vault.root())).unwrap();
     }
 
-    fn make_article(slug: &str, body: &str) -> Block {
-        Block {
+    fn make_article(slug: &str, body: &str) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: Some(slug.into()),
                 description: None,
                 url: None,
@@ -654,14 +654,14 @@ mod tests {
 
     fn resolve_target_upgrade(
         vault: &VaultLayout,
-        target: &index::PendingThumbUpgradeBlock,
+        target: &index::PendingThumbUpgradeElement,
     ) -> Option<crate::storage::preview_plan::ResolvedPreviewMedia> {
         crate::storage::preview_plan::resolve_upgrade_media(vault, target.upgrade_input())
     }
 
-    /// The startup queue's question for one block whose upgrade media exists.
-    fn needs_upgrade(vault: &VaultLayout, target: &index::PendingThumbUpgradeBlock) -> bool {
-        let media = resolve_target_upgrade(vault, target).expect("the block has upgrade media");
+    /// The startup queue's question for one element whose upgrade media exists.
+    fn needs_upgrade(vault: &VaultLayout, target: &index::PendingThumbUpgradeElement) -> bool {
+        let media = resolve_target_upgrade(vault, target).expect("the element has upgrade media");
         needs_browser_thumb_upgrade(vault, target, thumbnails::GeneratorEpoch::read(vault), &media)
     }
 
@@ -676,7 +676,7 @@ mod tests {
         let webp = dir.path().join("artx-img0.webp");
         std::fs::write(&webp, b"RIFF\x00\x00\x00\x00WEBPVP8X").unwrap();
 
-        let target = index::PendingThumbUpgradeBlock {
+        let target = index::PendingThumbUpgradeElement {
             slug: "artx".into(),
             media_file: None,
             thumbnail: None,
@@ -693,7 +693,7 @@ mod tests {
     fn resolve_upgrade_media_none_for_pure_text() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
-        let target = index::PendingThumbUpgradeBlock {
+        let target = index::PendingThumbUpgradeElement {
             slug: "pure".into(),
             media_file: None,
             thumbnail: None,
@@ -709,7 +709,7 @@ mod tests {
     fn resolve_upgrade_media_skips_missing_file() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
-        let target = index::PendingThumbUpgradeBlock {
+        let target = index::PendingThumbUpgradeElement {
             slug: "ghost".into(),
             media_file: None,
             thumbnail: None,
@@ -727,7 +727,7 @@ mod tests {
     fn full_pipeline_article_with_webp_lands_in_upgrade_queue() {
         // Simulate the real Phase A → Phase B boundary:
         //   1. Article with WebP body image gets indexed
-        //   2. generate_for_block falls through to text placeholder (PNG)
+        //   2. generate_for_element falls through to text placeholder (PNG)
         //   3. sync_thumb_metadata marks it as PNG in SQLite
         //   4. resolve_upgrade_media finds the WebP
         let dir = tempfile::tempdir().unwrap();
@@ -737,18 +737,18 @@ mod tests {
         let webp = dir.path().join("art-img0.webp");
         std::fs::write(&webp, b"RIFF\x00\x00\x00\x00WEBPVP8X\x00\x00\x00\x00").unwrap();
 
-        let block = make_article("art", "![](art-img0.webp)");
-        write_block(&vault, &conn, block.clone());
+        let element = make_article("art", "![](art-img0.webp)");
+        write_element(&vault, &conn, element.clone());
 
         // Phase 1 cascade — writes text placeholder (PNG) to thumb_path
-        let src = thumbnails::generate_for_block(&block, &vault);
+        let src = thumbnails::generate_for_element(&element, &vault);
         assert_eq!(src, thumbnails::ThumbSource::Text);
 
         let thumb = vault.thumb_path("art");
         index::sync_thumb_metadata(&conn, "art", &thumb, Some(vault.root())).unwrap();
 
         // Phase B startup enumeration must pick it up
-        let light = index::list_pending_thumb_upgrade_blocks(&conn).unwrap();
+        let light = index::list_pending_thumb_upgrade_elements(&conn).unwrap();
         let target = light.iter().find(|b| b.slug == "art").unwrap();
         let media = resolve_target_upgrade(&vault, target).unwrap();
         assert_eq!(media.kind.as_str(), "image");
@@ -765,13 +765,13 @@ mod tests {
         let video = dir.path().join("clip.mp4");
         std::fs::write(&video, b"fake mp4").unwrap();
 
-        let block = make_article("clip", "text\n\n![](clip.mp4)\n\nmore");
-        write_block(&vault, &conn, block.clone());
-        let _ = thumbnails::generate_for_block(&block, &vault);
+        let element = make_article("clip", "text\n\n![](clip.mp4)\n\nmore");
+        write_element(&vault, &conn, element.clone());
+        let _ = thumbnails::generate_for_element(&element, &vault);
         index::sync_thumb_metadata(&conn, "clip", &vault.thumb_path("clip"), Some(vault.root()))
             .unwrap();
 
-        let light = index::list_pending_thumb_upgrade_blocks(&conn).unwrap();
+        let light = index::list_pending_thumb_upgrade_elements(&conn).unwrap();
         let target = light.iter().find(|b| b.slug == "clip").unwrap();
 
         let media = resolve_target_upgrade(&vault, target).unwrap();
@@ -789,7 +789,7 @@ mod tests {
         std::fs::write(&video, b"fake mp4").unwrap();
         create_test_image(&image, 100, 100);
 
-        let block = index::PendingThumbUpgradeBlock {
+        let element = index::PendingThumbUpgradeElement {
             slug: "clip".into(),
             media_file: None,
             thumbnail: None,
@@ -798,7 +798,7 @@ mod tests {
             preview_manifest: None,
         };
 
-        let media = resolve_target_upgrade(&vault, &block).unwrap();
+        let media = resolve_target_upgrade(&vault, &element).unwrap();
         assert_eq!(media.kind.as_str(), "video");
         assert_eq!(media.path, video);
     }
@@ -813,7 +813,7 @@ mod tests {
         create_test_image(&src_png, 100, 100);
         thumbnails::generate_thumbnail(&src_png, &vault.thumb_path("poster"), 240).unwrap();
 
-        let block = index::PendingThumbUpgradeBlock {
+        let element = index::PendingThumbUpgradeElement {
             slug: "poster".into(),
             media_file: Some("poster.avif".into()),
             thumbnail: None,
@@ -822,7 +822,7 @@ mod tests {
             preview_manifest: None,
         };
 
-        assert!(!needs_upgrade(&vault, &block));
+        assert!(!needs_upgrade(&vault, &element));
     }
 
     /// SPEC_THUMBNAILS.md, П10: a picture the browser wrote and a power loss
@@ -836,7 +836,7 @@ mod tests {
         create_test_image(&decoded, 100, 100);
         let thumb = vault.thumb_path("poster");
         thumbnails::generate_thumbnail(&decoded, &thumb, 240).unwrap();
-        let block = index::PendingThumbUpgradeBlock {
+        let element = index::PendingThumbUpgradeElement {
             slug: "poster".into(),
             media_file: Some("poster.avif".into()),
             thumbnail: None,
@@ -844,12 +844,12 @@ mod tests {
             media_urls: None,
             preview_manifest: None,
         };
-        assert!(!needs_upgrade(&vault, &block));
+        assert!(!needs_upgrade(&vault, &element));
 
         let whole = std::fs::read(&thumb).unwrap();
         for kept in [0, 20, whole.len() / 2, whole.len() - 1] {
             std::fs::write(&thumb, &whole[..kept]).unwrap();
-            assert!(needs_upgrade(&vault, &block), "{kept} of {} bytes", whole.len());
+            assert!(needs_upgrade(&vault, &element), "{kept} of {} bytes", whole.len());
         }
     }
 
@@ -890,7 +890,7 @@ mod tests {
             thumbnails::ThumbDiskState::Png
         ));
 
-        let block = index::PendingThumbUpgradeBlock {
+        let element = index::PendingThumbUpgradeElement {
             slug: "shot".into(),
             media_file: Some("shot.png".into()),
             thumbnail: None,
@@ -899,7 +899,7 @@ mod tests {
             preview_manifest: None,
         };
 
-        assert!(!needs_upgrade(&vault, &block));
+        assert!(!needs_upgrade(&vault, &element));
     }
 
     /// The placeholder case still has to reach Phase 2: a PNG written for
@@ -912,7 +912,7 @@ mod tests {
         thumbnails::generate_text_thumbnail(Some("poster"), "", &vault.thumb_path("poster"))
             .unwrap();
 
-        let block = index::PendingThumbUpgradeBlock {
+        let element = index::PendingThumbUpgradeElement {
             slug: "poster".into(),
             media_file: Some("poster.avif".into()),
             thumbnail: None,
@@ -921,13 +921,13 @@ mod tests {
             preview_manifest: None,
         };
 
-        assert!(needs_upgrade(&vault, &block));
+        assert!(needs_upgrade(&vault, &element));
     }
 
     /// An AVIF with transparency under `.png` is decoded only by the browser,
     /// which keeps the alpha by encoding PNG (rule П6). `save_thumb` took only
     /// JPEG and refused it, and the upgrade queue read any PNG over media Rust
-    /// cannot decode as a placeholder, so the card stayed empty and was queued
+    /// cannot decode as a placeholder, so the element stayed empty and was queued
     /// again on every launch.
     #[test]
     fn a_transparent_picture_from_the_browser_is_saved_and_leaves_the_queue() {
@@ -939,7 +939,7 @@ mod tests {
         )
         .unwrap();
         thumbnails::generate_text_thumbnail(Some("logo"), "", &vault.thumb_path("logo")).unwrap();
-        let block = index::PendingThumbUpgradeBlock {
+        let element = index::PendingThumbUpgradeElement {
             slug: "logo".into(),
             media_file: Some("logo.png".into()),
             thumbnail: None,
@@ -947,7 +947,7 @@ mod tests {
             media_urls: None,
             preview_manifest: None,
         };
-        assert!(needs_upgrade(&vault, &block));
+        assert!(needs_upgrade(&vault, &element));
 
         let picture = image::RgbaImage::from_fn(32, 24, |x, _| {
             image::Rgba([200, 40, 90, if x < 16 { 0 } else { 255 }])
@@ -959,7 +959,7 @@ mod tests {
         validate_thumb_write_request("logo", &png).expect("a PNG picture is accepted");
         files::write_atomically(&vault.thumb_path("logo"), &png).unwrap();
 
-        assert!(!needs_upgrade(&vault, &block));
+        assert!(!needs_upgrade(&vault, &element));
     }
 
     /// SPEC_THUMBNAILS.md, П8: after a generator version change the browser
@@ -975,7 +975,7 @@ mod tests {
         )
         .unwrap();
         create_test_image(&dir.path().join("photo.png"), 64, 48);
-        let pending = |slug: &str, file: &str| index::PendingThumbUpgradeBlock {
+        let pending = |slug: &str, file: &str| index::PendingThumbUpgradeElement {
             slug: slug.into(),
             media_file: Some(file.into()),
             thumbnail: None,
@@ -1017,7 +1017,7 @@ mod tests {
         let media = dir.path().join("poster.avif");
         std::fs::write(&media, b"fake avif").unwrap();
 
-        let block = index::PendingThumbUpgradeBlock {
+        let element = index::PendingThumbUpgradeElement {
             slug: "poster".into(),
             media_file: Some("poster.avif".into()),
             thumbnail: None,
@@ -1026,20 +1026,20 @@ mod tests {
             preview_manifest: None,
         };
 
-        assert!(needs_upgrade(&vault, &block));
+        assert!(needs_upgrade(&vault, &element));
     }
 
     #[test]
-    fn list_pending_thumb_upgrades_queues_stale_png_for_image_block_even_if_db_was_jpeg() {
+    fn list_pending_thumb_upgrades_queues_stale_png_for_image_element_even_if_db_was_jpeg() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         let conn = db::open_memory().unwrap();
 
         std::fs::write(dir.path().join("poster.avif"), b"fake avif").unwrap();
-        let block = Block {
+        let element = ElementFile {
             slug: "poster".into(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Image,
+                frontmatter_type: FrontmatterType::Image,
                 title: Some("poster".into()),
                 description: None,
                 url: None,
@@ -1059,7 +1059,7 @@ mod tests {
             },
             body: String::new(),
         };
-        write_block(&vault, &conn, block);
+        write_element(&vault, &conn, element);
 
         thumbnails::generate_text_thumbnail(
             Some("poster"),
@@ -1069,12 +1069,12 @@ mod tests {
         .unwrap();
         // Simulate stale DB metadata claiming the thumb is already JPEG.
         conn.execute(
-            "UPDATE blocks SET thumb_format = 'jpeg', thumb_mtime = 123 WHERE slug = 'poster'",
+            "UPDATE elements SET thumb_format = 'jpeg', thumb_mtime = 123 WHERE slug = 'poster'",
             [],
         )
         .unwrap();
 
-        let candidates = index::list_pending_thumb_upgrade_blocks(&conn).unwrap();
+        let candidates = index::list_pending_thumb_upgrade_elements(&conn).unwrap();
         let target = candidates
             .iter()
             .find(|candidate| candidate.slug == "poster")
@@ -1190,7 +1190,7 @@ mod tests {
     #[test]
     fn validate_tile_poster_request_rejects_unsafe_names_and_non_jpeg() {
         // `a/b.jpg` is no longer here: a nested destination is the normal case
-        // for a card in a subfolder. Escaping the thumbs directory is what
+        // for an element in a subfolder. Escaping the thumbs directory is what
         // stays refused — see the test below.
         for name in ["../x.jpg", "a\\b.jpg", "x.png", "", "foo\0.jpg"] {
             assert!(
@@ -1210,10 +1210,10 @@ mod tests {
     }
 
     #[test]
-    fn accepts_a_poster_name_that_carries_the_block_folder() {
-        // Every card in a laid-out vault has a slug like `Cards/Note`, so its
+    fn accepts_a_poster_name_that_carries_the_element_folder() {
+        // Every element in a laid-out vault has a slug like `Cards/Note`, so its
         // tile destination has a folder in it. Rejecting the separator here
-        // meant a gallery card in a subfolder never got its tiles.
+        // meant a gallery element in a subfolder never got its tiles.
         let jpeg = JPEG;
         assert!(validate_tile_poster_request("Cards/Note.preview-1.jpg", &jpeg).is_ok());
         assert!(validate_tile_poster_request("Note.preview-1.jpg", &jpeg).is_ok());
@@ -1226,7 +1226,7 @@ mod tests {
             "../outside.jpg",
             "Cards/../../outside.jpg",
             "/absolute/outside.jpg",
-            "Cards\\Note.preview-1.jpg",
+            "Elements\\Note.preview-1.jpg",
             "Cards/Note.preview-1.png",
             "",
         ] {
@@ -1240,8 +1240,8 @@ mod tests {
     #[test]
     fn validate_tile_destination_requires_manifest_ownership() {
         let conn = db::open_memory().unwrap();
-        let block = make_article("Gallery", "![](photo.jpg)");
-        index::upsert_block(&conn, &block, None).unwrap();
+        let element = make_article("Gallery", "![](photo.jpg)");
+        index::upsert_element(&conn, &element, None).unwrap();
 
         assert!(validate_tile_destination(&conn, "Gallery", "Gallery.preview-1.jpg").is_ok());
         assert!(validate_tile_destination(&conn, "Gallery", "Other.preview-1.jpg").is_err());
@@ -1269,7 +1269,7 @@ mod tests {
         })
         .to_string();
 
-        let block = index::PendingThumbUpgradeBlock {
+        let element = index::PendingThumbUpgradeElement {
             slug: "g".into(),
             media_file: None,
             thumbnail: None,
@@ -1278,7 +1278,7 @@ mod tests {
             preview_manifest: Some(manifest),
         };
 
-        let posters = resolve_tile_posters(&vault, &block, thumbnails::GeneratorEpoch::read(&vault));
+        let posters = resolve_tile_posters(&vault, &element, thumbnails::GeneratorEpoch::read(&vault));
         assert_eq!(posters.len(), 3);
         assert_eq!(posters[0].poster_name, "g.preview-1.jpg");
         assert_eq!(posters[0].kind, "video");
@@ -1307,7 +1307,7 @@ mod tests {
         })
         .to_string();
 
-        let block = index::PendingThumbUpgradeBlock {
+        let element = index::PendingThumbUpgradeElement {
             slug: "g".into(),
             media_file: None,
             thumbnail: None,
@@ -1316,7 +1316,7 @@ mod tests {
             preview_manifest: Some(manifest),
         };
 
-        assert!(resolve_tile_posters(&vault, &block, thumbnails::GeneratorEpoch::read(&vault)).is_empty());
+        assert!(resolve_tile_posters(&vault, &element, thumbnails::GeneratorEpoch::read(&vault)).is_empty());
     }
 
     /// A gallery tile the browser wrote as PNG (a transparent picture, rule
@@ -1344,7 +1344,7 @@ mod tests {
             "overflow_count": 0
         })
         .to_string();
-        let block = index::PendingThumbUpgradeBlock {
+        let element = index::PendingThumbUpgradeElement {
             slug: "g".into(),
             media_file: None,
             thumbnail: None,
@@ -1353,6 +1353,6 @@ mod tests {
             preview_manifest: Some(manifest),
         };
 
-        assert!(resolve_tile_posters(&vault, &block, thumbnails::GeneratorEpoch::read(&vault)).is_empty());
+        assert!(resolve_tile_posters(&vault, &element, thumbnails::GeneratorEpoch::read(&vault)).is_empty());
     }
 }

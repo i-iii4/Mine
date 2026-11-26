@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 const { font } = vi.hoisted(() => ({ font: { hash: "font-a" } }));
 
@@ -8,7 +8,7 @@ const { font } = vi.hoisted(() => ({ font: { hash: "font-a" } }));
 // font and the text itself.
 vi.mock("@/lib/fontMetrics", () => ({
   getFontHash: () => font.hash,
-  createFontMetricsCacheIdentity: (block: LightBlock) => ({
+  createFontMetricsCacheIdentity: (block: LightElement) => ({
     blockId: block.id,
     fontHash: font.hash,
     textHash: `${block.title}|${block.preview_text}`,
@@ -26,14 +26,14 @@ import {
   type WordMetricsLedger,
 } from "./wordMetrics";
 
-function card(id: number, overrides: Partial<LightBlock> = {}): LightBlock {
+function card(id: number, overrides: Partial<LightElement> = {}): LightElement {
   return lightBlock({ id, slug: `card-${id}`, title: `Title ${id}`, preview_text: `Text ${id}`, ...overrides });
 }
 
-const ids = (blocks: readonly LightBlock[]) => blocks.map((block) => block.id);
+const ids = (blocks: readonly LightElement[]) => blocks.map((block) => block.id);
 
 /** Plans `blocks` and records the widths of every card asked for. */
-function measure(ledger: WordMetricsLedger, blocks: LightBlock[]) {
+function measure(ledger: WordMetricsLedger, blocks: LightElement[]) {
   const plan = planWordMetrics(ledger, blocks);
   recordWordMetrics(ledger, plan, ids(plan.needsCompute));
   return plan;

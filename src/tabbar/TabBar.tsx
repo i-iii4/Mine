@@ -224,7 +224,7 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
   // ── Cards held over the bar (В86) ────────────────────────────────────────
   // The row makes room for one more tab, a placeholder with the held card's
   // title, at the slot under the pointer.
-  const cardGap = dropHover !== null && dropHover.item.kind === "cards" && dropHover.x !== null
+  const cardGap = dropHover !== null && dropHover.item.kind === "elements" && dropHover.x !== null
     ? { x: dropHover.x, title: dropHover.item.title }
     : null;
   const layoutCount = count + (cardGap === null ? 0 : 1);
@@ -257,7 +257,7 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
 
   // While cards are held over the bar the strip stays where the pointer has
   // it, scrolled by hand to reach a slot (В86).
-  const holdScroll = dropHover !== null && dropHover.item.kind === "cards";
+  const holdScroll = dropHover !== null && dropHover.item.kind === "elements";
   useLayoutEffect(() => {
     const strip = stripRef.current;
     if (!strip) return;

@@ -10,14 +10,14 @@ use std::collections::BTreeMap;
 use anyhow::{bail, Context, Result};
 use rusqlite::Connection;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 11;
+pub const CURRENT_SCHEMA_VERSION: i64 = 12;
 pub const GRAPH_LINK_INDEX_VERSION: i64 = 2;
 
-const BLOCK_COLUMNS: &[(&str, &str)] = &[
+const ELEMENT_COLUMNS: &[(&str, &str)] = &[
     ("id", "INTEGER"),
     ("slug", "TEXT"),
-    ("block_type", "TEXT"),
-    ("card_kind", "TEXT"),
+    ("frontmatter_type", "TEXT"),
+    ("element_kind", "TEXT"),
     ("title", "TEXT"),
     ("content_heading", "TEXT"),
     ("display_title", "TEXT"),
@@ -77,7 +77,7 @@ const SEARCH_STATE_COLUMNS: &[(&str, &str)] = &[
     ("source_revision", "INTEGER"),
     ("synced_source_revision", "INTEGER"),
 ];
-const BLOCK_TAG_COLUMNS: &[(&str, &str)] = &[("block_id", "INTEGER"), ("tag", "TEXT")];
+const ELEMENT_TAG_COLUMNS: &[(&str, &str)] = &[("element_id", "INTEGER"), ("tag", "TEXT")];
 const CHANNEL_COLUMNS: &[(&str, &str)] = &[
     ("id", "INTEGER"),
     ("tag", "TEXT"),
@@ -102,7 +102,7 @@ const COLLECTION_ORDER_RENAME_COLUMNS: &[(&str, &str)] = &[
 ];
 const LINK_COLUMNS: &[(&str, &str)] = &[("source_id", "INTEGER"), ("target_slug", "TEXT")];
 const SEARCH_DOCUMENT_STATE_COLUMNS: &[(&str, &str)] = &[
-    ("block_id", "INTEGER"),
+    ("element_id", "INTEGER"),
     ("slug", "TEXT"),
     ("document_hash", "TEXT"),
     ("updated_at", "TEXT"),
@@ -111,7 +111,7 @@ const SEARCH_DOCUMENT_STATE_COLUMNS: &[(&str, &str)] = &[
 const SEARCH_WORD_COLUMNS: &[(&str, &str)] = &[("chars", "INTEGER"), ("word", "TEXT")];
 const SEARCH_CHUNK_COLUMNS: &[(&str, &str)] = &[
     ("id", "INTEGER"),
-    ("block_id", "INTEGER"),
+    ("element_id", "INTEGER"),
     ("slug", "TEXT"),
     ("field", "TEXT"),
     ("chunk_index", "INTEGER"),
@@ -132,12 +132,12 @@ const SEARCH_EMBEDDING_COLUMNS: &[(&str, &str)] = &[
 const VAULT_CONFLICT_COLUMNS: &[(&str, &str)] = &[("path", "TEXT"), ("detected_at", "TEXT")];
 
 const REQUIRED_TABLE_COLUMNS: &[(&str, &[(&str, &str)])] = &[
-    ("blocks", BLOCK_COLUMNS),
+    ("elements", ELEMENT_COLUMNS),
     ("source_index_state", SOURCE_INDEX_STATE_COLUMNS),
     ("source_dependency_names", SOURCE_DEPENDENCY_NAME_COLUMNS),
     ("projection_state", PROJECTION_STATE_COLUMNS),
     ("search_state", SEARCH_STATE_COLUMNS),
-    ("block_tags", BLOCK_TAG_COLUMNS),
+    ("element_tags", ELEMENT_TAG_COLUMNS),
     ("channels", CHANNEL_COLUMNS),
     ("wikilinks", LINK_COLUMNS),
     ("related_note_links", LINK_COLUMNS),
@@ -151,44 +151,44 @@ const REQUIRED_TABLE_COLUMNS: &[(&str, &[(&str, &str)])] = &[
 ];
 
 const REQUIRED_INDEXES: &[&str] = &[
-    "idx_blocks_saved_at",
-    "idx_blocks_type",
-    "idx_blocks_card_kind",
-    "idx_block_tags_tag",
-    "idx_block_tags_block_id",
+    "idx_elements_saved_at",
+    "idx_elements_type",
+    "idx_elements_element_kind",
+    "idx_element_tags_tag",
+    "idx_element_tags_element_id",
     "idx_related_note_links_target",
-    "idx_search_chunks_block",
+    "idx_search_chunks_element",
     "idx_search_chunks_slug",
     "idx_search_embeddings_model",
-    "idx_blocks_note_name",
-    "idx_blocks_extraction_source_name",
-    "idx_blocks_association_author",
-    "idx_blocks_association_site",
-    "idx_blocks_association_address",
+    "idx_elements_note_name",
+    "idx_elements_extraction_source_name",
+    "idx_elements_association_author",
+    "idx_elements_association_site",
+    "idx_elements_association_address",
     "idx_source_dependency_names_slug",
-    "idx_blocks_feed_newest",
-    "idx_blocks_feed_oldest",
-    "idx_blocks_author_feed_newest",
-    "idx_blocks_author_feed_oldest",
+    "idx_elements_feed_newest",
+    "idx_elements_feed_oldest",
+    "idx_elements_author_feed_newest",
+    "idx_elements_author_feed_oldest",
     "idx_channels_source_slug",
 ];
 
 const REQUIRED_TRIGGERS: &[&str] = &[
-    "blocks_ai",
-    "blocks_ad",
-    "blocks_au",
-    "projection_blocks_ai",
-    "projection_blocks_au",
-    "projection_blocks_ad",
+    "elements_ai",
+    "elements_ad",
+    "elements_au",
+    "projection_elements_ai",
+    "projection_elements_au",
+    "projection_elements_ad",
     "projection_channels_ai",
     "projection_channels_au",
     "projection_channels_ad",
     "projection_source_state_ai",
     "projection_source_state_au",
     "projection_source_state_ad",
-    "projection_block_tags_ai",
-    "projection_block_tags_au",
-    "projection_block_tags_ad",
+    "projection_element_tags_ai",
+    "projection_element_tags_au",
+    "projection_element_tags_ad",
     "search_documents_ai",
     "search_documents_au",
     "search_documents_ad",
@@ -238,6 +238,14 @@ pub fn migrate_and_validate(conn: &Connection) -> Result<()> {
                 9 => migrate_v8_to_v9(conn)?,
                 10 => migrate_v9_to_v10(conn)?,
                 11 => migrate_v10_to_v11(conn)?,
+                // Version 12 gave the tables, columns, indexes and triggers of
+                // an element its one name (SPEC_ELEMENT_NAMING.md, ЭН4). The
+                // steps above already write the new names, and a database of
+                // an earlier version is never migrated to it: it stays in its
+                // own index generation and is retired with it (SPEC_STORAGE.md,
+                // «Поколения и восстановление индекса»). The step has nothing
+                // left to do.
+                12 => {}
                 _ => bail!("missing SQLite migration implementation for version {target}"),
             }
             conn.pragma_update(None, "user_version", target)
@@ -272,11 +280,11 @@ fn user_version(conn: &Connection) -> Result<i64> {
 
 fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
     conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS blocks (
+        "CREATE TABLE IF NOT EXISTS elements (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             slug TEXT UNIQUE NOT NULL,
-            block_type TEXT NOT NULL,
-            card_kind TEXT NOT NULL DEFAULT 'media',
+            frontmatter_type TEXT NOT NULL,
+            element_kind TEXT NOT NULL DEFAULT 'media',
             title TEXT,
             content_heading TEXT,
             display_title TEXT,
@@ -314,25 +322,25 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
             indexed_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
 
-        DROP TRIGGER IF EXISTS blocks_ai;
-        DROP TRIGGER IF EXISTS blocks_ad;
-        DROP TRIGGER IF EXISTS blocks_au;
-        DROP TRIGGER IF EXISTS projection_blocks_ai;
-        DROP TRIGGER IF EXISTS projection_blocks_au;
-        DROP TRIGGER IF EXISTS projection_blocks_ad;
+        DROP TRIGGER IF EXISTS elements_ai;
+        DROP TRIGGER IF EXISTS elements_ad;
+        DROP TRIGGER IF EXISTS elements_au;
+        DROP TRIGGER IF EXISTS projection_elements_ai;
+        DROP TRIGGER IF EXISTS projection_elements_au;
+        DROP TRIGGER IF EXISTS projection_elements_ad;
         DROP TRIGGER IF EXISTS projection_channels_ai;
         DROP TRIGGER IF EXISTS projection_channels_au;
         DROP TRIGGER IF EXISTS projection_channels_ad;
         DROP TRIGGER IF EXISTS projection_source_state_ai;
         DROP TRIGGER IF EXISTS projection_source_state_au;
         DROP TRIGGER IF EXISTS projection_source_state_ad;
-        DROP TRIGGER IF EXISTS projection_block_tags_ai;
-        DROP TRIGGER IF EXISTS projection_block_tags_au;
-        DROP TRIGGER IF EXISTS projection_block_tags_ad;",
+        DROP TRIGGER IF EXISTS projection_element_tags_ai;
+        DROP TRIGGER IF EXISTS projection_element_tags_au;
+        DROP TRIGGER IF EXISTS projection_element_tags_ad;",
     )
     .context("failed to establish SQLite v1 baseline")?;
 
-    validate_legacy_block_baseline(conn)?;
+    validate_legacy_element_baseline(conn)?;
     add_column_if_missing(conn, "title", "TEXT")?;
     add_column_if_missing(conn, "description", "TEXT")?;
     add_column_if_missing(conn, "url", "TEXT")?;
@@ -366,27 +374,27 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
     add_column_if_missing(conn, "origin", "TEXT")?;
     add_column_if_missing(conn, "index_warning", "TEXT")?;
     add_column_if_missing(conn, "body_hash", "TEXT")?;
-    let card_kind_added =
-        add_column_if_missing(conn, "card_kind", "TEXT NOT NULL DEFAULT 'media'")?;
+    let element_kind_added =
+        add_column_if_missing(conn, "element_kind", "TEXT NOT NULL DEFAULT 'media'")?;
 
-    if card_kind_added {
+    if element_kind_added {
         conn.execute_batch(
-            "UPDATE blocks
-             SET card_kind = CASE
-                WHEN block_type = 'channel' THEN 'channel'
+            "UPDATE elements
+             SET element_kind = CASE
+                WHEN frontmatter_type = 'channel' THEN 'channel'
                 WHEN trim(coalesce(body, '')) != '' THEN 'article'
                 WHEN media_file IS NOT NULL THEN 'media'
-                WHEN url IS NOT NULL OR block_type = 'link' THEN 'link'
-                WHEN block_type IN ('image', 'video', 'file') THEN 'media'
+                WHEN url IS NOT NULL OR frontmatter_type = 'link' THEN 'link'
+                WHEN frontmatter_type IN ('image', 'video', 'file') THEN 'media'
                 ELSE 'article'
              END;",
         )
-        .context("failed to backfill blocks.card_kind")?;
+        .context("failed to backfill elements.element_kind")?;
     }
 
     conn.execute_batch(
-        "UPDATE blocks SET indexed_at = datetime('now') WHERE indexed_at IS NULL;
-         UPDATE blocks SET preview_state = 'stale'
+        "UPDATE elements SET indexed_at = datetime('now') WHERE indexed_at IS NULL;
+         UPDATE elements SET preview_state = 'stale'
          WHERE preview_state IS NULL
             OR preview_state NOT IN ('missing', 'stale', 'ready', 'failed');
 
@@ -403,17 +411,17 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
         );
         INSERT OR IGNORE INTO projection_state (singleton, generation) VALUES (1, 0);
 
-        CREATE INDEX IF NOT EXISTS idx_blocks_saved_at ON blocks(saved_at DESC);
-        CREATE INDEX IF NOT EXISTS idx_blocks_type ON blocks(block_type);
-        CREATE INDEX IF NOT EXISTS idx_blocks_card_kind ON blocks(card_kind);
+        CREATE INDEX IF NOT EXISTS idx_elements_saved_at ON elements(saved_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_elements_type ON elements(frontmatter_type);
+        CREATE INDEX IF NOT EXISTS idx_elements_element_kind ON elements(element_kind);
 
-        CREATE TABLE IF NOT EXISTS block_tags (
-            block_id INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+        CREATE TABLE IF NOT EXISTS element_tags (
+            element_id INTEGER NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
             tag TEXT NOT NULL,
-            PRIMARY KEY (block_id, tag)
+            PRIMARY KEY (element_id, tag)
         );
-        CREATE INDEX IF NOT EXISTS idx_block_tags_tag ON block_tags(tag);
-        CREATE INDEX IF NOT EXISTS idx_block_tags_block_id ON block_tags(block_id);
+        CREATE INDEX IF NOT EXISTS idx_element_tags_tag ON element_tags(tag);
+        CREATE INDEX IF NOT EXISTS idx_element_tags_element_id ON element_tags(element_id);
 
         CREATE TABLE IF NOT EXISTS channels (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -426,20 +434,20 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
             created_at TEXT NOT NULL
         );
 
-        CREATE VIRTUAL TABLE IF NOT EXISTS blocks_fts USING fts5(
+        CREATE VIRTUAL TABLE IF NOT EXISTS elements_fts USING fts5(
             title, description, body,
-            content='blocks',
+            content='elements',
             content_rowid='id'
         );
 
         CREATE TABLE IF NOT EXISTS wikilinks (
-            source_id INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+            source_id INTEGER NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
             target_slug TEXT NOT NULL,
             PRIMARY KEY (source_id, target_slug)
         );
 
         CREATE TABLE IF NOT EXISTS related_note_links (
-            source_id INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+            source_id INTEGER NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
             target_slug TEXT NOT NULL,
             PRIMARY KEY (source_id, target_slug)
         );
@@ -447,7 +455,7 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
             ON related_note_links(target_slug);
 
         CREATE TABLE IF NOT EXISTS search_document_state (
-            block_id INTEGER PRIMARY KEY REFERENCES blocks(id) ON DELETE CASCADE,
+            element_id INTEGER PRIMARY KEY REFERENCES elements(id) ON DELETE CASCADE,
             slug TEXT NOT NULL,
             document_hash TEXT NOT NULL,
             updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -455,7 +463,7 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
 
         CREATE TABLE IF NOT EXISTS search_chunks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            block_id INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+            element_id INTEGER NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
             slug TEXT NOT NULL,
             field TEXT NOT NULL,
             chunk_index INTEGER NOT NULL,
@@ -464,9 +472,9 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
             end_char INTEGER NOT NULL,
             text_hash TEXT NOT NULL,
             updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-            UNIQUE(block_id, field, chunk_index)
+            UNIQUE(element_id, field, chunk_index)
         );
-        CREATE INDEX IF NOT EXISTS idx_search_chunks_block ON search_chunks(block_id);
+        CREATE INDEX IF NOT EXISTS idx_search_chunks_element ON search_chunks(element_id);
         CREATE INDEX IF NOT EXISTS idx_search_chunks_slug ON search_chunks(slug);
 
         CREATE TABLE IF NOT EXISTS search_embeddings (
@@ -494,8 +502,8 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
     .context("failed to create SQLite v1 tables and indexes")?;
 
     conn.execute_batch(
-        "CREATE TRIGGER blocks_ai AFTER INSERT ON blocks BEGIN
-            INSERT INTO blocks_fts(rowid, title, description, body)
+        "CREATE TRIGGER elements_ai AFTER INSERT ON elements BEGIN
+            INSERT INTO elements_fts(rowid, title, description, body)
             VALUES (
                 new.id,
                 trim(
@@ -508,8 +516,8 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
             );
         END;
 
-        CREATE TRIGGER blocks_ad AFTER DELETE ON blocks BEGIN
-            INSERT INTO blocks_fts(blocks_fts, rowid, title, description, body)
+        CREATE TRIGGER elements_ad AFTER DELETE ON elements BEGIN
+            INSERT INTO elements_fts(elements_fts, rowid, title, description, body)
             VALUES (
                 'delete',
                 old.id,
@@ -523,10 +531,10 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
             );
         END;
 
-        CREATE TRIGGER blocks_au
+        CREATE TRIGGER elements_au
         AFTER UPDATE OF title, display_title, fallback_label, description, body
-        ON blocks BEGIN
-            INSERT INTO blocks_fts(blocks_fts, rowid, title, description, body)
+        ON elements BEGIN
+            INSERT INTO elements_fts(elements_fts, rowid, title, description, body)
             VALUES (
                 'delete',
                 old.id,
@@ -538,7 +546,7 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
                 old.description,
                 old.body
             );
-            INSERT INTO blocks_fts(rowid, title, description, body)
+            INSERT INTO elements_fts(rowid, title, description, body)
             VALUES (
                 new.id,
                 trim(
@@ -551,13 +559,13 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
             );
         END;
 
-        CREATE TRIGGER projection_blocks_ai AFTER INSERT ON blocks BEGIN
+        CREATE TRIGGER projection_elements_ai AFTER INSERT ON elements BEGIN
             UPDATE projection_state SET generation = generation + 1 WHERE singleton = 1;
         END;
-        CREATE TRIGGER projection_blocks_au AFTER UPDATE ON blocks BEGIN
+        CREATE TRIGGER projection_elements_au AFTER UPDATE ON elements BEGIN
             UPDATE projection_state SET generation = generation + 1 WHERE singleton = 1;
         END;
-        CREATE TRIGGER projection_blocks_ad AFTER DELETE ON blocks BEGIN
+        CREATE TRIGGER projection_elements_ad AFTER DELETE ON elements BEGIN
             UPDATE projection_state SET generation = generation + 1 WHERE singleton = 1;
         END;
         CREATE TRIGGER projection_channels_ai AFTER INSERT ON channels BEGIN
@@ -578,17 +586,17 @@ fn migrate_v0_to_v1(conn: &Connection) -> Result<()> {
         CREATE TRIGGER projection_source_state_ad AFTER DELETE ON source_index_state BEGIN
             UPDATE projection_state SET generation = generation + 1 WHERE singleton = 1;
         END;
-        CREATE TRIGGER projection_block_tags_ai AFTER INSERT ON block_tags BEGIN
+        CREATE TRIGGER projection_element_tags_ai AFTER INSERT ON element_tags BEGIN
             UPDATE projection_state SET generation = generation + 1 WHERE singleton = 1;
         END;
-        CREATE TRIGGER projection_block_tags_au AFTER UPDATE ON block_tags BEGIN
+        CREATE TRIGGER projection_element_tags_au AFTER UPDATE ON element_tags BEGIN
             UPDATE projection_state SET generation = generation + 1 WHERE singleton = 1;
         END;
-        CREATE TRIGGER projection_block_tags_ad AFTER DELETE ON block_tags BEGIN
+        CREATE TRIGGER projection_element_tags_ad AFTER DELETE ON element_tags BEGIN
             UPDATE projection_state SET generation = generation + 1 WHERE singleton = 1;
         END;
 
-        INSERT INTO blocks_fts(blocks_fts) VALUES ('rebuild');",
+        INSERT INTO elements_fts(elements_fts) VALUES ('rebuild');",
     )
     .context("failed to create SQLite v1 triggers and rebuild FTS")?;
 
@@ -638,13 +646,13 @@ fn migrate_v1_to_v2(conn: &Connection) -> Result<()> {
 /// Drop video preview manifests that were written without dimensions.
 ///
 /// Those manifests are why a portrait clip was cropped to landscape: the feed
-/// derives a card's aspect ratio from them and falls back to 16/9 when they say
+/// derives an element's aspect ratio from them and falls back to 16/9 when they say
 /// nothing. Clearing the column marks them for the regular backfill, which
 /// rewrites them from the indexed media dimensions on the next preview pass.
 /// Manifests that already carry dimensions are left alone.
 fn migrate_v2_to_v3(conn: &Connection) -> Result<()> {
     conn.execute(
-        "UPDATE blocks
+        "UPDATE elements
             SET preview_manifest = NULL
           WHERE preview_manifest IS NOT NULL
             AND json_extract(preview_manifest, '$.kind') = 'video_poster'
@@ -663,29 +671,29 @@ fn migrate_v3_to_v4(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Card association columns (SPEC_ELEMENT_ASSOCIATIONS.md, «Модель данных»).
+/// Element association columns (SPEC_ELEMENT_ASSOCIATIONS.md, «Модель данных»).
 /// Existing rows keep them empty until `backfill_association_index` reads
 /// their notes; until then no association is shown, none is wrong.
 fn migrate_v5_to_v6(conn: &Connection) -> Result<()> {
     conn.execute_batch(
-        "ALTER TABLE blocks ADD COLUMN note_name TEXT;
-         ALTER TABLE blocks ADD COLUMN extraction_source_name TEXT;
-         ALTER TABLE blocks ADD COLUMN association_author TEXT;
-         ALTER TABLE blocks ADD COLUMN association_author_key TEXT;
-         ALTER TABLE blocks ADD COLUMN association_site TEXT;
-         ALTER TABLE blocks ADD COLUMN association_address TEXT;
-         ALTER TABLE blocks ADD COLUMN association_index_version INTEGER;
-         CREATE INDEX idx_blocks_note_name ON blocks(note_name);
-         CREATE INDEX idx_blocks_extraction_source_name ON blocks(extraction_source_name)
+        "ALTER TABLE elements ADD COLUMN note_name TEXT;
+         ALTER TABLE elements ADD COLUMN extraction_source_name TEXT;
+         ALTER TABLE elements ADD COLUMN association_author TEXT;
+         ALTER TABLE elements ADD COLUMN association_author_key TEXT;
+         ALTER TABLE elements ADD COLUMN association_site TEXT;
+         ALTER TABLE elements ADD COLUMN association_address TEXT;
+         ALTER TABLE elements ADD COLUMN association_index_version INTEGER;
+         CREATE INDEX idx_elements_note_name ON elements(note_name);
+         CREATE INDEX idx_elements_extraction_source_name ON elements(extraction_source_name)
              WHERE extraction_source_name IS NOT NULL;
-         CREATE INDEX idx_blocks_association_author ON blocks(association_author_key, saved_at)
+         CREATE INDEX idx_elements_association_author ON elements(association_author_key, saved_at)
              WHERE association_author_key IS NOT NULL;
-         CREATE INDEX idx_blocks_association_site ON blocks(association_site, saved_at)
+         CREATE INDEX idx_elements_association_site ON elements(association_site, saved_at)
              WHERE association_site IS NOT NULL;
-         CREATE INDEX idx_blocks_association_address ON blocks(association_address, saved_at)
+         CREATE INDEX idx_elements_association_address ON elements(association_address, saved_at)
              WHERE association_address IS NOT NULL;",
     )
-    .context("failed to add card association columns")?;
+    .context("failed to add element association columns")?;
     Ok(())
 }
 
@@ -712,10 +720,10 @@ fn migrate_v6_to_v7(conn: &Connection) -> Result<()> {
 /// `search_word_chunks` names the chunks of each word; `search_metadata_terms`
 /// holds the words of the author and address chunks. Both FTS5 tables keep no
 /// content and are keyed by the chunk's id, so a deleted chunk takes its row
-/// out with one trigger, also when it goes with its deleted card. Their
+/// out with one trigger, also when it goes with its deleted element. Their
 /// `ascii` tokenizer leaves the words the search engine writes untouched.
 ///
-/// `search_document_state.source_stamp` is the stamp of the card fields a
+/// `search_document_state.source_stamp` is the stamp of the element fields a
 /// document was built from. `search_state.source_revision` counts the changes
 /// of those fields, and `synced_source_revision` is the count the documents
 /// were last compared at: while both are equal a search compares nothing.
@@ -743,13 +751,13 @@ fn migrate_v7_to_v8(conn: &Connection) -> Result<()> {
              DELETE FROM search_word_chunks WHERE rowid = old.id;
              DELETE FROM search_metadata_terms WHERE rowid = old.id;
          END;
-         CREATE TRIGGER search_source_ai AFTER INSERT ON blocks BEGIN
+         CREATE TRIGGER search_source_ai AFTER INSERT ON elements BEGIN
              UPDATE search_state SET source_revision = source_revision + 1 WHERE singleton = 1;
          END;
          CREATE TRIGGER search_source_au
-         AFTER UPDATE OF slug, card_kind, description, author, url, body_hash ON blocks
+         AFTER UPDATE OF slug, element_kind, description, author, url, body_hash ON elements
          WHEN old.slug IS NOT new.slug
-              OR old.card_kind IS NOT new.card_kind
+              OR old.element_kind IS NOT new.element_kind
               OR old.description IS NOT new.description
               OR old.author IS NOT new.author
               OR old.url IS NOT new.url
@@ -799,21 +807,21 @@ fn migrate_v8_to_v9(conn: &Connection) -> Result<()> {
 /// The feed's order read through an index (SPEC_STORAGE.md, «Страница ленты
 /// по ключу»; `AUDIT_PERFORMANCE.md`, Л4).
 ///
-/// A page of the feed is the cards after a place in the feed's order
+/// A page of the feed is the elements after a place in the feed's order
 /// (`FeedOrder::order_by`): the save date, then the name without regard to
 /// ASCII case, then the name. Until this version no index held that order,
 /// and every page walked the whole table and sorted it. Each index holds the
-/// order of one direction, for the cards alone (collection pages are no
-/// cards of the feed): the date runs one way or the other while the name
+/// order of one direction, for the elements alone (collection pages are no
+/// elements of the feed): the date runs one way or the other while the name
 /// runs the same way in both, so one index read backwards cannot serve the
 /// second direction. The author's feed has the same two behind the author's
-/// key, for the cards that have an author: without that condition the open
-/// card's group of a site, which asks for cards with no author in the feed's
-/// order, was read through the author's index, every card without an author
-/// in turn. `idx_blocks_association_author` stays for the open card's
+/// key, for the elements that have an author: without that condition the open
+/// element's group of a site, which asks for elements with no author in the feed's
+/// order, was read through the author's index, every element without an author
+/// in turn. `idx_elements_association_author` stays for the open element's
 /// groups.
 ///
-/// `idx_channels_source_slug`: a card's link names a collection's page by
+/// `idx_channels_source_slug`: an element's link names a collection's page by
 /// the page's ref or by its path (`collection_membership_join_sql`). The ref
 /// had an index and the path had none, so every row of the feed went
 /// through every collection page of the space for each of its links to find
@@ -821,18 +829,18 @@ fn migrate_v8_to_v9(conn: &Connection) -> Result<()> {
 /// pages looked at for one page of the feed.
 fn migrate_v9_to_v10(conn: &Connection) -> Result<()> {
     conn.execute_batch(
-        "CREATE INDEX idx_blocks_feed_newest
-             ON blocks(saved_at DESC, slug COLLATE NOCASE, slug)
-             WHERE card_kind != 'channel';
-         CREATE INDEX idx_blocks_feed_oldest
-             ON blocks(saved_at, slug COLLATE NOCASE, slug)
-             WHERE card_kind != 'channel';
-         CREATE INDEX idx_blocks_author_feed_newest
-             ON blocks(association_author_key, saved_at DESC, slug COLLATE NOCASE, slug)
-             WHERE card_kind != 'channel' AND association_author_key IS NOT NULL;
-         CREATE INDEX idx_blocks_author_feed_oldest
-             ON blocks(association_author_key, saved_at, slug COLLATE NOCASE, slug)
-             WHERE card_kind != 'channel' AND association_author_key IS NOT NULL;
+        "CREATE INDEX idx_elements_feed_newest
+             ON elements(saved_at DESC, slug COLLATE NOCASE, slug)
+             WHERE element_kind != 'channel';
+         CREATE INDEX idx_elements_feed_oldest
+             ON elements(saved_at, slug COLLATE NOCASE, slug)
+             WHERE element_kind != 'channel';
+         CREATE INDEX idx_elements_author_feed_newest
+             ON elements(association_author_key, saved_at DESC, slug COLLATE NOCASE, slug)
+             WHERE element_kind != 'channel' AND association_author_key IS NOT NULL;
+         CREATE INDEX idx_elements_author_feed_oldest
+             ON elements(association_author_key, saved_at, slug COLLATE NOCASE, slug)
+             WHERE element_kind != 'channel' AND association_author_key IS NOT NULL;
          CREATE INDEX idx_channels_source_slug ON channels(source_slug);",
     )
     .context("failed to index the feed's order")?;
@@ -869,20 +877,20 @@ fn migrate_v10_to_v11(conn: &Connection) -> Result<()> {
 }
 
 fn add_column_if_missing(conn: &Connection, name: &str, declaration: &str) -> Result<bool> {
-    if block_columns(conn)?.contains_key(name) {
+    if element_columns(conn)?.contains_key(name) {
         return Ok(false);
     }
-    let sql = format!("ALTER TABLE blocks ADD COLUMN {name} {declaration}");
+    let sql = format!("ALTER TABLE elements ADD COLUMN {name} {declaration}");
     conn.execute_batch(&sql)
-        .with_context(|| format!("failed to add blocks.{name}"))?;
+        .with_context(|| format!("failed to add elements.{name}"))?;
     Ok(true)
 }
 
-fn validate_legacy_block_baseline(conn: &Connection) -> Result<()> {
-    let columns = block_columns(conn)?;
-    for required in ["id", "slug", "block_type", "saved_at", "body"] {
+fn validate_legacy_element_baseline(conn: &Connection) -> Result<()> {
+    let columns = element_columns(conn)?;
+    for required in ["id", "slug", "frontmatter_type", "saved_at", "body"] {
         if !columns.contains_key(required) {
-            bail!("legacy SQLite blocks table is missing required column {required}");
+            bail!("legacy SQLite elements table is missing required column {required}");
         }
     }
     Ok(())
@@ -913,7 +921,7 @@ pub(crate) fn validate_schema(conn: &Connection) -> Result<()> {
         .context("failed to validate index build state")?;
     validate_table_columns(
         conn,
-        "blocks_fts",
+        "elements_fts",
         &[("title", ""), ("description", ""), ("body", "")],
     )?;
     validate_table_columns(conn, "search_word_chunks", &[("words", "")])?;
@@ -985,8 +993,8 @@ fn validate_schema_object(conn: &Connection, object_type: &str, name: &str) -> R
     Ok(())
 }
 
-fn block_columns(conn: &Connection) -> Result<BTreeMap<String, String>> {
-    table_columns(conn, "blocks")
+fn element_columns(conn: &Connection) -> Result<BTreeMap<String, String>> {
+    table_columns(conn, "elements")
 }
 
 fn table_columns(conn: &Connection, table: &str) -> Result<BTreeMap<String, String>> {
@@ -1003,7 +1011,7 @@ fn table_columns(conn: &Connection, table: &str) -> Result<BTreeMap<String, Stri
 
 pub(crate) fn backfill_graph_link_index(conn: &Connection) -> Result<()> {
     let pending: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM blocks
+        "SELECT COUNT(*) FROM elements
          WHERE graph_link_index_version IS NULL OR graph_link_index_version != ?1",
         [GRAPH_LINK_INDEX_VERSION],
         |row| row.get(0),
@@ -1016,7 +1024,7 @@ pub(crate) fn backfill_graph_link_index(conn: &Connection) -> Result<()> {
     let rows = {
         let mut stmt = tx.prepare(
             "SELECT id, body, related_notes
-             FROM blocks
+             FROM elements
              WHERE graph_link_index_version IS NULL OR graph_link_index_version != ?1",
         )?;
         let rows = stmt.query_map([GRAPH_LINK_INDEX_VERSION], |row| {
@@ -1029,16 +1037,16 @@ pub(crate) fn backfill_graph_link_index(conn: &Connection) -> Result<()> {
         rows.collect::<rusqlite::Result<Vec<_>>>()?
     };
 
-    for (block_id, body, raw_related) in rows {
-        tx.execute("DELETE FROM wikilinks WHERE source_id = ?1", [block_id])?;
+    for (element_id, body, raw_related) in rows {
+        tx.execute("DELETE FROM wikilinks WHERE source_id = ?1", [element_id])?;
         tx.execute(
             "DELETE FROM related_note_links WHERE source_id = ?1",
-            [block_id],
+            [element_id],
         )?;
-        for target in crate::domain::block::extract_note_wikilinks(&body) {
+        for target in crate::domain::element::extract_note_wikilinks(&body) {
             tx.execute(
                 "INSERT OR IGNORE INTO wikilinks (source_id, target_slug) VALUES (?1, ?2)",
-                rusqlite::params![block_id, target],
+                rusqlite::params![element_id, target],
             )?;
         }
         let related = raw_related
@@ -1049,12 +1057,12 @@ pub(crate) fn backfill_graph_link_index(conn: &Connection) -> Result<()> {
             tx.execute(
                 "INSERT OR IGNORE INTO related_note_links (source_id, target_slug)
                  VALUES (?1, ?2)",
-                rusqlite::params![block_id, target],
+                rusqlite::params![element_id, target],
             )?;
         }
         tx.execute(
-            "UPDATE blocks SET graph_link_index_version = ?2 WHERE id = ?1",
-            rusqlite::params![block_id, GRAPH_LINK_INDEX_VERSION],
+            "UPDATE elements SET graph_link_index_version = ?2 WHERE id = ?1",
+            rusqlite::params![element_id, GRAPH_LINK_INDEX_VERSION],
         )?;
     }
     tx.commit()?;
@@ -1125,7 +1133,7 @@ mod tests {
         conn.pragma_update(None, "user_version", 4).unwrap();
         conn.execute_batch("COMMIT").unwrap();
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, saved_at, author, url)
+            "INSERT INTO elements (slug, frontmatter_type, saved_at, author, url)
              VALUES ('Cards/Post', 'article', '2026-01-01T00:00:00Z', '@a', 'https://x.com/a/status/1')",
             [],
         )
@@ -1137,7 +1145,7 @@ mod tests {
         let (author, version): (Option<String>, Option<i64>) = conn
             .query_row(
                 "SELECT association_author_key, association_index_version
-                 FROM blocks WHERE slug = 'Cards/Post'",
+                 FROM elements WHERE slug = 'Cards/Post'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -1197,7 +1205,7 @@ mod tests {
     fn a_schema_without_an_association_index_is_refused() {
         let conn = Connection::open_in_memory().unwrap();
         migrate_and_validate(&conn).unwrap();
-        conn.execute_batch("DROP INDEX idx_blocks_association_author").unwrap();
+        conn.execute_batch("DROP INDEX idx_elements_association_author").unwrap();
         assert!(validate_schema(&conn).is_err());
     }
 
@@ -1220,7 +1228,7 @@ mod tests {
         ];
         for (slug, manifest) in rows {
             conn.execute(
-                "INSERT INTO blocks (slug, block_type, saved_at, body, preview_manifest)
+                "INSERT INTO elements (slug, frontmatter_type, saved_at, body, preview_manifest)
                  VALUES (?1, 'article', '2026-01-01T00:00:00Z', '', ?2)",
                 rusqlite::params![slug, manifest],
             )
@@ -1231,7 +1239,7 @@ mod tests {
 
         let cleared = |slug: &str| -> bool {
             conn.query_row(
-                "SELECT preview_manifest IS NULL FROM blocks WHERE slug = ?1",
+                "SELECT preview_manifest IS NULL FROM elements WHERE slug = ?1",
                 [slug],
                 |row| row.get::<_, bool>(0),
             )
@@ -1250,8 +1258,8 @@ mod tests {
         conn.execute_batch("PRAGMA foreign_keys = ON").unwrap();
         migrate_and_validate(&conn).unwrap();
         conn.execute(
-            "INSERT INTO blocks (
-                slug, block_type, card_kind, saved_at, body, related_notes,
+            "INSERT INTO elements (
+                slug, frontmatter_type, element_kind, saved_at, body, related_notes,
                 graph_link_index_version
              ) VALUES (
                 'source', 'article', 'article', '2026-07-25T00:00:00Z',
@@ -1261,11 +1269,11 @@ mod tests {
             [GRAPH_LINK_INDEX_VERSION - 1],
         )
         .unwrap();
-        let block_id = conn.last_insert_rowid();
+        let element_id = conn.last_insert_rowid();
         conn.execute(
             "INSERT INTO wikilinks (source_id, target_slug)
              VALUES (?1, 'image #1.jpg|Caption')",
-            [block_id],
+            [element_id],
         )
         .unwrap();
 
@@ -1277,7 +1285,7 @@ mod tests {
                  WHERE source_id = ?1 ORDER BY target_slug",
             )
             .unwrap()
-            .query_map([block_id], |row| row.get::<_, String>(0))
+            .query_map([element_id], |row| row.get::<_, String>(0))
             .unwrap()
             .collect::<rusqlite::Result<Vec<_>>>()
             .unwrap();
@@ -1288,15 +1296,15 @@ mod tests {
                  WHERE source_id = ?1 ORDER BY target_slug",
             )
             .unwrap()
-            .query_map([block_id], |row| row.get::<_, String>(0))
+            .query_map([element_id], |row| row.get::<_, String>(0))
             .unwrap()
             .collect::<rusqlite::Result<Vec<_>>>()
             .unwrap();
         assert_eq!(related_targets, vec!["Related"]);
         assert_eq!(
             conn.query_row(
-                "SELECT graph_link_index_version FROM blocks WHERE id = ?1",
-                [block_id],
+                "SELECT graph_link_index_version FROM elements WHERE id = ?1",
+                [element_id],
                 |row| row.get::<_, i64>(0),
             )
             .unwrap(),
@@ -1308,11 +1316,11 @@ mod tests {
     fn incompatible_legacy_column_rolls_back_every_schema_change() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
-            "CREATE TABLE blocks (
+            "CREATE TABLE elements (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 slug TEXT UNIQUE NOT NULL,
-                block_type TEXT NOT NULL,
-                card_kind INTEGER,
+                frontmatter_type TEXT NOT NULL,
+                element_kind INTEGER,
                 saved_at TEXT NOT NULL,
                 body TEXT DEFAULT ''
             );",
@@ -1321,9 +1329,9 @@ mod tests {
 
         let error = migrate_and_validate(&conn).unwrap_err().to_string();
 
-        assert!(error.contains("blocks.card_kind has type INTEGER, expected TEXT"));
+        assert!(error.contains("elements.element_kind has type INTEGER, expected TEXT"));
         assert_eq!(user_version(&conn).unwrap(), 0);
-        assert!(!block_columns(&conn).unwrap().contains_key("first_image"));
+        assert!(!element_columns(&conn).unwrap().contains_key("first_image"));
     }
 
     #[test]
@@ -1336,23 +1344,23 @@ mod tests {
         conn.execute_batch("COMMIT").unwrap();
 
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, card_kind, saved_at, body)
+            "INSERT INTO elements (slug, frontmatter_type, element_kind, saved_at, body)
              VALUES ('legacy-search', 'article', 'article', '2026-07-11T00:00:00Z', 'body')",
             [],
         )
         .unwrap();
-        let block_id = conn.last_insert_rowid();
+        let element_id = conn.last_insert_rowid();
         conn.execute(
-            "INSERT INTO search_document_state (block_id, slug, document_hash)
+            "INSERT INTO search_document_state (element_id, slug, document_hash)
              VALUES (?1, 'legacy-search', 'document-hash')",
-            [block_id],
+            [element_id],
         )
         .unwrap();
         conn.execute(
             "INSERT INTO search_chunks (
-                block_id, slug, field, chunk_index, text, start_char, end_char, text_hash
+                element_id, slug, field, chunk_index, text, start_char, end_char, text_hash
              ) VALUES (?1, 'legacy-search', 'body', 0, 'legacy text', 0, 11, 'text-hash')",
-            [block_id],
+            [element_id],
         )
         .unwrap();
         assert_eq!(
@@ -1424,23 +1432,23 @@ mod tests {
         conn.pragma_update(None, "user_version", 7).unwrap();
         conn.execute_batch("COMMIT").unwrap();
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, card_kind, saved_at, body, body_hash)
+            "INSERT INTO elements (slug, frontmatter_type, element_kind, saved_at, body, body_hash)
              VALUES ('legacy-search', 'article', 'article', '2026-07-11T00:00:00Z', 'body', 'hash-1')",
             [],
         )
         .unwrap();
-        let block_id = conn.last_insert_rowid();
+        let element_id = conn.last_insert_rowid();
         conn.execute(
-            "INSERT INTO search_document_state (block_id, slug, document_hash)
+            "INSERT INTO search_document_state (element_id, slug, document_hash)
              VALUES (?1, 'legacy-search', 'document-hash')",
-            [block_id],
+            [element_id],
         )
         .unwrap();
         conn.execute(
             "INSERT INTO search_chunks (
-                block_id, slug, field, chunk_index, text, start_char, end_char, text_hash
+                element_id, slug, field, chunk_index, text, start_char, end_char, text_hash
              ) VALUES (?1, 'legacy-search', 'body', 0, 'legacy text', 0, 11, 'text-hash')",
-            [block_id],
+            [element_id],
         )
         .unwrap();
         let chunk_id = conn.last_insert_rowid();
@@ -1450,8 +1458,8 @@ mod tests {
         assert_eq!(user_version(&conn).unwrap(), CURRENT_SCHEMA_VERSION);
         let (hash, stamp): (String, Option<String>) = conn
             .query_row(
-                "SELECT document_hash, source_stamp FROM search_document_state WHERE block_id = ?1",
-                [block_id],
+                "SELECT document_hash, source_stamp FROM search_document_state WHERE element_id = ?1",
+                [element_id],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .unwrap();
@@ -1467,25 +1475,25 @@ mod tests {
         assert_eq!(revisions(&conn), (0, None));
 
         // A field no document depends on leaves the count alone.
-        conn.execute("UPDATE blocks SET preview_state = 'ready' WHERE id = ?1", [block_id])
+        conn.execute("UPDATE elements SET preview_state = 'ready' WHERE id = ?1", [element_id])
             .unwrap();
         // So does a write that changes none of the fields it names.
-        conn.execute("UPDATE blocks SET body_hash = 'hash-1', author = NULL WHERE id = ?1", [block_id])
+        conn.execute("UPDATE elements SET body_hash = 'hash-1', author = NULL WHERE id = ?1", [element_id])
             .unwrap();
         assert_eq!(revisions(&conn).0, 0);
-        conn.execute("UPDATE blocks SET body_hash = 'hash-2' WHERE id = ?1", [block_id])
+        conn.execute("UPDATE elements SET body_hash = 'hash-2' WHERE id = ?1", [element_id])
             .unwrap();
         assert_eq!(revisions(&conn).0, 1);
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, card_kind, saved_at, body)
-             VALUES ('new-card', 'article', 'article', '2026-07-12T00:00:00Z', '')",
+            "INSERT INTO elements (slug, frontmatter_type, element_kind, saved_at, body)
+             VALUES ('new-element', 'article', 'article', '2026-07-12T00:00:00Z', '')",
             [],
         )
         .unwrap();
         assert_eq!(revisions(&conn).0, 2);
 
         // A chunk takes its rows of both word indexes with it, also when it
-        // goes with its card.
+        // goes with its element.
         conn.execute(
             "INSERT INTO search_word_chunks (rowid, words) VALUES (?1, 'legacy text')",
             [chunk_id],
@@ -1506,7 +1514,7 @@ mod tests {
         };
         assert_eq!(indexed(&conn, "search_word_chunks"), 1);
         assert_eq!(indexed(&conn, "search_metadata_terms"), 1);
-        conn.execute("DELETE FROM blocks WHERE id = ?1", [block_id])
+        conn.execute("DELETE FROM elements WHERE id = ?1", [element_id])
             .unwrap();
         assert_eq!(
             conn.query_row("SELECT COUNT(*) FROM search_chunks", [], |row| row
@@ -1546,7 +1554,7 @@ mod tests {
         conn.execute_batch("COMMIT").unwrap();
         conn.execute(
             "INSERT INTO source_index_state (slug, source_kind, source_stamp)
-             VALUES ('Legacy', 'block', '{}')",
+             VALUES ('Legacy', 'element', '{}')",
             [],
         )
         .unwrap();
@@ -1570,7 +1578,7 @@ mod tests {
         for slug in ["Kept", "Changed", "Gone"] {
             conn.execute(
                 "INSERT INTO source_index_state (slug, source_kind, source_stamp)
-                 VALUES (?1, 'block', 'first')",
+                 VALUES (?1, 'element', 'first')",
                 [slug],
             )
             .unwrap();
@@ -1607,7 +1615,7 @@ mod tests {
 
         let error = migrate_and_validate(&conn).unwrap_err().to_string();
 
-        assert!(error.contains("required SQLite table blocks is missing"));
+        assert!(error.contains("required SQLite table elements is missing"));
         assert_eq!(user_version(&conn).unwrap(), CURRENT_SCHEMA_VERSION);
     }
 

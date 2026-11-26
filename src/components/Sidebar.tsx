@@ -29,7 +29,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Plus } from "lucide-react";
 import { CollectionMenu, type CollectionMenuHandle } from "./CollectionMenu";
 import { bindingLabel } from "@/lib/commandBinding";
-import type { IndexedBlock, LightBlock, TagCount, PreviewCard } from "@/types";
+import type { IndexedElement, LightElement, TagCount, PreviewCard } from "@/types";
 import type { MembershipAnswer } from "@/components/CollectionPicker";
 import { getBlock } from "@/lib/commands";
 import { collectionNameRefusal } from "@/hooks/useCollectionNameRefusal";
@@ -251,7 +251,7 @@ type SidebarPreviewTarget = {
 type SidebarPreviewWindowTarget = SidebarPreviewTarget & { element: Element };
 
 /// What the window shows: a thumbnail's card, or a collection over its name.
-type SidebarPreviewContent = { kind: "card"; block: LightBlock | IndexedBlock } | CollectionPreviewContent;
+type SidebarPreviewContent = { kind: "card"; block: LightElement | IndexedElement } | CollectionPreviewContent;
 
 /// The key and slug of a row's collection as the window's target.
 const COLLECTION_PREVIEW_PREFIX = "collection:";
@@ -325,8 +325,8 @@ interface SidebarProps {
   /** Why a collection could not be called `name` (renamed from `oldTag`, or
    *  created when it is null), or null; asked while the name is typed. */
   onCheckCollectionName?: (oldTag: string | null, name: string) => Promise<string | null>;
-  onOpenBlock?: (block: IndexedBlock) => void;
-  onOpenCardMenu?: (block: LightBlock | IndexedBlock, point: CardMenuPoint) => void;
+  onOpenBlock?: (block: IndexedElement) => void;
+  onOpenCardMenu?: (block: LightElement | IndexedElement, point: CardMenuPoint) => void;
   hoverPreviewFrozen?: boolean;
   /// The collection row under cards dragged in another window of the same
   /// space (`tag:<name>`): it looks as under this page's own drag
@@ -334,7 +334,7 @@ interface SidebarProps {
   remoteDropRowKey?: string | null;
   onToggleTag?: (slug: string, tag: string, hasTag: boolean) => void;
   onCreateAndAssign?: (tag: string, blockSlug: string) => void;
-  onRequestRename?: (block: LightBlock) => void;
+  onRequestRename?: (block: LightElement) => void;
   onRequestDelete?: (slug: string) => void;
   /** A row of another place was pressed. */
   onNavClick?: () => void;

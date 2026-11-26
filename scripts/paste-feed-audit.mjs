@@ -19,8 +19,8 @@ function tauriMock() {
   const card = (i) => {
     const kind = i % 3 === 1 ? "note" : i % 3 === 2 ? "link" : "image";
     return {
-      id: i, slug: `card-${i}`, block_type: kind === "note" ? "article" : kind,
-      card_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
+      id: i, slug: `card-${i}`, frontmatter_type: kind === "note" ? "article" : kind,
+      element_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
       title: `Card ${i}`, display_title: `Card ${i}`, fallback_label: `Card ${i}`,
       content_heading: null, description: null,
       url: kind === "link" ? `https://example.com/${i}` : null,
@@ -46,23 +46,23 @@ function tauriMock() {
     list_vault_conflict_paths: [],
     list_channel_previews: { generation: 1, previews: {} },
     space_onboarding_pending: false,
-    list_grid_blocks: { generation: 1, blocks, total_blocks: blocks.length, has_more: false },
+    list_grid_elements: { generation: 1, elements: blocks, total_elements: blocks.length, has_more: false },
     list_taxonomy_snapshot: {
       generation: 1,
       tags: [{ tag: "Inbox", count: blocks.length }, { tag: "Other", count: 3 }],
-      channels: [], total_blocks: blocks.length,
-      memberships: blocks.map((b) => ({ block_id: b.id, tag: "Inbox" })),
+      channels: [], total_elements: blocks.length,
+      memberships: blocks.map((b) => ({ element_id: b.id, tag: "Inbox" })),
     },
     list_pending_thumb_upgrades: [],
-    search_grid_blocks: { generation: 1, search_generation: 1, blocks, has_more: false, next_cursor: null, cursor_reset: false },
+    search_grid_elements: { generation: 1, search_generation: 1, elements: blocks, has_more: false, next_cursor: null, cursor_reset: false },
     begin_note_edit: find,
-    get_block: find,
+    get_element: find,
     end_note_edit: null,
-    list_card_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [] }),
+    list_element_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [] }),
     read_clipboard_payload: { kind: "text", text: "Pasted text" },
     // A command that changes a space answers with its value and the cards it
     // changed (SPEC_INTEGRATION.md, «Список изменённых карточек»).
-    create_block: () => ({ value: blocks[0], cards: [] }),
+    create_element: () => ({ value: blocks[0], elements: [] }),
   };
   window.__clipboardReads = 0;
   let callback = 1;

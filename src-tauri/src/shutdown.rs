@@ -19,7 +19,7 @@ use tauri::{AppHandle, Manager};
 /// Longest wait for the download jobs to stop and clean up.
 const DOWNLOADS_DEADLINE: Duration = Duration::from_secs(10);
 /// Longest wait for the writes that began: a group delete of a few hundred
-/// cards moves each file to the Trash and fits well within it.
+/// elements moves each file to the Trash and fits well within it.
 const WRITES_DEADLINE: Duration = Duration::from_secs(30);
 
 /// How far quitting has come.

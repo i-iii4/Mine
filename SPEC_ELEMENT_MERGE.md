@@ -108,7 +108,7 @@ Rows reuse the shared card-reference row `CardReferenceRow`: compact shell,
 `MicroPreviewThumbnail`, thumbnail on the left, and filename/display label on
 the right. The Detail media delete confirmation lists its connected cards with
 the same row. Detail `RELATED NOTES` used it until 07.10.2026; it now shows the
-search's row (`CardRow`, SPEC_FRONTEND.md).
+search's row (`ElementRow`, SPEC_FRONTEND.md).
 
 Implementation requirement:
 
@@ -359,11 +359,11 @@ Merged-карточка — это `article` с multi-section body, поэтом
 остальные карточки сохраняют готовые превью
 (`backfill_missing_preview_manifest`).
 
-Проверки: `a_merged_card_takes_a_tile_from_every_part_its_video_included`,
-`preview_recipe_four_plans_merged_cards_again_and_keeps_the_rest`
+Проверки: `a_merged_element_takes_a_tile_from_every_part_its_video_included`,
+`preview_recipe_four_plans_merged_elements_again_and_keeps_the_rest`
 (`storage/index.rs`) и
-`a_merge_of_a_picture_and_a_video_post_draws_both_and_keeps_no_picture_of_its_cards`
-(`commands/blocks.rs`, настоящий ролик H.264 из
+`a_merge_of_a_picture_and_a_video_post_draws_both_and_keeps_no_picture_of_its_elements`
+(`commands/elements.rs`, настоящий ролик H.264 из
 `src-tauri/src/storage/fixtures/tiny-h264.mp4`). Все три падали до
 исправления.
 
@@ -528,7 +528,7 @@ Algorithm:
    rows. Do not delete media binaries. Every derived picture of a source card
    goes: its thumbnail, the thumbnail's levels and its feed tiles, through
    the one function every removal of cards uses
-   (`thumbnails::remove_card_pictures`, SPEC_THUMBNAILS.md, «Свои записи
+   (`thumbnails::remove_element_pictures`, SPEC_THUMBNAILS.md, «Свои записи
    Mine»). Until 10.11.2026 only the thumbnail went, and the levels and
    tiles of merged cards stayed in the cache.
 10. Project the new block and every rewritten file from their committed
@@ -546,7 +546,7 @@ Algorithm:
     - `thumb:updated` for the merged slug only after the synchronous preview
       reconciliation attempt;
     - refresh events for rewritten related-note targets as needed.
-13. Return `MergeBlocksResult` hydrated after preview reconciliation, never the
+13. Return `MergeElementsResult` hydrated after preview reconciliation, never the
     stale row captured before derived preview publication.
 
 Rollback/repair contract:
@@ -571,9 +571,9 @@ Rollback/repair contract:
 порядок шагов, кнопка `Merge` и поведение слияния не меняются. В строке
 только числа и названия шагов: ни путей, ни названий карточек, ни текста.
 
-Команда `merge_blocks` замеряет свои шаги (`MergeTiming` в
+Команда `merge_elements` замеряет свои шаги (`MergeTiming` в
 `src-tauri/src/commands/merge_timing.rs`) и возвращает их в
-`MergeBlocksResult.timing`. Страница (`handleMergeSelectedBlocks` в
+`MergeElementsResult.timing`. Страница (`handleMergeSelectedBlocks` в
 `App.tsx`) добавляет своё и пишет строку (`src/lib/mergeTiming.ts`, `logInfo`
 в `src/lib/appLog.ts`) после первого кадра с перечитанной лентой, не задерживая
 закрытие окна.
@@ -615,8 +615,8 @@ merge timing: done cards=3 pictures=5 total_ms=812.4 command_ms=640.2 transport_
 
 Неудачное слияние пишет `merge timing: failed` с числом карточек и временем
 страницы, без шагов команды. Проверки: `merge_timing.rs` (сумма шагов и
-имена), `a_merge_times_each_of_its_steps_and_counts_cards_and_pictures` в
-`commands/blocks.rs` (все шаги по порядку, число карточек и картинок),
+имена), `a_merge_times_each_of_its_steps_and_counts_elements_and_pictures` в
+`commands/elements.rs` (все шаги по порядку, число карточек и картинок),
 `src/lib/mergeTiming.test.ts` (строка содержит все шаги в порядке команды,
 список сверен с `MergeStep::ALL`, запись одна, уровень info).
 
@@ -625,7 +625,7 @@ merge timing: done cards=3 pictures=5 total_ms=812.4 command_ms=640.2 transport_
 ### State Flow
 
 1. `Grid` owns selected slugs and visual order.
-2. `App` opens `MergeCardsDialog` with the selected `LightBlock`/`IndexedBlock`
+2. `App` opens `MergeCardsDialog` with the selected `LightElement`/`IndexedElement`
    snapshots needed for row rendering.
 3. Dialog owns temporary row order.
 4. Confirm calls `mergeBlocks(orderedSlugs)`.

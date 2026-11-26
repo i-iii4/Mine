@@ -203,7 +203,7 @@ available offline` с возможностью повторить. Это сос
 - Карточку, которую записал Save, помощник кладёт в индекс со штампом файла,
   как сверка приложения (`reconcile::project_source_path`): следующая
   сверка знает её неизменённой и не читает, даже когда iCloud уже унёс её
-  содержимое. Тест `the_next_pass_knows_a_saved_card_without_reading_it`.
+  содержимое. Тест `the_next_pass_knows_a_saved_element_without_reading_it`.
 - `create_channel` помощника не сверяет историю переименований
   (`file_identity::reconcile`): она читала каждую новую для истории
   заметку пространства и ждала её загрузки. Страница входит в историю со
@@ -515,10 +515,10 @@ previews», которое не уходило; пустые миниатюры 
 - `a_note_whose_read_icloud_refuses_waits_instead_of_failing`
   (`storage/reconcile.rs`, О3): нет ошибки чтения, индекс готов, заметка в
   индексе прежняя, после приезда проход её читает;
-- `an_evicted_video_keeps_the_preview_of_the_card_that_shows_it`
+- `an_evicted_video_keeps_the_preview_of_the_element_that_shows_it`
   (`watcher/handler.rs`, О4): событие выгрузки не удаляет превью, проход
   превью оставляет его и помечает карточку `content_in_cloud`;
-- `a_full_pass_over_media_icloud_refuses_settles_every_card_once`
+- `a_full_pass_over_media_icloud_refuses_settles_every_element_once`
   (`storage/derived_preview.rs`, О4): полный проход доводит счёт до конца,
   обе карточки `content_in_cloud`, текста вместо медиа нет, следующий проход
   ничего не меняет;

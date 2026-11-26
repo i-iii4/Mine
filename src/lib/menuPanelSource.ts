@@ -278,11 +278,11 @@ function failedAnswer(action: MenuAction): MenuAnswer {
   if (action.kind !== "widget") return { kind: "done" };
   switch (action.action.kind) {
     case "toggle_collection":
-    case "connect_cards":
+    case "connect_elements":
       return { kind: "membership", made: false };
     case "check_collection_name":
       return { kind: "name_refusal", reason: null };
-    case "create_card":
+    case "create_element":
       return { kind: "failed", message: "Could not complete this action. Please try again." };
     // An asking with nothing to answer but that it is over.
     default:

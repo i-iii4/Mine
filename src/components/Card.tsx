@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo, createContext, useContext, forwardRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { holdScrollUnderCardPress } from "@/lib/cardPressScroll";
 import { useDraggable } from "@dnd-kit/core";
-import type { IndexedBlock, LightBlock } from "@/types";
+import type { IndexedElement, LightElement } from "@/types";
 import {
   previewAssetUrl,
   fallbackThumbsRoot,
@@ -87,7 +87,7 @@ function withThumbVersion(url: string, version: number | undefined): string {
 }
 
 interface CardProps {
-  block: LightBlock;
+  block: LightElement;
   vaultPath: string;
   thumbsRootPath?: string;
   /** Per-slug cache-buster bumped on `thumb:updated`; see {@link withThumbVersion}. */
@@ -110,19 +110,19 @@ interface CardProps {
   /// look the pointer's hover gives it, though the hover engine answers
   /// nothing meanwhile (SPEC_ELEMENT_STATES.md, С7.8).
   menuHeld?: boolean;
-  dragBlocks?: readonly LightBlock[];
+  dragBlocks?: readonly LightElement[];
   clearSelectionOnDragStart?: () => void;
   onKeyboardMoreMenuOpenChange?: (open: boolean) => void;
   /// Any of the card's menus opened or closed — the overflow menu and Connect
   /// alike. The feed uses this to hold the card in place while a menu is open.
   onMenuOpenChange?: (open: boolean) => void;
-  onModifiedClick?: (block: LightBlock, event: ReactMouseEvent<HTMLDivElement>) => boolean;
-  onClick: (block: LightBlock) => void;
+  onModifiedClick?: (block: LightElement, event: ReactMouseEvent<HTMLDivElement>) => boolean;
+  onClick: (block: LightElement) => void;
   tags?: import("@/types").TagCount[];
   currentTag?: string;
   onToggleTag?: (slug: string, tag: string, hasTag: boolean) => void;
   onCreateAndAssign?: (tag: string, blockSlug: string) => void;
-  onRequestRename?: (block: LightBlock) => void;
+  onRequestRename?: (block: LightElement) => void;
   onRequestDelete?: (slug: string) => void;
 }
 
@@ -735,7 +735,7 @@ function StaticCard({
   thumbVersion,
   unfolded,
 }: {
-  block: LightBlock;
+  block: LightElement;
   vaultPath: string;
   thumbsRootPath?: string;
   width: number;
@@ -851,14 +851,14 @@ export function ReadOnlyCardPreview({
   shadow = "lg",
   thumbVersion,
 }: {
-  block: LightBlock | IndexedBlock;
+  block: LightElement | IndexedElement;
   vaultPath: string;
   thumbsRootPath?: string;
   width?: number;
   shadow?: "none" | "lg";
   thumbVersion?: number;
 }) {
-  const block: LightBlock =
+  const block: LightElement =
     "related_notes" in sourceBlock
       ? lightBlockFromIndexed(sourceBlock)
       : sourceBlock;
@@ -883,7 +883,7 @@ export function DragCardPreview({
   shadow = "lg",
   thumbVersion,
 }: {
-  block: LightBlock;
+  block: LightElement;
   vaultPath: string;
   thumbsRootPath?: string;
   width?: number;
@@ -922,7 +922,7 @@ function DragStackCardPreview({
   shadow,
   thumbVersion,
 }: {
-  block: LightBlock;
+  block: LightElement;
   vaultPath: string;
   thumbsRootPath?: string;
   width: number;
@@ -950,7 +950,7 @@ export function DragCardStackPreview({
   width = 240,
   thumbVersions,
 }: {
-  blocks: readonly LightBlock[];
+  blocks: readonly LightElement[];
   vaultPath: string;
   thumbsRootPath?: string;
   width?: number;
@@ -1028,7 +1028,7 @@ export function DragCardStackPreview({
 export const CardSkeleton = memo(function CardSkeleton({
   block,
 }: {
-  block: LightBlock;
+  block: LightElement;
 }) {
   const show = useContext(FeedShowContext);
   const descriptor = useMemo(() => deriveCardLayoutDescriptor(block, show), [block, show]);
@@ -1067,7 +1067,7 @@ export function CardContent({
   allowPlayback = false,
   measurementMode = false,
 }: {
-  block: LightBlock;
+  block: LightElement;
   vaultPath: string;
   thumbsRootPath?: string;
   thumbVersion?: number;
@@ -1123,7 +1123,7 @@ function uniqueUrls(urls: Array<string | null | undefined>): string[] {
 
 /// What a media slot needs to paint its media, whatever the media is.
 interface CardMediaProps {
-  block: LightBlock;
+  block: LightElement;
   previewManifest: ReturnType<typeof parsePreviewManifest>;
   vaultPath: string;
   thumbsRootPath: string;

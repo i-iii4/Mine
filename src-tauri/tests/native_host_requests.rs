@@ -244,11 +244,11 @@ fn a_failed_folder_chooser_is_told_and_journaled() {
 
 /// One route of a file through the real helper (SPEC_CLIPPER.md, «Один путь файла
 /// со страницы», Б7, Б9): the status names the route, the plan answers without
-/// writing, a file from the browser goes through the upload server into the card,
+/// writing, a file from the browser goes through the upload server into the element,
 /// and an upload no Save took is discarded. The addresses are of the documentation
 /// range, which the helper's own fetch refuses: no site can be reached.
 #[test]
-fn a_file_from_the_browser_goes_through_the_upload_server_into_the_card() {
+fn a_file_from_the_browser_goes_through_the_upload_server_into_the_element() {
     const ANSWER: Duration = Duration::from_secs(30);
     let mut helper = Helper::start("exit 0");
     let space = helper.space();

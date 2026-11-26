@@ -264,7 +264,7 @@ resolve_slug_conflict(slug: &str, existing: &HashSet<String>) -> Result<String, 
 
 Проверять нужно **оба** места, куда ляжет имя:
 
-- путь карточки — `new_card_slug(name)`, с папкой карточек;
+- путь карточки — `new_element_slug(name)`, с папкой карточек;
 - путь медиафайла — `new_media_stem(name)`, с папкой медиа и голым именем,
   потому что медиа не наследует папку карточки.
 
@@ -275,7 +275,7 @@ resolve_slug_conflict(slug: &str, existing: &HashSet<String>) -> Result<String, 
 
 | # | Случай | Ожидание |
 |---|---|---|
-| V1 | `block_path("sunset-tokyo")` | `root/sunset-tokyo.md` |
+| V1 | `element_path("sunset-tokyo")` | `root/sunset-tokyo.md` |
 | V2 | `media_path("sunset-tokyo", "jpg")` в плоском пространстве | `root/sunset-tokyo.jpg` |
 | V3 | `mine_dir()` | `root/.mine/` |
 | V4 | `thumb_path("sunset-tokyo")` | `<derived_root>/cache/thumbs/sunset-tokyo.jpg` |

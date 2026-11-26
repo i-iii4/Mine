@@ -58,27 +58,27 @@ pub const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("icloud_download_progress", Effect::Reads),
     ("cloud_recommendation_state", Effect::Reads),
     ("dismiss_cloud_recommendation", Effect::Reads),
-    ("first_card_marker_pending", Effect::Reads),
-    ("complete_first_card_marker", Effect::Reads),
+    ("first_element_marker_pending", Effect::Reads),
+    ("complete_first_element_marker", Effect::Reads),
     ("space_onboarding_pending", Effect::Reads),
     ("clipper_extension_folder", Effect::Reads),
     ("get_unavailable_vault", Effect::Reads),
     ("forget_unavailable_vault", Effect::Reads),
     ("get_vault_write_layout", Effect::Reads),
     ("set_vault_write_layout", Effect::AnnouncesItself),
-    ("list_grid_blocks", Effect::Reads),
+    ("list_grid_elements", Effect::Reads),
     ("read_feed_changes", Effect::Reads),
     ("list_graph_snapshot", Effect::Reads),
-    ("get_block", Effect::Reads),
-    ("list_card_associations", Effect::Reads),
+    ("get_element", Effect::Reads),
+    ("list_element_associations", Effect::Reads),
     ("resolve_note_link", Effect::Reads),
     ("suggest_note_links", Effect::Reads),
-    ("create_block", Effect::ChangesSources),
-    ("create_media_asset_card", Effect::ChangesSources),
+    ("create_element", Effect::ChangesSources),
+    ("create_media_asset_element", Effect::ChangesSources),
     ("rename_media_asset", Effect::ChangesSources),
     ("prepare_delete_media_asset", Effect::Reads),
     ("delete_media_asset", Effect::ChangesSources),
-    ("remove_media_asset_from_card", Effect::ChangesSources),
+    ("remove_media_asset_from_element", Effect::ChangesSources),
     ("delete_source_video", Effect::ChangesSources),
     ("copy_media_asset_to_clipboard", Effect::Reads),
     ("read_clipboard_payload", Effect::Reads),
@@ -99,17 +99,17 @@ pub const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     // Which editor holds the focus, for the Edit menu: a page's state in
     // memory and the menu's items (SPEC_EDITING.md, Л12).
     ("report_focused_editor", Effect::Reads),
-    ("rename_block_file", Effect::ChangesSources),
-    ("check_block_rename", Effect::Reads),
-    ("prepare_delete_block", Effect::Reads),
-    ("prepare_delete_blocks", Effect::Reads),
-    ("delete_block", Effect::ChangesSources),
-    ("delete_blocks", Effect::ChangesSources),
-    ("merge_blocks", Effect::ChangesSources),
+    ("rename_element_file", Effect::ChangesSources),
+    ("check_element_rename", Effect::Reads),
+    ("prepare_delete_element", Effect::Reads),
+    ("prepare_delete_elements", Effect::Reads),
+    ("delete_element", Effect::ChangesSources),
+    ("delete_elements", Effect::ChangesSources),
+    ("merge_elements", Effect::ChangesSources),
     ("add_tag", Effect::ChangesSources),
     ("remove_tag", Effect::ChangesSources),
-    ("set_blocks_membership", Effect::ChangesSources),
-    ("search_grid_blocks", Effect::Reads),
+    ("set_elements_membership", Effect::ChangesSources),
+    ("search_grid_elements", Effect::Reads),
     ("list_taxonomy_snapshot", Effect::Reads),
     ("create_channel", Effect::ChangesSources),
     ("create_untitled_channel", Effect::ChangesSources),
@@ -167,10 +167,10 @@ pub const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("move_tab_to_new_window", Effect::Reads),
     ("begin_tab_drag", Effect::Reads),
     ("report_drop_slot", Effect::Reads),
-    ("begin_card_drag", Effect::Reads),
-    ("update_card_drag", Effect::Reads),
-    ("end_card_drag", Effect::Reads),
-    ("answer_card_tabs", Effect::Reads),
+    ("begin_element_drag", Effect::Reads),
+    ("update_element_drag", Effect::Reads),
+    ("end_element_drag", Effect::Reads),
+    ("answer_element_tabs", Effect::Reads),
     ("menu_panel_prepare", Effect::Reads),
     ("menu_panel_dispose", Effect::Reads),
     ("menu_panel_ready", Effect::Reads),
@@ -243,12 +243,12 @@ pub const MAIN_THREAD_COMMANDS: &[(&str, &str)] = &[
     ("spaces_in_tabs", "tabs in memory"),
     ("move_tab_to_new_window", "opens a window"),
     ("begin_tab_drag", "follows the pointer with the window"),
-    ("report_drop_slot", "tabs in memory, or opens the tabs of dropped cards"),
-    ("begin_card_drag", "watches the mouse, sets the outside window's frame, events to the bars and pages under the pointer"),
-    ("update_card_drag", "sets the outside window's frame, an event to the tab bar under the pointer"),
-    ("end_card_drag", "stops watching the mouse, events to the bar or page under the pointer and to the outside window's page"),
-    ("answer_card_tabs", "an event to the tab bar that took the cards"),
-    // TRIAL: the card menu's own window (DESIGN_SYSTEM.md, «Меню карточки в
+    ("report_drop_slot", "tabs in memory, or opens the tabs of dropped elements"),
+    ("begin_element_drag", "watches the mouse, sets the outside window's frame, events to the bars and pages under the pointer"),
+    ("update_element_drag", "sets the outside window's frame, an event to the tab bar under the pointer"),
+    ("end_element_drag", "stops watching the mouse, events to the bar or page under the pointer and to the outside window's page"),
+    ("answer_element_tabs", "an event to the tab bar that took the elements"),
+    // TRIAL: the element menu's own window (DESIGN_SYSTEM.md, «Меню карточки в
     // отдельном окне: проба»): AppKit's windows are moved and read on the
     // main thread, and an opening waits for no pool.
     ("menu_panel_prepare", "creates the menu panel's window"),
@@ -273,7 +273,7 @@ pub const MAIN_THREAD_COMMANDS: &[(&str, &str)] = &[
 #[serde(rename_all = "snake_case")]
 pub enum RenamedKind {
     Collection,
-    Card,
+    Element,
 }
 
 /// One rename made by a command.
@@ -294,10 +294,10 @@ impl SpaceRename {
         }
     }
 
-    /// A card renamed from the slug `from` to the slug `to`.
-    pub fn card(from: &str, to: &str) -> Self {
+    /// An element renamed from the slug `from` to the slug `to`.
+    pub fn element(from: &str, to: &str) -> Self {
         Self {
-            kind: RenamedKind::Card,
+            kind: RenamedKind::Element,
             from: from.to_string(),
             to: to.to_string(),
         }
@@ -310,12 +310,12 @@ impl SpaceRename {
 pub struct VaultChangedPayload {
     pub path: String,
     pub renames: Vec<SpaceRename>,
-    /// `blocks.id` of the cards a command changed, added or removed: a tab
-    /// reads those rows instead of its whole feed. `None` when the cards are
+    /// `elements.id` of the elements a command changed, added or removed: a tab
+    /// reads those rows instead of its whole feed. `None` when the elements are
     /// not known (the watcher, a sync pass, the settings window, a change of
     /// a collection's page): the tab reads its feed in full
     /// (SPEC_INTEGRATION.md, «Список изменённых карточек»).
-    pub cards: Option<Vec<i64>>,
+    pub elements: Option<Vec<i64>>,
 }
 
 impl VaultChangedPayload {
@@ -324,20 +324,20 @@ impl VaultChangedPayload {
         Self {
             path,
             renames: Vec::new(),
-            cards: None,
+            elements: None,
         }
     }
 }
 
 /// What a command that changes a space answers with: its own answer and the
-/// cards it changed. The calling tab reads those rows instead of its whole
+/// elements it changed. The calling tab reads those rows instead of its whole
 /// feed (SPEC_INTEGRATION.md, «Список изменённых карточек»).
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct Changed<T> {
     pub value: T,
-    /// `blocks.id` of every card row the command wrote, added or removed.
-    /// `None` when the cards are not known: the feed is read in full.
-    pub cards: Option<Vec<i64>>,
+    /// `elements.id` of every element row the command wrote, added or removed.
+    /// `None` when the elements are not known: the feed is read in full.
+    pub elements: Option<Vec<i64>>,
 }
 
 /// The news of a change a tab's command makes, addressed when the command
@@ -352,13 +352,13 @@ pub struct ChangeNews {
     space: Option<Arc<OpenSpace>>,
     /// The index of the space, to ask whose the written links are.
     index: Option<std::path::PathBuf>,
-    /// The card rows the index writes from here until the news is sent.
+    /// The element rows the index writes from here until the news is sent.
     recording: Mutex<Option<FeedRecording>>,
 }
 
 impl ChangeNews {
     /// Note the space the tab `webview` shows, before its command runs, and
-    /// begin hearing which card rows the index writes.
+    /// begin hearing which element rows the index writes.
     pub fn before(webview: &Webview) -> Self {
         let app = webview.app_handle().clone();
         let space = app.state::<AppState>().space_for(webview.label());
@@ -376,33 +376,33 @@ impl ChangeNews {
     }
 
     /// The command changed the sources: tell the other tabs of the space it
-    /// changed, with the cards it changed. The calling tab knows from the
+    /// changed, with the elements it changed. The calling tab knows from the
     /// command's answer.
     pub fn send(&self, renames: Vec<SpaceRename>) {
         self.tell(renames);
     }
 
-    /// [`Self::send`], and the command's answer with the same cards for the
+    /// [`Self::send`], and the command's answer with the same elements for the
     /// calling tab.
     pub fn answer<T>(&self, value: T, renames: Vec<SpaceRename>) -> Changed<T> {
         Changed {
             value,
-            cards: self.tell(renames),
+            elements: self.tell(renames),
         }
     }
 
-    /// End the recording, tell the other tabs and return the cards told.
+    /// End the recording, tell the other tabs and return the elements told.
     fn tell(&self, renames: Vec<SpaceRename>) -> Option<Vec<i64>> {
         let space = self.space.as_ref()?;
-        let cards = self.written();
+        let elements = self.written();
         let others = news_recipients(&self.app.state::<AppState>().tabs, space.vault_id(), &self.caller);
-        announce(&self.app, space, others, renames, cards.clone());
-        cards
+        announce(&self.app, space, others, renames, elements.clone());
+        elements
     }
 
-    /// The cards written since [`Self::before`]; `None` when they cannot be
+    /// The elements written since [`Self::before`]; `None` when they cannot be
     /// told: a collection's page changed, the news was already sent, or the
-    /// space's index is not there to ask which cards link a new page.
+    /// space's index is not there to ask which elements link a new page.
     fn written(&self) -> Option<Vec<i64>> {
         let recording = self
             .recording
@@ -413,18 +413,18 @@ impl ChangeNews {
             FeedWrites::Nothing => Some(Vec::new()),
             FeedWrites::Unknown => None,
             FeedWrites::Rows(rows) => {
-                if let Some(cards) = rows.told_by_card_rows() {
-                    return Some(cards);
+                if let Some(elements) = rows.told_by_element_rows() {
+                    return Some(elements);
                 }
                 // Whose the written links are is read through a connection
                 // of its own: the answer never waits for the space's lock,
                 // which background work may hold for seconds.
                 let index = self.index.as_deref()?;
-                let cards = crate::storage::db::open_read_only(index).and_then(|conn| rows.cards(&conn));
-                match cards {
-                    Ok(cards) => cards,
+                let elements = crate::storage::db::open_read_only(index).and_then(|conn| rows.elements(&conn));
+                match elements {
+                    Ok(elements) => elements,
                     Err(error) => {
-                        log::warn!("the changed cards could not be read, the feed is read in full: {error:#}");
+                        log::warn!("the changed elements could not be read, the feed is read in full: {error:#}");
                         None
                     }
                 }
@@ -454,7 +454,7 @@ fn announce(
     space: &OpenSpace,
     labels: Vec<String>,
     renames: Vec<SpaceRename>,
-    cards: Option<Vec<i64>>,
+    elements: Option<Vec<i64>>,
 ) {
     let Some(root) = space.root() else {
         return;
@@ -466,7 +466,7 @@ fn announce(
         VaultChangedPayload {
             path: root.to_string_lossy().into_owned(),
             renames,
-            cards,
+            elements,
         },
     );
 }
@@ -539,7 +539,7 @@ mod tests {
     /// A command waits for the files of a space, its index or its lock, and
     /// background work may hold them for seconds; on the main thread every
     /// window freezes meanwhile (13.10.2026: Delete of a media file stood
-    /// about 30 s with the spinning cursor in a space of 700 cards in
+    /// about 30 s with the spinning cursor in a space of 700 elements in
     /// iCloud). So every command runs off the main thread but those
     /// `MAIN_THREAD_COMMANDS` names with the reason it may.
     #[test]
@@ -596,8 +596,8 @@ mod tests {
     fn registered() -> BTreeSet<String> {
         let lib = source("src/lib.rs");
         let start = lib.find("generate_handler![").expect("a handler list");
-        let block = &lib[start..lib[start..].find("])").map(|end| start + end).unwrap()];
-        block
+        let element = &lib[start..lib[start..].find("])").map(|end| start + end).unwrap()];
+        element
             .lines()
             .map(str::trim)
             .filter(|line| line.ends_with(',') && line.contains("::"))

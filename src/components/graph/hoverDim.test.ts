@@ -26,22 +26,22 @@ function link(
 // Design holds a and b; Research holds c and a. Between the cards run a
 // wikilink and a related note, and a links to the Design page by wikilink.
 const LINKS: GraphCanvasLink[] = [
-  link("m:design:a", "collection_membership", "collection:Design", "card:a"),
-  link("m:design:b", "collection_membership", "collection:Design", "card:b"),
-  link("m:research:c", "collection_membership", "collection:Research", "card:c"),
-  link("m:research:a", "collection_membership", "collection:Research", "card:a"),
-  link("w:a:b", "wikilink", "card:a", "card:b"),
-  link("r:b:c", "related_note", "card:b", "card:c"),
-  link("w:a:design", "wikilink", "card:a", "collection:Design"),
+  link("m:design:a", "collection_membership", "collection:Design", "element:a"),
+  link("m:design:b", "collection_membership", "collection:Design", "element:b"),
+  link("m:research:c", "collection_membership", "collection:Research", "element:c"),
+  link("m:research:a", "collection_membership", "collection:Research", "element:a"),
+  link("w:a:b", "wikilink", "element:a", "element:b"),
+  link("r:b:c", "related_note", "element:b", "element:c"),
+  link("w:a:design", "wikilink", "element:a", "collection:Design"),
 ];
 
 const DESIGN = { id: "collection:Design", kind: "collection" } as const;
-const CARD_A = { id: "card:a", kind: "card" } as const;
+const CARD_A = { id: "element:a", kind: "element" } as const;
 
 describe("graphHoverHighlight", () => {
   it("keeps a hovered collection, its member cards and its membership lines, and nothing else", () => {
     const highlight = graphHoverHighlight(DESIGN, LINKS);
-    expect(highlight && [...highlight.nodeIds].sort()).toEqual(["card:a", "card:b", "collection:Design"]);
+    expect(highlight && [...highlight.nodeIds].sort()).toEqual(["collection:Design", "element:a", "element:b"]);
     // Strict: the wikilink and the related note between its cards, a member's
     // membership in Research and a wikilink to the Design page are not counted.
     expect(highlight && [...highlight.linkIds].sort()).toEqual(["m:design:a", "m:design:b"]);
@@ -49,14 +49,14 @@ describe("graphHoverHighlight", () => {
 
   it("reads the endpoints whether d3 has replaced them with nodes or not, and either way round", () => {
     const nodes = new Map<string, GraphCanvasNode>(
-      ["collection:Design", "card:a", "card:b"].map((id) => [id, { id } as GraphCanvasNode]),
+      ["collection:Design", "element:a", "element:b"].map((id) => [id, { id } as GraphCanvasNode]),
     );
     const resolved = [
-      { ...LINKS[0]!, source: nodes.get("collection:Design")!, target: nodes.get("card:a")! },
-      { ...LINKS[1]!, source: "card:b", target: "collection:Design" },
+      { ...LINKS[0]!, source: nodes.get("collection:Design")!, target: nodes.get("element:a")! },
+      { ...LINKS[1]!, source: "element:b", target: "collection:Design" },
     ];
     const highlight = graphHoverHighlight(DESIGN, resolved);
-    expect(highlight && [...highlight.nodeIds].sort()).toEqual(["card:a", "card:b", "collection:Design"]);
+    expect(highlight && [...highlight.nodeIds].sort()).toEqual(["collection:Design", "element:a", "element:b"]);
     expect(highlight && [...highlight.linkIds].sort()).toEqual(["m:design:a", "m:design:b"]);
   });
 
@@ -80,15 +80,15 @@ describe("graphElementOpacity", () => {
 
   it("draws everything as it is while nothing is hovered", () => {
     const rest = restingDimTransition();
-    expect(graphElementOpacity(rest, "node", "card:c", DIMMED)).toBe(1);
+    expect(graphElementOpacity(rest, "node", "element:c", DIMMED)).toBe(1);
     expect(graphElementOpacity(rest, "link", "w:a:b", DIMMED)).toBe(1);
   });
 
   it("dims what is outside the hovered collection's part, once the fade has arrived", () => {
     const dimmed = beginDimTransition(restingDimTransition(), graphHoverHighlight(DESIGN, LINKS), 0, 0);
     expect(graphElementOpacity(dimmed, "node", "collection:Design", DIMMED)).toBe(1);
-    expect(graphElementOpacity(dimmed, "node", "card:b", DIMMED)).toBe(1);
-    expect(graphElementOpacity(dimmed, "node", "card:c", DIMMED)).toBeCloseTo(DIMMED);
+    expect(graphElementOpacity(dimmed, "node", "element:b", DIMMED)).toBe(1);
+    expect(graphElementOpacity(dimmed, "node", "element:c", DIMMED)).toBeCloseTo(DIMMED);
     expect(graphElementOpacity(dimmed, "node", "collection:Research", DIMMED)).toBeCloseTo(DIMMED);
     expect(graphElementOpacity(dimmed, "link", "m:design:a", DIMMED)).toBe(1);
     expect(graphElementOpacity(dimmed, "link", "w:a:b", DIMMED)).toBeCloseTo(DIMMED);
@@ -105,32 +105,32 @@ describe("graphElementOpacity", () => {
     );
     research.progress = 0.5;
     // b leaves the lit part, c joins it, a stays in both.
-    expect(graphElementOpacity(research, "node", "card:b", DIMMED)).toBeCloseTo(HALF);
-    expect(graphElementOpacity(research, "node", "card:c", DIMMED)).toBeCloseTo(HALF);
-    expect(graphElementOpacity(research, "node", "card:a", DIMMED)).toBe(1);
+    expect(graphElementOpacity(research, "node", "element:b", DIMMED)).toBeCloseTo(HALF);
+    expect(graphElementOpacity(research, "node", "element:c", DIMMED)).toBeCloseTo(HALF);
+    expect(graphElementOpacity(research, "node", "element:a", DIMMED)).toBe(1);
 
     // Leaving half-way turns back from where b and c stand, not from where
     // the fade was heading.
     const leaving = beginDimTransition(research, null, 2_000, 100);
-    expect(graphElementOpacity(leaving, "node", "card:b", DIMMED)).toBeCloseTo(HALF);
-    expect(graphElementOpacity(leaving, "node", "card:c", DIMMED)).toBeCloseTo(HALF);
+    expect(graphElementOpacity(leaving, "node", "element:b", DIMMED)).toBeCloseTo(HALF);
+    expect(graphElementOpacity(leaving, "node", "element:c", DIMMED)).toBeCloseTo(HALF);
     leaving.progress = 0.5;
-    expect(graphElementOpacity(leaving, "node", "card:b", DIMMED)).toBeCloseTo(THREE_QUARTERS);
+    expect(graphElementOpacity(leaving, "node", "element:b", DIMMED)).toBeCloseTo(THREE_QUARTERS);
     leaving.progress = 1;
-    expect(graphElementOpacity(leaving, "node", "card:b", DIMMED)).toBe(1);
-    expect(graphElementOpacity(leaving, "node", "card:c", DIMMED)).toBe(1);
+    expect(graphElementOpacity(leaving, "node", "element:b", DIMMED)).toBe(1);
+    expect(graphElementOpacity(leaving, "node", "element:c", DIMMED)).toBe(1);
   });
 
   it("starts a pointer crossing a pill and leaving from where its fade stood", () => {
     const entering = beginDimTransition(restingDimTransition(), graphHoverHighlight(DESIGN, LINKS), 0, 150);
     entering.progress = 0.4;
-    const standing = graphElementOpacity(entering, "node", "card:c", DIMMED);
+    const standing = graphElementOpacity(entering, "node", "element:c", DIMMED);
     const leaving = beginDimTransition(entering, null, 60, 100);
     // The fade it interrupted is frozen where it stood: advancing the old
     // object no longer moves the new start.
     entering.progress = 1;
-    expect(graphElementOpacity(leaving, "node", "card:c", DIMMED)).toBeCloseTo(standing);
-    expect(graphElementOpacity(leaving, "node", "card:a", DIMMED)).toBe(1);
+    expect(graphElementOpacity(leaving, "node", "element:c", DIMMED)).toBeCloseTo(standing);
+    expect(graphElementOpacity(leaving, "node", "element:a", DIMMED)).toBe(1);
   });
 
   it("advances on an eased clock and arrives at once without a duration", () => {

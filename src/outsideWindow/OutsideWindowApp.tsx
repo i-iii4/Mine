@@ -33,7 +33,7 @@ export function collectionContent(collection: OutsideCollection): CollectionPrev
     rowKey: collection.row_key,
     name: collection.name,
     count: collection.count,
-    cards: collection.cards.map((tile) => ({
+    cards: collection.elements.map((tile) => ({
       slug: tile.slug ?? undefined,
       url: tile.url,
       text: tile.text,
@@ -50,7 +50,7 @@ export function OutsideContent({ content, look }: { content: PreviewContent; loo
   }
   return (
     <ReadOnlyCardPreview
-      block={content.block}
+      block={content.element}
       vaultPath={look.vault_path}
       thumbsRootPath={look.thumbs_root_path ?? undefined}
       thumbVersion={content.thumb_version ?? undefined}
@@ -75,7 +75,7 @@ function decoded(element: HTMLElement): Promise<unknown> {
  *  window moves, the card on its page does not. */
 function OutsideDragCard({ drag, onDrawn }: { drag: OutsideDrag; onDrawn: (id: number) => void }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const { blocks, thumb_versions: versions, look } = drag.stack;
+  const { elements: blocks, thumb_versions: versions, look } = drag.stack;
   const thumbVersions = useMemo(() => {
     const known = new Map<string, number>();
     blocks.forEach((block, index) => {

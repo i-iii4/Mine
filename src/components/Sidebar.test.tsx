@@ -16,7 +16,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Sidebar, SidebarTagRowDragPreview } from "./Sidebar";
 import { DeleteCollectionDialog } from "./CollectionMenu";
 import { SidebarOverlayWidthContext } from "./SidebarOverlay";
-import type { IndexedBlock, TagCount } from "@/types";
+import type { IndexedElement, TagCount } from "@/types";
 import {
   HOVER_PREVIEW_COLD_OPEN_DELAY_MS,
   HOVER_PREVIEW_WARM_WINDOW_MS,
@@ -145,12 +145,12 @@ function renderSidebar(props: ComponentProps<typeof Sidebar> = defaultProps, ini
   return render(sidebarTree(props, initialEntries));
 }
 
-function previewBlock(slug: string, overrides: Partial<IndexedBlock> = {}): IndexedBlock {
+function previewBlock(slug: string, overrides: Partial<IndexedElement> = {}): IndexedElement {
   return indexedBlock({
     id: 101,
     slug,
-    card_kind: "media",
-    block_type: "image",
+    element_kind: "media",
+    frontmatter_type: "image",
     title: null,
     content_heading: null,
     display_title: null,
@@ -1248,8 +1248,8 @@ describe("Sidebar", () => {
     vi.mocked(invoke)
       .mockResolvedValueOnce(previewBlock("alpha-a", {
         tags: ["alpha"],
-        card_kind: "article",
-        block_type: "article",
+        element_kind: "article",
+        frontmatter_type: "article",
         media_file: null,
         width: null,
         height: null,
@@ -1323,7 +1323,7 @@ describe("Sidebar", () => {
       "true",
     );
     expect(firstThumbnail).toHaveAttribute("data-sidebar-preview-active", "true");
-    expect(invoke).toHaveBeenCalledWith("get_block", { slug: "alpha-a" });
+    expect(invoke).toHaveBeenCalledWith("get_element", { slug: "alpha-a" });
 
     // Leaving the list: the thumbnail lets go at once, the window fades in place.
     fireEvent.pointerLeave(firstThumbnail!);
@@ -1337,7 +1337,7 @@ describe("Sidebar", () => {
     await settlePreview(HOVER_INTENT.velocityWindowMs);
     expect(document.querySelector("[data-sidebar-thumbnail-hover-preview]")).toBeInTheDocument();
     expect(secondThumbnail).toHaveAttribute("data-sidebar-preview-active", "true");
-    expect(invoke).toHaveBeenCalledWith("get_block", { slug: "alpha-b" });
+    expect(invoke).toHaveBeenCalledWith("get_element", { slug: "alpha-b" });
 
     fireEvent.pointerLeave(secondThumbnail!);
     await settlePreview(HOVER_INTENT.fadeOutMs + 20 + HOVER_PREVIEW_WARM_WINDOW_MS + 1);
@@ -1422,7 +1422,7 @@ describe("Sidebar", () => {
     expect(preview()).toBe(window);
     expect(secondThumbnail).toHaveAttribute("data-sidebar-preview-active", "true");
     expect(firstThumbnail).not.toHaveAttribute("data-sidebar-preview-active");
-    expect(invoke).toHaveBeenLastCalledWith("get_block", { slug: "alpha-b" });
+    expect(invoke).toHaveBeenLastCalledWith("get_element", { slug: "alpha-b" });
 
     // Off every thumbnail, a pointer in its attending mode lets it go after the
     // grace, and the fade takes it.
@@ -1466,7 +1466,7 @@ describe("Sidebar", () => {
       document.querySelector("[data-sidebar-thumbnail-hover-preview]"),
     ).not.toBeInTheDocument();
     expect(firstThumbnail).not.toHaveAttribute("data-sidebar-preview-active");
-    expect(invoke).not.toHaveBeenCalledWith("get_block", { slug: "alpha-a" });
+    expect(invoke).not.toHaveBeenCalledWith("get_element", { slug: "alpha-a" });
   });
 
   it("closes an already-open sidebar hover preview when a drag begins", async () => {
@@ -1610,7 +1610,7 @@ describe("Sidebar", () => {
 
       expect(preview()).toBeInTheDocument();
       expect(thumbnails()[0]).toHaveAttribute("data-sidebar-preview-active", "true");
-      expect(invoke).toHaveBeenLastCalledWith("get_block", { slug: "alpha-new" });
+      expect(invoke).toHaveBeenLastCalledWith("get_element", { slug: "alpha-new" });
     });
 
     it("holds a preview frozen by the card menu until the menu closes", async () => {
@@ -2245,7 +2245,7 @@ describe("sidebar rows' previews", () => {
 describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () => {
   beforeEach(() => {
     resetCollectionHover();
-    setCollectionMemberships([{ block_id: 7, tag: "alpha" }]);
+    setCollectionMemberships([{ element_id: 7, tag: "alpha" }]);
   });
   afterEach(() => resetCollectionHover());
 
@@ -2293,7 +2293,7 @@ describe("sidebar and the card under the pointer (SPEC_ELEMENT_STATES.md)", () =
   describe("a row the pointer attends to (С3, С7.10)", () => {
     beforeEach(() => {
       vi.useFakeTimers(INTENT_TIMERS);
-      setCollectionMemberships([{ block_id: 7, tag: "alpha" }, { block_id: 7, tag: "beta" }]);
+      setCollectionMemberships([{ element_id: 7, tag: "alpha" }, { element_id: 7, tag: "beta" }]);
     });
 
     it("lights a collection's cards once the pointer rests on its row, anywhere on it", () => {
@@ -2471,10 +2471,10 @@ describe("sidebar and the feed selection (SPEC_ELEMENT_STATES.md, С6)", () => {
     resetCollectionHover();
     // Cards 1 and 2 are selected: both in alpha, one in beta, none in gamma.
     setCollectionMemberships([
-      { block_id: 1, tag: "alpha" },
-      { block_id: 2, tag: "alpha" },
-      { block_id: 2, tag: "beta" },
-      { block_id: 3, tag: "gamma" },
+      { element_id: 1, tag: "alpha" },
+      { element_id: 2, tag: "alpha" },
+      { element_id: 2, tag: "beta" },
+      { element_id: 3, tag: "gamma" },
     ]);
   });
   afterEach(() => {

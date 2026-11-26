@@ -1,6 +1,6 @@
-// Index: SQLite CRUD for blocks, channels, and tags.
+// Index: SQLite CRUD for elements, channels, and tags.
 //
-// Converts domain::Block into database rows and reads them back.
+// Converts domain::Element into database rows and reads them back.
 // Handles FTS5 search queries with type and tag filters.
 //
 // Contract: SPEC_STORAGE.md#storage/index
@@ -11,11 +11,11 @@ use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::block::{
-    build_preview_text, derive_block_type, derive_card_kind, derive_title_fields,
+use crate::domain::element::{
+    build_preview_text, derive_frontmatter_type, derive_element_kind, derive_title_fields,
     extract_note_wikilinks, iter_inline_media_references, markdown_image_source,
-    parse_markdown_document, strip_first_markdown_h1, Block, BlockType, CardKind, DateTime,
-    Frontmatter, CARD_MERGE_SOURCE, FEED_PREVIEW_TEXT_BUFFER_CHARS, FOREIGN_MARKDOWN_ORIGIN,
+    parse_markdown_document, strip_first_markdown_h1, ElementFile, FrontmatterType, ElementKind, DateTime,
+    Frontmatter, FEED_PREVIEW_TEXT_BUFFER_CHARS, FOREIGN_MARKDOWN_ORIGIN,
     MALFORMED_FRONTMATTER_ORIGIN,
 };
 #[cfg(test)]
@@ -23,7 +23,7 @@ use crate::domain::channel::Channel;
 #[cfg(test)]
 use crate::domain::search::{SearchFilter, SearchQuery};
 use crate::domain::vault::{validate_slug, VaultLayout};
-use crate::storage::card_associations;
+use crate::storage::element_associations;
 use crate::storage::db;
 use crate::storage::media_dimensions::{
     build_media_dimensions_json, build_media_dimensions_json_from_sources,
@@ -35,54 +35,54 @@ use crate::storage::preview_plan::{
     primary_preview_path, tile_preview_path, PREVIEW_TILE_LIMIT,
 };
 
-pub(crate) use crate::storage::block_queries::light_block_from_row;
-pub use crate::storage::block_queries::{
-    count_grid_blocks, get_all_tags, get_block, get_block_indexed_at_map,
-    get_pending_thumb_upgrade_block, list_blocks, list_blocks_by_tag, list_blocks_light,
-    list_grid_blocks, list_pending_thumb_upgrade_blocks, list_preview_blocks,
-    list_preview_blocks_by_tag, search_blocks,
+pub(crate) use crate::storage::element_queries::light_element_from_row;
+pub use crate::storage::element_queries::{
+    count_grid_elements, get_all_tags, get_element, get_element_indexed_at_map,
+    get_pending_thumb_upgrade_element, list_elements, list_elements_by_tag, list_elements_light,
+    list_grid_elements, list_pending_thumb_upgrade_elements, list_preview_elements,
+    list_preview_elements_by_tag, search_elements,
 };
 #[cfg(test)]
-pub(crate) use crate::storage::block_queries::{get_tags_for_block, list_grid_blocks_with_query};
+pub(crate) use crate::storage::element_queries::{get_tags_for_element, list_grid_elements_with_query};
 pub use crate::storage::channel_index::{
     apply_collection_order, channel_page_slugs, channel_source_slug, channel_tag_of_page,
     clear_collection_renames, collection_facts, collection_page_moved, list_channels, page_order_facts, pending_collection_renames,
     record_collection_rename, remove_channel, stored_collection_order,
-    sweep_channels_without_documents, upsert_channel, upsert_channel_from_block,
-    upsert_channel_from_block_in_vault, upsert_channel_from_block_with_ref,
+    sweep_channels_without_documents, upsert_channel, upsert_channel_from_element,
+    upsert_channel_from_element_in_vault, upsert_channel_from_element_with_ref,
     upsert_channel_with_source, PageOrderFacts,
 };
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
-/// The version of everything the index derives from a card's body parse.
+/// The version of everything the index derives from an element's body parse.
 /// Raise it with every change to that parse: `backfill_media_index`
 /// re-derives only rows of an older version, and the reconcile pass never
 /// reads an unchanged note again. A test pins the parse to this version.
 /// Version 9: an embed starting with `../` resolves from the note's folder.
 const MEDIA_INDEX_VERSION: i64 = 9;
 /// The media index version at which a `#` inside a media file name stopped
-/// reading as a heading fragment. Cards indexed before it hold a text
+/// reading as a heading fragment. Elements indexed before it hold a text
 /// placeholder where their media preview belongs; the backfill discards it.
 const HASH_IN_MEDIA_NAMES_VERSION: i64 = 6;
 /// The media index version at which Markdown destinations came to be read
 /// the `CommonMark` way and decoded once (SPEC_AUDIT_FIXES.md, В1.1, Г1.2,
-/// Г1.3). A card indexed before it may hold another type, kind, media and
+/// Г1.3). An element indexed before it may hold another type, kind, media and
 /// preview text; the backfill derives them again and discards the previews
-/// of a card whose reading changed.
+/// of an element whose reading changed.
 const COMMONMARK_DESTINATIONS_VERSION: i64 = 8;
 const COLLECTION_INDEX_VERSION: i64 = 1;
-/// Version 4: a merged card is planned from every part of its body, its
+/// Version 4: a merged element is planned from every part of its body, its
 /// videos included (`plans_every_part`).
 pub const PREVIEW_SCHEMA_VERSION: i64 = 4;
 
-/// A block as read from the database index.
+/// An element as read from the database index.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
-pub struct IndexedBlock {
+pub struct IndexedElement {
     pub id: i64,
     pub slug: String,
-    pub block_type: BlockType,
-    pub card_kind: CardKind,
+    pub frontmatter_type: FrontmatterType,
+    pub element_kind: ElementKind,
     pub title: Option<String>,
     pub content_heading: Option<String>,
     pub display_title: Option<String>,
@@ -112,23 +112,23 @@ pub struct IndexedBlock {
     pub tags: Vec<String>,
 }
 
-impl IndexedBlock {
-    /// Project this DB snapshot back into a `domain::Block` suitable for
-    /// thumb-pipeline consumers (`is_thumb_fresh`, `generate_for_block`,
+impl IndexedElement {
+    /// Project this DB snapshot back into a `domain::Element` suitable for
+    /// thumb-pipeline consumers (`is_thumb_fresh`, `generate_for_element`,
     /// `preview_dependency_paths`).
     ///
     /// Channel-only frontmatter fields (`position`, `color`, `icon`) are
-    /// not part of the `blocks` projection — they belong to channel docs
+    /// not part of the `elements` projection — they belong to channel docs
     /// which the thumb pipeline does not consult — so they default to
     /// `None`. Returns an error only when `saved_at` fails ISO-8601
     /// validation, which should not happen for rows written by this
     /// codebase but is guarded defensively.
-    pub fn to_domain_block(&self) -> Result<Block, crate::domain::block::BlockError> {
+    pub fn to_domain_element(&self) -> Result<ElementFile, crate::domain::element::ElementFileError> {
         let saved_at = DateTime::new(&self.saved_at)?;
-        Ok(Block {
+        Ok(ElementFile {
             slug: self.slug.clone(),
             frontmatter: Frontmatter {
-                block_type: self.block_type,
+                frontmatter_type: self.frontmatter_type,
                 title: self.title.clone(),
                 description: self.description.clone(),
                 url: self.url.clone(),
@@ -151,15 +151,15 @@ impl IndexedBlock {
     }
 }
 
-/// A lightweight block for list/grid views. Body is truncated (max 500 chars),
+/// A lightweight element for list/grid views. Body is truncated (max 500 chars),
 /// description is omitted, source is omitted. Read back from a page too: the
-/// outside window shows the card a page sends (SPEC_OUTSIDE_WINDOW.md, НО7).
+/// outside window shows the element a page sends (SPEC_OUTSIDE_WINDOW.md, НО7).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
-pub struct LightBlock {
+pub struct LightElement {
     pub id: i64,
     pub slug: String,
-    pub block_type: BlockType,
-    pub card_kind: CardKind,
+    pub frontmatter_type: FrontmatterType,
+    pub element_kind: ElementKind,
     pub title: Option<String>,
     pub content_heading: Option<String>,
     pub display_title: Option<String>,
@@ -178,10 +178,10 @@ pub struct LightBlock {
     pub media_dimensions: Option<String>,
     pub preview_manifest: Option<String>,
     pub feed_playback: Option<String>,
-    /// The card's own media exists, but iCloud is holding its contents.
+    /// The element's own media exists, but iCloud is holding its contents.
     ///
     /// Only ever true while a preview could not be built: once a preview
-    /// exists the card draws from it and no longer cares where the original
+    /// exists the element draws from it and no longer cares where the original
     /// lives. See SPEC_CLOUD_STORAGE.md Х5–Х6.
     #[serde(default)]
     pub content_in_cloud: bool,
@@ -189,16 +189,16 @@ pub struct LightBlock {
     ///
     /// A distinct state, not a flavour of "missing": the file exists, passed
     /// the readiness check by its header, and gave up no pixels. Without its
-    /// own name on the card, a damaged cache file looks like a design
+    /// own name on the element, a damaged cache file looks like a design
     /// decision. See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
     #[serde(default)]
     pub preview_unreadable: bool,
-    /// The collections the card is in, exactly as the membership table stores
+    /// The collections the element is in, exactly as the membership table stores
     /// them (the refs `TagCount::tag` and a route's current tag use), in
     /// sidebar order: by the collection's `position`, then by name. A
     /// membership whose collection has no page sorts after every listed one.
     ///
-    /// It travels with the row so a card's row of collections and its
+    /// It travels with the row so an element's row of collections and its
     /// previews show them without another read.
     pub collections: Vec<String>,
     pub search_match: Option<SearchMatch>,
@@ -241,11 +241,11 @@ pub struct SearchMatch {
     pub explanation: Option<String>,
 }
 
-/// Minimal block projection for Phase 2 thumbnail upgrade candidate scans.
+/// Minimal element projection for Phase 2 thumbnail upgrade candidate scans.
 /// Keeps only the fields needed to resolve the original media source
 /// without touching thumbnail files or article bodies on the UI thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PendingThumbUpgradeBlock {
+pub struct PendingThumbUpgradeElement {
     pub slug: String,
     pub media_file: Option<String>,
     pub thumbnail: Option<String>,
@@ -256,7 +256,7 @@ pub struct PendingThumbUpgradeBlock {
     pub preview_manifest: Option<String>,
 }
 
-impl PendingThumbUpgradeBlock {
+impl PendingThumbUpgradeElement {
     /// The fields `preview_plan::resolve_upgrade_media` chooses the browser's
     /// source from.
     pub fn upgrade_input(&self) -> crate::storage::preview_plan::PreviewUpgradeInput<'_> {
@@ -295,7 +295,7 @@ impl FeedPreviewKind {
 ///
 /// `width`/`height` describe the **source** file and exist for playback
 /// budgets. `preview_width`/`preview_height` describe the **derived artifact**
-/// this tile actually paints and are the only legitimate input to card
+/// this tile actually paints and are the only legitimate input to element
 /// geometry. For composite previews the two differ by design: collage tiles are
 /// cropped to fixed slots. See `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -312,7 +312,7 @@ pub struct FeedPreviewTile {
     pub is_video_poster: bool,
 }
 
-/// Preview plan for one card.
+/// Preview plan for one element.
 ///
 /// Same split as [`FeedPreviewTile`]: `width`/`height` are the source,
 /// `preview_width`/`preview_height` are the artifact the feed paints. Absent
@@ -334,7 +334,7 @@ pub struct FeedPreviewManifest {
 }
 
 impl FeedPreviewManifest {
-    /// Dimensions of the artifact this card paints, when known.
+    /// Dimensions of the artifact this element paints, when known.
     pub fn preview_dimensions(&self) -> Option<PreviewDimensions> {
         PreviewDimensions::from_parts(self.preview_width, self.preview_height)
     }
@@ -380,11 +380,11 @@ pub struct FeedPlaybackDescriptor {
     pub profile: FeedPlaybackProfile,
 }
 
-pub(crate) const LIGHT_BLOCK_BODY_PREVIEW_CHARS: i64 = 220;
+pub(crate) const LIGHT_ELEMENT_BODY_PREVIEW_CHARS: i64 = 220;
 // The standard profile plays through a blob URL (fully buffered in memory), so
 // its byte ceiling bounds that allocation. The heavy profile streams from disk
 // with bounded memory, so within its own much larger byte ceiling only the
-// decoder's pixel limits (longest side / area) can force a block out.
+// decoder's pixel limits (longest side / area) can force an element out.
 const FEED_AUTOPLAY_STANDARD_MAX_SOURCE_BYTES: u64 = 24 * 1024 * 1024;
 const FEED_AUTOPLAY_STANDARD_MAX_LONGEST_SIDE_PX: u32 = 2560;
 const FEED_AUTOPLAY_STANDARD_MAX_PIXEL_AREA: u64 = 4_000_000;
@@ -399,7 +399,7 @@ const FEED_AUTOPLAY_HARD_MAX_SOURCE_BYTES: u64 = 512 * 1024 * 1024;
 const FEED_AUTOPLAY_HARD_MAX_LONGEST_SIDE_PX: u32 = 5120;
 const FEED_AUTOPLAY_HARD_MAX_PIXEL_AREA: u64 = 12_000_000;
 
-/// A tag with its usage count across blocks.
+/// A tag with its usage count across elements.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct TagCount {
     pub tag: String,
@@ -431,7 +431,7 @@ impl ThumbFormat {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PreviewBlock {
+pub struct PreviewElement {
     pub slug: String,
     pub thumb_format: Option<ThumbFormat>,
     pub thumb_mtime: u64,
@@ -444,18 +444,18 @@ pub struct PreviewBlock {
 
 /// Extract the first inline media reference from body text.
 fn extract_first_image(
-    block: &Block,
+    element: &ElementFile,
     resolver: Option<&mut media_refs::MediaResolver<'_>>,
 ) -> Option<String> {
-    extract_media_sources(block, resolver).into_iter().next()
+    extract_media_sources(element, resolver).into_iter().next()
 }
 
 /// Extract all inline media references from body text as a JSON array.
 fn extract_media_urls(
-    block: &Block,
+    element: &ElementFile,
     resolver: Option<&mut media_refs::MediaResolver<'_>>,
 ) -> Option<String> {
-    let urls = extract_media_sources(block, resolver);
+    let urls = extract_media_sources(element, resolver);
     media_urls_from_sources(&urls)
 }
 
@@ -463,12 +463,12 @@ fn extract_media_urls(
 /// when they resolve. Without a vault to resolve against, sources stay as
 /// written.
 fn extract_media_sources(
-    block: &Block,
+    element: &ElementFile,
     resolver: Option<&mut media_refs::MediaResolver<'_>>,
 ) -> Vec<String> {
     match resolver {
-        Some(resolver) => extract_media_sources_with_resolver(block, resolver),
-        None => iter_inline_media_references(&block.body)
+        Some(resolver) => extract_media_sources_with_resolver(element, resolver),
+        None => iter_inline_media_references(&element.body)
             .into_iter()
             .map(|reference| reference.source)
             .collect(),
@@ -476,17 +476,17 @@ fn extract_media_sources(
 }
 
 fn extract_media_sources_with_resolver(
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> Vec<String> {
-    iter_inline_media_references(&block.body)
+    iter_inline_media_references(&element.body)
         .into_iter()
         .map(|reference| {
             if is_remote_media(&reference.source) {
                 reference.source.clone()
             } else {
                 resolver
-                    .resolve_inline_media_root_relative(&block.slug, &reference)
+                    .resolve_inline_media_root_relative(&element.slug, &reference)
                     .unwrap_or(reference.source)
             }
         })
@@ -601,7 +601,7 @@ fn extract_social_preview_tiles(
 ) -> Vec<FeedPreviewTile> {
     // Scan the whole body, across every part. Two producers emit multi-part
     // social bodies: a Twitter thread clip (one part per tweet, joined by
-    // `***`) and a card merge (one part per merged card, joined by `---`).
+    // `***`) and an element merge (one part per merged element, joined by `---`).
     // Both carry real media in later parts, so restricting to the first part
     // drops those tiles and their posters.
     //
@@ -645,7 +645,7 @@ fn extract_social_preview_tiles(
 
     for line in body.lines() {
         // A tweet-video marker never spans parts; reset it at each boundary so
-        // it cannot bleed into the next merged card / tweet.
+        // it cannot bleed into the next merged element / tweet.
         let trimmed = line.trim();
         if trimmed == "---" || trimmed == "***" {
             close_part(
@@ -706,7 +706,7 @@ fn extract_social_preview_tiles(
 /// saved link showed as bare text (30.09.2026). A body with media keeps its
 /// own plan; `thumbnail` stays reserved for the YouTube source poster.
 fn own_media_when_body_has_none(
-    block: &Block,
+    element: &ElementFile,
     body_plan: FeedPreviewManifest,
     dims: &std::collections::HashMap<String, [u32; 2]>,
     width: Option<u32>,
@@ -715,7 +715,7 @@ fn own_media_when_body_has_none(
     if body_plan.kind != FeedPreviewKind::Text {
         return body_plan;
     }
-    let own = block
+    let own = element
         .frontmatter
         .file
         .as_deref()
@@ -731,7 +731,7 @@ fn own_media_when_body_has_none(
         } else {
             FeedPreviewKind::Image
         },
-        primary_preview_path: Some(primary_preview_path(&block.slug)),
+        primary_preview_path: Some(primary_preview_path(&element.slug)),
         width: preview_width,
         height: preview_height,
         preview_width: None,
@@ -750,34 +750,34 @@ fn own_media_when_body_has_none(
     }
 }
 
-/// Whether `block`'s tiles come from every part of its body, its videos as
-/// posters, in document order: a post (one part per tweet) and a merged card
-/// (one part per card it was made of, SPEC_ELEMENT_MERGE.md, «Preview Tiles»).
-/// A merged card takes the address of its first card, which is often no
+/// Whether `element`'s tiles come from every part of its body, its videos as
+/// posters, in document order: a post (one part per tweet) and a merged element
+/// (one part per element it was made of, SPEC_ELEMENT_MERGE.md, «Preview Tiles»).
+/// A merged element takes the address of its first element, which is often no
 /// post: planned by the address alone, its videos were dropped whenever any
 /// part held a picture (10.11.2026).
-fn plans_every_part(block: &Block) -> bool {
-    is_social_url(block.frontmatter.url.as_deref())
-        || block.frontmatter.source.as_deref() == Some(CARD_MERGE_SOURCE)
+fn plans_every_part(element: &ElementFile) -> bool {
+    is_social_url(element.frontmatter.url.as_deref())
+        || crate::domain::element::is_element_merge_source(element.frontmatter.source.as_deref())
 }
 
 fn serialize_feed_preview_manifest(
-    block: &Block,
+    element: &ElementFile,
     width: Option<u32>,
     height: Option<u32>,
     media_dimensions: Option<&str>,
     media_urls: Option<&str>,
 ) -> Option<String> {
     let dims = parse_media_dimensions_json(media_dimensions);
-    let card_kind = derive_card_kind(block);
+    let element_kind = derive_element_kind(element);
 
-    // Body-driven planning, shared by articles and by media cards whose
-    // pictures live in the body as embeds (decision 044: such a card shows as
+    // Body-driven planning, shared by articles and by media elements whose
+    // pictures live in the body as embeds (decision 044: such an element shows as
     // the image alone, but its gallery manifest is built the same way).
     let plan_from_body = || {
 
-            if plans_every_part(block) {
-                let mut tiles = extract_social_preview_tiles(&block.body, &dims, media_urls);
+            if plans_every_part(element) {
+                let mut tiles = extract_social_preview_tiles(&element.body, &dims, media_urls);
                 if tiles.is_empty() {
                     tiles = local_media_items(media_urls, |_| true)
                         .into_iter()
@@ -791,11 +791,11 @@ fn serialize_feed_preview_manifest(
                     .collect::<Vec<_>>();
 
                 match tiles.as_slice() {
-                    // Nothing local in the body, but the block may still have a
+                    // Nothing local in the body, but the element may still have a
                     // thumbnail — a poster kept for a video too large to store.
-                    // Without this the card falls back to text and the post
+                    // Without this the element falls back to text and the post
                     // looks empty in the feed.
-                    [] => match block
+                    [] => match element
                         .frontmatter
                         .thumbnail
                         .as_deref()
@@ -805,7 +805,7 @@ fn serialize_feed_preview_manifest(
                             let tile = media_tile(source, &dims, false, false);
                             FeedPreviewManifest {
                                 kind: FeedPreviewKind::Image,
-                                primary_preview_path: Some(primary_preview_path(&block.slug)),
+                                primary_preview_path: Some(primary_preview_path(&element.slug)),
                                 width: tile.width,
                                 height: tile.height,
                                 preview_width: None,
@@ -833,7 +833,7 @@ fn serialize_feed_preview_manifest(
                         } else {
                             FeedPreviewKind::Image
                         },
-                        primary_preview_path: Some(primary_preview_path(&block.slug)),
+                        primary_preview_path: Some(primary_preview_path(&element.slug)),
                         width: single.width,
                         height: single.height,
                         tiles,
@@ -843,7 +843,7 @@ fn serialize_feed_preview_manifest(
                         preview_width: None,
                         preview_height: None,
                         kind: FeedPreviewKind::Composite,
-                        primary_preview_path: Some(primary_preview_path(&block.slug)),
+                        primary_preview_path: Some(primary_preview_path(&element.slug)),
                         width: Some(1),
                         height: Some(1),
                         tiles,
@@ -864,7 +864,7 @@ fn serialize_feed_preview_manifest(
                 if image_tiles.len() >= 2 {
                     FeedPreviewManifest {
                         kind: FeedPreviewKind::Composite,
-                        primary_preview_path: Some(primary_preview_path(&block.slug)),
+                        primary_preview_path: Some(primary_preview_path(&element.slug)),
                         width: Some(1),
                         height: Some(1),
                         preview_width: None,
@@ -875,7 +875,7 @@ fn serialize_feed_preview_manifest(
                 } else if let Some(single) = image_tiles.first() {
                     FeedPreviewManifest {
                         kind: FeedPreviewKind::Image,
-                        primary_preview_path: Some(primary_preview_path(&block.slug)),
+                        primary_preview_path: Some(primary_preview_path(&element.slug)),
                         width: single.width,
                         height: single.height,
                         preview_width: None,
@@ -888,13 +888,13 @@ fn serialize_feed_preview_manifest(
                     .next()
                 {
                     // Carry the tile's dimensions up, exactly as the image arm
-                    // above does: the feed derives a card's aspect ratio from
+                    // above does: the feed derives an element's aspect ratio from
                     // the manifest, and a manifest without dimensions makes it
                     // fall back to 16/9 — cropping portrait video to landscape.
                     let tile = media_tile(&video_src, &dims, true, true);
                     FeedPreviewManifest {
                         kind: FeedPreviewKind::VideoPoster,
-                        primary_preview_path: Some(primary_preview_path(&block.slug)),
+                        primary_preview_path: Some(primary_preview_path(&element.slug)),
                         width: tile.width,
                         height: tile.height,
                         preview_width: None,
@@ -902,9 +902,9 @@ fn serialize_feed_preview_manifest(
                         tiles: vec![tile],
                         overflow_count: 0,
                     }
-                } else if let Some(source) = block.frontmatter.url.as_deref()
+                } else if let Some(source) = element.frontmatter.url.as_deref()
                     .and_then(mine_core::domain::video_source::parse_youtube_source)
-                    .and_then(|_| block.frontmatter.thumbnail.as_deref())
+                    .and_then(|_| element.frontmatter.thumbnail.as_deref())
                     .filter(|source| !is_remote_media(source) && is_image_media(source))
                 {
                     // An external video poster remains an image. The source
@@ -912,7 +912,7 @@ fn serialize_feed_preview_manifest(
                     let tile = media_tile(source, &dims, false, false);
                     FeedPreviewManifest {
                         kind: FeedPreviewKind::Image,
-                        primary_preview_path: Some(primary_preview_path(&block.slug)),
+                        primary_preview_path: Some(primary_preview_path(&element.slug)),
                         width: tile.width,
                         height: tile.height,
                         preview_width: None,
@@ -936,15 +936,15 @@ fn serialize_feed_preview_manifest(
         
     };
 
-    let mut manifest = match card_kind {
-        CardKind::Media => {
-            let visual_source = block
+    let mut manifest = match element_kind {
+        ElementKind::Media => {
+            let visual_source = element
                 .frontmatter
                 .file
                 .as_deref()
                 .filter(|source| is_image_media(source) || is_video_media(source))
                 .or_else(|| {
-                    block
+                    element
                         .frontmatter
                         .thumbnail
                         .as_deref()
@@ -961,7 +961,7 @@ fn serialize_feed_preview_manifest(
                     } else {
                         FeedPreviewKind::Image
                     },
-                    primary_preview_path: Some(primary_preview_path(&block.slug)),
+                    primary_preview_path: Some(primary_preview_path(&element.slug)),
                     width: preview_width,
                     height: preview_height,
                     preview_width: None,
@@ -978,11 +978,11 @@ fn serialize_feed_preview_manifest(
                     }],
                     overflow_count: 0,
                 }
-            } else if crate::domain::block::iter_inline_media_sources(&block.body)
+            } else if crate::domain::element::iter_inline_media_sources(&element.body)
                 .iter()
                 .any(|source| !source.is_empty())
             {
-                // A media card with no frontmatter file: its pictures are body
+                // A media element with no frontmatter file: its pictures are body
                 // embeds, and the gallery manifest comes from them.
                 plan_from_body()
             } else {
@@ -998,7 +998,7 @@ fn serialize_feed_preview_manifest(
                 }
             }
         }
-        CardKind::Channel => FeedPreviewManifest {
+        ElementKind::Channel => FeedPreviewManifest {
             kind: FeedPreviewKind::Text,
             primary_preview_path: None,
             width: None,
@@ -1008,8 +1008,8 @@ fn serialize_feed_preview_manifest(
             tiles: Vec::new(),
             overflow_count: 0,
         },
-        CardKind::Link => {
-            let visual_source = block
+        ElementKind::Link => {
+            let visual_source = element
                 .frontmatter
                 .thumbnail
                 .as_deref()
@@ -1019,7 +1019,7 @@ fn serialize_feed_preview_manifest(
                     dimensions_for_src(&dims, Some(source), width, height);
                 FeedPreviewManifest {
                     kind: FeedPreviewKind::Image,
-                    primary_preview_path: Some(primary_preview_path(&block.slug)),
+                    primary_preview_path: Some(primary_preview_path(&element.slug)),
                     width: preview_width,
                     height: preview_height,
                     preview_width: None,
@@ -1049,23 +1049,23 @@ fn serialize_feed_preview_manifest(
                 }
             }
         }
-        CardKind::Article => {
-            own_media_when_body_has_none(block, plan_from_body(), &dims, width, height)
+        ElementKind::Article => {
+            own_media_when_body_has_none(element, plan_from_body(), &dims, width, height)
         }
     };
 
     for (index, tile) in manifest.tiles.iter_mut().enumerate() {
-        tile.preview_path = Some(tile_preview_path(&block.slug, index));
+        tile.preview_path = Some(tile_preview_path(&element.slug, index));
     }
 
     serde_json::to_string(&manifest).ok()
 }
 
-/// The indexed fields a card's preview plan is made from, as the manifest
+/// The indexed fields an element's preview plan is made from, as the manifest
 /// backfill reads them from a row.
 struct IndexedPlanFields<'a> {
     slug: &'a str,
-    block_type: BlockType,
+    frontmatter_type: FrontmatterType,
     url: Option<&'a str>,
     media_file: Option<&'a str>,
     thumbnail: Option<&'a str>,
@@ -1074,15 +1074,15 @@ struct IndexedPlanFields<'a> {
     body: &'a str,
     media_dimensions: Option<&'a str>,
     media_urls: Option<&'a str>,
-    /// A merged card is planned from every part (`plans_every_part`).
+    /// A merged element is planned from every part (`plans_every_part`).
     source: Option<&'a str>,
 }
 
 fn serialize_feed_preview_manifest_from_index_row(row: &IndexedPlanFields<'_>) -> Option<String> {
-    let block = Block {
+    let element = ElementFile {
         slug: row.slug.to_string(),
         frontmatter: Frontmatter {
-            block_type: row.block_type,
+            frontmatter_type: row.frontmatter_type,
             title: None,
             description: None,
             url: row.url.map(str::to_string),
@@ -1103,7 +1103,7 @@ fn serialize_feed_preview_manifest_from_index_row(row: &IndexedPlanFields<'_>) -
         body: row.body.to_string(),
     };
 
-    serialize_feed_preview_manifest(&block, row.width, row.height, row.media_dimensions, row.media_urls)
+    serialize_feed_preview_manifest(&element, row.width, row.height, row.media_dimensions, row.media_urls)
 }
 
 fn parse_feed_preview_manifest(raw: Option<&str>) -> Option<FeedPreviewManifest> {
@@ -1136,9 +1136,9 @@ fn picture_plan(raw: Option<&str>) -> Option<PicturePlan> {
     })
 }
 
-/// Whether the manifests `before` and `after` of one card draw it from
+/// Whether the manifests `before` and `after` of one element draw it from
 /// different pictures, so its derived previews have to be made again
-/// (SPEC_EDITING.md, Л3.3 step 8). New words in a card with the same
+/// (SPEC_EDITING.md, Л3.3 step 8). New words in an element with the same
 /// pictures are no such change; a picture added, dropped, moved or renamed
 /// is.
 pub fn picture_plans_differ(before: Option<&str>, after: Option<&str>) -> bool {
@@ -1236,7 +1236,7 @@ fn feed_autoplay_profile_for_source(
             // Contents in iCloud: never autoplay. A <video src> materializes the
             // whole file, so scrolling past a clip would silently pull it down
             // in full — iCloud has no partial materialization, a one-byte read
-            // fetches everything. The card shows its poster, which is local, and
+            // fetches everything. The element shows its poster, which is local, and
             // the file is fetched only when the user asks for it.
             // See SPEC_CLOUD_STORAGE.md Х7.
             if crate::storage::cloud_files::is_content_offloaded(&root.join(source_path)) {
@@ -1269,7 +1269,7 @@ fn feed_autoplay_profile_for_source(
 
 fn serialize_feed_playback(
     vault_root: Option<&Path>,
-    card_kind: CardKind,
+    element_kind: ElementKind,
     media_file: Option<&str>,
     width: Option<u32>,
     height: Option<u32>,
@@ -1283,8 +1283,8 @@ fn serialize_feed_playback(
     let manifest = parse_feed_preview_manifest(preview_manifest)?;
     let poster_preview_path = manifest.primary_preview_path?;
 
-    let (source_path, playback_source) = match card_kind {
-        CardKind::Media => {
+    let (source_path, playback_source) = match element_kind {
+        ElementKind::Media => {
             let source_path = media_file?;
             let container = autoplay_container_for_source(source_path)?;
             let profile = feed_autoplay_profile_for_source(
@@ -1303,7 +1303,7 @@ fn serialize_feed_playback(
             };
             return serde_json::to_string(&descriptor).ok();
         }
-        CardKind::Article => {
+        ElementKind::Article => {
             if manifest.kind != FeedPreviewKind::VideoPoster
                 || manifest.overflow_count != 0
                 || manifest.tiles.len() != 1
@@ -1323,7 +1323,7 @@ fn serialize_feed_playback(
                     .or_else(|| SourceDimensions::from_parts(manifest.width, manifest.height)),
             )
         }
-        CardKind::Link | CardKind::Channel => return None,
+        ElementKind::Link | ElementKind::Channel => return None,
     };
 
     let container = autoplay_container_for_source(&source_path)?;
@@ -1360,10 +1360,10 @@ fn read_thumb_metadata_from_disk(path: &Path) -> Option<(ThumbFormat, u64)> {
     Some((format, mtime))
 }
 
-pub(crate) fn row_to_preview_block(
+pub(crate) fn row_to_preview_element(
     row: &rusqlite::Row<'_>,
     slug_index: usize,
-) -> rusqlite::Result<PreviewBlock> {
+) -> rusqlite::Result<PreviewElement> {
     let thumb_format = row
         .get::<_, Option<String>>(slug_index + 1)?
         .as_deref()
@@ -1379,7 +1379,7 @@ pub(crate) fn row_to_preview_block(
         // No manifest at all is a legacy row: the format is all that is left.
         .unwrap_or(thumb_format == Some(ThumbFormat::Png));
 
-    Ok(PreviewBlock {
+    Ok(PreviewElement {
         slug: row.get(slug_index)?,
         thumb_format,
         thumb_mtime,
@@ -1387,37 +1387,37 @@ pub(crate) fn row_to_preview_block(
     })
 }
 
-pub(crate) fn parse_block_type_row(
+pub(crate) fn parse_frontmatter_type_row(
     row: &rusqlite::Row<'_>,
     index: usize,
-) -> rusqlite::Result<BlockType> {
+) -> rusqlite::Result<FrontmatterType> {
     let raw: String = row.get(index)?;
-    BlockType::from_str(&raw).map_err(|_| {
+    FrontmatterType::from_str(&raw).map_err(|_| {
         rusqlite::Error::FromSqlConversionFailure(
             index,
             rusqlite::types::Type::Text,
-            format!("unknown block_type: {}", raw).into(),
+            format!("unknown frontmatter_type: {}", raw).into(),
         )
     })
 }
 
-pub(crate) fn parse_card_kind_row(
+pub(crate) fn parse_element_kind_row(
     row: &rusqlite::Row<'_>,
     index: usize,
-) -> rusqlite::Result<CardKind> {
+) -> rusqlite::Result<ElementKind> {
     let raw: String = row.get(index)?;
-    CardKind::from_str(&raw).ok_or_else(|| {
+    ElementKind::from_str(&raw).ok_or_else(|| {
         rusqlite::Error::FromSqlConversionFailure(
             index,
             rusqlite::types::Type::Text,
-            format!("unknown card_kind: {}", raw).into(),
+            format!("unknown element_kind: {}", raw).into(),
         )
     })
 }
 
 // ─── Public API ─────────────────────────────────────────────────────────────
 
-/// Insert or update a block in the index. Returns the block's row id.
+/// Insert or update an element in the index. Returns the element's row id.
 ///
 /// On conflict (same slug): updates all fields, replaces tags and note wikilinks.
 /// FTS5 is updated automatically through triggers.
@@ -1427,69 +1427,69 @@ pub(crate) fn parse_card_kind_row(
 /// have a vault path context (tests, migration tools) can pass `None`,
 /// in which case the dimensions column is left NULL and the frontend
 /// falls back to a fixed aspect ratio.
-pub fn upsert_block(conn: &Connection, block: &Block, vault_root: Option<&Path>) -> Result<i64> {
-    upsert_block_with_diagnostics(conn, block, vault_root, None, None)
+pub fn upsert_element(conn: &Connection, element: &ElementFile, vault_root: Option<&Path>) -> Result<i64> {
+    upsert_element_with_diagnostics(conn, element, vault_root, None, None)
 }
 
-pub fn upsert_block_with_diagnostics(
+pub fn upsert_element_with_diagnostics(
     conn: &Connection,
-    block: &Block,
+    element: &ElementFile,
     vault_root: Option<&Path>,
     origin: Option<&str>,
     index_warning: Option<&str>,
 ) -> Result<i64> {
     let vault = vault_root.map(|root| VaultLayout::new(root.to_path_buf()));
     let mut resolver = vault.as_ref().map(media_refs::MediaResolver::new);
-    upsert_block_savepoint(conn, block, resolver.as_mut(), origin, index_warning)
+    upsert_element_savepoint(conn, element, resolver.as_mut(), origin, index_warning)
 }
 
-/// Insert or update a block, resolving its media through `resolver`.
+/// Insert or update an element, resolving its media through `resolver`.
 ///
-/// Same row as [`upsert_block_with_diagnostics`] with the resolver's vault
+/// Same row as [`upsert_element_with_diagnostics`] with the resolver's vault
 /// root. A pass that indexes many notes hands each of them the same resolver,
 /// so the vault's file list is walked once per pass instead of once per
 /// media reference of every note.
-pub fn upsert_block_with_resolver(
+pub fn upsert_element_with_resolver(
     conn: &Connection,
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
     origin: Option<&str>,
     index_warning: Option<&str>,
 ) -> Result<i64> {
-    upsert_block_savepoint(conn, block, Some(resolver), origin, index_warning)
+    upsert_element_savepoint(conn, element, Some(resolver), origin, index_warning)
 }
 
-fn upsert_block_savepoint(
+fn upsert_element_savepoint(
     conn: &Connection,
-    block: &Block,
+    element: &ElementFile,
     resolver: Option<&mut media_refs::MediaResolver<'_>>,
     origin: Option<&str>,
     index_warning: Option<&str>,
 ) -> Result<i64> {
     // Use SAVEPOINT via raw SQL for nestability — this works both standalone
     // and inside an outer transaction (e.g. full_scan).
-    conn.execute_batch("SAVEPOINT upsert_block")
-        .context("failed to begin savepoint for upsert_block")?;
+    conn.execute_batch("SAVEPOINT upsert_element")
+        .context("failed to begin savepoint for upsert_element")?;
 
-    let result = upsert_block_inner(conn, block, resolver, origin, index_warning);
+    let result = upsert_element_inner(conn, element, resolver, origin, index_warning);
 
     match &result {
         Ok(_) => {
-            conn.execute_batch("RELEASE SAVEPOINT upsert_block")
+            conn.execute_batch("RELEASE SAVEPOINT upsert_element")
                 .context("failed to release savepoint")?;
         }
         Err(_) => {
-            let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT upsert_block");
-            let _ = conn.execute_batch("RELEASE SAVEPOINT upsert_block");
+            let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT upsert_element");
+            let _ = conn.execute_batch("RELEASE SAVEPOINT upsert_element");
         }
     }
 
     result
 }
 
-fn upsert_block_inner(
+fn upsert_element_inner(
     conn: &Connection,
-    block: &Block,
+    element: &ElementFile,
     mut resolver: Option<&mut media_refs::MediaResolver<'_>>,
     origin: Option<&str>,
     index_warning: Option<&str>,
@@ -1498,17 +1498,17 @@ fn upsert_block_inner(
         .as_deref()
         .map(|resolver| resolver.vault().root());
     let title_fields =
-        derive_title_fields(&block.slug, block.frontmatter.title.as_deref(), &block.body);
-    let card_kind = derive_card_kind(block);
-    let preview_body = strip_first_markdown_h1(&block.body);
-    let first_image = extract_first_image(block, resolver.as_deref_mut());
-    let media_urls = extract_media_urls(block, resolver.as_deref_mut());
+        derive_title_fields(&element.slug, element.frontmatter.title.as_deref(), &element.body);
+    let element_kind = derive_element_kind(element);
+    let preview_body = strip_first_markdown_h1(&element.body);
+    let first_image = extract_first_image(element, resolver.as_deref_mut());
+    let media_urls = extract_media_urls(element, resolver.as_deref_mut());
     let media_dimensions = resolver.and_then(|resolver| {
         build_media_dimensions_json(
             resolver,
-            &block.slug,
-            block.frontmatter.file.as_deref(),
-            &block.body,
+            &element.slug,
+            element.frontmatter.file.as_deref(),
+            &element.body,
         )
     });
 
@@ -1516,11 +1516,11 @@ fn upsert_block_inner(
     // (3) extract from file as last resort. Reading dimensions from image
     // files is expensive on main thread (image crate 0.25 reads whole JPEG,
     // not just header), so we avoid re-reading on every full_scan. File
-    // extraction runs only for blocks that truly lack dimensions.
+    // extraction runs only for elements that truly lack dimensions.
     let existing_row: Option<(Option<(u32, u32)>, Option<ThumbFormat>)> = conn
         .query_row(
-            "SELECT width, height, thumb_format FROM blocks WHERE slug = ?1",
-            [&block.slug],
+            "SELECT width, height, thumb_format FROM elements WHERE slug = ?1",
+            [&element.slug],
             |row| {
                 let w: Option<i64> = row.get(0)?;
                 let h: Option<i64> = row.get(1)?;
@@ -1539,13 +1539,13 @@ fn upsert_block_inner(
 
     let (width, height) = if let Some((w, h)) = existing_dims {
         (Some(w), Some(h))
-    } else if let (Some(w), Some(h)) = (block.frontmatter.width, block.frontmatter.height) {
+    } else if let (Some(w), Some(h)) = (element.frontmatter.width, element.frontmatter.height) {
         (Some(w), Some(h))
     } else {
-        // Last resort: read from file. One-time cost per block, cached in DB.
+        // Last resort: read from file. One-time cost per element, cached in DB.
         vault_root
             .and_then(|root| {
-                let file_name = block.frontmatter.file.as_deref()?;
+                let file_name = element.frontmatter.file.as_deref()?;
                 let path = root.join(file_name);
                 use crate::storage::media_dimensions::{
                     extract_image_dimensions, extract_video_dimensions,
@@ -1561,7 +1561,7 @@ fn upsert_block_inner(
             .unwrap_or((None, None))
     };
     let preview_manifest = serialize_feed_preview_manifest(
-        block,
+        element,
         width,
         height,
         media_dimensions.as_deref(),
@@ -1569,30 +1569,30 @@ fn upsert_block_inner(
     );
     let feed_playback = serialize_feed_playback(
         vault_root,
-        card_kind,
-        block.frontmatter.file.as_deref(),
+        element_kind,
+        element.frontmatter.file.as_deref(),
         width,
         height,
         preview_manifest.as_deref(),
         existing_thumb_format,
     );
-    let related_notes = serialize_related_notes(&block.frontmatter.related_notes);
+    let related_notes = serialize_related_notes(&element.frontmatter.related_notes);
 
     // Compute body hash at index time so watcher rename detection
     // (Phase 18.G) can match Remove+Create events without reading the
     // file off disk at event time.
-    let body_hash = crate::domain::block::compute_body_hash(&block.body);
+    let body_hash = crate::domain::element::compute_body_hash(&element.body);
     let preview_text = build_preview_text(&preview_body, FEED_PREVIEW_TEXT_BUFFER_CHARS);
 
     conn.execute(
-        "INSERT INTO blocks (slug, block_type, card_kind, title, content_heading, display_title, fallback_label, description, url, media_file,
+        "INSERT INTO elements (slug, frontmatter_type, element_kind, title, content_heading, display_title, fallback_label, description, url, media_file,
             thumbnail, saved_at, source, width, height, author, body, first_image,
             media_urls, media_dimensions, preview_manifest, feed_playback, related_notes, preview_text, preview_text_cap,
             body_hash, origin, index_warning, media_index_version, collection_index_version, graph_link_index_version, preview_schema_version)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32)
          ON CONFLICT(slug) DO UPDATE SET
-            block_type = excluded.block_type,
-            card_kind = excluded.card_kind,
+            frontmatter_type = excluded.frontmatter_type,
+            element_kind = excluded.element_kind,
             title = excluded.title,
             content_heading = excluded.content_heading,
             display_title = excluded.display_title,
@@ -1611,23 +1611,23 @@ fn upsert_block_inner(
             media_urls = excluded.media_urls,
             media_dimensions = excluded.media_dimensions,
             preview_manifest = CASE
-                WHEN blocks.body = excluded.body
-                 AND blocks.card_kind = excluded.card_kind
-                 AND blocks.media_file IS excluded.media_file
-                 AND blocks.thumbnail IS excluded.thumbnail
-                 AND blocks.url IS excluded.url
-                 AND blocks.title IS excluded.title
-                 AND blocks.description IS excluded.description
-                 AND blocks.author IS excluded.author
-                 AND blocks.media_dimensions IS excluded.media_dimensions
-                 AND blocks.width IS excluded.width
-                 AND blocks.height IS excluded.height
-                 AND blocks.media_urls IS excluded.media_urls
-                 AND blocks.preview_schema_version = excluded.preview_schema_version
-                THEN COALESCE(blocks.preview_manifest, excluded.preview_manifest)
+                WHEN elements.body = excluded.body
+                 AND elements.element_kind = excluded.element_kind
+                 AND elements.media_file IS excluded.media_file
+                 AND elements.thumbnail IS excluded.thumbnail
+                 AND elements.url IS excluded.url
+                 AND elements.title IS excluded.title
+                 AND elements.description IS excluded.description
+                 AND elements.author IS excluded.author
+                 AND elements.media_dimensions IS excluded.media_dimensions
+                 AND elements.width IS excluded.width
+                 AND elements.height IS excluded.height
+                 AND elements.media_urls IS excluded.media_urls
+                 AND elements.preview_schema_version = excluded.preview_schema_version
+                THEN COALESCE(elements.preview_manifest, excluded.preview_manifest)
                 ELSE excluded.preview_manifest END,
             preview_state = 'stale',
-            preview_source_stamp = blocks.preview_source_stamp,
+            preview_source_stamp = elements.preview_source_stamp,
             preview_error_kind = NULL,
             feed_playback = excluded.feed_playback,
             related_notes = excluded.related_notes,
@@ -1642,25 +1642,25 @@ fn upsert_block_inner(
             preview_schema_version = excluded.preview_schema_version,
             indexed_at = datetime('now')",
         params![
-            block.slug,
-            block.frontmatter.block_type.as_str(),
-            card_kind.as_str(),
+            element.slug,
+            element.frontmatter.frontmatter_type.as_str(),
+            element_kind.as_str(),
             title_fields.legacy_title,
             title_fields.content_heading,
             title_fields.display_title,
             title_fields.fallback_label,
-            block.frontmatter.description,
-            block.frontmatter.url,
-            block.frontmatter.file,
-            block.frontmatter.thumbnail,
+            element.frontmatter.description,
+            element.frontmatter.url,
+            element.frontmatter.file,
+            element.frontmatter.thumbnail,
             // Older files hold UTC, newer ones local time; the column keeps
             // one form so ordering by it stays chronological.
-            crate::util::saved_at_local(block.frontmatter.saved_at.as_str()),
-            block.frontmatter.source,
+            crate::util::saved_at_local(element.frontmatter.saved_at.as_str()),
+            element.frontmatter.source,
             width.map(|w| w as i64),
             height.map(|h| h as i64),
-            block.frontmatter.author,
-            block.body,
+            element.frontmatter.author,
+            element.body,
             first_image,
             media_urls,
             media_dimensions,
@@ -1678,23 +1678,23 @@ fn upsert_block_inner(
             PREVIEW_SCHEMA_VERSION,
         ],
     )
-    .context("failed to upsert block")?;
+    .context("failed to upsert element")?;
 
-    let block_id: i64 = conn
+    let element_id: i64 = conn
         .query_row(
-            "SELECT id FROM blocks WHERE slug = ?1",
-            [&block.slug],
+            "SELECT id FROM elements WHERE slug = ?1",
+            [&element.slug],
             |row| row.get(0),
         )
         .context("failed to get block id after upsert")?;
 
     // Replace tags: delete old, insert new.
-    conn.execute("DELETE FROM block_tags WHERE block_id = ?1", [block_id])
+    conn.execute("DELETE FROM element_tags WHERE element_id = ?1", [element_id])
         .context("failed to delete old tags")?;
-    for tag in &block.frontmatter.tags {
+    for tag in &element.frontmatter.tags {
         conn.execute(
-            "INSERT INTO block_tags (block_id, tag) VALUES (?1, ?2)",
-            params![block_id, tag],
+            "INSERT INTO element_tags (element_id, tag) VALUES (?1, ?2)",
+            params![element_id, tag],
         )
         .context("failed to insert tag")?;
     }
@@ -1702,53 +1702,53 @@ fn upsert_block_inner(
     // Replace plain note links and related-note provenance independently.
     // Inline media embeds stay in the media pipeline and never become graph
     // relations.
-    conn.execute("DELETE FROM wikilinks WHERE source_id = ?1", [block_id])
+    conn.execute("DELETE FROM wikilinks WHERE source_id = ?1", [element_id])
         .context("failed to delete old wikilinks")?;
     conn.execute(
         "DELETE FROM related_note_links WHERE source_id = ?1",
-        [block_id],
+        [element_id],
     )
     .context("failed to delete old related-note links")?;
-    for link in extract_note_wikilinks(&block.body) {
+    for link in extract_note_wikilinks(&element.body) {
         conn.execute(
             "INSERT OR IGNORE INTO wikilinks (source_id, target_slug) VALUES (?1, ?2)",
-            params![block_id, link],
+            params![element_id, link],
         )
         .context("failed to insert wikilink")?;
     }
-    for note in &block.frontmatter.related_notes {
+    for note in &element.frontmatter.related_notes {
         conn.execute(
             "INSERT OR IGNORE INTO related_note_links (source_id, target_slug)
              VALUES (?1, ?2)",
-            params![block_id, note],
+            params![element_id, note],
         )
         .context("failed to insert related-note link")?;
     }
 
-    // Card associations (SPEC_ELEMENT_ASSOCIATIONS.md): this row's keys, then
-    // the cards extracted from it when its author changed or its name is
+    // Element associations (SPEC_ELEMENT_ASSOCIATIONS.md): this row's keys, then
+    // the elements extracted from it when its author changed or its name is
     // new and may now resolve their source links.
-    let author_change = card_associations::write_row_keys(conn, block_id, block)?;
+    let author_change = element_associations::write_row_keys(conn, element_id, element)?;
     if is_new_row || author_change.changed() {
-        if let Some(name) = mine_core::links::note_name_key(&block.slug) {
-            card_associations::refresh_inherited_authors(conn, &[name])?;
+        if let Some(name) = mine_core::links::note_name_key(&element.slug) {
+            element_associations::refresh_inherited_authors(conn, &[name])?;
         }
     }
 
-    Ok(block_id)
+    Ok(element_id)
 }
 
-/// Remove a block from the index by slug. Returns true if a block was removed.
-pub fn remove_block(conn: &Connection, slug: &str) -> Result<bool> {
-    let name = card_associations::note_name_of(conn, slug)?;
+/// Remove an element from the index by slug. Returns true if an element was removed.
+pub fn remove_element(conn: &Connection, slug: &str) -> Result<bool> {
+    let name = element_associations::note_name_of(conn, slug)?;
     let count = conn
-        .execute("DELETE FROM blocks WHERE slug = ?1", [slug])
-        .context("failed to delete block")?;
-    // Cards extracted from it lose the author they took from it, or take the
+        .execute("DELETE FROM elements WHERE slug = ?1", [slug])
+        .context("failed to delete element")?;
+    // Elements extracted from it lose the author they took from it, or take the
     // one of a note their link names now.
     if count > 0 {
         if let Some(name) = name {
-            card_associations::refresh_inherited_authors(conn, &[name])?;
+            element_associations::refresh_inherited_authors(conn, &[name])?;
         }
     }
     Ok(count > 0)
@@ -1764,7 +1764,7 @@ pub fn sync_thumb_metadata(
 ) -> Result<bool> {
     let current = conn
         .query_row(
-            "SELECT thumb_format, thumb_mtime FROM blocks WHERE slug = ?1",
+            "SELECT thumb_format, thumb_mtime FROM elements WHERE slug = ?1",
             [slug],
             |row| {
                 Ok((
@@ -1788,14 +1788,14 @@ pub fn sync_thumb_metadata(
 
     let feed_playback = conn
         .query_row(
-            "SELECT card_kind, media_file, width, height, preview_manifest
-             FROM blocks WHERE slug = ?1",
+            "SELECT element_kind, media_file, width, height, preview_manifest
+             FROM elements WHERE slug = ?1",
             [slug],
             |row| {
-                let card_kind = parse_card_kind_row(row, 0)?;
+                let element_kind = parse_element_kind_row(row, 0)?;
                 Ok(serialize_feed_playback(
                     vault_root,
-                    card_kind,
+                    element_kind,
                     row.get::<_, Option<String>>(1)?.as_deref(),
                     row.get::<_, Option<i64>>(2)?.map(|v| v as u32),
                     row.get::<_, Option<i64>>(3)?.map(|v| v as u32),
@@ -1808,7 +1808,7 @@ pub fn sync_thumb_metadata(
         .flatten();
 
     conn.execute(
-        "UPDATE blocks
+        "UPDATE elements
          SET thumb_format = ?2, thumb_mtime = ?3, feed_playback = ?4
          WHERE slug = ?1",
         params![slug, next_format, next_mtime, feed_playback],
@@ -1819,15 +1819,15 @@ pub fn sync_thumb_metadata(
 
 /// Carry the size of a rewritten thumb into the manifest that paints it.
 ///
-/// The thumb is the card's primary preview artifact (`primary_preview_path`
-/// names the same file), and the card takes its shape from that artifact's
+/// The thumb is the element's primary preview artifact (`primary_preview_path`
+/// names the same file), and the element takes its shape from that artifact's
 /// size (SPEC_ELEMENT_MEDIA_GEOMETRY.md). The sweep rewrites it in place, so
 /// the size recorded for the file it replaced must not outlive it. Guarded
 /// by the manifest it replaces: a writer that changed the plan meanwhile wins.
 fn restamp_primary_preview_dimensions(conn: &Connection, slug: &str, thumb_path: &Path) -> Result<()> {
     let raw = conn
         .query_row(
-            "SELECT preview_manifest FROM blocks WHERE slug = ?1",
+            "SELECT preview_manifest FROM elements WHERE slug = ?1",
             [slug],
             |row| row.get::<_, Option<String>>(0),
         )
@@ -1850,16 +1850,16 @@ fn restamp_primary_preview_dimensions(conn: &Connection, slug: &str, thumb_path:
     let stamped = serde_json::to_string(&manifest)
         .context("failed to serialize preview manifest with the thumb's size")?;
     conn.execute(
-        "UPDATE blocks SET preview_manifest = ?3 WHERE slug = ?1 AND preview_manifest IS ?2",
+        "UPDATE elements SET preview_manifest = ?3 WHERE slug = ?1 AND preview_manifest IS ?2",
         params![slug, raw, stamped],
     )?;
     Ok(())
 }
 
-/// Clear thumbnail metadata for an indexed block. Returns true when changed.
+/// Clear thumbnail metadata for an indexed element. Returns true when changed.
 pub fn clear_thumb_metadata(conn: &Connection, slug: &str) -> Result<bool> {
     let changed = conn.execute(
-        "UPDATE blocks
+        "UPDATE elements
          SET thumb_format = NULL, thumb_mtime = NULL, feed_playback = NULL
          WHERE slug = ?1
            AND (thumb_format IS NOT NULL OR thumb_mtime IS NOT NULL)",
@@ -1874,9 +1874,9 @@ pub fn clear_thumb_metadata(conn: &Connection, slug: &str) -> Result<bool> {
 pub fn backfill_missing_thumb_metadata(conn: &Connection, vault: &VaultLayout) -> Result<usize> {
     let mut stmt = conn.prepare(
         "SELECT slug
-         FROM blocks
+         FROM elements
          WHERE slug != ''
-           AND card_kind != 'channel'
+           AND element_kind != 'channel'
            AND (thumb_format IS NULL OR thumb_mtime IS NULL)",
     )?;
 
@@ -1900,22 +1900,22 @@ pub fn backfill_missing_thumb_metadata(conn: &Connection, vault: &VaultLayout) -
 /// This is versioned because fields such as `media_urls` and
 /// `preview_manifest` may be non-null but stale after a resolver migration,
 /// and the type, kind and preview text after a change to the body parse.
-/// The dependencies the card's source stamp records follow the new parse in
+/// The dependencies the element's source stamp records follow the new parse in
 /// the same savepoint, or an edit to a file only the new parse reads would go
 /// unnoticed (`reconcile::rederive_source_dependencies`; Д1.5).
 ///
 /// # Errors
 ///
 /// A read or write of the index fails, or a row holds a type or a source
-/// stamp that does not parse; the card being derived keeps its previous
+/// stamp that does not parse; the element being derived keeps its previous
 /// state.
 pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<usize> {
     let mut stmt = conn.prepare(
-        "SELECT slug, block_type, url, media_file, thumbnail, width, height, body, thumb_format, body_hash,
-                media_index_version, origin, card_kind, media_urls, preview_manifest
-         FROM blocks
+        "SELECT slug, frontmatter_type, url, media_file, thumbnail, width, height, body, thumb_format, body_hash,
+                media_index_version, origin, element_kind, media_urls, preview_manifest
+         FROM elements
          WHERE slug != ''
-           AND card_kind != 'channel'
+           AND element_kind != 'channel'
            AND (media_index_version IS NULL OR media_index_version < ?1)",
     )?;
 
@@ -1923,7 +1923,7 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
         .query_map([MEDIA_INDEX_VERSION], |row| {
             Ok(MediaBackfillRow {
                 slug: row.get(0)?,
-                block_type: row.get(1)?,
+                frontmatter_type: row.get(1)?,
                 url: row.get(2)?,
                 media_file: row.get(3)?,
                 thumbnail: row.get(4)?,
@@ -1934,7 +1934,7 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
                 body_hash: row.get(9)?,
                 indexed_version: row.get(10)?,
                 origin: row.get(11)?,
-                card_kind: row.get(12)?,
+                element_kind: row.get(12)?,
                 media_urls: row.get(13)?,
                 preview_manifest: row.get(14)?,
             })
@@ -1947,7 +1947,7 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
 
     for MediaBackfillRow {
         slug,
-        block_type: raw_type,
+        frontmatter_type: raw_type,
         url,
         media_file,
         thumbnail,
@@ -1958,19 +1958,19 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
         body_hash,
         indexed_version,
         origin,
-        card_kind: indexed_card_kind,
+        element_kind: indexed_element_kind,
         media_urls: indexed_media_urls,
         preview_manifest: indexed_preview_manifest,
     } in rows
     {
-        let stored_type = BlockType::from_str(&raw_type)
-            .with_context(|| format!("unknown block_type in media index backfill: {raw_type}"))?;
+        let stored_type = FrontmatterType::from_str(&raw_type)
+            .with_context(|| format!("unknown frontmatter_type in media index backfill: {raw_type}"))?;
         let width = width.map(|value| value as u32);
         let height = height.map(|value| value as u32);
-        let mut block = Block {
+        let mut element = ElementFile {
             slug: slug.clone(),
             frontmatter: Frontmatter {
-                block_type: stored_type,
+                frontmatter_type: stored_type,
                 title: None,
                 description: None,
                 url,
@@ -1991,25 +1991,25 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
             body,
         };
         // A note read as an implicit article keeps that type, as
-        // `parse_markdown_document` gives it; any other card's type follows
+        // `parse_markdown_document` gives it; any other element's type follows
         // its body.
         if !origin.as_deref().is_some_and(is_implicit_article_origin) {
-            block.frontmatter.block_type = derive_block_type(&block.frontmatter, &block.body);
+            element.frontmatter.frontmatter_type = derive_frontmatter_type(&element.frontmatter, &element.body);
         }
         let preview_text = build_preview_text(
-            &strip_first_markdown_h1(&block.body),
+            &strip_first_markdown_h1(&element.body),
             FEED_PREVIEW_TEXT_BUFFER_CHARS,
         );
-        let media_sources = extract_media_sources_with_resolver(&block, &mut resolver);
+        let media_sources = extract_media_sources_with_resolver(&element, &mut resolver);
         let first_image = media_sources.first().cloned();
         let media_urls = media_urls_from_sources(&media_sources);
         let media_dimensions = build_media_dimensions_json_from_sources(
             vault.root(),
-            block.frontmatter.file.as_deref(),
+            element.frontmatter.file.as_deref(),
             &media_sources,
         );
         let preview_manifest = serialize_feed_preview_manifest(
-            &block,
+            &element,
             width,
             height,
             media_dimensions.as_deref(),
@@ -2018,8 +2018,8 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
         let thumb_format = raw_thumb_format.as_deref().and_then(ThumbFormat::from_db);
         let feed_playback = serialize_feed_playback(
             Some(vault.root()),
-            derive_card_kind(&block),
-            block.frontmatter.file.as_deref(),
+            derive_element_kind(&element),
+            element.frontmatter.file.as_deref(),
             width,
             height,
             preview_manifest.as_deref(),
@@ -2031,28 +2031,28 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
         // the row's body_hash no longer matches the snapshot, so skip it and
         // leave the fresh data (and its version stamp) in place. `IS` matches
         // NULL == NULL so legacy rows with no stored hash still backfill.
-        let card_kind = derive_card_kind(&block);
+        let element_kind = derive_element_kind(&element);
         let indexed_version = indexed_version.unwrap_or(0);
-        if indexed_version < HASH_IN_MEDIA_NAMES_VERSION && names_media_with_hash(&block) {
-            discard_derived_previews(vault, &block.slug, preview_manifest.as_deref());
+        if indexed_version < HASH_IN_MEDIA_NAMES_VERSION && names_media_with_hash(&element) {
+            discard_derived_previews(vault, &element.slug, preview_manifest.as_deref());
         }
         // A preview built from the previous reading of the body is not
         // adopted for another one: the preview pass builds it again. The
-        // reading is the card's kind and its media; a manifest only gains
+        // reading is the element's kind and its media; a manifest only gains
         // what the backfill measures anew.
-        let reading_changed = indexed_card_kind.as_deref() != Some(card_kind.as_str())
+        let reading_changed = indexed_element_kind.as_deref() != Some(element_kind.as_str())
             || indexed_media_urls != media_urls;
         if indexed_version < COMMONMARK_DESTINATIONS_VERSION && reading_changed {
-            discard_derived_previews(vault, &block.slug, indexed_preview_manifest.as_deref());
-            discard_derived_previews(vault, &block.slug, preview_manifest.as_deref());
+            discard_derived_previews(vault, &element.slug, indexed_preview_manifest.as_deref());
+            discard_derived_previews(vault, &element.slug, preview_manifest.as_deref());
         }
-        // The card and the dependencies its source stamp records move to the
+        // The element and the dependencies its source stamp records move to the
         // new parse together, or neither does (Д1.5).
-        conn.execute_batch("SAVEPOINT media_backfill_card")
+        conn.execute_batch("SAVEPOINT media_backfill_element")
             .context("begin media backfill savepoint")?;
         let result = (|| -> Result<usize> {
             let changed = conn.execute(
-                "UPDATE blocks
+                "UPDATE elements
                  SET first_image = ?2,
                      media_urls = ?3,
                      media_dimensions = ?4,
@@ -2062,9 +2062,9 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
                      preview_error_kind = NULL,
                      feed_playback = ?6,
                      media_index_version = ?7,
-                     card_kind = ?9,
+                     element_kind = ?9,
                      preview_schema_version = ?10,
-                     block_type = ?11,
+                     frontmatter_type = ?11,
                      preview_text = ?12,
                      preview_text_cap = ?13
                  WHERE slug = ?1 AND body_hash IS ?8",
@@ -2077,9 +2077,9 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
                     feed_playback,
                     MEDIA_INDEX_VERSION,
                     body_hash,
-                    card_kind.as_str(),
+                    element_kind.as_str(),
                     PREVIEW_SCHEMA_VERSION,
-                    block.frontmatter.block_type.as_str(),
+                    element.frontmatter.frontmatter_type.as_str(),
                     preview_text,
                     FEED_PREVIEW_TEXT_BUFFER_CHARS as i64,
                 ],
@@ -2088,7 +2088,7 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
                 crate::storage::reconcile::rederive_source_dependencies(
                     conn,
                     vault,
-                    &block,
+                    &element,
                     &mut resolver,
                 )
                 .with_context(|| format!("record the dependencies of {slug}"))?;
@@ -2097,13 +2097,13 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
         })();
         match result {
             Ok(changed) => {
-                conn.execute_batch("RELEASE SAVEPOINT media_backfill_card")
+                conn.execute_batch("RELEASE SAVEPOINT media_backfill_element")
                     .context("release media backfill savepoint")?;
                 updated += changed;
             }
             Err(error) => {
-                let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT media_backfill_card");
-                let _ = conn.execute_batch("RELEASE SAVEPOINT media_backfill_card");
+                let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT media_backfill_element");
+                let _ = conn.execute_batch("RELEASE SAVEPOINT media_backfill_element");
                 return Err(error);
             }
         }
@@ -2115,7 +2115,7 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
 /// One row `backfill_media_index` derives again.
 struct MediaBackfillRow {
     slug: String,
-    block_type: String,
+    frontmatter_type: String,
     url: Option<String>,
     media_file: Option<String>,
     thumbnail: Option<String>,
@@ -2126,7 +2126,7 @@ struct MediaBackfillRow {
     body_hash: Option<String>,
     indexed_version: Option<i64>,
     origin: Option<String>,
-    card_kind: Option<String>,
+    element_kind: Option<String>,
     media_urls: Option<String>,
     preview_manifest: Option<String>,
 }
@@ -2138,16 +2138,16 @@ fn is_implicit_article_origin(origin: &str) -> bool {
     origin == FOREIGN_MARKDOWN_ORIGIN || origin == MALFORMED_FRONTMATTER_ORIGIN
 }
 
-/// Whether the card names a media file with `#` in it: its own file or an
+/// Whether the element names a media file with `#` in it: its own file or an
 /// embed in the body.
-fn names_media_with_hash(block: &Block) -> bool {
-    block.frontmatter.file.as_deref().is_some_and(|file| file.contains('#'))
-        || iter_inline_media_references(&block.body)
+fn names_media_with_hash(element: &ElementFile) -> bool {
+    element.frontmatter.file.as_deref().is_some_and(|file| file.contains('#'))
+        || iter_inline_media_references(&element.body)
             .iter()
             .any(|reference| reference.source.contains('#'))
 }
 
-/// Remove a card's preview artifacts so the preview pass builds them again
+/// Remove an element's preview artifacts so the preview pass builds them again
 /// instead of adopting what is on disk.
 fn discard_derived_previews(vault: &VaultLayout, slug: &str, manifest: Option<&str>) {
     let _ = std::fs::remove_file(vault.thumb_path(slug));
@@ -2167,14 +2167,14 @@ fn discard_derived_previews(vault: &VaultLayout, slug: &str, manifest: Option<&s
 ///
 /// Older indexes treated Obsidian's user-owned `tags` frontmatter as Mine
 /// collection membership. The source of truth is now only `Mine Collections`,
-/// so this reparses Markdown files once and replaces the `block_tags` read
+/// so this reparses Markdown files once and replaces the `element_tags` read
 /// model without touching user files.
 pub fn backfill_collection_index(conn: &Connection, vault: &VaultLayout) -> Result<usize> {
     let mut stmt = conn.prepare(
         "SELECT slug
-         FROM blocks
+         FROM elements
          WHERE slug != ''
-           AND card_kind != 'channel'
+           AND element_kind != 'channel'
            AND (collection_index_version IS NULL OR collection_index_version < ?1)",
     )?;
 
@@ -2187,7 +2187,7 @@ pub fn backfill_collection_index(conn: &Connection, vault: &VaultLayout) -> Resu
     let mut updated = 0usize;
 
     for slug in slugs {
-        let path = vault.block_path(&slug);
+        let path = vault.element_path(&slug);
         let content = match std::fs::read_to_string(&path) {
             Ok(content) => content,
             Err(err) => {
@@ -2202,8 +2202,8 @@ pub fn backfill_collection_index(conn: &Connection, vault: &VaultLayout) -> Resu
         let parsed = parse_markdown_document(&slug, &content, fallback_saved_at.clone())
             .with_context(|| format!("failed to parse collection membership for {slug}"))?;
 
-        let block_id: i64 = conn
-            .query_row("SELECT id FROM blocks WHERE slug = ?1", [&slug], |row| {
+        let element_id: i64 = conn
+            .query_row("SELECT id FROM elements WHERE slug = ?1", [&slug], |row| {
                 row.get(0)
             })
             .with_context(|| format!("failed to get block id for {slug}"))?;
@@ -2212,20 +2212,20 @@ pub fn backfill_collection_index(conn: &Connection, vault: &VaultLayout) -> Resu
             .with_context(|| format!("failed to begin collection index savepoint for {slug}"))?;
 
         let result = (|| -> Result<()> {
-            conn.execute("DELETE FROM block_tags WHERE block_id = ?1", [block_id])
+            conn.execute("DELETE FROM element_tags WHERE element_id = ?1", [element_id])
                 .with_context(|| format!("failed to clear collection tags for {slug}"))?;
 
-            for tag in parsed.block.frontmatter.tags {
+            for tag in parsed.element.frontmatter.tags {
                 conn.execute(
-                    "INSERT INTO block_tags (block_id, tag) VALUES (?1, ?2)",
-                    params![block_id, tag],
+                    "INSERT INTO element_tags (element_id, tag) VALUES (?1, ?2)",
+                    params![element_id, tag],
                 )
                 .with_context(|| format!("failed to insert collection tag for {slug}"))?;
             }
 
             conn.execute(
-                "UPDATE blocks SET collection_index_version = ?2 WHERE id = ?1",
-                params![block_id, COLLECTION_INDEX_VERSION],
+                "UPDATE elements SET collection_index_version = ?2 WHERE id = ?1",
+                params![element_id, COLLECTION_INDEX_VERSION],
             )
             .with_context(|| format!("failed to mark collection index version for {slug}"))?;
 
@@ -2251,11 +2251,11 @@ pub fn backfill_collection_index(conn: &Connection, vault: &VaultLayout) -> Resu
 /// the current feed preview contract.
 pub fn backfill_missing_preview_manifest(conn: &Connection) -> Result<usize> {
     let mut stmt = conn.prepare(
-        "SELECT slug, block_type, url, media_file, thumbnail, width, height, body, media_dimensions, media_urls,
+        "SELECT slug, frontmatter_type, url, media_file, thumbnail, width, height, body, media_dimensions, media_urls,
                 preview_schema_version, preview_manifest, source
-         FROM blocks
+         FROM elements
          WHERE slug != ''
-           AND card_kind != 'channel'
+           AND element_kind != 'channel'
            AND (preview_manifest IS NULL OR preview_schema_version != ?1)",
     )?;
 
@@ -2296,32 +2296,32 @@ pub fn backfill_missing_preview_manifest(conn: &Connection) -> Result<usize> {
         source,
     ) in rows
     {
-        // Each recipe since version 2 changes the plan of a few cards only:
-        // recipe 3 saved provider posters, recipe 4 merged cards
-        // (`plans_every_part`). Every other card keeps its ready artifacts
+        // Each recipe since version 2 changes the plan of a few elements only:
+        // recipe 3 saved provider posters, recipe 4 merged elements
+        // (`plans_every_part`). Every other element keeps its ready artifacts
         // and measured geometry instead of regenerating a vault.
         let provider_poster = url.as_deref()
             .and_then(mine_core::domain::video_source::parse_youtube_source)
             .is_some() && thumbnail.is_some();
-        let merged_card = source.as_deref() == Some(CARD_MERGE_SOURCE);
+        let merged_element = crate::domain::element::is_element_merge_source(source.as_deref());
         let replanned = (previous_version < 3 && provider_poster)
-            || (previous_version < 4 && merged_card);
+            || (previous_version < 4 && merged_element);
         if previous_version >= 2
             && parse_feed_preview_manifest(previous_manifest.as_deref()).is_some()
             && !replanned
         {
             updated += conn.execute(
-                "UPDATE blocks SET preview_schema_version = ?2 WHERE slug = ?1 AND preview_schema_version = ?3",
+                "UPDATE elements SET preview_schema_version = ?2 WHERE slug = ?1 AND preview_schema_version = ?3",
                 params![slug, PREVIEW_SCHEMA_VERSION, previous_version],
             )?;
             continue;
         }
-        let block_type = BlockType::from_str(&raw_type).with_context(|| {
-            format!("unknown block_type in preview manifest backfill: {raw_type}")
+        let frontmatter_type = FrontmatterType::from_str(&raw_type).with_context(|| {
+            format!("unknown frontmatter_type in preview manifest backfill: {raw_type}")
         })?;
         let Some(preview_manifest) = serialize_feed_preview_manifest_from_index_row(&IndexedPlanFields {
             slug: &slug,
-            block_type,
+            frontmatter_type,
             url: url.as_deref(),
             media_file: media_file.as_deref(),
             thumbnail: thumbnail.as_deref(),
@@ -2336,7 +2336,7 @@ pub fn backfill_missing_preview_manifest(conn: &Connection) -> Result<usize> {
         };
 
         updated += conn.execute(
-            "UPDATE blocks
+            "UPDATE elements
              SET preview_manifest = ?2,
                  preview_state = 'stale',
                  preview_source_stamp = NULL,
@@ -2354,13 +2354,13 @@ pub fn backfill_missing_preview_manifest(conn: &Connection) -> Result<usize> {
 /// Reconcile feed playback descriptors against the current autoplay policy.
 ///
 /// This restores missing descriptors for legacy rows and clears stale ones
-/// when the current policy no longer allows autoplay for a block.
+/// when the current policy no longer allows autoplay for an element.
 pub fn backfill_missing_feed_playback(conn: &Connection, vault: &VaultLayout) -> Result<usize> {
     let mut stmt = conn.prepare(
-        "SELECT slug, card_kind, media_file, width, height, preview_manifest, thumb_format, feed_playback
-         FROM blocks
+        "SELECT slug, element_kind, media_file, width, height, preview_manifest, thumb_format, feed_playback
+         FROM elements
          WHERE slug != ''
-           AND card_kind IN ('media', 'article')",
+           AND element_kind IN ('media', 'article')",
     )?;
 
     let rows = stmt
@@ -2381,7 +2381,7 @@ pub fn backfill_missing_feed_playback(conn: &Connection, vault: &VaultLayout) ->
     let mut updated = 0usize;
     for (
         slug,
-        raw_card_kind,
+        raw_element_kind,
         media_file,
         width,
         height,
@@ -2390,13 +2390,13 @@ pub fn backfill_missing_feed_playback(conn: &Connection, vault: &VaultLayout) ->
         current_feed_playback,
     ) in rows
     {
-        let card_kind = CardKind::from_str(&raw_card_kind).with_context(|| {
-            format!("unknown card_kind in feed playback backfill: {raw_card_kind}")
+        let element_kind = ElementKind::from_str(&raw_element_kind).with_context(|| {
+            format!("unknown element_kind in feed playback backfill: {raw_element_kind}")
         })?;
         let thumb_format = raw_thumb_format.as_deref().and_then(ThumbFormat::from_db);
         let next_feed_playback = serialize_feed_playback(
             Some(vault.root()),
-            card_kind,
+            element_kind,
             media_file.as_deref(),
             width.map(|value| value as u32),
             height.map(|value| value as u32),
@@ -2409,7 +2409,7 @@ pub fn backfill_missing_feed_playback(conn: &Connection, vault: &VaultLayout) ->
         }
 
         updated += conn.execute(
-            "UPDATE blocks
+            "UPDATE elements
              SET feed_playback = ?2
              WHERE slug = ?1",
             params![slug, next_feed_playback],
@@ -2429,7 +2429,7 @@ pub fn backfill_missing_feed_playback(conn: &Connection, vault: &VaultLayout) ->
 pub fn backfill_missing_preview_text(conn: &Connection, vault: &VaultLayout) -> Result<usize> {
     let mut stmt = conn.prepare(
         "SELECT id, slug, title, body, content_heading, display_title, fallback_label
-         FROM blocks
+         FROM elements
          WHERE slug != ''
            AND (preview_text IS NULL
             OR preview_text_cap IS NULL
@@ -2468,17 +2468,17 @@ pub fn backfill_missing_preview_text(conn: &Connection, vault: &VaultLayout) -> 
     {
         if let Err(err) = validate_slug(&slug) {
             log::warn!(
-                "preview text backfill: skipping block with invalid slug {:?}: {}",
+                "preview text backfill: skipping element with invalid slug {:?}: {}",
                 slug,
                 err
             );
             continue;
         }
 
-        let (legacy_title, body) = match std::fs::read_to_string(vault.block_path(&slug)) {
+        let (legacy_title, body) = match std::fs::read_to_string(vault.element_path(&slug)) {
             Ok(content) => {
                 match parse_markdown_document(&slug, &content, fallback_saved_at.clone()) {
-                    Ok(parsed) => (parsed.block.frontmatter.title, parsed.block.body),
+                    Ok(parsed) => (parsed.element.frontmatter.title, parsed.element.body),
                     Err(_) => (stored_title.clone(), stored_body.clone()),
                 }
             }
@@ -2494,7 +2494,7 @@ pub fn backfill_missing_preview_text(conn: &Connection, vault: &VaultLayout) -> 
             && stored_fallback_label.as_deref() == Some(title_fields.fallback_label.as_str())
         {
             updated += conn.execute(
-                "UPDATE blocks
+                "UPDATE elements
                  SET preview_text = ?1,
                      preview_text_cap = ?2
                  WHERE id = ?3",
@@ -2504,7 +2504,7 @@ pub fn backfill_missing_preview_text(conn: &Connection, vault: &VaultLayout) -> 
         }
 
         updated += conn.execute(
-            "UPDATE blocks
+            "UPDATE elements
              SET preview_text = ?1,
                  preview_text_cap = ?2,
                  title = ?3,
@@ -2531,7 +2531,7 @@ pub fn backfill_missing_preview_text(conn: &Connection, vault: &VaultLayout) -> 
 pub fn slug_exists(conn: &Connection, slug: &str) -> Result<bool> {
     let exists: bool = conn
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM blocks WHERE slug = ?1)",
+            "SELECT EXISTS(SELECT 1 FROM elements WHERE slug = ?1)",
             [slug],
             |row| row.get(0),
         )
@@ -2571,7 +2571,7 @@ pub fn resolve_unique_slug(conn: &Connection, raw_slug: &str) -> Result<String> 
     let pattern = format!("{escaped} (%)");
     let mut stmt = conn.prepare(
         "SELECT slug
-         FROM blocks
+         FROM elements
          WHERE slug = ?1 OR slug LIKE ?2 ESCAPE '\\'",
     )?;
 
@@ -2624,7 +2624,7 @@ pub fn resolve_unique_slug(conn: &Connection, raw_slug: &str) -> Result<String> 
 pub fn lookup_body_hash(conn: &Connection, slug: &str) -> Result<Option<String>> {
     let hash: Option<String> = conn
         .query_row(
-            "SELECT body_hash FROM blocks WHERE slug = ?1",
+            "SELECT body_hash FROM elements WHERE slug = ?1",
             [slug],
             |row| row.get(0),
         )
@@ -2634,13 +2634,13 @@ pub fn lookup_body_hash(conn: &Connection, slug: &str) -> Result<Option<String>>
     Ok(hash)
 }
 
-/// Rename a block's slug in place, preserving its `id` and all relations
+/// Rename an element's slug in place, preserving its `id` and all relations
 /// (tags, wikilinks, preview_manifest, feed_playback, cached metadata).
 ///
 /// Returns `Ok(true)` if the rename was performed, `Ok(false)` if
 /// `old_slug` does not exist. Returns an error if `new_slug` is already
-/// taken by another block (caller should either finalize as two separate
-/// blocks or resolve conflict beforehand).
+/// taken by another element (caller should either finalize as two separate
+/// elements or resolve conflict beforehand).
 ///
 /// Contract: Phase 18.G watcher invokes this when a Remove+Create event
 /// pair shares the same body_hash in the pending debounce window.
@@ -2649,7 +2649,7 @@ pub fn rename_slug(conn: &Connection, old_slug: &str, new_slug: &str) -> Result<
         return Ok(false);
     }
     let existing: Option<i64> = conn
-        .query_row("SELECT id FROM blocks WHERE slug = ?1", [new_slug], |row| {
+        .query_row("SELECT id FROM elements WHERE slug = ?1", [new_slug], |row| {
             row.get(0)
         })
         .optional()
@@ -2658,19 +2658,19 @@ pub fn rename_slug(conn: &Connection, old_slug: &str, new_slug: &str) -> Result<
         anyhow::bail!("rename target slug '{}' already exists in index", new_slug);
     }
 
-    let old_name = card_associations::note_name_of(conn, old_slug)?;
+    let old_name = element_associations::note_name_of(conn, old_slug)?;
     let affected = conn
         .execute(
-            "UPDATE blocks SET slug = ?1, indexed_at = datetime('now') WHERE slug = ?2",
+            "UPDATE elements SET slug = ?1, indexed_at = datetime('now') WHERE slug = ?2",
             params![new_slug, old_slug],
         )
         .context("failed to update slug")?;
     if affected > 0 {
         // Source links name notes by path: the old name may stop resolving,
         // the new one may start.
-        let new_name = card_associations::write_note_name(conn, new_slug)?;
+        let new_name = element_associations::write_note_name(conn, new_slug)?;
         let names: Vec<String> = old_name.into_iter().chain(new_name).collect();
-        card_associations::refresh_inherited_authors(conn, &names)?;
+        element_associations::refresh_inherited_authors(conn, &names)?;
     }
     Ok(affected > 0)
 }
@@ -2680,7 +2680,7 @@ pub fn rename_slug(conn: &Connection, old_slug: &str, new_slug: &str) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{normalize_local_markdown_url, Frontmatter};
+    use crate::domain::element::{normalize_local_markdown_url, Frontmatter};
     use crate::storage::db;
 
     fn test_conn() -> Connection {
@@ -2707,51 +2707,51 @@ mod tests {
         }
 
         let conn = test_conn();
-        let block = make_block("transparent-shot", &[]);
-        upsert_block(&conn, &block, None).unwrap();
+        let element = make_element("transparent-shot", &[]);
+        upsert_element(&conn, &element, None).unwrap();
         conn.execute(
-            "UPDATE blocks SET thumb_format = 'png', thumb_mtime = 1, preview_manifest = ?1
+            "UPDATE elements SET thumb_format = 'png', thumb_mtime = 1, preview_manifest = ?1
              WHERE slug = 'transparent-shot'",
             [manifest_json(FeedPreviewKind::Image)],
         )
         .unwrap();
 
-        let previews = list_preview_blocks(&conn).unwrap();
+        let previews = list_preview_elements(&conn).unwrap();
         let row = previews
             .iter()
             .find(|preview| preview.slug == "transparent-shot")
-            .expect("the block is previewable");
+            .expect("the element is previewable");
         assert_eq!(row.thumb_format, Some(ThumbFormat::Png));
         assert!(!row.is_text, "a PNG picture is not a text placeholder");
 
         // A real text placeholder keeps its flag.
         conn.execute(
-            "UPDATE blocks SET preview_manifest = ?1 WHERE slug = 'transparent-shot'",
+            "UPDATE elements SET preview_manifest = ?1 WHERE slug = 'transparent-shot'",
             [manifest_json(FeedPreviewKind::Text)],
         )
         .unwrap();
-        let previews = list_preview_blocks(&conn).unwrap();
+        let previews = list_preview_elements(&conn).unwrap();
         assert!(previews
             .iter()
             .any(|preview| preview.slug == "transparent-shot" && preview.is_text));
     }
 
-    fn make_block(slug: &str, tags: &[&str]) -> Block {
-        make_block_full(slug, "image", None, "2026-01-15T12:00:00Z", tags, "")
+    fn make_element(slug: &str, tags: &[&str]) -> ElementFile {
+        make_element_full(slug, "image", None, "2026-01-15T12:00:00Z", tags, "")
     }
 
-    fn make_block_full(
+    fn make_element_full(
         slug: &str,
-        block_type: &str,
+        frontmatter_type: &str,
         title: Option<&str>,
         saved_at: &str,
         tags: &[&str],
         body: &str,
-    ) -> Block {
-        Block {
+    ) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::from_str(block_type).unwrap(),
+                frontmatter_type: FrontmatterType::from_str(frontmatter_type).unwrap(),
                 title: title.map(|t| t.to_string()),
                 description: None,
                 url: None,
@@ -2782,8 +2782,8 @@ mod tests {
         }
     }
 
-    fn media_test_block(body: &str) -> Block {
-        make_block_full("note", "article", None, "2026-01-15T12:00:00Z", &[], body)
+    fn media_test_element(body: &str) -> ElementFile {
+        make_element_full("note", "article", None, "2026-01-15T12:00:00Z", &[], body)
     }
 
     fn sync_test_jpeg_thumb(conn: &Connection, slug: &str) {
@@ -2802,27 +2802,27 @@ mod tests {
         img.save(vault.root().join(name)).unwrap();
     }
 
-    // ── upsert_block ─────────────────────────────────────────────────────
+    // ── upsert_element ─────────────────────────────────────────────────────
 
     #[test]
-    fn upsert_insert_new_block() {
+    fn upsert_insert_new_element() {
         let conn = test_conn();
         collection_pages(&conn, &["photography"]);
-        let block = make_block("sunset", &["photography"]);
-        let id = upsert_block(&conn, &block, None).unwrap();
+        let element = make_element("sunset", &["photography"]);
+        let id = upsert_element(&conn, &element, None).unwrap();
         assert!(id > 0);
 
-        let got = get_block(&conn, "sunset").unwrap().unwrap();
+        let got = get_element(&conn, "sunset").unwrap().unwrap();
         assert_eq!(got.slug, "sunset");
-        assert_eq!(got.block_type, BlockType::Image);
+        assert_eq!(got.frontmatter_type, FrontmatterType::Image);
         assert_eq!(got.tags, vec!["photography"]);
     }
 
     #[test]
-    fn upsert_update_existing_block() {
+    fn upsert_update_existing_element() {
         let conn = test_conn();
         collection_pages(&conn, &["old-tag", "new-tag"]);
-        let block1 = make_block_full(
+        let element1 = make_element_full(
             "sunset",
             "image",
             Some("Old"),
@@ -2830,9 +2830,9 @@ mod tests {
             &["old-tag"],
             "",
         );
-        upsert_block(&conn, &block1, None).unwrap();
+        upsert_element(&conn, &element1, None).unwrap();
 
-        let block2 = make_block_full(
+        let element2 = make_element_full(
             "sunset",
             "link",
             Some("New"),
@@ -2840,10 +2840,10 @@ mod tests {
             &["new-tag"],
             "body",
         );
-        upsert_block(&conn, &block2, None).unwrap();
+        upsert_element(&conn, &element2, None).unwrap();
 
-        let got = get_block(&conn, "sunset").unwrap().unwrap();
-        assert_eq!(got.block_type, BlockType::Link);
+        let got = get_element(&conn, "sunset").unwrap().unwrap();
+        assert_eq!(got.frontmatter_type, FrontmatterType::Link);
         assert_eq!(got.title.as_deref(), Some("New"));
         assert_eq!(got.tags, vec!["new-tag"]);
         assert_eq!(got.body, "body");
@@ -2853,20 +2853,20 @@ mod tests {
     fn upsert_replaces_tags() {
         let conn = test_conn();
         collection_pages(&conn, &["a", "b", "c", "x", "y"]);
-        let block = make_block("test", &["a", "b", "c"]);
-        upsert_block(&conn, &block, None).unwrap();
+        let element = make_element("test", &["a", "b", "c"]);
+        upsert_element(&conn, &element, None).unwrap();
 
-        let block2 = make_block("test", &["x", "y"]);
-        upsert_block(&conn, &block2, None).unwrap();
+        let element2 = make_element("test", &["x", "y"]);
+        upsert_element(&conn, &element2, None).unwrap();
 
-        let got = get_block(&conn, "test").unwrap().unwrap();
+        let got = get_element(&conn, "test").unwrap().unwrap();
         assert_eq!(got.tags, vec!["x", "y"]);
     }
 
     #[test]
     fn upsert_replaces_wikilinks() {
         let conn = test_conn();
-        let block = make_block_full(
+        let element = make_element_full(
             "src",
             "article",
             None,
@@ -2874,14 +2874,14 @@ mod tests {
             &[],
             "See [[target-a]]",
         );
-        upsert_block(&conn, &block, None).unwrap();
+        upsert_element(&conn, &element, None).unwrap();
 
         let count1: i64 = conn
             .query_row("SELECT count(*) FROM wikilinks", [], |row| row.get(0))
             .unwrap();
         assert_eq!(count1, 1);
 
-        let block2 = make_block_full(
+        let element2 = make_element_full(
             "src",
             "article",
             None,
@@ -2889,7 +2889,7 @@ mod tests {
             &[],
             "See [[target-b]] and [[target-c]]",
         );
-        upsert_block(&conn, &block2, None).unwrap();
+        upsert_element(&conn, &element2, None).unwrap();
 
         let count2: i64 = conn
             .query_row("SELECT count(*) FROM wikilinks", [], |row| row.get(0))
@@ -2900,7 +2900,7 @@ mod tests {
     #[test]
     fn upsert_separates_media_embeds_from_note_link_and_related_provenance() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "extracted",
             "image",
             Some("Extracted"),
@@ -2908,12 +2908,12 @@ mod tests {
             &["inspiration"],
             "![[extracted #1.jpg|Preview]]\nSee [[Source Note#^block-id|Source]]",
         );
-        block.frontmatter.related_notes = vec!["Source Article".to_string()];
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.related_notes = vec!["Source Article".to_string()];
+        upsert_element(&conn, &element, None).unwrap();
 
         let raw_related_notes: Option<String> = conn
             .query_row(
-                "SELECT related_notes FROM blocks WHERE slug = ?1",
+                "SELECT related_notes FROM elements WHERE slug = ?1",
                 ["extracted"],
                 |row| row.get(0),
             )
@@ -2923,14 +2923,14 @@ mod tests {
             vec!["Source Article".to_string()]
         );
 
-        let got = get_block(&conn, "extracted").unwrap().unwrap();
+        let got = get_element(&conn, "extracted").unwrap().unwrap();
         assert!(got.related_notes.is_empty());
 
         let wikilink_targets = conn
             .prepare(
                 "SELECT target_slug FROM wikilinks
-                 JOIN blocks ON blocks.id = wikilinks.source_id
-                 WHERE blocks.slug = ?1
+                 JOIN elements ON elements.id = wikilinks.source_id
+                 WHERE elements.slug = ?1
                  ORDER BY target_slug",
             )
             .unwrap()
@@ -2942,8 +2942,8 @@ mod tests {
         let related_targets = conn
             .prepare(
                 "SELECT target_slug FROM related_note_links
-                 JOIN blocks ON blocks.id = related_note_links.source_id
-                 WHERE blocks.slug = ?1
+                 JOIN elements ON elements.id = related_note_links.source_id
+                 WHERE elements.slug = ?1
                  ORDER BY target_slug",
             )
             .unwrap()
@@ -2954,35 +2954,35 @@ mod tests {
         assert_eq!(related_targets, vec!["Source Article"]);
     }
 
-    // ── remove_block ─────────────────────────────────────────────────────
+    // ── remove_element ─────────────────────────────────────────────────────
 
     #[test]
-    fn remove_existing_block() {
+    fn remove_existing_element() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("test", &["tag"]), None).unwrap();
-        assert!(remove_block(&conn, "test").unwrap());
-        assert!(get_block(&conn, "test").unwrap().is_none());
+        upsert_element(&conn, &make_element("test", &["tag"]), None).unwrap();
+        assert!(remove_element(&conn, "test").unwrap());
+        assert!(get_element(&conn, "test").unwrap().is_none());
     }
 
     #[test]
-    fn remove_nonexistent_block() {
+    fn remove_nonexistent_element() {
         let conn = test_conn();
-        assert!(!remove_block(&conn, "nope").unwrap());
+        assert!(!remove_element(&conn, "nope").unwrap());
     }
 
-    // ── get_block ────────────────────────────────────────────────────────
+    // ── get_element ────────────────────────────────────────────────────────
 
     #[test]
-    fn get_block_not_found() {
+    fn get_element_not_found() {
         let conn = test_conn();
-        assert!(get_block(&conn, "nope").unwrap().is_none());
+        assert!(get_element(&conn, "nope").unwrap().is_none());
     }
 
     #[test]
-    fn get_block_with_all_fields() {
+    fn get_element_with_all_fields() {
         let conn = test_conn();
         collection_pages(&conn, &["design", "web"]);
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "full",
             "article",
             Some("Title"),
@@ -2990,17 +2990,17 @@ mod tests {
             &["design", "web"],
             "Body text",
         );
-        block.frontmatter.description = Some("Desc".to_string());
-        block.frontmatter.url = Some("https://example.com".to_string());
-        block.frontmatter.file = Some("full.png".to_string());
-        block.frontmatter.thumbnail = Some("thumb.jpg".to_string());
-        block.frontmatter.source = Some("browser-extension".to_string());
-        block.frontmatter.width = Some(1920);
-        block.frontmatter.height = Some(1080);
-        block.frontmatter.author = Some("Author".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.description = Some("Desc".to_string());
+        element.frontmatter.url = Some("https://example.com".to_string());
+        element.frontmatter.file = Some("full.png".to_string());
+        element.frontmatter.thumbnail = Some("thumb.jpg".to_string());
+        element.frontmatter.source = Some("browser-extension".to_string());
+        element.frontmatter.width = Some(1920);
+        element.frontmatter.height = Some(1080);
+        element.frontmatter.author = Some("Author".to_string());
+        upsert_element(&conn, &element, None).unwrap();
 
-        let got = get_block(&conn, "full").unwrap().unwrap();
+        let got = get_element(&conn, "full").unwrap().unwrap();
         assert_eq!(got.title.as_deref(), Some("Title"));
         assert_eq!(got.description.as_deref(), Some("Desc"));
         assert_eq!(got.url.as_deref(), Some("https://example.com"));
@@ -3015,10 +3015,10 @@ mod tests {
     }
 
     #[test]
-    fn get_block_related_notes_are_bidirectional() {
+    fn get_element_related_notes_are_bidirectional() {
         let conn = test_conn();
 
-        let current = make_block_full(
+        let current = make_element_full(
             "current",
             "article",
             Some("Current"),
@@ -3026,9 +3026,9 @@ mod tests {
             &[],
             "See [[outgoing]] [[aliased|Shown]] [[current]] [[channel-home]]",
         );
-        upsert_block(&conn, &current, None).unwrap();
+        upsert_element(&conn, &current, None).unwrap();
 
-        let outgoing = make_block_full(
+        let outgoing = make_element_full(
             "outgoing",
             "article",
             Some("Outgoing"),
@@ -3036,9 +3036,9 @@ mod tests {
             &[],
             "",
         );
-        upsert_block(&conn, &outgoing, None).unwrap();
+        upsert_element(&conn, &outgoing, None).unwrap();
 
-        let aliased = make_block_full(
+        let aliased = make_element_full(
             "aliased",
             "article",
             Some("Aliased"),
@@ -3046,9 +3046,9 @@ mod tests {
             &[],
             "",
         );
-        upsert_block(&conn, &aliased, None).unwrap();
+        upsert_element(&conn, &aliased, None).unwrap();
 
-        let mut extracted = make_block_full(
+        let mut extracted = make_element_full(
             "extracted",
             "image",
             Some("Extracted"),
@@ -3057,9 +3057,9 @@ mod tests {
             "![[extracted.jpg]]",
         );
         extracted.frontmatter.related_notes = vec!["current#^source".to_string()];
-        upsert_block(&conn, &extracted, None).unwrap();
+        upsert_element(&conn, &extracted, None).unwrap();
 
-        let incoming = make_block_full(
+        let incoming = make_element_full(
             "incoming",
             "article",
             Some("Incoming"),
@@ -3067,9 +3067,9 @@ mod tests {
             &[],
             "Backlink [[current#Heading]] and [[current|Alias]]",
         );
-        upsert_block(&conn, &incoming, None).unwrap();
+        upsert_element(&conn, &incoming, None).unwrap();
 
-        let channel = make_block_full(
+        let channel = make_element_full(
             "channel-home",
             "channel",
             Some("Channel"),
@@ -3077,9 +3077,9 @@ mod tests {
             &[],
             "[[current]]",
         );
-        upsert_block(&conn, &channel, None).unwrap();
+        upsert_element(&conn, &channel, None).unwrap();
 
-        let got = get_block(&conn, "current").unwrap().unwrap();
+        let got = get_element(&conn, "current").unwrap().unwrap();
         assert_eq!(
             got.related_notes,
             vec![
@@ -3092,10 +3092,10 @@ mod tests {
     }
 
     #[test]
-    fn get_block_related_notes_exclude_nonexistent_targets_and_channels() {
+    fn get_element_related_notes_exclude_nonexistent_targets_and_channels() {
         let conn = test_conn();
 
-        let mut current = make_block_full(
+        let mut current = make_element_full(
             "current",
             "article",
             Some("Current"),
@@ -3108,9 +3108,9 @@ mod tests {
             "channel-home".to_string(),
             "existing note".to_string(),
         ];
-        upsert_block(&conn, &current, None).unwrap();
+        upsert_element(&conn, &current, None).unwrap();
 
-        let existing = make_block_full(
+        let existing = make_element_full(
             "existing note",
             "article",
             Some("Existing"),
@@ -3118,9 +3118,9 @@ mod tests {
             &[],
             "",
         );
-        upsert_block(&conn, &existing, None).unwrap();
+        upsert_element(&conn, &existing, None).unwrap();
 
-        let channel = make_block_full(
+        let channel = make_element_full(
             "channel-home",
             "channel",
             Some("Channel"),
@@ -3128,58 +3128,58 @@ mod tests {
             &[],
             "",
         );
-        upsert_block(&conn, &channel, None).unwrap();
+        upsert_element(&conn, &channel, None).unwrap();
 
-        let got = get_block(&conn, "current").unwrap().unwrap();
+        let got = get_element(&conn, "current").unwrap().unwrap();
         assert_eq!(got.related_notes, vec!["existing note".to_string()]);
     }
 
-    // ── list_blocks ──────────────────────────────────────────────────────
+    // ── list_elements ──────────────────────────────────────────────────────
 
     #[test]
-    fn list_blocks_empty() {
+    fn list_elements_empty() {
         let conn = test_conn();
-        let blocks = list_blocks(&conn).unwrap();
-        assert!(blocks.is_empty());
+        let elements = list_elements(&conn).unwrap();
+        assert!(elements.is_empty());
     }
 
     #[test]
-    fn list_blocks_ordered_by_saved_at() {
+    fn list_elements_ordered_by_saved_at() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full("old", "image", None, "2026-01-01T00:00:00Z", &[], ""),
+            &make_element_full("old", "image", None, "2026-01-01T00:00:00Z", &[], ""),
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full("new", "image", None, "2026-03-01T00:00:00Z", &[], ""),
+            &make_element_full("new", "image", None, "2026-03-01T00:00:00Z", &[], ""),
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full("mid", "image", None, "2026-02-01T00:00:00Z", &[], ""),
+            &make_element_full("mid", "image", None, "2026-02-01T00:00:00Z", &[], ""),
             None,
         )
         .unwrap();
 
-        let blocks = list_blocks(&conn).unwrap();
-        let slugs: Vec<&str> = blocks.iter().map(|b| b.slug.as_str()).collect();
+        let elements = list_elements(&conn).unwrap();
+        let slugs: Vec<&str> = elements.iter().map(|b| b.slug.as_str()).collect();
         assert_eq!(slugs, vec!["new", "mid", "old"]);
     }
 
-    // ── list_blocks_by_tag ───────────────────────────────────────────────
+    // ── list_elements_by_tag ───────────────────────────────────────────────
 
     #[test]
     fn list_by_tag_filters_correctly() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("a", &["design"]), None).unwrap();
-        upsert_block(&conn, &make_block("b", &["design", "web"]), None).unwrap();
-        upsert_block(&conn, &make_block("c", &["web"]), None).unwrap();
+        upsert_element(&conn, &make_element("a", &["design"]), None).unwrap();
+        upsert_element(&conn, &make_element("b", &["design", "web"]), None).unwrap();
+        upsert_element(&conn, &make_element("c", &["web"]), None).unwrap();
 
-        let design = list_blocks_by_tag(&conn, "design").unwrap();
+        let design = list_elements_by_tag(&conn, "design").unwrap();
         let slugs: Vec<&str> = design.iter().map(|b| b.slug.as_str()).collect();
         assert_eq!(slugs.len(), 2);
         assert!(slugs.contains(&"a"));
@@ -3189,8 +3189,8 @@ mod tests {
     #[test]
     fn list_by_tag_empty_result() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("a", &["design"]), None).unwrap();
-        let result = list_blocks_by_tag(&conn, "nonexistent").unwrap();
+        upsert_element(&conn, &make_element("a", &["design"]), None).unwrap();
+        let result = list_elements_by_tag(&conn, "nonexistent").unwrap();
         assert!(result.is_empty());
     }
 
@@ -3200,9 +3200,9 @@ mod tests {
     fn get_all_tags_with_counts() {
         let conn = test_conn();
         collection_pages(&conn, &["design", "web", "photo"]);
-        upsert_block(&conn, &make_block("a", &["design", "web"]), None).unwrap();
-        upsert_block(&conn, &make_block("b", &["design"]), None).unwrap();
-        upsert_block(&conn, &make_block("c", &["photo"]), None).unwrap();
+        upsert_element(&conn, &make_element("a", &["design", "web"]), None).unwrap();
+        upsert_element(&conn, &make_element("b", &["design"]), None).unwrap();
+        upsert_element(&conn, &make_element("c", &["photo"]), None).unwrap();
 
         let tags = get_all_tags(&conn).unwrap();
         assert_eq!(
@@ -3216,14 +3216,14 @@ mod tests {
     }
 
     #[test]
-    fn block_collections_pair_every_card_with_each_of_its_collections() {
+    fn element_collections_pair_every_element_with_each_of_its_collections() {
         let conn = test_conn();
         collection_pages(&conn, &["design", "web"]);
-        let a = upsert_block(&conn, &make_block("a", &["design", "web"]), None).unwrap();
-        let b = upsert_block(&conn, &make_block("b", &["design"]), None).unwrap();
-        upsert_block(&conn, &make_block("c", &[]), None).unwrap();
+        let a = upsert_element(&conn, &make_element("a", &["design", "web"]), None).unwrap();
+        let b = upsert_element(&conn, &make_element("b", &["design"]), None).unwrap();
+        upsert_element(&conn, &make_element("c", &[]), None).unwrap();
 
-        let pairs = crate::storage::block_queries::list_block_collections(&conn).unwrap();
+        let pairs = crate::storage::element_queries::list_element_collections(&conn).unwrap();
 
         assert_eq!(
             pairs,
@@ -3243,10 +3243,10 @@ mod tests {
     struct CollectionReadings {
         counted: bool,
         on_feed_row: bool,
-        on_indexed_block: bool,
-        on_listed_block: bool,
+        on_indexed_element: bool,
+        on_listed_element: bool,
         in_hover_pairs: bool,
-        feed_cards: usize,
+        feed_elements: usize,
         route_count: u64,
         tag_filter_hits: usize,
         search_route_hits: usize,
@@ -3254,61 +3254,61 @@ mod tests {
     }
 
     fn collection_readings(conn: &Connection, name: &str) -> CollectionReadings {
-        use crate::storage::block_queries::list_block_collections;
+        use crate::storage::element_queries::list_element_collections;
         let named = |tags: &[String]| tags.iter().any(|tag| tag == name);
-        let card = get_block(conn, "card").unwrap().unwrap();
+        let element = get_element(conn, "element").unwrap().unwrap();
         CollectionReadings {
             counted: get_all_tags(conn).unwrap().iter().any(|tag| tag.tag == name),
-            on_feed_row: list_blocks_light(conn)
+            on_feed_row: list_elements_light(conn)
                 .unwrap()
                 .iter()
-                .any(|block| block.slug == "card" && named(&block.collections)),
-            on_indexed_block: named(&card.tags),
-            on_listed_block: list_blocks(conn)
+                .any(|element| element.slug == "element" && named(&element.collections)),
+            on_indexed_element: named(&element.tags),
+            on_listed_element: list_elements(conn)
                 .unwrap()
                 .iter()
-                .any(|block| block.slug == "card" && named(&block.tags)),
-            in_hover_pairs: list_block_collections(conn)
+                .any(|element| element.slug == "element" && named(&element.tags)),
+            in_hover_pairs: list_element_collections(conn)
                 .unwrap()
                 .iter()
-                .any(|(id, tag)| *id == card.id && tag == name),
-            feed_cards: list_grid_blocks(conn, Some(name), 0, 10).unwrap().0.len(),
-            route_count: crate::storage::vault_stats::count_current_collection_cards(
+                .any(|(id, tag)| *id == element.id && tag == name),
+            feed_elements: list_grid_elements(conn, Some(name), 0, 10).unwrap().0.len(),
+            route_count: crate::storage::vault_stats::count_current_collection_elements(
                 conn,
                 Some(name),
             )
             .unwrap(),
-            tag_filter_hits: search_blocks(
+            tag_filter_hits: search_elements(
                 conn,
                 &crate::domain::search::parse_search_query(&format!("tag:{name}")),
             )
             .unwrap()
             .len(),
-            search_route_hits: list_grid_blocks_with_query(conn, Some(name), 0, 10, Some("Aristotle"))
+            search_route_hits: list_grid_elements_with_query(conn, Some(name), 0, 10, Some("Aristotle"))
                 .unwrap()
                 .0
                 .len(),
-            previews: list_preview_blocks_by_tag(conn).unwrap().contains_key(name),
+            previews: list_preview_elements_by_tag(conn).unwrap().contains_key(name),
         }
     }
 
     /// К3 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): the page deleted outside
     /// Mine hides the collection; its file returned (from the Trash, a
-    /// backup, a sync) brings the collection back with every card. The
-    /// cards' files are never written.
+    /// backup, a sync) brings the collection back with every element. The
+    /// elements' files are never written.
     #[test]
     fn a_page_deleted_and_returned_outside_mine_hides_and_restores_the_collection() {
         let dir = tempfile::tempdir().unwrap();
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         let page = "---\ntype: channel\nposition: 0\nsaved_at: 2026-01-01T00:00:00Z\n---\n";
-        let card = "---\nsaved_at: 2026-01-01T00:00:00Z\nMine Collections:\n  - \"[[Design]]\"\n---\nBody";
-        std::fs::write(vault.block_path("Design"), page).unwrap();
-        std::fs::write(vault.block_path("Card"), card).unwrap();
+        let element = "---\nsaved_at: 2026-01-01T00:00:00Z\nMine Collections:\n  - \"[[Design]]\"\n---\nBody";
+        std::fs::write(vault.element_path("Design"), page).unwrap();
+        std::fs::write(vault.element_path("Element"), element).unwrap();
         let conn = crate::storage::db::open_or_create(&vault.index_db_path()).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         let seen = |conn: &Connection| {
             (
-                get_block(conn, "Card").unwrap().unwrap().tags,
+                get_element(conn, "Element").unwrap().unwrap().tags,
                 get_all_tags(conn).unwrap().into_iter().map(|t| t.tag).collect::<Vec<_>>(),
                 list_channels(conn).unwrap().into_iter().map(|c| c.tag).collect::<Vec<_>>(),
             )
@@ -3316,15 +3316,15 @@ mod tests {
         let member = (vec!["Design".to_string()], vec!["Design".to_string()], vec!["Design".to_string()]);
         assert_eq!(seen(&conn), member);
 
-        std::fs::remove_file(vault.block_path("Design")).unwrap();
+        std::fs::remove_file(vault.element_path("Design")).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(seen(&conn), (Vec::new(), Vec::new(), Vec::new()));
-        assert_eq!(std::fs::read_to_string(vault.block_path("Card")).unwrap(), card);
+        assert_eq!(std::fs::read_to_string(vault.element_path("Element")).unwrap(), element);
 
-        std::fs::write(vault.block_path("Design"), page).unwrap();
+        std::fs::write(vault.element_path("Design"), page).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(seen(&conn), member);
-        assert_eq!(std::fs::read_to_string(vault.block_path("Card")).unwrap(), card);
+        assert_eq!(std::fs::read_to_string(vault.element_path("Element")).unwrap(), element);
     }
 
     /// К4 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): two pages with one file name
@@ -3337,13 +3337,13 @@ mod tests {
         for folder in ["A", "B"] {
             std::fs::create_dir_all(vault.root().join(folder)).unwrap();
             std::fs::write(
-                vault.block_path(&format!("{folder}/Design")),
+                vault.element_path(&format!("{folder}/Design")),
                 "---\ntype: channel\nsaved_at: 2026-01-01T00:00:00Z\n---\n",
             )
             .unwrap();
         }
         std::fs::write(
-            vault.block_path("Card"),
+            vault.element_path("Element"),
             "---\nsaved_at: 2026-01-01T00:00:00Z\nMine Collections:\n  - \"[[Design]]\"\n  - \"[[A/Design]]\"\n---\nBody",
         )
         .unwrap();
@@ -3352,25 +3352,25 @@ mod tests {
 
         let pages: Vec<String> = list_channels(&conn).unwrap().into_iter().map(|c| c.tag).collect();
         assert_eq!(pages, vec!["A/Design", "B/Design"]);
-        assert_eq!(get_block(&conn, "Card").unwrap().unwrap().tags, vec!["A/Design"]);
+        assert_eq!(get_element(&conn, "Element").unwrap().unwrap().tags, vec!["A/Design"]);
         let counted: Vec<String> = get_all_tags(&conn).unwrap().into_iter().map(|t| t.tag).collect();
         assert_eq!(counted, vec!["A/Design"]);
     }
 
-    /// К3 and К9 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): `block_tags` mirrors
+    /// К3 and К9 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): `element_tags` mirrors
     /// every link of the file, membership is that row paired with a page in
     /// `channels`. A link whose name has no page is shown and counted nowhere;
-    /// the page appearing makes the card a member without touching the card's
+    /// the page appearing makes the element a member without touching the element's
     /// row, and the page going hides it again.
     #[test]
     fn a_link_without_a_collection_page_is_a_membership_only_while_the_page_exists() {
         let conn = test_conn();
         let created = DateTime::new("2026-01-01T00:00:00Z").unwrap();
         upsert_channel(&conn, &Channel::new("Design", created.clone()).unwrap()).unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
-                "card",
+            &make_element_full(
+                "element",
                 "article",
                 None,
                 "2026-02-01T00:00:00Z",
@@ -3380,10 +3380,10 @@ mod tests {
             None,
         )
         .unwrap();
-        sync_test_jpeg_thumb(&conn, "card");
+        sync_test_jpeg_thumb(&conn, "element");
         let mirror = |conn: &Connection| -> Vec<String> {
             let mut stmt = conn
-                .prepare("SELECT tag FROM block_tags ORDER BY tag")
+                .prepare("SELECT tag FROM element_tags ORDER BY tag")
                 .unwrap();
             stmt.query_map([], |row| row.get(0))
                 .unwrap()
@@ -3394,10 +3394,10 @@ mod tests {
         let member = CollectionReadings {
             counted: true,
             on_feed_row: true,
-            on_indexed_block: true,
-            on_listed_block: true,
+            on_indexed_element: true,
+            on_listed_element: true,
             in_hover_pairs: true,
-            feed_cards: 1,
+            feed_elements: 1,
             route_count: 1,
             tag_filter_hits: 1,
             search_route_hits: 1,
@@ -3406,10 +3406,10 @@ mod tests {
         let nowhere = CollectionReadings {
             counted: false,
             on_feed_row: false,
-            on_indexed_block: false,
-            on_listed_block: false,
+            on_indexed_element: false,
+            on_listed_element: false,
             in_hover_pairs: false,
-            feed_cards: 0,
+            feed_elements: 0,
             route_count: 0,
             tag_filter_hits: 0,
             search_route_hits: 0,
@@ -3420,9 +3420,9 @@ mod tests {
         assert_eq!(collection_readings(&conn, "Pageless"), nowhere);
         // The file's link stays mirrored: the rename and deletion of a
         // collection still find every file that names it.
-        assert_eq!(list_blocks_by_tag(&conn, "Pageless").unwrap().len(), 1);
+        assert_eq!(list_elements_by_tag(&conn, "Pageless").unwrap().len(), 1);
 
-        // The page appears (created, restored, synced): the card is a member.
+        // The page appears (created, restored, synced): the element is a member.
         upsert_channel(&conn, &Channel::new("Pageless", created).unwrap()).unwrap();
         assert_eq!(collection_readings(&conn, "Pageless"), member);
         assert_eq!(mirror(&conn), links);
@@ -3435,20 +3435,20 @@ mod tests {
     }
 
     /// К4 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): `[[Collections/Collection]]`
-    /// names the page at that path, as Obsidian opens it, so the card is a
+    /// names the page at that path, as Obsidian opens it, so the element is a
     /// member of that page's collection in every read, under the page's name.
-    /// A card naming the page both ways is one membership. The link stays in
-    /// `block_tags` as the file has it.
+    /// An element naming the page both ways is one membership. The link stays in
+    /// `element_tags` as the file has it.
     #[test]
     fn a_link_by_the_page_path_is_a_membership_under_the_page_name() {
         let created = DateTime::new("2026-01-01T00:00:00Z").unwrap();
         let member = CollectionReadings {
             counted: true,
             on_feed_row: true,
-            on_indexed_block: true,
-            on_listed_block: true,
+            on_indexed_element: true,
+            on_listed_element: true,
             in_hover_pairs: true,
-            feed_cards: 1,
+            feed_elements: 1,
             route_count: 1,
             tag_filter_hits: 1,
             search_route_hits: 1,
@@ -3465,55 +3465,55 @@ mod tests {
                 Some("Collections/Collection"),
             )
             .unwrap();
-            upsert_block(
+            upsert_element(
                 &conn,
-                &make_block_full("card", "article", None, "2026-02-01T00:00:00Z", links, "Aristotle notes"),
+                &make_element_full("element", "article", None, "2026-02-01T00:00:00Z", links, "Aristotle notes"),
                 None,
             )
             .unwrap();
-            sync_test_jpeg_thumb(&conn, "card");
+            sync_test_jpeg_thumb(&conn, "element");
 
             assert_eq!(collection_readings(&conn, "Collection"), member, "{links:?}");
             assert!(!collection_readings(&conn, "Collections/Collection").counted);
-            let card = get_block(&conn, "card").unwrap().unwrap();
-            assert_eq!(card.tags, vec!["Collection"], "{links:?}");
-            let light = list_blocks_light(&conn).unwrap();
+            let element = get_element(&conn, "element").unwrap().unwrap();
+            assert_eq!(element.tags, vec!["Collection"], "{links:?}");
+            let light = list_elements_light(&conn).unwrap();
             assert_eq!(light[0].collections, vec!["Collection"], "{links:?}");
             assert_eq!(
                 get_all_tags(&conn).unwrap(),
                 vec![TagCount { tag: "Collection".into(), count: 1 }]
             );
             assert_eq!(
-                crate::storage::block_queries::list_block_collections(&conn).unwrap(),
-                vec![(card.id, "Collection".to_string())]
+                crate::storage::element_queries::list_element_collections(&conn).unwrap(),
+                vec![(element.id, "Collection".to_string())]
             );
-            assert_eq!(list_preview_blocks_by_tag(&conn).unwrap()["Collection"].len(), 1);
-            assert_eq!(list_blocks_by_tag(&conn, "Collections/Collection").unwrap().len(), 1);
+            assert_eq!(list_preview_elements_by_tag(&conn).unwrap()["Collection"].len(), 1);
+            assert_eq!(list_elements_by_tag(&conn, "Collections/Collection").unwrap().len(), 1);
         }
     }
 
-    // ── search_blocks ────────────────────────────────────────────────────
+    // ── search_elements ────────────────────────────────────────────────────
 
     #[test]
     fn search_empty_returns_all() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("a", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("b", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("a", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("b", &[]), None).unwrap();
 
         let query = SearchQuery {
             text: String::new(),
             filters: vec![],
         };
-        let results = search_blocks(&conn, &query).unwrap();
+        let results = search_elements(&conn, &query).unwrap();
         assert_eq!(results.len(), 2);
     }
 
     #[test]
     fn search_by_text() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "sunset",
                 "image",
                 Some("Sunset in Tokyo"),
@@ -3524,9 +3524,9 @@ mod tests {
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "coffee",
                 "image",
                 Some("Morning Coffee"),
@@ -3542,34 +3542,34 @@ mod tests {
             text: "sunset".to_string(),
             filters: vec![],
         };
-        let results = search_blocks(&conn, &query).unwrap();
+        let results = search_elements(&conn, &query).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].slug, "sunset");
     }
 
     #[test]
-    fn search_by_type_filter_uses_derived_card_kind() {
+    fn search_by_type_filter_uses_derived_element_kind() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
             // Decision 044: kind comes from content, so the media fixture needs
             // real media — a bare embed — rather than a `type: image` claim.
-            &make_block_full("img", "image", None, "2026-01-01T00:00:00Z", &[], "![[img.jpg]]"),
+            &make_element_full("img", "image", None, "2026-01-01T00:00:00Z", &[], "![[img.jpg]]"),
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full("art", "image", None, "2026-01-01T00:00:00Z", &[], "body"),
+            &make_element_full("art", "image", None, "2026-01-01T00:00:00Z", &[], "body"),
             None,
         )
         .unwrap();
 
         let query = SearchQuery {
             text: String::new(),
-            filters: vec![SearchFilter::Type(CardKind::Article)],
+            filters: vec![SearchFilter::Type(ElementKind::Article)],
         };
-        let results = search_blocks(&conn, &query).unwrap();
+        let results = search_elements(&conn, &query).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].slug, "art");
     }
@@ -3578,14 +3578,14 @@ mod tests {
     fn search_by_tag_filter() {
         let conn = test_conn();
         collection_pages(&conn, &["design", "web"]);
-        upsert_block(&conn, &make_block("a", &["design"]), None).unwrap();
-        upsert_block(&conn, &make_block("b", &["web"]), None).unwrap();
+        upsert_element(&conn, &make_element("a", &["design"]), None).unwrap();
+        upsert_element(&conn, &make_element("b", &["web"]), None).unwrap();
 
         let query = SearchQuery {
             text: String::new(),
             filters: vec![SearchFilter::Tag("design".to_string())],
         };
-        let results = search_blocks(&conn, &query).unwrap();
+        let results = search_elements(&conn, &query).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].slug, "a");
     }
@@ -3594,9 +3594,9 @@ mod tests {
     fn search_combined_text_and_filters() {
         let conn = test_conn();
         collection_pages(&conn, &["photo"]);
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "match",
                 "image",
                 Some("Beautiful sunset"),
@@ -3607,9 +3607,9 @@ mod tests {
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "no-tag",
                 "image",
                 Some("Another sunset"),
@@ -3620,9 +3620,9 @@ mod tests {
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "no-text",
                 "image",
                 Some("Morning coffee"),
@@ -3638,7 +3638,7 @@ mod tests {
             text: "sunset".to_string(),
             filters: vec![SearchFilter::Tag("photo".to_string())],
         };
-        let results = search_blocks(&conn, &query).unwrap();
+        let results = search_elements(&conn, &query).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].slug, "match");
     }
@@ -3647,8 +3647,8 @@ mod tests {
     fn search_multiple_tag_filters_is_and() {
         let conn = test_conn();
         collection_pages(&conn, &["design", "web"]);
-        upsert_block(&conn, &make_block("both", &["design", "web"]), None).unwrap();
-        upsert_block(&conn, &make_block("one", &["design"]), None).unwrap();
+        upsert_element(&conn, &make_element("both", &["design", "web"]), None).unwrap();
+        upsert_element(&conn, &make_element("one", &["design"]), None).unwrap();
 
         let query = SearchQuery {
             text: String::new(),
@@ -3657,20 +3657,20 @@ mod tests {
                 SearchFilter::Tag("web".to_string()),
             ],
         };
-        let results = search_blocks(&conn, &query).unwrap();
+        let results = search_elements(&conn, &query).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].slug, "both");
     }
 
-    // ── list_blocks_light ─────────────────────────────────────────────────
+    // ── list_elements_light ─────────────────────────────────────────────────
 
     #[test]
-    fn list_blocks_light_truncates_body() {
+    fn list_elements_light_truncates_body() {
         let conn = test_conn();
         let long_body = "x".repeat(1000);
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "article",
                 "article",
                 Some("Test"),
@@ -3682,18 +3682,18 @@ mod tests {
         )
         .unwrap();
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         assert_eq!(light.len(), 1);
-        assert!(light[0].body.len() <= LIGHT_BLOCK_BODY_PREVIEW_CHARS as usize);
+        assert!(light[0].body.len() <= LIGHT_ELEMENT_BODY_PREVIEW_CHARS as usize);
     }
 
     #[test]
-    fn list_grid_blocks_returns_indexed_preview_text() {
+    fn list_grid_elements_returns_indexed_preview_text() {
         let conn = test_conn();
         let body = "## Мои задачи\n\n- [ ] Создать **plan.md** проекта — формализовать все договорённости и роудмап в одном документе\n- [ ] Dogfood всех сценариев: пройти полный путь игрока, разработчика, фандера и спекулянта на платформе";
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "Gaming Platform/Встречи/12.04.2026 Встреча с Владом",
                 "article",
                 None,
@@ -3705,17 +3705,17 @@ mod tests {
         )
         .unwrap();
 
-        let (blocks, has_more) = list_grid_blocks(&conn, None, 0, 20).unwrap();
+        let (elements, has_more) = list_grid_elements(&conn, None, 0, 20).unwrap();
         assert!(!has_more);
-        assert_eq!(blocks.len(), 1);
-        let preview = blocks[0].preview_text.as_deref().unwrap();
+        assert_eq!(elements.len(), 1);
+        let preview = elements[0].preview_text.as_deref().unwrap();
         assert!(preview.starts_with("Мои задачи Создать plan.md проекта"));
         assert!(!preview.contains("[ ]"));
         assert!(!preview.contains("**"));
 
         let preview_text_cap: Option<i64> = conn
             .query_row(
-                "SELECT preview_text_cap FROM blocks WHERE slug = ?1",
+                "SELECT preview_text_cap FROM elements WHERE slug = ?1",
                 ["Gaming Platform/Встречи/12.04.2026 Встреча с Владом"],
                 |row| row.get(0),
             )
@@ -3729,8 +3729,8 @@ mod tests {
     #[test]
     fn the_feed_reads_newest_or_oldest_first_and_pages_without_gaps() {
         // SPEC_FEED_DISPLAY.md, Д6 and Д8: equal dates by name in both orders,
-        // so a page boundary never repeats or skips a card.
-        use crate::storage::block_queries::{list_grid_blocks_in_order, FeedOrder, FeedPageToken};
+        // so a page boundary never repeats or skips an element.
+        use crate::storage::element_queries::{list_grid_elements_in_order, FeedOrder, FeedPageToken};
         let conn = test_conn();
         for (slug, saved_at) in [
             ("first", "2026-01-01T00:00:00Z"),
@@ -3738,13 +3738,13 @@ mod tests {
             ("same-b", "2026-03-01T00:00:00Z"),
             ("same-a", "2026-03-01T00:00:00Z"),
         ] {
-            upsert_block(&conn, &make_block_full(slug, "article", None, saved_at, &[], "text"), None)
+            upsert_element(&conn, &make_element_full(slug, "article", None, saved_at, &[], "text"), None)
                 .unwrap();
         }
-        // A page starts after the place of the last card of the one before.
-        let page = |order: FeedOrder, after: Option<&crate::storage::index::LightBlock>, limit: usize| {
+        // A page starts after the place of the last element of the one before.
+        let page = |order: FeedOrder, after: Option<&crate::storage::index::LightElement>, limit: usize| {
             let after = after.map(FeedPageToken::of);
-            list_grid_blocks_in_order(
+            list_grid_elements_in_order(
                 &conn,
                 &crate::domain::windows::TabLocation::Everything,
                 after.as_ref(),
@@ -3753,8 +3753,8 @@ mod tests {
             )
             .unwrap()
         };
-        let slugs = |blocks: &[crate::storage::index::LightBlock]| {
-            blocks.iter().map(|block| block.slug.clone()).collect::<Vec<_>>()
+        let slugs = |elements: &[crate::storage::index::LightElement]| {
+            elements.iter().map(|element| element.slug.clone()).collect::<Vec<_>>()
         };
 
         assert_eq!(slugs(&page(FeedOrder::Newest, None, 10).0), ["same-a", "same-b", "second", "first"]);
@@ -3763,33 +3763,33 @@ mod tests {
         assert_eq!((slugs(&oldest), has_more), (vec!["first".to_string(), "second".to_string()], true));
         let (rest, has_more) = page(FeedOrder::Oldest, oldest.last(), 2);
         assert_eq!((slugs(&rest), has_more), (vec!["same-a".to_string(), "same-b".to_string()], false));
-        // A page boundary between two cards of one date neither repeats nor
-        // skips a card, in either order.
+        // A page boundary between two elements of one date neither repeats nor
+        // skips an element, in either order.
         let (newest, _) = page(FeedOrder::Newest, None, 1);
         assert_eq!(slugs(&newest), ["same-a"]);
         let (after_tie, has_more) = page(FeedOrder::Newest, newest.last(), 2);
         assert_eq!((slugs(&after_tie), has_more), (vec!["same-b".to_string(), "second".to_string()], true));
         let (third, _) = page(FeedOrder::Oldest, rest.first(), 2);
         assert_eq!(slugs(&third), ["same-b"]);
-        // The place stands when its card is gone: the page after it is the same.
+        // The place stands when its element is gone: the page after it is the same.
         let gone = newest[0].clone();
-        remove_block(&conn, "same-a").unwrap();
+        remove_element(&conn, "same-a").unwrap();
         assert_eq!(slugs(&page(FeedOrder::Newest, Some(&gone), 2).0), ["same-b", "second"]);
-        upsert_block(&conn, &make_block_full("same-a", "article", None, "2026-03-01T00:00:00Z", &[], "text"), None)
+        upsert_element(&conn, &make_element_full("same-a", "article", None, "2026-03-01T00:00:00Z", &[], "text"), None)
             .unwrap();
         // The default stays newest first for every other reader.
         assert_eq!(
-            list_grid_blocks(&conn, None, 0, 10).unwrap().0[0].slug,
+            list_grid_elements(&conn, None, 0, 10).unwrap().0[0].slug,
             "same-a"
         );
     }
 
-    /// The feed lays cards out from block data alone, so a card's collection
+    /// The feed lays elements out from element data alone, so an element's collection
     /// pills arrive with its row: in sidebar order, and fresh on the read that
     /// follows a membership write or a reorder.
     #[test]
-    fn a_feed_card_carries_its_collections_in_sidebar_order() {
-        use crate::storage::block_queries::{grid_rows_by_slug, FeedOrder};
+    fn a_feed_element_carries_its_collections_in_sidebar_order() {
+        use crate::storage::element_queries::{grid_rows_by_slug, FeedOrder};
         use crate::storage::projection::{current_generation, read_grid_snapshot};
 
         let conn = test_conn();
@@ -3801,21 +3801,21 @@ mod tests {
             upsert_channel(&conn, &channel).unwrap();
         }
         let member = |tags: &[&str]| {
-            make_block_full("member", "article", None, "2026-02-01T00:00:00Z", tags, "Aristotle notes")
+            make_element_full("member", "article", None, "2026-02-01T00:00:00Z", tags, "Aristotle notes")
         };
         // "Pageless" has no collection page: it is no collection and not on
-        // the card (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К2).
-        upsert_block(&conn, &member(&["Cities", "Pageless", "Art", "Zines"]), None).unwrap();
-        upsert_block(
+        // the element (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К2).
+        upsert_element(&conn, &member(&["Cities", "Pageless", "Art", "Zines"]), None).unwrap();
+        upsert_element(
             &conn,
-            &make_block_full("loose", "article", None, "2026-01-01T00:00:00Z", &[], "Aristotle draft"),
+            &make_element_full("loose", "article", None, "2026-01-01T00:00:00Z", &[], "Aristotle draft"),
             None,
         )
         .unwrap();
-        let collections_of = |blocks: &[LightBlock], slug: &str| {
-            blocks
+        let collections_of = |elements: &[LightElement], slug: &str| {
+            elements
                 .iter()
-                .find(|block| block.slug == slug)
+                .find(|element| element.slug == slug)
                 .unwrap_or_else(|| panic!("{slug} missing from the read"))
                 .collections
                 .clone()
@@ -3824,7 +3824,7 @@ mod tests {
             let location = tag.map_or(crate::domain::windows::TabLocation::Everything, |tag: &str| {
                 crate::domain::windows::TabLocation::Collection { tag: tag.to_string() }
             });
-            read_grid_snapshot(&conn, &location, None, 10, FeedOrder::Newest).unwrap().blocks
+            read_grid_snapshot(&conn, &location, None, 10, FeedOrder::Newest).unwrap().elements
         };
         let sidebar_order = ["Zines", "Art", "Cities"];
 
@@ -3837,16 +3837,16 @@ mod tests {
             collections_of(&grid_rows_by_slug(&conn, &["member".to_string()]).unwrap(), "member"),
             sidebar_order
         );
-        assert_eq!(collections_of(&list_blocks_light(&conn).unwrap(), "member"), sidebar_order);
+        assert_eq!(collections_of(&list_elements_light(&conn).unwrap(), "member"), sidebar_order);
         let (found, _) =
-            list_grid_blocks_with_query(&conn, None, 0, 10, Some("Aristotle")).unwrap();
+            list_grid_elements_with_query(&conn, None, 0, 10, Some("Aristotle")).unwrap();
         assert_eq!(collections_of(&found, "member"), sidebar_order);
         assert!(collections_of(&found, "loose").is_empty());
 
         // Disconnecting moves the projection revision the feed reloads on,
         // and the next read has the new list.
         let before_disconnect = current_generation(&conn).unwrap();
-        upsert_block(&conn, &member(&["Cities", "Zines"]), None).unwrap();
+        upsert_element(&conn, &member(&["Cities", "Zines"]), None).unwrap();
         assert!(current_generation(&conn).unwrap() > before_disconnect);
         assert_eq!(collections_of(&feed(None), "member"), ["Zines", "Cities"]);
         assert!(feed(Some("Art")).is_empty());
@@ -3863,9 +3863,9 @@ mod tests {
     }
 
     #[test]
-    fn list_grid_blocks_exposes_previews_only_after_ready_state() {
+    fn list_grid_elements_exposes_previews_only_after_ready_state() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "ready-gate",
             "image",
             Some("Ready gate"),
@@ -3873,40 +3873,40 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("photo.jpg".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.file = Some("photo.jpg".to_string());
+        upsert_element(&conn, &element, None).unwrap();
 
-        let (stale, _) = list_grid_blocks(&conn, None, 0, 20).unwrap();
+        let (stale, _) = list_grid_elements(&conn, None, 0, 20).unwrap();
         assert_eq!(stale.len(), 1);
         assert_eq!(stale[0].preview_manifest, None);
         assert_eq!(stale[0].feed_playback, None);
 
         conn.execute(
             "INSERT INTO source_index_state (slug, source_kind, source_stamp)
-             VALUES ('ready-gate', 'block', 'source-v1')",
+             VALUES ('ready-gate', 'element', 'source-v1')",
             [],
         )
         .unwrap();
         conn.execute(
-            "UPDATE blocks
+            "UPDATE elements
              SET preview_state = 'ready', preview_source_stamp = 'source-v1'
              WHERE slug = 'ready-gate'",
             [],
         )
         .unwrap();
-        let (ready, _) = list_grid_blocks(&conn, None, 0, 20).unwrap();
+        let (ready, _) = list_grid_elements(&conn, None, 0, 20).unwrap();
         assert!(ready[0].preview_manifest.is_some());
     }
 
     #[test]
-    fn list_grid_blocks_keeps_serving_a_preview_that_only_went_stale() {
-        // Editing frontmatter tags marks every block stale, and the source
-        // stamp covers the whole `.md`, so connecting a card to a collection
+    fn list_grid_elements_keeps_serving_a_preview_that_only_went_stale() {
+        // Editing frontmatter tags marks every element stale, and the source
+        // stamp covers the whole `.md`, so connecting an element to a collection
         // invalidated a poster no medium had touched. Withholding it left the
-        // card text-only until the preview queue came round — minutes of a
+        // element text-only until the preview queue came round — minutes of a
         // video missing from the feed for an edit that changed no media.
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "stale-but-drawn",
             "image",
             Some("Stale but drawn"),
@@ -3914,31 +3914,31 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("photo.jpg".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.file = Some("photo.jpg".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         conn.execute(
             "INSERT INTO source_index_state (slug, source_kind, source_stamp)
-             VALUES ('stale-but-drawn', 'block', 'source-v1')",
+             VALUES ('stale-but-drawn', 'element', 'source-v1')",
             [],
         )
         .unwrap();
         conn.execute(
-            "UPDATE blocks SET preview_state = 'ready', preview_source_stamp = 'source-v1'
+            "UPDATE elements SET preview_state = 'ready', preview_source_stamp = 'source-v1'
              WHERE slug = 'stale-but-drawn'",
             [],
         )
         .unwrap();
 
-        conn.execute("UPDATE blocks SET preview_manifest = json_set(preview_manifest,
+        conn.execute("UPDATE elements SET preview_manifest = json_set(preview_manifest,
             '$.preview_width', 480, '$.preview_height', 640) WHERE slug = 'stale-but-drawn'", []).unwrap();
-        // A tag edit: the block is rewritten, which marks the preview stale
+        // A tag edit: the element is rewritten, which marks the preview stale
         // while leaving the stamp of the artifact already on disk.
-        block.frontmatter.tags.push("Красивый веб".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.tags.push("Красивый веб".to_string());
+        upsert_element(&conn, &element, None).unwrap();
 
         let state: String = conn
             .query_row(
-                "SELECT preview_state FROM blocks WHERE slug = 'stale-but-drawn'",
+                "SELECT preview_state FROM elements WHERE slug = 'stale-but-drawn'",
                 [],
                 |row| row.get(0),
             )
@@ -3947,31 +3947,31 @@ mod tests {
 
         let geometry: (i64, i64) = conn.query_row("SELECT
             json_extract(preview_manifest, '$.preview_width'),
-            json_extract(preview_manifest, '$.preview_height') FROM blocks
+            json_extract(preview_manifest, '$.preview_height') FROM elements
             WHERE slug = 'stale-but-drawn'", [], |row| Ok((row.get(0)?, row.get(1)?))).unwrap();
         assert_eq!(geometry, (480, 640));
 
-        let (blocks, _) = list_grid_blocks(&conn, None, 0, 20).unwrap();
+        let (elements, _) = list_grid_elements(&conn, None, 0, 20).unwrap();
         assert!(
-            blocks[0].preview_manifest.is_some(),
+            elements[0].preview_manifest.is_some(),
             "a stale preview that exists on disk must still be drawn",
         );
-        block.frontmatter.file = Some("different-photo.jpg".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.file = Some("different-photo.jpg".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         let old_width: Option<i64> = conn.query_row("SELECT
-            json_extract(preview_manifest, '$.preview_width') FROM blocks
+            json_extract(preview_manifest, '$.preview_width') FROM elements
             WHERE slug = 'stale-but-drawn'", [], |row| row.get(0)).unwrap();
         assert_eq!(old_width, None, "changed media must not inherit the old artifact geometry");
     }
 
     #[test]
-    fn list_grid_blocks_with_query_filters_route_and_returns_match_excerpt() {
+    fn list_grid_elements_with_query_filters_route_and_returns_match_excerpt() {
         let conn = test_conn();
         collection_pages(&conn, &["alpha", "beta"]);
         // The title field is the file name, without its folder.
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "Cards/Aristotle notes",
                 "article",
                 None,
@@ -3982,9 +3982,9 @@ mod tests {
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "alpha-body",
                 "article",
                 Some("Greek philosophy"),
@@ -3995,9 +3995,9 @@ mod tests {
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "beta-title",
                 "article",
                 Some("Aristotle elsewhere"),
@@ -4009,72 +4009,72 @@ mod tests {
         )
         .unwrap();
 
-        let (blocks, has_more) =
-            list_grid_blocks_with_query(&conn, Some("alpha"), 0, 20, Some("Aristotle")).unwrap();
+        let (elements, has_more) =
+            list_grid_elements_with_query(&conn, Some("alpha"), 0, 20, Some("Aristotle")).unwrap();
 
         assert!(!has_more);
-        assert_eq!(blocks.len(), 2);
-        assert_eq!(blocks[0].slug, "Cards/Aristotle notes");
-        let title_match = blocks[0].search_match.as_ref().unwrap();
+        assert_eq!(elements.len(), 2);
+        assert_eq!(elements[0].slug, "Cards/Aristotle notes");
+        let title_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(title_match.field, SearchMatchField::Title);
         assert_eq!(title_match.excerpt, "Aristotle notes");
         assert_eq!(
             title_match.ranges,
             vec![SearchTextRange { start: 0, end: 9 }]
         );
-        let body_match = blocks
+        let body_match = elements
             .iter()
-            .find(|block| block.slug == "alpha-body")
-            .and_then(|block| block.search_match.as_ref())
+            .find(|element| element.slug == "alpha-body")
+            .and_then(|element| element.search_match.as_ref())
             .unwrap();
         assert_eq!(body_match.field, SearchMatchField::Body);
         assert!(body_match.excerpt.contains("Aristotle"));
         assert_eq!(body_match.ranges.len(), 1);
 
-        let (prefix_blocks, prefix_has_more) =
-            list_grid_blocks_with_query(&conn, Some("alpha"), 0, 20, Some("Aris")).unwrap();
+        let (prefix_elements, prefix_has_more) =
+            list_grid_elements_with_query(&conn, Some("alpha"), 0, 20, Some("Aris")).unwrap();
         assert!(!prefix_has_more);
-        assert_eq!(prefix_blocks.len(), 2);
-        assert!(prefix_blocks
+        assert_eq!(prefix_elements.len(), 2);
+        assert!(prefix_elements
             .iter()
-            .any(|block| block.slug == "Cards/Aristotle notes"));
-        assert!(prefix_blocks.iter().any(|block| block.slug == "alpha-body"));
+            .any(|element| element.slug == "Cards/Aristotle notes"));
+        assert!(prefix_elements.iter().any(|element| element.slug == "alpha-body"));
     }
 
     #[test]
-    fn list_grid_blocks_with_query_names_social_cards_by_file_name_never_hidden_title() {
-        // Every result row shows the card's file name, social cards included:
+    fn list_grid_elements_with_query_names_social_elements_by_file_name_never_hidden_title() {
+        // Every result row shows the element's file name, social elements included:
         // a match there is the visible title match. A legacy frontmatter
         // title is shown nowhere in the row, so it never becomes the reason;
         // the body match is.
         let conn = test_conn();
-        let mut named = make_block_full(
+        let mut named = make_element_full(
             "Cards/memory in slug",
             "article",
             None,
             "2026-01-01T00:00:00Z",
             &[],
-            "Social card body contains Memory too.",
+            "Social element body contains Memory too.",
         );
         named.frontmatter.url = Some("https://x.com/user/status/1".to_string());
-        upsert_block(&conn, &named, None).unwrap();
-        let mut hidden = make_block_full(
+        upsert_element(&conn, &named, None).unwrap();
+        let mut hidden = make_element_full(
             "Cards/x post",
             "article",
             Some("Memory Machines hidden social title"),
             "2026-01-02T00:00:00Z",
             &[],
-            "Social card body contains Memory and must be highlighted.",
+            "Social element body contains Memory and must be highlighted.",
         );
         hidden.frontmatter.url = Some("https://x.com/user/status/2".to_string());
-        upsert_block(&conn, &hidden, None).unwrap();
+        upsert_element(&conn, &hidden, None).unwrap();
 
-        let (blocks, has_more) =
-            list_grid_blocks_with_query(&conn, None, 0, 20, Some("memo")).unwrap();
+        let (elements, has_more) =
+            list_grid_elements_with_query(&conn, None, 0, 20, Some("memo")).unwrap();
 
         assert!(!has_more);
         assert_eq!(
-            blocks.iter().map(|block| block.slug.as_str()).collect::<Vec<_>>(),
+            elements.iter().map(|element| element.slug.as_str()).collect::<Vec<_>>(),
             vec!["Cards/memory in slug", "Cards/x post"]
         );
         let highlighted = |search_match: &SearchMatch| {
@@ -4087,25 +4087,25 @@ mod tests {
                 .collect::<String>()
         };
 
-        let name_match = blocks[0].search_match.as_ref().unwrap();
+        let name_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(name_match.field, SearchMatchField::Title);
         assert_eq!(name_match.excerpt, "memory in slug");
         assert_eq!(highlighted(name_match), "memo");
 
-        let body_match = blocks[1].search_match.as_ref().unwrap();
+        let body_match = elements[1].search_match.as_ref().unwrap();
         assert_eq!(body_match.field, SearchMatchField::Body);
         assert!(body_match.excerpt.contains("Memory"));
         assert_eq!(highlighted(body_match), "Memo");
     }
 
     #[test]
-    fn list_grid_blocks_with_query_matches_cross_language_alias_phrase() {
+    fn list_grid_elements_with_query_matches_cross_language_alias_phrase() {
         let conn = test_conn();
         collection_pages(&conn, &["research", "other"]);
         // The file name holds none of the phrase: the alias match is the body's.
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "hopfield-sketch",
                 "article",
                 Some("Hopfield sketch"),
@@ -4116,9 +4116,9 @@ mod tests {
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "unrelated-memory",
                 "article",
                 Some("Memory table"),
@@ -4130,7 +4130,7 @@ mod tests {
         )
         .unwrap();
 
-        let (blocks, has_more) = list_grid_blocks_with_query(
+        let (elements, has_more) = list_grid_elements_with_query(
             &conn,
             Some("research"),
             0,
@@ -4140,9 +4140,9 @@ mod tests {
         .unwrap();
 
         assert!(!has_more);
-        assert_eq!(blocks.len(), 1);
-        assert_eq!(blocks[0].slug, "hopfield-sketch");
-        let search_match = blocks[0].search_match.as_ref().unwrap();
+        assert_eq!(elements.len(), 1);
+        assert_eq!(elements[0].slug, "hopfield-sketch");
+        let search_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(search_match.field, SearchMatchField::Body);
         assert_eq!(search_match.kind, SearchMatchKind::Alias);
         assert!(search_match.excerpt.contains("Memory"));
@@ -4155,7 +4155,7 @@ mod tests {
         let conn = test_conn();
         write_test_image(&vault, "wide-screenshot.jpg", 2880, 980);
 
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "wide-screenshot",
             "image",
             Some("Wide Screenshot"),
@@ -4163,12 +4163,12 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("wide-screenshot.jpg".to_string());
-        block.frontmatter.width = Some(4036);
-        block.frontmatter.height = Some(2578);
-        upsert_block(&conn, &block, Some(vault.root())).unwrap();
+        element.frontmatter.file = Some("wide-screenshot.jpg".to_string());
+        element.frontmatter.width = Some(4036);
+        element.frontmatter.height = Some(2578);
+        upsert_element(&conn, &element, Some(vault.root())).unwrap();
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let manifest: FeedPreviewManifest =
             serde_json::from_str(light[0].preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.width, Some(2880));
@@ -4176,9 +4176,9 @@ mod tests {
     }
 
     #[test]
-    fn list_blocks_light_persists_article_preview_manifest() {
+    fn list_elements_light_persists_article_preview_manifest() {
         let conn = test_conn();
-        let block = make_block_full(
+        let element = make_element_full(
             "gallery-article",
             "article",
             Some("Gallery"),
@@ -4186,9 +4186,9 @@ mod tests {
             &[],
             "hello\n![](a.jpg)\n![](b.jpg)\n![](c.jpg)",
         );
-        upsert_block(&conn, &block, None).unwrap();
+        upsert_element(&conn, &element, None).unwrap();
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let manifest: FeedPreviewManifest =
             serde_json::from_str(light[0].preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.kind, FeedPreviewKind::Composite);
@@ -4203,13 +4203,13 @@ mod tests {
     #[test]
     fn youtube_source_preview_is_an_image_without_changing_article_kind() {
         let conn = test_conn();
-        let mut block = make_block_full("saved-film", "article", None, "2026-01-01T00:00:00Z", &[], "# Film\n\nTranscript");
-        block.frontmatter.url = Some("https://www.youtube.com/watch?feature=shared&v=9KDDhAOyv9k".into());
-        block.frontmatter.thumbnail = Some("film.jpg".into());
-        upsert_block(&conn, &block, None).unwrap();
+        let mut element = make_element_full("saved-film", "article", None, "2026-01-01T00:00:00Z", &[], "# Film\n\nTranscript");
+        element.frontmatter.url = Some("https://www.youtube.com/watch?feature=shared&v=9KDDhAOyv9k".into());
+        element.frontmatter.thumbnail = Some("film.jpg".into());
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "saved-film");
-        let light = list_blocks_light(&conn).unwrap();
-        assert_eq!(light[0].card_kind, CardKind::Article);
+        let light = list_elements_light(&conn).unwrap();
+        assert_eq!(light[0].element_kind, ElementKind::Article);
         let manifest: FeedPreviewManifest = serde_json::from_str(light[0].preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.kind, FeedPreviewKind::Image);
         assert_eq!(manifest.tiles[0].source_path, "film.jpg");
@@ -4224,10 +4224,10 @@ mod tests {
             ("Transcript\n![](a.jpg)\n![](b.jpg)", r#"["a.jpg","b.jpg"]"#, FeedPreviewKind::Composite),
             ("Transcript\n![](local.mp4)", r#"["local.mp4"]"#, FeedPreviewKind::VideoPoster),
         ] {
-            let mut block = make_block_full("film", "article", None, "2026-01-01T00:00:00Z", &[], body);
-            block.frontmatter.url = Some("https://youtu.be/9KDDhAOyv9k".into());
-            block.frontmatter.thumbnail = Some("source-poster.jpg".into());
-            let manifest: FeedPreviewManifest = serde_json::from_str(&serialize_feed_preview_manifest(&block, None, None, None, Some(urls)).unwrap()).unwrap();
+            let mut element = make_element_full("film", "article", None, "2026-01-01T00:00:00Z", &[], body);
+            element.frontmatter.url = Some("https://youtu.be/9KDDhAOyv9k".into());
+            element.frontmatter.thumbnail = Some("source-poster.jpg".into());
+            let manifest: FeedPreviewManifest = serde_json::from_str(&serialize_feed_preview_manifest(&element, None, None, None, Some(urls)).unwrap()).unwrap();
             assert_eq!(manifest.kind, kind);
             assert!(manifest.tiles.iter().all(|tile| tile.source_path != "source-poster.jpg"));
         }
@@ -4236,10 +4236,10 @@ mod tests {
     #[test]
     fn youtube_source_preview_does_not_activate_from_body_links_or_false_domains() {
         for url in ["https://example.org/article", "https://youtube.com.evil.example/watch?v=9KDDhAOyv9k"] {
-            let mut block = make_block_full("article", "article", None, "2026-01-01T00:00:00Z", &[], "[Film](https://youtu.be/9KDDhAOyv9k)");
-            block.frontmatter.url = Some(url.into());
-            block.frontmatter.thumbnail = Some("source-poster.jpg".into());
-            let manifest: FeedPreviewManifest = serde_json::from_str(&serialize_feed_preview_manifest(&block, None, None, None, None).unwrap()).unwrap();
+            let mut element = make_element_full("article", "article", None, "2026-01-01T00:00:00Z", &[], "[Film](https://youtu.be/9KDDhAOyv9k)");
+            element.frontmatter.url = Some(url.into());
+            element.frontmatter.thumbnail = Some("source-poster.jpg".into());
+            let manifest: FeedPreviewManifest = serde_json::from_str(&serialize_feed_preview_manifest(&element, None, None, None, None).unwrap()).unwrap();
             assert_eq!(manifest.kind, FeedPreviewKind::Text);
         }
     }
@@ -4247,16 +4247,16 @@ mod tests {
     #[test]
     fn youtube_source_preview_backfills_the_previous_recipe_without_rewriting_content() {
         let conn = test_conn();
-        let mut block = make_block_full("old-film", "article", None, "2026-01-01T00:00:00Z", &[], "# Existing title\n\nExisting transcript");
-        block.frontmatter.url = Some("https://www.youtube.com/watch?v=9KDDhAOyv9k".into());
-        block.frontmatter.thumbnail = Some("existing-poster.jpg".into());
-        upsert_block(&conn, &block, None).unwrap();
-        conn.execute("UPDATE blocks SET preview_schema_version = 2, preview_manifest = '{\"kind\":\"text\",\"tiles\":[],\"overflow_count\":0}' WHERE slug = 'old-film'", []).unwrap();
+        let mut element = make_element_full("old-film", "article", None, "2026-01-01T00:00:00Z", &[], "# Existing title\n\nExisting transcript");
+        element.frontmatter.url = Some("https://www.youtube.com/watch?v=9KDDhAOyv9k".into());
+        element.frontmatter.thumbnail = Some("existing-poster.jpg".into());
+        upsert_element(&conn, &element, None).unwrap();
+        conn.execute("UPDATE elements SET preview_schema_version = 2, preview_manifest = '{\"kind\":\"text\",\"tiles\":[],\"overflow_count\":0}' WHERE slug = 'old-film'", []).unwrap();
         assert_eq!(backfill_missing_preview_manifest(&conn).unwrap(), 1);
         assert_eq!(backfill_missing_preview_manifest(&conn).unwrap(), 0);
-        let row = get_block(&conn, "old-film").unwrap().unwrap();
-        assert_eq!(row.body, block.body);
-        assert_eq!(row.thumbnail, block.frontmatter.thumbnail);
+        let row = get_element(&conn, "old-film").unwrap().unwrap();
+        assert_eq!(row.body, element.body);
+        assert_eq!(row.thumbnail, element.frontmatter.thumbnail);
         let manifest: FeedPreviewManifest = serde_json::from_str(row.preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.kind, FeedPreviewKind::Image);
         assert_eq!(manifest.tiles[0].source_path, "existing-poster.jpg");
@@ -4265,15 +4265,15 @@ mod tests {
     #[test]
     fn youtube_source_preview_recipe_keeps_unaffected_ready_geometry_and_cache_stamp() {
         let conn = test_conn();
-        let block = make_block_full("ordinary-gallery", "article", None, "2026-01-01T00:00:00Z", &[], "Article\n![](photo.jpg)");
-        upsert_block(&conn, &block, None).unwrap();
-        conn.execute("UPDATE blocks SET preview_schema_version = 2, preview_state = 'ready',
+        let element = make_element_full("ordinary-gallery", "article", None, "2026-01-01T00:00:00Z", &[], "Article\n![](photo.jpg)");
+        upsert_element(&conn, &element, None).unwrap();
+        conn.execute("UPDATE elements SET preview_schema_version = 2, preview_state = 'ready',
             preview_source_stamp = 'retained-stamp', preview_manifest = json_set(preview_manifest, '$.preview_width', 640, '$.preview_height', 360)
             WHERE slug = 'ordinary-gallery'", []).unwrap();
-        let before: String = conn.query_row("SELECT preview_manifest FROM blocks WHERE slug = 'ordinary-gallery'", [], |row| row.get(0)).unwrap();
+        let before: String = conn.query_row("SELECT preview_manifest FROM elements WHERE slug = 'ordinary-gallery'", [], |row| row.get(0)).unwrap();
         assert_eq!(backfill_missing_preview_manifest(&conn).unwrap(), 1);
         let (manifest, state, stamp): (String, String, String) = conn.query_row(
-            "SELECT preview_manifest, preview_state, preview_source_stamp FROM blocks WHERE slug = 'ordinary-gallery'", [],
+            "SELECT preview_manifest, preview_state, preview_source_stamp FROM elements WHERE slug = 'ordinary-gallery'", [],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         ).unwrap();
         assert_eq!(manifest, before);
@@ -4284,9 +4284,9 @@ mod tests {
     #[test]
     fn social_post_falls_back_to_its_poster_when_the_video_stayed_remote() {
         // A video too large to store leaves only a remote URL in the body, which
-        // never becomes a tile. The poster is what keeps the card from going
+        // never becomes a tile. The poster is what keeps the element from going
         // text-only in the feed.
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "oversized-clip",
             "article",
             Some("Oversized clip"),
@@ -4294,12 +4294,12 @@ mod tests {
             &[],
             "text\n\n![](https://video.twimg.com/amplify_video/1/vid/720x1280/a.mp4)",
         );
-        block.frontmatter.url = Some("https://x.com/user/status/1".to_string());
-        block.frontmatter.thumbnail = Some("oversized-clip (poster).jpg".to_string());
+        element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
+        element.frontmatter.thumbnail = Some("oversized-clip (poster).jpg".to_string());
 
         let manifest: FeedPreviewManifest = serde_json::from_str(
             &serialize_feed_preview_manifest(
-                &block,
+                &element,
                 None,
                 None,
                 Some(r#"{"oversized-clip (poster).jpg":[720,1280]}"#),
@@ -4319,7 +4319,7 @@ mod tests {
 
     #[test]
     fn social_post_without_media_or_poster_stays_text() {
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "plain-post",
             "article",
             Some("Plain post"),
@@ -4327,10 +4327,10 @@ mod tests {
             &[],
             "just text",
         );
-        block.frontmatter.url = Some("https://x.com/user/status/1".to_string());
+        element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
 
         let manifest: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&block, None, None, None, Some("[]")).unwrap(),
+            &serialize_feed_preview_manifest(&element, None, None, None, Some("[]")).unwrap(),
         )
         .unwrap();
 
@@ -4342,7 +4342,7 @@ mod tests {
         // Without these the feed has nothing to derive an aspect ratio from and
         // falls back to 16/9, cropping a portrait clip to landscape while the
         // image next to it keeps its own proportions.
-        let block = make_block_full(
+        let element = make_element_full(
             "portrait-clip",
             "article",
             Some("Portrait clip"),
@@ -4352,7 +4352,7 @@ mod tests {
         );
         let manifest: FeedPreviewManifest = serde_json::from_str(
             &serialize_feed_preview_manifest(
-                &block,
+                &element,
                 None,
                 None,
                 Some(r#"{"clip.mp4":[588,720]}"#),
@@ -4374,7 +4374,7 @@ mod tests {
     fn a_saved_link_shows_the_page_picture_it_carries() {
         // The Link clip of 30.09.2026: a heading as its text, the page's
         // picture as its own file. It showed as bare text.
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "Kevin – Product Designer",
             "article",
             None,
@@ -4382,11 +4382,11 @@ mod tests {
             &[],
             "# Kevin – Product Designer",
         );
-        block.frontmatter.url = Some("https://kevn.co/".to_string());
-        block.frontmatter.file = Some("Media/Kevin – Product Designer.jpg".to_string());
+        element.frontmatter.url = Some("https://kevn.co/".to_string());
+        element.frontmatter.file = Some("Media/Kevin – Product Designer.jpg".to_string());
         let manifest: FeedPreviewManifest = serde_json::from_str(
             &serialize_feed_preview_manifest(
-                &block,
+                &element,
                 None,
                 None,
                 Some(r#"{"Media/Kevin – Product Designer.jpg":[1200,630]}"#),
@@ -4396,7 +4396,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(derive_card_kind(&block), CardKind::Article);
+        assert_eq!(derive_element_kind(&element), ElementKind::Article);
         assert_eq!(manifest.kind, FeedPreviewKind::Image);
         assert_eq!(manifest.tiles.len(), 1);
         assert_eq!(manifest.tiles[0].source_path, "Media/Kevin – Product Designer.jpg");
@@ -4407,7 +4407,7 @@ mod tests {
     fn a_saved_x_post_shows_its_own_picture_too() {
         // The social branch had the same gap: no body media, no thumbnail,
         // an own file ignored.
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "Dinkus",
             "article",
             None,
@@ -4415,10 +4415,10 @@ mod tests {
             &[],
             "# By popular demand, I am adding draggable dividers",
         );
-        block.frontmatter.url = Some("https://x.com/willmcgugan/status/2105290478795010239".to_string());
-        block.frontmatter.file = Some("Media/Dinkus.png".to_string());
+        element.frontmatter.url = Some("https://x.com/willmcgugan/status/2105290478795010239".to_string());
+        element.frontmatter.file = Some("Media/Dinkus.png".to_string());
         let manifest: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&block, Some(1202), Some(634), None, None).unwrap(),
+            &serialize_feed_preview_manifest(&element, Some(1202), Some(634), None, None).unwrap(),
         )
         .unwrap();
         assert_eq!(manifest.kind, FeedPreviewKind::Image);
@@ -4427,7 +4427,7 @@ mod tests {
 
     #[test]
     fn a_post_with_pictures_in_its_text_keeps_them_over_its_own_file() {
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "post",
             "article",
             None,
@@ -4435,9 +4435,9 @@ mod tests {
             &[],
             "text\n\n![[a.jpg]]\n\n![[b.jpg]]",
         );
-        block.frontmatter.file = Some("cover.jpg".to_string());
+        element.frontmatter.file = Some("cover.jpg".to_string());
         let manifest: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&block, None, None, None, Some(r#"["a.jpg","b.jpg"]"#))
+            &serialize_feed_preview_manifest(&element, None, None, None, Some(r#"["a.jpg","b.jpg"]"#))
                 .unwrap(),
         )
         .unwrap();
@@ -4447,7 +4447,7 @@ mod tests {
 
     #[test]
     fn article_video_manifest_without_dimensions_stays_empty() {
-        let block = make_block_full(
+        let element = make_element_full(
             "unmeasured-clip",
             "article",
             Some("Unmeasured clip"),
@@ -4456,7 +4456,7 @@ mod tests {
             "text\n\n![[clip.mp4]]",
         );
         let manifest: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&block, None, None, None, Some(r#"["clip.mp4"]"#))
+            &serialize_feed_preview_manifest(&element, None, None, None, Some(r#"["clip.mp4"]"#))
                 .unwrap(),
         )
         .unwrap();
@@ -4466,9 +4466,9 @@ mod tests {
     }
 
     #[test]
-    fn list_blocks_light_persists_social_video_preview_manifest() {
+    fn list_elements_light_persists_social_video_preview_manifest() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "tweet-video",
             "article",
             Some("Tweet"),
@@ -4476,10 +4476,10 @@ mod tests {
             &[],
             "hello\n<!-- tweet-video -->\n![](clip.mp4)",
         );
-        block.frontmatter.url = Some("https://x.com/user/status/1".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
+        upsert_element(&conn, &element, None).unwrap();
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let manifest: FeedPreviewManifest =
             serde_json::from_str(light[0].preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.kind, FeedPreviewKind::VideoPoster);
@@ -4495,7 +4495,7 @@ mod tests {
     #[test]
     fn social_gallery_assigns_unique_derived_path_to_every_tile() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "ig-mixed",
             "article",
             Some("Mixed"),
@@ -4503,10 +4503,10 @@ mod tests {
             &[],
             "![](one.mp4)\n![](two.jpg)\n![](three.mp4)",
         );
-        block.frontmatter.url = Some("https://www.instagram.com/p/X/".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.url = Some("https://www.instagram.com/p/X/".to_string());
+        upsert_element(&conn, &element, None).unwrap();
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let manifest: FeedPreviewManifest =
             serde_json::from_str(light[0].preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.kind, FeedPreviewKind::Composite);
@@ -4527,11 +4527,11 @@ mod tests {
 
     #[test]
     fn social_preview_collects_tiles_across_all_dash_sections() {
-        // A card merge (or a threaded tweet) joins sections with `\n\n---\n\n`.
+        // An element merge (or a threaded tweet) joins sections with `\n\n---\n\n`.
         // Media in later sections must still become tiles and posters, not be
         // dropped by a first-section-only scan.
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "merged-social",
             "article",
             Some("Merged"),
@@ -4539,10 +4539,10 @@ mod tests {
             &[],
             "first tweet\n<!-- tweet-video -->\n![](a.mp4)\n\n---\n\n![](b.jpg)\n\n---\n\nlast tweet\n![](c.mp4)",
         );
-        block.frontmatter.url = Some("https://x.com/user/status/1".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
+        upsert_element(&conn, &element, None).unwrap();
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let manifest: FeedPreviewManifest =
             serde_json::from_str(light[0].preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.kind, FeedPreviewKind::Composite);
@@ -4569,9 +4569,9 @@ mod tests {
     }
 
     #[test]
-    fn list_blocks_light_serializes_feed_playback_for_dedicated_mp4_video() {
+    fn list_elements_light_serializes_feed_playback_for_dedicated_mp4_video() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "feed-video",
             "video",
             Some("Demo"),
@@ -4579,13 +4579,13 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("demo.mp4".to_string());
-        block.frontmatter.width = Some(1280);
-        block.frontmatter.height = Some(720);
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.file = Some("demo.mp4".to_string());
+        element.frontmatter.width = Some(1280);
+        element.frontmatter.height = Some(720);
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "feed-video");
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let playback: FeedPlaybackDescriptor =
             serde_json::from_str(light[0].feed_playback.as_deref().unwrap()).unwrap();
         assert_eq!(playback.kind, FeedPlaybackKind::SingleVideo);
@@ -4598,9 +4598,9 @@ mod tests {
     }
 
     #[test]
-    fn list_blocks_light_serializes_feed_playback_for_dedicated_webm_video() {
+    fn list_elements_light_serializes_feed_playback_for_dedicated_webm_video() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "feed-video-webm",
             "video",
             Some("Demo"),
@@ -4608,11 +4608,11 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("demo.webm".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.file = Some("demo.webm".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "feed-video-webm");
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let playback: FeedPlaybackDescriptor =
             serde_json::from_str(light[0].feed_playback.as_deref().unwrap()).unwrap();
         assert_eq!(playback.source_path, "demo.webm");
@@ -4624,9 +4624,9 @@ mod tests {
     }
 
     #[test]
-    fn list_blocks_light_serializes_feed_playback_for_dedicated_mov_video() {
+    fn list_elements_light_serializes_feed_playback_for_dedicated_mov_video() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "feed-video-mov",
             "video",
             Some("Demo"),
@@ -4634,11 +4634,11 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("demo.mov".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.file = Some("demo.mov".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "feed-video-mov");
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let playback: FeedPlaybackDescriptor =
             serde_json::from_str(light[0].feed_playback.as_deref().unwrap()).unwrap();
         assert_eq!(playback.source_path, "demo.mov");
@@ -4650,9 +4650,9 @@ mod tests {
     }
 
     #[test]
-    fn list_blocks_light_serializes_feed_playback_for_dedicated_m4v_video() {
+    fn list_elements_light_serializes_feed_playback_for_dedicated_m4v_video() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "feed-video-m4v",
             "video",
             Some("Demo"),
@@ -4660,11 +4660,11 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("demo.m4v".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.file = Some("demo.m4v".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "feed-video-m4v");
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let playback: FeedPlaybackDescriptor =
             serde_json::from_str(light[0].feed_playback.as_deref().unwrap()).unwrap();
         assert_eq!(playback.source_path, "demo.m4v");
@@ -4797,25 +4797,25 @@ mod tests {
         assert_eq!(sources, ["own.jpg", "quoted-two.jpg"]);
     }
 
-    /// SPEC_ELEMENT_MERGE.md, «Preview Tiles»: a merged card shows every
+    /// SPEC_ELEMENT_MERGE.md, «Preview Tiles»: a merged element shows every
     /// medium of its parts in document order, a video as its poster tile,
-    /// whatever address its first card gave it. An ordinary article with the
+    /// whatever address its first element gave it. An ordinary article with the
     /// same body keeps its pictures-first plan.
     #[test]
-    fn a_merged_card_takes_a_tile_from_every_part_its_video_included() {
+    fn a_merged_element_takes_a_tile_from_every_part_its_video_included() {
         let body = "![[Playground.jpg]]\n\nSource: [emmiwu.com](<https://emmiwu.com/playground/>)\n\n---\n\n\
             post\n\n![[clip (video 1).mp4]]\n\nSource: [x.com](<https://x.com/someone/status/1>)";
         let urls = serde_json::to_string(&["Playground.jpg", "clip (video 1).mp4"]).unwrap();
-        let mut block = make_block_full("Playground — merged", "article", None, "2026-11-10T16:11:22Z", &[], body);
-        block.frontmatter.url = Some("https://emmiwu.com/playground/".into());
+        let mut element = make_element_full("Playground — merged", "article", None, "2026-11-10T16:11:22Z", &[], body);
+        element.frontmatter.url = Some("https://emmiwu.com/playground/".into());
         let ordinary: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&block, None, None, None, Some(&urls)).unwrap(),
+            &serialize_feed_preview_manifest(&element, None, None, None, Some(&urls)).unwrap(),
         )
         .unwrap();
-        block.frontmatter.source = Some(CARD_MERGE_SOURCE.into());
+        element.frontmatter.source = Some(crate::domain::element::ELEMENT_MERGE_SOURCE.into());
 
         let merged: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&block, None, None, None, Some(&urls)).unwrap(),
+            &serialize_feed_preview_manifest(&element, None, None, None, Some(&urls)).unwrap(),
         )
         .unwrap();
 
@@ -4834,14 +4834,22 @@ mod tests {
         );
         assert_eq!(ordinary.kind, FeedPreviewKind::Image);
         assert_eq!(ordinary.tiles.len(), 1);
+
+        // A merge before 25.11.2026 wrote its old name (SPEC_ELEMENT_NAMING.md, ЭН5).
+        element.frontmatter.source = Some(mine_core::legacy_names::LEGACY_ELEMENT_MERGE_SOURCE.into());
+        let merged_earlier: FeedPreviewManifest = serde_json::from_str(
+            &serialize_feed_preview_manifest(&element, None, None, None, Some(&urls)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(merged_earlier, merged);
     }
 
-    /// Recipe 4 plans merged cards again; every other card keeps its ready
+    /// Recipe 4 plans merged elements again; every other element keeps its ready
     /// artifacts and measured geometry.
     #[test]
-    fn preview_recipe_four_plans_merged_cards_again_and_keeps_the_rest() {
+    fn preview_recipe_four_plans_merged_elements_again_and_keeps_the_rest() {
         let conn = test_conn();
-        let mut merged = make_block_full(
+        let mut merged = make_element_full(
             "Pair — merged",
             "article",
             None,
@@ -4850,14 +4858,14 @@ mod tests {
             "![](photo.jpg)\n\n---\n\npost\n\n![](clip.mp4)",
         );
         merged.frontmatter.url = Some("https://example.com/page".into());
-        merged.frontmatter.source = Some(CARD_MERGE_SOURCE.into());
-        let gallery = make_block_full("ordinary", "article", None, "2026-01-01T00:00:00Z", &[], "Article\n![](photo.jpg)\n![](clip.mp4)");
-        upsert_block(&conn, &merged, None).unwrap();
-        upsert_block(&conn, &gallery, None).unwrap();
+        merged.frontmatter.source = Some(crate::domain::element::ELEMENT_MERGE_SOURCE.into());
+        let gallery = make_element_full("ordinary", "article", None, "2026-01-01T00:00:00Z", &[], "Article\n![](photo.jpg)\n![](clip.mp4)");
+        upsert_element(&conn, &merged, None).unwrap();
+        upsert_element(&conn, &gallery, None).unwrap();
         // Both as recipe 3 left them: one picture tile, ready, stamped.
         let one_tile = r#"{"kind":"image","primary_preview_path":"x.jpg","tiles":[{"source_path":"photo.jpg","preview_path":"x.preview-1.jpg","is_video":false,"is_video_poster":false}],"overflow_count":0}"#;
         conn.execute(
-            "UPDATE blocks SET preview_schema_version = 3, preview_state = 'ready',
+            "UPDATE elements SET preview_schema_version = 3, preview_state = 'ready',
                  preview_source_stamp = 'kept-stamp', preview_manifest = ?1",
             [one_tile],
         )
@@ -4869,7 +4877,7 @@ mod tests {
         let row = |slug: &str| -> (String, String, Option<String>, i64) {
             conn.query_row(
                 "SELECT preview_manifest, preview_state, preview_source_stamp, preview_schema_version
-                 FROM blocks WHERE slug = ?1",
+                 FROM elements WHERE slug = ?1",
                 [slug],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
@@ -4906,9 +4914,9 @@ mod tests {
     }
 
     #[test]
-    fn list_blocks_light_serializes_feed_playback_for_single_video_social_preview() {
+    fn list_elements_light_serializes_feed_playback_for_single_video_social_preview() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "tweet-video-playback",
             "article",
             Some("Tweet"),
@@ -4916,11 +4924,11 @@ mod tests {
             &[],
             "hello\n<!-- tweet-video -->\n![](clip.mp4)",
         );
-        block.frontmatter.url = Some("https://x.com/user/status/1".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "tweet-video-playback");
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let playback: FeedPlaybackDescriptor =
             serde_json::from_str(light[0].feed_playback.as_deref().unwrap()).unwrap();
         assert_eq!(playback.source_path, "clip.mp4");
@@ -4932,9 +4940,9 @@ mod tests {
     }
 
     #[test]
-    fn list_blocks_light_keeps_feed_playback_null_for_multi_media_social_preview() {
+    fn list_elements_light_keeps_feed_playback_null_for_multi_media_social_preview() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "tweet-gallery",
             "article",
             Some("Tweet"),
@@ -4942,11 +4950,11 @@ mod tests {
             &[],
             "hello\n<!-- tweet-video -->\n![](clip.mp4)\n![](still.jpg)",
         );
-        block.frontmatter.url = Some("https://x.com/user/status/1".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "tweet-gallery");
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let manifest: FeedPreviewManifest =
             serde_json::from_str(light[0].preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.tiles.len(), 2);
@@ -4959,9 +4967,9 @@ mod tests {
     }
 
     #[test]
-    fn list_blocks_light_keeps_feed_playback_null_for_remote_video_sources() {
+    fn list_elements_light_keeps_feed_playback_null_for_remote_video_sources() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "tweet-remote-video",
             "article",
             Some("Tweet"),
@@ -4969,18 +4977,18 @@ mod tests {
             &[],
             "hello\n<!-- tweet-video -->\n![](https://cdn.example.com/clip.mp4)",
         );
-        block.frontmatter.url = Some("https://x.com/user/status/1".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "tweet-remote-video");
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         assert_eq!(light[0].feed_playback, None);
     }
 
     #[test]
     fn clear_thumb_metadata_clears_feed_playback() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "feed-video-clear",
             "video",
             Some("Demo"),
@@ -4988,29 +4996,29 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("demo.mp4".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.file = Some("demo.mp4".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "feed-video-clear");
 
-        let before = list_blocks_light(&conn).unwrap();
+        let before = list_elements_light(&conn).unwrap();
         assert!(before[0].feed_playback.is_some());
 
         assert!(clear_thumb_metadata(&conn, "feed-video-clear").unwrap());
 
-        let after = list_blocks_light(&conn).unwrap();
+        let after = list_elements_light(&conn).unwrap();
         assert_eq!(after[0].feed_playback, None);
     }
 
     #[test]
-    fn list_grid_blocks_filters_channels_and_tag() {
+    fn list_grid_elements_filters_channels_and_tag() {
         let conn = test_conn();
         collection_pages(&conn, &["design", "web"]);
-        upsert_block(&conn, &make_block("design-a", &["design"]), None).unwrap();
-        upsert_block(&conn, &make_block("design-b", &["design", "web"]), None).unwrap();
-        upsert_block(&conn, &make_block("web-only", &["web"]), None).unwrap();
-        upsert_block(
+        upsert_element(&conn, &make_element("design-a", &["design"]), None).unwrap();
+        upsert_element(&conn, &make_element("design-b", &["design", "web"]), None).unwrap();
+        upsert_element(&conn, &make_element("web-only", &["web"]), None).unwrap();
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "channel",
                 "channel",
                 Some("Design"),
@@ -5022,28 +5030,28 @@ mod tests {
         )
         .unwrap();
 
-        let (all, has_more_all) = list_grid_blocks(&conn, None, 0, 50).unwrap();
+        let (all, has_more_all) = list_grid_elements(&conn, None, 0, 50).unwrap();
         assert_eq!(all.len(), 3);
         assert!(!has_more_all);
         assert!(all
             .iter()
-            .all(|block| block.block_type != BlockType::Channel));
+            .all(|element| element.frontmatter_type != FrontmatterType::Channel));
 
-        let (design, has_more_design) = list_grid_blocks(&conn, Some("design"), 0, 50).unwrap();
+        let (design, has_more_design) = list_grid_elements(&conn, Some("design"), 0, 50).unwrap();
         assert_eq!(design.len(), 2);
         assert!(!has_more_design);
-        assert!(design.iter().all(|block| block.slug.starts_with("design")));
+        assert!(design.iter().all(|element| element.slug.starts_with("design")));
     }
 
     #[test]
-    fn list_grid_blocks_paginates() {
+    fn list_grid_elements_paginates() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("one", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("two", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("three", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("one", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("two", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("three", &[]), None).unwrap();
 
-        let (page1, has_more1) = list_grid_blocks(&conn, None, 0, 2).unwrap();
-        let (page2, has_more2) = list_grid_blocks(&conn, None, 2, 2).unwrap();
+        let (page1, has_more1) = list_grid_elements(&conn, None, 0, 2).unwrap();
+        let (page2, has_more2) = list_grid_elements(&conn, None, 2, 2).unwrap();
 
         assert_eq!(page1.len(), 2);
         assert!(has_more1);
@@ -5052,12 +5060,12 @@ mod tests {
     }
 
     #[test]
-    fn list_grid_blocks_breaks_saved_at_ties_by_slug() {
+    fn list_grid_elements_breaks_saved_at_ties_by_slug() {
         let conn = test_conn();
         for slug in ["Zulu", "alpha", "Beta"] {
-            upsert_block(
+            upsert_element(
                 &conn,
-                &make_block_full(
+                &make_element_full(
                     slug,
                     "article",
                     Some(slug),
@@ -5070,13 +5078,13 @@ mod tests {
             .unwrap();
         }
 
-        let (blocks, has_more) = list_grid_blocks(&conn, None, 0, 20).unwrap();
+        let (elements, has_more) = list_grid_elements(&conn, None, 0, 20).unwrap();
 
         assert!(!has_more);
         assert_eq!(
-            blocks
+            elements
                 .iter()
-                .map(|block| block.slug.as_str())
+                .map(|element| element.slug.as_str())
                 .collect::<Vec<_>>(),
             vec!["alpha", "Beta", "Zulu"]
         );
@@ -5085,7 +5093,7 @@ mod tests {
     #[test]
     fn sync_thumb_metadata_carries_a_rewritten_thumbs_size_into_the_manifest() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("clip", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("clip", &[]), None).unwrap();
         // The size of the 480x480 text preview the thumb used to be.
         let manifest = FeedPreviewManifest {
             kind: FeedPreviewKind::VideoPoster,
@@ -5098,7 +5106,7 @@ mod tests {
             overflow_count: 0,
         };
         conn.execute(
-            "UPDATE blocks SET preview_manifest = ?2 WHERE slug = ?1",
+            "UPDATE elements SET preview_manifest = ?2 WHERE slug = ?1",
             params!["clip", serde_json::to_string(&manifest).unwrap()],
         )
         .unwrap();
@@ -5109,7 +5117,7 @@ mod tests {
         assert!(sync_thumb_metadata(&conn, "clip", &thumb, None).unwrap());
 
         let raw: String = conn
-            .query_row("SELECT preview_manifest FROM blocks WHERE slug = 'clip'", [], |row| row.get(0))
+            .query_row("SELECT preview_manifest FROM elements WHERE slug = 'clip'", [], |row| row.get(0))
             .unwrap();
         let stamped: FeedPreviewManifest = serde_json::from_str(&raw).unwrap();
         assert_eq!(stamped.preview_dimensions().map(|d| (d.width, d.height)), Some((640, 360)));
@@ -5121,8 +5129,8 @@ mod tests {
     fn sync_thumb_metadata_and_preview_queries_use_db_columns() {
         let conn = test_conn();
         collection_pages(&conn, &["design"]);
-        upsert_block(&conn, &make_block("design-a", &["design"]), None).unwrap();
-        upsert_block(&conn, &make_block("design-b", &["design"]), None).unwrap();
+        upsert_element(&conn, &make_element("design-a", &["design"]), None).unwrap();
+        upsert_element(&conn, &make_element("design-b", &["design"]), None).unwrap();
 
         let dir = tempfile::tempdir().unwrap();
         let png_thumb = dir.path().join("design-a.jpg");
@@ -5133,7 +5141,7 @@ mod tests {
         assert!(sync_thumb_metadata(&conn, "design-a", &png_thumb, None).unwrap());
         assert!(sync_thumb_metadata(&conn, "design-b", &jpeg_thumb, None).unwrap());
 
-        let all = list_preview_blocks(&conn).unwrap();
+        let all = list_preview_elements(&conn).unwrap();
         assert_eq!(all.len(), 2);
         let all_by_slug = all
             .iter()
@@ -5143,7 +5151,7 @@ mod tests {
         assert_eq!(all_by_slug["design-b"], Some(ThumbFormat::Jpeg));
         assert!(all.iter().all(|item| item.thumb_mtime > 0));
 
-        let by_tag = list_preview_blocks_by_tag(&conn).unwrap();
+        let by_tag = list_preview_elements_by_tag(&conn).unwrap();
         let design = by_tag.get("design").unwrap();
         assert_eq!(design.len(), 2);
         let design_by_slug = design
@@ -5153,12 +5161,12 @@ mod tests {
         assert_eq!(design_by_slug["design-a"], Some(ThumbFormat::Png));
         assert_eq!(design_by_slug["design-b"], Some(ThumbFormat::Jpeg));
 
-        let full_block = get_block(&conn, "design-a").unwrap().unwrap();
-        assert_eq!(full_block.thumb_format, Some(ThumbFormat::Png));
-        assert!(full_block.thumb_mtime > 0);
+        let full_element = get_element(&conn, "design-a").unwrap().unwrap();
+        assert_eq!(full_element.thumb_format, Some(ThumbFormat::Png));
+        assert!(full_element.thumb_mtime > 0);
 
         assert!(clear_thumb_metadata(&conn, "design-a").unwrap());
-        let cleared = list_preview_blocks(&conn).unwrap();
+        let cleared = list_preview_elements(&conn).unwrap();
         assert!(cleared.iter().all(|item| item.slug != "design-a"));
         assert!(cleared.iter().any(|item| item.slug == "design-b"));
     }
@@ -5170,9 +5178,9 @@ mod tests {
         std::fs::create_dir_all(vault.thumbs_dir()).unwrap();
 
         let conn = test_conn();
-        upsert_block(&conn, &make_block("legacy-thumb", &["design"]), None).unwrap();
+        upsert_element(&conn, &make_element("legacy-thumb", &["design"]), None).unwrap();
 
-        let before = list_preview_blocks(&conn).unwrap();
+        let before = list_preview_elements(&conn).unwrap();
         assert!(before.iter().all(|item| item.slug != "legacy-thumb"));
 
         std::fs::write(vault.thumb_path("legacy-thumb"), [0xFF, 0xD8, 0xFF, 0x00]).unwrap();
@@ -5180,7 +5188,7 @@ mod tests {
         let updated = backfill_missing_thumb_metadata(&conn, &vault).unwrap();
         assert_eq!(updated, 1);
 
-        let after = list_preview_blocks(&conn).unwrap();
+        let after = list_preview_elements(&conn).unwrap();
         let legacy_after = after
             .iter()
             .find(|item| item.slug == "legacy-thumb")
@@ -5192,7 +5200,7 @@ mod tests {
     #[test]
     fn backfill_missing_preview_manifest_restores_legacy_social_video_rows() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "legacy-social-video",
             "article",
             Some("Tweet"),
@@ -5200,12 +5208,12 @@ mod tests {
             &[],
             "hello\n<!-- tweet-video -->\n![](clip.mp4)",
         );
-        block.frontmatter.url = Some("https://x.com/user/status/1".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "legacy-social-video");
 
         conn.execute(
-            "UPDATE blocks SET preview_manifest = NULL, feed_playback = NULL WHERE slug = ?1",
+            "UPDATE elements SET preview_manifest = NULL, feed_playback = NULL WHERE slug = ?1",
             ["legacy-social-video"],
         )
         .unwrap();
@@ -5213,7 +5221,7 @@ mod tests {
         let updated = backfill_missing_preview_manifest(&conn).unwrap();
         assert_eq!(updated, 1);
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let manifest: FeedPreviewManifest =
             serde_json::from_str(light[0].preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.kind, FeedPreviewKind::VideoPoster);
@@ -5234,14 +5242,14 @@ mod tests {
         std::fs::write(&untouched, b"a real preview").unwrap();
 
         let conn = test_conn();
-        for (slug, body, card_kind) in [
+        for (slug, body, element_kind) in [
             ("Cards/Graph #touchdesigner", "![[Graph #touchdesigner (video 1).mp4]]", "article"),
             ("Cards/Plain", "Just text", "article"),
         ] {
             conn.execute(
-                "INSERT INTO blocks (slug, block_type, card_kind, title, saved_at, body, media_index_version)
+                "INSERT INTO elements (slug, frontmatter_type, element_kind, title, saved_at, body, media_index_version)
                  VALUES (?1, 'article', ?3, NULL, '2026-04-24T15:53:13Z', ?2, 5)",
-                params![slug, body, card_kind],
+                params![slug, body, element_kind],
             )
             .unwrap();
         }
@@ -5252,7 +5260,7 @@ mod tests {
         assert!(untouched.exists());
         let (media_urls, state): (Option<String>, String) = conn
             .query_row(
-                "SELECT media_urls, preview_state FROM blocks WHERE slug = 'Cards/Graph #touchdesigner'",
+                "SELECT media_urls, preview_state FROM elements WHERE slug = 'Cards/Graph #touchdesigner'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -5261,7 +5269,7 @@ mod tests {
         assert_eq!(state, "stale");
     }
 
-    /// Everything the index derives from a card's body parse.
+    /// Everything the index derives from an element's body parse.
     type BodyDerived = (
         String,
         String,
@@ -5276,9 +5284,9 @@ mod tests {
 
     fn body_derived(conn: &Connection, slug: &str) -> BodyDerived {
         conn.query_row(
-            "SELECT block_type, card_kind, first_image, media_urls, media_dimensions,
+            "SELECT frontmatter_type, element_kind, first_image, media_urls, media_dimensions,
                     preview_manifest, feed_playback, preview_text, media_index_version
-             FROM blocks WHERE slug = ?1",
+             FROM elements WHERE slug = ?1",
             [slug],
             |row| {
                 Ok((
@@ -5310,11 +5318,11 @@ mod tests {
         write_test_image(&vault, "Foo (image 1).jpg", 20, 10);
         write_test_image(&vault, "a%20b.jpg", 10, 20);
         write_test_image(&vault, "a b.jpg", 30, 30);
-        let card = "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n";
+        let element = "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n";
         let notes = [
             ("Titled", "![x](image.jpg \"title\")".to_string()),
-            ("Parens", format!("{card}![x](Foo (image 1).jpg)")),
-            ("Encoded", format!("{card}Text ![x](a%2520b.jpg)")),
+            ("Parens", format!("{element}![x](Foo (image 1).jpg)")),
+            ("Encoded", format!("{element}Text ![x](a%2520b.jpg)")),
             ("Plain", "Just text".to_string()),
         ];
         let fresh = test_conn();
@@ -5324,7 +5332,7 @@ mod tests {
                 parse_markdown_document(slug, content, DateTime::new("2026-04-22T00:00:00Z").unwrap())
                     .unwrap();
             for target in [&fresh, &conn] {
-                upsert_block_with_diagnostics(target, &parsed.block, Some(vault.root()), Some(&parsed.origin), None)
+                upsert_element_with_diagnostics(target, &parsed.element, Some(vault.root()), Some(&parsed.origin), None)
                     .unwrap();
             }
         }
@@ -5334,15 +5342,15 @@ mod tests {
         }
         // What the previous parse left in place.
         conn.execute(
-            "UPDATE blocks
-             SET block_type = 'article', card_kind = 'article', first_image = 'stale',
+            "UPDATE elements
+             SET frontmatter_type = 'article', element_kind = 'article', first_image = 'stale',
                  media_urls = '[\"stale\"]', media_dimensions = NULL, preview_manifest = NULL,
                  preview_text = 'stale', media_index_version = 7
              WHERE slug != 'Plain'",
             [],
         )
         .unwrap();
-        conn.execute("UPDATE blocks SET media_index_version = 7 WHERE slug = 'Plain'", [])
+        conn.execute("UPDATE elements SET media_index_version = 7 WHERE slug = 'Plain'", [])
             .unwrap();
 
         backfill_media_index(&conn, &vault).unwrap();
@@ -5357,9 +5365,9 @@ mod tests {
     }
 
     /// Д1.5: the dependencies a note's source stamp records come from the
-    /// parse that indexed it. After the backfill derives the card again, the
+    /// parse that indexed it. After the backfill derives the element again, the
     /// file the new parse reads is a dependency: editing it is noticed by the
-    /// next reconcile pass, which measures the card again and invalidates its
+    /// next reconcile pass, which measures the element again and invalidates its
     /// preview, though the note itself never changed.
     #[test]
     fn backfill_media_index_records_the_dependencies_of_the_new_parse() {
@@ -5390,7 +5398,7 @@ mod tests {
         )
         .unwrap();
         conn.execute(
-            "UPDATE blocks SET media_urls = '[\"stale\"]', media_dimensions = NULL,
+            "UPDATE elements SET media_urls = '[\"stale\"]', media_dimensions = NULL,
                                preview_manifest = NULL, media_index_version = 7
              WHERE slug = 'Note'",
             [],
@@ -5400,7 +5408,7 @@ mod tests {
         backfill_media_index(&conn, &vault).unwrap();
         let derived = || -> (Option<String>, String) {
             conn.query_row(
-                "SELECT media_dimensions, preview_state FROM blocks WHERE slug = 'Note'",
+                "SELECT media_dimensions, preview_state FROM elements WHERE slug = 'Note'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -5408,7 +5416,7 @@ mod tests {
         };
         assert_eq!(derived().0.as_deref(), Some("{\"a b.jpg\":[30,30]}"));
         conn.execute(
-            "UPDATE blocks SET preview_state = 'ready' WHERE slug = 'Note'",
+            "UPDATE elements SET preview_state = 'ready' WHERE slug = 'Note'",
             [],
         )
         .unwrap();
@@ -5451,21 +5459,21 @@ mod tests {
         let fallback = DateTime::new("2026-04-22T00:00:00Z").unwrap();
         let mut outputs = String::new();
         for body in CORPUS {
-            let block = parse_markdown_document("Card", body, fallback.clone()).unwrap().block;
+            let element = parse_markdown_document("Element", body, fallback.clone()).unwrap().element;
             let references: Vec<String> = iter_inline_media_references(body)
                 .into_iter()
                 .map(|reference| format!("{:?}:{}", reference.syntax, reference.source))
                 .collect();
             outputs.push_str(&format!(
                 "{references:?}|{}|{}|{:?}|{}|{:?}\n",
-                block.frontmatter.block_type.as_str(),
-                derive_card_kind(&block).as_str(),
-                crate::domain::block::body_without_media_embeds(body),
+                element.frontmatter.frontmatter_type.as_str(),
+                derive_element_kind(&element).as_str(),
+                crate::domain::element::body_without_media_embeds(body),
                 build_preview_text(&strip_first_markdown_h1(body), FEED_PREVIEW_TEXT_BUFFER_CHARS),
                 body.lines().map(parse_inline_media_src).collect::<Vec<_>>(),
             ));
         }
-        let fingerprint = crate::domain::block::compute_body_hash(&outputs);
+        let fingerprint = crate::domain::element::compute_body_hash(&outputs);
         assert_eq!(
             (MEDIA_INDEX_VERSION, fingerprint.as_str()),
             PINNED,
@@ -5488,7 +5496,7 @@ mod tests {
 
         let conn = test_conn();
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, title, saved_at, body, first_image, media_urls, preview_manifest)
+            "INSERT INTO elements (slug, frontmatter_type, title, saved_at, body, first_image, media_urls, preview_manifest)
              VALUES (?1, 'article', '04.12.2025', '2025-12-04T00:00:00Z', ?2, ?3, ?4, ?5)",
             params![
                 "Журнал/04.12.2025",
@@ -5512,7 +5520,7 @@ mod tests {
         ) = conn
             .query_row(
                 "SELECT first_image, media_urls, media_dimensions, preview_manifest, media_index_version
-                 FROM blocks WHERE slug = 'Журнал/04.12.2025'",
+                 FROM elements WHERE slug = 'Журнал/04.12.2025'",
                 [],
                 |row| {
                     Ok((
@@ -5557,7 +5565,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "design-talk-2026",
             "video",
             Some("The Future of Design Tools"),
@@ -5565,11 +5573,11 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.url = Some("https://youtube.com/watch?v=example1".to_string());
-        upsert_block(&conn, &block, Some(vault.root())).unwrap();
+        element.frontmatter.url = Some("https://youtube.com/watch?v=example1".to_string());
+        upsert_element(&conn, &element, Some(vault.root())).unwrap();
         conn.execute(
-            "UPDATE blocks
-             SET card_kind = 'media',
+            "UPDATE elements
+             SET element_kind = 'media',
                  preview_state = 'ready',
                  preview_schema_version = 1,
                  media_index_version = ?2
@@ -5580,7 +5588,7 @@ mod tests {
 
         assert_eq!(backfill_media_index(&conn, &vault).unwrap(), 1);
 
-        let (card_kind, preview_state, preview_manifest, preview_schema_version, media_index_version): (
+        let (element_kind, preview_state, preview_manifest, preview_schema_version, media_index_version): (
             String,
             String,
             String,
@@ -5588,8 +5596,8 @@ mod tests {
             i64,
         ) = conn
             .query_row(
-                "SELECT card_kind, preview_state, preview_manifest, preview_schema_version, media_index_version
-                 FROM blocks WHERE slug = 'design-talk-2026'",
+                "SELECT element_kind, preview_state, preview_manifest, preview_schema_version, media_index_version
+                 FROM elements WHERE slug = 'design-talk-2026'",
                 [],
                 |row| {
                     Ok((
@@ -5603,7 +5611,7 @@ mod tests {
             )
             .unwrap();
         let manifest: FeedPreviewManifest = serde_json::from_str(&preview_manifest).unwrap();
-        assert_eq!(card_kind, "link");
+        assert_eq!(element_kind, "link");
         assert_eq!(preview_state, "stale");
         assert_eq!(manifest.kind, FeedPreviewKind::Text);
         assert!(manifest.primary_preview_path.is_none());
@@ -5620,7 +5628,7 @@ mod tests {
         // columns + version stamp) between backfill's snapshot SELECT and its
         // write: the stale write must become a no-op so the fresh row survives.
         let conn = test_conn();
-        let block = make_block_full(
+        let element = make_element_full(
             "racy",
             "article",
             Some("Racy"),
@@ -5628,12 +5636,12 @@ mod tests {
             &[],
             "![](old.jpg)",
         );
-        upsert_block(&conn, &block, None).unwrap();
+        upsert_element(&conn, &element, None).unwrap();
 
         // The body_hash backfill would have captured in its snapshot.
         let snapshot_hash: Option<String> = conn
             .query_row(
-                "SELECT body_hash FROM blocks WHERE slug = 'racy'",
+                "SELECT body_hash FROM elements WHERE slug = 'racy'",
                 [],
                 |r| r.get(0),
             )
@@ -5643,7 +5651,7 @@ mod tests {
         // A concurrent reindexer rewrites the row to newer content after the
         // snapshot was taken.
         conn.execute(
-            "UPDATE blocks
+            "UPDATE elements
              SET media_urls = 'fresh', body_hash = 'reindexed-hash', media_index_version = ?1
              WHERE slug = 'racy'",
             params![MEDIA_INDEX_VERSION],
@@ -5653,7 +5661,7 @@ mod tests {
         // The guarded UPDATE carrying the STALE snapshot hash must not fire.
         let changed = conn
             .execute(
-                "UPDATE blocks
+                "UPDATE elements
                  SET media_urls = 'stale', media_index_version = ?2
                  WHERE slug = 'racy' AND body_hash IS ?1",
                 params![snapshot_hash, MEDIA_INDEX_VERSION],
@@ -5663,7 +5671,7 @@ mod tests {
 
         let media_urls: Option<String> = conn
             .query_row(
-                "SELECT media_urls FROM blocks WHERE slug = 'racy'",
+                "SELECT media_urls FROM elements WHERE slug = 'racy'",
                 [],
                 |r| r.get(0),
             )
@@ -5674,7 +5682,7 @@ mod tests {
         // non-racing backfill still updates normally.
         let changed = conn
             .execute(
-                "UPDATE blocks
+                "UPDATE elements
                  SET media_urls = 'applied'
                  WHERE slug = 'racy' AND body_hash IS 'reindexed-hash'",
                 [],
@@ -5688,12 +5696,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         std::fs::write(
-            vault.block_path("Obsidian Tags"),
+            vault.element_path("Obsidian Tags"),
             "---\ntags: \"design typography\"\n---\nBody",
         )
         .unwrap();
         std::fs::write(
-            vault.block_path("Mine Collections"),
+            vault.element_path("Mine Collections"),
             "---\ntags:\n  - design\nMine Collections:\n  - \"[[Design]]\"\n  - \"[[Типография]]\"\n---\nBody",
         )
         .unwrap();
@@ -5701,49 +5709,49 @@ mod tests {
         let conn = test_conn();
         collection_pages(&conn, &["design", "typography", "Design", "Типография"]);
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, title, saved_at, body)
+            "INSERT INTO elements (slug, frontmatter_type, title, saved_at, body)
              VALUES ('Obsidian Tags', 'article', 'Obsidian Tags', '2026-01-01T00:00:00Z', 'Body')",
             [],
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, title, saved_at, body)
+            "INSERT INTO elements (slug, frontmatter_type, title, saved_at, body)
              VALUES ('Mine Collections', 'article', 'Mine Collections', '2026-01-01T00:00:00Z', 'Body')",
             [],
         )
         .unwrap();
         let obsidian_id: i64 = conn
             .query_row(
-                "SELECT id FROM blocks WHERE slug = 'Obsidian Tags'",
+                "SELECT id FROM elements WHERE slug = 'Obsidian Tags'",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
         let mine_id: i64 = conn
             .query_row(
-                "SELECT id FROM blocks WHERE slug = 'Mine Collections'",
+                "SELECT id FROM elements WHERE slug = 'Mine Collections'",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
         for tag in ["design", "typography"] {
             conn.execute(
-                "INSERT INTO block_tags (block_id, tag) VALUES (?1, ?2)",
+                "INSERT INTO element_tags (element_id, tag) VALUES (?1, ?2)",
                 params![obsidian_id, tag],
             )
             .unwrap();
         }
         conn.execute(
-            "INSERT INTO block_tags (block_id, tag) VALUES (?1, 'design')",
+            "INSERT INTO element_tags (element_id, tag) VALUES (?1, 'design')",
             [mine_id],
         )
         .unwrap();
 
         let updated = backfill_collection_index(&conn, &vault).unwrap();
         assert_eq!(updated, 2);
-        assert!(get_tags_for_block(&conn, obsidian_id).unwrap().is_empty());
+        assert!(get_tags_for_element(&conn, obsidian_id).unwrap().is_empty());
         assert_eq!(
-            get_tags_for_block(&conn, mine_id).unwrap(),
+            get_tags_for_element(&conn, mine_id).unwrap(),
             vec!["Design", "Типография"]
         );
         assert_eq!(backfill_collection_index(&conn, &vault).unwrap(), 0);
@@ -5754,7 +5762,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "legacy-feed-video",
             "video",
             Some("Demo"),
@@ -5762,15 +5770,15 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("demo.mp4".to_string());
-        block.frontmatter.width = Some(1280);
-        block.frontmatter.height = Some(720);
+        element.frontmatter.file = Some("demo.mp4".to_string());
+        element.frontmatter.width = Some(1280);
+        element.frontmatter.height = Some(720);
         write_test_media(&vault, "demo.mp4", 256 * 1024);
-        upsert_block(&conn, &block, Some(vault.root())).unwrap();
+        upsert_element(&conn, &element, Some(vault.root())).unwrap();
         sync_test_jpeg_thumb(&conn, "legacy-feed-video");
 
         conn.execute(
-            "UPDATE blocks SET feed_playback = NULL WHERE slug = ?1",
+            "UPDATE elements SET feed_playback = NULL WHERE slug = ?1",
             ["legacy-feed-video"],
         )
         .unwrap();
@@ -5778,7 +5786,7 @@ mod tests {
         let updated = backfill_missing_feed_playback(&conn, &vault).unwrap();
         assert_eq!(updated, 1);
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let playback: FeedPlaybackDescriptor =
             serde_json::from_str(light[0].feed_playback.as_deref().unwrap()).unwrap();
         assert_eq!(playback.source_path, "demo.mp4");
@@ -5791,11 +5799,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
-        let path = vault.block_path("Gaming Platform/Встречи/12.04.2026 Встреча с Владом");
+        let path = vault.element_path("Gaming Platform/Встречи/12.04.2026 Встреча с Владом");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "## Мои задачи\n\n- [ ] Создать **plan.md** проекта").unwrap();
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, title, saved_at, body)
+            "INSERT INTO elements (slug, frontmatter_type, title, saved_at, body)
              VALUES (?1, 'article', ?1, '2026-01-01T00:00:00Z', ?2)",
             params![
                 "Gaming Platform/Встречи/12.04.2026 Встреча с Владом",
@@ -5809,7 +5817,7 @@ mod tests {
 
         let (title, display_title, fallback_label, preview_text, preview_text_cap): (Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>) =
             conn.query_row(
-                "SELECT title, display_title, fallback_label, preview_text, preview_text_cap FROM blocks WHERE slug = ?1",
+                "SELECT title, display_title, fallback_label, preview_text, preview_text_cap FROM elements WHERE slug = ?1",
                 ["Gaming Platform/Встречи/12.04.2026 Встреча с Владом"],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
             )
@@ -5844,7 +5852,7 @@ mod tests {
         );
         let old_preview = build_preview_text(&body, 220);
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, title, saved_at, body, preview_text, preview_text_cap)
+            "INSERT INTO elements (slug, frontmatter_type, title, saved_at, body, preview_text, preview_text_cap)
              VALUES ('notes', 'article', 'Notes', '2026-01-01T00:00:00Z', ?1, ?2, 220)",
             params![body, old_preview],
         )
@@ -5855,7 +5863,7 @@ mod tests {
 
         let (preview_text, preview_text_cap): (String, i64) = conn
             .query_row(
-                "SELECT preview_text, preview_text_cap FROM blocks WHERE slug = 'notes'",
+                "SELECT preview_text, preview_text_cap FROM elements WHERE slug = 'notes'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -5871,13 +5879,13 @@ mod tests {
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, saved_at, body)
+            "INSERT INTO elements (slug, frontmatter_type, saved_at, body)
              VALUES ('', 'article', '2026-01-01T00:00:00Z', '# Empty')",
             [],
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, saved_at, body)
+            "INSERT INTO elements (slug, frontmatter_type, saved_at, body)
              VALUES ('valid', 'article', '2026-01-01T00:00:00Z', '# Valid')",
             [],
         )
@@ -5887,14 +5895,14 @@ mod tests {
 
         let empty_preview: Option<String> = conn
             .query_row(
-                "SELECT preview_text FROM blocks WHERE slug = ''",
+                "SELECT preview_text FROM elements WHERE slug = ''",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
         let valid_preview: Option<String> = conn
             .query_row(
-                "SELECT preview_text FROM blocks WHERE slug = 'valid'",
+                "SELECT preview_text FROM elements WHERE slug = 'valid'",
                 [],
                 |row| row.get(0),
             )
@@ -5909,7 +5917,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "legacy-contract-video",
             "article",
             Some("Tweet"),
@@ -5917,13 +5925,13 @@ mod tests {
             &[],
             "hello\n<!-- tweet-video -->\n![](clip.mp4)",
         );
-        block.frontmatter.url = Some("https://x.com/user/status/1".to_string());
+        element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
         write_test_media(&vault, "clip.mp4", 256 * 1024);
-        upsert_block(&conn, &block, Some(vault.root())).unwrap();
+        upsert_element(&conn, &element, Some(vault.root())).unwrap();
         sync_test_jpeg_thumb(&conn, "legacy-contract-video");
 
         conn.execute(
-            "UPDATE blocks
+            "UPDATE elements
              SET preview_manifest = NULL, feed_playback = NULL
              WHERE slug = ?1",
             ["legacy-contract-video"],
@@ -5933,7 +5941,7 @@ mod tests {
         assert_eq!(backfill_missing_preview_manifest(&conn).unwrap(), 1);
         assert_eq!(backfill_missing_feed_playback(&conn, &vault).unwrap(), 1);
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let manifest: FeedPreviewManifest =
             serde_json::from_str(light[0].preview_manifest.as_deref().unwrap()).unwrap();
         let playback: FeedPlaybackDescriptor =
@@ -5952,7 +5960,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "legacy-multi-social",
             "article",
             Some("Tweet"),
@@ -5960,30 +5968,30 @@ mod tests {
             &[],
             "hello\n<!-- tweet-video -->\n![](clip.mp4)\n![](still.jpg)",
         );
-        block.frontmatter.url = Some("https://x.com/user/status/1".to_string());
+        element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
         write_test_media(&vault, "clip.mp4", 256 * 1024);
         write_test_media(&vault, "still.jpg", 64 * 1024);
-        upsert_block(&conn, &block, Some(vault.root())).unwrap();
+        upsert_element(&conn, &element, Some(vault.root())).unwrap();
         sync_test_jpeg_thumb(&conn, "legacy-multi-social");
 
         conn.execute(
-            "UPDATE blocks SET feed_playback = NULL WHERE slug = ?1",
+            "UPDATE elements SET feed_playback = NULL WHERE slug = ?1",
             ["legacy-multi-social"],
         )
         .unwrap();
 
         assert_eq!(backfill_missing_feed_playback(&conn, &vault).unwrap(), 0);
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         assert_eq!(light[0].feed_playback, None);
     }
 
     #[test]
-    fn upsert_block_with_vault_root_marks_large_but_valid_videos_as_heavy_profile() {
+    fn upsert_element_with_vault_root_marks_large_but_valid_videos_as_heavy_profile() {
         let dir = tempfile::tempdir().unwrap();
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "heavy-feed-video",
             "video",
             Some("Heavy clip"),
@@ -5991,15 +5999,15 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("heavy.mp4".to_string());
-        block.frontmatter.width = Some(4096);
-        block.frontmatter.height = Some(1956);
+        element.frontmatter.file = Some("heavy.mp4".to_string());
+        element.frontmatter.width = Some(4096);
+        element.frontmatter.height = Some(1956);
         write_test_media(&vault, "heavy.mp4", 24 * 1024 * 1024);
 
-        upsert_block(&conn, &block, Some(vault.root())).unwrap();
+        upsert_element(&conn, &element, Some(vault.root())).unwrap();
         sync_test_jpeg_thumb(&conn, "heavy-feed-video");
 
-        let light = list_blocks_light(&conn).unwrap();
+        let light = list_elements_light(&conn).unwrap();
         let playback: FeedPlaybackDescriptor =
             serde_json::from_str(light[0].feed_playback.as_deref().unwrap()).unwrap();
         assert_eq!(playback.profile, FeedPlaybackProfile::Heavy);
@@ -6056,7 +6064,7 @@ mod tests {
     }
 
     /// Е5.2: a sparse file has the old signature of an evicted one (its full
-    /// size, no blocks) and is a local file.
+    /// size, no elements) and is a local file.
     #[test]
     fn a_sparse_file_is_not_treated_as_offloaded() {
         let dir = tempfile::tempdir().unwrap();
@@ -6111,7 +6119,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = crate::domain::vault::VaultLayout::new(dir.path().to_path_buf());
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "evicted-video",
             "video",
             Some("Clip"),
@@ -6119,22 +6127,22 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("gone.mp4".to_string());
-        block.frontmatter.width = Some(1280);
-        block.frontmatter.height = Some(720);
+        element.frontmatter.file = Some("gone.mp4".to_string());
+        element.frontmatter.width = Some(1280);
+        element.frontmatter.height = Some(720);
         // Derive without a vault root so a descriptor is stored from dimensions
         // alone, without the file existing on disk.
-        upsert_block(&conn, &block, None).unwrap();
+        upsert_element(&conn, &element, None).unwrap();
         sync_test_jpeg_thumb(&conn, "evicted-video");
 
-        let before = list_blocks_light(&conn).unwrap();
+        let before = list_elements_light(&conn).unwrap();
         assert!(before[0].feed_playback.is_some());
 
         // The source never materializes in the vault: stat() fails, so the
         // descriptor is dropped rather than downgraded to a heavy profile.
         assert_eq!(backfill_missing_feed_playback(&conn, &vault).unwrap(), 1);
 
-        let after = list_blocks_light(&conn).unwrap();
+        let after = list_elements_light(&conn).unwrap();
         assert_eq!(after[0].feed_playback, None);
     }
 
@@ -6150,7 +6158,7 @@ mod tests {
     #[test]
     fn resolve_unique_slug_with_conflict() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("taken", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("taken", &[]), None).unwrap();
         let slug = resolve_unique_slug(&conn, "taken").unwrap();
         assert_eq!(slug, "taken (2)");
     }
@@ -6158,9 +6166,9 @@ mod tests {
     #[test]
     fn resolve_unique_slug_multiple_conflicts() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("doc", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("doc (2)", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("doc (3)", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("doc", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("doc (2)", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("doc (3)", &[]), None).unwrap();
         let slug = resolve_unique_slug(&conn, "doc").unwrap();
         assert_eq!(slug, "doc (4)");
     }
@@ -6168,10 +6176,10 @@ mod tests {
     #[test]
     fn resolve_unique_slug_fills_first_gap() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("note", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("note (2)", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("note (4)", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("note-archive", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("note", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("note (2)", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("note (4)", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("note-archive", &[]), None).unwrap();
 
         let slug = resolve_unique_slug(&conn, "note").unwrap();
         assert_eq!(slug, "note (3)");
@@ -6182,9 +6190,9 @@ mod tests {
         // Pre-Phase-18.D files with `-N` kebab suffix must not be counted
         // as parenthetical suffix owners, so the new sequence starts at (2).
         let conn = test_conn();
-        upsert_block(&conn, &make_block("clip", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("clip-2", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("clip-3", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("clip", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("clip-2", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("clip-3", &[]), None).unwrap();
         let slug = resolve_unique_slug(&conn, "clip").unwrap();
         assert_eq!(slug, "clip (2)");
     }
@@ -6195,7 +6203,7 @@ mod tests {
     fn resolve_unique_slug_with_percent_does_not_match_unrelated_slugs() {
         // A raw slug "50%" must NOT match "50abc-5" via LIKE wildcard expansion.
         let conn = test_conn();
-        upsert_block(&conn, &make_block("50abc-5", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("50abc-5", &[]), None).unwrap();
         let slug = resolve_unique_slug(&conn, "50%").unwrap();
         // No conflict: "50%" itself is not in DB and "50abc-5" is unrelated.
         assert_eq!(slug, "50%");
@@ -6205,7 +6213,7 @@ mod tests {
     fn resolve_unique_slug_with_percent_still_detects_literal_conflict() {
         // If the raw slug "50%" itself exists, collision must still be detected.
         let conn = test_conn();
-        upsert_block(&conn, &make_block("50%", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("50%", &[]), None).unwrap();
         let slug = resolve_unique_slug(&conn, "50%").unwrap();
         assert_eq!(slug, "50% (2)");
     }
@@ -6214,8 +6222,8 @@ mod tests {
     fn resolve_unique_slug_with_underscore_is_literal() {
         // Underscore is a LIKE single-char wildcard; must be escaped.
         let conn = test_conn();
-        upsert_block(&conn, &make_block("foo_bar", &[]), None).unwrap();
-        upsert_block(&conn, &make_block("fooXbar (2)", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("foo_bar", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("fooXbar (2)", &[]), None).unwrap();
         let slug = resolve_unique_slug(&conn, "foo_bar").unwrap();
         // Only the literal "foo_bar" and "foo_bar (N)" may count; "fooXbar (2)" does not.
         assert_eq!(slug, "foo_bar (2)");
@@ -6224,7 +6232,7 @@ mod tests {
     #[test]
     fn resolve_unique_slug_with_backslash_is_literal() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("path\\segment", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("path\\segment", &[]), None).unwrap();
         let slug = resolve_unique_slug(&conn, "path\\segment").unwrap();
         assert_eq!(slug, "path\\segment (2)");
     }
@@ -6232,7 +6240,7 @@ mod tests {
     #[test]
     fn resolve_unique_slug_with_unicode_and_spaces() {
         let conn = test_conn();
-        upsert_block(&conn, &make_block("Закат в Токио", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("Закат в Токио", &[]), None).unwrap();
         let slug = resolve_unique_slug(&conn, "Закат в Токио").unwrap();
         assert_eq!(slug, "Закат в Токио (2)");
     }
@@ -6242,7 +6250,7 @@ mod tests {
         // Base contains parens from user content; suffix still appends
         // as a new parenthetical group.
         let conn = test_conn();
-        upsert_block(&conn, &make_block("Note (draft)", &[]), None).unwrap();
+        upsert_element(&conn, &make_element("Note (draft)", &[]), None).unwrap();
         let slug = resolve_unique_slug(&conn, "Note (draft)").unwrap();
         assert_eq!(slug, "Note (draft) (2)");
     }
@@ -6278,17 +6286,17 @@ mod tests {
     fn extract_media_urls_decodes_local_filenames() {
         let body = "![](Title%20%28image%201%29.jpg)\n\nsome text\n\n\
                     ![](Other%20%28video%201%29.mp4)";
-        let block = media_test_block(body);
-        let json = extract_media_urls(&block, None).unwrap();
+        let element = media_test_element(body);
+        let json = extract_media_urls(&element, None).unwrap();
         assert_eq!(json, "[\"Title (image 1).jpg\",\"Other (video 1).mp4\"]");
     }
 
     #[test]
     fn extract_first_image_decodes_local_filename() {
         let body = "prelude\n\n![alt](Title%20%28image%201%29.jpg)\n\nend";
-        let block = media_test_block(body);
+        let element = media_test_element(body);
         assert_eq!(
-            extract_first_image(&block, None),
+            extract_first_image(&element, None),
             Some("Title (image 1).jpg".to_string())
         );
     }
@@ -6296,8 +6304,8 @@ mod tests {
     #[test]
     fn extract_media_urls_preserves_remote_encoded_urls() {
         let body = "![](https://cdn.example.com/path%20with%20space.jpg)";
-        let block = media_test_block(body);
-        let json = extract_media_urls(&block, None).unwrap();
+        let element = media_test_element(body);
+        let json = extract_media_urls(&element, None).unwrap();
         assert_eq!(
             json,
             "[\"https://cdn.example.com/path%20with%20space.jpg\"]"
@@ -6309,8 +6317,8 @@ mod tests {
     #[test]
     fn extract_media_urls_reads_wikilink() {
         let body = "intro\n\n![[Title (image 1).jpg]]\n\nmore text";
-        let block = media_test_block(body);
-        let json = extract_media_urls(&block, None).unwrap();
+        let element = media_test_element(body);
+        let json = extract_media_urls(&element, None).unwrap();
         assert_eq!(json, "[\"Title (image 1).jpg\"]");
     }
 
@@ -6320,7 +6328,7 @@ mod tests {
         let vault = VaultLayout::new(dir.path().to_path_buf());
         std::fs::create_dir_all(vault.root().join("Библиотека/images/images")).unwrap();
         std::fs::write(vault.root().join("Библиотека/images/images/01.jpg"), b"img").unwrap();
-        let block = make_block_full(
+        let element = make_element_full(
             "Библиотека/Азбука",
             "article",
             None,
@@ -6330,7 +6338,7 @@ mod tests {
         );
 
         let mut resolver = media_refs::MediaResolver::new(&vault);
-        let json = extract_media_urls(&block, Some(&mut resolver)).unwrap();
+        let json = extract_media_urls(&element, Some(&mut resolver)).unwrap();
 
         assert_eq!(json, "[\"Библиотека/images/images/01.jpg\"]");
     }
@@ -6338,8 +6346,8 @@ mod tests {
     #[test]
     fn extract_media_urls_reads_wikilink_with_alt() {
         let body = "![[Title (image 1).jpg|a caption]]";
-        let block = media_test_block(body);
-        let json = extract_media_urls(&block, None).unwrap();
+        let element = media_test_element(body);
+        let json = extract_media_urls(&element, None).unwrap();
         assert_eq!(json, "[\"Title (image 1).jpg\"]");
     }
 
@@ -6349,8 +6357,8 @@ mod tests {
         let body = "![[Note (image 1).png]]\n\ncontext\n\n\
                     ![](https://cdn.example.com/remote.jpg)\n\n\
                     ![[Other (video 1).mp4]]";
-        let block = media_test_block(body);
-        let json = extract_media_urls(&block, None).unwrap();
+        let element = media_test_element(body);
+        let json = extract_media_urls(&element, None).unwrap();
         assert_eq!(
             json,
             "[\"Note (image 1).png\",\"https://cdn.example.com/remote.jpg\",\"Other (video 1).mp4\"]"
@@ -6360,9 +6368,9 @@ mod tests {
     #[test]
     fn extract_first_image_picks_wikilink_when_first() {
         let body = "![[First (image 1).jpg]]\n\n![](later.png)";
-        let block = media_test_block(body);
+        let element = media_test_element(body);
         assert_eq!(
-            extract_first_image(&block, None),
+            extract_first_image(&element, None),
             Some("First (image 1).jpg".to_string())
         );
     }
@@ -6370,9 +6378,9 @@ mod tests {
     #[test]
     fn extract_first_image_picks_markdown_when_first() {
         let body = "![alt](early.png)\n\n![[Later (image 1).jpg]]";
-        let block = media_test_block(body);
+        let element = media_test_element(body);
         assert_eq!(
-            extract_first_image(&block, None),
+            extract_first_image(&element, None),
             Some("early.png".to_string())
         );
     }
@@ -6380,15 +6388,15 @@ mod tests {
     #[test]
     fn extract_ignores_malformed_wikilink_without_closing() {
         let body = "![[Unclosed wikilink";
-        let block = media_test_block(body);
-        assert_eq!(extract_media_urls(&block, None), None);
+        let element = media_test_element(body);
+        assert_eq!(extract_media_urls(&element, None), None);
     }
 
     #[test]
     fn extract_ignores_empty_wikilink() {
         let body = "![[]] and ![[  ]]";
-        let block = media_test_block(body);
-        assert_eq!(extract_media_urls(&block, None), None);
+        let element = media_test_element(body);
+        assert_eq!(extract_media_urls(&element, None), None);
     }
 
     // ── FTS5 escaping ───────────────────────────────────────────────────
@@ -6396,9 +6404,9 @@ mod tests {
     #[test]
     fn search_with_special_characters_does_not_error() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "test",
                 "article",
                 Some("Hello World"),
@@ -6416,7 +6424,7 @@ mod tests {
                 text: query_text.to_string(),
                 filters: vec![],
             };
-            let result = search_blocks(&conn, &query);
+            let result = search_elements(&conn, &query);
             assert!(result.is_ok(), "query '{}' should not error", query_text);
         }
     }
@@ -6477,7 +6485,7 @@ mod tests {
     }
 
     #[test]
-    fn upsert_channel_from_block_preserves_filename_collection_ref() {
+    fn upsert_channel_from_element_preserves_filename_collection_ref() {
         let conn = test_conn();
         conn.execute(
             "INSERT INTO channels (tag, title, description, color, icon, position, created_at)
@@ -6486,7 +6494,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "Красивый веб",
             "channel",
             Some("Красивый веб"),
@@ -6494,9 +6502,9 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.position = Some(3);
+        element.frontmatter.position = Some(3);
         let facts = PageOrderFacts { saved_at: None, legacy_position: Some(3) };
-        upsert_channel_from_block(&conn, &block, &facts).unwrap();
+        upsert_channel_from_element(&conn, &element, &facts).unwrap();
 
         let channels = list_channels(&conn).unwrap();
         assert_eq!(channels.len(), 1);

@@ -3,9 +3,9 @@
 //! The vault module additionally adapts filesystem observations and absolute
 //! native paths; it delegates content, naming and validation to mine-core.
 pub mod article_audio;
-pub mod block;
+pub mod element;
 pub mod canvas;
-pub mod card_association;
+pub mod element_association;
 pub mod channel;
 pub mod collection;
 pub mod collection_order;

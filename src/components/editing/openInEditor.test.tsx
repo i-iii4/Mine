@@ -8,7 +8,7 @@ import { beginNoteEdit, getBlock, noteBodyState } from "@/lib/commands";
 import { clearActionFailures, NOTE_EDIT_FAILED_TITLE, useActionFailures } from "@/lib/actionFailures";
 import { indexedBlock, lightBlock } from "@/test/blocks";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
-import type { IndexedBlock, LightBlock, NoteEditError } from "@/types";
+import type { IndexedElement, LightElement, NoteEditError } from "@/types";
 
 // SPEC_EDITING.md, Л1, Л2 (row 50.12, the user's decision of 18.10.2026 on
 // ЛВ1): the open card opens straight in the editor, with nothing turned on
@@ -59,11 +59,11 @@ function FailureProbe() {
   return null;
 }
 
-function whole(overrides: Partial<IndexedBlock> = {}): IndexedBlock {
+function whole(overrides: Partial<IndexedElement> = {}): IndexedElement {
   return indexedBlock({ slug: SLUG, body: BODY, body_hash: "hash-0", display_title: "Note", ...overrides });
 }
 
-function openCard(block: LightBlock | IndexedBlock) {
+function openCard(block: LightElement | IndexedElement) {
   return render(
     <TooltipProvider>
       <DndContext>
@@ -127,7 +127,7 @@ describe("which card opens in the editor (Л1, Л2)", () => {
 
   it("opens a media card's body under its media in the editor (Л2.7)", async () => {
     const body = "Text under the video.";
-    const media = whole({ card_kind: "media", block_type: "video", media_file: "Media/clip.mp4", body, preview_text: body });
+    const media = whole({ element_kind: "media", frontmatter_type: "video", media_file: "Media/clip.mp4", body, preview_text: body });
     vi.mocked(beginNoteEdit).mockResolvedValue(media);
     const { container } = openCard(media);
     const content = await editorIn(container);
@@ -137,7 +137,7 @@ describe("which card opens in the editor (Л1, Л2)", () => {
   });
 
   it("keeps the feed's start of the body in the reading mode, and opens the editor once the whole card comes (Л2.1)", async () => {
-    let read: (block: IndexedBlock) => void = () => undefined;
+    let read: (block: IndexedElement) => void = () => undefined;
     vi.mocked(getBlock).mockImplementation(() => new Promise((resolve) => { read = resolve; }));
     const light = lightBlock({ slug: SLUG, body: BODY, display_title: "Note" });
     const { container } = openCard(light);
@@ -150,7 +150,7 @@ describe("which card opens in the editor (Л1, Л2)", () => {
   });
 
   it("never opens a collection page in the editor and never asks the backend (Л2.5)", async () => {
-    const { container } = openCard(whole({ card_kind: "channel", block_type: "channel" }));
+    const { container } = openCard(whole({ element_kind: "channel", frontmatter_type: "channel" }));
     await settle();
     expect(container.querySelector("[data-article-body]")).not.toBeNull();
     expect(container.querySelector(".mine-note-editor")).toBeNull();
@@ -159,7 +159,7 @@ describe("which card opens in the editor (Л1, Л2)", () => {
   });
 
   it("asks nothing for a link card, whose page has no body to edit", async () => {
-    const { container } = openCard(whole({ card_kind: "link", block_type: "link", url: "https://example.com", body: "" }));
+    const { container } = openCard(whole({ element_kind: "link", frontmatter_type: "link", url: "https://example.com", body: "" }));
     await settle();
     expect(container.querySelector(".mine-note-editor")).toBeNull();
     expect(beginNoteEdit).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe("which card opens in the editor (Л1, Л2)", () => {
     ["in iCloud and not downloaded", { kind: "in_cloud", file_name: "Note.md" }, taskInCloudLine("Note.md")],
     ["read-only", { kind: "read_only", file_name: "Note.md" }, taskReadOnlyLine("Note.md")],
     ["no longer on disk", { kind: "source_not_found", source_slug: SLUG }, TASK_NOTE_GONE],
-    ["a collection page after all", { kind: "not_a_card", source_slug: SLUG }, null],
+    ["a collection page after all", { kind: "not_an_element", source_slug: SLUG }, null],
   ];
   for (const [what, refusal, line] of refusals) {
     it(`shows a note ${what} in the reading mode, ${line ? "saying why" : "with nothing to say"} (Л2.8)`, async () => {

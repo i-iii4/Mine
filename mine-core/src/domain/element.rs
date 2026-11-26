@@ -1,6 +1,6 @@
-// Block: the shared, portable core data type of Mine.
+// Element: the shared, portable core data type of Mine.
 //
-// A block represents a single piece of content saved by the user.
+// An element represents a single piece of content saved by the user.
 // On disk, it is a `.md` file with YAML frontmatter + an optional media file.
 //
 // This module contains pure business logic: types, parsing, validation.
@@ -41,7 +41,7 @@ const MAX_FILENAME_STEM_NFD_BYTES: usize = 220;
 /// Indexed feed preview buffer, not the final visual clamp.
 ///
 /// The frontend currently shows up to 8 article-preview lines without media.
-/// At the widest one-column card (~512 CSS px, ~478 px inner text width), a
+/// At the widest one-column element (~512 CSS px, ~478 px inner text width), a
 /// conservative 5 px average glyph width yields ~765 chars. Keep the indexed
 /// buffer near that derived upper bound so the frontend, not SQLite payload
 /// truncation, decides the final visible cutoff.
@@ -50,7 +50,7 @@ pub const FEED_PREVIEW_TEXT_BUFFER_CHARS: usize = 768;
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Error)]
-pub enum BlockError {
+pub enum ElementFileError {
     /// Frontmatter is empty (only whitespace or nothing between --- markers).
     #[error("empty frontmatter: no content between --- markers")]
     EmptyFrontmatter,
@@ -67,8 +67,8 @@ pub enum BlockError {
     MissingRequiredField { field: &'static str },
 
     /// The `type` field has an unrecognized value.
-    #[error("invalid block type: \"{value}\"")]
-    InvalidBlockType { value: String },
+    #[error("invalid frontmatter type: \"{value}\"")]
+    InvalidFrontmatterType { value: String },
 
     /// The `saved_at` field is not a valid ISO 8601 date/time.
     #[error("invalid date/time: \"{value}\"")]
@@ -90,17 +90,17 @@ pub enum BlockError {
     #[error("empty slug")]
     EmptySlug,
 
-    /// The fenced block is YAML but not a set of properties.
+    /// The fenced frontmatter is YAML but not a set of properties.
     #[error("frontmatter is not a mapping of properties")]
     MalformedFrontmatter,
 }
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
-/// The type of content a block represents.
+/// The type of content an element represents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
-pub enum BlockType {
+pub enum FrontmatterType {
     Image,
     Article,
     Link,
@@ -109,11 +109,11 @@ pub enum BlockType {
     Channel,
 }
 
-impl BlockType {
-    /// Parse a string into a BlockType.
+impl FrontmatterType {
+    /// Parse a string into a FrontmatterType.
     /// Accepts: "image", "article", "link", "video", "file".
     #[allow(clippy::should_implement_trait)]
-    pub fn from_str(s: &str) -> Result<Self, BlockError> {
+    pub fn from_str(s: &str) -> Result<Self, ElementFileError> {
         match s {
             "image" => Ok(Self::Image),
             "article" => Ok(Self::Article),
@@ -121,7 +121,7 @@ impl BlockType {
             "video" => Ok(Self::Video),
             "file" => Ok(Self::File),
             "channel" => Ok(Self::Channel),
-            other => Err(BlockError::InvalidBlockType {
+            other => Err(ElementFileError::InvalidFrontmatterType {
                 value: other.to_string(),
             }),
         }
@@ -140,21 +140,21 @@ impl BlockType {
     }
 }
 
-/// Runtime card category derived from the Markdown document shape.
+/// Runtime element category derived from the Markdown document shape.
 ///
 /// `type` remains legacy source metadata in frontmatter. Feed/detail rendering
 /// should use this derived category instead. Body shape remains primary, while
 /// ownership metadata distinguishes bodyless media from metadata-only links.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
-pub enum CardKind {
+pub enum ElementKind {
     Article,
     Media,
     Link,
     Channel,
 }
 
-impl CardKind {
+impl ElementKind {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Article => "article",
@@ -186,11 +186,11 @@ pub struct DateTime(String);
 
 impl DateTime {
     /// Create a new DateTime, validating the format.
-    pub fn new(value: &str) -> Result<Self, BlockError> {
+    pub fn new(value: &str) -> Result<Self, ElementFileError> {
         if validate_iso8601(value) {
             Ok(Self(value.to_string()))
         } else {
-            Err(BlockError::InvalidDateTime {
+            Err(ElementFileError::InvalidDateTime {
                 value: value.to_string(),
             })
         }
@@ -202,10 +202,10 @@ impl DateTime {
     }
 }
 
-/// Parsed YAML frontmatter from a `.md` block file.
+/// Parsed YAML frontmatter from a `.md` element file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frontmatter {
-    pub block_type: BlockType,
+    pub frontmatter_type: FrontmatterType,
     pub title: Option<String>,
     pub description: Option<String>,
     pub url: Option<String>,
@@ -226,9 +226,9 @@ pub struct Frontmatter {
     pub icon: Option<String>,
 }
 
-/// A complete block: frontmatter + body + file identity.
+/// A complete element: frontmatter + body + file identity.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Block {
+pub struct ElementFile {
     /// The `.md` file name without extension (e.g. "sunset-tokyo").
     pub slug: String,
     /// Parsed frontmatter.
@@ -239,8 +239,8 @@ pub struct Block {
 
 /// Compatibility metadata returned by the permissive Markdown parser.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ParsedMarkdownBlock {
-    pub block: Block,
+pub struct ParsedElementFile {
+    pub element: ElementFile,
     pub origin: String,
     pub index_warning: Option<String>,
 }
@@ -256,29 +256,29 @@ pub struct DerivedTitleFields {
 // ─── Public API ─────────────────────────────────────────────────────────────
 
 /// Parse a YAML string into a Frontmatter struct.
-pub fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, BlockError> {
+pub fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, ElementFileError> {
     if yaml.trim().is_empty() {
-        return Err(BlockError::EmptyFrontmatter);
+        return Err(ElementFileError::EmptyFrontmatter);
     }
 
     let value: Value = serde_yaml::from_str(yaml)?;
 
-    // `type` is dead for cards (decision 044): the only value still read is
+    // `type` is dead for elements (decision 044): the only value still read is
     // `channel`, the collection-page marker — an empty collection in a flat
     // vault is recognisable by nothing else. Any other value, or none, is a
     // placeholder here; the real type is derived from content once the body
-    // is known (`derive_block_type`).
-    let block_type = match value.get("type").and_then(yaml_value_to_string) {
-        Some(ref t) if t == "channel" => BlockType::Channel,
-        _ => BlockType::Article,
+    // is known (`derive_frontmatter_type`).
+    let frontmatter_type = match value.get("type").and_then(yaml_value_to_string) {
+        Some(ref t) if t == "channel" => FrontmatterType::Channel,
+        _ => FrontmatterType::Article,
     };
 
     // saved_at (required)
     let saved_val = value
         .get("saved_at")
-        .ok_or(BlockError::MissingRequiredField { field: "saved_at" })?;
+        .ok_or(ElementFileError::MissingRequiredField { field: "saved_at" })?;
     let saved_str = yaml_value_to_string(saved_val)
-        .ok_or(BlockError::MissingRequiredField { field: "saved_at" })?;
+        .ok_or(ElementFileError::MissingRequiredField { field: "saved_at" })?;
     let saved_at = DateTime::new(&saved_str)?;
 
     // Optional string fields
@@ -305,7 +305,7 @@ pub fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, BlockError> {
     let source_media = get_opt_string(&value, MINE_SOURCE_MEDIA_FIELD);
 
     Ok(Frontmatter {
-        block_type,
+        frontmatter_type,
         title,
         description,
         url,
@@ -325,10 +325,10 @@ pub fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, BlockError> {
     })
 }
 
-/// Parse full `.md` file content into a Block.
-pub fn parse_block(slug: &str, content: &str) -> Result<Block, BlockError> {
+/// Parse full `.md` file content into an Element.
+pub fn parse_element(slug: &str, content: &str) -> Result<ElementFile, ElementFileError> {
     if slug.is_empty() {
-        return Err(BlockError::EmptySlug);
+        return Err(ElementFileError::EmptySlug);
     }
 
     let mut lines = content.split('\n');
@@ -336,7 +336,7 @@ pub fn parse_block(slug: &str, content: &str) -> Result<Block, BlockError> {
     // First line must be exactly "---"
     match lines.next() {
         Some("---") => {}
-        _ => return Err(BlockError::NoFrontmatter),
+        _ => return Err(ElementFileError::NoFrontmatter),
     }
 
     // Collect YAML lines until we find the closing "---"
@@ -351,7 +351,7 @@ pub fn parse_block(slug: &str, content: &str) -> Result<Block, BlockError> {
     }
 
     if !found_closing {
-        return Err(BlockError::UnclosedFrontmatter);
+        return Err(ElementFileError::UnclosedFrontmatter);
     }
 
     let yaml = yaml_lines.join("\n");
@@ -361,25 +361,25 @@ pub fn parse_block(slug: &str, content: &str) -> Result<Block, BlockError> {
     let body_lines: Vec<&str> = lines.collect();
     let body = body_lines.join("\n");
 
-    let mut block = Block {
+    let mut element = ElementFile {
         slug: slug.to_string(),
         frontmatter,
         body,
     };
-    block.frontmatter.block_type = derive_block_type(&block.frontmatter, &block.body);
-    Ok(block)
+    element.frontmatter.frontmatter_type = derive_frontmatter_type(&element.frontmatter, &element.body);
+    Ok(element)
 }
 
 /// Parse Markdown for indexing, accepting ordinary Obsidian files without
 /// Mine frontmatter. This is intentionally fail-open for read paths; keep
-/// `parse_block` strict for Mine-owned serialization roundtrips.
+/// `parse_element` strict for Mine-owned serialization roundtrips.
 pub fn parse_markdown_document(
     slug: &str,
     content: &str,
     fallback_saved_at: DateTime,
-) -> Result<ParsedMarkdownBlock, BlockError> {
+) -> Result<ParsedElementFile, ElementFileError> {
     if slug.is_empty() {
-        return Err(BlockError::EmptySlug);
+        return Err(ElementFileError::EmptySlug);
     }
 
     // A leading `---` without a closing fence is a Markdown horizontal rule:
@@ -390,8 +390,8 @@ pub fn parse_markdown_document(
         body_start,
     } = frontmatter_bounds(content)
     else {
-        return Ok(ParsedMarkdownBlock {
-            block: implicit_article_block(slug, content.to_string(), fallback_saved_at),
+        return Ok(ParsedElementFile {
+            element: implicit_article_element(slug, content.to_string(), fallback_saved_at),
             origin: FOREIGN_MARKDOWN_ORIGIN.to_string(),
             index_warning: None,
         });
@@ -400,22 +400,22 @@ pub fn parse_markdown_document(
     let body = &content[body_start..];
 
     match parse_frontmatter_compat(slug, yaml, fallback_saved_at.clone()) {
-        Ok((frontmatter, warning)) => Ok(ParsedMarkdownBlock {
-            block: {
-                let mut block = Block {
+        Ok((frontmatter, warning)) => Ok(ParsedElementFile {
+            element: {
+                let mut element = ElementFile {
                     slug: slug.to_string(),
                     frontmatter,
                     body: body.to_string(),
                 };
-                block.frontmatter.block_type =
-                    derive_block_type(&block.frontmatter, &block.body);
-                block
+                element.frontmatter.frontmatter_type =
+                    derive_frontmatter_type(&element.frontmatter, &element.body);
+                element
             },
             origin: PARTIAL_FRONTMATTER_ORIGIN.to_string(),
             index_warning: warning,
         }),
-        Err(_) => Ok(ParsedMarkdownBlock {
-            block: implicit_article_block(slug, content.to_string(), fallback_saved_at),
+        Err(_) => Ok(ParsedElementFile {
+            element: implicit_article_element(slug, content.to_string(), fallback_saved_at),
             origin: MALFORMED_FRONTMATTER_ORIGIN.to_string(),
             index_warning: Some(MALFORMED_FRONTMATTER_ORIGIN.to_string()),
         }),
@@ -453,19 +453,19 @@ fn media_extension(reference: &str) -> Option<String> {
     Some(ext.to_ascii_lowercase())
 }
 
-/// What kind of block a media reference makes, judged by its extension. The
+/// What kind of element a media reference makes, judged by its extension. The
 /// old `type:` field claimed this; the extension states it.
-pub fn media_block_type(reference: &str) -> BlockType {
+pub fn media_frontmatter_type(reference: &str) -> FrontmatterType {
     match media_extension(reference).as_deref() {
-        Some(ext) if IMAGE_MEDIA_EXTS.contains(&ext) => BlockType::Image,
-        Some(ext) if VIDEO_MEDIA_EXTS.contains(&ext) => BlockType::Video,
-        _ => BlockType::File,
+        Some(ext) if IMAGE_MEDIA_EXTS.contains(&ext) => FrontmatterType::Image,
+        Some(ext) if VIDEO_MEDIA_EXTS.contains(&ext) => FrontmatterType::Video,
+        _ => FrontmatterType::File,
     }
 }
 
-/// The body with its media embeds removed: what remains is the card's own
+/// The body with its media embeds removed: what remains is the element's own
 /// text. Embeds are the content itself, not information about it, so they do
-/// not count when deciding whether the card has anything to say beyond its
+/// not count when deciding whether the element has anything to say beyond its
 /// pictures (decision 044).
 pub fn body_without_media_embeds(body: &str) -> String {
     let mut out = String::with_capacity(body.len());
@@ -492,50 +492,50 @@ pub fn body_without_media_embeds(body: &str) -> String {
     out
 }
 
-/// The derived block type: content decides, the `type:` field does not exist
-/// for cards (decision 044). Channel survives as the collection-page marker,
+/// The derived frontmatter type: content decides, the `type:` field does not exist
+/// for elements (decision 044). Channel survives as the collection-page marker,
 /// set during parsing.
-pub fn derive_block_type(frontmatter: &Frontmatter, body: &str) -> BlockType {
-    if frontmatter.block_type == BlockType::Channel {
-        return BlockType::Channel;
+pub fn derive_frontmatter_type(frontmatter: &Frontmatter, body: &str) -> FrontmatterType {
+    if frontmatter.frontmatter_type == FrontmatterType::Channel {
+        return FrontmatterType::Channel;
     }
-    // Mirrors the display decision (044): a card with its own text is an
-    // article whatever it embeds; a card of bare media takes the media's kind
+    // Mirrors the display decision (044): an element with its own text is an
+    // article whatever it embeds; an element of bare media takes the media's kind
     // from its extension; a bare url is a link.
     if !body_without_media_embeds(body).trim().is_empty() {
-        return BlockType::Article;
+        return FrontmatterType::Article;
     }
     if let Some(ref file) = frontmatter.file {
-        return media_block_type(file);
+        return media_frontmatter_type(file);
     }
     if let Some(first) = iter_inline_media_sources(body).into_iter().next() {
-        return media_block_type(&first);
+        return media_frontmatter_type(&first);
     }
     if frontmatter.url.is_some() {
-        return BlockType::Link;
+        return FrontmatterType::Link;
     }
-    BlockType::Article
+    FrontmatterType::Article
 }
 
-pub fn derive_card_kind(block: &Block) -> CardKind {
-    if block.frontmatter.block_type == BlockType::Channel {
-        return CardKind::Channel;
+pub fn derive_element_kind(element: &ElementFile) -> ElementKind {
+    if element.frontmatter.frontmatter_type == FrontmatterType::Channel {
+        return ElementKind::Channel;
     }
-    // One display decision, one parameter (decision 044): does the card hold
+    // One display decision, one parameter (decision 044): does the element hold
     // anything beyond its front matter and its own media? Text present —
-    // the card shows information. Only media — the card is the image alone.
-    let own_text = body_without_media_embeds(&block.body);
+    // the element shows information. Only media — the element is the image alone.
+    let own_text = body_without_media_embeds(&element.body);
     if !own_text.trim().is_empty() {
-        return CardKind::Article;
+        return ElementKind::Article;
     }
-    let has_media = block.frontmatter.file.is_some()
-        || !iter_inline_media_sources(&block.body).is_empty();
+    let has_media = element.frontmatter.file.is_some()
+        || !iter_inline_media_sources(&element.body).is_empty();
     if has_media {
-        CardKind::Media
-    } else if block.frontmatter.url.is_some() {
-        CardKind::Link
+        ElementKind::Media
+    } else if element.frontmatter.url.is_some() {
+        ElementKind::Link
     } else {
-        CardKind::Article
+        ElementKind::Article
     }
 }
 
@@ -637,7 +637,7 @@ pub fn ensure_body_starts_with_h1(body: &str, heading: &str) -> String {
 ///
 /// This is an indexed read-model value for list/grid views: strip markdown-ish
 /// syntax once at indexing time, normalize whitespace, then truncate on a word
-/// boundary with an ellipsis. Full article bodies remain in `blocks.body`.
+/// boundary with an ellipsis. Full article bodies remain in `elements.body`.
 pub fn build_preview_text(body: &str, max_chars: usize) -> String {
     truncate_preview_text(&markdown_to_plain_text(body), max_chars)
 }
@@ -932,10 +932,10 @@ pub const MINE_FRONTMATTER_KEYS: [&str; 17] = [
 /// surgical patch of an existing one (`source_patch`), so a field reads the
 /// same whichever way it was written.
 pub fn render_frontmatter_fields(frontmatter: &Frontmatter) -> [Option<String>; 17] {
-    // Cards carry no `type`: their kind is derived from content, and a field
+    // Elements carry no `type`: their kind is derived from content, and a field
     // that duplicates a derivation lies the moment they disagree — the
     // clipper stamped `article` on every X post regardless of what it held.
-    let block_type = (frontmatter.block_type == BlockType::Channel).then(|| "type: channel".to_string());
+    let frontmatter_type = (frontmatter.frontmatter_type == FrontmatterType::Channel).then(|| "type: channel".to_string());
     let quoted = |key: &str, value: &Option<String>| {
         value
             .as_ref()
@@ -962,7 +962,7 @@ pub fn render_frontmatter_fields(frontmatter: &Frontmatter) -> [Option<String>; 
         lines.join("\n")
     });
     [
-        block_type,
+        frontmatter_type,
         quoted("title", &frontmatter.title),
         quoted("description", &frontmatter.description),
         quoted("url", &frontmatter.url),
@@ -985,7 +985,7 @@ pub fn render_frontmatter_fields(frontmatter: &Frontmatter) -> [Option<String>; 
 /// Serialize a Frontmatter struct back to a YAML string.
 ///
 /// For a new note only. An existing note is changed through
-/// `source_patch::apply_block_changes`, which keeps what this model does not
+/// `source_patch::apply_element_changes`, which keeps what this model does not
 /// know about.
 pub fn serialize_frontmatter(frontmatter: &Frontmatter) -> String {
     render_frontmatter_fields(frontmatter)
@@ -1013,13 +1013,13 @@ fn normalize_blank_lines(s: &str) -> String {
     result
 }
 
-/// Serialize a Block into full `.md` file content.
-pub fn serialize_block(block: &Block) -> String {
-    let yaml = serialize_frontmatter(&block.frontmatter);
-    if block.body.is_empty() {
+/// Serialize an Element into full `.md` file content.
+pub fn serialize_element(element: &ElementFile) -> String {
+    let yaml = serialize_frontmatter(&element.frontmatter);
+    if element.body.is_empty() {
         format!("---\n{}\n---\n", yaml)
     } else {
-        let body = normalize_blank_lines(&block.body);
+        let body = normalize_blank_lines(&element.body);
         format!("---\n{}\n---\n{}", yaml, body)
     }
 }
@@ -1027,8 +1027,8 @@ pub fn serialize_block(block: &Block) -> String {
 /// Extract plain note links (`[[...]]`) from body text.
 ///
 /// Media embeds (`![[...]]`) belong to the inline-media pipeline and are
-/// intentionally excluded from block-to-block graph relations. Note-link
-/// targets are kept verbatim so alias and block fragments can be normalized by
+/// intentionally excluded from element-to-element graph relations. Note-link
+/// targets are kept verbatim so alias and element fragments can be normalized by
 /// the graph projection after indexing.
 pub fn extract_note_wikilinks(body: &str) -> Vec<String> {
     let mut results = Vec::new();
@@ -1311,7 +1311,7 @@ pub fn iter_inline_media_sources(body: &str) -> Vec<String> {
         .collect()
 }
 
-/// Compute a stable content hash of a block body.
+/// Compute a stable content hash of an element body.
 ///
 /// Used by Phase 18.G watcher rename detection to match a `Remove` event
 /// on the old filename with a `Create` event on the new filename: if both
@@ -1338,10 +1338,10 @@ pub fn compute_body_hash(body: &str) -> String {
     out
 }
 
-/// Unicode blocks of punctuation, dashes, separators and invisible marks. The
+/// Unicode ranges of punctuation, dashes, separators and invisible marks. The
 /// same table as `PUNCTUATION_BLOCKS` in `extension/lib/pageTitle.js`, which
 /// applies this rule when the clipper chooses a page's name.
-const TITLE_PUNCTUATION_BLOCKS: [(char, char); 12] = [
+const TITLE_PUNCTUATION_RANGES: [(char, char); 12] = [
     ('\u{00A0}', '\u{00BF}'),
     ('\u{00D7}', '\u{00D7}'),
     ('\u{00F7}', '\u{00F7}'),
@@ -1356,7 +1356,7 @@ const TITLE_PUNCTUATION_BLOCKS: [(char, char); 12] = [
     ('\u{FFE0}', '\u{FFEE}'),
 ];
 
-/// Whether `title` can name a card: it holds a letter, a digit or another
+/// Whether `title` can name an element: it holds a letter, a digit or another
 /// visible sign such as an emoji. A title of punctuation, dashes and
 /// separators alone (`-`, `|`, `…`, `・`) is a page template's placeholder,
 /// not a name: it becomes neither the file name nor the H1
@@ -1367,7 +1367,7 @@ pub fn is_name_text(title: &str) -> bool {
             || !(ch.is_whitespace()
                 || ch.is_control()
                 || ch.is_ascii()
-                || TITLE_PUNCTUATION_BLOCKS
+                || TITLE_PUNCTUATION_RANGES
                     .iter()
                     .any(|&(first, last)| (first..=last).contains(&ch)))
     })
@@ -1422,7 +1422,7 @@ fn yaml_quote(s: &str) -> String {
         // A colon that ends the scalar is a mapping separator too: `title: a b:`
         // makes the whole line a key with no value, and a standard YAML parser
         // refuses the document. Posts that introduce the next one end this way
-        // — "turning my notes into a garden:" — and one saved card was already
+        // — "turning my notes into a garden:" — and one saved element was already
         // unreadable because of it.
         || s.ends_with(':')
         || s.contains(":\n")
@@ -1499,17 +1499,17 @@ fn get_opt_i64(parent: &Value, key: &str) -> Option<i64> {
     parent.get(key).and_then(Value::as_i64)
 }
 
-fn parse_collections(parent: &Value) -> Result<Vec<String>, BlockError> {
+fn parse_collections(parent: &Value) -> Result<Vec<String>, ElementFileError> {
     let Some(tags_val) = parent.get(MINE_COLLECTIONS_FIELD) else {
         return Ok(vec![]);
     };
 
-    let seq = tags_val.as_sequence().ok_or(BlockError::InvalidTagValue)?;
+    let seq = tags_val.as_sequence().ok_or(ElementFileError::InvalidTagValue)?;
 
     let mut tags = Vec::with_capacity(seq.len());
     for item in seq {
         let Some(s) = item.as_str() else {
-            return Err(BlockError::InvalidTagValue);
+            return Err(ElementFileError::InvalidTagValue);
         };
         if let Some(collection_ref) = collection_ref_from_canonical_value(s) {
             if !tags.contains(&collection_ref) {
@@ -1551,11 +1551,11 @@ fn normalize_related_note(raw: &str) -> String {
     inner.split('|').next().unwrap_or("").trim().to_string()
 }
 
-fn implicit_article_block(slug: &str, body: String, saved_at: DateTime) -> Block {
-    Block {
+fn implicit_article_element(slug: &str, body: String, saved_at: DateTime) -> ElementFile {
+    ElementFile {
         slug: slug.to_string(),
         frontmatter: Frontmatter {
-            block_type: BlockType::Article,
+            frontmatter_type: FrontmatterType::Article,
             title: None,
             description: None,
             url: None,
@@ -1581,7 +1581,7 @@ fn parse_frontmatter_compat(
     _slug: &str,
     yaml: &str,
     fallback_saved_at: DateTime,
-) -> Result<(Frontmatter, Option<String>), BlockError> {
+) -> Result<(Frontmatter, Option<String>), ElementFileError> {
     let value: Value = if yaml.trim().is_empty() {
         Value::Mapping(Default::default())
     } else {
@@ -1590,17 +1590,17 @@ fn parse_frontmatter_compat(
     // Text between two horizontal rules parses as a YAML scalar. It is not a
     // set of properties, and reading it as one would hide that text.
     if !matches!(value, Value::Mapping(_) | Value::Null) {
-        return Err(BlockError::MalformedFrontmatter);
+        return Err(ElementFileError::MalformedFrontmatter);
     }
 
     let mut warning = None;
 
-    // `type` is dead for cards (decision 044); only the channel marker is
+    // `type` is dead for elements (decision 044); only the channel marker is
     // read, and an unknown value is no longer a warning — it is ignored the
     // same way a missing one is.
-    let block_type = match value.get("type").and_then(yaml_value_to_string) {
-        Some(ref t) if t == "channel" => BlockType::Channel,
-        _ => BlockType::Article,
+    let frontmatter_type = match value.get("type").and_then(yaml_value_to_string) {
+        Some(ref t) if t == "channel" => FrontmatterType::Channel,
+        _ => FrontmatterType::Article,
     };
 
     let saved_at = value
@@ -1622,7 +1622,7 @@ fn parse_frontmatter_compat(
 
     Ok((
         Frontmatter {
-            block_type,
+            frontmatter_type,
             title: get_opt_string(&value, "title"),
             description: get_opt_string(&value, "description"),
             url: get_opt_string(&value, "url"),
@@ -1854,8 +1854,8 @@ mod tests {
     #[test]
     fn a_hash_inside_a_media_name_keeps_its_type() {
         assert_eq!(
-            media_block_type("Force-directed #touchdesigner graph (video 1).mp4"),
-            BlockType::Video
+            media_frontmatter_type("Force-directed #touchdesigner graph (video 1).mp4"),
+            FrontmatterType::Video
         );
     }
 
@@ -1902,51 +1902,51 @@ mod tests {
         DateTime::new("2026-04-24T00:00:00Z").unwrap()
     }
 
-    // ── BlockType ───────────────────────────────────────────────────────
+    // ── FrontmatterType ───────────────────────────────────────────────────────
 
     #[test]
-    fn block_type_parse_image() {
-        assert_eq!(BlockType::from_str("image").unwrap(), BlockType::Image);
+    fn frontmatter_type_parse_image() {
+        assert_eq!(FrontmatterType::from_str("image").unwrap(), FrontmatterType::Image);
     }
 
     #[test]
-    fn block_type_parse_article() {
-        assert_eq!(BlockType::from_str("article").unwrap(), BlockType::Article);
+    fn frontmatter_type_parse_article() {
+        assert_eq!(FrontmatterType::from_str("article").unwrap(), FrontmatterType::Article);
     }
 
     #[test]
-    fn block_type_parse_link() {
-        assert_eq!(BlockType::from_str("link").unwrap(), BlockType::Link);
+    fn frontmatter_type_parse_link() {
+        assert_eq!(FrontmatterType::from_str("link").unwrap(), FrontmatterType::Link);
     }
 
     #[test]
-    fn block_type_parse_video() {
-        assert_eq!(BlockType::from_str("video").unwrap(), BlockType::Video);
+    fn frontmatter_type_parse_video() {
+        assert_eq!(FrontmatterType::from_str("video").unwrap(), FrontmatterType::Video);
     }
 
     #[test]
-    fn block_type_parse_file() {
-        assert_eq!(BlockType::from_str("file").unwrap(), BlockType::File);
+    fn frontmatter_type_parse_file() {
+        assert_eq!(FrontmatterType::from_str("file").unwrap(), FrontmatterType::File);
     }
 
     #[test]
-    fn block_type_parse_unknown() {
-        let err = BlockType::from_str("unknown").unwrap_err();
-        assert!(matches!(err, BlockError::InvalidBlockType { ref value } if value == "unknown"));
+    fn frontmatter_type_parse_unknown() {
+        let err = FrontmatterType::from_str("unknown").unwrap_err();
+        assert!(matches!(err, ElementFileError::InvalidFrontmatterType { ref value } if value == "unknown"));
     }
 
     #[test]
-    fn block_type_as_str_roundtrip() {
+    fn frontmatter_type_as_str_roundtrip() {
         let types = [
-            BlockType::Image,
-            BlockType::Article,
-            BlockType::Link,
-            BlockType::Video,
-            BlockType::File,
+            FrontmatterType::Image,
+            FrontmatterType::Article,
+            FrontmatterType::Link,
+            FrontmatterType::Video,
+            FrontmatterType::File,
         ];
         for bt in types {
             let s = bt.as_str();
-            assert_eq!(BlockType::from_str(s).unwrap(), bt);
+            assert_eq!(FrontmatterType::from_str(s).unwrap(), bt);
         }
     }
 
@@ -1983,13 +1983,13 @@ mod tests {
     #[test]
     fn datetime_invalid() {
         let err = DateTime::new("not a date").unwrap_err();
-        assert!(matches!(err, BlockError::InvalidDateTime { ref value } if value == "not a date"));
+        assert!(matches!(err, ElementFileError::InvalidDateTime { ref value } if value == "not a date"));
     }
 
     #[test]
     fn datetime_empty() {
         let err = DateTime::new("").unwrap_err();
-        assert!(matches!(err, BlockError::InvalidDateTime { .. }));
+        assert!(matches!(err, ElementFileError::InvalidDateTime { .. }));
     }
 
     // ── parse_frontmatter ───────────────────────────────────────────────
@@ -1997,9 +1997,9 @@ mod tests {
     #[test]
     fn parse_frontmatter_minimal() {
         let fm = parse_frontmatter(&minimal_yaml()).unwrap();
-        // The `type` field is dead for cards (decision 044): whatever it says,
+        // The `type` field is dead for elements (decision 044): whatever it says,
         // the placeholder is Article until content-based derivation runs.
-        assert_eq!(fm.block_type, BlockType::Article);
+        assert_eq!(fm.frontmatter_type, FrontmatterType::Article);
         assert_eq!(fm.saved_at.as_str(), "2026-02-26T14:30:00Z");
         assert!(fm.title.is_none());
         assert!(fm.tags.is_empty());
@@ -2008,7 +2008,7 @@ mod tests {
     #[test]
     fn parse_frontmatter_full() {
         let fm = parse_frontmatter(&full_yaml()).unwrap();
-        assert_eq!(fm.block_type, BlockType::Article);
+        assert_eq!(fm.frontmatter_type, FrontmatterType::Article);
         assert_eq!(fm.title.as_deref(), Some("Test Article"));
         assert_eq!(fm.description.as_deref(), Some("A test description"));
         assert_eq!(fm.url.as_deref(), Some("https://example.com"));
@@ -2045,11 +2045,11 @@ mod tests {
     }
 
     #[test]
-    fn derive_card_kind_uses_body_presence_not_legacy_type() {
-        let media = Block {
+    fn derive_element_kind_uses_body_presence_not_legacy_type() {
+        let media = ElementFile {
             slug: "media".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: None,
                 description: None,
                 url: None,
@@ -2069,66 +2069,66 @@ mod tests {
             },
             body: String::new(),
         };
-        assert_eq!(derive_card_kind(&media), CardKind::Media);
+        assert_eq!(derive_element_kind(&media), ElementKind::Media);
 
         // Decision 044: embeds are the content itself, not information about
         // it. A body holding nothing but an embed shows as the image alone.
-        let embeds_only = Block {
+        let embeds_only = ElementFile {
             slug: "embeds-only".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Image,
+                frontmatter_type: FrontmatterType::Image,
                 ..media.frontmatter.clone()
             },
             body: "![[photo.png]]".to_string(),
         };
-        assert_eq!(derive_card_kind(&embeds_only), CardKind::Media);
+        assert_eq!(derive_element_kind(&embeds_only), ElementKind::Media);
 
-        // Text beside the embed is the card's own voice — information shows.
-        let embed_with_text = Block {
+        // Text beside the embed is the element's own voice — information shows.
+        let embed_with_text = ElementFile {
             slug: "embed-with-text".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Image,
+                frontmatter_type: FrontmatterType::Image,
                 ..media.frontmatter.clone()
             },
             body: "![[photo.png]]\n\nwhat this picture is about".to_string(),
         };
-        assert_eq!(derive_card_kind(&embed_with_text), CardKind::Article);
+        assert_eq!(derive_element_kind(&embed_with_text), ElementKind::Article);
 
-        let link = Block {
+        let link = ElementFile {
             slug: "ai-2027".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Link,
+                frontmatter_type: FrontmatterType::Link,
                 url: Some("https://ai-2027.com/race".to_string()),
                 file: None,
                 ..media.frontmatter.clone()
             },
             body: String::new(),
         };
-        assert_eq!(derive_card_kind(&link), CardKind::Link);
+        assert_eq!(derive_element_kind(&link), ElementKind::Link);
 
-        let metadata_only_video = Block {
+        let metadata_only_video = ElementFile {
             slug: "metadata-video".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Video,
+                frontmatter_type: FrontmatterType::Video,
                 url: Some("https://example.com/watch".to_string()),
                 file: None,
                 ..media.frontmatter.clone()
             },
             body: String::new(),
         };
-        assert_eq!(derive_card_kind(&metadata_only_video), CardKind::Link);
+        assert_eq!(derive_element_kind(&metadata_only_video), ElementKind::Link);
 
-        let empty_note = Block {
+        let empty_note = ElementFile {
             slug: "empty-note".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 url: None,
                 file: None,
                 ..media.frontmatter
             },
             body: String::new(),
         };
-        assert_eq!(derive_card_kind(&empty_note), CardKind::Article);
+        assert_eq!(derive_element_kind(&empty_note), ElementKind::Article);
     }
 
     #[test]
@@ -2137,9 +2137,9 @@ mod tests {
             parse_markdown_document("Plain Note", "# Heading\n\nBody", fallback_dt()).unwrap();
         assert_eq!(parsed.origin, "foreign_markdown");
         assert!(parsed.index_warning.is_none());
-        assert_eq!(parsed.block.frontmatter.block_type, BlockType::Article);
-        assert!(parsed.block.frontmatter.title.is_none());
-        assert_eq!(parsed.block.body, "# Heading\n\nBody");
+        assert_eq!(parsed.element.frontmatter.frontmatter_type, FrontmatterType::Article);
+        assert!(parsed.element.frontmatter.title.is_none());
+        assert_eq!(parsed.element.body, "# Heading\n\nBody");
     }
 
     #[test]
@@ -2150,7 +2150,7 @@ mod tests {
             fallback_dt(),
         )
         .unwrap();
-        assert!(parsed.block.frontmatter.title.is_none());
+        assert!(parsed.element.frontmatter.title.is_none());
     }
 
     #[test]
@@ -2210,18 +2210,18 @@ mod tests {
         let parsed =
             parse_markdown_document("hr", "---\n\n# Header\n\nBody", fallback_dt()).unwrap();
         assert_eq!(parsed.origin, "foreign_markdown");
-        assert_eq!(parsed.block.body, "---\n\n# Header\n\nBody");
+        assert_eq!(parsed.element.body, "---\n\n# Header\n\nBody");
     }
 
     #[test]
     fn parse_markdown_document_ignores_unknown_type_without_warning() {
-        // Decision 044: `type` is dead for cards, so an unknown value is not
+        // Decision 044: `type` is dead for elements, so an unknown value is not
         // a defect worth warning about — it is simply not read.
         let input = "---\ntype: meeting\nMine Collections: [\"[[Design/Typography]]\"]\n---\nBody";
         let parsed = parse_markdown_document("meeting-note", input, fallback_dt()).unwrap();
         assert_eq!(parsed.index_warning, None);
-        assert_eq!(parsed.block.frontmatter.block_type, BlockType::Article);
-        assert_eq!(parsed.block.frontmatter.tags, vec!["Design/Typography"]);
+        assert_eq!(parsed.element.frontmatter.frontmatter_type, FrontmatterType::Article);
+        assert_eq!(parsed.element.frontmatter.tags, vec!["Design/Typography"]);
     }
 
     #[test]
@@ -2230,7 +2230,7 @@ mod tests {
         let parsed = parse_markdown_document("bad-date", input, fallback_dt()).unwrap();
         assert_eq!(parsed.index_warning.as_deref(), Some("invalid_saved_at"));
         assert_eq!(
-            parsed.block.frontmatter.saved_at.as_str(),
+            parsed.element.frontmatter.saved_at.as_str(),
             "2026-04-24T00:00:00Z"
         );
     }
@@ -2244,14 +2244,14 @@ mod tests {
             parsed.index_warning.as_deref(),
             Some("malformed_frontmatter")
         );
-        assert_eq!(parsed.block.body, input);
+        assert_eq!(parsed.element.body, input);
     }
 
     #[test]
     fn parse_markdown_document_obsidian_tags_are_user_metadata() {
         let input = "---\ntags: \"#design typography\"\n---\nBody";
         let parsed = parse_markdown_document("tags", input, fallback_dt()).unwrap();
-        assert!(parsed.block.frontmatter.tags.is_empty());
+        assert!(parsed.element.frontmatter.tags.is_empty());
     }
 
     #[test]
@@ -2259,48 +2259,48 @@ mod tests {
         let input =
             "---\ntags: \"#design typography\"\nMine Collections:\n  - \"[[Аркада]]\"\n---\nBody";
         let parsed = parse_markdown_document("tags", input, fallback_dt()).unwrap();
-        assert_eq!(parsed.block.frontmatter.tags, vec!["Аркада"]);
+        assert_eq!(parsed.element.frontmatter.tags, vec!["Аркада"]);
     }
 
     #[test]
     fn parse_markdown_document_inline_body_tag_does_not_mutate_tags() {
         let parsed = parse_markdown_document("inline", "Body #typography", fallback_dt()).unwrap();
-        assert!(parsed.block.frontmatter.tags.is_empty());
-        assert_eq!(parsed.block.body, "Body #typography");
+        assert!(parsed.element.frontmatter.tags.is_empty());
+        assert_eq!(parsed.element.body, "Body #typography");
     }
 
     #[test]
     fn parse_frontmatter_empty_string() {
         // E3: empty frontmatter.
         let err = parse_frontmatter("").unwrap_err();
-        assert!(matches!(err, BlockError::EmptyFrontmatter));
+        assert!(matches!(err, ElementFileError::EmptyFrontmatter));
     }
 
     #[test]
     fn parse_frontmatter_whitespace_only() {
         let err = parse_frontmatter("   \n  \n  ").unwrap_err();
-        assert!(matches!(err, BlockError::EmptyFrontmatter));
+        assert!(matches!(err, ElementFileError::EmptyFrontmatter));
     }
 
     #[test]
     fn parse_frontmatter_missing_type() {
-        // Decision 044: `type` is not required — a card without it is simply a
-        // card, and content derivation names it later.
+        // Decision 044: `type` is not required — an element without it is simply a
+        // element, and content derivation names it later.
         let yaml = "saved_at: 2026-02-26T14:30:00Z";
         let fm = parse_frontmatter(yaml).unwrap();
-        assert_eq!(fm.block_type, BlockType::Article);
+        assert_eq!(fm.frontmatter_type, FrontmatterType::Article);
     }
 
     #[test]
     fn parse_frontmatter_invalid_type() {
         // Decision 044: an unknown `type` is ignored, not rejected — the field
-        // is dead for cards and only `channel` is still read.
+        // is dead for elements and only `channel` is still read.
         let yaml = "type: unknown\nsaved_at: 2026-02-26T14:30:00Z";
         let fm = parse_frontmatter(yaml).unwrap();
-        assert_eq!(fm.block_type, BlockType::Article);
+        assert_eq!(fm.frontmatter_type, FrontmatterType::Article);
 
         let channel = parse_frontmatter("type: channel\nsaved_at: 2026-02-26T14:30:00Z").unwrap();
-        assert_eq!(channel.block_type, BlockType::Channel);
+        assert_eq!(channel.frontmatter_type, FrontmatterType::Channel);
     }
 
     /// SPEC_COLLECTION_ORDER.md, КП4: `saved_at` as written, nothing in its
@@ -2342,7 +2342,7 @@ mod tests {
         let err = parse_frontmatter(yaml).unwrap_err();
         assert!(matches!(
             err,
-            BlockError::MissingRequiredField { field: "saved_at" }
+            ElementFileError::MissingRequiredField { field: "saved_at" }
         ));
     }
 
@@ -2351,7 +2351,7 @@ mod tests {
         // E7
         let yaml = "type: image\nsaved_at: not a date";
         let err = parse_frontmatter(yaml).unwrap_err();
-        assert!(matches!(err, BlockError::InvalidDateTime { .. }));
+        assert!(matches!(err, ElementFileError::InvalidDateTime { .. }));
     }
 
     #[test]
@@ -2373,7 +2373,7 @@ mod tests {
     fn parse_frontmatter_mine_collections_rejects_non_string_items() {
         let yaml = "type: link\nsaved_at: 2026-02-26T14:30:00Z\nMine Collections:\n  - \"[[Design]]\"\n  - 1";
         let err = parse_frontmatter(yaml).unwrap_err();
-        assert!(matches!(err, BlockError::InvalidTagValue));
+        assert!(matches!(err, ElementFileError::InvalidTagValue));
     }
 
     #[test]
@@ -2413,7 +2413,7 @@ mod tests {
             "type: image\nsaved_at: 2026-02-26T14:30:00Z\ncustom_field: whatever\nanother: 42";
         let fm = parse_frontmatter(yaml).unwrap();
         // `type: image` is one more ignored field now (decision 044).
-        assert_eq!(fm.block_type, BlockType::Article);
+        assert_eq!(fm.frontmatter_type, FrontmatterType::Article);
     }
 
     #[test]
@@ -2421,7 +2421,7 @@ mod tests {
         // E19: tabs used for indentation (YAML forbids tab indentation).
         let yaml = "type: image\n\tsaved_at: 2026-02-26T14:30:00Z";
         let err = parse_frontmatter(yaml).unwrap_err();
-        assert!(matches!(err, BlockError::YamlParse { .. }));
+        assert!(matches!(err, ElementFileError::YamlParse { .. }));
     }
 
     #[test]
@@ -2432,79 +2432,79 @@ mod tests {
         assert_eq!(fm.saved_at.as_str(), "2026-02-26");
     }
 
-    // ── parse_block ─────────────────────────────────────────────────────
+    // ── parse_element ─────────────────────────────────────────────────────
 
     #[test]
-    fn parse_block_minimal() {
+    fn parse_element_minimal() {
         let content = wrap_md(&minimal_yaml(), "");
-        let block = parse_block("test-slug", &content).unwrap();
-        assert_eq!(block.slug, "test-slug");
+        let element = parse_element("test-slug", &content).unwrap();
+        assert_eq!(element.slug, "test-slug");
         // No file, no body, no url: the derived type is an empty article,
         // whatever the legacy `type:` line used to claim (decision 044).
-        assert_eq!(block.frontmatter.block_type, BlockType::Article);
-        assert!(block.body.is_empty());
+        assert_eq!(element.frontmatter.frontmatter_type, FrontmatterType::Article);
+        assert!(element.body.is_empty());
     }
 
     #[test]
-    fn parse_block_with_body() {
+    fn parse_element_with_body() {
         let content = wrap_md(&minimal_yaml(), "Hello, world!\n\nSecond paragraph.");
-        let block = parse_block("my-block", &content).unwrap();
-        assert_eq!(block.body, "Hello, world!\n\nSecond paragraph.");
+        let element = parse_element("my-element", &content).unwrap();
+        assert_eq!(element.body, "Hello, world!\n\nSecond paragraph.");
     }
 
     #[test]
-    fn parse_block_no_frontmatter() {
+    fn parse_element_no_frontmatter() {
         // E1
-        let err = parse_block("slug", "no dashes here").unwrap_err();
-        assert!(matches!(err, BlockError::NoFrontmatter));
+        let err = parse_element("slug", "no dashes here").unwrap_err();
+        assert!(matches!(err, ElementFileError::NoFrontmatter));
     }
 
     #[test]
-    fn parse_block_unclosed_frontmatter() {
+    fn parse_element_unclosed_frontmatter() {
         // E2
-        let err = parse_block("slug", "---\ntype: image\nno closing marker").unwrap_err();
-        assert!(matches!(err, BlockError::UnclosedFrontmatter));
+        let err = parse_element("slug", "---\ntype: image\nno closing marker").unwrap_err();
+        assert!(matches!(err, ElementFileError::UnclosedFrontmatter));
     }
 
     #[test]
-    fn parse_block_empty_frontmatter() {
+    fn parse_element_empty_frontmatter() {
         // E3
-        let err = parse_block("slug", "---\n---\n").unwrap_err();
-        assert!(matches!(err, BlockError::EmptyFrontmatter));
+        let err = parse_element("slug", "---\n---\n").unwrap_err();
+        assert!(matches!(err, ElementFileError::EmptyFrontmatter));
     }
 
     #[test]
-    fn parse_block_empty_slug() {
+    fn parse_element_empty_slug() {
         // E18
         let content = wrap_md(&minimal_yaml(), "");
-        let err = parse_block("", &content).unwrap_err();
-        assert!(matches!(err, BlockError::EmptySlug));
+        let err = parse_element("", &content).unwrap_err();
+        assert!(matches!(err, ElementFileError::EmptySlug));
     }
 
     #[test]
-    fn parse_block_body_with_triple_dashes() {
+    fn parse_element_body_with_triple_dashes() {
         // E11: --- inside body is just text, not a frontmatter marker.
         let body = "Some text\n---\nMore text after dashes";
         let content = wrap_md(&minimal_yaml(), body);
-        let block = parse_block("slug", &content).unwrap();
-        assert_eq!(block.body, body);
+        let element = parse_element("slug", &content).unwrap();
+        assert_eq!(element.body, body);
     }
 
     #[test]
-    fn parse_block_only_frontmatter_no_body() {
+    fn parse_element_only_frontmatter_no_body() {
         // E17: file with only frontmatter is valid, body is empty.
         let content = format!("---\n{}\n---\n", minimal_yaml());
-        let block = parse_block("slug", &content).unwrap();
-        assert!(block.body.is_empty());
+        let element = parse_element("slug", &content).unwrap();
+        assert!(element.body.is_empty());
     }
 
     #[test]
-    fn parse_block_unicode_body() {
+    fn parse_element_unicode_body() {
         // E12: unicode in body.
         let body = "Привет, мир! 日本語テスト 🌸";
         let content = wrap_md(&minimal_yaml(), body);
-        let block = parse_block("slug", &content).unwrap();
-        assert_eq!(block.body, body);
+        let element = parse_element("slug", &content).unwrap();
+        assert_eq!(element.body, body);
     }
 
     // ── serialize_frontmatter ───────────────────────────────────────────
@@ -2537,7 +2537,7 @@ mod tests {
     #[test]
     fn serialize_frontmatter_minimal() {
         let fm = Frontmatter {
-            block_type: BlockType::Image,
+            frontmatter_type: FrontmatterType::Image,
             title: None,
             description: None,
             url: None,
@@ -2556,7 +2556,7 @@ mod tests {
             icon: None,
         };
         let yaml = serialize_frontmatter(&fm);
-        // Cards carry no `type` line at all (decision 044); saved_at stays.
+        // Elements carry no `type` line at all (decision 044); saved_at stays.
         assert!(!yaml.contains("type:"));
         assert!(yaml.contains("saved_at: 2026-02-26T14:30:00Z"));
         // None fields must not appear.
@@ -2570,7 +2570,7 @@ mod tests {
     #[test]
     fn serialize_frontmatter_with_optional_fields() {
         let fm = Frontmatter {
-            block_type: BlockType::Article,
+            frontmatter_type: FrontmatterType::Article,
             title: Some("My Title".to_string()),
             description: Some("Desc".to_string()),
             url: Some("https://example.com".to_string()),
@@ -2601,7 +2601,7 @@ mod tests {
     #[test]
     fn serialize_frontmatter_writes_file_as_wikilink() {
         let fm = Frontmatter {
-            block_type: BlockType::Image,
+            frontmatter_type: FrontmatterType::Image,
             title: None,
             description: None,
             url: None,
@@ -2626,7 +2626,7 @@ mod tests {
     #[test]
     fn serialize_frontmatter_field_order() {
         let fm = Frontmatter {
-            block_type: BlockType::Image,
+            frontmatter_type: FrontmatterType::Image,
             title: Some("T".to_string()),
             description: Some("D".to_string()),
             url: Some("U".to_string()),
@@ -2648,7 +2648,7 @@ mod tests {
         // Per spec: type, title, description, url, file, thumbnail,
         // Mine Collections, Mine Related Notes, Mine Source Media, saved_at,
         // source, width, height, author.
-        // Cards have no `type` line (decision 044); the order starts at title.
+        // Elements have no `type` line (decision 044); the order starts at title.
         assert!(yaml.find("type:").is_none());
         let pos_title = yaml.find("title:").unwrap();
         let pos_desc = yaml.find("description:").unwrap();
@@ -2677,14 +2677,14 @@ mod tests {
         assert!(pos_height < pos_author);
     }
 
-    // ── serialize_block ─────────────────────────────────────────────────
+    // ── serialize_element ─────────────────────────────────────────────────
 
     #[test]
-    fn serialize_block_empty_body() {
-        let block = Block {
+    fn serialize_element_empty_body() {
+        let element = ElementFile {
             slug: "test".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Image,
+                frontmatter_type: FrontmatterType::Image,
                 title: None,
                 description: None,
                 url: None,
@@ -2704,17 +2704,17 @@ mod tests {
             },
             body: String::new(),
         };
-        let output = serialize_block(&block);
+        let output = serialize_element(&element);
         assert!(output.starts_with("---\n"));
         assert!(output.contains("\n---\n"));
     }
 
     #[test]
-    fn serialize_block_with_body() {
-        let block = Block {
+    fn serialize_element_with_body() {
+        let element = ElementFile {
             slug: "test".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: Some("Hello".to_string()),
                 description: None,
                 url: None,
@@ -2734,7 +2734,7 @@ mod tests {
             },
             body: "Article body here.".to_string(),
         };
-        let output = serialize_block(&block);
+        let output = serialize_element(&element);
         assert!(output.ends_with("Article body here."));
     }
 
@@ -2743,19 +2743,19 @@ mod tests {
     #[test]
     fn roundtrip_minimal() {
         let content = wrap_md(&minimal_yaml(), "");
-        let block = parse_block("slug", &content).unwrap();
-        let serialized = serialize_block(&block);
-        let reparsed = parse_block("slug", &serialized).unwrap();
-        assert_eq!(block, reparsed);
+        let element = parse_element("slug", &content).unwrap();
+        let serialized = serialize_element(&element);
+        let reparsed = parse_element("slug", &serialized).unwrap();
+        assert_eq!(element, reparsed);
     }
 
     #[test]
     fn roundtrip_full() {
         let content = wrap_md(&full_yaml(), "Body with **markdown** and [[wikilinks]].");
-        let block = parse_block("my-article", &content).unwrap();
-        let serialized = serialize_block(&block);
-        let reparsed = parse_block("my-article", &serialized).unwrap();
-        assert_eq!(block, reparsed);
+        let element = parse_element("my-article", &content).unwrap();
+        let serialized = serialize_element(&element);
+        let reparsed = parse_element("my-article", &serialized).unwrap();
+        assert_eq!(element, reparsed);
     }
 
     #[test]
@@ -2763,10 +2763,10 @@ mod tests {
         // E11: body containing --- should survive roundtrip.
         let body = "Text before\n---\nText after dashes\n---\nMore";
         let content = wrap_md(&minimal_yaml(), body);
-        let block = parse_block("slug", &content).unwrap();
-        let serialized = serialize_block(&block);
-        let reparsed = parse_block("slug", &serialized).unwrap();
-        assert_eq!(block.body, reparsed.body);
+        let element = parse_element("slug", &content).unwrap();
+        let serialized = serialize_element(&element);
+        let reparsed = parse_element("slug", &serialized).unwrap();
+        assert_eq!(element.body, reparsed.body);
     }
 
     // ── extract_note_wikilinks ──────────────────────────────────────────
@@ -2988,7 +2988,7 @@ mod tests {
         );
     }
 
-    /// В1.1: what is left of a card once its media is removed does not keep
+    /// В1.1: what is left of an element once its media is removed does not keep
     /// the tail of a destination with a title or with parentheses.
     #[test]
     fn body_without_media_embeds_drops_whole_markdown_images() {
@@ -3177,7 +3177,7 @@ mod tests {
 
     #[test]
     fn body_hash_empty_body_is_stable() {
-        // Empty body is legitimate (e.g. link blocks) and must produce a
+        // Empty body is legitimate (e.g. link elements) and must produce a
         // well-defined hash, not a special sentinel.
         let hash = compute_body_hash("");
         assert_eq!(hash.len(), 16);
@@ -3192,9 +3192,9 @@ mod tests {
     }
 
     // ── Edge cases summary ──────────────────────────────────────────────
-    // E1:  parse_block_no_frontmatter
-    // E2:  parse_block_unclosed_frontmatter
-    // E3:  parse_block_empty_frontmatter, parse_frontmatter_empty_string
+    // E1:  parse_element_no_frontmatter
+    // E2:  parse_element_unclosed_frontmatter
+    // E3:  parse_element_empty_frontmatter, parse_frontmatter_empty_string
     // E4:  parse_frontmatter_missing_type
     // E5:  parse_frontmatter_invalid_type
     // E6:  parse_frontmatter_missing_saved_at
@@ -3202,14 +3202,14 @@ mod tests {
     // E8:  parse_frontmatter_no_tags
     // E9:  parse_frontmatter_tags_scalar_not_array
     // E10: parse_frontmatter_unknown_fields_ignored
-    // E11: parse_block_body_with_triple_dashes, roundtrip_with_dashes_in_body
-    // E12: parse_block_unicode_body, slug_from_title_cyrillic
+    // E11: parse_element_body_with_triple_dashes, roundtrip_with_dashes_in_body
+    // E12: parse_element_unicode_body, slug_from_title_cyrillic
     // E13: slug_max_length
     // E14: wikilinks_empty_ignored
     // E15: wikilinks_dedup
     // E16: roundtrip_minimal, roundtrip_full
-    // E17: parse_block_only_frontmatter_no_body
-    // E18: parse_block_empty_slug
+    // E17: parse_element_only_frontmatter_no_body
+    // E18: parse_element_empty_slug
     // E19: parse_frontmatter_invalid_yaml
     // E20: parse_frontmatter_saved_at_date_only, datetime_date_only
 }

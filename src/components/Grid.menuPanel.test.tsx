@@ -23,7 +23,7 @@ class FiringResizeObserver {
 }
 
 const PROPS = {
-  blocks: [lightBlock({ id: 1, slug: "alpha-block", block_type: "article", title: "Alpha", body: "Body text" })],
+  blocks: [lightBlock({ id: 1, slug: "alpha-block", frontmatter_type: "article", title: "Alpha", body: "Body text" })],
   vaultPath: "/tmp/vault",
   tags: [],
   scrollToTop: 0,

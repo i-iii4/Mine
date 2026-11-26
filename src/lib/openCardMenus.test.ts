@@ -25,8 +25,8 @@ function entry(spec: MenuSpec, id: string): MenuEntry | undefined {
 
 describe("a new card's collection", () => {
   it("lists the space's collections in their own order and names the one the feed stands on", () => {
-    expect(newCardPickerWidget(TAGS, "Read")).toEqual({ kind: "new_card_picker", collections: ["Web", "Read"], current: "Read" });
-    expect(newCardPickerWidget([], null)).toEqual({ kind: "new_card_picker", collections: [], current: null });
+    expect(newCardPickerWidget(TAGS, "Read")).toEqual({ kind: "new_element_picker", collections: ["Web", "Read"], current: "Read" });
+    expect(newCardPickerWidget([], null)).toEqual({ kind: "new_element_picker", collections: [], current: null });
   });
 
   it("is the whole menu of a selected text's Create Element: a list under a search field", () => {

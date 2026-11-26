@@ -12,16 +12,6 @@ export type ArticleAudioState = { status: ArticleAudioStatus; audio_path: string
 export type ArticleAudioStatus = "absent" | "ready"
 
 /**
- * One card in one collection.
- */
-export type BlockCollection = { block_id: number; tag: string }
-
-/**
- * The type of content a block represents.
- */
-export type BlockType = "image" | "article" | "link" | "video" | "file" | "channel"
-
-/**
  * Which place of the text a stored file took (Ф5). The executor compares the
  * bytes and says which file each place shows.
  */
@@ -51,7 +41,11 @@ export type CaptureIntent =
 /**
  * A prepared capture. Resource acquisition belongs to the executor.
  */
-export type CaptureRequest = { slug?: string; block_type: string; intent?: CaptureIntent; title: string | null; description: string | null; url: string | null; body?: string; file: string | null; thumbnail: string | null; tags?: string[]; saved_at: string; width: number | null; height: number | null; author: string | null;
+export type CaptureRequest = { slug?: string;
+/**
+ * The name of clipper protocol 1 until part Ч4 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+ */
+block_type: string; intent?: CaptureIntent; title: string | null; description: string | null; url: string | null; body?: string; file: string | null; thumbnail: string | null; tags?: string[]; saved_at: string; width: number | null; height: number | null; author: string | null;
 /**
  * The body is text the person selected on the page. It is saved as it
  * was shown: no page title is put above it (SPEC_AUDIT_FIXES.md, Ф5).
@@ -59,136 +53,16 @@ export type CaptureRequest = { slug?: string; block_type: string; intent?: Captu
 selection?: boolean }
 
 /**
- * The cards related to the open card by one rule.
- */
-export type CardAssociationGroup = { kind: CardAssociationKind;
-/**
- * The author as written on the open card (own or inherited), the site,
- * or the address key.
- */
-label: string;
-/**
- * Cards of the group after every exclusion, newest first: all of them,
- * at most [`CARD_ASSOCIATION_MAX_ROWS`].
- */
-blocks: LightBlock[] }
-
-/**
- * One rule relating two cards.
- */
-export type CardAssociationKind = "address" | "author" | "site"
-
-/**
- * The open card's association groups under one projection revision.
- */
-export type CardAssociations = { generation: ProjectionRevision; slug: string;
-/**
- * In [`CARD_ASSOCIATION_ORDER`]; a group with no cards is left out.
- */
-groups: CardAssociationGroup[] }
-
-/**
- * What a tab page drags, said as the drag begins (`begin_card_drag`).
- */
-export type CardDragBegin = {
-/**
- * The title of the card the drag holds (В47).
- */
-title: string;
-/**
- * A tab each, the grabbed card's first, the rest after it in the feed's
- * order (В86, п. 5).
- */
-views: TabView[];
-/**
- * The dragged cards, for a row of collections of another window.
- */
-slugs: string[];
-/**
- * The card was taken from a thumbnail of the sidebar: the feed of an
- * open collection takes it, in this window and another
- * (SPEC_FRONTEND.md, «Бросок миниатюры в открытую коллекцию»).
- */
-thumbnail: boolean;
-/**
- * So many tabs that the bar's window asks `Open N tabs?` first (В86, п. 6).
- */
-confirm: boolean;
-/**
- * The card as the outside window draws it; none keeps it in the page.
- */
-stack: CardStack | null }
-
-/**
- * `card-drag-drop`: dragged cards were let go over this page at `point`.
- */
-export type CardDragDrop = { point: ScreenPoint; slugs: string[]; thumbnail: boolean }
-
-/**
- * `card-drag-over`: dragged cards are over this page of another window at
- * `point` (its points from the page's top left), or no longer (`None`).
- */
-export type CardDragOver = { point: ScreenPoint | null;
-/**
- * Taken from a thumbnail of the sidebar (`CardDragBegin::thumbnail`).
- */
-thumbnail: boolean }
-
-/**
- * What came of the dragged cards after the drag began
- * (`update_card_drag`): the grabbed card's title once it was read, and its
- * card as the outside window draws it once the page has it.
- */
-export type CardDragUpdate = { title: string; stack: CardStack | null }
-
-/**
- * `card-drag-view`: the dragged card of the page's drag `seq` is drawn
- * outside.
- */
-export type CardDragViewShown = { seq: number }
-
-/**
- * What the file at a card's `image_url` becomes.
- */
-export type CardFileRole = "file" | "thumbnail"
-
-/**
- * Runtime card category derived from the Markdown document shape.
- *
- * `type` remains legacy source metadata in frontmatter. Feed/detail rendering
- * should use this derived category instead. Body shape remains primary, while
- * ownership metadata distinguishes bodyless media from metadata-only links.
- */
-export type CardKind = "article" | "media" | "link" | "channel"
-
-/**
- * What the dragged card is drawn of (`DragCardStackPreview`): the stack's
- * cards, front first, at most its four layers.
- */
-export type CardStack = { blocks: LightBlock[];
-/**
- * Each card's rebuilt thumbnail's version, where the page keeps one.
- */
-thumb_versions: (number | null)[]; look: OutsideLook }
-
-/**
- * `card-tabs-confirm`: a bar takes `count` cards dragged in this page once
- * `Open N tabs?` is answered here (`answer_card_tabs`): the window the drag
- * began in keeps the keyboard (В86, decision of 16.11.2026).
- */
-export type CardTabsConfirm = { count: number }
-
-/**
  * What a command that changes a space answers with: its own answer and the
- * cards it changed. The calling tab reads those rows instead of its whole
+ * elements it changed. The calling tab reads those rows instead of its whole
  * feed (SPEC_INTEGRATION.md, «Список изменённых карточек»).
  */
 export type Changed<T> = { value: T;
 /**
- * `blocks.id` of every card row the command wrote, added or removed.
- * `None` when the cards are not known: the feed is read in full.
+ * `elements.id` of every element row the command wrote, added or removed.
+ * `None` when the elements are not known: the feed is read in full.
  */
-cards: number[] | null }
+elements: number[] | null }
 
 /**
  * Serializable channel data for the frontend.
@@ -200,9 +74,9 @@ export type ChannelDto = { tag: string; description: string | null; color: strin
  */
 position: number; created_at: string;
 /**
- * Number of blocks with this tag.
+ * Number of elements with this tag.
  */
-block_count: number }
+element_count: number }
 
 export type ChannelPreviewsSnapshot = { generation: ProjectionRevision; previews: Partial<{ [key in string]: PreviewItem[] }> }
 
@@ -226,7 +100,7 @@ export type ClipboardPayload =
 
 export type CloudRecommendationState = {
 /**
- * Show the card now: waits repeated across sessions, nobody dismissed it
+ * Show the element now: waits repeated across sessions, nobody dismissed it
  * here, and the global checkbox was never ticked.
  */
 due: boolean }
@@ -240,7 +114,7 @@ export type CollectionDeleted = {
  */
 deleted: boolean;
 /**
- * Cards that still link the collection, by slug: the deletion could not
+ * Elements that still link the collection, by slug: the deletion could not
  * read them, or their properties cannot take the change in place. Their
  * files are as they were; every other link is gone.
  */
@@ -258,7 +132,7 @@ export type CollectionPage = { slug: string;
 position?: number | null;
 /**
  * `saved_at` as the page holds it, nothing substituted
- * ([`crate::domain::block::written_saved_at`]).
+ * ([`crate::domain::element::written_saved_at`]).
  */
 saved_at?: string | null }
 
@@ -294,7 +168,7 @@ export type CommandError = { kind: "no_vault" } |
  */
 { kind: "name_refused"; message: string } |
 /**
- * A card was to be connected to `collection`, but the collection has no
+ * An element was to be connected to `collection`, but the collection has no
  * page (`type: channel`): a collection exists only as its page. Nothing
  * was written (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).
  */
@@ -416,41 +290,41 @@ export type CoreCommand = { op: "capture"; request: CaptureRequest } | { op: "na
  */
 { op: "media_failure"; url: string; failure: MediaFailure } |
 /**
- * What the file at a card's `image_url` becomes (Б9).
+ * What the file at an element's `image_url` becomes (Б9).
  */
-{ op: "card_file_role"; block_type: string; extension: string }
+{ op: "element_picture_role"; frontmatter_type: string; extension: string }
 
-export type CreateBlockParams = { block_type: string; title: string | null; url: string | null; tags: string[]; file_path: string | null;
+export type CreateElementParams = { frontmatter_type: string; title: string | null; url: string | null; tags: string[]; file_path: string | null;
 /**
- * Markdown body for cards born from pasted text. Absent everywhere else.
+ * Markdown body for elements born from pasted text. Absent everywhere else.
  */
 body?: string | null }
 
-export type CreateMediaAssetCardParams = { media_ref: string; target_tag: string; source_slug: string | null }
+export type CreateMediaAssetElementParams = { media_ref: string; target_tag: string; source_slug: string | null }
 
-export type DeleteBlockMedia = { path: string; file_name: string; kind: DeleteMediaAssetKind; referenced_by: string[] }
+export type DeleteElementMedia = { path: string; file_name: string; kind: DeleteMediaAssetKind; referenced_by: string[] }
 
 /**
- * What `delete_block` did (decision of 11.10.2026).
+ * What `delete_element` did (decision of 11.10.2026).
  */
-export type DeleteBlockOutcome = {
+export type DeleteElementOutcome = {
 /**
- * Whether the card's index row went with its file.
+ * Whether the element's index row went with its file.
  */
 removed: boolean;
 /**
- * The card's media another note uses, as the deletion found the notes
+ * The element's media another note uses, as the deletion found the notes
  * on disk: they stayed in the space. Only a deletion asked to take the
  * media fills it; the window tells which of the files it offered stayed.
  */
-kept_media: DeleteBlockMedia[] }
+kept_media: DeleteElementMedia[] }
 
-export type DeleteBlockPlan = { slug: string; markdown_file: string; unused_media: DeleteBlockMedia[]; shared_media: DeleteBlockMedia[] }
+export type DeleteElementPlan = { slug: string; markdown_file: string; unused_media: DeleteElementMedia[]; shared_media: DeleteElementMedia[] }
 
 /**
- * What `delete_blocks` did (decision of 11.10.2026).
+ * What `delete_elements` did (decision of 11.10.2026).
  */
-export type DeleteBlocksOutcome = {
+export type DeleteElementsOutcome = {
 /**
  * How many index rows went with their files.
  */
@@ -458,20 +332,20 @@ removed: number;
 /**
  * Media of the selection that stayed because a note outside it uses
  * them, as the deletion found the index and the notes on disk, as
- * `DeleteBlockOutcome::kept_media`. Only a deletion asked to take the
+ * `DeleteElementOutcome::kept_media`. Only a deletion asked to take the
  * media fills it; the window tells which of the files it offered stayed.
  */
-kept_media: DeleteBlockMedia[] }
+kept_media: DeleteElementMedia[] }
 
 /**
  * What deleting a whole selection would do, from the index alone
  * (SPEC_GROUP_SELECTION.md, «Batch Delete», decision of 11.10.2026): the
  * window waits for it and opens at its final width, as `Delete element?`.
  */
-export type DeleteBlocksPlan = {
+export type DeleteElementsPlan = {
 /**
- * The selected cards the index holds, in order, each once. A selected
- * card the index no longer holds is already gone and is left out.
+ * The selected elements the index holds, in order, each once. A selected
+ * element the index no longer holds is already gone and is left out.
  */
 slugs: string[];
 /**
@@ -480,18 +354,18 @@ slugs: string[];
 markdown_files: string[];
 /**
  * Media no note uses once the whole selection is gone, each file once;
- * `referenced_by` names the selected cards that use it.
+ * `referenced_by` names the selected elements that use it.
  */
-unused_media: DeleteBlockMedia[];
+unused_media: DeleteElementMedia[];
 /**
- * Media of the selected cards at least one note outside the selection
+ * Media of the selected elements at least one note outside the selection
  * uses; `referenced_by` names those notes. Never offered for deletion.
  */
-shared_media: DeleteBlockMedia[] }
+shared_media: DeleteElementMedia[] }
 
 export type DeleteMediaAssetKind = "image" | "video" | "audio" | "document" | "file"
 
-export type DeleteMediaAssetPlan = { media_ref: string; media_kind: DeleteMediaAssetKind; referenced_by: MediaAssetReferenceBlock[];
+export type DeleteMediaAssetPlan = { media_ref: string; media_kind: DeleteMediaAssetKind; referenced_by: MediaAssetReferenceElement[];
 /**
  * The Obsidian canvases (`.canvas`) that show the file, as paths from
  * the space root (SPEC_DEEP_AUDIT.md, Н5, Е5.6). They use the file but
@@ -501,7 +375,7 @@ canvases: string[] }
 
 export type DeleteOrphanResult = { deleted: string[]; skipped: string[] }
 
-export type DeleteTextSelectionParams = { source_slug: string; selected_text: string; first_block_start: number; first_block_end: number; source_body_hash: string }
+export type DeleteTextSelectionParams = { source_slug: string; selected_text: string; first_markdown_block_start: number; first_markdown_block_end: number; source_body_hash: string }
 
 /**
  * `tabbar-drop-hover`: something dragged is over this bar at `x` (logical
@@ -518,69 +392,194 @@ export type DropItem =
  */
 { kind: "tab"; tab_id: TabId } |
 /**
- * Cards dragged in a tab page of Mine (В86), shown by the title
- * of the card the drag holds. `dropped`: the button went up at `x`; the
+ * Elements dragged in a tab page of Mine (В86), shown by the title
+ * of the element the drag holds. `dropped`: the button went up at `x`; the
  * bar answers with the slot there (`report_drop_slot`).
  */
-{ kind: "cards"; title: string; dropped: boolean }
+{ kind: "elements"; title: string; dropped: boolean }
 
 /**
  * A command of the Edit menu that the note editor carries out itself.
  */
 export type EditMenuCommand = "undo" | "redo" | "select_all"
 
-export type ExtractTextSelectionParams = { source_slug: string; target_tag: string; selected_text: string; first_block_start: number; first_block_end: number; source_body_hash: string;
+/**
+ * The elements related to the open element by one rule.
+ */
+export type ElementAssociationGroup = { kind: ElementAssociationKind;
+/**
+ * The author as written on the open element (own or inherited), the site,
+ * or the address key.
+ */
+label: string;
+/**
+ * Elements of the group after every exclusion, newest first: all of them,
+ * at most [`ELEMENT_ASSOCIATION_MAX_ROWS`].
+ */
+elements: LightElement[] }
+
+/**
+ * One rule relating two elements.
+ */
+export type ElementAssociationKind = "address" | "author" | "site"
+
+/**
+ * The open element's association groups under one projection revision.
+ */
+export type ElementAssociations = { generation: ProjectionRevision; slug: string;
+/**
+ * In [`ELEMENT_ASSOCIATION_ORDER`]; a group with no elements is left out.
+ */
+groups: ElementAssociationGroup[] }
+
+/**
+ * One element in one collection.
+ */
+export type ElementCollection = { element_id: number; tag: string }
+
+/**
+ * What a tab page drags, said as the drag begins (`begin_element_drag`).
+ */
+export type ElementDragBegin = {
+/**
+ * The title of the element the drag holds (В47).
+ */
+title: string;
+/**
+ * A tab each, the grabbed element's first, the rest after it in the feed's
+ * order (В86, п. 5).
+ */
+views: TabView[];
+/**
+ * The dragged elements, for a row of collections of another window.
+ */
+slugs: string[];
+/**
+ * The element was taken from a thumbnail of the sidebar: the feed of an
+ * open collection takes it, in this window and another
+ * (SPEC_FRONTEND.md, «Бросок миниатюры в открытую коллекцию»).
+ */
+thumbnail: boolean;
+/**
+ * So many tabs that the bar's window asks `Open N tabs?` first (В86, п. 6).
+ */
+confirm: boolean;
+/**
+ * The element as the outside window draws it; none keeps it in the page.
+ */
+stack: ElementStack | null }
+
+/**
+ * `element-drag-drop`: dragged elements were let go over this page at `point`.
+ */
+export type ElementDragDrop = { point: ScreenPoint; slugs: string[]; thumbnail: boolean }
+
+/**
+ * `element-drag-over`: dragged elements are over this page of another window at
+ * `point` (its points from the page's top left), or no longer (`None`).
+ */
+export type ElementDragOver = { point: ScreenPoint | null;
+/**
+ * Taken from a thumbnail of the sidebar (`ElementDragBegin::thumbnail`).
+ */
+thumbnail: boolean }
+
+/**
+ * What came of the dragged elements after the drag began
+ * (`update_element_drag`): the grabbed element's title once it was read, and its
+ * element as the outside window draws it once the page has it.
+ */
+export type ElementDragUpdate = { title: string; stack: ElementStack | null }
+
+/**
+ * `element-drag-view`: the dragged element of the page's drag `seq` is drawn
+ * outside.
+ */
+export type ElementDragViewShown = { seq: number }
+
+/**
+ * Runtime element category derived from the Markdown document shape.
+ *
+ * `type` remains legacy source metadata in frontmatter. Feed/detail rendering
+ * should use this derived category instead. Body shape remains primary, while
+ * ownership metadata distinguishes bodyless media from metadata-only links.
+ */
+export type ElementKind = "article" | "media" | "link" | "channel"
+
+/**
+ * What the file at an element's `image_url` becomes.
+ */
+export type ElementPictureRole = "file" | "thumbnail"
+
+/**
+ * What the dragged element is drawn of (`DragElementStackPreview`): the stack's
+ * elements, front first, at most its four layers.
+ */
+export type ElementStack = { elements: LightElement[];
+/**
+ * Each element's rebuilt thumbnail's version, where the page keeps one.
+ */
+thumb_versions: (number | null)[]; look: OutsideLook }
+
+/**
+ * `element-tabs-confirm`: a bar takes `count` elements dragged in this page once
+ * `Open N tabs?` is answered here (`answer_element_tabs`): the window the drag
+ * began in keeps the keyboard (В86, decision of 16.11.2026).
+ */
+export type ElementTabsConfirm = { count: number }
+
+export type ExtractTextSelectionParams = { source_slug: string; target_tag: string; selected_text: string; first_markdown_block_start: number; first_markdown_block_end: number; source_body_hash: string;
 /**
  * The editor's selection as exact source bytes (SPEC_EDITING.md, Л11.2).
- * With it, `selected_text` and the first block range are not read and
- * nothing is compared with rendered text: the new card takes the
+ * With it, `selected_text` and the first element range are not read and
+ * nothing is compared with rendered text: the new element takes the
  * selected Markdown as written.
  */
 source_range?: TextSourceRange | null }
 
 /**
  * Order of the feed (SPEC_FEED_DISPLAY.md, Д6): by save date, newest or
- * oldest first; equal dates by card name the same way in both directions, so
+ * oldest first; equal dates by element name the same way in both directions, so
  * pages never overlap or skip.
  */
 export type FeedOrder = "newest" | "oldest"
 
 /**
- * Where a page of the feed starts: after the card that has this place in
+ * Where a page of the feed starts: after the element that has this place in
  * the feed's order (SPEC_STORAGE.md, «Страница ленты по ключу»). The page
- * takes both from the row of the last card it holds. The token names a
- * place, not a row: the card may be gone by the time the page is read.
+ * takes both from the row of the last element it holds. The token names a
+ * place, not a row: the element may be gone by the time the page is read.
  */
 export type FeedPageToken = { saved_at: string; slug: string }
 
 /**
- * The named cards as the feed of a place holds them now: what a page that
- * knows which cards changed reads instead of the whole feed
+ * The named elements as the feed of a place holds them now: what a page that
+ * knows which elements changed reads instead of the whole feed
  * (SPEC_STORAGE.md, «Частичное чтение ленты»).
  */
 export type FeedPatch = { path: string; generation: ProjectionRevision;
 /**
- * The named cards that stand in the feed within the page's range, in
- * feed order. A named card that is not here left the page's list.
+ * The named elements that stand in the feed within the page's range, in
+ * feed order. A named element that is not here left the page's list.
  */
-rows: FeedPatchRow[]; total_blocks: number;
+rows: FeedPatchRow[]; total_elements: number;
 /**
- * Whether the feed holds cards after the page's range.
+ * Whether the feed holds elements after the page's range.
  */
 has_more: boolean;
 /**
- * The page's last card is not in the feed, so its range cannot be told:
+ * The page's last element is not in the feed, so its range cannot be told:
  * the page reads the feed in full.
  */
 range_lost: boolean }
 
 /**
- * One named card as the feed holds it now, and where it stands.
+ * One named element as the feed holds it now, and where it stands.
  */
-export type FeedPatchRow = { block: LightBlock;
+export type FeedPatchRow = { element: LightElement;
 /**
- * `blocks.id` of the nearest card before this one in the feed that is
- * not among the named cards; `None` when no such card stands before it.
+ * `elements.id` of the nearest element before this one in the feed that is
+ * not among the named elements; `None` when no such element stands before it.
  */
 after: number | null }
 
@@ -595,7 +594,7 @@ export type FeedPlaybackProfile = "standard" | "heavy"
 export type FeedPreviewKind = "text" | "image" | "video_poster" | "composite"
 
 /**
- * Preview plan for one card.
+ * Preview plan for one element.
  *
  * Same split as [`FeedPreviewTile`]: `width`/`height` are the source,
  * `preview_width`/`preview_height` are the artifact the feed paints. Absent
@@ -610,7 +609,7 @@ export type FeedPreviewManifest = { kind: FeedPreviewKind; primary_preview_path:
  *
  * `width`/`height` describe the **source** file and exist for playback
  * budgets. `preview_width`/`preview_height` describe the **derived artifact**
- * this tile actually paints and are the only legitimate input to card
+ * this tile actually paints and are the only legitimate input to element
  * geometry. For composite previews the two differ by design: collage tiles are
  * cropped to fixed slots. See `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
  */
@@ -637,19 +636,19 @@ export type FeedReadReason =
  */
 "news" |
 /**
- * A card's preview became ready.
+ * An element's preview became ready.
  */
 "preview" |
 /**
- * The menu of a card the feed held in place closed.
+ * The menu of an element the feed held in place closed.
  */
-"card_menu" |
+"element_menu" |
 /**
  * A failed read asked again.
  */
 "retry" |
 /**
- * The search overlay's recent cards, shown before a query is typed.
+ * The search overlay's recent elements, shown before a query is typed.
  */
 "search"
 
@@ -680,13 +679,18 @@ export type FlushEditsPayload = { request_id: number }
  */
 export type FocusedEditor = { can_undo: boolean; can_redo: boolean }
 
+/**
+ * The type of content an element represents.
+ */
+export type FrontmatterType = "image" | "article" | "link" | "video" | "file" | "channel"
+
 export type GraphLink = { id: string; kind: GraphLinkKind; source: string; target: string; directed: boolean; count: number; target_ref: string | null }
 
 export type GraphLinkKind = "collection_membership" | "wikilink" | "related_note"
 
-export type GraphNode = { id: string; kind: GraphNodeKind; label: string; slug: string | null; collection_ref: string | null; card_kind: CardKind | null; block_type: BlockType | null; thumbnail: string | null; preview_manifest: string | null; degree: number }
+export type GraphNode = { id: string; kind: GraphNodeKind; label: string; slug: string | null; collection_ref: string | null; element_kind: ElementKind | null; frontmatter_type: FrontmatterType | null; thumbnail: string | null; preview_manifest: string | null; degree: number }
 
-export type GraphNodeKind = "card" | "collection"
+export type GraphNodeKind = "element" | "collection"
 
 /**
  * What a graph request may vary. Collection nodes and membership edges are
@@ -697,7 +701,7 @@ export type GraphNodeKind = "card" | "collection"
  */
 export type GraphOptions = {
 /**
- * Body wikilinks between cards, and from a card to a collection page.
+ * Body wikilinks between elements, and from an element to a collection page.
  */
 include_wikilinks: boolean;
 /**
@@ -709,11 +713,11 @@ export type GraphScope = { kind: GraphScopeKind; collection_ref: string | null }
 
 export type GraphScopeKind = "current_route" | "library"
 
-export type GraphSnapshot = { generation: ProjectionRevision; nodes: GraphNode[]; links: GraphLink[]; total_cards: number; total_collections: number; current_collection: string | null; truncated: boolean; truncation_reason: GraphTruncationReason | null; can_materialize_full: boolean; visible_nodes: number; visible_links: number; total_nodes: number; total_links: number }
+export type GraphSnapshot = { generation: ProjectionRevision; nodes: GraphNode[]; links: GraphLink[]; total_elements: number; total_collections: number; current_collection: string | null; truncated: boolean; truncation_reason: GraphTruncationReason | null; can_materialize_full: boolean; visible_nodes: number; visible_links: number; total_nodes: number; total_links: number }
 
 export type GraphTruncationReason = "large_library"
 
-export type GridSnapshot = { generation: ProjectionRevision; blocks: LightBlock[]; total_blocks: number; has_more: boolean }
+export type GridSnapshot = { generation: ProjectionRevision; elements: LightElement[]; total_elements: number; has_more: boolean }
 
 export type IcloudDownloadProgress = { status: IcloudDownloadStatus;
 /**
@@ -752,14 +756,14 @@ export type ImportChannelRequest = { slug: string; tag: string }
 export type ImportChannelResult = { channel_slug: string; channel_title: string; imported: number; skipped: number; errors: string[] }
 
 /**
- * Progress update for a single block import.
+ * Progress update for a single element import.
  */
-export type ImportProgress = { channel_slug: string; current: number; total: number; block_title: string | null }
+export type ImportProgress = { channel_slug: string; current: number; total: number; arena_block_title: string | null }
 
 /**
- * A block as read from the database index.
+ * An element as read from the database index.
  */
-export type IndexedBlock = { id: number; slug: string; block_type: BlockType; card_kind: CardKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; description: string | null; url: string | null; media_file: string | null; thumbnail: string | null; saved_at: string; source: string | null; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null; thumb_format: ThumbFormat | null; thumb_mtime: number; related_notes: string[]; body_hash: string | null; origin: string | null; index_warning: string | null; tags: string[] }
+export type IndexedElement = { id: number; slug: string; frontmatter_type: FrontmatterType; element_kind: ElementKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; description: string | null; url: string | null; media_file: string | null; thumbnail: string | null; saved_at: string; source: string | null; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null; thumb_format: ThumbFormat | null; thumb_mtime: number; related_notes: string[]; body_hash: string | null; origin: string | null; index_warning: string | null; tags: string[] }
 
 /**
  * One address the body shows, with every place that shows it: a repeated
@@ -804,16 +808,16 @@ start: number;
 end: number }
 
 /**
- * A lightweight block for list/grid views. Body is truncated (max 500 chars),
+ * A lightweight element for list/grid views. Body is truncated (max 500 chars),
  * description is omitted, source is omitted. Read back from a page too: the
- * outside window shows the card a page sends (SPEC_OUTSIDE_WINDOW.md, НО7).
+ * outside window shows the element a page sends (SPEC_OUTSIDE_WINDOW.md, НО7).
  */
-export type LightBlock = { id: number; slug: string; block_type: BlockType; card_kind: CardKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; url: string | null; media_file: string | null; thumbnail: string | null; saved_at: string; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null;
+export type LightElement = { id: number; slug: string; frontmatter_type: FrontmatterType; element_kind: ElementKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; url: string | null; media_file: string | null; thumbnail: string | null; saved_at: string; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null;
 /**
- * The card's own media exists, but iCloud is holding its contents.
+ * The element's own media exists, but iCloud is holding its contents.
  *
  * Only ever true while a preview could not be built: once a preview
- * exists the card draws from it and no longer cares where the original
+ * exists the element draws from it and no longer cares where the original
  * lives. See SPEC_CLOUD_STORAGE.md Х5–Х6.
  */
 content_in_cloud?: boolean;
@@ -822,17 +826,17 @@ content_in_cloud?: boolean;
  *
  * A distinct state, not a flavour of "missing": the file exists, passed
  * the readiness check by its header, and gave up no pixels. Without its
- * own name on the card, a damaged cache file looks like a design
+ * own name on the element, a damaged cache file looks like a design
  * decision. See SPEC_ELEMENT_MEDIA_GEOMETRY.md.
  */
 preview_unreadable?: boolean;
 /**
- * The collections the card is in, exactly as the membership table stores
+ * The collections the element is in, exactly as the membership table stores
  * them (the refs `TagCount::tag` and a route's current tag use), in
  * sidebar order: by the collection's `position`, then by name. A
  * membership whose collection has no page sorts after every listed one.
  *
- * It travels with the row so a card's row of collections and its
+ * It travels with the row so an element's row of collections and its
  * previews show them without another read.
  */
 collections: string[]; search_match: SearchMatch | null }
@@ -851,7 +855,7 @@ export type MediaAssetActionError = { kind: "no_vault" } | { kind: "invalid_medi
 
 export type MediaAssetMutationResult = { media_ref: string; new_media_ref: string | null; affected_slugs: string[] }
 
-export type MediaAssetReferenceBlock = { slug: string; title: string | null; display_title: string | null; fallback_label: string; card_kind: CardKind; reference_kinds: string[] }
+export type MediaAssetReferenceElement = { slug: string; title: string | null; display_title: string | null; fallback_label: string; element_kind: ElementKind; reference_kinds: string[] }
 
 export type MediaAssetReferenceKind = "frontmatter_file" | "body_embed"
 
@@ -917,7 +921,7 @@ export type MenuAnswer = { kind: "done" } |
 { kind: "failed"; message: string }
 
 /**
- * A collection in a picker, with the count of its cards.
+ * A collection in a picker, with the count of its elements.
  */
 export type MenuCollection = { name: string; count: number }
 
@@ -1292,21 +1296,21 @@ export type MenuSpec = { role: MenuWidthRole; entries: MenuEntry[] }
  */
 export type MenuWidget =
 /**
- * The collections of one card: a search field, every collection of the
- * space with the card's own ticked, a row to create one.
+ * The collections of one element: a search field, every collection of the
+ * space with the element's own ticked, a row to create one.
  */
-{ kind: "collection_picker"; card: string; selected: string[]; collections: MenuCollection[]; current: string | null } |
+{ kind: "collection_picker"; element: string; selected: string[]; collections: MenuCollection[]; current: string | null } |
 /**
- * The collections of a selection of cards: the same list, a collection
- * ticked when every card of the selection is in it.
+ * The collections of a selection of elements: the same list, a collection
+ * ticked when every element of the selection is in it.
  */
-{ kind: "batch_collection_picker"; cards: string[]; in_all: string[]; collections: MenuCollection[] } |
+{ kind: "batch_collection_picker"; elements: string[]; in_all: string[]; collections: MenuCollection[] } |
 /**
- * Where a new card goes: a search field, a row for no collection, every
+ * Where a new element goes: a search field, a row for no collection, every
  * collection of the space, a row to create one. A choice creates the
- * card; what the card is made of, the page the menu came from knows.
+ * element; what the element is made of, the page the menu came from knows.
  */
-{ kind: "new_card_picker"; collections: string[]; current: string | null } |
+{ kind: "new_element_picker"; collections: string[]; current: string | null } |
 /**
  * The spaces one may go to: a search field, the spaces in the order set
  * in the settings, each with its actions beside it, the spaces whose
@@ -1320,19 +1324,19 @@ export type MenuWidget =
  */
 export type MenuWidgetAction =
 /**
- * Connect the card to `collection`, or disconnect it when `connected`
+ * Connect the element to `collection`, or disconnect it when `connected`
  * says it is in it now. Answered with `MenuAnswer::Membership`.
  */
 { kind: "toggle_collection"; collection: string; connected: boolean } |
 /**
- * Connect every card of the selection to `collection`, or disconnect
+ * Connect every element of the selection to `collection`, or disconnect
  * them all when `connected` is false. Answered with
  * `MenuAnswer::Membership`.
  */
-{ kind: "connect_cards"; collection: string; connected: boolean } |
+{ kind: "connect_elements"; collection: string; connected: boolean } |
 /**
- * Create the collection `name` and connect the card, or the selection's
- * cards, to it.
+ * Create the collection `name` and connect the element, or the selection's
+ * elements, to it.
  */
 { kind: "create_collection"; name: string } |
 /**
@@ -1341,11 +1345,11 @@ export type MenuWidgetAction =
  */
 { kind: "check_collection_name"; name: string } |
 /**
- * Create the new card in `collection`, or in none; `new_collection`
+ * Create the new element in `collection`, or in none; `new_collection`
  * says the collection is created first. Answered with
  * `MenuAnswer::Done`, or with `MenuAnswer::Failed` and why.
  */
-{ kind: "create_card"; collection: string | null; new_collection: boolean } |
+{ kind: "create_element"; collection: string | null; new_collection: boolean } |
 /**
  * Go to the space at `path`: in this tab, or in a new one. Closes the
  * menu.
@@ -1380,14 +1384,14 @@ export type MenuWidgetAction =
  */
 export type MenuWidthRole = "action" | "search"
 
-export type MergeBlocksError = { kind: "no_vault" } | { kind: "too_few_cards" } | { kind: "duplicate_slug"; slug: string } | { kind: "block_not_found"; slug: string } | { kind: "block_not_mergeable"; slug: string; block_type: string } | { kind: "invalid_slug"; slug: string; reason: string } | { kind: "reference_rewrite_failed"; path: string; message: string } |
+export type MergeElementsError = { kind: "no_vault" } | { kind: "too_few_elements" } | { kind: "duplicate_slug"; slug: string } | { kind: "element_not_found"; slug: string } | { kind: "element_not_mergeable"; slug: string; frontmatter_type: string } | { kind: "invalid_slug"; slug: string; reason: string } | { kind: "reference_rewrite_failed"; path: string; message: string } |
 /**
- * A card or a linking note changed on disk after the merge read it.
+ * An element or a linking note changed on disk after the merge read it.
  * Nothing was merged, written or deleted (`SPEC_AUDIT_FIXES.md`, Ф2).
  */
 { kind: "source_changed"; path: string } | { kind: "internal"; message: string }
 
-export type MergeBlocksResult = { block: IndexedBlock; merged_slug: string; removed_slugs: string[];
+export type MergeElementsResult = { element: IndexedElement; merged_slug: string; removed_slugs: string[];
 /**
  * How long each step took (SPEC_ELEMENT_MERGE.md, «Замер слияния»): the
  * page writes it to the log with its own steps.
@@ -1415,11 +1419,11 @@ export type MergeStep =
  */
 "index_up_to_files" |
 /**
- * The merged cards' notes read and parsed.
+ * The merged elements' notes read and parsed.
  */
 "read_sources" |
 /**
- * A free name for the merged card.
+ * A free name for the merged element.
  */
 "merged_name" |
 /**
@@ -1427,11 +1431,11 @@ export type MergeStep =
  */
 "scan_space_files" |
 /**
- * The merged card's text.
+ * The merged element's text.
  */
 "compose" |
 /**
- * The notes that link a merged card, read and rewritten in memory.
+ * The notes that link a merged element, read and rewritten in memory.
  */
 "reference_writes" |
 /**
@@ -1443,11 +1447,11 @@ export type MergeStep =
  */
 "stage" |
 /**
- * The merged card's note written and the linking notes rewritten.
+ * The merged element's note written and the linking notes rewritten.
  */
 "commit_writes" |
 /**
- * The merged cards' notes moved to the Trash.
+ * The merged elements' notes moved to the Trash.
  */
 "commit_trash" |
 /**
@@ -1459,7 +1463,7 @@ export type MergeStep =
  */
 "commit_finalize" |
 /**
- * The merged card's pictures made.
+ * The merged element's pictures made.
  */
 "merged_preview" |
 /**
@@ -1467,11 +1471,11 @@ export type MergeStep =
  */
 "reference_previews" |
 /**
- * The merged cards' pictures and article audio removed.
+ * The merged elements' pictures and article audio removed.
  */
 "source_pictures" |
 /**
- * The merged card read back from the index.
+ * The merged element read back from the index.
  */
 "read_merged" |
 /**
@@ -1489,11 +1493,11 @@ export type MergeStepTime = { step: MergeStep; ms: number }
  */
 export type MergeTiming = {
 /**
- * The cards merged.
+ * The elements merged.
  */
-cards: number;
+elements: number;
 /**
- * The pictures the merged cards name: their `file` and `thumbnail`
+ * The pictures the merged elements name: their `file` and `thumbnail`
  * when those are images, and every image their bodies embed or link.
  */
 pictures: number;
@@ -1541,7 +1545,7 @@ export type NoteEditError =
 /**
  * The note is a collection page: the editor does not open it (Л2.5).
  */
-{ kind: "not_a_card"; source_slug: string } | { kind: "internal"; message: string }
+{ kind: "not_an_element"; source_slug: string } | { kind: "internal"; message: string }
 
 /**
  * What the `[[` menu asks for (Л10.2).
@@ -1558,7 +1562,7 @@ export type NoteLinkQuery =
 /**
  * Block ids `^id` of the note that `note` resolves to.
  */
-{ kind: "blocks"; note: string; text: string }
+{ kind: "obsidian_blocks"; note: string; text: string }
 
 /**
  * One row of the `[[` menu.
@@ -1569,7 +1573,7 @@ export type NoteLinkSuggestion = {
  */
 label: string;
 /**
- * The second line: the note's folder (`""` at the space root); `H1`..`H6` for a heading; the start of the block's text for a block.
+ * The second line: the note's folder (`""` at the space root); `H1`..`H6` for a heading; the start of the Obsidian block's text for an Obsidian block.
  */
 detail: string;
 /**
@@ -1621,18 +1625,18 @@ export type NoteSaveError =
  * The note is a collection page, or the new body would make it one
  * (Л2.5).
  */
-{ kind: "not_a_card"; source_slug: string } | { kind: "internal"; message: string }
+{ kind: "not_an_element"; source_slug: string } | { kind: "internal"; message: string }
 
 /**
- * The card open in a tab. A session saved before 07.10.2026 also holds the
- * card's `link_mode`, the All / Connected filter removed with its switch;
+ * The element open in a tab. A session saved before 07.10.2026 also holds the
+ * element's `link_mode`, the All / Connected filter removed with its switch;
  * reading ignores it.
  */
-export type OpenCard = { slug: string;
+export type OpenElement = { slug: string;
 /**
- * The card's visible title, the tab's label while it is open (В47).
+ * The element's visible title, the tab's label while it is open (В47).
  * Kept so an unloaded tab is labelled without its page; empty in a
- * session saved before labels named cards.
+ * session saved before labels named elements.
  */
 title?: string }
 
@@ -1681,10 +1685,10 @@ export type OutsideCloseReason =
  * What the window shows over a collection's name (С7.12;
  * `CollectionPreviewContent`).
  */
-export type OutsideCollection = { row_key: string; name: string; count: number; cards: OutsideTile[]; placeholders: number }
+export type OutsideCollection = { row_key: string; name: string; count: number; elements: OutsideTile[]; placeholders: number }
 
 /**
- * What the source's card needs that its page alone knows: the space, the
+ * What the source's element needs that its page alone knows: the space, the
  * sidebar's order of collections (`publishCollectionOrder`).
  */
 export type OutsideLook = { vault_path: string; thumbs_root_path: string | null; collection_order: TagCount[] }
@@ -1702,11 +1706,11 @@ export type OutsidePageMessage =
  */
 { kind: "end"; session: number; reason: OutsideCloseReason } |
 /**
- * A dragged card: its front card's top left on the page.
+ * A dragged element: its front element's top left on the page.
  */
-{ kind: "drag"; session: number; at: ScreenPoint; stack: CardStack } |
+{ kind: "drag"; session: number; at: ScreenPoint; stack: ElementStack } |
 /**
- * The drag is over: the card goes at once.
+ * The drag is over: the element goes at once.
  */
 { kind: "drag_end"; session: number }
 
@@ -1728,7 +1732,7 @@ export type OutsidePageReport =
  */
 { kind: "first_frame"; session: number } |
 /**
- * The dragged card is drawn, its pictures in or out of time.
+ * The dragged element is drawn, its pictures in or out of time.
  */
 { kind: "drag_shown"; session: number }
 
@@ -1747,7 +1751,7 @@ export type OutsideSourceMessage = { kind: "preview"; show: number; number: numb
 { kind: "closed"; show: number; reason: OutsideCloseReason }
 
 /**
- * A tile of a collection's window: a card of the row's strip (`PreviewCard`).
+ * A tile of a collection's window: an element of the row's strip (`PreviewElement`).
  */
 export type OutsideTile = { slug: string | null; url: string; text: boolean; has_thumb: boolean }
 
@@ -1804,10 +1808,10 @@ document_url: string; body?: string | null; image_url?: string | null; video_pos
 /**
  * What the hover preview window holds (С7.11, С7.12).
  */
-export type PreviewContent = { kind: "card"; block: LightBlock; thumb_version: number | null } | { kind: "collection"; collection: OutsideCollection }
+export type PreviewContent = { kind: "element"; element: LightElement; thumb_version: number | null } | { kind: "collection"; collection: OutsideCollection }
 
 /**
- * Why an offered card was not shown (`HoverPreviewDropReason`).
+ * Why an offered element was not shown (`HoverPreviewDropReason`).
  */
 export type PreviewDropReason = "left" | "unplaced-closed" | "unplaced-open"
 
@@ -1836,10 +1840,10 @@ text: boolean;
  */
 mtime: number;
 /**
- * True if the thumb file exists on disk. False means the block was
+ * True if the thumb file exists on disk. False means the element was
  * just saved and Phase 1/2 hasn't produced a thumb yet. Frontend
  * renders a neutral placeholder tile for `has_thumb=false` so the
- * card never collapses to empty space. Renamed from camelCase at
+ * element never collapses to empty space. Renamed from camelCase at
  * the serde boundary via the struct default (snake_case in JSON).
  */
 has_thumb: boolean }
@@ -1861,7 +1865,7 @@ show: number;
  */
 panel: ScreenRect;
 /**
- * The trigger of the first card, in the page's points.
+ * The trigger of the first element, in the page's points.
  */
 trigger: ScreenRect; side: PreviewSide; look: OutsideLook }
 
@@ -1883,7 +1887,7 @@ applied: number; phase: PreviewPhase; shown_key: string | null; fading_key: stri
 
 /**
  * Which side of its panel the window would rather stand on: after the
- * sidebar, before the open card's panel (С7.11, «Место»).
+ * sidebar, before the open element's panel (С7.11, «Место»).
  */
 export type PreviewSide = "after" | "before"
 
@@ -1892,12 +1896,12 @@ export type PreviewSide = "after" | "before"
  */
 export type PreviewStep =
 /**
- * `card` comes on for `key` once ready; the trigger in the page's points
+ * `element` comes on for `key` once ready; the trigger in the page's points
  * from the source, in the outside page's points to it.
  */
 { kind: "offer"; key: string; trigger: ScreenRect; content: PreviewContent } |
 /**
- * The trigger the pointer is on now: a card ready for another is a flash.
+ * The trigger the pointer is on now: an element ready for another is a flash.
  */
 { kind: "wanted"; key: string | null } | { kind: "drop_pending" } | { kind: "bring_back"; key: string; trigger: ScreenRect } | { kind: "fade_out" } | { kind: "close" }
 
@@ -1908,7 +1912,7 @@ export type PreviewStepRequest = { page: string; show: number; number: number; s
 
 export type ProjectionRevision = number
 
-export type PromoteOrphanResult = { created: IndexedBlock[]; skipped: string[] }
+export type PromoteOrphanResult = { created: IndexedElement[]; skipped: string[] }
 
 /**
  * What the executor can actually establish about the expected Markdown file.
@@ -1926,16 +1930,16 @@ export type ReconcileFileError = { path: string; kind: ReconcileFileErrorKind; m
  */
 export type ReconcileFileErrorKind = "metadata" | "read" | "parse" | "index" | "dependency_outside_vault"
 
-export type RemoveMediaAssetFromCardParams = { media_ref: string; source_slug: string; reference_kind: MediaAssetReferenceKind;
+export type RemoveMediaAssetFromElementParams = { media_ref: string; source_slug: string; reference_kind: MediaAssetReferenceKind;
 /**
  * The clicked image of a `body_embed`: how many `![` precede its own
- * `![` in the card's body. `null` removes every image of the media.
+ * `![` in the element's body. `null` removes every image of the media.
  */
 occurrence_index: number | null }
 
-export type RenameBlockError = { kind: "no_vault" } | { kind: "block_not_found"; slug: string } | { kind: "invalid_filename"; reason: string } | { kind: "name_taken"; requested: string } | { kind: "internal"; message: string }
+export type RenameElementError = { kind: "no_vault" } | { kind: "element_not_found"; slug: string } | { kind: "invalid_filename"; reason: string } | { kind: "name_taken"; requested: string } | { kind: "internal"; message: string }
 
-export type RenameBlockResult = { old_slug: string; new_slug: string }
+export type RenameElementResult = { old_slug: string; new_slug: string }
 
 export type RenameMediaAssetParams = { media_ref: string; new_stem: string }
 
@@ -1943,7 +1947,7 @@ export type RenameMediaAssetParams = { media_ref: string; new_stem: string }
  * What was renamed by a change, so a tab showing the old name follows it
  * (В17, В18).
  */
-export type RenamedKind = "collection" | "card"
+export type RenamedKind = "collection" | "element"
 
 /**
  * The next domain decision; platform code performs only its concrete effect.
@@ -2015,13 +2019,13 @@ export type SavePhase = "prepared" | "media_publishing" | "media_published" | "m
  */
 export type SavedNoteBody = {
 /**
- * The card as the index holds it now: the new `body_hash` is the next
+ * The element as the index holds it now: the new `body_hash` is the next
  * base, `display_title` follows the first H1 (Л2.2).
  */
-block: IndexedBlock;
+element: IndexedElement;
 /**
  * The written file divides into front matter and body differently from
- * before (Л2.4): the editor takes `block.body` as its document.
+ * before (Л2.4): the editor takes `element.body` as its document.
  */
 split_changed: boolean;
 /**
@@ -2034,7 +2038,7 @@ unchanged: boolean }
  */
 export type ScanResult = {
 /**
- * Number of blocks successfully indexed.
+ * Number of elements successfully indexed.
  */
 indexed: number;
 /**
@@ -2053,7 +2057,7 @@ export type ScreenPoint = { x: number; y: number }
 export type ScreenRect = { x: number; y: number; width: number; height: number }
 
 /**
- * The first card whose top edge is at or below the feed's top edge, and
+ * The first element whose top edge is at or below the feed's top edge, and
  * how far below.
  */
 export type ScrollAnchor = { slug: string; offset_px: number }
@@ -2068,7 +2072,7 @@ export type SearchPageToken = { projection_revision: ProjectionRevision; search_
 
 export type SearchRevision = number
 
-export type SearchSnapshot = { generation: ProjectionRevision; search_generation: SearchRevision; blocks: LightBlock[]; has_more: boolean; next_cursor: SearchPageToken | null; cursor_reset: boolean }
+export type SearchSnapshot = { generation: ProjectionRevision; search_generation: SearchRevision; elements: LightElement[]; has_more: boolean; next_cursor: SearchPageToken | null; cursor_reset: boolean }
 
 export type SearchTextRange = { start: number; end: number }
 
@@ -2168,7 +2172,7 @@ export type SpaceRename = { kind: RenamedKind; from: string; to: string }
 export type SpaceStats = { file_count: number; markdown_count: number; media_count: number; total_bytes: number;
 /**
  * From the space's local derived index; `None` when the space has never
- * been opened (no vault-id / no index) or the index predates `card_kind`.
+ * been opened (no vault-id / no index) or the index predates `element_kind`.
  */
 element_count: number | null }
 
@@ -2206,9 +2210,9 @@ space_name: string | null;
  */
 place: string | null;
 /**
- * The title of the card open in the tab; `None` with no card open.
+ * The title of the element open in the tab; `None` with no element open.
  */
-card: string | null;
+element: string | null;
 /**
  * The tab has a page now.
  */
@@ -2259,8 +2263,8 @@ export type TabId = string
  */
 export type TabLocation = { kind: "everything" } | { kind: "collection"; tag: string } |
 /**
- * The cards of one author, named as written on the card the person came
- * from; compared by `card_association::author_key`
+ * The elements of one author, named as written on the element the person came
+ * from; compared by `element_association::author_key`
  * (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора»).
  */
 { kind: "author"; author: string }
@@ -2287,7 +2291,7 @@ export type TabSpace =
 /**
  * The memory of a tab (Т2): where it is and what it shows.
  */
-export type TabView = { location: TabLocation; mode: MainViewMode; open_card: OpenCard | null; scroll_anchor: ScrollAnchor | null; collection_filter: string }
+export type TabView = { location: TabLocation; mode: MainViewMode; open_element: OpenElement | null; scroll_anchor: ScrollAnchor | null; collection_filter: string }
 
 /**
  * `tab-visibility-changed`: the tab was shown or hidden (В41).
@@ -2295,7 +2299,7 @@ export type TabView = { location: TabLocation; mode: MainViewMode; open_card: Op
 export type TabVisibility = { visible: boolean }
 
 /**
- * A tag with its usage count across blocks.
+ * A tag with its usage count across elements.
  */
 export type TagCount = { tag: string; count: number }
 
@@ -2335,17 +2339,17 @@ export type TaskToggleError =
  */
 { kind: "source_not_found"; source_slug: string } | { kind: "internal"; message: string }
 
-export type TaxonomySnapshot = { generation: ProjectionRevision; tags: TagCount[]; channels: ChannelDto[]; total_blocks: number;
+export type TaxonomySnapshot = { generation: ProjectionRevision; tags: TagCount[]; channels: ChannelDto[]; total_elements: number;
 /**
- * Which collections each card is in, from the same projection revision
+ * Which collections each element is in, from the same projection revision
  * as `tags`. See SPEC_ELEMENT_STATES.md, С3 and С4.
  */
-memberships: BlockCollection[] }
+memberships: ElementCollection[] }
 
-export type TextSelectionExtractError = { kind: "no_vault" } | { kind: "source_not_found"; source_slug: string } | { kind: "source_not_article"; source_slug: string; block_type: string } | { kind: "empty_selection" } | { kind: "stale_selection" } | { kind: "unsupported_selection_shape"; reason: string } | { kind: "unsafe_source_patch"; reason: string } | { kind: "invalid_collection_ref"; reason: string } |
+export type TextSelectionExtractError = { kind: "no_vault" } | { kind: "source_not_found"; source_slug: string } | { kind: "source_not_article"; source_slug: string; frontmatter_type: string } | { kind: "empty_selection" } | { kind: "stale_selection" } | { kind: "unsupported_selection_shape"; reason: string } | { kind: "unsafe_source_patch"; reason: string } | { kind: "invalid_collection_ref"; reason: string } |
 /**
  * The target collection has no page; nothing was written, neither the
- * new card nor the source article (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).
+ * new element nor the source article (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).
  */
 { kind: "collection_not_found"; collection: string } | { kind: "internal"; message: string }
 
@@ -2361,7 +2365,7 @@ export type ThumbFormat = "jpeg" | "png"
  */
 export type ToggleTaskItemParams = {
 /**
- * The open card.
+ * The open element.
  */
 source_slug: string;
 /**
@@ -2439,13 +2443,13 @@ export type UpdateStatus = { stage: UpdateStage; version: string | null; notes: 
  */
 export type VaultChangedPayload = { path: string; renames: SpaceRename[];
 /**
- * `blocks.id` of the cards a command changed, added or removed: a tab
- * reads those rows instead of its whole feed. `None` when the cards are
+ * `elements.id` of the elements a command changed, added or removed: a tab
+ * reads those rows instead of its whole feed. `None` when the elements are
  * not known (the watcher, a sync pass, the settings window, a change of
  * a collection's page): the tab reads its feed in full
  * (SPEC_INTEGRATION.md, «Список изменённых карточек»).
  */
-cards: number[] | null }
+elements: number[] | null }
 
 /**
  * A note in conflict, as the window shows it (ВК7).
@@ -2531,16 +2535,25 @@ derived_store_ready: boolean; thumbs_root: string }
  * Folders new files are written into, relative to the vault root.
  *
  * Reading never depends on this: the scanner walks the whole vault and a
- * card's identity is its path, wherever it sits. This governs writes only —
+ * element's identity is its path, wherever it sits. This governs writes only —
  * where the clipper, the app and new collection documents put new files.
  *
  * An empty string means the vault root, which is both the historical layout
  * and a legitimate configuration: a user may point all three at the root and
  * keep everything flat. See SPEC_VAULT_LIFECYCLE.md П1–П4.
  */
-export type VaultWriteLayout = { cards?: string; media?: string; collections?: string }
+export type VaultWriteLayout = {
+/**
+ * The name on disk and in the extension until part Ч5
+ * (SPEC_ELEMENT_NAMING.md, ЭН5.1).
+ */
+cards?: string; media?: string; collections?: string }
 
-export type VaultWriteLayoutDto = { cards: string; media: string; collections: string }
+export type VaultWriteLayoutDto = {
+/**
+ * The layout key until part Ч5 (SPEC_ELEMENT_NAMING.md, ЭН5.1).
+ */
+cards: string; media: string; collections: string }
 
 /**
  * A poster of a video the body shows.

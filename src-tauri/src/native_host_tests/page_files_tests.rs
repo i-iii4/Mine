@@ -21,7 +21,7 @@ fn space() -> (TempDir, VaultLayout) {
 /// The one answer of a Save.
 fn saved(vault: &VaultLayout, request: serde_json::Value) -> serde_json::Value {
     SC0_RESPONSE_CAPTURE.with(|capture| *capture.borrow_mut() = Some(Vec::new()));
-    handle_save_block(vault, request);
+    handle_save_element(vault, request);
     let sent = SC0_RESPONSE_CAPTURE.with(|capture| capture.borrow_mut().take().unwrap());
     let mut answers: Vec<serde_json::Value> = sent
         .iter()
@@ -39,10 +39,10 @@ fn article(id: &str, body: &str, browser_files: serde_json::Value) -> serde_json
     })
 }
 
-fn card(id: &str, block_type: &str, image_url: &str, browser_files: serde_json::Value) -> serde_json::Value {
+fn element(id: &str, frontmatter_type: &str, image_url: &str, browser_files: serde_json::Value) -> serde_json::Value {
     serde_json::json!({
-        "operation_id": id, "block_type": block_type, "url": "https://shop.b8.test/a",
-        "title": format!("Card {id}"), "body": "# Card", "tags": [], "image_url": image_url,
+        "operation_id": id, "block_type": frontmatter_type, "url": "https://shop.b8.test/a",
+        "title": format!("Element {id}"), "body": "# Element", "tags": [], "image_url": image_url,
         "browser_files": browser_files,
     })
 }
@@ -61,7 +61,7 @@ fn uploaded(vault: &VaultLayout, name: &str, content_type: &str, bytes: &[u8]) -
 }
 
 fn note_of(vault: &VaultLayout, response: &serde_json::Value) -> String {
-    std::fs::read_to_string(vault.block_path(response["slug"].as_str().unwrap())).unwrap()
+    std::fs::read_to_string(vault.element_path(response["slug"].as_str().unwrap())).unwrap()
 }
 
 fn media_names(vault: &VaultLayout) -> Vec<String> {
@@ -167,19 +167,19 @@ fn a_429_of_the_browser_closes_the_host_for_the_helper() {
     assert!(note.contains("(image 4).jpg|d]]"), "a file from the cache stayed a link: {note}");
 }
 
-/// Row `429` of a picture card: the Save names the site and when to retry (Б3).
+/// Row `429` of a picture element: the Save names the site and when to retry (Б3).
 #[test]
-fn a_picture_card_refused_with_429_says_when_to_retry() {
+fn a_picture_element_refused_with_429_says_when_to_retry() {
     let (_tmp, vault) = space();
-    let url = "https://cdn.b8-card-429.test/a.jpg";
+    let url = "https://cdn.b8-element-429.test/a.jpg";
     fake_web::serve(url, fake_web::Answer::Bytes { content_type: "image/jpeg", body: jpeg("never") });
 
-    let response = saved(&vault, card("b8-card-429", "image", url, serde_json::json!([{ "url": url, "status": 429, "retry_after": 600 }])));
+    let response = saved(&vault, element("b8-element-429", "image", url, serde_json::json!([{ "url": url, "status": 429, "retry_after": 600 }])));
 
     assert_eq!(response["ok"], false, "{response}");
     assert_eq!(
         response["error"],
-        "cdn.b8-card-429.test is not giving the file right now (HTTP 429). Try again in 10 min."
+        "cdn.b8-element-429.test is not giving the file right now (HTTP 429). Try again in 10 min."
     );
     assert_eq!(fake_web::gets(url), 0);
 }
@@ -236,7 +236,7 @@ fn a_web_page_does_not_become_the_file_of_the_helper() {
     let url = "https://cdn.b8-html.test/picture.jpg";
     fake_web::serve(url, fake_web::Answer::Bytes { content_type: "text/html", body: b"<html>Are you a robot?".to_vec() });
 
-    let response = saved(&vault, card("b8-html", "image", url, serde_json::json!([{ "url": url, "failure": "not_a_file" }])));
+    let response = saved(&vault, element("b8-html", "image", url, serde_json::json!([{ "url": url, "failure": "not_a_file" }])));
 
     assert_eq!(response["ok"], false, "{response}");
     assert_eq!(response["error"], "cdn.b8-html.test did not give the file: the answer is a web page.");
@@ -330,7 +330,7 @@ fn a_429_of_the_helper_closes_the_host_for_the_following_files() {
     let next = "https://cdn.b8-own-429.test/next.jpg";
     fake_web::serve(first, fake_web::Answer::TooManyRequests { retry_after: Some("60") });
     fake_web::serve(next, fake_web::Answer::Bytes { content_type: "image/jpeg", body: jpeg("next") });
-    let mut request = card("b8-own-429", "link", first, serde_json::json!([]));
+    let mut request = element("b8-own-429", "link", first, serde_json::json!([]));
     request["body"] = serde_json::json!(format!("# Link\n\n![n]({next})\n"));
 
     let response = saved(&vault, request);
@@ -443,7 +443,7 @@ fn the_preview_of_a_video_from_the_browser_is_its_thumbnail() {
     let id = uploaded(&vault, "preview.jpg", "image/jpeg", &jpeg("preview"));
     let files = serde_json::json!([{ "url": url, "upload_id": id, "source": "browser", "final_url": url }]);
 
-    let response = saved(&vault, card("b9-thumb", "video", url, files));
+    let response = saved(&vault, element("b9-thumb", "video", url, files));
 
     assert_eq!(response["outcome"], "committed", "{response}");
     let note = note_of(&vault, &response);
@@ -461,13 +461,13 @@ fn a_link_is_saved_with_or_without_its_preview() {
     let (_tmp, vault) = space();
     let shown = "https://cdn.b4-link.test/og.jpg";
     let id = uploaded(&vault, "og.jpg", "image/jpeg", &jpeg("og"));
-    let response = saved(&vault, card("b4-link", "link", shown, serde_json::json!([{ "url": shown, "upload_id": id, "source": "browser" }])));
+    let response = saved(&vault, element("b4-link", "link", shown, serde_json::json!([{ "url": shown, "upload_id": id, "source": "browser" }])));
     assert_eq!(response["outcome"], "committed", "{response}");
     assert_eq!(media_names(&vault).len(), 1);
 
     let (_tmp, vault) = space();
     let refused = "https://cdn.b4-link.test/gone.jpg";
-    let response = saved(&vault, card("b4-link-2", "link", refused, serde_json::json!([{ "url": refused, "status": 404 }])));
+    let response = saved(&vault, element("b4-link-2", "link", refused, serde_json::json!([{ "url": refused, "status": 404 }])));
     assert_eq!(response["outcome"], "committed", "{response}");
     assert!(media_names(&vault).is_empty());
 }
@@ -505,15 +505,15 @@ fn uploads_are_released_after_the_commit_and_the_renames() {
     assert!(manifest.finalization.unwrap().filename.ends_with(".avif"));
 }
 
-/// Б9: the upload of a card file renamed by its content is released too, through
+/// Б9: the upload of an element file renamed by its content is released too, through
 /// `pre_uploaded_id` of a screenshot as well.
 #[test]
-fn a_card_file_renamed_by_its_content_releases_its_upload() {
+fn an_element_file_renamed_by_its_content_releases_its_upload() {
     let (_tmp, vault) = space();
     let avif = b"\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1miaf";
-    let upload = "https://cdn.b9-card.test/photo.jpg";
+    let upload = "https://cdn.b9-element.test/photo.jpg";
     let by_browser = uploaded(&vault, "photo.jpg", "image/jpeg", avif);
-    let response = saved(&vault, card("b9-card", "image", upload, serde_json::json!([{ "url": upload, "upload_id": by_browser, "source": "cache" }])));
+    let response = saved(&vault, element("b9-element", "image", upload, serde_json::json!([{ "url": upload, "upload_id": by_browser, "source": "cache" }])));
     assert_eq!(response["outcome"], "committed", "{response}");
     assert!(upload_released(&vault, &by_browser));
 
@@ -574,9 +574,9 @@ fn a_rejected_save_gives_up_its_uploads() {
     assert!(upload_gone(&vault, &id));
 }
 
-/// A picture card whose file nobody got is rejected: its unused upload goes too.
+/// A picture element whose file nobody got is rejected: its unused upload goes too.
 #[test]
-fn a_picture_card_without_its_file_is_rejected_and_keeps_nothing() {
+fn a_picture_element_without_its_file_is_rejected_and_keeps_nothing() {
     let (_tmp, vault) = space();
     let url = "https://cdn.b9-no-file.test/a.jpg";
     let stranger = uploaded(&vault, "s.jpg", "image/jpeg", &jpeg("s"));
@@ -585,7 +585,7 @@ fn a_picture_card_without_its_file_is_rejected_and_keeps_nothing() {
         { "url": "https://cdn.b9-no-file.test/other.jpg", "upload_id": stranger, "source": "browser" },
     ]);
 
-    let response = saved(&vault, card("b9-no-file", "image", url, files));
+    let response = saved(&vault, element("b9-no-file", "image", url, files));
 
     assert_eq!(response["terminal_rejected"], true, "{response}");
     assert_eq!(response["error"], "cdn.b9-no-file.test did not give the file (HTTP 404).");
@@ -795,7 +795,7 @@ fn a_poster_nobody_got_has_its_line() {
 /// field: this value was computed by the helper of 06.11.2026 without the field.
 #[test]
 fn an_old_request_keeps_its_fingerprint() {
-    let p: SaveBlockParams = serde_json::from_value(serde_json::json!({
+    let p: SaveElementParams = serde_json::from_value(serde_json::json!({
         "block_type": "article", "url": "https://shop.test/a", "body": "# A\n\n![p](https://cdn.test/a.jpg)",
         "tags": [], "image_url": "https://cdn.test/og.jpg",
         "video_posters": [{ "video_url": "https://cdn.test/v.mp4", "poster_url": "https://cdn.test/p.jpg" }],
@@ -824,12 +824,12 @@ fn another_list_of_files_is_another_request() {
     assert_eq!(refused["code"], "operation_conflict", "{refused}");
 }
 
-// ─── One write of the card ──────────────────────────────────────────────────
+// ─── One write of the element ──────────────────────────────────────────────────
 
-/// «Article inline-media pipeline»: the card is written once, after every file
+/// «Article inline-media pipeline»: the element is written once, after every file
 /// of the page is published.
 #[test]
-fn the_card_appears_only_after_all_its_files() {
+fn the_element_appears_only_after_all_its_files() {
     let (_tmp, vault) = space();
     let at = |name: &str| format!("https://cdn.b9-order.test/{name}");
     fake_web::serve(&at("b.jpg"), fake_web::Answer::Bytes { content_type: "image/jpeg", body: jpeg("b") });
@@ -839,14 +839,14 @@ fn the_card_appears_only_after_all_its_files() {
         &body,
         serde_json::json!([{ "url": at("a.jpg"), "upload_id": uploaded(&vault, "a.jpg", "image/jpeg", &jpeg("a")), "source": "cache" }]),
     );
-    let p: SaveBlockParams = serde_json::from_value(request.clone()).unwrap();
+    let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
     let binding = save_operations::binding_id(&vault).unwrap();
     let store = operation_store(&vault).unwrap();
     let locked = store.lock(&binding).unwrap();
     let mut record = locked.begin("b9-order", fingerprint_capture(&p, &binding), &request).unwrap();
     let published = Mutex::new(Vec::new());
 
-    let response = perform_save_block_with_publisher(&vault, p, &locked, &mut record, |staged, path| {
+    let response = perform_save_element_with_publisher(&vault, p, &locked, &mut record, |staged, path| {
         files::copy_new_atomically(staged, path)?;
         published.lock().unwrap().push(path.extension().unwrap().to_string_lossy().into_owned());
         Ok(())

@@ -2,7 +2,7 @@ import { MissingAwareImage } from "./MissingAwareImage";
 import { NotificationCard } from "@/components/NotificationCard";
 import { fallbackThumbsRoot, mediaUrl, thumbnailUrl } from "@/lib/assets";
 import { selectedElementCountLabel } from "@/lib/groupSelection";
-import type { DeleteBlockMedia } from "@/types";
+import type { DeleteElementMedia } from "@/types";
 
 /// The parts `Delete element?` and `Delete selected elements?` share
 /// (SPEC_GROUP_SELECTION.md, «Batch Delete», «Окно»): the description, the
@@ -49,9 +49,9 @@ export function deletePlanErrorDescription(error: string): string {
 /// `kept` names every file of the deleted elements that stayed, the ones the
 /// window already said would stay included: only the offered ones are news.
 export function keptOfferedMedia(
-  offered: DeleteBlockMedia[],
-  kept: DeleteBlockMedia[],
-): DeleteBlockMedia[] {
+  offered: DeleteElementMedia[],
+  kept: DeleteElementMedia[],
+): DeleteElementMedia[] {
   const offeredPaths = new Set(offered.map((media) => media.path));
   return kept.filter((media) => offeredPaths.has(media.path));
 }
@@ -62,7 +62,7 @@ export function DeleteKeptMediaNotice({
   media,
   onClose,
 }: {
-  media: DeleteBlockMedia[];
+  media: DeleteElementMedia[];
   onClose: () => void;
 }) {
   const [only, ...rest] = media;
@@ -88,10 +88,10 @@ export function DeleteMediaPreviewGrid({
   thumbsRootPath,
   posterSlug,
 }: {
-  media: DeleteBlockMedia[];
+  media: DeleteElementMedia[];
   vaultPath: string;
   thumbsRootPath?: string;
-  posterSlug: (item: DeleteBlockMedia) => string | null;
+  posterSlug: (item: DeleteElementMedia) => string | null;
 }) {
   const resolvedThumbsRoot = thumbsRootPath ?? fallbackThumbsRoot(vaultPath);
 

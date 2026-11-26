@@ -1,11 +1,11 @@
 // Channel: the shared model of a promoted collection displayed in the sidebar.
 //
 // A channel is backed by an Obsidian collection page. Opening a channel =
-// showing all blocks whose `Mine Collections` links target that page.
+// showing all elements whose `Mine Collections` links target that page.
 //
 // Contract: SPEC_DOMAIN.md#domain/channel
 
-use super::block::DateTime;
+use super::element::DateTime;
 use super::collection::normalize_collection_ref;
 use thiserror::Error;
 

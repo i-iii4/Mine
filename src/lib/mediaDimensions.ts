@@ -10,9 +10,9 @@
 // yet re-indexed, remote URL, corrupt file), the caller passes a sensible
 // fallback ratio.
 
-import type { LightBlock, IndexedBlock } from "@/types";
+import type { LightElement, IndexedElement } from "@/types";
 
-type BlockWithDimensions = Pick<LightBlock | IndexedBlock, "media_dimensions">;
+type BlockWithDimensions = Pick<LightElement | IndexedElement, "media_dimensions">;
 
 interface ParsedDimensions {
   [filename: string]: [number, number];

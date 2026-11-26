@@ -7,9 +7,9 @@ use std::collections::{BTreeSet, HashSet};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::domain::block::{
-    derive_block_type, ensure_body_starts_with_h1, serialize_block, suggest_slug,
-    Block, BlockType, DateTime, Frontmatter,
+use crate::domain::element::{
+    derive_frontmatter_type, ensure_body_starts_with_h1, serialize_element, suggest_slug,
+    ElementFile, FrontmatterType, DateTime, Frontmatter,
 };
 use crate::domain::collection::{normalize_collection_ref, validate_collection_ref};
 use crate::domain::media_type::{extension_for_content_type, stored_media_extension};
@@ -23,7 +23,9 @@ use crate::page_files::{ext_from_url_opt, ASSUMED_EXTENSION};
 pub struct CaptureRequest {
     #[serde(default)]
     pub slug: String,
-    pub block_type: String,
+    /// The name of clipper protocol 1 until part Ч4 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+    #[serde(rename = "block_type")]
+    pub frontmatter_type: String,
     #[serde(default)]
     pub intent: CaptureIntent,
     pub title: Option<String>,
@@ -36,7 +38,7 @@ pub struct CaptureRequest {
     #[serde(default)]
     pub tags: Vec<String>,
     pub saved_at: String,
-    // No `source`: nothing read it, and it only cluttered the card's
+    // No `source`: nothing read it, and it only cluttered the element's
     // properties (decision of the user, 28.09.2026). A client that still sends
     // it is not rejected; the value is ignored.
     pub width: Option<u32>,
@@ -183,13 +185,13 @@ pub fn is_social_status_url(value: &str) -> bool {
 }
 
 /// Shared heading policy for every capture entry point.
-pub fn should_write_body_h1(kind: BlockType, url: Option<&str>) -> bool {
+pub fn should_write_body_h1(kind: FrontmatterType, url: Option<&str>) -> bool {
     let social = url.is_some_and(is_social_status_url);
     match kind {
-        BlockType::Link => true,
-        BlockType::Article => !social,
-        BlockType::Video => url.is_some() && !social,
-        BlockType::Image | BlockType::File | BlockType::Channel => false,
+        FrontmatterType::Link => true,
+        FrontmatterType::Article => !social,
+        FrontmatterType::Video => url.is_some() && !social,
+        FrontmatterType::Image | FrontmatterType::File | FrontmatterType::Channel => false,
     }
 }
 
@@ -202,24 +204,24 @@ pub fn validate_capture_input(
     has_media: bool,
 ) -> Result<(), SaveError> {
     if intent == CaptureIntent::WebClip {
-        let kind = BlockType::from_str(kind)
+        let kind = FrontmatterType::from_str(kind)
             .map_err(|error| failure(SaveErrorCode::InvalidRequest, error))?;
-        if kind == BlockType::Channel {
+        if kind == FrontmatterType::Channel {
             return Err(failure(
                 SaveErrorCode::InvalidRequest,
                 "use collection creation for channels",
             ));
         }
-        if kind == BlockType::Article && body.trim().is_empty() {
+        if kind == FrontmatterType::Article && body.trim().is_empty() {
             return Err(failure(
                 SaveErrorCode::MissingContent,
-                "article block requires non-empty extracted content",
+                "article element requires non-empty extracted content",
             ));
         }
-        if kind == BlockType::Image && !has_media {
+        if kind == FrontmatterType::Image && !has_media {
             return Err(failure(
                 SaveErrorCode::MissingMedia,
-                "image block requires a media file or thumbnail",
+                "image element requires a media file or thumbnail",
             ));
         }
     }
@@ -227,19 +229,19 @@ pub fn validate_capture_input(
 }
 
 /// Build the canonical document from content prepared by any executor.
-pub fn build_capture(request: &CaptureRequest) -> Result<Block, SaveError> {
+pub fn build_capture(request: &CaptureRequest) -> Result<ElementFile, SaveError> {
     validate_slug(&request.slug).map_err(|error| failure(SaveErrorCode::InvalidPath, error))?;
     validate_capture_input(
         request.intent,
-        &request.block_type,
+        &request.frontmatter_type,
         &request.body,
         request.file.is_some() || request.thumbnail.is_some(),
     )?;
     let kind = if request.intent == CaptureIntent::WebClip {
-        BlockType::from_str(&request.block_type)
+        FrontmatterType::from_str(&request.frontmatter_type)
             .map_err(|error| failure(SaveErrorCode::InvalidRequest, error))?
     } else {
-        BlockType::Article
+        FrontmatterType::Article
     };
     for reference in [&request.file, &request.thumbnail].into_iter().flatten() {
         validate_slug(reference).map_err(|error| failure(SaveErrorCode::InvalidPath, error))?;
@@ -258,10 +260,10 @@ pub fn build_capture(request: &CaptureRequest) -> Result<Block, SaveError> {
     } else {
         request.body.clone()
     };
-    let mut block = Block {
+    let mut element = ElementFile {
         slug: request.slug.clone(),
         frontmatter: Frontmatter {
-            block_type: kind,
+            frontmatter_type: kind,
             title: None,
             description: request.description.clone(),
             url: request.url.clone(),
@@ -282,8 +284,8 @@ pub fn build_capture(request: &CaptureRequest) -> Result<Block, SaveError> {
         },
         body,
     };
-    block.frontmatter.block_type = derive_block_type(&block.frontmatter, &block.body);
-    Ok(block)
+    element.frontmatter.frontmatter_type = derive_frontmatter_type(&element.frontmatter, &element.body);
+    Ok(element)
 }
 
 /// Select a filename using the same namespace in native and browser clients.
@@ -526,7 +528,9 @@ pub enum CoreCommand {
     DetectLayout {
         stored: Option<CoreLayout>,
         empty: bool,
-        cards: bool,
+        /// The layout key until part Ч5 (SPEC_ELEMENT_NAMING.md, ЭН5.1).
+        #[serde(rename = "cards")]
+        elements: bool,
         media: bool,
         collections: bool,
     },
@@ -610,9 +614,9 @@ pub enum CoreCommand {
         url: String,
         failure: crate::page_files::MediaFailure,
     },
-    /// What the file at a card's `image_url` becomes (Б9).
-    CardFileRole {
-        block_type: String,
+    /// What the file at an element's `image_url` becomes (Б9).
+    ElementPictureRole {
+        frontmatter_type: String,
         extension: String,
     },
 }
@@ -622,10 +626,10 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
     use serde_json::json;
     match command {
         CoreCommand::Capture { request } => {
-            let block = build_capture(&request)?;
-            let markdown = serialize_block(&block);
+            let element = build_capture(&request)?;
+            let markdown = serialize_element(&element);
             Ok(
-                json!({ "slug": block.slug, "markdown": markdown, "hash": content_hash(markdown.as_bytes()) }),
+                json!({ "slug": element.slug, "markdown": markdown, "hash": content_hash(markdown.as_bytes()) }),
             )
         }
         CoreCommand::Name {
@@ -638,7 +642,7 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
                 .validate()
                 .map_err(|e| failure(SaveErrorCode::InvalidPath, e))?;
             let name = select_name(&layout, title.as_deref(), url.as_deref(), &existing)?;
-            Ok(json!({ "name": name, "slug": layout.new_card_slug(&name) }))
+            Ok(json!({ "name": name, "slug": layout.new_element_slug(&name) }))
         }
         CoreCommand::UniqueFileName { name, extension, existing } => {
             Ok(json!({ "name": select_unique_file_stem(&name, &extension, &existing)? }))
@@ -663,13 +667,13 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
                 .validate()
                 .map_err(|e| failure(SaveErrorCode::InvalidPath, e))?;
             Ok(
-                json!({ "cards": layout.cards, "media": layout.media, "collections": layout.collections }),
+                json!({ "cards": layout.elements, "media": layout.media, "collections": layout.collections }),
             )
         }
         CoreCommand::DetectLayout {
             stored,
             empty,
-            cards: _,
+            elements: _,
             media: _,
             collections: _,
         } => {
@@ -687,28 +691,28 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
         }
         CoreCommand::Collection { slug, saved_at } => {
             validate_slug(&slug).map_err(|e| failure(SaveErrorCode::InvalidPath, e))?;
-            let mut block = build_capture(&CaptureRequest {
+            let mut element = build_capture(&CaptureRequest {
                 slug,
-                block_type: "link".into(),
+                frontmatter_type: "link".into(),
                 saved_at,
                 ..Default::default()
             })?;
-            block.frontmatter.block_type = BlockType::Channel;
-            Ok(json!({ "markdown": serialize_block(&block) }))
+            element.frontmatter.frontmatter_type = FrontmatterType::Channel;
+            Ok(json!({ "markdown": serialize_element(&element) }))
         }
         CoreCommand::Inspect { slug, markdown } => {
             // Read the way the index reads: a note Obsidian accepts counts,
             // with or without Mine's own properties.
             let epoch = DateTime::new("1970-01-01T00:00:00Z")
                 .map_err(|e| failure(SaveErrorCode::InvalidRequest, e))?;
-            let block = crate::domain::block::parse_markdown_document(&slug, &markdown, epoch)
+            let element = crate::domain::element::parse_markdown_document(&slug, &markdown, epoch)
                 .map_err(|e| failure(SaveErrorCode::InvalidRequest, e))?
-                .block;
+                .element;
             Ok(json!({
-                "collection": block.frontmatter.block_type == BlockType::Channel,
-                "position": block.frontmatter.position,
-                "saved_at": crate::domain::block::written_saved_at(&markdown).map(|time| time.as_str().to_string()),
-                "collections": block.frontmatter.tags,
+                "collection": element.frontmatter.frontmatter_type == FrontmatterType::Channel,
+                "position": element.frontmatter.position,
+                "saved_at": crate::domain::element::written_saved_at(&markdown).map(|time| time.as_str().to_string()),
+                "collections": element.frontmatter.tags,
             }))
         }
         CoreCommand::Collections { pages, memberships, order } => {
@@ -759,8 +763,8 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
         CoreCommand::MediaFailure { url, failure } => Ok(json!({
             "reason": crate::page_files::media_failure_reason(&crate::page_files::site_of(&url), &failure),
         })),
-        CoreCommand::CardFileRole { block_type, extension } => {
-            Ok(json!(crate::page_files::card_file_role(&block_type, &extension)))
+        CoreCommand::ElementPictureRole { frontmatter_type, extension } => {
+            Ok(json!(crate::page_files::element_picture_role(&frontmatter_type, &extension)))
         }
     }
 }
@@ -887,7 +891,7 @@ mod tests {
     fn request() -> CaptureRequest {
         CaptureRequest {
             slug: "Cards/Example".into(),
-            block_type: "article".into(),
+            frontmatter_type: "article".into(),
             title: Some("Example".into()),
             body: "Text".into(),
             saved_at: "2026-08-31T12:00:00Z".into(),
@@ -911,20 +915,20 @@ mod tests {
     fn capture_writes_no_source_even_when_a_client_sends_one() {
         let json = r#"{"slug":"Cards/Example","block_type":"article","body":"Text","saved_at":"2026-09-27T22:25:11","source":"web-clipper","title":null,"description":null,"url":null,"file":null,"thumbnail":null,"width":null,"height":null,"author":null}"#;
         let input: CaptureRequest = serde_json::from_str(json).expect("an old client's request still parses");
-        let block = build_capture(&input).expect("capture");
-        assert_eq!(block.frontmatter.source, None);
-        assert!(!crate::domain::block::serialize_block(&block).contains("source:"));
-        assert_eq!(block.frontmatter.saved_at.as_str(), "2026-09-27T22:25:11");
+        let element = build_capture(&input).expect("capture");
+        assert_eq!(element.frontmatter.source, None);
+        assert!(!crate::domain::element::serialize_element(&element).contains("source:"));
+        assert_eq!(element.frontmatter.saved_at.as_str(), "2026-09-27T22:25:11");
     }
     #[test]
     fn desktop_capture_preserves_body_and_ignores_the_obsolete_declared_type() {
         let mut input = request();
         input.intent = CaptureIntent::Desktop;
-        input.block_type = "unknown legacy value".into();
+        input.frontmatter_type = "unknown legacy value".into();
         input.body = "A pasted quote".into();
-        let block = build_capture(&input).expect("local content is authoritative");
-        assert_eq!(block.body, "A pasted quote");
-        assert_eq!(block.frontmatter.title, None);
+        let element = build_capture(&input).expect("local content is authoritative");
+        assert_eq!(element.body, "A pasted quote");
+        assert_eq!(element.frontmatter.title, None);
         input.body.clear();
         input.url = Some("https://example.com".into());
         assert!(build_capture(&input)
@@ -942,9 +946,9 @@ mod tests {
         let mut input = request();
         input.intent = CaptureIntent::Manual;
         input.body.clear();
-        let block = build_capture(&input).expect("title-only CLI creation remains valid");
-        assert_eq!(block.body, "# Example");
-        assert_eq!(block.frontmatter.title, None);
+        let element = build_capture(&input).expect("title-only CLI creation remains valid");
+        assert_eq!(element.body, "# Example");
+        assert_eq!(element.frontmatter.title, None);
         input.body = "# Example\n\nText".into();
         assert_eq!(
             build_capture(&input).expect("existing H1 is retained").body,
@@ -957,9 +961,9 @@ mod tests {
         input.intent = CaptureIntent::Manual;
         input.file = Some("Example.jpg".into());
         input.body.clear();
-        let block = build_capture(&input).expect("media-only CLI capture remains valid");
-        assert!(block.body.is_empty());
-        assert_eq!(block.frontmatter.title, None);
+        let element = build_capture(&input).expect("media-only CLI capture remains valid");
+        assert!(element.body.is_empty());
+        assert_eq!(element.frontmatter.title, None);
     }
     #[test]
     fn web_clip_still_rejects_missing_extracted_content() {
@@ -971,7 +975,7 @@ mod tests {
                 .code,
             SaveErrorCode::MissingContent
         );
-        input.block_type = "image".into();
+        input.frontmatter_type = "image".into();
         assert_eq!(
             build_capture(&input).expect_err("missing image").code,
             SaveErrorCode::MissingMedia
@@ -995,8 +999,8 @@ mod tests {
         );
     }
     #[test]
-    fn capture_uses_body_heading_and_no_card_type_or_title_frontmatter() {
-        let markdown = serialize_block(&build_capture(&request()).expect("valid fixture"));
+    fn capture_uses_body_heading_and_no_element_type_or_title_frontmatter() {
+        let markdown = serialize_element(&build_capture(&request()).expect("valid fixture"));
         assert!(markdown.contains("# Example\n\nText"));
         assert!(!markdown.contains("type:"));
         assert!(!markdown.contains("title:"));
@@ -1009,7 +1013,7 @@ mod tests {
             build_capture(&input).expect_err("empty article").code,
             SaveErrorCode::MissingContent
         );
-        input.block_type = "image".into();
+        input.frontmatter_type = "image".into();
         assert_eq!(
             build_capture(&input).expect_err("missing image").code,
             SaveErrorCode::MissingMedia

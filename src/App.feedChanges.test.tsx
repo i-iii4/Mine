@@ -11,7 +11,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter } from "react-router";
 import type {
   GridSnapshot,
-  LightBlock,
+  LightElement,
   TabLocation,
   TaxonomySnapshot,
   VaultOpenResult,
@@ -25,7 +25,7 @@ import { AppWithVault } from "./App";
 /// The space the page reads: the feed of Everything in its order, and every
 /// command the page sent.
 const space = vi.hoisted(() => ({
-  cards: [] as LightBlock[],
+  cards: [] as LightElement[],
   generation: 1,
   calls: [] as Array<{ command: string; args: Record<string, unknown>; at: number }>,
   /// When the last command that changes the space answered.
@@ -35,36 +35,36 @@ const space = vi.hoisted(() => ({
   /// When the feed last drew each card's row, by slug.
   drawn: new Map<string, { row: string; at: number }>(),
   /// The list the feed was last handed.
-  list: [] as LightBlock[],
+  list: [] as LightElement[],
   /// The card the feed's commands act on.
   chosen: "",
 }));
 
 const PAGE_SIZE = 200;
 
-function card(id: number, collections: string[] = []): LightBlock {
+function card(id: number, collections: string[] = []): LightElement {
   return lightBlock({
     id,
     slug: `card-${id}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: `Card ${id}`,
     body: "",
     collections,
   });
 }
 
-function rowOf(block: LightBlock): string {
+function rowOf(block: LightElement): string {
   return `${block.id}:${block.slug}:${block.title ?? ""}:${block.collections.join("+")}`;
 }
 
-/// The backend's feed page (`list_grid_blocks`).
+/// The backend's feed page (`list_grid_elements`).
 function feedPage(offset: number, limit: number): GridSnapshot {
   const blocks = space.cards.slice(offset, offset + limit);
   return {
     generation: space.generation,
-    blocks,
-    total_blocks: space.cards.length,
+    elements: blocks,
+    total_elements: space.cards.length,
     has_more: offset + limit < space.cards.length,
   };
 }
@@ -75,7 +75,7 @@ function feedPage(offset: number, limit: number): GridSnapshot {
 function changed<T>(value: T, cards: number[]) {
   space.generation += 1;
   space.answeredAt = performance.now();
-  return { value, cards };
+  return { value, elements: cards };
 }
 
 function setCollections(slug: string, change: (collections: string[]) => string[]): number[] {
@@ -96,9 +96,9 @@ const TAXONOMY: TaxonomySnapshot = {
     icon: null,
     position: 0,
     created_at: "2026-04-17T00:00:00Z",
-    block_count: 0,
+    element_count: 0,
   }],
-  total_blocks: 0,
+  total_elements: 0,
   memberships: [],
 };
 
@@ -109,24 +109,24 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => {
     invoke: vi.fn(async (command: string, args: Record<string, unknown> = {}) => {
       space.calls.push({ command, args, at: performance.now() });
       switch (command) {
-        case "list_grid_blocks": {
+        case "list_grid_elements": {
           // The page after the place of a card: the card itself may be gone.
           const after = args.after as { slug: string } | null;
           const offset = after === null ? 0 : space.cards.findIndex((block) => block.slug === after.slug) + 1;
           return feedPage(offset, Number(args.limit ?? PAGE_SIZE));
         }
         case "read_feed_changes":
-          return feedPatchOf(space.cards, args.cards as number[], args.end as number | null, {
+          return feedPatchOf(space.cards, args.elements as number[], args.end as number | null, {
             path: "/vault",
             generation: space.generation,
           });
         case "list_taxonomy_snapshot":
-          return { ...TAXONOMY, generation: space.generation, total_blocks: space.cards.length };
+          return { ...TAXONOMY, generation: space.generation, total_elements: space.cards.length };
         case "add_tag":
           return changed(null, setCollections(String(args.slug), (collections) => [...collections, String(args.tag)]));
         case "remove_tag":
           return changed(null, setCollections(String(args.slug), (collections) => collections.filter((tag) => tag !== args.tag)));
-        case "delete_blocks": {
+        case "delete_elements": {
           const slugs = args.slugs as string[];
           const gone = space.cards.filter((block) => slugs.includes(block.slug)).map((block) => block.id);
           space.cards = space.cards.filter((block) => !slugs.includes(block.slug));
@@ -212,7 +212,7 @@ vi.mock("@/components/Grid", async () => {
     onDeleteSelectedBlocks,
     onCardMenuOpenChange,
   }: {
-    blocks: LightBlock[];
+    blocks: LightElement[];
     hasMoreBlocks?: boolean;
     loadingMoreBlocks?: boolean;
     onLoadMoreBlocks?: () => void;
@@ -259,7 +259,7 @@ function shownRows(): string[] {
 }
 
 function feedReads() {
-  return space.calls.filter((call) => call.command === "list_grid_blocks");
+  return space.calls.filter((call) => call.command === "list_grid_elements");
 }
 
 function partialReads() {
@@ -331,7 +331,7 @@ describe("the feed after a change reads only the cards that changed (SPEC_FRONTE
       path: "/vault",
       location: { kind: "everything" } satisfies TabLocation,
       order: "newest",
-      cards: [id],
+      elements: [id],
       // The last card of the 7 000 the page holds: the feed has more.
       end: 7_000,
       reason: "own_command",
@@ -356,7 +356,7 @@ describe("the feed after a change reads only the cards that changed (SPEC_FRONTE
     await waitFor(() => expect(screen.getByTestId("grid-count")).toHaveTextContent("599"));
     expect(feedReads()).toEqual([]);
     expect(partialReads()).toHaveLength(1);
-    expect(partialReads()[0]!.args).toMatchObject({ cards: [250], end: 600, reason: "own_command" });
+    expect(partialReads()[0]!.args).toMatchObject({ elements: [250], end: 600, reason: "own_command" });
     expect(shownRows()).toEqual(fullReadRows());
     expect(screen.getByTestId("grid-more")).toHaveTextContent("true");
   }, 30_000);
@@ -368,11 +368,11 @@ describe("the feed after a change reads only the cards that changed (SPEC_FRONTE
     setCollections("card-40", () => ["beta"]);
     space.cards.unshift(card(5_000));
     space.generation += 1;
-    news({ cards: [40, 5_000] });
+    news({ elements: [40, 5_000] });
     await waitFor(() => expect(screen.getByTestId("grid-count")).toHaveTextContent("601"));
     expect(feedReads()).toEqual([]);
     expect(partialReads()).toHaveLength(1);
-    expect(partialReads()[0]!.args).toMatchObject({ cards: [40, 5_000], end: 600, reason: "news" });
+    expect(partialReads()[0]!.args).toMatchObject({ elements: [40, 5_000], end: 600, reason: "news" });
     expect(screen.getByTestId("grid-head")).toHaveTextContent("5000:card-5000:Card 5000:");
     expect(shownRows()).toEqual(fullReadRows());
 
@@ -381,7 +381,7 @@ describe("the feed after a change reads only the cards that changed (SPEC_FRONTE
     space.calls.length = 0;
     space.cards.splice(10, 1);
     space.generation += 1;
-    news({ cards: null });
+    news({ elements: null });
     const fromFirstCard = () => feedReads().filter((call) => call.args.after === null);
     await waitFor(() => expect(fromFirstCard()).toHaveLength(1), { timeout: 4_000 });
     expect(fromFirstCard()[0]!.args).toMatchObject({ limit: 800, reason: "news" });
@@ -395,7 +395,7 @@ describe("the feed after a change reads only the cards that changed (SPEC_FRONTE
     fireEvent.click(screen.getByRole("button", { name: "Open the card's menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Close the card's menu" }));
     await waitFor(() => expect(partialReads()).toHaveLength(1));
-    expect(partialReads()[0]!.args).toMatchObject({ cards: [77], reason: "card_menu" });
+    expect(partialReads()[0]!.args).toMatchObject({ elements: [77], reason: "element_menu" });
     expect(feedReads()).toEqual([]);
   }, 30_000);
 

@@ -1,4 +1,4 @@
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import {
   normalizeFeedPreviewManifest,
   type NormalizedFeedPreviewManifest,
@@ -95,12 +95,12 @@ export interface CardLayoutDescriptor {
 /// Where a card shows its text (`CardLayoutDescriptor.textShown`).
 export type CardTextShown = "always" | "on-lift" | "never";
 
-export type CardLayoutBlock = Omit<LightBlock, "search_match" | "collections"> & {
-  search_match?: LightBlock["search_match"];
+export type CardLayoutBlock = Omit<LightElement, "search_match" | "collections"> & {
+  search_match?: LightElement["search_match"];
 };
 
-export function getRuntimeCardKind(block: CardLayoutBlock): LightBlock["card_kind"] {
-  const maybeKind = (block as Partial<LightBlock>).card_kind;
+export function getRuntimeCardKind(block: CardLayoutBlock): LightElement["element_kind"] {
+  const maybeKind = (block as Partial<LightElement>).element_kind;
   if (
     maybeKind === "article"
     || maybeKind === "media"
@@ -109,7 +109,7 @@ export function getRuntimeCardKind(block: CardLayoutBlock): LightBlock["card_kin
   ) {
     return maybeKind;
   }
-  if (block.block_type === "channel") {
+  if (block.frontmatter_type === "channel") {
     return "channel";
   }
   if (block.body.trim()) {
@@ -117,13 +117,13 @@ export function getRuntimeCardKind(block: CardLayoutBlock): LightBlock["card_kin
   }
   if (
     block.media_file
-    || block.block_type === "image"
-    || block.block_type === "video"
-    || block.block_type === "file"
+    || block.frontmatter_type === "image"
+    || block.frontmatter_type === "video"
+    || block.frontmatter_type === "file"
   ) {
     return "media";
   }
-  return block.url || block.block_type === "link" ? "link" : "article";
+  return block.url || block.frontmatter_type === "link" ? "link" : "article";
 }
 
 /// The steps of `stripMarkdown`, in order, each a global replace.

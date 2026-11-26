@@ -106,7 +106,7 @@ describe("useGroupSelectionMenu", () => {
       answer = await result.current.act({
         kind: "widget",
         id: "connect.picker",
-        action: { kind: "connect_cards", collection: "beta", connected: true },
+        action: { kind: "connect_elements", collection: "beta", connected: true },
       });
     });
     expect(props.onBatchSetTag).toHaveBeenCalledWith(["one", "two"], "beta", true);

@@ -10,7 +10,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, act } from "@testing-library/react";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 const { cardRenderCounts } = vi.hoisted(() => ({
   cardRenderCounts: new Map<string, number>(),
@@ -39,13 +39,13 @@ const GAP = 32;
 const SHAPES = [[640, 360], [640, 480], [640, 640], [480, 640]] as const;
 
 /** A picture card: its height is its preview's shape, no word widths needed. */
-function picture(id: number, shape = id % SHAPES.length): LightBlock {
+function picture(id: number, shape = id % SHAPES.length): LightElement {
   const [width, height] = SHAPES[shape]!;
   return lightBlock({
     id,
     slug: `block-${id}`,
-    block_type: "image",
-    card_kind: "media",
+    frontmatter_type: "image",
+    element_kind: "media",
     media_file: `image-${id}.jpg`,
     saved_at: "2026-01-01T00:00:00Z",
     width: 1600,
@@ -64,7 +64,7 @@ function picture(id: number, shape = id % SHAPES.length): LightBlock {
 }
 
 /** The height of a row no cache has seen. */
-function freshHeight(block: LightBlock): number {
+function freshHeight(block: LightElement): number {
   return computeCardHeight({ ...block }, getMasonryColumnWidth(FEED_WIDTH, FEED_COLUMN_MIN_WIDTH_PX, GAP), null, "cards");
 }
 
@@ -134,11 +134,11 @@ const BASE_PROPS = {
   onRequestDelete: vi.fn(),
 };
 
-async function show(blocks: LightBlock[]) {
+async function show(blocks: LightElement[]) {
   const view = render(<Grid {...BASE_PROPS} blocks={blocks} />);
   await flushAsync();
   return {
-    update: async (next: LightBlock[]) => {
+    update: async (next: LightElement[]) => {
       await act(async () => {
         view.rerender(<Grid {...BASE_PROPS} blocks={next} />);
       });

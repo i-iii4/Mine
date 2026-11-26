@@ -15,7 +15,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 Где живёт: параметры в [feedDisplay.ts](src/lib/feedDisplay.ts), кнопка и меню
 в [FeedDisplayMenu.tsx](src/components/FeedDisplayMenu.tsx) на штатном
 [dropdown-menu.tsx](src/components/ui/dropdown-menu.tsx), порядок в ядре
-(`FeedOrder`, [block_queries.rs](src-tauri/src/storage/block_queries.rs)),
+(`FeedOrder`, [block_queries.rs](src-tauri/src/storage/element_queries.rs)),
 положение `Show` в описании карточки ([cardLayout.ts](src/lib/cardLayout.ts),
 поля `textShown` и `lifts`), в высоте ([cardHeight.ts](src/lib/cardHeight.ts)) и в
 отрисовке ([Card.tsx](src/components/Card.tsx), одно тело `CardBody`). Замер
@@ -347,8 +347,8 @@ DESIGN_SYSTEM.md, «Плотность интерфейса — настройк
 ## Карта изменений
 
 - Ядро: порядок в запросе ленты и её страниц
-  ([block_queries.rs](src-tauri/src/storage/block_queries.rs)), параметр команды
-  `list_grid_blocks`, перечисление порядка в привязках Specta.
+  ([block_queries.rs](src-tauri/src/storage/element_queries.rs)), параметр команды
+  `list_grid_elements`, перечисление порядка в привязках Specta.
 - Окно: хранилище параметров ленты по образцу `density.ts`; кнопка и панель во
   втором уровне хрома ([MainSecondaryChrome.tsx](src/components/MainSecondaryChrome.tsx));
   порядок в запросе ленты и в ключе кэша маршрута ([App.tsx](src/App.tsx));

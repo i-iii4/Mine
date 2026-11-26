@@ -7,7 +7,7 @@ use unicode_normalization::UnicodeNormalization;
 const FILE_EXTENSIONS: &[&str] = &["md", "pdf", "mp3", "m4a", "wav", "ogg"];
 
 /// Split a link target into the file it names and an Obsidian heading or
-/// block fragment: `Note#Heading` is `Note` and `Heading`. Files saved before
+/// element fragment: `Note#Heading` is `Note` and `Heading`. Files saved before
 /// `#` was kept out of names carry it in the name itself
 /// (`Graph #touchdesigner (video 1).mp4`); a target that still ends in a file
 /// extension after its last `#` is such a name and has no fragment.
@@ -41,8 +41,8 @@ fn names_a_file(target: &str) -> bool {
         .and_then(|ext| ext.to_str())
         .map(str::to_ascii_lowercase)
         .is_some_and(|ext| {
-            crate::domain::block::IMAGE_MEDIA_EXTS.contains(&ext.as_str())
-                || crate::domain::block::VIDEO_MEDIA_EXTS.contains(&ext.as_str())
+            crate::domain::element::IMAGE_MEDIA_EXTS.contains(&ext.as_str())
+                || crate::domain::element::VIDEO_MEDIA_EXTS.contains(&ext.as_str())
                 || FILE_EXTENSIONS.contains(&ext.as_str())
         })
 }
@@ -813,19 +813,19 @@ mod tests {
     fn unique_name_survives_move_and_shortest_path_disambiguates() {
         let index = LinkIndex::new(["A/photo.jpg", "B/photo.jpg", "Moved/Заметка.md"]);
         assert_eq!(
-            index.resolve("Cards/card.md", "Заметка", LinkSyntax::Obsidian),
+            index.resolve("Cards/element.md", "Заметка", LinkSyntax::Obsidian),
             LinkResolution::Resolved("Moved/Заметка.md".into())
         );
         assert_eq!(
             index.resolve(
-                "Cards/card.md",
+                "Cards/element.md",
                 "Old/Заметка#Раздел|Текст",
                 LinkSyntax::Obsidian
             ),
             LinkResolution::Resolved("Moved/Заметка.md".into())
         );
         assert_eq!(
-            index.resolve("Cards/card.md", "photo.jpg", LinkSyntax::Obsidian),
+            index.resolve("Cards/element.md", "photo.jpg", LinkSyntax::Obsidian),
             LinkResolution::Ambiguous(vec!["A/photo.jpg".into(), "B/photo.jpg".into()])
         );
         assert_eq!(
@@ -846,19 +846,19 @@ mod tests {
             "Media/hello world.jpg",
         ]);
         assert_eq!(
-            index.resolve("Notes/card.md", "photo.jpg", LinkSyntax::Markdown),
+            index.resolve("Notes/element.md", "photo.jpg", LinkSyntax::Markdown),
             LinkResolution::Resolved("Notes/photo.jpg".into())
         );
         assert_eq!(
             index.resolve(
-                "Notes/card.md",
+                "Notes/element.md",
                 "../Media/hello%20world.jpg",
                 LinkSyntax::Markdown
             ),
             LinkResolution::Resolved("Media/hello world.jpg".into())
         );
         assert_eq!(
-            index.resolve("Notes/card.md", "../Media/no.jpg", LinkSyntax::Markdown),
+            index.resolve("Notes/element.md", "../Media/no.jpg", LinkSyntax::Markdown),
             LinkResolution::Missing
         );
     }
@@ -905,7 +905,7 @@ mod tests {
     fn bare_name_prefers_exact_root_copy() {
         let index = LinkIndex::new(["photo.jpg", "Media/photo.jpg"]);
         assert_eq!(
-            index.resolve("card.md", "photo.jpg", LinkSyntax::Obsidian),
+            index.resolve("element.md", "photo.jpg", LinkSyntax::Obsidian),
             LinkResolution::Resolved("photo.jpg".into())
         );
         assert_eq!(
@@ -969,7 +969,7 @@ mod tests {
         let actual = "Media/cafe\u{301}.jpg";
         let index = LinkIndex::new([actual]);
         assert_eq!(
-            index.resolve("card.md", "café.jpg", LinkSyntax::Obsidian),
+            index.resolve("element.md", "café.jpg", LinkSyntax::Obsidian),
             LinkResolution::Resolved(actual.into())
         );
     }
@@ -978,7 +978,7 @@ mod tests {
     fn canonically_equal_physical_names_remain_ambiguous() {
         let index = LinkIndex::new(["Media/café.jpg", "Media/cafe\u{301}.jpg"]);
         assert!(matches!(
-            index.resolve("card.md", "Media/café.jpg", LinkSyntax::Obsidian),
+            index.resolve("element.md", "Media/café.jpg", LinkSyntax::Obsidian),
             LinkResolution::Ambiguous(_)
         ));
         assert_eq!(index.shortest_link("Media/café.jpg", false), None);
@@ -1044,7 +1044,7 @@ mod tests {
     }
 
     /// Resolving among the notes a target names gives the answer of the
-    /// whole space: the candidate lookup of card associations depends on it.
+    /// whole space: the candidate lookup of element associations depends on it.
     #[test]
     fn resolution_among_named_candidates_equals_resolution_among_all_notes() {
         let notes = [

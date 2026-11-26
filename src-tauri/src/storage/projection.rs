@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::storage::index::{self, LightBlock};
+use crate::storage::index::{self, LightElement};
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, specta::Type,
@@ -24,48 +24,48 @@ impl std::fmt::Display for ProjectionRevision {
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct GridSnapshot {
     pub generation: ProjectionRevision,
-    pub blocks: Vec<LightBlock>,
-    pub total_blocks: usize,
+    pub elements: Vec<LightElement>,
+    pub total_elements: usize,
     pub has_more: bool,
 }
 
-/// The named cards as the feed of a place holds them now: what a page that
-/// knows which cards changed reads instead of the whole feed
+/// The named elements as the feed of a place holds them now: what a page that
+/// knows which elements changed reads instead of the whole feed
 /// (SPEC_STORAGE.md, «Частичное чтение ленты»).
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct FeedPatch {
     pub path: String,
     pub generation: ProjectionRevision,
-    /// The named cards that stand in the feed within the page's range, in
-    /// feed order. A named card that is not here left the page's list.
-    pub rows: Vec<crate::storage::block_queries::FeedPatchRow>,
-    pub total_blocks: usize,
-    /// Whether the feed holds cards after the page's range.
+    /// The named elements that stand in the feed within the page's range, in
+    /// feed order. A named element that is not here left the page's list.
+    pub rows: Vec<crate::storage::element_queries::FeedPatchRow>,
+    pub total_elements: usize,
+    /// Whether the feed holds elements after the page's range.
     pub has_more: bool,
-    /// The page's last card is not in the feed, so its range cannot be told:
+    /// The page's last element is not in the feed, so its range cannot be told:
     /// the page reads the feed in full.
     pub range_lost: bool,
 }
 
-/// Read the cards `cards` of the feed of `location`, their places, the
-/// revision and the totals under one snapshot. `end` is the last card the
-/// page holds that is not among `cards`; `None` when it holds the whole feed.
+/// Read the elements `elements` of the feed of `location`, their places, the
+/// revision and the totals under one snapshot. `end` is the last element the
+/// page holds that is not among `elements`; `None` when it holds the whole feed.
 pub fn read_feed_patch(
     conn: &Connection,
     path: String,
     location: &crate::domain::windows::TabLocation,
-    order: crate::storage::block_queries::FeedOrder,
-    cards: &[i64],
+    order: crate::storage::element_queries::FeedOrder,
+    elements: &[i64],
     end: Option<i64>,
 ) -> Result<FeedPatch> {
     read_projection_snapshot(conn, |conn, generation| {
         let patch =
-            crate::storage::block_queries::feed_patch_rows(conn, location, order, cards, end)?;
+            crate::storage::element_queries::feed_patch_rows(conn, location, order, elements, end)?;
         Ok(FeedPatch {
             path,
             generation,
             rows: patch.rows,
-            total_blocks: index::count_grid_blocks(conn)?,
+            total_elements: index::count_grid_elements(conn)?,
             has_more: patch.has_more,
             range_lost: patch.range_lost,
         })
@@ -128,24 +128,24 @@ pub fn read_projection_snapshot<T>(
 pub fn read_grid_snapshot(
     conn: &Connection,
     location: &crate::domain::windows::TabLocation,
-    after: Option<&crate::storage::block_queries::FeedPageToken>,
+    after: Option<&crate::storage::element_queries::FeedPageToken>,
     limit: usize,
-    order: crate::storage::block_queries::FeedOrder,
+    order: crate::storage::element_queries::FeedOrder,
 ) -> Result<GridSnapshot> {
     read_projection_snapshot(conn, |conn, generation| {
-        let total_blocks = index::count_grid_blocks(conn)?;
-        let (blocks, has_more) = crate::storage::block_queries::list_feed_page(
+        let total_elements = index::count_grid_elements(conn)?;
+        let (elements, has_more) = crate::storage::element_queries::list_feed_page(
             conn,
             location,
             after,
             limit,
             order,
-            total_blocks,
+            total_elements,
         )?;
         Ok(GridSnapshot {
             generation,
-            blocks,
-            total_blocks,
+            elements,
+            total_elements,
             has_more,
         })
     })
@@ -154,14 +154,14 @@ pub fn read_grid_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
+    use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
     use crate::storage::{db, index};
 
-    fn block(slug: &str) -> Block {
-        Block {
+    fn element(slug: &str) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: None,
                 description: None,
                 url: None,
@@ -184,70 +184,70 @@ mod tests {
     }
 
     #[test]
-    fn block_and_preview_writes_advance_the_persisted_generation() {
+    fn element_and_preview_writes_advance_the_persisted_generation() {
         let conn = db::open_memory().unwrap();
         assert_eq!(current_generation(&conn).unwrap(), ProjectionRevision(0));
 
-        index::upsert_block(&conn, &block("one"), None).unwrap();
+        index::upsert_element(&conn, &element("one"), None).unwrap();
         let after_insert = current_generation(&conn).unwrap();
         assert!(after_insert > ProjectionRevision(0));
 
         conn.execute(
-            "UPDATE blocks SET preview_state = 'ready' WHERE slug = 'one'",
+            "UPDATE elements SET preview_state = 'ready' WHERE slug = 'one'",
             [],
         )
         .unwrap();
         let after_preview = current_generation(&conn).unwrap();
         assert!(after_preview > after_insert);
 
-        index::remove_block(&conn, "one").unwrap();
+        index::remove_element(&conn, "one").unwrap();
         assert!(current_generation(&conn).unwrap() > after_preview);
     }
 
-    /// The partial read of a card whose preview became ready gives the row a
-    /// full read gives, at the newer revision; a card that is gone is not
+    /// The partial read of an element whose preview became ready gives the row a
+    /// full read gives, at the newer revision; an element that is gone is not
     /// answered.
     #[test]
     fn feed_patch_matches_the_feed_and_tracks_readiness() {
         use crate::domain::windows::TabLocation;
-        use crate::storage::block_queries::FeedOrder;
+        use crate::storage::element_queries::FeedOrder;
 
         let conn = db::open_memory().unwrap();
-        index::upsert_block(&conn, &block("one"), None).unwrap();
-        index::upsert_block(&conn, &block("other"), None).unwrap();
+        index::upsert_element(&conn, &element("one"), None).unwrap();
+        index::upsert_element(&conn, &element("other"), None).unwrap();
         let one: i64 = conn
-            .query_row("SELECT id FROM blocks WHERE slug = 'one'", [], |row| row.get(0))
+            .query_row("SELECT id FROM elements WHERE slug = 'one'", [], |row| row.get(0))
             .unwrap();
-        let cards = [one, one, 9_999];
+        let elements = [one, one, 9_999];
         let read = |conn: &Connection| {
-            read_feed_patch(conn, "/vault".into(), &TabLocation::Everything, FeedOrder::Newest, &cards, None)
+            read_feed_patch(conn, "/vault".into(), &TabLocation::Everything, FeedOrder::Newest, &elements, None)
                 .unwrap()
         };
         let before = read(&conn);
         assert_eq!(before.rows.len(), 1);
-        assert!(before.rows[0].block.preview_manifest.is_none());
-        conn.execute("UPDATE blocks SET preview_state = 'ready', preview_manifest = '{}' WHERE slug = 'one'", []).unwrap();
+        assert!(before.rows[0].element.preview_manifest.is_none());
+        conn.execute("UPDATE elements SET preview_state = 'ready', preview_manifest = '{}' WHERE slug = 'one'", []).unwrap();
         let after = read(&conn);
         assert!(after.generation > before.generation);
         assert_eq!(after.path, "/vault");
-        assert_eq!(after.total_blocks, 2);
+        assert_eq!(after.total_elements, 2);
         let full = read_grid_snapshot(&conn, &TabLocation::Everything, None, 20, FeedOrder::Newest).unwrap();
-        assert_eq!(&after.rows[0].block, full.blocks.iter().find(|row| row.slug == "one").unwrap());
-        assert_eq!(after.rows[0].block.preview_manifest.as_deref(), Some("{}"));
-        index::remove_block(&conn, "one").unwrap();
+        assert_eq!(&after.rows[0].element, full.elements.iter().find(|row| row.slug == "one").unwrap());
+        assert_eq!(after.rows[0].element.preview_manifest.as_deref(), Some("{}"));
+        index::remove_element(&conn, "one").unwrap();
         assert!(read(&conn).rows.is_empty());
     }
 
     #[test]
     fn grid_snapshot_carries_the_committed_generation() {
         let conn = db::open_memory().unwrap();
-        index::upsert_block(&conn, &block("one"), None).unwrap();
+        index::upsert_element(&conn, &element("one"), None).unwrap();
 
-        let snapshot = read_grid_snapshot(&conn, &crate::domain::windows::TabLocation::Everything, None, 20, crate::storage::block_queries::FeedOrder::Newest).unwrap();
+        let snapshot = read_grid_snapshot(&conn, &crate::domain::windows::TabLocation::Everything, None, 20, crate::storage::element_queries::FeedOrder::Newest).unwrap();
 
         assert_eq!(snapshot.generation, current_generation(&conn).unwrap());
-        assert_eq!(snapshot.total_blocks, 1);
-        assert_eq!(snapshot.blocks[0].slug, "one");
+        assert_eq!(snapshot.total_elements, 1);
+        assert_eq!(snapshot.elements[0].slug, "one");
         assert!(!snapshot.has_more);
     }
 
@@ -256,7 +256,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("projection.db");
         let writer = db::open_or_create(&db_path).unwrap();
-        index::upsert_block(&writer, &block("one"), None).unwrap();
+        index::upsert_element(&writer, &element("one"), None).unwrap();
         drop(writer);
 
         let reader = db::open_read_only(&db_path).unwrap();
@@ -266,15 +266,15 @@ mod tests {
         let writer_thread = std::thread::spawn(move || {
             read_started_rx.recv().unwrap();
             let writer = db::open_or_create(&writer_path).unwrap();
-            index::upsert_block(&writer, &block("two"), None).unwrap();
+            index::upsert_element(&writer, &element("two"), None).unwrap();
             write_done_tx.send(()).unwrap();
         });
 
         let (revision, before, after) = read_projection_snapshot(&reader, |conn, revision| {
-            let before = index::count_grid_blocks(conn)?;
+            let before = index::count_grid_elements(conn)?;
             read_started_tx.send(()).unwrap();
             write_done_rx.recv().unwrap();
-            let after = index::count_grid_blocks(conn)?;
+            let after = index::count_grid_elements(conn)?;
             Ok((revision, before, after))
         })
         .unwrap();
@@ -283,6 +283,6 @@ mod tests {
         assert_eq!((before, after), (1, 1));
         let latest = db::open_read_only(&db_path).unwrap();
         assert!(current_generation(&latest).unwrap() > revision);
-        assert_eq!(index::count_grid_blocks(&latest).unwrap(), 2);
+        assert_eq!(index::count_grid_elements(&latest).unwrap(), 2);
     }
 }

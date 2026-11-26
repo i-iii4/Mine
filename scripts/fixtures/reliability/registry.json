@@ -708,7 +708,7 @@
         "src-tauri/src/storage/file_identity.rs",
         "src-tauri/src/commands/vault.rs",
         "src-tauri/src/commands/state.rs",
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/commands/freshness.rs",
         "src-tauri/src/commands/channels.rs",
         "src-tauri/src/commands/tags.rs",
@@ -726,7 +726,7 @@
         "src-tauri/src/storage/db.rs",
         "src-tauri/src/storage/file_identity.rs",
         "src-tauri/src/commands/vault.rs",
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/commands/freshness.rs",
         "src-tauri/src/commands/tags.rs",
         "src-tauri/src/commands/thumbnails.rs",
@@ -1120,7 +1120,7 @@
     },
     {
       "paths": [
-        "src-tauri/src/storage/block_queries.rs",
+        "src-tauri/src/storage/element_queries.rs",
         "src-tauri/src/storage/projection.rs",
         "src-tauri/src/storage/cold_space_audit.rs"
       ],
@@ -1268,13 +1268,13 @@
         "mine-core/src/domain/markdown.rs",
         "mine-core/src/domain/source_patch.rs",
         "src-tauri/src/cli.rs",
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/commands/settings.rs",
         "src-tauri/src/storage/source_mutation.rs"
       ],
       "requirement": "SPEC_AUDIT_FIXES.md#### Б1. Файлы и связи",
       "tests": [
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/storage/source_mutation.rs",
         "src-tauri/src/commands/settings.rs",
         "src-tauri/src/cli.rs",
@@ -1417,11 +1417,11 @@
     {
       "paths": [
         "mine-core/src/domain/markdown_link.rs",
-        "mine-core/src/domain/block.rs",
+        "mine-core/src/domain/element.rs",
         "mine-core/src/domain/markdown.rs",
         "mine-core/src/links.rs",
         "mine-core/src/domain/article_audio.rs",
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/commands/settings.rs",
         "src-tauri/src/source_video_download.rs",
         "src-tauri/src/storage/source_mutation.rs",
@@ -1432,10 +1432,10 @@
       "requirement": "SPEC_AUDIT_FIXES.md#### В1. Файлы и ссылки",
       "tests": [
         "mine-core/src/domain/markdown_link.rs",
-        "mine-core/src/domain/block.rs",
+        "mine-core/src/domain/element.rs",
         "mine-core/src/domain/markdown.rs",
         "mine-core/src/links.rs",
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/commands/settings.rs",
         "src-tauri/src/source_video_download.rs",
         "src-tauri/src/storage/source_mutation.rs",
@@ -2395,27 +2395,27 @@
     },
     {
       "paths": [
-        "mine-core/src/domain/card_association.rs",
+        "mine-core/src/domain/element_association.rs",
         "mine-core/src/links.rs",
-        "src-tauri/src/domain/card_association.rs",
+        "src-tauri/src/domain/element_association.rs",
         "src-tauri/src/domain/vault.rs",
-        "src-tauri/src/storage/card_associations.rs",
+        "src-tauri/src/storage/element_associations.rs",
         "src-tauri/src/storage/index.rs",
-        "src-tauri/src/storage/block_queries.rs",
+        "src-tauri/src/storage/element_queries.rs",
         "src-tauri/src/storage/migrations.rs",
         "src-tauri/src/storage/projection.rs",
         "src-tauri/src/storage/cold_space_audit.rs",
-        "src-tauri/src/commands/card_associations.rs",
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/element_associations.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/commands/effects.rs",
         "src-tauri/src/commands/vault.rs",
         "src-tauri/src/lib.rs"
       ],
       "requirement": "SPEC_ELEMENT_ASSOCIATIONS.md### Модель данных",
       "tests": [
-        "mine-core/src/domain/card_association.rs",
+        "mine-core/src/domain/element_association.rs",
         "mine-core/src/links.rs",
-        "src-tauri/src/storage/card_associations.rs",
+        "src-tauri/src/storage/element_associations.rs",
         "src-tauri/src/storage/migrations.rs",
         "src-tauri/src/commands/effects.rs",
         "src-tauri/src/storage/cold_space_audit.rs",
@@ -2471,13 +2471,13 @@
     {
       "paths": [
         "src-tauri/src/markdown_selection.rs",
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/lib.rs"
       ],
       "requirement": "SPEC_TEXT_SELECTION_EXTRACTION.md### Удаление выделенного текста",
       "tests": [
         "src-tauri/src/markdown_selection.rs",
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/lib.rs"
       ],
       "command": "test:rust"
@@ -2650,13 +2650,13 @@
         "src-tauri/src/bin/native_host.rs",
         "src-tauri/src/cli.rs",
         "src-tauri/src/cli_mutations.rs",
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/commands/channels.rs",
         "src-tauri/src/commands/state.rs",
         "src-tauri/src/commands/tags.rs",
         "src-tauri/src/import/importer.rs",
         "src-tauri/src/mcp.rs",
-        "src-tauri/src/storage/block_queries.rs",
+        "src-tauri/src/storage/element_queries.rs",
         "src-tauri/src/storage/channel_index.rs",
         "src-tauri/src/storage/graph.rs",
         "src-tauri/src/storage/index.rs",
@@ -2669,7 +2669,7 @@
         "src-tauri/src/storage/index.rs",
         "src-tauri/src/commands/tags.rs",
         "src-tauri/src/commands/channels.rs",
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/cli.rs",
         "src-tauri/src/cli_mutations.rs",
         "src-tauri/src/mcp.rs",
@@ -2889,15 +2889,15 @@
     },
     {
       "paths": [
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/commands/settings.rs",
         "src-tauri/src/commands/effects.rs",
-        "src-tauri/src/storage/block_queries.rs",
+        "src-tauri/src/storage/element_queries.rs",
         "src-tauri/src/lib.rs"
       ],
       "requirement": "SPEC_GROUP_SELECTION.md#### Удаление",
       "tests": [
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/commands/effects.rs"
       ],
       "command": "test:rust"
@@ -4923,12 +4923,12 @@
     },
     {
       "paths": [
-        "mine-core/src/domain/block.rs",
+        "mine-core/src/domain/element.rs",
         "mine-core/src/save.rs"
       ],
       "requirement": "SPEC_CLIPPER.md##### Название страницы",
       "tests": [
-        "mine-core/src/domain/block.rs",
+        "mine-core/src/domain/element.rs",
         "mine-core/src/save.rs"
       ],
       "command": "test:rust"
@@ -5255,14 +5255,14 @@
     },
     {
       "paths": [
-        "src-tauri/src/domain/block.rs",
+        "src-tauri/src/domain/element.rs",
         "src-tauri/src/storage/index.rs",
         "src-tauri/src/storage/thumbnails.rs",
-        "src-tauri/src/commands/blocks.rs"
+        "src-tauri/src/commands/elements.rs"
       ],
       "requirement": "SPEC_ELEMENT_MERGE.md#### Preview Tiles",
       "tests": [
-        "src-tauri/src/commands/blocks.rs",
+        "src-tauri/src/commands/elements.rs",
         "src-tauri/src/storage/index.rs"
       ],
       "command": "test:rust"
@@ -6282,14 +6282,14 @@
         "mine-core/src/domain/collection_order.rs",
         "mine-core/src/domain/collection.rs",
         "mine-core/src/domain/channel.rs",
-        "mine-core/src/domain/block.rs"
+        "mine-core/src/domain/element.rs"
       ],
       "requirement": "SPEC_COLLECTION_ORDER.md#### КП4. Правило порядка (ядро)",
       "tests": [
         "mine-core/src/domain/collection_order.rs",
         "mine-core/src/domain/collection.rs",
         "mine-core/src/domain/channel.rs",
-        "mine-core/src/domain/block.rs",
+        "mine-core/src/domain/element.rs",
         "mine-core/src/save.rs"
       ],
       "command": "test:rust"
@@ -6391,6 +6391,139 @@
       "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН9. Проверка, которая не даёт слову вернуться",
       "tests": [
         "scripts/element-naming.test.mjs"
+      ]
+    },
+    {
+      "command": "test:rust",
+      "paths": [
+        "mine-core/src/legacy_names.rs",
+        "mine-core/src/legacy_names/tests.rs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН5. Данные на диске, в настройках и в протоколах",
+      "tests": [
+        "mine-core/src/legacy_names/tests.rs",
+        "src-tauri/src/domain/windows.rs",
+        "src-tauri/src/source_video_download.rs",
+        "src-tauri/src/commands/vault.rs",
+        "src-tauri/src/storage/index.rs"
+      ]
+    },
+    {
+      "command": "test:rust",
+      "paths": [
+        "mine-core/src/domain/search.rs",
+        "mine-core/src/domain/tag.rs",
+        "src-tauri/src/tooling/migrate_body_to_wikilinks.rs",
+        "src-tauri/src/tooling/migrate_collections_to_wikilinks.rs",
+        "src-tauri/src/tooling/migrate_primary_file_to_wikilinks.rs",
+        "src-tauri/src/storage/clipper_connection.rs",
+        "src-tauri/src/storage/cloud_waits.rs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "mine-core/src/domain/search.rs",
+        "mine-core/src/domain/tag.rs",
+        "src-tauri/src/tooling/migrate_body_to_wikilinks.rs",
+        "src-tauri/src/tooling/migrate_collections_to_wikilinks.rs",
+        "src-tauri/src/tooling/migrate_primary_file_to_wikilinks.rs",
+        "src-tauri/src/storage/clipper_connection.rs",
+        "src-tauri/src/storage/cloud_waits.rs"
+      ]
+    },
+    {
+      "command": "test:rust",
+      "paths": [
+        "src-tauri/src/commands/clipboard.rs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "src-tauri/src/lib.rs"
+      ]
+    },
+    {
+      "command": "test:rust",
+      "paths": [
+        "src-tauri/src/import/arena_api.rs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "src-tauri/src/import/importer.rs"
+      ]
+    },
+    {
+      "command": "test:frontend",
+      "paths": [
+        "src/components/MeasureCard.tsx"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "src/components/MeasureCard.test.tsx"
+      ]
+    },
+    {
+      "command": "test:frontend",
+      "paths": [
+        "src/components/graph/linkStyle.test.ts",
+        "src/components/graph/physics.test.ts",
+        "src/components/graph/zoom.test.ts",
+        "src/lib/pasteImport.test.ts",
+        "src/lib/pasteImport.ts",
+        "src/lib/cardHeightDrift.ts"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "src/components/graph/linkStyle.test.ts",
+        "src/components/graph/physics.test.ts",
+        "src/components/graph/zoom.test.ts",
+        "src/lib/pasteImport.test.ts",
+        "src/lib/cardHeightDrift.test.ts"
+      ]
+    },
+    {
+      "command": "test:cold-space",
+      "paths": [
+        "src/dev/ColdSpaceAuditRoute.tsx"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "scripts/cold-space-browser-audit.mjs"
+      ]
+    },
+    {
+      "command": "test:startup-packaging",
+      "paths": [
+        "scripts/startup-performance-acceptance.mjs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "scripts/startup-packaging.test.mjs"
+      ]
+    },
+    {
+      "command": "test:frontend",
+      "paths": [
+        "src/lib/displayTitle.ts",
+        "src/lib/mediaDimensions.ts",
+        "src/lib/searchHighlight.tsx",
+        "src/lib/displayTitle.test.ts",
+        "src/lib/mediaDimensions.test.ts",
+        "src/lib/searchHighlight.test.tsx"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "src/lib/displayTitle.test.ts",
+        "src/lib/mediaDimensions.test.ts",
+        "src/lib/searchHighlight.test.tsx"
+      ]
+    },
+    {
+      "command": "test:article-audio",
+      "paths": [
+        "src-tauri/src/commands/article_audio_desktop.rs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
+      "tests": [
+        "src-tauri/src/commands/article_audio.rs"
       ]
     }
   ],

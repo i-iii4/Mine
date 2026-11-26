@@ -22,7 +22,7 @@ pub enum YoutubeEmbedError {
     Server(String),
 }
 
-/// Lazily started loopback server. Nothing listens until the first card with
+/// Lazily started loopback server. Nothing listens until the first element with
 /// a YouTube source asks for its player address.
 #[derive(Default)]
 pub struct YoutubeEmbedServer {
@@ -30,7 +30,7 @@ pub struct YoutubeEmbedServer {
 }
 
 impl YoutubeEmbedServer {
-    /// The address of the wrapper page for the card's source URL.
+    /// The address of the wrapper page for the element's source URL.
     ///
     /// # Errors
     /// The URL is not a supported YouTube source, or the server cannot bind.
@@ -234,7 +234,7 @@ mod tests {
         let html = wrapper_html("9KDDhAOyv9k", 4321);
         // `enablejsapi=1` lets a hidden tab pause the player (SPEC_TABS.md, В41).
         assert!(html.contains(r#"src="https://www.youtube.com/embed/9KDDhAOyv9k?playsinline=1&amp;enablejsapi=1&amp;origin=http://localhost:4321""#));
-        assert!(!html.contains("autoplay=1"), "opening a card must not start the video");
+        assert!(!html.contains("autoplay=1"), "opening an element must not start the video");
         assert!(html.contains(r#"referrerpolicy="strict-origin-when-cross-origin""#));
         assert!(html.contains("allowfullscreen"));
     }

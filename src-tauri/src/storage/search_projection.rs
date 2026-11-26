@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::storage::index::LightBlock;
+use crate::storage::index::LightElement;
 use crate::storage::{projection, search_engine};
 
 #[derive(
@@ -27,7 +27,7 @@ pub struct SearchPageToken {
 pub struct SearchSnapshot {
     pub generation: projection::ProjectionRevision,
     pub search_generation: SearchRevision,
-    pub blocks: Vec<LightBlock>,
+    pub elements: Vec<LightElement>,
     pub has_more: bool,
     pub next_cursor: Option<SearchPageToken>,
     pub cursor_reset: bool,
@@ -105,7 +105,7 @@ pub fn read_search_snapshot_observed(
         let offset = cursor
             .filter(|_| cursor_matches)
             .map_or(0, |token| token.offset);
-        let (blocks, has_more) = search_engine::search_grid_blocks_prepared(
+        let (elements, has_more) = search_engine::search_grid_elements_prepared(
             conn,
             tag,
             offset,
@@ -116,14 +116,14 @@ pub fn read_search_snapshot_observed(
         let next_cursor = has_more.then(|| SearchPageToken {
             projection_revision: generation,
             search_revision: search_generation,
-            offset: offset.saturating_add(blocks.len()),
+            offset: offset.saturating_add(elements.len()),
             query_fingerprint,
         });
 
         Ok(SearchSnapshot {
             generation,
             search_generation,
-            blocks,
+            elements,
             has_more,
             next_cursor,
             cursor_reset,
@@ -158,14 +158,14 @@ fn search_query_fingerprint(tag: Option<&str>, query: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
+    use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
     use crate::storage::{db, index};
 
-    fn block(slug: &str) -> Block {
-        Block {
+    fn element(slug: &str) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: Some(format!("Search {slug}")),
                 description: None,
                 url: None,
@@ -190,7 +190,7 @@ mod tests {
     fn seeded_connection() -> Connection {
         let conn = db::open_memory().unwrap();
         for slug in ["alpha", "beta", "gamma"] {
-            index::upsert_block(&conn, &block(slug), None).unwrap();
+            index::upsert_element(&conn, &element(slug), None).unwrap();
         }
         conn
     }
@@ -206,12 +206,12 @@ mod tests {
         assert!(!second.cursor_reset);
         assert_eq!(second.generation, first.generation);
         assert_eq!(second.search_generation, first.search_generation);
-        assert_eq!(first.blocks.len(), 2);
-        assert_eq!(second.blocks.len(), 1);
+        assert_eq!(first.elements.len(), 2);
+        assert_eq!(second.elements.len(), 1);
         assert!(first
-            .blocks
+            .elements
             .iter()
-            .all(|block| !second.blocks.iter().any(|next| next.slug == block.slug)));
+            .all(|element| !second.elements.iter().any(|next| next.slug == element.slug)));
     }
 
     #[test]
@@ -239,7 +239,7 @@ mod tests {
         assert!(restarted.cursor_reset);
         assert_eq!(restarted.generation, first.generation);
         assert!(restarted.search_generation > first.search_generation);
-        assert_eq!(restarted.blocks[0].slug, first.blocks[0].slug);
+        assert_eq!(restarted.elements[0].slug, first.elements[0].slug);
     }
 
     #[test]
@@ -247,28 +247,28 @@ mod tests {
         let conn = seeded_connection();
         let first = read_search_snapshot(&conn, None, "searchable", 1, None).unwrap();
         let cursor = first.next_cursor.clone().unwrap();
-        index::upsert_block(&conn, &block("delta"), None).unwrap();
+        index::upsert_element(&conn, &element("delta"), None).unwrap();
 
         let restarted = read_search_snapshot(&conn, None, "searchable", 1, Some(&cursor)).unwrap();
 
         assert!(restarted.cursor_reset);
         assert!(restarted.generation > first.generation);
-        assert_eq!(restarted.blocks.len(), 1);
+        assert_eq!(restarted.elements.len(), 1);
     }
 
     #[test]
     fn a_sync_rolled_back_with_its_snapshot_is_redone_by_the_next_search() {
-        // Б2.5: a search that synced an edited card and then failed rolls
+        // Б2.5: a search that synced an edited element and then failed rolls
         // the new chunks back; the next search must write them again rather
         // than trust that this process already synced them.
         let dir = tempfile::tempdir().unwrap();
         let conn = db::open_or_create(&dir.path().join("index.db")).unwrap();
-        let mut edited = block("alpha");
-        index::upsert_block(&conn, &edited, None).unwrap();
+        let mut edited = element("alpha");
+        index::upsert_element(&conn, &edited, None).unwrap();
         read_search_snapshot(&conn, None, "searchable", 5, None).unwrap();
 
         edited.body = "rewritten lighthouse passage".to_string();
-        index::upsert_block(&conn, &edited, None).unwrap();
+        index::upsert_element(&conn, &edited, None).unwrap();
         // The step after the sync fails inside the snapshot: its search
         // revision cannot be read.
         conn.execute("UPDATE search_state SET revision = -1000000 WHERE singleton = 1", [])
@@ -296,7 +296,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let index = dir.path().join("index.db");
         let writer = db::open_or_create(&index).unwrap();
-        index::upsert_block(&writer, &block("alpha"), None).unwrap();
+        index::upsert_element(&writer, &element("alpha"), None).unwrap();
         let conn = db::open_or_create(&index).unwrap();
         conn.busy_timeout(std::time::Duration::from_millis(20)).unwrap();
         let synced_revision = |conn: &Connection| -> Option<i64> {
@@ -309,15 +309,15 @@ mod tests {
         };
 
         writer.execute_batch("BEGIN IMMEDIATE").unwrap();
-        index::upsert_block(&writer, &block("beta"), None).unwrap();
+        index::upsert_element(&writer, &element("beta"), None).unwrap();
         let busy = read_search_snapshot(&conn, None, "searchable", 5, None).unwrap();
-        assert_eq!(busy.blocks.len(), 1);
-        assert_eq!(busy.blocks[0].slug, "alpha");
+        assert_eq!(busy.elements.len(), 1);
+        assert_eq!(busy.elements[0].slug, "alpha");
         assert_eq!(synced_revision(&conn), None);
         writer.execute_batch("COMMIT").unwrap();
 
         let free = read_search_snapshot(&conn, None, "searchable", 5, None).unwrap();
-        assert_eq!(free.blocks.len(), 2);
+        assert_eq!(free.elements.len(), 2);
         assert!(synced_revision(&conn).is_some());
     }
 
@@ -330,6 +330,6 @@ mod tests {
         let restarted = read_search_snapshot(&conn, None, "alpha", 1, Some(&cursor)).unwrap();
 
         assert!(restarted.cursor_reset);
-        assert_eq!(restarted.blocks[0].slug, "alpha");
+        assert_eq!(restarted.elements[0].slug, "alpha");
     }
 }

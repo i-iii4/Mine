@@ -4,7 +4,7 @@
 //! `.mine/layout.json` travels with the space, and iCloud takes its contents
 //! off this Mac like any other file's. On 13.10.2026 macOS evicted it in the
 //! space «Тест», and each action that read it waited about 9 s for the
-//! download: `mine card delete`, the clipper's list of collections (Е4.17).
+//! download: `mine element delete`, the clipper's list of collections (Е4.17).
 //! Every read of the file while its contents are here leaves its layout and
 //! its stamp in the derived store of this Mac
 //! (`vaults/<vault-id>/space-layout.json`); while the contents are in iCloud,

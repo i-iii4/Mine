@@ -11,8 +11,8 @@ use crate::domain::vault::VaultLayout;
 use crate::storage::derived_preview::{PreviewPassProgress, PreviewReconcileReport};
 use crate::storage::{db, derived_preview};
 
-/// Cards between two `derived-preview-progress` events of one full pass.
-const PREVIEW_PROGRESS_EVERY_CARDS: usize = 10;
+/// Elements between two `derived-preview-progress` events of one full pass.
+const PREVIEW_PROGRESS_EVERY_ELEMENTS: usize = 10;
 /// Longest a moving count of a full pass goes unreported.
 const PREVIEW_PROGRESS_EVERY: Duration = Duration::from_millis(250);
 
@@ -128,9 +128,9 @@ struct DerivedPreviewFinishedPayload {
     path: String,
 }
 
-/// Which counts of one full pass reach the window: the start, the first card,
-/// then every `PREVIEW_PROGRESS_EVERY_CARDS` cards or `PREVIEW_PROGRESS_EVERY`,
-/// whichever comes first, and the last card. A pass with no cards has nothing
+/// Which counts of one full pass reach the window: the start, the first element,
+/// then every `PREVIEW_PROGRESS_EVERY_ELEMENTS` elements or `PREVIEW_PROGRESS_EVERY`,
+/// whichever comes first, and the last element. A pass with no elements has nothing
 /// to count and reports nothing.
 #[derive(Debug, Default)]
 struct PreviewProgressThrottle {
@@ -145,7 +145,7 @@ impl PreviewProgressThrottle {
         let due = progress.processed <= 1
             || progress.processed >= progress.total
             || self.last_reported.is_none_or(|(processed, at)| {
-                progress.processed.saturating_sub(processed) >= PREVIEW_PROGRESS_EVERY_CARDS
+                progress.processed.saturating_sub(processed) >= PREVIEW_PROGRESS_EVERY_ELEMENTS
                     || now.saturating_duration_since(at) >= PREVIEW_PROGRESS_EVERY
             });
         if due {
@@ -312,7 +312,7 @@ fn preview_worker_loop(app: AppHandle) {
                         .is_open_root(work.1.vault.root())
                 {
                     log::info!(
-                        "derived preview reconciliation cancelled for {} after {} blocks",
+                        "derived preview reconciliation cancelled for {} after {} elements",
                         work.0,
                         report.checked
                     );
@@ -344,7 +344,7 @@ fn preview_worker_loop(app: AppHandle) {
 ///
 /// A full pass publishes its batches through `on_batch` and its count through
 /// `on_progress`, thinned by [`PreviewProgressThrottle`] on the clock `now`.
-/// A pass over named cards (one saved file, one regenerated thumbnail) reports
+/// A pass over named elements (one saved file, one regenerated thumbnail) reports
 /// neither: its caller publishes the whole report, and it has no total worth
 /// a notice.
 fn run_queued_work(
@@ -453,8 +453,8 @@ mod tests {
         PreviewPassProgress { processed, total }
     }
 
-    /// The counts a throttle lets through for a pass of `total` cards, each
-    /// card settling `step` after the previous one.
+    /// The counts a throttle lets through for a pass of `total` elements, each
+    /// element settling `step` after the previous one.
     fn admitted(total: usize, step: Duration) -> Vec<usize> {
         let start = Instant::now();
         let mut throttle = PreviewProgressThrottle::default();
@@ -493,28 +493,28 @@ mod tests {
     }
 
     #[test]
-    fn a_fast_pass_reports_its_start_first_card_every_tenth_card_and_last() {
+    fn a_fast_pass_reports_its_start_first_element_every_tenth_element_and_last() {
         assert_eq!(admitted(25, Duration::ZERO), vec![0, 1, 11, 21, 25]);
     }
 
     #[test]
     fn a_slow_pass_reports_at_least_every_quarter_second() {
-        // 100 ms a card: the 250 ms limit comes before the tenth card.
+        // 100 ms an element: the 250 ms limit comes before the tenth element.
         assert_eq!(
             admitted(12, Duration::from_millis(100)),
             vec![0, 1, 4, 7, 10, 12]
         );
-        // Each card slower than the limit is reported on its own.
+        // Each element slower than the limit is reported on its own.
         assert_eq!(admitted(3, Duration::from_millis(300)), vec![0, 1, 2, 3]);
     }
 
     #[test]
-    fn a_pass_with_no_cards_reports_nothing() {
+    fn a_pass_with_no_elements_reports_nothing() {
         assert!(admitted(0, Duration::ZERO).is_empty());
     }
 
     /// SPEC_ONBOARDING.md, О13: a full pass counts out loud, against every
-    /// card it checks.
+    /// element it checks.
     #[test]
     fn a_full_pass_reports_first_throttled_and_last_counts_with_its_total() {
         let (_temp, vault, conn) = space_with_notes(25);
@@ -546,10 +546,10 @@ mod tests {
         );
     }
 
-    /// A pass over the cards of one saved file stays silent: it must never
+    /// A pass over the elements of one saved file stays silent: it must never
     /// raise the opening notice.
     #[test]
-    fn a_pass_over_named_cards_reports_no_count() {
+    fn a_pass_over_named_elements_reports_no_count() {
         let (_temp, vault, conn) = space_with_notes(3);
         let mut counts = Vec::new();
         let mut batches = 0;
@@ -580,7 +580,7 @@ mod tests {
             .insert("/old".into(), queued(&vault, true, &[]));
         queue
             .pending
-            .insert("/other".into(), queued(&vault, false, &["Card"]));
+            .insert("/other".into(), queued(&vault, false, &["Element"]));
         queue
             .pending
             .insert("/active".into(), queued(&vault, true, &[]));

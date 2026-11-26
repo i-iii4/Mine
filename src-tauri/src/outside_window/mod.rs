@@ -1,7 +1,7 @@
 //! The outside window (SPEC_OUTSIDE_WINDOW.md, part В): one clear window of the
 //! app above every other, which takes neither the keyboard nor the mouse, and
 //! draws what does not fit in an app window: the hover preview window with no
-//! room beside its panel (part А) and the dragged card (part Б).
+//! room beside its panel (part А) and the dragged element (part Б).
 //!
 //! The window is made when a page first asks for it, unseen, and is found
 //! clear before anything is drawn in it (`native`; the menu panel's check,
@@ -20,11 +20,11 @@
 //! the screens changed (ПН9), the page drew nothing in time (НО9), another
 //! showing began (НО5).
 //!
-//! A dragged card is the window's other use. The tab page that drags it says
-//! what the card is; the backend frames the window at the pointer, above the
+//! A dragged element is the window's other use. The tab page that drags it says
+//! what the element is; the backend frames the window at the pointer, above the
 //! menu bar and the Dock, and moves it with the pointer in the handler of
 //! each move of the mouse (`tabs::drag`; ПК1, ПК3). The page of the outside
-//! window draws the card once and tells when its pictures are in, so the
+//! window draws the element once and tells when its pictures are in, so the
 //! source page can stop drawing its own (ПК2).
 //!
 //! Every command runs on the main thread: each one reads or moves a window,
@@ -43,7 +43,7 @@ use tauri::{AppHandle, Manager, Webview, WebviewUrl, WebviewWindowBuilder, Windo
 use crate::commands::space_events::emit_to_labels;
 use crate::menu_panel::geometry::{ScreenPoint, ScreenRect};
 use crate::menu_panel::native::anchor_on_screen;
-use crate::storage::index::{LightBlock, TagCount};
+use crate::storage::index::{LightElement, TagCount};
 use geometry::{
     drag_frame, drag_frame_origin, drag_stack_on_page, on_page, preview_column_left, preview_frame, preview_page_area,
     PageArea, PreviewSide, SHADOW_FIELD_PX,
@@ -57,9 +57,9 @@ const OUTSIDE_PAGE: &str = "outside-window.html";
 pub const TO_PAGE_EVENT: &str = "outside-window-message";
 /// What the backend tells a source page (`OutsideSourceMessage`).
 pub const TO_SOURCE_EVENT: &str = "outside-window-report";
-/// The dragged card is drawn outside: the source page stops drawing its own
-/// (`CardDragViewShown`; ПК2).
-pub const DRAG_VIEW_EVENT: &str = "card-drag-view";
+/// The dragged element is drawn outside: the source page stops drawing its own
+/// (`ElementDragViewShown`; ПК2).
+pub const DRAG_VIEW_EVENT: &str = "element-drag-view";
 /// The one time here (НО9): a preview whose first frame has not come by
 /// then is drawn in the app window. The threshold of Doherty, as the menu
 /// panel's `PAINT_DEADLINE` (МО40).
@@ -72,7 +72,7 @@ pub struct OutsideWindowStatus {
     pub ready: bool,
 }
 
-/// What the source's card needs that its page alone knows: the space, the
+/// What the source's element needs that its page alone knows: the space, the
 /// sidebar's order of collections (`publishCollectionOrder`).
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct OutsideLook {
@@ -81,7 +81,7 @@ pub struct OutsideLook {
     pub collection_order: Vec<TagCount>,
 }
 
-/// A tile of a collection's window: a card of the row's strip (`PreviewCard`).
+/// A tile of a collection's window: an element of the row's strip (`PreviewElement`).
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct OutsideTile {
     pub slug: Option<String>,
@@ -97,7 +97,7 @@ pub struct OutsideCollection {
     pub row_key: String,
     pub name: String,
     pub count: u32,
-    pub cards: Vec<OutsideTile>,
+    pub elements: Vec<OutsideTile>,
     pub placeholders: u32,
 }
 
@@ -105,7 +105,7 @@ pub struct OutsideCollection {
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PreviewContent {
-    Card { block: Box<LightBlock>, thumb_version: Option<u32> },
+    Element { element: Box<LightElement>, thumb_version: Option<u32> },
     Collection { collection: OutsideCollection },
 }
 
@@ -118,7 +118,7 @@ pub struct PreviewOpenRequest {
     pub show: u32,
     /// The panel the window stands beside, in the page's points.
     pub panel: ScreenRect,
-    /// The trigger of the first card, in the page's points.
+    /// The trigger of the first element, in the page's points.
     pub trigger: ScreenRect,
     pub side: PreviewSide,
     pub look: OutsideLook,
@@ -144,10 +144,10 @@ pub enum OutsideRefusal {
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PreviewStep {
-    /// `card` comes on for `key` once ready; the trigger in the page's points
+    /// `element` comes on for `key` once ready; the trigger in the page's points
     /// from the source, in the outside page's points to it.
     Offer { key: String, trigger: ScreenRect, content: PreviewContent },
-    /// The trigger the pointer is on now: a card ready for another is a flash.
+    /// The trigger the pointer is on now: an element ready for another is a flash.
     Wanted { key: Option<String> },
     DropPending,
     BringBack { key: String, trigger: ScreenRect },
@@ -174,7 +174,7 @@ pub enum PreviewPhase {
     Leaving,
 }
 
-/// Why an offered card was not shown (`HoverPreviewDropReason`).
+/// Why an offered element was not shown (`HoverPreviewDropReason`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "kebab-case")]
 pub enum PreviewDropReason {
@@ -207,20 +207,20 @@ pub struct PreviewReport {
     pub event: Option<PreviewEvent>,
 }
 
-/// What the dragged card is drawn of (`DragCardStackPreview`): the stack's
-/// cards, front first, at most its four layers.
+/// What the dragged element is drawn of (`DragElementStackPreview`): the stack's
+/// elements, front first, at most its four layers.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
-pub struct CardStack {
-    pub blocks: Vec<LightBlock>,
-    /// Each card's rebuilt thumbnail's version, where the page keeps one.
+pub struct ElementStack {
+    pub elements: Vec<LightElement>,
+    /// Each element's rebuilt thumbnail's version, where the page keeps one.
     pub thumb_versions: Vec<Option<u32>>,
     pub look: OutsideLook,
 }
 
-/// `card-drag-view`: the dragged card of the page's drag `seq` is drawn
+/// `element-drag-view`: the dragged element of the page's drag `seq` is drawn
 /// outside.
 #[derive(Debug, Clone, Copy, Serialize, specta::Type)]
-pub struct CardDragViewShown {
+pub struct ElementDragViewShown {
     pub seq: u32,
 }
 
@@ -250,9 +250,9 @@ pub enum OutsidePageMessage {
     PreviewStep { session: u32, number: u32, step: PreviewStep },
     /// The showing ended here: the window goes at once.
     End { session: u32, reason: OutsideCloseReason },
-    /// A dragged card: its front card's top left on the page.
-    Drag { session: u32, at: ScreenPoint, stack: CardStack },
-    /// The drag is over: the card goes at once.
+    /// A dragged element: its front element's top left on the page.
+    Drag { session: u32, at: ScreenPoint, stack: ElementStack },
+    /// The drag is over: the element goes at once.
     DragEnd { session: u32 },
 }
 
@@ -267,7 +267,7 @@ pub enum OutsidePageReport {
     Preview { session: u32, number: u32, report: PreviewReport },
     /// The session's first frame with the window on screen.
     FirstFrame { session: u32 },
-    /// The dragged card is drawn, its pictures in or out of time.
+    /// The dragged element is drawn, its pictures in or out of time.
     DragShown { session: u32 },
 }
 
@@ -299,7 +299,7 @@ struct Session {
     painted: bool,
 }
 
-/// The card being dragged in the outside window.
+/// The element being dragged in the outside window.
 #[derive(Debug, Clone)]
 struct DragView {
     id: u32,
@@ -503,7 +503,7 @@ pub fn page_report(app: &AppHandle, caller: &Webview, report: OutsidePageReport)
         OutsidePageReport::DragShown { session } => {
             let source = book().drag.as_ref().filter(|drag| drag.id == session).map(|drag| (drag.source.clone(), drag.seq));
             if let Some((source, seq)) = source {
-                emit_to_labels(app, [source], DRAG_VIEW_EVENT, CardDragViewShown { seq });
+                emit_to_labels(app, [source], DRAG_VIEW_EVENT, ElementDragViewShown { seq });
             }
         }
         OutsidePageReport::FirstFrame { session } => {
@@ -649,10 +649,10 @@ pub fn preview_step(app: &AppHandle, caller: &Webview, request: PreviewStepReque
     emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::PreviewStep { session, number: request.number, step });
 }
 
-/// Draw the card the tab page `source` drags, its drag `seq`, in the outside
+/// Draw the element the tab page `source` drags, its drag `seq`, in the outside
 /// window at the pointer `cursor` (ПК1). Whether the window took it: if not,
 /// the page keeps drawing its own (НО9).
-pub fn begin_drag(app: &AppHandle, source: &str, seq: u32, stack: CardStack, cursor: ScreenPoint) -> bool {
+pub fn begin_drag(app: &AppHandle, source: &str, seq: u32, stack: ElementStack, cursor: ScreenPoint) -> bool {
     if !book().ready() {
         return false;
     }
@@ -663,7 +663,7 @@ pub fn begin_drag(app: &AppHandle, source: &str, seq: u32, stack: CardStack, cur
     end_drag(app);
     let frame = drag_frame(cursor, tallest);
     if let Err(why) = native::place_window(&window, frame, OutsideUse::Drag) {
-        log::warn!("outside window: the dragged card of {source} not placed, drawn in its page: {why}");
+        log::warn!("outside window: the dragged element of {source} not placed, drawn in its page: {why}");
         return false;
     }
     let session = {
@@ -677,12 +677,12 @@ pub fn begin_drag(app: &AppHandle, source: &str, seq: u32, stack: CardStack, cur
     true
 }
 
-/// Whether the outside window draws a card the page `source` drags.
+/// Whether the outside window draws an element the page `source` drags.
 pub fn drags_for(source: &str) -> bool {
     book().drag.as_ref().is_some_and(|drag| drag.source == source)
 }
 
-/// The dragged card follows the pointer, in the handler of its move (ПК3).
+/// The dragged element follows the pointer, in the handler of its move (ПК3).
 pub fn move_drag(app: &AppHandle, cursor: ScreenPoint) {
     let Some(height) = book().drag.as_ref().map(|drag| drag.height) else { return };
     if let Some(window) = app.get_webview_window(OUTSIDE_LABEL) {
@@ -690,7 +690,7 @@ pub fn move_drag(app: &AppHandle, cursor: ScreenPoint) {
     }
 }
 
-/// The drag is over: the dragged card goes in this frame.
+/// The drag is over: the dragged element goes in this frame.
 pub fn end_drag(app: &AppHandle) {
     let ended = book().drag.take();
     if let Some(ended) = ended {
@@ -699,7 +699,7 @@ pub fn end_drag(app: &AppHandle) {
 }
 
 /// The outside window's number in the window server: the search for the
-/// window under a dragged card looks under it (ПК4).
+/// window under a dragged element looks under it (ПК4).
 pub fn window_number(app: &AppHandle) -> Option<isize> {
     native::number_of(&app.get_webview_window(OUTSIDE_LABEL)?)
 }

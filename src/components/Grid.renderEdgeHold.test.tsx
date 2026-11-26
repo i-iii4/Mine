@@ -10,7 +10,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, act } from "@testing-library/react";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 vi.mock("./Card", async () => {
   const React = await import("react");
@@ -34,12 +34,12 @@ const FRAME_MS = 16;
  *  step for the velocity. */
 const SLOW_RUNWAY_PX = VIEWPORT_HEIGHT * 0.75 + FEED_SCROLL_WINDOW_VELOCITY_QUANTUM_PX;
 
-function picture(id: number): LightBlock {
+function picture(id: number): LightElement {
   return lightBlock({
     id,
     slug: `block-${id}`,
-    block_type: "image",
-    card_kind: "media",
+    frontmatter_type: "image",
+    element_kind: "media",
     media_file: `image-${id}.jpg`,
     saved_at: "2026-01-01T00:00:00Z",
     width: 1600,

@@ -1,6 +1,6 @@
 // Block identity reconciliation for grid snapshots.
 //
-// A vault refresh (vault-changed, thumb:updated, block:added, …) re-fetches the
+// A vault refresh (vault-changed, thumb:updated, element:added, …) re-fetches the
 // feed and produces a brand-new array of brand-new block objects, even when the
 // underlying content did not change. Feeding that straight into React state
 // invalidates every downstream memo (generation key, word metrics, masonry
@@ -12,7 +12,7 @@
 // even the array identity is preserved. This turns a no-op refresh into a
 // no-op render.
 
-import type { LightBlock, SearchMatch } from "@/types";
+import type { LightElement, SearchMatch } from "@/types";
 
 function searchMatchEqual(
   a: SearchMatch | null | undefined,
@@ -38,16 +38,16 @@ function searchMatchEqual(
 
 /**
  * Structural equality over every field the grid and card renderers read from a
- * `LightBlock`. Two blocks that compare equal are interchangeable for
+ * `LightElement`. Two blocks that compare equal are interchangeable for
  * rendering, so the previous object can be reused to preserve identity.
  */
-export function lightBlockContentEqual(a: LightBlock, b: LightBlock): boolean {
+export function lightBlockContentEqual(a: LightElement, b: LightElement): boolean {
   if (a === b) return true;
   return (
     a.id === b.id &&
     a.slug === b.slug &&
-    a.card_kind === b.card_kind &&
-    a.block_type === b.block_type &&
+    a.element_kind === b.element_kind &&
+    a.frontmatter_type === b.frontmatter_type &&
     a.title === b.title &&
     a.content_heading === b.content_heading &&
     a.display_title === b.display_title &&
@@ -89,17 +89,17 @@ function stringListEqual(a: readonly string[], b: readonly string[]): boolean {
  *   identity is preserved and no re-render is triggered.
  */
 export function reconcileBlocks(
-  prev: LightBlock[],
-  next: LightBlock[],
+  prev: LightElement[],
+  next: LightElement[],
   heldSlugs?: ReadonlySet<string>,
-): LightBlock[] {
+): LightElement[] {
   if (prev.length === 0) return next;
 
   // A card is looked up by id only once one is not at the place it had: a
   // list read again in the same order, or with one row replaced, is matched
   // place by place.
-  let prevById: Map<number, LightBlock> | null = null;
-  const previousOf = (block: LightBlock, index: number): LightBlock | undefined => {
+  let prevById: Map<number, LightElement> | null = null;
+  const previousOf = (block: LightElement, index: number): LightElement | undefined => {
     const samePlace = prev[index];
     if (samePlace !== undefined && samePlace.id === block.id) return samePlace;
     prevById ??= new Map(prev.map((held) => [held.id, held]));
@@ -131,10 +131,10 @@ export function reconcileBlocks(
 /// removal has already happened; only the reflow waits. Each held block returns
 /// to the index it occupied before, so nothing shifts around it either.
 function restoreHeldBlocks(
-  prev: LightBlock[],
-  next: LightBlock[],
+  prev: LightElement[],
+  next: LightElement[],
   heldSlugs: ReadonlySet<string>,
-): LightBlock[] {
+): LightElement[] {
   const presentSlugs = new Set(next.map((block) => block.slug));
   const missing = prev
     .map((block, index) => ({ block, index }))

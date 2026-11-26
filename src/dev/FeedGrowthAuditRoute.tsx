@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Grid } from "@/components/Grid";
 import { reconcileBlocks } from "@/lib/blockIdentity";
-import type { DeleteBlocksPlan, LightBlock, TagCount } from "@/types";
+import type { DeleteElementsPlan, LightElement, TagCount } from "@/types";
 
 /// The feed of `bun run test:feed-growth` (scripts/feed-growth-audit.mjs;
 /// SPEC_FEED_SCROLL_PERFORMANCE.md, «Проверка роста ленты»): the real Grid
@@ -75,12 +75,12 @@ function words(seed: number, count: number): string {
   return picked.join(" ");
 }
 
-function baseBlock(index: number): LightBlock {
+function baseBlock(index: number): LightElement {
   return {
     id: FIRST_ID + index,
     slug: `feed-growth-audit-${index}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: null,
     content_heading: null,
     display_title: null,
@@ -106,13 +106,13 @@ function baseBlock(index: number): LightBlock {
 
 /// A picture with a file of its own. `built` is whether its preview exists:
 /// without it the card stands on the envelope of the size its row declares.
-function pictureCard(index: number, built: boolean): LightBlock {
+function pictureCard(index: number, built: boolean): LightElement {
   const [width, height] = PREVIEW_SHAPES[index % PREVIEW_SHAPES.length]!;
   const picture = PICTURES[index % PICTURES.length]!;
   return {
     ...baseBlock(index),
-    card_kind: "media",
-    block_type: "image",
+    element_kind: "media",
+    frontmatter_type: "image",
     media_file: `/__mine_forbidden_source__/original-${index}.png`,
     // The row declares the source's size, which is not the preview's shape.
     width: 1600,
@@ -133,13 +133,13 @@ function pictureCard(index: number, built: boolean): LightBlock {
 }
 
 /// A saved page: its picture, title and description.
-function linkCard(index: number): LightBlock {
+function linkCard(index: number): LightElement {
   const [width, height] = PREVIEW_SHAPES[index % 2]!;
   const picture = PICTURES[index % PICTURES.length]!;
   return {
     ...baseBlock(index),
-    card_kind: "link",
-    block_type: "link",
+    element_kind: "link",
+    frontmatter_type: "link",
     title: words(index, 3 + (index % 9)),
     url: `https://example.test/feed-growth-audit/${index}`,
     preview_text: words(index + 1, 12 + (index % 30)),
@@ -157,7 +157,7 @@ function linkCard(index: number): LightBlock {
 }
 
 /// An article: its title and text, every third one with a picture.
-function articleCard(index: number): LightBlock {
+function articleCard(index: number): LightElement {
   const text = words(index + 2, 30 + (index % 35));
   const source = `/__mine_forbidden_source__/original-${index}.png`;
   const picture = PICTURES[index % PICTURES.length]!;
@@ -194,7 +194,7 @@ function articleCard(index: number): LightBlock {
 }
 
 /// A post: its author, its text and, in every second one, four pictures.
-function postCard(index: number): LightBlock {
+function postCard(index: number): LightElement {
   const text = words(index + 3, 10 + (index % 40));
   const tiles = Array.from({ length: 4 }, (_, tile) => ({
     source_path: `/__mine_forbidden_source__/original-${index}-${tile}.png`,
@@ -235,7 +235,7 @@ function isPictureIndex(index: number): boolean {
 
 /// Ten pictures, five saved pages, three articles and two posts in every
 /// twenty: the mix of the spaces AUDIT_PERFORMANCE.md measured (раздел 2).
-function makeAuditBlock(index: number, built = true): LightBlock {
+function makeAuditBlock(index: number, built = true): LightElement {
   const kind = index % 20;
   if (kind < 10) return pictureCard(index, built);
   if (kind < 15) return linkCard(index);
@@ -257,7 +257,7 @@ async function noBlockTags(): Promise<Map<string, string[]>> {
   return new Map();
 }
 
-async function wholeDeletePlan(slugs: string[]): Promise<DeleteBlocksPlan> {
+async function wholeDeletePlan(slugs: string[]): Promise<DeleteElementsPlan> {
   return { slugs, markdown_files: [], unused_media: [], shared_media: [] };
 }
 
@@ -266,14 +266,14 @@ async function deleteNothing() {
 }
 
 export function FeedGrowthAuditRoute() {
-  const [blocks, setBlocks] = useState<LightBlock[]>([]);
+  const [blocks, setBlocks] = useState<LightElement[]>([]);
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
 
   useEffect(() => {
     /// The time of `update` on the list held now, then of the feed on its
     /// result: `flushSync` returns after the render and every effect of it.
-    const measured = (update: (current: LightBlock[]) => LightBlock[]): FeedGrowthMeasure => {
+    const measured = (update: (current: LightElement[]) => LightElement[]): FeedGrowthMeasure => {
       const started = performance.now();
       const next = update(blocksRef.current);
       const listed = performance.now();

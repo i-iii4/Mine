@@ -5,7 +5,7 @@
 //
 // Contract: SPEC_DOMAIN.md#domain/search
 
-use super::block::CardKind;
+use super::element::ElementKind;
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -21,8 +21,8 @@ pub struct SearchQuery {
 /// A typed search filter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchFilter {
-    /// Filter by derived card kind: `type:media`.
-    Type(CardKind),
+    /// Filter by derived element kind: `type:media`.
+    Type(ElementKind),
     /// Filter by tag: `tag:design`.
     Tag(String),
 }
@@ -76,8 +76,8 @@ fn try_parse_filter(token: &str) -> Option<SearchFilter> {
 
     match prefix {
         "type" => {
-            let card_kind = parse_card_kind_filter(value)?;
-            Some(SearchFilter::Type(card_kind))
+            let element_kind = parse_element_kind_filter(value)?;
+            Some(SearchFilter::Type(element_kind))
         }
         "tag" => {
             if value.is_empty() {
@@ -90,12 +90,12 @@ fn try_parse_filter(token: &str) -> Option<SearchFilter> {
     }
 }
 
-fn parse_card_kind_filter(value: &str) -> Option<CardKind> {
+fn parse_element_kind_filter(value: &str) -> Option<ElementKind> {
     match value {
-        "article" => Some(CardKind::Article),
-        "media" | "image" | "video" | "file" => Some(CardKind::Media),
-        "link" => Some(CardKind::Link),
-        "channel" => Some(CardKind::Channel),
+        "article" => Some(ElementKind::Article),
+        "media" | "image" | "video" | "file" => Some(ElementKind::Media),
+        "link" => Some(ElementKind::Link),
+        "channel" => Some(ElementKind::Channel),
         _ => None,
     }
 }
@@ -128,7 +128,7 @@ mod tests {
         // S3
         let q = parse_search_query("type:image");
         assert_eq!(q.text, "");
-        assert_eq!(q.filters, vec![SearchFilter::Type(CardKind::Media)]);
+        assert_eq!(q.filters, vec![SearchFilter::Type(ElementKind::Media)]);
     }
 
     #[test]
@@ -136,7 +136,7 @@ mod tests {
         // S4
         let q = parse_search_query("type:image sunset");
         assert_eq!(q.text, "sunset");
-        assert_eq!(q.filters, vec![SearchFilter::Type(CardKind::Media)]);
+        assert_eq!(q.filters, vec![SearchFilter::Type(ElementKind::Media)]);
     }
 
     #[test]
@@ -161,7 +161,7 @@ mod tests {
         assert_eq!(
             q.filters,
             vec![
-                SearchFilter::Type(CardKind::Media),
+                SearchFilter::Type(ElementKind::Media),
                 SearchFilter::Tag("design".to_string()),
             ]
         );
@@ -188,19 +188,19 @@ mod tests {
         // S9
         let q = parse_search_query("  type:image  sunset  ");
         assert_eq!(q.text, "sunset");
-        assert_eq!(q.filters, vec![SearchFilter::Type(CardKind::Media)]);
+        assert_eq!(q.filters, vec![SearchFilter::Type(ElementKind::Media)]);
     }
 
     #[test]
-    fn all_card_kind_filters_and_legacy_media_aliases() {
+    fn all_element_kind_filters_and_legacy_media_aliases() {
         for (input, expected) in [
-            ("type:media", CardKind::Media),
-            ("type:image", CardKind::Media),
-            ("type:link", CardKind::Link),
-            ("type:video", CardKind::Media),
-            ("type:file", CardKind::Media),
-            ("type:article", CardKind::Article),
-            ("type:channel", CardKind::Channel),
+            ("type:media", ElementKind::Media),
+            ("type:image", ElementKind::Media),
+            ("type:link", ElementKind::Link),
+            ("type:video", ElementKind::Media),
+            ("type:file", ElementKind::Media),
+            ("type:article", ElementKind::Article),
+            ("type:channel", ElementKind::Channel),
         ] {
             let q = parse_search_query(input);
             assert_eq!(q.filters, vec![SearchFilter::Type(expected)]);
@@ -236,7 +236,7 @@ mod tests {
             q.filters,
             vec![
                 SearchFilter::Tag("b".to_string()),
-                SearchFilter::Type(CardKind::Media),
+                SearchFilter::Type(ElementKind::Media),
                 SearchFilter::Tag("a".to_string()),
             ]
         );

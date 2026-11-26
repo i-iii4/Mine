@@ -2,7 +2,7 @@
 //
 // Large screenshot payloads arrive over the native-host HTTP upload server.
 // They must not be written directly into the source vault before the matching
-// save_block commit succeeds, otherwise a crash between upload and markdown
+// save_element commit succeeds, otherwise a crash between upload and markdown
 // creation leaves untracked media in the user's vault.
 
 use anyhow::{anyhow, Context, Result};
@@ -731,7 +731,7 @@ mod tests {
         std::fs::create_dir(copied.root()).unwrap();
         let upload = write_pending_upload(&vault, "shot.jpg", None, b"original upload").unwrap();
         assert!(load_pending_upload(&copied, &upload.upload_id).is_err());
-        assert!(finalize_pending_upload(&copied, &upload.upload_id, "Card").is_err());
+        assert!(finalize_pending_upload(&copied, &upload.upload_id, "Element").is_err());
         assert!(std::fs::read_dir(copied.root()).unwrap().next().is_none());
         let staged = pending_upload_dir(&vault, &upload.upload_id).unwrap();
         assert_eq!(
@@ -741,7 +741,7 @@ mod tests {
         let mut old = load_pending_upload(&vault, &upload.upload_id).unwrap();
         old.vault_binding = None;
         write_manifest(&staged, &old).unwrap();
-        assert!(finalize_pending_upload(&vault, &upload.upload_id, "Card").is_err());
+        assert!(finalize_pending_upload(&vault, &upload.upload_id, "Element").is_err());
         assert_eq!(
             sweep_stale_pending_uploads(&vault, std::time::Duration::ZERO).unwrap(),
             0
@@ -778,9 +778,9 @@ mod tests {
         let vault = vault_for(&dir);
         let upload = write_pending_upload(&vault, "shot.jpg", None, b"bytes").unwrap();
         assert!(!vault.new_media_path("shot.jpg").exists());
-        finalize_pending_upload(&vault, &upload.upload_id, "Card").unwrap();
+        finalize_pending_upload(&vault, &upload.upload_id, "Element").unwrap();
         assert_eq!(
-            std::fs::read(vault.new_media_path("Card.jpg")).unwrap(),
+            std::fs::read(vault.new_media_path("Element.jpg")).unwrap(),
             b"bytes"
         );
     }
@@ -790,7 +790,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let vault = vault_for(&dir);
         let upload = write_pending_upload(&vault, "shot.jpg", None, b"bytes").unwrap();
-        finalize_pending_upload(&vault, &upload.upload_id, "Card").unwrap();
+        finalize_pending_upload(&vault, &upload.upload_id, "Element").unwrap();
         let staged = pending_upload_dir(&vault, &upload.upload_id).unwrap();
         PendingUploadGuard::new(&vault, upload.upload_id.clone())
             .mark_committed()
@@ -803,10 +803,10 @@ mod tests {
                 .committed
         );
         assert_eq!(
-            finalize_pending_upload(&vault, &upload.upload_id, "Card")
+            finalize_pending_upload(&vault, &upload.upload_id, "Element")
                 .unwrap()
                 .filename,
-            "Card.jpg"
+            "Element.jpg"
         );
     }
 
@@ -836,7 +836,7 @@ mod tests {
             0
         );
         let upload = write_pending_upload(&vault, "shot.jpg", None, b"bytes").unwrap();
-        finalize_pending_upload(&vault, &upload.upload_id, "Card").unwrap();
+        finalize_pending_upload(&vault, &upload.upload_id, "Element").unwrap();
         // State reconstruction: commit marker was persisted, process stopped
         // before redundant payload removal. This is not a process kill test.
         let staged = pending_upload_dir(&vault, &upload.upload_id).unwrap();
@@ -860,7 +860,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let vault = vault_for(&dir);
         let upload = write_pending_upload(&vault, "shot.jpg", None, b"bytes").unwrap();
-        finalize_pending_upload(&vault, &upload.upload_id, "Card").unwrap();
+        finalize_pending_upload(&vault, &upload.upload_id, "Element").unwrap();
         let staged = pending_upload_dir(&vault, &upload.upload_id).unwrap();
         let mut manifest = load_pending_upload(&vault, &upload.upload_id).unwrap();
         manifest.committed = true;
@@ -881,17 +881,17 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let vault = vault_for(&dir);
         let upload = write_pending_upload(&vault, "shot.jpg", None, b"bytes").unwrap();
-        finalize_pending_upload(&vault, &upload.upload_id, "Card").unwrap();
-        std::fs::write(vault.new_media_path("Card.jpg"), b"user changed").unwrap();
-        assert!(finalize_pending_upload(&vault, &upload.upload_id, "Card").is_err());
+        finalize_pending_upload(&vault, &upload.upload_id, "Element").unwrap();
+        std::fs::write(vault.new_media_path("Element.jpg"), b"user changed").unwrap();
+        assert!(finalize_pending_upload(&vault, &upload.upload_id, "Element").is_err());
         assert!(mark_pending_upload_committed(&vault, &upload.upload_id).is_err());
         assert_eq!(
-            std::fs::read(vault.new_media_path("Card.jpg")).unwrap(),
+            std::fs::read(vault.new_media_path("Element.jpg")).unwrap(),
             b"user changed"
         );
-        std::fs::remove_file(vault.new_media_path("Card.jpg")).unwrap();
-        assert!(finalize_pending_upload(&vault, &upload.upload_id, "Card").is_err());
-        assert!(!vault.new_media_path("Card (2).jpg").exists());
+        std::fs::remove_file(vault.new_media_path("Element.jpg")).unwrap();
+        assert!(finalize_pending_upload(&vault, &upload.upload_id, "Element").is_err());
+        assert!(!vault.new_media_path("Element (2).jpg").exists());
         assert!(pending_upload_dir(&vault, &upload.upload_id)
             .unwrap()
             .join("shot.jpg")
@@ -1004,7 +1004,7 @@ mod tests {
         std::fs::create_dir(&outside).unwrap();
         std::os::unix::fs::symlink(&outside, vault.media_dir()).unwrap();
         let upload = write_pending_upload(&vault, "shot.jpg", None, b"bytes").unwrap();
-        assert!(finalize_pending_upload(&vault, &upload.upload_id, "Card").is_err());
+        assert!(finalize_pending_upload(&vault, &upload.upload_id, "Element").is_err());
         assert_eq!(std::fs::read_dir(outside).unwrap().count(), 0);
     }
 }

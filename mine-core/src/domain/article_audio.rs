@@ -7,8 +7,8 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use whatlang::{detect, Lang};
 
-use crate::domain::block::{
-    derive_card_kind, derive_title_fields, strip_first_markdown_h1, Block, CardKind,
+use crate::domain::element::{
+    derive_element_kind, derive_title_fields, strip_first_markdown_h1, ElementFile, ElementKind,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,47 +20,47 @@ pub struct PreparedArticleSpeech {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ArticleAudioPrepError {
-    #[error("block '{slug}' is not an article")]
+    #[error("element '{slug}' is not an article")]
     NotArticle { slug: String },
 
-    #[error("block '{slug}' is a social/media post, not an article")]
+    #[error("element '{slug}' is a social/media post, not an article")]
     UnsupportedArticleKind { slug: String },
 
-    #[error("block '{slug}' has no speakable prose")]
+    #[error("element '{slug}' has no speakable prose")]
     EmptySpeech { slug: String },
 }
 
 pub fn prepare_article_speech(
-    block: &Block,
+    element: &ElementFile,
 ) -> Result<PreparedArticleSpeech, ArticleAudioPrepError> {
-    if derive_card_kind(block) != CardKind::Article {
+    if derive_element_kind(element) != ElementKind::Article {
         return Err(ArticleAudioPrepError::NotArticle {
-            slug: block.slug.clone(),
+            slug: element.slug.clone(),
         });
     }
-    if is_social_url(block.frontmatter.url.as_deref()) {
+    if is_social_url(element.frontmatter.url.as_deref()) {
         return Err(ArticleAudioPrepError::UnsupportedArticleKind {
-            slug: block.slug.clone(),
+            slug: element.slug.clone(),
         });
     }
 
     let mut sections = Vec::new();
     let title_fields =
-        derive_title_fields(&block.slug, block.frontmatter.title.as_deref(), &block.body);
+        derive_title_fields(&element.slug, element.frontmatter.title.as_deref(), &element.body);
     if let Some(title) = title_fields.display_title.as_deref() {
         let title = normalize_inline_markup(title);
         if !title.is_empty() {
             sections.push(title);
         }
     }
-    if let Some(author) = block.frontmatter.author.as_deref() {
+    if let Some(author) = element.frontmatter.author.as_deref() {
         let author = normalize_inline_markup(author);
         if !author.is_empty() {
             sections.push(author);
         }
     }
 
-    let body = sanitize_body_for_speech(&strip_first_markdown_h1(&block.body));
+    let body = sanitize_body_for_speech(&strip_first_markdown_h1(&element.body));
     if !body.is_empty() {
         sections.push(body);
     }
@@ -68,7 +68,7 @@ pub fn prepare_article_speech(
     let speakable_text = sections.join("\n\n").trim().to_string();
     if speakable_text.is_empty() {
         return Err(ArticleAudioPrepError::EmptySpeech {
-            slug: block.slug.clone(),
+            slug: element.slug.clone(),
         });
     }
 
@@ -318,13 +318,13 @@ fn collapse_paragraphs(paragraphs: Vec<String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{BlockType, DateTime, Frontmatter};
+    use crate::domain::element::{FrontmatterType, DateTime, Frontmatter};
 
-    fn article(body: &str) -> Block {
-        Block {
+    fn article(body: &str) -> ElementFile {
+        ElementFile {
             slug: "essay".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: Some("My **Title**".to_string()),
                 description: None,
                 url: Some("https://example.com/article".to_string()),
@@ -381,9 +381,9 @@ mod tests {
 
     #[test]
     fn rejects_social_articles() {
-        let mut block = article("Hello");
-        block.frontmatter.url = Some("https://x.com/a/status/1".to_string());
-        let err = prepare_article_speech(&block).unwrap_err();
+        let mut element = article("Hello");
+        element.frontmatter.url = Some("https://x.com/a/status/1".to_string());
+        let err = prepare_article_speech(&element).unwrap_err();
         assert_eq!(
             err,
             ArticleAudioPrepError::UnsupportedArticleKind {

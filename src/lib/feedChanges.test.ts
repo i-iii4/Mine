@@ -73,7 +73,7 @@ describe("the queue of partial reads", () => {
   it("tells a read by the strongest of those who named its cards", async () => {
     const { queue, patch } = queueWith(async () => "applied");
     queue.note([1], "preview");
-    queue.note([2], "card_menu");
+    queue.note([2], "element_menu");
     queue.note([3], "news");
     queue.note([4], "preview");
     await vi.runAllTimersAsync();
@@ -81,7 +81,7 @@ describe("the queue of partial reads", () => {
     expect(patch.mock.calls[0]![0].reason).toBe("news");
     expect(feedPatchAnnounces("news")).toBe(true);
     expect(feedPatchAnnounces("own_command")).toBe(true);
-    expect(feedPatchAnnounces("card_menu")).toBe(false);
+    expect(feedPatchAnnounces("element_menu")).toBe(false);
     expect(feedPatchAnnounces("preview")).toBe(false);
     queue.dispose();
   });
@@ -126,7 +126,7 @@ describe("the queue of partial reads", () => {
     );
     queue.note([1], "own_command");
     await vi.advanceTimersByTimeAsync(0);
-    queue.note([1, 2], "card_menu");
+    queue.note([1, 2], "element_menu");
     await vi.advanceTimersByTimeAsync(100);
     expect(patch).toHaveBeenCalledTimes(1);
     finish("applied");

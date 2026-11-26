@@ -38,7 +38,7 @@
 - **Принцип:** #2 — «Паника в продакшене запрещена»
 - **Исправление:** заменить на `Err(VaultError::SlugConflictUnresolvable { slug })`
 
-### CRIT-2. Отсутствие транзакций в `upsert_block()`
+### CRIT-2. Отсутствие транзакций в `upsert_element()`
 - **Файл:** `src-tauri/src/storage/index.rs:51—120`
 - **Суть:** 4 SQL-операции (INSERT block, SELECT id, DELETE/INSERT tags, DELETE/INSERT wikilinks) выполняются без `BEGIN TRANSACTION`. При сбое — неконсистентные данные
 - **Принцип:** #5 — «Ошибки обрабатываются явно»
@@ -46,9 +46,9 @@
 
 ### CRIT-3. N+1 запросы при выборке тегов
 - **Файл:** `src-tauri/src/storage/index.rs:366—388`
-- **Суть:** `collect_blocks()` вызывает `get_tags_for_block()` для каждого блока. 10 000 блоков = 10 001 SQL-запрос
+- **Суть:** `collect_elements()` вызывает `get_tags_for_element()` для каждого блока. 10 000 блоков = 10 001 SQL-запрос
 - **Принцип:** #8 — «Производительность — архитектурное решение»
-- **Исправление:** один запрос с `GROUP_CONCAT` или батч-выборка через `WHERE block_id IN (...)`
+- **Исправление:** один запрос с `GROUP_CONCAT` или батч-выборка через `WHERE element_id IN (...)`
 
 ### CRIT-4. CSP отключена в Tauri
 - **Файл:** `src-tauri/tauri.conf.json:28`
@@ -73,16 +73,16 @@
 
 ### HIGH-1. Отсутствие индексов на часто используемых столбцах
 - **Файл:** `src-tauri/src/storage/db.rs`
-- **Суть:** нет индекса на `blocks(saved_at)` (сортировка каждого запроса) и `block_tags(block_id)` (обратный поиск тегов)
-- **Исправление:** добавить `CREATE INDEX idx_blocks_saved_at ON blocks(saved_at DESC)` и `CREATE INDEX idx_block_tags_block_id ON block_tags(block_id, tag)`
+- **Суть:** нет индекса на `blocks(saved_at)` (сортировка каждого запроса) и `element_tags(element_id)` (обратный поиск тегов)
+- **Исправление:** добавить `CREATE INDEX idx_elements_saved_at ON blocks(saved_at DESC)` и `CREATE INDEX idx_element_tags_element_id ON element_tags(element_id, tag)`
 
 ### HIGH-2. Тихое проглатывание ошибки типа блока
 - **Файл:** `src-tauri/src/storage/index.rs:350`
-- **Суть:** `BlockType::from_str(...).unwrap_or(BlockType::File)` — если в БД невалидный тип, блок молча становится File
+- **Суть:** `FrontmatterType::from_str(...).unwrap_or(FrontmatterType::File)` — если в БД невалидный тип, блок молча становится File
 - **Исправление:** возвращать ошибку: `.context("invalid block_type in database")?`
 
 ### HIGH-3. `unwrap()` на Mutex в commands
-- **Файл:** `src-tauri/src/commands/blocks.rs:131` и аналогичные
+- **Файл:** `src-tauri/src/commands/elements.rs:131` и аналогичные
 - **Суть:** `state.vault_state.lock().unwrap()` — если мьютекс отравлен, приложение падает
 - **Исправление:** `.map_err(|_| CommandError::Internal("vault state poisoned"))?`
 
@@ -92,7 +92,7 @@
 - **Исправление:** `.context("system clock before Unix epoch")?`
 
 ### HIGH-5. Path traversal при загрузке файлов
-- **Файл:** `src-tauri/src/commands/blocks.rs:102`, `storage/files.rs:77—88`
+- **Файл:** `src-tauri/src/commands/elements.rs:102`, `storage/files.rs:77—88`
 - **Суть:** `file_path` от клиента преобразуется в `PathBuf` без проверки на symlink и выход за vault
 - **Исправление:** `canonicalize()` + проверка `starts_with(vault_root)`
 
@@ -127,7 +127,7 @@
 ## Часть III. Средние проблемы
 
 ### MED-1. Дублирование `is_image_ext()`
-- **Файлы:** `watcher/handler.rs:126—130`, `commands/blocks.rs:154—159`
+- **Файлы:** `watcher/handler.rs:126—130`, `commands/elements.rs:154—159`
 - **Исправление:** вынести в `util.rs` как общую функцию
 
 ### MED-2. FTS5 без указания токенизатора
@@ -135,12 +135,12 @@
 - **Суть:** по умолчанию Porter (английский). Кириллица ищется неоптимально
 - **Исправление:** `tokenize='unicode61 remove_diacritics 0'`
 
-### MED-3. `list_blocks()` без LIMIT
+### MED-3. `list_elements()` без LIMIT
 - **Файл:** `storage/index.rs:151—158`
 - **Суть:** загружает все блоки в память. При 10 000+ блоков — замедление
 - **Исправление:** добавить LIMIT/OFFSET или пагинацию
 
-### MED-4. TOCTOU в `delete_block_files()`
+### MED-4. TOCTOU в `delete_element_files()`
 - **Файл:** `storage/files.rs:99—116`
 - **Суть:** `if path.exists()` → `remove_file()` — файл может исчезнуть между проверкой и удалением
 - **Исправление:** ловить `ErrorKind::NotFound` и игнорировать
@@ -239,7 +239,7 @@
 | # | Задача | Файлы | Время |
 |---|---|---|---|
 | 1 | Заменить `panic!()` на `Result` в vault.rs | domain/vault.rs | 15 мин |
-| 2 | Обернуть `upsert_block()` в транзакцию | storage/index.rs | 30 мин |
+| 2 | Обернуть `upsert_element()` в транзакцию | storage/index.rs | 30 мин |
 | 3 | Исправить N+1: батч-выборка тегов | storage/index.rs | 1 час |
 | 4 | Включить CSP в tauri.conf.json | tauri.conf.json | 15 мин |
 | 5 | Исправить XSS в popup.js (DOM API) | extension/popup/popup.js | 1 час |
@@ -249,10 +249,10 @@
 
 | # | Задача | Файлы | Время |
 |---|---|---|---|
-| 7 | Добавить индексы `saved_at` и `block_tags(block_id)` | storage/db.rs | 15 мин |
-| 8 | Убрать `unwrap_or(BlockType::File)` | storage/index.rs | 10 мин |
+| 7 | Добавить индексы `saved_at` и `element_tags(element_id)` | storage/db.rs | 15 мин |
+| 8 | Убрать `unwrap_or(FrontmatterType::File)` | storage/index.rs | 10 мин |
 | 9 | Заменить все `unwrap()` на Mutex | commands/*.rs | 30 мин |
-| 10 | Path traversal: canonicalize + проверка vault | commands/blocks.rs, storage/files.rs | 30 мин |
+| 10 | Path traversal: canonicalize + проверка vault | commands/elements.rs, storage/files.rs | 30 мин |
 | 11 | Исправить утечку слушателя в ImportDialog | ImportDialog.tsx | 15 мин |
 | 12 | Добавить `console.error` в пустые catch | Detail.tsx, App.tsx | 10 мин |
 | 13 | Заменить FIFO на Map в background.js | extension/background.js | 1 час |
@@ -275,7 +275,7 @@
 
 | # | Задача | Время |
 |---|---|---|
-| 23 | Тесты commands/blocks.rs (create, delete, list) | 2 часа |
+| 23 | Тесты commands/elements.rs (create, delete, list) | 2 часа |
 | 24 | Тесты commands/tags.rs, channels.rs | 1.5 часа |
 | 25 | Тесты storage/files.rs (delete, conflicts) | 1 час |
 | 26 | Тесты arena_api.rs (мок HTTP) | 1.5 часа |
@@ -323,7 +323,7 @@
 
 ### CRIT-8. Осиротевшие медиафайлы при ошибке записи .md
 - **Файл:** `src-tauri/src/bin/native_host.rs:314—317`
-- **Суть:** если `write_block_file()` падает после скачивания медиа, медиафайлы остаются в vault без индексации. Нет отката
+- **Суть:** если `write_element_file()` падает после скачивания медиа, медиафайлы остаются в vault без индексации. Нет отката
 - **Исправление:** откатка — удалить скачанные файлы при ошибке записи .md
 
 ### CRIT-9. `lock().unwrap()` на Mutex в watcher
@@ -358,8 +358,8 @@
 - **Исправление:** `useMemo` на фильтрацию
 
 ### HIGH-14. O(N) загрузка всех блоков для проверки slug
-- **Файл:** `src-tauri/src/commands/blocks.rs:62—65`
-- **Суть:** `list_blocks()` загружает все блоки для проверки существования slug. При 10K блоков — O(N) на каждое создание
+- **Файл:** `src-tauri/src/commands/elements.rs:62—65`
+- **Суть:** `list_elements()` загружает все блоки для проверки существования slug. При 10K блоков — O(N) на каждое создание
 - **Исправление:** SQL-запрос `SELECT 1 FROM blocks WHERE path = ? LIMIT 1`
 
 ### HIGH-15. O(N) линейный поиск в list_channels
@@ -419,7 +419,7 @@
 - **Исправление:** проверка протокола (http/https)
 
 ### MED-18. Неправильный порядок удаления в delete_block
-- **Файл:** `commands/blocks.rs:145`
+- **Файл:** `commands/elements.rs:145`
 - **Суть:** сначала удаляет из индекса, потом файлы. При ошибке удаления файлов — запись потеряна из индекса, но файлы остались
 - **Исправление:** сначала файлы (идемпотентно), потом индекс
 
@@ -493,18 +493,18 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 ## Новые критические находки
 
 ### CRIT-10. Path traversal через slug
-- **Файлы:** `commands/blocks.rs` (`get_block`, `delete_block`), `commands/tags.rs` (`add_tag`, `remove_tag`, `rename_tag`, `delete_tag_from_all`)
-- **Суть:** slug от фронтенда передаётся в `VaultLayout::block_path()` (`root.join(format!("{}.md", slug))`) без валидации. Slug вида `../../etc/passwd` выведет операцию за пределы vault
+- **Файлы:** `commands/elements.rs` (`get_element`, `delete_element`), `commands/tags.rs` (`add_tag`, `remove_tag`, `rename_tag`, `delete_tag_from_all`)
+- **Суть:** slug от фронтенда передаётся в `VaultLayout::element_path()` (`root.join(format!("{}.md", slug))`) без валидации. Slug вида `../../etc/passwd` выведет операцию за пределы vault
 - **Исправление:** валидатор `fn validate_slug(s: &str) -> Result<()>` — проверка `^[a-z0-9-]+$` на IPC-границе
 
 ### CRIT-11. Загрузка ВСЕХ блоков (включая body) через IPC
-- **Файл:** `App.tsx:292`, `commands/blocks.rs`
+- **Файл:** `App.tsx:292`, `commands/elements.rs`
 - **Суть:** `listBlocks()` возвращает все блоки с полем `body: String`. При 10K блоков со статьями — 50-100 МБ JSON через IPC, хранящиеся в React-состоянии
-- **Исправление:** `list_blocks` без `body`, отдельный `get_block` с `body` для Detail
+- **Исправление:** `list_elements` без `body`, отдельный `get_element` с `body` для Detail
 
-### CRIT-12. `create_block` загружает ВСЕ блоки для проверки slug
-- **Файл:** `commands/blocks.rs:62`
-- **Суть:** `list_blocks()` → `HashSet<String>` вместо SQL-запроса
+### CRIT-12. `create_element` загружает ВСЕ блоки для проверки slug
+- **Файл:** `commands/elements.rs:62`
+- **Суть:** `list_elements()` → `HashSet<String>` вместо SQL-запроса
 - **Исправление:** `SELECT slug FROM blocks WHERE slug LIKE ?1 || '%'`
 
 ### CRIT-13. `list_channel_previews` — O(N) блоков + O(N) syscall-ов
@@ -551,12 +551,12 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 
 ### HIGH-27. full_scan — 10K отдельных транзакций
 - **Файл:** `watcher/handler.rs`
-- **Суть:** каждый `upsert_block` создаёт свою транзакцию. 10K блоков = 10K fsync
+- **Суть:** каждый `upsert_element` создаёт свою транзакцию. 10K блоков = 10K fsync
 - **Исправление:** одна транзакция на весь `full_scan`
 
 ### HIGH-28. IN-список с 10K параметров
 - **Файл:** `storage/index.rs:403`
-- **Суть:** `WHERE block_id IN (?,?,?,...,?)` с одним `?` на блок. При 10K может превысить `SQLITE_MAX_VARIABLE_NUMBER`
+- **Суть:** `WHERE element_id IN (?,?,?,...,?)` с одним `?` на блок. При 10K может превысить `SQLITE_MAX_VARIABLE_NUMBER`
 - **Исправление:** батчинг по 500-900 или временная таблица
 
 ### HIGH-29. Сломанная ссылка popup в контекстном меню
@@ -570,19 +570,19 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 - **Исправление:** привести в соответствие с `db.rs`
 
 ### HIGH-31. Весь commands/ — 0 тестов (21 публичная функция)
-- **Суть:** ни одна Tauri-команда не покрыта тестами. `create_block`, `rename_channel`, `rename_tag` содержат нетривиальную оркестрацию
+- **Суть:** ни одна Tauri-команда не покрыта тестами. `create_element`, `rename_channel`, `rename_tag` содержат нетривиальную оркестрацию
 - **Перекрытие:** подтверждает пробел из повторного аудита
 
 ## Новые средние находки
 
 ### MED-21. Бизнес-логика в commands/
-- **Файлы:** `commands/blocks.rs` (`create_block`, `delete_block`), `commands/tags.rs` (все 4 функции), `commands/channels.rs` (`rename_channel`)
+- **Файлы:** `commands/elements.rs` (`create_element`, `delete_element`), `commands/tags.rs` (все 4 функции), `commands/channels.rs` (`rename_channel`)
 - **Суть:** полные workflows (read-modify-write-reindex) в тонком слое. PRINCIPLES.md: commands/ — только делегация
 - **Исправление:** вынести в domain-сервисы
 
 ### MED-22. Прямой `std::fs::write` в commands/
 - **Файлы:** `commands/tags.rs:52,79,121,155`, `commands/channels.rs:203`
-- **Суть:** запись файлов напрямую, минуя `storage::files::write_block_file`
+- **Суть:** запись файлов напрямую, минуя `storage::files::write_element_file`
 - **Исправление:** использовать `storage::files`
 
 ### MED-23. CommandError::Internal(String) — catch-all
@@ -655,7 +655,7 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 
 ### MED-37. Нет индекса на block_type
 - **Файл:** `storage/db.rs`
-- **Суть:** `search_blocks` фильтрует по `block_type` без индекса — full scan при 10K+
+- **Суть:** `search_elements` фильтрует по `block_type` без индекса — full scan при 10K+
 - **Исправление:** `CREATE INDEX idx_blocks_block_type ON blocks(block_type)`
 
 ### MED-38. `popup/_legacy/` — мёртвый код

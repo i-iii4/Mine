@@ -77,7 +77,7 @@ test('startup trace parser returns monotonic milestones for one launch', () => {
     '2026-09-08T12:00:00Z launch_id=42-1 launch_elapsed_ms=10 [process] started',
     '2026-09-08T12:00:00Z launch_id=42-1 launch_elapsed_ms=80 [window] created',
     '2026-09-08T12:00:00Z launch_id=42-1 launch_elapsed_ms=120 [startup] milestone=window_shell_painted',
-    '2026-09-08T12:00:00Z launch_id=42-1 launch_elapsed_ms=240 [startup] milestone=first_cards_painted',
+    '2026-09-08T12:00:00Z launch_id=42-1 launch_elapsed_ms=240 [startup] milestone=first_elements_painted',
     '2026-09-08T12:00:00Z launch_id=42-1 launch_elapsed_ms=245 [startup] milestone=interactive',
     '2026-09-08T12:00:00Z launch_id=42-1 launch_elapsed_ms=246 [startup_maintenance] start',
   ].join('\n');

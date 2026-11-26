@@ -15,9 +15,9 @@ describe("collection hover", () => {
   beforeEach(() => {
     resetCollectionHover();
     setCollectionMemberships([
-      { block_id: 1, tag: "Аниме" },
-      { block_id: 1, tag: "Интерфейсы" },
-      { block_id: 2, tag: "Аниме" },
+      { element_id: 1, tag: "Аниме" },
+      { element_id: 1, tag: "Интерфейсы" },
+      { element_id: 2, tag: "Аниме" },
     ]);
   });
 
@@ -50,7 +50,7 @@ describe("collection hover", () => {
 
   it("follows the memberships of the latest snapshot", () => {
     setHoveredCollectionRow("tag:Интерфейсы");
-    setCollectionMemberships([{ block_id: 2, tag: "Интерфейсы" }]);
+    setCollectionMemberships([{ element_id: 2, tag: "Интерфейсы" }]);
     expect([1, 2].map(isCardLitByCollection)).toEqual([false, true]);
   });
 });
@@ -59,9 +59,9 @@ describe("feed selection summary (SPEC_ELEMENT_STATES.md, С6)", () => {
   beforeEach(() => {
     resetCollectionHover();
     setCollectionMemberships([
-      { block_id: 1, tag: "Аниме" },
-      { block_id: 2, tag: "Аниме" },
-      { block_id: 2, tag: "Интерфейсы" },
+      { element_id: 1, tag: "Аниме" },
+      { element_id: 2, tag: "Аниме" },
+      { element_id: 2, tag: "Интерфейсы" },
     ]);
   });
 
@@ -81,7 +81,7 @@ describe("feed selection summary (SPEC_ELEMENT_STATES.md, С6)", () => {
     const first = getCardSelectionSummary();
     setSelectedCards([{ id: 1, slug: "one" }]);
     expect(getCardSelectionSummary()).toBe(first);
-    setCollectionMemberships([{ block_id: 1, tag: "Музыка" }]);
+    setCollectionMemberships([{ element_id: 1, tag: "Музыка" }]);
     expect(getCardSelectionSummary()).not.toBe(first);
     expect(getCardSelectionSummary()!.connectedByTag.get("Музыка")).toBe(1);
   });

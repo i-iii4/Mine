@@ -28,7 +28,7 @@ import {
 import type { HoverPreviewDrawn } from "@/lib/hoverPreviewPresenter";
 import type { OutsidePreviewPlan } from "@/lib/outsidePreviewSource";
 import { cn } from "@/lib/utils";
-import type { IndexedBlock, LightBlock } from "@/types";
+import type { IndexedElement, LightElement } from "@/types";
 import { ReadOnlyCardPreview } from "./Card";
 
 /** One surface's window: the sidebar's, the open card's panel's or the graph's. */
@@ -163,7 +163,7 @@ export function HoverPreviewWindowLayer({
   thumbVersions,
   attribute,
 }: {
-  controller: HoverPreviewDrawn<LightBlock | IndexedBlock>;
+  controller: HoverPreviewDrawn<LightElement | IndexedElement>;
   vaultPath: string;
   thumbsRootPath?: string;
   /** Rebuilt thumbnails' versions, where the surface keeps them. */
@@ -171,7 +171,7 @@ export function HoverPreviewWindowLayer({
   /** The surface's own name of the window, for its tests and audits. */
   attribute: string;
 }) {
-  const renderCard = useCallback((card: LightBlock | IndexedBlock) => (
+  const renderCard = useCallback((card: LightElement | IndexedElement) => (
     <ReadOnlyCardPreview
       block={card}
       vaultPath={vaultPath}

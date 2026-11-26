@@ -23,13 +23,13 @@ pub enum FeedReadReason {
     OwnCommand,
     /// News of the space: another tab's command, the watcher, a sync pass.
     News,
-    /// A card's preview became ready.
+    /// An element's preview became ready.
     Preview,
-    /// The menu of a card the feed held in place closed.
-    CardMenu,
+    /// The menu of an element the feed held in place closed.
+    ElementMenu,
     /// A failed read asked again.
     Retry,
-    /// The search overlay's recent cards, shown before a query is typed.
+    /// The search overlay's recent elements, shown before a query is typed.
     Search,
 }
 
@@ -41,7 +41,7 @@ impl FeedReadReason {
             Self::OwnCommand => "own_command",
             Self::News => "news",
             Self::Preview => "preview",
-            Self::CardMenu => "card_menu",
+            Self::ElementMenu => "element_menu",
             Self::Retry => "retry",
             Self::Search => "search",
         }
@@ -93,8 +93,8 @@ mod tests {
             "feed read: command=read_feed_changes reason=own_command rows=3 bytes=4096 backend_ms=2"
         );
         assert_eq!(
-            line("list_grid_blocks", FeedReadReason::default(), 200, 262_144, 14),
-            "feed read: command=list_grid_blocks reason=route rows=200 bytes=262144 backend_ms=14"
+            line("list_grid_elements", FeedReadReason::default(), 200, 262_144, 14),
+            "feed read: command=list_grid_elements reason=route rows=200 bytes=262144 backend_ms=14"
         );
     }
 
@@ -107,7 +107,7 @@ mod tests {
             FeedReadReason::OwnCommand,
             FeedReadReason::News,
             FeedReadReason::Preview,
-            FeedReadReason::CardMenu,
+            FeedReadReason::ElementMenu,
             FeedReadReason::Retry,
             FeedReadReason::Search,
         ] {

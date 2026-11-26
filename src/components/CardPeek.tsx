@@ -137,7 +137,7 @@ import { MOTION_SPRING_MOVE_MS, MOTION_SURFACE_MS, motionLevel, roleEasing, role
 import { lastInputIsKey } from "@/lib/motionInput";
 import { createPoseRunner, type PoseTargets } from "@/lib/poseMotion";
 import { cn } from "@/lib/utils";
-import type { IndexedBlock, LightBlock, RenameBlockError, TagCount } from "@/types";
+import type { IndexedElement, LightElement, RenameElementError, TagCount } from "@/types";
 import { CardMoreMenu } from "./CardHoverMenu";
 import { noFocusBackAfterPress } from "@/lib/openMenus";
 import { ChromeActions } from "./ChromeRow";
@@ -151,7 +151,7 @@ import { Button } from "./ui/button";
 import { MODAL_SCRIM_LEAVE_CLASS, MODAL_SURFACE_LEAVE_CLASS } from "./ui/modal-window";
 import { ViewToggleIcon } from "./ViewToggleIcon";
 
-type PeekBlock = LightBlock | IndexedBlock;
+type PeekBlock = LightElement | IndexedElement;
 
 /** How the latest opening began, told by the page with the open card. */
 export interface CardPeekOpening {
@@ -2762,7 +2762,7 @@ export function CardPeekPlate({
   onRequestRename: (block: PeekBlock) => void;
   onRequestDelete: (slug: string) => void;
   onRenameFile: (block: PeekBlock, newStem: string) => Promise<void>;
-  onCheckFileName: (block: PeekBlock, newStem: string) => Promise<RenameBlockError | null>;
+  onCheckFileName: (block: PeekBlock, newStem: string) => Promise<RenameElementError | null>;
   /** The card's name, for the card's `Rename…` to reach. */
   nameFieldRef?: Ref<ChromeNameFieldHandle>;
   /** Chooses «Element view: Full page»: the same card stands full (О9, О16). */

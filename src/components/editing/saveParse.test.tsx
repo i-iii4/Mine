@@ -10,7 +10,7 @@ import { beginNoteEdit, noteBodyState, saveNoteBody } from "@/lib/commands";
 import { parseReadingSyntax } from "@/lib/reading/syntax";
 import { indexedBlock } from "@/test/blocks";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
-import type { IndexedBlock, SaveNoteBodyParams } from "@/types";
+import type { IndexedElement, SaveNoteBodyParams } from "@/types";
 import { NoteEditingSwitch } from "./noteEditingSwitch";
 
 // SPEC_EDITING.md, Л14: while the editor holds the note, a keystroke's write
@@ -90,7 +90,7 @@ beforeAll(async () => {
 
 let disk = { body: BODY, hash: "hash-0" };
 
-function cardOf(body: string, hash: string): IndexedBlock {
+function cardOf(body: string, hash: string): IndexedElement {
   return indexedBlock({ slug: SLUG, body, body_hash: hash, display_title: "Long" });
 }
 
@@ -102,7 +102,7 @@ beforeEach(() => {
   vi.mocked(saveNoteBody).mockImplementation(async (params: SaveNoteBodyParams) => {
     writes += 1;
     disk = { body: params.body, hash: `hash-${writes}` };
-    return { block: cardOf(params.body, disk.hash), split_changed: false, unchanged: false };
+    return { element: cardOf(params.body, disk.hash), split_changed: false, unchanged: false };
   });
 });
 

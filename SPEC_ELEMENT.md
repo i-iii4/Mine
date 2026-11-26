@@ -40,21 +40,21 @@ Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.m
 **Поле `type`:**
 
 - не пишется при создании карточек (клипер, native host, DropZone, вставка,
-  `create_block`);
+  `create_element`);
 - игнорируется при чтении карточек — мёртвый текст;
 - вычищается из существующих файлов хранилища одной перезаписью в рамках
   реализации (контекст: личное хранилище, один пользователь);
 - `type: channel` — единственное живое значение, маркер страницы коллекции:
   пустая коллекция в плоском хранилище не распознаётся ничем другим.
 
-**Следствия:** `BlockType` в коде сжимается до маркера коллекции; `block_type`
-уходит из `CreateBlockParams` и IPC-типов; внутренний `CardKind`
+**Следствия:** `FrontmatterType` в коде сжимается до маркера коллекции; `block_type`
+уходит из `CreateElementParams` и IPC-типов; внутренний `ElementKind`
 перестаёт быть классификацией записи и сводится к решению отображения по
 принципу выше; картинка/видео/файл для проигрывания различаются расширением.
 
 **Статус реализации (27.08.2026).** Разбор читает только маркер `channel`;
-сериализация пишет `type:` только для коллекций; `derive_block_type` и
-`derive_card_kind` следуют принципу; пути превью гейтятся формой содержимого
+сериализация пишет `type:` только для коллекций; `derive_frontmatter_type` и
+`derive_element_kind` следуют принципу; пути превью гейтятся формой содержимого
 (`has_body_media`), манифест галереи строится из тела и для медиа-карточек;
 native host выводит тип из содержимого. Хранилища Mine и NSFV вычищены
 (27.08.2026): 644 карточки переписаны без `type`, 38 страниц коллекций не тронуты,
@@ -102,7 +102,7 @@ enum BlockType {
 - `"file"` → `File`
 - `"channel"` → `Channel`
 
-Любое другое значение — ошибка `InvalidBlockType`.
+Любое другое значение — ошибка `InvalidFrontmatterType`.
 
 Runtime/card kind:
 
@@ -117,15 +117,15 @@ enum CardKind {
 
 Derivation:
 
-1. `frontmatter.type == channel` → `CardKind::Channel`.
-2. Otherwise body **minus media embeds** non-empty → `CardKind::Article` —
+1. `frontmatter.type == channel` → `ElementKind::Channel`.
+2. Otherwise body **minus media embeds** non-empty → `ElementKind::Article` —
    the card has its own text and shows information (decision 044). Its
    preview comes from the media in its text; when the text holds none, from
    its own `file:` (a saved link keeps the page's picture there, 30.09.2026).
-3. Otherwise `file:` or a body embed → `CardKind::Media`; image/video/file
+3. Otherwise `file:` or a body embed → `ElementKind::Media`; image/video/file
    разделяются расширением.
-4. Otherwise URL → `CardKind::Link`.
-5. Otherwise → `CardKind::Article`; an empty ordinary note is not media.
+4. Otherwise URL → `ElementKind::Link`.
+5. Otherwise → `ElementKind::Article`; an empty ordinary note is not media.
 
 Легаси-значения `type:` карточек не читаются вовсе — единственное живое
 значение поля — `channel`.
@@ -216,16 +216,16 @@ fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, BlockError>
 ```
 
 **Поведение:**
-- Пустая строка → `BlockError::EmptyFrontmatter`
-- Невалидный YAML → `BlockError::YamlParse { source }`
-- Отсутствует `type` → `BlockError::MissingRequiredField { field: "type" }`
-- Неизвестный `type` → `BlockError::InvalidBlockType { value }`
-- Отсутствует `saved_at` → `BlockError::MissingRequiredField { field: "saved_at" }`
-- Невалидный `saved_at` → `BlockError::InvalidDateTime { value }`
+- Пустая строка → `ElementFileError::EmptyFrontmatter`
+- Невалидный YAML → `ElementFileError::YamlParse { source }`
+- Отсутствует `type` → `ElementFileError::MissingRequiredField { field: "type" }`
+- Неизвестный `type` → `ElementFileError::InvalidFrontmatterType { value }`
+- Отсутствует `saved_at` → `ElementFileError::MissingRequiredField { field: "saved_at" }`
+- Невалидный `saved_at` → `ElementFileError::InvalidDateTime { value }`
 - `file` accepts canonical `[[name.ext]]` and legacy raw `name.ext`; parser
   normalizes the in-memory value to the referenced filename/path
 - `Mine Collections` отсутствует → `tags = vec![]` (не ошибка)
-- `Mine Collections` содержит не-строки → `BlockError::InvalidTagValue`
+- `Mine Collections` содержит не-строки → `ElementFileError::InvalidTagValue`
 - `Mine Related Notes` accepts string list values, normalizes Obsidian
   wikilinks to targets, and preserves block-reference fragments such as
   `Source#^block-id`
@@ -245,13 +245,13 @@ fn parse_block(slug: &str, content: &str) -> Result<Block, BlockError>
 **Поведение:**
 - Разделяет content на frontmatter и body по `---` маркерам
 - Формат: `---\n<yaml>\n---\n<body>`
-- Нет `---` маркеров → `BlockError::NoFrontmatter`
-- Один `---` (нет закрывающего) → `BlockError::UnclosedFrontmatter`
+- Нет `---` маркеров → `ElementFileError::NoFrontmatter`
+- Один `---` (нет закрывающего) → `ElementFileError::UnclosedFrontmatter`
 - Frontmatter парсится через `parse_frontmatter`
 - Body: всё после второго `---`, с удалением одного ведущего `\n`
 - Body может быть пустым; empty body derives `media`, non-empty body derives
   `article`
-- Пустой slug → `BlockError::EmptySlug`
+- Пустой slug → `ElementFileError::EmptySlug`
 
 ### serialize_frontmatter
 
@@ -320,7 +320,7 @@ fn serialize_block(block: &Block) -> String
 
 **Поведение:**
 - Формат: `---\n<yaml>\n---\n<body>` (если body непустое) или `---\n<yaml>\n---\n` (если пустое)
-- Гарантия: `parse_block(slug, &serialize_block(block)) == Ok(block)` (roundtrip)
+- Гарантия: `parse_element(slug, &serialize_element(block)) == Ok(block)` (roundtrip)
 
 ### extract_note_wikilinks
 
@@ -406,10 +406,10 @@ enum BlockError {
 
 1. `Block.slug` — непустая строка, содержит только `[a-z0-9-]`
 2. `Block.frontmatter.block_type` — всегда производное значение
-   (`derive_block_type`); в файле карточки поля `type` нет
+   (`derive_frontmatter_type`); в файле карточки поля `type` нет
 3. `Block.frontmatter.saved_at` — всегда валидная дата ISO 8601
 4. `Block.frontmatter.tags` — может быть пустым, но каждый элемент — непустой `CollectionRef`
-5. `serialize_block(parse_block(slug, content).unwrap())` воспроизводит семантически эквивалентный content (roundtrip)
+5. `serialize_element(parse_element(slug, content).unwrap())` воспроизводит семантически эквивалентный content (roundtrip)
 
 ---
 
@@ -417,15 +417,15 @@ enum BlockError {
 
 | # | Случай | Ожидаемое поведение |
 |---|---|---|
-| E1 | Файл без frontmatter (`no dashes here`) | `BlockError::NoFrontmatter` |
-| E2 | Файл с одним `---` (`---\nyaml without closing`) | `BlockError::UnclosedFrontmatter` |
-| E3 | Пустой frontmatter (`---\n---`) | `BlockError::EmptyFrontmatter` |
-| E4 | Frontmatter без `type` | `BlockError::MissingRequiredField { field: "type" }` |
-| E5 | Frontmatter с `type: unknown` | `BlockError::InvalidBlockType { value: "unknown" }` |
-| E6 | Frontmatter без `saved_at` | `BlockError::MissingRequiredField { field: "saved_at" }` |
-| E7 | Frontmatter с `saved_at: "not a date"` | `BlockError::InvalidDateTime` |
+| E1 | Файл без frontmatter (`no dashes here`) | `ElementFileError::NoFrontmatter` |
+| E2 | Файл с одним `---` (`---\nyaml without closing`) | `ElementFileError::UnclosedFrontmatter` |
+| E3 | Пустой frontmatter (`---\n---`) | `ElementFileError::EmptyFrontmatter` |
+| E4 | Frontmatter без `type` | `ElementFileError::MissingRequiredField { field: "type" }` |
+| E5 | Frontmatter с `type: unknown` | `ElementFileError::InvalidFrontmatterType { value: "unknown" }` |
+| E6 | Frontmatter без `saved_at` | `ElementFileError::MissingRequiredField { field: "saved_at" }` |
+| E7 | Frontmatter с `saved_at: "not a date"` | `ElementFileError::InvalidDateTime` |
 | E8 | Frontmatter без `Mine Collections` | `tags = vec![]`, не ошибка |
-| E9 | `Mine Collections` с не-строковым элементом | `BlockError::InvalidTagValue` |
+| E9 | `Mine Collections` с не-строковым элементом | `ElementFileError::InvalidTagValue` |
 | E10 | Frontmatter с неизвестными полями (`custom_field: value`) | Игнорируются, без ошибки |
 | E11 | Body с `---` внутри текста (после frontmatter) | `---` внутри body — обычный текст, не маркер |
 | E12 | Unicode в seed и body | Корректная обработка, readable slug сохраняет Unicode |
@@ -434,6 +434,6 @@ enum BlockError {
 | E15 | Wikilinks: дубликаты `[[a]] text [[a]]` | Один элемент `["a"]` |
 | E16 | Roundtrip: parse → serialize → parse | Результат идентичен |
 | E17 | Файл только из frontmatter (нет body) | `body = ""`, не ошибка |
-| E18 | Пустой slug | `BlockError::EmptySlug` |
-| E19 | YAML с табами вместо пробелов | `BlockError::YamlParse` (YAML не допускает табы) |
+| E18 | Пустой slug | `ElementFileError::EmptySlug` |
+| E19 | YAML с табами вместо пробелов | `ElementFileError::YamlParse` (YAML не допускает табы) |
 | E20 | `saved_at` только дата без времени: `2026-02-26` | Валидно |

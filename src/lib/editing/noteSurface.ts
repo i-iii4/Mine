@@ -8,7 +8,7 @@
 // gone, a collection page after all) the editor learns from
 // `begin_note_edit` and says in the tab's notice (Л2.8).
 
-import type { CardKind } from "@/types";
+import type { ElementKind } from "@/types";
 
 /** Why a body stays in the reading mode before the backend is asked. */
 export type ReadingReason =
@@ -28,7 +28,7 @@ export type NoteSurface =
 
 /** What the rule reads of the open card. */
 export interface NoteSurfaceCard {
-  card_kind: CardKind;
+  element_kind: ElementKind;
   /** The hash of the whole body read from the file; `null` or absent while
    *  the card is the feed's light one (Л2.1). */
   body_hash?: string | null;
@@ -43,7 +43,7 @@ export interface NoteSurfaceCard {
  */
 export function noteSurface(card: NoteSurfaceCard, editingOn = true): NoteSurface {
   if (!editingOn) return { kind: "reading", reason: "editing_off" };
-  if (card.card_kind === "channel") return { kind: "reading", reason: "collection_page" };
+  if (card.element_kind === "channel") return { kind: "reading", reason: "collection_page" };
   if (!card.body_hash) return { kind: "reading", reason: "body_not_read" };
   return { kind: "editor" };
 }

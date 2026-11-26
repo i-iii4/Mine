@@ -341,7 +341,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
   сверху, без пропусков. Пишет его только `index::apply_collection_order(conn,
   order)`: `arrange` по всем строкам `channels` одной транзакцией. Все чтения
   с `ORDER BY channels.position` (`list_channels`, `collections_column_sql`,
-  `LightBlock.collections`) не меняются.
+  `LightElement.collections`) не меняются.
 - Новые столбцы: `legacy_position INTEGER` (`position` страницы как прочитан,
   `NULL` без поля) и `page_saved_at TEXT` (`saved_at` страницы как записан,
   `NULL` без поля; `created_at` остаётся, он подставляет время, когда поля
@@ -396,7 +396,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 Для каждой строки `channels` с `legacy_position`, у которой есть запись в
 перечитанном файле и содержимое страницы на этом Маке:
 
-1. `apply_block_changes` с `position: None`: убирается только строка
+1. `apply_element_changes` с `position: None`: убирается только строка
    `position`.
 2. Проверка до записи: заново разобранный результат совпадает с исходным во
    всех полях frontmatter, кроме `position`, и в теле байт в байт. Иначе

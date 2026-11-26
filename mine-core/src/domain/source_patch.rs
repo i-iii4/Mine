@@ -2,25 +2,25 @@
 //
 // Contract: SPEC_AUDIT_FIXES.md, Ф1.
 //
-// `Block` is a read model: a closed set of Mine fields plus the body. Writing
-// it back with `serialize_block` rebuilds the note from that model and drops
+// `ElementFile` is a read model: a closed set of Mine fields plus the body. Writing
+// it back with `serialize_element` rebuilds the note from that model and drops
 // everything the model does not know: user properties (`aliases`, `rating`,
 // Obsidian `tags`), YAML comments, blank lines, the order of keys. An
-// operation that changes an existing note goes through `apply_block_changes`
+// operation that changes an existing note goes through `apply_element_changes`
 // instead: only the Mine fields and the body the operation changed are
 // carried into the original text, and every other byte stays where it was.
 
 use thiserror::Error;
 
-use crate::domain::block::{
-    parse_markdown_document, render_frontmatter_fields, serialize_frontmatter, Block,
+use crate::domain::element::{
+    parse_markdown_document, render_frontmatter_fields, serialize_frontmatter, ElementFile,
     Frontmatter, MINE_FRONTMATTER_KEYS,
 };
 use crate::domain::collection::{patch_collections_yaml, MINE_COLLECTIONS_FIELD};
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum SourcePatchError {
-    /// The note's fenced block is not valid YAML properties; a field cannot be
+    /// The note's fenced frontmatter is not valid YAML properties; a field cannot be
     /// placed into it without guessing at the user's intent.
     #[error("cannot change {field}: the note's frontmatter is not valid YAML")]
     MalformedFrontmatter { field: &'static str },
@@ -56,7 +56,7 @@ pub enum FrontmatterBounds {
 }
 
 /// Find the frontmatter fences the way Obsidian does: the first line is `---`
-/// and the block runs to the next `---` line, however long it is.
+/// and the frontmatter runs to the next `---` line, however long it is.
 pub fn frontmatter_bounds(content: &str) -> FrontmatterBounds {
     let mut lines = content.split_inclusive('\n');
     let Some(first) = lines.next() else {
@@ -91,10 +91,10 @@ pub fn frontmatter_bounds(content: &str) -> FrontmatterBounds {
 /// The result is verified by reading it back: every Mine field and the body
 /// must come out as `after` says, otherwise the patch is refused rather than
 /// written.
-pub fn apply_block_changes(
+pub fn apply_element_changes(
     source: &str,
-    before: &Block,
-    after: &Block,
+    before: &ElementFile,
+    after: &ElementFile,
 ) -> Result<String, SourcePatchError> {
     let before_fields = render_frontmatter_fields(&before.frontmatter);
     let after_fields = render_frontmatter_fields(&after.frontmatter);
@@ -201,7 +201,7 @@ pub(crate) fn source_shape(source: &str) -> SourceShape {
     }
 }
 
-/// Write one Mine field into `yaml`: replace its key block in place, remove
+/// Write one Mine field into `yaml`: replace the lines of its key in place, remove
 /// it, or append it at the end when the note did not have it.
 fn patch_field(
     yaml: &str,
@@ -221,11 +221,11 @@ fn patch_field(
     Ok(replace_top_level_key(yaml, key, replacement.as_deref(), newline))
 }
 
-/// Replace the block of a top-level key (its line and value lines) with
+/// Replace the lines of a top-level key (its line and value lines) with
 /// `replacement`, remove it when `replacement` is `None`, or append
 /// `replacement` when the key is absent. Every other line is kept as is.
 ///
-/// Comments inside the replaced block are the user's text, not part of the
+/// Comments inside the replaced lines are the user's text, not part of the
 /// value, so they survive the replacement: the trailing comment of the key
 /// line stays on the new key line, a trailing comment of a value line stays
 /// on the identical new line, and every other comment is kept as a comment
@@ -309,7 +309,7 @@ fn line_text(line: &str) -> &str {
 }
 
 /// How one YAML line reads for the comment rules: a `#` opens a comment only
-/// after whitespace, outside a quoted scalar and outside the text of a block
+/// after whitespace, outside a quoted scalar and outside the text of an element
 /// scalar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum YamlLine {
@@ -350,11 +350,11 @@ impl YamlLineScanner {
     /// Classify `text`, a line without its line break, and advance the state.
     fn scan(&mut self, text: &str) -> YamlLine {
         let indent = text.len() - text.trim_start_matches([' ', '\t']).len();
-        if let Some(block_indent) = self.block_scalar_indent {
+        if let Some(element_indent) = self.block_scalar_indent {
             if text.trim().is_empty() {
                 return YamlLine::Blank;
             }
-            if indent > block_indent {
+            if indent > element_indent {
                 return YamlLine::Value {
                     continues_scalar: true,
                     comment_at: None,
@@ -439,7 +439,7 @@ fn opens_quoted_scalar(previous: Option<char>, after_space: bool) -> bool {
     }
 }
 
-/// Whether the YAML text of a line (its comment removed) ends with a block
+/// Whether the YAML text of a line (its comment removed) ends with an element
 /// scalar header: `key: |`, `- >-`, `key: !!str |2`.
 fn opens_block_scalar(structure: &str) -> bool {
     let trimmed = structure.trim_end();
@@ -476,7 +476,7 @@ enum DisplacedComment<'a> {
     },
 }
 
-/// Comments of a key block, collected before the block is replaced.
+/// Comments of the lines of a key, collected before the lines are replaced.
 #[derive(Debug, Default)]
 struct SpanComments<'a> {
     /// Trailing comment of the key line with the whitespace before it.
@@ -574,7 +574,7 @@ impl<'a> SpanComments<'a> {
 
         let standalone = self.standalone(&used, key_comment_attached, newline);
         // Right after the key line when a comment line may stand there;
-        // otherwise the key line opened a scalar and they follow the block.
+        // otherwise the key line opened a scalar and they follow the scalar.
         let insert_after = if takes_comment.first() == Some(&true) {
             0
         } else {
@@ -644,7 +644,7 @@ pub(crate) fn is_top_level_key(line: &str, key: &str) -> bool {
 #[derive(Debug)]
 pub(crate) enum PropertiesLayout {
     /// Keys at the start of their own lines (block style), or no keys.
-    Block,
+    BlockStyle,
     /// One flow mapping, `{key: value, ...}`, on one line or several.
     Flow(FlowMapping),
     /// A flow mapping this reader cannot take apart into entries.
@@ -659,7 +659,7 @@ pub(crate) fn properties_layout(yaml: &str) -> PropertiesLayout {
         Some(open) if yaml.as_bytes()[open] == b'{' => {
             FlowMapping::scan(yaml, open).map_or(PropertiesLayout::UnreadableFlow, PropertiesLayout::Flow)
         }
-        _ => PropertiesLayout::Block,
+        _ => PropertiesLayout::BlockStyle,
     }
 }
 
@@ -1047,12 +1047,12 @@ pub fn user_properties(note: &str) -> Option<serde_yaml::Mapping> {
 }
 
 /// Read the patched text back and compare it with the intended model.
-fn verify_round_trip(patched: &str, after: &Block) -> Result<(), SourcePatchError> {
+fn verify_round_trip(patched: &str, after: &ElementFile) -> Result<(), SourcePatchError> {
     let parsed = parse_markdown_document(&after.slug, patched, after.frontmatter.saved_at.clone())
         .map_err(|_| SourcePatchError::RoundTrip {
             field: "frontmatter",
         })?;
-    if parsed.block.body != after.body {
+    if parsed.element.body != after.body {
         return Err(SourcePatchError::RoundTrip { field: "body" });
     }
     // Compare through the same parser on both sides: the intended model is
@@ -1063,8 +1063,8 @@ fn verify_round_trip(patched: &str, after: &Block) -> Result<(), SourcePatchErro
         .map_err(|_| SourcePatchError::RoundTrip {
             field: "frontmatter",
         })?;
-    let actual_fields = render_frontmatter_fields(&parsed.block.frontmatter);
-    let intended_fields = render_frontmatter_fields(&intended.block.frontmatter);
+    let actual_fields = render_frontmatter_fields(&parsed.element.frontmatter);
+    let intended_fields = render_frontmatter_fields(&intended.element.frontmatter);
     for index in 0..MINE_FRONTMATTER_KEYS.len() {
         if actual_fields[index] != intended_fields[index] {
             return Err(SourcePatchError::RoundTrip {
@@ -1078,12 +1078,12 @@ fn verify_round_trip(patched: &str, after: &Block) -> Result<(), SourcePatchErro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::DateTime;
+    use crate::domain::element::DateTime;
 
-    fn read(slug: &str, source: &str) -> Block {
+    fn read(slug: &str, source: &str) -> ElementFile {
         parse_markdown_document(slug, source, DateTime::new("2026-01-01T00:00:00Z").unwrap())
             .unwrap()
-            .block
+            .element
     }
 
     #[test]
@@ -1111,7 +1111,7 @@ mod tests {
         let source = "---\n# comment\nrating: 5\ntitle: A\n\nsaved_at: 2026-01-01\n---\nBody\n\n\n\nEnd";
         let before = read("Note", source);
         assert_eq!(
-            apply_block_changes(source, &before, &before.clone()).unwrap(),
+            apply_element_changes(source, &before, &before.clone()).unwrap(),
             source
         );
     }
@@ -1123,19 +1123,19 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.file = Some("new.jpg".to_string());
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\naliases:\n  - Foo\n# a comment\ntags:\n  - personal\nfile: \"[[new.jpg]]\"\n\nrating: 5\nsaved_at: 2026-01-01\n---\nBody\n\n\n\nEnd"
         );
     }
 
     #[test]
-    fn multi_line_field_is_replaced_as_a_whole_block() {
+    fn multi_line_field_is_replaced_as_a_whole() {
         let source = "---\nMine Related Notes:\n  - \"[[Old]]\"\n  - \"[[Other]]\"\n\nrating: 5\nsaved_at: 2026-01-01\n---\nBody";
         let before = read("Note", source);
         let mut after = before.clone();
         after.frontmatter.related_notes = vec!["New".to_string(), "Other".to_string()];
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\nMine Related Notes:\n  - \"[[New]]\"\n  - \"[[Other]]\"\n\nrating: 5\nsaved_at: 2026-01-01\n---\nBody"
         );
     }
@@ -1147,7 +1147,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.thumbnail = None;
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\n# keep\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1159,7 +1159,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.position = Some(3);
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\nrating: 5\nsaved_at: 2026-01-01\nposition: 3\n---\nBody"
         );
     }
@@ -1171,7 +1171,7 @@ mod tests {
         let mut after = before.clone();
         after.body = "See [[New]].\n".to_string();
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\nrating: 5   # stars\nsaved_at: 2026-01-01\n---\nSee [[New]].\n"
         );
     }
@@ -1183,7 +1183,7 @@ mod tests {
         let mut after = before.clone();
         after.body = "# Title\n\nSee [[New]].".to_string();
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "# Title\n\nSee [[New]]."
         );
     }
@@ -1195,7 +1195,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.related_notes = vec!["Source".to_string()];
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\nMine Related Notes:\n  - \"[[Source]]\"\n---\n# Title\n\nBody"
         );
     }
@@ -1207,7 +1207,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.tags = vec!["New".to_string()];
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\ntags:\n  - personal\nMine Collections:\n  - \"[[New]]\"\nrating: 5\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1219,7 +1219,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.tags = vec!["New".to_string()];
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\n{aliases: [A], saved_at: 2026-01-01, Mine Collections: [\"[[New]]\"]}\n---\nBody"
         );
     }
@@ -1231,7 +1231,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.thumbnail = Some("a.jpg".to_string());
         assert!(matches!(
-            apply_block_changes(source, &before, &after),
+            apply_element_changes(source, &before, &after),
             Err(SourcePatchError::RoundTrip { .. })
         ));
     }
@@ -1260,7 +1260,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.file = Some("b.jpg".to_string());
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\r\nrating: 5\r\nfile: \"[[b.jpg]]\"\r\nsaved_at: 2026-01-01\r\n---\r\nBody"
         );
     }
@@ -1272,7 +1272,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.thumbnail = Some("b.jpg".to_string());
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\nthumbnail: b.jpg\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1284,13 +1284,13 @@ mod tests {
         let mut field = before.clone();
         field.frontmatter.thumbnail = Some("a.jpg".to_string());
         assert_eq!(
-            apply_block_changes(source, &before, &field),
+            apply_element_changes(source, &before, &field),
             Err(SourcePatchError::MalformedFrontmatter { field: "thumbnail" })
         );
         let mut body = before.clone();
         body.body = before.body.replace("[[Old]]", "[[New]]");
         assert_eq!(
-            apply_block_changes(source, &before, &body).unwrap(),
+            apply_element_changes(source, &before, &body).unwrap(),
             "---\ntitle: [unclosed\n---\nSee [[New]]."
         );
     }
@@ -1305,7 +1305,7 @@ mod tests {
         let before = read("Note", &source);
         let mut after = before.clone();
         after.frontmatter.thumbnail = Some("b.jpg".to_string());
-        let patched = apply_block_changes(&source, &before, &after).unwrap();
+        let patched = apply_element_changes(&source, &before, &after).unwrap();
         assert_eq!(patched, source.replace("thumbnail: a.jpg", "thumbnail: b.jpg"));
         assert_eq!(patched.matches("---\n").count(), 2);
     }
@@ -1315,11 +1315,11 @@ mod tests {
         let source = "---\nsaved_at: 2026-01-01\nrating: 5\n---\n";
         let before = read("Note", source);
         let mut after = before.clone();
-        after.frontmatter.block_type = crate::domain::block::BlockType::Channel;
-        let patched = apply_block_changes(source, &before, &after).unwrap();
+        after.frontmatter.frontmatter_type = crate::domain::element::FrontmatterType::Channel;
+        let patched = apply_element_changes(source, &before, &after).unwrap();
         assert_eq!(patched, "---\nsaved_at: 2026-01-01\nrating: 5\ntype: channel\n---\n");
         let reread = read("Note", &patched);
-        assert_eq!(apply_block_changes(&patched, &reread, &before).unwrap(), source);
+        assert_eq!(apply_element_changes(&patched, &reread, &before).unwrap(), source);
     }
 
     #[test]
@@ -1329,7 +1329,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.position = Some(1);
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\ntype: channel\nposition: 1   # pinned first\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1341,7 +1341,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.related_notes = vec!["New".to_string(), "Other".to_string()];
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\nMine Related Notes:\n  # keep: context for the next one\n  - \"[[New]]\"\n  - \"[[Other]]\" # the main one\nsaved_at: 2026-01-01\n---\nBody"
         );
     }
@@ -1353,7 +1353,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.related_notes = vec!["Other".to_string()];
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\nMine Related Notes: # sources\n  # first draft\n  - \"[[Other]]\"\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1365,7 +1365,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.related_notes = vec!["New".to_string(), "Other".to_string()];
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\nMine Related Notes:\n# note\n  - \"[[New]]\"\n  - \"[[Other]]\"\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1377,7 +1377,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.thumbnail = Some("b.jpg".to_string());
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\nthumbnail: b.jpg\n  # about the next key\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1392,7 +1392,7 @@ mod tests {
         after.frontmatter.url = Some("https://example.com/".to_string());
         after.frontmatter.author = Some("me".to_string());
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\ntitle: Issue 6\ndescription: done\nurl: https://example.com/\nauthor: me # a comment\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1404,7 +1404,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.description = Some("short".to_string());
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\ndescription: short\n  # real\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1416,7 +1416,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.description = Some("short".to_string());
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\ndescription: short # header\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1428,7 +1428,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.thumbnail = None;
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\n# cover\nsaved_at: 2026-01-01\n---\n"
         );
     }
@@ -1440,7 +1440,7 @@ mod tests {
         let mut after = before.clone();
         after.frontmatter.position = Some(2);
         assert_eq!(
-            apply_block_changes(source, &before, &after).unwrap(),
+            apply_element_changes(source, &before, &after).unwrap(),
             "---\r\nposition: 2 # c\r\nsaved_at: 2026-01-01\r\n---\r\n"
         );
     }
@@ -1448,7 +1448,7 @@ mod tests {
     #[test]
     fn horizontal_rules_are_not_properties() {
         let source = "---\nIntro paragraph.\n---\nRest";
-        let block = read("Note", source);
-        assert_eq!(block.body, source);
+        let element = read("Note", source);
+        assert_eq!(element.body, source);
     }
 }

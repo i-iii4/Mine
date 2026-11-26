@@ -375,19 +375,19 @@ describe("the commands SPEC_INTEGRATION.md names (AUDIT_CODE_QUALITY.md, Д1)", 
     const spec = readFileSync(INTEGRATION_SPEC, "utf8");
     // The document still speaks of commands: a moved or emptied file would
     // pass anything.
-    expect(spec).toContain("`list_grid_blocks`");
+    expect(spec).toContain("`list_grid_elements`");
 
     expect(unknownSpecNames(spec, registered, backendNames())).toEqual([]);
   });
 
   it("catches a command the code no longer has", () => {
-    const registered = new Set(["list_grid_blocks", "delete_block"]);
+    const registered = new Set(["list_grid_elements", "delete_element"]);
     const backend = new Set(["upsert_block", "body_hash"]);
     const text = [
-      "`list_grid_blocks` reads the index; `rebuild_index` and `list_tags` are gone.",
-      "`delete_block(..., delete_unused_media=true)` calls `upsert_block` with `body_hash`.",
+      "`list_grid_elements` reads the index; `rebuild_index` and `list_tags` are gone.",
+      "`delete_element(..., delete_unused_media=true)` calls `upsert_block` with `body_hash`.",
       "```rust",
-      "#[tauri::command] delete_block(state, slug: String)",
+      "#[tauri::command] delete_element(state, slug: String)",
       "#[tauri::command] rename_tag(state, old_tag: String)",
       "let untouched_local = 1;",
       "```",

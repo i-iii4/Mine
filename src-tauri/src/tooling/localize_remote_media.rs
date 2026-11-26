@@ -264,7 +264,7 @@ fn download_into_space(
 
 /// Byte offset where a note's Markdown body begins: after the frontmatter
 /// when the note opens with a `---` line closed by another `---` line (the
-/// rule `parse_block` applies), otherwise the start of the file.
+/// rule `parse_element` applies), otherwise the start of the file.
 fn body_start(content: &str) -> usize {
     let Some(rest) = content.strip_prefix("---\n") else {
         return 0;
@@ -492,8 +492,8 @@ mod tests {
         // media goes to `Media/`, created on first use, and the embed resolves
         // from the note. Hidden folders are not notes.
         let space = Space::standard();
-        let card = "---\ntype: article\n---\n# Card\n\n![a](https://h.com/a.jpg)\n";
-        space.write("Cards/Card.md", card);
+        let element = "---\ntype: article\n---\n# Element\n\n![a](https://h.com/a.jpg)\n";
+        space.write("Cards/Element.md", element);
         space.write("Projects/Deep/Diagram.md", "![d](https://h.com/d.svg)\n");
         let hidden = "![h](https://h.com/h.jpg)\n";
         space.write(".obsidian/Hidden.md", hidden);
@@ -507,26 +507,26 @@ mod tests {
 
         assert_eq!((report.scanned, report.downloaded), (2, 2));
         assert_eq!(
-            space.read("Media/Card (media 1).jpg"),
+            space.read("Media/Element (media 1).jpg"),
             "https://h.com/a.jpg"
         );
         assert_eq!(
             space.read("Media/Diagram (media 1).svg"),
             "https://h.com/d.svg"
         );
-        assert!(!space.path("Card (media 1).jpg").exists());
-        assert!(!space.path("Cards/Card (media 1).jpg").exists());
+        assert!(!space.path("Element (media 1).jpg").exists());
+        assert!(!space.path("Cards/Element (media 1).jpg").exists());
         assert_eq!(
-            space.read("Cards/Card.md"),
-            card.replace("![a](https://h.com/a.jpg)", "![[Card (media 1).jpg|a]]")
+            space.read("Cards/Element.md"),
+            element.replace("![a](https://h.com/a.jpg)", "![[Element (media 1).jpg|a]]")
         );
         assert_eq!(
             space.read("Projects/Deep/Diagram.md"),
             "![[Diagram (media 1).svg|d]]\n"
         );
         assert_eq!(
-            space.resolve("Cards/Card.md", "Card (media 1).jpg"),
-            LinkResolution::Resolved("Media/Card (media 1).jpg".to_string())
+            space.resolve("Cards/Element.md", "Element (media 1).jpg"),
+            LinkResolution::Resolved("Media/Element (media 1).jpg".to_string())
         );
         assert_eq!(
             space.resolve("Projects/Deep/Diagram.md", "Diagram (media 1).svg"),
@@ -538,7 +538,7 @@ mod tests {
     #[test]
     fn dry_run_downloads_and_writes_nothing() {
         let space = Space::standard();
-        space.write("Cards/Card.md", "![a](https://h.com/a.jpg)\n");
+        space.write("Cards/Element.md", "![a](https://h.com/a.jpg)\n");
         let before = space.files();
         let remote = FakeRemote::new(&[("https://h.com/a.jpg", "image/jpeg")]);
 

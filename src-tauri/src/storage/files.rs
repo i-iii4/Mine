@@ -1,7 +1,7 @@
-// Files: filesystem operations for blocks and media.
+// Files: filesystem operations for elements and media.
 //
 // Writes .md files, reads them back, scans vault directories,
-// copies media files, and deletes block-related files.
+// copies media files, and deletes element-related files.
 //
 // Contract: SPEC_STORAGE.md#storage/files
 
@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use mine_core::domain::media_type::{sniff_image_type, ImageType, IMAGE_HEAD_LEN};
 use rusqlite::Connection;
 
-use crate::domain::block::{
-    derive_card_kind, derive_title_fields, serialize_block, strip_first_markdown_h1, Block,
-    CardKind,
+use crate::domain::element::{
+    derive_element_kind, derive_title_fields, serialize_element, strip_first_markdown_h1, ElementFile,
+    ElementKind,
 };
 use crate::domain::vault::{ThumbLevel, VaultLayout};
 use crate::storage::source_mutation::{SourceFileWrite, StagedSourceMutation};
@@ -82,19 +82,19 @@ pub fn validate_vault_write_target(vault: &VaultLayout, path: &Path) -> Result<(
 
 // ─── Public API ─────────────────────────────────────────────────────────────
 
-/// Write a block to its .md file in the vault, for test fixtures.
+/// Write an element to its .md file in the vault, for test fixtures.
 /// Creates parent directories if needed. Returns the path of the written file.
 ///
 /// Test-only: it rebuilds the note from the model and would drop what the
 /// model does not know. Application code changes an existing note through
-/// `source_patch::apply_block_changes` (SPEC_AUDIT_FIXES.md, Ф1).
+/// `source_patch::apply_element_changes` (SPEC_AUDIT_FIXES.md, Ф1).
 #[cfg(test)]
-pub fn write_block_file(vault: &VaultLayout, block: &Block) -> Result<PathBuf> {
-    let path = vault.block_path(&block.slug);
-    let content = serialize_block(block);
+pub fn write_element_file(vault: &VaultLayout, element: &ElementFile) -> Result<PathBuf> {
+    let path = vault.element_path(&element.slug);
+    let content = serialize_element(element);
 
     write_atomically(&path, content.as_bytes())
-        .with_context(|| format!("failed to write block file: {}", path.display()))?;
+        .with_context(|| format!("failed to write element file: {}", path.display()))?;
 
     Ok(path)
 }
@@ -452,7 +452,7 @@ mod link_repair_tests {
     #[test]
     fn atomic_editor_publication_during_repair_restores_editor_bytes() {
         let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("Card.md");
+        let source = dir.path().join("Element.md");
         let editor_staged = dir.path().join("editor.md");
         let conflict_dir = dir.path().join(".mine/link-repair-conflicts");
         std::fs::write(&source, b"old [[photo.jpg]]").unwrap();
@@ -476,7 +476,7 @@ mod link_repair_tests {
     #[test]
     fn second_editor_publication_during_rollback_is_preserved() {
         let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("Card.md");
+        let source = dir.path().join("Element.md");
         let first_staged = dir.path().join("first.md");
         let second_staged = dir.path().join("second.md");
         let conflict_dir = dir.path().join(".mine/link-repair-conflicts");
@@ -508,7 +508,7 @@ mod link_repair_tests {
     #[test]
     fn edit_before_the_exchange_is_refused_without_writing() {
         let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("Card.md");
+        let source = dir.path().join("Element.md");
         std::fs::write(&source, b"edited outside").unwrap();
 
         let error = write_atomically_if_unchanged(
@@ -527,7 +527,7 @@ mod link_repair_tests {
     #[test]
     fn remove_if_unchanged_keeps_a_file_edited_after_publication() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Card.md");
+        let path = dir.path().join("Element.md");
         std::fs::write(&path, b"published").unwrap();
         let published = fingerprint(&path).unwrap();
         std::fs::write(dir.path().join("editor.md"), b"edited").unwrap();
@@ -543,7 +543,7 @@ mod link_repair_tests {
     #[test]
     fn remove_if_unchanged_removes_the_published_file() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Card.md");
+        let path = dir.path().join("Element.md");
         std::fs::write(&path, b"published").unwrap();
         let published = fingerprint(&path).unwrap();
 
@@ -761,13 +761,13 @@ pub fn sync_parent_directory(path: &Path) -> Result<()> {
         .with_context(|| format!("failed to fsync directory: {}", parent.display()))
 }
 
-/// Write a new block file without overwriting an existing user file.
-pub fn write_new_block_file(vault: &VaultLayout, block: &Block) -> Result<PathBuf> {
-    let path = vault.block_path(&block.slug);
+/// Write a new element file without overwriting an existing user file.
+pub fn write_new_element_file(vault: &VaultLayout, element: &ElementFile) -> Result<PathBuf> {
+    let path = vault.element_path(&element.slug);
     validate_vault_write_target(vault, &path)?;
-    let content = serialize_block(block);
+    let content = serialize_element(element);
     write_new_atomically(&path, content.as_bytes())
-        .with_context(|| format!("failed to create block file: {}", path.display()))?;
+        .with_context(|| format!("failed to create element file: {}", path.display()))?;
 
     Ok(path)
 }
@@ -990,7 +990,7 @@ thread_local! {
     static NOTE_READS: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// The notes [`read_block_file`] read on this thread since the last call.
+/// The notes [`read_element_file`] read on this thread since the last call.
 /// Tests prove with it that an action reads only the notes it needs
 /// (SPEC_DEEP_AUDIT.md, Н5).
 #[cfg(test)]
@@ -999,7 +999,7 @@ pub(crate) fn take_note_reads() -> Vec<PathBuf> {
 }
 
 /// Read a .md file and return (path-based slug, raw_content).
-pub fn read_block_file(vault: &VaultLayout, path: &Path) -> Result<(String, String)> {
+pub fn read_element_file(vault: &VaultLayout, path: &Path) -> Result<(String, String)> {
     let slug = vault
         .slug_for_path(path)
         .map_err(|e| anyhow::anyhow!(e.to_string()))
@@ -1075,22 +1075,22 @@ pub fn is_ignored_vault_dir(path: &Path) -> bool {
 ///
 /// References resolve through `resolver`, so a pass that indexes many notes
 /// shares one snapshot of the vault's file list across all of them.
-pub fn normalize_block_media_refs_for_index(
+pub fn normalize_element_media_refs_for_index(
     resolver: &mut media_refs::MediaResolver<'_>,
-    block: &mut Block,
+    element: &mut ElementFile,
 ) {
     let vault = resolver.vault();
-    if let Some(file) = block.frontmatter.file.clone() {
-        if let Some(resolved) = resolver.resolve_frontmatter_media(&block.slug, &file) {
+    if let Some(file) = element.frontmatter.file.clone() {
+        if let Some(resolved) = resolver.resolve_frontmatter_media(&element.slug, &file) {
             if let Some(root_relative) = vault.root_relative_reference(&resolved) {
-                block.frontmatter.file = Some(root_relative);
+                element.frontmatter.file = Some(root_relative);
             }
         }
     }
-    if let Some(thumbnail) = block.frontmatter.thumbnail.clone() {
-        if let Some(resolved) = resolver.resolve_frontmatter_media(&block.slug, &thumbnail) {
+    if let Some(thumbnail) = element.frontmatter.thumbnail.clone() {
+        if let Some(resolved) = resolver.resolve_frontmatter_media(&element.slug, &thumbnail) {
             if let Some(root_relative) = vault.root_relative_reference(&resolved) {
-                block.frontmatter.thumbnail = Some(root_relative);
+                element.frontmatter.thumbnail = Some(root_relative);
             }
         }
     }
@@ -1273,7 +1273,7 @@ trait TrashSystem {
 /// Ask the Trash to take `path`. When it refuses a file of iCloud with
 /// `NSFileWriteNoPermissionError`, move the file into the Trash folder the
 /// system names for it and answer that place, as the Trash does
-/// (SPEC_STORAGE.md, «Поведение delete_block_files», PLAN.md 46.17). Any
+/// (SPEC_STORAGE.md, «Поведение delete_element_files», PLAN.md 46.17). Any
 /// other answer, or a fallback that cannot be made, stays the refusal.
 #[cfg(any(test, target_os = "macos"))]
 fn trash_through(system: &impl TrashSystem, path: &Path) -> Result<TrashedTo> {
@@ -1701,10 +1701,10 @@ pub(crate) mod test_trash {
     }
 }
 
-/// Delete a block's .md file and optional media file.
+/// Delete an element's .md file and optional media file.
 /// Also removes the thumbnail (best-effort). Non-existent files are silently ignored.
-pub fn delete_block_files(vault: &VaultLayout, slug: &str, media_ext: Option<&str>) -> Result<()> {
-    let md_path = vault.block_path(slug);
+pub fn delete_element_files(vault: &VaultLayout, slug: &str, media_ext: Option<&str>) -> Result<()> {
+    let md_path = vault.element_path(slug);
     delete_user_file(&md_path)?;
 
     if let Some(ext) = media_ext {
@@ -1721,16 +1721,16 @@ pub fn delete_block_files(vault: &VaultLayout, slug: &str, media_ext: Option<&st
     Ok(())
 }
 
-/// Delete a block's .md file plus an explicit list of resolved media files.
+/// Delete an element's .md file plus an explicit list of resolved media files.
 ///
 /// The caller owns media resolution and sharing checks. This function only
 /// performs the final file operation and removes derived thumbnail cache.
-pub fn delete_block_files_with_media_paths(
+pub fn delete_element_files_with_media_paths(
     vault: &VaultLayout,
     slug: &str,
     media_paths: &[PathBuf],
 ) -> Result<()> {
-    let md_path = vault.block_path(slug);
+    let md_path = vault.element_path(slug);
     delete_user_file(&md_path)?;
 
     for media_path in media_paths {
@@ -1745,7 +1745,7 @@ pub fn delete_block_files_with_media_paths(
     Ok(())
 }
 
-/// Rename derived-store artifacts that are keyed by block slug.
+/// Rename derived-store artifacts that are keyed by element slug.
 ///
 /// Source-of-truth files in the vault are handled separately by rename flows;
 /// this helper only migrates local cache/state under the derived store so the
@@ -1777,7 +1777,7 @@ pub fn rename_derived_artifacts(vault: &VaultLayout, old_slug: &str, new_slug: &
         })?;
         // The levels go with it; one that cannot move is made again from the
         // moved thumbnail (SPEC_THUMBNAILS.md, «Уровни миниатюр»). Until
-        // 09.11.2026 a renamed card kept its levels under its old name.
+        // 09.11.2026 a renamed element kept its levels under its old name.
         for level in ThumbLevel::ALL {
             let old_level = vault.thumb_level_path(old_slug, level);
             let new_level = vault.thumb_level_path(new_slug, level);
@@ -1797,22 +1797,22 @@ pub fn rename_derived_artifacts(vault: &VaultLayout, old_slug: &str, new_slug: &
     Ok(())
 }
 
-// ─── Block creation orchestration ────────────────────────────────────────────
+// ─── Element creation orchestration ────────────────────────────────────────────
 
-/// Persist a new block: write .md file, copy media, generate thumbnail, index.
-/// Returns the fully indexed block. The caller is responsible for constructing
-/// the `Block` with a unique slug (see `index::resolve_unique_slug`).
-pub fn persist_new_block(
+/// Persist a new element: write .md file, copy media, generate thumbnail, index.
+/// Returns the fully indexed element. The caller is responsible for constructing
+/// the `ElementFile` with a unique slug (see `index::resolve_unique_slug`).
+pub fn persist_new_element(
     conn: &Connection,
     vault: &VaultLayout,
-    block: &Block,
+    element: &ElementFile,
     source_file: Option<&Path>,
-) -> Result<index::IndexedBlock> {
-    let block_path = vault.block_path(&block.slug);
+) -> Result<index::IndexedElement> {
+    let element_path = vault.element_path(&element.slug);
     anyhow::ensure!(
-        !block_path.exists(),
-        "block file already exists: {}",
-        block_path.display()
+        !element_path.exists(),
+        "element file already exists: {}",
+        element_path.display()
     );
 
     let canonical_source = source_file
@@ -1831,36 +1831,36 @@ pub fn persist_new_block(
             .and_then(|value| value.to_str())
             .unwrap_or("bin");
         writes.push(SourceFileWrite::create_from_file(
-            vault.media_path(&block.slug, ext),
+            vault.media_path(&element.slug, ext),
             source.clone(),
         ));
     }
     writes.push(SourceFileWrite::create(
-        block_path,
-        serialize_block(block).into_bytes(),
+        element_path,
+        serialize_element(element).into_bytes(),
     ));
-    commit_new_block_source(conn, vault, block, writes)?;
+    commit_new_element_source(conn, vault, element, writes)?;
 
     // Generate thumbnail after the source files exist. Thumbnail generation is
-    // best effort and never rolls back the user-owned block/media files.
+    // best effort and never rolls back the user-owned element/media files.
     if let Some(canonical) = canonical_source.as_ref() {
         let ext = canonical.extension().and_then(|e| e.to_str()).unwrap_or("");
-        let media_dest = vault.media_path(&block.slug, ext);
+        let media_dest = vault.media_path(&element.slug, ext);
         // The rule of the preview cascade: a picture by the one list whose
         // contents the bundled decoder reads (SPEC_DEEP_AUDIT.md, Е5.16).
         if thumbnails::is_image_ext(&ext.to_lowercase()) && thumbnails::is_rust_decodable(&media_dest) {
-            let thumb_dest = vault.thumb_path(&block.slug);
+            let thumb_dest = vault.thumb_path(&element.slug);
             let _ = thumbnails::generate_thumbnail(
                 &media_dest,
                 &thumb_dest,
                 thumbnails::DEFAULT_MAX_SIZE,
             );
         }
-    } else if derive_card_kind(block) == CardKind::Article {
-        let thumb_dest = vault.thumb_path(&block.slug);
+    } else if derive_element_kind(element) == ElementKind::Article {
+        let thumb_dest = vault.thumb_path(&element.slug);
         let title_fields =
-            derive_title_fields(&block.slug, block.frontmatter.title.as_deref(), &block.body);
-        let preview_body = strip_first_markdown_h1(&block.body);
+            derive_title_fields(&element.slug, element.frontmatter.title.as_deref(), &element.body);
+        let preview_body = strip_first_markdown_h1(&element.body);
         let _ = thumbnails::generate_text_thumbnail(
             title_fields.display_title.as_deref(),
             &preview_body,
@@ -1869,58 +1869,58 @@ pub fn persist_new_block(
     }
     // The levels before the thumbnail is indexed: the sidebar and the graph
     // ask for them as soon as it is (SPEC_THUMBNAILS.md, «Уровни миниатюр»).
-    thumbnails::generate_thumb_levels(vault, &block.slug);
+    thumbnails::generate_thumb_levels(vault, &element.slug);
 
     let _ = index::sync_thumb_metadata(
         conn,
-        &block.slug,
-        &vault.thumb_path(&block.slug),
+        &element.slug,
+        &vault.thumb_path(&element.slug),
         Some(vault.root()),
     );
 
-    // Return the indexed block
-    index::get_block(conn, &block.slug)?
-        .ok_or_else(|| anyhow::anyhow!("block not found after creation"))
+    // Return the indexed element
+    index::get_element(conn, &element.slug)?
+        .ok_or_else(|| anyhow::anyhow!("element not found after creation"))
 }
 
-/// Persist a new block whose `frontmatter.file` already points to a media file
+/// Persist a new element whose `frontmatter.file` already points to a media file
 /// in the vault. This intentionally does not copy or take ownership of the
 /// referenced media; only the `.md`, derived thumbnail, and index row are new.
-pub fn persist_new_reference_block(
+pub fn persist_new_reference_element(
     conn: &Connection,
     vault: &VaultLayout,
-    block: &Block,
-) -> Result<index::IndexedBlock> {
-    commit_new_block_source(
+    element: &ElementFile,
+) -> Result<index::IndexedElement> {
+    commit_new_element_source(
         conn,
         vault,
-        block,
+        element,
         vec![SourceFileWrite::create(
-            vault.block_path(&block.slug),
-            serialize_block(block).into_bytes(),
+            vault.element_path(&element.slug),
+            serialize_element(element).into_bytes(),
         )],
     )?;
-    let _ = thumbnails::generate_for_block(block, vault);
+    let _ = thumbnails::generate_for_element(element, vault);
     let _ = index::sync_thumb_metadata(
         conn,
-        &block.slug,
-        &vault.thumb_path(&block.slug),
+        &element.slug,
+        &vault.thumb_path(&element.slug),
         Some(vault.root()),
     );
 
-    index::get_block(conn, &block.slug)?
-        .ok_or_else(|| anyhow::anyhow!("block not found after creation"))
+    index::get_element(conn, &element.slug)?
+        .ok_or_else(|| anyhow::anyhow!("element not found after creation"))
 }
 
-fn commit_new_block_source(
+fn commit_new_element_source(
     conn: &Connection,
     vault: &VaultLayout,
-    block: &Block,
+    element: &ElementFile,
     writes: Vec<SourceFileWrite>,
 ) -> Result<()> {
     let staged = StagedSourceMutation::stage(writes)?;
-    staged.commit_with_index(conn, "create_block", |index_conn| {
-        index::upsert_block(index_conn, block, Some(vault.root())).map(|_| ())
+    staged.commit_with_index(conn, "create_element", |index_conn| {
+        index::upsert_element(index_conn, element, Some(vault.root())).map(|_| ())
     })?;
     Ok(())
 }
@@ -1932,7 +1932,7 @@ mod tests {
     use super::*;
 
     /// The file manager's refusal for lack of access, as on 14.10.2026 for
-    /// a card in iCloud Drive («you don’t have permission to access it»), is
+    /// an element in iCloud Drive («you don’t have permission to access it»), is
     /// told apart from any other refusal.
     #[test]
     fn a_refusal_for_lack_of_access_is_told_apart() {
@@ -2075,13 +2075,13 @@ mod tests {
         std::fs::create_dir_all(&space).unwrap();
         std::fs::create_dir_all(&trash).unwrap();
         let note = space.join("DOWN THE SPINAL LADDER.md");
-        std::fs::write(&note, b"card").unwrap();
+        std::fs::write(&note, b"element").unwrap();
 
         let trashed = trash_through(&RefusingTrash::icloud_513(&trash), &note).unwrap();
 
         assert_eq!(trashed, TrashedTo::Path(trash.join("DOWN THE SPINAL LADDER.md")));
         assert!(!note.exists());
-        assert_eq!(held(&trash), vec![("DOWN THE SPINAL LADDER.md".to_string(), b"card".to_vec())]);
+        assert_eq!(held(&trash), vec![("DOWN THE SPINAL LADDER.md".to_string(), b"element".to_vec())]);
         let warnings = capture.warnings();
         assert!(
             warnings.iter().any(|line| line.starts_with("trash fallback: ")
@@ -2321,11 +2321,11 @@ mod tests {
         )
         .unwrap();
         let selected = load_vault_write_layout(&vault).unwrap();
-        assert_eq!(selected.cards, "Mine/Notes");
+        assert_eq!(selected.elements, "Mine/Notes");
         assert_eq!(selected.media, "Mine/Files");
         std::fs::write(vault.write_layout_path(), br#"{"cards":"Notes"}"#).unwrap();
         let partial = load_vault_write_layout(&vault).unwrap();
-        assert_eq!(partial.cards, "Notes");
+        assert_eq!(partial.elements, "Notes");
         assert_eq!(partial.media, "");
         assert_eq!(partial.collections, "");
         std::fs::write(
@@ -2380,7 +2380,7 @@ mod tests {
     #[test]
     fn sc2_failed_directory_sync_reports_publication_uncertain_and_retains_complete_bytes() {
         let tmp = tempfile::tempdir().unwrap();
-        let path = tmp.path().join("Card.md");
+        let path = tmp.path().join("Element.md");
         let error = write_new_atomically_with_sync(&path, b"complete Markdown", |_| {
             anyhow::bail!("injected directory sync failure")
         })
@@ -2411,18 +2411,18 @@ mod tests {
             b"foreign"
         );
     }
-    use crate::domain::block::{parse_block, BlockType, DateTime, Frontmatter};
+    use crate::domain::element::{parse_element, FrontmatterType, DateTime, Frontmatter};
     use crate::storage::db;
 
     fn make_vault(dir: &Path) -> VaultLayout {
         VaultLayout::new(dir.to_path_buf())
     }
 
-    fn make_test_block(slug: &str) -> Block {
-        Block {
+    fn make_test_element(slug: &str) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Image,
+                frontmatter_type: FrontmatterType::Image,
                 title: Some("Test Image".to_string()),
                 description: None,
                 url: None,
@@ -2444,39 +2444,39 @@ mod tests {
         }
     }
 
-    // ── write_block_file + read_block_file ───────────────────────────────
+    // ── write_element_file + read_element_file ───────────────────────────────
 
     #[test]
     fn write_and_read_roundtrip() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
-        let block = make_test_block("sunset");
+        let element = make_test_element("sunset");
 
-        let path = write_block_file(&vault, &block).unwrap();
+        let path = write_element_file(&vault, &element).unwrap();
         assert!(path.exists());
-        assert_eq!(path, vault.block_path("sunset"));
+        assert_eq!(path, vault.element_path("sunset"));
 
-        let (slug, content) = read_block_file(&vault, &path).unwrap();
+        let (slug, content) = read_element_file(&vault, &path).unwrap();
         assert_eq!(slug, "sunset");
 
-        let parsed = parse_block(&slug, &content).unwrap();
-        assert_eq!(parsed.frontmatter.block_type, BlockType::Image);
+        let parsed = parse_element(&slug, &content).unwrap();
+        assert_eq!(parsed.frontmatter.frontmatter_type, FrontmatterType::Image);
         assert_eq!(parsed.frontmatter.title.as_deref(), Some("Test Image"));
         assert_eq!(parsed.frontmatter.tags, vec!["test"]);
     }
 
     #[test]
-    fn write_new_block_file_refuses_existing_file() {
+    fn write_new_element_file_refuses_existing_file() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
-        let block = make_test_block("sunset");
-        std::fs::write(vault.block_path("sunset"), "existing").unwrap();
+        let element = make_test_element("sunset");
+        std::fs::write(vault.element_path("sunset"), "existing").unwrap();
 
-        let result = write_new_block_file(&vault, &block);
+        let result = write_new_element_file(&vault, &element);
 
         assert!(result.is_err());
         assert_eq!(
-            std::fs::read_to_string(vault.block_path("sunset")).unwrap(),
+            std::fs::read_to_string(vault.element_path("sunset")).unwrap(),
             "existing"
         );
         assert!(!std::fs::read_dir(dir.path())
@@ -2578,8 +2578,8 @@ mod tests {
         let vault = make_vault(dir.path());
 
         // Create some .md files
-        std::fs::write(vault.block_path("alpha"), "---\n---").unwrap();
-        std::fs::write(vault.block_path("beta"), "---\n---").unwrap();
+        std::fs::write(vault.element_path("alpha"), "---\n---").unwrap();
+        std::fs::write(vault.element_path("beta"), "---\n---").unwrap();
 
         // Create a non-.md file (should be ignored)
         std::fs::write(dir.path().join("photo.jpg"), b"fake image").unwrap();
@@ -2595,7 +2595,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
 
-        std::fs::write(vault.block_path("note"), "---\n---").unwrap();
+        std::fs::write(vault.element_path("note"), "---\n---").unwrap();
         std::fs::create_dir_all(vault.mine_dir()).unwrap();
 
         let paths = scan_md_files(&vault).unwrap();
@@ -2651,17 +2651,17 @@ mod tests {
     }
 
     #[test]
-    fn persist_new_block_removes_markdown_and_media_when_index_commit_fails() {
+    fn persist_new_element_removes_markdown_and_media_when_index_commit_fails() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let source = dir.path().join("source.png");
         std::fs::write(&source, b"media bytes").unwrap();
-        let mut block = make_test_block("Rejected");
-        block.frontmatter.file = Some("Rejected.png".to_string());
+        let mut element = make_test_element("Rejected");
+        element.frontmatter.file = Some("Rejected.png".to_string());
         conn.execute_batch(
-            "CREATE TRIGGER reject_new_block
-             BEFORE INSERT ON blocks
+            "CREATE TRIGGER reject_new_element
+             BEFORE INSERT ON elements
              WHEN new.slug = 'Rejected'
              BEGIN
                  SELECT RAISE(ABORT, 'injected create failure');
@@ -2669,20 +2669,20 @@ mod tests {
         )
         .unwrap();
 
-        let result = persist_new_block(&conn, &vault, &block, Some(&source));
+        let result = persist_new_element(&conn, &vault, &element, Some(&source));
 
         assert!(result.is_err());
-        assert!(!vault.block_path("Rejected").exists());
+        assert!(!vault.element_path("Rejected").exists());
         assert!(!vault.media_path("Rejected", "png").exists());
-        assert!(index::get_block(&conn, "Rejected").unwrap().is_none());
+        assert!(index::get_element(&conn, "Rejected").unwrap().is_none());
     }
 
-    /// SPEC_THUMBNAILS.md, «Уровни миниатюр» (09.11.2026): a card created
+    /// SPEC_THUMBNAILS.md, «Уровни миниатюр» (09.11.2026): an element created
     /// from a file (paste, drop, the create command) has every level of its
     /// thumbnail when the create returns. It had only the full one, the
     /// sidebar asked for a `micro` that was not there, and no sweep made it.
     #[test]
-    fn a_new_card_has_every_level_of_its_thumbnail() {
+    fn a_new_element_has_every_level_of_its_thumbnail() {
         let dir = tempfile::tempdir().unwrap();
         let derived = tempfile::tempdir().unwrap();
         let vault =
@@ -2691,15 +2691,15 @@ mod tests {
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let source = dir.path().join("pasted.png");
         image::RgbImage::from_pixel(120, 80, image::Rgb([30, 120, 200])).save(&source).unwrap();
-        let mut picture = make_test_block("Pasted");
+        let mut picture = make_test_element("Pasted");
         picture.frontmatter.file = Some("Pasted.png".to_string());
-        let mut note = make_test_block("Note");
-        note.frontmatter.block_type = BlockType::Article;
+        let mut note = make_test_element("Note");
+        note.frontmatter.frontmatter_type = FrontmatterType::Article;
         note.frontmatter.file = None;
         note.body = "Some words to draw.".to_string();
 
-        persist_new_block(&conn, &vault, &picture, Some(&source)).unwrap();
-        persist_new_block(&conn, &vault, &note, None).unwrap();
+        persist_new_element(&conn, &vault, &picture, Some(&source)).unwrap();
+        persist_new_element(&conn, &vault, &note, None).unwrap();
 
         for slug in ["Pasted", "Note"] {
             assert!(vault.thumb_path(slug).is_file(), "{slug} has no thumbnail");
@@ -2713,10 +2713,10 @@ mod tests {
         }
     }
 
-    /// SPEC_THUMBNAILS.md, «Уровни миниатюр»: a renamed card takes the
+    /// SPEC_THUMBNAILS.md, «Уровни миниатюр»: a renamed element takes the
     /// levels of its thumbnail with it.
     #[test]
-    fn a_renamed_card_keeps_every_level_of_its_thumbnail() {
+    fn a_renamed_element_keeps_every_level_of_its_thumbnail() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         let thumb = vault.thumb_path("Old");
@@ -2733,7 +2733,7 @@ mod tests {
         }
     }
 
-    // ── delete_block_files ───────────────────────────────────────────────
+    // ── delete_element_files ───────────────────────────────────────────────
 
     #[test]
     fn trash_batch_failure_never_permanently_deletes_existing_files() {
@@ -2762,9 +2762,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
 
-        std::fs::write(vault.block_path("note"), "content").unwrap();
-        delete_block_files(&vault, "note", None).unwrap();
-        assert!(!vault.block_path("note").exists());
+        std::fs::write(vault.element_path("note"), "content").unwrap();
+        delete_element_files(&vault, "note", None).unwrap();
+        assert!(!vault.element_path("note").exists());
     }
 
     #[test]
@@ -2772,11 +2772,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
 
-        std::fs::write(vault.block_path("photo"), "frontmatter").unwrap();
+        std::fs::write(vault.element_path("photo"), "frontmatter").unwrap();
         std::fs::write(vault.media_path("photo", "jpg"), b"image data").unwrap();
 
-        delete_block_files(&vault, "photo", Some("jpg")).unwrap();
-        assert!(!vault.block_path("photo").exists());
+        delete_element_files(&vault, "photo", Some("jpg")).unwrap();
+        assert!(!vault.element_path("photo").exists());
         assert!(!vault.media_path("photo", "jpg").exists());
     }
 
@@ -2785,6 +2785,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         // Should not error
-        delete_block_files(&vault, "nope", Some("jpg")).unwrap();
+        delete_element_files(&vault, "nope", Some("jpg")).unwrap();
     }
 }

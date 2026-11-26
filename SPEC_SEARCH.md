@@ -57,8 +57,8 @@ contract lives in [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md). Key points
 owned here:
 
 - the overlay calls the dedicated route-facing backend command
-  (`search_grid_blocks`) vault-wide (`currentTag` is not passed) and
-  renders `LightBlock` + `search_match` per the Match Metadata / Card Rendering
+  (`search_grid_elements`) vault-wide (`currentTag` is not passed) and
+  renders `LightElement` + `search_match` per the Match Metadata / Card Rendering
   rules below;
 - the Grid is never filtered by a search query: overlay results live in
   overlay-owned state, the route snapshot underneath stays untouched, and
@@ -184,7 +184,7 @@ use the physical `KeyboardEvent.code === "KeyF"` path in addition to the Latin
 
 ## Backend Read Model
 
-Main search uses a dedicated route-facing `search_grid_blocks` snapshot, not
+Main search uses a dedicated route-facing `search_grid_elements` snapshot, not
 the normal Grid command and not the removed global `search()` frontend surface.
 
 ```ts
@@ -206,19 +206,19 @@ interface SearchSnapshot {
 ```
 
 If `query` is empty, Search Overlay recent mode uses vault-wide
-`list_grid_blocks` and keeps the normal SQL path:
+`list_grid_elements` and keeps the normal SQL path:
 
 - filter out channel documents;
-- optional `block_tags` filter for `currentTag`;
+- optional `element_tags` filter for `currentTag`;
 - `ORDER BY saved_at DESC`;
 - `LIMIT limit + 1 OFFSET offset`.
 
-If `query` is non-empty, `search_grid_blocks` uses the backend `SearchEngine`
+If `query` is non-empty, `search_grid_elements` uses the backend `SearchEngine`
 path:
 
 - sync normalized derived `search_chunks` for changed indexed blocks, found
   by their stamps without reading any text («Отметка документа» below);
-- run lexical FTS5 over `blocks_fts`;
+- run lexical FTS5 over `elements_fts`;
 - run alias/transliteration-expanded FTS5 groups;
 - match authors and addresses through their own FTS index («Авторы и адреса»
   below);
@@ -227,7 +227,7 @@ path:
 - run semantic vector retrieval over persisted `search_embeddings` when local
   model vectors are available;
 - fuse candidates into one deterministic relevance order;
-- return the same lightweight `LightBlock` projection and optional
+- return the same lightweight `LightElement` projection and optional
   `search_match` metadata.
 
 The FTS column weights are:
@@ -261,7 +261,7 @@ explicit match metadata.
 
 Implemented behavior:
 
-- `search_grid_blocks(...)` delegates non-empty queries to the backend
+- `search_grid_elements(...)` delegates non-empty queries to the backend
   `SearchEngine` boundary;
 - lexical retrieval still uses SQLite FTS5 with prefix terms;
 - query planning refuses stopword-filtered queries shorter than 2 alphanumeric
@@ -382,7 +382,7 @@ Hybrid query normalization additionally produces:
 так же различает подсветка длинных запросов.
 
 Путь использует индекс: префиксный запрос `title : "x"*` к колонке `title` в
-`blocks_fts` даёт надмножество ответа, потому что эта колонка хранит все имена
+`elements_fts` даёт надмножество ответа, потому что эта колонка хранит все имена
 карточки, имя файла среди них. Читаются и сортируются только `slug`
 кандидатов, имя файла решает, и строки страницы читаются так же, как лента
 (`grid_rows_by_slug`). Один знак, который не буква и не цифра, остаётся
@@ -428,7 +428,7 @@ without changing the frontend command contract.
 
 ## Match Metadata
 
-`LightBlock` can carry optional search-only metadata:
+`LightElement` can carry optional search-only metadata:
 
 ```ts
 interface SearchMatch {
@@ -519,7 +519,7 @@ App owns:
 - per-route normal snapshot cache (route-keyed only — search never touches it).
 
 Overlay search requests are owned by the overlay component: a debounced
-`search_grid_blocks(undefined, query, limit, cursor)` call with a request
+`search_grid_elements(undefined, query, limit, cursor)` call with a request
 sequence. A continued page uses only the opaque cursor returned by the previous
 `SearchSnapshot`; it never invents an offset.
 Search results are never applied if:
@@ -561,7 +561,7 @@ keyed by `vault-id`, never inside the synced vault:
 
 | Store | Content | Rebuild source |
 |---|---|---|
-| `blocks_fts` or replacement lexical index | title/description/body terms | Markdown + frontmatter |
+| `elements_fts` or replacement lexical index | title/description/body terms | Markdown + frontmatter |
 | `search_alias_terms` | aliases, transliterations, localized names | deterministic alias builder + curated config |
 | `search_chunks` | normalized searchable chunks and offsets | Markdown + frontmatter |
 | `search_words` | the dictionary: every word of four characters or more that a chunk holds | `search_chunks` |
@@ -760,7 +760,7 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
 
 ### Поиск по словам в два шага
 
-До 15.11.2026 запрос к `blocks_fts` упорядочивал все найденные карточки
+До 15.11.2026 запрос к `elements_fts` упорядочивал все найденные карточки
 вместе с их строками и для этого читал текст каждой найденной карточки
 ([AUDIT_PERFORMANCE.md](AUDIT_PERFORMANCE.md), П5). Теперь шагов два, порядок
 карточек тот же.
@@ -823,7 +823,7 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
 
 Новый поиск вкладки останавливает её прежний поиск.
 
-- У каждой вкладки свой счётчик запросов. Команда `search_grid_blocks`
+- У каждой вкладки свой счётчик запросов. Команда `search_grid_elements`
   первым делом берёт следующий номер. Если по соединению сейчас идёт запрос
   той же вкладки с меньшим номером, его текущий запрос SQLite прерывается
   (`InterruptHandle`). Запрос другой вкладки не прерывается.
@@ -847,7 +847,7 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
 
 ### Замер шагов
 
-Каждый запрос команды `search_grid_blocks` пишет в журнал приложения
+Каждый запрос команды `search_grid_elements` пишет в журнал приложения
 `Mine.log` одну строку уровня info, по образцу замера слияния
 ([SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md), «Замер слияния»). В строке только
 числа и названия шагов: ни текста запроса, ни путей, ни названий.
@@ -872,7 +872,7 @@ search timing: done chars=5 terms=1 cards=10000 results=200 total_ms=41.3 steps:
 | `wait` | ожидание соединения поиска, пока по нему идёт другой запрос |
 | `sync` | сверка документов поиска |
 | `names` | запрос из одного знака: поиск по именам файлов |
-| `lexical` | поиск по словам в `blocks_fts` и совпадения найденных карточек |
+| `lexical` | поиск по словам в `elements_fts` и совпадения найденных карточек |
 | `metadata` | авторы и адреса |
 | `fuzzy` | поиск с опечаткой |
 | `semantic` | поиск по смыслу; есть только у запроса, которому он разрешён |
@@ -885,7 +885,7 @@ The search path must stay fast for large vaults:
 - no Markdown file reads during keypress search;
 - no DOM scanning;
 - search runs on a blocking backend task off the UI thread;
-- return `limit + 1` lightweight rows, not full `IndexedBlock` bodies;
+- return `limit + 1` lightweight rows, not full `IndexedElement` bodies;
 - build excerpts only for returned rows;
 - keep existing virtual masonry and pagination;
 - semantic search uses chunk-level vector lookup and returns candidate slugs
@@ -925,7 +925,7 @@ Backend:
 - cross-language query over a semantic-ready index can return a card with no
   literal token overlap;
 - transliteration/alias query can return the canonical card;
-- collection search combines FTS and `block_tags` filter;
+- collection search combines FTS and `element_tags` filter;
 - relevance order prefers title matches over body-only matches;
 - author and URL matches return the matching card without visible highlight
   ranges;

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { LightBlock, SearchMatch } from "@/types";
+import type { LightElement, SearchMatch } from "@/types";
 import { deriveSearchResultRow, windowNameAroundMark, windowTextAroundMark } from "./searchResultRow";
 import { lightBlock } from "@/test/blocks";
 
-function makeBlock(overrides: Partial<LightBlock> = {}): LightBlock {
+function makeBlock(overrides: Partial<LightElement> = {}): LightElement {
   return lightBlock({
     id: 1,
     slug: "test-block",
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: "Card title",
     url: null,
     media_file: null,
@@ -107,8 +107,8 @@ describe("deriveSearchResultRow", () => {
 
   it("media block without any text yields a single-line row without snippet", () => {
     const block = makeBlock({
-      card_kind: "media",
-      block_type: "image",
+      element_kind: "media",
+      frontmatter_type: "image",
       title: null,
       body: "",
       preview_text: null,

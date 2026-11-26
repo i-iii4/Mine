@@ -2,7 +2,7 @@ use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::BTreeSet;
 
-use crate::domain::block::{parse_markdown_document, Block, BlockType, DateTime};
+use crate::domain::element::{parse_markdown_document, ElementFile, FrontmatterType, DateTime};
 use crate::domain::channel::Channel;
 use mine_core::domain::collection_order::{self as order_rule, CollectionFacts, OrderFile};
 use crate::domain::vault::VaultLayout;
@@ -51,20 +51,20 @@ pub fn upsert_channel_with_source(
     Ok(id)
 }
 
-pub fn upsert_channel_from_block(conn: &Connection, block: &Block, facts: &PageOrderFacts) -> Result<i64> {
-    let collection_ref = crate::domain::collection::collection_ref_from_slug(&block.slug);
-    upsert_channel_from_block_with_ref(conn, block, &collection_ref, facts)
+pub fn upsert_channel_from_element(conn: &Connection, element: &ElementFile, facts: &PageOrderFacts) -> Result<i64> {
+    let collection_ref = crate::domain::collection::collection_ref_from_slug(&element.slug);
+    upsert_channel_from_element_with_ref(conn, element, &collection_ref, facts)
 }
 
 /// The page's own `saved_at` and `position`, as its file holds them, for a
 /// collection page indexed from `content` (SPEC_COLLECTION_ORDER.md, КП11).
-/// A page whose properties have no `saved_at` keeps `None`: the block's
+/// A page whose properties have no `saved_at` keeps `None`: the element's
 /// `saved_at` then is the file's time, which no other device shares.
 #[must_use]
-pub fn page_order_facts(block: &Block, content: &str) -> PageOrderFacts {
+pub fn page_order_facts(element: &ElementFile, content: &str) -> PageOrderFacts {
     PageOrderFacts {
-        saved_at: mine_core::domain::block::written_saved_at(content),
-        legacy_position: block.frontmatter.position,
+        saved_at: mine_core::domain::element::written_saved_at(content),
+        legacy_position: element.frontmatter.position,
     }
 }
 
@@ -77,63 +77,63 @@ pub struct PageOrderFacts {
 
 /// Resolve the page's target against all same-named collection documents on
 /// disk before indexing an individual watcher or command write.
-pub fn upsert_channel_from_block_in_vault(
+pub fn upsert_channel_from_element_in_vault(
     conn: &Connection,
     vault: &VaultLayout,
-    block: &Block,
+    element: &ElementFile,
     facts: &PageOrderFacts,
 ) -> Result<i64> {
-    let short = crate::domain::collection::collection_ref_from_slug(&block.slug);
+    let short = crate::domain::collection::collection_ref_from_slug(&element.slug);
     let candidates = media_refs::collection_document_candidates(vault, &short)?;
     let mut collection_slugs = BTreeSet::new();
     let mut pages = Vec::new();
     for path in candidates {
-        let (slug, content) = files::read_block_file(vault, &path)?;
-        let parsed = parse_markdown_document(&slug, &content, block.frontmatter.saved_at.clone())?;
-        if parsed.block.frontmatter.block_type == BlockType::Channel {
+        let (slug, content) = files::read_element_file(vault, &path)?;
+        let parsed = parse_markdown_document(&slug, &content, element.frontmatter.saved_at.clone())?;
+        if parsed.element.frontmatter.frontmatter_type == FrontmatterType::Channel {
             collection_slugs.insert(slug);
-            let facts = page_order_facts(&parsed.block, &content);
-            pages.push((parsed.block, facts));
+            let facts = page_order_facts(&parsed.element, &content);
+            pages.push((parsed.element, facts));
         }
     }
-    collection_slugs.insert(block.slug.clone());
+    collection_slugs.insert(element.slug.clone());
     let link_index = media_refs::build_link_index(vault.root());
     let collection_ref = link_index
-        .shortest_link(&format!("{}.md", block.slug), true)
-        .unwrap_or_else(|| block.slug.clone());
+        .shortest_link(&format!("{}.md", element.slug), true)
+        .unwrap_or_else(|| element.slug.clone());
     if collection_slugs.len() > 1 {
         for (page, page_facts) in &pages {
-            if page.slug != block.slug {
+            if page.slug != element.slug {
                 let sibling_ref = link_index
                     .shortest_link(&format!("{}.md", page.slug), true)
                     .unwrap_or_else(|| page.slug.clone());
-                upsert_channel_from_block_with_ref(conn, page, &sibling_ref, page_facts)?;
+                upsert_channel_from_element_with_ref(conn, page, &sibling_ref, page_facts)?;
             }
         }
         if !collection_slugs.contains(&short) {
             remove_channel(conn, &short)?;
         }
     }
-    upsert_channel_from_block_with_ref(conn, block, &collection_ref, facts)
+    upsert_channel_from_element_with_ref(conn, element, &collection_ref, facts)
 }
 
 /// Index a collection page under its resolved Obsidian target. The caller
 /// supplies a path-qualified target when the filename is shared by two pages.
-pub fn upsert_channel_from_block_with_ref(
+pub fn upsert_channel_from_element_with_ref(
     conn: &Connection,
-    block: &Block,
+    element: &ElementFile,
     collection_ref: &str,
     facts: &PageOrderFacts,
 ) -> Result<i64> {
-    let mut channel = Channel::new(collection_ref, block.frontmatter.saved_at.clone())
-        .map_err(|error| anyhow::anyhow!("invalid channel from block: {error}"))?;
-    channel.description = block.frontmatter.description.clone();
-    channel.color = block.frontmatter.color.clone();
-    channel.icon = block.frontmatter.icon.clone();
+    let mut channel = Channel::new(collection_ref, element.frontmatter.saved_at.clone())
+        .map_err(|error| anyhow::anyhow!("invalid channel from element: {error}"))?;
+    channel.description = element.frontmatter.description.clone();
+    channel.color = element.frontmatter.color.clone();
+    channel.icon = element.frontmatter.icon.clone();
     channel.legacy_position = facts.legacy_position;
     channel.page_saved_at = facts.saved_at.clone();
 
-    upsert_channel_with_source(conn, &channel, Some(&block.slug))
+    upsert_channel_with_source(conn, &channel, Some(&element.slug))
 }
 
 /// Exact collection document slug stored for a channel projection.
@@ -364,7 +364,7 @@ pub fn remove_channel(conn: &Connection, tag: &str) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::parse_markdown_document;
+    use crate::domain::element::parse_markdown_document;
     use crate::storage::db;
 
     #[test]
@@ -376,16 +376,16 @@ mod tests {
         let pages = [("A/Design", "First"), ("B/Design", "Second")];
         for (slug, description) in pages {
             let source = format!("---\ntype: channel\ndescription: {description}\nsaved_at: 2026-01-01T00:00:00Z\n---\n");
-            let path = vault.block_path(slug);
+            let path = vault.element_path(slug);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, &source).unwrap();
         }
         for (slug, description) in pages {
             let source = format!("---\ntype: channel\ndescription: {description}\nsaved_at: 2026-01-01T00:00:00Z\n---\n");
-            let block = parse_markdown_document(slug, &source, date.clone())
+            let element = parse_markdown_document(slug, &source, date.clone())
                 .unwrap()
-                .block;
-            upsert_channel_from_block_in_vault(&conn, &vault, &block, &PageOrderFacts::default()).unwrap();
+                .element;
+            upsert_channel_from_element_in_vault(&conn, &vault, &element, &PageOrderFacts::default()).unwrap();
         }
         let channels = list_channels(&conn).unwrap();
         assert_eq!(channels.len(), 2);
@@ -412,20 +412,20 @@ mod tests {
         let source = "---\ntype: channel\nsaved_at: 2026-01-01T00:00:00Z\n---\n";
         let first = parse_markdown_document("A/Design", source, date.clone())
             .unwrap()
-            .block;
+            .element;
         let second = parse_markdown_document("B/Design", source, date)
             .unwrap()
-            .block;
-        for block in [&first, &second] {
-            let path = vault.block_path(&block.slug);
+            .element;
+        for element in [&first, &second] {
+            let path = vault.element_path(&element.slug);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, source).unwrap();
-            if block.slug == first.slug {
-                upsert_channel_from_block_in_vault(&conn, &vault, block, &PageOrderFacts::default()).unwrap();
+            if element.slug == first.slug {
+                upsert_channel_from_element_in_vault(&conn, &vault, element, &PageOrderFacts::default()).unwrap();
                 assert_eq!(list_channels(&conn).unwrap()[0].tag, "Design");
             }
         }
-        upsert_channel_from_block_in_vault(&conn, &vault, &second, &PageOrderFacts::default()).unwrap();
+        upsert_channel_from_element_in_vault(&conn, &vault, &second, &PageOrderFacts::default()).unwrap();
         let tags = list_channels(&conn)
             .unwrap()
             .into_iter()

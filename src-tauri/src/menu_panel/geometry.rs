@@ -346,7 +346,7 @@ mod tests {
     /// field at its tallest.
     const PICKER: SubmenuSize = SubmenuSize { row_top: 5.0, width: 300.0, height: 303.0 };
 
-    /// A card menu: the menu of commands with Connect's submenu.
+    /// An element menu: the menu of commands with Connect's submenu.
     fn layout(opener: MenuOpener, anchor: ScreenRect, size: MenuPanelSize, screen: ScreenRect) -> MenuPanelLayout {
         super::layout(opener, anchor, size, &[PICKER], screen)
     }

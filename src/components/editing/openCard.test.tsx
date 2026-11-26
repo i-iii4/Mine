@@ -9,7 +9,7 @@ import { computeBodyHash } from "@/lib/editing/bodyHash";
 import { getActiveMineTextSelectionDragPayload } from "@/lib/textSelectionDrag";
 import { indexedBlock } from "@/test/blocks";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
-import type { IndexedBlock, SaveNoteBodyParams } from "@/types";
+import type { IndexedElement, SaveNoteBodyParams } from "@/types";
 import { NoteEditingSwitch } from "./noteEditingSwitch";
 
 // The open card with the editor mounted (SPEC_EDITING.md, Л11, row 50.23):
@@ -69,7 +69,7 @@ beforeAll(async () => {
  *  write carries the related notes its links give. */
 let disk = { body: "", hash: "hash-0" };
 
-function cardOf(body: string, hash: string, related: string[] = []): IndexedBlock {
+function cardOf(body: string, hash: string, related: string[] = []): IndexedElement {
   return indexedBlock({ slug: SLUG, body, body_hash: hash, display_title: "Open", related_notes: related });
 }
 
@@ -80,7 +80,7 @@ beforeEach(() => {
   vi.mocked(saveNoteBody).mockImplementation(async (params: SaveNoteBodyParams) => {
     writes += 1;
     disk = { body: params.body, hash: `hash-${writes}` };
-    return { block: cardOf(params.body, disk.hash, params.body.includes("[[Related]]") ? [RELATED] : []), split_changed: false, unchanged: false };
+    return { element: cardOf(params.body, disk.hash, params.body.includes("[[Related]]") ? [RELATED] : []), split_changed: false, unchanged: false };
   });
   vi.mocked(getBlock).mockImplementation(async (slug) => (slug === RELATED
     ? indexedBlock({ slug: RELATED, display_title: "Related", body: "Body of the related note", preview_text: "Body of the related note", body_hash: "hash-r" })

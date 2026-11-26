@@ -581,8 +581,8 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("source");
         std::fs::create_dir(&root).unwrap();
-        let source = root.join("Card.md");
-        let bytes = b"A source card that must stay unchanged.\n";
+        let source = root.join("Element.md");
+        let bytes = b"A source element that must stay unchanged.\n";
         std::fs::write(&source, bytes).unwrap();
         let vault = VaultLayout::with_derived_root(root.clone(), temp.path().join("derived"));
         let vault = crate::storage::db::resolve_vault_index(vault).unwrap();
@@ -600,7 +600,7 @@ mod tests {
         assert_eq!(std::fs::read(source).unwrap(), bytes);
         assert_eq!(std::fs::read_dir(root).unwrap().count(), 1);
         let conn = crate::storage::db::open_read_only(&recovered.index_db_path()).unwrap();
-        assert_eq!(crate::storage::index::list_blocks(&conn).unwrap().len(), 1);
+        assert_eq!(crate::storage::index::list_elements(&conn).unwrap().len(), 1);
     }
 
     /// Х28: a space with no readable snapshot awaits its first pass, whoever
@@ -611,7 +611,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("source");
         std::fs::create_dir(&root).unwrap();
-        std::fs::write(root.join("Card.md"), "A card.\n").unwrap();
+        std::fs::write(root.join("Element.md"), "An element.\n").unwrap();
         let vault = VaultLayout::with_derived_root(root.clone(), temp.path().join("derived"));
         let vault = crate::storage::db::resolve_vault_index(vault).unwrap();
         let path = root.to_string_lossy().into_owned();

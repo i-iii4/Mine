@@ -1,6 +1,6 @@
 import { scrollBehavior } from "@/lib/motion";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import type { MasonryLayout, MasonryPosition, VisibilityIndex } from "@/lib/masonryLayout";
 import { blockHasExactDeterministicHeight } from "@/lib/gridLayoutReadiness";
@@ -58,7 +58,7 @@ export type ScrollAnchor = {
 export type ScrollAnchorSnapshot = {
   routeKey: string;
   parentWidth: number;
-  blocks: readonly LightBlock[];
+  blocks: readonly LightElement[];
   positions: readonly MasonryPosition[];
   /** The layout the positions are of: a new object whenever the feed was
    *  laid out anew, with the same positions or not. */
@@ -101,7 +101,7 @@ export function isStationaryFeedPointerMove(event: ReactPointerEvent): boolean {
 
 export function findPositionForSlug(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   slug: string,
 ): MasonryPosition | null {
   const blockIndex = blocks.findIndex((block) => block.slug === slug);
@@ -183,7 +183,7 @@ function neighborInAdjacentColumn(
  */
 export function findLayoutNeighborSlug(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   currentSlug: string,
   direction: GridArrowKey,
   liveBlockIds: ReadonlySet<number>,
@@ -209,7 +209,7 @@ export function findLayoutNeighborSlug(
 export function horizontalStepBackSlug(
   step: HorizontalStep | null,
   positions: readonly MasonryPosition[],
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   currentSlug: string,
   direction: GridArrowKey,
   liveBlockIds: ReadonlySet<number>,
@@ -222,7 +222,7 @@ export function horizontalStepBackSlug(
 
 export function firstVisibleSlug(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   scrollTop: number,
   viewportHeight: number,
   liveBlockIds: ReadonlySet<number>,
@@ -260,7 +260,7 @@ export function firstVisibleSlug(
  */
 export function findViewportPreservationAnchor(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   currentSlugs: { has(slug: string): boolean },
   scrollTop: number,
   viewportHeight: number,
@@ -321,7 +321,7 @@ export function findViewportPreservationAnchor(
  */
 export function findFirstCardAtOrBelowTop(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   scrollTop: number,
   topInset: number,
 ): ScrollAnchor | null {
@@ -403,7 +403,7 @@ export function scrollPositionIntoView(
 /// text out on the worst allowance and shifts the column once it is measured
 /// (SPEC_FEED_DISPLAY.md, Д15; SPEC_AUDIT_FIXES.md, В5.4).
 export function blockCanRenderFromDeterministicHeight(
-  block: LightBlock,
+  block: LightElement,
   wordWidthsMap: ReadonlyMap<number, WordWidths>,
   wordMetricsSettled: boolean,
   show: FeedShow,
@@ -440,7 +440,7 @@ export function marqueeIsActive(start: LayoutPoint, current: LayoutPoint): boole
 
 export function findMarqueeSelectionSlugs(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   rect: LayoutRect,
   liveBlockIds: ReadonlySet<number>,
 ): string[] {
@@ -560,7 +560,7 @@ export function isPassiveGridKeyboardTarget(
 
 export function isLiveSlug(
   positions: readonly MasonryPosition[],
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   slug: string,
   liveBlockIds: ReadonlySet<number>,
 ): boolean {

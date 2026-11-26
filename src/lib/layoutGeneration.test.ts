@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import {
   blockLayoutSignatureHash,
   buildBlockLayoutSignature,
@@ -9,11 +9,11 @@ import {
 import { getMasonryColumnCount, getMasonryColumnWidth } from "./masonryLayout";
 import { lightBlock } from "@/test/blocks";
 
-function makeBlock(id: number, overrides: Partial<LightBlock> = {}): LightBlock {
+function makeBlock(id: number, overrides: Partial<LightElement> = {}): LightElement {
   return lightBlock({
     id,
     slug: `block-${id}`,
-    block_type: "article",
+    frontmatter_type: "article",
     title: `Block ${id}`,
     url: null,
     media_file: null,
@@ -31,7 +31,7 @@ function makeBlock(id: number, overrides: Partial<LightBlock> = {}): LightBlock 
   });
 }
 
-function generationKey(blocks: LightBlock[], parentWidth = 1200): string {
+function generationKey(blocks: LightElement[], parentWidth = 1200): string {
   return buildLayoutGenerationKey({
     blocks,
     routeKey: "__all__",
@@ -155,7 +155,7 @@ describe("buildFeedSignature", () => {
     const base = list(1, 60);
     const held = buildFeedSignature(base);
     const changed = makeBlock(20, { title: "Changed" });
-    const lists: LightBlock[][] = [
+    const lists: LightElement[][] = [
       [...base, ...list(100, 25)],
       base.map((block) => (block.id === 20 ? changed : block)),
       base.filter((block) => block.id !== 7),

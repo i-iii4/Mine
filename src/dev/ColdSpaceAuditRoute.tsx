@@ -53,7 +53,7 @@ export function ColdSpaceAuditRoute() {
     if (!payload || !snapshot) return;
     window.__MINE_COLD_SPACE_AUDIT__ = {
       stage,
-      blockCount: snapshot.blocks.length,
+      blockCount: snapshot.elements.length,
       generation: snapshot.generation,
       sourceRoot: payload.source_root,
       settle,
@@ -78,7 +78,7 @@ export function ColdSpaceAuditRoute() {
       data-cold-space-generation={snapshot.generation}
     >
       <Grid
-        blocks={snapshot.blocks}
+        blocks={snapshot.elements}
         vaultPath={payload.source_root}
         thumbsRootPath={payload.thumbs_root_path}
         tags={[]}

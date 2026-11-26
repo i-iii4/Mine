@@ -202,7 +202,7 @@ vault-relative:
 
 Входит в scope:
 
-- явная in-app команда `rename_block_file(old_slug, new_stem)`;
+- явная in-app команда `rename_element_file(old_slug, new_stem)`;
 - rename detection через content hash сопоставление в watcher;
 - iCloud conflict detection и явный UX разрешения;
 - NFC нормализация на всех boundary (watcher, scan, clipper);
@@ -250,13 +250,13 @@ vault-relative:
 
 **Компоненты:**
 
-1. **Tauri command** `src-tauri/src/commands/blocks.rs`:
-   - `rename_block_file(old_slug, new_stem) -> RenameBlockResult { old_slug, new_slug }`;
+1. **Tauri command** `src-tauri/src/commands/elements.rs`:
+   - `rename_element_file(old_slug, new_stem) -> RenameElementResult { old_slug, new_slug }`;
    - `new_stem` трактуется как новое имя файла, не как `title` or body H1;
    - boundary normalizes stem в NFC, запрещает path traversal и пустое имя через общий `validate_slug`;
    - при занятом target возвращает typed error `NameTaken`, без silent suffix.
 
-2. **Vault rewrite policy** в `src-tauri/src/commands/blocks.rs`:
+2. **Vault rewrite policy** в `src-tauri/src/commands/elements.rs`:
    - `.md` файл блока переименовывается;
    - по всем parseable `.md` в vault переписываются `[[old_slug]]` / `![[old_slug]]` → `[[new_slug]]` / `![[new_slug]]`;
    - `frontmatter.file` / `thumbnail` и inline media references переписываются только для Mine-owned rename-family:
@@ -279,7 +279,7 @@ vault-relative:
    - `src-tauri/src/watcher/watch.rs` отфильтровывает эти события до `handle_event`;
    - это делает in-app rename атомарной для runtime: команды сами выполняют rewrite + rename, watcher не дублирует ту же работу.
 
-Переименование, меняющее только регистр букв (решение пользователя 06.10.2026). На диске без различия регистра (по умолчанию в macOS) новое написание находит собственный файл карточки, и проверка отказывала с `NameTaken`. Теперь имя занято, только если путь называет другую запись каталога: `files::names_same_entry` сравнивает устройство и inode и требует одинакового канонического пути, так что вторая жёсткая ссылка на тот же файл остаётся чужим именем, а сравнения строк без учёта регистра нет. Новое написание допускается только для имени файла: путь, где в другом регистре набрана папка карточки, по-прежнему занят, потому что переименование папку не трогает. Правило общее для файла карточки и её медиа, страницы коллекции, превью и звука статьи, для `check_block_rename` и `check_collection_name` и для назначения в `StagedSourceMutation`. Простое переименование делает один `renamex_np(RENAME_EXCL)`, им APFS меняет регистр на месте; при переписанном тексте исходник сначала уходит в скрытое имя рядом и проверяется там, затем новый файл занимает имя, а при неудаче исходник возвращается. Ссылки, строка индекса с прежним id, подавление наблюдателя для обоих написаний и оповещение вкладок работают как при любом переименовании. Новая коллекция, отличающаяся от существующей только регистром, по-прежнему отклоняется.
+Переименование, меняющее только регистр букв (решение пользователя 06.10.2026). На диске без различия регистра (по умолчанию в macOS) новое написание находит собственный файл карточки, и проверка отказывала с `NameTaken`. Теперь имя занято, только если путь называет другую запись каталога: `files::names_same_entry` сравнивает устройство и inode и требует одинакового канонического пути, так что вторая жёсткая ссылка на тот же файл остаётся чужим именем, а сравнения строк без учёта регистра нет. Новое написание допускается только для имени файла: путь, где в другом регистре набрана папка карточки, по-прежнему занят, потому что переименование папку не трогает. Правило общее для файла карточки и её медиа, страницы коллекции, превью и звука статьи, для `check_element_rename` и `check_collection_name` и для назначения в `StagedSourceMutation`. Простое переименование делает один `renamex_np(RENAME_EXCL)`, им APFS меняет регистр на месте; при переписанном тексте исходник сначала уходит в скрытое имя рядом и проверяется там, затем новый файл занимает имя, а при неудаче исходник возвращается. Ссылки, строка индекса с прежним id, подавление наблюдателя для обоих написаний и оповещение вкладок работают как при любом переименовании. Новая коллекция, отличающаяся от существующей только регистром, по-прежнему отклоняется.
 
 ### Rename detection
 
@@ -351,10 +351,10 @@ vault-relative:
 **Точки применения** (boundary, где path/slug впервые попадает в runtime):
 
 1. [`watcher/handler.rs::path_to_slug`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/watcher/handler.rs) — превращение path в slug в watcher events и `full_scan` (включая iCloud conflict detection через `detect_icloud_conflict`). Покрывает результат `scan_md_files` и notify-события.
-2. [`storage/files.rs::read_block_file`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/storage/files.rs) — NFC при извлечении slug из `file_stem()` перед возвратом содержимого.
-3. [`commands/blocks.rs`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/commands/blocks.rs) rename target — NFC при rename операции.
+2. [`storage/files.rs::read_element_file`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/storage/files.rs) — NFC при извлечении slug из `file_stem()` перед возвратом содержимого.
+3. [`commands/elements.rs`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/commands/elements.rs) rename target — NFC при rename операции.
 4. [`domain/vault.rs::validate_slug`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/vault.rs) — NFC при валидации slug перед записью.
-5. [`domain/block.rs::sanitize_for_filename`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/block.rs) — NFC внутри `suggest_slug`. Покрывает весь slug-generation path: clipper native host (`bin/native_host.rs`), Are.na import, IPC команды создания блоков.
+5. [`domain/element.rs::sanitize_for_filename`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/element.rs) — NFC внутри `suggest_slug`. Покрывает весь slug-generation path: clipper native host (`bin/native_host.rs`), Are.na import, IPC команды создания блоков.
 6. [`asset_protocol::decode_request_path`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/asset_protocol.rs) — NFC при декодировании WebView asset URL (защита от NFD путей с HFS+ или wikilink с кириллицей до нормализации).
 
 **Верификация** полноты списка:
@@ -410,11 +410,11 @@ Grep "normalize_filename_stem|\.nfc\(\)" src-tauri/src/
 
 ### Unit tests
 
-- `src-tauri/src/commands/blocks.rs`:
-  - `rename_block_file_rewrites_links_and_inline_media`
+- `src-tauri/src/commands/elements.rs`:
+  - `rename_element_file_rewrites_links_and_inline_media`
   - `rename_block_file_does_not_rewrite_frontmatter_title_or_body_h1`
-  - `rename_block_file_leaves_custom_media_filenames_untouched`
-  - `rename_block_file_rejects_taken_name`
+  - `rename_element_file_leaves_custom_media_filenames_untouched`
+  - `rename_element_file_rejects_taken_name`
 - `src-tauri/src/watcher/handler.rs`:
   - `rename_detection_preserves_identity_on_matching_hash`
   - `rename_detection_ignores_unmatched_removes_after_timeout`

@@ -49,7 +49,7 @@ export interface CardMenuPicker {
 export function cardPickerWidget({ card, selected, tags, currentTag }: CardMenuPicker): MenuWidget {
   return {
     kind: "collection_picker",
-    card,
+    element: card,
     selected: [...selected],
     collections: tags.map(({ tag, count }) => ({ name: tag, count })),
     current: currentTag,

@@ -1,4 +1,4 @@
-import type { BlockType, CardKind, IndexedBlock, LightBlock } from "@/types";
+import type { FrontmatterType, ElementKind, IndexedElement, LightElement } from "@/types";
 
 // Complete block rows for tests. Every field the backend sends is present
 // (src/types/generated.ts), so a test that builds a block states only what it
@@ -9,7 +9,7 @@ import type { BlockType, CardKind, IndexedBlock, LightBlock } from "@/types";
 // image block is never silently an article card.
 
 /** The card kind of a block of this type when nothing else decides it. */
-export function cardKindForBlockType(blockType: BlockType): CardKind {
+export function cardKindForBlockType(blockType: FrontmatterType): ElementKind {
   switch (blockType) {
     case "article":
       return "article";
@@ -24,14 +24,14 @@ export function cardKindForBlockType(blockType: BlockType): CardKind {
   }
 }
 
-export function lightBlock(overrides: Partial<LightBlock> = {}): LightBlock {
+export function lightBlock(overrides: Partial<LightElement> = {}): LightElement {
   const slug = overrides.slug ?? "block";
-  const blockType = overrides.block_type ?? "article";
+  const blockType = overrides.frontmatter_type ?? "article";
   return {
     id: 1,
     slug,
-    block_type: blockType,
-    card_kind: cardKindForBlockType(blockType),
+    frontmatter_type: blockType,
+    element_kind: cardKindForBlockType(blockType),
     title: null,
     content_heading: null,
     display_title: null,
@@ -56,14 +56,14 @@ export function lightBlock(overrides: Partial<LightBlock> = {}): LightBlock {
   };
 }
 
-export function indexedBlock(overrides: Partial<IndexedBlock> = {}): IndexedBlock {
+export function indexedBlock(overrides: Partial<IndexedElement> = {}): IndexedElement {
   const slug = overrides.slug ?? "block";
-  const blockType = overrides.block_type ?? "article";
+  const blockType = overrides.frontmatter_type ?? "article";
   return {
     id: 1,
     slug,
-    block_type: blockType,
-    card_kind: cardKindForBlockType(blockType),
+    frontmatter_type: blockType,
+    element_kind: cardKindForBlockType(blockType),
     title: null,
     content_heading: null,
     display_title: null,

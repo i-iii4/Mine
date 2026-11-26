@@ -15,7 +15,7 @@ pub fn get_tab_bootstrap(app: AppHandle, webview: Webview) -> Option<TabBootstra
     let state = app.state::<super::state::AppState>();
     state.edit_sessions.end_page(webview.label());
     state.focused_editors.forget(webview.label());
-    tabs::drag::forget_card_reports(webview.label());
+    tabs::drag::forget_element_reports(webview.label());
     tabs::bootstrap(&app, webview.label())
 }
 
@@ -34,7 +34,7 @@ pub fn report_tab_view(app: AppHandle, webview: Webview, view: TabView) {
 }
 
 /// Open a place of the calling tab's space in a new tab of its window, or in
-/// a new window (В82): ⌘-click and ⇧⌘-click on a card or a collection.
+/// a new window (В82): ⌘-click and ⇧⌘-click on an element or a collection.
 #[tauri::command]
 pub fn open_place(app: AppHandle, webview: Webview, view: TabView, new_window: bool) {
     tabs::open_place(&app, webview.label(), view, new_window);
@@ -54,7 +54,7 @@ pub fn step_tab_history(app: AppHandle, webview: Webview, forward: bool) {
 }
 
 /// The calling tab bar's search button: its window's visible tab opens the
-/// cards' search.
+/// elements' search.
 #[tauri::command]
 pub fn open_tab_search(app: AppHandle, webview: Webview) {
     tabs::open_search(&app, webview.label());
@@ -204,7 +204,7 @@ pub fn begin_tab_drag(app: AppHandle, tab_id: TabId, grab_x: f64, grab_y: f64) {
 }
 
 /// The calling tab bar reports the slot under a dragged tab, or none (В63),
-/// or the slot where cards were let go (В86).
+/// or the slot where elements were let go (В86).
 #[tauri::command]
 pub fn report_drop_slot(app: AppHandle, webview: Webview, index: Option<usize>) {
     if let Some(window) = tabs::window_of_label(&app, webview.label()) {
@@ -212,29 +212,29 @@ pub fn report_drop_slot(app: AppHandle, webview: Webview, index: Option<usize>) 
     }
 }
 
-/// The calling tab began to drag cards (SPEC_OUTSIDE_WINDOW.md, ПК8): followed
-/// over every window until its button goes up. `seq` numbers the page's card
+/// The calling tab began to drag elements (SPEC_OUTSIDE_WINDOW.md, ПК8): followed
+/// over every window until its button goes up. `seq` numbers the page's element
 /// reports: a late one is dropped (SPEC_TABS.md, В10).
 #[tauri::command]
-pub fn begin_card_drag(app: AppHandle, webview: Webview, seq: u32, begin: tabs::drag::CardDragBegin) {
-    tabs::drag::begin_card_drag(&app, webview.label(), seq, begin);
+pub fn begin_element_drag(app: AppHandle, webview: Webview, seq: u32, begin: tabs::drag::ElementDragBegin) {
+    tabs::drag::begin_element_drag(&app, webview.label(), seq, begin);
 }
 
-/// The dragged card's title and look, read after the drag began.
+/// The dragged element's title and look, read after the drag began.
 #[tauri::command]
-pub fn update_card_drag(app: AppHandle, webview: Webview, seq: u32, update: tabs::drag::CardDragUpdate) {
-    tabs::drag::update_card_drag(&app, webview.label(), seq, update);
+pub fn update_element_drag(app: AppHandle, webview: Webview, seq: u32, update: tabs::drag::ElementDragUpdate) {
+    tabs::drag::update_element_drag(&app, webview.label(), seq, update);
 }
 
-/// The calling tab ended its drag of cards: let go or cancelled.
+/// The calling tab ended its drag of elements: let go or cancelled.
 #[tauri::command]
-pub fn end_card_drag(app: AppHandle, webview: Webview, seq: u32) {
-    tabs::drag::end_card_drag(&app, webview.label(), seq);
+pub fn end_element_drag(app: AppHandle, webview: Webview, seq: u32) {
+    tabs::drag::end_element_drag(&app, webview.label(), seq);
 }
 
-/// `Open N tabs?` was answered in the window whose bar took the cards (В86,
+/// `Open N tabs?` was answered in the window whose bar took the elements (В86,
 /// п. 6).
 #[tauri::command]
-pub fn answer_card_tabs(app: AppHandle, open: bool) {
-    tabs::drag::answer_card_tabs(&app, open);
+pub fn answer_element_tabs(app: AppHandle, open: bool) {
+    tabs::drag::answer_element_tabs(&app, open);
 }

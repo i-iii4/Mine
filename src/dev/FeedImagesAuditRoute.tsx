@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Grid } from "@/components/Grid";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 /// The feed of `bun run test:feed-images` (scripts/feed-images-audit.mjs;
 /// SPEC_FEED_SCROLL_PERFORMANCE.md, «Проверка картинок при прокрутке»): the
@@ -60,12 +60,12 @@ function forbiddenSource(index: number): string {
   return `/__mine_forbidden_source__/original-${index}.png`;
 }
 
-function baseBlock(index: number): LightBlock {
+function baseBlock(index: number): LightElement {
   return {
     id: 100_000 + index,
     slug: `feed-images-audit-${index}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: `Card ${index + 1}`,
     content_heading: null,
     display_title: null,
@@ -89,12 +89,12 @@ function baseBlock(index: number): LightBlock {
   };
 }
 
-function pictureCard(index: number): LightBlock {
+function pictureCard(index: number): LightElement {
   const [shape, width, height] = PREVIEW_SHAPES[index % PREVIEW_SHAPES.length]!;
   return {
     ...baseBlock(index),
-    card_kind: "media",
-    block_type: "image",
+    element_kind: "media",
+    frontmatter_type: "image",
     title: null,
     fallback_label: `Picture ${index + 1}`,
     url: null,
@@ -114,7 +114,7 @@ function pictureCard(index: number): LightBlock {
   };
 }
 
-function articleWithPicture(index: number): LightBlock {
+function articleWithPicture(index: number): LightElement {
   const [shape, width, height] = PREVIEW_SHAPES[index % 2]!;
   const previewPath = `c${index}_${shape}.jpg`;
   const source = forbiddenSource(index);
@@ -148,7 +148,7 @@ function articleWithPicture(index: number): LightBlock {
   };
 }
 
-function articleWithTiles(index: number): LightBlock {
+function articleWithTiles(index: number): LightElement {
   const body = AUDIT_BODIES[index % AUDIT_BODIES.length]!;
   const tiles = Array.from({ length: 4 }, (_, tile) => ({
     source_path: forbiddenSource(index * 10 + tile),
@@ -182,7 +182,7 @@ function articleWithTiles(index: number): LightBlock {
   };
 }
 
-function textCard(index: number): LightBlock {
+function textCard(index: number): LightElement {
   const body = Array.from(
     { length: 1 + (index % 4) },
     () => AUDIT_BODIES[index % AUDIT_BODIES.length]!,
@@ -192,7 +192,7 @@ function textCard(index: number): LightBlock {
 
 /// Six picture cards, two articles with a picture, one with four tiles and
 /// one of text in every ten.
-function makeAuditBlock(index: number): LightBlock {
+function makeAuditBlock(index: number): LightElement {
   const kind = index % 10;
   if (kind <= 5) return pictureCard(index);
   if (kind <= 7) return articleWithPicture(index);

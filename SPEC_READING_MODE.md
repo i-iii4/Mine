@@ -108,7 +108,7 @@ Mermaid, таблицы» и разбор кода 18.10.2026):
 | Вики-ссылка внутри кода, формулы или Mermaid переписывается | `preprocessWikilinks` меняет `[[…]]` везде: `A[[Sub]]` в Mermaid и `$[[1,2],[3,4]]$` ломаются, в блоке кода видно `[x](#mine-wikilink:x)` |
 
 Путь записи тела, на который опирается Ч12: `delete_text_selection` в
-[blocks.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/blocks.rs>)
+[blocks.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/elements.rs>)
 (строки от 1233 до 1311 и `delete_text_selection_inner` от 1614 до 1724):
 сверка `body_hash`, смещения в байтах тела, `source_body_start_offset`,
 `SourceFileWrite::replace(path, expected, bytes)` из
@@ -1269,7 +1269,7 @@ Obsidian, путь заголовков, заголовки только вер�
 одним не сдвигает смещения других задач, поэтому после записи они прежние.
 
 **Ч12.3. Путь записи.** Новая команда `toggle_task_item` в
-`commands/blocks.rs` по образцу `delete_text_selection`. Команда тонкая:
+`commands/elements.rs` по образцу `delete_text_selection`. Команда тонкая:
 шаги записи в `storage::task_toggle::toggle_task_item` (реализация
 18.10.2026):
 
@@ -1295,12 +1295,12 @@ Obsidian, путь заголовков, заголовки только вер�
   `StagedSourceMutation::stage` и `commit_with_index` (атомарная публикация,
   отказ, если файл к этому моменту другой), строка индекса та же, что у
   сверки с диском (ссылки на медиа в свойствах через
-  `normalize_block_media_refs_for_index`), приглушение наблюдателя
-  `suppress_paths`, превью текста `thumbnails::generate_for_block`,
+  `normalize_element_media_refs_for_index`), приглушение наблюдателя
+  `suppress_paths`, превью текста `thumbnails::generate_for_element`,
   `thumb:updated`, когда превью записано, `ChangeNews` для других вкладок
   пространства;
 - страница коллекции не карточка: отказ `Internal`, файл не меняется;
-- ответ: новая полная карточка (`IndexedBlock`); открытая карточка берёт
+- ответ: новая полная карточка (`IndexedElement`); открытая карточка берёт
   её тело и новый `body_hash`.
 
 Ошибки типизированы (`TaskToggleError`, привязки Specta):
@@ -1341,7 +1341,7 @@ Obsidian, путь заголовков, заголовки только вер�
 встаёт в очередь обратной заменой.
 
 **Ч12.5. Когда флажок не нажимается.** Пока открытая карточка показывает
-не полное тело, а начало из ленты (не `IndexedBlock`, нет `body_hash`),
+не полное тело, а начало из ленты (не `IndexedElement`, нет `body_hash`),
 флажок рисуется неактивным (рамка `--inert-frame`) и становится активным с
 приходом полной карточки. Флажок из HTML (`<input type="checkbox">`) и `[ ]`
 в ячейке таблицы флажками задач не бывают (Ч4, Ч5).
@@ -1495,7 +1495,7 @@ Suspense, предзагрузка через `useDetailPreload`. Поддель
 `onerror` и флажком, ошибочная диаграмма, подпрограмма Mermaid `A[[…]]`,
 вставки есть, нет, сама на себя, в строке с текстом, в ячейке и с
 `#Раздел`, абзац с меткой `^reading-check`, именная сноска). Поддельный
-`invoke` отвечает `get_block`, `resolve_note_link`, `toggle_task_item`
+`invoke` отвечает `get_element`, `resolve_note_link`, `toggle_task_item`
 (меняет знак в теле и даёт новый `body_hash`) и запись в буфер. Страница
 проверки записывает, какую заметку просит открыть вставка, и умеет открыть
 карточку заново у места (`__audit.jump`, как ссылка с `#…`). Проверка

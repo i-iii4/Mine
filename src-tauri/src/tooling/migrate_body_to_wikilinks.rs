@@ -4,10 +4,10 @@
 // (`![alt](Title%20%28image%201%29.jpg)`) into Obsidian wikilinks
 // (`![[Title (image 1).jpg|alt]]`) across every `.md` file in a vault.
 //
-// Rationale: after 18.H.1 new clips use wikilink syntax. Blocks saved
+// Rationale: after 18.H.1 new clips use wikilink syntax. Elements saved
 // between 18.F.1 and 18.H.1 keep the percent-encoded markdown form in
 // their bodies. Mine still reads both, but the raw `.md` source is
-// ugly in Obsidian for those blocks. This tool converts them in place.
+// ugly in Obsidian for those elements. This tool converts them in place.
 //
 // Usage:
 //   migrate-body-to-wikilinks --dry-run <vault>
@@ -122,7 +122,7 @@ fn run(vault_path: &Path, apply: bool) -> anyhow::Result<Report> {
         let original = std::fs::read_to_string(&path)?;
 
         // Only transform the body, not the frontmatter. Front-matter
-        // is a YAML block between two `---` lines at the top of the
+        // is YAML between two `---` lines at the top of the
         // file; wikilinks don't belong there.
         let (frontmatter, body) = split_frontmatter(&original);
         let new_body = convert_markdown_images_to_wikilinks(body);
@@ -150,7 +150,7 @@ fn run(vault_path: &Path, apply: bool) -> anyhow::Result<Report> {
 
 /// Split a markdown file into `(Some(frontmatter), body)` when the file
 /// starts with a `---` fence, or `(None, body)` otherwise. The
-/// frontmatter block is returned without the fence delimiters.
+/// frontmatter is returned without the fence delimiters.
 fn split_frontmatter(content: &str) -> (Option<&str>, &str) {
     if !content.starts_with("---\n") {
         return (None, content);

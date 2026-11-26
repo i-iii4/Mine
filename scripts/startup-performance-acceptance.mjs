@@ -32,7 +32,7 @@ export function parseStartupTrace(text) {
     launchId,
     windowShellMs: eventElapsed(lines, 'window', 'created'),
     frontendShellPaintedMs: milestone(lines, 'window_shell_painted'),
-    firstCardsMs: milestone(lines, 'first_cards_painted'),
+    firstCardsMs: milestone(lines, 'first_elements_painted'),
     interactiveMs: milestone(lines, 'interactive'),
     maintenanceStartMs: eventElapsed(lines, 'startup_maintenance', 'start'),
   };
@@ -66,7 +66,7 @@ async function waitForTrace(tracePath, timeoutMs, expectedLaunchPrefix) {
     }
     await wait(25);
   }
-  throw new Error(`startup trace did not reach first_cards_painted:\n${last}`);
+  throw new Error(`startup trace did not reach first_elements_painted:\n${last}`);
 }
 
 function waitForExit(child, timeoutMs) {

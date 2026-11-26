@@ -23,7 +23,7 @@ use crate::util::append_startup_trace;
 /// until 13.10.2026 such a launch never installed its helper and never
 /// started the upkeep: a Mine opened behind other windows kept the previous
 /// build's helper for hours (SPEC_ONBOARDING.md, О5). Fifteen times the cold
-/// first-cards budget (SPEC_STARTUP_PERFORMANCE.md, p95 1 s): a page that
+/// first-elements budget (SPEC_STARTUP_PERFORMANCE.md, p95 1 s): a page that
 /// paints has painted long before.
 pub(crate) const NO_FRAME_DEADLINE: Duration = Duration::from_secs(15);
 
@@ -281,7 +281,7 @@ fn valid_milestone(event: &str) -> bool {
         "frontend_entry"
             | "window_shell_painted"
             | "first_route_committed"
-            | "first_cards_painted"
+            | "first_elements_painted"
             | "space_switch_requested"
             | "tag_reorder_dropped"
             | "tag_reorder_written"
@@ -589,7 +589,7 @@ mod tests {
         assert!(valid_milestone("frontend_entry"));
         assert!(valid_milestone("window_shell_painted"));
         assert!(valid_milestone("first_route_committed"));
-        assert!(valid_milestone("first_cards_painted"));
+        assert!(valid_milestone("first_elements_painted"));
         assert!(valid_milestone("interactive"));
         assert!(valid_milestone("update_ready"));
         assert!(!valid_milestone("vault=/private/user-content"));

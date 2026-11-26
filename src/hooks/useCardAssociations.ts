@@ -6,9 +6,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { listCardAssociations } from "@/lib/commands";
 import { useDetailMotionGate } from "@/components/detailMotionGate";
-import type { CardAssociationGroup } from "@/types";
+import type { ElementAssociationGroup } from "@/types";
 
-const NO_GROUPS: readonly CardAssociationGroup[] = [];
+const NO_GROUPS: readonly ElementAssociationGroup[] = [];
 
 /**
  * The association groups of the card `slug`, every row of each. `excludeSlugs`
@@ -19,8 +19,8 @@ const NO_GROUPS: readonly CardAssociationGroup[] = [];
 export function useCardAssociations(
   slug: string,
   excludeSlugs: readonly string[] | null,
-): readonly CardAssociationGroup[] {
-  const [answer, setAnswer] = useState<{ slug: string; groups: readonly CardAssociationGroup[] } | null>(null);
+): readonly ElementAssociationGroup[] {
+  const [answer, setAnswer] = useState<{ slug: string; groups: readonly ElementAssociationGroup[] } | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const requestSequenceRef = useRef(0);
   // The newest projection revision shown for a card; an answer below it is

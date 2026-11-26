@@ -266,7 +266,7 @@ Image click contract:
 но медиафайлом не является:
 
 - у карточки ссылки нет ни `frontmatter.file`, ни медиа в тексте: иначе
-  `derive_card_kind` дал бы ей вид `media` или `article`. Её
+  `derive_element_kind` дал бы ей вид `media` или `article`. Её
   `block.media_file` всегда пуст. Карточка медиа, которая показывает
   ссылку, тоже без `file:`: с ним она показала бы свой файл;
 - рисуется превью из кеша: `primary_preview_path` манифеста превью, которое
@@ -1125,7 +1125,7 @@ Orphans (SPEC_INTEGRATION.md, «Поведение delete_block»):
    лишним кандидатом может стать заметка с другим файлом того же имени.
    Кандидаты также все страницы коллекций, известные сверке
    (`source_index_state`): индекс не хранит их текст, а в нём может быть
-   вставка файла (`block_queries::list_collection_page_slugs`).
+   вставка файла (`element_queries::list_collection_page_slugs`).
 3. С диска читаются только кандидаты, и решение о ссылке принимает их текст,
    как раньше. Кандидат, исчезнувший после сверки, пропускается. Кандидат,
    который не читается или не разбирается, останавливает действие: без него
@@ -1189,7 +1189,7 @@ If the file disappears before the action:
 The existing card commands remain card-level and must not be reused for
 media-level mutations.
 
-Command shape (`commands/blocks.rs`). Every media command waits for the
+Command shape (`commands/elements.rs`). Every media command waits for the
 space's lock and reads files, so none runs on the main thread: an `async fn`,
 or `async` in the attribute (SPEC_INTEGRATION.md, «Команды вне главного
 потока»). `webview` names the calling tab, whose space the command acts on.
@@ -1253,7 +1253,7 @@ from block slug.
 
 ### Materialization
 
-`create_media_asset_card` and drag-to-sidebar share the same materialization
+`create_media_asset_element` and drag-to-sidebar share the same materialization
 path.
 
 Algorithm:
@@ -1303,7 +1303,7 @@ enum MediaAssetActionError {
 }
 ```
 
-`CollectionNotFound`: `create_media_asset_card` получил коллекцию, у которой
+`CollectionNotFound`: `create_media_asset_element` получил коллекцию, у которой
 нет страницы с `type: channel`; ничего не записано. Коллекция существует
 только как страница (решение пользователя 10.10.2026,
 [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К7;
@@ -1345,7 +1345,7 @@ Drop routing:
 | Active payload | Drop target | Behavior |
 |---|---|---|
 | `block` | `collection:<ref>` | Existing card connect path |
-| `media_asset` | `collection:<ref>` | `create_media_asset_card` |
+| `media_asset` | `collection:<ref>` | `create_media_asset_element` |
 | `media_asset` | anything else | No-op |
 | `collection:<ref>` | `collection:<ref>` | Existing reorder path |
 
@@ -1361,7 +1361,7 @@ Drop routing:
 | create card | creates a new media card from primary/inline image, optional channel membership, no source card membership change |
 | rename | renames file, rewrites frontmatter/body references, preserves card slugs/titles/H1s, rejects conflict |
 | delete | prepares referenced-card plan, deletes file, keeps `.md`, removes frontmatter/body refs, invalidates stale thumbnails |
-| delete, Н5 | plan and deletion read from disk only the 2 notes of 42 that name the file (`media_delete_reads_only_the_notes_that_name_the_file`, counter of `read_block_file`); an unreadable note that does not name the file stops neither (`an_unreadable_note_that_does_not_name_the_file_stops_nothing`) |
+| delete, Н5 | plan and deletion read from disk only the 2 notes of 42 that name the file (`media_delete_reads_only_the_notes_that_name_the_file`, counter of `read_element_file`); an unreadable note that does not name the file stops neither (`an_unreadable_note_that_does_not_name_the_file_stops_nothing`) |
 | delete, Е5.6 | plan names the canvases that show the file by a file node or a text embed, leaves out a canvas of another file, one that is not JSON and one in a skipped folder; deletion leaves the canvas as it is (`the_delete_plan_names_the_canvases_that_show_the_file`); canvas parsing in `domain/canvas.rs` |
 | main thread | every registered command runs off the main thread unless `MAIN_THREAD_COMMANDS` in `commands/effects.rs` lists it with a reason (`no_command_runs_on_the_main_thread_unless_listed`) |
 | copy | image copy success path, unsupported media kind error/fallback |

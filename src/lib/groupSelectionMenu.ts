@@ -41,7 +41,7 @@ export function groupPickerWidget({ cards, tags, lookup }: GroupMenuPicker): Men
     .filter((tag) => cards.length > 0 && cards.every((card) => lookup.get(card)?.includes(tag) === true));
   return {
     kind: "batch_collection_picker",
-    cards: [...cards],
+    elements: [...cards],
     in_all: inAll,
     collections: tags.map(({ tag, count }) => ({ name: tag, count })),
   };

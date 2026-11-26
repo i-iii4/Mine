@@ -26,7 +26,7 @@ const ms = (value: number) => (Math.round(value * 10) / 10).toFixed(1);
 export function mergeTimingLine(backend: MergeTiming | null, page: MergePageTiming, cards: number): string {
   const head = [
     `merge timing: ${backend === null ? "failed" : "done"}`,
-    `cards=${backend?.cards ?? cards}`,
+    `cards=${backend?.elements ?? cards}`,
     `pictures=${backend === null ? "unknown" : backend.pictures}`,
     `total_ms=${ms(page.totalMs)}`,
     `command_ms=${ms(page.commandMs)}`,

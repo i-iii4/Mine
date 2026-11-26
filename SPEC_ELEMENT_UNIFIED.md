@@ -25,12 +25,12 @@ Related documents: [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_ELEMENT_
 |---|---|---|
 | `link` | `LinkCard` | подвал с полями 12 px (`p-3`); строка домена; заглушка вместо картинки: цветная плашка из `LINK_COLORS` с первой буквой и доменом; слот картинки всегда 16:9 (`LINK_THUMBNAIL_ASPECT`); без картинки карточка всегда 90 px |
 | `file` | `FileCard` | поля 16 px (`p-4`); плашка 40×40 с расширением файла; строка с именем файла; высота всегда 88 px (`FILE_CARD_HEIGHT`) |
-| `article-text`, `article-media` | `ArticleCard` | раскладка поста (Д20, Д25): медиа до краёв, текст с боков 8 px, зазоры 14 px от букв |
-| `social-text`, `social-single-media`, `social-media-grid` | `SocialCard` | та же раскладка поста, второй копией кода; заголовка нет |
+| `article-text`, `article-media` | `ArticleElement` | раскладка поста (Д20, Д25): медиа до краёв, текст с боков 8 px, зазоры 14 px от букв |
+| `social-text`, `social-single-media`, `social-media-grid` | `SocialElement` | та же раскладка поста, второй копией кода; заголовка нет |
 | `image` | `ImageCard` | медиа на всю карточку; свой минимум высоты |
 | `video` | `VideoCard` | медиа на всю карточку; свой расчёт высоты |
 | `media-only` | `PostMediaSurface` | медиа на всю карточку в `Media` |
-| карточка коллекции (`channel`) | `ArticleCard` | раскладка текста |
+| карточка коллекции (`channel`) | `ArticleElement` | раскладка текста |
 
 Следствия: от вида зависят поля, высота (`linkFooterHeight`,
 `FILE_CARD_HEIGHT`, `computeImageHeight`, `videoSurfaceHeight`), высота
@@ -200,7 +200,7 @@ interface CardLayoutDescriptor {
 карточки, поиск, CLI, MCP).
 
 **Е16.** В `Card.tsx` одно тело карточки `CardBody` вместо `ImageCard`,
-`VideoCard`, `ArticleCard`, `SocialCard`, `LinkCard`, `FileCard` и
+`VideoCard`, `ArticleElement`, `SocialElement`, `LinkCard`, `FileCard` и
 `PostMediaSurface`: слот медиа `CardMediaSlot` (картинка, видео, галерея,
 картинка страницы и превью файла одним кодом, по `paint`) и текстовая часть.
 Одни правила и в мелочах:
@@ -220,7 +220,7 @@ interface CardLayoutDescriptor {
   доменом, постоянный слот 16:9 `LINK_THUMBNAIL_ASPECT`, компактный подвал
   при ошибке картинки.
 - `FileCard`: поля `p-4`, плашка расширения, строка имени файла, высота 88 px.
-- Раздельные `ArticleCard` и `SocialCard`.
+- Раздельные `ArticleElement` и `SocialElement`.
 - Варианты `image`, `video`, `media-only`, `link`, `file`, `article-*`,
   `social-*` и переборы по ним в высоте, подъёме и обводке.
 - Положение `Mixed` в переключателе `Show` и функция `asPostCard`, которая

@@ -1,4 +1,4 @@
-import type { IndexedBlock, LightBlock } from "@/types";
+import type { IndexedElement, LightElement } from "@/types";
 
 export interface BlockDragData {
   type: "block";
@@ -6,9 +6,9 @@ export interface BlockDragData {
   /** The card itself. A source that shows only a thumbnail (a sidebar row's
    *  strip) leaves it out; the drag then takes the card from the feed or reads
    *  it by its slug (SPEC_FRONTEND.md, «Перетаскивание миниатюры»). */
-  block?: LightBlock;
+  block?: LightElement;
   dragSlugs?: string[];
-  dragBlocks?: LightBlock[];
+  dragBlocks?: LightElement[];
   clearSelectionOnDragStart?: () => void;
   /** The collection whose sidebar row the card was taken from. */
   sourceTag?: string;
@@ -55,7 +55,7 @@ export function isDropOnSourceCollection(
  * A card read in full, in the shape the feed draws: the full block names its
  * collections `tags` and carries no search match.
  */
-export function lightBlockFromIndexed(block: IndexedBlock): LightBlock {
+export function lightBlockFromIndexed(block: IndexedElement): LightElement {
   return { ...block, search_match: null, collections: block.tags };
 }
 
@@ -70,9 +70,9 @@ export function uniqueDragSlugs(slugs: readonly string[]): string[] {
   return result;
 }
 
-export function uniqueDragBlocks(blocks: readonly LightBlock[]): LightBlock[] {
+export function uniqueDragBlocks(blocks: readonly LightElement[]): LightElement[] {
   const seen = new Set<string>();
-  const result: LightBlock[] = [];
+  const result: LightElement[] = [];
   for (const block of blocks) {
     if (seen.has(block.slug)) continue;
     seen.add(block.slug);
@@ -96,8 +96,8 @@ export function resolveBlockDragSlugs(
 export function resolveBlockDragBlocks(
   activeId: string,
   data: Partial<BlockDragData> | undefined,
-  fallbackBlocks: readonly LightBlock[],
-): LightBlock[] {
+  fallbackBlocks: readonly LightElement[],
+): LightElement[] {
   const dragBlocks = uniqueDragBlocks(data?.type === "block" ? data.dragBlocks ?? [] : []);
   if (dragBlocks.length > 0) return dragBlocks;
 
@@ -105,5 +105,5 @@ export function resolveBlockDragBlocks(
   const blocksBySlug = new Map(fallbackBlocks.map((block) => [block.slug, block]));
   return dragSlugs
     .map((slug) => blocksBySlug.get(slug))
-    .filter((block): block is LightBlock => Boolean(block));
+    .filter((block): block is LightElement => Boolean(block));
 }

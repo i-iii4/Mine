@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mine_lib::domain::block::{iter_inline_media_references, parse_block};
+use mine_lib::domain::element::{iter_inline_media_references, parse_element};
 use mine_lib::domain::vault::{VaultLayout, VaultWriteLayout};
 use mine_lib::storage::{db, files, index, media_refs, reconcile};
 use tempfile::TempDir;
@@ -68,14 +68,14 @@ impl SpaceFixture {
     }
 }
 
-fn media_bytes_for_card(vault: &VaultLayout, slug: &str) -> (PathBuf, Vec<u8>) {
+fn media_bytes_for_element(vault: &VaultLayout, slug: &str) -> (PathBuf, Vec<u8>) {
     let conn = db::open_or_create(&vault.index_db_path()).expect("open derived index");
-    let card = index::get_block(&conn, slug)
-        .expect("query card")
-        .expect("card survives move");
-    let reference = card
+    let element = index::get_element(&conn, slug)
+        .expect("query element")
+        .expect("element survives move");
+    let reference = element
         .media_file
-        .expect("card keeps original media reference");
+        .expect("element keeps original media reference");
     let path = media_refs::resolve_indexed_media(vault, slug, &reference)
         .expect("media reference resolves to an original file");
     let bytes = fs::read(&path).expect("read original media bytes");
@@ -92,28 +92,28 @@ fn assert_source_path(path: &Path, expected: &Path) {
 #[test]
 fn unique_paths_repair_after_history_and_derived_state_are_deleted_before_move() {
     let space = SpaceFixture::new();
-    space.write("Cards/Card.md", b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[Media/photo.jpg]]\"\n---\n![[Media/photo.jpg|caption]]");
+    space.write("Cards/Element.md", b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[Media/photo.jpg]]\"\n---\n![[Media/photo.jpg|caption]]");
     space.write("Media/photo.jpg", b"original image");
     space.reconcile();
     fs::remove_file(space.history()).expect("delete temporary history");
     fs::remove_dir_all(&space.derived).expect("delete temporary derived state");
-    space.move_file("Cards/Card.md", "Card.md");
+    space.move_file("Cards/Element.md", "Element.md");
     space.move_file("Media/photo.jpg", "photo.jpg");
     space.reconcile();
 
-    let source = fs::read_to_string(space.path("Card.md")).expect("repaired source");
+    let source = fs::read_to_string(space.path("Element.md")).expect("repaired source");
     assert!(source.contains("file: \"[[photo.jpg]]\""));
     assert!(source.contains("![[photo.jpg|caption]]"));
-    let (path, bytes) = media_bytes_for_card(&space.layout(), "Card");
+    let (path, bytes) = media_bytes_for_element(&space.layout(), "Element");
     assert_source_path(&path, &space.path("photo.jpg"));
     assert_eq!(bytes, b"original image");
 }
 
 #[test]
-fn corrupt_history_does_not_block_unique_source_repair() {
+fn corrupt_history_does_not_stop_unique_source_repair() {
     let space = SpaceFixture::new();
     space.write(
-        "Cards/Card.md",
+        "Cards/Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[Media/photo.jpg]]\"\n---\n",
     );
     space.write("Media/photo.jpg", b"original image");
@@ -121,14 +121,14 @@ fn corrupt_history_does_not_block_unique_source_repair() {
     fs::write(space.history(), b"{broken json").expect("break the history");
     space.move_file("Media/photo.jpg", "Assets/photo.jpg");
     space.reconcile();
-    let source = fs::read_to_string(space.path("Cards/Card.md")).expect("source after repair");
+    let source = fs::read_to_string(space.path("Cards/Element.md")).expect("source after repair");
     assert_eq!(
         fs::read(space.history()).expect("preserved history"),
         b"{broken json"
     );
     assert!(source.contains("[[photo.jpg]]"));
     assert_source_path(
-        &media_bytes_for_card(&space.layout(), "Cards/Card").0,
+        &media_bytes_for_element(&space.layout(), "Cards/Element").0,
         &space.path("Assets/photo.jpg"),
     );
 }
@@ -139,21 +139,21 @@ fn edited_valid_link_outvotes_stale_history_after_external_rename() {
     space.write("Old/first.jpg", b"former target");
     space.write("New/second.jpg", b"edited target");
     space.write(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[Old/first.jpg]]\"\n---\n",
     );
     space.reconcile();
     space.atomic_editor_save(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[New/second.jpg]]\"\n---\n",
     );
     space.move_file("Old/first.jpg", "Moved/first-renamed.jpg");
     space.reconcile();
-    let source = fs::read_to_string(space.path("Card.md")).expect("editor source");
+    let source = fs::read_to_string(space.path("Element.md")).expect("editor source");
     assert!(source.contains("[[New/second.jpg]]"));
     assert!(!source.contains("first-renamed.jpg"));
     assert_source_path(
-        &media_bytes_for_card(&space.layout(), "Card").0,
+        &media_bytes_for_element(&space.layout(), "Element").0,
         &space.path("New/second.jpg"),
     );
 }
@@ -163,17 +163,17 @@ fn current_bare_link_outvotes_history_when_old_name_is_reused() {
     let space = SpaceFixture::new();
     space.write("Old/photo.jpg", b"former target");
     space.write(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[photo.jpg]]\"\n---\n",
     );
     space.reconcile();
     space.move_file("Old/photo.jpg", "Moved/renamed.jpg");
     space.write("Other/photo.jpg", b"current target");
     space.reconcile();
-    let source = fs::read_to_string(space.path("Card.md")).expect("source");
+    let source = fs::read_to_string(space.path("Element.md")).expect("source");
     assert!(source.contains("[[photo.jpg]]"));
     assert_source_path(
-        &media_bytes_for_card(&space.layout(), "Card").0,
+        &media_bytes_for_element(&space.layout(), "Element").0,
         &space.path("Other/photo.jpg"),
     );
 }
@@ -183,19 +183,19 @@ fn known_bare_binding_is_written_as_explicit_link_when_duplicate_appears() {
     let space = SpaceFixture::new();
     space.write("Media/photo.jpg", b"original target");
     space.write(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[photo.jpg]]\"\n---\n",
     );
     space.reconcile();
     space.write("Other/photo.jpg", b"other target");
     space.reconcile();
-    let source = fs::read_to_string(space.path("Card.md")).expect("disambiguated source");
+    let source = fs::read_to_string(space.path("Element.md")).expect("disambiguated source");
     assert!(source.contains("[[Media/photo.jpg]]"));
     fs::remove_file(space.history()).expect("delete temporary history");
     fs::remove_dir_all(&space.derived).expect("delete temporary derived state");
     space.reconcile();
     assert_source_path(
-        &media_bytes_for_card(&space.layout(), "Card").0,
+        &media_bytes_for_element(&space.layout(), "Element").0,
         &space.path("Media/photo.jpg"),
     );
 }
@@ -207,11 +207,11 @@ fn external_note_rename_repairs_custom_property_without_touching_prose() {
         "Old/Peer.md",
         b"---\ntype: article\nsaved_at: 2026-09-01T00:00:00Z\n---\npeer",
     );
-    space.write("Card.md", b"---\ntype: article\nsaved_at: 2026-09-01T00:00:00Z\nrelated: \"[[Old/Peer#part|label]]\"\nsummary: \"Read [[Old/Peer]] later\"\n---\n`[[Old/Peer]]`");
+    space.write("Element.md", b"---\ntype: article\nsaved_at: 2026-09-01T00:00:00Z\nrelated: \"[[Old/Peer#part|label]]\"\nsummary: \"Read [[Old/Peer]] later\"\n---\n`[[Old/Peer]]`");
     space.reconcile();
     space.move_file("Old/Peer.md", "New/Renamed.md");
     space.reconcile();
-    let source = fs::read_to_string(space.path("Card.md")).expect("repaired source");
+    let source = fs::read_to_string(space.path("Element.md")).expect("repaired source");
     assert!(source.contains("related: \"[[Renamed#part|label]]\""));
     assert!(source.contains("summary: \"Read [[Old/Peer]] later\""));
     assert!(source.contains("`[[Old/Peer]]`"));
@@ -222,7 +222,7 @@ fn missing_history_never_guesses_between_duplicate_basenames() {
     let space = SpaceFixture::new();
     space.write("Old/photo.jpg", b"former target");
     space.write(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[Old/photo.jpg]]\"\n---\n",
     );
     space.reconcile();
@@ -230,15 +230,15 @@ fn missing_history_never_guesses_between_duplicate_basenames() {
     space.move_file("Old/photo.jpg", "A/photo.jpg");
     space.write("B/photo.jpg", b"other target");
     space.reconcile();
-    let source = fs::read_to_string(space.path("Card.md")).expect("unmodified ambiguous source");
+    let source = fs::read_to_string(space.path("Element.md")).expect("unmodified ambiguous source");
     assert!(source.contains("[[Old/photo.jpg]]"));
-    assert_eq!(media_bytes_for_card_opt(&space.layout(), "Card"), None);
+    assert_eq!(media_bytes_for_element_opt(&space.layout(), "Element"), None);
 }
 
-fn media_bytes_for_card_opt(vault: &VaultLayout, slug: &str) -> Option<Vec<u8>> {
+fn media_bytes_for_element_opt(vault: &VaultLayout, slug: &str) -> Option<Vec<u8>> {
     let conn = db::open_or_create(&vault.index_db_path()).ok()?;
-    let card = index::get_block(&conn, slug).ok()??;
-    let path = media_refs::resolve_indexed_media(vault, slug, card.media_file.as_deref()?)?;
+    let element = index::get_element(&conn, slug).ok()??;
+    let path = media_refs::resolve_indexed_media(vault, slug, element.media_file.as_deref()?)?;
     fs::read(path).ok()
 }
 
@@ -276,7 +276,7 @@ fn closed_space_moves_keep_the_same_media_and_source_links_after_index_loss() {
         }
         space.reconcile();
         let vault = space.layout();
-        let (path, bytes) = media_bytes_for_card(&vault, "Cards/First");
+        let (path, bytes) = media_bytes_for_element(&vault, "Cards/First");
         assert_source_path(&path, &space.path("Assets/renamed.jpg"));
         assert_eq!(bytes, image);
         assert_eq!(
@@ -284,8 +284,8 @@ fn closed_space_moves_keep_the_same_media_and_source_links_after_index_loss() {
             distractor
         );
         let source = fs::read_to_string(space.path("Cards/First.md")).expect("moved source");
-        let source_card = parse_block("Cards/First", &source).expect("parse moved source");
-        let source_media = source_card
+        let source_element = parse_element("Cards/First", &source).expect("parse moved source");
+        let source_media = source_element
             .frontmatter
             .file
             .as_deref()
@@ -294,31 +294,31 @@ fn closed_space_moves_keep_the_same_media_and_source_links_after_index_loss() {
             })
             .expect("frontmatter keeps its original attachment");
         assert_source_path(&source_media, &space.path("Assets/renamed.jpg"));
-        let inline_refs = iter_inline_media_references(&source_card.body);
+        let inline_refs = iter_inline_media_references(&source_element.body);
         assert_eq!(inline_refs.len(), 1);
         let inline_media = media_refs::resolve_inline_media(&vault, "Cards/First", &inline_refs[0])
             .expect("inline source embed resolves");
         assert_source_path(&inline_media, &space.path("Assets/renamed.jpg"));
-        assert_eq!(source_card.frontmatter.related_notes.len(), 1);
+        assert_eq!(source_element.frontmatter.related_notes.len(), 1);
         assert_source_path(
-            &vault.block_path(&source_card.frontmatter.related_notes[0]),
+            &vault.element_path(&source_element.frontmatter.related_notes[0]),
             &space.path("Peer.md"),
         );
         let conn = db::open_or_create(&vault.index_db_path()).expect("open derived index");
-        let shown_card = index::get_block(&conn, "Cards/First")
-            .expect("query displayed card")
-            .expect("displayed card exists");
-        assert!(shown_card
+        let shown_element = index::get_element(&conn, "Cards/First")
+            .expect("query displayed element")
+            .expect("displayed element exists");
+        assert!(shown_element
             .related_notes
             .iter()
-            .any(|reference| vault.block_path(reference) == space.path("Peer.md")));
-        assert!(index::get_block(&conn, "Peer")
+            .any(|reference| vault.element_path(reference) == space.path("Peer.md")));
+        assert!(index::get_element(&conn, "Peer")
             .expect("query peer")
             .is_some());
-        assert!(index::get_block(&conn, "Cards/Twin")
+        assert!(index::get_element(&conn, "Cards/Twin")
             .expect("query twin")
             .is_some());
-        assert!(index::get_block(&conn, "Old/Cards/Peer")
+        assert!(index::get_element(&conn, "Old/Cards/Peer")
             .expect("query old peer")
             .is_none());
     }
@@ -327,8 +327,8 @@ fn closed_space_moves_keep_the_same_media_and_source_links_after_index_loss() {
 #[test]
 fn same_named_originals_remain_distinct_after_both_are_moved() {
     let space = SpaceFixture::new();
-    let first = b"image-owned-by-first-card";
-    let second = b"image-owned-by-second-card";
+    let first = b"image-owned-by-first-element";
+    let second = b"image-owned-by-second-element";
     space.write("A/photo.jpg", first);
     space.write("B/photo.jpg", second);
     space.write(
@@ -349,8 +349,8 @@ fn same_named_originals_remain_distinct_after_both_are_moved() {
         }
         space.reconcile();
         let vault = space.layout();
-        let (first_path, first_bytes) = media_bytes_for_card(&vault, "First");
-        let (second_path, second_bytes) = media_bytes_for_card(&vault, "Second");
+        let (first_path, first_bytes) = media_bytes_for_element(&vault, "First");
+        let (second_path, second_bytes) = media_bytes_for_element(&vault, "Second");
         assert_source_path(&first_path, &space.path("Archive/photo 2.jpg"));
         assert_source_path(&second_path, &space.path("Archive/photo.jpg"));
         assert_eq!(first_bytes, first);
@@ -382,8 +382,8 @@ fn identical_media_bytes_do_not_merge_two_established_targets() {
         }
         space.reconcile();
         let vault = space.layout();
-        let (first_path, first_bytes) = media_bytes_for_card(&vault, "First");
-        let (second_path, second_bytes) = media_bytes_for_card(&vault, "Second");
+        let (first_path, first_bytes) = media_bytes_for_element(&vault, "First");
+        let (second_path, second_bytes) = media_bytes_for_element(&vault, "Second");
         assert_source_path(&first_path, &space.path("Moved/first.jpg"));
         assert_source_path(&second_path, &space.path("Moved/second.jpg"));
         assert_eq!(first_bytes, identical);
@@ -396,7 +396,7 @@ fn changing_destinations_writes_only_new_files_and_preserves_old_sources() {
     let space = SpaceFixture::new();
     space.write(
         "Cards/Existing.md",
-        b"---\ntype: article\nsaved_at: 2026-09-01T00:00:00Z\n---\noriginal card",
+        b"---\ntype: article\nsaved_at: 2026-09-01T00:00:00Z\n---\noriginal element",
     );
     space.write("Media/existing.jpg", b"original attachment");
     space.write(
@@ -406,7 +406,7 @@ fn changing_destinations_writes_only_new_files_and_preserves_old_sources() {
     let before = [
         (
             "Cards/Existing.md",
-            fs::read(space.path("Cards/Existing.md")).expect("old card"),
+            fs::read(space.path("Cards/Existing.md")).expect("old element"),
         ),
         (
             "Media/existing.jpg",
@@ -419,7 +419,7 @@ fn changing_destinations_writes_only_new_files_and_preserves_old_sources() {
     ];
 
     let new_layout = VaultWriteLayout {
-        cards: "Nested/Notes".into(),
+        elements: "Nested/Notes".into(),
         media: "Nested/Assets".into(),
         collections: "Nested/Groups".into(),
     };
@@ -437,31 +437,31 @@ fn changing_destinations_writes_only_new_files_and_preserves_old_sources() {
         "changing the setting creates no folder"
     );
 
-    let card_slug = configured_vault.new_card_slug("Fresh");
-    let card = parse_block(
-        &card_slug,
-        "---\ntype: article\nsaved_at: 2026-09-01T00:00:00Z\n---\nfresh card",
+    let element_slug = configured_vault.new_element_slug("Fresh");
+    let element = parse_element(
+        &element_slug,
+        "---\ntype: article\nsaved_at: 2026-09-01T00:00:00Z\n---\nfresh element",
     )
-    .expect("new card source");
-    files::write_new_block_file(&configured_vault, &card).expect("create new card");
+    .expect("new element source");
+    files::write_new_element_file(&configured_vault, &element).expect("create new element");
     let source = space.path("Media/existing.jpg");
     let media =
         files::copy_new_media_file(&source, &configured_vault, "Fresh").expect("create new media");
     let collection_slug = configured_vault.new_collection_slug("Fresh");
-    let collection = parse_block(
+    let collection = parse_element(
         &collection_slug,
         "---\ntype: channel\nsaved_at: 2026-09-01T00:00:00Z\n---\nfresh collection",
     )
     .expect("new collection source");
-    files::write_new_block_file(&configured_vault, &collection).expect("create new collection");
+    files::write_new_element_file(&configured_vault, &collection).expect("create new collection");
 
     assert_eq!(
-        configured_vault.block_path(&card_slug),
+        configured_vault.element_path(&element_slug),
         space.path("Nested/Notes/Fresh.md")
     );
     assert_eq!(media, space.path("Nested/Assets/Fresh.jpg"));
     assert_eq!(
-        configured_vault.block_path(&collection_slug),
+        configured_vault.element_path(&collection_slug),
         space.path("Nested/Groups/Fresh.md")
     );
     for (relative, bytes) in before {
@@ -472,11 +472,11 @@ fn changing_destinations_writes_only_new_files_and_preserves_old_sources() {
     }
     space.reconcile();
     let conn = db::open_or_create(&configured_vault.index_db_path()).expect("open derived index");
-    assert!(index::get_block(&conn, "Cards/Existing")
-        .expect("old card query")
+    assert!(index::get_element(&conn, "Cards/Existing")
+        .expect("old element query")
         .is_some());
-    assert!(index::get_block(&conn, &card_slug)
-        .expect("new card query")
+    assert!(index::get_element(&conn, &element_slug)
+        .expect("new element query")
         .is_some());
 }
 
@@ -526,20 +526,20 @@ fn same_named_collections_keep_separate_members_and_descriptions_after_moves() {
             .expect("second collection remains distinct");
         assert_ne!(first.tag, second.tag);
         let first_members =
-            index::list_blocks_by_tag(&conn, &first.tag).expect("first collection membership");
+            index::list_elements_by_tag(&conn, &first.tag).expect("first collection membership");
         let second_members =
-            index::list_blocks_by_tag(&conn, &second.tag).expect("second collection membership");
+            index::list_elements_by_tag(&conn, &second.tag).expect("second collection membership");
         assert_eq!(
             first_members
                 .iter()
-                .map(|card| card.slug.as_str())
+                .map(|element| element.slug.as_str())
                 .collect::<Vec<_>>(),
             vec!["First"]
         );
         assert_eq!(
             second_members
                 .iter()
-                .map(|card| card.slug.as_str())
+                .map(|element| element.slug.as_str())
                 .collect::<Vec<_>>(),
             vec!["Second"]
         );
@@ -569,15 +569,15 @@ fn current_unique_note_target_outvotes_deleted_target_history() {
         assert!(!source.contains("[[Old/Peer]]"));
         let vault = space.layout();
         let conn = db::open_or_create(&vault.index_db_path()).expect("open derived index");
-        let card = index::get_block(&conn, "Source")
+        let element = index::get_element(&conn, "Source")
             .expect("query source")
             .expect("source still exists");
         assert!(
-            card.related_notes
+            element.related_notes
                 .iter()
                 .any(|reference| reference == "Peer" || reference == "New/Peer"),
             "related notes: {:?}",
-            card.related_notes
+            element.related_notes
         );
     }
 }
@@ -589,13 +589,13 @@ fn atomic_editor_save_keeps_binding_when_original_media_moves_later() {
     let distractor = b"same name but different target";
     space.write("Media/target.jpg", original);
     space.write(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[Media/target.jpg]]\"\n---\nfirst body",
     );
     space.reconcile();
     space.write("Other/target.jpg", distractor);
     space.atomic_editor_save(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[Media/target.jpg]]\"\n---\nbody edited by another app",
     );
     space.reconcile();
@@ -607,16 +607,16 @@ fn atomic_editor_save_keeps_binding_when_original_media_moves_later() {
         }
         space.reconcile();
         let vault = space.layout();
-        let (path, bytes) = media_bytes_for_card(&vault, "Card");
+        let (path, bytes) = media_bytes_for_element(&vault, "Element");
         assert_source_path(&path, &space.path("Moved/original.jpg"));
         assert_eq!(bytes, original);
-        let source = fs::read_to_string(space.path("Card.md")).expect("edited card source");
-        let parsed = parse_block("Card", &source).expect("parse edited card");
+        let source = fs::read_to_string(space.path("Element.md")).expect("edited element source");
+        let parsed = parse_element("Element", &source).expect("parse edited element");
         let source_target = parsed
             .frontmatter
             .file
             .as_deref()
-            .and_then(|reference| media_refs::resolve_indexed_media(&vault, "Card", reference))
+            .and_then(|reference| media_refs::resolve_indexed_media(&vault, "Element", reference))
             .expect("edited source retains original target");
         assert_source_path(&source_target, &space.path("Moved/original.jpg"));
         assert_eq!(
@@ -633,7 +633,7 @@ fn current_exact_media_path_outvotes_deleted_target_history() {
     let replacement = b"replacement from a different file";
     space.write("Media/target.jpg", original);
     space.write(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[Media/target.jpg]]\"\n---\n",
     );
     space.reconcile();
@@ -647,23 +647,23 @@ fn current_exact_media_path_outvotes_deleted_target_history() {
         space.reconcile();
         let vault = space.layout();
         let conn = db::open_or_create(&vault.index_db_path()).expect("open derived index");
-        let shown = index::get_block(&conn, "Card")
-            .expect("query card")
-            .expect("card exists");
+        let shown = index::get_element(&conn, "Element")
+            .expect("query element")
+            .expect("element exists");
         let shown_reference = shown
             .media_file
             .expect("indexed reference remains available");
         assert_eq!(
-            media_refs::resolve_indexed_media(&vault, "Card", &shown_reference),
+            media_refs::resolve_indexed_media(&vault, "Element", &shown_reference),
             Some(space.path("Media/target.jpg")),
             "the source link names the current exact file"
         );
-        let source = fs::read_to_string(space.path("Card.md")).expect("source card");
-        let parsed = parse_block("Card", &source).expect("parse source card");
+        let source = fs::read_to_string(space.path("Element.md")).expect("source element");
+        let parsed = parse_element("Element", &source).expect("parse source element");
         assert_eq!(
             media_refs::resolve_indexed_media(
                 &vault,
-                "Card",
+                "Element",
                 parsed
                     .frontmatter
                     .file
@@ -688,12 +688,12 @@ fn intentional_source_link_edit_binds_the_new_target_and_follows_its_move() {
     space.write("Old/first.jpg", old_bytes);
     space.write("New/second.jpg", new_bytes);
     space.write(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[Old/first.jpg]]\"\n---\n",
     );
     space.reconcile();
     space.atomic_editor_save(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[New/second.jpg]]\"\n---\n",
     );
     space.reconcile();
@@ -705,7 +705,7 @@ fn intentional_source_link_edit_binds_the_new_target_and_follows_its_move() {
         }
         space.reconcile();
         let vault = space.layout();
-        let (path, bytes) = media_bytes_for_card(&vault, "Card");
+        let (path, bytes) = media_bytes_for_element(&vault, "Element");
         assert_source_path(&path, &space.path("New/renamed.jpg"));
         assert_eq!(bytes, new_bytes);
         assert_eq!(
@@ -720,11 +720,11 @@ fn unrelated_file_addition_does_not_rewrite_existing_markdown() {
     let space = SpaceFixture::new();
     space.write("Media/target.jpg", b"target bytes");
     space.write(
-        "Card.md",
+        "Element.md",
         b"---\ntype: image\nsaved_at: 2026-09-01T00:00:00Z\nfile: \"[[target.jpg]]\"\n---\nunchanged body",
     );
     space.reconcile();
-    let path = space.path("Card.md");
+    let path = space.path("Element.md");
     let before_bytes = fs::read(&path).expect("source bytes before unrelated addition");
     let before_modified = fs::metadata(&path)
         .expect("source metadata before unrelated addition")

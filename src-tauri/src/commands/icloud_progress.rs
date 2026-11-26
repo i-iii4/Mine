@@ -3,7 +3,7 @@
 //! Disk state can only say "contents absent"; how much of the download has
 //! arrived lives in the system's ubiquitous metadata, which the bundled Swift
 //! helper reads (`native/icloud_progress_helper.swift`). This module owns
-//! resolving a card's media reference to a vault path, refusing anything that
+//! resolving an element's media reference to a vault path, refusing anything that
 //! points outside the vault, and translating the helper's answer into a typed
 //! result the interface can poll. See SPEC_CLOUD_STORAGE.md Х4, Х9.
 
@@ -44,11 +44,11 @@ const UNKNOWN: IcloudDownloadProgress = IcloudDownloadProgress {
     percent: None,
 };
 
-/// Poll the download state of a card's media file.
+/// Poll the download state of an element's media file.
 ///
-/// `media_ref` is whatever the card carries — a vault-relative path or a bare
+/// `media_ref` is whatever the element carries — a vault-relative path or a bare
 /// basename — resolved with the same rules the asset protocol uses, so the
-/// probe watches the same file the card paints.
+/// probe watches the same file the element paints.
 #[tauri::command(async)]
 pub fn icloud_download_progress(
     webview: tauri::Webview,
@@ -67,7 +67,7 @@ pub fn icloud_download_progress(
     };
 
     let Some(path) = resolve_media_path(&vault_root, &media_ref) else {
-        // A missing file has no download to report; the card's own
+        // A missing file has no download to report; the element's own
         // missing-media state covers it.
         return Ok(UNKNOWN);
     };

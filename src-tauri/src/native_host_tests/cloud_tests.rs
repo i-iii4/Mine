@@ -92,7 +92,7 @@ fn a_save_into_a_space_whose_layout_is_evicted_takes_this_macs_copy() {
 
     let vault = opened(&root, true, &state).unwrap();
     let sent = responses(|| {
-        handle_save_block(
+        handle_save_element(
             &vault,
             serde_json::json!({
                 "operation_id": "cloud-layout-save", "block_type": "link", "title": "Local link",

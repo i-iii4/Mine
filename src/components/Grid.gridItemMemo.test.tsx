@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, act } from "@testing-library/react";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 const { cardRenderCounts } = vi.hoisted(() => ({
   cardRenderCounts: new Map<string, number>(),
@@ -39,12 +39,12 @@ vi.mock("./Card", async () => {
 import { Grid } from "./Grid";
 import { lightBlock } from "@/test/blocks";
 
-function makeImageBlock(id: number): LightBlock {
+function makeImageBlock(id: number): LightElement {
   return lightBlock({
     id,
     slug: `block-${id}`,
-    block_type: "image",
-    card_kind: "media",
+    frontmatter_type: "image",
+    element_kind: "media",
     title: `Block ${id}`,
     url: null,
     media_file: `image-${id}.jpg`,

@@ -1,16 +1,16 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CreateBlockParams, IndexedBlock } from "@/types";
+import type { CreateElementParams, IndexedElement } from "@/types";
 import { clearActionFailures, useActionFailures } from "./actionFailures";
 import { createBlock } from "./commands";
 import { createElementsInTurn, otherElementsCreatedText } from "./createElements";
 
 vi.mock("./commands", () => ({ createBlock: vi.fn() }));
 
-function file(path: string): CreateBlockParams {
-  return { block_type: "image", title: null, url: null, tags: [], file_path: path };
+function file(path: string): CreateElementParams {
+  return { frontmatter_type: "image", title: null, url: null, tags: [], file_path: path };
 }
-const PASTED: CreateBlockParams = { block_type: "text", title: null, url: null, tags: [], file_path: null, body: "" };
+const PASTED: CreateElementParams = { frontmatter_type: "text", title: null, url: null, tags: [], file_path: null, body: "" };
 
 afterEach(() => {
   act(() => clearActionFailures());
@@ -27,7 +27,7 @@ describe("createElementsInTurn", () => {
     vi.mocked(createBlock).mockImplementation(async (params) => {
       if (params.file_path === "/drop/b.png") throw new Error("Too big.");
       if (params.file_path === null) throw new Error("Nothing to paste.");
-      return {} as IndexedBlock;
+      return {} as IndexedElement;
     });
 
     let outcome: Awaited<ReturnType<typeof createElementsInTurn>> | undefined;
@@ -52,8 +52,8 @@ describe("createElementsInTurn", () => {
   it("makes a second drop wait until the first is added", async () => {
     let finishFirst: (() => void) | undefined;
     vi.mocked(createBlock).mockImplementation((params) => (params.file_path === "/drop/first.png"
-      ? new Promise<IndexedBlock>((resolve) => { finishFirst = () => resolve({} as IndexedBlock); })
-      : Promise.resolve({} as IndexedBlock)));
+      ? new Promise<IndexedElement>((resolve) => { finishFirst = () => resolve({} as IndexedElement); })
+      : Promise.resolve({} as IndexedElement)));
 
     const first = createElementsInTurn([file("/drop/first.png")]);
     const second = createElementsInTurn([file("/drop/second.png")]);
@@ -80,7 +80,7 @@ describe("createElementsInTurn", () => {
       kind: "create-elements", title: "Could not create an element", summary: undefined, messages: ["“one.png”: Disk full."],
     }]);
 
-    vi.mocked(createBlock).mockResolvedValueOnce({} as IndexedBlock);
+    vi.mocked(createBlock).mockResolvedValueOnce({} as IndexedElement);
     await act(async () => {
       await createElementsInTurn([file("/drop/one.png")]);
     });

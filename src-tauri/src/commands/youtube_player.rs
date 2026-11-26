@@ -1,4 +1,4 @@
-//! Address of the local page that hosts a card's YouTube player.
+//! Address of the local page that hosts an element's YouTube player.
 use super::state::CommandError;
 use crate::youtube_embed::YoutubeEmbedServer;
 

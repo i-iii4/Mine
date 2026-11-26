@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::article_audio::{prepare_article_speech, PreparedArticleSpeech};
-use crate::domain::block::{derive_card_kind, parse_markdown_document, Block, CardKind, DateTime};
+use crate::domain::element::{derive_element_kind, parse_markdown_document, ElementFile, ElementKind, DateTime};
 use crate::domain::vault::VaultLayout;
 use crate::storage::files;
 
@@ -72,30 +72,30 @@ pub fn ensure_audio_dir(vault: &VaultLayout) -> Result<()> {
     })
 }
 
-pub fn load_block_for_audio(vault: &VaultLayout, slug: &str) -> Result<Block> {
-    let block_path = vault.block_path(slug);
-    let (read_slug, content) = files::read_block_file(vault, &block_path).with_context(|| {
+pub fn load_element_for_audio(vault: &VaultLayout, slug: &str) -> Result<ElementFile> {
+    let element_path = vault.element_path(slug);
+    let (read_slug, content) = files::read_element_file(vault, &element_path).with_context(|| {
         format!(
             "failed to read article source file: {}",
-            block_path.display()
+            element_path.display()
         )
     })?;
-    let parsed = parse_markdown_document(&read_slug, &content, file_saved_at(&block_path))
+    let parsed = parse_markdown_document(&read_slug, &content, file_saved_at(&element_path))
         .with_context(|| {
             format!(
                 "failed to parse article source file: {}",
-                block_path.display()
+                element_path.display()
             )
         })?;
-    Ok(parsed.block)
+    Ok(parsed.element)
 }
 
-pub fn resolve_state_for_block(vault: &VaultLayout, block: &Block) -> Result<ArticleAudioState> {
-    let prepared = match prepare_article_speech(block) {
+pub fn resolve_state_for_element(vault: &VaultLayout, element: &ElementFile) -> Result<ArticleAudioState> {
+    let prepared = match prepare_article_speech(element) {
         Ok(prepared) => prepared,
         Err(_) => return Ok(absent_state()),
     };
-    resolve_state_for_prepared(vault, &block.slug, &prepared)
+    resolve_state_for_prepared(vault, &element.slug, &prepared)
 }
 
 pub fn resolve_state_for_prepared(
@@ -139,17 +139,17 @@ pub fn resolve_state_for_prepared(
     })
 }
 
-pub fn invalidate_for_block(vault: &VaultLayout, block: &Block) -> Result<bool> {
-    if derive_card_kind(block) != CardKind::Article {
-        return delete_all_artifacts(vault, &block.slug);
+pub fn invalidate_for_element(vault: &VaultLayout, element: &ElementFile) -> Result<bool> {
+    if derive_element_kind(element) != ElementKind::Article {
+        return delete_all_artifacts(vault, &element.slug);
     }
 
-    let prepared = match prepare_article_speech(block) {
+    let prepared = match prepare_article_speech(element) {
         Ok(prepared) => prepared,
-        Err(_) => return delete_all_artifacts(vault, &block.slug),
+        Err(_) => return delete_all_artifacts(vault, &element.slug),
     };
 
-    let Some(stored) = read_stored_state(vault, &block.slug)? else {
+    let Some(stored) = read_stored_state(vault, &element.slug)? else {
         return Ok(false);
     };
 
@@ -157,7 +157,7 @@ pub fn invalidate_for_block(vault: &VaultLayout, block: &Block) -> Result<bool> 
         return Ok(false);
     }
 
-    delete_all_artifacts(vault, &block.slug)
+    delete_all_artifacts(vault, &element.slug)
 }
 
 pub fn persist_ready_state(
@@ -405,7 +405,7 @@ pub(crate) fn write_test_state_file(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{BlockType, Frontmatter};
+    use crate::domain::element::{FrontmatterType, Frontmatter};
 
     fn vault() -> VaultLayout {
         let root = tempfile::tempdir().unwrap();
@@ -413,11 +413,11 @@ mod tests {
         VaultLayout::with_derived_root(root.keep(), derived.keep())
     }
 
-    fn article(body: &str) -> Block {
-        Block {
+    fn article(body: &str) -> ElementFile {
+        ElementFile {
             slug: "essay".to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: Some("Audio Essay".to_string()),
                 description: None,
                 url: Some("https://example.com/article".to_string()),
@@ -440,29 +440,29 @@ mod tests {
     }
 
     #[test]
-    fn load_block_for_audio_accepts_foreign_markdown_without_frontmatter() {
+    fn load_element_for_audio_accepts_foreign_markdown_without_frontmatter() {
         let vault = vault();
-        std::fs::write(vault.block_path("foreign"), "Plain article body").unwrap();
+        std::fs::write(vault.element_path("foreign"), "Plain article body").unwrap();
 
-        let block = load_block_for_audio(&vault, "foreign").unwrap();
+        let element = load_element_for_audio(&vault, "foreign").unwrap();
 
-        assert_eq!(block.frontmatter.block_type, BlockType::Article);
-        assert!(block.frontmatter.title.is_none());
-        assert_eq!(block.body, "Plain article body");
+        assert_eq!(element.frontmatter.frontmatter_type, FrontmatterType::Article);
+        assert!(element.frontmatter.title.is_none());
+        assert_eq!(element.body, "Plain article body");
     }
 
     #[test]
     fn resolves_absent_when_no_state_file_exists() {
         let vault = vault();
-        let state = resolve_state_for_block(&vault, &article("Hello")).unwrap();
+        let state = resolve_state_for_element(&vault, &article("Hello")).unwrap();
         assert_eq!(state, absent_state());
     }
 
     #[test]
     fn resolves_ready_when_hash_and_asset_match() {
         let vault = vault();
-        let block = article("Hello");
-        let prepared = prepare_article_speech(&block).unwrap();
+        let element = article("Hello");
+        let prepared = prepare_article_speech(&element).unwrap();
         ensure_audio_dir(&vault).unwrap();
         let audio_name = audio_file_name_for_ext("essay", "wav");
         std::fs::write(vault.audio_dir().join(&audio_name), b"audio").unwrap();
@@ -477,7 +477,7 @@ mod tests {
         )
         .unwrap();
 
-        let state = resolve_state_for_block(&vault, &block).unwrap();
+        let state = resolve_state_for_element(&vault, &element).unwrap();
         assert_eq!(state.status, ArticleAudioStatus::Ready);
         assert_eq!(state.duration_ms, Some(1200));
         assert_eq!(state.last_position_ms, 500);
@@ -486,8 +486,8 @@ mod tests {
     #[test]
     fn stale_hash_deletes_audio_and_returns_absent() {
         let vault = vault();
-        let block = article("Hello");
-        let prepared = prepare_article_speech(&block).unwrap();
+        let element = article("Hello");
+        let prepared = prepare_article_speech(&element).unwrap();
         ensure_audio_dir(&vault).unwrap();
         let audio_name = audio_file_name_for_ext("essay", "wav");
         let audio_path = vault.audio_dir().join(&audio_name);
@@ -503,8 +503,8 @@ mod tests {
     #[test]
     fn missing_audio_file_self_heals_to_absent() {
         let vault = vault();
-        let block = article("Hello");
-        let prepared = prepare_article_speech(&block).unwrap();
+        let element = article("Hello");
+        let prepared = prepare_article_speech(&element).unwrap();
         let audio_name = audio_file_name_for_ext("essay", "wav");
         write_test_state_file(
             &vault,
@@ -517,7 +517,7 @@ mod tests {
         )
         .unwrap();
 
-        let state = resolve_state_for_block(&vault, &block).unwrap();
+        let state = resolve_state_for_element(&vault, &element).unwrap();
         assert_eq!(state, absent_state());
         assert!(!vault.article_audio_state_path("essay").exists());
     }
@@ -525,8 +525,8 @@ mod tests {
     #[test]
     fn update_playback_position_persists_progress_and_completion() {
         let vault = vault();
-        let block = article("Hello");
-        let prepared = prepare_article_speech(&block).unwrap();
+        let element = article("Hello");
+        let prepared = prepare_article_speech(&element).unwrap();
         ensure_audio_dir(&vault).unwrap();
         let audio_name = audio_file_name_for_ext("essay", "wav");
         std::fs::write(vault.audio_dir().join(&audio_name), b"audio").unwrap();
@@ -566,10 +566,10 @@ mod tests {
     }
 
     #[test]
-    fn invalidate_for_block_removes_stale_ready_audio() {
+    fn invalidate_for_element_removes_stale_ready_audio() {
         let vault = vault();
-        let block = article("Hello");
-        let prepared = prepare_article_speech(&block).unwrap();
+        let element = article("Hello");
+        let prepared = prepare_article_speech(&element).unwrap();
         ensure_audio_dir(&vault).unwrap();
         let audio_name = audio_file_name_for_ext("essay", "wav");
         let audio_path = vault.audio_dir().join(&audio_name);
@@ -585,17 +585,17 @@ mod tests {
         )
         .unwrap();
 
-        let mut changed_block = block.clone();
-        changed_block.body = "Different body".to_string();
-        assert!(invalidate_for_block(&vault, &changed_block).unwrap());
+        let mut changed_element = element.clone();
+        changed_element.body = "Different body".to_string();
+        assert!(invalidate_for_element(&vault, &changed_element).unwrap());
         assert!(!audio_path.exists());
     }
 
     #[test]
     fn legacy_v1_state_is_invalidated_on_read() {
         let vault = vault();
-        let block = article("Hello");
-        let prepared = prepare_article_speech(&block).unwrap();
+        let element = article("Hello");
+        let prepared = prepare_article_speech(&element).unwrap();
         ensure_audio_dir(&vault).unwrap();
         let audio_name = audio_file_name_for_ext("essay", "m4a");
         let audio_path = vault.audio_dir().join(&audio_name);
@@ -614,7 +614,7 @@ mod tests {
         )
         .unwrap();
 
-        let state = resolve_state_for_block(&vault, &block).unwrap();
+        let state = resolve_state_for_element(&vault, &element).unwrap();
         assert_eq!(state, absent_state());
         assert!(!audio_path.exists());
         assert!(!vault.article_audio_state_path("essay").exists());

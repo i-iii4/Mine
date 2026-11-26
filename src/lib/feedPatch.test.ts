@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { applyFeedPatch, feedPatchEnd } from "./feedPatch";
 import { lightBlock } from "@/test/blocks";
-import type { FeedPatchRow, LightBlock } from "@/types";
+import type { FeedPatchRow, LightElement } from "@/types";
 
-function card(id: number): LightBlock {
+function card(id: number): LightElement {
   return lightBlock({ id, slug: `card-${id}` });
 }
 
 function row(id: number, after: number | null, title = "new"): FeedPatchRow {
-  return { block: lightBlock({ id, slug: `card-${id}`, title }), after };
+  return { element: lightBlock({ id, slug: `card-${id}`, title }), after };
 }
 
-const ids = (list: LightBlock[] | null) => list?.map((block) => block.id) ?? null;
+const ids = (list: LightElement[] | null) => list?.map((block) => block.id) ?? null;
 
 describe("feedPatchEnd", () => {
   it("is no card when the list holds the whole feed", () => {

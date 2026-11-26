@@ -453,40 +453,51 @@ pub(crate) fn unavailable_reason(path: &Path) -> Option<UnavailableVaultReason> 
     }
 }
 
-/// The first saved card deserves one sentence about what it is (О19).
+/// The first saved element deserves one sentence about what it is (О19).
 ///
 /// The product sells locality, and the moment to show it is the moment the
-/// person just got their first result: the card they saved is a file in the
+/// person just got their first result: the element they saved is a file in the
 /// folder they chose. Shown once per space; the flag is a sidecar in the
 /// derived store, so it survives an index rebuild and dies with the space.
 #[tauri::command(async)]
-pub fn first_card_marker_pending(
+pub fn first_element_marker_pending(
     webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<bool, CommandError> {
     let root = current_derived_root(&webview, &state)?;
-    Ok(!root.join("first-card.json").is_file())
+    Ok(first_element_marker_owed(&root))
+}
+
+/// The marker of the first element, in a space's derived store.
+const FIRST_ELEMENT_MARKER: &str = "first-element.json";
+
+/// Whether the first element still owes its sentence: neither its marker nor
+/// the one an earlier Mine wrote is there (SPEC_ELEMENT_NAMING.md, ЭН5).
+fn first_element_marker_owed(derived_root: &Path) -> bool {
+    [FIRST_ELEMENT_MARKER, mine_core::legacy_names::LEGACY_FIRST_ELEMENT_MARKER]
+        .iter()
+        .all(|marker| !derived_root.join(marker).is_file())
 }
 
 /// The marker was shown (or dismissed); it never comes back in this space.
 #[tauri::command(async)]
-pub fn complete_first_card_marker(
+pub fn complete_first_element_marker(
     webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     let root = current_derived_root(&webview, &state)?;
     std::fs::create_dir_all(&root)
         .map_err(|e| CommandError::Internal(format!("failed to create derived root: {e}")))?;
-    crate::storage::files::write_atomically(&root.join("first-card.json"), b"{\"shown\":true}")
+    crate::storage::files::write_atomically(&root.join(FIRST_ELEMENT_MARKER), b"{\"shown\":true}")
         .map_err(|e| CommandError::Internal(format!("failed to record the marker: {e:#}")))
 }
 
 /// Whether this space still owes its first-screen onboarding (О14, О15).
 ///
-/// The onboarding introduces a new space and leaves with its first card for
-/// good: a space that had cards and lost them all has an empty feed, not a new
+/// The onboarding introduces a new space and leaves with its first element for
+/// good: a space that had elements and lost them all has an empty feed, not a new
 /// space. The count comes from this space's own index, so a space switch in
-/// flight cannot lend it another space's cards.
+/// flight cannot lend it another space's elements.
 #[tauri::command]
 pub async fn space_onboarding_pending(
     webview: tauri::Webview,
@@ -495,10 +506,10 @@ pub async fn space_onboarding_pending(
 ) -> Result<bool, CommandError> {
     let vault = tab_layout(&state, &webview)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let cards = crate::commands::state::read_owned_projection(&app, &vault, |conn| {
-            index::count_grid_blocks(conn)
+        let elements = crate::commands::state::read_owned_projection(&app, &vault, |conn| {
+            index::count_grid_elements(conn)
         })?;
-        onboarding_owed(vault.derived_root(), cards)
+        onboarding_owed(vault.derived_root(), elements)
             .map_err(|e| CommandError::Internal(format!("failed to record the onboarding: {e:#}")))
     })
     .await
@@ -507,19 +518,19 @@ pub async fn space_onboarding_pending(
 
 const SPACE_ONBOARDING_SIDECAR: &str = "space-onboarding.json";
 
-/// The onboarding is owed while the space has never had a card. The first
+/// The onboarding is owed while the space has never had an element. The first
 /// time it has one, a sidecar in the derived store records it: from then on
 /// no count brings the onboarding back.
-fn onboarding_owed(derived_root: &Path, cards: usize) -> anyhow::Result<bool> {
+fn onboarding_owed(derived_root: &Path, elements: usize) -> anyhow::Result<bool> {
     let sidecar = derived_root.join(SPACE_ONBOARDING_SIDECAR);
     if sidecar.is_file() {
         return Ok(false);
     }
-    if cards == 0 {
+    if elements == 0 {
         return Ok(true);
     }
     std::fs::create_dir_all(derived_root)?;
-    files::write_atomically(&sidecar, b"{\"had_cards\":true}")?;
+    files::write_atomically(&sidecar, b"{\"had_elements\":true}")?;
     Ok(false)
 }
 
@@ -582,7 +593,7 @@ pub fn get_vault_write_layout(
     Ok(VaultWriteLayoutDto::from(&load_write_layout(&vs.vault)?))
 }
 
-/// Choose which folders new cards, media and collections are written into.
+/// Choose which folders new elements, media and collections are written into.
 ///
 /// Existing files are never moved: this governs writes from here on. Reading
 /// stays recursive, so whatever is already on disk keeps working.
@@ -594,7 +605,7 @@ pub fn set_vault_write_layout(
     vault_id: Option<String>,
 ) -> Result<VaultWriteLayoutDto, CommandError> {
     let requested = VaultWriteLayout {
-        cards: layout.cards,
+        elements: layout.elements,
         media: layout.media,
         collections: layout.collections,
     }
@@ -622,7 +633,9 @@ pub fn set_vault_write_layout(
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
 pub struct VaultWriteLayoutDto {
-    pub cards: String,
+    /// The layout key until part Ч5 (SPEC_ELEMENT_NAMING.md, ЭН5.1).
+    #[serde(rename = "cards")]
+    pub elements: String,
     pub media: String,
     pub collections: String,
 }
@@ -630,7 +643,7 @@ pub struct VaultWriteLayoutDto {
 impl From<&VaultWriteLayout> for VaultWriteLayoutDto {
     fn from(value: &VaultWriteLayout) -> Self {
         Self {
-            cards: value.cards.clone(),
+            elements: value.elements.clone(),
             media: value.media.clone(),
             collections: value.collections.clone(),
         }
@@ -680,7 +693,7 @@ pub async fn open_vault(
 /// If the in-memory state is empty (fresh launch), returns the persisted
 /// path if it still exists. Actual vault initialization is performed by
 /// a follow-up `open_vault` / `select_vault` call after the first paint,
-/// so app startup never blocks on restore-path side effects.
+/// so app startup never waits on restore-path side effects.
 #[tauri::command(async)]
 pub fn get_vault_path(
     app: AppHandle,
@@ -769,9 +782,9 @@ pub fn start_vault_sync(webview: tauri::Webview, app: AppHandle, state: State<'_
 /// Called by the frontend on window focus / visibility changes so that
 /// external edits to source images — including iCloud Drive syncs from
 /// another device, where `notify` delivers no reliable Modify event —
-/// are eventually reflected in sidebar and grid cards. The sweep is
+/// are eventually reflected in sidebar and grid elements. The sweep is
 /// cheap: it stats thumb + dependency files, reparses `.md` only to
-/// construct a `Block` for `is_thumb_fresh`, and only regenerates the
+/// construct an `ElementFile` for `is_thumb_fresh`, and only regenerates the
 /// thumbs that are actually stale. Each regeneration fires
 /// `thumb:updated`, which the frontend cache-busts through rAF.
 ///
@@ -789,7 +802,7 @@ pub fn sweep_vault_thumbnails(
     let vault = tab_layout(&state, &webview)?;
     let count = start_thumbnail_sweep(&app, &state, vault.clone())?;
     schedule_preview_reconcile(&app, vault, std::iter::empty::<String>(), true)?;
-    log::info!("thumb_sweep: queued {count} blocks for freshness check");
+    log::info!("thumb_sweep: queued {count} elements for freshness check");
     Ok(count)
 }
 
@@ -811,7 +824,7 @@ fn start_thumbnail_sweep(
     };
 
     // Open a fresh SQLite connection for the sweep so we can release the
-    // AppState mutex immediately — list_blocks on the sweep's own handle
+    // AppState mutex immediately — list_elements on the sweep's own handle
     // keeps other IPC commands responsive while the pass runs.
     let vault_root_str = vault.root().to_string_lossy().into_owned();
     let db_path = vault.index_db_path();
@@ -897,7 +910,7 @@ fn reuse_open_space(
             let cached = (|| -> anyhow::Result<_> {
                 let indexed: i64 = vs
                     .conn
-                    .query_row("SELECT COUNT(*) FROM blocks", [], |row| row.get(0))?;
+                    .query_row("SELECT COUNT(*) FROM elements", [], |row| row.get(0))?;
                 let ready = db::index_is_ready(&vs.conn)?;
                 Ok((usize::try_from(indexed)?, ready))
             })();
@@ -1490,10 +1503,10 @@ fn start_index_metadata_backfill(app: AppHandle, path: String) {
                     return;
                 }
             };
-            // Card associations derived by older rules, or never: a failure
+            // Element associations derived by older rules, or never: a failure
             // leaves them unshown, not wrong, and the next pass retries.
             let associations_updated =
-                match crate::storage::card_associations::backfill_association_index(&conn, &vault) {
+                match crate::storage::element_associations::backfill_association_index(&conn, &vault) {
                     Ok(updated) => updated,
                     Err(err) => {
                         log::warn!(
@@ -1511,8 +1524,8 @@ fn start_index_metadata_backfill(app: AppHandle, path: String) {
                 };
             // A staging directory may only belong to a save happening right
             // now, so anything older is a leftover from a crash between the
-            // upload and the card. Age is the whole test: the previous sweep
-            // asked whether the card's media still existed in the vault, which
+            // upload and the element. Age is the whole test: the previous sweep
+            // asked whether the element's media still existed in the vault, which
             // made the cache keep copies of files the user had deleted, for
             // ever. Failure is never fatal — this only reclaims disk space.
             // Existing vaults have full thumbnails and no levels; the graph
@@ -1522,7 +1535,7 @@ fn start_index_metadata_backfill(app: AppHandle, path: String) {
             // a text placeholder — those exist, so nothing else would.
             let filled = thumbnails::backfill_thumb_levels(&vault);
             if filled > 0 {
-                log::info!("wrote thumbnail levels for {} cards in {}", filled, path_for_thread);
+                log::info!("wrote thumbnail levels for {} elements in {}", filled, path_for_thread);
                 append_startup_trace(
                     &app_for_thread,
                     "thumb_level_backfill",
@@ -1899,7 +1912,7 @@ fn start_background_sync(app: AppHandle, path: String) -> Result<bool, CommandEr
                     // Never recreate documents from cached channel rows here:
                     // doing so duplicates nested collections and resurrects deletions.
                     // After the DB side is consistent, run a thumb_sweep so
-                    // that thumbs are refreshed for blocks whose media was
+                    // that thumbs are refreshed for elements whose media was
                     // edited externally (e.g. iCloud sync from another
                     // device) without touching the `.md` mtime — which
                     // incremental_scan correctly skips but that would
@@ -2113,7 +2126,7 @@ pub(crate) fn initialize_new_space_layout(vault: &VaultLayout) -> Result<(), Com
         return Ok(());
     }
     let standard = VaultWriteLayout::standard();
-    for folder in [&standard.cards, &standard.media, &standard.collections] {
+    for folder in [&standard.elements, &standard.media, &standard.collections] {
         std::fs::create_dir_all(vault.root().join(folder))
             .map_err(|e| CommandError::Internal(format!("failed to create {folder}: {e}")))?;
     }
@@ -2141,7 +2154,7 @@ fn save_write_layout(vault: &VaultLayout, layout: &VaultWriteLayout) -> Result<(
     let _write = crate::storage::source_mutation::begin_write()
         .map_err(|error| CommandError::Internal(error.to_string()))?;
     let stored = StoredWriteLayout {
-        cards: layout.cards.clone(),
+        elements: layout.elements.clone(),
         media: layout.media.clone(),
         collections: layout.collections.clone(),
     };
@@ -2158,7 +2171,9 @@ fn save_write_layout(vault: &VaultLayout, layout: &VaultWriteLayout) -> Result<(
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct StoredWriteLayout {
-    cards: String,
+    /// The layout key until part Ч5 (SPEC_ELEMENT_NAMING.md, ЭН5.1).
+    #[serde(rename = "cards")]
+    elements: String,
     media: String,
     collections: String,
 }
@@ -2769,7 +2784,7 @@ mod identity_claim_tests {
         let vaults = home.path().join("app/vaults");
         let folder = home.path().join("Mine");
         carry_identity(&folder, ID);
-        std::fs::write(folder.join("Card.md"), "A card.\n").unwrap();
+        std::fs::write(folder.join("Element.md"), "An element.\n").unwrap();
         let id_file = folder.join(".mine/vault-id");
         let before = std::fs::read(&id_file).unwrap();
         std::fs::set_permissions(&id_file, std::fs::Permissions::from_mode(0o000)).unwrap();
@@ -2835,7 +2850,7 @@ mod identity_claim_tests {
         let b = home.path().join("B");
         std::fs::create_dir(&a).unwrap();
         carry_identity(&a, ID);
-        std::fs::write(a.join("Card.md"), "A card.\n").unwrap();
+        std::fs::write(a.join("Element.md"), "An element.\n").unwrap();
         let a_path = a.to_string_lossy().into_owned();
         let b_path = b.to_string_lossy().into_owned();
         let first = resolve_space_layout(&vaults, &a, SpaceOpening::Chosen).unwrap();
@@ -2990,10 +3005,10 @@ mod unavailable_reason_tests {
 
 #[cfg(test)]
 mod space_onboarding_tests {
-    use super::onboarding_owed;
+    use super::{first_element_marker_owed, onboarding_owed, FIRST_ELEMENT_MARKER, SPACE_ONBOARDING_SIDECAR};
 
     #[test]
-    fn onboarding_leaves_with_the_first_card_and_never_returns() {
+    fn onboarding_leaves_with_the_first_element_and_never_returns() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("derived");
 
@@ -3001,11 +3016,33 @@ mod space_onboarding_tests {
         assert!(onboarding_owed(&root, 0).unwrap());
         assert!(onboarding_owed(&root, 0).unwrap());
 
-        // The first card arrives.
+        // The first element arrives.
         assert!(!onboarding_owed(&root, 1).unwrap());
 
-        // Every card deleted: an empty feed, not a new space (О15).
+        // Every element deleted: an empty feed, not a new space (О15).
         assert!(!onboarding_owed(&root, 0).unwrap());
+    }
+
+    /// ЭН-Т6: the onboarding record and the first-element marker an earlier
+    /// Mine wrote under the old names still count.
+    #[test]
+    fn records_written_under_the_old_names_still_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("derived");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join(SPACE_ONBOARDING_SIDECAR), mine_core::legacy_names::LEGACY_ONBOARDING_RECORD).unwrap();
+        assert!(!onboarding_owed(&root, 0).unwrap());
+
+        assert!(first_element_marker_owed(&root));
+        std::fs::write(root.join(mine_core::legacy_names::LEGACY_FIRST_ELEMENT_MARKER), b"{\"shown\":true}").unwrap();
+        assert!(!first_element_marker_owed(&root));
+    }
+
+    #[test]
+    fn the_first_element_marker_is_written_under_its_new_name() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(FIRST_ELEMENT_MARKER), b"{\"shown\":true}").unwrap();
+        assert!(!first_element_marker_owed(dir.path()));
     }
 }
 

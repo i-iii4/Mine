@@ -1,8 +1,8 @@
-// Card associations: the rules that relate two cards by their own fields.
+// Element associations: the rules that relate two elements by their own fields.
 //
-// Two cards share an author, a site or an address. Nothing here is written
+// Two elements share an author, a site or an address. Nothing here is written
 // to a note: the index derives these keys from `author` and `url` and keeps
-// them rebuildable. The functions are pure; `None` means the card carries no
+// them rebuildable. The functions are pure; `None` means the element carries no
 // association by that rule.
 //
 // Contract: SPEC_ELEMENT_ASSOCIATIONS.md
@@ -10,12 +10,12 @@
 use unicode_normalization::UnicodeNormalization;
 use url::Url;
 
-use crate::domain::block::{Block, Frontmatter, IMAGE_MEDIA_EXTS, VIDEO_MEDIA_EXTS};
+use crate::domain::element::{ElementFile, Frontmatter, IMAGE_MEDIA_EXTS, VIDEO_MEDIA_EXTS};
 use crate::links::{note_name_key, obsidian_target_name_keys};
 
-/// `source` of a card extracted from an inline image of another card.
+/// `source` of an element extracted from an inline image of another element.
 pub const INLINE_MEDIA_EXTRACTION_SOURCE: &str = "inline-media-extraction";
-/// `source` of a card extracted from selected text of another card.
+/// `source` of an element extracted from selected text of another element.
 pub const TEXT_SELECTION_EXTRACTION_SOURCE: &str = "text-selection-extraction";
 
 /// Domains where different people publish: a host equal to one of them, or
@@ -44,7 +44,7 @@ pub const SHARED_PLATFORM_DOMAINS: &[&str] = &[
 const WWW_PREFIX: &str = "www.";
 const UTM_PARAMETER_PREFIX: &str = "utm_";
 
-/// The author as written on the card: trimmed, `None` when empty.
+/// The author as written on the element: trimmed, `None` when empty.
 #[must_use]
 pub fn author_label(author: &str) -> Option<String> {
     let trimmed = author.trim();
@@ -123,15 +123,15 @@ pub fn is_shared_platform_host(host: &str) -> bool {
     })
 }
 
-/// The link to the card this one was extracted from: the first entry of
-/// `Mine Related Notes` of an extracted card, `None` for any other card.
+/// The link to the element this one was extracted from: the first entry of
+/// `Mine Related Notes` of an extracted element, `None` for any other element.
 ///
-/// A card is extracted when its `source` names an extraction or it carries
+/// An element is extracted when its `source` names an extraction or it carries
 /// `Mine Source Media`. Both extraction paths write exactly one link to the
-/// source when they create the card; links added later follow it.
+/// source when they create the element; links added later follow it.
 #[must_use]
 pub fn extraction_source_target(frontmatter: &Frontmatter) -> Option<&str> {
-    if !is_extracted_card(
+    if !is_extracted_element(
         frontmatter.source.as_deref(),
         frontmatter.source_media.is_some(),
     ) {
@@ -140,55 +140,55 @@ pub fn extraction_source_target(frontmatter: &Frontmatter) -> Option<&str> {
     frontmatter.related_notes.first().map(String::as_str)
 }
 
-/// Whether a card was extracted from another: its `source` names an
+/// Whether an element was extracted from another: its `source` names an
 /// extraction, or it carries `Mine Source Media`.
 #[must_use]
-pub fn is_extracted_card(source: Option<&str>, has_source_media: bool) -> bool {
+pub fn is_extracted_element(source: Option<&str>, has_source_media: bool) -> bool {
     matches!(
         source,
         Some(INLINE_MEDIA_EXTRACTION_SOURCE | TEXT_SELECTION_EXTRACTION_SOURCE)
     ) || has_source_media
 }
 
-/// The name key the index keeps for finding the cards extracted from a note:
+/// The name key the index keeps for finding the elements extracted from a note:
 /// the first of `obsidian_target_name_keys` of the source link.
 #[must_use]
 pub fn extraction_source_name(target: &str) -> Option<String> {
     obsidian_target_name_keys(target).into_iter().next()
 }
 
-/// Everything the index keeps for associations, read from one card alone.
+/// Everything the index keeps for associations, read from one element alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CardAssociationKeys {
-    /// `author_label` of the card's own `author`.
+pub struct ElementAssociationKeys {
+    /// `author_label` of the element's own `author`.
     pub own_author: Option<String>,
     pub site: Option<String>,
     pub address: Option<String>,
-    /// `note_name_key` of the card's slug.
+    /// `note_name_key` of the element's slug.
     pub note_name: Option<String>,
     /// The first name key of `extraction_source_target`, for finding the
-    /// cards extracted from a note by its name.
+    /// elements extracted from a note by its name.
     pub extraction_source_name: Option<String>,
 }
 
-/// The association keys of one card. A collection keeps only its name: the
+/// The association keys of one element. A collection keeps only its name: the
 /// source lookup must see the same notes as Related notes.
 #[must_use]
-pub fn card_association_keys(block: &Block) -> CardAssociationKeys {
-    let note_name = note_name_key(&block.slug);
-    if block.frontmatter.block_type == crate::domain::block::BlockType::Channel {
-        return CardAssociationKeys {
+pub fn element_association_keys(element: &ElementFile) -> ElementAssociationKeys {
+    let note_name = note_name_key(&element.slug);
+    if element.frontmatter.frontmatter_type == crate::domain::element::FrontmatterType::Channel {
+        return ElementAssociationKeys {
             note_name,
-            ..CardAssociationKeys::default()
+            ..ElementAssociationKeys::default()
         };
     }
-    let url = block.frontmatter.url.as_deref();
-    CardAssociationKeys {
-        own_author: block.frontmatter.author.as_deref().and_then(author_label),
+    let url = element.frontmatter.url.as_deref();
+    ElementAssociationKeys {
+        own_author: element.frontmatter.author.as_deref().and_then(author_label),
         site: url.and_then(site_key),
         address: url.and_then(address_key),
         note_name,
-        extraction_source_name: extraction_source_target(&block.frontmatter)
+        extraction_source_name: extraction_source_target(&element.frontmatter)
             .and_then(extraction_source_name),
     }
 }
@@ -225,11 +225,11 @@ fn leads_to_media_file(url: &Url) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{BlockType, DateTime};
+    use crate::domain::element::{FrontmatterType, DateTime};
 
     fn frontmatter() -> Frontmatter {
         Frontmatter {
-            block_type: BlockType::Article,
+            frontmatter_type: FrontmatterType::Article,
             title: None,
             description: None,
             url: None,
@@ -340,7 +340,7 @@ mod tests {
             "https://www.youtube-nocookie.com/embed/9KDDhAOyv9k",
             "https://cdn.cosmos.so/17edb3ba?format=webp",
             "https://www.cosmos.so/e/124532473",
-            "https://www.are.na/block/2704914",
+            "https://www.are.na/element/2704914",
         ] {
             assert_eq!(site_key(url), None, "{url}");
         }
@@ -372,7 +372,7 @@ mod tests {
     }
 
     #[test]
-    fn extracted_cards_name_their_source() {
+    fn extracted_elements_name_their_source() {
         let mut inline = frontmatter();
         inline.source = Some(INLINE_MEDIA_EXTRACTION_SOURCE.into());
         inline.related_notes = vec!["Source".into(), "Later".into()];
@@ -383,41 +383,41 @@ mod tests {
         selection.related_notes = vec!["Source#^abc".into()];
         assert_eq!(extraction_source_target(&selection), Some("Source#^abc"));
 
-        let mut media_card = frontmatter();
-        media_card.source_media = Some("[[photo.jpg]]".into());
-        media_card.related_notes = vec!["Cards/Source".into()];
-        assert_eq!(extraction_source_target(&media_card), Some("Cards/Source"));
+        let mut media_element = frontmatter();
+        media_element.source_media = Some("[[photo.jpg]]".into());
+        media_element.related_notes = vec!["Cards/Source".into()];
+        assert_eq!(extraction_source_target(&media_element), Some("Cards/Source"));
     }
 
     #[test]
-    fn other_cards_and_extractions_without_links_have_no_source() {
+    fn other_elements_and_extractions_without_links_have_no_source() {
         let mut no_links = frontmatter();
         no_links.source = Some(INLINE_MEDIA_EXTRACTION_SOURCE.into());
         assert_eq!(extraction_source_target(&no_links), None);
 
-        for source in ["card-merge", "web-clipper"] {
-            let mut card = frontmatter();
-            card.source = Some(source.into());
-            card.related_notes = vec!["Source".into()];
-            assert_eq!(extraction_source_target(&card), None, "{source}");
+        for source in ["element-merge", "web-clipper"] {
+            let mut element = frontmatter();
+            element.source = Some(source.into());
+            element.related_notes = vec!["Source".into()];
+            assert_eq!(extraction_source_target(&element), None, "{source}");
         }
     }
 
     #[test]
-    fn keys_of_a_card_and_of_a_collection() {
-        let mut card_frontmatter = frontmatter();
-        card_frontmatter.author = Some(" @poellll ".into());
-        card_frontmatter.url = Some("https://www.mek.gallery/item?utm_source=x".into());
-        card_frontmatter.source = Some(INLINE_MEDIA_EXTRACTION_SOURCE.into());
-        card_frontmatter.related_notes = vec!["Cards/Source.md".into()];
-        let card = Block {
+    fn keys_of_an_element_and_of_a_collection() {
+        let mut element_frontmatter = frontmatter();
+        element_frontmatter.author = Some(" @poellll ".into());
+        element_frontmatter.url = Some("https://www.mek.gallery/item?utm_source=x".into());
+        element_frontmatter.source = Some(INLINE_MEDIA_EXTRACTION_SOURCE.into());
+        element_frontmatter.related_notes = vec!["Cards/Source.md".into()];
+        let element = ElementFile {
             slug: "Cards/Piece".into(),
-            frontmatter: card_frontmatter,
+            frontmatter: element_frontmatter,
             body: String::new(),
         };
         assert_eq!(
-            card_association_keys(&card),
-            CardAssociationKeys {
+            element_association_keys(&element),
+            ElementAssociationKeys {
                 own_author: Some("@poellll".into()),
                 site: Some("mek.gallery".into()),
                 address: Some("https://mek.gallery/item".into()),
@@ -427,18 +427,18 @@ mod tests {
         );
 
         let mut collection_frontmatter = frontmatter();
-        collection_frontmatter.block_type = BlockType::Channel;
+        collection_frontmatter.frontmatter_type = FrontmatterType::Channel;
         collection_frontmatter.url = Some("https://a.com/".into());
-        let collection = Block {
+        let collection = ElementFile {
             slug: "Collections/Ideas".into(),
             frontmatter: collection_frontmatter,
             body: String::new(),
         };
         assert_eq!(
-            card_association_keys(&collection),
-            CardAssociationKeys {
+            element_association_keys(&collection),
+            ElementAssociationKeys {
                 note_name: Some("Ideas".into()),
-                ..CardAssociationKeys::default()
+                ..ElementAssociationKeys::default()
             }
         );
     }

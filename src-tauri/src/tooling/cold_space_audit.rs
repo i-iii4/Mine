@@ -33,7 +33,7 @@ fn main() -> Result<()> {
         if arg == "--fixture-count" {
             let raw = args
                 .next()
-                .context("--fixture-count requires a block count")?;
+                .context("--fixture-count requires an element count")?;
             let raw = raw.to_string_lossy();
             fixture_count = Some(
                 raw.parse::<usize>()

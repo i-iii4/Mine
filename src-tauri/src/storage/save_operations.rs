@@ -16,11 +16,11 @@ use mine_core::save::{next_plan_action, next_save_action, PublicationEvidence, S
 
 const RECORD_VERSION: u32 = 1;
 
-/// How many times one publication moves a card whose name another writer
+/// How many times one publication moves an element whose name another writer
 /// took to the next free name before it gives up as unknown (Е4.14).
-const MAX_CARD_RENAMES: u32 = 3;
+const MAX_ELEMENT_RENAMES: u32 = 3;
 
-/// Fingerprint of content, never an application-owned card identity.
+/// Fingerprint of content, never an application-owned element identity.
 pub fn sha256_bytes(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -697,9 +697,9 @@ impl LockedSaveOperations {
                                     .commit_with_durability_warning(record, response, &error);
                             }
                         }
-                        // Another writer took the name the moment the card
+                        // Another writer took the name the moment the element
                         // was linked: the create-new link proves nothing of
-                        // the card was written. It goes under the next free
+                        // the element was written. It goes under the next free
                         // name; before 13.10.2026 the Save stayed unknown for
                         // good (SPEC_DEEP_AUDIT.md, Е4.14).
                         if name_taken(&error) {
@@ -724,9 +724,9 @@ impl LockedSaveOperations {
                     if *step == SavePhase::Prepared {
                         return self.reject_prepared_conflict(record);
                     }
-                    // The media are published and the card was never
-                    // attempted: a file at the card's name is another
-                    // writer's, and the card takes the next free name (Е4.14).
+                    // The media are published and the element was never
+                    // attempted: a file at the element's name is another
+                    // writer's, and the element takes the next free name (Е4.14).
                     if *step == SavePhase::MediaPublished {
                         self.rename_markdown_target(record, vault, &mut renames)?;
                         continue;
@@ -740,12 +740,12 @@ impl LockedSaveOperations {
         }
     }
 
-    /// Move the card of a planned save whose card was never written to the
+    /// Move the element of a planned save whose element was never written to the
     /// next free name of its folder, by the core's rule of unique names, and
     /// record it before anything else is written (SPEC_DEEP_AUDIT.md,
-    /// Е4.14). The staged card does not name itself, so its bytes stay; the
-    /// answer names the card where it goes. The media already published keep
-    /// their names, and the card still embeds them.
+    /// Е4.14). The staged element does not name itself, so its bytes stay; the
+    /// answer names the element where it goes. The media already published keep
+    /// their names, and the element still embeds them.
     fn rename_markdown_target(
         &self,
         record: &mut SaveOperationRecord,
@@ -753,14 +753,14 @@ impl LockedSaveOperations {
         renames: &mut u32,
     ) -> Result<()> {
         *renames += 1;
-        if *renames > MAX_CARD_RENAMES {
+        if *renames > MAX_ELEMENT_RENAMES {
             anyhow::bail!(
-                "publication outcome is unknown; the card's name was taken {MAX_CARD_RENAMES} times in a row"
+                "publication outcome is unknown; the element's name was taken {MAX_ELEMENT_RENAMES} times in a row"
             );
         }
         let reserved = record.reserved_name.clone();
         let OperationPhase::PlannedV2 { step, plan } = &mut record.phase else {
-            anyhow::bail!("only a planned save renames its card");
+            anyhow::bail!("only a planned save renames its element");
         };
         let current = PathBuf::from(&plan.markdown.source.relative_path);
         // The name the save chose: `Name (3)` follows `Name (2)`, not
@@ -770,7 +770,7 @@ impl LockedSaveOperations {
             None => current
                 .file_stem()
                 .and_then(|stem| stem.to_str())
-                .context("planned card name is not Unicode")?,
+                .context("planned element name is not Unicode")?,
         };
         let media: Vec<&str> = plan
             .media
@@ -785,11 +785,11 @@ impl LockedSaveOperations {
         let renamed = current.with_file_name(format!("{free}.md"));
         let renamed = renamed
             .to_str()
-            .context("planned card name is not Unicode")?
+            .context("planned element name is not Unicode")?
             .to_string();
         let slug = renamed.strip_suffix(".md").unwrap_or(&renamed).to_string();
         log::warn!(
-            "card {} was taken by another writer before it was published; saved as {renamed}",
+            "element {} was taken by another writer before it was published; saved as {renamed}",
             plan.markdown.source.relative_path
         );
         plan.markdown.source.relative_path = renamed;
@@ -1109,15 +1109,15 @@ mod tests {
             .begin(id, "fingerprint".into(), &json!({"body":"payload"}))
             .unwrap();
         let staging = VaultLayout::new(locked.create_staging(id).unwrap());
-        let markdown = staging.root().join("Cards/Card.md");
+        let markdown = staging.root().join("Cards/Element.md");
         files::write_new_atomically(
             &markdown,
-            b"---\nsaved_at: 2026-08-31T12:00:00Z\n---\nbody ![[Card-0.png]]\n",
+            b"---\nsaved_at: 2026-08-31T12:00:00Z\n---\nbody ![[Element-0.png]]\n",
         )
         .unwrap();
         let media = (0..media_count)
             .map(|index| {
-                let path = staging.root().join(format!("Media/Card-{index}.png"));
+                let path = staging.root().join(format!("Media/Element-{index}.png"));
                 files::write_new_atomically(&path, format!("media bytes {index}").as_bytes())
                     .unwrap();
                 PlannedArtifact::inspect(&staging, &path).unwrap()
@@ -1126,7 +1126,7 @@ mod tests {
         locked.prepare_plan(&mut record, StagedSavePlan {
             write_layout: Some(crate::domain::vault::VaultWriteLayout::standard()),
             markdown: PlannedArtifact::inspect(&staging, &markdown).unwrap(), media,
-            response: json!({"ok":true,"outcome":"committed","operation_id":id,"slug":"Cards/Card"}),
+            response: json!({"ok":true,"outcome":"committed","operation_id":id,"slug":"Cards/Element"}),
         }).unwrap();
         record
     }
@@ -1137,19 +1137,19 @@ mod tests {
         let locked = store.lock(&binding_id(&vault).unwrap()).unwrap();
         let mut record = staged_plan(&locked, "cross-folder-race", 1);
         std::fs::create_dir_all(vault.root().join("Elsewhere")).unwrap();
-        std::fs::write(vault.root().join("Elsewhere/Card.md"), b"foreign").unwrap();
+        std::fs::write(vault.root().join("Elsewhere/Element.md"), b"foreign").unwrap();
         let result = locked.publish_plan(&mut record, &vault).unwrap();
         assert_eq!(result["code"], "name_conflict");
         assert_eq!(
-            std::fs::read(vault.root().join("Elsewhere/Card.md")).unwrap(),
+            std::fs::read(vault.root().join("Elsewhere/Element.md")).unwrap(),
             b"foreign"
         );
-        assert!(!vault.root().join("Cards/Card.md").exists());
-        assert!(!vault.root().join("Media/Card-0.png").exists());
+        assert!(!vault.root().join("Cards/Element.md").exists());
+        assert!(!vault.root().join("Media/Element-0.png").exists());
     }
 
     #[test]
-    fn unavailable_identity_history_does_not_block_save_or_receipt_replay() {
+    fn unavailable_identity_history_does_not_stop_save_or_receipt_replay() {
         let (_tmp, vault, store) = setup();
         let binding = binding_id(&vault).unwrap();
         let locked = store.lock(&binding).unwrap();
@@ -1166,8 +1166,8 @@ mod tests {
             .unwrap();
         assert_eq!(response["outcome"], "committed");
         assert_eq!(published, 2);
-        assert!(vault.root().join("Cards/Card.md").is_file());
-        assert!(vault.root().join("Media/Card-0.png").is_file());
+        assert!(vault.root().join("Cards/Element.md").is_file());
+        assert!(vault.root().join("Media/Element-0.png").is_file());
         let mut disk = locked.load("identity-retry").unwrap().unwrap();
         assert_eq!(disk.operation_id, "identity-retry");
         assert!(matches!(disk.phase, OperationPhase::Committed { .. }));
@@ -1183,7 +1183,7 @@ mod tests {
     }
 
     #[test]
-    fn unrelated_unreadable_markdown_does_not_block_capture_receipt() {
+    fn unrelated_unreadable_markdown_does_not_stop_capture_receipt() {
         let (_tmp, vault, store) = setup();
         std::fs::write(vault.root().join("Other.md"), [0xff, 0xfe]).unwrap();
         let locked = store.lock(&binding_id(&vault).unwrap()).unwrap();
@@ -1281,12 +1281,12 @@ mod tests {
                 assert_eq!(
                     vault
                         .root()
-                        .join(format!("Media/Card-{index}.png"))
+                        .join(format!("Media/Element-{index}.png"))
                         .exists(),
                     index < fail_at
                 );
             }
-            assert!(!vault.root().join("Cards/Card.md").exists());
+            assert!(!vault.root().join("Cards/Element.md").exists());
         }
     }
 
@@ -1325,7 +1325,7 @@ mod tests {
                     .unwrap()
                     .is_none());
                 assert!(locked.staging_root("lost-media-ack").unwrap().exists());
-                assert!(!vault.root().join("Cards/Card.md").exists());
+                assert!(!vault.root().join("Cards/Element.md").exists());
             }
         }
     }
@@ -1363,7 +1363,7 @@ mod tests {
             .unwrap()
             .is_none());
         assert!(locked.staging_root("before-markdown").unwrap().exists());
-        assert!(!vault.root().join("Cards/Card.md").exists());
+        assert!(!vault.root().join("Cards/Element.md").exists());
     }
 
     #[test]
@@ -1385,13 +1385,13 @@ mod tests {
         assert!(locked.can_resume(&disk, &vault));
         let response = locked.publish_plan(&mut disk, &vault).unwrap();
         assert_eq!(
-            std::fs::read(vault.root().join("Cards/Card.md")).unwrap(),
+            std::fs::read(vault.root().join("Cards/Element.md")).unwrap(),
             expected
         );
         // Lost response after receipt: replay cannot re-publish deleted/edited source.
-        std::fs::remove_file(vault.root().join("Cards/Card.md")).unwrap();
+        std::fs::remove_file(vault.root().join("Cards/Element.md")).unwrap();
         assert_eq!(locked.publish_plan(&mut disk, &vault).unwrap(), response);
-        assert!(!vault.root().join("Cards/Card.md").exists());
+        assert!(!vault.root().join("Cards/Element.md").exists());
     }
 
     #[test]
@@ -1431,8 +1431,8 @@ mod tests {
                         ..
                     }
                 ));
-                assert!(!vault.root().join("Media/Card-0.png").exists());
-                assert!(!vault.root().join("Cards/Card.md").exists());
+                assert!(!vault.root().join("Media/Element-0.png").exists());
+                assert!(!vault.root().join("Cards/Element.md").exists());
                 anyhow::bail!("injected first-artifact fault after layout initialization")
             })
             .is_err());
@@ -1449,7 +1449,7 @@ mod tests {
         let (_tmp, vault, store) = setup();
         let locked = store.lock(&binding_id(&vault).unwrap()).unwrap();
         let mut record = staged_plan(&locked, "conflict", 2);
-        files::write_new_atomically(&vault.root().join("Media/Card-1.png"), b"foreign").unwrap();
+        files::write_new_atomically(&vault.root().join("Media/Element-1.png"), b"foreign").unwrap();
         let response = locked.publish_plan(&mut record, &vault).unwrap();
         assert_eq!(response["outcome"], "not_committed");
         assert_eq!(response["terminal_rejected"], true);
@@ -1461,9 +1461,9 @@ mod tests {
         );
         assert!(locked.staging_root("conflict").unwrap().exists());
         assert!(locked.directory.join("conflict.request.json").exists());
-        assert!(!vault.root().join("Media/Card-0.png").exists());
+        assert!(!vault.root().join("Media/Element-0.png").exists());
         assert_eq!(
-            std::fs::read(vault.root().join("Media/Card-1.png")).unwrap(),
+            std::fs::read(vault.root().join("Media/Element-1.png")).unwrap(),
             b"foreign"
         );
 
@@ -1482,7 +1482,7 @@ mod tests {
             b"keep me"
         );
         assert_eq!(
-            std::fs::read(staging.join("Cards/Card.md")).unwrap(),
+            std::fs::read(staging.join("Cards/Element.md")).unwrap(),
             b"changed staged bytes"
         );
     }
@@ -1505,7 +1505,7 @@ mod tests {
         )
         .unwrap();
         locked.store(&record).unwrap();
-        files::write_new_atomically(&vault.root().join("Cards/Card.md"), b"foreign Markdown")
+        files::write_new_atomically(&vault.root().join("Cards/Element.md"), b"foreign Markdown")
             .unwrap();
         assert!(locked.publish_plan(&mut record, &vault).is_err());
         assert!(locked
@@ -1593,7 +1593,7 @@ mod tests {
             .directory
             .join("receipt-failure.request.json")
             .exists());
-        assert!(vault.root().join("Cards/Card.md").is_file());
+        assert!(vault.root().join("Cards/Element.md").is_file());
     }
 
     #[test]
@@ -1604,11 +1604,11 @@ mod tests {
         let mut record = locked
             .begin("receipt", "fingerprint".into(), &json!({"body":"payload"}))
             .unwrap();
-        let markdown = vault.root().join("Card.md");
-        let media = vault.root().join("Card.jpg");
+        let markdown = vault.root().join("Element.md");
+        let media = vault.root().join("Element.jpg");
         files::write_new_atomically(&markdown, b"source Markdown").unwrap();
         files::write_new_atomically(&media, b"source media").unwrap();
-        let response = json!({"ok":true,"outcome":"committed","slug":"Card"});
+        let response = json!({"ok":true,"outcome":"committed","slug":"Element"});
         record.phase = OperationPhase::Publishing {
             markdown: SourceArtifact::inspect(&vault, &markdown).unwrap(),
             media: vec![SourceArtifact::inspect(&vault, &media).unwrap()],
@@ -1643,10 +1643,10 @@ mod tests {
         let mut record = locked
             .begin("unknown", "fingerprint".into(), &json!({"body":"payload"}))
             .unwrap();
-        let markdown = vault.root().join("Card.md");
+        let markdown = vault.root().join("Element.md");
         record.phase = OperationPhase::Publishing {
             markdown: SourceArtifact {
-                relative_path: "Card.md".into(),
+                relative_path: "Element.md".into(),
                 sha256: sha256_bytes(b"expected"),
             },
             media: vec![],
@@ -1756,7 +1756,7 @@ mod tests {
         assert!(locked.can_resume(&record, &vault));
         let response = locked.publish_plan(&mut record, &vault).unwrap();
         assert_eq!(response["outcome"], "committed");
-        assert!(vault.root().join("Cards/Card.md").is_file());
+        assert!(vault.root().join("Cards/Element.md").is_file());
         drop(locked);
 
         let old = store.lock(&legacy).unwrap();

@@ -38,14 +38,14 @@ pub fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             // The respond MUST run on the main thread. WKURLSchemeTask is
             // main-thread state: wry validates the task and then walks
             // didReceiveResponse/didReceiveData/didFinish as one straight-line
-            // block, while WebKit delivers task cancellation (a scrolled-away
+            // element, while WebKit delivers task cancellation (a scrolled-away
             // <img>, a navigation) on the main thread. Responding from a tokio
             // worker lets a cancellation land between wry's validity check and
             // the ObjC calls; the resulting NSException surfaces as a Rust
             // panic inside an extern "C" frame, which cannot unwind — an
             // instant SIGABRT of the whole app (tauri#12338; four crashes on
             // 10.08.2026, identical stacks). On the main thread the respond
-            // block and the cancellation serialize, so the race cannot exist.
+            // element and the cancellation serialize, so the race cannot exist.
             if let Err(err) =
                 app_for_respond.run_on_main_thread(move || responder.respond(response))
             {
@@ -270,7 +270,7 @@ fn read_file_range(path: &Path, start: u64, len: u64) -> std::io::Result<Vec<u8>
 /// not on this Mac and this read may not bring them. Not an error of the file
 /// or of Mine, so it is not logged as one: about 15 000 such reads filled the
 /// log on 17.11.2026. iCloud is asked for the file, since whoever asked for
-/// the original (the open card, the picture viewer, the article) wants it,
+/// the original (the open element, the picture viewer, the article) wants it,
 /// and the same request a moment later finds it here (SPEC_CLOUD_STORAGE.md,
 /// Х11, «Отказ чтения»). The status says what happened to whoever reads it:
 /// `503 Service Unavailable` with `Retry-After`, the contents being
@@ -289,7 +289,7 @@ fn in_cloud_response(
 }
 
 /// `Retry-After` of [`in_cloud_response`], in seconds: the poll interval of
-/// the open card's download indicator (SPEC_CLOUD_STORAGE.md, Х9), the
+/// the open element's download indicator (SPEC_CLOUD_STORAGE.md, Х9), the
 /// soonest anything in Mine asks again.
 #[cfg(feature = "desktop")]
 const IN_CLOUD_RETRY_AFTER_SECONDS: u64 = 1;

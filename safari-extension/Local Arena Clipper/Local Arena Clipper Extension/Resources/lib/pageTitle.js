@@ -7,7 +7,7 @@
   const BLANK = /[\s\p{Cc}]/u;
   // Unicode blocks of punctuation, dashes, separators and invisible marks.
   // The same table as `TITLE_PUNCTUATION_BLOCKS` in
-  // mine-core/src/domain/block.rs: the save core applies this rule again.
+  // mine-core/src/domain/element.rs: the save core applies this rule again.
   const PUNCTUATION_BLOCKS =
     /[\u00A0-\u00BF\u00D7\u00F7\u2000-\u206F\u2E00-\u2E7F\u3000-\u303F\u30FB\uFE10-\uFE1F\uFE30-\uFE6F\uFEFF\uFF01-\uFF65\uFFE0-\uFFEE]/u;
   // The separators a site's name is joined to a page title with, as

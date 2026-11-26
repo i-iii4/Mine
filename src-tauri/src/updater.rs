@@ -596,7 +596,7 @@ fn reopen_at_startup_with(
     Ok(())
 }
 
-/// Configure without checking the network; absent/invalid release credentials never block startup.
+/// Configure without checking the network; absent/invalid release credentials never hold up startup.
 pub fn initialize(app: &AppHandle) {
     let service = app.state::<UpdateService>();
     match channel_config(app.config().plugins.0.get("updater")) {

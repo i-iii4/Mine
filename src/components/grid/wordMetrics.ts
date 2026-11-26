@@ -1,4 +1,4 @@
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { cardTextIdentity } from "@/lib/cardTextIdentity";
 import { getFontHash } from "@/lib/fontMetrics";
 import { listGrowth } from "./feedIndex";
@@ -13,14 +13,14 @@ import { listGrowth } from "./feedIndex";
 // read only when cards left it or changed places, and under a new font.
 
 /// The text a card's widths are measured for, kept by the card's row.
-function cacheKeyOf(block: LightBlock): string {
+function cacheKeyOf(block: LightElement): string {
   return cardTextIdentity(block).cacheKey;
 }
 
 /// What the feed knows of its cards' word widths between two lists.
 export interface WordMetricsLedger {
   /// The list the ledger was last planned for.
-  blocks: readonly LightBlock[];
+  blocks: readonly LightElement[];
   /// The font the ledger was last planned under.
   fontHash: string | null;
   /// The text the widths held for a card were measured for, by card id.
@@ -35,7 +35,7 @@ export function createWordMetricsLedger(): WordMetricsLedger {
 
 export interface WordMetricsPlan {
   /// The cards to measure, in the feed's order.
-  needsCompute: LightBlock[];
+  needsCompute: LightElement[];
   /// The text each of them is measured for, by card id.
   cacheKeys: Map<number, string>;
   /// Cards whose held widths no longer apply: the card left the feed or its
@@ -48,7 +48,7 @@ export interface WordMetricsPlan {
 /// the list or changed places.
 function planGrownList(
   ledger: WordMetricsLedger,
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   fontHash: string,
   dropped: number[],
 ): number[] | null {
@@ -79,7 +79,7 @@ function planGrownList(
 /// The places of `blocks` to measure, read from every card of the list.
 function planWholeList(
   ledger: WordMetricsLedger,
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   dropped: number[],
 ): number[] {
   const waiting: number[] = [];
@@ -102,7 +102,7 @@ function planWholeList(
 /// ledger to `blocks`.
 export function planWordMetrics(
   ledger: WordMetricsLedger,
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
 ): WordMetricsPlan {
   const fontHash = getFontHash();
   const dropped: number[] = [];

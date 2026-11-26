@@ -15,7 +15,7 @@ import {
   deletePlanErrorDescription,
   deleteWindowDescription,
 } from "@/components/DeleteWindowParts";
-import type { DeleteBlockMedia, DeleteBlocksPlan } from "@/types";
+import type { DeleteElementMedia, DeleteElementsPlan } from "@/types";
 
 /** Which button of the window is deleting: with the media, or keeping them. */
 export type DeleteSelectionPending = "delete" | "keep-media";
@@ -31,7 +31,7 @@ export interface DeleteSelectionRequest {
 export type DeleteSelectionAction = (
   slugs: string[],
   deleteUnusedMedia: boolean,
-  offeredMedia: DeleteBlockMedia[],
+  offeredMedia: DeleteElementMedia[],
 ) => Promise<void>;
 
 /// The description when every selected element was already gone by the time
@@ -44,7 +44,7 @@ interface DeleteSelectedCardsDialogProps {
   open: boolean;
   vaultPath: string;
   thumbsRootPath?: string;
-  plan: DeleteBlocksPlan | null;
+  plan: DeleteElementsPlan | null;
   error: string | null;
   /** The pressed button while the deletion runs; null otherwise. */
   pending: DeleteSelectionPending | null;
@@ -158,7 +158,7 @@ interface DeleteSelectionWindowProps {
   slugs: string[];
   vaultPath: string;
   thumbsRootPath?: string;
-  onPrepare: (slugs: string[]) => Promise<DeleteBlocksPlan>;
+  onPrepare: (slugs: string[]) => Promise<DeleteElementsPlan>;
   onDelete: DeleteSelectionAction;
   /** The window closed without deleting. */
   onClose: () => void;
@@ -179,7 +179,7 @@ export function DeleteSelectionWindow({
   onClose,
   onDeleted,
 }: DeleteSelectionWindowProps) {
-  const [plan, setPlan] = useState<DeleteBlocksPlan | null>(null);
+  const [plan, setPlan] = useState<DeleteElementsPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<DeleteSelectionPending | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);

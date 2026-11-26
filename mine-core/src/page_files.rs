@@ -14,7 +14,7 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
-use crate::domain::block::IMAGE_MEDIA_EXTS;
+use crate::domain::element::IMAGE_MEDIA_EXTS;
 use crate::domain::markdown_images::{build_inline_wikilink, replaceable_body_images};
 use crate::links::LinkIndex;
 
@@ -235,11 +235,11 @@ fn origin_referer(page: &str) -> Option<String> {
 }
 
 /// What a browser may ask for, and how, for the files of a clip (Б7): the same
-/// reading of the body as at the writing of the card, with no limit on the
+/// reading of the body as at the writing of the element, with no limit on the
 /// number of media and no probe of the network. One address is listed once.
-/// The card's file comes first, because a picture card cannot be saved without
+/// The element's file comes first, because a picture element cannot be saved without
 /// it; a poster is listed only for a video the body shows, because only such a
-/// video can leave the card without a preview.
+/// video can leave the element without a preview.
 #[must_use]
 pub fn page_file_plan(request: &PageFilesRequest) -> PageFilePlan {
     let referer = origin_referer(&request.document_url);
@@ -461,22 +461,22 @@ pub fn rewrite_body(body: &str, placements: &[BodyPlacement], links: &LinkIndex)
     result
 }
 
-/// What the file at a card's `image_url` becomes.
+/// What the file at an element's `image_url` becomes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
-pub enum CardFileRole {
+pub enum ElementPictureRole {
     File,
     Thumbnail,
 }
 
-/// A picture of a video card is its preview, written as `thumbnail`; any other
-/// file of a card is its `file` (Б9).
+/// A picture of a video element is its preview, written as `thumbnail`; any other
+/// file of an element is its `file` (Б9).
 #[must_use]
-pub fn card_file_role(block_type: &str, extension: &str) -> CardFileRole {
-    if block_type == "video" && IMAGE_MEDIA_EXTS.contains(&extension.to_lowercase().as_str()) {
-        CardFileRole::Thumbnail
+pub fn element_picture_role(frontmatter_type: &str, extension: &str) -> ElementPictureRole {
+    if frontmatter_type == "video" && IMAGE_MEDIA_EXTS.contains(&extension.to_lowercase().as_str()) {
+        ElementPictureRole::Thumbnail
     } else {
-        CardFileRole::File
+        ElementPictureRole::File
     }
 }
 
@@ -778,11 +778,11 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_of_a_video_card_is_its_thumbnail() {
-        assert_eq!(card_file_role("video", "jpg"), CardFileRole::Thumbnail);
-        assert_eq!(card_file_role("video", "mp4"), CardFileRole::File);
-        assert_eq!(card_file_role("link", "jpg"), CardFileRole::File);
-        assert_eq!(card_file_role("image", "png"), CardFileRole::File);
+    fn a_picture_of_a_video_element_is_its_thumbnail() {
+        assert_eq!(element_picture_role("video", "jpg"), ElementPictureRole::Thumbnail);
+        assert_eq!(element_picture_role("video", "mp4"), ElementPictureRole::File);
+        assert_eq!(element_picture_role("link", "jpg"), ElementPictureRole::File);
+        assert_eq!(element_picture_role("image", "png"), ElementPictureRole::File);
     }
 
     #[test]

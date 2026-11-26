@@ -87,8 +87,8 @@ the same app shell, Sidebar, top chrome, search affordances, and Detail panel as
 the feed.
 
 Unlike regular display modes in [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md),
-Graph View cannot be "render-only" over `LightBlock[]`: it needs edges from
-`block_tags`, `wikilinks`, and `related_notes`. Therefore it has its own
+Graph View cannot be "render-only" over `LightElement[]`: it needs edges from
+`element_tags`, `wikilinks`, and `related_notes`. Therefore it has its own
 route-facing read model:
 
 ```text
@@ -101,7 +101,7 @@ list_graph_snapshot(scope, options)
 GraphView canvas + existing Detail
 ```
 
-This is the same architectural pattern as `list_grid_blocks`: frontend asks for
+This is the same architectural pattern as `list_grid_elements`: frontend asks for
 one purpose-built snapshot, backend owns filtering, dedupe, and payload shape.
 
 ## Node Types
@@ -189,10 +189,10 @@ interface GraphLink {
 
 Source data:
 
-- `block_tags.tag` where semantic value is `CollectionRef`;
+- `element_tags.tag` where semantic value is `CollectionRef`;
 - `channels.tag` for collection metadata.
 
-Ребро членства есть, только если у `block_tags.tag` есть пара в
+Ребро членства есть, только если у `element_tags.tag` есть пара в
 `channels.tag` (членство по К9 в
 [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)).
 
@@ -361,7 +361,7 @@ pub fn graph_snapshot(
 
 - Use SQLite read model only; do not read Markdown files in the IPC hot path.
 - Exclude `card_kind = 'channel'` from block nodes.
-- Resolve collection identity through `CollectionRef` values in `block_tags`.
+- Resolve collection identity through `CollectionRef` values in `element_tags`.
 - Resolve wikilink targets through the same normalization rules used by the
   indexer.
 - `wikilinks` contains only plain note links. Inline media embeds are indexed by
@@ -950,7 +950,7 @@ Rules:
   card hover; the only canvas change is the card's 0.5 CSS px edge turning to
   `cardHoverOutline`;
 - the window reads a card the feed has loaded from memory, and any other with
-  `get_block`;
+  `get_element`;
 - render `ReadOnlyCardPreview` with width `240`: the feed's own card unfolded,
   everything its lift brings up shown without the lift, nothing to press (SPEC_ELEMENT_STATES.md, С10, since
   06.10.2026), the same card as the sidebar and search previews;
@@ -1112,8 +1112,8 @@ Obsidian, ни Gephi эталоном не взяты.
 Block node left click:
 
 1. close any open hover preview;
-2. resolve the `LightBlock` from the current route cache, falling back to
-   `get_block` only when the graph node is outside the loaded route window;
+2. resolve the `LightElement` from the current route cache, falling back to
+   `get_element` only when the graph node is outside the loaded route window;
 3. call the existing app-level `onOpenBlock(block)` path, so Graph View opens
    the same Detail surface as Grid, Sidebar, and Search Overlay.
 
@@ -1473,7 +1473,7 @@ neighbor count for assistive technology.
 ### Rust
 
 - `build_graph_snapshot` returns collection nodes and membership edges from
-  `Mine Collections` / `block_tags`.
+  `Mine Collections` / `element_tags`.
 - Ссылка `Mine Collections` на имя без страницы не даёт ни узла коллекции, ни
   ребра; появление страницы с этим именем добавляет и узел, и ребро.
 - Wikilinks become directed block edges.

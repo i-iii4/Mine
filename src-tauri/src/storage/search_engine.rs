@@ -17,12 +17,12 @@ use std::{
 #[cfg(not(test))]
 use fastembed::{EmbeddingModel, InitOptions, TextEmbedding};
 
-use crate::storage::block_queries::{
+use crate::storage::element_queries::{
     collection_membership_join_sql, collections_column_sql, grid_rows_by_slug, FeedOrder,
 };
 use crate::storage::index::{
-    light_block_from_row, LightBlock, SearchMatch, SearchMatchField, SearchMatchKind,
-    SearchTextRange, LIGHT_BLOCK_BODY_PREVIEW_CHARS,
+    light_element_from_row, LightElement, SearchMatch, SearchMatchField, SearchMatchKind,
+    SearchTextRange, LIGHT_ELEMENT_BODY_PREVIEW_CHARS,
 };
 
 const SEARCH_EMBEDDING_MODEL_ID: &str = "intfloat/multilingual-e5-small";
@@ -54,7 +54,7 @@ const INDEXED_WORD_MAX_BYTES: usize = 32_768;
 /// transaction writes, so a rebuild never holds the index's write lock for
 /// its whole length.
 const SYNC_BATCH_DOCUMENTS: usize = 200;
-/// How many threads build the matches of the cards the lexical search kept
+/// How many threads build the matches of the elements the lexical search kept
 /// ([`build_search_matches`]): four cut the 70 ms the matches of 400 long
 /// articles take on one thread to under 20.
 const MATCH_WORKERS: usize = 4;
@@ -65,25 +65,25 @@ const MATCH_PARALLEL_MIN_BYTES: usize = 256 * 1024;
 /// How many dictionary words one FTS query of the typo-tolerant search asks
 /// for.
 const FUZZY_WORDS_PER_QUERY: usize = 200;
-/// How many cards the typo-tolerant search reads between two looks at
+/// How many elements the typo-tolerant search reads between two looks at
 /// whether it is still wanted.
-const FUZZY_CARDS_PER_CHECK: usize = 256;
+const FUZZY_ELEMENTS_PER_CHECK: usize = 256;
 /// The word that marks, in `search_metadata_terms`, a chunk whose text
 /// changes byte lengths when lowercased: `first_match_range` takes offsets
 /// from the lowercased text and tests the word boundary in the original, so
 /// its answer there does not follow from the chunk's words, and every query
 /// asks for such chunks. No word is this one: `§` is no letter or digit.
 const UNALIGNED_CASE_TERM: &str = "§";
-/// The stamp of a card, in SQL over its `blocks` row aliased `b`: the fields
+/// The stamp of an element, in SQL over its `elements` row aliased `b`: the fields
 /// its search document is built from, the body by its hash.
-const CARD_STAMP_SQL: &str = "b.slug || char(31) || ifnull(b.description, '') || char(31)      || ifnull(b.author, '') || char(31) || ifnull(b.url, '') || char(31)      || ifnull(b.body_hash, '')";
+const ELEMENT_STAMP_SQL: &str = "b.slug || char(31) || ifnull(b.description, '') || char(31)      || ifnull(b.author, '') || char(31) || ifnull(b.url, '') || char(31)      || ifnull(b.body_hash, '')";
 
 /// The join that narrows a search to the members of the route's collection
 /// (`page.tag = ?`): a link whose name has no collection page is no membership
 /// (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К9).
 fn collection_route_join_sql() -> String {
     format!(
-        " INNER JOIN block_tags bt ON bt.block_id = b.id {}",
+        " INNER JOIN element_tags bt ON bt.element_id = b.id {}",
         collection_membership_join_sql("bt", "page")
     )
 }
@@ -108,7 +108,7 @@ struct SearchPlan {
 
 #[derive(Debug, Clone)]
 struct SearchDocumentRow {
-    block_id: i64,
+    element_id: i64,
     slug: String,
     description: Option<String>,
     author: Option<String>,
@@ -118,7 +118,7 @@ struct SearchDocumentRow {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchDocument {
-    block_id: i64,
+    element_id: i64,
     slug: String,
     document_hash: String,
     chunks: Vec<SearchChunk>,
@@ -126,7 +126,7 @@ pub struct SearchDocument {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchChunk {
-    block_id: i64,
+    element_id: i64,
     slug: String,
     field: SearchMatchField,
     chunk_index: usize,
@@ -144,22 +144,22 @@ struct SemanticCandidate {
     similarity: f32,
 }
 
-/// A card found through a chunk: by its author or address, or by a typo.
+/// An element found through a chunk: by its author or address, or by a typo.
 #[derive(Debug, Clone)]
 struct FuzzyCandidate {
     slug: String,
     search_match: SearchMatch,
-    /// `saved_at` of the card when the chunk's card is in the index under
-    /// the chunk's `slug`: its row is then read only if the card is on the
+    /// `saved_at` of the element when the chunk's element is in the index under
+    /// the chunk's `slug`: its row is then read only if the element is on the
     /// page returned. `None` when the chunk's document lags behind a rename;
-    /// the card is then looked up by `slug` before ranking, as before.
+    /// the element is then looked up by `slug` before ranking, as before.
     saved_at: Option<String>,
 }
 
-/// A card of the answer before the page is cut: what orders it, and its row
+/// An element of the answer before the page is cut: what orders it, and its row
 /// or the match its row gets once read.
 #[derive(Debug, Clone)]
-struct RankedBlock {
+struct RankedElement {
     slug: String,
     saved_at: String,
     rank_score: f64,
@@ -169,33 +169,33 @@ struct RankedBlock {
 
 #[derive(Debug, Clone)]
 enum RankedRow {
-    /// The card's row, read.
-    Read(Box<LightBlock>),
-    /// A card known to be in the index: only the cards of the page returned
+    /// The element's row, read.
+    Read(Box<LightElement>),
+    /// An element known to be in the index: only the elements of the page returned
     /// have their rows read (SPEC_SEARCH.md, Performance Contract).
     Unread(SearchMatch),
 }
 
-impl RankedBlock {
-    fn read(block: LightBlock, rank_score: f64, lexical: bool) -> Self {
+impl RankedElement {
+    fn read(element: LightElement, rank_score: f64, lexical: bool) -> Self {
         Self {
-            slug: block.slug.clone(),
-            saved_at: block.saved_at.clone(),
+            slug: element.slug.clone(),
+            saved_at: element.saved_at.clone(),
             rank_score,
             lexical,
-            row: RankedRow::Read(Box::new(block)),
+            row: RankedRow::Read(Box::new(element)),
         }
     }
 
-    /// The card's row with its match; `None` if the card left the index
+    /// The element's row with its match; `None` if the element left the index
     /// since it was found, which only a search outside a snapshot can meet.
-    fn into_block(self, conn: &Connection) -> Result<Option<LightBlock>> {
+    fn into_element(self, conn: &Connection) -> Result<Option<LightElement>> {
         match self.row {
-            RankedRow::Read(block) => Ok(Some(*block)),
+            RankedRow::Read(element) => Ok(Some(*element)),
             RankedRow::Unread(search_match) => {
-                Ok(load_light_block_by_slug(conn, &self.slug)?.map(|mut block| {
-                    block.search_match = Some(search_match);
-                    block
+                Ok(load_light_element_by_slug(conn, &self.slug)?.map(|mut element| {
+                    element.search_match = Some(search_match);
+                    element
                 }))
             }
         }
@@ -230,11 +230,11 @@ pub enum SearchStep {
     Wait,
     /// The connection opened, with its schema check.
     Open,
-    /// The search documents brought up to the cards.
+    /// The search documents brought up to the elements.
     Sync,
     /// A query of one character: the file names.
     Names,
-    /// The words in `blocks_fts` and the matches of the cards found.
+    /// The words in `elements_fts` and the matches of the elements found.
     Lexical,
     /// The authors and the addresses.
     Metadata,
@@ -347,14 +347,14 @@ pub trait SemanticEmbeddingProvider {
     fn embed_query(&self, query: &str) -> Result<Vec<f32>>;
 }
 
-pub fn search_grid_blocks(
+pub fn search_grid_elements(
     conn: &Connection,
     tag: Option<&str>,
     offset: usize,
     limit: usize,
     query: &str,
-) -> Result<(Vec<LightBlock>, bool)> {
-    search_grid_blocks_with_provider(
+) -> Result<(Vec<LightElement>, bool)> {
+    search_grid_elements_with_provider(
         conn,
         tag,
         offset,
@@ -364,16 +364,16 @@ pub fn search_grid_blocks(
     )
 }
 
-pub fn search_grid_blocks_with_provider(
+pub fn search_grid_elements_with_provider(
     conn: &Connection,
     tag: Option<&str>,
     offset: usize,
     limit: usize,
     query: &str,
     semantic_provider: Option<&dyn SemanticEmbeddingProvider>,
-) -> Result<(Vec<LightBlock>, bool)> {
+) -> Result<(Vec<LightElement>, bool)> {
     sync_search_documents(conn)?;
-    search_grid_blocks_prepared_with_provider(
+    search_grid_elements_prepared_with_provider(
         conn,
         tag,
         offset,
@@ -388,14 +388,14 @@ pub fn search_grid_blocks_with_provider(
 /// may lag whatever the app has not yet synced — the honest-freshness contract
 /// of SPEC_AI_ACCESS. Semantic reranking applies only when the model is warm
 /// in this process; a cold process degrades to the lexical half.
-pub fn search_grid_blocks_read_only(
+pub fn search_grid_elements_read_only(
     conn: &Connection,
     tag: Option<&str>,
     offset: usize,
     limit: usize,
     query: &str,
-) -> Result<(Vec<LightBlock>, bool)> {
-    search_grid_blocks_prepared_with_provider(
+) -> Result<(Vec<LightElement>, bool)> {
+    search_grid_elements_prepared_with_provider(
         conn,
         tag,
         offset,
@@ -408,15 +408,15 @@ pub fn search_grid_blocks_read_only(
 
 /// Search the documents as they are, following the search with `run`: its
 /// caller has synced them.
-pub(crate) fn search_grid_blocks_prepared(
+pub(crate) fn search_grid_elements_prepared(
     conn: &Connection,
     tag: Option<&str>,
     offset: usize,
     limit: usize,
     query: &str,
     run: &mut SearchRun<'_>,
-) -> Result<(Vec<LightBlock>, bool)> {
-    search_grid_blocks_prepared_with_provider(
+) -> Result<(Vec<LightElement>, bool)> {
+    search_grid_elements_prepared_with_provider(
         conn,
         tag,
         offset,
@@ -427,7 +427,7 @@ pub(crate) fn search_grid_blocks_prepared(
     )
 }
 
-fn search_grid_blocks_prepared_with_provider(
+fn search_grid_elements_prepared_with_provider(
     conn: &Connection,
     tag: Option<&str>,
     offset: usize,
@@ -435,7 +435,7 @@ fn search_grid_blocks_prepared_with_provider(
     query: &str,
     semantic_provider: Option<&dyn SemanticEmbeddingProvider>,
     run: &mut SearchRun<'_>,
-) -> Result<(Vec<LightBlock>, bool)> {
+) -> Result<(Vec<LightElement>, bool)> {
     if let Some(initial) = title_initial(query) {
         return run.step(SearchStep::Names, |_| {
             title_initial_search(conn, tag, offset, limit, &initial)
@@ -449,7 +449,7 @@ fn search_grid_blocks_prepared_with_provider(
     let semantic_provider = semantic_provider.filter(|_| plan.allows_semantic_only());
 
     let candidate_limit = (offset + limit + SEMANTIC_CANDIDATE_LIMIT).max(limit + 1);
-    let lexical_blocks = run.step(SearchStep::Lexical, |_| {
+    let lexical_elements = run.step(SearchStep::Lexical, |_| {
         lexical_grid_search(conn, tag, 0, candidate_limit, &plan)
     })?;
     let mut chunk_candidates =
@@ -474,23 +474,23 @@ fn search_grid_blocks_prepared_with_provider(
 
     run.step(SearchStep::Fuse, |_| {
         let mut ranked =
-            fuse_candidates(conn, lexical_blocks, chunk_candidates, semantic_candidates)?;
-        ranked.sort_by(compare_ranked_blocks);
+            fuse_candidates(conn, lexical_elements, chunk_candidates, semantic_candidates)?;
+        ranked.sort_by(compare_ranked_elements);
 
         let has_more = ranked.len() > offset + limit;
-        let mut blocks = Vec::with_capacity(limit.min(ranked.len()));
+        let mut elements = Vec::with_capacity(limit.min(ranked.len()));
         for ranked in ranked.into_iter().skip(offset).take(limit) {
-            if let Some(block) = ranked.into_block(conn)? {
-                blocks.push(block);
+            if let Some(element) = ranked.into_element(conn)? {
+                elements.push(element);
             }
         }
 
-        Ok((blocks, has_more))
+        Ok((elements, has_more))
     })
 }
 
 /// The one letter or digit a query of one character is, lowercased: such a
-/// query finds the cards with a word of their file name starting with it
+/// query finds the elements with a word of their file name starting with it
 /// (user's decision of 15.11.2026, SPEC_SEARCH.md, «Запрос из одного
 /// символа»). Any other query, and one character that is neither a letter
 /// nor a digit, goes the full way, which plans nothing under two characters.
@@ -503,11 +503,11 @@ fn title_initial(query: &str) -> Option<String> {
 /// A query of one character searches names only: one character over the
 /// text, the authors, the addresses or by meaning is noise, and it is no
 /// word, so no stop word and no transliteration applies to it. The file name
-/// is the name a result shows (SPEC_SEARCH.md, Match Metadata); the cards
-/// come newest first, in the order of the recent cards of the empty query
+/// is the name a result shows (SPEC_SEARCH.md, Match Metadata); the elements
+/// come newest first, in the order of the recent elements of the empty query
 /// (`FeedOrder::Newest`).
 ///
-/// The FTS `title` column holds every name of a card, the file name among
+/// The FTS `title` column holds every name of an element, the file name among
 /// them, so its prefix match is the index's superset of the answer; only
 /// the slugs of those candidates are read and sorted, and the file name
 /// decides. The page's rows are then read as the feed reads them.
@@ -517,15 +517,15 @@ fn title_initial_search(
     offset: usize,
     limit: usize,
     initial: &str,
-) -> Result<(Vec<LightBlock>, bool)> {
+) -> Result<(Vec<LightElement>, bool)> {
     let mut sql = String::from(
-        "SELECT b.slug FROM blocks b JOIN blocks_fts ON blocks_fts.rowid = b.id",
+        "SELECT b.slug FROM elements b JOIN elements_fts ON elements_fts.rowid = b.id",
     );
     let mut params = vec![Value::Text(format!("title : {}", fts5_prefix_term(initial)))];
     if tag.is_some() {
         sql.push_str(&collection_route_join_sql());
     }
-    sql.push_str(" WHERE b.card_kind != 'channel' AND blocks_fts MATCH ?1");
+    sql.push_str(" WHERE b.element_kind != 'channel' AND elements_fts MATCH ?1");
     if let Some(tag) = tag {
         params.push(Value::Text(tag.to_string()));
         sql.push_str(" AND page.tag = ?2");
@@ -548,11 +548,11 @@ fn title_initial_search(
 
     let has_more = slugs.len() > offset.saturating_add(limit);
     let page: Vec<String> = slugs.into_iter().skip(offset).take(limit).collect();
-    let mut blocks = grid_rows_by_slug(conn, &page)?;
-    for block in &mut blocks {
-        block.search_match = title_initial_match(&block.slug, initial);
+    let mut elements = grid_rows_by_slug(conn, &page)?;
+    for element in &mut elements {
+        element.search_match = title_initial_match(&element.slug, initial);
     }
-    Ok((blocks, has_more))
+    Ok((elements, has_more))
 }
 
 /// The match of a one-character query in the file name: the first word that
@@ -597,11 +597,11 @@ pub fn warm_search_index_with_default_provider(conn: &Connection) -> Result<usiz
     warm_search_index(conn, None)
 }
 
-/// The cards the words of the query are found in by `blocks_fts`, best
+/// The elements the words of the query are found in by `elements_fts`, best
 /// first, each with its match.
 ///
-/// The cards are found and ordered by their ids alone, and only the rows of
-/// the `fetch_limit` cards kept are read: ordering every found card with its
+/// The elements are found and ordered by their ids alone, and only the rows of
+/// the `fetch_limit` elements kept are read: ordering every found element with its
 /// whole row read the text of each (AUDIT_PERFORMANCE.md, П5). The order is
 /// the one a single statement over whole rows gives.
 fn lexical_grid_search(
@@ -610,7 +610,7 @@ fn lexical_grid_search(
     offset: usize,
     fetch_limit: usize,
     plan: &SearchPlan,
-) -> Result<Vec<LightBlock>> {
+) -> Result<Vec<LightElement>> {
     let (sql, params) = lexical_ids_sql(tag, offset, fetch_limit, plan);
     let ids = conn
         .prepare_cached(&sql)?
@@ -621,10 +621,10 @@ fn lexical_grid_search(
     let mut rows = Vec::with_capacity(ids.len());
     for id in ids {
         let row = read_row
-            .query_row(params![LIGHT_BLOCK_BODY_PREVIEW_CHARS, id], lexical_row)
+            .query_row(params![LIGHT_ELEMENT_BODY_PREVIEW_CHARS, id], lexical_row)
             .optional()?;
-        // A card can leave between the two statements only outside a
-        // snapshot (`search_grid_blocks_read_only`).
+        // An element can leave between the two statements only outside a
+        // snapshot (`search_grid_elements_read_only`).
         rows.extend(row);
     }
 
@@ -633,23 +633,23 @@ fn lexical_grid_search(
         .into_iter()
         .zip(matches)
         .map(|(row, search_match)| {
-            let mut block = row.block;
-            block.search_match = search_match;
-            block
+            let mut element = row.element;
+            element.search_match = search_match;
+            element
         })
         .collect())
 }
 
-/// A card the lexical search kept, with what its match is built from.
+/// An element the lexical search kept, with what its match is built from.
 struct LexicalRow {
-    block: LightBlock,
+    element: LightElement,
     description: Option<String>,
     body: String,
 }
 
 fn lexical_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<LexicalRow> {
     Ok(LexicalRow {
-        block: light_block_from_row(row)?,
+        element: light_element_from_row(row)?,
         description: row.get(22)?,
         body: row.get(23)?,
     })
@@ -657,15 +657,15 @@ fn lexical_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<LexicalRow> {
 
 /// The match of each of `rows`, in their order.
 ///
-/// A card found by its text has the whole text flattened and lowercased for
+/// An element found by its text has the whole text flattened and lowercased for
 /// its match, about 0.2 ms for an article of 20 KB, and the search keeps up
-/// to 400 cards: the matches are built on [`MATCH_WORKERS`] threads once the
+/// to 400 elements: the matches are built on [`MATCH_WORKERS`] threads once the
 /// texts are long enough for the threads to pay off. Every match is built by
 /// [`build_search_match`] from its own row alone, so the threads change
 /// nothing in the answer.
 fn build_search_matches(rows: &[LexicalRow], plan: &SearchPlan) -> Vec<Option<SearchMatch>> {
     let build = |row: &LexicalRow| {
-        build_search_match(&row.block, row.description.as_deref(), &row.body, plan)
+        build_search_match(&row.element, row.description.as_deref(), &row.body, plan)
     };
     let text_bytes: usize = rows.iter().map(|row| row.body.len()).sum();
     if text_bytes < MATCH_PARALLEL_MIN_BYTES || rows.len() < MATCH_WORKERS {
@@ -688,7 +688,7 @@ fn build_search_matches(rows: &[LexicalRow], plan: &SearchPlan) -> Vec<Option<Se
     })
 }
 
-/// The ids of the cards the lexical search finds, best first.
+/// The ids of the elements the lexical search finds, best first.
 fn lexical_ids_sql(
     tag: Option<&str>,
     offset: usize,
@@ -698,15 +698,15 @@ fn lexical_ids_sql(
     let (candidates, required_groups) = plan.lexical_fts5_queries();
     let mut sql = String::from(
         "SELECT b.id
-         FROM blocks b
-         JOIN blocks_fts ON blocks_fts.rowid = b.id",
+         FROM elements b
+         JOIN elements_fts ON elements_fts.rowid = b.id",
     );
     let mut params = vec![Value::Text(candidates)];
     if tag.is_some() {
         sql.push_str(&collection_route_join_sql());
     }
 
-    sql.push_str(" WHERE b.card_kind != 'channel' AND blocks_fts MATCH ?1");
+    sql.push_str(" WHERE b.element_kind != 'channel' AND elements_fts MATCH ?1");
 
     if let Some(tag) = tag {
         params.push(Value::Text(tag.to_string()));
@@ -716,7 +716,7 @@ fn lexical_ids_sql(
     for group_query in required_groups {
         params.push(Value::Text(group_query));
         sql.push_str(&format!(
-            " AND b.id IN (SELECT rowid FROM blocks_fts WHERE blocks_fts MATCH ?{})",
+            " AND b.id IN (SELECT rowid FROM elements_fts WHERE elements_fts MATCH ?{})",
             params.len()
         ));
     }
@@ -725,27 +725,27 @@ fn lexical_ids_sql(
     let limit_index = params.len();
     params.push(Value::Integer(offset as i64));
     let offset_index = params.len();
-    // The FTS `title` column holds every name of a card (display title, legacy
-    // title, file name) and only orders the candidate window, so a card whose
+    // The FTS `title` column holds every name of an element (display title, legacy
+    // title, file name) and only orders the candidate window, so an element whose
     // H1 matches stays inside it. Which field matched, and the rank, come from
     // `build_search_match`: there `title` is the file name alone.
     sql.push_str(&format!(
-        " ORDER BY bm25(blocks_fts, 8.0, 3.0, 1.0) ASC, b.saved_at DESC LIMIT ?{} OFFSET ?{}",
+        " ORDER BY bm25(elements_fts, 8.0, 3.0, 1.0) ASC, b.saved_at DESC LIMIT ?{} OFFSET ?{}",
         limit_index, offset_index
     ));
 
     (sql, params)
 }
 
-/// The row of one card the lexical search found: the `LightBlock` columns,
+/// The row of one element the lexical search found: the `LightElement` columns,
 /// then the description and the body its match is built from. `?1` is the
-/// body preview length, `?2` the card's id.
+/// body preview length, `?2` the element's id.
 fn lexical_row_sql() -> String {
     let collections = collections_column_sql("b.id");
     format!(
-        "SELECT b.id, b.slug, b.block_type, b.card_kind, b.title, b.content_heading, b.display_title, COALESCE(b.fallback_label, b.slug), b.url, b.media_file,
+        "SELECT b.id, b.slug, b.frontmatter_type, b.element_kind, b.title, b.content_heading, b.display_title, COALESCE(b.fallback_label, b.slug), b.url, b.media_file,
                     b.thumbnail, b.saved_at, b.width, b.height, b.author,
-                    CASE WHEN b.card_kind = 'article' THEN SUBSTR(b.body, 1, ?1) ELSE '' END,
+                    CASE WHEN b.element_kind = 'article' THEN SUBSTR(b.body, 1, ?1) ELSE '' END,
                     b.preview_text, b.first_image, b.media_urls, b.media_dimensions,
                     CASE WHEN b.preview_state = 'ready'
                               AND b.preview_source_stamp = (
@@ -761,22 +761,22 @@ fn lexical_row_sql() -> String {
                          THEN b.feed_playback END,
                     b.description, b.body,
                     {collections}
-             FROM blocks b
+             FROM elements b
              WHERE b.id = ?2"
     )
 }
 
-/// The cards whose search document is not built from their fields as they
+/// The elements whose search document is not built from their fields as they
 /// are now: no document, a document without a stamp, or a stamp that differs
-/// from the card's (SPEC_SEARCH.md, «Отметка документа»). The comparison runs
+/// from the element's (SPEC_SEARCH.md, «Отметка документа»). The comparison runs
 /// in SQL and reads no body.
 fn stale_search_documents(conn: &Connection) -> Result<Vec<i64>> {
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT b.id
-         FROM blocks b
-         LEFT JOIN search_document_state s ON s.block_id = b.id
-         WHERE b.card_kind != 'channel'
-           AND s.source_stamp IS NOT ({CARD_STAMP_SQL})
+         FROM elements b
+         LEFT JOIN search_document_state s ON s.element_id = b.id
+         WHERE b.element_kind != 'channel'
+           AND s.source_stamp IS NOT ({ELEMENT_STAMP_SQL})
          ORDER BY b.id"
     ))?;
     let stale = stmt
@@ -785,10 +785,10 @@ fn stale_search_documents(conn: &Connection) -> Result<Vec<i64>> {
     Ok(stale)
 }
 
-/// Bring the search documents up to the cards and return how many chunks
+/// Bring the search documents up to the elements and return how many chunks
 /// changed.
 ///
-/// While no card changed a field a document depends on since the last sync
+/// While no element changed a field a document depends on since the last sync
 /// (`search_state.source_revision` equals `synced_source_revision`), this
 /// reads one row and nothing else. Otherwise the stale documents are found
 /// by their stamps and only their bodies are read. The sync leaves nothing
@@ -824,15 +824,15 @@ pub(crate) fn sync_search_documents_observed(conn: &Connection, run: &SearchRun<
         run.check()?;
         changed += in_sync_savepoint(conn, || {
             let mut changed = 0;
-            for block_id in batch {
-                if let Some(document) = load_search_document(conn, *block_id)? {
+            for element_id in batch {
+                if let Some(document) = load_search_document(conn, *element_id)? {
                     changed += write_search_document(conn, &document, &mut written_words)?;
                 }
             }
             Ok(changed)
         })?;
     }
-    // The revision read before the comparison: a card changed since then
+    // The revision read before the comparison: an element changed since then
     // moved `source_revision` past it, and the next sync compares again.
     conn.execute(
         "UPDATE search_state SET synced_source_revision = ?1 WHERE singleton = 1",
@@ -879,9 +879,9 @@ fn write_search_document(
     let stored = conn
         .prepare_cached(
             "SELECT document_hash, source_stamp IS NOT NULL
-             FROM search_document_state WHERE block_id = ?1",
+             FROM search_document_state WHERE element_id = ?1",
         )?
-        .query_row([document.block_id], |row| {
+        .query_row([document.element_id], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?))
         })
         .optional()?;
@@ -890,22 +890,22 @@ fn write_search_document(
     match stored {
         Some((hash, stamped)) if hash == document.document_hash => {
             if !stamped {
-                index_stored_chunk_terms(conn, document.block_id, written_words)?;
+                index_stored_chunk_terms(conn, document.element_id, written_words)?;
             }
         }
         _ => {
             // The trigger `search_chunk_terms_ad` takes the words of the
             // deleted chunks out of both word indexes.
-            conn.prepare_cached("DELETE FROM search_chunks WHERE block_id = ?1")?
-                .execute([document.block_id])?;
+            conn.prepare_cached("DELETE FROM search_chunks WHERE element_id = ?1")?
+                .execute([document.element_id])?;
             let mut insert = conn.prepare_cached(
                 "INSERT INTO search_chunks(
-                    block_id, slug, field, chunk_index, text, start_char, end_char, text_hash
+                    element_id, slug, field, chunk_index, text, start_char, end_char, text_hash
                  ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )?;
             for chunk in &document.chunks {
                 insert.execute(params![
-                    chunk.block_id,
+                    chunk.element_id,
                     chunk.slug,
                     search_field_to_db(chunk.field),
                     chunk.chunk_index as i64,
@@ -929,17 +929,17 @@ fn write_search_document(
     // The stamp is taken from the row the document was read from, in the
     // same transaction.
     conn.prepare_cached(&format!(
-        "INSERT INTO search_document_state(block_id, slug, document_hash, source_stamp, updated_at)
-         SELECT b.id, ?2, ?3, {CARD_STAMP_SQL}, datetime('now')
-         FROM blocks b
+        "INSERT INTO search_document_state(element_id, slug, document_hash, source_stamp, updated_at)
+         SELECT b.id, ?2, ?3, {ELEMENT_STAMP_SQL}, datetime('now')
+         FROM elements b
          WHERE b.id = ?1
-         ON CONFLICT(block_id) DO UPDATE SET
+         ON CONFLICT(element_id) DO UPDATE SET
             slug = excluded.slug,
             document_hash = excluded.document_hash,
             source_stamp = excluded.source_stamp,
             updated_at = excluded.updated_at"
     ))?
-    .execute(params![document.block_id, document.slug, document.document_hash])?;
+    .execute(params![document.element_id, document.slug, document.document_hash])?;
 
     Ok(changed)
 }
@@ -948,12 +948,12 @@ fn write_search_document(
 /// before the word indexes existed.
 fn index_stored_chunk_terms(
     conn: &Connection,
-    block_id: i64,
+    element_id: i64,
     written_words: &mut HashSet<String>,
 ) -> Result<()> {
     let chunks = conn
-        .prepare_cached("SELECT id, field, text FROM search_chunks WHERE block_id = ?1 ORDER BY id")?
-        .query_map([block_id], |row| {
+        .prepare_cached("SELECT id, field, text FROM search_chunks WHERE element_id = ?1 ORDER BY id")?
+        .query_map([element_id], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 search_field_from_db_lossy(&row.get::<_, String>(1)?),
@@ -1040,18 +1040,18 @@ fn lowercase_moves_bytes(text: &str) -> bool {
         .any(|ch| ch.to_lowercase().map(char::len_utf8).sum::<usize>() != ch.len_utf8())
 }
 
-/// The document of the card `block_id`, built from its fields as they are
-/// now; `None` for a collection page or a card that is gone.
-fn load_search_document(conn: &Connection, block_id: i64) -> Result<Option<SearchDocument>> {
+/// The document of the element `element_id`, built from its fields as they are
+/// now; `None` for a collection page or an element that is gone.
+fn load_search_document(conn: &Connection, element_id: i64) -> Result<Option<SearchDocument>> {
     let row = conn
         .prepare_cached(
             "SELECT id, slug, description, author, url, body
-             FROM blocks
-             WHERE id = ?1 AND card_kind != 'channel'",
+             FROM elements
+             WHERE id = ?1 AND element_kind != 'channel'",
         )?
-        .query_row([block_id], |row| {
+        .query_row([element_id], |row| {
             Ok(SearchDocumentRow {
-                block_id: row.get(0)?,
+                element_id: row.get(0)?,
                 slug: row.get(1)?,
                 description: row.get(2)?,
                 author: row.get(3)?,
@@ -1063,21 +1063,21 @@ fn load_search_document(conn: &Connection, block_id: i64) -> Result<Option<Searc
     Ok(row.map(build_search_document))
 }
 
-/// The search document of a card: its chunks and their hash.
+/// The search document of an element: its chunks and their hash.
 ///
-/// What a document is built from is its card's stamp ([`CARD_STAMP_SQL`]),
-/// and a document whose stamp is the card's is never built again. A change
+/// What a document is built from is its element's stamp ([`ELEMENT_STAMP_SQL`]),
+/// and a document whose stamp is the element's is never built again. A change
 /// of this rule (another field, another chunk size) therefore comes with a
 /// migration that clears `search_document_state.source_stamp` and
 /// `search_state.synced_source_revision`, so every document is compared once.
 fn build_search_document(row: SearchDocumentRow) -> SearchDocument {
     let mut chunks = Vec::new();
 
-    // The `title` chunk is the card's file name; the note's H1 is searched
+    // The `title` chunk is the element's file name; the note's H1 is searched
     // where it lives, in the body chunks.
     if let Some(file_name) = search_file_name(&row.slug) {
         chunks.push(search_chunk(
-            row.block_id,
+            row.element_id,
             &row.slug,
             SearchMatchField::Title,
             0,
@@ -1088,7 +1088,7 @@ fn build_search_document(row: SearchDocumentRow) -> SearchDocument {
 
     if let Some(description) = row.description.as_deref().and_then(non_empty_trimmed) {
         chunks.push(search_chunk(
-            row.block_id,
+            row.element_id,
             &row.slug,
             SearchMatchField::Description,
             0,
@@ -1099,7 +1099,7 @@ fn build_search_document(row: SearchDocumentRow) -> SearchDocument {
 
     if let Some(author) = row.author.as_deref().and_then(non_empty_trimmed) {
         chunks.push(search_chunk(
-            row.block_id,
+            row.element_id,
             &row.slug,
             SearchMatchField::Author,
             0,
@@ -1110,7 +1110,7 @@ fn build_search_document(row: SearchDocumentRow) -> SearchDocument {
 
     if let Some(url) = row.url.as_deref().and_then(non_empty_trimmed) {
         chunks.push(search_chunk(
-            row.block_id,
+            row.element_id,
             &row.slug,
             SearchMatchField::Url,
             0,
@@ -1119,7 +1119,7 @@ fn build_search_document(row: SearchDocumentRow) -> SearchDocument {
         ));
     }
 
-    chunks.extend(body_search_chunks(row.block_id, &row.slug, &row.body));
+    chunks.extend(body_search_chunks(row.element_id, &row.slug, &row.body));
 
     let mut hash_input = String::new();
     hash_input.push_str(&row.slug);
@@ -1131,23 +1131,23 @@ fn build_search_document(row: SearchDocumentRow) -> SearchDocument {
     }
 
     SearchDocument {
-        block_id: row.block_id,
+        element_id: row.element_id,
         slug: row.slug,
         document_hash: hash_text(&hash_input),
         chunks,
     }
 }
 
-/// The search `title` field: the card's file name, its slug without the
+/// The search `title` field: the element's file name, its slug without the
 /// folder (a slug never carries `.md`), kept verbatim so the ranges a title
 /// match returns index the very text the result list shows. Search names a
 /// result by its file name (user's decision of 05.10.2026, SPEC_SEARCH.md).
 fn search_file_name(slug: &str) -> Option<String> {
-    let file_name = crate::domain::block::fallback_title_from_slug(slug);
+    let file_name = crate::domain::element::fallback_title_from_slug(slug);
     (!file_name.trim().is_empty()).then_some(file_name)
 }
 
-fn body_search_chunks(block_id: i64, slug: &str, body: &str) -> Vec<SearchChunk> {
+fn body_search_chunks(element_id: i64, slug: &str, body: &str) -> Vec<SearchChunk> {
     let normalized = normalize_excerpt_text(body);
     if normalized.is_empty() {
         return Vec::new();
@@ -1156,7 +1156,7 @@ fn body_search_chunks(block_id: i64, slug: &str, body: &str) -> Vec<SearchChunk>
     let total_chars = normalized.chars().count();
     if total_chars <= BODY_CHUNK_TARGET_CHARS {
         return vec![search_chunk(
-            block_id,
+            element_id,
             slug,
             SearchMatchField::Body,
             0,
@@ -1176,7 +1176,7 @@ fn body_search_chunks(block_id: i64, slug: &str, body: &str) -> Vec<SearchChunk>
         let start = byte_index_for_char(&normalized, start_char);
         let end = byte_index_for_char(&normalized, end_char);
         chunks.push(search_chunk(
-            block_id,
+            element_id,
             slug,
             SearchMatchField::Body,
             chunk_index,
@@ -1207,7 +1207,7 @@ fn previous_word_boundary_char(text: &str, target_char: usize) -> usize {
 }
 
 fn search_chunk(
-    block_id: i64,
+    element_id: i64,
     slug: &str,
     field: SearchMatchField,
     chunk_index: usize,
@@ -1216,7 +1216,7 @@ fn search_chunk(
 ) -> SearchChunk {
     let end_char = start_char + text.chars().count();
     SearchChunk {
-        block_id,
+        element_id,
         slug: slug.to_string(),
         field,
         chunk_index,
@@ -1335,13 +1335,13 @@ fn semantic_candidates(
         "SELECT c.id, c.slug, c.text, e.vector
          FROM search_chunks c
          INNER JOIN search_embeddings e ON e.chunk_id = c.id
-         INNER JOIN blocks b ON b.id = c.block_id",
+         INNER JOIN elements b ON b.id = c.element_id",
     );
     if tag.is_some() {
         sql.push_str(&collection_route_join_sql());
     }
     sql.push_str(
-        " WHERE b.card_kind != 'channel'
+        " WHERE b.element_kind != 'channel'
           AND e.model_id = ?1
           AND e.dim = ?2
           AND c.field NOT IN ('author', 'url')",
@@ -1404,13 +1404,13 @@ fn fuzzy_terms(plan: &SearchPlan) -> Vec<&String> {
         .collect()
 }
 
-/// The cards with a word that is a typo of a word of the query, each with
+/// The elements with a word that is a typo of a word of the query, each with
 /// its match (SPEC_SEARCH.md, «Словарь слов»).
 ///
 /// The query's words are compared with the dictionary, not with the texts:
 /// the dictionary words that are typos of them name their chunks through
-/// `search_word_chunks`, and only the text of the chunk a card is matched by
-/// is read. A card's match is the one a pass over all its chunks in the
+/// `search_word_chunks`, and only the text of the chunk an element is matched by
+/// is read. An element's match is the one a pass over all its chunks in the
 /// order of their ids gives: the first chunk of the weightiest field that
 /// holds a typo, as [`first_typo`] finds it in the chunk's text.
 fn fuzzy_candidates(
@@ -1432,7 +1432,7 @@ fn fuzzy_candidates(
     let mut chunks = BTreeMap::<i64, (i64, String, SearchMatchField)>::new();
     {
         let mut stmt = conn.prepare_cached(
-            "SELECT c.id, c.block_id, c.slug, c.field
+            "SELECT c.id, c.element_id, c.slug, c.field
              FROM search_chunks c
              WHERE c.id IN (
                  SELECT rowid FROM search_word_chunks WHERE search_word_chunks MATCH ?1
@@ -1448,16 +1448,16 @@ fn fuzzy_candidates(
         }
     }
 
-    // The chunks of the cards of the route, by the slug their document was
-    // written under, with what the index says of each card.
-    let mut cards = SearchedCards::new(conn, tag)?;
+    // The chunks of the elements of the route, by the slug their document was
+    // written under, with what the index says of each element.
+    let mut elements = SearchedElements::new(conn, tag)?;
     let mut chunks_by_slug = BTreeMap::<String, Vec<(i64, i64, SearchMatchField)>>::new();
-    for (chunk_id, (block_id, slug, field)) in chunks {
-        if cards.card(block_id)?.is_some() {
+    for (chunk_id, (element_id, slug, field)) in chunks {
+        if elements.element(element_id)?.is_some() {
             chunks_by_slug
                 .entry(slug)
                 .or_default()
-                .push((chunk_id, block_id, field));
+                .push((chunk_id, element_id, field));
         }
     }
 
@@ -1465,7 +1465,7 @@ fn fuzzy_candidates(
     let mut read_text = conn.prepare_cached("SELECT text FROM search_chunks WHERE id = ?1")?;
     let mut candidates = Vec::with_capacity(chunks_by_slug.len());
     for (index, (slug, mut chunks)) in chunks_by_slug.into_iter().enumerate() {
-        if index % FUZZY_CARDS_PER_CHECK == 0 {
+        if index % FUZZY_ELEMENTS_PER_CHECK == 0 {
             run.check()?;
         }
         // The weightiest field first, then the smaller id: the chunk a pass
@@ -1477,10 +1477,10 @@ fn fuzzy_candidates(
                 .unwrap_or(Ordering::Equal)
                 .then_with(|| left_id.cmp(right_id))
         });
-        for (chunk_id, block_id, field) in chunks {
+        for (chunk_id, element_id, field) in chunks {
             let text: String = read_text.query_row([chunk_id], |row| row.get(0))?;
             if let Some(search_match) = fuzzy_search_match(field, &text, &terms, &typos) {
-                let saved_at = cards.saved_at_under(block_id, &slug)?;
+                let saved_at = elements.saved_at_under(element_id, &slug)?;
                 candidates.push(FuzzyCandidate {
                     slug,
                     search_match,
@@ -1493,22 +1493,22 @@ fn fuzzy_candidates(
     Ok(candidates)
 }
 
-/// What the index says of the cards chunks belong to: whether a card is a
-/// card of the searched route, and its name and `saved_at`. Each card is
+/// What the index says of the elements chunks belong to: whether an element is a
+/// element of the searched route, and its name and `saved_at`. Each element is
 /// asked about once.
-struct SearchedCards<'conn> {
+struct SearchedElements<'conn> {
     read: rusqlite::CachedStatement<'conn>,
     tag: Option<String>,
     known: std::collections::HashMap<i64, Option<(String, String)>>,
 }
 
-impl<'conn> SearchedCards<'conn> {
+impl<'conn> SearchedElements<'conn> {
     fn new(conn: &'conn Connection, tag: Option<&str>) -> Result<Self> {
-        let mut sql = String::from("SELECT b.slug, b.saved_at FROM blocks b");
+        let mut sql = String::from("SELECT b.slug, b.saved_at FROM elements b");
         if tag.is_some() {
             sql.push_str(&collection_route_join_sql());
         }
-        sql.push_str(" WHERE b.id = ?1 AND b.card_kind != 'channel'");
+        sql.push_str(" WHERE b.id = ?1 AND b.element_kind != 'channel'");
         if tag.is_some() {
             sql.push_str(" AND page.tag = ?2");
         }
@@ -1519,26 +1519,26 @@ impl<'conn> SearchedCards<'conn> {
         })
     }
 
-    /// The name and `saved_at` of the card `block_id`; `None` for a
-    /// collection page and for a card outside the route.
-    fn card(&mut self, block_id: i64) -> Result<Option<&(String, String)>> {
-        if !self.known.contains_key(&block_id) {
+    /// The name and `saved_at` of the element `element_id`; `None` for a
+    /// collection page and for an element outside the route.
+    fn element(&mut self, element_id: i64) -> Result<Option<&(String, String)>> {
+        if !self.known.contains_key(&element_id) {
             let read = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
-            let card = match &self.tag {
-                Some(tag) => self.read.query_row(params![block_id, tag], read),
-                None => self.read.query_row([block_id], read),
+            let element = match &self.tag {
+                Some(tag) => self.read.query_row(params![element_id, tag], read),
+                None => self.read.query_row([element_id], read),
             }
             .optional()?;
-            self.known.insert(block_id, card);
+            self.known.insert(element_id, element);
         }
-        Ok(self.known.get(&block_id).and_then(Option::as_ref))
+        Ok(self.known.get(&element_id).and_then(Option::as_ref))
     }
 
-    /// `saved_at` of the card `block_id` if `slug`, the name its chunk was
-    /// written under, is still the card's name.
-    fn saved_at_under(&mut self, block_id: i64, slug: &str) -> Result<Option<String>> {
+    /// `saved_at` of the element `element_id` if `slug`, the name its chunk was
+    /// written under, is still the element's name.
+    fn saved_at_under(&mut self, element_id: i64, slug: &str) -> Result<Option<String>> {
         Ok(self
-            .card(block_id)?
+            .element(element_id)?
             .filter(|(name, _)| name == slug)
             .map(|(_, saved_at)| saved_at.clone()))
     }
@@ -1606,7 +1606,7 @@ fn fuzzy_search_match(
     })
 }
 
-/// The cards whose author or address holds a string of the query from the
+/// The elements whose author or address holds a string of the query from the
 /// start of a word, each with its match (SPEC_SEARCH.md, «Авторы и адреса»).
 ///
 /// `search_metadata_terms` picks the chunks and [`first_match_range`] decides
@@ -1619,7 +1619,7 @@ fn metadata_candidates(
     let mut sql = String::from(
         "SELECT c.slug, c.field, c.text, b.slug, b.saved_at
          FROM search_chunks c
-         INNER JOIN blocks b ON b.id = c.block_id",
+         INNER JOIN elements b ON b.id = c.element_id",
     );
     if tag.is_some() {
         sql.push_str(&collection_route_join_sql());
@@ -1628,14 +1628,14 @@ fn metadata_candidates(
         " WHERE c.id IN (
               SELECT rowid FROM search_metadata_terms WHERE search_metadata_terms MATCH ?1
           )
-          AND b.card_kind != 'channel' AND c.field IN ('author', 'url')",
+          AND b.element_kind != 'channel' AND c.field IN ('author', 'url')",
     );
     let mut params = vec![Value::Text(metadata_match_expression(plan))];
     if let Some(tag) = tag {
         params.push(Value::Text(tag.to_string()));
         sql.push_str(&format!(" AND page.tag = ?{}", params.len()));
     }
-    // A card's chunks in the order of their ids: the author before the
+    // An element's chunks in the order of their ids: the author before the
     // address, which the fold below relies on as the full pass did.
     sql.push_str(" ORDER BY c.id");
 
@@ -1653,12 +1653,12 @@ fn metadata_candidates(
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let mut by_slug = BTreeMap::<String, FuzzyCandidate>::new();
-    for (slug, field, text, card_slug, saved_at) in rows {
+    for (slug, field, text, element_slug, saved_at) in rows {
         let Some((needle, start, end)) = first_match_range(&text, plan) else {
             continue;
         };
         let candidate = FuzzyCandidate {
-            saved_at: (card_slug == slug).then_some(saved_at),
+            saved_at: (element_slug == slug).then_some(saved_at),
             slug: slug.clone(),
             search_match: hidden_metadata_search_match(
                 field,
@@ -1857,15 +1857,15 @@ fn hidden_metadata_search_match(
 
 fn fuse_candidates(
     conn: &Connection,
-    lexical_blocks: Vec<LightBlock>,
+    lexical_elements: Vec<LightElement>,
     fuzzy_candidates: Vec<FuzzyCandidate>,
     semantic_candidates: Vec<SemanticCandidate>,
-) -> Result<Vec<RankedBlock>> {
-    let mut by_slug = BTreeMap::<String, RankedBlock>::new();
+) -> Result<Vec<RankedElement>> {
+    let mut by_slug = BTreeMap::<String, RankedElement>::new();
 
-    for (index, block) in lexical_blocks.into_iter().enumerate() {
-        let score = lexical_rank_score(block.search_match.as_ref(), index);
-        by_slug.insert(block.slug.clone(), RankedBlock::read(block, score, true));
+    for (index, element) in lexical_elements.into_iter().enumerate() {
+        let score = lexical_rank_score(element.search_match.as_ref(), index);
+        by_slug.insert(element.slug.clone(), RankedElement::read(element, score, true));
     }
 
     for candidate in fuzzy_candidates {
@@ -1877,7 +1877,7 @@ fn fuse_candidates(
             Some(saved_at) => {
                 by_slug.insert(
                     candidate.slug.clone(),
-                    RankedBlock {
+                    RankedElement {
                         slug: candidate.slug,
                         saved_at,
                         rank_score,
@@ -1887,9 +1887,9 @@ fn fuse_candidates(
                 );
             }
             None => {
-                if let Some(mut block) = load_light_block_by_slug(conn, &candidate.slug)? {
-                    block.search_match = Some(candidate.search_match);
-                    by_slug.insert(candidate.slug, RankedBlock::read(block, rank_score, true));
+                if let Some(mut element) = load_light_element_by_slug(conn, &candidate.slug)? {
+                    element.search_match = Some(candidate.search_match);
+                    by_slug.insert(candidate.slug, RankedElement::read(element, rank_score, true));
                 }
             }
         }
@@ -1899,20 +1899,20 @@ fn fuse_candidates(
         let semantic_score = semantic_rank_score(candidate.similarity);
         if let Some(existing) = by_slug.get_mut(&candidate.slug) {
             existing.rank_score += semantic_score * 0.35;
-            // A card found through a chunk always has its match.
-            if let RankedRow::Read(block) = &mut existing.row {
-                if block.search_match.is_none() {
-                    block.search_match = Some(semantic_search_match(&candidate));
+            // An element found through a chunk always has its match.
+            if let RankedRow::Read(element) = &mut existing.row {
+                if element.search_match.is_none() {
+                    element.search_match = Some(semantic_search_match(&candidate));
                 }
             }
             continue;
         }
 
-        if let Some(mut block) = load_light_block_by_slug(conn, &candidate.slug)? {
-            block.search_match = Some(semantic_search_match(&candidate));
+        if let Some(mut element) = load_light_element_by_slug(conn, &candidate.slug)? {
+            element.search_match = Some(semantic_search_match(&candidate));
             by_slug.insert(
                 candidate.slug.clone(),
-                RankedBlock::read(block, semantic_score, false),
+                RankedElement::read(element, semantic_score, false),
             );
         }
     }
@@ -1946,7 +1946,7 @@ fn semantic_rank_score(similarity: f32) -> f64 {
     (similarity as f64) * 100.0
 }
 
-fn compare_ranked_blocks(a: &RankedBlock, b: &RankedBlock) -> Ordering {
+fn compare_ranked_elements(a: &RankedElement, b: &RankedElement) -> Ordering {
     b.rank_score
         .partial_cmp(&a.rank_score)
         .unwrap_or(Ordering::Equal)
@@ -1955,40 +1955,40 @@ fn compare_ranked_blocks(a: &RankedBlock, b: &RankedBlock) -> Ordering {
         .then_with(|| a.slug.cmp(&b.slug))
 }
 
-fn load_light_block_by_slug(conn: &Connection, slug: &str) -> Result<Option<LightBlock>> {
-    // Column 22 is the preview error kind `light_block_from_row` reads by
+fn load_light_element_by_slug(conn: &Connection, slug: &str) -> Result<Option<LightElement>> {
+    // Column 22 is the preview error kind `light_element_from_row` reads by
     // position; this reader reports none, as before the collections column
     // followed it.
-    let collections = collections_column_sql("blocks.id");
+    let collections = collections_column_sql("elements.id");
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT id, slug, block_type, card_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), url, media_file,
+        "SELECT id, slug, frontmatter_type, element_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), url, media_file,
                 thumbnail, saved_at, width, height, author,
-                CASE WHEN card_kind = 'article' THEN SUBSTR(body, 1, ?1) ELSE '' END,
+                CASE WHEN element_kind = 'article' THEN SUBSTR(body, 1, ?1) ELSE '' END,
                 preview_text, first_image, media_urls, media_dimensions,
                 CASE WHEN preview_state = 'ready'
                           AND preview_source_stamp = (
                               SELECT source.source_stamp FROM source_index_state source
-                              WHERE source.slug = blocks.slug
+                              WHERE source.slug = elements.slug
                           )
                      THEN preview_manifest END,
                 CASE WHEN preview_state = 'ready'
                           AND preview_source_stamp = (
                               SELECT source.source_stamp FROM source_index_state source
-                              WHERE source.slug = blocks.slug
+                              WHERE source.slug = elements.slug
                           )
                      THEN feed_playback END,
                 NULL,
                 {collections}
-         FROM blocks
-         WHERE slug = ?2 AND card_kind != 'channel'"
+         FROM elements
+         WHERE slug = ?2 AND element_kind != 'channel'"
     ))?;
-    let block = stmt
+    let element = stmt
         .query_row(
-            params![LIGHT_BLOCK_BODY_PREVIEW_CHARS, slug],
-            light_block_from_row,
+            params![LIGHT_ELEMENT_BODY_PREVIEW_CHARS, slug],
+            light_element_from_row,
         )
         .optional()?;
-    Ok(block)
+    Ok(element)
 }
 
 fn semantic_search_match(candidate: &SemanticCandidate) -> SearchMatch {
@@ -2048,12 +2048,12 @@ impl SearchPlan {
             .collect()
     }
 
-    /// The FTS5 expression the lexical search finds its cards by, and the
+    /// The FTS5 expression the lexical search finds its elements by, and the
     /// group expressions each of them must match besides.
     ///
-    /// A card must match every group of the query. With one group, or with
+    /// An element must match every group of the query. With one group, or with
     /// groups that share no term, that is one expression: the groups joined
-    /// by `AND`. It finds the cards the expression of every term joined by
+    /// by `AND`. It finds the elements the expression of every term joined by
     /// `OR` finds once they are narrowed to each group, and `bm25` gives them
     /// the same scores: a score sums over the phrases of the expression, and
     /// the phrases are the same terms in the same order.
@@ -2270,14 +2270,14 @@ fn is_cyrillic(ch: char) -> bool {
 }
 
 fn build_search_match(
-    block: &LightBlock,
+    element: &LightElement,
     description: Option<&str>,
     body: &str,
     plan: &SearchPlan,
 ) -> Option<SearchMatch> {
-    // Every result row shows its file name, social cards included, so a match
+    // Every result row shows its file name, social elements included, so a match
     // in the name is always a visible one. The H1 is found in the body below.
-    if let Some(file_name) = search_file_name(&block.slug) {
+    if let Some(file_name) = search_file_name(&element.slug) {
         if let Some((needle, start, end)) = first_match_range(&file_name, plan) {
             return Some(SearchMatch {
                 field: SearchMatchField::Title,
@@ -2376,7 +2376,7 @@ fn normalize_excerpt_text(input: &str) -> String {
     // article clips place at the top of the body) must not leak into the
     // result preview. Matching still runs over this flattened text, so excerpt
     // and highlight stay computed on one representation.
-    crate::domain::block::markdown_to_plain_text(input)
+    crate::domain::element::markdown_to_plain_text(input)
 }
 
 fn first_match_range<'a>(
@@ -2824,9 +2824,9 @@ mod embedding_gate_tests {
 mod tests {
     use super::*;
 
-    use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
+    use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
     use crate::storage::db;
-    use crate::storage::index::{upsert_block, SearchMatchField, SearchMatchKind};
+    use crate::storage::index::{upsert_element, SearchMatchField, SearchMatchKind};
 
     struct FakeSemanticProvider;
     struct PanicSemanticProvider;
@@ -2887,18 +2887,18 @@ mod tests {
         db::open_memory().unwrap()
     }
 
-    fn make_block_full(
+    fn make_element_full(
         slug: &str,
-        block_type: &str,
+        frontmatter_type: &str,
         title: Option<&str>,
         saved_at: &str,
         tags: &[&str],
         body: &str,
-    ) -> Block {
-        Block {
+    ) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::from_str(block_type).unwrap(),
+                frontmatter_type: FrontmatterType::from_str(frontmatter_type).unwrap(),
                 title: title.map(ToOwned::to_owned),
                 description: None,
                 url: None,
@@ -2949,9 +2949,9 @@ mod tests {
     #[test]
     fn sync_search_documents_persists_chunks_and_hashes() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "memory-note",
                 "article",
                 Some("Memory Note"),
@@ -3000,9 +3000,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let conn = db::open_or_create(&dir.path().join("index.db")).unwrap();
         for (slug, body) in [("one", "First body."), ("two", "Second body.")] {
-            upsert_block(
+            upsert_element(
                 &conn,
-                &make_block_full(slug, "article", Some(slug), "2026-01-01T00:00:00Z", &[], body),
+                &make_element_full(slug, "article", Some(slug), "2026-01-01T00:00:00Z", &[], body),
                 None,
             )
             .unwrap();
@@ -3016,15 +3016,15 @@ mod tests {
         assert_eq!(synced, Some(source));
         assert_eq!(sync_search_documents(&conn).unwrap(), 0);
 
-        // One card changed: only its document is stale and rebuilt.
-        upsert_block(
+        // One element changed: only its document is stale and rebuilt.
+        upsert_element(
             &conn,
-            &make_block_full("two", "article", Some("two"), "2026-01-01T00:00:00Z", &[], "Edited body."),
+            &make_element_full("two", "article", Some("two"), "2026-01-01T00:00:00Z", &[], "Edited body."),
             None,
         )
         .unwrap();
         let two: i64 = conn
-            .query_row("SELECT id FROM blocks WHERE slug = 'two'", [], |row| row.get(0))
+            .query_row("SELECT id FROM elements WHERE slug = 'two'", [], |row| row.get(0))
             .unwrap();
         assert_eq!(stale_search_documents(&conn).unwrap(), vec![two]);
         assert!(sync_search_documents(&conn).unwrap() > 0);
@@ -3042,14 +3042,14 @@ mod tests {
         let index = dir.path().join("index.db");
         {
             let conn = db::open_or_create(&index).unwrap();
-            upsert_block(
+            upsert_element(
                 &conn,
-                &make_block_full("one", "article", Some("one"), "2026-01-01T00:00:00Z", &[], "First body."),
+                &make_element_full("one", "article", Some("one"), "2026-01-01T00:00:00Z", &[], "First body."),
                 None,
             )
             .unwrap();
             assert!(sync_search_documents(&conn).unwrap() > 0);
-            conn.execute("UPDATE blocks SET body = 'Other text.' WHERE slug = 'one'", [])
+            conn.execute("UPDATE elements SET body = 'Other text.' WHERE slug = 'one'", [])
                 .unwrap();
         }
 
@@ -3067,27 +3067,27 @@ mod tests {
     #[test]
     fn a_change_outside_the_stamp_fields_leaves_the_documents_synced() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full("one", "article", Some("one"), "2026-01-01T00:00:00Z", &[], "First body."),
+            &make_element_full("one", "article", Some("one"), "2026-01-01T00:00:00Z", &[], "First body."),
             None,
         )
         .unwrap();
         sync_search_documents(&conn).unwrap();
         let synced = source_revisions(&conn);
 
-        conn.execute("UPDATE blocks SET preview_state = 'ready', thumb_mtime = 7 WHERE slug = 'one'", [])
+        conn.execute("UPDATE elements SET preview_state = 'ready', thumb_mtime = 7 WHERE slug = 'one'", [])
             .unwrap();
-        // The same card indexed again with nothing changed.
-        upsert_block(
+        // The same element indexed again with nothing changed.
+        upsert_element(
             &conn,
-            &make_block_full("one", "article", Some("one"), "2026-01-01T00:00:00Z", &["research"], "First body."),
+            &make_element_full("one", "article", Some("one"), "2026-01-01T00:00:00Z", &["research"], "First body."),
             None,
         )
         .unwrap();
         assert_eq!(source_revisions(&conn), synced);
 
-        conn.execute("UPDATE blocks SET author = 'Someone' WHERE slug = 'one'", [])
+        conn.execute("UPDATE elements SET author = 'Someone' WHERE slug = 'one'", [])
             .unwrap();
         let (source, synced_at) = source_revisions(&conn);
         assert_ne!(Some(source), synced_at);
@@ -3101,9 +3101,9 @@ mod tests {
         // it goes back with the documents and the next sync writes them.
         let dir = tempfile::tempdir().unwrap();
         let conn = db::open_or_create(&dir.path().join("index.db")).unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full("one", "article", Some("one"), "2026-01-01T00:00:00Z", &[], "First body."),
+            &make_element_full("one", "article", Some("one"), "2026-01-01T00:00:00Z", &[], "First body."),
             None,
         )
         .unwrap();
@@ -3125,13 +3125,13 @@ mod tests {
 
     /// A document written before the word indexes existed has no stamp. The
     /// first sync keeps its chunks, and with them their vectors, and writes
-    /// their words; a typo then finds the card.
+    /// their words; a typo then finds the element.
     #[test]
     fn a_document_without_a_stamp_keeps_its_chunks_and_gets_its_words() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "memory-body",
                 "article",
                 None,
@@ -3167,16 +3167,16 @@ mod tests {
 
         assert_eq!(chunk_ids(&conn), chunks);
         assert!(stale_search_documents(&conn).unwrap().is_empty());
-        let (blocks, _) = search_grid_blocks_with_provider(&conn, None, 0, 20, "memroy", None).unwrap();
-        assert_eq!(slugs_of(&blocks), vec!["memory-body"]);
+        let (elements, _) = search_grid_elements_with_provider(&conn, None, 0, 20, "memroy", None).unwrap();
+        assert_eq!(slugs_of(&elements), vec!["memory-body"]);
     }
 
-    /// A deleted card takes its chunks out of both word indexes, and the
+    /// A deleted element takes its chunks out of both word indexes, and the
     /// words of a rewritten document replace the old ones.
     #[test]
     fn the_word_indexes_follow_the_chunks() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "lighthouse",
             "article",
             None,
@@ -3184,8 +3184,8 @@ mod tests {
             &[],
             "A lighthouse keeper writes letters.",
         );
-        block.frontmatter.author = Some("Virginia Woolf".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.author = Some("Virginia Woolf".to_string());
+        upsert_element(&conn, &element, None).unwrap();
         sync_search_documents(&conn).unwrap();
         let chunks_with = |table: &str, word: &str| -> i64 {
             conn.query_row(
@@ -3212,14 +3212,14 @@ mod tests {
         assert_eq!(chunks_with("search_metadata_terms", "woolf"), 1);
         assert_eq!(chunks_with("search_metadata_terms", "lighthouse"), 0);
 
-        block.body = "A harbour keeper writes letters.".to_string();
-        upsert_block(&conn, &block, None).unwrap();
+        element.body = "A harbour keeper writes letters.".to_string();
+        upsert_element(&conn, &element, None).unwrap();
         sync_search_documents(&conn).unwrap();
         // The file name still holds the word; the body no longer does.
         assert_eq!(chunks_with("search_word_chunks", "lighthouse"), 1);
         assert_eq!(chunks_with("search_word_chunks", "harbour"), 1);
 
-        conn.execute("DELETE FROM blocks WHERE slug = 'lighthouse'", []).unwrap();
+        conn.execute("DELETE FROM elements WHERE slug = 'lighthouse'", []).unwrap();
         assert_eq!(chunks_with("search_word_chunks", "harbour"), 0);
         assert_eq!(chunks_with("search_word_chunks", "lighthouse"), 0);
         assert_eq!(chunks_with("search_metadata_terms", "woolf"), 0);
@@ -3236,9 +3236,9 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "experience-archive",
                 "article",
                 Some("Neural archive"),
@@ -3252,7 +3252,7 @@ mod tests {
 
         let provider = FakeSemanticProvider;
         warm_search_index(&conn, Some(&provider)).unwrap();
-        let (blocks, has_more) = search_grid_blocks_with_provider(
+        let (elements, has_more) = search_grid_elements_with_provider(
             &conn,
             Some("research"),
             0,
@@ -3263,9 +3263,9 @@ mod tests {
         .unwrap();
 
         assert!(!has_more);
-        assert_eq!(blocks.len(), 1);
-        assert_eq!(blocks[0].slug, "experience-archive");
-        let search_match = blocks[0].search_match.as_ref().unwrap();
+        assert_eq!(elements.len(), 1);
+        assert_eq!(elements[0].slug, "experience-archive");
+        let search_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(search_match.field, SearchMatchField::Semantic);
         assert_eq!(search_match.kind, SearchMatchKind::Semantic);
         assert!(search_match.ranges.is_empty());
@@ -3275,7 +3275,7 @@ mod tests {
     #[test]
     fn search_exposes_preview_only_after_ready_state() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "preview-ready",
             "image",
             Some("Preview ready"),
@@ -3283,29 +3283,29 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.file = Some("photo.jpg".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.file = Some("photo.jpg".to_string());
+        upsert_element(&conn, &element, None).unwrap();
 
         let (stale, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "preview", None).unwrap();
+            search_grid_elements_with_provider(&conn, None, 0, 20, "preview", None).unwrap();
         assert_eq!(stale.len(), 1);
         assert_eq!(stale[0].preview_manifest, None);
 
         conn.execute(
             "INSERT INTO source_index_state (slug, source_kind, source_stamp)
-             VALUES ('preview-ready', 'block', 'source-v1')",
+             VALUES ('preview-ready', 'element', 'source-v1')",
             [],
         )
         .unwrap();
         conn.execute(
-            "UPDATE blocks
+            "UPDATE elements
              SET preview_state = 'ready', preview_source_stamp = 'source-v1'
              WHERE slug = 'preview-ready'",
             [],
         )
         .unwrap();
         let (ready, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "preview", None).unwrap();
+            search_grid_elements_with_provider(&conn, None, 0, 20, "preview", None).unwrap();
         assert!(ready[0].preview_manifest.is_some());
     }
 
@@ -3314,9 +3314,9 @@ mod tests {
         // Article clip: H1 + an inline-media wikilink at the top of the body.
         // A body-term match must yield a clean excerpt — no `![[...]]`, no `#`.
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "ai-labor-market",
                 "article",
                 Some("Как искусственный интеллект повлияет на рынок труда"),
@@ -3329,14 +3329,14 @@ mod tests {
         .unwrap();
 
         warm_search_index(&conn, None).unwrap();
-        let (blocks, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "экономистов", None).unwrap();
+        let (elements, _) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "экономистов", None).unwrap();
 
-        let block = blocks
+        let element = elements
             .iter()
-            .find(|block| block.slug == "ai-labor-market")
+            .find(|element| element.slug == "ai-labor-market")
             .expect("article present in results");
-        let search_match = block.search_match.as_ref().expect("body match present");
+        let search_match = element.search_match.as_ref().expect("body match present");
         assert_eq!(search_match.field, SearchMatchField::Body);
         assert!(
             !search_match.excerpt.contains("![["),
@@ -3371,9 +3371,9 @@ mod tests {
         // Search names a result by its file name (05.10.2026): the `title`
         // field is the slug's last segment, the note's H1 is body text.
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "Cards/Шуховская башня",
                 "article",
                 None,
@@ -3384,9 +3384,9 @@ mod tests {
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "Cards/tower-notes",
                 "article",
                 None,
@@ -3410,27 +3410,27 @@ mod tests {
             .unwrap();
         assert!(body_chunk.starts_with("Шуховская башня"), "{body_chunk}");
 
-        // The H1 of a card named otherwise is still found, the snippet shows it.
-        let (blocks, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "шуховская", None).unwrap();
-        let slugs = blocks.iter().map(|block| block.slug.as_str()).collect::<Vec<_>>();
+        // The H1 of an element named otherwise is still found, the snippet shows it.
+        let (elements, _) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "шуховская", None).unwrap();
+        let slugs = elements.iter().map(|element| element.slug.as_str()).collect::<Vec<_>>();
         assert_eq!(slugs, vec!["Cards/Шуховская башня", "Cards/tower-notes"]);
 
-        let name_match = blocks[0].search_match.as_ref().unwrap();
+        let name_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(name_match.field, SearchMatchField::Title);
         assert_eq!(name_match.excerpt, "Шуховская башня");
         assert_eq!(highlighted_text(name_match), "Шуховская");
 
-        let heading_match = blocks[1].search_match.as_ref().unwrap();
+        let heading_match = elements[1].search_match.as_ref().unwrap();
         assert_eq!(heading_match.field, SearchMatchField::Body);
         assert!(heading_match.excerpt.starts_with("Шуховская башня"), "{}", heading_match.excerpt);
         assert_eq!(highlighted_text(heading_match), "Шуховская");
 
-        // A word only in the H1 of the card named after the tower: body match.
-        let (blocks, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "radio", None).unwrap();
-        assert_eq!(blocks.len(), 1);
-        let search_match = blocks[0].search_match.as_ref().unwrap();
+        // A word only in the H1 of the element named after the tower: body match.
+        let (elements, _) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "radio", None).unwrap();
+        assert_eq!(elements.len(), 1);
+        let search_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(search_match.field, SearchMatchField::Body);
         assert_eq!(highlighted_text(search_match), "Radio");
     }
@@ -3438,9 +3438,9 @@ mod tests {
     #[test]
     fn a_typo_in_the_file_name_is_a_fuzzy_title_match_over_the_name() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "Cards/Lighthouse keeper",
                 "article",
                 None,
@@ -3452,11 +3452,11 @@ mod tests {
         )
         .unwrap();
 
-        let (blocks, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "lighthuose", None).unwrap();
+        let (elements, _) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "lighthuose", None).unwrap();
 
-        assert_eq!(blocks.len(), 1);
-        let search_match = blocks[0].search_match.as_ref().unwrap();
+        assert_eq!(elements.len(), 1);
+        let search_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(search_match.field, SearchMatchField::Title);
         assert_eq!(search_match.kind, SearchMatchKind::Fuzzy);
         assert_eq!(search_match.excerpt, "Lighthouse keeper");
@@ -3471,9 +3471,9 @@ mod tests {
         // schema 8, it has no stamps and was never compared: the first sync
         // reads each of its documents.
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "Cards/tower-notes",
                 "article",
                 None,
@@ -3525,9 +3525,9 @@ mod tests {
     #[test]
     fn single_latin_token_query_does_not_inject_semantic_only_results() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "memory-title",
                 "article",
                 Some("Memory"),
@@ -3538,9 +3538,9 @@ mod tests {
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "semantic-body",
                 "article",
                 Some("Archive"),
@@ -3554,14 +3554,14 @@ mod tests {
 
         let provider = FakeSemanticProvider;
         warm_search_index(&conn, Some(&provider)).unwrap();
-        let (blocks, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "memory", Some(&provider))
+        let (elements, _) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "memory", Some(&provider))
                 .unwrap();
 
         assert_eq!(
-            blocks
+            elements
                 .iter()
-                .map(|block| block.slug.as_str())
+                .map(|element| element.slug.as_str())
                 .collect::<Vec<_>>(),
             vec!["memory-title"]
         );
@@ -3570,9 +3570,9 @@ mod tests {
     #[test]
     fn single_latin_token_query_bypasses_semantic_provider() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "memory-title",
                 "article",
                 Some("Memory"),
@@ -3585,17 +3585,17 @@ mod tests {
         .unwrap();
 
         let provider = PanicSemanticProvider;
-        let (blocks, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "memory", Some(&provider))
+        let (elements, _) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "memory", Some(&provider))
                 .unwrap();
 
-        assert_eq!(blocks.len(), 1);
-        assert_eq!(blocks[0].slug, "memory-title");
+        assert_eq!(elements.len(), 1);
+        assert_eq!(elements[0].slug, "memory-title");
     }
 
-    /// A card for the one-character tests: `slug` names its file, the rest
+    /// An element for the one-character tests: `slug` names its file, the rest
     /// of it can hold the letter anywhere but in a word of that name.
-    fn upsert_initial_card(
+    fn upsert_initial_element(
         conn: &Connection,
         slug: &str,
         saved_at: &str,
@@ -3604,15 +3604,15 @@ mod tests {
         url: Option<&str>,
         body: &str,
     ) {
-        let mut block = make_block_full(slug, "article", None, saved_at, &[], body);
-        block.frontmatter.description = description.map(ToOwned::to_owned);
-        block.frontmatter.author = author.map(ToOwned::to_owned);
-        block.frontmatter.url = url.map(ToOwned::to_owned);
-        upsert_block(conn, &block, None).unwrap();
+        let mut element = make_element_full(slug, "article", None, saved_at, &[], body);
+        element.frontmatter.description = description.map(ToOwned::to_owned);
+        element.frontmatter.author = author.map(ToOwned::to_owned);
+        element.frontmatter.url = url.map(ToOwned::to_owned);
+        upsert_element(conn, &element, None).unwrap();
     }
 
-    fn slugs_of(blocks: &[LightBlock]) -> Vec<&str> {
-        blocks.iter().map(|block| block.slug.as_str()).collect()
+    fn slugs_of(elements: &[LightElement]) -> Vec<&str> {
+        elements.iter().map(|element| element.slug.as_str()).collect()
     }
 
     /// One character searches names only (user's decision of 15.11.2026): a
@@ -3622,10 +3622,10 @@ mod tests {
     #[test]
     fn one_character_finds_file_names_with_a_word_starting_with_it_newest_first() {
         let conn = test_conn();
-        upsert_initial_card(&conn, "Cards/Город света", "2026-01-03T00:00:00Z", None, None, None, "Plain body.");
-        upsert_initial_card(&conn, "Cards/Старый город", "2026-01-05T00:00:00Z", None, None, None, "Plain body.");
-        upsert_initial_card(&conn, "Cards/огород", "2026-01-09T00:00:00Z", None, None, None, "Plain body.");
-        upsert_initial_card(
+        upsert_initial_element(&conn, "Cards/Город света", "2026-01-03T00:00:00Z", None, None, None, "Plain body.");
+        upsert_initial_element(&conn, "Cards/Старый город", "2026-01-05T00:00:00Z", None, None, None, "Plain body.");
+        upsert_initial_element(&conn, "Cards/огород", "2026-01-09T00:00:00Z", None, None, None, "Plain body.");
+        upsert_initial_element(
             &conn,
             "Cards/Notes",
             "2026-01-10T00:00:00Z",
@@ -3636,20 +3636,20 @@ mod tests {
         );
 
         let provider = PanicSemanticProvider;
-        let (blocks, has_more) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "г", Some(&provider)).unwrap();
+        let (elements, has_more) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "г", Some(&provider)).unwrap();
         assert!(!has_more);
-        assert_eq!(slugs_of(&blocks), ["Cards/Старый город", "Cards/Город света"]);
+        assert_eq!(slugs_of(&elements), ["Cards/Старый город", "Cards/Город света"]);
 
         let (upper, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, " Г ", Some(&provider)).unwrap();
-        assert_eq!(slugs_of(&upper), slugs_of(&blocks), "case and the trimmed spaces aside");
+            search_grid_elements_with_provider(&conn, None, 0, 20, " Г ", Some(&provider)).unwrap();
+        assert_eq!(slugs_of(&upper), slugs_of(&elements), "case and the trimmed spaces aside");
 
-        let found = blocks[0].search_match.as_ref().unwrap();
+        let found = elements[0].search_match.as_ref().unwrap();
         assert_eq!(found.field, SearchMatchField::Title);
         assert_eq!(found.excerpt, "Старый город");
         assert_eq!(found.ranges, vec![SearchTextRange { start: 7, end: 8 }]);
-        assert_eq!(blocks[1].search_match.as_ref().unwrap().ranges, vec![SearchTextRange { start: 0, end: 1 }]);
+        assert_eq!(elements[1].search_match.as_ref().unwrap().ranges, vec![SearchTextRange { start: 0, end: 1 }]);
     }
 
     /// The character is the start of a word, not a word: no stop word drops
@@ -3657,14 +3657,14 @@ mod tests {
     #[test]
     fn one_character_has_no_stop_words_and_no_transliteration() {
         let conn = test_conn();
-        upsert_initial_card(&conn, "Cards/A frame house", "2026-01-01T00:00:00Z", None, None, None, "");
-        upsert_initial_card(&conn, "Cards/Gorod", "2026-01-02T00:00:00Z", None, None, None, "");
-        upsert_initial_card(&conn, "Cards/2025 plans", "2026-01-03T00:00:00Z", None, None, None, "");
-        upsert_initial_card(&conn, "Cards/Year 2025", "2026-01-04T00:00:00Z", None, None, None, "");
+        upsert_initial_element(&conn, "Cards/A frame house", "2026-01-01T00:00:00Z", None, None, None, "");
+        upsert_initial_element(&conn, "Cards/Gorod", "2026-01-02T00:00:00Z", None, None, None, "");
+        upsert_initial_element(&conn, "Cards/2025 plans", "2026-01-03T00:00:00Z", None, None, None, "");
+        upsert_initial_element(&conn, "Cards/Year 2025", "2026-01-04T00:00:00Z", None, None, None, "");
 
         let provider = PanicSemanticProvider;
         let search = |query: &str| {
-            search_grid_blocks_with_provider(&conn, None, 0, 20, query, Some(&provider)).unwrap().0
+            search_grid_elements_with_provider(&conn, None, 0, 20, query, Some(&provider)).unwrap().0
         };
         assert_eq!(slugs_of(&search("a")), ["Cards/A frame house"], "the stop word `a` is a letter here");
         assert!(search("г").is_empty(), "`г` is not `g*`");
@@ -3676,12 +3676,12 @@ mod tests {
     #[test]
     fn one_character_that_is_no_letter_or_digit_finds_nothing() {
         let conn = test_conn();
-        upsert_initial_card(&conn, "Cards/#tag and - dash", "2026-01-01T00:00:00Z", None, None, None, "# - .");
+        upsert_initial_element(&conn, "Cards/#tag and - dash", "2026-01-01T00:00:00Z", None, None, None, "# - .");
         let provider = PanicSemanticProvider;
         for query in ["#", "-", ".", "\"", "*"] {
-            let (blocks, has_more) =
-                search_grid_blocks_with_provider(&conn, None, 0, 20, query, Some(&provider)).unwrap();
-            assert!(blocks.is_empty() && !has_more, "{query:?}");
+            let (elements, has_more) =
+                search_grid_elements_with_provider(&conn, None, 0, 20, query, Some(&provider)).unwrap();
+            assert!(elements.is_empty() && !has_more, "{query:?}");
         }
     }
 
@@ -3691,33 +3691,33 @@ mod tests {
     fn one_character_pages_by_offset_and_limit() {
         let conn = test_conn();
         for day in 1..=5 {
-            upsert_initial_card(&conn, &format!("Cards/Note {day}"), &format!("2026-01-0{day}T00:00:00Z"), None, None, None, "");
+            upsert_initial_element(&conn, &format!("Cards/Note {day}"), &format!("2026-01-0{day}T00:00:00Z"), None, None, None, "");
         }
         let (first, has_more) =
-            search_grid_blocks_prepared(&conn, None, 0, 2, "n", &mut SearchRun::unobserved()).unwrap();
+            search_grid_elements_prepared(&conn, None, 0, 2, "n", &mut SearchRun::unobserved()).unwrap();
         assert_eq!(slugs_of(&first), ["Cards/Note 5", "Cards/Note 4"]);
         assert!(has_more);
         let (last, has_more) =
-            search_grid_blocks_prepared(&conn, None, 4, 2, "n", &mut SearchRun::unobserved()).unwrap();
+            search_grid_elements_prepared(&conn, None, 4, 2, "n", &mut SearchRun::unobserved()).unwrap();
         assert_eq!(slugs_of(&last), ["Cards/Note 1"]);
         assert!(!has_more);
     }
 
     /// From two characters on, the full search is unchanged: the text and
-    /// the description find cards again, with the ranking as before.
+    /// the description find elements again, with the ranking as before.
     #[test]
     fn two_characters_keep_the_full_search() {
         let conn = test_conn();
-        upsert_initial_card(&conn, "Cards/Город света", "2026-01-03T00:00:00Z", None, None, None, "Plain body.");
-        upsert_initial_card(&conn, "Cards/Notes", "2026-01-10T00:00:00Z", Some("Город в описании"), None, None, "Город в тексте.");
+        upsert_initial_element(&conn, "Cards/Город света", "2026-01-03T00:00:00Z", None, None, None, "Plain body.");
+        upsert_initial_element(&conn, "Cards/Notes", "2026-01-10T00:00:00Z", Some("Город в описании"), None, None, "Город в тексте.");
         let provider = PanicSemanticProvider;
-        let (blocks, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "го", Some(&provider)).unwrap();
-        assert_eq!(slugs_of(&blocks), ["Cards/Город света", "Cards/Notes"]);
-        assert_eq!(blocks[1].search_match.as_ref().unwrap().field, SearchMatchField::Description);
+        let (elements, _) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "го", Some(&provider)).unwrap();
+        assert_eq!(slugs_of(&elements), ["Cards/Город света", "Cards/Notes"]);
+        assert_eq!(elements[1].search_match.as_ref().unwrap().field, SearchMatchField::Description);
     }
 
-    /// The speed of a one-character search on a large space: 10 000 cards
+    /// The speed of a one-character search on a large space: 10 000 elements
     /// whose names start with the same few letters, so the letter matches
     /// thousands of them. The limit is the search's (SPEC_SEARCH.md,
     /// Performance Contract: first results under 100 ms on a warm index), an
@@ -3726,17 +3726,17 @@ mod tests {
     #[test]
     #[ignore = "asserts a speed limit of an optimised build: bun run test:rust-speed"]
     fn a_one_character_search_of_a_large_space_answers_within_its_limit() {
-        const CARDS: usize = 10_000;
+        const ELEMENTS: usize = 10_000;
         const READS: usize = 12;
         const LIMIT: std::time::Duration = std::time::Duration::from_millis(100);
         let words = ["город", "дом", "сад", "Garden", "house", "street", "мост", "река"];
         let conn = test_conn();
         conn.execute_batch("BEGIN").unwrap();
-        for card in 0..CARDS {
-            let name = format!("{} {} {card}", words[card % words.len()], words[(card / 8) % words.len()]);
-            let saved_at = format!("2026-01-01T{:02}:{:02}:{:02}Z", card / 3600 % 24, card / 60 % 60, card % 60);
-            let body = format!("Текст заметки {card}: город, дом и сад вдоль реки.");
-            upsert_initial_card(&conn, &format!("Cards/{name}"), &saved_at, None, None, None, &body);
+        for element in 0..ELEMENTS {
+            let name = format!("{} {} {element}", words[element % words.len()], words[(element / 8) % words.len()]);
+            let saved_at = format!("2026-01-01T{:02}:{:02}:{:02}Z", element / 3600 % 24, element / 60 % 60, element % 60);
+            let body = format!("Текст заметки {element}: город, дом и сад вдоль реки.");
+            upsert_initial_element(&conn, &format!("Cards/{name}"), &saved_at, None, None, None, &body);
         }
         conn.execute_batch("COMMIT").unwrap();
         sync_search_documents(&conn).unwrap();
@@ -3746,10 +3746,10 @@ mod tests {
             let mut found = (0, false);
             for _ in 0..READS {
                 let started = std::time::Instant::now();
-                let (blocks, has_more) =
-                    search_grid_blocks_prepared(&conn, None, 0, 200, query, &mut SearchRun::unobserved()).unwrap();
+                let (elements, has_more) =
+                    search_grid_elements_prepared(&conn, None, 0, 200, query, &mut SearchRun::unobserved()).unwrap();
                 timings.push(started.elapsed());
-                found = (blocks.len(), has_more);
+                found = (elements.len(), has_more);
             }
             timings.sort();
             (timings[READS / 2], timings[READS - 1], found)
@@ -3758,7 +3758,7 @@ mod tests {
         assert_eq!(found, (200, true));
         let (two_median, two_slowest, _) = time("го");
         eprintln!(
-            "one-character search, {CARDS} cards: median {median:?}, slowest {slowest:?}; two characters: median {two_median:?}, slowest {two_slowest:?}; limit {LIMIT:?}, asserted",
+            "one-character search, {ELEMENTS} elements: median {median:?}, slowest {slowest:?}; two characters: median {two_median:?}, slowest {two_slowest:?}; limit {LIMIT:?}, asserted",
         );
         assert!(slowest <= LIMIT, "one-character search {slowest:?} over {LIMIT:?} (median {median:?})");
     }
@@ -3766,9 +3766,9 @@ mod tests {
     #[test]
     fn short_cyrillic_query_bypasses_semantic_provider() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "available-title",
                 "article",
                 Some("Available notes"),
@@ -3781,14 +3781,14 @@ mod tests {
         .unwrap();
 
         let provider = PanicSemanticProvider;
-        let (blocks, has_more) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "ав", Some(&provider)).unwrap();
+        let (elements, has_more) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "ав", Some(&provider)).unwrap();
 
         assert!(!has_more);
-        assert_eq!(blocks.len(), 1);
-        assert_eq!(blocks[0].slug, "available-title");
+        assert_eq!(elements.len(), 1);
+        assert_eq!(elements[0].slug, "available-title");
         assert_eq!(
-            blocks[0].search_match.as_ref().unwrap().kind,
+            elements[0].search_match.as_ref().unwrap().kind,
             SearchMatchKind::Alias
         );
     }
@@ -3796,9 +3796,9 @@ mod tests {
     #[test]
     fn alias_title_match_outranks_semantic_body_match() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "memory-title",
                 "article",
                 Some("Memory"),
@@ -3809,9 +3809,9 @@ mod tests {
             None,
         )
         .unwrap();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "semantic-body",
                 "article",
                 Some("Archive"),
@@ -3825,20 +3825,20 @@ mod tests {
 
         let provider = FakeSemanticProvider;
         warm_search_index(&conn, Some(&provider)).unwrap();
-        let (blocks, _) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "память", Some(&provider))
+        let (elements, _) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "память", Some(&provider))
                 .unwrap();
 
-        assert_eq!(blocks[0].slug, "memory-title");
-        assert!(blocks.iter().any(|block| block.slug == "semantic-body"));
+        assert_eq!(elements[0].slug, "memory-title");
+        assert!(elements.iter().any(|element| element.slug == "semantic-body"));
     }
 
     #[test]
     fn fuzzy_typo_match_returns_real_text_range() {
         let conn = test_conn();
-        upsert_block(
+        upsert_element(
             &conn,
-            &make_block_full(
+            &make_element_full(
                 "memory-body",
                 "article",
                 Some("Archive"),
@@ -3850,12 +3850,12 @@ mod tests {
         )
         .unwrap();
 
-        let (blocks, has_more) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "memroy", None).unwrap();
+        let (elements, has_more) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "memroy", None).unwrap();
 
         assert!(!has_more);
-        assert_eq!(blocks.len(), 1);
-        let search_match = blocks[0].search_match.as_ref().unwrap();
+        assert_eq!(elements.len(), 1);
+        let search_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(search_match.kind, SearchMatchKind::Fuzzy);
         let range = search_match.ranges.first().unwrap();
         let highlighted = search_match
@@ -3868,9 +3868,9 @@ mod tests {
     }
 
     #[test]
-    fn author_match_returns_card_without_visible_highlight_ranges() {
+    fn author_match_returns_element_without_visible_highlight_ranges() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "author-only",
             "article",
             Some("Unrelated title"),
@@ -3878,25 +3878,25 @@ mod tests {
             &[],
             "No visible body match.",
         );
-        block.frontmatter.author = Some("@poetengineer__".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.author = Some("@poetengineer__".to_string());
+        upsert_element(&conn, &element, None).unwrap();
 
-        let (blocks, has_more) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "poet", None).unwrap();
+        let (elements, has_more) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "poet", None).unwrap();
 
         assert!(!has_more);
-        assert_eq!(blocks.len(), 1);
-        assert_eq!(blocks[0].slug, "author-only");
-        let search_match = blocks[0].search_match.as_ref().unwrap();
+        assert_eq!(elements.len(), 1);
+        assert_eq!(elements[0].slug, "author-only");
+        let search_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(search_match.field, SearchMatchField::Author);
         assert_eq!(search_match.kind, SearchMatchKind::Prefix);
         assert!(search_match.ranges.is_empty());
     }
 
     #[test]
-    fn url_match_returns_card_without_visible_highlight_ranges() {
+    fn url_match_returns_element_without_visible_highlight_ranges() {
         let conn = test_conn();
-        let mut block = make_block_full(
+        let mut element = make_element_full(
             "url-only",
             "link",
             Some("Unrelated title"),
@@ -3904,24 +3904,24 @@ mod tests {
             &[],
             "",
         );
-        block.frontmatter.url = Some("https://example.com/memory-lab".to_string());
-        upsert_block(&conn, &block, None).unwrap();
+        element.frontmatter.url = Some("https://example.com/memory-lab".to_string());
+        upsert_element(&conn, &element, None).unwrap();
 
-        let (blocks, has_more) =
-            search_grid_blocks_with_provider(&conn, None, 0, 20, "example", None).unwrap();
+        let (elements, has_more) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "example", None).unwrap();
 
         assert!(!has_more);
-        assert_eq!(blocks.len(), 1);
-        assert_eq!(blocks[0].slug, "url-only");
-        let search_match = blocks[0].search_match.as_ref().unwrap();
+        assert_eq!(elements.len(), 1);
+        assert_eq!(elements[0].slug, "url-only");
+        let search_match = elements[0].search_match.as_ref().unwrap();
         assert_eq!(search_match.field, SearchMatchField::Url);
         assert_eq!(search_match.kind, SearchMatchKind::Exact);
         assert!(search_match.ranges.is_empty());
     }
 
-    /// A generated space: half its cards are pictures with a short
+    /// A generated space: half its elements are pictures with a short
     /// description or none, a quarter links with an address, 15 % articles,
-    /// 10 % posts with an author; every card is in up to three of its
+    /// 10 % posts with an author; every element is in up to three of its
     /// collections. The words come from a vocabulary of Latin and Cyrillic
     /// words drawn by Zipf's law, as the words of a real text are.
     struct TextSpace {
@@ -3933,17 +3933,17 @@ mod tests {
 
     #[derive(Clone, Copy)]
     struct TextSpaceSize {
-        cards: usize,
+        elements: usize,
         words: usize,
         collections: usize,
         text_bytes: usize,
     }
 
     /// The size the search limits are set for (AUDIT_PERFORMANCE.md, plan
-    /// row 2 and Пр6): 10 000 cards with 30 MB of text, articles of 2 to
+    /// row 2 and Пр6): 10 000 elements with 30 MB of text, articles of 2 to
     /// 38 KB.
     const LARGE_TEXT_SPACE: TextSpaceSize = TextSpaceSize {
-        cards: 10_000,
+        elements: 10_000,
         words: 20_000,
         collections: 100,
         text_bytes: 30_000_000,
@@ -4054,8 +4054,8 @@ mod tests {
         let mut sequence = Sequence(0x9E37_79B9_7F4A_7C15);
         let words = text_space_vocabulary(&mut sequence, size.words);
         let zipf = ZipfWords::new(&words);
-        // The articles are 15 % of the cards and hold the text.
-        let article_bytes = size.text_bytes / (size.cards * 3 / 20);
+        // The articles are 15 % of the elements and hold the text.
+        let article_bytes = size.text_bytes / (size.elements * 3 / 20);
         let mut text_bytes = 0;
 
         conn.execute_batch("BEGIN").unwrap();
@@ -4070,21 +4070,21 @@ mod tests {
             )
             .unwrap();
         }
-        for card in 0..size.cards {
-            let name = format!("Cards/{} {} {card}", zipf.word(&mut sequence), zipf.word(&mut sequence));
+        for number in 0..size.elements {
+            let name = format!("Cards/{} {} {number}", zipf.word(&mut sequence), zipf.word(&mut sequence));
             let saved_at = format!(
                 "2026-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-                1 + card / 28 / 24 / 60 % 12,
-                1 + card / 24 / 60 % 28,
-                card / 60 % 24,
-                card % 60,
-                card % 60,
+                1 + number / 28 / 24 / 60 % 12,
+                1 + number / 24 / 60 % 28,
+                number / 60 % 24,
+                number % 60,
+                number % 60,
             );
             let tags: BTreeSet<String> = (0..sequence.below(4))
                 .map(|_| format!("collection-{}", sequence.below(size.collections)))
                 .collect();
             let tags: Vec<&str> = tags.iter().map(String::as_str).collect();
-            let (block_type, body) = match card % 20 {
+            let (frontmatter_type, body) = match number % 20 {
                 0..=9 => ("image", String::new()),
                 10..=14 => ("link", String::new()),
                 15..=17 => {
@@ -4098,30 +4098,30 @@ mod tests {
                 }
             };
             text_bytes += body.len();
-            let mut block = make_block_full(&name, block_type, None, &saved_at, &tags, &body);
-            match card % 20 {
-                0..=9 if card % 2 == 0 => {
-                    block.frontmatter.description = Some(zipf.sentence(&mut sequence, 8));
+            let mut element = make_element_full(&name, frontmatter_type, None, &saved_at, &tags, &body);
+            match number % 20 {
+                0..=9 if number % 2 == 0 => {
+                    element.frontmatter.description = Some(zipf.sentence(&mut sequence, 8));
                 }
                 10..=14 => {
-                    block.frontmatter.description = Some(zipf.sentence(&mut sequence, 18));
-                    block.frontmatter.url = Some(format!(
+                    element.frontmatter.description = Some(zipf.sentence(&mut sequence, 18));
+                    element.frontmatter.url = Some(format!(
                         "https://{}.example/{}-{}",
                         zipf.word(&mut sequence),
                         zipf.word(&mut sequence),
                         zipf.word(&mut sequence),
                     ));
                 }
-                15..=17 if card % 2 == 0 => {
-                    block.frontmatter.author = Some(zipf.sentence(&mut sequence, 2));
+                15..=17 if number % 2 == 0 => {
+                    element.frontmatter.author = Some(zipf.sentence(&mut sequence, 2));
                 }
                 18..=19 => {
-                    block.frontmatter.author =
+                    element.frontmatter.author =
                         Some(format!("@{}_{}", zipf.word(&mut sequence), zipf.word(&mut sequence)));
                 }
                 _ => {}
             }
-            upsert_block(&conn, &block, None).unwrap();
+            upsert_element(&conn, &element, None).unwrap();
         }
         sync_search_documents(&conn).unwrap();
         conn.execute_batch("COMMIT").unwrap();
@@ -4180,21 +4180,21 @@ mod tests {
         }
 
         #[derive(Debug, Clone)]
-        struct RankedBlock {
-            block: LightBlock,
+        struct RankedElement {
+            element: LightElement,
             rank_score: f64,
             lexical: bool,
         }
 
-        fn search_light_block_from_row(
+        fn search_light_element_from_row(
             row: &rusqlite::Row<'_>,
             plan: &SearchPlan,
-        ) -> rusqlite::Result<LightBlock> {
-            let mut block = light_block_from_row(row)?;
+        ) -> rusqlite::Result<LightElement> {
+            let mut element = light_element_from_row(row)?;
             let description = row.get::<_, Option<String>>(22)?;
             let body = row.get::<_, String>(23)?;
-            block.search_match = build_search_match(&block, description.as_deref(), &body, plan);
-            Ok(block)
+            element.search_match = build_search_match(&element, description.as_deref(), &body, plan);
+            Ok(element)
         }
 
         /// The former search without the layer of meaning.
@@ -4204,28 +4204,28 @@ mod tests {
             offset: usize,
             limit: usize,
             query: &str,
-        ) -> Result<(Vec<LightBlock>, bool)> {
+        ) -> Result<(Vec<LightElement>, bool)> {
             let Some(plan) = SearchPlan::from_query(query) else {
                 return Ok((Vec::new(), false));
             };
 
             let candidate_limit = (offset + limit + SEMANTIC_CANDIDATE_LIMIT).max(limit + 1);
-            let lexical_blocks = lexical_grid_search(conn, tag, 0, candidate_limit, &plan)?;
+            let lexical_elements = lexical_grid_search(conn, tag, 0, candidate_limit, &plan)?;
             let mut chunk_candidates = metadata_candidates(conn, tag, &plan)?;
             chunk_candidates.extend(fuzzy_candidates(conn, tag, &plan)?);
 
-            let mut ranked = fuse_candidates(conn, lexical_blocks, chunk_candidates, Vec::new())?;
-            ranked.sort_by(compare_ranked_blocks);
+            let mut ranked = fuse_candidates(conn, lexical_elements, chunk_candidates, Vec::new())?;
+            ranked.sort_by(compare_ranked_elements);
 
             let has_more = ranked.len() > offset + limit;
-            let blocks = ranked
+            let elements = ranked
                 .into_iter()
                 .skip(offset)
                 .take(limit)
-                .map(|ranked| ranked.block)
+                .map(|ranked| ranked.element)
                 .collect();
 
-            Ok((blocks, has_more))
+            Ok((elements, has_more))
         }
 
         pub(super) fn lexical_grid_search(
@@ -4234,15 +4234,15 @@ mod tests {
             offset: usize,
             fetch_limit: usize,
             plan: &SearchPlan,
-        ) -> Result<Vec<LightBlock>> {
+        ) -> Result<Vec<LightElement>> {
             let (sql, params) = grid_search_sql(tag, offset, fetch_limit, plan);
             let mut stmt = conn.prepare(&sql)?;
-            let blocks = stmt
+            let elements = stmt
                 .query_map(params_from_iter(params.iter()), |row| {
-                    search_light_block_from_row(row, plan)
+                    search_light_element_from_row(row, plan)
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            Ok(blocks)
+            Ok(elements)
         }
 
         fn grid_search_sql(
@@ -4253,9 +4253,9 @@ mod tests {
         ) -> (String, Vec<Value>) {
             let collections = collections_column_sql("b.id");
             let mut sql = format!(
-                "SELECT b.id, b.slug, b.block_type, b.card_kind, b.title, b.content_heading, b.display_title, COALESCE(b.fallback_label, b.slug), b.url, b.media_file,
+                "SELECT b.id, b.slug, b.frontmatter_type, b.element_kind, b.title, b.content_heading, b.display_title, COALESCE(b.fallback_label, b.slug), b.url, b.media_file,
                             b.thumbnail, b.saved_at, b.width, b.height, b.author,
-                            CASE WHEN b.card_kind = 'article' THEN SUBSTR(b.body, 1, ?1) ELSE '' END,
+                            CASE WHEN b.element_kind = 'article' THEN SUBSTR(b.body, 1, ?1) ELSE '' END,
                             b.preview_text, b.first_image, b.media_urls, b.media_dimensions,
                             CASE WHEN b.preview_state = 'ready'
                                       AND b.preview_source_stamp = (
@@ -4271,18 +4271,18 @@ mod tests {
                                  THEN b.feed_playback END,
                             b.description, b.body,
                             {collections}
-                     FROM blocks b
-                     JOIN blocks_fts ON blocks_fts.rowid = b.id"
+                     FROM elements b
+                     JOIN elements_fts ON elements_fts.rowid = b.id"
             );
             let mut params = vec![
-                Value::Integer(LIGHT_BLOCK_BODY_PREVIEW_CHARS),
+                Value::Integer(LIGHT_ELEMENT_BODY_PREVIEW_CHARS),
                 Value::Text(plan.candidate_fts5_query()),
             ];
             if tag.is_some() {
                 sql.push_str(&collection_route_join_sql());
             }
 
-            sql.push_str(" WHERE b.card_kind != 'channel' AND blocks_fts MATCH ?2");
+            sql.push_str(" WHERE b.element_kind != 'channel' AND elements_fts MATCH ?2");
 
             if let Some(tag) = tag {
                 params.push(Value::Text(tag.to_string()));
@@ -4292,7 +4292,7 @@ mod tests {
             for group_query in plan.required_group_queries() {
                 params.push(Value::Text(group_query));
                 sql.push_str(&format!(
-                    " AND b.id IN (SELECT rowid FROM blocks_fts WHERE blocks_fts MATCH ?{})",
+                    " AND b.id IN (SELECT rowid FROM elements_fts WHERE elements_fts MATCH ?{})",
                     params.len()
                 ));
             }
@@ -4301,12 +4301,12 @@ mod tests {
             let limit_index = params.len();
             params.push(Value::Integer(offset as i64));
             let offset_index = params.len();
-            // The FTS `title` column holds every name of a card (display title, legacy
-            // title, file name) and only orders the candidate window, so a card whose
+            // The FTS `title` column holds every name of an element (display title, legacy
+            // title, file name) and only orders the candidate window, so an element whose
             // H1 matches stays inside it. Which field matched, and the rank, come from
             // `build_search_match`: there `title` is the file name alone.
             sql.push_str(&format!(
-                " ORDER BY bm25(blocks_fts, 8.0, 3.0, 1.0) ASC, b.saved_at DESC LIMIT ?{} OFFSET ?{}",
+                " ORDER BY bm25(elements_fts, 8.0, 3.0, 1.0) ASC, b.saved_at DESC LIMIT ?{} OFFSET ?{}",
                 limit_index, offset_index
             ));
 
@@ -4330,12 +4330,12 @@ mod tests {
             let mut sql = String::from(
                 "SELECT c.slug, c.field, c.text
                  FROM search_chunks c
-                 INNER JOIN blocks b ON b.id = c.block_id",
+                 INNER JOIN elements b ON b.id = c.element_id",
             );
             if tag.is_some() {
                 sql.push_str(&collection_route_join_sql());
             }
-            sql.push_str(" WHERE b.card_kind != 'channel'");
+            sql.push_str(" WHERE b.element_kind != 'channel'");
             let mut params = Vec::<Value>::new();
             if let Some(tag) = tag {
                 params.push(Value::Text(tag.to_string()));
@@ -4404,12 +4404,12 @@ mod tests {
             let mut sql = String::from(
                 "SELECT c.slug, c.field, c.text
                  FROM search_chunks c
-                 INNER JOIN blocks b ON b.id = c.block_id",
+                 INNER JOIN elements b ON b.id = c.element_id",
             );
             if tag.is_some() {
                 sql.push_str(&collection_route_join_sql());
             }
-            sql.push_str(" WHERE b.card_kind != 'channel' AND c.field IN ('author', 'url')");
+            sql.push_str(" WHERE b.element_kind != 'channel' AND c.field IN ('author', 'url')");
             let mut params = Vec::<Value>::new();
             if let Some(tag) = tag {
                 params.push(Value::Text(tag.to_string()));
@@ -4507,18 +4507,18 @@ mod tests {
 
         fn fuse_candidates(
             conn: &Connection,
-            lexical_blocks: Vec<LightBlock>,
+            lexical_elements: Vec<LightElement>,
             fuzzy_candidates: Vec<FuzzyCandidate>,
             semantic_candidates: Vec<SemanticCandidate>,
-        ) -> Result<Vec<RankedBlock>> {
-            let mut by_slug = BTreeMap::<String, RankedBlock>::new();
+        ) -> Result<Vec<RankedElement>> {
+            let mut by_slug = BTreeMap::<String, RankedElement>::new();
 
-            for (index, block) in lexical_blocks.into_iter().enumerate() {
-                let score = lexical_rank_score(block.search_match.as_ref(), index);
+            for (index, element) in lexical_elements.into_iter().enumerate() {
+                let score = lexical_rank_score(element.search_match.as_ref(), index);
                 by_slug.insert(
-                    block.slug.clone(),
-                    RankedBlock {
-                        block,
+                    element.slug.clone(),
+                    RankedElement {
+                        element,
                         rank_score: score,
                         lexical: true,
                     },
@@ -4529,13 +4529,13 @@ mod tests {
                 if by_slug.contains_key(&candidate.slug) {
                     continue;
                 }
-                if let Some(mut block) = load_light_block_by_slug(conn, &candidate.slug)? {
+                if let Some(mut element) = load_light_element_by_slug(conn, &candidate.slug)? {
                     let rank_score = lexical_rank_score(Some(&candidate.search_match), 0);
-                    block.search_match = Some(candidate.search_match);
+                    element.search_match = Some(candidate.search_match);
                     by_slug.insert(
                         candidate.slug,
-                        RankedBlock {
-                            block,
+                        RankedElement {
+                            element,
                             rank_score,
                             lexical: true,
                         },
@@ -4547,18 +4547,18 @@ mod tests {
                 let semantic_score = semantic_rank_score(candidate.similarity);
                 if let Some(existing) = by_slug.get_mut(&candidate.slug) {
                     existing.rank_score += semantic_score * 0.35;
-                    if existing.block.search_match.is_none() {
-                        existing.block.search_match = Some(semantic_search_match(&candidate));
+                    if existing.element.search_match.is_none() {
+                        existing.element.search_match = Some(semantic_search_match(&candidate));
                     }
                     continue;
                 }
 
-                if let Some(mut block) = load_light_block_by_slug(conn, &candidate.slug)? {
-                    block.search_match = Some(semantic_search_match(&candidate));
+                if let Some(mut element) = load_light_element_by_slug(conn, &candidate.slug)? {
+                    element.search_match = Some(semantic_search_match(&candidate));
                     by_slug.insert(
                         candidate.slug.clone(),
-                        RankedBlock {
-                            block,
+                        RankedElement {
+                            element,
                             rank_score: semantic_score,
                             lexical: false,
                         },
@@ -4569,13 +4569,13 @@ mod tests {
             Ok(by_slug.into_values().collect())
         }
 
-        fn compare_ranked_blocks(a: &RankedBlock, b: &RankedBlock) -> Ordering {
+        fn compare_ranked_elements(a: &RankedElement, b: &RankedElement) -> Ordering {
             b.rank_score
                 .partial_cmp(&a.rank_score)
                 .unwrap_or(Ordering::Equal)
                 .then_with(|| b.lexical.cmp(&a.lexical))
-                .then_with(|| b.block.saved_at.cmp(&a.block.saved_at))
-                .then_with(|| a.block.slug.cmp(&b.block.slug))
+                .then_with(|| b.element.saved_at.cmp(&a.element.saved_at))
+                .then_with(|| a.element.slug.cmp(&b.element.slug))
         }
     }
 
@@ -4596,7 +4596,7 @@ mod tests {
     }
 
     /// The rules of 15.11.2026 change how much a search reads, never what
-    /// it finds. Over a space of generated cards every layer and the whole
+    /// it finds. Over a space of generated elements every layer and the whole
     /// answer, page by page, are the ones of the search as it was: on the
     /// whole space and inside a collection, for words, prefixes, typos,
     /// several words, aliases, strings with punctuation, and authors and
@@ -4605,7 +4605,7 @@ mod tests {
     fn the_search_finds_what_it_found_when_it_read_every_text() {
         // A small vocabulary: many words have neighbours a typo away.
         let space = text_space(TextSpaceSize {
-            cards: 300,
+            elements: 300,
             words: 1_500,
             collections: 8,
             text_bytes: 150_000,
@@ -4613,22 +4613,22 @@ mod tests {
         let conn = db::open_or_create(&space.index).unwrap();
         // Authors and addresses the words of a query do not predict: `İ`
         // and the Kelvin sign change their byte length in lowercase.
-        for (card, author, url) in [
+        for (number, author, url) in [
             (0, "\u{212A} .xfoo bar", "https://example.com/\u{130}stanbul/xfoo"),
             (1, "\u{130}smail foo", "https://foo.example/\u{212A}elvin"),
             (2, "Foo-Bar baz", "https://example.com/foo.bar_baz"),
         ] {
-            let mut block = make_block_full(
-                &format!("Cards/unaligned {card}"),
+            let mut element = make_element_full(
+                &format!("Cards/unaligned {number}"),
                 "link",
                 None,
                 "2026-02-01T00:00:00Z",
                 &["collection-3"],
                 "",
             );
-            block.frontmatter.author = Some(author.to_string());
-            block.frontmatter.url = Some(url.to_string());
-            upsert_block(&conn, &block, None).unwrap();
+            element.frontmatter.author = Some(author.to_string());
+            element.frontmatter.url = Some(url.to_string());
+            upsert_element(&conn, &element, None).unwrap();
         }
         // Words with aliases in the other language.
         for (name, body) in [
@@ -4636,9 +4636,9 @@ mod tests {
             ("Cards/Память", "Память как стая птиц, а поиск как сеть."),
             ("Cards/Mine notes", "Mine keeps a visual collection."),
         ] {
-            upsert_block(
+            upsert_element(
                 &conn,
-                &make_block_full(name, "article", None, "2026-02-02T00:00:00Z", &["collection-3"], body),
+                &make_element_full(name, "article", None, "2026-02-02T00:00:00Z", &["collection-3"], body),
                 None,
             )
             .unwrap();
@@ -4699,7 +4699,7 @@ mod tests {
                 assert_eq!(metadata, metadata_before, "author and address search of {query:?} in {tag:?}");
 
                 for (offset, limit) in [(0, 200), (7, 7)] {
-                    let page = search_grid_blocks_prepared_with_provider(
+                    let page = search_grid_elements_prepared_with_provider(
                         &conn,
                         tag,
                         offset,
@@ -4724,7 +4724,7 @@ mod tests {
     }
 
     /// The limit of a search on a warm index (SPEC_SEARCH.md, Performance
-    /// Contract) over a space of 10 000 cards with 30 MB of text, on the
+    /// Contract) over a space of 10 000 elements with 30 MB of text, on the
     /// connection a space searches by. An optimised build's: a speed test,
     /// run by `test:rust-speed` alone (ARCHITECTURE.md, «Тесты скорости
     /// Rust»).
@@ -4735,7 +4735,7 @@ mod tests {
         const LIMIT: Duration = Duration::from_millis(100);
         let built = Instant::now();
         let space = text_space(LARGE_TEXT_SPACE);
-        eprintln!("space of {} cards built in {:?}", LARGE_TEXT_SPACE.cards, built.elapsed());
+        eprintln!("space of {} elements built in {:?}", LARGE_TEXT_SPACE.elements, built.elapsed());
         let conn = open_search_connection(&space.index).unwrap();
 
         let mut worst = (Duration::ZERO, "");
@@ -4751,7 +4751,7 @@ mod tests {
                 )
                 .unwrap();
                 timings.push(started.elapsed());
-                found = (snapshot.blocks.len(), snapshot.has_more);
+                found = (snapshot.elements.len(), snapshot.has_more);
                 steps = run
                     .steps()
                     .iter()
@@ -4794,13 +4794,13 @@ mod tests {
                 crate::storage::search_projection::read_search_snapshot(&conn, None, &query, 200, None)
                     .unwrap();
             timings.push(started.elapsed());
-            assert_eq!(snapshot.blocks.len(), 200);
+            assert_eq!(snapshot.elements.len(), 200);
         }
         timings.sort();
         let (median, slowest) = (timings[STARTS / 2], timings[STARTS - 1]);
         eprintln!(
-            "first search of a process, {} cards: median {median:?}, slowest {slowest:?}; limit {LIMIT:?}, asserted",
-            LARGE_TEXT_SPACE.cards,
+            "first search of a process, {} elements: median {median:?}, slowest {slowest:?}; limit {LIMIT:?}, asserted",
+            LARGE_TEXT_SPACE.elements,
         );
         assert!(slowest <= LIMIT, "the first search took {slowest:?}, over {LIMIT:?} (median {median:?})");
     }

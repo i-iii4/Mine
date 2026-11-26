@@ -284,7 +284,7 @@ impl EditSessions {
 
 /// Ask the pages with unsaved edits among the sessions `scope` names to
 /// write them, and wait for their answers up to [`EDIT_FLUSH_DEADLINE_MS`]
-/// (Л3.9). Blocks: never call it on the main thread, which carries the
+/// (Л3.9). Elements: never call it on the main thread, which carries the
 /// answers.
 pub fn flush(app: &AppHandle, scope: &FlushScope) {
     let sessions = &app.state::<AppState>().edit_sessions;
@@ -382,7 +382,7 @@ impl SessionFlush {
     }
 
     /// Flush the sessions of the notes `slugs` of the calling tab's space
-    /// before a command writes them. Blocks: for a command that runs on the
+    /// before a command writes them. Elements: for a command that runs on the
     /// thread pool.
     pub fn notes(webview: &Webview, slugs: Vec<String>) -> Self {
         let noted = Self::noted(webview);
@@ -402,7 +402,7 @@ impl SessionFlush {
     }
 
     /// Flush every session of the calling tab's space before a command that
-    /// finds the notes it writes while it runs. Blocks.
+    /// finds the notes it writes while it runs. Elements.
     pub fn space(webview: &Webview) -> Self {
         let noted = Self::noted(webview);
         if let Some(vault_id) = noted.vault_id() {
@@ -721,8 +721,8 @@ mod tests {
     #[test]
     fn note_changes_go_to_the_pages_that_edit_the_note() {
         let space = space();
-        std::fs::write(space.vault.block_path("Note"), "---\nsaved_at: 2026-10-18T00:00:00Z\n---\nnew\n").unwrap();
-        std::fs::write(space.vault.block_path("Idle"), "text\n").unwrap();
+        std::fs::write(space.vault.element_path("Note"), "---\nsaved_at: 2026-10-18T00:00:00Z\n---\nnew\n").unwrap();
+        std::fs::write(space.vault.element_path("Idle"), "text\n").unwrap();
         let sessions = EditSessions::default();
         sessions.begin("tab-a", "space-x", "Note");
         sessions.begin("tab-b", "space-x", "Note");
@@ -735,7 +735,7 @@ mod tests {
                 labels(&["tab-a", "tab-b"]),
                 NoteChangedPayload {
                     slug: "Note".into(),
-                    body_hash: crate::domain::block::compute_body_hash("new\n"),
+                    body_hash: crate::domain::element::compute_body_hash("new\n"),
                 }
             )]
         );
@@ -749,7 +749,7 @@ mod tests {
     fn the_watcher_tells_sessions_of_outside_writes_but_not_of_its_own() {
         let space = space();
         let conn = db::open_or_create(&space.vault.index_db_path()).unwrap();
-        let path = space.vault.block_path("Note");
+        let path = space.vault.element_path("Note");
         std::fs::write(&path, "before\n").unwrap();
         let note = crate::storage::note_write::writable_note(&space.vault, "Note").unwrap();
         let read = crate::storage::note_write::read_note(&space.vault, &note.path).unwrap();
@@ -763,7 +763,7 @@ mod tests {
         let sessions = EditSessions::default();
         sessions.begin("tab-a", "space-x", "Note");
         let news = note_changes(&sessions, "space-x", &space.vault, labels(&["Note"]), None);
-        assert_eq!(news[0].1.body_hash, crate::domain::block::compute_body_hash("from Obsidian\n"));
+        assert_eq!(news[0].1.body_hash, crate::domain::element::compute_body_hash("from Obsidian\n"));
     }
 
     /// Л4.1: two outside writes in quick succession each give news, the
@@ -771,7 +771,7 @@ mod tests {
     #[test]
     fn the_last_change_of_a_burst_is_told() {
         let space = space();
-        let path = space.vault.block_path("Note");
+        let path = space.vault.element_path("Note");
         let sessions = EditSessions::default();
         sessions.begin("tab-a", "space-x", "Note");
         let mut told = Vec::new();
@@ -784,8 +784,8 @@ mod tests {
         assert_eq!(
             told,
             vec![
-                crate::domain::block::compute_body_hash("first\n"),
-                crate::domain::block::compute_body_hash("second\n"),
+                crate::domain::element::compute_body_hash("first\n"),
+                crate::domain::element::compute_body_hash("second\n"),
             ]
         );
     }
@@ -798,7 +798,7 @@ mod tests {
     fn every_note_changed_sent_is_logged_with_its_pages() {
         let space = space();
         std::fs::create_dir_all(space.vault.root().join("Cards")).unwrap();
-        std::fs::write(space.vault.block_path("Cards/Note"), "private words\n").unwrap();
+        std::fs::write(space.vault.element_path("Cards/Note"), "private words\n").unwrap();
         let sessions = EditSessions::default();
         sessions.begin("tab-a", "space-x", "Cards/Note");
         sessions.begin("tab-b", "space-x", "Cards/Note");
@@ -849,25 +849,25 @@ mod tests {
     /// writes and tells them after it succeeded.
     #[test]
     fn every_command_that_writes_notes_being_edited_flushes_first() {
-        let blocks = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands/blocks.rs")).unwrap();
+        let elements = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands/elements.rs")).unwrap();
         for name in [
             "extract_text_selection",
             "delete_text_selection",
             "toggle_task_item",
-            "remove_media_asset_from_card",
-            "delete_block",
-            "delete_blocks",
-            "rename_block_file",
-            "merge_blocks",
+            "remove_media_asset_from_element",
+            "delete_element",
+            "delete_elements",
+            "rename_element_file",
+            "merge_elements",
             "rename_media_asset",
             "delete_media_asset",
         ] {
-            let start = blocks
+            let start = elements
                 .find(&format!("pub fn {name}("))
-                .or_else(|| blocks.find(&format!("pub async fn {name}(")))
+                .or_else(|| elements.find(&format!("pub async fn {name}(")))
                 .unwrap_or_else(|| panic!("{name} not found"));
-            let end = blocks[start..].find("\n}\n").map_or(blocks.len(), |end| start + end);
-            let body = &blocks[start..end];
+            let end = elements[start..].find("\n}\n").map_or(elements.len(), |end| start + end);
+            let body = &elements[start..end];
             let flush = body.find("SessionFlush::").unwrap_or_else(|| panic!("{name} does not flush the sessions"));
             let runs = body.find("_unannounced(").unwrap_or_else(|| panic!("{name}: no command body"));
             assert!(flush < runs, "{name} flushes after it writes");

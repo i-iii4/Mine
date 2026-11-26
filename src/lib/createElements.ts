@@ -4,7 +4,7 @@
 // being added waits its turn instead of being thrown away. What could not be
 // created is the tab's notice: which files, why, and how many came in.
 
-import type { CreateBlockParams } from "@/types";
+import type { CreateElementParams } from "@/types";
 import { createBlock } from "./commands";
 import {
   createElementsFailureTitle,
@@ -31,7 +31,7 @@ export function otherElementsCreatedText(created: number): string {
   return created === 1 ? "1 other element was created." : `${created} other elements were created.`;
 }
 
-function fileLabel(params: CreateBlockParams): string | null {
+function fileLabel(params: CreateElementParams): string | null {
   if (!params.file_path) return null;
   return params.file_path.split("/").filter(Boolean).pop() ?? params.file_path;
 }
@@ -40,7 +40,7 @@ let queue: Promise<unknown> = Promise.resolve();
 
 /// Create `paramsList` in order, after every drop and paste before it, and
 /// tell the tab what failed. The answer counts what was created.
-export function createElementsInTurn(paramsList: readonly CreateBlockParams[]): Promise<ElementsOutcome> {
+export function createElementsInTurn(paramsList: readonly CreateElementParams[]): Promise<ElementsOutcome> {
   const turn = queue.then(async () => {
     const outcome: ElementsOutcome = { created: 0, failures: [] };
     for (const params of paramsList) {

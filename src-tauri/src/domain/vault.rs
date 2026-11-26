@@ -13,9 +13,9 @@ pub use mine_core::domain::vault::{
 
 /// Compatibility of the complete derived read model, independent of app version.
 /// Change this key when schema or projection semantics cease to be compatible.
-pub const INDEX_GENERATION: &str = "schema-11-semantics-1";
+pub const INDEX_GENERATION: &str = "schema-12-semantics-1";
 
-/// A reduced size of a block's thumbnail.
+/// A reduced size of an element's thumbnail.
 ///
 /// `Micro` covers a 32-logical-pixel node or sidebar cell at double density;
 /// `Zoom` covers the graph's 100-pixel ceiling on the same screens. Both are
@@ -95,9 +95,9 @@ impl VaultLayout {
         }
     }
 
-    /// Directory new cards are written into.
-    pub fn cards_dir(&self) -> PathBuf {
-        self.write_dir(&self.write_layout.cards)
+    /// Directory new elements are written into.
+    pub fn elements_dir(&self) -> PathBuf {
+        self.write_dir(&self.write_layout.elements)
     }
 
     /// Directory new media files are written into.
@@ -115,20 +115,20 @@ impl VaultLayout {
         &self.root
     }
 
-    /// Slug for a newly created card with the given base name.
+    /// Slug for a newly created element with the given base name.
     ///
-    /// A card's identity is its vault-relative path, so the write layout is
+    /// An element's identity is its vault-relative path, so the write layout is
     /// applied here rather than at write time: `Cards/Note` under the standard
     /// layout, plain `Note` on a flat vault. Everything downstream — writing,
     /// indexing, resolving — keeps treating the slug as the path it always was.
-    pub fn new_card_slug(&self, name: &str) -> String {
-        self.write_layout.new_card_slug(name)
+    pub fn new_element_slug(&self, name: &str) -> String {
+        self.write_layout.new_element_slug(name)
     }
 
     /// Vault-relative stem a media file for `name` would occupy.
     ///
-    /// Media keeps a bare file name even when the card sits in a folder, so
-    /// this is the media folder joined to the name, not to the card's slug.
+    /// Media keeps a bare file name even when the element sits in a folder, so
+    /// this is the media folder joined to the name, not to the element's slug.
     pub fn new_media_stem(&self, name: &str) -> String {
         self.write_layout.new_media_stem(name)
     }
@@ -143,7 +143,7 @@ impl VaultLayout {
         self.media_dir().join(file_name)
     }
 
-    /// Path to a block's .md file: `root/<slug>.md`.
+    /// Path to an element's .md file: `root/<slug>.md`.
     ///
     /// `slug` is a vault-relative path without the `.md` extension. Root
     /// files keep the historical shape (`Note`), nested files use forward
@@ -151,19 +151,19 @@ impl VaultLayout {
     ///
     /// Panics in debug builds if slug fails validation.
     /// Call `validate_slug()` at IPC boundaries before using this.
-    pub fn block_path(&self, slug: &str) -> PathBuf {
+    pub fn element_path(&self, slug: &str) -> PathBuf {
         debug_assert!(
             validate_slug(slug).is_ok(),
-            "invalid slug passed to block_path: {:?}",
+            "invalid slug passed to element_path: {:?}",
             slug
         );
         self.root.join(format!("{}.md", slug))
     }
 
-    /// Path to a block's media file, named after the block and placed in the
+    /// Path to an element's media file, named after the element and placed in the
     /// configured media folder.
     ///
-    /// The file name is the block's base name, never its folder path: media is
+    /// The file name is the element's base name, never its folder path: media is
     /// referenced from frontmatter as a bare wikilink, so `Cards/Note` owns
     /// `Media/Note.jpg`, not `Media/Cards/Note.jpg`. On a flat vault the media
     /// folder is the root and this is the historical `root/<slug>.<ext>`.
@@ -258,7 +258,7 @@ impl VaultLayout {
     ///
     /// Panics in debug builds if slug fails validation.
     /// Call `validate_slug()` at IPC boundaries before using this.
-    /// Path to a reduced level of a block's thumbnail.
+    /// Path to a reduced level of an element's thumbnail.
     ///
     /// One 640px file used to serve the feed at 220px and both the graph and
     /// the sidebar at 32 — twenty times over by side, four hundred by decoded
@@ -286,9 +286,9 @@ impl VaultLayout {
     /// `<derived_root>/cache/thumbs/<media-stem>.jpg`.
     ///
     /// Unlike `thumb_path`, the key is a media filename (spaces, parens,
-    /// `(video 1)` suffixes), not a block slug, so no slug validation applies.
+    /// `(video 1)` suffixes), not an element slug, so no slug validation applies.
     /// Used for gallery video tiles where each video needs its own frame,
-    /// distinct from the block's representative `<slug>.jpg`.
+    /// distinct from the element's representative `<slug>.jpg`.
     pub fn media_thumb_path(&self, media_name: &str) -> PathBuf {
         // Drop the media extension; keep the rest verbatim (spaces, parens).
         let stem = media_name
@@ -337,11 +337,11 @@ impl VaultLayout {
         Ok(slug)
     }
 
-    /// Resolve a local media reference against the directory containing a block.
+    /// Resolve a local media reference against the directory containing an element.
     ///
     /// Frontmatter and Obsidian embeds are interpreted relative to their `.md`
     /// file first, then constrained to stay inside the vault.
-    pub fn resolve_local_reference(&self, block_slug: &str, reference: &str) -> Option<PathBuf> {
+    pub fn resolve_local_reference(&self, element_slug: &str, reference: &str) -> Option<PathBuf> {
         if reference.is_empty()
             || reference.starts_with("http://")
             || reference.starts_with("https://")
@@ -353,8 +353,8 @@ impl VaultLayout {
         if reference_path.is_absolute() {
             return None;
         }
-        let block_path = self.block_path(block_slug);
-        let base = block_path.parent().unwrap_or(self.root());
+        let element_path = self.element_path(element_slug);
+        let base = element_path.parent().unwrap_or(self.root());
         let resolved = normalize_join(base, reference_path)?;
         resolved.starts_with(&self.root).then_some(resolved)
     }
@@ -396,19 +396,19 @@ fn normalize_join(base: &Path, relative: &Path) -> Option<PathBuf> {
 }
 
 /// Compatibility adapter for callers that hold a native vault layout.
-pub fn resolve_card_name_conflict(
+pub fn resolve_element_name_conflict(
     layout: &VaultLayout,
     raw_name: &str,
     existing: &HashSet<String>,
 ) -> Result<String, VaultError> {
-    mine_core::domain::vault::resolve_card_name_conflict(layout.write_layout(), raw_name, existing)
+    mine_core::domain::vault::resolve_element_name_conflict(layout.write_layout(), raw_name, existing)
 }
 
 // ─── Names the user types ───────────────────────────────────────────────────
 
 /// Characters a note's name may not hold: `\` and NUL are not names on disk,
 /// and Obsidian cannot link to a note whose name holds `: # ^ | [ ]` (Mine
-/// links cards and collections by name, and such links would stop working).
+/// links elements and collections by name, and such links would stop working).
 pub const FORBIDDEN_NAME_CHARS: &[char] = &['\\', '\0', ':', '#', '^', '|', '[', ']'];
 
 /// The longest name the file system takes for one folder or file, in bytes.
@@ -416,7 +416,7 @@ pub const MAX_NAME_BYTES: usize = 255;
 
 const MARKDOWN_EXTENSION: &str = ".md";
 
-/// A name as the user typed it for a note (a card's file, a collection's
+/// A name as the user typed it for a note (an element's file, a collection's
 /// page): no spaces around it, no `.md` at its end, Unicode composed.
 pub fn normalize_typed_name(raw: &str) -> String {
     let trimmed = raw.trim();
@@ -429,7 +429,7 @@ pub fn normalize_typed_name(raw: &str) -> String {
 }
 
 /// Why `name` cannot name a note, or `None` when it can. One rule for every
-/// name the user types: a card's file name and a collection's name
+/// name the user types: an element's file name and a collection's name
 /// (05.10.2026). `name` comes from [`normalize_typed_name`]; a `/` in it
 /// separates folders. The reasons are read by the user, under the name.
 pub fn name_problem(name: &str) -> Option<&'static str> {
@@ -496,10 +496,10 @@ mod tests {
     // ── VaultLayout paths ───────────────────────────────────────────────
 
     #[test]
-    fn block_path() {
+    fn element_path() {
         // V1
         assert_eq!(
-            layout().block_path("sunset-tokyo"),
+            layout().element_path("sunset-tokyo"),
             PathBuf::from("/vault/sunset-tokyo.md")
         );
     }
@@ -564,7 +564,7 @@ mod tests {
     fn index_db_path() {
         assert_eq!(
             layout().index_db_path(),
-            PathBuf::from("/vault/.mine/indexes/schema-11-semantics-1/index.db")
+            PathBuf::from("/vault/.mine/indexes/schema-12-semantics-1/index.db")
         );
     }
 
@@ -639,7 +639,7 @@ mod tests {
         assert_eq!(layout.derived_root(), Path::new("/local-derived/vault-123"));
         assert_eq!(
             layout.index_db_path(),
-            PathBuf::from("/local-derived/vault-123/indexes/schema-11-semantics-1/index.db")
+            PathBuf::from("/local-derived/vault-123/indexes/schema-12-semantics-1/index.db")
         );
         assert_eq!(
             layout.legacy_index_db_path(),
@@ -725,7 +725,7 @@ mod tests {
         let layout = VaultLayout::new(dir.path().to_path_buf())
             .with_write_layout(VaultWriteLayout::standard());
 
-        assert_eq!(layout.new_card_slug("Note"), "Cards/Note");
+        assert_eq!(layout.new_element_slug("Note"), "Cards/Note");
         assert_eq!(
             layout.new_collection_slug("Каталоги"),
             "Collections/Каталоги"
@@ -742,7 +742,7 @@ mod tests {
         let layout =
             VaultLayout::new(dir.path().to_path_buf()).with_write_layout(VaultWriteLayout::flat());
 
-        assert_eq!(layout.new_card_slug("Note"), "Note");
+        assert_eq!(layout.new_element_slug("Note"), "Note");
         assert_eq!(
             layout.new_media_path("Note.jpg"),
             dir.path().join("Note.jpg")
@@ -754,12 +754,12 @@ mod tests {
     }
 
     #[test]
-    fn media_is_named_after_the_card_not_its_folder() {
+    fn media_is_named_after_the_element_not_its_folder() {
         let dir = tempfile::tempdir().unwrap();
         let layout = VaultLayout::new(dir.path().to_path_buf())
             .with_write_layout(VaultWriteLayout::standard());
 
-        // A card at `Cards/Note` owns `Media/Note.jpg`: the frontmatter
+        // An element at `Cards/Note` owns `Media/Note.jpg`: the frontmatter
         // reference is a bare wikilink, so nesting must not leak into it.
         assert_eq!(
             layout.media_path("Cards/Note", "jpg"),
@@ -770,7 +770,7 @@ mod tests {
     #[test]
     fn all_three_may_point_at_the_root() {
         let layout = VaultWriteLayout {
-            cards: String::new(),
+            elements: String::new(),
             media: "  ".to_string(),
             collections: "/".to_string(),
         }
@@ -783,7 +783,7 @@ mod tests {
     fn write_layout_cannot_escape_the_vault_or_hide() {
         for bad in ["../outside", "/etc", "Cards/../..", ".hidden"] {
             let result = VaultWriteLayout {
-                cards: bad.to_string(),
+                elements: bad.to_string(),
                 media: "Media".to_string(),
                 collections: "Collections".to_string(),
             }
@@ -795,46 +795,46 @@ mod tests {
     #[test]
     fn nested_write_folders_are_allowed() {
         let layout = VaultWriteLayout {
-            cards: "Mine/Cards".to_string(),
+            elements: "Mine/Cards".to_string(),
             media: "Mine/Media".to_string(),
             collections: "Mine/Collections".to_string(),
         }
         .validate()
         .unwrap();
-        assert_eq!(layout.cards, "Mine/Cards");
+        assert_eq!(layout.elements, "Mine/Cards");
     }
 
-    // ── resolve_card_name_conflict ──────────────────────────────────────
+    // ── resolve_element_name_conflict ──────────────────────────────────────
 
     fn standard_layout() -> VaultLayout {
         VaultLayout::new(PathBuf::from("/vault")).with_write_layout(VaultWriteLayout::standard())
     }
 
     #[test]
-    fn card_name_conflict_sees_a_card_that_lives_in_the_cards_folder() {
+    fn element_name_conflict_sees_an_element_that_lives_in_the_elements_folder() {
         // The bug this exists for: the vault holds `Cards/Inspora`, the name
         // asked for is `Inspora`, and a bare comparison finds nothing — so the
         // clipper kept the taken name and failed to create the file.
         let existing: HashSet<String> = ["Cards/Inspora".to_string()].into_iter().collect();
         assert_eq!(
-            resolve_card_name_conflict(&standard_layout(), "Inspora", &existing).unwrap(),
+            resolve_element_name_conflict(&standard_layout(), "Inspora", &existing).unwrap(),
             "Inspora (2)",
         );
     }
 
     #[test]
-    fn card_name_conflict_sees_the_media_file_named_after_the_card() {
-        // Media keeps a bare name in its own folder, so a free card path is not
+    fn element_name_conflict_sees_the_media_file_named_after_the_element() {
+        // Media keeps a bare name in its own folder, so a free element path is not
         // enough: the image would collide instead.
         let existing: HashSet<String> = ["Media/Inspora".to_string()].into_iter().collect();
         assert_eq!(
-            resolve_card_name_conflict(&standard_layout(), "Inspora", &existing).unwrap(),
+            resolve_element_name_conflict(&standard_layout(), "Inspora", &existing).unwrap(),
             "Inspora (2)",
         );
     }
 
     #[test]
-    fn card_name_conflict_keeps_counting_until_both_paths_are_free() {
+    fn element_name_conflict_keeps_counting_until_both_paths_are_free() {
         let existing: HashSet<String> = [
             "Cards/Shot".to_string(),
             "Cards/Shot (2)".to_string(),
@@ -843,22 +843,22 @@ mod tests {
         .into_iter()
         .collect();
         assert_eq!(
-            resolve_card_name_conflict(&standard_layout(), "Shot", &existing).unwrap(),
+            resolve_element_name_conflict(&standard_layout(), "Shot", &existing).unwrap(),
             "Shot (4)",
         );
     }
 
     #[test]
-    fn card_name_conflict_still_works_when_everything_sits_at_the_root() {
+    fn element_name_conflict_still_works_when_everything_sits_at_the_root() {
         let flat =
             VaultLayout::new(PathBuf::from("/vault")).with_write_layout(VaultWriteLayout::flat());
         let existing: HashSet<String> = ["Note".to_string()].into_iter().collect();
         assert_eq!(
-            resolve_card_name_conflict(&flat, "Note", &existing).unwrap(),
+            resolve_element_name_conflict(&flat, "Note", &existing).unwrap(),
             "Note (2)",
         );
         assert_eq!(
-            resolve_card_name_conflict(&flat, "Fresh", &existing).unwrap(),
+            resolve_element_name_conflict(&flat, "Fresh", &existing).unwrap(),
             "Fresh",
         );
     }

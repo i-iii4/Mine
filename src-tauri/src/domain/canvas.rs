@@ -2,14 +2,14 @@
 //! of the space (SPEC_DEEP_AUDIT.md, Н5, Е5.6).
 //!
 //! Pure: the caller reads the canvas and resolves what it names. A canvas is
-//! a JSON object whose `nodes` hold the cards on the board. Three kinds name
+//! a JSON object whose `nodes` hold the elements on the board. Three kinds name
 //! a file: a file node by its `file`, a group by its `background` image, and
 //! a text node by the links and embeds of its Markdown `text`. Links, edges
 //! and anything unknown name none.
 
 use serde_json::Value;
 
-use crate::domain::block::{iter_file_references, FileReference};
+use crate::domain::element::{iter_file_references, FileReference};
 
 /// The files one canvas names.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

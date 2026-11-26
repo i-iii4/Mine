@@ -17,16 +17,16 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::domain::block::{compute_body_hash, BlockType, ParsedMarkdownBlock};
+use crate::domain::element::{compute_body_hash, FrontmatterType, ParsedElementFile};
 use crate::domain::markdown::toggle_task_marker;
 use crate::domain::vault::VaultLayout;
-use crate::storage::index::IndexedBlock;
+use crate::storage::index::IndexedElement;
 use crate::storage::note_write::{self, NoteWriteRefusal, ReadNote, WritableNote};
-use crate::storage::derived_preview::{self, WrittenCardPictures};
+use crate::storage::derived_preview::{self, WrittenElementPictures};
 
 // What the tests below name from this module's scope.
 #[cfg(test)]
-use crate::domain::block::parse_markdown_document;
+use crate::domain::element::parse_markdown_document;
 #[cfg(test)]
 use crate::storage::note_write::hooks;
 #[cfg(test)]
@@ -44,7 +44,7 @@ const OPERATION: &str = "toggle_task_item";
 /// What the reading view sends to toggle one task (Ч12.3).
 #[derive(Debug, Clone, Deserialize, specta::Type)]
 pub struct ToggleTaskItemParams {
-    /// The open card.
+    /// The open element.
     pub source_slug: String,
     /// `body_hash` of the body the reader saw.
     pub source_body_hash: String,
@@ -117,12 +117,12 @@ impl TaskToggleError {
     }
 }
 
-/// A toggled task: the card as the index holds it now, and what the write
-/// did to its pictures (`None` when the card left the index meanwhile).
+/// A toggled task: the element as the index holds it now, and what the write
+/// did to its pictures (`None` when the element left the index meanwhile).
 #[derive(Debug)]
 pub struct ToggledTask {
-    pub block: IndexedBlock,
-    pub pictures: Option<WrittenCardPictures>,
+    pub element: IndexedElement,
+    pub pictures: Option<WrittenElementPictures>,
 }
 
 /// Toggle the task `params` names in the note of the space `vault` and
@@ -157,18 +157,18 @@ pub fn toggle_task_item(
     )
     .map_err(refused)?;
     // The watcher drops the write as Mine's own and the write moved the
-    // source stamp: the card's pictures are made here (SPEC_THUMBNAILS.md,
+    // source stamp: the element's pictures are made here (SPEC_THUMBNAILS.md,
     // «Свои записи Mine»).
-    let pictures = derived_preview::refresh_written_card(conn, vault, &published.block.slug)
+    let pictures = derived_preview::refresh_written_element(conn, vault, &published.element.slug)
         .unwrap_or_else(|error| {
             log::warn!(
                 "task of '{}' written, its pictures not made: {error:#}",
-                published.block.slug
+                published.element.slug
             );
             None
         });
     Ok(ToggledTask {
-        block: published.indexed,
+        element: published.indexed,
         pictures,
     })
 }
@@ -181,7 +181,7 @@ struct ToggledNote {
     /// The same text with the one state byte changed.
     toggled: String,
     /// `toggled` read the way reconciliation reads the file.
-    written: ParsedMarkdownBlock,
+    written: ParsedElementFile,
 }
 
 /// Read `note` and toggle the task `params` names in its body, when the body
@@ -194,14 +194,14 @@ fn toggled_note(
     let slug = params.source_slug.as_str();
     let read = note_write::read_note(vault, &note.path)
         .map_err(|refusal| TaskToggleError::refused(refusal, slug))?;
-    if read.parsed.block.frontmatter.block_type == BlockType::Channel {
-        // A collection page is no card: its row is a collection's, and the
+    if read.parsed.element.frontmatter.frontmatter_type == FrontmatterType::Channel {
+        // A collection page is no element: its row is a collection's, and the
         // reading view never shows it.
         return Err(TaskToggleError::internal(format!(
             "'{slug}' is a collection page, not an element"
         )));
     }
-    let body = read.parsed.block.body.as_str();
+    let body = read.parsed.element.body.as_str();
     if compute_body_hash(body) != params.source_body_hash.trim() {
         return Err(TaskToggleError::StaleBody {
             source_slug: slug.to_string(),
@@ -243,7 +243,7 @@ fn refusal(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::DateTime;
+    use crate::domain::element::DateTime;
     use crate::storage::db;
     use crate::storage::index;
     use std::os::unix::fs::PermissionsExt;
@@ -271,7 +271,7 @@ mod tests {
 
     /// Write `content` as the note `slug` and index it as reconciliation does.
     fn note(space: &Space, slug: &str, content: &str) -> PathBuf {
-        let path = space.vault.block_path(slug);
+        let path = space.vault.element_path(slug);
         std::fs::write(&path, content).unwrap();
         let parsed = parse_markdown_document(
             slug,
@@ -279,9 +279,9 @@ mod tests {
             DateTime::new("2026-10-18T00:00:00Z").unwrap(),
         )
         .unwrap();
-        index::upsert_block_with_diagnostics(
+        index::upsert_element_with_diagnostics(
             &space.conn,
-            &parsed.block,
+            &parsed.element,
             Some(space.vault.root()),
             Some(parsed.origin.as_str()),
             parsed.index_warning.as_deref(),
@@ -292,7 +292,7 @@ mod tests {
 
     /// The body the index holds for `slug`.
     fn indexed_body(space: &Space, slug: &str) -> String {
-        index::get_block(&space.conn, slug).unwrap().unwrap().body
+        index::get_element(&space.conn, slug).unwrap().unwrap().body
     }
 
     fn params(slug: &str, body: &str, item_start: usize, checked: bool) -> ToggleTaskItemParams {
@@ -348,13 +348,13 @@ mod tests {
         assert_eq!(changed_bytes(&before, &after), [state]);
         assert_eq!(after[state], b' ');
         let new_body = body.replacen("- [x] child", "- [ ] child", 1);
-        assert_eq!(toggled.block.body, new_body);
+        assert_eq!(toggled.element.body, new_body);
         assert_eq!(
-            toggled.block.body_hash.as_deref(),
+            toggled.element.body_hash.as_deref(),
             Some(compute_body_hash(&new_body).as_str())
         );
         assert_eq!(indexed_body(&space, "Tasks"), new_body);
-        assert_eq!(toggled.pictures, Some(WrittenCardPictures { changed: true, is_text: true }));
+        assert_eq!(toggled.pictures, Some(WrittenElementPictures { changed: true, is_text: true }));
         assert_eq!(folder_names(&path), ["Tasks.md"]);
 
         toggle_task_item(
@@ -535,7 +535,7 @@ mod tests {
     }
 
     /// Ч12.3: a note that is gone is reported as gone, and a collection page
-    /// is no card to toggle.
+    /// is no element to toggle.
     #[test]
     fn a_missing_note_or_a_collection_page_writes_nothing() {
         let space = space();
@@ -551,7 +551,7 @@ mod tests {
         );
 
         let page = "---\ntype: channel\n---\n- [ ] a\n";
-        let path = space.vault.block_path("Reading");
+        let path = space.vault.element_path("Reading");
         std::fs::write(&path, page).unwrap();
         let error = toggle_task_item(
             &space.conn,

@@ -1269,7 +1269,7 @@ mod tests {
         std::fs::write(directory.path().join("A/same.jpg"), b"same bytes").unwrap();
         std::fs::write(directory.path().join("B/same.jpg"), b"same bytes").unwrap();
         std::fs::write(
-            directory.path().join("A/Card.md"),
+            directory.path().join("A/Element.md"),
             "---\nfile: \"[[A/same.jpg]]\"\n---\n",
         )
         .unwrap();
@@ -1282,7 +1282,7 @@ mod tests {
         .unwrap();
         reconcile(&vault).unwrap();
         assert_eq!(
-            bound_frontmatter_target(&vault, "A/Card", "original.jpg").unwrap(),
+            bound_frontmatter_target(&vault, "A/Element", "original.jpg").unwrap(),
             Some(Some(directory.path().join("Moved/original.jpg")))
         );
     }
@@ -1292,7 +1292,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(directory.path().to_path_buf());
         std::fs::write(
-            directory.path().join("Card.md"),
+            directory.path().join("Element.md"),
             "---\nfile: \"[[later.jpg]]\"\n---\n",
         )
         .unwrap();
@@ -1305,7 +1305,7 @@ mod tests {
         std::fs::rename(directory.path().join("later.jpg"), &moved).unwrap();
         reconcile(&vault).unwrap();
         assert_eq!(
-            bound_frontmatter_target(&vault, "Card", "renamed.jpg").unwrap(),
+            bound_frontmatter_target(&vault, "Element", "renamed.jpg").unwrap(),
             Some(Some(moved))
         );
     }
@@ -1315,7 +1315,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(directory.path().to_path_buf());
         std::fs::write(
-            directory.path().join("Card.md"),
+            directory.path().join("Element.md"),
             "---\nfile: \"[[photo.jpg]]\"\n---\n",
         )
         .unwrap();
@@ -1328,7 +1328,7 @@ mod tests {
         let source_id = manifest
             .files
             .iter()
-            .find(|entry| entry.path == "Card.md")
+            .find(|entry| entry.path == "Element.md")
             .unwrap()
             .id
             .clone();
@@ -1343,11 +1343,11 @@ mod tests {
         write_manifest(&vault, &manifest).unwrap();
 
         reconcile(&vault).unwrap();
-        assert!(std::fs::read_to_string(directory.path().join("Card.md"))
+        assert!(std::fs::read_to_string(directory.path().join("Element.md"))
             .unwrap()
             .contains("[[renamed.jpg]]"));
         assert_eq!(
-            bound_frontmatter_target(&vault, "Card", "renamed.jpg").unwrap(),
+            bound_frontmatter_target(&vault, "Element", "renamed.jpg").unwrap(),
             Some(Some(moved))
         );
     }
@@ -1356,7 +1356,7 @@ mod tests {
     fn replays_after_source_rewrite_before_manifest_key_update() {
         let directory = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(directory.path().to_path_buf());
-        let source = directory.path().join("Card.md");
+        let source = directory.path().join("Element.md");
         std::fs::write(&source, "---\nfile: \"[[photo.jpg]]\"\n---\n").unwrap();
         std::fs::write(directory.path().join("photo.jpg"), b"original").unwrap();
         reconcile(&vault).unwrap();
@@ -1367,7 +1367,7 @@ mod tests {
         let source_id = manifest
             .files
             .iter()
-            .find(|entry| entry.path == "Card.md")
+            .find(|entry| entry.path == "Element.md")
             .unwrap()
             .id
             .clone();
@@ -1400,14 +1400,14 @@ mod tests {
             recovered
                 .files
                 .iter()
-                .find(|entry| entry.path == "Card.md")
+                .find(|entry| entry.path == "Element.md")
                 .unwrap()
                 .id,
             source_id
         );
         assert!(recovered.pending_revisions.is_empty());
         assert_eq!(
-            bound_frontmatter_target(&vault, "Card", "renamed.jpg").unwrap(),
+            bound_frontmatter_target(&vault, "Element", "renamed.jpg").unwrap(),
             Some(Some(moved))
         );
     }
@@ -1416,7 +1416,7 @@ mod tests {
     fn enrollment_rejects_unreadable_required_markdown() {
         let directory = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(directory.path().to_path_buf());
-        let source = directory.path().join("Card.md");
+        let source = directory.path().join("Element.md");
         std::fs::write(&source, [0xff, 0xfe]).unwrap();
         assert!(enroll_capture(&vault, &source).is_err());
     }
@@ -1478,12 +1478,12 @@ mod tests {
 
     #[test]
     fn stale_history_cannot_disambiguate_a_current_bare_link() {
-        use crate::domain::block::{InlineMediaReference, InlineMediaSyntax};
+        use crate::domain::element::{InlineMediaReference, InlineMediaSyntax};
         let directory = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(directory.path().to_path_buf());
         std::fs::create_dir_all(directory.path().join("A")).unwrap();
         std::fs::create_dir_all(directory.path().join("B")).unwrap();
-        let source = directory.path().join("A/Card.md");
+        let source = directory.path().join("A/Element.md");
         let a = directory.path().join("A/photo.jpg");
         let b = directory.path().join("B/photo.jpg");
         std::fs::write(&source, "---\nfile: \"[[photo.jpg]]\"\n---\n![[photo.jpg]]").unwrap();
@@ -1494,7 +1494,7 @@ mod tests {
         let source_id = manifest
             .files
             .iter()
-            .find(|entry| entry.path == "A/Card.md")
+            .find(|entry| entry.path == "A/Element.md")
             .unwrap()
             .id
             .clone();
@@ -1526,13 +1526,13 @@ mod tests {
         });
         write_manifest(&vault, &manifest).unwrap();
         assert_eq!(
-            crate::storage::media_refs::resolve_frontmatter_media(&vault, "A/Card", "photo.jpg"),
+            crate::storage::media_refs::resolve_frontmatter_media(&vault, "A/Element", "photo.jpg"),
             None
         );
         assert_eq!(
             crate::storage::media_refs::resolve_inline_media(
                 &vault,
-                "A/Card",
+                "A/Element",
                 &InlineMediaReference {
                     source: "photo.jpg".into(),
                     syntax: InlineMediaSyntax::ObsidianEmbed,
@@ -1541,15 +1541,15 @@ mod tests {
             None
         );
         assert_eq!(
-            crate::storage::media_refs::resolve_indexed_media(&vault, "A/Card", "photo.jpg"),
+            crate::storage::media_refs::resolve_indexed_media(&vault, "A/Element", "photo.jpg"),
             None
         );
         assert_eq!(
-            crate::storage::media_refs::resolve_frontmatter_media(&vault, "A/Card", "A/photo.jpg"),
+            crate::storage::media_refs::resolve_frontmatter_media(&vault, "A/Element", "A/photo.jpg"),
             Some(a)
         );
         assert_eq!(
-            crate::storage::media_refs::resolve_frontmatter_media(&vault, "A/Card", "B/photo.jpg"),
+            crate::storage::media_refs::resolve_frontmatter_media(&vault, "A/Element", "B/photo.jpg"),
             Some(b)
         );
         reconcile(&vault).unwrap();
@@ -1577,7 +1577,7 @@ mod tests {
             directory.path().to_path_buf(),
             derived.path().to_path_buf(),
         );
-        std::fs::write(directory.path().join("Card.md"), "---\nfile: \"[[photo.jpg]]\"\n---\n![[photo.jpg]]").unwrap();
+        std::fs::write(directory.path().join("Element.md"), "---\nfile: \"[[photo.jpg]]\"\n---\n![[photo.jpg]]").unwrap();
         std::fs::write(directory.path().join("photo.jpg"), b"picture").unwrap();
         std::fs::write(directory.path().join("Plain.md"), "Nothing linked.").unwrap();
         (directory, derived, vault)
@@ -1656,11 +1656,11 @@ mod tests {
         std::fs::create_dir_all(directory.path().join("Nested")).unwrap();
         std::fs::write(directory.path().join("Design.md"), "---\ntype: article\n---\nroot").unwrap();
         std::fs::write(directory.path().join("Nested/Design.md"), "---\ntype: article\n---\nnested").unwrap();
-        let source = directory.path().join("Card.md");
+        let source = directory.path().join("Element.md");
         std::fs::write(&source, "---\ntype: article\n---\n[[Design]]").unwrap();
         reconcile(&vault).unwrap();
         let mut manifest = read_manifest(&vault).unwrap();
-        let source_id = manifest.files.iter().find(|entry| entry.path == "Card.md").unwrap().id.clone();
+        let source_id = manifest.files.iter().find(|entry| entry.path == "Element.md").unwrap().id.clone();
         let nested_id = manifest.files.iter().find(|entry| entry.path == "Nested/Design.md").unwrap().id.clone();
         manifest.bindings.retain(|binding| !(binding.source_id == source_id && binding.reference == "Design"));
         manifest.bindings.push(Binding { source_id, reference: "Design".into(), syntax: ReferenceSyntax::Wikilink, target_id: nested_id });
@@ -1713,7 +1713,7 @@ mod tests {
 
     /// The set of the reconcile's limits (AUDIT_PERFORMANCE.md, Б4): 10 000
     /// notes of about 3 KB of prose, 30 MB in all, in the layout of three
-    /// folders. Half are picture cards with a file of their own, a quarter
+    /// folders. Half are picture elements with a file of their own, a quarter
     /// links with a thumbnail, the rest articles, every third of them with a
     /// picture in its text; a note is in up to three of 100 collections.
     const TIMED_NOTES: usize = 10_000;

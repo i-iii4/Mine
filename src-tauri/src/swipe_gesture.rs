@@ -309,7 +309,7 @@ mod imp {
             let decision = recognizer.borrow_mut().page_answered(gesture, over_scroller);
             apply(&app, decision);
         });
-        // SAFETY: a live WKWebView on the main thread; WebKit copies the block
+        // SAFETY: a live WKWebView on the main thread; WebKit copies the closure
         // and calls it once on the main thread, so it needs no `Send`.
         let () = unsafe { msg_send![&*page, evaluateJavaScript: &*script, completionHandler: &*answered] };
     }
@@ -353,7 +353,7 @@ mod imp {
             );
         }
 
-        // The monitor lives for the process; AppKit keeps the block alive.
+        // The monitor lives for the process; AppKit keeps the closure alive.
         std::mem::forget(handler);
     }
 }

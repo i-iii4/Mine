@@ -5,7 +5,7 @@ import "./pageTitle.js";
 const { hasNameText, withoutSiteName, choosePageTitle } = globalThis.MinePageTitle;
 
 // The same cases as `a_title_of_separators_alone_names_nothing` in
-// mine-core/src/domain/block.rs: the clipper and the save core read a name by
+// mine-core/src/domain/element.rs: the clipper and the save core read a name by
 // one rule (SPEC_CLIPPER.md, «Название страницы»).
 const PLACEHOLDERS = ["-", " - ", "|", "—", "– | –", "...", "…", "・", "－", "｜", "·", "•", "»", "* * *",
   "\u200B", "\u00A0-\u00A0", ""];

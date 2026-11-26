@@ -5,17 +5,17 @@ import {
   NOTHING_LEFT_TO_DELETE,
   type DeleteSelectionPending,
 } from "./DeleteSelectedCardsDialog";
-import type { DeleteBlockMedia, DeleteBlocksPlan } from "@/types";
+import type { DeleteElementMedia, DeleteElementsPlan } from "@/types";
 
-const PHOTO: DeleteBlockMedia = { path: "Media/photo.jpg", file_name: "photo.jpg", kind: "image", referenced_by: ["one", "two"] };
-const CLIP: DeleteBlockMedia = { path: "Media/clip.mp4", file_name: "clip.mp4", kind: "video", referenced_by: ["two"] };
-const COVER: DeleteBlockMedia = { path: "Media/cover.jpg", file_name: "cover.jpg", kind: "image", referenced_by: ["Reader"] };
+const PHOTO: DeleteElementMedia = { path: "Media/photo.jpg", file_name: "photo.jpg", kind: "image", referenced_by: ["one", "two"] };
+const CLIP: DeleteElementMedia = { path: "Media/clip.mp4", file_name: "clip.mp4", kind: "video", referenced_by: ["two"] };
+const COVER: DeleteElementMedia = { path: "Media/cover.jpg", file_name: "cover.jpg", kind: "image", referenced_by: ["Reader"] };
 
 function planWith(
   slugs: string[],
-  unused: DeleteBlockMedia[] = [],
-  shared: DeleteBlockMedia[] = [],
-): DeleteBlocksPlan {
+  unused: DeleteElementMedia[] = [],
+  shared: DeleteElementMedia[] = [],
+): DeleteElementsPlan {
   return {
     slugs,
     markdown_files: slugs.map((slug) => `${slug}.md`),
@@ -25,7 +25,7 @@ function planWith(
 }
 
 function renderWindow(
-  plan: DeleteBlocksPlan | null,
+  plan: DeleteElementsPlan | null,
   {
     error = null,
     pending = null,

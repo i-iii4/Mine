@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { lightBlockContentEqual, reconcileBlocks } from "./blockIdentity";
 import { lightBlock } from "@/test/blocks";
 
-function makeBlock(id: number, overrides: Partial<LightBlock> = {}): LightBlock {
+function makeBlock(id: number, overrides: Partial<LightElement> = {}): LightElement {
   return lightBlock({
     id,
     slug: `block-${id}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: `Block ${id}`,
     url: null,
     media_file: null,
@@ -195,13 +195,13 @@ describe("lightBlockContentEqual and a card's collections (02.10.2026)", () => {
 // right only while a card that did not change stays the same object and a
 // card that changed is a new one, whatever of the row changed.
 describe("the condition of the cache kept by the card's row (15.11.2026)", () => {
-  // Every field of a row, each with a value: a field added to `LightBlock`
+  // Every field of a row, each with a value: a field added to `LightElement`
   // has to be named here, or this file does not type-check.
-  const ROW: Required<LightBlock> = {
+  const ROW: Required<LightElement> = {
     id: 7,
     slug: "row",
-    block_type: "article",
-    card_kind: "article",
+    frontmatter_type: "article",
+    element_kind: "article",
     title: "Title",
     content_heading: "Heading",
     display_title: "Display",
@@ -233,11 +233,11 @@ describe("the condition of the cache kept by the card's row (15.11.2026)", () =>
     },
   };
   // The same fields, each with another value.
-  const CHANGED: Required<LightBlock> = {
+  const CHANGED: Required<LightElement> = {
     id: 8,
     slug: "row-renamed",
-    block_type: "link",
-    card_kind: "link",
+    frontmatter_type: "link",
+    element_kind: "link",
     title: "Another title",
     content_heading: "Another heading",
     display_title: "Another display",
@@ -261,11 +261,11 @@ describe("the condition of the cache kept by the card's row (15.11.2026)", () =>
     collections: ["two", "one"],
     search_match: null,
   };
-  const row = (): Required<LightBlock> => structuredClone(ROW);
-  const fields = Object.keys(ROW) as (keyof LightBlock)[];
+  const row = (): Required<LightElement> => structuredClone(ROW);
+  const fields = Object.keys(ROW) as (keyof LightElement)[];
 
   it("names every field of a row", () => {
-    expect(fields.sort()).toEqual((Object.keys(CHANGED) as (keyof LightBlock)[]).sort());
+    expect(fields.sort()).toEqual((Object.keys(CHANGED) as (keyof LightElement)[]).sort());
     for (const field of fields) expect(CHANGED[field]).not.toEqual(ROW[field]);
   });
 

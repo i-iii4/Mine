@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import type { GridSnapshot, LightBlock, SearchMatch, TabLocation } from "@/types";
+import type { GridSnapshot, LightElement, SearchMatch, TabLocation } from "@/types";
 import {
   SearchOverlay,
   SEARCH_OVERLAY_MIN_QUERY_CHARS,
@@ -34,7 +34,7 @@ vi.mock("@/lib/commands", () => ({
     return {
       generation: grid.generation,
       search_generation: 1,
-      blocks: grid.blocks,
+      elements: grid.elements,
       has_more: grid.has_more,
       next_cursor: null,
       cursor_reset: false,
@@ -48,7 +48,7 @@ vi.mock("@/lib/commands", () => ({
 }));
 
 vi.mock("@/components/Card", () => ({
-  ReadOnlyCardPreview: ({ block, shadow }: { block: LightBlock; shadow?: string }) => (
+  ReadOnlyCardPreview: ({ block, shadow }: { block: LightElement; shadow?: string }) => (
     <div data-testid="overlay-preview" data-preview-shadow={shadow}>card {block.slug}</div>
   ),
 }));
@@ -80,12 +80,12 @@ vi.mock("@/components/CollectionPicker", () => ({
   ),
 }));
 
-function makeBlock(id: number, slug: string, overrides: Partial<LightBlock> = {}): LightBlock {
+function makeBlock(id: number, slug: string, overrides: Partial<LightElement> = {}): LightElement {
   return lightBlock({
     id,
     slug,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: `Title ${slug}`,
     url: null,
     media_file: null,
@@ -111,11 +111,11 @@ function bodyMatch(excerpt: string, ranges: SearchMatch["ranges"]): SearchMatch 
 }
 
 function snapshot(
-  blocks: LightBlock[],
+  blocks: LightElement[],
   total = blocks.length,
   hasMore = false,
 ): GridSnapshot {
-  return { generation: 1, blocks, total_blocks: total, has_more: hasMore };
+  return { generation: 1, elements: blocks, total_elements: total, has_more: hasMore };
 }
 
 function renderOverlay(props: Partial<Parameters<typeof SearchOverlay>[0]> = {}) {
@@ -398,7 +398,7 @@ describe("SearchOverlay", () => {
     listGridBlocksMock.mockResolvedValue(snapshot([
       makeBlock(1, "alpha"),
       makeBlock(2, "Cards/Шуховская башня", { preview_text: "Шуховская башня гиперболоидная сетка" }),
-      makeBlock(3, "Cards/1.0 (5)", { preview_text: null, card_kind: "media", block_type: "image" }),
+      makeBlock(3, "Cards/1.0 (5)", { preview_text: null, element_kind: "media", frontmatter_type: "image" }),
     ]));
     renderOverlay({ query: "alpha" });
 
@@ -1310,7 +1310,7 @@ describe("SearchOverlay preview column", () => {
     return document.querySelector("[data-search-overlay-preview-column]");
   }
 
-  async function renderResults(blocks: LightBlock[]) {
+  async function renderResults(blocks: LightElement[]) {
     listGridBlocksMock.mockResolvedValue(snapshot(blocks));
     const utils = renderOverlay({ query: "al" });
     await waitFor(() => {
@@ -1444,7 +1444,7 @@ describe("SearchOverlay by the input", () => {
 describe("SearchOverlay answers to the typed text", () => {
   interface Asked {
     query: string;
-    answer: (blocks: LightBlock[]) => void;
+    answer: (blocks: LightElement[]) => void;
     fail: (error: unknown) => void;
   }
   let asked: Asked[];

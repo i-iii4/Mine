@@ -15,7 +15,7 @@ use fs2::FileExt;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::domain::block::{parse_markdown_document, DateTime};
+use crate::domain::element::{parse_markdown_document, DateTime};
 use crate::domain::vault::VaultLayout;
 use crate::storage::icloud_conflicts::ConflictsHelper;
 use crate::storage::mine_file_copy::{self, FileStamp};
@@ -811,16 +811,16 @@ pub fn clear_page_positions(
 /// for the next pass (in iCloud, changed since read, properties that cannot
 /// take the change, or a result that would change anything else).
 fn clear_page_position(conn: &Connection, vault: &VaultLayout, tag: &str, slug: &str) -> anyhow::Result<bool> {
-    let path = vault.block_path(slug);
+    let path = vault.element_path(slug);
     if cloud_files::is_content_offloaded(&path) {
         log::info!("collection page {} is in iCloud; its position stays for now", path.display());
         return Ok(false);
     }
-    let (read_slug, content) = files::read_block_file(vault, &path)?;
+    let (read_slug, content) = files::read_element_file(vault, &path)?;
     #[cfg(test)]
     test_seam::after_page_read(&path);
     let fallback = DateTime::new("1970-01-01T00:00:00Z").map_err(|error| anyhow::anyhow!("{error}"))?;
-    let before = parse_markdown_document(&read_slug, &content, fallback.clone())?.block;
+    let before = parse_markdown_document(&read_slug, &content, fallback.clone())?.element;
     if before.frontmatter.position.is_none() {
         // Cleared elsewhere meanwhile: only the index is behind.
         conn.execute("UPDATE channels SET legacy_position = NULL WHERE tag = ?1", [tag])?;
@@ -828,7 +828,7 @@ fn clear_page_position(conn: &Connection, vault: &VaultLayout, tag: &str, slug: 
     }
     let mut after = before.clone();
     after.frontmatter.position = None;
-    let Ok(patched) = crate::domain::source_patch::apply_block_changes(&content, &before, &after) else {
+    let Ok(patched) = crate::domain::source_patch::apply_element_changes(&content, &before, &after) else {
         log::warn!("the properties of {} cannot take the change; its position stays", path.display());
         return Ok(false);
     };
@@ -864,7 +864,7 @@ fn only_position_differs(source: &str, patched: &str, slug: &str, fallback: &Dat
     if verify_other_properties(source, patched, &["position"]).is_err() || body_of(source) != body_of(patched) {
         return false;
     }
-    let read = |text: &str| parse_markdown_document(slug, text, fallback.clone()).ok().map(|parsed| parsed.block);
+    let read = |text: &str| parse_markdown_document(slug, text, fallback.clone()).ok().map(|parsed| parsed.element);
     let (Some(mut before), Some(after)) = (read(source), read(patched)) else {
         return false;
     };

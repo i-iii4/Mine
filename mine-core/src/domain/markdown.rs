@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use crate::domain::block::{
+use crate::domain::element::{
     inline_media_spans_outside_code, markdown_image_source, InlineMediaReference,
     InlineMediaSyntax,
 };

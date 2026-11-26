@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MembershipAnswer } from "@/components/CollectionPicker";
 import { errorMessage } from "@/lib/errorMessage";
 import { patchTagLookup, scheduleAfterOptimisticUiUpdate } from "@/lib/groupSelection";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 interface GroupSelectionMenuActionsInput {
-  selectedBlocks: readonly LightBlock[];
+  selectedBlocks: readonly LightElement[];
   currentTag?: string;
   onLoadBlockTags: (slugs: string[]) => Promise<Map<string, string[]>>;
   onBatchSetTag: (slugs: string[], tag: string, connected: boolean) => MembershipAnswer;

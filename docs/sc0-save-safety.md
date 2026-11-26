@@ -84,8 +84,8 @@ Playwright заполнить не может. Без окна такой сте
 
 | Клиент | Текущий владелец создания/записи | Граница, которую нельзя потерять |
 |---|---|---|
-| Host | `native_host::handle_save_block`; общий Rust serializer, собственный сборщик | Новая карточка не должна зависеть от доступности индекса; сейчас DB всё ещё открывается до записи |
-| Desktop | `commands::blocks::create_block` → `persist_new_block` | `StagedSourceMutation` содержит runtime rollback с SQLite; это не долговечный журнал аварий |
+| Host | `native_host::handle_save_element`; общий Rust serializer, собственный сборщик | Новая карточка не должна зависеть от доступности индекса; сейчас DB всё ещё открывается до записи |
+| Desktop | `commands::blocks::create_element` → `persist_new_element` | `StagedSourceMutation` содержит runtime rollback с SQLite; это не долговечный журнал аварий |
 | CLI create/структурные изменения | Свой сборщик + desktop/storage helpers | Известный vault, текущие guards, dry-run и rollback |
 | CLI поля/body/membership | Текстовые patchers + backup + atomic replace | Чужие frontmatter-поля и существующие media refs; последующий best-effort reindex |
 | MCP | Tools → CLI argv → `cli::run` | API уже содержит мутации; только читающие вызовы остаются без записи |

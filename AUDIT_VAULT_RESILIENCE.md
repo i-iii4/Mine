@@ -24,7 +24,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 4. **Запись — в корень.** Все новые файлы (карточки из клиппера, карточки из
    приложения, новые документы коллекций) создаются как `root/<имя>.md`
    (код: `domain/vault.rs:58`, `commands/channels.rs:231` — fallback
-   `block_path`, `bin/native_host.rs:750`).
+   `element_path`, `bin/native_host.rs:750`).
 
 Раскладка `Collections/Cards/Media` на 12.08.2026 была конвенцией разового
 миграционного CLI (`migrate-vault-layout`, удалён 16.10.2026, решение

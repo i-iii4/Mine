@@ -21,7 +21,7 @@ const PICKER: MenuSpec = {
     id: "connect.picker",
     widget: {
       kind: "collection_picker",
-      card: "card",
+      element: "card",
       selected: ["Web"],
       collections: [{ name: "Web", count: 3 }, { name: "Read", count: 1 }],
       current: null,
@@ -184,7 +184,7 @@ describe("a selection's menu", () => {
             id: "connect.picker",
             widget: {
               kind: "batch_collection_picker",
-              cards: ["one", "two"],
+              elements: ["one", "two"],
               in_all: ["Web"],
               collections: [{ name: "Web", count: 3 }, { name: "Read", count: 1 }],
             },
@@ -220,8 +220,8 @@ describe("a selection's menu", () => {
     fireEvent.click(screen.getByText("Read"));
     await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(2));
     expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
-      { kind: "widget", id: "connect.picker", action: { kind: "connect_cards", collection: "Web", connected: false } },
-      { kind: "widget", id: "connect.picker", action: { kind: "connect_cards", collection: "Read", connected: true } },
+      { kind: "widget", id: "connect.picker", action: { kind: "connect_elements", collection: "Web", connected: false } },
+      { kind: "widget", id: "connect.picker", action: { kind: "connect_elements", collection: "Read", connected: true } },
     ]);
   });
 });
@@ -282,13 +282,13 @@ describe("an open card's menus", () => {
     await waitFor(() => expect(dispatch).toHaveBeenCalledWith({
       kind: "widget",
       id: "create.picker",
-      action: { kind: "create_card", collection: null, new_collection: false },
+      action: { kind: "create_element", collection: null, new_collection: false },
     }));
     fireEvent.click(screen.getByText("Web"));
     await waitFor(() => expect(dispatch).toHaveBeenLastCalledWith({
       kind: "widget",
       id: "create.picker",
-      action: { kind: "create_card", collection: "Web", new_collection: false },
+      action: { kind: "create_element", collection: "Web", new_collection: false },
     }));
     // The menu stays: the page the menu came from decides when it goes.
     expect(screen.getByPlaceholderText("Search collections...")).toBeTruthy();
@@ -304,7 +304,7 @@ describe("an open card's menus", () => {
     await waitFor(() => expect(dispatch).toHaveBeenCalledWith({
       kind: "widget",
       id: "create.picker",
-      action: { kind: "create_card", collection: "Later", new_collection: true },
+      action: { kind: "create_element", collection: "Later", new_collection: true },
     }));
     expect((await screen.findByRole("alert")).textContent).toBe("The note changed. Select the text again.");
     // The query stays for another try.

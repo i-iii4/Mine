@@ -74,7 +74,7 @@ model, что обычная лента, в одном SQLite snapshot.
    проецируется как при проходе по пространству: строка и отпечаток
    источника вместе (`reconcile::project_source_path`). Следующий проход не
    находит в заметке ничего нового.
-2. Сразу после публикации `derived_preview::refresh_written_card` делает
+2. Сразу после публикации `derived_preview::refresh_written_element` делает
    картинки карточки по новой строке: план превью сверяется с отпечатком и
    при его смене строится заново целиком, плитки и главное превью с
    уровнями; миниатюра следует за ним, в том числе текстовая заглушка
@@ -93,12 +93,12 @@ model, что обычная лента, в одном SQLite snapshot.
 
 Команды: `save_note_body` (по отложенной задаче превью, SPEC_EDITING.md,
 Л3.3, шаг 8), `toggle_task_item`, `delete_media_asset`,
-`remove_media_asset_from_card`, `rename_media_asset`, `delete_source_video`,
+`remove_media_asset_from_element`, `rename_media_asset`, `delete_source_video`,
 `attach_downloaded_source_video`, `delete_text_selection` и
-`extract_text_selection` для заметки, из которой взят текст. `merge_blocks`
+`extract_text_selection` для заметки, из которой взят текст. `merge_elements`
 делал это и раньше.
 
-Команды членства (`add_tag`, `remove_tag`, `set_blocks_membership`) следуют
+Команды членства (`add_tag`, `remove_tag`, `set_elements_membership`) следуют
 правилу с 15.11.2026 ([SPEC_INTEGRATION.md](SPEC_INTEGRATION.md), «Список
 изменённых карточек»). Свою запись они называют наблюдателю по содержимому,
 как запись из открытой карточки, и проецируют заметку в транзакции
@@ -111,7 +111,7 @@ model, что обычная лента, в одном SQLite snapshot.
 
 Карточка, которую команда убрала (удаление, групповое удаление,
 слияние), уходит из кэша со всеми картинками: миниатюрой, её уровнями и
-плитками ленты, одной функцией `thumbnails::remove_card_pictures`
+плитками ленты, одной функцией `thumbnails::remove_element_pictures`
 (10.11.2026). До этого каждая команда удаляла только `<slug>.jpg`, а уровни
 `micro` и `zoom` и плитки убранной карточки оставались в кэше навсегда:
 плитки потом убирал полный проход превью, уровни не убирал никто.
@@ -131,9 +131,9 @@ model, что обычная лента, в одном SQLite snapshot.
 манифеста»). До 15.11.2026 отменял, и карточка оставалась `stale` до
 следующего прохода по пространству.
 
-Проверки: `deleting_a_picture_redraws_the_card_from_what_remains_at_once`
-(`commands/blocks.rs`) и
-`a_save_that_drops_a_picture_redraws_the_card_from_what_remains`
+Проверки: `deleting_a_picture_redraws_the_element_from_what_remains_at_once`
+(`commands/elements.rs`) и
+`a_save_that_drops_a_picture_redraws_the_element_from_what_remains`
 (`storage/note_edit.rs`): во временном пространстве лента рисует карточку из
 оставшихся картинок, состояние превью `ready`, проход по пространству не
 находит изменений. Обе падали до исправления: первая плитка рисовала
@@ -179,14 +179,14 @@ model, что обычная лента, в одном SQLite snapshot.
 
 Проверки: `gives every tile of a card a new address once its pictures were
 rebuilt` (`Card.test.tsx`) падала до исправления: тот же адрес у всех
-четырёх плиток после события. `an_outside_edit_that_drops_a_picture_redraws_the_card_at_once`
+четырёх плиток после события. `an_outside_edit_that_drops_a_picture_redraws_the_element_at_once`
 (`watcher/handler.rs`) падала: первая плитка рисовала удалённую картинку.
 Окно удаления проверяет `shows delete media preview, affected cards, and
 deletes the media asset` (`Detail.test.tsx`).
 
 Implemented contract. Thumbnail generation is centralized in
 `src-tauri/src/storage/thumbnails.rs`, with native-host and watcher paths both
-calling `generate_for_block`. SQLite `thumb_format` / `thumb_mtime` are the
+calling `generate_for_element`. SQLite `thumb_format` / `thumb_mtime` are the
 hot-path preview metadata for sidebar queries.
 
 ## Context
@@ -559,10 +559,10 @@ iCloud, ни на одном пути: картинка, которая уже �
 пишет `<slug>.jpg`, пишет и уровни до того, как миниатюра попадёт в индекс:
 боковое меню и граф просят `micro`, как только `thumb_format` записан, и
 ждать им нечего. Так делают создание карточки из файла и из текста
-(`files::persist_new_block`: вставка, перетаскивание, команда создания),
+(`files::persist_new_element`: вставка, перетаскивание, команда создания),
 картинка, которая пришла в пространство (`make_picture_preview` наблюдателя),
 сироты из настроек, импорт Are.na, переименование (уровни переезжают с
-миниатюрой) и слияние (`refresh_written_card`). Уровень, которого всё же нет
+миниатюрой) и слияние (`refresh_written_element`). Уровень, которого всё же нет
 рядом со свежей миниатюрой, делает из неё `thumbnails::ensure_thumb_levels`:
 проход по миниатюрам при возврате окна, наблюдатель и свои записи Mine; проход
 и наблюдатель затем шлют `thumb:updated`, и поверхности просят уровень снова.
@@ -571,8 +571,8 @@ iCloud, ни на одном пути: картинка, которая уже �
 считал её свежей, а уровни делал только проход при запуске Mine: боковое меню
 просило `micro`, которого не было, и показывало пустое место, лента и окно
 наведения рисовали полную миниатюру. Проверки:
-`a_new_card_has_every_level_of_its_thumbnail`,
-`a_renamed_card_keeps_every_level_of_its_thumbnail` (`storage/files.rs`),
+`a_new_element_has_every_level_of_its_thumbnail`,
+`a_renamed_element_keeps_every_level_of_its_thumbnail` (`storage/files.rs`),
 `the_sweep_makes_a_missing_level_again` (`watcher/handler.rs`); все три падали
 до исправления.
 
@@ -665,7 +665,7 @@ iCloud, ни на одном пути: картинка, которая уже �
 строит файл заново, карточка остаётся `ready` без вида ошибки;
 `a_browser_picture_cut_short_waits_for_the_browser_again`,
 `a_picture_cut_short_is_refused` (`commands/thumbnails.rs`). Скорость прохода:
-`a_preview_pass_of_2_000_cards_answers_within_its_limit`
+`a_preview_pass_of_2_000_elements_answers_within_its_limit`
 (`storage/derived_preview.rs`), 2 000 карточек с маленькими картинками, не
 дольше 10 мс на карточку в сборке, оптимизированной как приложение; запускает
 `bun run test:rust-speed`.
@@ -833,9 +833,9 @@ SQLite stores thumbnail read-model metadata on `blocks`:
 
 `list_channel_previews` and `list_channel_previews_by_tag` use these columns and
 return only rows where `thumb_format IS NOT NULL`. Filesystem probing belongs to
-write/repair paths (`generate_for_block`, `save_thumb`,
+write/repair paths (`generate_for_element`, `save_thumb`,
 `sync_thumb_metadata`, metadata backfill), not to the hot sidebar read path.
-Full `IndexedBlock` DTOs also carry `thumb_format` / `thumb_mtime`, so compact
+Full `IndexedElement` DTOs also carry `thumb_format` / `thumb_mtime`, so compact
 previews outside the sidebar (currently Related Notes rows) use the same
 confirmed read-model metadata instead of optimistic `<slug>.jpg` probing.
 
@@ -873,7 +873,7 @@ Dedicated Worker нет `<video>`), поэтому идут через `DecodeQu
 
 ## Phase 1: Instant placeholder (Rust synchronous)
 
-Runs inside native host `handle_save_block` **before** the response is sent to the clipper.
+Runs inside native host `handle_save_element` **before** the response is sent to the clipper.
 
 ### Input
 
@@ -956,7 +956,7 @@ Runs in main app, triggered either by:
 
 ### Enqueue logic (Rust side)
 
-After `generate_for_block` completes, Rust checks: was result `ThumbSource::Text`,
+After `generate_for_element` completes, Rust checks: was result `ThumbSource::Text`,
 **and** does the block have local media that could be decoded by WebView?
 
 ```rust
@@ -1099,7 +1099,7 @@ Subscribe to three Tauri events:
 
 **`block:added` `{ tag, slug, is_text }`**
 
-Emitted by watcher after `upsert_block` completes. Frontend adds new `PreviewCard` to affected channel (and `__all__`) in `channelPreviews` Map without refetch:
+Emitted by watcher after `upsert_element` completes. Frontend adds new `PreviewElement` to affected channel (and `__all__`) in `channelPreviews` Map without refetch:
 
 ```typescript
 setChannelPreviews(prev => {
@@ -1120,7 +1120,7 @@ Emitted when `.md` file deleted. Remove `slug` from all affected channels.
 
 **`thumb:updated` `{ slug }`**
 
-Emitted by Rust after `save_thumb` writes new thumb file. Frontend updates affected `PreviewCard.url` with cache-buster:
+Emitted by Rust after `save_thumb` writes new thumb file. Frontend updates affected `PreviewElement.url` with cache-buster:
 
 ```typescript
 setChannelPreviews(prev => {
@@ -1155,7 +1155,7 @@ Cache-buster заставляет browser refetch thumb from disk (new JPEG cont
 меткой `retry=<n>`: без неё браузер мог бы повторить неудачу из своего кэша в
 памяти. Боковое меню на то же событие само меняет адрес (`?v=`), и новый адрес
 снимает ошибку и без события. Свои обработчики ошибки у вызывающих (строки
-`CardRow` и `CardReferenceRow` прятали картинку навсегда через `display: none`)
+`ElementRow` и `CardReferenceRow` прятали картинку навсегда через `display: none`)
 убраны: случай принадлежит компоненту.
 
 Превью-подложка под оригиналом в открытой карточке (`data-detail-preview-backing`
@@ -1324,7 +1324,7 @@ type ThumbUpgradeRequest = {
 
 #### `block:added`
 
-Emitted after `watcher::index_md_file` completes `upsert_block`.
+Emitted after `watcher::index_md_file` completes `upsert_element`.
 
 ```typescript
 type BlockAddedEvent = {
@@ -1334,11 +1334,11 @@ type BlockAddedEvent = {
 };
 ```
 
-Frontend: add `PreviewCard` to `channelPreviews` for each tag and `__all__`.
+Frontend: add `PreviewElement` to `channelPreviews` for each tag and `__all__`.
 
 #### `block:removed`
 
-Emitted after `watcher::handle_event(BlockDeleted)`.
+Emitted after `watcher::handle_event(ElementDeleted)`.
 
 ```typescript
 type BlockRemovedEvent = {
@@ -1347,7 +1347,7 @@ type BlockRemovedEvent = {
 };
 ```
 
-Frontend: remove `PreviewCard` with this slug from affected channels.
+Frontend: remove `PreviewElement` with this slug from affected channels.
 
 #### `thumb:updated`
 
@@ -1420,7 +1420,7 @@ fn is_thumb_fresh(thumb_path: &Path, source_path: &Path) -> bool {
 
 At `full_scan` time, for each block:
 1. `is_thumb_fresh` check — if fresh (valid magic, correct mtime) → skip
-2. Otherwise → `generate_for_block` runs (Phase 1)
+2. Otherwise → `generate_for_element` runs (Phase 1)
 3. After full_scan, call `list_pending_thumb_upgrades` → enqueue Phase 2 work for text-placeholder blocks with embedded media
 
 This guarantees: after startup, every block has a thumb file (text placeholder minimum). Over next few seconds, worker upgrades text placeholders with real media content.
@@ -1455,7 +1455,7 @@ This guarantees: after startup, every block has a thumb file (text placeholder m
 Minimal change that solves 99% of current user-visible thumbnail issues without introducing new architecture components.
 
 **Scope:**
-1. Change `storage::thumbnails::generate_for_block` to sniff first 3 bytes of media file before calling `generate_thumbnail`. If not JPEG/PNG/GIF → immediately fall through to `generate_text_thumbnail`. Skip trying Rust decode on webp/video/etc.
+1. Change `storage::thumbnails::generate_for_element` to sniff first 3 bytes of media file before calling `generate_thumbnail`. If not JPEG/PNG/GIF → immediately fall through to `generate_text_thumbnail`. Skip trying Rust decode on webp/video/etc.
 2. Rebuild native host, copy to installed location (`~/Library/Application Support/LocalArena/native-host`)
 3. Update DEVLOG with explanation
 
@@ -1562,9 +1562,9 @@ Every startup re-enumerates pending upgrades. Any blocks that failed upgrade las
 
 **`storage::thumbnails` module:**
 - Magic byte sniff: correctly identifies JPEG/PNG/GIF vs other → correct cascade branch
-- `generate_for_block` with webp/avif media → returns `Text` and writes PNG placeholder
-- `generate_for_block` with jpg body → returns `Image`, JPEG content
-- `generate_for_block` with pure text → returns `Text`
+- `generate_for_element` with webp/avif media → returns `Text` and writes PNG placeholder
+- `generate_for_element` with jpg body → returns `Image`, JPEG content
+- `generate_for_element` with pure text → returns `Text`
 - `is_thumb_fresh` with corrupt content → `false`
 - `list_pending_thumb_upgrades` enumerates correctly
 
@@ -1653,7 +1653,7 @@ Current Rust pipeline uses JPEG quality 85, ~5-9KB per 640×640 thumbnail. WebVi
 
 ### Q6: Does `thumb:updated` event fire during Phase 1 as well?
 
-Phase 1 writes thumb inside native host process (before main app sees block). Main app watcher eventually detects `.md` change, runs `index_md_file`, which currently also runs `generate_for_block` (second time). Second run sees fresh thumb via `is_thumb_fresh`, skips. So Phase 1 thumb is written by native host, visible to main app only via watcher notification.
+Phase 1 writes thumb inside native host process (before main app sees block). Main app watcher eventually detects `.md` change, runs `index_md_file`, which currently also runs `generate_for_element` (second time). Second run sees fresh thumb via `is_thumb_fresh`, skips. So Phase 1 thumb is written by native host, visible to main app only via watcher notification.
 
 **Decision:** `block:added` event encompasses "thumb now exists". Separate `thumb:updated` event fires only when Phase 2 upgrade completes. Frontend treats both events idempotently.
 
@@ -1695,7 +1695,7 @@ focus-stall. Тумб апгрейдится до 640 лениво: когда m
 
 ## Appendix A: Implemented pipeline state (08.05.2026)
 
-- `generate_for_block` in `storage::thumbnails` contains the shared cascade:
+- `generate_for_element` in `storage::thumbnails` contains the shared cascade:
   `frontmatter.file` → `frontmatter.thumbnail` → inline body media →
   fallback-label/text PNG.
 - `storage::preview_plan` owns the common preview contract used by both
@@ -1705,15 +1705,15 @@ focus-stall. Тумб апгрейдится до 640 лениво: когда m
   `MICRO_PREVIEW_IMAGE_LIMIT = 1` for the hot `<slug>.jpg` micro-preview.
   The micro-preview is always one representative media/poster, not a baked
   composite; multi-image richness belongs to `preview_manifest.tiles`.
-- Native host calls `upsert_block`, `generate_for_block`, then
+- Native host calls `upsert_element`, `generate_for_element`, then
   `sync_thumb_metadata` after source-vault commit.
-- Watcher handler calls the same `generate_for_block` during full scan and
+- Watcher handler calls the same `generate_for_element` during full scan and
   `index_md_file`, and emits thumb events for fresh PNG placeholders.
 - `is_thumb_fresh` validates mtime + JPEG/PNG magic bytes.
 - `list_channel_previews` reads SQLite `thumb_format` / `thumb_mtime` and
   returns only confirmed preview rows.
-- `get_block`, `list_blocks`, `list_blocks_by_tag`, and `search_blocks` expose
-  the same thumb metadata on `IndexedBlock`.
+- `get_element`, `list_elements`, `list_elements_by_tag`, and `search_elements` expose
+  the same thumb metadata on `IndexedElement`.
 - `useChannelPreviewsEvents` coalesces preview refresh events and filters
   `has_thumb=false` defensively.
 - `useChannelPreviewsEvents.refresh()` is generation-guarded: it captures the

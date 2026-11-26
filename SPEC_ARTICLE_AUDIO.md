@@ -34,6 +34,8 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
    включении она падает первой и должна быть переписана под включённое
    состояние.
 
+Выключенная функция собирается и проверяется в `verify`: `bun run test:article-audio` запускает тесты библиотеки с `--features article-audio` (с 25.11.2026).
+
 Контракт ниже описывает функцию в её включённом виде и остаётся действующим.
 
 ## Goal

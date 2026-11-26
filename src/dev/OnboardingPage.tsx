@@ -29,7 +29,7 @@ import { EDGE_FADE_WIDTH, createRightFadeMaskStyle } from "@/lib/edgeFade";
 import { SEARCH_INPUT_SUPPRESSION_PROPS } from "@/lib/searchInputSuppression";
 import { TabBar } from "@/tabbar/TabBar";
 import "@/tabbar/tabbar.css";
-import type { LightBlock, PreviewCard, TabBarState } from "@/types";
+import type { LightElement, PreviewCard, TabBarState } from "@/types";
 import { publishNotificationBottom } from "@/lib/notificationPlacement";
 import { sidebarWidthHost, writeSidebarWidth } from "@/lib/sidebarWidth";
 
@@ -94,12 +94,12 @@ const SHAPES: (Size | "text")[] = [
   PORTRAIT, SQUARE, "text", WIDE, PORTRAIT, LANDSCAPE,
 ];
 
-function baseBlock(id: number, overrides: Partial<LightBlock>): LightBlock {
+function baseBlock(id: number, overrides: Partial<LightElement>): LightElement {
   return {
     id,
     slug: `onboarding-${id}`,
-    card_kind: "media",
-    block_type: "image",
+    element_kind: "media",
+    frontmatter_type: "image",
     title: null,
     content_heading: null,
     display_title: null,
@@ -126,9 +126,9 @@ function baseBlock(id: number, overrides: Partial<LightBlock>): LightBlock {
 
 interface Note {
   /** Before its preview: what the index gives a card. */
-  block: LightBlock;
+  block: LightElement;
   /** After: the card with its preview, or the same text card. */
-  previewed: LightBlock;
+  previewed: LightElement;
   picture: string | null;
 }
 
@@ -138,8 +138,8 @@ const NOTES: Note[] = SHAPES.map((shape, index) => {
   if (shape === "text") {
     const [title, text] = TEXTS[textIndex++ % TEXTS.length]!;
     const block = baseBlock(id, {
-      card_kind: "article",
-      block_type: "article",
+      element_kind: "article",
+      frontmatter_type: "article",
       title,
       display_title: title,
       fallback_label: title,
@@ -152,7 +152,7 @@ const NOTES: Note[] = SHAPES.map((shape, index) => {
   const [width, height] = shape;
   // A folder on the disk: the index reads each picture's size.
   const block = baseBlock(id, { media_file: picture, width, height });
-  const previewed: LightBlock = {
+  const previewed: LightElement = {
     ...block,
     preview_manifest: JSON.stringify({
       kind: "image",
@@ -195,7 +195,7 @@ function tabBarState(spaceName: string | null): TabBarState {
       id: "0".repeat(32),
       space_name: spaceName,
       place: null,
-      card: null,
+      element: null,
       live: true,
       history: { back: false, forward: false },
     }],
@@ -232,7 +232,7 @@ function Window({ spaceName, children }: { spaceName: string | null; children: R
 
 interface SpacePageProps {
   path: string;
-  blocks: LightBlock[];
+  blocks: LightElement[];
   /** The space's card count, the Everything row's number. */
   totalBlocks: number;
   previews: Map<string, PreviewCard[]>;

@@ -47,7 +47,7 @@ function emitToPage(event: string, payload: unknown) {
 }
 
 function tab(id: string, space_name: string, place: string | null, live: boolean): TabBarTab {
-  return { id, space_name, place, card: null, live, history: { back: false, forward: false } };
+  return { id, space_name, place, element: null, live, history: { back: false, forward: false } };
 }
 
 function barState(overrides: Partial<TabBarState> = {}): TabBarState {
@@ -160,7 +160,7 @@ describe("tab bar page", () => {
     const placeholder = () => container.querySelector("[data-tab-card-placeholder]");
     const cards = (x: number | null, dropped = false): DropHover => ({
       x,
-      item: { kind: "cards", title: "Jacket", dropped },
+      item: { kind: "elements", title: "Jacket", dropped },
     });
 
     emitToPage("tabbar-drop-hover", cards(5));

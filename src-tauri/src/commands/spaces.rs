@@ -34,7 +34,7 @@ pub struct OpenSpace {
     /// folder (`SpaceHost::by_root`, which every event to a space's tabs goes
     /// through) reads this, never the session: a command that holds its
     /// session while it tells the tabs would otherwise wait on itself, as a
-    /// card rename did on 05.10.2026.
+    /// element rename did on 05.10.2026.
     served_root: Mutex<Option<PathBuf>>,
     /// The file watcher of the session's layout.
     pub watcher: Mutex<Option<VaultWatcher>>,
@@ -669,7 +669,7 @@ mod tests {
     fn finding_a_space_by_its_folder_does_not_wait_on_its_session() {
         // A command holding its session while it tells the space's tabs
         // (emit_to_vault finds the space by its folder) froze the app on a
-        // card rename (05.10.2026).
+        // element rename (05.10.2026).
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(SpaceHost::with_grace(Duration::from_millis(20)));
         let lease = host.lease("space-x");

@@ -1,4 +1,4 @@
-//! The file of a picture card (SPEC_CLIPPER.md, «Файл картинки из браузера,
+//! The file of a picture element (SPEC_CLIPPER.md, «Файл картинки из браузера,
 //! отказ сайта и причина ошибки», 29.10.2026): the browser's bytes through
 //! the upload server (Б1), and the reason of a failed download in the answer
 //! and the journal instead of `MissingMedia` (Б3). The single request on a
@@ -22,7 +22,7 @@ fn space() -> (TempDir, VaultLayout) {
 /// The one answer of a Save.
 fn saved(vault: &VaultLayout, request: serde_json::Value) -> serde_json::Value {
     SC0_RESPONSE_CAPTURE.with(|capture| *capture.borrow_mut() = Some(Vec::new()));
-    handle_save_block(vault, request);
+    handle_save_element(vault, request);
     let sent = SC0_RESPONSE_CAPTURE.with(|capture| capture.borrow_mut().take().unwrap());
     let mut answers: Vec<serde_json::Value> = sent
         .iter()
@@ -40,8 +40,8 @@ fn picture_request(id: &str, image_url: &str) -> serde_json::Value {
     })
 }
 
-/// No card note was written in the space.
-fn no_card_written(vault: &VaultLayout) -> bool {
+/// No element note was written in the space.
+fn no_element_written(vault: &VaultLayout) -> bool {
     std::fs::read_dir(vault.root().join("Cards")).unwrap().next().is_none()
 }
 
@@ -100,11 +100,11 @@ fn a_browser_file_over_500_mib_is_refused_unread() {
     assert!(!clipper_uploads::pending_uploads_dir(&vault).exists());
 }
 
-/// Б1: the bytes the browser had become the card's file as they are, and the
+/// Б1: the bytes the browser had become the element's file as they are, and the
 /// helper downloads nothing (the stand-in web serves no address here, so a
 /// download would fail the save).
 #[test]
-fn the_browser_file_becomes_the_card_file_without_a_download() {
+fn the_browser_file_becomes_the_element_file_without_a_download() {
     let (_tmp, vault) = space();
     let mut picture = JPEG.to_vec();
     picture.extend((0..=255u8).cycle().take(64 * 1024));
@@ -129,7 +129,7 @@ fn the_browser_file_becomes_the_card_file_without_a_download() {
     );
 
     assert_eq!(response["outcome"], "committed", "{response}");
-    let note = std::fs::read_to_string(vault.block_path(response["slug"].as_str().unwrap())).unwrap();
+    let note = std::fs::read_to_string(vault.element_path(response["slug"].as_str().unwrap())).unwrap();
     let media: Vec<_> = std::fs::read_dir(vault.media_dir()).unwrap().flatten().map(|entry| entry.path()).collect();
     assert_eq!(media.len(), 1, "{media:?}");
     let name = media[0].file_name().unwrap().to_str().unwrap();
@@ -155,7 +155,7 @@ fn a_refused_download_names_the_site_the_code_and_when_to_retry() {
     assert!(!response["error"].as_str().unwrap().contains("MissingMedia"));
     let journal = take_journal_lines();
     assert!(journal.iter().any(|line| line.contains(reason)), "{journal:?}");
-    assert!(no_card_written(&vault));
+    assert!(no_element_written(&vault));
 }
 
 /// Б3: another HTTP failure names the site and the code.
@@ -168,7 +168,7 @@ fn a_failed_download_names_the_site_and_the_code() {
     let response = saved(&vault, picture_request("b3-404", url));
 
     assert_eq!(response["error"], "cdn.b3-gone.test did not give the file (HTTP 404).", "{response}");
-    assert!(no_card_written(&vault));
+    assert!(no_element_written(&vault));
 }
 
 /// Б3: a failure without an HTTP answer names the site and its cause.

@@ -291,8 +291,8 @@ async fn extract_text_selection(
 | `source_slug` | Filename stem / vault slug of the open source article |
 | `target_tag` | Obsidian collection ref from sidebar drop |
 | `selected_text` | Text snapshot selected by the user |
-| `first_block_start` | Byte offset of the first selected Markdown block in source body |
-| `first_block_end` | Byte offset end of that block in source body |
+| `first_markdown_block_start` | Byte offset of the first selected Markdown block in source body |
+| `first_markdown_block_end` | Byte offset end of that block in source body |
 | `source_body_hash` | Body hash read by the frontend when selection started |
 
 The byte offsets are source-body offsets after frontmatter split, not rendered
@@ -307,7 +307,7 @@ re-read the file and verify the hash/range before writing.
 2. Read the source `.md` file and split frontmatter/body.
 3. Verify `source_body_hash` still matches the current body. If it does not,
    return a stale-selection error.
-4. Verify `first_block_start..first_block_end` identifies a supported Markdown
+4. Verify `first_markdown_block_start..first_markdown_block_end` identifies a supported Markdown
    block; if no range is provided, locate an unambiguous `selected_text` in the
    rendered text of the current source body and use the block containing it.
    An invalid supplied range must not fall back to a different matching
@@ -325,7 +325,7 @@ re-read the file and verify the hash/range before writing.
 11. Emit normal `block:added` / `thumb:updated` events for the new block. The
     patched source block is re-indexed immediately; Detail remains open on the
     source article.
-12. Return `IndexedBlock` for immediate UI update.
+12. Return `IndexedElement` for immediate UI update.
 
 ### Errors
 
@@ -384,7 +384,7 @@ Rules:
 | Active payload | Drop target | Behavior |
 |---|---|---|
 | `block` | `collection:<ref>` | Existing connect-to-collection path |
-| `media_asset` | `collection:<ref>` | `create_media_asset_card` (SPEC_MEDIA_ASSET_ACTIONS.md) |
+| `media_asset` | `collection:<ref>` | `create_media_asset_element` (SPEC_MEDIA_ASSET_ACTIONS.md) |
 | `text_selection` | `collection:<ref>` | New `extract_text_selection` command |
 | `text_selection` | anything else | No-op |
 
@@ -440,7 +440,7 @@ The resulting files are useful outside Mine:
 | selection validation | empty selection, stale body hash, unsupported code/table/html shapes |
 | rendered selection | selection across links, wikilinks, images and rules; the merged card of 09.10.2026 byte for byte; link selected whole or in part; code block and table cut apart; entity selected whole |
 | block serialization | new card with `Mine Related Notes: [[Source#^id]]` |
-| index | related note with block reference indexed and returned by `get_block` |
+| index | related note with block reference indexed and returned by `get_element` |
 | rename | source rename preserves `#^id` in body links and `Mine Related Notes` |
 
 ### Frontend Tests

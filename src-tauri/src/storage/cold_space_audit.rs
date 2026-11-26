@@ -25,8 +25,8 @@ pub struct UnsupportedSource {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ProjectionRow {
     pub slug: String,
-    pub block_type: String,
-    pub card_kind: String,
+    pub frontmatter_type: String,
+    pub element_kind: String,
     pub preview_state: String,
     pub preview_error_kind: Option<String>,
     pub preview_manifest: Option<String>,
@@ -307,9 +307,9 @@ fn still_in_icloud(path: &Path) -> bool {
 /// Create a deterministic private-data-free source vault for the browser gate.
 /// The destination must already exist and be empty; production audit code then
 /// treats it exactly like any other source vault.
-pub fn write_sanitized_fixture(source_root: &Path, block_count: usize) -> Result<()> {
-    if block_count < 12 {
-        bail!("cold-space browser fixture requires at least 12 blocks");
+pub fn write_sanitized_fixture(source_root: &Path, element_count: usize) -> Result<()> {
+    if element_count < 12 {
+        bail!("cold-space browser fixture requires at least 12 elements");
     }
     if !source_root.is_dir() {
         bail!(
@@ -331,7 +331,7 @@ pub fn write_sanitized_fixture(source_root: &Path, block_count: usize) -> Result
     image::RgbImage::from_pixel(48, 32, image::Rgb([40, 80, 120]))
         .save(source_root.join("cold-shared-image.png"))
         .context("write sanitized cold-space image")?;
-    // Its own picture for every other image card: the one an audit with
+    // Its own picture for every other image element: the one an audit with
     // `--icloud-media` keeps in iCloud.
     image::RgbImage::from_pixel(32, 48, image::Rgb([120, 80, 40]))
         .save(source_root.join(COLD_ICLOUD_IMAGE))
@@ -341,7 +341,7 @@ pub fn write_sanitized_fixture(source_root: &Path, block_count: usize) -> Result
         b"browser-owned-decode",
     )?;
 
-    for index in 0..block_count {
+    for index in 0..element_count {
         let suffix = format!("{index:03}");
         let (relative, body) = match index % 6 {
             0 => (
@@ -448,7 +448,7 @@ fn capture_snapshot(
     let collection_slugs = load_collection_slugs(conn)?;
     let expected_content = source_kinds
         .iter()
-        .filter_map(|(slug, kind)| (kind == "block").then_some(slug.clone()))
+        .filter_map(|(slug, kind)| (kind == "element").then_some(slug.clone()))
         .collect::<BTreeSet<_>>();
     let channel_document_slugs = source_kinds
         .iter()
@@ -537,21 +537,21 @@ fn capture_snapshot(
         bail!("Markdown classification is not one-to-one");
     }
 
-    let grid_count = index::count_grid_blocks(conn)?;
-    let grid_snapshot = projection::read_grid_snapshot(conn, &crate::domain::windows::TabLocation::Everything, None, grid_count.max(1), crate::storage::block_queries::FeedOrder::Newest)?;
-    if grid_snapshot.has_more || grid_snapshot.blocks.len() != grid_count {
+    let grid_count = index::count_grid_elements(conn)?;
+    let grid_snapshot = projection::read_grid_snapshot(conn, &crate::domain::windows::TabLocation::Everything, None, grid_count.max(1), crate::storage::element_queries::FeedOrder::Newest)?;
+    if grid_snapshot.has_more || grid_snapshot.elements.len() != grid_count {
         bail!(
             "Grid projection is incomplete: rows={}, count={}, has_more={has_more}",
-            grid_snapshot.blocks.len(),
+            grid_snapshot.elements.len(),
             grid_count,
             has_more = grid_snapshot.has_more,
         );
     }
     let empty_fallbacks = grid_snapshot
-        .blocks
+        .elements
         .iter()
-        .filter(|block| block.fallback_label.trim().is_empty())
-        .map(|block| block.slug.clone())
+        .filter(|element| element.fallback_label.trim().is_empty())
+        .map(|element| element.slug.clone())
         .collect::<Vec<_>>();
     if !empty_fallbacks.is_empty() {
         bail!("Grid rows have empty fallback labels: {empty_fallbacks:?}");
@@ -563,7 +563,7 @@ fn capture_snapshot(
             !row.body_nonempty
                 && row.url.is_some()
                 && row.media_file.is_none()
-                && row.card_kind != "link"
+                && row.element_kind != "link"
         })
         .map(|row| row.slug.clone())
         .collect::<Vec<_>>();
@@ -605,7 +605,7 @@ fn capture_snapshot(
         .iter()
         .filter(|row| {
             !row.body_nonempty
-                && row.card_kind == "link"
+                && row.element_kind == "link"
                 && row.url.is_some()
                 && row.media_file.is_none()
         })
@@ -621,14 +621,14 @@ fn capture_snapshot(
         collection_rows: collection_slugs.len(),
         duplicate_collection_documents,
         grid_order: grid_snapshot
-            .blocks
+            .elements
             .iter()
-            .map(|block| block.slug.clone())
+            .map(|element| element.slug.clone())
             .collect(),
         visible_preview_manifests: grid_snapshot
-            .blocks
+            .elements
             .iter()
-            .filter(|block| block.preview_manifest.is_some())
+            .filter(|element| element.preview_manifest.is_some())
             .count(),
         preview_states,
         metadata_only_links,
@@ -656,17 +656,17 @@ fn load_collection_slugs(conn: &Connection) -> Result<BTreeSet<String>> {
 
 fn load_projection_rows(conn: &Connection) -> Result<Vec<ProjectionRow>> {
     let mut stmt = conn.prepare(
-        "SELECT slug, block_type, card_kind, preview_state, preview_error_kind,
+        "SELECT slug, frontmatter_type, element_kind, preview_state, preview_error_kind,
                 preview_manifest, COALESCE(fallback_label, slug), url, media_file,
                 CASE WHEN trim(COALESCE(body, '')) = '' THEN 0 ELSE 1 END
-         FROM blocks
+         FROM elements
          ORDER BY slug",
     )?;
     let rows = stmt.query_map([], |row| {
         Ok(ProjectionRow {
             slug: row.get(0)?,
-            block_type: row.get(1)?,
-            card_kind: row.get(2)?,
+            frontmatter_type: row.get(1)?,
+            element_kind: row.get(2)?,
             preview_state: row.get(3)?,
             preview_error_kind: row.get(4)?,
             preview_manifest: row.get(5)?,
@@ -756,11 +756,11 @@ mod tests {
             "---\ntype: channel\nposition: 1\nsaved_at: 2026-03-10T00:00:00Z\n---\n",
         );
         write(
-            &source.path().join("image-card.md"),
-            "---\ntype: image\nfile: image-card.png\nsaved_at: 2026-03-09T00:00:00Z\n---\n",
+            &source.path().join("image-element.md"),
+            "---\ntype: image\nfile: image-element.png\nsaved_at: 2026-03-09T00:00:00Z\n---\n",
         );
         image::RgbImage::from_pixel(24, 16, image::Rgb([40, 80, 120]))
-            .save(source.path().join("image-card.png"))
+            .save(source.path().join("image-element.png"))
             .unwrap();
         write(
             &source.path().join("missing-media.md"),
@@ -848,8 +848,8 @@ mod tests {
             .iter()
             .find(|row| row.slug == "ai-2027-3")
             .unwrap();
-        assert_eq!(link.block_type, "link");
-        assert_eq!(link.card_kind, "link");
+        assert_eq!(link.frontmatter_type, "link");
+        assert_eq!(link.element_kind, "link");
         assert_eq!(link.preview_state, "ready");
         assert!(link.media_file.is_none());
 
@@ -860,9 +860,9 @@ mod tests {
             .find(|row| row.slug == "metadata-video")
             .unwrap();
         // Decision 044: `type: video` in the file is dead; with no media and a
-        // bare url the card derives as a link on both axes.
-        assert_eq!(metadata_video.block_type, "link");
-        assert_eq!(metadata_video.card_kind, "link");
+        // bare url the element derives as a link on both axes.
+        assert_eq!(metadata_video.frontmatter_type, "link");
+        assert_eq!(metadata_video.element_kind, "link");
         assert_eq!(metadata_video.preview_state, "ready");
 
         let browser_preview = report.cycles[0]
@@ -879,7 +879,7 @@ mod tests {
     }
 
     /// Е7.8: the browser gate's cold space keeps a picture in iCloud. Every
-    /// cycle starts with it there, indexing leaves it there, and the cards
+    /// cycle starts with it there, indexing leaves it there, and the elements
     /// showing it are in the first projection without its size.
     #[test]
     fn a_cold_space_with_a_picture_in_icloud_indexes_without_bringing_it_down() {
@@ -894,12 +894,12 @@ mod tests {
         let in_icloud: Vec<_> = report.cycles[0]
             .first
             .grid_snapshot
-            .blocks
+            .elements
             .iter()
-            .filter(|block| block.media_file.as_deref().is_some_and(|file| file.ends_with(COLD_ICLOUD_IMAGE)))
+            .filter(|element| element.media_file.as_deref().is_some_and(|file| file.ends_with(COLD_ICLOUD_IMAGE)))
             .collect();
-        assert_eq!(in_icloud.len(), 2, "every twelfth card shows the picture in iCloud");
-        assert!(in_icloud.iter().all(|block| block.width.is_none() && block.height.is_none()));
+        assert_eq!(in_icloud.len(), 2, "every twelfth element shows the picture in iCloud");
+        assert!(in_icloud.iter().all(|element| element.width.is_none() && element.height.is_none()));
         assert!(report.summary().stable_after_cache_reset);
         assert!(report.summary().source_unchanged);
     }

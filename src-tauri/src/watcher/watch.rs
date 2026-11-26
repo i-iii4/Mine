@@ -410,14 +410,14 @@ fn handle_batch(
 /// the bytes Mine wrote there last, a moment ago (SPEC_EDITING.md, Л3.6).
 /// Any other change of the note, however soon after Mine's, is news.
 fn is_own_note_write(vault: &VaultLayout, event: &events::VaultEvent) -> bool {
-    matches!(event, events::VaultEvent::BlockChanged(path) if crate::storage::note_write::is_own_write(vault, path))
+    matches!(event, events::VaultEvent::ElementChanged(path) if crate::storage::note_write::is_own_write(vault, path))
 }
 
 /// Whether `event` is about a note rather than a media file.
 fn is_note_event(event: &events::VaultEvent) -> bool {
     matches!(
         event,
-        events::VaultEvent::BlockChanged(_) | events::VaultEvent::BlockDeleted(_)
+        events::VaultEvent::ElementChanged(_) | events::VaultEvent::ElementDeleted(_)
     )
 }
 
@@ -658,7 +658,7 @@ mod tests {
     }
 
     /// SPEC_INTEGRATION.md, «Пачки»: the first event after quiet is due at
-    /// once, with no window to wait out: a card the clipper saved reaches
+    /// once, with no window to wait out: an element the clipper saved reaches
     /// the feed as soon as before.
     #[test]
     fn the_first_event_after_quiet_is_handled_at_once() {
@@ -787,7 +787,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("source");
         std::fs::create_dir(&root).unwrap();
-        std::fs::write(root.join("Card.md"), "A card the index must keep.\n").unwrap();
+        std::fs::write(root.join("Element.md"), "An element the index must keep.\n").unwrap();
         let watched = VaultLayout::with_derived_root(root.clone(), temp.path().join("derived"));
         let watched = db::resolve_vault_index(watched).unwrap();
         std::fs::create_dir_all(watched.index_generation_dir()).unwrap();
@@ -861,7 +861,7 @@ mod tests {
             VaultLayout::with_derived_root(temp.path().join("source"), temp.path().join("derived"));
         std::fs::create_dir_all(vault.root()).unwrap();
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
-        let path = vault.block_path("Note");
+        let path = vault.element_path("Note");
         std::fs::write(&path, "before\n").unwrap();
         let note = crate::storage::note_write::writable_note(&vault, "Note").unwrap();
         let read = crate::storage::note_write::read_note(&vault, &note.path).unwrap();
@@ -869,9 +869,9 @@ mod tests {
         crate::storage::note_write::publish_note(&conn, &vault, &note, read, "mine\n".into(), &written, "test")
             .unwrap();
 
-        let changed = events::VaultEvent::BlockChanged(path.clone());
+        let changed = events::VaultEvent::ElementChanged(path.clone());
         assert!(is_own_note_write(&vault, &changed));
-        assert!(!is_own_note_write(&vault, &events::VaultEvent::BlockDeleted(path.clone())));
+        assert!(!is_own_note_write(&vault, &events::VaultEvent::ElementDeleted(path.clone())));
         std::fs::write(&path, "from Obsidian\n").unwrap();
         assert!(!is_own_note_write(&vault, &changed));
         assert!(is_note_event(&changed));

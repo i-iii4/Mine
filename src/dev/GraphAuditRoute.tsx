@@ -8,7 +8,7 @@ import type {
   GraphOptions,
   GraphScope,
   GraphSnapshot,
-  LightBlock,
+  LightElement,
 } from "@/types";
 
 declare global {
@@ -61,13 +61,13 @@ const AUDIT_NO_EXTRA_LINKS: GraphPreferences = {
   include_related_notes: false,
 };
 
-function auditBlock(index: number): LightBlock {
+function auditBlock(index: number): LightElement {
   const slug = `graph-card-${index}`;
   return {
     id: 200_000 + index,
     slug,
-    card_kind: index % 4 === 0 ? "media" : "article",
-    block_type: index % 4 === 0 ? "image" : "article",
+    element_kind: index % 4 === 0 ? "media" : "article",
+    frontmatter_type: index % 4 === 0 ? "image" : "article",
     title: `Graph audit card ${index + 1}`,
     content_heading: null,
     display_title: null,
@@ -98,15 +98,15 @@ function auditBlock(index: number): LightBlock {
   };
 }
 
-function auditCardNode(block: LightBlock): GraphNode {
+function auditCardNode(block: LightElement): GraphNode {
   return {
-    id: `card:${block.slug}`,
-    kind: "card",
+    id: `element:${block.slug}`,
+    kind: "element",
     label: block.title ?? block.slug,
     slug: block.slug,
     collection_ref: null,
-    card_kind: block.card_kind,
-    block_type: block.block_type,
+    element_kind: block.element_kind,
+    frontmatter_type: block.frontmatter_type,
     thumbnail: null,
     preview_manifest: block.preview_manifest,
     degree: 0,
@@ -120,8 +120,8 @@ function auditCollectionNode(collection: string): GraphNode {
     label: collection,
     slug: null,
     collection_ref: collection,
-    card_kind: null,
-    block_type: null,
+    element_kind: null,
+    frontmatter_type: null,
     thumbnail: null,
     preview_manifest: null,
     degree: 0,
@@ -136,7 +136,7 @@ function auditNameRefusal(collections: readonly string[], tag: string, name: str
     : null;
 }
 
-function auditLinks(blocks: LightBlock[], collections: readonly string[]): GraphLink[] {
+function auditLinks(blocks: LightElement[], collections: readonly string[]): GraphLink[] {
   const links: GraphLink[] = [];
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index]!;
@@ -145,7 +145,7 @@ function auditLinks(blocks: LightBlock[], collections: readonly string[]): Graph
       id: `membership:${collection}:${block.slug}`,
       kind: "collection_membership",
       source: `collection:${collection}`,
-      target: `card:${block.slug}`,
+      target: `element:${block.slug}`,
       directed: false,
       count: 1,
       target_ref: null,
@@ -154,8 +154,8 @@ function auditLinks(blocks: LightBlock[], collections: readonly string[]): Graph
     links.push({
       id: `wikilink:${block.slug}:${next.slug}`,
       kind: "wikilink",
-      source: `card:${block.slug}`,
-      target: `card:${next.slug}`,
+      source: `element:${block.slug}`,
+      target: `element:${next.slug}`,
       directed: true,
       count: 1,
       target_ref: next.slug,
@@ -165,8 +165,8 @@ function auditLinks(blocks: LightBlock[], collections: readonly string[]): Graph
       links.push({
         id: `related:${block.slug}:${related.slug}`,
         kind: "related_note",
-        source: `card:${block.slug}`,
-        target: `card:${related.slug}`,
+        source: `element:${block.slug}`,
+        target: `element:${related.slug}`,
         directed: true,
         count: 1,
         target_ref: `${related.slug}#audit`,
@@ -177,7 +177,7 @@ function auditLinks(blocks: LightBlock[], collections: readonly string[]): Graph
 }
 
 function graphAuditSnapshot(
-  blocks: LightBlock[],
+  blocks: LightElement[],
   collections: readonly string[],
   scope: GraphScope,
   options: GraphOptions,
@@ -218,7 +218,7 @@ function graphAuditSnapshot(
     generation: 1,
     nodes,
     links,
-    total_cards: nodes.filter((node) => node.kind === "card").length,
+    total_elements: nodes.filter((node) => node.kind === "element").length,
     total_collections: nodes.filter((node) => node.kind === "collection").length,
     current_collection: scope.collection_ref,
     truncated: libraryScope,

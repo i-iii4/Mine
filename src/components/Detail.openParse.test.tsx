@@ -9,7 +9,7 @@ import { beginNoteEdit, noteBodyState } from "@/lib/commands";
 import { parseReadingSyntax } from "@/lib/reading/syntax";
 import { indexedBlock } from "@/test/blocks";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
-import type { IndexedBlock } from "@/types";
+import type { IndexedElement } from "@/types";
 
 // SPEC_READING_MODE.md, Ч0.5: a card on its way to the page parses its body
 // once, whole: the wikilink pre-processing, the open card's reading of its
@@ -75,7 +75,7 @@ beforeAll(async () => {
   await preloadNoteEditor();
 });
 
-function cardOf(slug: string, body: string): IndexedBlock {
+function cardOf(slug: string, body: string): IndexedElement {
   return indexedBlock({ slug, body, body_hash: "hash-0", display_title: slug });
 }
 
@@ -88,7 +88,7 @@ function wholeBodyParses(body: string): string[] {
   ].filter((text) => text.length >= body.length / 2);
 }
 
-function openCard(card: IndexedBlock, editing: boolean) {
+function openCard(card: IndexedElement, editing: boolean) {
   return render(
     <TooltipProvider>
       <DndContext>

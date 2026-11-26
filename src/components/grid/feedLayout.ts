@@ -1,4 +1,4 @@
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import type { FeedShow } from "@/lib/feedDisplay";
 import { FEED_COLUMN_MIN_WIDTH_PX, computeCardHeight } from "@/lib/cardHeight";
@@ -25,7 +25,7 @@ export interface ColumnMemory {
   layoutGap: number;
   show: FeedShow;
   /** The cards in the order they were laid out, and where each stood. */
-  blocks: readonly LightBlock[];
+  blocks: readonly LightElement[];
   layout: MasonryLayout;
   /** The word widths the layout's heights were computed with. */
   wordWidths: ReadonlyMap<number, WordWidths>;
@@ -89,7 +89,7 @@ export function rememberedPosition(
  */
 export function rememberedColumns(
   memory: ColumnMemory | null,
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   routeKey: string,
   parentWidth: number,
   show: FeedShow,
@@ -146,7 +146,7 @@ export function rememberedColumns(
 export function rememberedPositionAt(
   memory: ColumnMemory,
   columns: RememberedColumns | null,
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   index: number,
 ): MasonryPosition | undefined {
   if (columns !== null && columns.memory === memory) return columns.positionOf(index);
@@ -162,7 +162,7 @@ export function rememberedPositionAt(
 export function columnsKept(
   memory: ColumnMemory,
   columns: RememberedColumns | null,
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   layout: MasonryLayout,
 ): boolean {
   return layout.positions.every((position, index) => {
@@ -178,7 +178,7 @@ export function columnsKept(
  * feed with one is told at once, without reading the cards before them.
  */
 export function everyHeightIsExact(
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   wordWidths: ReadonlyMap<number, unknown>,
   show: FeedShow,
 ): boolean {
@@ -206,7 +206,7 @@ export function layFeedOut({
   columns,
   last,
 }: {
-  blocks: readonly LightBlock[];
+  blocks: readonly LightElement[];
   parentWidth: number;
   layoutGap: number;
   show: FeedShow;

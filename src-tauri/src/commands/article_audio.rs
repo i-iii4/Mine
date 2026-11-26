@@ -28,8 +28,8 @@ pub fn get_article_audio_state(
 ) -> Result<ArticleAudioState, CommandError> {
     validate_slug(&slug).map_err(|e| CommandError::Internal(e.to_string()))?;
     let vault = tab_layout(&state, &webview)?;
-    let block = article_audio::load_block_for_audio(&vault, &slug)?;
-    Ok(article_audio::resolve_state_for_block(&vault, &block)?)
+    let element = article_audio::load_element_for_audio(&vault, &slug)?;
+    Ok(article_audio::resolve_state_for_element(&vault, &element)?)
 }
 
 #[tauri::command]

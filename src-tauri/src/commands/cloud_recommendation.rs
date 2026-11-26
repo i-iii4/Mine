@@ -17,7 +17,7 @@ const NEVER_SHOW_KEY: &str = "cloud_recommendation_never";
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct CloudRecommendationState {
-    /// Show the card now: waits repeated across sessions, nobody dismissed it
+    /// Show the element now: waits repeated across sessions, nobody dismissed it
     /// here, and the global checkbox was never ticked.
     pub due: bool,
 }
@@ -55,7 +55,7 @@ pub fn cloud_recommendation_state(
     })
 }
 
-/// Close the card. Without the checkbox the dismissal binds to this space;
+/// Close the element. Without the checkbox the dismissal binds to this space;
 /// with it, the advice never comes back anywhere (Х19).
 #[tauri::command(async)]
 pub fn dismiss_cloud_recommendation(

@@ -143,7 +143,7 @@ describe("the selection's right click menu in the menu panel", () => {
     toSource(1, 1, {
       kind: "action",
       request: 1,
-      action: { kind: "widget", id: "connect.picker", action: { kind: "connect_cards", collection: "beta", connected: true } },
+      action: { kind: "widget", id: "connect.picker", action: { kind: "connect_elements", collection: "beta", connected: true } },
     });
     await waitFor(() => expect(onBatchSetTag).toHaveBeenCalledWith(["one", "two"], "beta", true));
     await waitFor(() => expect(invokes("menu_panel_answer")).toEqual([{ menu: 1, request: 1, answer: { kind: "membership", made: true } }]));

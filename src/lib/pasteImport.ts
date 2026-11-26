@@ -4,9 +4,9 @@
 /// import like drops, a bitmap becomes an image card, a lone URL becomes a
 /// link card, any other text becomes a markdown card titled by its first line.
 
-import type { BlockType, ClipboardPayload, CreateBlockParams } from "@/types";
+import type { FrontmatterType, ClipboardPayload, CreateElementParams } from "@/types";
 
-export function inferBlockType(ext: string): BlockType {
+export function inferBlockType(ext: string): FrontmatterType {
   if (IMAGE_EXTS.has(ext)) return "image";
   if (VIDEO_EXTS.has(ext)) return "video";
   return "file";
@@ -51,14 +51,14 @@ function firstLineTitle(text: string): string | null {
 export function createParamsForClipboardPayload(
   payload: ClipboardPayload,
   currentTag?: string,
-): CreateBlockParams[] {
+): CreateElementParams[] {
   const tags = currentTag ? [currentTag] : [];
   switch (payload.kind) {
     case "files":
       return payload.paths.map((filePath) => {
         const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
         return {
-          block_type: inferBlockType(ext),
+          frontmatter_type: inferBlockType(ext),
           title: fileNameToTitle(filePath),
           url: null,
           tags,
@@ -67,7 +67,7 @@ export function createParamsForClipboardPayload(
       });
     case "image":
       return [{
-        block_type: "image",
+        frontmatter_type: "image",
         title: "Pasted image",
         url: null,
         tags,
@@ -77,7 +77,7 @@ export function createParamsForClipboardPayload(
       const text = payload.text;
       if (isLoneUrl(text)) {
         return [{
-          block_type: "link",
+          frontmatter_type: "link",
           title: null,
           url: text.trim(),
           tags,
@@ -87,7 +87,7 @@ export function createParamsForClipboardPayload(
       const trimmed = text.replace(/\s+$/, "");
       if (!trimmed.trim()) return [];
       return [{
-        block_type: "article",
+        frontmatter_type: "article",
         title: firstLineTitle(trimmed),
         url: null,
         tags,

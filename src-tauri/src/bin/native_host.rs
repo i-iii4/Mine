@@ -6,7 +6,7 @@
 // Reads vault path from the main app's config, then handles requests:
 // - get_status: check if vault is configured
 // - list_channels: return channels from SQLite index
-// - save_block: create a new block in the vault
+// - save_element: create a new element in the vault
 // - create_channel: create a new channel
 //
 // Contract: SPEC_CLIPPER.md
@@ -20,13 +20,13 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use mine_lib::domain::block::{parse_markdown_document, Block, BlockType, DateTime, Frontmatter};
+use mine_lib::domain::element::{parse_markdown_document, ElementFile, FrontmatterType, DateTime, Frontmatter};
 use mine_lib::domain::channel::Channel;
 use mine_lib::domain::collection::{normalize_collection_ref, validate_collection_ref};
 use mine_lib::domain::vault::VaultLayout;
 use mine_core::domain::media_type::{extension_for_content_type, stored_media_extension};
 use mine_core::page_files::{
-    self, ext_from_url_opt, BodyPlacement, CardFileRole, InlineMediaKind, InlinePlace, MediaFailure,
+    self, ext_from_url_opt, BodyPlacement, ElementPictureRole, InlineMediaKind, InlinePlace, MediaFailure,
     PageFilesRequest, VideoPosterRef, ASSUMED_EXTENSION,
 };
 use mine_lib::net;
@@ -86,7 +86,9 @@ struct StatusResponse {
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 struct ChannelInfo {
     tag: String,
-    block_count: usize,
+    /// The name of clipper protocol 1 until part Ч4 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+    #[serde(rename = "block_count")]
+    element_count: usize,
 }
 
 #[derive(serde::Serialize)]
@@ -102,8 +104,10 @@ struct ErrorResponse {
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
-struct SaveBlockParams {
-    block_type: String,
+struct SaveElementParams {
+    /// The name of clipper protocol 1 until part Ч4 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+    #[serde(rename = "block_type")]
+    frontmatter_type: String,
     saved_at: Option<String>,
     title: Option<String>,
     description: Option<String>,
@@ -119,7 +123,7 @@ struct SaveBlockParams {
     width: Option<u32>,
     height: Option<u32>,
     /// Posters for the videos referenced in `body`, so a video that cannot be
-    /// stored locally still leaves the block with a real preview.
+    /// stored locally still leaves the element with a real preview.
     video_posters: Option<Vec<VideoPosterRef>>,
     /// The body is text the person selected: saved as shown, with nothing
     /// added (SPEC_AUDIT_FIXES.md, Ф5).
@@ -992,7 +996,7 @@ fn initialize_native_new_space_layout(vault: &VaultLayout) -> Result<(), String>
     }
     let standard = mine_lib::domain::vault::VaultWriteLayout::standard();
     files::ensure_vault_write_layout(vault, &standard).map_err(|error| error.to_string())?;
-    for folder in [&standard.cards, &standard.media, &standard.collections] {
+    for folder in [&standard.elements, &standard.media, &standard.collections] {
         let path = vault.root().join(folder);
         files::validate_vault_write_target(vault, &path).map_err(|error| error.to_string())?;
         std::fs::create_dir_all(&path)
@@ -1464,7 +1468,7 @@ fn handle_get_status_with_upload(
             // clipper's deadline counts from the last one (Н9).
             "save_progress_v1".into(),
             // `plan_page_files`, `discard_pending_uploads` and `browser_files`
-            // of `save_block` (SPEC_CLIPPER.md, «Один путь файла со страницы», Б9).
+            // of `save_element` (SPEC_CLIPPER.md, «Один путь файла со страницы», Б9).
             "browser_files_v1".into(),
         ],
         upload_port: upload.as_ref().map(|u| u.port),
@@ -1484,7 +1488,7 @@ fn handle_list_channels(vault: &VaultLayout) {
 /// generation: then this helper is the old one the browser runs until the
 /// updated app installs its own (SPEC_ONBOARDING.md, О5). The app owns the
 /// index; the helper answers from the collections folder and builds nothing.
-/// An old generation beside the app's would read every card of the space,
+/// An old generation beside the app's would read every element of the space,
 /// possibly from iCloud, and the app removes it again (SPEC_DEEP_AUDIT.md,
 /// Е4.9, Е5.14). An older generation left behind does not stop a helper
 /// from indexing a space the app has not opened since.
@@ -1513,10 +1517,10 @@ fn generation_order(name: &str) -> Option<(u32, u32)> {
     Some((schema.parse().ok()?, semantics.parse().ok()?))
 }
 
-/// The popup needs collection names and card counts, and the index has both
+/// The popup needs collection names and element counts, and the index has both
 /// (SPEC_CLIPPER.md, К3). The answer never waits for the space: no source
-/// pass, no reading of card files, which on an iCloud space would wait for
-/// every card to download. Only the collection pages the index names are
+/// pass, no reading of element files, which on an iCloud space would wait for
+/// every element to download. Only the collection pages the index names are
 /// looked at, and one iCloud keeps off this Mac is not read
 /// ([`collection_page_on_disk`]). Without a finished index the names come
 /// from the collections folder listing, counts are unknown and `indexing` is
@@ -1594,11 +1598,11 @@ fn in_collection_order(vault: &VaultLayout, channels: Vec<Channel>) -> Vec<Chann
 }
 
 /// Collection names from the collections folder: a directory listing, no
-/// file is read. A flat space keeps collections among its cards, where names
+/// file is read. A flat space keeps collections among its elements, where names
 /// alone cannot tell them apart; it gets no names until the index is ready.
 fn folder_collections(vault: &VaultLayout) -> Vec<String> {
     let layout = vault.write_layout();
-    if layout.collections.is_empty() || layout.collections == layout.cards {
+    if layout.collections.is_empty() || layout.collections == layout.elements {
         return Vec::new();
     }
     let Ok(entries) = std::fs::read_dir(vault.collections_dir()) else {
@@ -1718,28 +1722,28 @@ fn collection_page_on_disk(vault: &VaultLayout, collection: &str, indexed: Optio
         .iter()
         .filter(|slug| mine_core::domain::vault::validate_slug(slug).is_ok())
         .any(|slug| {
-            let path = vault.block_path(slug);
+            let path = vault.element_path(slug);
             if !path.is_file() {
                 return false;
             }
             if mine_lib::storage::cloud_files::is_content_offloaded(&path) {
                 return true;
             }
-            let Ok((_, content)) = files::read_block_file(vault, &path) else {
+            let Ok((_, content)) = files::read_element_file(vault, &path) else {
                 return false;
             };
             let Ok(read_at) = DateTime::new(&now_saved_at()) else {
                 return false;
             };
             parse_markdown_document(slug, &content, read_at)
-                .is_ok_and(|parsed| parsed.block.frontmatter.block_type == BlockType::Channel)
+                .is_ok_and(|parsed| parsed.element.frontmatter.frontmatter_type == FrontmatterType::Channel)
         })
 }
 
 /// The collections the clipper offers: the collection pages, in the sidebar's
-/// manual order, each with how many cards are in it. A collection exists only
+/// manual order, each with how many elements are in it. A collection exists only
 /// as its page (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К1 and К9): a name that
-/// cards link without a page is not offered, and an empty page counts 0.
+/// elements link without a page is not offered, and an empty page counts 0.
 fn merge_channels_and_tags(channels: Vec<Channel>, tags: Vec<index::TagCount>) -> Vec<ChannelInfo> {
     let mut counts: HashMap<String, usize> = HashMap::new();
     for tag in &tags {
@@ -1758,9 +1762,9 @@ fn merge_channels_and_tags(channels: Vec<Channel>, tags: Vec<index::TagCount>) -
         if tag.is_empty() || seen.contains(&tag) {
             continue;
         }
-        let block_count = counts.get(&tag).copied().unwrap_or(0);
+        let element_count = counts.get(&tag).copied().unwrap_or(0);
         seen.insert(tag.clone());
-        infos.push(ChannelInfo { tag, block_count });
+        infos.push(ChannelInfo { tag, element_count });
     }
 
     infos
@@ -1771,7 +1775,7 @@ fn existing_vault_stems(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
 ) -> Result<HashSet<String>, String> {
-    let mut existing: HashSet<String> = index::list_blocks(conn)
+    let mut existing: HashSet<String> = index::list_elements(conn)
         .map_err(|e| e.to_string())?
         .iter()
         .map(|b| b.slug.clone())
@@ -1800,7 +1804,7 @@ fn operation_failure(
         "code": code, "error": error.to_string() })
 }
 
-fn pending_id(p: &SaveBlockParams) -> Option<String> {
+fn pending_id(p: &SaveElementParams) -> Option<String> {
     p.pre_uploaded_id.clone().or_else(|| {
         p.pre_uploaded_file
             .as_deref()
@@ -1810,7 +1814,7 @@ fn pending_id(p: &SaveBlockParams) -> Option<String> {
 }
 
 /// The uploads a request names as its files from the browser.
-fn browser_upload_ids(p: &SaveBlockParams) -> Vec<String> {
+fn browser_upload_ids(p: &SaveElementParams) -> Vec<String> {
     p.browser_files
         .iter()
         .flatten()
@@ -1853,7 +1857,7 @@ fn incompatible_save_response(params: &serde_json::Value, error: impl ToString) 
     response
 }
 
-fn fingerprint_capture(p: &SaveBlockParams, binding: &str) -> String {
+fn fingerprint_capture(p: &SaveElementParams, binding: &str) -> String {
     mine_core::save::request_fingerprint(&serde_json::json!({
         "capture": p, "binding_id": binding, "executor_id": "native"
     }))
@@ -1877,19 +1881,19 @@ fn check_binding(params: &serde_json::Value, binding: &str) -> anyhow::Result<()
     Ok(())
 }
 
-fn handle_save_block(vault: &VaultLayout, params: serde_json::Value) {
-    send_response(&save_block_response(vault, params));
+fn handle_save_element(vault: &VaultLayout, params: serde_json::Value) {
+    send_response(&save_element_response(vault, params));
 }
 
 /// The answer to a Save, made without sending it.
-fn save_block_response(vault: &VaultLayout, params: serde_json::Value) -> serde_json::Value {
+fn save_element_response(vault: &VaultLayout, params: serde_json::Value) -> serde_json::Value {
     if let Err(error) = mine_lib::runtime_protocol::validate_save_request(&params) {
         discard_rejected_uploads(vault, &params);
         return incompatible_save_response(&params, error);
     }
     match operation_store(vault) {
         Ok(store) => {
-            let response = save_block_with_store(vault, params.clone(), &store);
+            let response = save_element_with_store(vault, params.clone(), &store);
             if response["terminal_rejected"] == true {
                 discard_rejected_uploads(vault, &params);
             }
@@ -1899,7 +1903,7 @@ fn save_block_response(vault: &VaultLayout, params: serde_json::Value) -> serde_
     }
 }
 
-fn save_block_with_store(
+fn save_element_with_store(
     vault: &VaultLayout,
     params: serde_json::Value,
     store: &save_operations::SaveOperationStore,
@@ -1907,7 +1911,7 @@ fn save_block_with_store(
     if let Err(error) = mine_lib::runtime_protocol::validate_save_request(&params) {
         return incompatible_save_response(&params, error);
     }
-    let mut p: SaveBlockParams = match serde_json::from_value(params.clone()) {
+    let mut p: SaveElementParams = match serde_json::from_value(params.clone()) {
         Ok(value) => value,
         Err(error) => return operation_failure("", "not_committed", "invalid_request", error),
     };
@@ -2021,7 +2025,7 @@ fn save_block_with_store(
             || {
                 mine_core::save::validate_capture_input(
                     mine_core::save::CaptureIntent::WebClip,
-                    &p.block_type,
+                    &p.frontmatter_type,
                     p.body.as_deref().unwrap_or_default(),
                     pending_id(&p).is_some()
                         || p.pre_uploaded_file.is_some()
@@ -2062,7 +2066,7 @@ fn save_block_with_store(
             Err(error) => operation_failure(&id, "unknown", "operation_unknown", error),
         };
     }
-    match perform_save_block(vault, p, &locked, &mut record) {
+    match perform_save_element(vault, p, &locked, &mut record) {
         Ok(response) => response,
         Err(error) if matches!(record.phase, save_operations::OperationPhase::StagingV2) => {
             let mut response = operation_failure(&id, "not_committed", "preparation_failed", error);
@@ -2177,23 +2181,23 @@ fn settle_prepared_media_name(
     Ok(())
 }
 
-fn perform_save_block(
+fn perform_save_element(
     vault: &VaultLayout,
-    p: SaveBlockParams,
+    p: SaveElementParams,
     locked: &save_operations::LockedSaveOperations,
     record: &mut save_operations::SaveOperationRecord,
 ) -> anyhow::Result<serde_json::Value> {
-    perform_save_block_with_publisher(vault, p, locked, record, files::copy_new_atomically)
+    perform_save_element_with_publisher(vault, p, locked, record, files::copy_new_atomically)
 }
 
-fn perform_save_block_with_publisher(
+fn perform_save_element_with_publisher(
     vault: &VaultLayout,
-    p: SaveBlockParams,
+    p: SaveElementParams,
     locked: &save_operations::LockedSaveOperations,
     record: &mut save_operations::SaveOperationRecord,
     publish: impl FnMut(&std::path::Path, &std::path::Path) -> anyhow::Result<()>,
 ) -> anyhow::Result<serde_json::Value> {
-    let bt = BlockType::from_str(&p.block_type).map_err(anyhow::Error::msg)?;
+    let bt = FrontmatterType::from_str(&p.frontmatter_type).map_err(anyhow::Error::msg)?;
     let pending_upload_id = pending_id(&p);
     let existing = files::scan_vault_file_paths(vault)?;
     let name = mine_core::save::select_name(
@@ -2202,8 +2206,8 @@ fn perform_save_block_with_publisher(
         p.url.as_deref(),
         &existing,
     )?;
-    let slug = vault.new_card_slug(&name);
-    files::validate_vault_write_target(vault, &vault.block_path(&slug))?;
+    let slug = vault.new_element_slug(&name);
+    files::validate_vault_write_target(vault, &vault.element_path(&slug))?;
     record.reserved_name = Some(name.clone());
     record.pending_upload_ids = pending_upload_id.iter().cloned().chain(browser_upload_ids(&p)).collect();
     locked.store(record)?;
@@ -2266,7 +2270,7 @@ fn perform_save_block_with_publisher(
 
             match route.obtain(image_url, &dest_path) {
                 Ok(_) => {
-                    if page_files::card_file_role(&p.block_type, &ext) == CardFileRole::Thumbnail {
+                    if page_files::element_picture_role(&p.frontmatter_type, &ext) == ElementPictureRole::Thumbnail {
                         thumbnail_file = Some(vault.new_media_stem(&dest_name));
                     } else {
                         media_file = Some(vault.new_media_stem(&dest_name));
@@ -2291,7 +2295,7 @@ fn perform_save_block_with_publisher(
 
     // A video too large to store leaves the note pointing at someone else's
     // server. Nothing can be done about the video itself here, but its poster
-    // is small and always fits, so the feed still gets a real card instead of
+    // is small and always fits, so the feed still gets a real element instead of
     // a text-only one. A poster that cannot be saved is named in the answer
     // with the video (Н10).
     if thumbnail_file.is_none() && !unresolved_videos.is_empty() {
@@ -2326,10 +2330,10 @@ fn perform_save_block_with_publisher(
         }
     }
 
-    // A card that needs its file and did not get it says why: the reason of
+    // An element that needs its file and did not get it says why: the reason of
     // the failed download (or upload), not the core's MissingMedia, which
     // stays for a request that named no file at all (Б3).
-    if bt == BlockType::Image && media_file.is_none() && thumbnail_file.is_none() {
+    if bt == FrontmatterType::Image && media_file.is_none() && thumbnail_file.is_none() {
         if let Some(reason) = warning.take() {
             return Err(MediaNotObtained { reason }.into());
         }
@@ -2342,10 +2346,10 @@ fn perform_save_block_with_publisher(
     let link_index = mine_core::links::LinkIndex::new(link_paths);
     let file_link = media_file.as_deref().and_then(|path| link_index.shortest_link(path, false));
     let thumbnail_link = thumbnail_file.as_deref().and_then(|path| link_index.shortest_link(path, false));
-    let block = mine_core::save::build_capture(&mine_core::save::CaptureRequest {
+    let element = mine_core::save::build_capture(&mine_core::save::CaptureRequest {
         intent: mine_core::save::CaptureIntent::WebClip,
         slug: slug.clone(),
-        block_type: p.block_type.clone(),
+        frontmatter_type: p.frontmatter_type.clone(),
         title: p.title,
         description: p.description,
         url: p.url,
@@ -2390,10 +2394,10 @@ fn perform_save_block_with_publisher(
     // Н10). The answer is the receipt a lost reply is recovered from.
     let response = serde_json::json!({
         "ok": true, "outcome": "committed", "operation_id": record.operation_id,
-        "slug": slug, "block_type": p.block_type, "warning": warning,
+        "slug": slug, "block_type": p.frontmatter_type, "warning": warning,
         "remote_media": remote,
     });
-    let markdown_path = files::write_new_block_file(vault, &block)?;
+    let markdown_path = files::write_new_element_file(vault, &element)?;
     locked.prepare_plan(
         record,
         save_operations::StagedSavePlan {
@@ -2419,34 +2423,34 @@ fn perform_save_block_with_publisher(
     if committed["durability_warning"].is_null() {
         release_uploads(vault, &record.pending_upload_ids);
     }
-    // A card whose name another writer took at publication went under the
+    // An element whose name another writer took at publication went under the
     // next free one (SPEC_DEEP_AUDIT.md, Е4.14): the index takes it there.
-    let mut block = block;
+    let mut element = element;
     if let Some(published) = committed["slug"].as_str() {
-        block.slug = published.to_string();
+        element.slug = published.to_string();
     }
     // The source receipt precedes every disposable-index/preview side effect.
     // Index failures do not change the already confirmed save response.
     match db::open_or_create(&vault.index_db_path()) {
         Ok(conn) => {
-            // The card goes into the index as a pass of the app puts it, with
+            // The element goes into the index as a pass of the app puts it, with
             // the stamp of its file, read just after it was written and so
             // on this Mac: the next pass knows it unchanged and does not read
             // it again. A row without the stamp made the next pass take the
-            // card for a new one, and an action in an iCloud space wait for
+            // element for a new one, and an action in an iCloud space wait for
             // its download (SPEC_CLOUD_STORAGE.md, Х12).
-            let note = vault.block_path(&block.slug);
+            let note = vault.element_path(&element.slug);
             if let Err(error) = mine_lib::storage::reconcile::project_source_path(&conn, vault, &note) {
                 log::warn!("capture committed; index catch-up deferred: {error:#}");
             }
             note_work();
-            let thumb_source = thumbnails::generate_for_block(&block, vault);
+            let thumb_source = thumbnails::generate_for_element(&element, vault);
             note_work();
             if thumb_source != thumbnails::ThumbSource::None {
                 let _ = index::sync_thumb_metadata(
                     &conn,
-                    &block.slug,
-                    &vault.thumb_path(&block.slug),
+                    &element.slug,
+                    &vault.thumb_path(&element.slug),
                     Some(vault.root()),
                 );
             }
@@ -2519,12 +2523,12 @@ fn handle_create_channel(vault: &VaultLayout, params: serde_json::Value) {
     // know stands first (SPEC_COLLECTION_ORDER.md, КП5).
     channel.page_saved_at = Some(created_at);
 
-    let block = channel_to_block(vault, &channel);
-    if let Err(e) = files::write_new_block_file(vault, &block) {
+    let element = channel_to_element(vault, &channel);
+    if let Err(e) = files::write_new_element_file(vault, &element) {
         return refuse(format!("failed to write collection page: {e}"));
     }
     // The page enters the identity history with the app's next pass, as a
-    // Save's card and any note written beside Mine do: enrolling it here read
+    // Save's element and any note written beside Mine do: enrolling it here read
     // every new note of the space, and in an iCloud space waited for their
     // download (SPEC_CLOUD_STORAGE.md, Х12).
 
@@ -2532,7 +2536,7 @@ fn handle_create_channel(vault: &VaultLayout, params: serde_json::Value) {
     // left: the next look finds this one. The page is the collection: a row
     // that cannot be written comes with the next indexing.
     if let Some(conn) = &conn {
-        if let Err(error) = index::upsert_channel_with_source(conn, &channel, Some(block.slug.as_str())) {
+        if let Err(error) = index::upsert_channel_with_source(conn, &channel, Some(element.slug.as_str())) {
             host_log(&format!("create_channel: page written; its index row deferred: {error:#}"));
         }
     }
@@ -2543,11 +2547,11 @@ fn handle_create_channel(vault: &VaultLayout, params: serde_json::Value) {
     });
 }
 
-fn channel_to_block(vault: &VaultLayout, channel: &Channel) -> Block {
-    Block {
+fn channel_to_element(vault: &VaultLayout, channel: &Channel) -> ElementFile {
+    ElementFile {
         slug: vault.new_collection_slug(&channel.tag),
         frontmatter: Frontmatter {
-            block_type: BlockType::Channel,
+            frontmatter_type: FrontmatterType::Channel,
             title: None,
             description: channel.description.clone(),
             url: None,
@@ -2607,11 +2611,11 @@ fn prepare_legacy_upload(
     // the same title → the same slug → the same would-be media filename.
     // Append the Obsidian-style ` (N)` suffix to the stem until the
     // target is free. Matches how `resolve_slug_conflict` treats `.md`
-    // collisions in Phase 18.D so media and block filenames stay in
+    // collisions in Phase 18.D so media and element filenames stay in
     // sync (e.g. the second clip becomes both `iPad mini (2).md` and
     // `iPad mini (2).jpg`). Caller is expected to pass the already
     // DB-resolved stem; this second check is for disk-only collisions
-    // where the file lingered after the block row was removed.
+    // where the file lingered after the element row was removed.
     let build_name = |stem: &str| -> String {
         if ext.is_empty() {
             stem.to_string()
@@ -2722,11 +2726,11 @@ const INLINE_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const INLINE_DOWNLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Per-request timeout for the Twitter syndication API. Without it a hung
-/// `cdn.syndication.twimg.com` would block `resolve_twitter_media` on the
+/// `cdn.syndication.twimg.com` would hold up `resolve_twitter_media` on the
 /// serial host until the OS socket timeout.
 const TWITTER_API_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The file of an image card was not obtained. `reason` is what the clipper
+/// The file of an image element was not obtained. `reason` is what the clipper
 /// shows, in English like its other errors (SPEC_CLIPPER.md, «Файл картинки
 /// из браузера, отказ сайта и причина ошибки», Б3).
 #[derive(Debug, thiserror::Error)]
@@ -2825,7 +2829,7 @@ impl DomainLimiter {
         })
     }
 
-    /// Block until a slot for this host is available, then increment and
+    /// Wait until a slot for this host is available, then increment and
     /// return a permit. Permit decrements on Drop.
     fn acquire(self: &Arc<Self>, host: String) -> DomainPermit {
         let mut state = self.state.lock().expect("DomainLimiter poisoned");
@@ -3232,7 +3236,7 @@ fn files_identical(a: &std::path::Path, b: &std::path::Path) -> bool {
 // ─── One route of a file from the page ──────────────────────────────────────
 //
 // SPEC_CLIPPER.md, «Один путь файла со страницы». Every file a clip takes from
-// its page (the file of a picture card, the media of a body, the preview of a
+// its page (the file of a picture element, the media of a body, the preview of a
 // link or a video, a poster) comes here in one way: the upload the browser made
 // of it, or what table Б8 says after the browser's answer.
 
@@ -3974,7 +3978,7 @@ fn resolve_tweet_video_via_ytdlp(
             .arg("--quiet")
             // Ask for the poster alongside the URL. Without it the preview falls
             // back to the page's og:image, which on a restricted post is X's own
-            // "see what's happening" promo card rather than anything from the video.
+            // "see what's happening" promo element rather than anything from the video.
             .arg("--print")
             .arg("%(url)s\t%(thumbnail)s")
             .arg("-f")
@@ -4425,7 +4429,7 @@ fn handle_upload_request(mut request: tiny_http::Request, token: &str) {
     // Extract upload destination from query:
     // /upload?filename=screenshot.jpg&vault_path=/path/to/vault
     //
-    // `vault_path` keeps the HTTP upload and the following save_block on
+    // `vault_path` keeps the HTTP upload and the following save_element on
     // the same vault. The global fallback exists for older extension builds,
     // but it is intentionally no longer the primary routing mechanism.
     let filename = upload_filename_from_url(request.url());
@@ -4450,7 +4454,7 @@ fn handle_upload_request(mut request: tiny_http::Request, token: &str) {
     };
 
     // Write to local derived pending storage. The source vault is touched only
-    // when save_block commits the matching markdown file.
+    // when save_element commits the matching markdown file.
     let upload_space = native_app_data_dir().and_then(|app_state| {
         let path = vault_path.ok_or_else(|| "Space not configured or not available".to_string())?;
         upload_space_in(&read_app_settings(), &app_state, path)
@@ -4833,11 +4837,11 @@ fn serve_request(req: Request, upload_server: Option<UploadServer>) {
                         send_response(&serde_json::json!({ "progress": true }));
                     };
                     let response = reporting_progress(&WORK_SIGNS, PROGRESS_INTERVAL, report, || {
-                        save_block_response(&vault, params)
+                        save_element_response(&vault, params)
                     });
                     send_response(&response);
                 }
-                "save_block" => handle_save_block(&vault, params),
+                "save_block" => handle_save_element(&vault, params),
                 "get_save_operation" => handle_get_save_operation(&vault, params),
                 "create_channel" => handle_create_channel(&vault, params),
                 "discard_pending_uploads" => send_response(&discard_pending_uploads_response(&vault, &params)),
@@ -4864,7 +4868,7 @@ mod e4_tests;
 #[path = "../native_host_tests/cloud_tests.rs"]
 mod cloud_tests;
 
-/// Tests of the file of a picture card (SPEC_CLIPPER.md, Б1 and Б3).
+/// Tests of the file of a picture element (SPEC_CLIPPER.md, Б1 and Б3).
 #[cfg(test)]
 #[path = "../native_host_tests/picture_file_tests.rs"]
 mod picture_file_tests;
@@ -5003,10 +5007,10 @@ mod tests {
     fn native_collection_document_follows_saved_layout() {
         let vault = VaultLayout::new(std::path::PathBuf::from("/unused"))
             .with_write_layout(mine_lib::domain::vault::VaultWriteLayout {
-                cards: "Notes".into(), media: "Assets".into(), collections: "Groups/Sets".into(),
+                elements: "Notes".into(), media: "Assets".into(), collections: "Groups/Sets".into(),
             });
         let channel = Channel::new("Reading", test_dt()).unwrap();
-        assert_eq!(channel_to_block(&vault, &channel).slug, "Groups/Sets/Reading");
+        assert_eq!(channel_to_element(&vault, &channel).slug, "Groups/Sets/Reading");
     }
 
     fn sc0_save_response(vault: &VaultLayout, params: serde_json::Value) -> serde_json::Value {
@@ -5014,7 +5018,7 @@ mod tests {
             assert!(capture.borrow().is_none(), "SC0 captures must not nest");
             *capture.borrow_mut() = Some(Vec::new());
         });
-        handle_save_block(vault, params);
+        handle_save_element(vault, params);
         let responses = SC0_RESPONSE_CAPTURE.with(|capture| {
             capture
                 .borrow_mut()
@@ -5071,10 +5075,10 @@ mod tests {
         let mut request = sc0_image_request("Canonical", &upload.upload_id);
         request["saved_at"] = serde_json::json!("2026-08-31T12:34:56Z");
         assert_eq!(sc0_save_response(&vault, request)["ok"], true);
-        let markdown = std::fs::read_to_string(vault.block_path("Cards/Canonical")).unwrap();
-        let block = mine_lib::domain::block::parse_block("Cards/Canonical", &markdown).unwrap();
+        let markdown = std::fs::read_to_string(vault.element_path("Cards/Canonical")).unwrap();
+        let element = mine_lib::domain::element::parse_element("Cards/Canonical", &markdown).unwrap();
         assert_eq!(
-            block.frontmatter.file.as_deref(),
+            element.frontmatter.file.as_deref(),
             Some("Canonical.jpg")
         );
         assert!(markdown.contains("[[Canonical.jpg]]"));
@@ -5138,8 +5142,8 @@ mod tests {
         request["tags"] = serde_json::json!(["Art"]);
         let response = sc0_save_response(&vault, request);
         assert_eq!(response["outcome"], "committed", "{response}");
-        let card = std::fs::read_to_string(vault.block_path(response["slug"].as_str().unwrap())).unwrap();
-        assert!(card.contains("\"[[Art]]\""), "{card}");
+        let element = std::fs::read_to_string(vault.element_path(response["slug"].as_str().unwrap())).unwrap();
+        assert!(element.contains("\"[[Art]]\""), "{element}");
     }
 
     /// К7: a page the ready index knows counts even where a new page would
@@ -5184,7 +5188,7 @@ mod tests {
         let created = create_channel_response(&vault, "Проверка 44");
         assert_eq!(created["ok"], true, "{created}");
         assert_eq!(created["tag"], "Проверка 44");
-        let page = vault.block_path("Collections/Проверка 44");
+        let page = vault.element_path("Collections/Проверка 44");
         let page_bytes = std::fs::read(&page).unwrap();
         assert_eq!(listed_collections(&vault), ["Проверка 44"]);
 
@@ -5208,8 +5212,8 @@ mod tests {
         request["tags"] = serde_json::json!(["Проверка 44"]);
         let response = sc0_save_response(&vault, request);
         assert_eq!(response["outcome"], "committed", "{response}");
-        let card = std::fs::read_to_string(vault.block_path(response["slug"].as_str().unwrap())).unwrap();
-        assert!(card.contains("\"[[Проверка 44]]\""), "{card}");
+        let element = std::fs::read_to_string(vault.element_path(response["slug"].as_str().unwrap())).unwrap();
+        assert!(element.contains("\"[[Проверка 44]]\""), "{element}");
     }
 
     /// A note that is no longer a collection page (its `type: channel` taken
@@ -5220,7 +5224,7 @@ mod tests {
         let (_tmp, vault) = sc2_temp_vault();
         let vault = vault.with_write_layout(mine_lib::domain::vault::VaultWriteLayout::standard());
         std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
-        let page = vault.block_path("Collections/Art");
+        let page = vault.element_path("Collections/Art");
         std::fs::write(&page, "---\ntype: channel\n---\n").unwrap();
         ready_index(&vault);
         assert_eq!(listed_collections(&vault), ["Art"]);
@@ -5247,7 +5251,7 @@ mod tests {
         }
         ready_index(&vault);
         assert_eq!(create_channel_response(&vault, "Проверка 44")["ok"], true);
-        let page = vault.block_path("Collections/Проверка 44");
+        let page = vault.element_path("Collections/Проверка 44");
         std::fs::remove_file(&page).unwrap();
 
         let again = create_channel_response(&vault, "Проверка 44");
@@ -5318,7 +5322,7 @@ mod tests {
             "body":"Selected words","tags":[],"selection":true});
         let response = sc0_save_response(&vault, request);
         assert_eq!(response["outcome"], "committed");
-        let path = vault.block_path(response["slug"].as_str().unwrap());
+        let path = vault.element_path(response["slug"].as_str().unwrap());
         let content = std::fs::read_to_string(path).unwrap();
         assert!(content.ends_with("---\nSelected words"), "{content}");
     }
@@ -5340,7 +5344,7 @@ mod tests {
             }));
             assert_eq!(response["outcome"], "committed", "{response}");
             assert_eq!(SYNDICATION_REQUESTS.with(std::cell::Cell::get), 0);
-            let path = vault.block_path(response["slug"].as_str().unwrap());
+            let path = vault.element_path(response["slug"].as_str().unwrap());
             let content = std::fs::read_to_string(path).unwrap();
             assert!(content.ends_with(&format!("---\n{body}")), "{content}");
         }
@@ -5353,7 +5357,7 @@ mod tests {
         let request = sc2_link_request("index-independent");
         let first = sc0_save_response(&vault, request.clone());
         assert_eq!(first["outcome"], "committed");
-        assert!(vault.block_path("Local link").exists());
+        assert!(vault.element_path("Local link").exists());
         let repeated = sc0_save_response(&vault, request);
         assert_eq!(repeated["slug"], first["slug"]);
         assert_eq!(repeated["operation_id"], first["operation_id"]);
@@ -5366,7 +5370,7 @@ mod tests {
         let request = sc2_link_request("stable-id");
         let first = sc0_save_response(&vault, request.clone());
         assert_eq!(first["ok"], true);
-        let original = std::fs::read(vault.block_path("Local link")).unwrap();
+        let original = std::fs::read(vault.element_path("Local link")).unwrap();
         let mut changed = request.clone();
         changed["body"] = serde_json::json!("different semantic content");
         assert_eq!(
@@ -5383,7 +5387,7 @@ mod tests {
         resume["operation_mode"] = serde_json::json!("resume");
         assert_eq!(sc0_save_response(&vault, resume)["outcome"], "unknown");
         assert_eq!(
-            std::fs::read(vault.block_path("Local link")).unwrap(),
+            std::fs::read(vault.element_path("Local link")).unwrap(),
             original
         );
         assert_eq!(files::scan_md_files(&vault).unwrap().len(), 1);
@@ -5396,7 +5400,7 @@ mod tests {
             clipper_uploads::write_pending_upload(&vault, "shot.jpg", None, b"source media")
                 .unwrap();
         let request = sc0_image_request("Uncertain sync", &upload.upload_id);
-        let p: SaveBlockParams = serde_json::from_value(request.clone()).unwrap();
+        let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
         let binding = save_operations::binding_id(&vault).unwrap();
         {
             let store = operation_store(&vault).unwrap();
@@ -5408,7 +5412,7 @@ mod tests {
                     &request,
                 )
                 .unwrap();
-            let response = perform_save_block_with_publisher(
+            let response = perform_save_element_with_publisher(
                 &vault,
                 p,
                 &locked,
@@ -5472,7 +5476,7 @@ mod tests {
     fn sc2_preparing_retry_retains_unknown_material_without_another_write() {
         let (_tmp, vault) = sc2_temp_vault();
         let request = sc2_link_request("interrupted-preparation");
-        let p: SaveBlockParams = serde_json::from_value(request.clone()).unwrap();
+        let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
         let binding = save_operations::binding_id(&vault).unwrap();
         {
             let store = operation_store(&vault).unwrap();
@@ -5501,7 +5505,7 @@ mod tests {
     fn sc2_staging_v2_interruption_is_terminal_without_source_effects_or_material_loss() {
         let (_tmp, vault) = sc2_temp_vault();
         let request = sc2_link_request("staging-interrupted");
-        let p: SaveBlockParams = serde_json::from_value(request.clone()).unwrap();
+        let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
         let binding = save_operations::binding_id(&vault).unwrap();
         let staging;
         {
@@ -5544,7 +5548,7 @@ mod tests {
         for lookup_first in [false, true] {
             let (_tmp, vault) = sc2_temp_vault();
             let request = sc2_link_request("prepared-conflict");
-            let p: SaveBlockParams = serde_json::from_value(request.clone()).unwrap();
+            let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
             let binding = save_operations::binding_id(&vault).unwrap();
             let staging_root;
             {
@@ -5567,7 +5571,7 @@ mod tests {
                     media: vec![], response: serde_json::json!({"ok":true,"outcome":"committed","slug":"Local link"}),
                 }).unwrap();
             }
-            files::write_new_atomically(&vault.block_path("Local link"), b"foreign Markdown")
+            files::write_new_atomically(&vault.element_path("Local link"), b"foreign Markdown")
                 .unwrap();
             let lookup = || {
                 SC0_RESPONSE_CAPTURE.with(|capture| *capture.borrow_mut() = Some(Vec::new()));
@@ -5591,7 +5595,7 @@ mod tests {
             assert_eq!(lookup(), response);
             assert_eq!(sc0_save_response(&vault, request), response);
             assert_eq!(
-                std::fs::read(vault.block_path("Local link")).unwrap(),
+                std::fs::read(vault.element_path("Local link")).unwrap(),
                 b"foreign Markdown"
             );
             assert!(staging_root.join("Local link.md").exists());
@@ -5607,7 +5611,7 @@ mod tests {
             assert_eq!(next["outcome"], "committed");
             assert_eq!(next["slug"], "Local link (2)");
             assert_eq!(
-                std::fs::read(vault.block_path("Local link")).unwrap(),
+                std::fs::read(vault.element_path("Local link")).unwrap(),
                 b"foreign Markdown"
             );
         }
@@ -5646,7 +5650,7 @@ mod tests {
                 .unwrap();
         let mut request = sc0_image_request("Prepared capture", &upload.upload_id);
         request["saved_at"] = serde_json::json!("2026-08-31T12:34:56Z");
-        let p: SaveBlockParams = serde_json::from_value(request.clone()).unwrap();
+        let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
         let binding = save_operations::binding_id(&vault).unwrap();
         let store = operation_store(&vault).unwrap();
         let locked = store.lock(&binding).unwrap();
@@ -5659,7 +5663,7 @@ mod tests {
             .unwrap();
         let mut observed = false;
         assert!(
-            perform_save_block_with_publisher(&vault, p, &locked, &mut record, |_, _| {
+            perform_save_element_with_publisher(&vault, p, &locked, &mut record, |_, _| {
                 let disk = locked.load(&upload.upload_id)?.unwrap();
                 let save_operations::OperationPhase::PlannedV2 { step, plan } = &disk.phase else {
                     panic!("plan absent")
@@ -5748,7 +5752,7 @@ mod tests {
     }
 
     #[test]
-    fn sc2_concurrent_same_id_capture_returns_one_receipt_and_one_card() {
+    fn sc2_concurrent_same_id_capture_returns_one_receipt_and_one_element() {
         let (_tmp, vault) = sc2_temp_vault();
         let barrier = Arc::new(std::sync::Barrier::new(2));
         let threads: Vec<_> = (0..2)
@@ -5758,7 +5762,7 @@ mod tests {
                 std::thread::spawn(move || {
                     let store = operation_store(&vault).unwrap();
                     barrier.wait();
-                    save_block_with_store(&vault, sc2_link_request("concurrent"), &store)
+                    save_element_with_store(&vault, sc2_link_request("concurrent"), &store)
                 })
             })
             .collect();
@@ -5843,7 +5847,7 @@ mod tests {
     }
 
     #[test]
-    fn k3_a_lost_space_is_described_and_blocks_nothing_else() {
+    fn k3_a_lost_space_is_described_and_stops_nothing_else() {
         let tmp = TempDir::new().unwrap();
         let gone = tmp.path().join("Mine").to_string_lossy().into_owned();
         let space =
@@ -5923,8 +5927,8 @@ mod tests {
         }
         std::fs::write(vault.root().join("Collections/Art.md"), "---\ntype: channel\n---\n").unwrap();
         std::fs::write(
-            vault.root().join("Cards/Card.md"),
-            "---\nsaved_at: 2026-09-29T10:00:00\nMine Collections:\n  - \"[[Art]]\"\n---\n# Card\n",
+            vault.root().join("Cards/Element.md"),
+            "---\nsaved_at: 2026-09-29T10:00:00\nMine Collections:\n  - \"[[Art]]\"\n---\n# Element\n",
         )
         .unwrap();
         (tmp, vault)
@@ -5942,15 +5946,15 @@ mod tests {
     }
 
     #[test]
-    fn k3_collections_come_from_a_ready_index_without_reading_cards() {
+    fn k3_collections_come_from_a_ready_index_without_reading_elements() {
         let (_tmp, vault) = k3_space_with_collection();
         {
             let (vault, conn, _) = db::open_vault_index(vault.clone()).unwrap();
             mine_lib::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
             index::backfill_collection_index(&conn, &vault).unwrap();
         }
-        // A card changed on disk after indexing is not read to answer.
-        std::fs::write(vault.root().join("Cards/Card.md"), "unreadable \u{0}").unwrap();
+        // An element changed on disk after indexing is not read to answer.
+        std::fs::write(vault.root().join("Cards/Element.md"), "unreadable \u{0}").unwrap();
         let response = list_channels_response(&vault);
         assert_eq!(response["ok"], true);
         assert!(response.get("indexing").is_none());
@@ -5958,10 +5962,10 @@ mod tests {
     }
 
     /// К1, К9 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): `list_channels` offers the
-    /// collection pages only; a name a card links without a page is neither
+    /// collection pages only; a name an element links without a page is neither
     /// listed nor counted.
     #[test]
-    fn list_channels_offers_pages_only_not_names_cards_link() {
+    fn list_channels_offers_pages_only_not_names_elements_link() {
         let (_tmp, vault) = k3_space_with_collection();
         std::fs::write(vault.root().join("Collections/Empty.md"), "---\ntype: channel\nposition: 1\n---\n")
             .unwrap();
@@ -6090,7 +6094,7 @@ mod tests {
         {
             let store = operation_store(&vault).unwrap();
             let locked = store.lock(&binding).unwrap();
-            let p: SaveBlockParams = serde_json::from_value(request.clone()).unwrap();
+            let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
             locked
                 .begin("k2-rename", fingerprint_capture(&p, &binding), &request)
                 .unwrap();
@@ -6121,7 +6125,7 @@ mod tests {
         request["operation_id"] = serde_json::json!("k2-legacy");
         request["binding_id"] = serde_json::json!(legacy);
         request["executor_id"] = serde_json::json!("native");
-        let p: SaveBlockParams = serde_json::from_value(request.clone()).unwrap();
+        let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
         {
             let store = operation_store(&vault).unwrap();
             let locked = store.lock(&legacy).unwrap();
@@ -6199,8 +6203,8 @@ mod tests {
         };
         let response = sc0_save_response(&vault, sc2_link_request("legacy-moved"));
         assert_eq!(response["outcome"], "committed", "{response}");
-        let card = vault.block_path("Local link");
-        assert!(card.starts_with(&b) && card.is_file(), "{}", card.display());
+        let element = vault.element_path("Local link");
+        assert!(element.starts_with(&b) && element.is_file(), "{}", element.display());
         assert_eq!(std::fs::read_dir(&a).unwrap().count(), 0, "A must stay untouched");
     }
 
@@ -6313,7 +6317,7 @@ mod tests {
             Self { _tmp: tmp, state, vaults, original, copy, cfg }
         }
 
-        /// The cards the original's index lists.
+        /// The elements the original's index lists.
         fn original_rows(&self) -> Vec<String> {
             let layout = VaultLayout::with_derived_root(
                 PathBuf::from(&self.original),
@@ -6322,7 +6326,7 @@ mod tests {
             let selected = db::existing_selected_index(&layout).unwrap().unwrap();
             let conn = db::open_read_only(&selected.index_db_path()).unwrap();
             let mut slugs: Vec<String> =
-                index::list_blocks(&conn).unwrap().into_iter().map(|block| block.slug).collect();
+                index::list_elements(&conn).unwrap().into_iter().map(|element| element.slug).collect();
             slugs.sort();
             slugs
         }
@@ -6375,7 +6379,7 @@ mod tests {
         save["binding_id"] = serde_json::json!(own);
         let response = sc0_save_response(&vault, save);
         assert_eq!(response["outcome"], "committed", "{response}");
-        assert!(vault.block_path("Local link").starts_with(&space.copy));
+        assert!(vault.element_path("Local link").starts_with(&space.copy));
         assert_eq!(space.original_rows(), rows_before, "the copy wrote into the original's index");
         assert_eq!(
             mine_lib::space_registry::read_space_id(Path::new(&space.original)).as_deref(),
@@ -6516,10 +6520,10 @@ mod tests {
         let sentinel = tmp.path().join("outside.jpg");
         std::fs::write(&sentinel, b"outside").unwrap();
         std::os::unix::fs::symlink(&sentinel, vault.root().join("upload.jpg")).unwrap();
-        assert!(finalize_uploaded_filename(&vault, "upload.jpg", "Card").is_err());
-        assert!(finalize_uploaded_filename(&vault, "../outside.jpg", "Card").is_err());
+        assert!(finalize_uploaded_filename(&vault, "upload.jpg", "Element").is_err());
+        assert!(finalize_uploaded_filename(&vault, "../outside.jpg", "Element").is_err());
         assert_eq!(std::fs::read(&sentinel).unwrap(), b"outside");
-        assert!(!vault.new_media_path("Card.jpg").exists());
+        assert!(!vault.new_media_path("Element.jpg").exists());
     }
 
     #[test]
@@ -6539,7 +6543,7 @@ mod tests {
         assert_eq!(lost_response["ok"], true);
         assert_eq!(lost_response["slug"], "SC0 receipt");
         let original_markdown =
-            std::fs::read(vault.block_path("SC0 receipt")).expect("first save published Markdown");
+            std::fs::read(vault.element_path("SC0 receipt")).expect("first save published Markdown");
         let staged = clipper_uploads::pending_upload_dir(&vault, &upload.upload_id).unwrap();
         assert!(staged.join("manifest.json").exists());
         assert!(!staged.join("shot.jpg").exists());
@@ -6548,9 +6552,9 @@ mod tests {
         assert_eq!(retry["ok"], true);
         assert_eq!(retry["slug"], lost_response["slug"]);
         assert_eq!(retry["operation_id"], lost_response["operation_id"]);
-        assert_eq!(files::scan_md_files(&vault).expect("count cards").len(), 1);
+        assert_eq!(files::scan_md_files(&vault).expect("count elements").len(), 1);
         assert_eq!(
-            std::fs::read(vault.block_path("SC0 receipt")).expect("reread first card"),
+            std::fs::read(vault.element_path("SC0 receipt")).expect("reread first element"),
             original_markdown
         );
         assert_eq!(
@@ -6566,9 +6570,9 @@ mod tests {
         );
         assert_eq!(fresh_response["ok"], true);
         assert_eq!(fresh_response["slug"], "SC0 receipt (2)");
-        assert_eq!(files::scan_md_files(&vault).expect("count cards").len(), 2);
+        assert_eq!(files::scan_md_files(&vault).expect("count elements").len(), 2);
         eprintln!(
-            "SC0 N3 regression: lost response replays same receipt after payload cleanup; only a distinct operation creates another card"
+            "SC0 N3 regression: lost response replays same receipt after payload cleanup; only a distinct operation creates another element"
         );
     }
 
@@ -6587,14 +6591,14 @@ mod tests {
             clipper_uploads::finalize_pending_upload(&vault, &upload.upload_id, "SC0 crash")
                 .expect("publish original media");
         assert_eq!(finalized.filename, "SC0 crash.jpg");
-        let block = mine_lib::domain::block::parse_block(
+        let element = mine_lib::domain::element::parse_element(
             "SC0 crash",
             "---\nfile: \"[[SC0 crash.jpg]]\"\nsaved_at: 2026-08-31T12:00:00Z\nsource: web-clipper\n---\n",
         )
-        .expect("parse reconstructed committed card");
-        files::write_new_block_file(&vault, &block).expect("publish original Markdown");
+        .expect("parse reconstructed committed element");
+        files::write_new_element_file(&vault, &element).expect("publish original Markdown");
         let original_markdown =
-            std::fs::read(vault.block_path("SC0 crash")).expect("read original Markdown");
+            std::fs::read(vault.element_path("SC0 crash")).expect("read original Markdown");
         assert!(
             clipper_uploads::pending_upload_dir(&vault, &upload.upload_id)
                 .expect("locate retained staging")
@@ -6602,7 +6606,7 @@ mod tests {
         );
 
         let request = sc0_image_request("SC0 crash", &upload.upload_id);
-        let p: SaveBlockParams = serde_json::from_value(request.clone()).unwrap();
+        let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
         let binding = save_operations::binding_id(&vault).unwrap();
         let expected = serde_json::json!({"ok": true, "outcome": "committed",
             "operation_id": upload.upload_id, "slug": "SC0 crash", "block_type": "image", "warning": null});
@@ -6619,7 +6623,7 @@ mod tests {
             record.phase = save_operations::OperationPhase::Publishing {
                 markdown: save_operations::SourceArtifact::inspect(
                     &vault,
-                    &vault.block_path("SC0 crash"),
+                    &vault.element_path("SC0 crash"),
                 )
                 .unwrap(),
                 media: vec![save_operations::SourceArtifact::inspect(
@@ -6636,9 +6640,9 @@ mod tests {
 
         assert_eq!(retry["ok"], true);
         assert_eq!(retry["slug"], "SC0 crash");
-        assert_eq!(files::scan_md_files(&vault).expect("count cards").len(), 1);
+        assert_eq!(files::scan_md_files(&vault).expect("count elements").len(), 1);
         assert_eq!(
-            std::fs::read(vault.block_path("SC0 crash")).expect("reread original Markdown"),
+            std::fs::read(vault.element_path("SC0 crash")).expect("reread original Markdown"),
             original_markdown
         );
         for filename in ["SC0 crash.jpg"] {
@@ -6730,7 +6734,7 @@ mod tests {
             infos,
             vec![ChannelInfo {
                 tag: "empty-channel".to_string(),
-                block_count: 0,
+                element_count: 0,
             }]
         );
     }
@@ -6749,7 +6753,7 @@ mod tests {
             infos,
             vec![ChannelInfo {
                 tag: "design".to_string(),
-                block_count: 3,
+                element_count: 3,
             }]
         );
     }
@@ -6768,7 +6772,7 @@ mod tests {
             infos,
             vec![ChannelInfo {
                 tag: "Красивый веб".to_string(),
-                block_count: 4,
+                element_count: 4,
             }]
         );
     }
@@ -6788,17 +6792,17 @@ mod tests {
             vec![
                 ChannelInfo {
                     tag: "Красивый веб".to_string(),
-                    block_count: 0,
+                    element_count: 0,
                 },
                 ChannelInfo {
                     tag: "красивый-веб".to_string(),
-                    block_count: 4,
+                    element_count: 4,
                 },
             ]
         );
     }
 
-    /// К1, К9 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): a name cards link without
+    /// К1, К9 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): a name elements link without
     /// a page is not offered.
     #[test]
     fn merge_channels_and_tags_offers_only_collection_pages() {
@@ -6820,7 +6824,7 @@ mod tests {
             infos,
             vec![ChannelInfo {
                 tag: "design".to_string(),
-                block_count: 1,
+                element_count: 1,
             }]
         );
     }
@@ -7017,7 +7021,7 @@ mod tests {
         let vault = VaultLayout::new(tmp.path().to_path_buf());
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
 
-        std::fs::write(vault.block_path("Disk Only"), "---\n---").unwrap();
+        std::fs::write(vault.element_path("Disk Only"), "---\n---").unwrap();
         std::fs::write(vault.media_path("Orphan Media", "jpg"), b"image").unwrap();
 
         let existing = existing_vault_stems(&conn, &vault).unwrap();
@@ -7027,7 +7031,7 @@ mod tests {
     }
 
     #[test]
-    fn save_block_with_pending_upload_indexes_block_immediately() {
+    fn save_element_with_pending_upload_indexes_element_immediately() {
         let tmp = TempDir::new().unwrap();
         let vault =
             VaultLayout::with_derived_root(tmp.path().join("vault"), tmp.path().join("derived"));
@@ -7041,7 +7045,7 @@ mod tests {
         )
         .unwrap();
 
-        handle_save_block(
+        handle_save_element(
             &vault,
             serde_json::json!({
                 "block_type": "image",
@@ -7056,28 +7060,28 @@ mod tests {
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let media_file: String = conn
             .query_row(
-                "SELECT media_file FROM blocks WHERE slug = ?1",
+                "SELECT media_file FROM elements WHERE slug = ?1",
                 ["Door Link"],
                 |row| row.get(0),
             )
             .unwrap();
 
         assert_eq!(media_file, "Door Link.jpg");
-        assert!(vault.block_path("Door Link").exists());
+        assert!(vault.element_path("Door Link").exists());
         assert!(vault.root().join("Door Link.jpg").exists());
     }
 
     #[test]
-    fn clipping_the_same_page_twice_into_a_cards_folder_makes_a_second_card() {
+    fn clipping_the_same_page_twice_into_an_elements_folder_makes_a_second_element() {
         // The reported failure, end to end: the first clip creates
         // `Cards/Inspora`, and the second used to keep the name `Inspora`,
-        // resolve it to the same taken path and die on "failed to create block
+        // resolve it to the same taken path and die on "failed to create element
         // file". Both clips must land.
         let tmp = TempDir::new().unwrap();
         let vault =
             VaultLayout::with_derived_root(tmp.path().join("vault"), tmp.path().join("derived"))
                 .with_write_layout(mine_lib::domain::vault::VaultWriteLayout::standard());
-        std::fs::create_dir_all(vault.cards_dir()).unwrap();
+        std::fs::create_dir_all(vault.elements_dir()).unwrap();
         std::fs::create_dir_all(vault.media_dir()).unwrap();
 
         for _ in 0..2 {
@@ -7088,7 +7092,7 @@ mod tests {
                 b"jpg",
             )
             .unwrap();
-            handle_save_block(
+            handle_save_element(
                 &vault,
                 serde_json::json!({
                     "block_type": "image",
@@ -7102,18 +7106,18 @@ mod tests {
         }
 
         assert!(
-            vault.block_path("Cards/Inspora").exists(),
+            vault.element_path("Cards/Inspora").exists(),
             "first clip missing"
         );
         assert!(
-            vault.block_path("Cards/Inspora (2)").exists(),
-            "second clip did not get its own card",
+            vault.element_path("Cards/Inspora (2)").exists(),
+            "second clip did not get its own element",
         );
 
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let count: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM blocks WHERE slug LIKE 'Cards/Inspora%'",
+                "SELECT COUNT(*) FROM elements WHERE slug LIKE 'Cards/Inspora%'",
                 [],
                 |row| row.get(0),
             )
@@ -7124,7 +7128,7 @@ mod tests {
     /// SPEC_SAVE_CORE.md, «Имя медиафайла по содержимому»: what a picture is
     /// decides its extension, not the name it arrived under.
     #[test]
-    fn save_block_names_an_uploaded_picture_by_its_bytes() {
+    fn save_element_names_an_uploaded_picture_by_its_bytes() {
         let tmp = TempDir::new().unwrap();
         let vault =
             VaultLayout::with_derived_root(tmp.path().join("vault"), tmp.path().join("derived"));
@@ -7138,7 +7142,7 @@ mod tests {
         )
         .unwrap();
 
-        handle_save_block(
+        handle_save_element(
             &vault,
             serde_json::json!({
                 "block_type": "image",
@@ -7153,7 +7157,7 @@ mod tests {
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let media_file: String = conn
             .query_row(
-                "SELECT media_file FROM blocks WHERE slug = ?1",
+                "SELECT media_file FROM elements WHERE slug = ?1",
                 ["Logo"],
                 |row| row.get(0),
             )
@@ -7164,7 +7168,7 @@ mod tests {
     }
 
     #[test]
-    fn save_block_with_avif_upload_writes_placeholder_thumb_metadata() {
+    fn save_element_with_avif_upload_writes_placeholder_thumb_metadata() {
         let tmp = TempDir::new().unwrap();
         let vault =
             VaultLayout::with_derived_root(tmp.path().join("vault"), tmp.path().join("derived"));
@@ -7178,7 +7182,7 @@ mod tests {
         )
         .unwrap();
 
-        handle_save_block(
+        handle_save_element(
             &vault,
             serde_json::json!({
                 "block_type": "image",
@@ -7193,7 +7197,7 @@ mod tests {
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let (media_file, thumb_format, thumb_mtime): (String, String, i64) = conn
             .query_row(
-                "SELECT media_file, thumb_format, thumb_mtime FROM blocks WHERE slug = ?1",
+                "SELECT media_file, thumb_format, thumb_mtime FROM elements WHERE slug = ?1",
                 ["Opal Camera"],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
@@ -7206,13 +7210,13 @@ mod tests {
     }
 
     #[test]
-    fn save_block_rejects_empty_article_body() {
+    fn save_element_rejects_empty_article_body() {
         let tmp = TempDir::new().unwrap();
         let vault =
             VaultLayout::with_derived_root(tmp.path().join("vault"), tmp.path().join("derived"));
         std::fs::create_dir_all(vault.root()).unwrap();
 
-        handle_save_block(
+        handle_save_element(
             &vault,
             serde_json::json!({
                 "block_type": "article",
@@ -7223,7 +7227,7 @@ mod tests {
             }),
         );
 
-        assert!(!vault.block_path("Empty Article").exists());
+        assert!(!vault.element_path("Empty Article").exists());
     }
 
     #[test]
@@ -7805,7 +7809,7 @@ mod tests {
     }
 
     #[test]
-    fn domain_limiter_blocks_above_cap_and_releases_on_drop() {
+    fn domain_limiter_holds_above_cap_and_releases_on_drop() {
         let limiter = DomainLimiter::new(2);
         let _p1 = limiter.acquire("h.com".into());
         let _p2 = limiter.acquire("h.com".into());
@@ -7826,7 +7830,7 @@ mod tests {
     }
 
     #[test]
-    fn domain_limiter_different_hosts_dont_block() {
+    fn domain_limiter_different_hosts_dont_wait() {
         let limiter = DomainLimiter::new(1);
         let _p1 = limiter.acquire("a.com".into());
         let _p2 = limiter.acquire("b.com".into());

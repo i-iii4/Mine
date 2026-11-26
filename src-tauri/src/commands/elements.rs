@@ -1,6 +1,6 @@
-// Block commands: list, get, create, delete blocks.
+// Element commands: list, get, create, delete elements.
 //
-// Contract: SPEC_INTEGRATION.md#commands/blocks
+// Contract: SPEC_INTEGRATION.md#commands/elements
 
 use anyhow::bail;
 use crate::commands::edit_sessions::SessionFlush;
@@ -19,31 +19,31 @@ use thiserror::Error;
 use crate::commands::state::{
     tab_layout, ensure_vault_fresh, read_owned_projection, AppState, CommandError,
 };
-use crate::domain::block::{
-    compute_body_hash, derive_card_kind, derive_title_fields, iter_file_references,
-    iter_inline_media_references, parse_markdown_document, suggest_slug, Block, BlockType,
-    normalize_attachment_reference, CardKind, DateTime, FileReference, Frontmatter,
-    CARD_MERGE_SOURCE,
+use crate::domain::element::{
+    compute_body_hash, derive_element_kind, derive_title_fields, iter_file_references,
+    iter_inline_media_references, parse_markdown_document, suggest_slug, ElementFile, FrontmatterType,
+    normalize_attachment_reference, ElementKind, DateTime, FileReference, Frontmatter,
+    ELEMENT_MERGE_SOURCE,
 };
 use crate::domain::collection::{normalize_collection_ref, validate_collection_ref};
 use crate::domain::markdown::{
     remove_inline_media_reference_at_opener, remove_inline_media_references,
     rename_inline_media_references, retarget_markdown_destinations, retarget_wikilinks,
 };
-use crate::domain::source_patch::apply_block_changes;
+use crate::domain::source_patch::apply_element_changes;
 use crate::markdown_selection::{RenderedBody, SelectionMappingError};
 use mine_core::links::{link_file_part, NoteMoves};
 use unicode_normalization::UnicodeNormalization;
 use crate::domain::vault::{
     name_problem, normalize_filename_stem, normalize_typed_name, validate_slug, VaultLayout,
 };
-use crate::source_video_download::CardKey;
-use crate::storage::index::IndexedBlock;
+use crate::source_video_download::ElementFileKey;
+use crate::storage::index::IndexedElement;
 use crate::storage::source_mutation::{SourceFileWrite, SourceMutationError, StagedSourceMutation};
 use crate::storage::note_links::{self, NoteLinkQuery, NoteLinkSuggestion};
 use crate::storage::task_toggle::{self, TaskToggleError, ToggleTaskItemParams};
 use crate::storage::{
-    article_audio, block_queries, db, derived_preview, files, index, media_refs, projection,
+    article_audio, element_queries, db, derived_preview, files, index, media_refs, projection,
     reconcile, thumbnails,
 };
 use crate::util::append_startup_trace;
@@ -51,19 +51,19 @@ use crate::util::append_startup_trace;
 pub use crate::storage::projection::GridSnapshot;
 
 #[derive(Debug, Clone, Deserialize, specta::Type)]
-pub struct CreateBlockParams {
-    pub block_type: String,
+pub struct CreateElementParams {
+    pub frontmatter_type: String,
     pub title: Option<String>,
     pub url: Option<String>,
     pub tags: Vec<String>,
     pub file_path: Option<String>,
-    /// Markdown body for cards born from pasted text. Absent everywhere else.
+    /// Markdown body for elements born from pasted text. Absent everywhere else.
     #[serde(default)]
     pub body: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, specta::Type)]
-pub struct CreateMediaAssetCardParams {
+pub struct CreateMediaAssetElementParams {
     pub media_ref: String,
     pub target_tag: String,
     pub source_slug: Option<String>,
@@ -92,12 +92,12 @@ impl MediaAssetReferenceKind {
 }
 
 #[derive(Debug, Clone, Deserialize, specta::Type)]
-pub struct RemoveMediaAssetFromCardParams {
+pub struct RemoveMediaAssetFromElementParams {
     pub media_ref: String,
     pub source_slug: String,
     pub reference_kind: MediaAssetReferenceKind,
     /// The clicked image of a `body_embed`: how many `![` precede its own
-    /// `![` in the card's body. `null` removes every image of the media.
+    /// `![` in the element's body. `null` removes every image of the media.
     pub occurrence_index: Option<usize>,
 }
 
@@ -106,12 +106,12 @@ pub struct ExtractTextSelectionParams {
     pub source_slug: String,
     pub target_tag: String,
     pub selected_text: String,
-    pub first_block_start: usize,
-    pub first_block_end: usize,
+    pub first_markdown_block_start: usize,
+    pub first_markdown_block_end: usize,
     pub source_body_hash: String,
     /// The editor's selection as exact source bytes (SPEC_EDITING.md, Л11.2).
-    /// With it, `selected_text` and the first block range are not read and
-    /// nothing is compared with rendered text: the new card takes the
+    /// With it, `selected_text` and the first element range are not read and
+    /// nothing is compared with rendered text: the new element takes the
     /// selected Markdown as written.
     #[serde(default)]
     pub source_range: Option<TextSourceRange>,
@@ -128,13 +128,13 @@ pub struct TextSourceRange {
 pub struct DeleteTextSelectionParams {
     pub source_slug: String,
     pub selected_text: String,
-    pub first_block_start: usize,
-    pub first_block_end: usize,
+    pub first_markdown_block_start: usize,
+    pub first_markdown_block_end: usize,
     pub source_body_hash: String,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct RenameBlockResult {
+pub struct RenameElementResult {
     pub old_slug: String,
     pub new_slug: String,
 }
@@ -150,7 +150,7 @@ pub enum DeleteMediaAssetKind {
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct DeleteBlockMedia {
+pub struct DeleteElementMedia {
     pub path: String,
     pub file_name: String,
     pub kind: DeleteMediaAssetKind,
@@ -164,57 +164,57 @@ pub struct DeleteBlockMedia {
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct DeleteBlockPlan {
+pub struct DeleteElementPlan {
     pub slug: String,
     pub markdown_file: String,
-    pub unused_media: Vec<DeleteBlockMedia>,
-    pub shared_media: Vec<DeleteBlockMedia>,
+    pub unused_media: Vec<DeleteElementMedia>,
+    pub shared_media: Vec<DeleteElementMedia>,
 }
 
-/// What `delete_block` did (decision of 11.10.2026).
+/// What `delete_element` did (decision of 11.10.2026).
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct DeleteBlockOutcome {
-    /// Whether the card's index row went with its file.
+pub struct DeleteElementOutcome {
+    /// Whether the element's index row went with its file.
     pub removed: bool,
-    /// The card's media another note uses, as the deletion found the notes
+    /// The element's media another note uses, as the deletion found the notes
     /// on disk: they stayed in the space. Only a deletion asked to take the
     /// media fills it; the window tells which of the files it offered stayed.
-    pub kept_media: Vec<DeleteBlockMedia>,
+    pub kept_media: Vec<DeleteElementMedia>,
 }
 
 /// What deleting a whole selection would do, from the index alone
 /// (SPEC_GROUP_SELECTION.md, «Batch Delete», decision of 11.10.2026): the
 /// window waits for it and opens at its final width, as `Delete element?`.
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct DeleteBlocksPlan {
-    /// The selected cards the index holds, in order, each once. A selected
-    /// card the index no longer holds is already gone and is left out.
+pub struct DeleteElementsPlan {
+    /// The selected elements the index holds, in order, each once. A selected
+    /// element the index no longer holds is already gone and is left out.
     pub slugs: Vec<String>,
     /// `{slug}.md` of each of `slugs`, in the same order.
     pub markdown_files: Vec<String>,
     /// Media no note uses once the whole selection is gone, each file once;
-    /// `referenced_by` names the selected cards that use it.
-    pub unused_media: Vec<DeleteBlockMedia>,
-    /// Media of the selected cards at least one note outside the selection
+    /// `referenced_by` names the selected elements that use it.
+    pub unused_media: Vec<DeleteElementMedia>,
+    /// Media of the selected elements at least one note outside the selection
     /// uses; `referenced_by` names those notes. Never offered for deletion.
-    pub shared_media: Vec<DeleteBlockMedia>,
+    pub shared_media: Vec<DeleteElementMedia>,
 }
 
-/// What `delete_blocks` did (decision of 11.10.2026).
+/// What `delete_elements` did (decision of 11.10.2026).
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct DeleteBlocksOutcome {
+pub struct DeleteElementsOutcome {
     /// How many index rows went with their files.
     pub removed: usize,
     /// Media of the selection that stayed because a note outside it uses
     /// them, as the deletion found the index and the notes on disk, as
-    /// `DeleteBlockOutcome::kept_media`. Only a deletion asked to take the
+    /// `DeleteElementOutcome::kept_media`. Only a deletion asked to take the
     /// media fills it; the window tells which of the files it offered stayed.
-    pub kept_media: Vec<DeleteBlockMedia>,
+    pub kept_media: Vec<DeleteElementMedia>,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct MergeBlocksResult {
-    pub block: IndexedBlock,
+pub struct MergeElementsResult {
+    pub element: IndexedElement,
     pub merged_slug: String,
     pub removed_slugs: Vec<String>,
     /// How long each step took (SPEC_ELEMENT_MERGE.md, «Замер слияния»): the
@@ -230,12 +230,12 @@ pub struct MediaAssetMutationResult {
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct MediaAssetReferenceBlock {
+pub struct MediaAssetReferenceElement {
     pub slug: String,
     pub title: Option<String>,
     pub display_title: Option<String>,
     pub fallback_label: String,
-    pub card_kind: CardKind,
+    pub element_kind: ElementKind,
     pub reference_kinds: Vec<String>,
 }
 
@@ -243,7 +243,7 @@ pub struct MediaAssetReferenceBlock {
 pub struct DeleteMediaAssetPlan {
     pub media_ref: String,
     pub media_kind: DeleteMediaAssetKind,
-    pub referenced_by: Vec<MediaAssetReferenceBlock>,
+    pub referenced_by: Vec<MediaAssetReferenceElement>,
     /// The Obsidian canvases (`.canvas`) that show the file, as paths from
     /// the space root (SPEC_DEEP_AUDIT.md, Н5, Е5.6). They use the file but
     /// are not elements: the deletion does not rewrite them.
@@ -252,12 +252,12 @@ pub struct DeleteMediaAssetPlan {
 
 #[derive(Debug, Error, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum RenameBlockError {
+pub enum RenameElementError {
     #[error("no vault selected")]
     NoVault,
 
-    #[error("block '{slug}' not found")]
-    BlockNotFound { slug: String },
+    #[error("element '{slug}' not found")]
+    ElementNotFound { slug: String },
 
     #[error("filename is invalid: {reason}")]
     InvalidFilename { reason: String },
@@ -309,13 +309,13 @@ pub enum TextSelectionExtractError {
     #[error("no vault selected")]
     NoVault,
 
-    #[error("source block '{source_slug}' not found")]
+    #[error("source element '{source_slug}' not found")]
     SourceNotFound { source_slug: String },
 
-    #[error("source block '{source_slug}' is not an article")]
+    #[error("source element '{source_slug}' is not an article")]
     SourceNotArticle {
         source_slug: String,
-        block_type: String,
+        frontmatter_type: String,
     },
 
     #[error("selection is empty")]
@@ -334,7 +334,7 @@ pub enum TextSelectionExtractError {
     InvalidCollectionRef { reason: String },
 
     /// The target collection has no page; nothing was written, neither the
-    /// new card nor the source article (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).
+    /// new element nor the source article (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).
     #[error("collection \"{collection}\" has no page; nothing was written")]
     CollectionNotFound { collection: String },
 
@@ -344,29 +344,29 @@ pub enum TextSelectionExtractError {
 
 #[derive(Debug, Error, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum MergeBlocksError {
+pub enum MergeElementsError {
     #[error("no vault selected")]
     NoVault,
 
-    #[error("at least two cards are required")]
-    TooFewCards,
+    #[error("at least two elements are required")]
+    TooFewElements,
 
-    #[error("duplicate card '{slug}'")]
+    #[error("duplicate element '{slug}'")]
     DuplicateSlug { slug: String },
 
-    #[error("card '{slug}' not found")]
-    BlockNotFound { slug: String },
+    #[error("element '{slug}' not found")]
+    ElementNotFound { slug: String },
 
-    #[error("card '{slug}' cannot be merged")]
-    BlockNotMergeable { slug: String, block_type: String },
+    #[error("element '{slug}' cannot be merged")]
+    ElementNotMergeable { slug: String, frontmatter_type: String },
 
-    #[error("invalid card slug '{slug}': {reason}")]
+    #[error("invalid element slug '{slug}': {reason}")]
     InvalidSlug { slug: String, reason: String },
 
     #[error("failed to rewrite '{path}': {message}")]
     ReferenceRewriteFailed { path: String, message: String },
 
-    /// A card or a linking note changed on disk after the merge read it.
+    /// An element or a linking note changed on disk after the merge read it.
     /// Nothing was merged, written or deleted (`SPEC_AUDIT_FIXES.md`, Ф2).
     #[error("'{path}' changed outside Mine; nothing was merged")]
     SourceChanged { path: String },
@@ -375,7 +375,7 @@ pub enum MergeBlocksError {
     Internal { message: String },
 }
 
-/// `thumb:updated` for a card whose preview a command made, also the
+/// `thumb:updated` for an element whose preview a command made, also the
 /// deferred preview of an edited note (`commands::note_edit`).
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct ThumbUpdatedPayload {
@@ -386,21 +386,21 @@ pub(crate) struct ThumbUpdatedPayload {
 
 /// One note a move rewrites: where it is, where it goes, the text it was
 /// read from and the model before and after.
-pub(crate) struct PlannedBlockWrite {
+pub(crate) struct PlannedElementWrite {
     pub(crate) original_path: PathBuf,
     pub(crate) target_path: PathBuf,
     /// The note as read: its text and model. The rewrite is carried into this
     /// text rather than rebuilt from the model (SPEC_AUDIT_FIXES.md, Ф1).
     pub(crate) source: String,
-    pub(crate) before: Block,
-    pub(crate) block: Block,
+    pub(crate) before: ElementFile,
+    pub(crate) element: ElementFile,
 }
 
-struct MediaAssetBlockWrite {
+struct MediaAssetElementWrite {
     path: PathBuf,
     source: String,
-    before: Block,
-    block: Block,
+    before: ElementFile,
+    element: ElementFile,
 }
 
 struct FileRename {
@@ -409,52 +409,52 @@ struct FileRename {
 }
 
 #[derive(Debug)]
-struct MergeSourceBlock {
+struct MergeSourceElement {
     path: PathBuf,
-    /// The note as read: the merged card is built from it, so the note is
+    /// The note as read: the merged element is built from it, so the note is
     /// deleted only while it still holds this text.
     source: String,
-    block: Block,
+    element: ElementFile,
 }
 
 #[derive(Debug)]
 struct MergeReferenceWrite {
     path: PathBuf,
     source: String,
-    before: Block,
-    block: Block,
+    before: ElementFile,
+    element: ElementFile,
 }
 
 #[derive(Debug)]
-pub(crate) struct MergeBlocksMutation {
-    pub(crate) result: MergeBlocksResult,
+pub(crate) struct MergeElementsMutation {
+    pub(crate) result: MergeElementsResult,
 }
 
 const IN_APP_RENAME_WATCHER_SUPPRESSION_MS: u64 = 1500;
 
 // ─── Commands ───────────────────────────────────────────────────────────────
 
-/// List only the blocks required by the place the feed shows (Everything, a
-/// collection or an author), plus the total non-channel block count for the
+/// List only the elements required by the place the feed shows (Everything, a
+/// collection or an author), plus the total non-channel element count for the
 /// sidebar "Everything" row.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn list_grid_blocks(
+pub async fn list_grid_elements(
     webview: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     location: crate::domain::windows::TabLocation,
-    after: Option<crate::storage::block_queries::FeedPageToken>,
+    after: Option<crate::storage::element_queries::FeedPageToken>,
     limit: Option<usize>,
-    order: Option<crate::storage::block_queries::FeedOrder>,
+    order: Option<crate::storage::element_queries::FeedOrder>,
     reason: Option<FeedReadReason>,
 ) -> Result<tauri::ipc::Response, CommandError> {
-    // Whether the read starts after a card or with the feed's first: the
-    // place itself names a card and stays out of the trace.
+    // Whether the read starts after an element or with the feed's first: the
+    // place itself names an element and stays out of the trace.
     append_startup_trace(
         &app,
-        "list_grid_blocks",
+        "list_grid_elements",
         &format!(
-            "start place={} after_card={} limit={}",
+            "start place={} after_element={} limit={}",
             location.label().unwrap_or("__all__"),
             after.is_some(),
             limit.unwrap_or(200)
@@ -478,33 +478,33 @@ pub async fn list_grid_blocks(
         })?;
         append_startup_trace(
             &app_for_query,
-            "list_grid_blocks",
+            "list_grid_elements",
             &format!(
-                "done generation={} blocks={} total={} has_more={}",
+                "done generation={} elements={} total={} has_more={}",
                 snapshot.generation,
-                snapshot.blocks.len(),
-                snapshot.total_blocks,
+                snapshot.elements.len(),
+                snapshot.total_elements,
                 snapshot.has_more
             ),
         );
         feed_read_log::answer(
-            "list_grid_blocks",
+            "list_grid_elements",
             reason.unwrap_or_default(),
-            snapshot.blocks.len(),
+            snapshot.elements.len(),
             started,
             &snapshot,
         )
     })
     .await
-    .map_err(|e| CommandError::Internal(format!("list_grid_blocks task join failed: {e}")))?
+    .map_err(|e| CommandError::Internal(format!("list_grid_elements task join failed: {e}")))?
 }
 
-/// Read the cards the page knows changed, as the feed of `location` holds
+/// Read the elements the page knows changed, as the feed of `location` holds
 /// them now (SPEC_STORAGE.md, «Частичное чтение ленты»): the page's partial
-/// path, instead of the whole feed. `cards` are `blocks.id`; `end` is the
-/// last card the page holds that is not among them, `None` when it holds the
+/// path, instead of the whole feed. `elements` are `elements.id`; `end` is the
+/// last element the page holds that is not among them, `None` when it holds the
 /// whole feed. Reads the committed index and waits for no pass over the
-/// files: the cards were named by a write that is already in it.
+/// files: the elements were named by a write that is already in it.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn read_feed_changes(
     webview: tauri::Webview,
@@ -512,8 +512,8 @@ pub async fn read_feed_changes(
     state: State<'_, AppState>,
     path: String,
     location: crate::domain::windows::TabLocation,
-    order: Option<crate::storage::block_queries::FeedOrder>,
-    cards: Vec<i64>,
+    order: Option<crate::storage::element_queries::FeedOrder>,
+    elements: Vec<i64>,
     end: Option<i64>,
     reason: Option<FeedReadReason>,
 ) -> Result<tauri::ipc::Response, CommandError> {
@@ -529,7 +529,7 @@ pub async fn read_feed_changes(
                 path.clone(),
                 &location,
                 order.unwrap_or_default(),
-                &cards,
+                &elements,
                 end,
             )
         })?;
@@ -545,22 +545,22 @@ pub async fn read_feed_changes(
     .map_err(|error| CommandError::Internal(format!("read_feed_changes task join failed: {error}")))?
 }
 
-/// Get a single block by slug.
+/// Get a single element by slug.
 #[tauri::command]
-pub async fn get_block(
+pub async fn get_element(
     webview: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     slug: String,
-) -> Result<Option<IndexedBlock>, CommandError> {
+) -> Result<Option<IndexedElement>, CommandError> {
     validate_slug(&slug).map_err(|e| CommandError::Internal(e.to_string()))?;
     let vault = tab_layout(&state, &webview)?;
     ensure_vault_fresh(&app, vault.clone()).await?;
-    tauri::async_runtime::spawn_blocking(move || -> Result<Option<IndexedBlock>, CommandError> {
-        read_owned_projection(&app, &vault, |conn| index::get_block(conn, &slug))
+    tauri::async_runtime::spawn_blocking(move || -> Result<Option<IndexedElement>, CommandError> {
+        read_owned_projection(&app, &vault, |conn| index::get_element(conn, &slug))
     })
     .await
-    .map_err(|error| CommandError::Internal(format!("get_block task join failed: {error}")))?
+    .map_err(|error| CommandError::Internal(format!("get_element task join failed: {error}")))?
 }
 
 /// Resolve a note wikilink for navigation using the current indexed sources.
@@ -577,7 +577,7 @@ pub async fn resolve_note_link(
     ensure_vault_fresh(&app, vault.clone()).await?;
     tauri::async_runtime::spawn_blocking(move || -> Result<Option<String>, CommandError> {
         read_owned_projection(&app, &vault, |conn| {
-            crate::storage::block_queries::resolve_note_link(conn, &source_slug, &raw_target)
+            crate::storage::element_queries::resolve_note_link(conn, &source_slug, &raw_target)
         })
     })
     .await
@@ -611,12 +611,12 @@ pub async fn suggest_note_links(
     })?
 }
 
-/// Create a new block through the shared capture rules and native transaction.
-fn create_block_unannounced(
+/// Create a new element through the shared capture rules and native transaction.
+fn create_element_unannounced(
     webview: tauri::Webview,
     state: State<'_, AppState>,
-    params: CreateBlockParams,
-) -> Result<IndexedBlock, CommandError> {
+    params: CreateElementParams,
+) -> Result<IndexedElement, CommandError> {
     let space = state.space_for(webview.label()).ok_or(CommandError::NoVault)?;
     let vault_state = space
         .vault_state
@@ -624,25 +624,25 @@ fn create_block_unannounced(
         .map_err(|_| CommandError::Internal("vault state mutex poisoned".into()))?;
     let vs = vault_state.as_ref().ok_or(CommandError::NoVault)?;
     let vault = files::layout_for_new_files(&vs.vault)?;
-    create_block_inner(&vs.conn, &vault, params)
+    create_element_inner(&vs.conn, &vault, params)
 }
 
-/// [`create_block_unannounced`], then the other tabs of the space hear of the
+/// [`create_element_unannounced`], then the other tabs of the space hear of the
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn create_block(webview: tauri::Webview, state: State<'_, AppState>, params: CreateBlockParams) -> Result<super::effects::Changed<IndexedBlock>, CommandError> {
+pub fn create_element(webview: tauri::Webview, state: State<'_, AppState>, params: CreateElementParams) -> Result<super::effects::Changed<IndexedElement>, CommandError> {
     let announcing = super::effects::ChangeNews::before(&webview);
-    let outcome = create_block_unannounced(webview, state, params);
+    let outcome = create_element_unannounced(webview, state, params);
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }
 
 /// The desktop create adapter, also exercised without constructing a GUI.
-pub(crate) fn create_block_inner(
+pub(crate) fn create_element_inner(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
-    params: CreateBlockParams,
-) -> Result<IndexedBlock, CommandError> {
-    // A card created straight into collections links only collections that
+    params: CreateElementParams,
+) -> Result<IndexedElement, CommandError> {
+    // An element created straight into collections links only collections that
     // have a page; the check runs before anything is written
     // (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).
     let collections = mine_core::save::normalize_collections(&params.tags)
@@ -657,7 +657,7 @@ pub(crate) fn create_block_inner(
             .unwrap_or("bin");
         let mut paths = files::scan_vault_file_paths(vault)?;
         let mut statement = conn
-            .prepare("SELECT slug FROM blocks")
+            .prepare("SELECT slug FROM elements")
             .map_err(|error| CommandError::Internal(error.to_string()))?;
         for row in statement
             .query_map([], |row| row.get::<_, String>(0))
@@ -694,10 +694,10 @@ pub(crate) fn create_block_inner(
                 .ok_or_else(|| anyhow::anyhow!("new media link target is unavailable"))
         })
         .transpose()?;
-    let block = mine_core::save::build_capture(&mine_core::save::CaptureRequest {
-        slug: vault.new_card_slug(&name),
+    let element = mine_core::save::build_capture(&mine_core::save::CaptureRequest {
+        slug: vault.new_element_slug(&name),
         intent: mine_core::save::CaptureIntent::Desktop,
-        block_type: params.block_type,
+        frontmatter_type: params.frontmatter_type,
         title: params.title,
         url: params.url,
         tags: collections,
@@ -707,10 +707,10 @@ pub(crate) fn create_block_inner(
         ..Default::default()
     })
     .map_err(|error| CommandError::Internal(error.to_string()))?;
-    Ok(files::persist_new_block(
+    Ok(files::persist_new_element(
         conn,
         vault,
-        &block,
+        &element,
         params.file_path.as_deref().map(Path::new),
     )?)
 }
@@ -723,7 +723,7 @@ pub(crate) fn select_capture_name(
     url: Option<&str>,
 ) -> anyhow::Result<String> {
     let mut existing = files::scan_vault_file_paths(vault)?;
-    let mut statement = conn.prepare("SELECT slug FROM blocks")?;
+    let mut statement = conn.prepare("SELECT slug FROM elements")?;
     for row in statement.query_map([], |row| row.get::<_, String>(0))? {
         existing.push(format!("{}.md", row?));
     }
@@ -735,16 +735,16 @@ pub(crate) fn select_capture_name(
     )?)
 }
 
-/// Create a new standalone media card for a local media file, then connect that
-/// media card to the selected collection. The source note/card is only
+/// Create a new standalone media element for a local media file, then connect that
+/// media element to the selected collection. The source note/element is only
 /// provenance context and is never connected as a side effect.
-async fn create_media_asset_card_unannounced(
+async fn create_media_asset_element_unannounced(
     webview: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
-    params: CreateMediaAssetCardParams,
-) -> Result<IndexedBlock, MediaAssetActionError> {
-    let CreateMediaAssetCardParams {
+    params: CreateMediaAssetElementParams,
+) -> Result<IndexedElement, MediaAssetActionError> {
+    let CreateMediaAssetElementParams {
         media_ref,
         target_tag,
         source_slug,
@@ -766,14 +766,14 @@ async fn create_media_asset_card_unannounced(
     let indexed = tauri::async_runtime::spawn_blocking(move || {
         let conn =
             db::open_or_create(&vault.index_db_path()).map_err(internal_media_asset_error)?;
-        create_media_asset_card_inner(&conn, &vault, media_ref, target_tag, source_slug)
+        create_media_asset_element_inner(&conn, &vault, media_ref, target_tag, source_slug)
     })
     .await
     .map_err(|e| MediaAssetActionError::Internal {
         message: format!("media asset create worker failed: {e}"),
     })??;
 
-    // The tabs learn of the new card from the command's answer and its news
+    // The tabs learn of the new element from the command's answer and its news
     // (`ChangeNews`); the picture's event refreshes it where it is shown.
     crate::commands::space_events::announce_to_vault(&app, &event_vault, 
         "thumb:updated",
@@ -786,16 +786,16 @@ async fn create_media_asset_card_unannounced(
     Ok(indexed)
 }
 
-/// [`create_media_asset_card_unannounced`], then the other tabs of the space hear of the
+/// [`create_media_asset_element_unannounced`], then the other tabs of the space hear of the
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(rename_all = "snake_case")]
-pub async fn create_media_asset_card(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: CreateMediaAssetCardParams) -> Result<super::effects::Changed<IndexedBlock>, MediaAssetActionError> {
+pub async fn create_media_asset_element(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: CreateMediaAssetElementParams) -> Result<super::effects::Changed<IndexedElement>, MediaAssetActionError> {
     let announcing = super::effects::ChangeNews::before(&webview);
-    let outcome = create_media_asset_card_unannounced(webview, app, state, params).await;
+    let outcome = create_media_asset_element_unannounced(webview, app, state, params).await;
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }
 
-/// Rename a local media file and rewrite media references. Card filenames,
+/// Rename a local media file and rewrite media references. Element filenames,
 /// titles, H1s and URLs remain unchanged.
 fn rename_media_asset_unannounced(
     webview: tauri::Webview,
@@ -845,7 +845,7 @@ pub fn rename_media_asset(webview: tauri::Webview, app: AppHandle, state: State<
     })
 }
 
-/// Prepare a destructive media-file delete by listing every card/note whose
+/// Prepare a destructive media-file delete by listing every element/note whose
 /// Markdown currently references the selected local file, and every canvas
 /// that shows it. Off the main thread: it waits for the space's lock and
 /// reads files (SPEC_INTEGRATION.md, «Команды вне главного потока»).
@@ -868,7 +868,7 @@ pub fn prepare_delete_media_asset(
 }
 
 /// Delete the selected media file and remove references to it from every
-/// parseable Markdown card/note. Cards and notes stay in place.
+/// parseable Markdown element/note. Elements and notes stay in place.
 fn delete_media_asset_unannounced(
     webview: tauri::Webview,
     app: AppHandle,
@@ -913,15 +913,15 @@ pub fn delete_media_asset(webview: tauri::Webview, app: AppHandle, state: State<
     })
 }
 
-/// Remove the selected media reference from one source card. The media file
-/// itself remains on disk, and every other card/note keeps its references.
-fn remove_media_asset_from_card_unannounced(
+/// Remove the selected media reference from one source element. The media file
+/// itself remains on disk, and every other element/note keeps its references.
+fn remove_media_asset_from_element_unannounced(
     webview: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
-    params: RemoveMediaAssetFromCardParams,
+    params: RemoveMediaAssetFromElementParams,
 ) -> Result<MediaAssetMutationResult, MediaAssetActionError> {
-    let RemoveMediaAssetFromCardParams {
+    let RemoveMediaAssetFromElementParams {
         media_ref,
         source_slug,
         reference_kind,
@@ -936,7 +936,7 @@ fn remove_media_asset_from_card_unannounced(
         })?;
     let vs = vault_state.as_ref().ok_or(MediaAssetActionError::NoVault)?;
 
-    let result = remove_media_asset_from_card_inner(
+    let result = remove_media_asset_from_element_inner(
         &state,
         &vs.conn,
         &vs.vault,
@@ -957,14 +957,14 @@ fn remove_media_asset_from_card_unannounced(
     Ok(result)
 }
 
-/// [`remove_media_asset_from_card_unannounced`], then the other tabs of the space hear of the
+/// [`remove_media_asset_from_element_unannounced`], then the other tabs of the space hear of the
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn remove_media_asset_from_card(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: RemoveMediaAssetFromCardParams) -> Result<super::effects::Changed<MediaAssetMutationResult>, MediaAssetActionError> {
+pub fn remove_media_asset_from_element(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: RemoveMediaAssetFromElementParams) -> Result<super::effects::Changed<MediaAssetMutationResult>, MediaAssetActionError> {
     let announcing = super::effects::ChangeNews::before(&webview);
     // SPEC_EDITING.md, Л4.7.
     let sessions = SessionFlush::notes(&webview, vec![params.source_slug.clone()]);
-    let outcome = remove_media_asset_from_card_unannounced(webview, app, state, params);
+    let outcome = remove_media_asset_from_element_unannounced(webview, app, state, params);
     outcome.map(|value| {
         let answer = announcing.answer(value, Vec::new());
         sessions.announce();
@@ -972,9 +972,9 @@ pub fn remove_media_asset_from_card(webview: tauri::Webview, app: AppHandle, sta
     })
 }
 
-/// Remove the card's source video: its YouTube `url`, its `thumbnail`
-/// property, and the poster file when no other card references it. Title,
-/// body, collections and the card file stay. See SPEC_MEDIA_ASSET_ACTIONS.md
+/// Remove the element's source video: its YouTube `url`, its `thumbnail`
+/// property, and the poster file when no other element references it. Title,
+/// body, collections and the element file stay. See SPEC_MEDIA_ASSET_ACTIONS.md
 /// «Меню видео источника».
 fn delete_source_video_unannounced(
     webview: tauri::Webview,
@@ -1014,8 +1014,8 @@ pub fn delete_source_video(webview: tauri::Webview, app: AppHandle, state: State
 }
 
 /// Publish a downloaded source video into the vault and embed it under the
-/// card's heading. Called by the download job once the file is complete; the
-/// card is re-read here, so edits made during the download are kept. See
+/// element's heading. Called by the download job once the file is complete; the
+/// element is re-read here, so edits made during the download are kept. See
 /// `SPEC_MEDIA_ASSET_ACTIONS.md` «Download Media».
 /// Publish a downloaded video into the space the download started in
 /// (`SPEC_AUDIT_FIXES.md`, Ф9): through the open index when that space is open;
@@ -1025,16 +1025,16 @@ pub(crate) fn attach_downloaded_source_video(
     app: &AppHandle,
     vault: &VaultLayout,
     slug: &str,
-    card: Option<CardKey>,
+    element: Option<ElementFileKey>,
     video_id: &str,
     downloaded: &Path,
 ) -> Result<MediaAssetMutationResult, MediaAssetActionError> {
     let state = app.state::<AppState>();
-    let published = publish_downloaded_source_video(&state, vault, slug, card, video_id, downloaded)?;
+    let published = publish_downloaded_source_video(&state, vault, slug, element, video_id, downloaded)?;
     let Some(open_root) = published.open_root else {
         return Ok(published.result);
     };
-    // The video is in the card: telling the tabs can no longer fail the
+    // The video is in the element: telling the tabs can no longer fail the
     // delivery, or the video would be reported lost and kept twice (Е2.15).
     for slug in &published.result.affected_slugs {
         crate::commands::space_events::announce_to_vault(
@@ -1071,7 +1071,7 @@ fn publish_downloaded_source_video(
     state: &AppState,
     vault: &VaultLayout,
     slug: &str,
-    card: Option<CardKey>,
+    element: Option<ElementFileKey>,
     video_id: &str,
     downloaded: &Path,
 ) -> Result<PublishedSourceVideo, MediaAssetActionError> {
@@ -1092,7 +1092,7 @@ fn publish_downloaded_source_video(
                 && !crate::storage::root_guard::root_gone(&vs.vault)
         }) {
             let result = attach_downloaded_source_video_inner(
-                state, &vs.conn, &vs.vault, slug, card, video_id, downloaded,
+                state, &vs.conn, &vs.vault, slug, element, video_id, downloaded,
             )?;
             return Ok(PublishedSourceVideo {
                 result,
@@ -1101,7 +1101,7 @@ fn publish_downloaded_source_video(
         }
     }
     Ok(PublishedSourceVideo {
-        result: attach_into_closed_space(state, vault, slug, card, video_id, downloaded)?,
+        result: attach_into_closed_space(state, vault, slug, element, video_id, downloaded)?,
         open_root: None,
     })
 }
@@ -1112,13 +1112,13 @@ fn publish_downloaded_source_video(
 ///
 /// Proof is an identity read on this Mac. One iCloud has not brought here is
 /// no proof: another space may stand in the folder, and a write would put
-/// this space's video into that space's card, or fail and lose the video
+/// this space's video into that space's element, or fail and lose the video
 /// (`SPEC_AUDIT_FIXES.md`, Ф9, В3.3).
 fn attach_into_closed_space(
     state: &AppState,
     vault: &VaultLayout,
     slug: &str,
-    card: Option<CardKey>,
+    element: Option<ElementFileKey>,
     video_id: &str,
     downloaded: &Path,
 ) -> Result<MediaAssetMutationResult, MediaAssetActionError> {
@@ -1134,7 +1134,7 @@ fn attach_into_closed_space(
         }
     };
     if !holds {
-        crate::source_video_download::keep_download(vault, slug, card, video_id, downloaded)
+        crate::source_video_download::keep_download(vault, slug, element, video_id, downloaded)
             .map_err(|message| MediaAssetActionError::Internal { message })?;
         return Ok(MediaAssetMutationResult {
             media_ref: String::new(),
@@ -1143,7 +1143,7 @@ fn attach_into_closed_space(
         });
     }
     let conn = db::open_or_create(&vault.index_db_path()).map_err(internal_media_asset_error)?;
-    attach_downloaded_source_video_inner(state, &conn, vault, slug, card, video_id, downloaded)
+    attach_downloaded_source_video_inner(state, &conn, vault, slug, element, video_id, downloaded)
 }
 
 /// Copy the selected local media file as a native media/file object. This is
@@ -1180,13 +1180,13 @@ async fn extract_text_selection_unannounced(
     app: AppHandle,
     state: State<'_, AppState>,
     params: ExtractTextSelectionParams,
-) -> Result<IndexedBlock, TextSelectionExtractError> {
+) -> Result<IndexedElement, TextSelectionExtractError> {
     let ExtractTextSelectionParams {
         source_slug,
         target_tag,
         selected_text,
-        first_block_start,
-        first_block_end,
+        first_markdown_block_start,
+        first_markdown_block_end,
         source_body_hash,
         source_range,
     } = params;
@@ -1207,7 +1207,7 @@ async fn extract_text_selection_unannounced(
             .ok_or(TextSelectionExtractError::NoVault)?;
         files::layout_for_new_files(&vs.vault).map_err(internal_text_selection_error)?
     };
-    let source_path = vault.block_path(&source_slug);
+    let source_path = vault.element_path(&source_slug);
     state
         .suppress_paths(
             [source_path],
@@ -1225,8 +1225,8 @@ async fn extract_text_selection_unannounced(
             source_slug,
             target_tag,
             selected_text,
-            first_block_start,
-            first_block_end,
+            first_markdown_block_start,
+            first_markdown_block_end,
             source_body_hash,
             source_range,
         )
@@ -1250,7 +1250,7 @@ async fn extract_text_selection_unannounced(
 /// [`extract_text_selection_unannounced`], then the other tabs of the space hear of the
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(rename_all = "snake_case")]
-pub async fn extract_text_selection(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: ExtractTextSelectionParams) -> Result<super::effects::Changed<IndexedBlock>, TextSelectionExtractError> {
+pub async fn extract_text_selection(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: ExtractTextSelectionParams) -> Result<super::effects::Changed<IndexedElement>, TextSelectionExtractError> {
     let announcing = super::effects::ChangeNews::before(&webview);
     // The source note is written: its edit sessions write theirs first
     // (SPEC_EDITING.md, Л4.7).
@@ -1268,12 +1268,12 @@ async fn delete_text_selection_unannounced(
     app: AppHandle,
     state: State<'_, AppState>,
     params: DeleteTextSelectionParams,
-) -> Result<IndexedBlock, TextSelectionExtractError> {
+) -> Result<IndexedElement, TextSelectionExtractError> {
     let DeleteTextSelectionParams {
         source_slug,
         selected_text,
-        first_block_start,
-        first_block_end,
+        first_markdown_block_start,
+        first_markdown_block_end,
         source_body_hash,
     } = params;
     validate_slug(&source_slug).map_err(|e| TextSelectionExtractError::UnsafeSourcePatch {
@@ -1293,7 +1293,7 @@ async fn delete_text_selection_unannounced(
             .ok_or(TextSelectionExtractError::NoVault)?;
         vs.vault.clone()
     };
-    let source_path = vault.block_path(&source_slug);
+    let source_path = vault.element_path(&source_slug);
     state
         .suppress_paths(
             [source_path],
@@ -1310,8 +1310,8 @@ async fn delete_text_selection_unannounced(
             &vault,
             source_slug,
             selected_text,
-            first_block_start,
-            first_block_end,
+            first_markdown_block_start,
+            first_markdown_block_end,
             source_body_hash,
         )
     })
@@ -1334,7 +1334,7 @@ async fn delete_text_selection_unannounced(
 /// [`delete_text_selection_unannounced`], then the other tabs of the space hear of the
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(rename_all = "snake_case")]
-pub async fn delete_text_selection(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: DeleteTextSelectionParams) -> Result<super::effects::Changed<IndexedBlock>, TextSelectionExtractError> {
+pub async fn delete_text_selection(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: DeleteTextSelectionParams) -> Result<super::effects::Changed<IndexedElement>, TextSelectionExtractError> {
     let announcing = super::effects::ChangeNews::before(&webview);
     // SPEC_EDITING.md, Л4.7.
     let sessions = SessionFlush::notes_async(&webview, vec![params.source_slug.clone()]).await;
@@ -1351,7 +1351,7 @@ async fn toggle_task_item_unannounced(
     app: AppHandle,
     state: State<'_, AppState>,
     params: ToggleTaskItemParams,
-) -> Result<IndexedBlock, TaskToggleError> {
+) -> Result<IndexedElement, TaskToggleError> {
     let vault = {
         let space = state.space_for(webview.label()).ok_or(TaskToggleError::NoVault)?;
         let vault_state = space
@@ -1377,19 +1377,19 @@ async fn toggle_task_item_unannounced(
             &event_vault,
             "thumb:updated",
             ThumbUpdatedPayload {
-                slug: toggled.block.slug.clone(),
+                slug: toggled.element.slug.clone(),
                 is_text: pictures.is_text,
             },
         );
     }
-    Ok(toggled.block)
+    Ok(toggled.element)
 }
 
-/// Toggle one task checkbox of the open card from the reading view
+/// Toggle one task checkbox of the open element from the reading view
 /// (SPEC_READING_MODE.md, Ч12.3): [`toggle_task_item_unannounced`], then the
 /// other tabs of the space hear of the change (SPEC_TABS.md, В15).
 #[tauri::command(rename_all = "snake_case")]
-pub async fn toggle_task_item(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: ToggleTaskItemParams) -> Result<super::effects::Changed<IndexedBlock>, TaskToggleError> {
+pub async fn toggle_task_item(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: ToggleTaskItemParams) -> Result<super::effects::Changed<IndexedElement>, TaskToggleError> {
     let announcing = super::effects::ChangeNews::before(&webview);
     // A session editing the note in another tab writes its edits first; the
     // reader's body hash then tells whether the task is still the one it saw
@@ -1420,13 +1420,13 @@ fn require_target_collection_page<E>(
     }
 }
 
-fn create_media_asset_card_inner(
+fn create_media_asset_element_inner(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     media_ref: String,
     target_tag: String,
     source_slug: Option<String>,
-) -> Result<IndexedBlock, MediaAssetActionError> {
+) -> Result<IndexedElement, MediaAssetActionError> {
     let media_path = resolve_media_asset_path(vault, &media_ref)?;
     let media_ref = vault.root_relative_reference(&media_path).ok_or_else(|| {
         MediaAssetActionError::InvalidMediaRef {
@@ -1434,9 +1434,9 @@ fn create_media_asset_card_inner(
         }
     })?;
     let media_kind = media_asset_kind(&media_ref);
-    if media_kind != BlockType::Image
-        && media_kind != BlockType::Video
-        && media_kind != BlockType::File
+    if media_kind != FrontmatterType::Image
+        && media_kind != FrontmatterType::Video
+        && media_kind != FrontmatterType::File
     {
         return Err(MediaAssetActionError::UnsupportedMediaKind { media_ref });
     }
@@ -1454,9 +1454,9 @@ fn create_media_asset_card_inner(
         )?;
     }
 
-    let source_block = source_slug
+    let source_element = source_slug
         .as_deref()
-        .and_then(|slug| read_optional_source_block(vault, slug).ok().flatten());
+        .and_then(|slug| read_optional_source_element(vault, slug).ok().flatten());
     let raw_slug = suggest_slug(Some(&extraction_slug_seed(&media_ref)), None);
     let source_ext = media_path
         .extension()
@@ -1466,9 +1466,9 @@ fn create_media_asset_card_inner(
         .map_err(internal_media_asset_error)?;
     let media_link =
         files::shortest_vault_link(vault, &media_ref, false).map_err(internal_media_asset_error)?;
-    let source_link = source_block
+    let source_link = source_element
         .as_ref()
-        .map(|block| files::shortest_vault_link(vault, &format!("{}.md", block.slug), true))
+        .map(|element| files::shortest_vault_link(vault, &format!("{}.md", element.slug), true))
         .transpose()
         .map_err(internal_media_asset_error)?;
     let now = crate::commands::state::now_saved_at();
@@ -1476,15 +1476,15 @@ fn create_media_asset_card_inner(
         message: e.to_string(),
     })?;
 
-    let block = Block {
+    let element = ElementFile {
         slug: slug.clone(),
         frontmatter: Frontmatter {
-            block_type: media_kind,
+            frontmatter_type: media_kind,
             title: None,
             description: None,
-            url: source_block
+            url: source_element
                 .as_ref()
-                .and_then(|block| block.frontmatter.url.clone()),
+                .and_then(|element| element.frontmatter.url.clone()),
             file: Some(media_link.clone()),
             thumbnail: None,
             tags: if target_tag.is_empty() {
@@ -1506,7 +1506,7 @@ fn create_media_asset_card_inner(
         body: String::new(),
     };
 
-    files::persist_new_reference_block(conn, vault, &block).map_err(internal_media_asset_error)
+    files::persist_new_reference_element(conn, vault, &element).map_err(internal_media_asset_error)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1516,11 +1516,11 @@ fn extract_text_selection_inner(
     source_slug: String,
     target_tag: String,
     selected_text: String,
-    first_block_start: usize,
-    first_block_end: usize,
+    first_markdown_block_start: usize,
+    first_markdown_block_end: usize,
     source_body_hash: String,
     source_range: Option<TextSourceRange>,
-) -> Result<IndexedBlock, TextSelectionExtractError> {
+) -> Result<IndexedElement, TextSelectionExtractError> {
     validate_slug(&source_slug).map_err(|e| TextSelectionExtractError::UnsafeSourcePatch {
         reason: format!("invalid source slug: {e}"),
     })?;
@@ -1544,64 +1544,64 @@ fn extract_text_selection_inner(
         return Err(TextSelectionExtractError::EmptySelection);
     }
 
-    let source_path = vault.block_path(&source_slug);
+    let source_path = vault.element_path(&source_slug);
     if !source_path.exists() {
         return Err(TextSelectionExtractError::SourceNotFound { source_slug });
     }
 
     let (read_slug, content) =
-        files::read_block_file(vault, &source_path).map_err(internal_text_selection_error)?;
+        files::read_element_file(vault, &source_path).map_err(internal_text_selection_error)?;
     let parsed = parse_markdown_document(&read_slug, &content, file_saved_at(&source_path))
         .map_err(|e| TextSelectionExtractError::Internal {
             message: format!("failed to parse source element: {e}"),
         })?;
     let source_origin = parsed.origin.clone();
-    let source_block = parsed.block;
-    let source_card_kind = derive_card_kind(&source_block);
-    if source_card_kind != CardKind::Article {
+    let source_element = parsed.element;
+    let source_element_kind = derive_element_kind(&source_element);
+    if source_element_kind != ElementKind::Article {
         return Err(TextSelectionExtractError::SourceNotArticle {
-            source_slug: source_block.slug,
-            block_type: source_card_kind.as_str().to_string(),
+            source_slug: source_element.slug,
+            frontmatter_type: source_element_kind.as_str().to_string(),
         });
     }
 
-    if compute_body_hash(&source_block.body) != source_body_hash.trim() {
+    if compute_body_hash(&source_element.body) != source_body_hash.trim() {
         return Err(TextSelectionExtractError::StaleSelection);
     }
 
-    // What the new card holds, and the source range of the block the
+    // What the new element holds, and the source range of the element the
     // selection starts in, which receives the anchor.
-    let (selection, (block_start, block_end)) = match source_range {
-        Some(range) => source_range_selection(&source_block.body, range)?,
+    let (selection, (markdown_block_start, markdown_block_end)) = match source_range {
+        Some(range) => source_range_selection(&source_element.body, range)?,
         None => (
             selected_text,
-            validated_source_block_range(
-                &source_block.body,
-                first_block_start,
-                first_block_end,
+            validated_source_markdown_block_range(
+                &source_element.body,
+                first_markdown_block_start,
+                first_markdown_block_end,
                 selected_text,
             )?,
         ),
     };
-    let source_block_slice = source_block
+    let source_markdown_block_slice = source_element
         .body
-        .get(block_start..block_end)
+        .get(markdown_block_start..markdown_block_end)
         .ok_or_else(|| TextSelectionExtractError::UnsafeSourcePatch {
-            reason: "source block range is out of bounds".to_string(),
+            reason: "source element range is out of bounds".to_string(),
         })?;
-    if is_unsupported_anchor_block(source_block_slice) {
+    if is_unsupported_anchor_markdown_block(source_markdown_block_slice) {
         return Err(TextSelectionExtractError::UnsupportedSelectionShape {
-            reason: "first selected block cannot safely receive an Obsidian block id".to_string(),
+            reason: "first selected element cannot safely receive an Obsidian block id".to_string(),
         });
     }
 
     let mut patched_source = None;
-    let block_id = if let Some(existing) = existing_block_id(source_block_slice) {
+    let obsidian_block_id = if let Some(existing) = existing_obsidian_block_id(source_markdown_block_slice) {
         existing
     } else {
-        let block_id = generate_block_id(selection, &source_block.body);
+        let obsidian_block_id = generate_obsidian_block_id(selection, &source_element.body);
         let insertion_offset =
-            block_anchor_insert_offset(&source_block.body, block_start, block_end).ok_or_else(
+            obsidian_block_anchor_insert_offset(&source_element.body, markdown_block_start, markdown_block_end).ok_or_else(
                 || TextSelectionExtractError::UnsafeSourcePatch {
                     reason: "cannot compute source block-id insertion point".to_string(),
                 },
@@ -1618,28 +1618,28 @@ fn extract_text_selection_inner(
             });
         }
         let mut updated = content.clone();
-        updated.insert_str(content_offset, &format!(" ^{block_id}"));
+        updated.insert_str(content_offset, &format!(" ^{obsidian_block_id}"));
         patched_source = Some(updated);
-        block_id
+        obsidian_block_id
     };
 
     let raw_slug = suggest_slug(Some(&text_selection_slug_seed(selection)), None);
     let slug = resolve_unique_text_selection_slug(conn, vault, &raw_slug)
         .map_err(internal_text_selection_error)?;
-    let source_link = files::shortest_vault_link(vault, &format!("{}.md", source_block.slug), true)
+    let source_link = files::shortest_vault_link(vault, &format!("{}.md", source_element.slug), true)
         .map_err(internal_text_selection_error)?;
     let now = crate::commands::state::now_saved_at();
     let saved_at = DateTime::new(&now).map_err(|e| TextSelectionExtractError::Internal {
         message: e.to_string(),
     })?;
 
-    let block = Block {
+    let element = ElementFile {
         slug: slug.clone(),
         frontmatter: Frontmatter {
-            block_type: BlockType::Article,
+            frontmatter_type: FrontmatterType::Article,
             title: None,
             description: None,
-            url: source_block.frontmatter.url.clone(),
+            url: source_element.frontmatter.url.clone(),
             file: None,
             thumbnail: None,
             tags: if target_tag.is_empty() {
@@ -1647,15 +1647,15 @@ fn extract_text_selection_inner(
             } else {
                 vec![target_tag.clone()]
             },
-            related_notes: vec![format!("{}#^{}", source_link, block_id)],
+            related_notes: vec![format!("{}#^{}", source_link, obsidian_block_id)],
             source_media: None,
             saved_at,
             source: Some(
-                crate::domain::card_association::TEXT_SELECTION_EXTRACTION_SOURCE.to_string(),
+                crate::domain::element_association::TEXT_SELECTION_EXTRACTION_SOURCE.to_string(),
             ),
             width: None,
             height: None,
-            author: source_block.frontmatter.author.clone(),
+            author: source_element.frontmatter.author.clone(),
             position: None,
             color: None,
             icon: None,
@@ -1682,8 +1682,8 @@ fn extract_text_selection_inner(
         ));
     }
     writes.push(SourceFileWrite::create(
-        vault.block_path(&block.slug),
-        crate::domain::block::serialize_block(&block).into_bytes(),
+        vault.element_path(&element.slug),
+        crate::domain::element::serialize_element(&element).into_bytes(),
     ));
     let staged = StagedSourceMutation::stage(writes).map_err(internal_text_selection_error)?;
     let indexed = staged
@@ -1691,20 +1691,20 @@ fn extract_text_selection_inner(
             if patched_parsed.is_some() {
                 reconcile::project_source_path(index_conn, vault, &source_path)?;
             }
-            index::upsert_block(index_conn, &block, Some(vault.root()))?;
-            index::get_block(index_conn, &block.slug)?.ok_or_else(|| {
+            index::upsert_element(index_conn, &element, Some(vault.root()))?;
+            index::get_element(index_conn, &element.slug)?.ok_or_else(|| {
                 anyhow::anyhow!("extracted text element missing after transactional create")
             })
         })
         .map_err(internal_text_selection_error)?;
     if let Some(reparsed) = patched_parsed.as_ref() {
-        refresh_written_pictures(conn, vault, &reparsed.block.slug);
+        refresh_written_pictures(conn, vault, &reparsed.element.slug);
     }
-    let _ = thumbnails::generate_for_block(&block, vault);
+    let _ = thumbnails::generate_for_element(&element, vault);
     let _ = index::sync_thumb_metadata(
         conn,
-        &block.slug,
-        &vault.thumb_path(&block.slug),
+        &element.slug,
+        &vault.thumb_path(&element.slug),
         Some(vault.root()),
     );
     Ok(indexed)
@@ -1716,10 +1716,10 @@ fn delete_text_selection_inner(
     vault: &VaultLayout,
     source_slug: String,
     selected_text: String,
-    first_block_start: usize,
-    first_block_end: usize,
+    first_markdown_block_start: usize,
+    first_markdown_block_end: usize,
     source_body_hash: String,
-) -> Result<IndexedBlock, TextSelectionExtractError> {
+) -> Result<IndexedElement, TextSelectionExtractError> {
     validate_slug(&source_slug).map_err(|e| TextSelectionExtractError::UnsafeSourcePatch {
         reason: format!("invalid source slug: {e}"),
     })?;
@@ -1729,35 +1729,35 @@ fn delete_text_selection_inner(
         return Err(TextSelectionExtractError::EmptySelection);
     }
 
-    let source_path = vault.block_path(&source_slug);
+    let source_path = vault.element_path(&source_slug);
     if !source_path.exists() {
         return Err(TextSelectionExtractError::SourceNotFound { source_slug });
     }
 
     let (read_slug, content) =
-        files::read_block_file(vault, &source_path).map_err(internal_text_selection_error)?;
+        files::read_element_file(vault, &source_path).map_err(internal_text_selection_error)?;
     let parsed = parse_markdown_document(&read_slug, &content, file_saved_at(&source_path))
         .map_err(|e| TextSelectionExtractError::Internal {
             message: format!("failed to parse source element: {e}"),
         })?;
     let source_origin = parsed.origin.clone();
-    let source_block = parsed.block;
-    let source_card_kind = derive_card_kind(&source_block);
-    if source_card_kind != CardKind::Article {
+    let source_element = parsed.element;
+    let source_element_kind = derive_element_kind(&source_element);
+    if source_element_kind != ElementKind::Article {
         return Err(TextSelectionExtractError::SourceNotArticle {
-            source_slug: source_block.slug,
-            block_type: source_card_kind.as_str().to_string(),
+            source_slug: source_element.slug,
+            frontmatter_type: source_element_kind.as_str().to_string(),
         });
     }
 
-    if compute_body_hash(&source_block.body) != source_body_hash.trim() {
+    if compute_body_hash(&source_element.body) != source_body_hash.trim() {
         return Err(TextSelectionExtractError::StaleSelection);
     }
 
     let deletions = text_selection_deletion_ranges(
-        &source_block.body,
-        first_block_start,
-        first_block_end,
+        &source_element.body,
+        first_markdown_block_start,
+        first_markdown_block_end,
         selected_text,
     )?;
 
@@ -1801,44 +1801,44 @@ fn delete_text_selection_inner(
             reconcile::project_source_path(index_conn, vault, &source_path).map(|_| ())
         })
         .map_err(internal_text_selection_error)?;
-    refresh_written_pictures(conn, vault, &reparsed.block.slug);
-    index::get_block(conn, &reparsed.block.slug)
+    refresh_written_pictures(conn, vault, &reparsed.element.slug);
+    index::get_element(conn, &reparsed.element.slug)
         .map_err(internal_text_selection_error)?
         .ok_or_else(|| TextSelectionExtractError::Internal {
             message: format!(
                 "source element '{}' missing after text deletion",
-                reparsed.block.slug
+                reparsed.element.slug
             ),
         })
 }
 
-/// Rename a block's backing `.md` file while keeping filename-derived identity.
+/// Rename an element's backing `.md` file while keeping filename-derived identity.
 ///
 /// This is the canonical in-app rename path: it updates the source-of-truth
-/// filename, rewrites block wikilinks and Mine-owned media references across
+/// filename, rewrites element wikilinks and Mine-owned media references across
 /// the vault, migrates derived artifacts, and preserves the existing DB row by
-/// renaming its slug instead of creating a new block.
-fn rename_block_file_unannounced(
+/// renaming its slug instead of creating a new element.
+fn rename_element_file_unannounced(
     webview: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     old_slug: String,
     new_stem: String,
-) -> Result<RenameBlockResult, RenameBlockError> {
-    validate_slug(&old_slug).map_err(|e| RenameBlockError::InvalidFilename {
+) -> Result<RenameElementResult, RenameElementError> {
+    validate_slug(&old_slug).map_err(|e| RenameElementError::InvalidFilename {
         reason: e.to_string(),
     })?;
 
-    let space = state.space_for(webview.label()).ok_or(RenameBlockError::NoVault)?;
+    let space = state.space_for(webview.label()).ok_or(RenameElementError::NoVault)?;
     let vault_state = space
         .vault_state
         .lock()
-        .map_err(|_| RenameBlockError::Internal {
+        .map_err(|_| RenameElementError::Internal {
             message: "vault state mutex poisoned".into(),
         })?;
-    let vs = vault_state.as_ref().ok_or(RenameBlockError::NoVault)?;
+    let vs = vault_state.as_ref().ok_or(RenameElementError::NoVault)?;
 
-    let renamed = rename_block_file_inner(
+    let renamed = rename_element_file_inner(
         Some(&state),
         &vs.conn,
         &vs.vault,
@@ -1846,7 +1846,7 @@ fn rename_block_file_unannounced(
         &new_stem,
     );
     if let Ok(result) = &renamed {
-        // A download of this card goes on under its new name: progress,
+        // A download of this element goes on under its new name: progress,
         // Cancel and the video follow it (SPEC_DEEP_AUDIT.md, Н4).
         app.state::<crate::source_video_download::SourceVideoDownloads>()
             .follow_rename(&vs.vault, &result.old_slug, &result.new_slug);
@@ -1858,18 +1858,18 @@ fn rename_block_file_unannounced(
     renamed
 }
 
-/// [`rename_block_file_unannounced`], then the other tabs of the space hear of the
+/// [`rename_element_file_unannounced`], then the other tabs of the space hear of the
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn rename_block_file(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, old_slug: String, new_stem: String) -> Result<super::effects::Changed<RenameBlockResult>, RenameBlockError> {
+pub fn rename_element_file(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, old_slug: String, new_stem: String) -> Result<super::effects::Changed<RenameElementResult>, RenameElementError> {
     let announcing = super::effects::ChangeNews::before(&webview);
     // The rename rewrites the links of notes it finds while it runs: every
     // session of the space writes its edits first (SPEC_EDITING.md, Л4.7,
     // Л10.3).
     let sessions = SessionFlush::space(&webview);
-    let outcome = rename_block_file_unannounced(webview, app, state, old_slug, new_stem);
+    let outcome = rename_element_file_unannounced(webview, app, state, old_slug, new_stem);
     outcome.map(|result| {
-        let renames = vec![super::effects::SpaceRename::card(&result.old_slug, &result.new_slug)];
+        let renames = vec![super::effects::SpaceRename::element(&result.old_slug, &result.new_slug)];
         let answer = announcing.answer(result, renames);
         sessions.announce();
         answer
@@ -1879,60 +1879,60 @@ pub fn rename_block_file(webview: tauri::Webview, app: AppHandle, state: State<'
 /// Asks whether a name would be taken, while it is typed: the path shows the
 /// reason under the name before the rename is tried (05.10.2026).
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn check_block_rename(webview: tauri::Webview, state: State<'_, AppState>, old_slug: String, new_stem: String) -> Result<(), RenameBlockError> {
-    validate_slug(&old_slug).map_err(|e| RenameBlockError::InvalidFilename {
+pub fn check_element_rename(webview: tauri::Webview, state: State<'_, AppState>, old_slug: String, new_stem: String) -> Result<(), RenameElementError> {
+    validate_slug(&old_slug).map_err(|e| RenameElementError::InvalidFilename {
         reason: e.to_string(),
     })?;
-    let space = state.space_for(webview.label()).ok_or(RenameBlockError::NoVault)?;
+    let space = state.space_for(webview.label()).ok_or(RenameElementError::NoVault)?;
     let vault_state = space
         .vault_state
         .lock()
-        .map_err(|_| RenameBlockError::Internal {
+        .map_err(|_| RenameElementError::Internal {
             message: "vault state mutex poisoned".into(),
         })?;
-    let vs = vault_state.as_ref().ok_or(RenameBlockError::NoVault)?;
-    check_block_rename_inner(&vs.conn, &vs.vault, &old_slug, &new_stem)
+    let vs = vault_state.as_ref().ok_or(RenameElementError::NoVault)?;
+    check_element_rename_inner(&vs.conn, &vs.vault, &old_slug, &new_stem)
 }
 
-/// Prepare the delete window's plan for a block, from the index alone
+/// Prepare the delete window's plan for an element, from the index alone
 /// (decision of 11.10.2026): the window waits for it and opens at its final
 /// width, so it has to come at once. No note is read from disk here, only
 /// the space's canvases, which the index does not know (SPEC_DEEP_AUDIT.md,
 /// Е5.6); the deletion itself checks the notes on disk
-/// (`build_delete_block_plan`).
+/// (`build_delete_element_plan`).
 #[tauri::command]
-pub async fn prepare_delete_block(
+pub async fn prepare_delete_element(
     webview: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     slug: String,
-) -> Result<DeleteBlockPlan, CommandError> {
+) -> Result<DeleteElementPlan, CommandError> {
     validate_slug(&slug).map_err(|e| CommandError::Internal(e.to_string()))?;
     let vault = tab_layout(&state, &webview)?;
     tauri::async_runtime::spawn_blocking(move || {
         let except = BTreeSet::from([slug.clone()]);
-        let (block, notes) = super::state::read_owned_projection(&app, &vault, |conn| {
+        let (element, notes) = super::state::read_owned_projection(&app, &vault, |conn| {
             Ok((
-                index::get_block(conn, &slug)?,
-                block_queries::list_note_file_mentions(conn, &except)?,
+                index::get_element(conn, &slug)?,
+                element_queries::list_note_file_mentions(conn, &except)?,
             ))
         })?;
-        let block =
-            block.ok_or_else(|| CommandError::Internal(format!("block not found: {slug}")))?;
-        delete_block_plan_from_index_rows(&vault, &block, &notes)
+        let element =
+            element.ok_or_else(|| CommandError::Internal(format!("element not found: {slug}")))?;
+        delete_element_plan_from_index_rows(&vault, &element, &notes)
     })
     .await
     .map_err(|error| CommandError::Internal(format!("delete plan task failed: {error}")))?
 }
 
-/// Delete a block: remove .md, selected unused media, derived artifacts, and index row.
-fn delete_block_unannounced(
+/// Delete an element: remove .md, selected unused media, derived artifacts, and index row.
+fn delete_element_unannounced(
     webview: tauri::Webview,
     state: State<'_, AppState>,
     slug: String,
     delete_unused_media: Option<bool>,
     offered_media: Option<Vec<String>>,
-) -> Result<DeleteBlockOutcome, CommandError> {
+) -> Result<DeleteElementOutcome, CommandError> {
     let space = state.space_for(webview.label()).ok_or(CommandError::NoVault)?;
     let vault_state = space
         .vault_state
@@ -1940,7 +1940,7 @@ fn delete_block_unannounced(
         .map_err(|_| CommandError::Internal("vault state mutex poisoned".into()))?;
     let vs = vault_state.as_ref().ok_or(CommandError::NoVault)?;
 
-    delete_block_inner(
+    delete_element_inner(
         Some(&state),
         &vs.conn,
         &vs.vault,
@@ -1950,17 +1950,17 @@ fn delete_block_unannounced(
     )
 }
 
-/// [`delete_block_unannounced`], then the other tabs of the space hear of the
+/// [`delete_element_unannounced`], then the other tabs of the space hear of the
 /// change (SPEC_TABS.md, В15). `offered_media` are the paths of the files the
 /// window offered to delete (`unused_media` of its plan): the deletion takes
 /// no other (SPEC_DEEP_AUDIT.md, Е1.12).
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn delete_block(webview: tauri::Webview, state: State<'_, AppState>, slug: String, delete_unused_media: Option<bool>, offered_media: Option<Vec<String>>) -> Result<super::effects::Changed<DeleteBlockOutcome>, CommandError> {
+pub fn delete_element(webview: tauri::Webview, state: State<'_, AppState>, slug: String, delete_unused_media: Option<bool>, offered_media: Option<Vec<String>>) -> Result<super::effects::Changed<DeleteElementOutcome>, CommandError> {
     let announcing = super::effects::ChangeNews::before(&webview);
-    // The card goes to the Trash with its edits written (SPEC_EDITING.md,
+    // The element goes to the Trash with its edits written (SPEC_EDITING.md,
     // Л4.7).
     let sessions = SessionFlush::notes(&webview, vec![slug.clone()]);
-    let outcome = delete_block_unannounced(webview, state, slug, delete_unused_media, offered_media);
+    let outcome = delete_element_unannounced(webview, state, slug, delete_unused_media, offered_media);
     outcome.map(|value| {
         let answer = announcing.answer(value, Vec::new());
         sessions.announce();
@@ -1968,7 +1968,7 @@ pub fn delete_block(webview: tauri::Webview, state: State<'_, AppState>, slug: S
     })
 }
 
-/// The selected cards, each once and in order, every name checked.
+/// The selected elements, each once and in order, every name checked.
 fn validated_slug_set(slugs: Vec<String>) -> Result<BTreeSet<String>, CommandError> {
     let slugs: BTreeSet<String> = slugs.into_iter().collect();
     for slug in &slugs {
@@ -1978,27 +1978,27 @@ fn validated_slug_set(slugs: Vec<String>) -> Result<BTreeSet<String>, CommandErr
 }
 
 /// Prepare the group delete window's plan, from the index alone, as
-/// `prepare_delete_block` for one card (SPEC_GROUP_SELECTION.md, «Batch
+/// `prepare_delete_element` for one element (SPEC_GROUP_SELECTION.md, «Batch
 /// Delete», decision of 11.10.2026). No note is read from disk here, only
 /// the canvases; the deletion itself checks the notes on disk
-/// (`build_delete_blocks_plan`).
+/// (`build_delete_elements_plan`).
 #[tauri::command]
-pub async fn prepare_delete_blocks(
+pub async fn prepare_delete_elements(
     webview: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     slugs: Vec<String>,
-) -> Result<DeleteBlocksPlan, CommandError> {
+) -> Result<DeleteElementsPlan, CommandError> {
     let slugs = validated_slug_set(slugs)?;
     let vault = tab_layout(&state, &webview)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let (blocks, notes) = super::state::read_owned_projection(&app, &vault, |conn| {
+        let (elements, notes) = super::state::read_owned_projection(&app, &vault, |conn| {
             Ok((
-                indexed_blocks(conn, &slugs)?,
-                block_queries::list_note_file_mentions(conn, &slugs)?,
+                indexed_elements(conn, &slugs)?,
+                element_queries::list_note_file_mentions(conn, &slugs)?,
             ))
         })?;
-        delete_blocks_plan_from_index_rows(&vault, &blocks, &notes)
+        delete_elements_plan_from_index_rows(&vault, &elements, &notes)
     })
     .await
     .map_err(|error| CommandError::Internal(format!("delete plan task failed: {error}")))?
@@ -2006,13 +2006,13 @@ pub async fn prepare_delete_blocks(
 
 /// Delete a selection, and the media only it uses when asked, in one
 /// rollback-safe batch.
-async fn delete_blocks_unannounced(
+async fn delete_elements_unannounced(
     webview: tauri::Webview,
     app: AppHandle,
     slugs: Vec<String>,
     delete_unused_media: bool,
     offered_media: Option<Vec<String>>,
-) -> Result<DeleteBlocksOutcome, CommandError> {
+) -> Result<DeleteElementsOutcome, CommandError> {
     let expected_vault = tab_layout(&app.state::<AppState>(), &webview)?;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -2027,7 +2027,7 @@ async fn delete_blocks_unannounced(
                 "active space changed before deletion".into(),
             ));
         }
-        delete_blocks_inner(
+        delete_elements_inner(
             Some(&state),
             &vs.conn,
             &vs.vault,
@@ -2040,21 +2040,21 @@ async fn delete_blocks_unannounced(
     .map_err(|error| CommandError::Internal(error.to_string()))?
 }
 
-/// [`delete_blocks_unannounced`], then the other tabs of the space hear of the
-/// change (SPEC_TABS.md, В15). `offered_media` as for `delete_block`.
+/// [`delete_elements_unannounced`], then the other tabs of the space hear of the
+/// change (SPEC_TABS.md, В15). `offered_media` as for `delete_element`.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn delete_blocks(
+pub async fn delete_elements(
     webview: tauri::Webview,
     app: AppHandle,
     slugs: Vec<String>,
     delete_unused_media: bool,
     offered_media: Option<Vec<String>>,
-) -> Result<super::effects::Changed<DeleteBlocksOutcome>, CommandError> {
+) -> Result<super::effects::Changed<DeleteElementsOutcome>, CommandError> {
     let announcing = super::effects::ChangeNews::before(&webview);
     // SPEC_EDITING.md, Л4.7.
     let sessions = SessionFlush::notes_async(&webview, slugs.clone()).await;
     let outcome =
-        delete_blocks_unannounced(webview, app, slugs, delete_unused_media, offered_media).await;
+        delete_elements_unannounced(webview, app, slugs, delete_unused_media, offered_media).await;
     outcome.map(|value| {
         let answer = announcing.answer(value, Vec::new());
         sessions.announce();
@@ -2065,7 +2065,7 @@ pub async fn delete_blocks(
 /// The files of `paths` there to delete. Only a file that is not there at
 /// all is left out. A file macOS will not let Mine look at (`EPERM`,
 /// `EACCES`: iCloud Drive without access) is there: `Path::exists` called it
-/// absent, and the delete took the card's index row, answered done and left
+/// absent, and the delete took the element's index row, answered done and left
 /// the file (live case of 14.10.2026). Now the delete refuses with the
 /// Trash's words, and the reason goes to the log.
 fn present_for_delete(paths: impl IntoIterator<Item = PathBuf>) -> Result<Vec<PathBuf>, CommandError> {
@@ -2086,38 +2086,38 @@ fn present_for_delete(paths: impl IntoIterator<Item = PathBuf>) -> Result<Vec<Pa
     Ok(present)
 }
 
-/// Delete the selected cards in one batch (SPEC_GROUP_SELECTION.md, «Batch
+/// Delete the selected elements in one batch (SPEC_GROUP_SELECTION.md, «Batch
 /// Delete»). With `delete_unused_media`, the plan is built again from the
 /// index and every file it calls unused is checked against the notes on disk
-/// at this moment, as for one card (`build_delete_blocks_plan`); of the files
-/// left unused, those the window offered go to the Trash with the cards
+/// at this moment, as for one element (`build_delete_elements_plan`); of the files
+/// left unused, those the window offered go to the Trash with the elements
 /// (`offered_media`, SPEC_DEEP_AUDIT.md, Е1.12). Without it no media is
 /// touched and no note of the space is read. The files and the index rows go
 /// in one `StagedSourceMutation`: a failure leaves every one of them.
-pub(crate) fn delete_blocks_inner(
+pub(crate) fn delete_elements_inner(
     state: Option<&AppState>,
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     slugs: Vec<String>,
     delete_unused_media: bool,
     offered_media: Option<&[String]>,
-) -> Result<DeleteBlocksOutcome, CommandError> {
+) -> Result<DeleteElementsOutcome, CommandError> {
     let slugs = validated_slug_set(slugs)?;
     if slugs.is_empty() {
-        return Ok(DeleteBlocksOutcome {
+        return Ok(DeleteElementsOutcome {
             removed: 0,
             kept_media: Vec::new(),
         });
     }
     // Retaining media needs no vault-wide media reference analysis.
     let plan = if delete_unused_media {
-        let mut plan = build_delete_blocks_plan(conn, vault, &slugs)?;
+        let mut plan = build_delete_elements_plan(conn, vault, &slugs)?;
         keep_media_the_window_did_not_offer(&mut plan.unused_media, offered_media);
         Some(plan)
     } else {
         None
     };
-    let mut paths: BTreeSet<PathBuf> = slugs.iter().map(|slug| vault.block_path(slug)).collect();
+    let mut paths: BTreeSet<PathBuf> = slugs.iter().map(|slug| vault.element_path(slug)).collect();
     if let Some(plan) = &plan {
         paths.extend(plan.unused_media.iter().map(|media| media.absolute_path.clone()));
     }
@@ -2134,52 +2134,52 @@ pub(crate) fn delete_blocks_inner(
     )
     .map_err(CommandError::from)?;
     let removed = staged
-        .commit_with_index(conn, "delete_blocks", |index_conn| {
+        .commit_with_index(conn, "delete_elements", |index_conn| {
             let mut removed = 0;
             for slug in &slugs {
-                removed += usize::from(index::remove_block(index_conn, slug)?);
+                removed += usize::from(index::remove_element(index_conn, slug)?);
             }
             Ok(removed)
         })
         .map_err(CommandError::from)?;
     for slug in &slugs {
-        thumbnails::remove_card_pictures(vault, slug);
+        thumbnails::remove_element_pictures(vault, slug);
         if let Err(error) = article_audio::delete_all_artifacts(vault, slug) {
-            log::warn!("failed to clean deleted card audio for {slug}: {error:#}");
+            log::warn!("failed to clean deleted element audio for {slug}: {error:#}");
         }
     }
-    Ok(DeleteBlocksOutcome {
+    Ok(DeleteElementsOutcome {
         removed,
         // Only a deletion asked to take the media reports what it left.
         kept_media: plan.map(|plan| plan.shared_media).unwrap_or_default(),
     })
 }
 
-/// Delete one card and, when asked, the media only it uses. The media are
+/// Delete one element and, when asked, the media only it uses. The media are
 /// checked against the notes on disk at this moment (decision of
 /// 11.10.2026): a file another note uses stays, and the outcome names it. A
 /// file the window did not offer (`offered_media`) is never taken: one that
 /// lost its other user while the window was open stays where it is
 /// (SPEC_DEEP_AUDIT.md, Е1.12).
-pub(crate) fn delete_block_inner(
+pub(crate) fn delete_element_inner(
     state: Option<&AppState>,
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     slug: &str,
     delete_unused_media: Option<bool>,
     offered_media: Option<&[String]>,
-) -> Result<DeleteBlockOutcome, CommandError> {
+) -> Result<DeleteElementOutcome, CommandError> {
     validate_slug(slug).map_err(|e| CommandError::Internal(e.to_string()))?;
     // Retaining media needs no vault-wide media reference analysis.
     if delete_unused_media == Some(false) {
-        return delete_blocks_inner(state, conn, vault, vec![slug.to_string()], false, None).map(
-            |outcome| DeleteBlockOutcome {
+        return delete_elements_inner(state, conn, vault, vec![slug.to_string()], false, None).map(
+            |outcome| DeleteElementOutcome {
                 removed: outcome.removed > 0,
                 kept_media: Vec::new(),
             },
         );
     }
-    let mut plan = build_delete_block_plan(conn, vault, slug)?;
+    let mut plan = build_delete_element_plan(conn, vault, slug)?;
     if delete_unused_media == Some(true) {
         keep_media_the_window_did_not_offer(&mut plan.unused_media, offered_media);
     }
@@ -2199,7 +2199,7 @@ pub(crate) fn delete_block_inner(
             .collect(),
     };
 
-    let markdown_path = vault.block_path(slug);
+    let markdown_path = vault.element_path(slug);
     let mut source_paths = BTreeSet::from([markdown_path]);
     source_paths.extend(media_paths);
     // No watcher lives in a CLI process; the app's own watcher must in fact
@@ -2220,17 +2220,17 @@ pub(crate) fn delete_block_inner(
     .map_err(CommandError::from)?;
 
     let removed = staged
-        .commit_with_index(conn, "delete_block", |index_conn| {
-            index::remove_block(index_conn, slug)
+        .commit_with_index(conn, "delete_element", |index_conn| {
+            index::remove_element(index_conn, slug)
         })
         .map_err(CommandError::from)?;
 
-    thumbnails::remove_card_pictures(vault, slug);
+    thumbnails::remove_element_pictures(vault, slug);
     if let Err(e) = article_audio::delete_all_artifacts(vault, slug) {
         log::warn!("failed to delete article audio for {slug}: {e:#}");
     }
 
-    Ok(DeleteBlockOutcome {
+    Ok(DeleteElementOutcome {
         removed,
         // Only a deletion asked to take the media reports what it left.
         kept_media: if delete_unused_media == Some(true) {
@@ -2241,30 +2241,30 @@ pub(crate) fn delete_block_inner(
     })
 }
 
-/// Merge selected cards into one new article card while preserving media files
-/// and rewriting external card-to-card references to the new card.
-fn merge_blocks_unannounced(
+/// Merge selected elements into one new article element while preserving media files
+/// and rewriting external element-to-element references to the new element.
+fn merge_elements_unannounced(
     webview: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     ordered_slugs: Vec<String>,
     mut timing: MergeTiming,
-) -> Result<MergeBlocksResult, MergeBlocksError> {
-    let space = state.space_for(webview.label()).ok_or(MergeBlocksError::NoVault)?;
+) -> Result<MergeElementsResult, MergeElementsError> {
+    let space = state.space_for(webview.label()).ok_or(MergeElementsError::NoVault)?;
     let vault_state = timing.time(MergeStep::SpaceLock, || space.vault_state.lock()).map_err(|_| {
-        MergeBlocksError::Internal {
+        MergeElementsError::Internal {
             message: "vault state mutex poisoned".into(),
         }
     })?;
-    let vs = vault_state.as_ref().ok_or(MergeBlocksError::NoVault)?;
+    let vs = vault_state.as_ref().ok_or(MergeElementsError::NoVault)?;
     let vault = timing
         .time(MergeStep::Layout, || files::layout_for_new_files(&vs.vault))
         .map_err(internal_merge_error)?;
     let mut result =
-        merge_blocks_timed(Some(&state), &vs.conn, &vault, ordered_slugs, timing)?.result;
+        merge_elements_timed(Some(&state), &vs.conn, &vault, ordered_slugs, timing)?.result;
     let announcing = std::time::Instant::now();
 
-    // The tabs learn of the merged and the removed cards from the command's
+    // The tabs learn of the merged and the removed elements from the command's
     // answer and its news (`ChangeNews`).
     crate::commands::space_events::announce_to_vault(&app, &vault, 
         "thumb:updated",
@@ -2278,25 +2278,25 @@ fn merge_blocks_unannounced(
     Ok(result)
 }
 
-/// [`merge_blocks_unannounced`], then the other tabs of the space hear of the
+/// [`merge_elements_unannounced`], then the other tabs of the space hear of the
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn merge_blocks(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, ordered_slugs: Vec<String>) -> Result<super::effects::Changed<MergeBlocksResult>, MergeBlocksError> {
+pub fn merge_elements(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, ordered_slugs: Vec<String>) -> Result<super::effects::Changed<MergeElementsResult>, MergeElementsError> {
     let announcing = super::effects::ChangeNews::before(&webview);
     let mut timing = MergeTiming::default();
     // A merge rewrites the links of notes it finds while it runs: every
     // session of the space writes its edits first (SPEC_EDITING.md, Л4.7).
     let sessions = timing.time(MergeStep::FlushEdits, || SessionFlush::space(&webview));
-    let outcome = merge_blocks_unannounced(webview, app, state, ordered_slugs, timing);
+    let outcome = merge_elements_unannounced(webview, app, state, ordered_slugs, timing);
     outcome.map(|mut result| {
-        let cards = result.timing.time(MergeStep::Announce, || {
-            let cards = announcing.answer((), Vec::new()).cards;
+        let elements = result.timing.time(MergeStep::Announce, || {
+            let elements = announcing.answer((), Vec::new()).elements;
             sessions.announce();
-            cards
+            elements
         });
         super::effects::Changed {
             value: result,
-            cards,
+            elements,
         }
     })
 }
@@ -2310,7 +2310,7 @@ pub fn merge_blocks(webview: tauri::Webview, app: AppHandle, state: State<'_, Ap
 /// names (`Media kept`). `offered` is `None` where no window showed a plan:
 /// the CLI deletes by the plan it builds itself.
 fn keep_media_the_window_did_not_offer(
-    unused: &mut Vec<DeleteBlockMedia>,
+    unused: &mut Vec<DeleteElementMedia>,
     offered: Option<&[String]>,
 ) {
     if let Some(offered) = offered {
@@ -2319,43 +2319,43 @@ fn keep_media_the_window_did_not_offer(
 }
 
 /// The plan the deletion acts on: the index, first brought up to the files,
-/// gives the plan (`build_delete_block_plan_from_index`), and every file it
+/// gives the plan (`build_delete_element_plan_from_index`), and every file it
 /// calls unused is checked against the notes on disk that may use it. A note
 /// saved a moment ago is in the index once it is brought up to the files; a
 /// file such a note uses moves to the shared media and stays (decision of
 /// 11.10.2026). Only the notes the index names as maybe using one of the
 /// files are read (SPEC_DEEP_AUDIT.md, Н5, Е5.5).
-pub(crate) fn build_delete_block_plan(
+pub(crate) fn build_delete_element_plan(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     slug: &str,
-) -> Result<DeleteBlockPlan, CommandError> {
+) -> Result<DeleteElementPlan, CommandError> {
     bring_index_up_to_files(conn, vault)?;
-    let mut plan = build_delete_block_plan_from_index(conn, vault, slug)?;
+    let mut plan = build_delete_element_plan_from_index(conn, vault, slug)?;
     check_unused_media_on_disk(
         conn,
         vault,
         &mut plan.unused_media,
         &mut plan.shared_media,
-        &BTreeSet::from([vault.block_path(slug)]),
+        &BTreeSet::from([vault.element_path(slug)]),
     )?;
     Ok(plan)
 }
 
-/// The plan the group deletion acts on, as `build_delete_block_plan` for one
-/// card (SPEC_GROUP_SELECTION.md, «Batch Delete»): the index's plan of the
+/// The plan the group deletion acts on, as `build_delete_element_plan` for one
+/// element (SPEC_GROUP_SELECTION.md, «Batch Delete»): the index's plan of the
 /// whole selection, with every file it calls unused checked against the notes
 /// on disk that may use it, every selected note skipped since it goes too.
-pub(crate) fn build_delete_blocks_plan(
+pub(crate) fn build_delete_elements_plan(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     slugs: &BTreeSet<String>,
-) -> Result<DeleteBlocksPlan, CommandError> {
+) -> Result<DeleteElementsPlan, CommandError> {
     bring_index_up_to_files(conn, vault)?;
-    let blocks = indexed_blocks(conn, slugs)?;
-    let notes = block_queries::list_note_file_mentions(conn, slugs)?;
-    let mut plan = delete_blocks_plan_from_index_rows(vault, &blocks, &notes)?;
-    let going: BTreeSet<PathBuf> = slugs.iter().map(|slug| vault.block_path(slug)).collect();
+    let elements = indexed_elements(conn, slugs)?;
+    let notes = element_queries::list_note_file_mentions(conn, slugs)?;
+    let mut plan = delete_elements_plan_from_index_rows(vault, &elements, &notes)?;
+    let going: BTreeSet<PathBuf> = slugs.iter().map(|slug| vault.element_path(slug)).collect();
     check_unused_media_on_disk(conn, vault, &mut plan.unused_media, &mut plan.shared_media, &going)?;
     Ok(plan)
 }
@@ -2383,8 +2383,8 @@ pub(crate) fn bring_index_up_to_files(
 fn check_unused_media_on_disk(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
-    unused: &mut Vec<DeleteBlockMedia>,
-    shared: &mut Vec<DeleteBlockMedia>,
+    unused: &mut Vec<DeleteElementMedia>,
+    shared: &mut Vec<DeleteElementMedia>,
     going: &BTreeSet<PathBuf>,
 ) -> Result<(), CommandError> {
     let candidates: Vec<PathBuf> = unused
@@ -2403,86 +2403,86 @@ fn check_unused_media_on_disk(
     Ok(())
 }
 
-/// The selected cards the index holds, in the order of `slugs`. A card the
+/// The selected elements the index holds, in the order of `slugs`. An element the
 /// index no longer holds is already gone: it is left out, not refused.
-fn indexed_blocks(
+fn indexed_elements(
     conn: &rusqlite::Connection,
     slugs: &BTreeSet<String>,
-) -> anyhow::Result<Vec<IndexedBlock>> {
-    let mut blocks = Vec::with_capacity(slugs.len());
+) -> anyhow::Result<Vec<IndexedElement>> {
+    let mut elements = Vec::with_capacity(slugs.len());
     for slug in slugs {
-        if let Some(block) = index::get_block(conn, slug)? {
-            blocks.push(block);
+        if let Some(element) = index::get_element(conn, slug)? {
+            elements.push(element);
         }
     }
-    Ok(blocks)
+    Ok(elements)
 }
 
 /// The plan of the delete window, from the index alone (decision of
-/// 11.10.2026): which notes use the card's media is read from what the index
+/// 11.10.2026): which notes use the element's media is read from what the index
 /// holds of each note, its frontmatter file and thumbnail and its body. No
 /// note is read from disk.
-pub(crate) fn build_delete_block_plan_from_index(
+pub(crate) fn build_delete_element_plan_from_index(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     slug: &str,
-) -> Result<DeleteBlockPlan, CommandError> {
-    let block = index::get_block(conn, slug)?
-        .ok_or_else(|| CommandError::Internal(format!("block not found: {slug}")))?;
-    let notes = block_queries::list_note_file_mentions(conn, &BTreeSet::from([slug.to_string()]))?;
-    delete_block_plan_from_index_rows(vault, &block, &notes)
+) -> Result<DeleteElementPlan, CommandError> {
+    let element = index::get_element(conn, slug)?
+        .ok_or_else(|| CommandError::Internal(format!("element not found: {slug}")))?;
+    let notes = element_queries::list_note_file_mentions(conn, &BTreeSet::from([slug.to_string()]))?;
+    delete_element_plan_from_index_rows(vault, &element, &notes)
 }
 
-/// `build_delete_block_plan_from_index` over rows already read: the card and
-/// every other indexed note. One resolver serves the card's own media, the
+/// `build_delete_element_plan_from_index` over rows already read: the element and
+/// every other indexed note. One resolver serves the element's own media, the
 /// notes and the canvases that may use them, so the file list is walked at
 /// most once.
-fn delete_block_plan_from_index_rows(
+fn delete_element_plan_from_index_rows(
     vault: &VaultLayout,
-    block: &IndexedBlock,
-    notes: &[block_queries::NoteFileMentions],
-) -> Result<DeleteBlockPlan, CommandError> {
+    element: &IndexedElement,
+    notes: &[element_queries::NoteFileMentions],
+) -> Result<DeleteElementPlan, CommandError> {
     let mut resolver = media_refs::MediaResolver::new(vault);
-    let media = collect_delete_media_for_block(vault, block, &mut resolver);
+    let media = collect_delete_media_for_element(vault, element, &mut resolver);
     let (unused_media, shared_media) = split_media_by_index_users(vault, &mut resolver, media, notes)?;
-    Ok(DeleteBlockPlan {
-        slug: block.slug.clone(),
-        markdown_file: format!("{}.md", block.slug),
+    Ok(DeleteElementPlan {
+        slug: element.slug.clone(),
+        markdown_file: format!("{}.md", element.slug),
         unused_media,
         shared_media,
     })
 }
 
-/// The group delete window's plan over rows already read: the selected cards
+/// The group delete window's plan over rows already read: the selected elements
 /// the index holds and every indexed note outside the selection
 /// (SPEC_GROUP_SELECTION.md, «Batch Delete»). The media of every selected
-/// card are joined by path, so a file several of them use is offered once,
-/// and `referenced_by` of an unused file names the selected cards that use
+/// element are joined by path, so a file several of them use is offered once,
+/// and `referenced_by` of an unused file names the selected elements that use
 /// it. One resolver serves the whole plan.
-fn delete_blocks_plan_from_index_rows(
+fn delete_elements_plan_from_index_rows(
     vault: &VaultLayout,
-    blocks: &[IndexedBlock],
-    notes: &[block_queries::NoteFileMentions],
-) -> Result<DeleteBlocksPlan, CommandError> {
+    elements: &[IndexedElement],
+    notes: &[element_queries::NoteFileMentions],
+) -> Result<DeleteElementsPlan, CommandError> {
     let mut resolver = media_refs::MediaResolver::new(vault);
-    let mut media: BTreeMap<String, DeleteBlockMedia> = BTreeMap::new();
-    for block in blocks {
-        for (path, mut item) in collect_delete_media_for_block(vault, block, &mut resolver) {
+    let mut media: BTreeMap<String, DeleteElementMedia> = BTreeMap::new();
+    for element in elements {
+        for (path, mut item) in collect_delete_media_for_element(vault, element, &mut resolver) {
             match media.get_mut(&path) {
                 Some(existing) => {
                     existing.slug_owned_primary |= item.slug_owned_primary;
-                    existing.referenced_by.push(block.slug.clone());
+                    existing.referenced_by.push(element.slug.clone());
                 }
                 None => {
-                    item.referenced_by = vec![block.slug.clone()];
+                    item.referenced_by = vec![element.slug.clone()];
                     media.insert(path, item);
                 }
             }
         }
     }
     let (unused_media, shared_media) = split_media_by_index_users(vault, &mut resolver, media, notes)?;
-    let slugs: Vec<String> = blocks.iter().map(|block| block.slug.clone()).collect();
-    Ok(DeleteBlocksPlan {
+    let slugs: Vec<String> = elements.iter().map(|element| element.slug.clone()).collect();
+    Ok(DeleteElementsPlan {
         markdown_files: slugs.iter().map(|slug| format!("{slug}.md")).collect(),
         slugs,
         unused_media,
@@ -2500,9 +2500,9 @@ fn delete_blocks_plan_from_index_rows(
 fn split_media_by_index_users(
     vault: &VaultLayout,
     resolver: &mut media_refs::MediaResolver<'_>,
-    media: BTreeMap<String, DeleteBlockMedia>,
-    notes: &[block_queries::NoteFileMentions],
-) -> Result<(Vec<DeleteBlockMedia>, Vec<DeleteBlockMedia>), CommandError> {
+    media: BTreeMap<String, DeleteElementMedia>,
+    notes: &[element_queries::NoteFileMentions],
+) -> Result<(Vec<DeleteElementMedia>, Vec<DeleteElementMedia>), CommandError> {
     let candidates: Vec<PathBuf> = media
         .values()
         .map(|media| media.absolute_path.clone())
@@ -2512,7 +2512,7 @@ fn split_media_by_index_users(
         for note in notes {
             if let Err(error) = validate_slug(&note.slug) {
                 log::warn!(
-                    "delete plan skipped invalid indexed block slug {:?}: {}",
+                    "delete plan skipped invalid indexed element slug {:?}: {}",
                     note.slug,
                     error
                 );
@@ -2558,7 +2558,7 @@ fn split_media_by_index_users(
 /// read: one iCloud took away is not brought back, and one that cannot be
 /// read stops nothing. A candidate gone since the index named it uses
 /// nothing; one that cannot be read stops the action. `skip` are the notes
-/// going away with the media: one card, or a whole selection.
+/// going away with the media: one element, or a whole selection.
 pub(crate) fn media_users_on_disk(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
@@ -2575,10 +2575,10 @@ pub(crate) fn media_users_on_disk(
         if skip.contains(&note) || !note.is_file() {
             continue;
         }
-        let (slug, content) = files::read_block_file(vault, &note)?;
-        let block = parse_markdown_document(&slug, &content, file_saved_at(&note))?.block;
-        let references = iter_file_references(&block.body);
-        users.add_note(&mut resolver, &NoteFiles::of_block(&block, &references));
+        let (slug, content) = files::read_element_file(vault, &note)?;
+        let element = parse_markdown_document(&slug, &content, file_saved_at(&note))?.element;
+        let references = iter_file_references(&element.body);
+        users.add_note(&mut resolver, &NoteFiles::of_element(&element, &references));
     }
     users.add_canvases(vault, &mut resolver, &read_canvases(vault)?);
     Ok(users.into_users())
@@ -2601,9 +2601,9 @@ pub(crate) fn notes_that_may_name(
     if names.is_empty() {
         return Ok(candidates);
     }
-    for note in block_queries::list_note_file_mentions(conn, &BTreeSet::new())? {
+    for note in element_queries::list_note_file_mentions(conn, &BTreeSet::new())? {
         if let Err(error) = validate_slug(&note.slug) {
-            log::warn!("skipped invalid indexed block slug {:?}: {}", note.slug, error);
+            log::warn!("skipped invalid indexed element slug {:?}: {}", note.slug, error);
             continue;
         }
         let references = iter_file_references(&note.body);
@@ -2617,7 +2617,7 @@ pub(crate) fn notes_that_may_name(
             .iter()
             .any(|form| names.iter().any(|name| form.contains(name.as_str())))
         {
-            candidates.push(vault.block_path(&note.slug));
+            candidates.push(vault.element_path(&note.slug));
         }
     }
     candidates.extend(collection_pages(conn, vault)?);
@@ -2632,9 +2632,9 @@ fn collection_pages(
     vault: &VaultLayout,
 ) -> anyhow::Result<Vec<PathBuf>> {
     let mut pages = Vec::new();
-    for slug in block_queries::list_collection_page_slugs(conn)? {
+    for slug in element_queries::list_collection_page_slugs(conn)? {
         if validate_slug(&slug).is_ok() {
-            pages.push(vault.block_path(&slug));
+            pages.push(vault.element_path(&slug));
         }
     }
     Ok(pages)
@@ -2655,9 +2655,9 @@ fn notes_that_may_link(
     let mut candidates: BTreeSet<PathBuf> = notes_that_may_name(conn, vault, moved_media_names)?
         .into_iter()
         .collect();
-    for note in block_queries::list_note_link_texts(conn)? {
+    for note in element_queries::list_note_link_texts(conn)? {
         if validate_slug(&note.slug).is_ok() && moves.may_be_linked_from(&note.text) {
-            candidates.insert(vault.block_path(&note.slug));
+            candidates.insert(vault.element_path(&note.slug));
         }
     }
     candidates.extend(collection_pages(conn, vault)?);
@@ -2725,7 +2725,7 @@ fn read_canvases(vault: &VaultLayout) -> anyhow::Result<Vec<ReadCanvas>> {
 
 /// What one note says about files, wherever it was read: from disk
 /// (`media_users_on_disk`) or from the index
-/// (`build_delete_block_plan_from_index`).
+/// (`build_delete_element_plan_from_index`).
 struct NoteFiles<'a> {
     slug: &'a str,
     file: Option<&'a str>,
@@ -2735,11 +2735,11 @@ struct NoteFiles<'a> {
 
 impl<'a> NoteFiles<'a> {
     /// A note parsed from disk, whose body makes `references`.
-    fn of_block(block: &'a Block, references: &'a [FileReference]) -> Self {
+    fn of_element(element: &'a ElementFile, references: &'a [FileReference]) -> Self {
         Self {
-            slug: &block.slug,
-            file: block.frontmatter.file.as_deref(),
-            thumbnail: block.frontmatter.thumbnail.as_deref(),
+            slug: &element.slug,
+            file: element.frontmatter.file.as_deref(),
+            thumbnail: element.frontmatter.thumbnail.as_deref(),
             references,
         }
     }
@@ -2861,25 +2861,25 @@ fn media_reference_forms(note: &NoteFiles<'_>) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn merge_blocks_inner(
+pub(crate) fn merge_elements_inner(
     state: Option<&AppState>,
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     ordered_slugs: Vec<String>,
-) -> Result<MergeBlocksMutation, MergeBlocksError> {
-    merge_blocks_timed(state, conn, vault, ordered_slugs, MergeTiming::default())
+) -> Result<MergeElementsMutation, MergeElementsError> {
+    merge_elements_timed(state, conn, vault, ordered_slugs, MergeTiming::default())
 }
 
-/// [`merge_blocks_inner`], adding each step's time to `timing`
+/// [`merge_elements_inner`], adding each step's time to `timing`
 /// (SPEC_ELEMENT_MERGE.md, «Замер слияния»): the result carries it.
-pub(crate) fn merge_blocks_timed(
+pub(crate) fn merge_elements_timed(
     state: Option<&AppState>,
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     ordered_slugs: Vec<String>,
     mut timing: MergeTiming,
-) -> Result<MergeBlocksMutation, MergeBlocksError> {
-    let plan = plan_merge_blocks(conn, vault, ordered_slugs, &mut timing)?;
+) -> Result<MergeElementsMutation, MergeElementsError> {
+    let plan = plan_merge_elements(conn, vault, ordered_slugs, &mut timing)?;
     apply_merge_plan(state, conn, vault, plan, timing)
 }
 
@@ -2888,37 +2888,37 @@ pub(crate) fn merge_blocks_timed(
 /// hold that text.
 struct MergePlan {
     ordered_slugs: Vec<String>,
-    sources: Vec<MergeSourceBlock>,
-    merged_block: Block,
-    /// The merged card's text: `merged_block` with the sources' own
+    sources: Vec<MergeSourceElement>,
+    merged_element: ElementFile,
+    /// The merged element's text: `merged_element` with the sources' own
     /// properties (SPEC_ELEMENT_MERGE.md, «New Frontmatter»).
     merged_text: String,
     reference_writes: Vec<MergeReferenceWrite>,
 }
 
-fn plan_merge_blocks(
+fn plan_merge_elements(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     ordered_slugs: Vec<String>,
     timing: &mut MergeTiming,
-) -> Result<MergePlan, MergeBlocksError> {
+) -> Result<MergePlan, MergeElementsError> {
     let ordered_slugs = validate_merge_slugs(ordered_slugs)?;
-    // The notes that link the merged cards are taken from the index brought
+    // The notes that link the merged elements are taken from the index brought
     // up to the files, and only they are read (SPEC_DEEP_AUDIT.md, Н5, Е5.5).
     timing
         .time(MergeStep::IndexUpToFiles, || bring_index_up_to_files(conn, vault))
         .map_err(internal_merge_error)?;
     let selected_slugs: BTreeSet<String> = ordered_slugs.iter().cloned().collect();
-    let sources = timing.time(MergeStep::ReadSources, || load_merge_source_blocks(vault, &ordered_slugs))?;
-    timing.cards = u32::try_from(sources.len()).unwrap_or(u32::MAX);
+    let sources = timing.time(MergeStep::ReadSources, || load_merge_source_elements(vault, &ordered_slugs))?;
+    timing.elements = u32::try_from(sources.len()).unwrap_or(u32::MAX);
     timing.pictures = u32::try_from(merge_source_pictures(&sources)).unwrap_or(u32::MAX);
-    let merged_slug = timing.time(MergeStep::MergedName, || merged_block_slug(conn, vault, &sources))?;
+    let merged_slug = timing.time(MergeStep::MergedName, || merged_element_slug(conn, vault, &sources))?;
     let moves = timing.time(MergeStep::ScanSpaceFiles, || merge_note_moves(vault, &sources, &merged_slug))?;
-    let (merged_block, merged_text) = timing.time(MergeStep::Compose, || {
-        let mut merged_block = build_merged_block(&sources, &moves, merged_slug)?;
-        merged_block.body = retarget_wikilinks(&merged_block.body, |target| moves.retarget(target));
-        let merged_text = merged_card_text(&merged_block, &sources)?;
-        Ok::<_, MergeBlocksError>((merged_block, merged_text))
+    let (merged_element, merged_text) = timing.time(MergeStep::Compose, || {
+        let mut merged_element = build_merged_element(&sources, &moves, merged_slug)?;
+        merged_element.body = retarget_wikilinks(&merged_element.body, |target| moves.retarget(target));
+        let merged_text = merged_element_text(&merged_element, &sources)?;
+        Ok::<_, MergeElementsError>((merged_element, merged_text))
     })?;
     let reference_writes = timing.time(MergeStep::ReferenceWrites, || {
         build_merge_reference_writes(conn, vault, &selected_slugs, &moves)
@@ -2926,26 +2926,26 @@ fn plan_merge_blocks(
     Ok(MergePlan {
         ordered_slugs,
         sources,
-        merged_block,
+        merged_element,
         merged_text,
         reference_writes,
     })
 }
 
-/// The pictures the merged cards name, for the measurement
+/// The pictures the merged elements name, for the measurement
 /// (SPEC_ELEMENT_MERGE.md, «Замер слияния»): their `file` and `thumbnail` when
 /// those are images, and every image their bodies embed or link.
-fn merge_source_pictures(sources: &[MergeSourceBlock]) -> usize {
+fn merge_source_pictures(sources: &[MergeSourceElement]) -> usize {
     sources
         .iter()
         .map(|source| {
-            let frontmatter = &source.block.frontmatter;
+            let frontmatter = &source.element.frontmatter;
             let properties = [frontmatter.file.as_deref(), frontmatter.thumbnail.as_deref()]
                 .into_iter()
                 .flatten()
                 .filter(|reference| crate::storage::preview_plan::is_image_media(reference))
                 .count();
-            let body = iter_file_references(&source.block.body)
+            let body = iter_file_references(&source.element.body)
                 .iter()
                 .filter(|reference| crate::storage::preview_plan::is_image_media(&reference.target))
                 .count();
@@ -2960,25 +2960,25 @@ fn apply_merge_plan(
     vault: &VaultLayout,
     plan: MergePlan,
     mut timing: MergeTiming,
-) -> Result<MergeBlocksMutation, MergeBlocksError> {
+) -> Result<MergeElementsMutation, MergeElementsError> {
     let MergePlan {
         ordered_slugs,
         sources,
-        merged_block,
+        merged_element,
         merged_text,
         reference_writes,
     } = plan;
-    let merged_path = vault.block_path(&merged_block.slug);
-    let mut suppressed_paths = vec![merged_path.clone(), vault.thumb_path(&merged_block.slug)];
+    let merged_path = vault.element_path(&merged_element.slug);
+    let mut suppressed_paths = vec![merged_path.clone(), vault.thumb_path(&merged_element.slug)];
     suppressed_paths.extend(
         sources
             .iter()
-            .flat_map(|source| [source.path.clone(), vault.thumb_path(&source.block.slug)]),
+            .flat_map(|source| [source.path.clone(), vault.thumb_path(&source.element.slug)]),
     );
     suppressed_paths.extend(
         reference_writes
             .iter()
-            .flat_map(|write| [write.path.clone(), vault.thumb_path(&write.block.slug)]),
+            .flat_map(|write| [write.path.clone(), vault.thumb_path(&write.element.slug)]),
     );
     if let Some(state) = state {
         timing
@@ -2991,10 +2991,10 @@ fn apply_merge_plan(
             .map_err(internal_merge_error)?;
     }
 
-    let indexed = match apply_merge_blocks(
+    let indexed = match apply_merge_elements(
         conn,
         vault,
-        &merged_block,
+        &merged_element,
         &merged_text,
         &sources,
         &reference_writes,
@@ -3012,9 +3012,9 @@ fn apply_merge_plan(
     };
     let merged_slug = indexed.slug.clone();
 
-    Ok(MergeBlocksMutation {
-        result: MergeBlocksResult {
-            block: indexed,
+    Ok(MergeElementsMutation {
+        result: MergeElementsResult {
+            element: indexed,
             merged_slug,
             removed_slugs: ordered_slugs,
             timing,
@@ -3069,23 +3069,23 @@ fn project_notes_from_disk(
     Ok(())
 }
 
-fn apply_merge_blocks(
+fn apply_merge_elements(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
-    merged_block: &Block,
+    merged_element: &ElementFile,
     merged_text: &str,
-    sources: &[MergeSourceBlock],
+    sources: &[MergeSourceElement],
     reference_writes: &[MergeReferenceWrite],
     timing: &mut MergeTiming,
-) -> Result<IndexedBlock, MergeBlocksError> {
+) -> Result<IndexedElement, MergeElementsError> {
     let mut writes = Vec::with_capacity(1 + reference_writes.len() + sources.len());
     writes.push(SourceFileWrite::create(
-        vault.block_path(&merged_block.slug),
+        vault.element_path(&merged_element.slug),
         merged_text.as_bytes().to_vec(),
     ));
     for write in reference_writes {
-        let patched = apply_block_changes(&write.source, &write.before, &write.block)
-            .map_err(|error| MergeBlocksError::ReferenceRewriteFailed {
+        let patched = apply_element_changes(&write.source, &write.before, &write.element)
+            .map_err(|error| MergeElementsError::ReferenceRewriteFailed {
                 path: write.path.to_string_lossy().to_string(),
                 message: error.to_string(),
             })?;
@@ -3101,18 +3101,18 @@ fn apply_merge_blocks(
     let staged = timing
         .time(MergeStep::Stage, || StagedSourceMutation::stage(writes))
         .map_err(merge_mutation_error)?;
-    let merged_path = vault.block_path(&merged_block.slug);
+    let merged_path = vault.element_path(&merged_element.slug);
     staged
         .commit_with_index_observed(
             conn,
-            "merge_blocks",
+            "merge_elements",
             |index_conn| {
                 reconcile::project_source_path(index_conn, vault, &merged_path)?;
                 for write in reference_writes {
                     reconcile::project_source_path(index_conn, vault, &write.path)?;
                 }
                 for source in sources {
-                    reconcile::remove_source_projection(index_conn, vault, &source.block.slug)?;
+                    reconcile::remove_source_projection(index_conn, vault, &source.element.slug)?;
                 }
                 Ok(())
             },
@@ -3120,32 +3120,32 @@ fn apply_merge_blocks(
         )
         .map_err(merge_mutation_error)?;
 
-    timing.time(MergeStep::MergedPreview, || reconcile_committed_preview(conn, vault, &merged_block.slug));
+    timing.time(MergeStep::MergedPreview, || reconcile_committed_preview(conn, vault, &merged_element.slug));
 
     timing.time(MergeStep::ReferencePreviews, || {
         for write in reference_writes {
-            reconcile_committed_preview(conn, vault, &write.block.slug);
+            reconcile_committed_preview(conn, vault, &write.element.slug);
         }
     });
     timing.time(MergeStep::SourcePictures, || {
         for source in sources {
-            thumbnails::remove_card_pictures(vault, &source.block.slug);
-            if let Err(e) = article_audio::delete_all_artifacts(vault, &source.block.slug) {
+            thumbnails::remove_element_pictures(vault, &source.element.slug);
+            if let Err(e) = article_audio::delete_all_artifacts(vault, &source.element.slug) {
                 log::warn!(
                     "failed to delete article audio for merged source {}: {e:#}",
-                    source.block.slug
+                    source.element.slug
                 );
             }
         }
     });
 
     timing
-        .time(MergeStep::ReadMerged, || index::get_block(conn, &merged_block.slug))
+        .time(MergeStep::ReadMerged, || index::get_element(conn, &merged_element.slug))
         .map_err(internal_merge_error)?
         .ok_or_else(|| {
             internal_merge_error(anyhow::anyhow!(
-                "merged block '{}' missing from index after preview reconciliation",
-                merged_block.slug
+                "merged element '{}' missing from index after preview reconciliation",
+                merged_element.slug
             ))
         })
 }
@@ -3156,7 +3156,7 @@ fn apply_merge_blocks(
 fn project_written_notes(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
-    writes: &[MediaAssetBlockWrite],
+    writes: &[MediaAssetElementWrite],
 ) -> anyhow::Result<()> {
     for write in writes {
         reconcile::project_source_path(conn, vault, &write.path)?;
@@ -3164,84 +3164,84 @@ fn project_written_notes(
     Ok(())
 }
 
-/// Make the pictures of the card `slug` the command has just written
+/// Make the pictures of the element `slug` the command has just written
 /// (SPEC_THUMBNAILS.md, «Свои записи Mine»). The write is done and stays
 /// whatever happens here, so a failure goes to the log; the next pass over
 /// the previews makes what is missing.
 fn refresh_written_pictures(conn: &rusqlite::Connection, vault: &VaultLayout, slug: &str) {
-    if let Err(error) = derived_preview::refresh_written_card(conn, vault, slug) {
+    if let Err(error) = derived_preview::refresh_written_element(conn, vault, slug) {
         log::warn!("'{slug}' written, its pictures not made: {error:#}");
     }
 }
 
-/// Every picture of a card a merge wrote: its plan, its thumbnail, the text
+/// Every picture of an element a merge wrote: its plan, its thumbnail, the text
 /// placeholder of a merged note without pictures included, and all levels
 /// (SPEC_THUMBNAILS.md, «Свои записи Mine», «Уровни миниатюр»).
 fn reconcile_committed_preview(conn: &rusqlite::Connection, vault: &VaultLayout, slug: &str) {
     refresh_written_pictures(conn, vault, slug);
 }
 
-fn validate_merge_slugs(ordered_slugs: Vec<String>) -> Result<Vec<String>, MergeBlocksError> {
+fn validate_merge_slugs(ordered_slugs: Vec<String>) -> Result<Vec<String>, MergeElementsError> {
     if ordered_slugs.len() < 2 {
-        return Err(MergeBlocksError::TooFewCards);
+        return Err(MergeElementsError::TooFewElements);
     }
     let mut seen = BTreeSet::new();
     for slug in &ordered_slugs {
-        validate_slug(slug).map_err(|e| MergeBlocksError::InvalidSlug {
+        validate_slug(slug).map_err(|e| MergeElementsError::InvalidSlug {
             slug: slug.clone(),
             reason: e.to_string(),
         })?;
         if !seen.insert(slug.clone()) {
-            return Err(MergeBlocksError::DuplicateSlug { slug: slug.clone() });
+            return Err(MergeElementsError::DuplicateSlug { slug: slug.clone() });
         }
     }
     Ok(ordered_slugs)
 }
 
-fn load_merge_source_blocks(
+fn load_merge_source_elements(
     vault: &VaultLayout,
     ordered_slugs: &[String],
-) -> Result<Vec<MergeSourceBlock>, MergeBlocksError> {
+) -> Result<Vec<MergeSourceElement>, MergeElementsError> {
     let mut sources = Vec::with_capacity(ordered_slugs.len());
     for slug in ordered_slugs {
-        let path = vault.block_path(slug);
+        let path = vault.element_path(slug);
         if !path.exists() {
-            return Err(MergeBlocksError::BlockNotFound { slug: slug.clone() });
+            return Err(MergeElementsError::ElementNotFound { slug: slug.clone() });
         }
         let (read_slug, content) =
-            files::read_block_file(vault, &path).map_err(internal_merge_error)?;
+            files::read_element_file(vault, &path).map_err(internal_merge_error)?;
         let parsed =
             parse_markdown_document(&read_slug, &content, file_saved_at(&path)).map_err(|e| {
-                MergeBlocksError::Internal {
-                    message: format!("failed to parse source card '{}': {e}", path.display()),
+                MergeElementsError::Internal {
+                    message: format!("failed to parse source element '{}': {e}", path.display()),
                 }
             })?;
-        if derive_card_kind(&parsed.block) == CardKind::Channel {
-            return Err(MergeBlocksError::BlockNotMergeable {
-                slug: parsed.block.slug,
-                block_type: "channel".to_string(),
+        if derive_element_kind(&parsed.element) == ElementKind::Channel {
+            return Err(MergeElementsError::ElementNotMergeable {
+                slug: parsed.element.slug,
+                frontmatter_type: "channel".to_string(),
             });
         }
-        sources.push(MergeSourceBlock {
+        sources.push(MergeSourceElement {
             path,
             source: content,
-            block: parsed.block,
+            element: parsed.element,
         });
     }
     Ok(sources)
 }
 
-/// The name of the merged card: the first card's title, marked as merged.
-fn merged_block_slug(
+/// The name of the merged element: the first element's title, marked as merged.
+fn merged_element_slug(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
-    sources: &[MergeSourceBlock],
-) -> Result<String, MergeBlocksError> {
-    let first = sources.first().ok_or(MergeBlocksError::TooFewCards)?;
+    sources: &[MergeSourceElement],
+) -> Result<String, MergeElementsError> {
+    let first = sources.first().ok_or(MergeElementsError::TooFewElements)?;
     let title_fields = derive_title_fields(
-        &first.block.slug,
-        first.block.frontmatter.title.as_deref(),
-        &first.block.body,
+        &first.element.slug,
+        first.element.frontmatter.title.as_deref(),
+        &first.element.body,
     );
     let slug_seed = format!(
         "{} — merged",
@@ -3251,19 +3251,19 @@ fn merged_block_slug(
             .unwrap_or(&title_fields.fallback_label)
     );
     let raw_slug = suggest_slug(Some(&slug_seed), None);
-    resolve_unique_block_slug(conn, vault, &raw_slug, None).map_err(internal_merge_error)
+    resolve_unique_element_slug(conn, vault, &raw_slug, None).map_err(internal_merge_error)
 }
 
-/// Every merged card's links now lead to the merged card.
+/// Every merged element's links now lead to the merged element.
 fn merge_note_moves(
     vault: &VaultLayout,
-    sources: &[MergeSourceBlock],
+    sources: &[MergeSourceElement],
     merged_slug: &str,
-) -> Result<NoteMoves, MergeBlocksError> {
+) -> Result<NoteMoves, MergeElementsError> {
     let merged_path = format!("{merged_slug}.md");
     let moves: Vec<(String, String)> = sources
         .iter()
-        .map(|source| (format!("{}.md", source.block.slug), merged_path.clone()))
+        .map(|source| (format!("{}.md", source.element.slug), merged_path.clone()))
         .collect();
     Ok(NoteMoves::new(
         files::scan_vault_file_paths(vault).map_err(internal_merge_error)?,
@@ -3271,22 +3271,22 @@ fn merge_note_moves(
     ))
 }
 
-fn build_merged_block(
-    sources: &[MergeSourceBlock],
+fn build_merged_element(
+    sources: &[MergeSourceElement],
     moves: &NoteMoves,
     slug: String,
-) -> Result<Block, MergeBlocksError> {
+) -> Result<ElementFile, MergeElementsError> {
     let now = crate::commands::state::now_saved_at();
     let saved_at = DateTime::new(&now).map_err(internal_merge_error)?;
 
     let mut tags = Vec::new();
     let mut related_notes = Vec::new();
     for source in sources {
-        for tag in &source.block.frontmatter.tags {
+        for tag in &source.element.frontmatter.tags {
             push_unique(&mut tags, tag.clone());
         }
-        for note in &source.block.frontmatter.related_notes {
-            // A link between merged cards would point the card at itself.
+        for note in &source.element.frontmatter.related_notes {
+            // A link between merged elements would point the element at itself.
             if moves.retarget(link_file_part(note)).is_some() {
                 continue;
             }
@@ -3294,20 +3294,20 @@ fn build_merged_block(
         }
     }
 
-    // Each section moves from its note's folder into the merged card's: its
+    // Each section moves from its note's folder into the merged element's: its
     // Markdown paths are written again from there (`SPEC_AUDIT_FIXES.md`,
     // В1.3).
     let merged_note = format!("{slug}.md");
-    // The first cover in merge order is the merged card's cover; every other
-    // cover stays in its card's section (SPEC_ELEMENT_MERGE.md, «New
+    // The first cover in merge order is the merged element's cover; every other
+    // cover stays in its element's section (SPEC_ELEMENT_MERGE.md, «New
     // Frontmatter», SPEC_DEEP_AUDIT.md, Е1.8).
     let cover = sources
         .iter()
-        .position(|source| trimmed_option(source.block.frontmatter.thumbnail.as_deref()).is_some());
+        .position(|source| trimmed_option(source.element.frontmatter.thumbnail.as_deref()).is_some());
     let thumbnail = cover.and_then(|index| {
         let source = &sources[index];
-        let reference = trimmed_option(source.block.frontmatter.thumbnail.as_deref())?;
-        let note = format!("{}.md", source.block.slug);
+        let reference = trimmed_option(source.element.frontmatter.thumbnail.as_deref())?;
+        let note = format!("{}.md", source.element.slug);
         Some(
             retarget_note_relative_property(reference, moves, &note, &merged_note)
                 .unwrap_or_else(|| reference.to_string()),
@@ -3317,8 +3317,8 @@ fn build_merged_block(
         .iter()
         .enumerate()
         .map(|(index, source)| {
-            let note = format!("{}.md", source.block.slug);
-            let section = merged_section_body(&source.block, Some(index) != cover);
+            let note = format!("{}.md", source.element.slug);
+            let section = merged_section_body(&source.element, Some(index) != cover);
             retarget_markdown_destinations(&section, |destination| {
                 moves.retarget_markdown(&note, &merged_note, destination)
             })
@@ -3327,10 +3327,10 @@ fn build_merged_block(
         .collect::<Vec<_>>()
         .join("\n\n---\n\n");
 
-    Ok(Block {
+    Ok(ElementFile {
         slug,
         frontmatter: Frontmatter {
-            block_type: BlockType::Article,
+            frontmatter_type: FrontmatterType::Article,
             title: None,
             description: first_non_empty_frontmatter(sources, |frontmatter| {
                 frontmatter.description.as_ref()
@@ -3344,7 +3344,7 @@ fn build_merged_block(
                 frontmatter.source_media.as_ref()
             }),
             saved_at,
-            source: Some(CARD_MERGE_SOURCE.to_string()),
+            source: Some(ELEMENT_MERGE_SOURCE.to_string()),
             width: None,
             height: None,
             author: first_non_empty_frontmatter(sources, |frontmatter| frontmatter.author.as_ref()),
@@ -3356,8 +3356,8 @@ fn build_merged_block(
     })
 }
 
-/// The notes outside the merge whose links lead to a merged card, rewritten
-/// to the new card. The index names the notes that may link to one
+/// The notes outside the merge whose links lead to a merged element, rewritten
+/// to the new element. The index names the notes that may link to one
 /// (`notes_that_may_link`), and only they are read (SPEC_DEEP_AUDIT.md, Н5,
 /// Е5.5); a candidate gone since is skipped.
 fn build_merge_reference_writes(
@@ -3365,7 +3365,7 @@ fn build_merge_reference_writes(
     vault: &VaultLayout,
     selected_slugs: &BTreeSet<String>,
     moves: &NoteMoves,
-) -> Result<Vec<MergeReferenceWrite>, MergeBlocksError> {
+) -> Result<Vec<MergeReferenceWrite>, MergeElementsError> {
     let mut writes = Vec::new();
     for path in notes_that_may_link(conn, vault, moves, &[]).map_err(internal_merge_error)? {
         let Some(slug) = vault.slug_for_path(&path).ok() else {
@@ -3374,26 +3374,26 @@ fn build_merge_reference_writes(
         if selected_slugs.contains(&slug) || !path.is_file() {
             continue;
         }
-        let (_, content) = files::read_block_file(vault, &path).map_err(internal_merge_error)?;
+        let (_, content) = files::read_element_file(vault, &path).map_err(internal_merge_error)?;
         if !moves.may_be_linked_from(&content) {
             continue;
         }
         let parsed =
             parse_markdown_document(&slug, &content, file_saved_at(&path)).map_err(|e| {
-                MergeBlocksError::ReferenceRewriteFailed {
+                MergeElementsError::ReferenceRewriteFailed {
                     path: path.to_string_lossy().to_string(),
                     message: e.to_string(),
                 }
             })?;
         let note = format!("{slug}.md");
-        let rewritten = rewrite_note_links(&parsed.block, moves, &note, &note);
-        if rewritten.frontmatter != parsed.block.frontmatter || rewritten.body != parsed.block.body
+        let rewritten = rewrite_note_links(&parsed.element, moves, &note, &note);
+        if rewritten.frontmatter != parsed.element.frontmatter || rewritten.body != parsed.element.body
         {
             writes.push(MergeReferenceWrite {
                 path,
                 source: content,
-                before: parsed.block,
-                block: rewritten,
+                before: parsed.element,
+                element: rewritten,
             });
         }
     }
@@ -3407,8 +3407,8 @@ fn build_merge_reference_writes(
 /// note's folder. `note_before` and `note_after` are the note's own path
 /// before and after the operation: when its folder changes, each such path
 /// is written again from the new folder, so it names the same file.
-fn rewrite_note_links(block: &Block, moves: &NoteMoves, note_before: &str, note_after: &str) -> Block {
-    let mut rewritten = block.clone();
+fn rewrite_note_links(element: &ElementFile, moves: &NoteMoves, note_before: &str, note_after: &str) -> ElementFile {
+    let mut rewritten = element.clone();
     for note in &mut rewritten.frontmatter.related_notes {
         if let Some(updated) = retarget_related_note(note, moves) {
             *note = updated;
@@ -3455,7 +3455,7 @@ fn retarget_note_relative_property(
     })
 }
 
-/// A related note keeps its heading or block fragment when its note moves.
+/// A related note keeps its heading or element fragment when its note moves.
 fn retarget_related_note(note: &str, moves: &NoteMoves) -> Option<String> {
     let (base, fragment) = mine_core::links::split_link_fragment(note);
     let target = moves.retarget(base)?;
@@ -3465,21 +3465,21 @@ fn retarget_related_note(note: &str, moves: &NoteMoves) -> Option<String> {
     })
 }
 
-/// One source card's section of the merged body. `with_cover`: the card's
+/// One source element's section of the merged body. `with_cover`: the element's
 /// `thumbnail` is embedded in its section, unless the section names it
-/// already; the first cover in merge order is the merged card's own
-/// `thumbnail` instead (SPEC_ELEMENT_MERGE.md, «Source Card Content Mapping»).
-fn merged_section_body(block: &Block, with_cover: bool) -> String {
+/// already; the first cover in merge order is the merged element's own
+/// `thumbnail` instead (SPEC_ELEMENT_MERGE.md, «Source Element Content Mapping»).
+fn merged_section_body(element: &ElementFile, with_cover: bool) -> String {
     let mut parts = Vec::new();
-    let body = block.body.trim();
-    let file = trimmed_option(block.frontmatter.file.as_deref());
+    let body = element.body.trim();
+    let file = trimmed_option(element.frontmatter.file.as_deref());
     if let Some(file) = file {
         if body.is_empty() || !body.contains(file) {
             parts.push(section_media_embed(file));
         }
     }
     if with_cover {
-        if let Some(cover) = trimmed_option(block.frontmatter.thumbnail.as_deref())
+        if let Some(cover) = trimmed_option(element.frontmatter.thumbnail.as_deref())
             .and_then(normalize_attachment_reference)
         {
             if !body.contains(cover.as_str()) && file != Some(cover.as_str()) {
@@ -3491,19 +3491,19 @@ fn merged_section_body(block: &Block, with_cover: bool) -> String {
         parts.push(body.to_string());
     }
     if parts.is_empty() {
-        if let Some(url) = safe_source_url(block.frontmatter.url.as_deref()) {
-            parts.push(markdown_link(&merge_block_label(block), url));
+        if let Some(url) = safe_source_url(element.frontmatter.url.as_deref()) {
+            parts.push(markdown_link(&merge_element_label(element), url));
         } else {
-            parts.push(merge_block_label(block));
+            parts.push(merge_element_label(element));
         }
     }
-    if let Some(url) = safe_source_url(block.frontmatter.url.as_deref()) {
+    if let Some(url) = safe_source_url(element.frontmatter.url.as_deref()) {
         parts.push(format!(
             "Source: {}",
             markdown_link(&source_markdown_label(url), url)
         ));
     }
-    if let Some(author) = trimmed_option(block.frontmatter.author.as_deref()) {
+    if let Some(author) = trimmed_option(element.frontmatter.author.as_deref()) {
         parts.push(format!("Author: {author}"));
     }
     parts.join("\n\n")
@@ -3511,7 +3511,7 @@ fn merged_section_body(block: &Block, with_cover: bool) -> String {
 
 /// The embed of one media reference in a merged section. A path from the
 /// note stays one, as a Markdown image the merge writes again from the
-/// merged card's folder; a wikilink would not resolve it. A remote picture
+/// merged element's folder; a wikilink would not resolve it. A remote picture
 /// stays a remote image.
 fn section_media_embed(reference: &str) -> String {
     let remote = reference.starts_with("http://") || reference.starts_with("https://");
@@ -3525,14 +3525,14 @@ fn section_media_embed(reference: &str) -> String {
     }
 }
 
-/// The merged card's text: the canonical Mine note of `merged`, with the
+/// The merged element's text: the canonical Mine note of `merged`, with the
 /// sources' own properties (Obsidian `tags`, `aliases`, any other key Mine
 /// does not own) after Mine's. A key one source has keeps that value; a key
 /// several sources have takes the first value in merge order, except a list:
 /// when any of them is a list, the value is the ordered union of all of
 /// them, each value once (SPEC_ELEMENT_MERGE.md, «New Frontmatter»,
 /// SPEC_DEEP_AUDIT.md, Е1.8). The text is read back before it is written.
-fn merged_card_text(merged: &Block, sources: &[MergeSourceBlock]) -> Result<String, MergeBlocksError> {
+fn merged_element_text(merged: &ElementFile, sources: &[MergeSourceElement]) -> Result<String, MergeElementsError> {
     use serde_yaml::{Mapping, Value};
     let mut properties = Mapping::new();
     for source in sources {
@@ -3565,7 +3565,7 @@ fn merged_card_text(merged: &Block, sources: &[MergeSourceBlock]) -> Result<Stri
             }
         }
     }
-    let note = crate::domain::block::serialize_block(merged);
+    let note = crate::domain::element::serialize_element(merged);
     if properties.is_empty() {
         return Ok(note);
     }
@@ -3581,9 +3581,9 @@ fn merged_card_text(merged: &Block, sources: &[MergeSourceBlock]) -> Result<Stri
     let read = parse_markdown_document(&merged.slug, &text, merged.frontmatter.saved_at.clone())
         .map_err(internal_merge_error)?;
     let kept = crate::domain::source_patch::user_properties(&text);
-    let fields = crate::domain::block::render_frontmatter_fields;
-    if fields(&read.block.frontmatter) != fields(&merged.frontmatter)
-        || read.block.body != crate::domain::source_patch::body_of(&note)
+    let fields = crate::domain::element::render_frontmatter_fields;
+    if fields(&read.element.frontmatter) != fields(&merged.frontmatter)
+        || read.element.body != crate::domain::source_patch::body_of(&note)
         || kept.as_ref() != Some(&properties)
     {
         return Err(internal_merge_error(
@@ -3593,20 +3593,20 @@ fn merged_card_text(merged: &Block, sources: &[MergeSourceBlock]) -> Result<Stri
     Ok(text)
 }
 
-fn merge_block_label(block: &Block) -> String {
+fn merge_element_label(element: &ElementFile) -> String {
     let title_fields =
-        derive_title_fields(&block.slug, block.frontmatter.title.as_deref(), &block.body);
+        derive_title_fields(&element.slug, element.frontmatter.title.as_deref(), &element.body);
     title_fields
         .display_title
         .unwrap_or(title_fields.fallback_label)
 }
 
 fn first_non_empty_frontmatter(
-    sources: &[MergeSourceBlock],
+    sources: &[MergeSourceElement],
     pick: impl for<'a> Fn(&'a Frontmatter) -> Option<&'a String>,
 ) -> Option<String> {
     sources.iter().find_map(|source| {
-        pick(&source.block.frontmatter)
+        pick(&source.element.frontmatter)
             .map(String::as_str)
             .map(str::trim)
             .filter(|value| !value.is_empty())
@@ -3614,9 +3614,9 @@ fn first_non_empty_frontmatter(
     })
 }
 
-fn first_safe_url_frontmatter(sources: &[MergeSourceBlock]) -> Option<String> {
+fn first_safe_url_frontmatter(sources: &[MergeSourceElement]) -> Option<String> {
     sources.iter().find_map(|source| {
-        safe_source_url(source.block.frontmatter.url.as_deref()).map(ToOwned::to_owned)
+        safe_source_url(source.element.frontmatter.url.as_deref()).map(ToOwned::to_owned)
     })
 }
 
@@ -3656,17 +3656,17 @@ fn dedupe_strings(values: &mut Vec<String>) {
     values.retain(|value| seen.insert(value.clone()));
 }
 
-pub(crate) fn collect_delete_media_for_block(
+pub(crate) fn collect_delete_media_for_element(
     vault: &VaultLayout,
-    block: &IndexedBlock,
+    element: &IndexedElement,
     resolver: &mut media_refs::MediaResolver<'_>,
-) -> BTreeMap<String, DeleteBlockMedia> {
+) -> BTreeMap<String, DeleteElementMedia> {
     let mut media = BTreeMap::new();
 
-    if let Err(error) = validate_slug(&block.slug) {
+    if let Err(error) = validate_slug(&element.slug) {
         log::warn!(
-            "delete plan skipped invalid indexed block slug {:?}: {}",
-            block.slug,
+            "delete plan skipped invalid indexed element slug {:?}: {}",
+            element.slug,
             error
         );
         return media;
@@ -3674,45 +3674,45 @@ pub(crate) fn collect_delete_media_for_block(
 
     // The caller's resolver answers bare names from its one walk of the file
     // list; a resolver per lookup walked the space again for each.
-    if let Some(file_name) = block.media_file.as_deref() {
-        if let Some(path) = resolver.resolve_indexed_media(&block.slug, file_name) {
-            insert_delete_media(vault, &mut media, &block.slug, &path, true);
+    if let Some(file_name) = element.media_file.as_deref() {
+        if let Some(path) = resolver.resolve_indexed_media(&element.slug, file_name) {
+            insert_delete_media(vault, &mut media, &element.slug, &path, true);
         }
     }
 
-    if let Some(thumbnail) = block.thumbnail.as_deref() {
-        if let Some(path) = resolver.resolve_indexed_media(&block.slug, thumbnail) {
-            insert_delete_media(vault, &mut media, &block.slug, &path, false);
+    if let Some(thumbnail) = element.thumbnail.as_deref() {
+        if let Some(path) = resolver.resolve_indexed_media(&element.slug, thumbnail) {
+            insert_delete_media(vault, &mut media, &element.slug, &path, false);
         }
     }
 
-    for reference in iter_inline_media_references(&block.body) {
-        if let Some(path) = resolver.resolve_inline_media(&block.slug, &reference) {
-            insert_delete_media(vault, &mut media, &block.slug, &path, false);
+    for reference in iter_inline_media_references(&element.body) {
+        if let Some(path) = resolver.resolve_inline_media(&element.slug, &reference) {
+            insert_delete_media(vault, &mut media, &element.slug, &path, false);
         }
     }
 
     media
 }
 
-/// Every file `block` uses, as far as deleting media is concerned
+/// Every file `element` uses, as far as deleting media is concerned
 /// (SPEC_AUDIT_FIXES.md, Ф4, Г1.1): its own media
-/// (`collect_delete_media_for_block`) and every other file its body links in
-/// a form Obsidian reads (`iter_file_references`). What a card shows goes
+/// (`collect_delete_media_for_element`) and every other file its body links in
+/// a form Obsidian reads (`iter_file_references`). What an element shows goes
 /// with it; what any other note merely links stays. The notes on disk are
 /// asked the same question by `media_users_on_disk`.
-pub(crate) fn collect_used_media_for_block(
+pub(crate) fn collect_used_media_for_element(
     vault: &VaultLayout,
-    block: &IndexedBlock,
+    element: &IndexedElement,
     resolver: &mut media_refs::MediaResolver<'_>,
-) -> BTreeMap<String, DeleteBlockMedia> {
-    let mut media = collect_delete_media_for_block(vault, block, resolver);
-    if validate_slug(&block.slug).is_err() {
+) -> BTreeMap<String, DeleteElementMedia> {
+    let mut media = collect_delete_media_for_element(vault, element, resolver);
+    if validate_slug(&element.slug).is_err() {
         return media;
     }
-    for reference in iter_file_references(&block.body) {
-        if let Some(path) = resolver.resolve_file_reference(&block.slug, &reference) {
-            insert_delete_media(vault, &mut media, &block.slug, &path, false);
+    for reference in iter_file_references(&element.body) {
+        if let Some(path) = resolver.resolve_file_reference(&element.slug, &reference) {
+            insert_delete_media(vault, &mut media, &element.slug, &path, false);
         }
     }
     media
@@ -3720,8 +3720,8 @@ pub(crate) fn collect_used_media_for_block(
 
 fn insert_delete_media(
     vault: &VaultLayout,
-    media: &mut BTreeMap<String, DeleteBlockMedia>,
-    block_slug: &str,
+    media: &mut BTreeMap<String, DeleteElementMedia>,
+    element_slug: &str,
     path: &Path,
     primary: bool,
 ) {
@@ -3732,13 +3732,13 @@ fn insert_delete_media(
         return;
     }
 
-    let slug_owned_primary = primary && is_slug_owned_primary_media(vault, block_slug, path);
+    let slug_owned_primary = primary && is_slug_owned_primary_media(vault, element_slug, path);
     media
         .entry(root_relative.clone())
         .and_modify(|existing| {
             existing.slug_owned_primary |= slug_owned_primary;
         })
-        .or_insert_with(|| DeleteBlockMedia {
+        .or_insert_with(|| DeleteElementMedia {
             file_name: Path::new(&root_relative)
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -3796,8 +3796,8 @@ fn rename_media_asset_inner(
 
     let mut affected_slugs = Vec::new();
     for write in planned_writes {
-        refresh_written_pictures(conn, vault, &write.block.slug);
-        affected_slugs.push(write.block.slug);
+        refresh_written_pictures(conn, vault, &write.element.slug);
+        affected_slugs.push(write.element.slug);
     }
     affected_slugs.sort();
     affected_slugs.dedup();
@@ -3831,7 +3831,7 @@ fn delete_media_asset_inner(
     let mut suppressed_paths = vec![media_path.clone()];
     for write in &planned_writes {
         suppressed_paths.push(write.path.clone());
-        suppressed_paths.push(vault.thumb_path(&write.block.slug));
+        suppressed_paths.push(vault.thumb_path(&write.element.slug));
     }
     state
         .suppress_paths(
@@ -3854,8 +3854,8 @@ fn delete_media_asset_inner(
 
     let mut affected_slugs = Vec::new();
     for write in planned_writes {
-        refresh_written_pictures(conn, vault, &write.block.slug);
-        affected_slugs.push(write.block.slug);
+        refresh_written_pictures(conn, vault, &write.element.slug);
+        affected_slugs.push(write.element.slug);
     }
     affected_slugs.sort();
     affected_slugs.dedup();
@@ -3867,7 +3867,7 @@ fn delete_media_asset_inner(
     })
 }
 
-fn remove_media_asset_from_card_inner(
+fn remove_media_asset_from_element_inner(
     state: &AppState,
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
@@ -3886,7 +3886,7 @@ fn remove_media_asset_from_card_inner(
         }
     })?;
 
-    let source_path = vault.block_path(&source_slug);
+    let source_path = vault.element_path(&source_slug);
     if !source_path.exists() {
         return Err(MediaAssetActionError::InvalidMediaRef {
             reason: format!("source element not found: {source_slug}"),
@@ -3894,39 +3894,39 @@ fn remove_media_asset_from_card_inner(
     }
 
     let (read_slug, content) =
-        files::read_block_file(vault, &source_path).map_err(internal_media_asset_error)?;
+        files::read_element_file(vault, &source_path).map_err(internal_media_asset_error)?;
     let parsed = parse_markdown_document(&read_slug, &content, file_saved_at(&source_path))
         .map_err(|e| MediaAssetActionError::Internal {
             message: format!("failed to parse source element: {e}"),
         })?;
-    let before = parsed.block.clone();
-    let mut block = parsed.block;
+    let before = parsed.element.clone();
+    let mut element = parsed.element;
     let mut changed = false;
 
     match reference_kind.as_str() {
         "frontmatter_file" => {
-            if block
+            if element
                 .frontmatter
                 .file
                 .as_deref()
                 .and_then(|reference| {
-                    media_refs::resolve_indexed_media(vault, &block.slug, reference)
+                    media_refs::resolve_indexed_media(vault, &element.slug, reference)
                 })
                 .is_some_and(|path| same_path(&path, &media_path))
             {
-                block.frontmatter.file = None;
+                element.frontmatter.file = None;
                 changed = true;
             }
-            if block
+            if element
                 .frontmatter
                 .thumbnail
                 .as_deref()
                 .and_then(|reference| {
-                    media_refs::resolve_indexed_media(vault, &block.slug, reference)
+                    media_refs::resolve_indexed_media(vault, &element.slug, reference)
                 })
                 .is_some_and(|path| same_path(&path, &media_path))
             {
-                block.frontmatter.thumbnail = None;
+                element.frontmatter.thumbnail = None;
                 changed = true;
             }
         }
@@ -3938,14 +3938,14 @@ fn remove_media_asset_from_card_inner(
             let next_body = match occurrence_index {
                 Some(opener) => {
                     let (next_body, reference) =
-                        remove_inline_media_reference_at_opener(&block.body, opener).ok_or_else(
+                        remove_inline_media_reference_at_opener(&element.body, opener).ok_or_else(
                             || MediaAssetActionError::InvalidMediaRef {
                                 reason: format!(
                                     "no image outside code starts at opener {opener} of {source_slug}: the element changed"
                                 ),
                             },
                         )?;
-                    if !media_refs::resolve_inline_media(vault, &block.slug, &reference)
+                    if !media_refs::resolve_inline_media(vault, &element.slug, &reference)
                         .is_some_and(|path| same_path(&path, &media_path))
                     {
                         return Err(MediaAssetActionError::InvalidMediaRef {
@@ -3958,18 +3958,18 @@ fn remove_media_asset_from_card_inner(
                 }
                 None => {
                     let mut removals = BTreeSet::new();
-                    for reference in iter_inline_media_references(&block.body) {
-                        if media_refs::resolve_inline_media(vault, &block.slug, &reference)
+                    for reference in iter_inline_media_references(&element.body) {
+                        if media_refs::resolve_inline_media(vault, &element.slug, &reference)
                             .is_some_and(|path| same_path(&path, &media_path))
                         {
                             removals.insert(reference.source);
                         }
                     }
-                    remove_inline_media_references(&block.body, &removals)
+                    remove_inline_media_references(&element.body, &removals)
                 }
             };
-            if next_body != block.body {
-                block.body = next_body;
+            if next_body != element.body {
+                element.body = next_body;
                 changed = true;
             }
         }
@@ -3986,7 +3986,7 @@ fn remove_media_asset_from_card_inner(
         });
     }
 
-    let thumb_path = vault.thumb_path(&block.slug);
+    let thumb_path = vault.thumb_path(&element.slug);
     state
         .suppress_paths(
             [source_path.clone(), thumb_path.clone()],
@@ -3995,7 +3995,7 @@ fn remove_media_asset_from_card_inner(
         .map_err(internal_media_asset_error)?;
 
     let patched =
-        apply_block_changes(&content, &before, &block).map_err(internal_media_asset_error)?;
+        apply_element_changes(&content, &before, &element).map_err(internal_media_asset_error)?;
     let staged = StagedSourceMutation::stage(vec![SourceFileWrite::replace(
         source_path.clone(),
         content.into_bytes(),
@@ -4007,12 +4007,12 @@ fn remove_media_asset_from_card_inner(
             reconcile::project_source_path(index_conn, vault, &source_path).map(|_| ())
         })
         .map_err(internal_media_asset_error)?;
-    refresh_written_pictures(conn, vault, &block.slug);
+    refresh_written_pictures(conn, vault, &element.slug);
 
     Ok(MediaAssetMutationResult {
         media_ref,
         new_media_ref: None,
-        affected_slugs: vec![block.slug],
+        affected_slugs: vec![element.slug],
     })
 }
 
@@ -4025,21 +4025,21 @@ fn delete_source_video_inner(
     validate_slug(slug).map_err(|e| MediaAssetActionError::InvalidMediaRef {
         reason: format!("invalid element name: {e}"),
     })?;
-    let source_path = vault.block_path(slug);
+    let source_path = vault.element_path(slug);
     if !source_path.exists() {
         return Err(MediaAssetActionError::InvalidMediaRef {
             reason: format!("element not found: {slug}"),
         });
     }
     let (read_slug, content) =
-        files::read_block_file(vault, &source_path).map_err(internal_media_asset_error)?;
-    let mut block = parse_markdown_document(&read_slug, &content, file_saved_at(&source_path))
+        files::read_element_file(vault, &source_path).map_err(internal_media_asset_error)?;
+    let mut element = parse_markdown_document(&read_slug, &content, file_saved_at(&source_path))
         .map_err(|e| MediaAssetActionError::Internal {
             message: format!("failed to parse element: {e}"),
         })?
-        .block;
-    let before = block.clone();
-    let source_url = block.frontmatter.url.clone().unwrap_or_default();
+        .element;
+    let before = element.clone();
+    let source_url = element.frontmatter.url.clone().unwrap_or_default();
     if mine_core::domain::video_source::parse_youtube_source(&source_url).is_none() {
         return Err(MediaAssetActionError::InvalidMediaRef {
             reason: format!("element has no source video: {slug}"),
@@ -4047,12 +4047,12 @@ fn delete_source_video_inner(
     }
 
     // The poster goes with the video only when nothing else shows it: not
-    // another card, and not this card's own text or media field either.
-    let poster_path = block
+    // another element, and not this element's own text or media field either.
+    let poster_path = element
         .frontmatter
         .thumbnail
         .as_deref()
-        .and_then(|reference| media_refs::resolve_indexed_media(vault, &block.slug, reference));
+        .and_then(|reference| media_refs::resolve_indexed_media(vault, &element.slug, reference));
     let poster_to_delete = match &poster_path {
         Some(path) => {
             // The notes that show the poster come from the index brought up
@@ -4060,10 +4060,10 @@ fn delete_source_video_inner(
             // Н5).
             reconcile_before_media_action(conn, vault)?;
             let mut resolver = media_refs::MediaResolver::new(vault);
-            let shared = collect_media_asset_reference_blocks(conn, vault, &mut resolver, path)?
+            let shared = collect_media_asset_reference_elements(conn, vault, &mut resolver, path)?
                 .iter()
                 .any(|reference| {
-                    reference.slug != block.slug
+                    reference.slug != element.slug
                         || reference
                             .reference_kinds
                             .iter()
@@ -4078,10 +4078,10 @@ fn delete_source_video_inner(
         .and_then(|path| vault.root_relative_reference(path))
         .unwrap_or_default();
 
-    block.frontmatter.url = None;
-    block.frontmatter.thumbnail = None;
+    element.frontmatter.url = None;
+    element.frontmatter.thumbnail = None;
 
-    let thumb_path = vault.thumb_path(&block.slug);
+    let thumb_path = vault.thumb_path(&element.slug);
     let mut suppressed = vec![source_path.clone(), thumb_path.clone()];
     suppressed.extend(poster_to_delete.iter().cloned());
     state
@@ -4092,7 +4092,7 @@ fn delete_source_video_inner(
         .map_err(internal_media_asset_error)?;
 
     let patched =
-        apply_block_changes(&content, &before, &block).map_err(internal_media_asset_error)?;
+        apply_element_changes(&content, &before, &element).map_err(internal_media_asset_error)?;
     let writes = std::iter::once(SourceFileWrite::replace(
         source_path.clone(),
         content.into_bytes(),
@@ -4106,12 +4106,12 @@ fn delete_source_video_inner(
             reconcile::project_source_path(index_conn, vault, &source_path).map(|_| ())
         })
         .map_err(internal_media_asset_error)?;
-    refresh_written_pictures(conn, vault, &block.slug);
+    refresh_written_pictures(conn, vault, &element.slug);
 
     Ok(MediaAssetMutationResult {
         media_ref,
         new_media_ref: None,
-        affected_slugs: vec![block.slug],
+        affected_slugs: vec![element.slug],
     })
 }
 
@@ -4126,8 +4126,8 @@ fn is_video_file_name(source: &str) -> bool {
         .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "mp4" | "m4v" | "mov" | "webm"))
 }
 
-/// Put the video right under the card's heading, or first when there is none,
-/// so it leads the card the way a saved post's video does.
+/// Put the video right under the element's heading, or first when there is none,
+/// so it leads the element the way a saved post's video does.
 fn insert_video_embed(body: &str, link: &str) -> String {
     let embed = format!("![[{link}]]");
     let trimmed = body.trim_start_matches('\n');
@@ -4145,13 +4145,13 @@ fn insert_video_embed(body: &str, link: &str) -> String {
     format!("{embed}\n\n{trimmed}")
 }
 
-/// The cards of the index whose source is the YouTube video `video_id`.
-fn cards_linking_video(
+/// The elements of the index whose source is the YouTube video `video_id`.
+fn elements_linking_video(
     conn: &rusqlite::Connection,
     video_id: &str,
 ) -> Result<Vec<String>, MediaAssetActionError> {
     let mut statement = conn
-        .prepare("SELECT slug, url FROM blocks WHERE url LIKE ?1")
+        .prepare("SELECT slug, url FROM elements WHERE url LIKE ?1")
         .map_err(internal_media_asset_error)?;
     let rows = statement
         .query_map([format!("%{video_id}%")], |row| {
@@ -4172,23 +4172,23 @@ fn cards_linking_video(
     Ok(slugs)
 }
 
-/// The card a download belongs to (SPEC_DEEP_AUDIT.md, Н4): the card at
-/// `slug`, its name when the download last heard of it; otherwise the card of
-/// the index that links this video and has the file `card` named when the
-/// download started, a card renamed or moved outside Mine since. A card found
+/// The element a download belongs to (SPEC_DEEP_AUDIT.md, Н4): the element at
+/// `slug`, its name when the download last heard of it; otherwise the element of
+/// the index that links this video and has the file `element` named when the
+/// download started, an element renamed or moved outside Mine since. An element found
 /// nowhere passes: the video is kept for the next opening, never discarded.
-fn locate_download_card(
+fn locate_download_element(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     slug: &str,
-    card: Option<CardKey>,
+    element: Option<ElementFileKey>,
     video_id: &str,
 ) -> Result<String, MediaAssetActionError> {
-    // Only a card that is not there is looked for. A folder that cannot be
-    // read now (no access, an I/O error) says nothing about the card, and an
+    // Only an element that is not there is looked for. A folder that cannot be
+    // read now (no access, an I/O error) says nothing about the element, and an
     // answer taken as final would discard the video (`SPEC_AUDIT_FIXES.md`,
     // Ф9, В3.1).
-    match vault.block_path(slug).try_exists() {
+    match vault.element_path(slug).try_exists() {
         Ok(true) => return Ok(slug.to_owned()),
         Ok(false) => {}
         Err(error) => {
@@ -4197,18 +4197,18 @@ fn locate_download_card(
             })
         }
     }
-    // A card is gone only from a space proven present. A disk disconnected or
-    // a folder renamed hides every card: that answer passes, and the video is
+    // An element is gone only from a space proven present. A disk disconnected or
+    // a folder renamed hides every element: that answer passes, and the video is
     // kept for the space (`SPEC_AUDIT_FIXES.md`, Ф9, Г2.2).
     if let Err(unavailable) = crate::storage::root_guard::ensure_root_present(vault) {
         return Err(MediaAssetActionError::Internal {
             message: format!("element {slug} cannot be looked for now: {unavailable}"),
         });
     }
-    let found: Vec<String> = match card {
-        Some(key) => cards_linking_video(conn, video_id)?
+    let found: Vec<String> = match element {
+        Some(key) => elements_linking_video(conn, video_id)?
             .into_iter()
-            .filter(|candidate| CardKey::of(&vault.block_path(candidate)) == Some(key))
+            .filter(|candidate| ElementFileKey::of(&vault.element_path(candidate)) == Some(key))
             .collect(),
         None => Vec::new(),
     };
@@ -4225,28 +4225,28 @@ fn attach_downloaded_source_video_inner(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     slug: &str,
-    card: Option<CardKey>,
+    element_key: Option<ElementFileKey>,
     video_id: &str,
     downloaded: &Path,
 ) -> Result<MediaAssetMutationResult, MediaAssetActionError> {
     validate_slug(slug).map_err(|e| MediaAssetActionError::InvalidMediaRef {
         reason: format!("invalid element name: {e}"),
     })?;
-    let located = locate_download_card(conn, vault, slug, card, video_id)?;
+    let located = locate_download_element(conn, vault, slug, element_key, video_id)?;
     let slug = located.as_str();
-    let source_path = vault.block_path(slug);
+    let source_path = vault.element_path(slug);
     let (read_slug, content) =
-        files::read_block_file(vault, &source_path).map_err(internal_media_asset_error)?;
+        files::read_element_file(vault, &source_path).map_err(internal_media_asset_error)?;
     #[cfg(test)]
-    tests::run_after_card_read_hook(&source_path);
-    let mut block = parse_markdown_document(&read_slug, &content, file_saved_at(&source_path))
+    tests::run_after_element_read_hook(&source_path);
+    let mut element = parse_markdown_document(&read_slug, &content, file_saved_at(&source_path))
         .map_err(|e| MediaAssetActionError::Internal {
             message: format!("failed to parse element: {e}"),
         })?
-        .block;
-    let before = block.clone();
-    // The card must still be the one the download started from.
-    let still_same_video = block
+        .element;
+    let before = element.clone();
+    // The element must still be the one the download started from.
+    let still_same_video = element
         .frontmatter
         .url
         .as_deref()
@@ -4257,19 +4257,19 @@ fn attach_downloaded_source_video_inner(
             reason: "the element no longer links to this video".into(),
         });
     }
-    let has_body_video = iter_inline_media_references(&block.body)
+    let has_body_video = iter_inline_media_references(&element.body)
         .iter()
         .any(|reference| !is_remote_media_reference(&reference.source) && is_video_file_name(&reference.source));
-    if block.frontmatter.file.is_some() || has_body_video {
+    if element.frontmatter.file.is_some() || has_body_video {
         return Err(MediaAssetActionError::InvalidMediaRef {
             reason: "the element already has its own video".into(),
         });
     }
 
-    // Media is named after the card, unique across the whole space.
-    let card_name = slug.rsplit('/').next().unwrap_or(slug);
+    // Media is named after the element, unique across the whole space.
+    let element_name = slug.rsplit('/').next().unwrap_or(slug);
     let occupied = files::scan_vault_file_paths(vault).map_err(internal_media_asset_error)?;
-    let stem = mine_core::save::select_unique_file_stem(card_name, "mp4", &occupied)
+    let stem = mine_core::save::select_unique_file_stem(element_name, "mp4", &occupied)
         .map_err(|e| MediaAssetActionError::Internal {
             message: format!("failed to name the video file: {e}"),
         })?;
@@ -4285,9 +4285,9 @@ fn attach_downloaded_source_video_inner(
     // The video goes into the body as an embed, the way the clipper saves a
     // post's video: that is what makes the feed show its frame and autoplay
     // it, and Detail play it inline in place of the YouTube player.
-    block.body = insert_video_embed(&block.body, &link);
+    element.body = insert_video_embed(&element.body, &link);
 
-    let thumb_path = vault.thumb_path(&block.slug);
+    let thumb_path = vault.thumb_path(&element.slug);
     state
         .suppress_paths(
             [source_path.clone(), thumb_path.clone(), media_path.clone()],
@@ -4298,7 +4298,7 @@ fn attach_downloaded_source_video_inner(
         std::fs::create_dir_all(parent).map_err(internal_media_asset_error)?;
     }
     let patched =
-        apply_block_changes(&content, &before, &block).map_err(internal_media_asset_error)?;
+        apply_element_changes(&content, &before, &element).map_err(internal_media_asset_error)?;
     let staged = StagedSourceMutation::stage(vec![
         SourceFileWrite::rename(downloaded.to_path_buf(), media_path.clone()),
         SourceFileWrite::replace(source_path.clone(), content.into_bytes(), patched.into_bytes()),
@@ -4309,12 +4309,12 @@ fn attach_downloaded_source_video_inner(
             reconcile::project_source_path(index_conn, vault, &source_path).map(|_| ())
         })
         .map_err(internal_media_asset_error)?;
-    refresh_written_pictures(conn, vault, &block.slug);
+    refresh_written_pictures(conn, vault, &element.slug);
 
     Ok(MediaAssetMutationResult {
         media_ref: vault.root_relative_reference(&media_path).unwrap_or(target),
         new_media_ref: None,
-        affected_slugs: vec![block.slug],
+        affected_slugs: vec![element.slug],
     })
 }
 
@@ -4358,14 +4358,14 @@ fn copy_media_path_to_clipboard(
     })
 }
 
-fn is_slug_owned_primary_media(vault: &VaultLayout, block_slug: &str, path: &Path) -> bool {
-    if validate_slug(block_slug).is_err() {
+fn is_slug_owned_primary_media(vault: &VaultLayout, element_slug: &str, path: &Path) -> bool {
+    if validate_slug(element_slug).is_err() {
         return false;
     }
     let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
         return false;
     };
-    vault.media_path(block_slug, ext) == path
+    vault.media_path(element_slug, ext) == path
 }
 
 fn is_deletable_media_path(root_relative: &str) -> bool {
@@ -4480,41 +4480,41 @@ fn resolve_media_asset_path(
     Ok(candidate)
 }
 
-fn media_asset_kind(media_ref: &str) -> BlockType {
+fn media_asset_kind(media_ref: &str) -> FrontmatterType {
     let ext = Path::new(media_ref)
         .extension()
         .and_then(|value| value.to_str())
         .unwrap_or("")
         .to_lowercase();
     if thumbnails::is_image_ext(&ext) {
-        BlockType::Image
+        FrontmatterType::Image
     } else if thumbnails::is_video_ext(&ext) {
-        BlockType::Video
+        FrontmatterType::Video
     } else {
-        BlockType::File
+        FrontmatterType::File
     }
 }
 
-fn read_optional_source_block(
+fn read_optional_source_element(
     vault: &VaultLayout,
     source_slug: &str,
-) -> Result<Option<Block>, MediaAssetActionError> {
+) -> Result<Option<ElementFile>, MediaAssetActionError> {
     validate_slug(source_slug).map_err(|e| MediaAssetActionError::InvalidMediaRef {
         reason: format!("invalid source slug: {e}"),
     })?;
-    let path = vault.block_path(source_slug);
+    let path = vault.element_path(source_slug);
     if !path.exists() {
         return Ok(None);
     }
     let (read_slug, content) =
-        files::read_block_file(vault, &path).map_err(internal_media_asset_error)?;
+        files::read_element_file(vault, &path).map_err(internal_media_asset_error)?;
     let parsed =
         parse_markdown_document(&read_slug, &content, file_saved_at(&path)).map_err(|e| {
             MediaAssetActionError::Internal {
                 message: format!("failed to parse source element: {e}"),
             }
         })?;
-    Ok(Some(parsed.block))
+    Ok(Some(parsed.element))
 }
 
 fn renamed_media_ref(old_ref: &str, new_stem: &str) -> Result<String, MediaAssetActionError> {
@@ -4566,19 +4566,19 @@ fn build_media_asset_reference_writes(
     vault: &VaultLayout,
     old_path: &Path,
     new_ref: &str,
-) -> Result<Vec<MediaAssetBlockWrite>, MediaAssetActionError> {
+) -> Result<Vec<MediaAssetElementWrite>, MediaAssetActionError> {
     let mut writes = Vec::new();
     for path in media_action_candidates(conn, vault, old_path)? {
-        let Some((source, block)) = read_media_action_candidate(vault, &path)? else {
+        let Some((source, element)) = read_media_action_candidate(vault, &path)? else {
             continue;
         };
-        let rewritten = rewrite_block_media_asset_references(vault, &block, old_path, new_ref);
-        if rewritten.frontmatter != block.frontmatter || rewritten.body != block.body {
-            writes.push(MediaAssetBlockWrite {
+        let rewritten = rewrite_element_media_asset_references(vault, &element, old_path, new_ref);
+        if rewritten.frontmatter != element.frontmatter || rewritten.body != element.body {
+            writes.push(MediaAssetElementWrite {
                 path,
                 source,
-                before: block,
-                block: rewritten,
+                before: element,
+                element: rewritten,
             });
         }
     }
@@ -4606,7 +4606,7 @@ fn prepare_delete_media_asset_inner(
     // the same race each lookup of its own walk had.
     let mut resolver = media_refs::MediaResolver::new(vault);
     let referenced_by =
-        collect_media_asset_reference_blocks(conn, vault, &mut resolver, &media_path)?;
+        collect_media_asset_reference_elements(conn, vault, &mut resolver, &media_path)?;
     let canvases = canvases_showing_media(vault, &mut resolver, &media_path)?;
 
     Ok(DeleteMediaAssetPlan {
@@ -4639,7 +4639,7 @@ fn reconcile_before_media_action(
 /// frontmatter file or thumbnail, or a reference of whose text, holds the
 /// file's name in one Unicode form and letter case, as written or
 /// percent-decoded (`media_reference_forms`), the match the delete window of
-/// a card makes (`MediaUsers`). Every reference that resolves to the file
+/// an element makes (`MediaUsers`). Every reference that resolves to the file
 /// holds its name, so every note that uses it is here, with maybe one that
 /// names another file of the same name. No note is read here.
 fn media_action_candidates(
@@ -4661,7 +4661,7 @@ fn media_action_candidates(
 fn read_media_action_candidate(
     vault: &VaultLayout,
     path: &Path,
-) -> Result<Option<(String, Block)>, MediaAssetActionError> {
+) -> Result<Option<(String, ElementFile)>, MediaAssetActionError> {
     if !path.is_file() {
         return Ok(None);
     }
@@ -4672,57 +4672,57 @@ fn build_media_asset_removal_writes(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     media_path: &Path,
-) -> Result<Vec<MediaAssetBlockWrite>, MediaAssetActionError> {
+) -> Result<Vec<MediaAssetElementWrite>, MediaAssetActionError> {
     // One snapshot of the file list serves every candidate, as in the plan.
     let mut resolver = media_refs::MediaResolver::new(vault);
     let mut writes = Vec::new();
     for path in media_action_candidates(conn, vault, media_path)? {
-        let Some((source, block)) = read_media_action_candidate(vault, &path)? else {
+        let Some((source, element)) = read_media_action_candidate(vault, &path)? else {
             continue;
         };
         if let Some(rewritten) =
-            remove_block_media_asset_references(&mut resolver, &block, media_path)
+            remove_element_media_asset_references(&mut resolver, &element, media_path)
         {
-            writes.push(MediaAssetBlockWrite {
+            writes.push(MediaAssetElementWrite {
                 path,
                 source,
-                before: block,
-                block: rewritten,
+                before: element,
+                element: rewritten,
             });
         }
     }
     Ok(writes)
 }
 
-fn collect_media_asset_reference_blocks(
+fn collect_media_asset_reference_elements(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     resolver: &mut media_refs::MediaResolver<'_>,
     media_path: &Path,
-) -> Result<Vec<MediaAssetReferenceBlock>, MediaAssetActionError> {
-    let mut blocks = Vec::new();
+) -> Result<Vec<MediaAssetReferenceElement>, MediaAssetActionError> {
+    let mut elements = Vec::new();
     for path in media_action_candidates(conn, vault, media_path)? {
-        let Some((_, block)) = read_media_action_candidate(vault, &path)? else {
+        let Some((_, element)) = read_media_action_candidate(vault, &path)? else {
             continue;
         };
-        let reference_kinds = media_asset_reference_kinds(resolver, &block, media_path);
+        let reference_kinds = media_asset_reference_kinds(resolver, &element, media_path);
         if reference_kinds.is_empty() {
             continue;
         }
 
         let title_fields =
-            derive_title_fields(&block.slug, block.frontmatter.title.as_deref(), &block.body);
-        blocks.push(MediaAssetReferenceBlock {
-            slug: block.slug.clone(),
+            derive_title_fields(&element.slug, element.frontmatter.title.as_deref(), &element.body);
+        elements.push(MediaAssetReferenceElement {
+            slug: element.slug.clone(),
             title: title_fields.legacy_title,
             display_title: title_fields.display_title,
             fallback_label: title_fields.fallback_label,
-            card_kind: derive_card_kind(&block),
+            element_kind: derive_element_kind(&element),
             reference_kinds,
         });
     }
-    blocks.sort_by(|a, b| a.slug.cmp(&b.slug));
-    Ok(blocks)
+    elements.sort_by(|a, b| a.slug.cmp(&b.slug));
+    Ok(elements)
 }
 
 /// The canvases of the space that show `media_path`, as paths from the
@@ -4777,22 +4777,22 @@ fn canvas_shows_media(
 fn read_media_asset_action_note(
     vault: &VaultLayout,
     path: &Path,
-) -> Result<(String, Block), MediaAssetActionError> {
+) -> Result<(String, ElementFile), MediaAssetActionError> {
     let (slug, content) =
-        files::read_block_file(vault, path).map_err(internal_media_asset_error)?;
+        files::read_element_file(vault, path).map_err(internal_media_asset_error)?;
     let parsed = parse_markdown_document(&slug, &content, file_saved_at(path)).map_err(|e| {
         MediaAssetActionError::Internal {
             message: format!("failed to parse {}: {e}", path.display()),
         }
     })?;
-    Ok((content, parsed.block))
+    Ok((content, parsed.element))
 }
 
 /// The write that carries a media change into a note's own text.
 fn media_asset_source_write(
-    write: &MediaAssetBlockWrite,
+    write: &MediaAssetElementWrite,
 ) -> Result<SourceFileWrite, MediaAssetActionError> {
-    let patched = apply_block_changes(&write.source, &write.before, &write.block)
+    let patched = apply_element_changes(&write.source, &write.before, &write.element)
         .map_err(internal_media_asset_error)?;
     Ok(SourceFileWrite::replace(
         write.path.clone(),
@@ -4801,35 +4801,35 @@ fn media_asset_source_write(
     ))
 }
 
-fn rewrite_block_media_asset_references(
+fn rewrite_element_media_asset_references(
     vault: &VaultLayout,
-    block: &Block,
+    element: &ElementFile,
     old_path: &Path,
     new_ref: &str,
-) -> Block {
-    let mut rewritten = block.clone();
-    if block
+) -> ElementFile {
+    let mut rewritten = element.clone();
+    if element
         .frontmatter
         .file
         .as_deref()
-        .and_then(|reference| media_refs::resolve_indexed_media(vault, &block.slug, reference))
+        .and_then(|reference| media_refs::resolve_indexed_media(vault, &element.slug, reference))
         .is_some_and(|path| same_path(&path, old_path))
     {
         rewritten.frontmatter.file = Some(new_ref.to_string());
     }
-    if block
+    if element
         .frontmatter
         .thumbnail
         .as_deref()
-        .and_then(|reference| media_refs::resolve_indexed_media(vault, &block.slug, reference))
+        .and_then(|reference| media_refs::resolve_indexed_media(vault, &element.slug, reference))
         .is_some_and(|path| same_path(&path, old_path))
     {
         rewritten.frontmatter.thumbnail = Some(new_ref.to_string());
     }
 
     let mut body_renames = BTreeMap::new();
-    for reference in iter_inline_media_references(&block.body) {
-        if media_refs::resolve_inline_media(vault, &block.slug, &reference)
+    for reference in iter_inline_media_references(&element.body) {
+        if media_refs::resolve_inline_media(vault, &element.slug, &reference)
             .is_some_and(|path| same_path(&path, old_path))
         {
             body_renames.insert(reference.source, new_ref.to_string());
@@ -4839,29 +4839,29 @@ fn rewrite_block_media_asset_references(
     rewritten
 }
 
-fn remove_block_media_asset_references(
+fn remove_element_media_asset_references(
     resolver: &mut media_refs::MediaResolver<'_>,
-    block: &Block,
+    element: &ElementFile,
     media_path: &Path,
-) -> Option<Block> {
-    let mut rewritten = block.clone();
+) -> Option<ElementFile> {
+    let mut rewritten = element.clone();
     let mut changed = false;
 
-    if block
+    if element
         .frontmatter
         .file
         .as_deref()
-        .and_then(|reference| resolver.resolve_indexed_media(&block.slug, reference))
+        .and_then(|reference| resolver.resolve_indexed_media(&element.slug, reference))
         .is_some_and(|path| same_path(&path, media_path))
     {
         rewritten.frontmatter.file = None;
         changed = true;
     }
-    if block
+    if element
         .frontmatter
         .thumbnail
         .as_deref()
-        .and_then(|reference| resolver.resolve_indexed_media(&block.slug, reference))
+        .and_then(|reference| resolver.resolve_indexed_media(&element.slug, reference))
         .is_some_and(|path| same_path(&path, media_path))
     {
         rewritten.frontmatter.thumbnail = None;
@@ -4869,9 +4869,9 @@ fn remove_block_media_asset_references(
     }
 
     let mut body_removals = BTreeSet::new();
-    for reference in iter_inline_media_references(&block.body) {
+    for reference in iter_inline_media_references(&element.body) {
         if resolver
-            .resolve_inline_media(&block.slug, &reference)
+            .resolve_inline_media(&element.slug, &reference)
             .is_some_and(|path| same_path(&path, media_path))
         {
             body_removals.insert(reference.source);
@@ -4888,33 +4888,33 @@ fn remove_block_media_asset_references(
 
 fn media_asset_reference_kinds(
     resolver: &mut media_refs::MediaResolver<'_>,
-    block: &Block,
+    element: &ElementFile,
     media_path: &Path,
 ) -> Vec<String> {
     let mut kinds = BTreeSet::new();
-    if block
+    if element
         .frontmatter
         .file
         .as_deref()
-        .and_then(|reference| resolver.resolve_indexed_media(&block.slug, reference))
+        .and_then(|reference| resolver.resolve_indexed_media(&element.slug, reference))
         .is_some_and(|path| same_path(&path, media_path))
     {
         kinds.insert("frontmatter_file".to_string());
     }
-    if block
+    if element
         .frontmatter
         .thumbnail
         .as_deref()
-        .and_then(|reference| resolver.resolve_indexed_media(&block.slug, reference))
+        .and_then(|reference| resolver.resolve_indexed_media(&element.slug, reference))
         .is_some_and(|path| same_path(&path, media_path))
     {
         kinds.insert("frontmatter_thumbnail".to_string());
     }
-    if iter_inline_media_references(&block.body)
+    if iter_inline_media_references(&element.body)
         .into_iter()
         .any(|reference| {
             resolver
-                .resolve_inline_media(&block.slug, &reference)
+                .resolve_inline_media(&element.slug, &reference)
                 .is_some_and(|path| same_path(&path, media_path))
         })
     {
@@ -4930,24 +4930,24 @@ fn same_path(a: &Path, b: &Path) -> bool {
     }
 }
 
-pub(crate) fn rename_block_file_inner(
+pub(crate) fn rename_element_file_inner(
     state: Option<&AppState>,
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     old_slug: &str,
     new_stem: &str,
-) -> Result<RenameBlockResult, RenameBlockError> {
+) -> Result<RenameElementResult, RenameElementError> {
     let new_slug = requested_rename_slug(old_slug, new_stem)?;
     if old_slug == new_slug {
-        return Ok(RenameBlockResult {
+        return Ok(RenameElementResult {
             old_slug: old_slug.to_string(),
             new_slug,
         });
     }
 
-    let old_path = vault.block_path(old_slug);
+    let old_path = vault.element_path(old_slug);
     if !old_path.exists() {
-        return Err(RenameBlockError::BlockNotFound {
+        return Err(RenameElementError::ElementNotFound {
             slug: old_slug.to_string(),
         });
     }
@@ -4957,48 +4957,48 @@ pub(crate) fn rename_block_file_inner(
     if crate::commands::channels::is_collection_page(vault, old_slug).map_err(internal_rename_error)? {
         let renamed = crate::commands::channels::rename_collection_page(state, conn, vault, old_slug, &new_slug)
             .map_err(|error| match error {
-                CommandError::NameRefused(reason) => RenameBlockError::InvalidFilename { reason },
-                CommandError::CollectionNotFound { .. } => RenameBlockError::BlockNotFound {
+                CommandError::NameRefused(reason) => RenameElementError::InvalidFilename { reason },
+                CommandError::CollectionNotFound { .. } => RenameElementError::ElementNotFound {
                     slug: old_slug.to_string(),
                 },
                 other => internal_rename_error(other),
             })?;
-        return Ok(RenameBlockResult {
+        return Ok(RenameElementResult {
             old_slug: old_slug.to_string(),
             new_slug: renamed,
         });
     }
 
-    // The notes that link the card are taken from the index brought up to
+    // The notes that link the element are taken from the index brought up to
     // the files, and only they are read (SPEC_DEEP_AUDIT.md, Н5, Е5.5).
     bring_index_up_to_files(conn, vault).map_err(internal_rename_error)?;
     refuse_taken_name(conn, vault, old_slug, &new_slug)?;
 
     let (read_slug, content) =
-        files::read_block_file(vault, &old_path).map_err(internal_rename_error)?;
-    // A plain Obsidian note without properties is renamed like any card.
-    let old_block = parse_markdown_document(&read_slug, &content, file_saved_at(&old_path))
-        .map_err(|e| RenameBlockError::Internal {
+        files::read_element_file(vault, &old_path).map_err(internal_rename_error)?;
+    // A plain Obsidian note without properties is renamed like any element.
+    let old_element = parse_markdown_document(&read_slug, &content, file_saved_at(&old_path))
+        .map_err(|e| RenameElementError::Internal {
             message: e.to_string(),
         })?
-        .block;
-    let media_renames = collect_mine_owned_media_renames(vault, &old_block, old_slug, &new_slug)?;
+        .element;
+    let media_renames = collect_mine_owned_media_renames(vault, &old_element, old_slug, &new_slug)?;
     let planned_writes =
-        build_planned_block_writes(conn, vault, old_slug, &new_slug, &media_renames, None)?;
-    // A name with a folder moves the card there, as Obsidian does; a folder
+        build_planned_element_writes(conn, vault, old_slug, &new_slug, &media_renames, None)?;
+    // A name with a folder moves the element there, as Obsidian does; a folder
     // made for it and left empty by a refused rename goes again.
-    let new_folder = NewFolder::make(&vault.block_path(&new_slug)).map_err(internal_rename_error)?;
-    let renamed_root_block = planned_writes
+    let new_folder = NewFolder::make(&vault.element_path(&new_slug)).map_err(internal_rename_error)?;
+    let renamed_root_element = planned_writes
         .iter()
-        .find(|write| write.target_path == vault.block_path(&new_slug))
-        .map(|write| write.block.clone())
-        .ok_or_else(|| RenameBlockError::Internal {
-            message: format!("renamed card {old_slug} is missing from the write plan"),
+        .find(|write| write.target_path == vault.element_path(&new_slug))
+        .map(|write| write.element.clone())
+        .ok_or_else(|| RenameElementError::Internal {
+            message: format!("renamed element {old_slug} is missing from the write plan"),
         })?;
 
     let mut source_writes = Vec::with_capacity(planned_writes.len() + media_renames.len());
     for write in &planned_writes {
-        let patched = apply_block_changes(&write.source, &write.before, &write.block)
+        let patched = apply_element_changes(&write.source, &write.before, &write.element)
             .map_err(internal_rename_error)?;
         let unchanged = patched == write.source;
         let expected = write.source.clone().into_bytes();
@@ -5041,13 +5041,13 @@ pub(crate) fn rename_block_file_inner(
                 suppressed_paths.into_iter(),
                 Duration::from_millis(IN_APP_RENAME_WATCHER_SUPPRESSION_MS),
             )
-            .map_err(|e| RenameBlockError::Internal {
+            .map_err(|e| RenameElementError::Internal {
                 message: e.to_string(),
             })?;
     }
 
     staged_source
-        .commit_with_index(conn, "rename_block", |index_conn| {
+        .commit_with_index(conn, "rename_element", |index_conn| {
             let renamed = index::rename_slug(index_conn, old_slug, &new_slug)?;
             if !renamed {
                 bail!(
@@ -5056,13 +5056,13 @@ pub(crate) fn rename_block_file_inner(
                 );
             }
             for write in &planned_writes {
-                if write.block.frontmatter.block_type == BlockType::Channel {
+                if write.element.frontmatter.frontmatter_type == FrontmatterType::Channel {
                     // A rename keeps the page's own `saved_at` and
                     // `position`: they are read from the text as it was.
-                    let facts = index::page_order_facts(&write.block, &write.source);
-                    index::upsert_channel_from_block_in_vault(index_conn, vault, &write.block, &facts)?;
+                    let facts = index::page_order_facts(&write.element, &write.source);
+                    index::upsert_channel_from_element_in_vault(index_conn, vault, &write.element, &facts)?;
                 } else {
-                    index::upsert_block(index_conn, &write.block, Some(vault.root()))?;
+                    index::upsert_element(index_conn, &write.element, Some(vault.root()))?;
                 }
             }
             Ok(())
@@ -5072,11 +5072,11 @@ pub(crate) fn rename_block_file_inner(
     if let Err(error) = files::rename_derived_artifacts(vault, old_slug, &new_slug) {
         log::warn!("rename derived artifacts will self-heal for {new_slug}: {error:#}");
     }
-    if article_audio_should_invalidate_after_rename(&old_block, &renamed_root_block) {
+    if article_audio_should_invalidate_after_rename(&old_element, &renamed_root_element) {
         let _ = article_audio::delete_all_artifacts(vault, &new_slug);
     }
 
-    Ok(RenameBlockResult {
+    Ok(RenameElementResult {
         old_slug: old_slug.to_string(),
         new_slug,
     })
@@ -5128,15 +5128,15 @@ impl Drop for NewFolder {
     }
 }
 
-fn invalid_name(reason: &str) -> RenameBlockError {
-    RenameBlockError::InvalidFilename {
+fn invalid_name(reason: &str) -> RenameElementError {
+    RenameElementError::InvalidFilename {
         reason: reason.to_string(),
     }
 }
 
-/// The slug `new_stem` names for `old_slug`: a bare name stays in the card's
+/// The slug `new_stem` names for `old_slug`: a bare name stays in the element's
 /// folder, a name with `/` is a path from the space's root.
-fn requested_rename_slug(old_slug: &str, new_stem: &str) -> Result<String, RenameBlockError> {
+fn requested_rename_slug(old_slug: &str, new_stem: &str) -> Result<String, RenameElementError> {
     let requested_slug = normalize_requested_stem(new_stem)?;
     Ok(if requested_slug.contains('/') {
         requested_slug
@@ -5147,8 +5147,8 @@ fn requested_rename_slug(old_slug: &str, new_stem: &str) -> Result<String, Renam
     })
 }
 
-/// Refuses `new_slug` when another file or card has it. A new name that
-/// changes only letter case finds the card's own file where the disk ignores
+/// Refuses `new_slug` when another file or element has it. A new name that
+/// changes only letter case finds the element's own file where the disk ignores
 /// case (the macOS default): that file is not in the way (06.10.2026). Only
 /// the name is respelled so: a rename renames the file, not its folder, and
 /// a folder typed in other case would leave the disk spelling it as before.
@@ -5157,15 +5157,15 @@ fn refuse_taken_name(
     vault: &VaultLayout,
     old_slug: &str,
     new_slug: &str,
-) -> Result<(), RenameBlockError> {
+) -> Result<(), RenameElementError> {
     let folder = |slug: &str| slug.rsplit_once('/').map(|(folder, _)| folder.to_string());
-    let target = vault.block_path(new_slug);
+    let target = vault.element_path(new_slug);
     let respelled = folder(old_slug) == folder(new_slug)
-        && files::names_same_entry(&vault.block_path(old_slug), &target);
+        && files::names_same_entry(&vault.element_path(old_slug), &target);
     if (target.exists() && !respelled)
         || index::slug_exists(conn, new_slug).map_err(internal_rename_error)?
     {
-        return Err(RenameBlockError::NameTaken {
+        return Err(RenameElementError::NameTaken {
             requested: new_slug.to_string(),
         });
     }
@@ -5174,12 +5174,12 @@ fn refuse_taken_name(
 
 /// Whether the rename of `old_slug` to `new_stem` would be taken, by the
 /// rename's own rules and its own taken-name check; nothing is written.
-pub(crate) fn check_block_rename_inner(
+pub(crate) fn check_element_rename_inner(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     old_slug: &str,
     new_stem: &str,
-) -> Result<(), RenameBlockError> {
+) -> Result<(), RenameElementError> {
     let new_slug = requested_rename_slug(old_slug, new_stem)?;
     if old_slug == new_slug {
         return Ok(());
@@ -5190,32 +5190,32 @@ pub(crate) fn check_block_rename_inner(
 /// The name a rename asks for, normalized, or why it is refused, by the rules
 /// every typed name follows ([`name_problem`], shared with collections). The
 /// reasons are read by the user (the path names them in a notice, 05.10.2026).
-fn normalize_requested_stem(raw: &str) -> Result<String, RenameBlockError> {
+fn normalize_requested_stem(raw: &str) -> Result<String, RenameElementError> {
     let normalized = normalize_typed_name(raw);
     if let Some(reason) = name_problem(&normalized) {
         return Err(invalid_name(reason));
     }
-    validate_slug(&normalized).map_err(|e| RenameBlockError::InvalidFilename {
+    validate_slug(&normalized).map_err(|e| RenameElementError::InvalidFilename {
         reason: e.to_string(),
     })?;
     Ok(normalized)
 }
 
-/// The first selected block a request names: `None` for `0..0`, which names
-/// none, and an error for a range that is not a block of `body`.
-fn supplied_source_block(
+/// The first selected Markdown block a request names: `None` for `0..0`, which names
+/// none, and an error for a range that is not a Markdown block of `body`.
+fn supplied_source_markdown_block(
     body: &str,
-    first_block_start: usize,
-    first_block_end: usize,
+    first_markdown_block_start: usize,
+    first_markdown_block_end: usize,
 ) -> Result<Option<std::ops::Range<usize>>, TextSelectionExtractError> {
-    if first_block_start < first_block_end
-        && first_block_end <= body.len()
-        && body.is_char_boundary(first_block_start)
-        && body.is_char_boundary(first_block_end)
+    if first_markdown_block_start < first_markdown_block_end
+        && first_markdown_block_end <= body.len()
+        && body.is_char_boundary(first_markdown_block_start)
+        && body.is_char_boundary(first_markdown_block_end)
     {
-        return Ok(Some(first_block_start..first_block_end));
+        return Ok(Some(first_markdown_block_start..first_markdown_block_end));
     }
-    if first_block_start == 0 && first_block_end == 0 {
+    if first_markdown_block_start == 0 && first_markdown_block_end == 0 {
         return Ok(None);
     }
     Err(TextSelectionExtractError::UnsupportedSelectionShape {
@@ -5228,8 +5228,8 @@ fn selection_mapping_error(error: SelectionMappingError) -> TextSelectionExtract
         SelectionMappingError::NotFound => {
             "selected text could not be located in the current source body"
         }
-        SelectionMappingError::Ambiguous => "selection is ambiguous inside the source block",
-        SelectionMappingError::CutsBlock => {
+        SelectionMappingError::Ambiguous => "selection is ambiguous inside the source Markdown block",
+        SelectionMappingError::CutsMarkdownBlock => {
             "selection cuts a code block, a table or an HTML block apart"
         }
     };
@@ -5239,10 +5239,10 @@ fn selection_mapping_error(error: SelectionMappingError) -> TextSelectionExtract
 }
 
 /// A selection the editor made, as exact bytes of `body` (SPEC_EDITING.md,
-/// Л11.2): the selected Markdown as written, trimmed, and the source block
+/// Л11.2): the selected Markdown as written, trimmed, and the source Markdown block
 /// its first character stands in, which anchors it. Nothing is compared with
-/// rendered text; a range that starts in the blank between blocks belongs to
-/// the block after it.
+/// rendered text; a range that starts in the blank between Markdown blocks belongs to
+/// the Markdown block after it.
 fn source_range_selection(
     body: &str,
     range: TextSourceRange,
@@ -5270,30 +5270,30 @@ fn source_range_selection(
     Ok((selection, markdown_block_range_containing(body, start + leading)))
 }
 
-/// The source block that anchors an extracted selection.
+/// The source Markdown block that anchors an extracted selection.
 ///
 /// The selection is read as rendered text (`markdown_selection`), so it may
-/// cross links, images and rules. A selection running past its first block
+/// cross links, images and rules. A selection running past its first Markdown block
 /// into text read differently still anchors there, and so does one whose
-/// first words stand in that block as written, the reading before rendered
+/// first words stand in that Markdown block as written, the reading before rendered
 /// text existed. A range the selection does not start in is refused, never
 /// replaced by another paragraph with the same text.
-fn validated_source_block_range(
+fn validated_source_markdown_block_range(
     body: &str,
-    first_block_start: usize,
-    first_block_end: usize,
+    first_markdown_block_start: usize,
+    first_markdown_block_end: usize,
     selected_text: &str,
 ) -> Result<(usize, usize), TextSelectionExtractError> {
     let rendered = RenderedBody::parse(body);
-    match supplied_source_block(body, first_block_start, first_block_end)? {
-        Some(block) => {
-            if rendered.starts_in_block(block.clone(), selected_text)
-                || range_matches_selection_start(body, block.start, block.end, selected_text)
+    match supplied_source_markdown_block(body, first_markdown_block_start, first_markdown_block_end)? {
+        Some(markdown_block) => {
+            if rendered.starts_in_markdown_block(markdown_block.clone(), selected_text)
+                || range_matches_selection_start(body, markdown_block.start, markdown_block.end, selected_text)
             {
-                Ok((block.start, block.end))
+                Ok((markdown_block.start, markdown_block.end))
             } else {
                 Err(TextSelectionExtractError::UnsupportedSelectionShape {
-                    reason: "selected text does not match the provided source block range"
+                    reason: "selected text does not match the provided source Markdown block range"
                         .to_string(),
                 })
             }
@@ -5311,14 +5311,14 @@ fn validated_source_block_range(
 /// (SPEC_TEXT_SELECTION_EXTRACTION.md, «Удаление выделенного текста»).
 fn text_selection_deletion_ranges(
     body: &str,
-    first_block_start: usize,
-    first_block_end: usize,
+    first_markdown_block_start: usize,
+    first_markdown_block_end: usize,
     selected_text: &str,
 ) -> Result<Vec<std::ops::Range<usize>>, TextSelectionExtractError> {
-    let first_block = supplied_source_block(body, first_block_start, first_block_end)?;
+    let first_markdown_block = supplied_source_markdown_block(body, first_markdown_block_start, first_markdown_block_end)?;
     let rendered = RenderedBody::parse(body);
     let selection = rendered
-        .locate(first_block, selected_text)
+        .locate(first_markdown_block, selected_text)
         .map_err(selection_mapping_error)?;
     rendered
         .deletion_ranges(selection)
@@ -5375,26 +5375,26 @@ fn normalize_inline_whitespace_with_offsets(value: &str) -> NormalizedSource {
 
 fn range_matches_selection_start(
     body: &str,
-    block_start: usize,
-    block_end: usize,
+    markdown_block_start: usize,
+    markdown_block_end: usize,
     selected_text: &str,
 ) -> bool {
-    if let Some(tail) = body.get(block_start..) {
+    if let Some(tail) = body.get(markdown_block_start..) {
         if let Some(selection_start) = find_selection_start(tail, selected_text) {
-            return block_start + selection_start < block_end;
+            return markdown_block_start + selection_start < markdown_block_end;
         }
     }
 
-    let Some(block) = body.get(block_start..block_end) else {
+    let Some(markdown_block) = body.get(markdown_block_start..markdown_block_end) else {
         return false;
     };
-    let block_normalized = normalize_inline_whitespace(block);
+    let markdown_block_normalized = normalize_inline_whitespace(markdown_block);
     let selection_normalized = normalize_inline_whitespace(selected_text);
     if selection_normalized.is_empty() {
         return false;
     }
-    if block_normalized.contains(&selection_normalized)
-        || selection_normalized.starts_with(&block_normalized)
+    if markdown_block_normalized.contains(&selection_normalized)
+        || selection_normalized.starts_with(&markdown_block_normalized)
     {
         return true;
     }
@@ -5404,7 +5404,7 @@ fn range_matches_selection_start(
         .take(8)
         .collect::<Vec<_>>()
         .join(" ");
-    !selection_head.is_empty() && block_normalized.contains(&selection_head)
+    !selection_head.is_empty() && markdown_block_normalized.contains(&selection_head)
 }
 
 fn normalize_inline_whitespace(value: &str) -> String {
@@ -5454,8 +5454,8 @@ fn markdown_block_range_containing(body: &str, index: usize) -> (usize, usize) {
     (start, end)
 }
 
-fn is_unsupported_anchor_block(block: &str) -> bool {
-    let trimmed = block.trim_start();
+fn is_unsupported_anchor_markdown_block(markdown_block: &str) -> bool {
+    let trimmed = markdown_block.trim_start();
     trimmed.starts_with("```")
         || trimmed.starts_with("~~~")
         || trimmed.starts_with('<')
@@ -5465,17 +5465,17 @@ fn is_unsupported_anchor_block(block: &str) -> bool {
             .is_some_and(|line| line.trim_start().starts_with('|') && line.contains('|'))
 }
 
-fn existing_block_id(block: &str) -> Option<String> {
-    let trimmed = block.trim_end();
+fn existing_obsidian_block_id(markdown_block: &str) -> Option<String> {
+    let trimmed = markdown_block.trim_end();
     let candidate = trimmed.split_whitespace().last()?;
     let id = candidate.strip_prefix('^')?;
-    if id.is_empty() || !id.chars().all(is_block_id_char) {
+    if id.is_empty() || !id.chars().all(is_obsidian_block_id_char) {
         return None;
     }
     Some(id.to_string())
 }
 
-fn generate_block_id(selected_text: &str, body: &str) -> String {
+fn generate_obsidian_block_id(selected_text: &str, body: &str) -> String {
     let mut out = String::with_capacity(48);
     let mut last_dash = false;
     for ch in selected_text.chars().flat_map(char::to_lowercase) {
@@ -5510,11 +5510,11 @@ fn generate_block_id(selected_text: &str, body: &str) -> String {
     format!("selection-{}", compute_body_hash(selected_text))
 }
 
-fn is_block_id_char(ch: char) -> bool {
+fn is_obsidian_block_id_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || ch == '-' || ch == '_'
 }
 
-fn block_anchor_insert_offset(body: &str, start: usize, end: usize) -> Option<usize> {
+fn obsidian_block_anchor_insert_offset(body: &str, start: usize, end: usize) -> Option<usize> {
     let slice = body.get(start..end)?;
     let trimmed_len = slice.trim_end_matches(|ch| ch == '\n' || ch == '\r').len();
     Some(start + trimmed_len)
@@ -5586,34 +5586,34 @@ fn resolve_unique_text_selection_slug(
     vault: &VaultLayout,
     raw_slug: &str,
 ) -> anyhow::Result<String> {
-    unique_new_card_slug(conn, vault, raw_slug)
+    unique_new_element_slug(conn, vault, raw_slug)
 }
 
-fn unique_new_card_slug(
+fn unique_new_element_slug(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     raw_name: &str,
 ) -> anyhow::Result<String> {
     let mut existing = files::scan_vault_file_paths(vault)?;
-    let mut statement = conn.prepare("SELECT slug FROM blocks")?;
+    let mut statement = conn.prepare("SELECT slug FROM elements")?;
     for row in statement.query_map([], |row| row.get::<_, String>(0))? {
         existing.push(format!("{}.md", row?));
     }
     let name = mine_core::save::select_unique_file_stem(raw_name, "md", &existing)?;
-    let slug = vault.new_card_slug(&name);
+    let slug = vault.new_element_slug(&name);
     validate_slug(&slug)?;
     Ok(slug)
 }
 
 #[cfg(test)]
 #[test]
-fn derived_card_names_follow_configured_layout() {
+fn derived_element_names_follow_configured_layout() {
     use crate::domain::vault::VaultWriteLayout;
     for layout in [
         VaultWriteLayout::flat(),
         VaultWriteLayout::standard(),
         VaultWriteLayout {
-            cards: "Notes/Clips".into(),
+            elements: "Notes/Clips".into(),
             media: "Assets".into(),
             collections: "Sets".into(),
         },
@@ -5621,9 +5621,9 @@ fn derived_card_names_follow_configured_layout() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf()).with_write_layout(layout);
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
-        let expected = vault.new_card_slug("Example");
+        let expected = vault.new_element_slug("Example");
         assert_eq!(
-            resolve_unique_block_slug(&conn, &vault, "Example", None).unwrap(),
+            resolve_unique_element_slug(&conn, &vault, "Example", None).unwrap(),
             expected
         );
         assert_eq!(
@@ -5634,11 +5634,11 @@ fn derived_card_names_follow_configured_layout() {
             resolve_unique_extraction_slug(&conn, &vault, "Example", "png").unwrap(),
             expected
         );
-        std::fs::create_dir_all(vault.cards_dir()).unwrap();
-        std::fs::write(vault.block_path(&expected), "existing").unwrap();
-        let next = resolve_unique_block_slug(&conn, &vault, "Example", None).unwrap();
+        std::fs::create_dir_all(vault.elements_dir()).unwrap();
+        std::fs::write(vault.element_path(&expected), "existing").unwrap();
+        let next = resolve_unique_element_slug(&conn, &vault, "Example", None).unwrap();
         assert_ne!(next, expected);
-        assert_eq!(vault.block_path(&next).parent().unwrap(), vault.cards_dir());
+        assert_eq!(vault.element_path(&next).parent().unwrap(), vault.elements_dir());
     }
 }
 
@@ -5660,18 +5660,18 @@ fn extraction_and_merge_names_respect_other_folders() {
         "Cards/Example (2)"
     );
     assert_eq!(
-        resolve_unique_block_slug(&conn, &vault, "Example", None).unwrap(),
+        resolve_unique_element_slug(&conn, &vault, "Example", None).unwrap(),
         "Cards/Example (2)"
     );
 }
 
-pub(crate) fn resolve_unique_block_slug(
+pub(crate) fn resolve_unique_element_slug(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     raw_slug: &str,
     _media_ext: Option<&str>,
 ) -> anyhow::Result<String> {
-    unique_new_card_slug(conn, vault, raw_slug)
+    unique_new_element_slug(conn, vault, raw_slug)
 }
 
 fn extraction_slug_seed(media_ref: &str) -> String {
@@ -5689,7 +5689,7 @@ fn resolve_unique_extraction_slug(
     raw_slug: &str,
     _ext: &str,
 ) -> anyhow::Result<String> {
-    unique_new_card_slug(conn, vault, raw_slug)
+    unique_new_element_slug(conn, vault, raw_slug)
 }
 
 fn file_saved_at(path: &std::path::Path) -> DateTime {
@@ -5717,30 +5717,30 @@ fn internal_text_selection_error(error: impl std::fmt::Display) -> TextSelection
     }
 }
 
-fn internal_merge_error(error: impl std::fmt::Display) -> MergeBlocksError {
-    MergeBlocksError::Internal {
+fn internal_merge_error(error: impl std::fmt::Display) -> MergeElementsError {
+    MergeElementsError::Internal {
         message: format!("{error:#}"),
     }
 }
 
 /// A refused source mutation, typed when an outside edit won.
-fn merge_mutation_error(error: SourceMutationError) -> MergeBlocksError {
+fn merge_mutation_error(error: SourceMutationError) -> MergeElementsError {
     match error {
-        SourceMutationError::Changed { path, .. } => MergeBlocksError::SourceChanged {
+        SourceMutationError::Changed { path, .. } => MergeElementsError::SourceChanged {
             path: path.to_string_lossy().to_string(),
         },
         error => internal_merge_error(error),
     }
 }
 
-fn internal_rename_error(error: impl std::fmt::Display) -> RenameBlockError {
-    RenameBlockError::Internal {
+fn internal_rename_error(error: impl std::fmt::Display) -> RenameElementError {
+    RenameElementError::Internal {
         message: format!("{error:#}"),
     }
 }
 
 /// The notes moving the note `old_slug` to `new_slug` rewrites, planned the
-/// way a card rename plans them (`SPEC_AUDIT_FIXES.md`, Ф3): the note itself
+/// way an element rename plans them (`SPEC_AUDIT_FIXES.md`, Ф3): the note itself
 /// and every note whose links, in the text or in `Mine Related Notes`, lead
 /// to it. `retag` changes the `Mine Collections` of every note the pass
 /// reads: a collection rename renames the collection in its members in the
@@ -5752,8 +5752,8 @@ pub(crate) fn plan_note_move(
     old_slug: &str,
     new_slug: &str,
     retag: Retag<'_>,
-) -> Result<Vec<PlannedBlockWrite>, RenameBlockError> {
-    build_planned_block_writes(conn, vault, old_slug, new_slug, &[], Some(retag))
+) -> Result<Vec<PlannedElementWrite>, RenameElementError> {
+    build_planned_element_writes(conn, vault, old_slug, new_slug, &[], Some(retag))
 }
 
 /// A change of a note's `Mine Collections`, applied by a move's plan.
@@ -5764,28 +5764,28 @@ type Retag<'a> = &'a dyn Fn(&mut Vec<String>);
 /// from disk, and decided by its text. Only those notes are read
 /// (SPEC_DEEP_AUDIT.md, Н5, Е5.5): a note outside them is not brought back
 /// from iCloud. A candidate gone since the index named it is skipped.
-fn build_planned_block_writes(
+fn build_planned_element_writes(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     old_slug: &str,
     new_slug: &str,
     media_renames: &[FileRename],
     retag: Option<Retag<'_>>,
-) -> Result<Vec<PlannedBlockWrite>, RenameBlockError> {
-    let old_path = vault.block_path(old_slug);
+) -> Result<Vec<PlannedElementWrite>, RenameElementError> {
+    let old_path = vault.element_path(old_slug);
     let mut relocations = vec![(format!("{old_slug}.md"), format!("{new_slug}.md"))];
     for rename in media_renames {
         let (Some(from), Some(to)) = (
             vault.root_relative_reference(&rename.from),
             vault.root_relative_reference(&rename.to),
         ) else {
-            return Err(RenameBlockError::Internal {
+            return Err(RenameElementError::Internal {
                 message: format!("media {} is outside the space", rename.from.display()),
             });
         };
         relocations.push((from, to));
     }
-    // Wikilinks and embeds of the card and of its media are retargeted the
+    // Wikilinks and embeds of the element and of its media are retargeted the
     // way Obsidian resolves them.
     let moves = NoteMoves::new(
         files::scan_vault_file_paths(vault).map_err(internal_rename_error)?,
@@ -5806,20 +5806,20 @@ fn build_planned_block_writes(
             continue;
         }
         let (slug, content) =
-            files::read_block_file(vault, &path).map_err(internal_rename_error)?;
+            files::read_element_file(vault, &path).map_err(internal_rename_error)?;
         // A media name can hide behind percent-encoding or a YAML escape, so
         // while media moves every candidate is parsed (SPEC_AUDIT_FIXES.md,
         // Ф4).
         if !is_root && moved_media_names.is_empty() && !moves.may_be_linked_from(&content) {
             continue;
         }
-        let block = parse_markdown_document(&slug, &content, file_saved_at(&path))
-            .map_err(|e| RenameBlockError::Internal {
+        let element = parse_markdown_document(&slug, &content, file_saved_at(&path))
+            .map_err(|e| RenameElementError::Internal {
                 message: format!("failed to parse {}: {e}", path.display()),
             })?
-            .block;
+            .element;
 
-        // The renamed card may move to a folder of another depth: its own
+        // The renamed element may move to a folder of another depth: its own
         // Markdown paths are written again from there (`SPEC_AUDIT_FIXES.md`,
         // В1.3).
         let note_before = format!("{slug}.md");
@@ -5828,41 +5828,41 @@ fn build_planned_block_writes(
         } else {
             note_before.clone()
         };
-        let mut rewritten = rewrite_note_links(&block, &moves, &note_before, &note_after);
+        let mut rewritten = rewrite_note_links(&element, &moves, &note_before, &note_after);
         if let Some(retag) = retag {
             retag(&mut rewritten.frontmatter.tags);
         }
-        let references = iter_file_references(&block.body);
-        let mentions_moved_media = media_reference_forms(&NoteFiles::of_block(&block, &references))
+        let references = iter_file_references(&element.body);
+        let mentions_moved_media = media_reference_forms(&NoteFiles::of_element(&element, &references))
             .iter()
             .any(|form| moved_media_names.iter().any(|name| form.contains(name.as_str())));
         if mentions_moved_media {
-            retarget_moved_media_properties(vault, &mut resolver, &block, &mut rewritten, media_renames, &moves);
+            retarget_moved_media_properties(vault, &mut resolver, &element, &mut rewritten, media_renames, &moves);
         }
         if is_root {
             rewritten.slug = new_slug.to_string();
         }
 
-        let changed = rewritten.frontmatter != block.frontmatter || rewritten.body != block.body;
+        let changed = rewritten.frontmatter != element.frontmatter || rewritten.body != element.body;
         if is_root || changed {
-            writes.push(PlannedBlockWrite {
+            writes.push(PlannedElementWrite {
                 original_path: path.clone(),
                 target_path: if is_root {
-                    vault.block_path(new_slug)
+                    vault.element_path(new_slug)
                 } else {
                     path
                 },
                 source: content,
-                before: block,
-                block: rewritten,
+                before: element,
+                element: rewritten,
             });
         }
     }
     Ok(writes)
 }
 
-/// Point `rewritten`, the note `block` with its links already retargeted by
-/// `rewrite_note_links`, at the media a card rename moves, for the one kind of
+/// Point `rewritten`, the note `element` with its links already retargeted by
+/// `rewrite_note_links`, at the media an element rename moves, for the one kind of
 /// reference that pass leaves: a `file` or `thumbnail` property that names
 /// its file the way a wikilink does. Resolved from the note, a property that
 /// names a moved file follows it (`SPEC_AUDIT_FIXES.md`, Ф3, Б1.6). Markdown
@@ -5871,8 +5871,8 @@ fn build_planned_block_writes(
 fn retarget_moved_media_properties(
     vault: &VaultLayout,
     resolver: &mut media_refs::MediaResolver<'_>,
-    block: &Block,
-    rewritten: &mut Block,
+    element: &ElementFile,
+    rewritten: &mut ElementFile,
     media_renames: &[FileRename],
     moves: &NoteMoves,
 ) {
@@ -5884,23 +5884,23 @@ fn retarget_moved_media_properties(
     };
     let mut retarget_property = |reference: Option<&str>| -> Option<String> {
         let reference = reference.filter(|reference| !is_note_relative_property(reference))?;
-        let to = moved_to(&resolver.resolve_indexed_media(&block.slug, reference)?)?;
+        let to = moved_to(&resolver.resolve_indexed_media(&element.slug, reference)?)?;
         moves
             .retarget(reference)
             .or_else(|| vault.root_relative_reference(&to))
     };
-    if let Some(file) = retarget_property(block.frontmatter.file.as_deref()) {
+    if let Some(file) = retarget_property(element.frontmatter.file.as_deref()) {
         rewritten.frontmatter.file = Some(file);
     }
-    if let Some(thumbnail) = retarget_property(block.frontmatter.thumbnail.as_deref()) {
+    if let Some(thumbnail) = retarget_property(element.frontmatter.thumbnail.as_deref()) {
         rewritten.frontmatter.thumbnail = Some(thumbnail);
     }
 }
 
-fn article_audio_should_invalidate_after_rename(old_block: &Block, new_block: &Block) -> bool {
+fn article_audio_should_invalidate_after_rename(old_element: &ElementFile, new_element: &ElementFile) -> bool {
     match (
-        crate::domain::article_audio::prepare_article_speech(old_block),
-        crate::domain::article_audio::prepare_article_speech(new_block),
+        crate::domain::article_audio::prepare_article_speech(old_element),
+        crate::domain::article_audio::prepare_article_speech(new_element),
     ) {
         (Ok(old), Ok(new)) => old.text_hash != new.text_hash,
         (Ok(_), Err(_)) => true,
@@ -5908,30 +5908,30 @@ fn article_audio_should_invalidate_after_rename(old_block: &Block, new_block: &B
     }
 }
 
-/// The card's own media, which a rename renames with it: the files its
-/// references resolve to whose names follow the card's name (`Foo.jpg`,
-/// `Foo (image 1).jpg` for the card `Foo`). A card in a folder owns media
+/// The element's own media, which a rename renames with it: the files its
+/// references resolve to whose names follow the element's name (`Foo.jpg`,
+/// `Foo (image 1).jpg` for the element `Foo`). An element in a folder owns media
 /// named after its file name, wherever the media folder is
 /// (`VaultLayout::media_path`), and each file keeps its folder
 /// (`SPEC_AUDIT_FIXES.md`, Ф3, Б1.6).
 fn collect_mine_owned_media_renames(
     vault: &VaultLayout,
-    block: &Block,
+    element: &ElementFile,
     old_slug: &str,
     new_slug: &str,
-) -> Result<Vec<FileRename>, RenameBlockError> {
+) -> Result<Vec<FileRename>, RenameElementError> {
     let old_name = old_slug.rsplit('/').next().unwrap_or(old_slug);
     let new_name = new_slug.rsplit('/').next().unwrap_or(new_slug);
     let mut resolver = media_refs::MediaResolver::new(vault);
     let mut owned = BTreeSet::new();
-    for reference in [&block.frontmatter.file, &block.frontmatter.thumbnail]
+    for reference in [&element.frontmatter.file, &element.frontmatter.thumbnail]
         .into_iter()
         .flatten()
     {
-        owned.extend(resolver.resolve_indexed_media(&block.slug, reference));
+        owned.extend(resolver.resolve_indexed_media(&element.slug, reference));
     }
-    for reference in iter_inline_media_references(&block.body) {
-        owned.extend(resolver.resolve_inline_media(&block.slug, &reference));
+    for reference in iter_inline_media_references(&element.body) {
+        owned.extend(resolver.resolve_inline_media(&element.slug, &reference));
     }
 
     let mut renames = Vec::new();
@@ -5946,9 +5946,9 @@ fn collect_mine_owned_media_renames(
             continue;
         }
         let to = from.with_file_name(&target);
-        // As for the card's file: another case of its own name is no other file.
+        // As for the element's file: another case of its own name is no other file.
         if to.exists() && !files::names_same_entry(&from, &to) {
-            return Err(RenameBlockError::NameTaken {
+            return Err(RenameElementError::NameTaken {
                 requested: vault.root_relative_reference(&to).unwrap_or(target),
             });
         }
@@ -5958,7 +5958,7 @@ fn collect_mine_owned_media_renames(
 }
 
 /// The new file name of `name` when it belongs to the rename family of the
-/// card file name `old_name`; `None` for any other file, and for notes.
+/// element file name `old_name`; `None` for any other file, and for notes.
 fn mine_owned_rename_family_target(name: &str, old_name: &str, new_name: &str) -> Option<String> {
     if let Some(ext) = primary_media_extension(name, old_name) {
         return Some(format!("{new_name}.{ext}"));
@@ -5967,8 +5967,8 @@ fn mine_owned_rename_family_target(name: &str, old_name: &str, new_name: &str) -
         .or_else(|| generated_inline_target(name, old_name, new_name, "video"))
 }
 
-fn primary_media_extension<'a>(name: &'a str, card_name: &str) -> Option<&'a str> {
-    let rest = name.strip_prefix(card_name)?;
+fn primary_media_extension<'a>(name: &'a str, element_name: &str) -> Option<&'a str> {
+    let rest = name.strip_prefix(element_name)?;
     let ext = rest.strip_prefix('.')?;
     if ext.is_empty() || ext.contains('/') || ext.contains('\\') || ext.eq_ignore_ascii_case("md") {
         return None;
@@ -5996,34 +5996,34 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
 
-    type CardReadHook = Box<dyn FnOnce(&Path)>;
+    type ElementReadHook = Box<dyn FnOnce(&Path)>;
 
     thread_local! {
-        /// Runs once after attaching a downloaded video has read the card and
+        /// Runs once after attaching a downloaded video has read the element and
         /// before it writes it: the window an edit in Obsidian can hit.
-        static AFTER_CARD_READ: RefCell<Option<CardReadHook>> = const { RefCell::new(None) };
+        static AFTER_ELEMENT_READ: RefCell<Option<ElementReadHook>> = const { RefCell::new(None) };
     }
 
-    pub(super) fn run_after_card_read_hook(path: &Path) {
-        if let Some(hook) = AFTER_CARD_READ.with(|slot| slot.borrow_mut().take()) {
+    pub(super) fn run_after_element_read_hook(path: &Path) {
+        if let Some(hook) = AFTER_ELEMENT_READ.with(|slot| slot.borrow_mut().take()) {
             hook(path);
         }
     }
 
-    fn after_next_card_read(hook: impl FnOnce(&Path) + 'static) {
-        AFTER_CARD_READ.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
+    fn after_next_element_read(hook: impl FnOnce(&Path) + 'static) {
+        AFTER_ELEMENT_READ.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
     }
 
     #[test]
     fn batch_delete_retains_media_and_deduplicates_slugs() {
         let (_root, _derived, vault, conn) = make_vault();
         for slug in ["one", "two", "keep"] {
-            persist_block(&conn, &vault, &article(slug, "![[shared.jpg]]"));
+            persist_element(&conn, &vault, &article(slug, "![[shared.jpg]]"));
         }
         let media = vault.root().join("shared.jpg");
         std::fs::write(&media, b"source bytes").unwrap();
         assert_eq!(
-            delete_blocks_inner(
+            delete_elements_inner(
                 None,
                 &conn,
                 &vault,
@@ -6034,32 +6034,32 @@ mod tests {
             .removed,
             2
         );
-        assert!(!vault.block_path("one").exists());
-        assert!(!vault.block_path("two").exists());
-        assert!(vault.block_path("keep").exists());
+        assert!(!vault.element_path("one").exists());
+        assert!(!vault.element_path("two").exists());
+        assert!(vault.element_path("keep").exists());
         assert_eq!(std::fs::read(media).unwrap(), b"source bytes");
         assert_eq!(
-            delete_blocks_inner(None, &conn, &vault, vec!["one".into()], false, None)
+            delete_elements_inner(None, &conn, &vault, vec!["one".into()], false, None)
                 .unwrap()
                 .removed,
             0
         );
     }
 
-    /// The group delete window's plan, read as `prepare_delete_blocks`
+    /// The group delete window's plan, read as `prepare_delete_elements`
     /// reads it: from the index alone.
     fn group_window_plan(
         conn: &rusqlite::Connection,
         vault: &VaultLayout,
         slugs: &[&str],
-    ) -> DeleteBlocksPlan {
+    ) -> DeleteElementsPlan {
         let slugs: BTreeSet<String> = slugs.iter().map(|slug| (*slug).to_string()).collect();
-        let blocks = indexed_blocks(conn, &slugs).unwrap();
-        let notes = block_queries::list_note_file_mentions(conn, &slugs).unwrap();
-        delete_blocks_plan_from_index_rows(vault, &blocks, &notes).unwrap()
+        let elements = indexed_elements(conn, &slugs).unwrap();
+        let notes = element_queries::list_note_file_mentions(conn, &slugs).unwrap();
+        delete_elements_plan_from_index_rows(vault, &elements, &notes).unwrap()
     }
 
-    fn media_paths(media: &[DeleteBlockMedia]) -> Vec<(&str, Vec<String>)> {
+    fn media_paths(media: &[DeleteElementMedia]) -> Vec<(&str, Vec<String>)> {
         media
             .iter()
             .map(|media| (media.path.as_str(), media.referenced_by.clone()))
@@ -6067,15 +6067,15 @@ mod tests {
     }
 
     /// SPEC_GROUP_SELECTION.md, «Batch Delete», «План»: a file only selected
-    /// cards use is offered once, naming them; a file a note outside the
+    /// elements use is offered once, naming them; a file a note outside the
     /// selection uses is shared and never offered. Flat space.
     #[test]
     fn group_plan_offers_media_used_only_inside_the_selection_once() {
         let (_root, _derived, vault, conn) = make_vault();
-        persist_block(&conn, &vault, &article("one", "![[both.jpg]]\n\n![[common.jpg]]"));
-        persist_block(&conn, &vault, &article("two", "![[both.jpg]]"));
-        persist_block(&conn, &vault, &image("three", "own.jpg"));
-        persist_block(&conn, &vault, &article("reader", "Same picture: ![[common.jpg]]"));
+        persist_element(&conn, &vault, &article("one", "![[both.jpg]]\n\n![[common.jpg]]"));
+        persist_element(&conn, &vault, &article("two", "![[both.jpg]]"));
+        persist_element(&conn, &vault, &image("three", "own.jpg"));
+        persist_element(&conn, &vault, &article("reader", "Same picture: ![[common.jpg]]"));
         for name in ["both.jpg", "common.jpg", "own.jpg"] {
             std::fs::write(vault.root().join(name), name.as_bytes()).unwrap();
         }
@@ -6097,48 +6097,48 @@ mod tests {
         );
     }
 
-    /// Delete takes the cards and the media the plan calls unused; the shared
+    /// Delete takes the elements and the media the plan calls unused; the shared
     /// file stays. Flat space.
     #[test]
     fn group_delete_with_media_takes_unused_files_and_keeps_shared_ones() {
         let (_root, _derived, vault, conn) = make_vault();
-        persist_block(&conn, &vault, &article("one", "![[both.jpg]]\n\n![[common.jpg]]"));
-        persist_block(&conn, &vault, &article("two", "![[both.jpg]]"));
-        persist_block(&conn, &vault, &article("reader", "![[common.jpg]]"));
+        persist_element(&conn, &vault, &article("one", "![[both.jpg]]\n\n![[common.jpg]]"));
+        persist_element(&conn, &vault, &article("two", "![[both.jpg]]"));
+        persist_element(&conn, &vault, &article("reader", "![[common.jpg]]"));
         for name in ["both.jpg", "common.jpg"] {
             std::fs::write(vault.root().join(name), name.as_bytes()).unwrap();
         }
 
         let outcome =
-            delete_blocks_inner(None, &conn, &vault, vec!["one".into(), "two".into()], true, None)
+            delete_elements_inner(None, &conn, &vault, vec!["one".into(), "two".into()], true, None)
                 .unwrap();
 
         assert_eq!(outcome.removed, 2);
         for slug in ["one", "two"] {
-            assert!(!vault.block_path(slug).exists());
-            assert!(index::get_block(&conn, slug).unwrap().is_none());
+            assert!(!vault.element_path(slug).exists());
+            assert!(index::get_element(&conn, slug).unwrap().is_none());
         }
         assert!(!vault.root().join("both.jpg").exists());
         assert!(vault.root().join("common.jpg").is_file());
-        assert!(vault.block_path("reader").exists());
+        assert!(vault.element_path("reader").exists());
         assert_eq!(
             media_paths(&outcome.kept_media),
             vec![("common.jpg", vec!["reader".to_string()])]
         );
     }
 
-    /// `Keep media`: the cards go, every file stays, and nothing is reported.
+    /// `Keep media`: the elements go, every file stays, and nothing is reported.
     #[test]
     fn group_delete_keeping_media_leaves_every_file() {
         let (_root, _derived, vault, conn) = make_vault();
-        persist_block(&conn, &vault, &image("one", "one.jpg"));
-        persist_block(&conn, &vault, &article("two", "![[two.jpg]]"));
+        persist_element(&conn, &vault, &image("one", "one.jpg"));
+        persist_element(&conn, &vault, &article("two", "![[two.jpg]]"));
         for name in ["one.jpg", "two.jpg"] {
             std::fs::write(vault.root().join(name), name.as_bytes()).unwrap();
         }
 
         let outcome =
-            delete_blocks_inner(None, &conn, &vault, vec!["one".into(), "two".into()], false, None)
+            delete_elements_inner(None, &conn, &vault, vec!["one".into(), "two".into()], false, None)
                 .unwrap();
 
         assert_eq!(outcome.removed, 2);
@@ -6168,7 +6168,7 @@ mod tests {
         // Saved while the window was open: on disk, not yet in the index.
         write_note(&vault, "Cards/Late", "![[photo.jpg]]\n");
 
-        let outcome = delete_blocks_inner(
+        let outcome = delete_elements_inner(
             None,
             &conn,
             &vault,
@@ -6178,8 +6178,8 @@ mod tests {
         .unwrap();
 
         assert_eq!(outcome.removed, 2);
-        assert!(!vault.block_path("Cards/One").exists());
-        assert!(!vault.block_path("Cards/Two").exists());
+        assert!(!vault.element_path("Cards/One").exists());
+        assert!(!vault.element_path("Cards/Two").exists());
         assert!(!lone.exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert_eq!(
@@ -6188,15 +6188,15 @@ mod tests {
         );
     }
 
-    /// A selected card the index no longer holds is already gone: the plan
+    /// A selected element the index no longer holds is already gone: the plan
     /// leaves it out without refusing, and the rest are deleted.
     #[test]
-    fn group_plan_skips_a_card_the_index_no_longer_holds() {
+    fn group_plan_skips_an_element_the_index_no_longer_holds() {
         let (_root, _derived, vault, conn) = make_vault();
-        persist_block(&conn, &vault, &image("one", "one.jpg"));
-        persist_block(&conn, &vault, &article("two", "Text"));
+        persist_element(&conn, &vault, &image("one", "one.jpg"));
+        persist_element(&conn, &vault, &article("two", "Text"));
         std::fs::write(vault.root().join("one.jpg"), b"one").unwrap();
-        index::remove_block(&conn, "gone").unwrap();
+        index::remove_element(&conn, "gone").unwrap();
 
         let plan = group_window_plan(&conn, &vault, &["one", "two", "gone"]);
         assert_eq!(plan.slugs, vec!["one", "two"]);
@@ -6205,7 +6205,7 @@ mod tests {
             vec![("one.jpg", vec!["one".to_string()])]
         );
 
-        let outcome = delete_blocks_inner(
+        let outcome = delete_elements_inner(
             None,
             &conn,
             &vault,
@@ -6214,35 +6214,35 @@ mod tests {
         )
         .unwrap();
         assert_eq!(outcome.removed, 2);
-        assert!(!vault.block_path("one").exists());
-        assert!(!vault.block_path("two").exists());
+        assert!(!vault.element_path("one").exists());
+        assert!(!vault.element_path("two").exists());
         assert!(!vault.root().join("one.jpg").exists());
     }
 
-    /// A failure anywhere in the batch leaves every card and every media file
+    /// A failure anywhere in the batch leaves every element and every media file
     /// where it was, and the index rows too.
     #[test]
-    fn group_delete_with_media_failure_restores_cards_and_media() {
+    fn group_delete_with_media_failure_restores_elements_and_media() {
         let (_root, _derived, vault, conn) = make_vault();
-        persist_block(&conn, &vault, &image("one", "one.jpg"));
-        persist_block(&conn, &vault, &image("two", "two.jpg"));
+        persist_element(&conn, &vault, &image("one", "one.jpg"));
+        persist_element(&conn, &vault, &image("two", "two.jpg"));
         for name in ["one.jpg", "two.jpg"] {
             std::fs::write(vault.root().join(name), name.as_bytes()).unwrap();
         }
         conn.execute_batch(
-            "CREATE TRIGGER reject_batch_delete BEFORE DELETE ON blocks
+            "CREATE TRIGGER reject_batch_delete BEFORE DELETE ON elements
             WHEN OLD.slug = 'two' BEGIN SELECT RAISE(ABORT, 'injected'); END;",
         )
         .unwrap();
 
         assert!(
-            delete_blocks_inner(None, &conn, &vault, vec!["one".into(), "two".into()], true, None)
+            delete_elements_inner(None, &conn, &vault, vec!["one".into(), "two".into()], true, None)
                 .is_err()
         );
 
         for slug in ["one", "two"] {
-            assert!(vault.block_path(slug).exists());
-            assert!(index::get_block(&conn, slug).unwrap().is_some());
+            assert!(vault.element_path(slug).exists());
+            assert!(index::get_element(&conn, slug).unwrap().is_some());
             assert_eq!(
                 std::fs::read(vault.root().join(format!("{slug}.jpg"))).unwrap(),
                 format!("{slug}.jpg").as_bytes()
@@ -6254,38 +6254,38 @@ mod tests {
     fn batch_delete_failure_restores_entire_selection() {
         let (_root, _derived, vault, conn) = make_vault();
         for slug in ["one", "two"] {
-            persist_block(&conn, &vault, &article(slug, "Keep me"));
+            persist_element(&conn, &vault, &article(slug, "Keep me"));
         }
         conn.execute_batch(
-            "CREATE TRIGGER reject_batch_delete BEFORE DELETE ON blocks
+            "CREATE TRIGGER reject_batch_delete BEFORE DELETE ON elements
             WHEN OLD.slug = 'two' BEGIN SELECT RAISE(ABORT, 'injected'); END;",
         )
         .unwrap();
         assert!(
-            delete_blocks_inner(None, &conn, &vault, vec!["one".into(), "two".into()], false, None).is_err()
+            delete_elements_inner(None, &conn, &vault, vec!["one".into(), "two".into()], false, None).is_err()
         );
         for slug in ["one", "two"] {
-            assert!(vault.block_path(slug).exists());
-            assert!(index::get_block(&conn, slug).unwrap().is_some());
+            assert!(vault.element_path(slug).exists());
+            assert!(index::get_element(&conn, slug).unwrap().is_some());
         }
     }
 
-    /// A repeated delete finds a file already gone: it removes the card from
+    /// A repeated delete finds a file already gone: it removes the element from
     /// the index and deletes the rest instead of failing.
     #[test]
-    fn batch_delete_of_a_card_whose_file_is_gone_removes_its_row() {
+    fn batch_delete_of_an_element_whose_file_is_gone_removes_its_row() {
         let (_root, _derived, vault, conn) = make_vault();
         for slug in ["one", "two"] {
-            persist_block(&conn, &vault, &article(slug, "Gone"));
+            persist_element(&conn, &vault, &article(slug, "Gone"));
         }
-        std::fs::remove_file(vault.block_path("one")).unwrap();
+        std::fs::remove_file(vault.element_path("one")).unwrap();
         assert_eq!(
-            delete_blocks_inner(None, &conn, &vault, vec!["one".into(), "two".into()], false, None).unwrap().removed,
+            delete_elements_inner(None, &conn, &vault, vec!["one".into(), "two".into()], false, None).unwrap().removed,
             2
         );
         for slug in ["one", "two"] {
-            assert!(!vault.block_path(slug).exists());
-            assert!(index::get_block(&conn, slug).unwrap().is_none());
+            assert!(!vault.element_path(slug).exists());
+            assert!(index::get_element(&conn, slug).unwrap().is_none());
         }
     }
 
@@ -6296,18 +6296,18 @@ mod tests {
     fn batch_delete_failure_names_the_system_reason() {
         use std::os::unix::fs::PermissionsExt;
         let (_root, _derived, vault, conn) = make_vault();
-        persist_block(&conn, &vault, &article("one", "Keep me"));
-        let folder = vault.block_path("one").parent().unwrap().to_path_buf();
+        persist_element(&conn, &vault, &article("one", "Keep me"));
+        let folder = vault.element_path("one").parent().unwrap().to_path_buf();
         let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
-        let result = delete_blocks_inner(None, &conn, &vault, vec!["one".into()], false, None);
+        let result = delete_elements_inner(None, &conn, &vault, vec!["one".into()], false, None);
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
         let Err(CommandError::Internal(message)) = result else {
             panic!("a read-only folder refuses the delete: {result:?}");
         };
         assert!(message.contains("Permission denied"), "{message}");
-        assert!(vault.block_path("one").exists());
-        assert!(index::get_block(&conn, "one").unwrap().is_some());
+        assert!(vault.element_path("one").exists());
+        assert!(index::get_element(&conn, "one").unwrap().is_some());
     }
     use crate::domain::article_audio::prepare_article_speech;
     use crate::storage::{article_audio as article_audio_storage, db};
@@ -6326,11 +6326,11 @@ mod tests {
         (root, derived, vault, conn)
     }
 
-    fn article(slug: &str, body: &str) -> Block {
-        Block {
+    fn article(slug: &str, body: &str) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: Some(slug.to_string()),
                 description: None,
                 url: Some("https://example.com/article".to_string()),
@@ -6352,11 +6352,11 @@ mod tests {
         }
     }
 
-    fn image(slug: &str, file_name: &str) -> Block {
-        Block {
+    fn image(slug: &str, file_name: &str) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Image,
+                frontmatter_type: FrontmatterType::Image,
                 title: Some(slug.to_string()),
                 description: None,
                 url: None,
@@ -6378,9 +6378,9 @@ mod tests {
         }
     }
 
-    fn persist_block(conn: &rusqlite::Connection, vault: &VaultLayout, block: &Block) {
-        files::write_block_file(vault, block).unwrap();
-        index::upsert_block(conn, block, Some(vault.root())).unwrap();
+    fn persist_element(conn: &rusqlite::Connection, vault: &VaultLayout, element: &ElementFile) {
+        files::write_element_file(vault, element).unwrap();
+        index::upsert_element(conn, element, Some(vault.root())).unwrap();
     }
 
     /// A collection page `<name>.md` at the root of the space, written and
@@ -6388,28 +6388,28 @@ mod tests {
     /// (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К1).
     fn collection_page(conn: &rusqlite::Connection, vault: &VaultLayout, name: &str) {
         let mut page = article(name, "");
-        page.frontmatter.block_type = BlockType::Channel;
+        page.frontmatter.frontmatter_type = FrontmatterType::Channel;
         page.frontmatter.title = None;
         page.frontmatter.url = None;
         page.frontmatter.tags = Vec::new();
-        persist_block(conn, vault, &page);
-        index::upsert_channel_from_block_in_vault(conn, vault, &page, &index::PageOrderFacts::default()).unwrap();
+        persist_element(conn, vault, &page);
+        index::upsert_channel_from_element_in_vault(conn, vault, &page, &index::PageOrderFacts::default()).unwrap();
     }
 
     #[test]
-    fn desktop_create_uses_shared_names_for_disk_only_card_and_media_conflicts() {
+    fn desktop_create_uses_shared_names_for_disk_only_element_and_media_conflicts() {
         let (_root, _derived, vault, conn) = make_vault();
         let vault = vault.with_write_layout(crate::domain::vault::VaultWriteLayout::standard());
-        std::fs::create_dir_all(vault.cards_dir()).unwrap();
+        std::fs::create_dir_all(vault.elements_dir()).unwrap();
         std::fs::create_dir_all(vault.media_dir()).unwrap();
-        std::fs::write(vault.block_path("Cards/Note"), b"external card").unwrap();
+        std::fs::write(vault.element_path("Cards/Note"), b"external element").unwrap();
         std::fs::write(vault.new_media_path("Note (2).png"), b"external media").unwrap();
 
-        let created = create_block_inner(
+        let created = create_element_inner(
             &conn,
             &vault,
-            CreateBlockParams {
-                block_type: "obsolete".into(),
+            CreateElementParams {
+                frontmatter_type: "obsolete".into(),
                 title: Some("Note".into()),
                 url: None,
                 tags: vec![],
@@ -6421,25 +6421,25 @@ mod tests {
 
         assert_eq!(created.slug, "Cards/Note (2)");
         assert_eq!(
-            std::fs::read(vault.block_path("Cards/Note")).unwrap(),
-            b"external card"
+            std::fs::read(vault.element_path("Cards/Note")).unwrap(),
+            b"external element"
         );
         assert_eq!(
             std::fs::read(vault.new_media_path("Note (2).png")).unwrap(),
             b"external media"
         );
-        assert!(vault.block_path(&created.slug).is_file());
+        assert!(vault.element_path(&created.slug).is_file());
     }
 
     #[test]
     fn desktop_create_preserves_pasted_body_and_shared_collection_normalization() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Чтение");
-        let created = create_block_inner(
+        let created = create_element_inner(
             &conn,
             &vault,
-            CreateBlockParams {
-                block_type: "article".into(),
+            CreateElementParams {
+                frontmatter_type: "article".into(),
                 title: Some("A filename seed".into()),
                 url: None,
                 tags: vec![" [[Чтение]] ".into(), "Чтение".into()],
@@ -6448,11 +6448,11 @@ mod tests {
             },
         )
         .unwrap();
-        let raw = std::fs::read_to_string(vault.block_path(&created.slug)).unwrap();
-        let block = crate::domain::block::parse_block(&created.slug, &raw).unwrap();
-        assert_eq!(block.body, "A one-line quote");
-        assert_eq!(block.frontmatter.title, None);
-        assert_eq!(block.frontmatter.tags, ["Чтение"]);
+        let raw = std::fs::read_to_string(vault.element_path(&created.slug)).unwrap();
+        let element = crate::domain::element::parse_element(&created.slug, &raw).unwrap();
+        assert_eq!(element.body, "A one-line quote");
+        assert_eq!(element.frontmatter.title, None);
+        assert_eq!(element.frontmatter.tags, ["Чтение"]);
         assert!(!raw.contains("type:"));
     }
 
@@ -6462,12 +6462,12 @@ mod tests {
         let source_dir = tempfile::tempdir().unwrap();
         let source = source_dir.path().join("input.jpg");
         std::fs::write(&source, b"owned source remains").unwrap();
-        conn.execute_batch("CREATE TRIGGER fail_capture BEFORE INSERT ON blocks BEGIN SELECT RAISE(FAIL, 'injected index failure'); END;").unwrap();
-        let result = create_block_inner(
+        conn.execute_batch("CREATE TRIGGER fail_capture BEFORE INSERT ON elements BEGIN SELECT RAISE(FAIL, 'injected index failure'); END;").unwrap();
+        let result = create_element_inner(
             &conn,
             &vault,
-            CreateBlockParams {
-                block_type: "image".into(),
+            CreateElementParams {
+                frontmatter_type: "image".into(),
                 title: Some("Rollback".into()),
                 url: None,
                 tags: vec![],
@@ -6476,7 +6476,7 @@ mod tests {
             },
         );
         assert!(result.is_err());
-        assert!(!vault.block_path("Rollback").exists());
+        assert!(!vault.element_path("Rollback").exists());
         assert!(!vault.new_media_path("Rollback.jpg").exists());
         assert_eq!(std::fs::read(&source).unwrap(), b"owned source remains");
     }
@@ -6484,11 +6484,11 @@ mod tests {
     #[test]
     fn desktop_create_rejects_collection_traversal_before_source_write() {
         let (_root, _derived, vault, conn) = make_vault();
-        assert!(create_block_inner(
+        assert!(create_element_inner(
             &conn,
             &vault,
-            CreateBlockParams {
-                block_type: "article".into(),
+            CreateElementParams {
+                frontmatter_type: "article".into(),
                 title: Some("Unsafe".into()),
                 url: None,
                 tags: vec!["../outside".into()],
@@ -6497,16 +6497,16 @@ mod tests {
             }
         )
         .is_err());
-        assert!(!vault.block_path("Unsafe").exists());
+        assert!(!vault.element_path("Unsafe").exists());
     }
 
     #[test]
-    fn merge_blocks_inner_creates_ordered_article_and_preserves_media_files() {
+    fn merge_elements_inner_creates_ordered_article_and_preserves_media_files() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "notes");
         collection_page(&conn, &vault, "visual");
         let state = AppState::new();
-        let mut first = article("First Card", "Alpha body");
+        let mut first = article("First Element", "Alpha body");
         first.frontmatter.author = Some("Alice".to_string());
         let mut second = image("Second Image", "second.png");
         second.frontmatter.tags = vec!["visual".to_string()];
@@ -6514,81 +6514,81 @@ mod tests {
         second.frontmatter.related_notes = vec!["External Note".to_string()];
         let external = article(
             "External Note",
-            "See [[First Card#^alpha]] and [[Second Image|image card]].",
+            "See [[First Element#^alpha]] and [[Second Image|image element]].",
         );
-        persist_block(&conn, &vault, &first);
-        persist_block(&conn, &vault, &second);
-        persist_block(&conn, &vault, &external);
+        persist_element(&conn, &vault, &first);
+        persist_element(&conn, &vault, &second);
+        persist_element(&conn, &vault, &external);
         image::RgbImage::from_pixel(8, 8, image::Rgb([24, 48, 72]))
             .save(vault.root().join("second.png"))
             .unwrap();
 
-        let mutation = merge_blocks_inner(
+        let mutation = merge_elements_inner(
             Some(&state),
             &conn,
             &vault,
-            vec!["First Card".to_string(), "Second Image".to_string()],
+            vec!["First Element".to_string(), "Second Image".to_string()],
         )
         .unwrap();
 
-        assert_eq!(mutation.result.merged_slug, "First Card — merged");
+        assert_eq!(mutation.result.merged_slug, "First Element — merged");
         assert_eq!(
             mutation.result.removed_slugs,
-            vec!["First Card".to_string(), "Second Image".to_string()]
+            vec!["First Element".to_string(), "Second Image".to_string()]
         );
-        assert_eq!(mutation.result.block.block_type, BlockType::Article);
-        assert_eq!(mutation.result.block.source.as_deref(), Some("card-merge"));
+        assert_eq!(mutation.result.element.frontmatter_type, FrontmatterType::Article);
+        assert_eq!(mutation.result.element.source.as_deref(), Some("element-merge"));
         assert_eq!(
-            mutation.result.block.url.as_deref(),
+            mutation.result.element.url.as_deref(),
             Some("https://example.com/article")
         );
-        assert_eq!(mutation.result.block.tags, vec!["notes", "visual"]);
+        assert_eq!(mutation.result.element.tags, vec!["notes", "visual"]);
         assert_eq!(
-            mutation.result.block.related_notes,
+            mutation.result.element.related_notes,
             vec!["External Note".to_string()]
         );
-        assert!(mutation.result.block.body.contains("Alpha body"));
+        assert!(mutation.result.element.body.contains("Alpha body"));
         assert!(mutation
             .result
-            .block
+            .element
             .body
             .contains("\n\n---\n\n![[second.png]]"));
-        assert!(mutation.result.block.body.contains("Author: Alice"));
+        assert!(mutation.result.element.body.contains("Author: Alice"));
         assert!(mutation
             .result
-            .block
+            .element
             .body
             .contains("Source: [example.com](<https://example.com/article>)"));
 
-        assert!(!vault.block_path("First Card").exists());
-        assert!(!vault.block_path("Second Image").exists());
-        assert!(vault.block_path("First Card — merged").exists());
+        assert!(!vault.element_path("First Element").exists());
+        assert!(!vault.element_path("Second Image").exists());
+        assert!(vault.element_path("First Element — merged").exists());
         assert!(
             std::fs::metadata(vault.root().join("second.png"))
                 .unwrap()
                 .len()
                 > 0
         );
-        assert!(index::get_block(&conn, "First Card").unwrap().is_none());
-        assert!(index::get_block(&conn, "Second Image").unwrap().is_none());
+        assert!(index::get_element(&conn, "First Element").unwrap().is_none());
+        assert!(index::get_element(&conn, "Second Image").unwrap().is_none());
         let removed_source_states: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM source_index_state
-                 WHERE slug IN ('First Card', 'Second Image')",
+                 WHERE slug IN ('First Element', 'Second Image')",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
         assert_eq!(removed_source_states, 0);
-        assert!(index::get_block(&conn, "First Card — merged")
+        assert!(index::get_element(&conn, "First Element — merged")
             .unwrap()
             .is_some());
         let (preview_state, preview_source_stamp, source_stamp): (String, Option<String>, String) =
             conn.query_row(
                 "SELECT b.preview_state, b.preview_source_stamp, source.source_stamp
-                 FROM blocks b
+                 FROM elements b
                  JOIN source_index_state source ON source.slug = b.slug
-                 WHERE b.slug = 'First Card — merged'",
+                 WHERE b.slug = 'First Element — merged'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
@@ -6602,7 +6602,7 @@ mod tests {
         ) = conn
             .query_row(
                 "SELECT b.preview_state, b.preview_source_stamp, source.source_stamp
-                 FROM blocks b
+                 FROM elements b
                  JOIN source_index_state source ON source.slug = b.slug
                  WHERE b.slug = 'External Note'",
                 [],
@@ -6614,49 +6614,49 @@ mod tests {
             external_preview_stamp.as_deref(),
             Some(external_source_stamp.as_str())
         );
-        let grid = index::list_grid_blocks(&conn, None, 0, 20).unwrap().0;
-        let merged_grid_block = grid
+        let grid = index::list_grid_elements(&conn, None, 0, 20).unwrap().0;
+        let merged_grid_element = grid
             .iter()
-            .find(|block| block.slug == "First Card — merged")
+            .find(|element| element.slug == "First Element — merged")
             .unwrap();
         let manifest: index::FeedPreviewManifest =
-            serde_json::from_str(merged_grid_block.preview_manifest.as_deref().unwrap()).unwrap();
+            serde_json::from_str(merged_grid_element.preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.kind, index::FeedPreviewKind::Image);
         assert_eq!(manifest.tiles.len(), 1);
         let merged_content =
-            std::fs::read_to_string(vault.block_path("First Card — merged")).unwrap();
+            std::fs::read_to_string(vault.element_path("First Element — merged")).unwrap();
         assert!(merged_content.contains("Mine Collections:\n  - \"[[notes]]\"\n  - \"[[visual]]\""));
         assert!(merged_content.contains("url: https://example.com/article"));
         assert!(merged_content.contains("author: Alice"));
 
         let (_, external_content) =
-            files::read_block_file(&vault, &vault.block_path("External Note")).unwrap();
-        assert!(external_content.contains("[[First Card — merged#^alpha]]"));
-        assert!(external_content.contains("[[First Card — merged|image card]]"));
-        assert!(!external_content.contains("[[First Card#^alpha]]"));
-        assert!(!external_content.contains("[[Second Image|image card]]"));
+            files::read_element_file(&vault, &vault.element_path("External Note")).unwrap();
+        assert!(external_content.contains("[[First Element — merged#^alpha]]"));
+        assert!(external_content.contains("[[First Element — merged|image element]]"));
+        assert!(!external_content.contains("[[First Element#^alpha]]"));
+        assert!(!external_content.contains("[[Second Image|image element]]"));
     }
 
     /// SPEC_ELEMENT_MERGE.md, «Замер слияния»: every step of the merge itself
-    /// is timed, in order, with the number of cards and pictures; the steps
+    /// is timed, in order, with the number of elements and pictures; the steps
     /// of the command around it (edits, lock, layout, news) are its own.
     #[test]
-    fn a_merge_times_each_of_its_steps_and_counts_cards_and_pictures() {
+    fn a_merge_times_each_of_its_steps_and_counts_elements_and_pictures() {
         use crate::commands::merge_timing::MergeStep;
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let first = image("First Image", "first.png");
         let mut second = article("Second Note", "Text ![[inline.png]] and ![[clip.mp4]].");
         second.frontmatter.tags = Vec::new();
-        persist_block(&conn, &vault, &first);
-        persist_block(&conn, &vault, &second);
+        persist_element(&conn, &vault, &first);
+        persist_element(&conn, &vault, &second);
         for (name, width) in [("first.png", 8), ("inline.png", 6)] {
             image::RgbImage::from_pixel(width, 8, image::Rgb([20, 40, 60]))
                 .save(vault.root().join(name))
                 .unwrap();
         }
 
-        let mutation = merge_blocks_inner(
+        let mutation = merge_elements_inner(
             Some(&state),
             &conn,
             &vault,
@@ -6665,8 +6665,8 @@ mod tests {
         .unwrap();
 
         let timing = &mutation.result.timing;
-        assert_eq!(timing.cards, 2);
-        // The first card's image file and the image the note embeds; the
+        assert_eq!(timing.elements, 2);
+        // The first element's image file and the image the note embeds; the
         // video is not a picture.
         assert_eq!(timing.pictures, 2);
         let steps: Vec<MergeStep> = timing.steps.iter().map(|entry| entry.step).collect();
@@ -6684,13 +6684,13 @@ mod tests {
     }
 
     #[test]
-    fn merge_blocks_publishes_multi_image_preview_in_first_grid_snapshot() {
+    fn merge_elements_publishes_multi_image_preview_in_first_grid_snapshot() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let first = image("First Image", "first.png");
         let second = image("Second Image", "second.png");
-        persist_block(&conn, &vault, &first);
-        persist_block(&conn, &vault, &second);
+        persist_element(&conn, &vault, &first);
+        persist_element(&conn, &vault, &second);
         image::RgbImage::from_pixel(8, 8, image::Rgb([220, 32, 64]))
             .save(vault.root().join("first.png"))
             .unwrap();
@@ -6698,7 +6698,7 @@ mod tests {
             .save(vault.root().join("second.png"))
             .unwrap();
 
-        let mutation = merge_blocks_inner(
+        let mutation = merge_elements_inner(
             Some(&state),
             &conn,
             &vault,
@@ -6706,10 +6706,10 @@ mod tests {
         )
         .unwrap();
 
-        let grid = index::list_grid_blocks(&conn, None, 0, 20).unwrap().0;
+        let grid = index::list_grid_elements(&conn, None, 0, 20).unwrap().0;
         let merged = grid
             .iter()
-            .find(|block| block.slug == mutation.result.merged_slug)
+            .find(|element| element.slug == mutation.result.merged_slug)
             .unwrap();
         let manifest: index::FeedPreviewManifest =
             serde_json::from_str(merged.preview_manifest.as_deref().unwrap()).unwrap();
@@ -6730,17 +6730,17 @@ mod tests {
     }
 
     /// A two-frame 32×24 H.264 clip (Constrained Baseline) the Rust decoder
-    /// reads, so the merged card's video tile is made here, not by a browser.
+    /// reads, so the merged element's video tile is made here, not by a browser.
     const TINY_H264_MP4: &[u8] = include_bytes!("../storage/fixtures/tiny-h264.mp4");
 
-    /// The merge of 10.11.2026: a picture card first, a post with a video
-    /// second. The merged card takes the first card's address, which is no
+    /// The merge of 10.11.2026: a picture element first, a post with a video
+    /// second. The merged element takes the first element's address, which is no
     /// post. It must still show both media, its pictures must be made before
     /// the command answers, the feed revision must move, and no picture of
-    /// the merged cards may stay in the cache (SPEC_ELEMENT_MERGE.md, «Preview
+    /// the merged elements may stay in the cache (SPEC_ELEMENT_MERGE.md, «Preview
     /// Tiles», «Backend Algorithm» steps 9 to 11).
     #[test]
-    fn a_merge_of_a_picture_and_a_video_post_draws_both_and_keeps_no_picture_of_its_cards() {
+    fn a_merge_of_a_picture_and_a_video_post_draws_both_and_keeps_no_picture_of_its_elements() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let mut picture = image("Playground", "playground.png");
@@ -6752,10 +6752,10 @@ mod tests {
             .save(vault.root().join("playground.png"))
             .unwrap();
         std::fs::write(vault.root().join("clip (video 1).mp4"), TINY_H264_MP4).unwrap();
-        for block in [&picture, &post] {
-            persist_block(&conn, &vault, block);
-            reconcile::project_source_path(&conn, &vault, &vault.block_path(&block.slug)).unwrap();
-            derived_preview::refresh_written_card(&conn, &vault, &block.slug).unwrap();
+        for element in [&picture, &post] {
+            persist_element(&conn, &vault, element);
+            reconcile::project_source_path(&conn, &vault, &vault.element_path(&element.slug)).unwrap();
+            derived_preview::refresh_written_element(&conn, &vault, &element.slug).unwrap();
         }
         let source_pictures = |slug: &str| -> Vec<PathBuf> {
             let mut paths = vec![vault.thumb_path(slug)];
@@ -6775,7 +6775,7 @@ mod tests {
         }
         let revision_before = projection::current_generation(&conn).unwrap();
 
-        let mutation = merge_blocks_inner(
+        let mutation = merge_elements_inner(
             Some(&state),
             &conn,
             &vault,
@@ -6784,13 +6784,13 @@ mod tests {
         .unwrap();
 
         assert!(projection::current_generation(&conn).unwrap() > revision_before);
-        let grid = index::list_grid_blocks(&conn, None, 0, 20).unwrap().0;
-        let slugs: Vec<_> = grid.iter().map(|block| block.slug.as_str()).collect();
+        let grid = index::list_grid_elements(&conn, None, 0, 20).unwrap().0;
+        let slugs: Vec<_> = grid.iter().map(|element| element.slug.as_str()).collect();
         assert_eq!(slugs, [mutation.result.merged_slug.as_str()]);
         let merged = &grid[0];
         let preview_state: String = conn
             .query_row(
-                "SELECT preview_state FROM blocks WHERE slug = ?1",
+                "SELECT preview_state FROM elements WHERE slug = ?1",
                 [&mutation.result.merged_slug],
                 |row| row.get(0),
             )
@@ -6819,60 +6819,60 @@ mod tests {
     }
 
     #[test]
-    fn merge_blocks_uses_first_safe_source_url_and_author_in_merge_order() {
+    fn merge_elements_uses_first_safe_source_url_and_author_in_merge_order() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        let mut first = article("First Card", "Alpha body");
+        let mut first = article("First Element", "Alpha body");
         first.frontmatter.url = Some("/".to_string());
         first.frontmatter.author = None;
-        let mut second = article("Second Card", "Beta body");
+        let mut second = article("Second Element", "Beta body");
         second.frontmatter.url = Some("https://example.com/second".to_string());
         second.frontmatter.author = Some("Bob".to_string());
-        persist_block(&conn, &vault, &first);
-        persist_block(&conn, &vault, &second);
+        persist_element(&conn, &vault, &first);
+        persist_element(&conn, &vault, &second);
 
-        let mutation = merge_blocks_inner(
+        let mutation = merge_elements_inner(
             Some(&state),
             &conn,
             &vault,
-            vec!["First Card".to_string(), "Second Card".to_string()],
+            vec!["First Element".to_string(), "Second Element".to_string()],
         )
         .unwrap();
 
         assert_eq!(
-            mutation.result.block.url.as_deref(),
+            mutation.result.element.url.as_deref(),
             Some("https://example.com/second")
         );
-        assert_eq!(mutation.result.block.author.as_deref(), Some("Bob"));
-        assert!(!mutation.result.block.body.contains("Source: [Source](</>)"));
+        assert_eq!(mutation.result.element.author.as_deref(), Some("Bob"));
+        assert!(!mutation.result.element.body.contains("Source: [Source](</>)"));
         assert!(mutation
             .result
-            .block
+            .element
             .body
             .contains("Source: [example.com](<https://example.com/second>)"));
-        assert!(mutation.result.block.body.contains("Author: Bob"));
+        assert!(mutation.result.element.body.contains("Author: Bob"));
     }
 
     #[test]
-    fn merge_blocks_stage_failure_keeps_sources_references_and_index_unchanged() {
+    fn merge_elements_stage_failure_keeps_sources_references_and_index_unchanged() {
         let (_root, _derived, vault, conn) = make_vault();
-        let first = article("First Card", "Alpha body");
-        let second = article("Second Card", "Beta body");
-        let external = article("External Note", "See [[First Card]] and [[Second Card]].");
-        persist_block(&conn, &vault, &first);
-        persist_block(&conn, &vault, &second);
-        persist_block(&conn, &vault, &external);
-        let external_path = vault.block_path("External Note");
+        let first = article("First Element", "Alpha body");
+        let second = article("Second Element", "Beta body");
+        let external = article("External Note", "See [[First Element]] and [[Second Element]].");
+        persist_element(&conn, &vault, &first);
+        persist_element(&conn, &vault, &second);
+        persist_element(&conn, &vault, &external);
+        let external_path = vault.element_path("External Note");
         let original_external_content = std::fs::read_to_string(&external_path).unwrap();
 
-        let ordered_slugs = vec!["First Card".to_string(), "Second Card".to_string()];
+        let ordered_slugs = vec!["First Element".to_string(), "Second Element".to_string()];
         let selected_slugs: BTreeSet<String> = ordered_slugs.iter().cloned().collect();
-        let sources = load_merge_source_blocks(&vault, &ordered_slugs).unwrap();
-        let merged_slug = merged_block_slug(&conn, &vault, &sources).unwrap();
+        let sources = load_merge_source_elements(&vault, &ordered_slugs).unwrap();
+        let merged_slug = merged_element_slug(&conn, &vault, &sources).unwrap();
         let moves = merge_note_moves(&vault, &sources, &merged_slug).unwrap();
-        let mut merged_block = build_merged_block(&sources, &moves, merged_slug).unwrap();
-        merged_block.body =
-            retarget_wikilinks(&merged_block.body, |target| moves.retarget(target));
+        let mut merged_element = build_merged_element(&sources, &moves, merged_slug).unwrap();
+        merged_element.body =
+            retarget_wikilinks(&merged_element.body, |target| moves.retarget(target));
         let mut reference_writes =
             build_merge_reference_writes(&conn, &vault, &selected_slugs, &moves).unwrap();
         // Inject a write failure: a path whose parent is an existing FILE, so
@@ -6884,73 +6884,73 @@ mod tests {
             path: blocker.join("Broken.md"),
             source: String::new(),
             before: article("Broken", "Broken body"),
-            block: article("Broken", "Broken body"),
+            element: article("Broken", "Broken body"),
         });
 
-        let merged_text = merged_card_text(&merged_block, &sources).unwrap();
-        let error = apply_merge_blocks(&conn, &vault, &merged_block, &merged_text, &sources, &reference_writes, &mut MergeTiming::default())
+        let merged_text = merged_element_text(&merged_element, &sources).unwrap();
+        let error = apply_merge_elements(&conn, &vault, &merged_element, &merged_text, &sources, &reference_writes, &mut MergeTiming::default())
             .unwrap_err();
-        assert!(matches!(error, MergeBlocksError::Internal { .. }));
+        assert!(matches!(error, MergeElementsError::Internal { .. }));
 
-        assert!(!vault.block_path("First Card — merged").exists());
-        assert!(vault.block_path("First Card").exists());
-        assert!(vault.block_path("Second Card").exists());
+        assert!(!vault.element_path("First Element — merged").exists());
+        assert!(vault.element_path("First Element").exists());
+        assert!(vault.element_path("Second Element").exists());
         assert_eq!(
             std::fs::read_to_string(external_path).unwrap(),
             original_external_content
         );
-        assert!(index::get_block(&conn, "First Card").unwrap().is_some());
-        assert!(index::get_block(&conn, "Second Card").unwrap().is_some());
-        assert!(index::get_block(&conn, "First Card — merged")
+        assert!(index::get_element(&conn, "First Element").unwrap().is_some());
+        assert!(index::get_element(&conn, "Second Element").unwrap().is_some());
+        assert!(index::get_element(&conn, "First Element — merged")
             .unwrap()
             .is_none());
     }
 
     #[test]
-    fn merge_blocks_inner_rejects_channels_and_duplicate_slugs() {
+    fn merge_elements_inner_rejects_channels_and_duplicate_slugs() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        let first = article("First Card", "Alpha body");
-        let mut channel = article("Channel Card", "");
-        channel.frontmatter.block_type = BlockType::Channel;
-        persist_block(&conn, &vault, &first);
-        persist_block(&conn, &vault, &channel);
+        let first = article("First Element", "Alpha body");
+        let mut channel = article("Channel Element", "");
+        channel.frontmatter.frontmatter_type = FrontmatterType::Channel;
+        persist_element(&conn, &vault, &first);
+        persist_element(&conn, &vault, &channel);
 
-        let duplicate_error = merge_blocks_inner(
+        let duplicate_error = merge_elements_inner(
             Some(&state),
             &conn,
             &vault,
-            vec!["First Card".to_string(), "First Card".to_string()],
+            vec!["First Element".to_string(), "First Element".to_string()],
         )
         .unwrap_err();
         assert!(matches!(
             duplicate_error,
-            MergeBlocksError::DuplicateSlug { .. }
+            MergeElementsError::DuplicateSlug { .. }
         ));
 
-        let channel_error = merge_blocks_inner(
+        let channel_error = merge_elements_inner(
             Some(&state),
             &conn,
             &vault,
-            vec!["First Card".to_string(), "Channel Card".to_string()],
+            vec!["First Element".to_string(), "Channel Element".to_string()],
         )
         .unwrap_err();
         assert!(matches!(
             channel_error,
-            MergeBlocksError::BlockNotMergeable { .. }
+            MergeElementsError::ElementNotMergeable { .. }
         ));
     }
 
     #[test]
-    fn create_media_asset_card_inner_creates_standalone_media_card_without_connecting_source() {
+    fn create_media_asset_element_inner_creates_standalone_media_element_without_connecting_source() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Mood Board");
         collection_page(&conn, &vault, "notes");
         let source = article("Source Article", "Intro\n\n![[photo.png]]\n\nOutro");
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
 
-        let indexed = create_media_asset_card_inner(
+        let indexed = create_media_asset_element_inner(
             &conn,
             &vault,
             "photo.png".to_string(),
@@ -6959,30 +6959,30 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(indexed.block_type, BlockType::Image);
+        assert_eq!(indexed.frontmatter_type, FrontmatterType::Image);
         assert!(indexed.body.is_empty());
         assert_eq!(indexed.media_file.as_deref(), Some("photo.png"));
         assert_eq!(indexed.tags, vec!["Mood Board".to_string()]);
         assert_eq!(indexed.related_notes, vec!["Source Article".to_string()]);
-        assert_eq!(indexed.source, None, "new cards carry no source");
+        assert_eq!(indexed.source, None, "new elements carry no source");
 
-        let source_after = index::get_block(&conn, "Source Article").unwrap().unwrap();
+        let source_after = index::get_element(&conn, "Source Article").unwrap().unwrap();
         assert_eq!(source_after.tags, vec!["notes".to_string()]);
         let (_, source_content) =
-            files::read_block_file(&vault, &vault.block_path("Source Article")).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
         assert!(source_content.contains("![[photo.png]]"));
     }
 
     #[test]
-    fn create_media_asset_card_inner_always_creates_a_new_media_card() {
+    fn create_media_asset_element_inner_always_creates_a_new_media_element() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Mood Board");
         let mut existing = image("Existing Photo", "photo.png");
         existing.frontmatter.tags = vec!["Existing".to_string()];
-        persist_block(&conn, &vault, &existing);
+        persist_element(&conn, &vault, &existing);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
 
-        let indexed = create_media_asset_card_inner(
+        let indexed = create_media_asset_element_inner(
             &conn,
             &vault,
             "photo.png".to_string(),
@@ -6996,18 +6996,18 @@ mod tests {
         assert_eq!(indexed.tags, vec!["Mood Board".to_string()]);
 
         let (_, content) =
-            files::read_block_file(&vault, &vault.block_path("Existing Photo")).unwrap();
-        let parsed = crate::domain::block::parse_block("Existing Photo", &content).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Existing Photo")).unwrap();
+        let parsed = crate::domain::element::parse_element("Existing Photo", &content).unwrap();
         assert_eq!(parsed.frontmatter.tags, vec!["Existing".to_string()]);
         assert!(parsed.body.is_empty());
     }
 
     #[test]
-    fn create_media_asset_card_inner_allows_everything_without_tags() {
+    fn create_media_asset_element_inner_allows_everything_without_tags() {
         let (_root, _derived, vault, conn) = make_vault();
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
 
-        let indexed = create_media_asset_card_inner(
+        let indexed = create_media_asset_element_inner(
             &conn,
             &vault,
             "photo.png".to_string(),
@@ -7021,13 +7021,13 @@ mod tests {
     }
 
     /// SPEC_THUMBNAILS.md, «Свои записи Mine» (решение пользователя
-    /// 09.11.2026): Delete of a picture a card shows leaves the card drawn
+    /// 09.11.2026): Delete of a picture an element shows leaves the element drawn
     /// from what remains as soon as the command returns. The watcher ignores
     /// the command's own writes, so before 09.11.2026 the feed kept drawing
-    /// the deleted picture in the card's first tile until the next pass over
+    /// the deleted picture in the element's first tile until the next pass over
     /// the space.
     #[test]
-    fn deleting_a_picture_redraws_the_card_from_what_remains_at_once() {
+    fn deleting_a_picture_redraws_the_element_from_what_remains_at_once() {
         use crate::storage::derived_preview::fixtures::{
             drawn_tiles, picture, preview_state, Colour,
         };
@@ -7059,13 +7059,13 @@ mod tests {
                 ("Media/green.jpg".to_string(), Colour::Green),
                 ("Media/blue.jpg".to_string(), Colour::Blue),
             ],
-            "the feed draws the card from the pictures it still shows",
+            "the feed draws the element from the pictures it still shows",
         );
         assert_eq!(preview_state(&conn, "Cards/Gallery"), "ready");
         let pass = crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         assert!(
             pass.upserted.is_empty() && pass.dependency_changed.is_empty(),
-            "the index and the source stamp already hold the written card: {pass:?}",
+            "the index and the source stamp already hold the written element: {pass:?}",
         );
     }
 
@@ -7074,9 +7074,9 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let source = article("Source Article", "Intro\n\n![[photo.png]]\n\nOutro");
-        let media = image("Photo Card", "photo.png");
-        persist_block(&conn, &vault, &source);
-        persist_block(&conn, &vault, &media);
+        let media = image("Photo Element", "photo.png");
+        persist_element(&conn, &vault, &source);
+        persist_element(&conn, &vault, &media);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
 
         let result = rename_media_asset_inner(
@@ -7093,24 +7093,24 @@ mod tests {
         assert!(result
             .affected_slugs
             .contains(&"Source Article".to_string()));
-        assert!(result.affected_slugs.contains(&"Photo Card".to_string()));
+        assert!(result.affected_slugs.contains(&"Photo Element".to_string()));
         assert!(!vault.root().join("photo.png").exists());
         assert_eq!(
             std::fs::read(vault.root().join("renamed.png")).unwrap(),
             b"image-bytes"
         );
-        assert!(vault.block_path("Photo Card").exists());
+        assert!(vault.element_path("Photo Element").exists());
 
         let (_, source_content) =
-            files::read_block_file(&vault, &vault.block_path("Source Article")).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
         assert!(source_content.contains("![[renamed.png]]"));
         assert!(!source_content.contains("![[photo.png]]"));
 
         let (_, media_content) =
-            files::read_block_file(&vault, &vault.block_path("Photo Card")).unwrap();
-        let parsed = crate::domain::block::parse_block("Photo Card", &media_content).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Photo Element")).unwrap();
+        let parsed = crate::domain::element::parse_element("Photo Element", &media_content).unwrap();
         assert_eq!(parsed.frontmatter.file.as_deref(), Some("renamed.png"));
-        assert_eq!(parsed.frontmatter.title.as_deref(), Some("Photo Card"));
+        assert_eq!(parsed.frontmatter.title.as_deref(), Some("Photo Element"));
     }
 
     #[test]
@@ -7141,15 +7141,15 @@ mod tests {
             note,
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nA ![shot](../Media/new.jpg) and ![[Media/new.jpg]].\n"
         );
-        let block = parse_markdown_document(
+        let element = parse_markdown_document(
             "Cards/Note",
             &note,
             DateTime::new("2026-04-22T00:00:00Z").unwrap(),
         )
         .unwrap()
-        .block;
+        .element;
         let new_path = vault.root().join("Media/new.jpg");
-        let references = iter_inline_media_references(&block.body);
+        let references = iter_inline_media_references(&element.body);
         assert_eq!(references.len(), 2);
         for reference in &references {
             let resolved = media_refs::resolve_inline_media(&vault, "Cards/Note", reference);
@@ -7166,12 +7166,12 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let source = article("Source Article", "Intro\n\n![[photo.png]]\n\nOutro");
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
-        let markdown = std::fs::read(vault.block_path("Source Article")).unwrap();
+        let markdown = std::fs::read(vault.element_path("Source Article")).unwrap();
         conn.execute_batch(
             "CREATE TRIGGER fail_media_rename_index
-             BEFORE UPDATE ON blocks
+             BEFORE UPDATE ON elements
              WHEN OLD.slug = 'Source Article'
              BEGIN
                  SELECT RAISE(FAIL, 'injected media rename failure');
@@ -7195,11 +7195,11 @@ mod tests {
         );
         assert!(!vault.root().join("renamed.png").exists());
         assert_eq!(
-            std::fs::read(vault.block_path("Source Article")).unwrap(),
+            std::fs::read(vault.element_path("Source Article")).unwrap(),
             markdown
         );
         assert_eq!(
-            index::get_block(&conn, "Source Article")
+            index::get_element(&conn, "Source Article")
                 .unwrap()
                 .unwrap()
                 .body,
@@ -7208,12 +7208,12 @@ mod tests {
     }
 
     #[test]
-    fn prepare_delete_media_asset_inner_lists_referencing_cards() {
+    fn prepare_delete_media_asset_inner_lists_referencing_elements() {
         let (_root, _derived, vault, conn) = make_vault();
         let source = article("Source Article", "Intro\n\n![[photo.png]]\n\nOutro");
-        let media = image("Photo Card", "photo.png");
-        persist_block(&conn, &vault, &source);
-        persist_block(&conn, &vault, &media);
+        let media = image("Photo Element", "photo.png");
+        persist_element(&conn, &vault, &source);
+        persist_element(&conn, &vault, &media);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
 
         let plan = prepare_delete_media_asset_inner(&conn, &vault, "photo.png".to_string()).unwrap();
@@ -7221,7 +7221,7 @@ mod tests {
         assert_eq!(plan.media_ref, "photo.png");
         assert_eq!(plan.media_kind, DeleteMediaAssetKind::Image);
         assert_eq!(plan.referenced_by.len(), 2);
-        assert_eq!(plan.referenced_by[0].slug, "Photo Card");
+        assert_eq!(plan.referenced_by[0].slug, "Photo Element");
         assert_eq!(
             plan.referenced_by[0].reference_kinds,
             vec!["frontmatter_file".to_string()]
@@ -7240,10 +7240,10 @@ mod tests {
         let state = AppState::new();
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
         std::fs::write(vault.root().join("other.png"), b"image-bytes").unwrap();
-        persist_block(&conn, &vault, &article("Source Article", "Intro\n\n![[photo.png]]\n\nOutro"));
-        persist_block(&conn, &vault, &image("Photo Card", "photo.png"));
+        persist_element(&conn, &vault, &article("Source Article", "Intro\n\n![[photo.png]]\n\nOutro"));
+        persist_element(&conn, &vault, &image("Photo Element", "photo.png"));
         for index in 0..40 {
-            persist_block(
+            persist_element(
                 &conn,
                 &vault,
                 &article(&format!("Other {index}"), "Text\n\n![[other.png]]\n"),
@@ -7260,18 +7260,18 @@ mod tests {
             names.dedup();
             (reads.len(), names)
         };
-        let named = vec!["Photo Card.md".to_string(), "Source Article.md".to_string()];
+        let named = vec!["Photo Element.md".to_string(), "Source Article.md".to_string()];
 
         let plan = prepare_delete_media_asset_inner(&conn, &vault, "photo.png".to_string()).unwrap();
 
-        let slugs: Vec<&str> = plan.referenced_by.iter().map(|block| block.slug.as_str()).collect();
-        assert_eq!(slugs, ["Photo Card", "Source Article"]);
+        let slugs: Vec<&str> = plan.referenced_by.iter().map(|element| element.slug.as_str()).collect();
+        assert_eq!(slugs, ["Photo Element", "Source Article"]);
         assert_eq!(read_names(files::take_note_reads()), (2, named.clone()));
 
         let result =
             delete_media_asset_inner(&state, &conn, &vault, "photo.png".to_string()).unwrap();
 
-        assert_eq!(result.affected_slugs, ["Photo Card", "Source Article"]);
+        assert_eq!(result.affected_slugs, ["Photo Element", "Source Article"]);
         // Each note that names the file is read to plan its rewrite and once
         // more after the write, when it is indexed with its source stamp
         // (SPEC_THUMBNAILS.md, «Свои записи Mine»); no other note is read.
@@ -7287,8 +7287,8 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
-        persist_block(&conn, &vault, &article("Source Article", "Intro\n\n![[photo.png]]\n"));
-        let locked = vault.block_path("Locked");
+        persist_element(&conn, &vault, &article("Source Article", "Intro\n\n![[photo.png]]\n"));
+        let locked = vault.element_path("Locked");
         std::fs::write(&locked, "# Locked\n\nNothing about the photo.\n").unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
 
@@ -7297,7 +7297,7 @@ mod tests {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
 
         let plan = plan.unwrap();
-        let slugs: Vec<&str> = plan.referenced_by.iter().map(|block| block.slug.as_str()).collect();
+        let slugs: Vec<&str> = plan.referenced_by.iter().map(|element| element.slug.as_str()).collect();
         assert_eq!(slugs, ["Source Article"]);
         assert_eq!(deleted.unwrap().affected_slugs, ["Source Article"]);
         assert!(!vault.root().join("photo.png").exists());
@@ -7312,17 +7312,17 @@ mod tests {
     fn space_with_an_evicted_note(
         conn: &rusqlite::Connection,
         vault: &VaultLayout,
-        notes: &[Block],
+        notes: &[ElementFile],
     ) -> PathBuf {
         for note in notes {
-            persist_block(conn, vault, note);
+            persist_element(conn, vault, note);
         }
         for index in 0..5 {
-            persist_block(conn, vault, &article(&format!("Unrelated {index}"), "Plain text.\n"));
+            persist_element(conn, vault, &article(&format!("Unrelated {index}"), "Plain text.\n"));
         }
-        persist_block(conn, vault, &article("Evicted", "Nothing about any file.\n"));
+        persist_element(conn, vault, &article("Evicted", "Nothing about any file.\n"));
         crate::storage::reconcile::reconcile_vault(conn, vault).unwrap();
-        let evicted = vault.block_path("Evicted");
+        let evicted = vault.element_path("Evicted");
         crate::storage::cloud_files::test_seam::mark_offloaded(&evicted);
         files::take_note_reads();
         evicted
@@ -7339,14 +7339,14 @@ mod tests {
         names
     }
 
-    /// Н5, Е5.5: deleting a card with its media reads only the notes the
+    /// Н5, Е5.5: deleting an element with its media reads only the notes the
     /// index names as maybe using the media, never an evicted note that
-    /// names no such file. The live case of 13.10.2026: `mine card delete
+    /// names no such file. The live case of 13.10.2026: `mine element delete
     /// … --delete-unused-media` hung minutes reading `@neomechanica.md`.
     /// `Namesake` names a file of the same name in another folder: the index
     /// cannot tell, so it is read, and its text decides it uses another file.
     #[test]
-    fn deleting_a_card_with_its_media_reads_only_the_candidates() {
+    fn deleting_an_element_with_its_media_reads_only_the_candidates() {
         let (_root, _derived, vault, conn) = make_vault();
         std::fs::create_dir_all(vault.root().join("Other")).unwrap();
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
@@ -7362,7 +7362,7 @@ mod tests {
             ],
         );
 
-        let outcome = delete_block_inner(None, &conn, &vault, "Gone", Some(true), None).unwrap();
+        let outcome = delete_element_inner(None, &conn, &vault, "Gone", Some(true), None).unwrap();
 
         assert!(outcome.removed);
         assert!(!vault.root().join("photo.png").exists());
@@ -7385,7 +7385,7 @@ mod tests {
         );
 
         let outcome =
-            delete_blocks_inner(None, &conn, &vault, vec!["One".into(), "Two".into()], true, None)
+            delete_elements_inner(None, &conn, &vault, vec!["One".into(), "Two".into()], true, None)
                 .unwrap();
 
         assert_eq!(outcome.removed, 2);
@@ -7394,10 +7394,10 @@ mod tests {
         assert!(notes_read().is_empty());
     }
 
-    /// Н5, Е5.5: renaming a card reads the card and the notes the index
+    /// Н5, Е5.5: renaming an element reads the element and the notes the index
     /// names as maybe linking to it or to its media, nothing else.
     #[test]
-    fn renaming_a_card_reads_only_the_candidates() {
+    fn renaming_an_element_reads_only_the_candidates() {
         let (_root, _derived, vault, conn) = make_vault();
         std::fs::write(vault.root().join("Old (image 1).jpg"), b"img").unwrap();
         let evicted = space_with_an_evicted_note(
@@ -7409,9 +7409,9 @@ mod tests {
             ],
         );
 
-        rename_block_file_inner(None, &conn, &vault, "Old", "New").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Old", "New").unwrap();
 
-        assert!(std::fs::read_to_string(vault.block_path("Reference"))
+        assert!(std::fs::read_to_string(vault.element_path("Reference"))
             .unwrap()
             .contains("[[New]]"));
         assert!(vault.root().join("New (image 1).jpg").exists());
@@ -7435,17 +7435,17 @@ mod tests {
         rename_media_asset_inner(&state, &conn, &vault, "photo.png".into(), "picture".into())
             .unwrap();
 
-        assert!(std::fs::read_to_string(vault.block_path("Shows"))
+        assert!(std::fs::read_to_string(vault.element_path("Shows"))
             .unwrap()
             .contains("picture.png"));
         assert_eq!(crate::storage::cloud_files::test_seam::reads_of(&evicted), 0);
         assert_eq!(notes_read(), ["Shows.md"]);
     }
 
-    /// Н5, Е5.5: a merge reads its cards and the notes that may link to
+    /// Н5, Е5.5: a merge reads its elements and the notes that may link to
     /// them, nothing else.
     #[test]
-    fn merging_cards_reads_only_the_candidates() {
+    fn merging_elements_reads_only_the_candidates() {
         let (_root, _derived, vault, conn) = make_vault();
         let evicted = space_with_an_evicted_note(
             &conn,
@@ -7457,16 +7457,16 @@ mod tests {
             ],
         );
 
-        let merged = merge_blocks_inner(None, &conn, &vault, vec!["First".into(), "Second".into()])
+        let merged = merge_elements_inner(None, &conn, &vault, vec!["First".into(), "Second".into()])
             .unwrap()
             .result
             .merged_slug;
 
-        assert!(!std::fs::read_to_string(vault.block_path("Linker"))
+        assert!(!std::fs::read_to_string(vault.element_path("Linker"))
             .unwrap()
             .contains("[[Second]]"));
         assert_eq!(crate::storage::cloud_files::test_seam::reads_of(&evicted), 0);
-        // The merged card is read back once written, as every written note.
+        // The merged element is read back once written, as every written note.
         let mut expected = vec![
             format!("{merged}.md"),
             "First.md".to_string(),
@@ -7479,55 +7479,55 @@ mod tests {
 
     /// SPEC_CLOUD_STORAGE.md, Х12: an action brings the index up to the
     /// files without reading a note iCloud took away. The live case of
-    /// 13.10.2026: `mine card delete … --delete-unused-media` on «Тест» read
+    /// 13.10.2026: `mine element delete … --delete-unused-media` on «Тест» read
     /// `Oct 15th! ⌨️.md`, a note the clipper saved while no pass read it, and
     /// waited for its download. `Arrived` stands for such a note (not in the
     /// index), `Edited` for one changed on another Mac since the last pass.
     /// The deletion leaves both to the background pass, which reads them.
     #[test]
-    fn deleting_a_card_with_its_media_never_reads_an_evicted_note_the_index_lacks() {
+    fn deleting_an_element_with_its_media_never_reads_an_evicted_note_the_index_lacks() {
         let (_root, _derived, vault, conn) = make_vault();
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
-        persist_block(&conn, &vault, &article("Gone", "![[photo.png]]\n"));
-        persist_block(&conn, &vault, &article("Edited", "Before.\n"));
+        persist_element(&conn, &vault, &article("Gone", "![[photo.png]]\n"));
+        persist_element(&conn, &vault, &article("Edited", "Before.\n"));
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let arrived = vault.block_path("Arrived");
+        let arrived = vault.element_path("Arrived");
         std::fs::write(&arrived, "# Arrived\n\nSaved by the clipper.\n").unwrap();
-        let edited = vault.block_path("Edited");
+        let edited = vault.element_path("Edited");
         std::fs::write(&edited, "# Edited\n\nChanged on another Mac, longer now.\n").unwrap();
         crate::storage::cloud_files::test_seam::mark_offloaded(&arrived);
         crate::storage::cloud_files::test_seam::mark_offloaded(&edited);
 
-        let outcome = delete_block_inner(None, &conn, &vault, "Gone", Some(true), None).unwrap();
+        let outcome = delete_element_inner(None, &conn, &vault, "Gone", Some(true), None).unwrap();
 
         assert!(outcome.removed);
         assert!(!vault.root().join("photo.png").exists());
         assert_eq!(crate::storage::cloud_files::test_seam::reads_of(&arrived), 0);
         assert_eq!(crate::storage::cloud_files::test_seam::reads_of(&edited), 0);
-        assert!(index::get_block(&conn, "Arrived").unwrap().is_none());
+        assert!(index::get_element(&conn, "Arrived").unwrap().is_none());
 
         // The background pass reads them, waiting for iCloud if it must.
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        assert!(index::get_block(&conn, "Arrived").unwrap().is_some());
-        assert!(index::get_block(&conn, "Edited").unwrap().unwrap().body.contains("longer now"));
+        assert!(index::get_element(&conn, "Arrived").unwrap().is_some());
+        assert!(index::get_element(&conn, "Edited").unwrap().unwrap().body.contains("longer now"));
     }
 
     /// Х12: every action that brings the index up to the files before it
     /// acts leaves unread a note iCloud took away that the index lacks: the
-    /// group deletion with media, renaming a card, a merge, renaming and
+    /// group deletion with media, renaming an element, a merge, renaming and
     /// deleting a media file, renaming a collection, deleting orphans.
     #[test]
     fn no_action_reads_an_evicted_note_the_index_lacks() {
         type Action = fn(&rusqlite::Connection, &VaultLayout);
         let actions: [(&str, Action); 7] = [
             ("group deletion with media", |conn, vault| {
-                delete_blocks_inner(None, conn, vault, vec!["Gone".into()], true, None).unwrap();
+                delete_elements_inner(None, conn, vault, vec!["Gone".into()], true, None).unwrap();
             }),
-            ("card rename", |conn, vault| {
-                rename_block_file_inner(None, conn, vault, "Kept", "Renamed").unwrap();
+            ("element rename", |conn, vault| {
+                rename_element_file_inner(None, conn, vault, "Kept", "Renamed").unwrap();
             }),
             ("merge", |conn, vault| {
-                merge_blocks_inner(None, conn, vault, vec!["Kept".into(), "Gone".into()]).unwrap();
+                merge_elements_inner(None, conn, vault, vec!["Kept".into(), "Gone".into()]).unwrap();
             }),
             ("media rename", |conn, vault| {
                 rename_media_asset_inner(&AppState::new(), conn, vault, "photo.png".into(), "picture".into())
@@ -7552,11 +7552,11 @@ mod tests {
             let (_root, _derived, vault, conn) = make_vault();
             std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
             std::fs::write(vault.root().join("lonely.jpg"), b"lonely-bytes").unwrap();
-            persist_block(&conn, &vault, &article("Gone", "![[photo.png]]\n"));
-            persist_block(&conn, &vault, &article("Kept", "Plain.\n"));
+            persist_element(&conn, &vault, &article("Gone", "![[photo.png]]\n"));
+            persist_element(&conn, &vault, &article("Kept", "Plain.\n"));
             collection_page(&conn, &vault, "Art");
             crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-            let arrived = vault.block_path("Arrived");
+            let arrived = vault.element_path("Arrived");
             std::fs::write(&arrived, "# Arrived\n\nSaved on another Mac.\n").unwrap();
             crate::storage::cloud_files::test_seam::mark_offloaded(&arrived);
 
@@ -7585,11 +7585,11 @@ mod tests {
         let vault = VaultLayout::with_derived_root(root.clone(), derived);
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
-        persist_block(&conn, &vault, &article("Gone", "![[photo.png]]\n"));
+        persist_element(&conn, &vault, &article("Gone", "![[photo.png]]\n"));
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         crate::storage::cloud_files::test_seam::mark_offloaded(&identity);
 
-        let outcome = delete_block_inner(None, &conn, &vault, "Gone", Some(true), None).unwrap();
+        let outcome = delete_element_inner(None, &conn, &vault, "Gone", Some(true), None).unwrap();
 
         assert!(outcome.removed);
         assert_eq!(crate::storage::cloud_files::test_seam::reads_of(&identity), 0);
@@ -7605,9 +7605,9 @@ mod tests {
         use std::sync::mpsc;
         use std::time::Duration;
         let (_root, _derived, vault, conn) = make_vault();
-        persist_block(&conn, &vault, &article("Kept", "Plain.\n"));
+        persist_element(&conn, &vault, &article("Kept", "Plain.\n"));
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let arrived = vault.block_path("Arrived");
+        let arrived = vault.element_path("Arrived");
         std::fs::write(&arrived, "# Arrived\n").unwrap();
         crate::storage::cloud_files::test_seam::mark_offloaded(&arrived);
         let download = crate::storage::cloud_files::test_seam::hold_reads_of(&arrived);
@@ -7637,26 +7637,26 @@ mod tests {
             matches!(action_result, Ok(Ok(()))),
             "the action waited behind the download: {action_result:?}"
         );
-        assert!(index::get_block(&conn, "Arrived").unwrap().is_some());
+        assert!(index::get_element(&conn, "Arrived").unwrap().is_some());
     }
 
-    /// Е5.6: a canvas that shows a card's media uses it: deleting the card
+    /// Е5.6: a canvas that shows an element's media uses it: deleting the element
     /// with its media leaves that file, and the window does not offer it.
     #[test]
-    fn deleting_a_card_keeps_media_a_canvas_shows() {
+    fn deleting_an_element_keeps_media_a_canvas_shows() {
         let (_root, _derived, vault, conn) = make_vault();
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
-        persist_block(&conn, &vault, &article("Gone", "![[photo.png]]\n"));
+        persist_element(&conn, &vault, &article("Gone", "![[photo.png]]\n"));
         std::fs::write(
             vault.root().join("Board.canvas"),
             r#"{"nodes":[{"id":"a","type":"file","file":"photo.png"}]}"#,
         )
         .unwrap();
 
-        let plan = build_delete_block_plan_from_index(&conn, &vault, "Gone").unwrap();
+        let plan = build_delete_element_plan_from_index(&conn, &vault, "Gone").unwrap();
         assert!(plan.unused_media.is_empty(), "{:?}", media_paths(&plan.unused_media));
 
-        let outcome = delete_block_inner(None, &conn, &vault, "Gone", Some(true), None).unwrap();
+        let outcome = delete_element_inner(None, &conn, &vault, "Gone", Some(true), None).unwrap();
 
         assert!(vault.root().join("photo.png").exists());
         assert_eq!(
@@ -7709,7 +7709,7 @@ mod tests {
     fn prepare_delete_media_asset_inner_accepts_partial_frontmatter_without_type() {
         let (_root, _derived, vault, conn) = make_vault();
         std::fs::write(
-            vault.block_path("Partial Note"),
+            vault.element_path("Partial Note"),
             "---\nsaved_at: 2026-05-05T22:28:06Z\n---\n# Partial Note\n\n![[photo.png]]\n",
         )
         .unwrap();
@@ -7726,13 +7726,13 @@ mod tests {
     }
 
     #[test]
-    fn delete_media_asset_inner_deletes_file_and_cleans_card_references() {
+    fn delete_media_asset_inner_deletes_file_and_cleans_element_references() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let source = article("Source Article", "Intro\n\n![[photo.png]]\n\nOutro");
-        let media = image("Photo Card", "photo.png");
-        persist_block(&conn, &vault, &source);
-        persist_block(&conn, &vault, &media);
+        let media = image("Photo Element", "photo.png");
+        persist_element(&conn, &vault, &source);
+        persist_element(&conn, &vault, &media);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
 
         let result =
@@ -7743,20 +7743,20 @@ mod tests {
         assert!(result
             .affected_slugs
             .contains(&"Source Article".to_string()));
-        assert!(result.affected_slugs.contains(&"Photo Card".to_string()));
+        assert!(result.affected_slugs.contains(&"Photo Element".to_string()));
         assert!(!vault.root().join("photo.png").exists());
-        assert!(vault.block_path("Source Article").exists());
-        assert!(vault.block_path("Photo Card").exists());
+        assert!(vault.element_path("Source Article").exists());
+        assert!(vault.element_path("Photo Element").exists());
 
         let (_, source_content) =
-            files::read_block_file(&vault, &vault.block_path("Source Article")).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
         assert!(!source_content.contains("![[photo.png]]"));
         assert!(source_content.contains("Intro"));
         assert!(source_content.contains("Outro"));
 
         let (_, media_content) =
-            files::read_block_file(&vault, &vault.block_path("Photo Card")).unwrap();
-        let parsed = crate::domain::block::parse_block("Photo Card", &media_content).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Photo Element")).unwrap();
+        let parsed = crate::domain::element::parse_element("Photo Element", &media_content).unwrap();
         assert_eq!(parsed.frontmatter.file.as_deref(), None);
         assert!(parsed.body.is_empty());
     }
@@ -7766,15 +7766,15 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let source = article("Source Article", "Intro\n\n![[photo.png]]\n\nOutro");
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
         // The deletion brings the index up to the files first; with nothing
         // left to bring, the trigger hits the deletion's own index write.
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let markdown = std::fs::read(vault.block_path("Source Article")).unwrap();
+        let markdown = std::fs::read(vault.element_path("Source Article")).unwrap();
         conn.execute_batch(
             "CREATE TRIGGER fail_media_delete_index
-             BEFORE UPDATE ON blocks
+             BEFORE UPDATE ON elements
              WHEN OLD.slug = 'Source Article'
              BEGIN
                  SELECT RAISE(FAIL, 'injected media delete failure');
@@ -7791,11 +7791,11 @@ mod tests {
             b"image-bytes"
         );
         assert_eq!(
-            std::fs::read(vault.block_path("Source Article")).unwrap(),
+            std::fs::read(vault.element_path("Source Article")).unwrap(),
             markdown
         );
         assert_eq!(
-            index::get_block(&conn, "Source Article")
+            index::get_element(&conn, "Source Article")
                 .unwrap()
                 .unwrap()
                 .body,
@@ -7808,7 +7808,7 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         std::fs::write(
-            vault.block_path("CleanShot 2026 05 05 at 19.17.00@2x"),
+            vault.element_path("CleanShot 2026 05 05 at 19.17.00@2x"),
             "---\nsaved_at: 2026-05-05T22:28:06Z\n---\n# Screenshot note\n\nNo matching media here.\n",
         )
         .unwrap();
@@ -7821,7 +7821,7 @@ mod tests {
         assert!(result.affected_slugs.is_empty());
         assert!(!vault.root().join("photo.png").exists());
         assert!(vault
-            .block_path("CleanShot 2026 05 05 at 19.17.00@2x")
+            .element_path("CleanShot 2026 05 05 at 19.17.00@2x")
             .exists());
     }
 
@@ -7830,7 +7830,7 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         std::fs::write(
-            vault.block_path("Partial Note"),
+            vault.element_path("Partial Note"),
             "---\nsaved_at: 2026-05-05T22:28:06Z\n---\n# Partial Note\n\nNo matching media here.\n",
         )
         .unwrap();
@@ -7855,18 +7855,18 @@ mod tests {
         );
     }
 
-    fn youtube_card(slug: &str, poster: &str) -> Block {
-        let mut block = article(slug, "# Film\n\nTranscript stays.");
-        block.frontmatter.url = Some("https://www.youtube.com/watch?v=9KDDhAOyv9k".to_string());
-        block.frontmatter.thumbnail = Some(poster.to_string());
-        block
+    fn youtube_element(slug: &str, poster: &str) -> ElementFile {
+        let mut element = article(slug, "# Film\n\nTranscript stays.");
+        element.frontmatter.url = Some("https://www.youtube.com/watch?v=9KDDhAOyv9k".to_string());
+        element.frontmatter.thumbnail = Some(poster.to_string());
+        element
     }
 
     #[test]
     fn delete_source_video_inner_clears_link_and_deletes_unshared_poster() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         std::fs::write(vault.root().join("poster.jpg"), b"poster-bytes").unwrap();
 
         let result = delete_source_video_inner(&state, &conn, &vault, "Film").unwrap();
@@ -7874,8 +7874,8 @@ mod tests {
         assert_eq!(result.media_ref, "poster.jpg");
         assert_eq!(result.affected_slugs, vec!["Film".to_string()]);
         assert!(!vault.root().join("poster.jpg").exists());
-        let (_, content) = files::read_block_file(&vault, &vault.block_path("Film")).unwrap();
-        let parsed = crate::domain::block::parse_block("Film", &content).unwrap();
+        let (_, content) = files::read_element_file(&vault, &vault.element_path("Film")).unwrap();
+        let parsed = crate::domain::element::parse_element("Film", &content).unwrap();
         assert!(parsed.frontmatter.url.is_none());
         assert!(parsed.frontmatter.thumbnail.is_none());
         assert_eq!(parsed.frontmatter.tags, vec!["notes".to_string()]);
@@ -7883,22 +7883,22 @@ mod tests {
     }
 
     #[test]
-    fn delete_source_video_inner_keeps_a_poster_another_card_shows() {
+    fn delete_source_video_inner_keeps_a_poster_another_element_shows() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
-        persist_block(&conn, &vault, &image("Poster Card", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
+        persist_element(&conn, &vault, &image("Poster Element", "poster.jpg"));
         std::fs::write(vault.root().join("poster.jpg"), b"poster-bytes").unwrap();
 
         let result = delete_source_video_inner(&state, &conn, &vault, "Film").unwrap();
 
         assert_eq!(result.media_ref, "");
         assert_eq!(std::fs::read(vault.root().join("poster.jpg")).unwrap(), b"poster-bytes");
-        let (_, content) = files::read_block_file(&vault, &vault.block_path("Film")).unwrap();
-        let parsed = crate::domain::block::parse_block("Film", &content).unwrap();
+        let (_, content) = files::read_element_file(&vault, &vault.element_path("Film")).unwrap();
+        let parsed = crate::domain::element::parse_element("Film", &content).unwrap();
         assert!(parsed.frontmatter.url.is_none());
         assert!(parsed.frontmatter.thumbnail.is_none());
-        let (_, other) = files::read_block_file(&vault, &vault.block_path("Poster Card")).unwrap();
+        let (_, other) = files::read_element_file(&vault, &vault.element_path("Poster Element")).unwrap();
         assert!(other.contains("poster.jpg"));
     }
 
@@ -7906,7 +7906,7 @@ mod tests {
     fn attach_downloaded_source_video_inner_moves_the_file_in_and_links_it() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         std::fs::write(vault.root().join("poster.jpg"), b"poster-bytes").unwrap();
         std::fs::write(vault.root().join("Film.mp4"), b"someone else's file").unwrap();
         let staging = tempfile::tempdir().unwrap();
@@ -7923,25 +7923,25 @@ mod tests {
         assert_eq!(std::fs::read(&published).unwrap(), b"video-bytes");
         assert_ne!(result.media_ref, "Film.mp4", "an existing file keeps its name");
         assert_eq!(std::fs::read(vault.root().join("Film.mp4")).unwrap(), b"someone else's file");
-        let (_, content) = files::read_block_file(&vault, &vault.block_path("Film")).unwrap();
-        let parsed = crate::domain::block::parse_block("Film", &content).unwrap();
+        let (_, content) = files::read_element_file(&vault, &vault.element_path("Film")).unwrap();
+        let parsed = crate::domain::element::parse_element("Film", &content).unwrap();
         assert!(parsed.frontmatter.file.is_none(), "the video is an embed, as a saved post's video is");
         let file_name = Path::new(&result.media_ref).file_name().unwrap().to_str().unwrap();
         assert_eq!(parsed.body, format!("# Film\n\n![[{file_name}]]\n\nTranscript stays."));
         assert!(parsed.frontmatter.url.is_some(), "the source link stays");
 
-        // The feed sees a video poster and can autoplay the card.
-        let indexed = index::get_block(&conn, "Film").unwrap().unwrap();
+        // The feed sees a video poster and can autoplay the element.
+        let indexed = index::get_element(&conn, "Film").unwrap().unwrap();
         assert!(indexed.preview_manifest.as_deref().unwrap_or("").contains("\"kind\":\"video_poster\""), "{:?}", indexed.preview_manifest);
     }
 
     #[test]
-    fn attach_downloaded_source_video_inner_refuses_a_card_that_already_has_a_video() {
+    fn attach_downloaded_source_video_inner_refuses_an_element_that_already_has_a_video() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        let mut card = youtube_card("Film", "poster.jpg");
-        card.body = "# Film\n\n![[clip.mp4]]\n\nTranscript stays.".to_string();
-        persist_block(&conn, &vault, &card);
+        let mut element = youtube_element("Film", "poster.jpg");
+        element.body = "# Film\n\n![[clip.mp4]]\n\nTranscript stays.".to_string();
+        persist_element(&conn, &vault, &element);
         let staging = tempfile::tempdir().unwrap();
         let downloaded = staging.path().join("joined.mp4");
         std::fs::write(&downloaded, b"video-bytes").unwrap();
@@ -7964,10 +7964,10 @@ mod tests {
     }
 
     #[test]
-    fn attach_downloaded_source_video_inner_refuses_a_card_that_changed_video() {
+    fn attach_downloaded_source_video_inner_refuses_an_element_that_changed_video() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         let staging = tempfile::tempdir().unwrap();
         let downloaded = staging.path().join("joined.mp4");
         std::fs::write(&downloaded, b"video-bytes").unwrap();
@@ -7978,65 +7978,65 @@ mod tests {
 
         assert!(matches!(error, MediaAssetActionError::InvalidMediaRef { .. }));
         assert!(downloaded.exists(), "the download is left for the job to clean up");
-        let (_, content) = files::read_block_file(&vault, &vault.block_path("Film")).unwrap();
+        let (_, content) = files::read_element_file(&vault, &vault.element_path("Film")).unwrap();
         assert!(!content.contains(".mp4"));
     }
 
     #[test]
-    fn delete_source_video_inner_refuses_a_card_without_a_source_video() {
+    fn delete_source_video_inner_refuses_an_element_without_a_source_video() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let plain = article("Plain", "Body");
-        persist_block(&conn, &vault, &plain);
+        persist_element(&conn, &vault, &plain);
 
         let error = delete_source_video_inner(&state, &conn, &vault, "Plain").unwrap_err();
 
         assert!(matches!(error, MediaAssetActionError::InvalidMediaRef { .. }));
-        let (_, content) = files::read_block_file(&vault, &vault.block_path("Plain")).unwrap();
+        let (_, content) = files::read_element_file(&vault, &vault.element_path("Plain")).unwrap();
         assert!(content.contains("https://example.com/article"));
     }
 
     #[test]
-    fn remove_media_asset_from_card_inner_removes_frontmatter_file_without_deleting_media() {
+    fn remove_media_asset_from_element_inner_removes_frontmatter_file_without_deleting_media() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        let media = image("Photo Card", "photo.png");
-        persist_block(&conn, &vault, &media);
+        let media = image("Photo Element", "photo.png");
+        persist_element(&conn, &vault, &media);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
 
-        let result = remove_media_asset_from_card_inner(
+        let result = remove_media_asset_from_element_inner(
             &state,
             &conn,
             &vault,
             "photo.png".to_string(),
-            "Photo Card".to_string(),
+            "Photo Element".to_string(),
             "frontmatter_file".to_string(),
             None,
         )
         .unwrap();
 
         assert_eq!(result.media_ref, "photo.png");
-        assert_eq!(result.affected_slugs, vec!["Photo Card".to_string()]);
+        assert_eq!(result.affected_slugs, vec!["Photo Element".to_string()]);
         assert_eq!(
             std::fs::read(vault.root().join("photo.png")).unwrap(),
             b"image-bytes"
         );
 
-        let (_, content) = files::read_block_file(&vault, &vault.block_path("Photo Card")).unwrap();
-        let parsed = crate::domain::block::parse_block("Photo Card", &content).unwrap();
+        let (_, content) = files::read_element_file(&vault, &vault.element_path("Photo Element")).unwrap();
+        let parsed = crate::domain::element::parse_element("Photo Element", &content).unwrap();
         assert!(parsed.frontmatter.file.is_none());
         assert!(parsed.body.is_empty());
     }
 
     #[test]
-    fn remove_media_asset_from_card_inner_removes_body_embed_without_deleting_media() {
+    fn remove_media_asset_from_element_inner_removes_body_embed_without_deleting_media() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let source = article("Source Article", "Intro\n\n![[photo.png]]\n\nOutro");
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
 
-        let result = remove_media_asset_from_card_inner(
+        let result = remove_media_asset_from_element_inner(
             &state,
             &conn,
             &vault,
@@ -8055,24 +8055,24 @@ mod tests {
         );
 
         let (_, content) =
-            files::read_block_file(&vault, &vault.block_path("Source Article")).unwrap();
-        let parsed = crate::domain::block::parse_block("Source Article", &content).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
+        let parsed = crate::domain::element::parse_element("Source Article", &content).unwrap();
         assert_eq!(parsed.body, "Intro\n\nOutro");
     }
 
     #[test]
-    fn remove_media_asset_from_card_inner_removes_only_one_duplicate_body_embed() {
+    fn remove_media_asset_from_element_inner_removes_only_one_duplicate_body_embed() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let source = article(
             "Source Article",
             "First\n\n![[photo.png]]\n\nMiddle\n\n![[photo.png]]\n\nLast",
         );
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
 
         // Remove only the second of two identical embeds.
-        let result = remove_media_asset_from_card_inner(
+        let result = remove_media_asset_from_element_inner(
             &state,
             &conn,
             &vault,
@@ -8085,8 +8085,8 @@ mod tests {
 
         assert_eq!(result.affected_slugs, vec!["Source Article".to_string()]);
         let (_, content) =
-            files::read_block_file(&vault, &vault.block_path("Source Article")).unwrap();
-        let parsed = crate::domain::block::parse_block("Source Article", &content).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
+        let parsed = crate::domain::element::parse_element("Source Article", &content).unwrap();
         // One identical embed remains; the media file is untouched.
         assert_eq!(parsed.body.matches("![[photo.png]]").count(), 1);
         assert!(vault.root().join("photo.png").exists());
@@ -8122,99 +8122,99 @@ mod tests {
             for name in [file, "other.jpg"] {
                 std::fs::write(vault.root().join(name), b"image-bytes").unwrap();
             }
-            write_note(&vault, "Card", body);
+            write_note(&vault, "Element", body);
             crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-            remove_media_asset_from_card_inner(
+            remove_media_asset_from_element_inner(
                 &state,
                 &conn,
                 &vault,
                 file.to_string(),
-                "Card".to_string(),
+                "Element".to_string(),
                 "body_embed".to_string(),
                 Some(opener),
             )
             .unwrap_or_else(|error| panic!("{body}: {error}"));
 
-            assert_eq!(read_note(&vault, "Card"), expected, "{body}");
+            assert_eq!(read_note(&vault, "Element"), expected, "{body}");
             assert!(vault.root().join(file).is_file());
         }
     }
 
-    /// Г1.4: an index that no longer names an image of that file (the card
+    /// Г1.4: an index that no longer names an image of that file (the element
     /// changed after it was shown) removes nothing.
     #[test]
-    fn removing_an_image_the_card_no_longer_has_there_changes_nothing() {
+    fn removing_an_image_the_element_no_longer_has_there_changes_nothing() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         for name in ["p.jpg", "other.jpg"] {
             std::fs::write(vault.root().join(name), b"image-bytes").unwrap();
         }
         let body = "![o](other.jpg)\n\n![a](p.jpg)\n";
-        write_note(&vault, "Card", body);
+        write_note(&vault, "Element", body);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         for opener in [0, 5] {
-            let error = remove_media_asset_from_card_inner(
+            let error = remove_media_asset_from_element_inner(
                 &state,
                 &conn,
                 &vault,
                 "p.jpg".to_string(),
-                "Card".to_string(),
+                "Element".to_string(),
                 "body_embed".to_string(),
                 Some(opener),
             )
             .unwrap_err();
             assert!(matches!(error, MediaAssetActionError::InvalidMediaRef { .. }), "{error}");
-            assert_eq!(read_note(&vault, "Card"), body);
+            assert_eq!(read_note(&vault, "Element"), body);
         }
     }
 
     /// Д2.5: a body written with code examples of the image, fenced,
     /// indented and fenced right after a list marker, around two real
     /// references.
-    const CARD_WITH_CODE_EXAMPLES: &str = "Real ![x](p.jpg) here.\n\n    ![x](p.jpg) indented\n\n```\n![x](p.jpg)\n```\n\n- ```md\n  ![x](p.jpg)\n  ```\n  Item ![[p.jpg|alt]] end.\n";
+    const ELEMENT_WITH_CODE_EXAMPLES: &str = "Real ![x](p.jpg) here.\n\n    ![x](p.jpg) indented\n\n```\n![x](p.jpg)\n```\n\n- ```md\n  ![x](p.jpg)\n  ```\n  Item ![[p.jpg|alt]] end.\n";
 
-    /// `CARD_WITH_CODE_EXAMPLES` without its two real references.
-    const CARD_WITHOUT_REFERENCES: &str = "Real  here.\n\n    ![x](p.jpg) indented\n\n```\n![x](p.jpg)\n```\n\n- ```md\n  ![x](p.jpg)\n  ```\n  Item  end.\n";
+    /// `ELEMENT_WITH_CODE_EXAMPLES` without its two real references.
+    const ELEMENT_WITHOUT_REFERENCES: &str = "Real  here.\n\n    ![x](p.jpg) indented\n\n```\n![x](p.jpg)\n```\n\n- ```md\n  ![x](p.jpg)\n  ```\n  Item  end.\n";
 
-    /// Д2.5: removing a media from a card removes its references and keeps
+    /// Д2.5: removing a media from an element removes its references and keeps
     /// every code example byte for byte.
     #[test]
-    fn removing_media_from_a_card_keeps_code_examples() {
+    fn removing_media_from_an_element_keeps_code_examples() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         std::fs::write(vault.root().join("p.jpg"), b"image-bytes").unwrap();
-        write_note(&vault, "Card", CARD_WITH_CODE_EXAMPLES);
+        write_note(&vault, "Element", ELEMENT_WITH_CODE_EXAMPLES);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        remove_media_asset_from_card_inner(
+        remove_media_asset_from_element_inner(
             &state,
             &conn,
             &vault,
             "p.jpg".to_string(),
-            "Card".to_string(),
+            "Element".to_string(),
             "body_embed".to_string(),
             None,
         )
         .unwrap();
 
-        assert_eq!(read_note(&vault, "Card"), CARD_WITHOUT_REFERENCES);
+        assert_eq!(read_note(&vault, "Element"), ELEMENT_WITHOUT_REFERENCES);
     }
 
-    /// Д2.5: deleting a media removes its references from every card and
+    /// Д2.5: deleting a media removes its references from every element and
     /// keeps every code example byte for byte.
     #[test]
     fn deleting_media_keeps_code_examples() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         std::fs::write(vault.root().join("p.jpg"), b"image-bytes").unwrap();
-        write_note(&vault, "Card", CARD_WITH_CODE_EXAMPLES);
+        write_note(&vault, "Element", ELEMENT_WITH_CODE_EXAMPLES);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         delete_media_asset_inner(&state, &conn, &vault, "p.jpg".to_string()).unwrap();
 
-        assert_eq!(read_note(&vault, "Card"), CARD_WITHOUT_REFERENCES);
+        assert_eq!(read_note(&vault, "Element"), ELEMENT_WITHOUT_REFERENCES);
     }
 
     /// Д2.5, Г1.4: the opener counts every `![`, code included, as the
@@ -8225,15 +8225,15 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         std::fs::write(vault.root().join("p.jpg"), b"image-bytes").unwrap();
-        write_note(&vault, "Card", CARD_WITH_CODE_EXAMPLES);
+        write_note(&vault, "Element", ELEMENT_WITH_CODE_EXAMPLES);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         let remove_at = |opener| {
-            remove_media_asset_from_card_inner(
+            remove_media_asset_from_element_inner(
                 &state,
                 &conn,
                 &vault,
                 "p.jpg".to_string(),
-                "Card".to_string(),
+                "Element".to_string(),
                 "body_embed".to_string(),
                 Some(opener),
             )
@@ -8242,31 +8242,31 @@ mod tests {
         for opener in 1..4 {
             let error = remove_at(opener).unwrap_err();
             assert!(matches!(error, MediaAssetActionError::InvalidMediaRef { .. }), "{error}");
-            assert_eq!(read_note(&vault, "Card"), CARD_WITH_CODE_EXAMPLES);
+            assert_eq!(read_note(&vault, "Element"), ELEMENT_WITH_CODE_EXAMPLES);
         }
         remove_at(4).unwrap();
         assert_eq!(
-            read_note(&vault, "Card"),
-            CARD_WITH_CODE_EXAMPLES.replacen("Item ![[p.jpg|alt]] end.", "Item  end.", 1)
+            read_note(&vault, "Element"),
+            ELEMENT_WITH_CODE_EXAMPLES.replacen("Item ![[p.jpg|alt]] end.", "Item  end.", 1)
         );
     }
 
     #[test]
-    fn delete_plan_keeps_media_referenced_by_another_block() {
+    fn delete_plan_keeps_media_referenced_by_another_element() {
         let (_root, _derived, vault, conn) = make_vault();
-        persist_block(
+        persist_element(
             &conn,
             &vault,
             &article("Source Article", "Intro\n\n![[photo.png]]\n\nOutro"),
         );
-        persist_block(
+        persist_element(
             &conn,
             &vault,
             &article("Other Article", "Still uses ![[photo.png]]."),
         );
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
 
-        let plan = build_delete_block_plan(&conn, &vault, "Source Article").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Source Article").unwrap();
 
         assert!(plan.unused_media.is_empty());
         assert_eq!(plan.shared_media.len(), 1);
@@ -8281,12 +8281,12 @@ mod tests {
     fn delete_plan_splits_unused_and_shared_embedded_media() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        persist_block(
+        persist_element(
             &conn,
             &vault,
             &article("Source Article", "![[unused.png]]\n\n![[shared.png]]"),
         );
-        persist_block(
+        persist_element(
             &conn,
             &vault,
             &article("Other Article", "Still uses ![[shared.png]]."),
@@ -8294,63 +8294,63 @@ mod tests {
         std::fs::write(vault.root().join("unused.png"), b"unused").unwrap();
         std::fs::write(vault.root().join("shared.png"), b"shared").unwrap();
 
-        let plan = build_delete_block_plan(&conn, &vault, "Source Article").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Source Article").unwrap();
         assert_eq!(plan.unused_media.len(), 1);
         assert_eq!(plan.unused_media[0].path, "unused.png");
         assert_eq!(plan.shared_media.len(), 1);
         assert_eq!(plan.shared_media[0].path, "shared.png");
 
         assert!(
-            delete_block_inner(Some(&state), &conn, &vault, "Source Article", Some(true), None).unwrap().removed
+            delete_element_inner(Some(&state), &conn, &vault, "Source Article", Some(true), None).unwrap().removed
         );
 
-        assert!(!vault.block_path("Source Article").exists());
+        assert!(!vault.element_path("Source Article").exists());
         assert!(!vault.root().join("unused.png").exists());
         assert!(vault.root().join("shared.png").exists());
     }
 
-    /// Live case of 14.10.2026: a card macOS would not let Mine look at
+    /// Live case of 14.10.2026: an element macOS would not let Mine look at
     /// (iCloud Drive without access) passed for a file not there, so Delete
-    /// took its index row, answered done and left the file: the card went
+    /// took its index row, answered done and left the file: the element went
     /// and came back, and only the next press told the refusal. A file Mine
     /// cannot look at refuses the delete at the first press, with the file's
-    /// name and where to allow access; the card stays.
+    /// name and where to allow access; the element stays.
     #[test]
-    fn a_card_mine_cannot_look_at_refuses_the_delete_at_once() {
+    fn an_element_mine_cannot_look_at_refuses_the_delete_at_once() {
         use std::os::unix::fs::PermissionsExt;
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         std::fs::create_dir_all(vault.root().join("Locked")).unwrap();
-        persist_block(&conn, &vault, &article("Locked/Card", "Body"));
+        persist_element(&conn, &vault, &article("Locked/Element", "Body"));
         let folder = vault.root().join("Locked");
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
 
-        let single = delete_block_inner(Some(&state), &conn, &vault, "Locked/Card", Some(false), None);
-        let with_media = delete_block_inner(Some(&state), &conn, &vault, "Locked/Card", Some(true), Some(&[]));
+        let single = delete_element_inner(Some(&state), &conn, &vault, "Locked/Element", Some(false), None);
+        let with_media = delete_element_inner(Some(&state), &conn, &vault, "Locked/Element", Some(true), Some(&[]));
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        let expected = "Could not move “Card.md” to the Trash. Nothing was deleted.\nAllow Mine to access iCloud Drive in System Settings, Privacy & Security, Files and Folders.";
+        let expected = "Could not move “Element.md” to the Trash. Nothing was deleted.\nAllow Mine to access iCloud Drive in System Settings, Privacy & Security, Files and Folders.";
         match single {
             Err(CommandError::Internal(message)) => assert_eq!(message, expected),
             other => panic!("the delete passed for a file Mine cannot see: {other:?}"),
         }
         // With its media the delete first reads the space, and refuses there.
         assert!(with_media.is_err(), "{with_media:?}");
-        assert!(index::get_block(&conn, "Locked/Card").unwrap().is_some(), "the card left the feed");
-        assert!(vault.block_path("Locked/Card").exists());
+        assert!(index::get_element(&conn, "Locked/Element").unwrap().is_some(), "the element left the feed");
+        assert!(vault.element_path("Locked/Element").exists());
     }
 
     #[test]
-    fn delete_block_sql_failure_restores_markdown_media_and_index() {
+    fn delete_element_sql_failure_restores_markdown_media_and_index() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        persist_block(&conn, &vault, &article("Source Article", "![[unused.png]]"));
+        persist_element(&conn, &vault, &article("Source Article", "![[unused.png]]"));
         std::fs::write(vault.root().join("unused.png"), b"media-bytes").unwrap();
-        let markdown = std::fs::read(vault.block_path("Source Article")).unwrap();
+        let markdown = std::fs::read(vault.element_path("Source Article")).unwrap();
 
         conn.execute_batch(
-            "CREATE TRIGGER fail_block_delete
-             BEFORE DELETE ON blocks
+            "CREATE TRIGGER fail_element_delete
+             BEFORE DELETE ON elements
              WHEN OLD.slug = 'Source Article'
              BEGIN
                  SELECT RAISE(FAIL, 'injected delete failure');
@@ -8358,19 +8358,19 @@ mod tests {
         )
         .unwrap();
 
-        let error = delete_block_inner(Some(&state), &conn, &vault, "Source Article", Some(true), None)
+        let error = delete_element_inner(Some(&state), &conn, &vault, "Source Article", Some(true), None)
             .unwrap_err();
 
         assert!(matches!(error, CommandError::Internal(_)));
         assert_eq!(
-            std::fs::read(vault.block_path("Source Article")).unwrap(),
+            std::fs::read(vault.element_path("Source Article")).unwrap(),
             markdown
         );
         assert_eq!(
             std::fs::read(vault.root().join("unused.png")).unwrap(),
             b"media-bytes"
         );
-        assert!(index::get_block(&conn, "Source Article").unwrap().is_some());
+        assert!(index::get_element(&conn, "Source Article").unwrap().is_some());
         assert!(std::fs::read_dir(vault.root()).unwrap().all(|entry| {
             !entry
                 .unwrap()
@@ -8383,7 +8383,7 @@ mod tests {
     #[test]
     fn delete_plan_skips_invalid_indexed_slugs_instead_of_panicking() {
         let (_root, _derived, vault, conn) = make_vault();
-        persist_block(
+        persist_element(
             &conn,
             &vault,
             &article("Source Article", "Intro\n\n![[unused.png]]\n\nOutro"),
@@ -8391,7 +8391,7 @@ mod tests {
         std::fs::write(vault.root().join("unused.png"), b"unused").unwrap();
 
         conn.execute(
-            "INSERT INTO blocks (slug, block_type, title, saved_at, body)
+            "INSERT INTO elements (slug, frontmatter_type, title, saved_at, body)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             rusqlite::params![
                 "../corrupt",
@@ -8403,7 +8403,7 @@ mod tests {
         )
         .unwrap();
 
-        let plan = build_delete_block_plan(&conn, &vault, "Source Article").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Source Article").unwrap();
 
         assert_eq!(plan.unused_media.len(), 1);
         assert_eq!(plan.unused_media[0].path, "unused.png");
@@ -8419,7 +8419,7 @@ mod tests {
             "First paragraph with useful sentence.\n\nSecond paragraph.",
         );
         let body_hash = compute_body_hash(&source.body);
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
 
         let indexed = extract_text_selection_inner(
             &conn,
@@ -8434,7 +8434,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(indexed.block_type, BlockType::Article);
+        assert_eq!(indexed.frontmatter_type, FrontmatterType::Article);
         assert_eq!(indexed.body, "useful sentence");
         assert!(indexed.title.is_none());
         assert_eq!(indexed.tags, vec!["Quotes".to_string()]);
@@ -8442,20 +8442,20 @@ mod tests {
         assert_eq!(indexed.related_notes, vec!["Source Article"]);
 
         let (_, source_content) =
-            files::read_block_file(&vault, &vault.block_path("Source Article")).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
         assert!(source_content.contains("First paragraph with useful sentence. ^useful-sentence"));
 
         let (_, extracted_content) =
-            files::read_block_file(&vault, &vault.block_path(&indexed.slug)).unwrap();
+            files::read_element_file(&vault, &vault.element_path(&indexed.slug)).unwrap();
         let extracted =
-            crate::domain::block::parse_block(&indexed.slug, &extracted_content).unwrap();
+            crate::domain::element::parse_element(&indexed.slug, &extracted_content).unwrap();
         assert_eq!(
             extracted.frontmatter.related_notes,
             vec!["Source Article#^useful-sentence"]
         );
         assert!(extracted.frontmatter.title.is_none());
 
-        let source_after = index::get_block(&conn, "Source Article").unwrap().unwrap();
+        let source_after = index::get_element(&conn, "Source Article").unwrap().unwrap();
         assert_ne!(source_after.body_hash.as_deref(), Some(body_hash.as_str()));
     }
 
@@ -8473,26 +8473,26 @@ mod tests {
     }
 
     /// К7 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): every command that creates a
-    /// card straight into a collection refuses a collection without a page
+    /// element straight into a collection refuses a collection without a page
     /// with `CollectionNotFound`, before writing anything.
     #[test]
-    fn creating_a_card_into_a_collection_without_a_page_writes_nothing() {
+    fn creating_an_element_into_a_collection_without_a_page_writes_nothing() {
         let (_root, _derived, vault, conn) = make_vault();
         let source = article(
             "Source Article",
             "First paragraph with useful sentence.\n\n![[photo.png]]\n\nOutro",
         );
         let body_hash = compute_body_hash(&source.body);
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
         let before = space_snapshot(&vault);
         let pageless = || "Pageless".to_string();
 
-        let created = create_block_inner(
+        let created = create_element_inner(
             &conn,
             &vault,
-            CreateBlockParams {
-                block_type: "article".into(),
+            CreateElementParams {
+                frontmatter_type: "article".into(),
                 title: Some("New Note".into()),
                 url: None,
                 tags: vec![pageless()],
@@ -8505,7 +8505,7 @@ mod tests {
             "{created:?}"
         );
 
-        let asset = create_media_asset_card_inner(
+        let asset = create_media_asset_element_inner(
             &conn,
             &vault,
             "photo.png".to_string(),
@@ -8535,45 +8535,45 @@ mod tests {
 
         assert_eq!(space_snapshot(&vault), before, "a refused creation wrote a file");
         let notes: i64 = conn
-            .query_row("SELECT COUNT(*) FROM blocks", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM elements", [], |row| row.get(0))
             .unwrap();
         assert_eq!(notes, 1, "a refused creation reached the index");
     }
 
     /// К2 and «Что не меняется» (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): a merge
-    /// unites the cards' `Mine Collections` with the links whose names have
-    /// no page; the merged card shows only the collections with a page.
+    /// unites the elements' `Mine Collections` with the links whose names have
+    /// no page; the merged element shows only the collections with a page.
     #[test]
-    fn merging_cards_keeps_links_without_a_page() {
+    fn merging_elements_keeps_links_without_a_page() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "notes");
-        let mut first = article("First Card", "Alpha body");
+        let mut first = article("First Element", "Alpha body");
         first.frontmatter.tags = vec!["notes".to_string(), "Pageless".to_string()];
-        let mut second = article("Second Card", "Beta body");
+        let mut second = article("Second Element", "Beta body");
         second.frontmatter.tags = vec!["Elsewhere".to_string()];
-        persist_block(&conn, &vault, &first);
-        persist_block(&conn, &vault, &second);
+        persist_element(&conn, &vault, &first);
+        persist_element(&conn, &vault, &second);
 
-        let mutation = merge_blocks_inner(
+        let mutation = merge_elements_inner(
             None,
             &conn,
             &vault,
-            vec!["First Card".to_string(), "Second Card".to_string()],
+            vec!["First Element".to_string(), "Second Element".to_string()],
         )
         .unwrap();
 
-        let (_, merged) = files::read_block_file(
+        let (_, merged) = files::read_element_file(
             &vault,
-            &vault.block_path(&mutation.result.merged_slug),
+            &vault.element_path(&mutation.result.merged_slug),
         )
         .unwrap();
-        let merged = crate::domain::block::parse_block(&mutation.result.merged_slug, &merged).unwrap();
+        let merged = crate::domain::element::parse_element(&mutation.result.merged_slug, &merged).unwrap();
         assert_eq!(merged.frontmatter.tags, vec!["notes", "Pageless", "Elsewhere"]);
-        assert_eq!(mutation.result.block.tags, vec!["notes"]);
+        assert_eq!(mutation.result.element.tags, vec!["notes"]);
     }
 
     #[test]
-    fn extract_text_selection_inner_reuses_existing_block_id() {
+    fn extract_text_selection_inner_reuses_existing_obsidian_block_id() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Quotes");
         let source = article(
@@ -8581,7 +8581,7 @@ mod tests {
             "Paragraph with anchor. ^manual-anchor\n\nOther paragraph.",
         );
         let body_hash = compute_body_hash(&source.body);
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
 
         let indexed = extract_text_selection_inner(
             &conn,
@@ -8598,7 +8598,7 @@ mod tests {
 
         assert_eq!(indexed.related_notes, vec!["Source Article"]);
         let (_, source_content) =
-            files::read_block_file(&vault, &vault.block_path("Source Article")).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
         assert_eq!(source_content.matches("^manual-anchor").count(), 1);
     }
 
@@ -8607,7 +8607,7 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let source = article("Source Article", "First paragraph with useful sentence.");
         let body_hash = compute_body_hash(&source.body);
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
 
         let indexed = extract_text_selection_inner(
             &conn,
@@ -8633,7 +8633,7 @@ mod tests {
             "First paragraph with useful sentence.\n\nSecond paragraph.",
         );
         let body_hash = compute_body_hash(&source.body);
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
 
         let indexed = delete_text_selection_inner(
             &conn,
@@ -8650,7 +8650,7 @@ mod tests {
         assert_ne!(indexed.body_hash.as_deref(), Some(body_hash.as_str()));
 
         let (_, source_content) =
-            files::read_block_file(&vault, &vault.block_path("Source Article")).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
         assert!(source_content.contains("First paragraph with ."));
         assert!(!source_content.contains("useful sentence"));
     }
@@ -8660,16 +8660,16 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         let body = "![[Media/Камень.jpg]]\n\nAuthor: @test\n\nAuthor: @test";
         let source = article("Source", body);
-        persist_block(&conn, &vault, &source);
-        let path = vault.block_path("Source");
+        persist_element(&conn, &vault, &source);
+        let path = vault.element_path("Source");
         let before = std::fs::read_to_string(&path).unwrap();
         let start = body.rfind("Author:").unwrap();
         assert_eq!(
-            validated_source_block_range(body, start, body.len(), "Author: @test").unwrap(),
+            validated_source_markdown_block_range(body, start, body.len(), "Author: @test").unwrap(),
             (start, body.len())
         );
-        assert!(validated_source_block_range(body, 0, 0, "Author: @test").is_err());
-        assert!(validated_source_block_range(body, 1, 4, "Author: @test").is_err());
+        assert!(validated_source_markdown_block_range(body, 0, 0, "Author: @test").is_err());
+        assert!(validated_source_markdown_block_range(body, 1, 4, "Author: @test").is_err());
         let result = delete_text_selection_inner(
             &conn,
             &vault,
@@ -8689,8 +8689,8 @@ mod tests {
     fn selection_delete_rejects_changed_source_without_writing() {
         let (_root, _derived, vault, conn) = make_vault();
         let source = article("Source", "Текст **жирный** и [ссылка](https://example.org)");
-        persist_block(&conn, &vault, &source);
-        let path = vault.block_path("Source");
+        persist_element(&conn, &vault, &source);
+        let path = vault.element_path("Source");
         let before = std::fs::read(&path).unwrap();
         let error = delete_text_selection_inner(
             &conn,
@@ -8727,7 +8727,7 @@ mod tests {
             .map(|i| format!("![[image{i}.jpg]]"))
             .collect::<Vec<_>>()
             .join("\n\n");
-        persist_block(&conn, &vault, &article("Source", &body));
+        persist_element(&conn, &vault, &article("Source", &body));
         for i in 0..6 {
             let name = format!("image{i}.jpg");
             std::fs::write(vault.root().join("Media").join(&name), b"image").unwrap();
@@ -8746,7 +8746,7 @@ mod tests {
         for i in 0..5 {
             assert!(vault.root().join(format!("Media/image{i}.jpg")).exists());
         }
-        let remaining = std::fs::read_to_string(vault.block_path("Source")).unwrap();
+        let remaining = std::fs::read_to_string(vault.element_path("Source")).unwrap();
         assert!(!remaining.contains("![[image5.jpg]]"));
         assert!(remaining.contains("![[image4.jpg]]"));
     }
@@ -8782,7 +8782,7 @@ mod tests {
             "Alpha beta\nGamma delta.\n\nSecond paragraph.",
         );
         let body_hash = compute_body_hash(&source.body);
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
 
         let indexed = delete_text_selection_inner(
             &conn,
@@ -8798,10 +8798,10 @@ mod tests {
         assert_eq!(indexed.body, "Alpha  delta.\n\nSecond paragraph.");
     }
 
-    /// The merged card of 09.10.2026 byte for byte: card merge writes each
+    /// The merged element of 09.10.2026 byte for byte: element merge writes each
     /// section's `Source:` as a Markdown link, so the rendered text the reader
     /// selects (`x.com`) is not the text of the note (`[x.com](<…>)`).
-    const MERGED_WOOLROOL_NOTE: &str = "---\nurl: https://x.com/WoolRool/status/1983915769260839212\nsaved_at: 2026-10-09T18:45:39\nsource: card-merge\nauthor: \"@WoolRool\"\n---\n![[(1) WoolRool🔞 (@WoolRool) X.jpg]]\n\nSource: [x.com](<https://x.com/WoolRool/status/1983915769260839212>)\n\nAuthor: @WoolRool\n\n---\n\n![[@WoolRool (image 1).jpg]]\n\nSource: [x.com](<https://x.com/WoolRool/status/2026674550063157523>)\n\nAuthor: @WoolRool";
+    const MERGED_WOOLROOL_NOTE: &str = "---\nurl: https://x.com/WoolRool/status/1983915769260839212\nsaved_at: 2026-10-09T18:45:39\nsource: element-merge\nauthor: \"@WoolRool\"\n---\n![[(1) WoolRool🔞 (@WoolRool) X.jpg]]\n\nSource: [x.com](<https://x.com/WoolRool/status/1983915769260839212>)\n\nAuthor: @WoolRool\n\n---\n\n![[@WoolRool (image 1).jpg]]\n\nSource: [x.com](<https://x.com/WoolRool/status/2026674550063157523>)\n\nAuthor: @WoolRool";
     const MERGED_WOOLROOL_SLUG: &str = "Cards/(1) WoolRool🔞 (@WoolRool) X — merged";
 
     fn merged_woolrool_vault() -> (
@@ -8813,7 +8813,7 @@ mod tests {
     ) {
         let (root, derived, vault, conn) = make_vault();
         std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
-        std::fs::write(vault.block_path(MERGED_WOOLROOL_SLUG), MERGED_WOOLROOL_NOTE).unwrap();
+        std::fs::write(vault.element_path(MERGED_WOOLROOL_SLUG), MERGED_WOOLROOL_NOTE).unwrap();
         let parsed = parse_markdown_document(
             MERGED_WOOLROOL_SLUG,
             MERGED_WOOLROOL_NOTE,
@@ -8821,9 +8821,9 @@ mod tests {
         )
         .unwrap();
         // The hash the index holds for the user's note: the copy is exact.
-        assert_eq!(compute_body_hash(&parsed.block.body), "0add7b01f72bbf09");
-        index::upsert_block(&conn, &parsed.block, Some(vault.root())).unwrap();
-        (root, derived, vault, conn, parsed.block.body)
+        assert_eq!(compute_body_hash(&parsed.element.body), "0add7b01f72bbf09");
+        index::upsert_element(&conn, &parsed.element, Some(vault.root())).unwrap();
+        (root, derived, vault, conn, parsed.element.body)
     }
 
     /// Byte range of the `nth` line equal to or starting with `prefix`, the
@@ -8866,7 +8866,7 @@ mod tests {
             1,
         );
         assert_eq!(indexed.body, expected_body);
-        let after = std::fs::read_to_string(vault.block_path(MERGED_WOOLROOL_SLUG)).unwrap();
+        let after = std::fs::read_to_string(vault.element_path(MERGED_WOOLROOL_SLUG)).unwrap();
         assert_eq!(after, MERGED_WOOLROOL_NOTE.replacen(&body, &expected_body, 1));
     }
 
@@ -8922,9 +8922,9 @@ mod tests {
             "これは日本語の文章です。\n\nSecond paragraph.",
         );
         let body_hash = compute_body_hash(&source.body);
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
 
-        let source_first_block_end = "これは日本語の文章です。".len();
+        let source_first_markdown_block_end = "これは日本語の文章です。".len();
         let indexed = extract_text_selection_inner(
             &conn,
             &vault,
@@ -8932,7 +8932,7 @@ mod tests {
             "Quotes".to_string(),
             "文章".to_string(),
             0,
-            source_first_block_end,
+            source_first_markdown_block_end,
             body_hash,
             None,
         )
@@ -8942,7 +8942,7 @@ mod tests {
         assert_eq!(indexed.tags, vec!["Quotes".to_string()]);
 
         let (_, source_content) =
-            files::read_block_file(&vault, &vault.block_path("Source Article")).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
         assert!(source_content.contains("これは日本語の文章です。 ^selection"));
     }
 
@@ -8955,7 +8955,7 @@ mod tests {
             "コットンのように粗野な質感でもなく、ナイロンのような光沢感もない、周囲の環境に馴染むような控えめな質感が特徴のコットン・ナイロン。\n軽量でありながら適度にハリのある素材感は、着用した時のシルエット形成にも寄与している。 ^this-cot-2\n\nThis cotton-nylon blend is characterized by a subtle text.",
         );
         let body_hash = compute_body_hash(&source.body);
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
 
         let selected_text = "コットンのように粗野な質感でもなく、ナイロンのような光沢感もない、周囲の環境に馴染むような控えめな質感が特徴のコットン・ナイロン。 軽量でありながら適度にハリのある素材感は、着用した時のシルエット形成にも寄与している。 ^this-cot-2";
         let indexed = extract_text_selection_inner(
@@ -8975,7 +8975,7 @@ mod tests {
         assert_eq!(indexed.related_notes, vec!["Source Article"]);
 
         let (_, source_content) =
-            files::read_block_file(&vault, &vault.block_path("Source Article")).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
         assert_eq!(source_content.matches("^this-cot-2").count(), 1);
     }
 
@@ -8984,7 +8984,7 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Quotes");
         let source = article("Source Article", "Current body.");
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
 
         let err = extract_text_selection_inner(
             &conn,
@@ -9010,7 +9010,7 @@ mod tests {
         body_hash: &str,
         start: usize,
         end: usize,
-    ) -> Result<IndexedBlock, TextSelectionExtractError> {
+    ) -> Result<IndexedElement, TextSelectionExtractError> {
         extract_text_selection_inner(
             conn,
             vault,
@@ -9025,22 +9025,22 @@ mod tests {
         )
     }
 
-    /// The source note's body on disk and the extracted card's related notes.
-    fn extraction_result(vault: &VaultLayout, indexed: &IndexedBlock) -> (String, Vec<String>) {
-        let (_, source) = files::read_block_file(vault, &vault.block_path("Source Article")).unwrap();
-        let source = crate::domain::block::parse_block("Source Article", &source).unwrap();
-        let (_, extracted) = files::read_block_file(vault, &vault.block_path(&indexed.slug)).unwrap();
-        let extracted = crate::domain::block::parse_block(&indexed.slug, &extracted).unwrap();
+    /// The source note's body on disk and the extracted element's related notes.
+    fn extraction_result(vault: &VaultLayout, indexed: &IndexedElement) -> (String, Vec<String>) {
+        let (_, source) = files::read_element_file(vault, &vault.element_path("Source Article")).unwrap();
+        let source = crate::domain::element::parse_element("Source Article", &source).unwrap();
+        let (_, extracted) = files::read_element_file(vault, &vault.element_path(&indexed.slug)).unwrap();
+        let extracted = crate::domain::element::parse_element(&indexed.slug, &extracted).unwrap();
         (source.body, extracted.frontmatter.related_notes)
     }
 
     #[test]
-    fn extracting_a_source_range_keeps_its_markdown_and_anchors_its_first_block() {
+    fn extracting_a_source_range_keeps_its_markdown_and_anchors_its_first_markdown_block() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Quotes");
         let body = "Intro.\n\nText with **bold** and [[Other note]] inside.\n\nOutro.";
         let source = article("Source Article", body);
-        persist_block(&conn, &vault, &source);
+        persist_element(&conn, &vault, &source);
         let start = body.find("**bold**").unwrap();
         let end = body.find(" inside").unwrap();
 
@@ -9056,11 +9056,11 @@ mod tests {
     }
 
     #[test]
-    fn extracting_a_source_range_across_blocks_anchors_the_first() {
+    fn extracting_a_source_range_across_markdown_blocks_anchors_the_first() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Quotes");
         let body = "Alpha beta gamma.\n\nDelta epsilon.";
-        persist_block(&conn, &vault, &article("Source Article", body));
+        persist_element(&conn, &vault, &article("Source Article", body));
         let start = body.find("beta").unwrap();
         let end = body.find(" epsilon").unwrap();
 
@@ -9072,11 +9072,11 @@ mod tests {
     }
 
     #[test]
-    fn extracting_a_source_range_reuses_the_block_id_of_its_first_block() {
+    fn extracting_a_source_range_reuses_the_obsidian_block_id_of_its_first_markdown_block() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Quotes");
         let body = "Paragraph with anchor. ^manual-anchor\n\nOther paragraph.";
-        persist_block(&conn, &vault, &article("Source Article", body));
+        persist_element(&conn, &vault, &article("Source Article", body));
         let start = body.find("with").unwrap();
         let end = body.find(". ^").unwrap();
 
@@ -9089,11 +9089,11 @@ mod tests {
     }
 
     #[test]
-    fn a_source_range_starting_between_blocks_anchors_the_next_block() {
+    fn a_source_range_starting_between_markdown_blocks_anchors_the_next_markdown_block() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Quotes");
         let body = "First.\n\nSecond paragraph.";
-        persist_block(&conn, &vault, &article("Source Article", body));
+        persist_element(&conn, &vault, &article("Source Article", body));
         let start = body.find('\n').unwrap();
 
         let indexed =
@@ -9109,7 +9109,7 @@ mod tests {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Quotes");
         let body = "Привет мир.\n\n   \n\nКонец.";
-        persist_block(&conn, &vault, &article("Source Article", body));
+        persist_element(&conn, &vault, &article("Source Article", body));
         let hash = compute_body_hash(body);
         let before = space_snapshot(&vault);
         let blank = body.find("   ").unwrap();
@@ -9133,7 +9133,7 @@ mod tests {
     }
 
     #[test]
-    fn rename_block_file_rewrites_links_and_inline_media() {
+    fn rename_element_file_rewrites_links_and_inline_media() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
 
@@ -9141,13 +9141,13 @@ mod tests {
         let reference = article("Reference Note", "See [[Old Name#^anchor]].");
         let mut related = image("Related Image", "Related Image.jpg");
         related.frontmatter.related_notes = vec!["Old Name#^anchor".to_string()];
-        persist_block(&conn, &vault, &original);
-        persist_block(&conn, &vault, &reference);
-        persist_block(&conn, &vault, &related);
+        persist_element(&conn, &vault, &original);
+        persist_element(&conn, &vault, &reference);
+        persist_element(&conn, &vault, &related);
 
         std::fs::write(vault.root().join("Old Name (image 1).jpg"), b"img").unwrap();
 
-        let result = rename_block_file_inner(
+        let result = rename_element_file_inner(
             Some(&state),
             &conn,
             &vault,
@@ -9158,51 +9158,51 @@ mod tests {
         assert_eq!(result.old_slug, "Old Name");
         assert_eq!(result.new_slug, "Renamed Name");
 
-        assert!(!vault.block_path("Old Name").exists());
-        assert!(vault.block_path("Renamed Name").exists());
+        assert!(!vault.element_path("Old Name").exists());
+        assert!(vault.element_path("Renamed Name").exists());
         assert!(!vault.root().join("Old Name (image 1).jpg").exists());
         assert!(vault.root().join("Renamed Name (image 1).jpg").exists());
 
         let (_, renamed_content) =
-            files::read_block_file(&vault, &vault.block_path("Renamed Name")).unwrap();
-        let renamed = crate::domain::block::parse_block("Renamed Name", &renamed_content).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Renamed Name")).unwrap();
+        let renamed = crate::domain::element::parse_element("Renamed Name", &renamed_content).unwrap();
         assert_eq!(renamed.frontmatter.title.as_deref(), Some("Old Name"));
         assert!(renamed.body.contains("![[Renamed Name (image 1).jpg]]"));
 
         let (_, ref_content) =
-            files::read_block_file(&vault, &vault.block_path("Reference Note")).unwrap();
-        let ref_block = crate::domain::block::parse_block("Reference Note", &ref_content).unwrap();
-        assert!(ref_block.body.contains("[[Renamed Name#^anchor]]"));
+            files::read_element_file(&vault, &vault.element_path("Reference Note")).unwrap();
+        let ref_element = crate::domain::element::parse_element("Reference Note", &ref_content).unwrap();
+        assert!(ref_element.body.contains("[[Renamed Name#^anchor]]"));
 
         let (_, related_content) =
-            files::read_block_file(&vault, &vault.block_path("Related Image")).unwrap();
-        let related_block =
-            crate::domain::block::parse_block("Related Image", &related_content).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Related Image")).unwrap();
+        let related_element =
+            crate::domain::element::parse_element("Related Image", &related_content).unwrap();
         assert_eq!(
-            related_block.frontmatter.related_notes,
+            related_element.frontmatter.related_notes,
             vec!["Renamed Name#^anchor".to_string()]
         );
 
-        assert!(index::get_block(&conn, "Old Name").unwrap().is_none());
-        assert!(index::get_block(&conn, "Renamed Name").unwrap().is_some());
+        assert!(index::get_element(&conn, "Old Name").unwrap().is_none());
+        assert!(index::get_element(&conn, "Renamed Name").unwrap().is_some());
     }
 
     #[test]
-    fn rename_block_file_sql_failure_restores_vault_and_index() {
+    fn rename_element_file_sql_failure_restores_vault_and_index() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
 
         let original = article("Old Name", "Intro\n\n![[Old Name (image 1).jpg]]");
         let reference = article("Reference Note", "See [[Old Name#^anchor]].");
-        persist_block(&conn, &vault, &original);
-        persist_block(&conn, &vault, &reference);
+        persist_element(&conn, &vault, &original);
+        persist_element(&conn, &vault, &reference);
         std::fs::write(vault.root().join("Old Name (image 1).jpg"), b"img").unwrap();
 
-        let old_content = std::fs::read(vault.block_path("Old Name")).unwrap();
-        let reference_content = std::fs::read(vault.block_path("Reference Note")).unwrap();
+        let old_content = std::fs::read(vault.element_path("Old Name")).unwrap();
+        let reference_content = std::fs::read(vault.element_path("Reference Note")).unwrap();
         conn.execute_batch(
-            "CREATE TRIGGER fail_block_rename
-             BEFORE UPDATE OF slug ON blocks
+            "CREATE TRIGGER fail_element_rename
+             BEFORE UPDATE OF slug ON elements
              WHEN OLD.slug = 'Old Name'
              BEGIN
                  SELECT RAISE(FAIL, 'injected rename failure');
@@ -9210,7 +9210,7 @@ mod tests {
         )
         .unwrap();
 
-        let error = rename_block_file_inner(
+        let error = rename_element_file_inner(
             Some(&state),
             &conn,
             &vault,
@@ -9219,20 +9219,20 @@ mod tests {
         )
         .unwrap_err();
 
-        assert!(matches!(error, RenameBlockError::Internal { .. }));
+        assert!(matches!(error, RenameElementError::Internal { .. }));
         assert_eq!(
-            std::fs::read(vault.block_path("Old Name")).unwrap(),
+            std::fs::read(vault.element_path("Old Name")).unwrap(),
             old_content
         );
         assert_eq!(
-            std::fs::read(vault.block_path("Reference Note")).unwrap(),
+            std::fs::read(vault.element_path("Reference Note")).unwrap(),
             reference_content
         );
-        assert!(!vault.block_path("Renamed Name").exists());
+        assert!(!vault.element_path("Renamed Name").exists());
         assert!(vault.root().join("Old Name (image 1).jpg").exists());
         assert!(!vault.root().join("Renamed Name (image 1).jpg").exists());
-        assert!(index::get_block(&conn, "Old Name").unwrap().is_some());
-        assert!(index::get_block(&conn, "Renamed Name").unwrap().is_none());
+        assert!(index::get_element(&conn, "Old Name").unwrap().is_some());
+        assert!(index::get_element(&conn, "Renamed Name").unwrap().is_none());
         assert!(std::fs::read_dir(vault.root()).unwrap().all(|entry| {
             let name = entry.unwrap().file_name();
             let name = name.to_string_lossy();
@@ -9243,11 +9243,11 @@ mod tests {
     }
 
     #[test]
-    fn rename_block_file_preserves_article_audio_when_filename_only_changes() {
+    fn rename_element_file_preserves_article_audio_when_filename_only_changes() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let original = article("Old Name", "Plain article body");
-        persist_block(&conn, &vault, &original);
+        persist_element(&conn, &vault, &original);
 
         article_audio_storage::ensure_audio_dir(&vault).unwrap();
         std::fs::write(vault.article_audio_asset_path("Old Name", "wav"), b"wav").unwrap();
@@ -9262,7 +9262,7 @@ mod tests {
         )
         .unwrap();
 
-        rename_block_file_inner(
+        rename_element_file_inner(
             Some(&state),
             &conn,
             &vault,
@@ -9272,8 +9272,8 @@ mod tests {
         .unwrap();
 
         let (_, renamed_content) =
-            files::read_block_file(&vault, &vault.block_path("Renamed Name")).unwrap();
-        let renamed = crate::domain::block::parse_block("Renamed Name", &renamed_content).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Renamed Name")).unwrap();
+        let renamed = crate::domain::element::parse_element("Renamed Name", &renamed_content).unwrap();
         let prepared = prepare_article_speech(&renamed).unwrap();
         let audio_state =
             article_audio_storage::resolve_state_for_prepared(&vault, "Renamed Name", &prepared)
@@ -9298,15 +9298,15 @@ mod tests {
     }
 
     #[test]
-    fn rename_block_file_leaves_custom_media_filenames_untouched() {
+    fn rename_element_file_leaves_custom_media_filenames_untouched() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
 
         let original = image("Old Name", "custom-cover.jpg");
-        persist_block(&conn, &vault, &original);
+        persist_element(&conn, &vault, &original);
         std::fs::write(vault.root().join("custom-cover.jpg"), b"img").unwrap();
 
-        rename_block_file_inner(
+        rename_element_file_inner(
             Some(&state),
             &conn,
             &vault,
@@ -9316,8 +9316,8 @@ mod tests {
         .unwrap();
 
         let (_, content) =
-            files::read_block_file(&vault, &vault.block_path("Renamed Name")).unwrap();
-        let renamed = crate::domain::block::parse_block("Renamed Name", &content).unwrap();
+            files::read_element_file(&vault, &vault.element_path("Renamed Name")).unwrap();
+        let renamed = crate::domain::element::parse_element("Renamed Name", &content).unwrap();
         assert_eq!(
             renamed.frontmatter.file.as_deref(),
             Some("custom-cover.jpg")
@@ -9326,22 +9326,22 @@ mod tests {
     }
 
     #[test]
-    fn rename_block_file_rejects_taken_name() {
+    fn rename_element_file_rejects_taken_name() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
 
-        persist_block(&conn, &vault, &article("One", "Body"));
-        persist_block(&conn, &vault, &article("Taken", "Other"));
+        persist_element(&conn, &vault, &article("One", "Body"));
+        persist_element(&conn, &vault, &article("Taken", "Other"));
 
         let err =
-            rename_block_file_inner(Some(&state), &conn, &vault, "One", "Taken").unwrap_err();
-        assert!(matches!(err, RenameBlockError::NameTaken { .. }));
+            rename_element_file_inner(Some(&state), &conn, &vault, "One", "Taken").unwrap_err();
+        assert!(matches!(err, RenameElementError::NameTaken { .. }));
     }
 
     #[test]
     fn normalize_requested_stem_rejects_path_traversal() {
         let err = normalize_requested_stem("../escape").unwrap_err();
-        assert!(matches!(err, RenameBlockError::InvalidFilename { .. }));
+        assert!(matches!(err, RenameElementError::InvalidFilename { .. }));
     }
 
     #[test]
@@ -9352,17 +9352,17 @@ mod tests {
         write_note(&vault, "One", "# One\n");
         write_note(&vault, "Taken", "# Taken\n");
 
-        assert!(check_block_rename_inner(&conn, &vault, "One", "Fresh").is_ok());
-        assert!(check_block_rename_inner(&conn, &vault, "One", "One").is_ok());
+        assert!(check_element_rename_inner(&conn, &vault, "One", "Fresh").is_ok());
+        assert!(check_element_rename_inner(&conn, &vault, "One", "One").is_ok());
         assert!(matches!(
-            check_block_rename_inner(&conn, &vault, "One", "Taken"),
-            Err(RenameBlockError::NameTaken { .. }),
+            check_element_rename_inner(&conn, &vault, "One", "Taken"),
+            Err(RenameElementError::NameTaken { .. }),
         ));
         assert!(matches!(
-            check_block_rename_inner(&conn, &vault, "One", "a#b"),
-            Err(RenameBlockError::InvalidFilename { .. }),
+            check_element_rename_inner(&conn, &vault, "One", "a#b"),
+            Err(RenameElementError::InvalidFilename { .. }),
         ));
-        assert!(vault.block_path("One").exists() && !vault.block_path("Fresh").exists());
+        assert!(vault.element_path("One").exists() && !vault.element_path("Fresh").exists());
     }
 
     #[test]
@@ -9372,7 +9372,7 @@ mod tests {
             "/a", "a/", "a//b", ".hidden", "Folder/.hidden", "./a",
         ] {
             assert!(
-                matches!(normalize_requested_stem(refused), Err(RenameBlockError::InvalidFilename { .. })),
+                matches!(normalize_requested_stem(refused), Err(RenameElementError::InvalidFilename { .. })),
                 "{refused:?} was accepted",
             );
         }
@@ -9391,13 +9391,13 @@ mod tests {
         "aliases:\n  - Alias\n# kept comment\ntags:\n  - personal\n\nrating: 5\n";
 
     fn write_note(vault: &VaultLayout, slug: &str, text: &str) {
-        let path = vault.block_path(slug);
+        let path = vault.element_path(slug);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
 
     fn read_note(vault: &VaultLayout, slug: &str) -> String {
-        std::fs::read_to_string(vault.block_path(slug)).unwrap()
+        std::fs::read_to_string(vault.element_path(slug)).unwrap()
     }
 
     #[test]
@@ -9414,9 +9414,9 @@ mod tests {
         write_note(&vault, "Notes/Plain", "# Plain\n\nLinks [[Foo]].\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_block_file_inner(None, &conn, &vault, "Cards/Foo", "Bar").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Cards/Foo", "Bar").unwrap();
 
-        assert!(!vault.block_path("Cards/Foo").exists());
+        assert!(!vault.element_path("Cards/Foo").exists());
         assert_eq!(read_note(&vault, "Cards/Bar"), foo);
         assert_eq!(
             read_note(&vault, "Cards/Other"),
@@ -9428,7 +9428,7 @@ mod tests {
         );
         // A plain note gets its link and nothing else: no properties appear.
         assert_eq!(read_note(&vault, "Notes/Plain"), "# Plain\n\nLinks [[Bar]].\n");
-        assert!(index::get_block(&conn, "Cards/Bar").unwrap().is_some());
+        assert!(index::get_element(&conn, "Cards/Bar").unwrap().is_some());
     }
 
     /// The visible names in a folder, as the disk spells them.
@@ -9442,68 +9442,68 @@ mod tests {
         names
     }
 
-    /// 06.10.2026: a new name that changes only letter case names the card's
+    /// 06.10.2026: a new name that changes only letter case names the element's
     /// own file where the disk ignores case (the macOS default), so it is not
-    /// taken. The disk takes the new spelling, and the links, the card's own
+    /// taken. The disk takes the new spelling, and the links, the element's own
     /// media, the index row, the preview and the watcher follow it as in any
     /// rename. On a disk that tells case apart it is an ordinary rename.
     #[test]
-    fn a_case_only_rename_respells_the_card_its_media_and_its_links() {
+    fn a_case_only_rename_respells_the_element_its_media_and_its_links() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
         let media = vault.root().join("Media");
         std::fs::create_dir_all(&media).unwrap();
         std::fs::write(media.join("foo.jpg"), b"photo").unwrap();
-        let card = "---\nfile: \"[[foo.jpg]]\"\nsaved_at: 2026-04-22T00:00:00Z\n---\nText.\n";
-        write_note(&vault, "Cards/foo", card);
+        let element = "---\nfile: \"[[foo.jpg]]\"\nsaved_at: 2026-04-22T00:00:00Z\n---\nText.\n";
+        write_note(&vault, "Cards/foo", element);
         write_note(&vault, "Cards/Other", "See [[foo]] and ![[foo.jpg]].\n");
         write_note(&vault, "Cards/quiet", "# Quiet\n\nNo link to itself.\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let id = index::get_block(&conn, "Cards/foo").unwrap().unwrap().id;
+        let id = index::get_element(&conn, "Cards/foo").unwrap().unwrap().id;
         let thumb = vault.thumb_path("Cards/foo");
         std::fs::create_dir_all(thumb.parent().unwrap()).unwrap();
         std::fs::write(&thumb, b"preview").unwrap();
 
-        assert!(check_block_rename_inner(&conn, &vault, "Cards/foo", "Foo").is_ok());
+        assert!(check_element_rename_inner(&conn, &vault, "Cards/foo", "Foo").is_ok());
         let result =
-            rename_block_file_inner(Some(&state), &conn, &vault, "Cards/foo", "Foo").unwrap();
+            rename_element_file_inner(Some(&state), &conn, &vault, "Cards/foo", "Foo").unwrap();
 
         assert_eq!(result.new_slug, "Cards/Foo");
         assert_eq!(names_in(&vault.root().join("Cards")), ["Foo.md", "Other.md", "quiet.md"]);
         assert_eq!(names_in(&media), ["Foo.jpg"]);
-        assert_eq!(read_note(&vault, "Cards/Foo"), card.replace("[[foo.jpg]]", "[[Foo.jpg]]"));
+        assert_eq!(read_note(&vault, "Cards/Foo"), element.replace("[[foo.jpg]]", "[[Foo.jpg]]"));
         assert_eq!(read_note(&vault, "Cards/Other"), "See [[Foo]] and ![[Foo.jpg]].\n");
-        assert_eq!(index::get_block(&conn, "Cards/Foo").unwrap().unwrap().id, id);
-        assert!(index::get_block(&conn, "Cards/foo").unwrap().is_none());
+        assert_eq!(index::get_element(&conn, "Cards/Foo").unwrap().unwrap().id, id);
+        assert!(index::get_element(&conn, "Cards/foo").unwrap().is_none());
         assert_eq!(names_in(thumb.parent().unwrap()), ["Foo.jpg"]);
         for path in [
-            vault.block_path("Cards/foo"),
-            vault.block_path("Cards/Foo"),
+            vault.element_path("Cards/foo"),
+            vault.element_path("Cards/Foo"),
             media.join("foo.jpg"),
             media.join("Foo.jpg"),
         ] {
             assert!(state.is_path_suppressed(&path), "{}", path.display());
         }
 
-        // Only the name is respelled: the card's folder typed in other case
+        // Only the name is respelled: the element's folder typed in other case
         // is the folder it is in, and its file stays taken there.
-        if vault.block_path("cards/Foo").exists() {
+        if vault.element_path("cards/Foo").exists() {
             assert!(matches!(
-                check_block_rename_inner(&conn, &vault, "Cards/Foo", "cards/Foo"),
-                Err(RenameBlockError::NameTaken { .. }),
+                check_element_rename_inner(&conn, &vault, "Cards/Foo", "cards/Foo"),
+                Err(RenameElementError::NameTaken { .. }),
             ));
         }
 
-        // A card whose text stays as it is moves in one step.
-        assert!(check_block_rename_inner(&conn, &vault, "Cards/quiet", "Quiet").is_ok());
-        rename_block_file_inner(None, &conn, &vault, "Cards/quiet", "Quiet").unwrap();
+        // An element whose text stays as it is moves in one step.
+        assert!(check_element_rename_inner(&conn, &vault, "Cards/quiet", "Quiet").is_ok());
+        rename_element_file_inner(None, &conn, &vault, "Cards/quiet", "Quiet").unwrap();
         assert_eq!(names_in(&vault.root().join("Cards")), ["Foo.md", "Other.md", "Quiet.md"]);
         assert_eq!(read_note(&vault, "Cards/Quiet"), "# Quiet\n\nNo link to itself.\n");
     }
 
     /// 06.10.2026: a spelling that names another file stays taken, for the
     /// check and the rename alike: a second name of the same file (a hard
-    /// link) on any disk, and another card's name in other letter case where
+    /// link) on any disk, and another element's name in other letter case where
     /// the disk ignores case.
     #[test]
     fn a_name_of_another_file_stays_taken_whatever_its_case() {
@@ -9511,25 +9511,25 @@ mod tests {
         write_note(&vault, "One", "# One\n");
         write_note(&vault, "Taken", "# Taken\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        std::fs::hard_link(vault.block_path("One"), vault.block_path("Linked")).unwrap();
+        std::fs::hard_link(vault.element_path("One"), vault.element_path("Linked")).unwrap();
         let before = names_in(vault.root());
 
         assert!(matches!(
-            check_block_rename_inner(&conn, &vault, "One", "Linked"),
-            Err(RenameBlockError::NameTaken { .. }),
+            check_element_rename_inner(&conn, &vault, "One", "Linked"),
+            Err(RenameElementError::NameTaken { .. }),
         ));
         assert!(matches!(
-            rename_block_file_inner(None, &conn, &vault, "One", "Linked"),
-            Err(RenameBlockError::NameTaken { .. }),
+            rename_element_file_inner(None, &conn, &vault, "One", "Linked"),
+            Err(RenameElementError::NameTaken { .. }),
         ));
         assert_eq!(names_in(vault.root()), before);
 
-        let case_blind = vault.block_path("TAKEN").exists();
-        let check = check_block_rename_inner(&conn, &vault, "One", "TAKEN");
-        let renamed = rename_block_file_inner(None, &conn, &vault, "One", "TAKEN");
+        let case_blind = vault.element_path("TAKEN").exists();
+        let check = check_element_rename_inner(&conn, &vault, "One", "TAKEN");
+        let renamed = rename_element_file_inner(None, &conn, &vault, "One", "TAKEN");
         if case_blind {
-            assert!(matches!(check, Err(RenameBlockError::NameTaken { .. })));
-            assert!(matches!(renamed, Err(RenameBlockError::NameTaken { .. })));
+            assert!(matches!(check, Err(RenameElementError::NameTaken { .. })));
+            assert!(matches!(renamed, Err(RenameElementError::NameTaken { .. })));
             assert_eq!(names_in(vault.root()), before);
         } else {
             // A disk that tells case apart holds both names.
@@ -9538,12 +9538,12 @@ mod tests {
         }
     }
 
-    /// Б1.6: in the standard layout a card's media sits in `Media/`, and a
-    /// note next to the card links it by a relative Markdown path, plain or
-    /// percent-encoded. Renaming the card renames the media, and each link
+    /// Б1.6: in the standard layout an element's media sits in `Media/`, and a
+    /// note next to the element links it by a relative Markdown path, plain or
+    /// percent-encoded. Renaming the element renames the media, and each link
     /// keeps its prefix and its encoding and still resolves.
     #[test]
-    fn renaming_a_card_keeps_relative_markdown_links_to_its_media() {
+    fn renaming_an_element_keeps_relative_markdown_links_to_its_media() {
         let (_root, _derived, vault, conn) = make_vault();
         let photo = vault.root().join("Media/Фото.jpg");
         std::fs::create_dir_all(photo.parent().unwrap()).unwrap();
@@ -9561,7 +9561,7 @@ mod tests {
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_block_file_inner(None, &conn, &vault, "Cards/Фото", "Снимок").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Cards/Фото", "Снимок").unwrap();
 
         let renamed = vault.root().join("Media/Снимок.jpg");
         assert!(!photo.exists());
@@ -9580,9 +9580,9 @@ mod tests {
                 "{slug}"
             );
         }
-        let card = read_note(&vault, "Cards/Снимок");
-        assert!(card.contains("[[Снимок.jpg]]"), "{card}");
-        assert!(!card.contains("Фото"), "{card}");
+        let element = read_note(&vault, "Cards/Снимок");
+        assert!(element.contains("[[Снимок.jpg]]"), "{element}");
+        assert!(!element.contains("Фото"), "{element}");
     }
 
     #[test]
@@ -9592,15 +9592,15 @@ mod tests {
         write_note(&vault, "Other", "See [[Foo]].\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         let planned =
-            build_planned_block_writes(&conn, &vault, "Foo", "Bar", &[], None).unwrap();
+            build_planned_element_writes(&conn, &vault, "Foo", "Bar", &[], None).unwrap();
         write_note(&vault, "Other", "Edited in Obsidian: [[Foo]].\n");
 
         let writes = planned
             .iter()
-            .filter(|write| write.original_path == vault.block_path("Other"))
+            .filter(|write| write.original_path == vault.element_path("Other"))
             .map(|write| {
                 let patched =
-                    apply_block_changes(&write.source, &write.before, &write.block).unwrap();
+                    apply_element_changes(&write.source, &write.before, &write.element).unwrap();
                 SourceFileWrite::replace(
                     write.target_path.clone(),
                     write.source.clone().into_bytes(),
@@ -9636,7 +9636,7 @@ mod tests {
         write_note(&vault, "Notes/External", &external);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        let mutation = merge_blocks_inner(
+        let mutation = merge_elements_inner(
             None,
             &conn,
             &vault,
@@ -9658,7 +9658,7 @@ mod tests {
     const ENCODED_PHOTO_LINK: &str = "![](../Media/%D1%84%D0%BE%D1%82%D0%BE.jpg)";
 
     #[test]
-    fn deleting_a_card_keeps_media_an_unindexed_note_links_percent_encoded() {
+    fn deleting_an_element_keeps_media_an_unindexed_note_links_percent_encoded() {
         let (_root, _derived, vault, conn) = make_vault();
         let photo = vault.root().join("Media/фото.jpg");
         std::fs::create_dir_all(photo.parent().unwrap()).unwrap();
@@ -9672,14 +9672,14 @@ mod tests {
         // Saved a moment ago: on disk, not yet in the index.
         write_note(&vault, "Cards/Note", &format!("Look: {ENCODED_PHOTO_LINK}\n"));
 
-        let plan = build_delete_block_plan(&conn, &vault, "Cards/Owner").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Cards/Owner").unwrap();
         assert!(plan.unused_media.is_empty());
         assert_eq!(plan.shared_media.len(), 1);
         assert_eq!(plan.shared_media[0].referenced_by, vec!["Cards/Note".to_string()]);
 
-        assert!(delete_block_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
+        assert!(delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
 
-        assert!(!vault.block_path("Cards/Owner").exists());
+        assert!(!vault.element_path("Cards/Owner").exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"photo bytes");
     }
 
@@ -9714,10 +9714,10 @@ mod tests {
     }
 
     /// Г1.1: a note that links a file in any form Obsidian reads as a link
-    /// to it, not only an embed, keeps the file from going with the card
+    /// to it, not only an embed, keeps the file from going with the element
     /// that shows it: whether the index already knows the note or not.
     #[test]
-    fn deleting_a_card_keeps_a_file_another_note_only_links() {
+    fn deleting_an_element_keeps_a_file_another_note_only_links() {
         let links = [
             "[[doc.pdf]]",
             "[[doc.pdf|the paper]]",
@@ -9746,7 +9746,7 @@ mod tests {
                     write_note(&vault, "Cards/Reader", &reader);
                 }
 
-                let plan = build_delete_block_plan(&conn, &vault, "Cards/Owner").unwrap();
+                let plan = build_delete_element_plan(&conn, &vault, "Cards/Owner").unwrap();
                 assert!(plan.unused_media.is_empty(), "{link} (indexed: {indexed})");
                 assert_eq!(
                     plan.shared_media
@@ -9756,7 +9756,7 @@ mod tests {
                     vec![("Media/doc.pdf", vec!["Cards/Reader".to_string()])],
                     "{link} (indexed: {indexed})"
                 );
-                assert!(delete_block_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
+                assert!(delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
                 assert_eq!(std::fs::read(&doc).unwrap(), b"pdf bytes", "{link} (indexed: {indexed})");
             }
         }
@@ -9764,7 +9764,7 @@ mod tests {
 
     /// Г1.2: a destination is decoded exactly once. `%23` is part of the
     /// name, not a fragment, and `%2520` names `a%20b.jpg`, never the decoy
-    /// `a b.jpg`: the card offers its own files and nothing else.
+    /// `a b.jpg`: the element offers its own files and nothing else.
     #[test]
     fn a_percent_encoded_destination_names_its_own_file() {
         let (_root, _derived, vault, conn) = make_vault();
@@ -9781,20 +9781,20 @@ mod tests {
 
         // Owner shares both with Reader; Lone too. Nothing goes, the decoy
         // least of all.
-        let plan = build_delete_block_plan(&conn, &vault, "Cards/Owner").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Cards/Owner").unwrap();
         assert!(plan.unused_media.is_empty());
         assert_eq!(
             plan.shared_media.iter().map(|media| media.path.as_str()).collect::<BTreeSet<_>>(),
             BTreeSet::from(["Media/a%20b.jpg", "Media/photo#tag.jpg"])
         );
-        assert!(delete_block_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
-        assert!(delete_block_inner(None, &conn, &vault, "Cards/Reader", Some(true), None).unwrap().removed);
+        assert!(delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
+        assert!(delete_element_inner(None, &conn, &vault, "Cards/Reader", Some(true), None).unwrap().removed);
         for name in ["photo#tag.jpg", "a%20b.jpg", "a b.jpg"] {
             assert!(vault.root().join("Media").join(name).is_file(), "{name}");
         }
 
-        // The last card that shows them offers exactly its two files.
-        let plan = build_delete_block_plan(&conn, &vault, "Cards/Lone").unwrap();
+        // The last element that shows them offers exactly its two files.
+        let plan = build_delete_element_plan(&conn, &vault, "Cards/Lone").unwrap();
         assert!(plan.shared_media.is_empty());
         assert_eq!(
             plan.unused_media.iter().map(|media| media.path.as_str()).collect::<BTreeSet<_>>(),
@@ -9831,7 +9831,7 @@ mod tests {
         write_note(&vault, "Notes/Links", "No link any more.\n");
 
         let walks_before = media_refs::link_index_builds();
-        let plan = build_delete_block_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
+        let plan = build_delete_element_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
         assert!(
             media_refs::link_index_builds() - walks_before <= 1,
             "the plan walks the file list at most once"
@@ -9870,7 +9870,7 @@ mod tests {
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        let window = build_delete_block_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
+        let window = build_delete_element_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
         assert_eq!(
             window.unused_media.iter().map(|media| media.path.as_str()).collect::<BTreeSet<_>>(),
             BTreeSet::from(["Media/lone.jpg", "Media/photo.jpg"])
@@ -9878,10 +9878,10 @@ mod tests {
         // Saved while the window was open: on disk, not yet in the index.
         write_note(&vault, "Cards/Late", "![[photo.jpg]]\n");
 
-        let outcome = delete_block_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap();
+        let outcome = delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap();
 
         assert!(outcome.removed);
-        assert!(!vault.block_path("Cards/Owner").exists());
+        assert!(!vault.element_path("Cards/Owner").exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert!(!lone.exists());
         assert_eq!(
@@ -9910,7 +9910,7 @@ mod tests {
     /// SPEC_DEEP_AUDIT.md, Е1.12 (decision of 13.10.2026): the deletion takes
     /// exactly the files the window showed. A file the window said stays,
     /// which the other note let go while the window was open, stays where it
-    /// is; the card and the offered file go, and nothing is refused.
+    /// is; the element and the offered file go, and nothing is refused.
     #[test]
     fn delete_takes_what_the_window_showed_and_leaves_a_file_freed_meanwhile() {
         let (_root, _derived, vault, conn) = make_vault();
@@ -9919,7 +9919,7 @@ mod tests {
         write_note(&vault, "Cards/Owner", "![[photo.jpg]]\n\n![[lone.jpg]]\n");
         write_note(&vault, "Cards/Other", "![[photo.jpg]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let window = build_delete_block_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
+        let window = build_delete_element_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
         assert_eq!(media_paths(&window.unused_media), vec![("Media/lone.jpg", Vec::new())]);
         assert_eq!(
             media_paths(&window.shared_media),
@@ -9931,26 +9931,26 @@ mod tests {
 
         let offered: Vec<String> = window.unused_media.iter().map(|media| media.path.clone()).collect();
         let outcome =
-            delete_block_inner(None, &conn, &vault, "Cards/Owner", Some(true), Some(&offered)).unwrap();
+            delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), Some(&offered)).unwrap();
 
         assert!(outcome.removed);
-        assert!(!vault.block_path("Cards/Owner").exists());
+        assert!(!vault.element_path("Cards/Owner").exists());
         assert!(!lone.exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert!(outcome.kept_media.is_empty(), "{:?}", media_paths(&outcome.kept_media));
     }
 
-    /// Е1.12: a file the window offered, which another card took up while
-    /// the window was open, stays; the outcome names it and that card, and
+    /// Е1.12: a file the window offered, which another element took up while
+    /// the window was open, stays; the outcome names it and that element, and
     /// the window says so with `Media kept`. The rest of what it showed goes.
     #[test]
-    fn delete_keeps_an_offered_file_another_card_took_up_and_names_it() {
+    fn delete_keeps_an_offered_file_another_element_took_up_and_names_it() {
         let (_root, _derived, vault, conn) = make_vault();
         let photo = write_media(&vault, "Media/photo.jpg");
         let lone = write_media(&vault, "Media/lone.jpg");
         write_note(&vault, "Cards/Owner", "![[photo.jpg]]\n\n![[lone.jpg]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let window = build_delete_block_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
+        let window = build_delete_element_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
         assert_eq!(
             window.unused_media.iter().map(|media| media.path.as_str()).collect::<BTreeSet<_>>(),
             BTreeSet::from(["Media/lone.jpg", "Media/photo.jpg"])
@@ -9960,9 +9960,9 @@ mod tests {
 
         let offered: Vec<String> = window.unused_media.iter().map(|media| media.path.clone()).collect();
         let outcome =
-            delete_block_inner(None, &conn, &vault, "Cards/Owner", Some(true), Some(&offered)).unwrap();
+            delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), Some(&offered)).unwrap();
 
-        assert!(!vault.block_path("Cards/Owner").exists());
+        assert!(!vault.element_path("Cards/Owner").exists());
         assert!(!lone.exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert_eq!(
@@ -9971,7 +9971,7 @@ mod tests {
         );
     }
 
-    /// Е1.12 for a selection: the group deletion takes the cards and the
+    /// Е1.12 for a selection: the group deletion takes the elements and the
     /// files its window showed, and a file freed while the window was open
     /// stays.
     #[test]
@@ -9992,7 +9992,7 @@ mod tests {
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let offered: Vec<String> = window.unused_media.iter().map(|media| media.path.clone()).collect();
-        let outcome = delete_blocks_inner(
+        let outcome = delete_elements_inner(
             None,
             &conn,
             &vault,
@@ -10003,17 +10003,17 @@ mod tests {
         .unwrap();
 
         assert_eq!(outcome.removed, 2);
-        assert!(!vault.block_path("Cards/One").exists());
-        assert!(!vault.block_path("Cards/Two").exists());
+        assert!(!vault.element_path("Cards/One").exists());
+        assert!(!vault.element_path("Cards/Two").exists());
         assert!(!lone.exists());
         assert_eq!(std::fs::read(&photo).unwrap(), b"Media/photo.jpg");
         assert!(outcome.kept_media.is_empty(), "{:?}", media_paths(&outcome.kept_media));
     }
 
-    /// Е1.12 for a selection: an offered file a card outside the selection
+    /// Е1.12 for a selection: an offered file an element outside the selection
     /// took up while the window was open stays and is named.
     #[test]
-    fn group_delete_keeps_an_offered_file_another_card_took_up_and_names_it() {
+    fn group_delete_keeps_an_offered_file_another_element_took_up_and_names_it() {
         let (_root, _derived, vault, conn) = make_vault();
         let photo = write_media(&vault, "Media/photo.jpg");
         write_note(&vault, "Cards/One", "![[photo.jpg]]\n");
@@ -10024,7 +10024,7 @@ mod tests {
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let offered: Vec<String> = window.unused_media.iter().map(|media| media.path.clone()).collect();
-        let outcome = delete_blocks_inner(
+        let outcome = delete_elements_inner(
             None,
             &conn,
             &vault,
@@ -10042,28 +10042,28 @@ mod tests {
         );
     }
 
-    /// SPEC_DEEP_AUDIT.md, Е1.11: deleting a card with its media while the
+    /// SPEC_DEEP_AUDIT.md, Е1.11: deleting an element with its media while the
     /// Trash already holds files of the same names, the way the collection
     /// page failed. The test Trash takes any second name of a file, as the
-    /// iCloud Trash did; the card and its media go to the Trash, and nothing
+    /// iCloud Trash did; the element and its media go to the Trash, and nothing
     /// hidden is left beside them.
     #[test]
-    fn deleting_a_card_whose_names_the_trash_holds_sends_it_and_its_media_there() {
+    fn deleting_an_element_whose_names_the_trash_holds_sends_it_and_its_media_there() {
         let (_root, _derived, vault, conn) = make_vault();
         for round in ["first", "second"] {
             let photo = write_media(&vault, "Media/photo.jpg");
             write_note(&vault, "Cards/Owner", "![[photo.jpg]]\n");
             crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-            let window = build_delete_block_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
+            let window = build_delete_element_plan_from_index(&conn, &vault, "Cards/Owner").unwrap();
             let offered: Vec<String> =
                 window.unused_media.iter().map(|media| media.path.clone()).collect();
 
             let outcome =
-                delete_block_inner(None, &conn, &vault, "Cards/Owner", Some(true), Some(&offered))
+                delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), Some(&offered))
                     .unwrap();
 
             assert!(outcome.removed, "{round}");
-            assert!(!vault.block_path("Cards/Owner").exists(), "{round}");
+            assert!(!vault.element_path("Cards/Owner").exists(), "{round}");
             assert!(!photo.exists(), "{round}");
             assert!(hidden_entries(&vault.root().join("Cards")).is_empty(), "{round}");
             assert!(hidden_entries(&vault.root().join("Media")).is_empty(), "{round}");
@@ -10071,15 +10071,15 @@ mod tests {
     }
 
     /// Е1.11 for a merge: its sources go to the Trash through the checked
-    /// delete; none of them is left hidden beside the merged card.
+    /// delete; none of them is left hidden beside the merged element.
     #[test]
-    fn merging_cards_sends_the_sources_to_the_trash_and_leaves_nothing_hidden() {
+    fn merging_elements_sends_the_sources_to_the_trash_and_leaves_nothing_hidden() {
         let (_root, _derived, vault, conn) = make_vault();
         write_note(&vault, "Cards/A", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# A\n\nAlpha.\n");
         write_note(&vault, "Cards/B", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# B\n\nBeta.\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        let mutation = merge_blocks_inner(
+        let mutation = merge_elements_inner(
             None,
             &conn,
             &vault,
@@ -10087,14 +10087,14 @@ mod tests {
         )
         .unwrap();
 
-        assert!(!vault.block_path("Cards/A").exists());
-        assert!(!vault.block_path("Cards/B").exists());
-        assert!(vault.block_path(&mutation.result.merged_slug).exists());
+        assert!(!vault.element_path("Cards/A").exists());
+        assert!(!vault.element_path("Cards/B").exists());
+        assert!(vault.element_path(&mutation.result.merged_slug).exists());
         assert!(hidden_entries(&vault.root().join("Cards")).is_empty(), "{:?}", hidden_entries(&vault.root().join("Cards")));
     }
 
     /// SPEC_DEEP_AUDIT.md, Е1.8 (SPEC_ELEMENT_MERGE.md, «New Frontmatter»): the
-    /// merged card keeps the cover, the provenance and the user's own
+    /// merged element keeps the cover, the provenance and the user's own
     /// properties of its sources.
     #[test]
     fn merge_keeps_thumbnails_source_media_and_the_users_properties() {
@@ -10114,7 +10114,7 @@ mod tests {
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        let mutation = merge_blocks_inner(
+        let mutation = merge_elements_inner(
             None,
             &conn,
             &vault,
@@ -10130,9 +10130,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read.origin, "partial_frontmatter", "{written}");
-        assert_eq!(read.block.frontmatter.thumbnail.as_deref(), Some("[[first-cover.jpg]]"), "{written}");
-        assert_eq!(read.block.frontmatter.source_media.as_deref(), Some("photo.jpg"), "{written}");
-        assert!(read.block.body.contains("![[second-cover.jpg]]"), "{written}");
+        assert_eq!(read.element.frontmatter.thumbnail.as_deref(), Some("[[first-cover.jpg]]"), "{written}");
+        assert_eq!(read.element.frontmatter.source_media.as_deref(), Some("photo.jpg"), "{written}");
+        assert!(read.element.body.contains("![[second-cover.jpg]]"), "{written}");
         let fenced = written.split("---\n").nth(1).unwrap();
         let properties: serde_yaml::Value = serde_yaml::from_str(fenced).unwrap();
         assert_eq!(properties["aliases"], serde_yaml::from_str::<serde_yaml::Value>("[Alpha, Beta]").unwrap());
@@ -10150,19 +10150,19 @@ mod tests {
         write_note(&vault, "Cards/Second", second);
         write_note(&vault, "Notes/External", "See [[First]].\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
-        let plan = plan_merge_blocks(
+        let plan = plan_merge_elements(
             &conn,
             &vault,
             vec!["Cards/First".to_string(), "Cards/Second".to_string()],
             &mut MergeTiming::default(),
         )
         .unwrap();
-        let merged_slug = plan.merged_block.slug.clone();
+        let merged_slug = plan.merged_element.slug.clone();
         // Obsidian appends to a source after the merge read it.
         let edited = format!("{second}\nWritten in Obsidian meanwhile.\n");
         std::fs::OpenOptions::new()
             .append(true)
-            .open(vault.block_path("Cards/Second"))
+            .open(vault.element_path("Cards/Second"))
             .and_then(|mut file| {
                 std::io::Write::write_all(&mut file, b"\nWritten in Obsidian meanwhile.\n")
             })
@@ -10170,13 +10170,13 @@ mod tests {
 
         let error = apply_merge_plan(None, &conn, &vault, plan, MergeTiming::default()).unwrap_err();
 
-        assert!(matches!(error, MergeBlocksError::SourceChanged { .. }), "{error}");
+        assert!(matches!(error, MergeElementsError::SourceChanged { .. }), "{error}");
         assert_eq!(read_note(&vault, "Cards/Second"), edited);
         assert_eq!(read_note(&vault, "Cards/First"), first);
         assert_eq!(read_note(&vault, "Notes/External"), "See [[First]].\n");
-        assert!(!vault.block_path(&merged_slug).exists());
-        assert!(index::get_block(&conn, &merged_slug).unwrap().is_none());
-        assert!(index::get_block(&conn, "Cards/Second").unwrap().is_some());
+        assert!(!vault.element_path(&merged_slug).exists());
+        assert!(index::get_element(&conn, &merged_slug).unwrap().is_none());
+        assert!(index::get_element(&conn, "Cards/Second").unwrap().is_some());
     }
 
     /// Б1.7: the outside edit that made a merge refuse reaches the index at
@@ -10198,7 +10198,7 @@ mod tests {
         write_note(&vault, "Notes/External", "See [[First]].\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         let state = AppState::new();
-        let plan = plan_merge_blocks(
+        let plan = plan_merge_elements(
             &conn,
             &vault,
             vec!["Cards/First".to_string(), "Cards/Second".to_string()],
@@ -10207,7 +10207,7 @@ mod tests {
         .unwrap();
         std::fs::OpenOptions::new()
             .append(true)
-            .open(vault.block_path("Cards/Second"))
+            .open(vault.element_path("Cards/Second"))
             .and_then(|mut file| {
                 std::io::Write::write_all(&mut file, b"\nWritten in Obsidian meanwhile.\n")
             })
@@ -10215,38 +10215,38 @@ mod tests {
 
         let error = apply_merge_plan(Some(&state), &conn, &vault, plan, MergeTiming::default()).unwrap_err();
 
-        assert!(matches!(error, MergeBlocksError::SourceChanged { .. }), "{error}");
-        let indexed = index::get_block(&conn, "Cards/Second").unwrap().unwrap();
+        assert!(matches!(error, MergeElementsError::SourceChanged { .. }), "{error}");
+        let indexed = index::get_element(&conn, "Cards/Second").unwrap().unwrap();
         assert!(indexed.body.contains("Written in Obsidian meanwhile."), "{}", indexed.body);
         for slug in ["Cards/First", "Cards/Second", "Notes/External"] {
-            assert!(!state.is_path_suppressed(&vault.block_path(slug)), "{slug}");
+            assert!(!state.is_path_suppressed(&vault.element_path(slug)), "{slug}");
         }
-        assert!(index::get_block(&conn, "Cards/First").unwrap().is_some());
+        assert!(index::get_element(&conn, "Cards/First").unwrap().is_some());
     }
 
     #[test]
     fn detaching_media_keeps_user_properties_and_blank_lines() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        let card = format!(
+        let element = format!(
             "---\n{USER_PROPERTIES}saved_at: 2026-04-22T00:00:00Z\n---\nIntro\n\n![[photo.png]]\n\nOutro\n\n\n\nEnd\n"
         );
-        write_note(&vault, "Card", &card);
+        write_note(&vault, "Element", &element);
         std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        remove_media_asset_from_card_inner(
+        remove_media_asset_from_element_inner(
             &state,
             &conn,
             &vault,
             "photo.png".to_string(),
-            "Card".to_string(),
+            "Element".to_string(),
             "body_embed".to_string(),
             None,
         )
         .unwrap();
 
-        let after = read_note(&vault, "Card");
+        let after = read_note(&vault, "Element");
         let (frontmatter, body) = after.split_at(after.find("---\nIntro").unwrap());
         assert_eq!(
             frontmatter,
@@ -10257,12 +10257,12 @@ mod tests {
     }
 
     #[test]
-    fn delete_source_video_keeps_a_poster_this_card_embeds_in_its_text() {
+    fn delete_source_video_keeps_a_poster_this_element_embeds_in_its_text() {
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        let mut film = youtube_card("Film", "poster.jpg");
+        let mut film = youtube_element("Film", "poster.jpg");
         film.body = "# Film\n\n![[poster.jpg]]\n\nTranscript stays.".to_string();
-        persist_block(&conn, &vault, &film);
+        persist_element(&conn, &vault, &film);
         std::fs::write(vault.root().join("poster.jpg"), b"poster-bytes").unwrap();
 
         let result = delete_source_video_inner(&state, &conn, &vault, "Film").unwrap();
@@ -10297,12 +10297,12 @@ mod tests {
     #[test]
     fn delete_plan_keeps_media_a_note_uses_before_the_index_knows_it() {
         let (_root, _derived, vault, conn) = make_vault();
-        persist_block(&conn, &vault, &image("Photo", "Photo.png"));
+        persist_element(&conn, &vault, &image("Photo", "Photo.png"));
         std::fs::write(vault.root().join("Photo.png"), b"image-bytes").unwrap();
         // Saved a moment ago: on disk, not yet in the index.
         write_note(&vault, "Fresh", "Look: ![[Photo.png]]\n");
 
-        let plan = build_delete_block_plan(&conn, &vault, "Photo").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Photo").unwrap();
 
         assert!(plan.unused_media.is_empty());
         assert_eq!(plan.shared_media.len(), 1);
@@ -10322,7 +10322,7 @@ mod tests {
     fn a_video_finished_after_switching_spaces_goes_into_its_own_space() {
         let dir = tempfile::tempdir().unwrap();
         let (vault, conn) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         drop(conn);
         let downloaded = dir.path().join("joined.mp4");
         std::fs::write(&downloaded, b"video-bytes").unwrap();
@@ -10331,7 +10331,7 @@ mod tests {
 
         assert_eq!(result.affected_slugs, vec!["Film".to_string()]);
         assert_eq!(std::fs::read(vault.root().join(&result.media_ref)).unwrap(), b"video-bytes");
-        let (_, content) = files::read_block_file(&vault, &vault.block_path("Film")).unwrap();
+        let (_, content) = files::read_element_file(&vault, &vault.element_path("Film")).unwrap();
         let name = Path::new(&result.media_ref).file_name().unwrap().to_str().unwrap().to_string();
         assert!(content.contains(&format!("![[{name}]]")), "{content}");
     }
@@ -10340,7 +10340,7 @@ mod tests {
     fn a_video_for_a_space_that_is_not_there_is_kept_for_its_return() {
         let dir = tempfile::tempdir().unwrap();
         let (vault, conn) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         drop(conn);
         // Another space took the folder's place.
         std::fs::write(vault.root().join(".mine/vault-id"), "fedcba9876543210fedcba9876543210").unwrap();
@@ -10353,11 +10353,11 @@ mod tests {
         let kept = crate::source_video_download::kept_downloads(&vault);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].slug, "Film");
-        let (_, content) = files::read_block_file(&vault, &vault.block_path("Film")).unwrap();
-        assert!(!content.contains(".mp4"), "the other space's card is untouched");
+        let (_, content) = files::read_element_file(&vault, &vault.element_path("Film")).unwrap();
+        assert!(!content.contains(".mp4"), "the other space's element is untouched");
     }
 
-    /// Б3.4: space A's folder now holds space B, which is open and has a card
+    /// Б3.4: space A's folder now holds space B, which is open and has an element
     /// of the same name and clip. A's video stays A's.
     #[test]
     fn a_video_for_a_space_whose_folder_another_open_space_took_is_kept_for_its_own() {
@@ -10365,8 +10365,8 @@ mod tests {
         let (first, _) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
         let (second, conn) = identified_vault(dir.path(), "fedcba9876543210fedcba9876543210");
         assert_eq!(first.root(), second.root());
-        persist_block(&conn, &second, &youtube_card("Film", "poster.jpg"));
-        let card_before = std::fs::read(second.block_path("Film")).unwrap();
+        persist_element(&conn, &second, &youtube_element("Film", "poster.jpg"));
+        let element_before = std::fs::read(second.element_path("Film")).unwrap();
         let state = AppState::new();
         state.open_space_for_test("main", crate::commands::state::VaultState {
             conn,
@@ -10380,7 +10380,7 @@ mod tests {
 
         assert!(published.open_root.is_none());
         assert!(published.result.affected_slugs.is_empty());
-        assert_eq!(std::fs::read(second.block_path("Film")).unwrap(), card_before);
+        assert_eq!(std::fs::read(second.element_path("Film")).unwrap(), element_before);
         let kept = crate::source_video_download::kept_downloads(&first);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].slug, "Film");
@@ -10389,14 +10389,14 @@ mod tests {
     }
 
     /// Г2.2: the open space's disk is disconnected while its download runs.
-    /// The session still names the space, but its folder is gone: the card
+    /// The session still names the space, but its folder is gone: the element
     /// that cannot be found there is no final answer, and the finished video
     /// is kept for that space with its record instead of being deleted.
     #[test]
     fn a_video_for_the_open_space_whose_folder_went_away_is_kept_for_it() {
         let dir = tempfile::tempdir().unwrap();
         let (vault, conn) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         let state = AppState::new();
         state.open_space_for_test("main", crate::commands::state::VaultState {
             conn,
@@ -10427,18 +10427,18 @@ mod tests {
             b"video-bytes"
         );
         assert!(!finished.exists());
-        let card = std::fs::read_to_string(unmounted.join("Film.md")).unwrap();
-        assert!(!card.contains(".mp4"), "{card}");
+        let element = std::fs::read_to_string(unmounted.join("Film.md")).unwrap();
+        assert!(!element.contains(".mp4"), "{element}");
     }
 
     /// Г2.2: the folder goes between the choice of the open space and the
-    /// look for the card. A card missing from a folder that is not there is
+    /// look for the element. An element missing from a folder that is not there is
     /// a passing failure: the video is kept, not discarded.
     #[test]
-    fn a_card_missing_from_a_folder_that_went_away_does_not_discard_the_video() {
+    fn an_element_missing_from_a_folder_that_went_away_does_not_discard_the_video() {
         let dir = tempfile::tempdir().unwrap();
         let (vault, conn) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         std::fs::rename(vault.root(), dir.path().join("unmounted")).unwrap();
         let finished = dir.path().join("joined.mp4");
         std::fs::write(&finished, b"video-bytes").unwrap();
@@ -10467,13 +10467,13 @@ mod tests {
         assert!(!finished.exists());
     }
 
-    /// Б3.1: a kept video for a card that now links another clip is a final
+    /// Б3.1: a kept video for an element that now links another clip is a final
     /// answer: the video and its record go.
     #[test]
-    fn a_kept_video_for_a_card_that_changed_clip_is_discarded() {
+    fn a_kept_video_for_an_element_that_changed_clip_is_discarded() {
         let dir = tempfile::tempdir().unwrap();
         let (vault, conn) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         let downloaded = dir.path().join("joined.mp4");
         std::fs::write(&downloaded, b"video-bytes").unwrap();
         crate::source_video_download::keep_download(&vault, "Film", None, "abcdefghijk", &downloaded).unwrap();
@@ -10484,7 +10484,7 @@ mod tests {
             &conn,
             &vault,
             &kept.slug,
-            kept.card,
+            kept.element,
             &kept.video_id,
             &vault.derived_root().join("source-videos").join(&kept.file),
         );
@@ -10512,10 +10512,10 @@ mod tests {
         path
     }
 
-    /// В1.1: deleting a card with its unused media keeps every image another
+    /// В1.1: deleting an element with its unused media keeps every image another
     /// note links, whatever `CommonMark` form the link takes.
     #[test]
-    fn deleting_a_card_keeps_images_linked_with_titles_angle_brackets_and_parentheses() {
+    fn deleting_an_element_keeps_images_linked_with_titles_angle_brackets_and_parentheses() {
         let (_root, _derived, vault, conn) = make_vault();
         for name in TITLED_IMAGES {
             write_media(&vault, &format!("Media/{name}"));
@@ -10529,10 +10529,10 @@ mod tests {
         write_note(&vault, "Cards/Note", TITLED_IMAGE_LINKS);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        let plan = build_delete_block_plan(&conn, &vault, "Cards/Owner").unwrap();
+        let plan = build_delete_element_plan(&conn, &vault, "Cards/Owner").unwrap();
         assert!(plan.unused_media.is_empty(), "{:?}", plan.unused_media);
         assert_eq!(plan.shared_media.len(), TITLED_IMAGES.len());
-        assert!(delete_block_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
+        assert!(delete_element_inner(None, &conn, &vault, "Cards/Owner", Some(true), None).unwrap().removed);
 
         for name in TITLED_IMAGES {
             let relative = format!("Media/{name}");
@@ -10569,7 +10569,7 @@ mod tests {
     /// В1.2: an editor saves a note being merged by replacing its file (a new
     /// inode) after the merge compared the note and before it went to the
     /// Trash. The merge refuses: the saved version stays in place, out of the
-    /// Trash, and no merged card appears.
+    /// Trash, and no merged element appears.
     #[test]
     fn merge_refuses_an_atomic_save_between_the_check_and_the_trash() {
         let (_root, _derived, vault, conn) = make_vault();
@@ -10586,7 +10586,7 @@ mod tests {
             std::fs::rename(&staged, path).unwrap();
         });
 
-        let error = merge_blocks_inner(
+        let error = merge_elements_inner(
             None,
             &conn,
             &vault,
@@ -10594,21 +10594,21 @@ mod tests {
         )
         .unwrap_err();
 
-        assert!(matches!(error, MergeBlocksError::SourceChanged { .. }), "{error}");
+        assert!(matches!(error, MergeElementsError::SourceChanged { .. }), "{error}");
         assert_eq!(read_note(&vault, "Cards/First"), saved);
         assert_eq!(read_note(&vault, "Cards/Second"), second);
         let notes: Vec<PathBuf> = files::scan_md_files(&vault).unwrap();
         assert_eq!(
             notes,
-            vec![vault.block_path("Cards/First"), vault.block_path("Cards/Second")]
+            vec![vault.element_path("Cards/First"), vault.element_path("Cards/Second")]
         );
     }
 
-    /// В1.3: a card moved into a folder of another depth keeps its own
+    /// В1.3: an element moved into a folder of another depth keeps its own
     /// relative Markdown links and a relative property working, and Markdown
     /// links to it from other notes follow it in the form each note wrote.
     #[test]
-    fn moving_a_card_into_another_folder_keeps_markdown_links_resolving() {
+    fn moving_an_element_into_another_folder_keeps_markdown_links_resolving() {
         let (_root, _derived, vault, conn) = make_vault();
         write_media(&vault, "Media/a.jpg");
         write_media(&vault, "Media/t.jpg");
@@ -10625,9 +10625,9 @@ mod tests {
         write_note(&vault, "Deep/Linker", "Up to [f](../Foo.md).\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_block_file_inner(None, &conn, &vault, "Foo", "Archive/Foo").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Foo", "Archive/Foo").unwrap();
 
-        assert!(!vault.block_path("Foo").exists());
+        assert!(!vault.element_path("Foo").exists());
         assert_eq!(
             read_note(&vault, "Archive/Foo"),
             "---\nthumbnail: ../Media/t.jpg\nsaved_at: 2026-04-22T00:00:00Z\n---\n![](../Media/a.jpg)\n\nSee [n](../Other.md \"the other\").\n"
@@ -10654,16 +10654,16 @@ mod tests {
         }
     }
 
-    /// В1.3: a plain rename in place rewrites Markdown links to the card as
+    /// В1.3: a plain rename in place rewrites Markdown links to the element as
     /// well as wikilinks.
     #[test]
-    fn renaming_a_card_rewrites_markdown_links_to_it() {
+    fn renaming_an_element_rewrites_markdown_links_to_it() {
         let (_root, _derived, vault, conn) = make_vault();
         write_note(&vault, "Cards/Foo", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Foo\n");
         write_note(&vault, "Notes/Other", "[f](../Cards/Foo.md) [g](<../Cards/Foo.md> \"t\") [[Foo]]\n");
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_block_file_inner(None, &conn, &vault, "Cards/Foo", "Bar Baz").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Cards/Foo", "Bar Baz").unwrap();
 
         assert_eq!(
             read_note(&vault, "Notes/Other"),
@@ -10671,8 +10671,8 @@ mod tests {
         );
     }
 
-    /// В1.3: merging a card of the cards folder with a note from the space's
-    /// root into the cards folder keeps every image of both resolving.
+    /// В1.3: merging an element of the elements folder with a note from the space's
+    /// root into the elements folder keeps every image of both resolving.
     #[test]
     fn merging_notes_from_different_folders_keeps_their_images_resolving() {
         let (_root, _derived, vault, conn) = make_vault();
@@ -10688,7 +10688,7 @@ mod tests {
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let mutation =
-            merge_blocks_inner(None, &conn, &vault, vec!["Cards/A".to_string(), "B".to_string()])
+            merge_elements_inner(None, &conn, &vault, vec!["Cards/A".to_string(), "B".to_string()])
                 .unwrap();
 
         let merged = mutation.result.merged_slug;
@@ -10703,7 +10703,7 @@ mod tests {
     }
 
     /// Г1.6: an image inside a link is a reference of its own: moving its
-    /// card to another depth and merging its note into another folder write
+    /// element to another depth and merging its note into another folder write
     /// its path again, and the outer link stays as written.
     #[test]
     fn an_image_inside_a_link_keeps_resolving_after_a_move_and_a_merge() {
@@ -10716,7 +10716,7 @@ mod tests {
         );
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_block_file_inner(None, &conn, &vault, "Foo", "Archive/Foo").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Foo", "Archive/Foo").unwrap();
 
         let moved = read_note(&vault, "Archive/Foo");
         assert_eq!(
@@ -10739,7 +10739,7 @@ mod tests {
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
         let mutation =
-            merge_blocks_inner(None, &conn, &vault, vec!["Cards/A".to_string(), "B".to_string()])
+            merge_elements_inner(None, &conn, &vault, vec!["Cards/A".to_string(), "B".to_string()])
                 .unwrap();
 
         let merged = mutation.result.merged_slug;
@@ -10755,14 +10755,14 @@ mod tests {
     /// Г1.7: a rename leaves `[[Foo]]` in fenced, inline and indented code
     /// of other notes as written and rewrites the real link.
     #[test]
-    fn renaming_a_card_leaves_its_name_in_code_alone() {
+    fn renaming_an_element_leaves_its_name_in_code_alone() {
         let (_root, _derived, vault, conn) = make_vault();
         write_note(&vault, "Cards/Foo", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Foo\n");
         let other = "See [[Foo]] and [f](../Cards/Foo.md).\n\n```\n[[Foo]] [f](../Cards/Foo.md)\n```\n\n`[[Foo]]`\n\n    [[Foo]] [f](../Cards/Foo.md)\n";
         write_note(&vault, "Notes/Other", other);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_block_file_inner(None, &conn, &vault, "Cards/Foo", "Bar").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Cards/Foo", "Bar").unwrap();
 
         assert_eq!(
             read_note(&vault, "Notes/Other"),
@@ -10774,14 +10774,14 @@ mod tests {
     /// rename leaves `[[Foo]]` in it as written and rewrites the real link
     /// after the fence, still inside the item.
     #[test]
-    fn renaming_a_card_leaves_its_name_in_a_fence_after_a_list_marker_alone() {
+    fn renaming_an_element_leaves_its_name_in_a_fence_after_a_list_marker_alone() {
         let (_root, _derived, vault, conn) = make_vault();
         write_note(&vault, "Cards/Foo", "---\nsaved_at: 2026-04-22T00:00:00Z\n---\n# Foo\n");
         let other = "- ```md\n  [[Foo]]\n  ```\n  See [[Foo]].\n";
         write_note(&vault, "Notes/Other", other);
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        rename_block_file_inner(None, &conn, &vault, "Cards/Foo", "Bar").unwrap();
+        rename_element_file_inner(None, &conn, &vault, "Cards/Foo", "Bar").unwrap();
 
         assert_eq!(
             read_note(&vault, "Notes/Other"),
@@ -10821,11 +10821,11 @@ mod tests {
         }
     }
 
-    /// В3.1: while the card's folder cannot be read, recovering a kept video
+    /// В3.1: while the element's folder cannot be read, recovering a kept video
     /// is a passing failure: the video and its record stay. Once the folder
     /// can be read again, the next recovery attaches the video.
     #[test]
-    fn an_unreadable_card_folder_keeps_the_kept_video_for_the_next_recovery() {
+    fn an_unreadable_element_folder_keeps_the_kept_video_for_the_next_recovery() {
         use std::os::unix::fs::PermissionsExt;
         // SAFETY: `geteuid` only reads the credentials of this process.
         if unsafe { libc::geteuid() } == 0 {
@@ -10834,24 +10834,24 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         let (vault, conn) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
-        persist_block(&conn, &vault, &youtube_card("Cards/Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Cards/Film", "poster.jpg"));
         let downloaded = dir.path().join("joined.mp4");
         std::fs::write(&downloaded, b"video-bytes").unwrap();
         crate::source_video_download::keep_download(&vault, "Cards/Film", None, "9KDDhAOyv9k", &downloaded)
             .unwrap();
         let kept = crate::source_video_download::kept_downloads(&vault).remove(0);
         let kept_path = vault.derived_root().join("source-videos").join(&kept.file);
-        let cards = vault.root().join("Cards");
-        let permissions = std::fs::metadata(&cards).unwrap().permissions();
-        let restore = PermissionsBack(cards.clone(), permissions);
-        std::fs::set_permissions(&cards, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let elements = vault.root().join("Cards");
+        let permissions = std::fs::metadata(&elements).unwrap().permissions();
+        let restore = PermissionsBack(elements.clone(), permissions);
+        std::fs::set_permissions(&elements, std::fs::Permissions::from_mode(0o000)).unwrap();
 
         let outcome = attach_downloaded_source_video_inner(
             &AppState::new(),
             &conn,
             &vault,
             &kept.slug,
-            kept.card,
+            kept.element,
             &kept.video_id,
             &kept_path,
         );
@@ -10871,7 +10871,7 @@ mod tests {
             &conn,
             &vault,
             &kept.slug,
-            kept.card,
+            kept.element,
             &kept.video_id,
             &kept_path,
         );
@@ -10885,7 +10885,7 @@ mod tests {
         );
     }
 
-    /// В3.2: a download finishes while the card is being edited in Obsidian:
+    /// В3.2: a download finishes while the element is being edited in Obsidian:
     /// attaching it meets the edit and refuses. The video is kept for its
     /// space, with its record, to be attached when the space opens again, and
     /// the edit stays.
@@ -10893,13 +10893,13 @@ mod tests {
     fn a_live_download_that_meets_an_outside_edit_is_kept() {
         let dir = tempfile::tempdir().unwrap();
         let (vault, conn) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         let finished = dir.path().join("joined.mp4");
         std::fs::write(&finished, b"video-bytes").unwrap();
-        after_next_card_read(|card| {
-            let mut text = std::fs::read_to_string(card).unwrap();
+        after_next_element_read(|element| {
+            let mut text = std::fs::read_to_string(element).unwrap();
             text.push_str("\nEdited in Obsidian.\n");
-            std::fs::write(card, text).unwrap();
+            std::fs::write(element, text).unwrap();
         });
         let state = AppState::new();
 
@@ -10922,19 +10922,19 @@ mod tests {
             std::fs::read(vault.derived_root().join("source-videos").join(&kept[0].file)).unwrap(),
             b"video-bytes"
         );
-        let card = read_note(&vault, "Film");
-        assert!(card.contains("Edited in Obsidian."), "{card}");
-        assert!(!card.contains(".mp4"), "{card}");
+        let element = read_note(&vault, "Film");
+        assert!(element.contains("Edited in Obsidian."), "{element}");
+        assert!(!element.contains(".mp4"), "{element}");
     }
 
-    /// В3.2: a card that links another clip by the time its download ends is
+    /// В3.2: an element that links another clip by the time its download ends is
     /// a final answer: nothing is kept and nothing reaches the space.
     #[test]
-    fn a_live_download_for_a_card_that_changed_clip_is_not_kept() {
+    fn a_live_download_for_an_element_that_changed_clip_is_not_kept() {
         let dir = tempfile::tempdir().unwrap();
         let (vault, conn) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
-        let card_before = read_note(&vault, "Film");
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
+        let element_before = read_note(&vault, "Film");
         let finished = dir.path().join("joined.mp4");
         std::fs::write(&finished, b"video-bytes").unwrap();
         let state = AppState::new();
@@ -10952,26 +10952,26 @@ mod tests {
 
         assert!(delivered.is_err());
         assert!(crate::source_video_download::kept_downloads(&vault).is_empty());
-        assert_eq!(read_note(&vault, "Film"), card_before);
+        assert_eq!(read_note(&vault, "Film"), element_before);
         assert!(files::scan_vault_file_paths(&vault)
             .unwrap()
             .iter()
             .all(|path| !is_video_file_name(path)));
     }
 
-    /// Е2.3 (Н4): a card renamed or moved outside Mine while its video
-    /// downloaded takes the video under its new name; a card found nowhere
+    /// Е2.3 (Н4): an element renamed or moved outside Mine while its video
+    /// downloaded takes the video under its new name; an element found nowhere
     /// keeps the video for the next opening instead of discarding it.
     #[test]
-    fn a_download_finds_its_card_renamed_and_keeps_the_video_of_a_lost_one() {
+    fn a_download_finds_its_element_renamed_and_keeps_the_video_of_a_lost_one() {
         let dir = tempfile::tempdir().unwrap();
         let (vault, conn) = identified_vault(dir.path(), "0123456789abcdef0123456789abcdef");
-        persist_block(&conn, &vault, &youtube_card("Film", "poster.jpg"));
-        let key = CardKey::of(&vault.block_path("Film"));
+        persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
+        let key = ElementFileKey::of(&vault.element_path("Film"));
         assert!(key.is_some());
         // Moved in Finder: the index learns the new name, the file keeps its identity.
         std::fs::create_dir_all(vault.root().join("Archive")).unwrap();
-        std::fs::rename(vault.block_path("Film"), vault.block_path("Archive/Movie")).unwrap();
+        std::fs::rename(vault.element_path("Film"), vault.element_path("Archive/Movie")).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         let finished = dir.path().join("joined.mp4");
         std::fs::write(&finished, b"video-bytes").unwrap();
@@ -10979,14 +10979,14 @@ mod tests {
 
         let attached =
             attach_downloaded_source_video_inner(&state, &conn, &vault, "Film", key, "9KDDhAOyv9k", &finished)
-                .expect("the moved card takes its video");
+                .expect("the moved element takes its video");
         assert_eq!(attached.affected_slugs, vec!["Archive/Movie".to_string()]);
         assert!(read_note(&vault, "Archive/Movie").contains(".mp4"));
 
-        // A card deleted meanwhile: the video is kept, not discarded.
-        persist_block(&conn, &vault, &youtube_card("Clip", "poster.jpg"));
-        let lost_key = CardKey::of(&vault.block_path("Clip"));
-        std::fs::remove_file(vault.block_path("Clip")).unwrap();
+        // An element deleted meanwhile: the video is kept, not discarded.
+        persist_element(&conn, &vault, &youtube_element("Clip", "poster.jpg"));
+        let lost_key = ElementFileKey::of(&vault.element_path("Clip"));
+        std::fs::remove_file(vault.element_path("Clip")).unwrap();
         let another = dir.path().join("another.mp4");
         std::fs::write(&another, b"more-bytes").unwrap();
         let delivered = crate::source_video_download::deliver_download(
@@ -11000,7 +11000,7 @@ mod tests {
         assert_eq!(delivered, Ok(crate::source_video_download::Delivered::Kept), "nothing is said of a kept video");
         let kept = crate::source_video_download::kept_downloads(&vault);
         assert_eq!(kept.len(), 1, "{kept:?}");
-        assert_eq!(kept[0].card, lost_key);
+        assert_eq!(kept[0].element, lost_key);
         assert_eq!(
             std::fs::read(vault.derived_root().join("source-videos").join(&kept[0].file)).unwrap(),
             b"more-bytes"
@@ -11009,8 +11009,8 @@ mod tests {
 
     /// В3.3: space A's download ends while space B, open, stands in A's
     /// folder with an identity iCloud has not brought to this Mac, and holds a
-    /// card of the same name and clip. An identity that cannot be read proves
-    /// nothing: A's video is kept for A and B's card is left alone.
+    /// element of the same name and clip. An identity that cannot be read proves
+    /// nothing: A's video is kept for A and B's element is left alone.
     #[test]
     fn a_video_for_a_folder_whose_identity_is_only_in_icloud_is_kept_for_its_own_space() {
         let dir = tempfile::tempdir().unwrap();
@@ -11036,8 +11036,8 @@ mod tests {
             crate::space_registry::SpaceIdentity::InCloud
         );
         let conn = db::open_or_create(&second.index_db_path()).unwrap();
-        persist_block(&conn, &second, &youtube_card("Film", "poster.jpg"));
-        let card_before = std::fs::read(second.block_path("Film")).unwrap();
+        persist_element(&conn, &second, &youtube_element("Film", "poster.jpg"));
+        let element_before = std::fs::read(second.element_path("Film")).unwrap();
         let state = AppState::new();
         state.open_space_for_test("main", crate::commands::state::VaultState {
             conn,
@@ -11051,7 +11051,7 @@ mod tests {
 
         assert!(published.open_root.is_none());
         assert!(published.result.affected_slugs.is_empty());
-        assert_eq!(std::fs::read(second.block_path("Film")).unwrap(), card_before);
+        assert_eq!(std::fs::read(second.element_path("Film")).unwrap(), element_before);
         let kept = crate::source_video_download::kept_downloads(&first);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].slug, "Film");

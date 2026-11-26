@@ -7,7 +7,7 @@ import "../../src/styles/global.css";
 const noop = () => {};
 const block = {
   id: 1, slug: "fixture", title: "Selection fixture", display_title: "Selection fixture",
-  card_kind: "article", block_type: "article", body: "Author: @test\n\nAuthor: @test",
+  element_kind: "article", frontmatter_type: "article", body: "Author: @test\n\nAuthor: @test",
   body_hash: "fixture-hash", saved_at: "2026-09-13T00:00:00Z", tags: [],
   url: null, author: null, media_file: null, thumbnail: null, description: null,
   related_notes: [], preview_manifest: null, preview_state: "missing", width: null, height: null,
@@ -24,13 +24,13 @@ window.__TAURI_INTERNALS__ = {
   unregisterCallback: () => {},
   convertFileSrc: () => "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
   invoke: async (command) => {
-    if (command === "get_block") return block;
+    if (command === "get_element") return block;
     // The open card edits its note at once and asks the disk for the body it
     // shows (NoteEditor.tsx), as the backend answers (commands.ts).
     if (command === "begin_note_edit") return block;
     if (command === "note_body_state") return { body_hash: block.body_hash, body: block.body };
-    if (command === "list_grid_blocks" || command === "search_grid_blocks") return {
-      generation: 1, blocks: [block], total: 1, has_more: false, next_cursor: null,
+    if (command === "list_grid_elements" || command === "search_grid_elements") return {
+      generation: 1, elements: [block], total: 1, has_more: false, next_cursor: null,
     };
     return null;
   },

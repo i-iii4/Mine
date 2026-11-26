@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CardStack, LightBlock } from "@/types";
+import type { ElementStack, LightElement } from "@/types";
 import { CARD_DRAG_VIEW_EVENT, useCardDragAcrossWindows, type CardDragAcrossInput } from "./useCardDragAcrossWindows";
 
 const commands = vi.hoisted(() => ({
@@ -19,9 +19,9 @@ vi.mock("@/lib/pageEvents", () => ({
   },
 }));
 
-const STACK: CardStack = {
+const STACK: ElementStack = {
   // Only carried on to the backend here, never drawn.
-  blocks: [{ slug: "jacket" } as unknown as LightBlock],
+  elements: [{ slug: "jacket" } as unknown as LightElement],
   thumb_versions: [null],
   look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] },
 };

@@ -9,12 +9,12 @@
 import { useCallback, useMemo, useRef } from "react";
 import type { MembershipAnswer } from "@/components/CollectionPicker";
 import { groupConnectSpec, groupMenuItemId, groupSelectionSpec } from "@/lib/groupSelectionMenu";
-import type { LightBlock, MenuAction, MenuAnswer, MenuSpec, TagCount } from "@/types";
+import type { LightElement, MenuAction, MenuAnswer, MenuSpec, TagCount } from "@/types";
 import { useCollectionNameCheck } from "./useCollectionNameRefusal";
 import { useGroupSelectionMenuActions } from "./useGroupSelectionMenuActions";
 
 export interface GroupSelectionMenuInput {
-  selectedBlocks: readonly LightBlock[];
+  selectedBlocks: readonly LightElement[];
   tags: TagCount[];
   currentTag?: string;
   onLoadBlockTags: (slugs: string[]) => Promise<Map<string, string[]>>;
@@ -99,7 +99,7 @@ export function useGroupSelectionMenu(kind: "menu" | "connect", input: GroupSele
     // The selection's menu holds no choice of a value and no switch.
     if (action.kind !== "widget") return { kind: "done" };
     switch (action.action.kind) {
-      case "connect_cards":
+      case "connect_elements":
         return {
           kind: "membership",
           made: await current.actions.batchSetTag(current.actions.selectedSlugs, action.action.collection, action.action.connected),

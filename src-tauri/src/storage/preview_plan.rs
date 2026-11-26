@@ -1,16 +1,16 @@
 //! Shared preview-planning primitives.
 //!
-//! The app has two preview consumers for the same block:
+//! The app has two preview consumers for the same element:
 //! - `<slug>.jpg` micro-preview thumbnail on disk;
-//! - `preview_manifest` for full card rendering.
+//! - `preview_manifest` for full element rendering.
 //!
 //! Keep the stable asset path, media predicates, and preview budgets here so
 //! the two pipelines cannot drift on the small-but-user-visible contract.
 
 use std::path::{Path, PathBuf};
 
-use crate::domain::block::{
-    derive_card_kind, iter_inline_media_references, iter_inline_media_sources, Block, CardKind,
+use crate::domain::element::{
+    derive_element_kind, iter_inline_media_references, iter_inline_media_sources, ElementFile, ElementKind,
     InlineMediaReference,
 };
 use crate::domain::vault::VaultLayout;
@@ -20,15 +20,15 @@ pub const PREVIEW_TILE_LIMIT: usize = 4;
 pub const MICRO_PREVIEW_IMAGE_LIMIT: usize = 1;
 
 /// The one list of what a picture and a video are, by extension
-/// (`mine_core::domain::block`): the feed, the index, the sizes, Orphans and
-/// the card kind all ask it (SPEC_DEEP_AUDIT.md, Е5.16).
-use mine_core::domain::block::{IMAGE_MEDIA_EXTS as IMAGE_EXTS, VIDEO_MEDIA_EXTS as VIDEO_EXTS};
+/// (`mine_core::domain::element`): the feed, the index, the sizes, Orphans and
+/// the element kind all ask it (SPEC_DEEP_AUDIT.md, Е5.16).
+use mine_core::domain::element::{IMAGE_MEDIA_EXTS as IMAGE_EXTS, VIDEO_MEDIA_EXTS as VIDEO_EXTS};
 
 pub fn primary_preview_path(slug: &str) -> String {
     format!("{slug}.jpg")
 }
 
-/// Stable derived-cache path for one visible feed tile. The block slug and
+/// Stable derived-cache path for one visible feed tile. The element slug and
 /// tile ordinal make the key collision-free even when two source files in
 /// different folders share the same basename.
 pub fn tile_preview_path(slug: &str, index: usize) -> String {
@@ -46,25 +46,25 @@ pub fn media_poster_path(media_name: &str) -> String {
     format!("{stem}.jpg")
 }
 
-pub fn is_article_card(block: &Block) -> bool {
-    derive_card_kind(block) == CardKind::Article
+pub fn is_article_element(element: &ElementFile) -> bool {
+    derive_element_kind(element) == ElementKind::Article
 }
 
-/// Whether this card's media lives in its body. This is the gate for every
-/// body-scanning preview path. It used to be `is_article_card`, but since
-/// decision 044 a body of bare embeds is a Media card — and its previews
+/// Whether this element's media lives in its body. This is the gate for every
+/// body-scanning preview path. It used to be `is_article_element`, but since
+/// decision 044 a body of bare embeds is a Media element — and its previews
 /// still come from those embeds, so the gate asks about content shape, not
 /// about the display kind.
-pub fn has_body_media(block: &Block) -> bool {
-    iter_inline_media_references(&block.body)
+pub fn has_body_media(element: &ElementFile) -> bool {
+    iter_inline_media_references(&element.body)
         .iter()
         .any(|reference| !reference.source.is_empty())
 }
 
 /// A provider poster is a fallback; the article's own media stays authoritative.
-pub fn body_precedes_source_poster(block: &Block) -> bool {
-    has_body_media(block)
-        && block.frontmatter.url.as_deref()
+pub fn body_precedes_source_poster(element: &ElementFile) -> bool {
+    has_body_media(element)
+        && element.frontmatter.url.as_deref()
             .and_then(mine_core::domain::video_source::parse_youtube_source)
             .is_some()
 }
@@ -153,7 +153,7 @@ pub fn resolve_upgrade_media(
 }
 
 /// [`resolve_upgrade_media`] through a pass's own `resolver`, so a pass over
-/// many cards walks the vault once in all.
+/// many elements walks the vault once in all.
 pub fn resolve_upgrade_media_with(
     resolver: &mut media_refs::MediaResolver<'_>,
     input: PreviewUpgradeInput<'_>,
@@ -270,14 +270,14 @@ fn find_local_media_refs(
 
 /// The first body media matching `ext_predicate` that resolves to a file,
 /// as `(source, path)`. Resolves through the caller's `resolver` so a pass
-/// over many cards shares one snapshot of the vault.
+/// over many elements shares one snapshot of the vault.
 pub fn find_first_existing_body_media(
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
     ext_predicate: fn(&str) -> bool,
 ) -> Option<(String, PathBuf)> {
-    for reference in find_local_media_refs(&block.body, ext_predicate, usize::MAX) {
-        if let Some(path) = resolver.resolve_inline_media(&block.slug, &reference) {
+    for reference in find_local_media_refs(&element.body, ext_predicate, usize::MAX) {
+        if let Some(path) = resolver.resolve_inline_media(&element.slug, &reference) {
             return Some((reference.source, path));
         }
     }
@@ -286,13 +286,13 @@ pub fn find_first_existing_body_media(
 
 /// The first body image or video that resolves to a file, in document order.
 pub fn find_first_existing_article_media(
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> Option<ResolvedPreviewMedia> {
-    if !has_body_media(block) {
+    if !has_body_media(element) {
         return None;
     }
-    for reference in iter_inline_media_references(&block.body) {
+    for reference in iter_inline_media_references(&element.body) {
         if reference.source.is_empty() || is_remote_media(&reference.source) {
             continue;
         }
@@ -304,7 +304,7 @@ pub fn find_first_existing_article_media(
         } else {
             continue;
         };
-        if let Some(path) = resolver.resolve_inline_media(&block.slug, &reference) {
+        if let Some(path) = resolver.resolve_inline_media(&element.slug, &reference) {
             return Some(ResolvedPreviewMedia {
                 source: reference.source,
                 path,
@@ -315,34 +315,34 @@ pub fn find_first_existing_article_media(
     None
 }
 
-/// The first file the pictures of `block` may be made from whose contents
-/// are in iCloud, as the card names it and as a path: its media file, its
+/// The first file the pictures of `element` may be made from whose contents
+/// are in iCloud, as the element names it and as a path: its media file, its
 /// poster, or a picture or video of its body. Only file flags are read
 /// (`cloud_files::is_content_offloaded`), so asking never brings a file down.
 ///
-/// The paths that make a card's pictures ask it before they read: a reader
-/// that may not wait for iCloud leaves such a card as it is, and none of
+/// The paths that make an element's pictures ask it before they read: a reader
+/// that may not wait for iCloud leaves such an element as it is, and none of
 /// them ever stands a text placeholder for media that is merely elsewhere
 /// (SPEC_CLOUD_STORAGE.md, «Отказ чтения»).
 pub fn first_preview_source_in_cloud(
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> Option<(String, PathBuf)> {
-    let named = [block.frontmatter.file.as_deref(), block.frontmatter.thumbnail.as_deref()];
+    let named = [element.frontmatter.file.as_deref(), element.frontmatter.thumbnail.as_deref()];
     for reference in named.into_iter().flatten() {
         if is_remote_media(reference) {
             continue;
         }
-        if let Some(path) = resolver.resolve_indexed_media(&block.slug, reference) {
+        if let Some(path) = resolver.resolve_indexed_media(&element.slug, reference) {
             if crate::storage::cloud_files::is_content_offloaded(&path) {
                 return Some((reference.to_string(), path));
             }
         }
     }
-    if !has_body_media(block) {
+    if !has_body_media(element) {
         return None;
     }
-    for reference in iter_inline_media_references(&block.body) {
+    for reference in iter_inline_media_references(&element.body) {
         if reference.source.is_empty() || is_remote_media(&reference.source) {
             continue;
         }
@@ -350,7 +350,7 @@ pub fn first_preview_source_in_cloud(
         if !is_image_ext(&ext) && !is_video_ext(&ext) {
             continue;
         }
-        if let Some(path) = resolver.resolve_inline_media(&block.slug, &reference) {
+        if let Some(path) = resolver.resolve_inline_media(&element.slug, &reference) {
             if crate::storage::cloud_files::is_content_offloaded(&path) {
                 return Some((reference.source, path));
             }
@@ -361,22 +361,22 @@ pub fn first_preview_source_in_cloud(
 
 /// Up to `limit` decodable body images that resolve to files.
 pub fn collect_article_preview_images(
-    block: &Block,
+    element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
     limit: usize,
     is_decodable: fn(&Path) -> bool,
 ) -> Vec<PathBuf> {
-    if !has_body_media(block) || limit == 0 {
+    if !has_body_media(element) || limit == 0 {
         return Vec::new();
     }
 
     let mut seen = std::collections::HashSet::<String>::new();
     let mut paths = Vec::new();
-    for reference in find_local_media_refs(&block.body, is_image_ext, limit.saturating_mul(3)) {
+    for reference in find_local_media_refs(&element.body, is_image_ext, limit.saturating_mul(3)) {
         if !seen.insert(reference.source.clone()) {
             continue;
         }
-        if let Some(path) = resolver.resolve_inline_media(&block.slug, &reference) {
+        if let Some(path) = resolver.resolve_inline_media(&element.slug, &reference) {
             if is_decodable(&path) {
                 paths.push(path);
                 if paths.len() >= limit {
@@ -393,14 +393,14 @@ pub fn collect_article_preview_images(
 ///
 /// Mirrors the manifest tile window — the first `PREVIEW_TILE_LIMIT` media
 /// items (images and videos alike each consume a slot) — so the generated
-/// posters line up 1:1 with the tiles the card renders. A video file cannot be
+/// posters line up 1:1 with the tiles the element renders. A video file cannot be
 /// drawn into an `<img>`, so each such tile needs a `<media-stem>.jpg` poster,
-/// distinct from the block's representative `<slug>.jpg`.
-pub fn collect_gallery_video_posters(block: &Block, vault: &VaultLayout) -> Vec<(String, PathBuf)> {
+/// distinct from the element's representative `<slug>.jpg`.
+pub fn collect_gallery_video_posters(element: &ElementFile, vault: &VaultLayout) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     let mut tile_count = 0usize;
     let mut resolver = media_refs::MediaResolver::new(vault);
-    for reference in iter_inline_media_references(&block.body) {
+    for reference in iter_inline_media_references(&element.body) {
         if tile_count >= PREVIEW_TILE_LIMIT {
             break;
         }
@@ -415,7 +415,7 @@ pub fn collect_gallery_video_posters(block: &Block, vault: &VaultLayout) -> Vec<
         }
         tile_count += 1;
         if is_video {
-            if let Some(path) = resolver.resolve_inline_media(&block.slug, &reference) {
+            if let Some(path) = resolver.resolve_inline_media(&element.slug, &reference) {
                 out.push((reference.source, path));
             }
         }
@@ -508,9 +508,9 @@ mod tests {
         let vault = VaultLayout::new(dir.path().to_path_buf());
         std::fs::write(vault.root().join("article.heic"), b"native image").unwrap();
         std::fs::write(vault.root().join("source-poster.jpg"), b"source poster").unwrap();
-        let manifest = r#"{"kind":"image","primary_preview_path":"card.jpg","tiles":[{"source_path":"article.heic","preview_path":"card.preview-1.jpg","is_video":false,"is_video_poster":false}],"overflow_count":0}"#;
+        let manifest = r#"{"kind":"image","primary_preview_path":"element.jpg","tiles":[{"source_path":"article.heic","preview_path":"element.preview-1.jpg","is_video":false,"is_video_poster":false}],"overflow_count":0}"#;
         let resolved = resolve_upgrade_media(&vault, PreviewUpgradeInput {
-            slug: "card", media_file: None, thumbnail: Some("source-poster.jpg"),
+            slug: "element", media_file: None, thumbnail: Some("source-poster.jpg"),
             media_urls: Some(r#"["article.heic"]"#), first_image: Some("article.heic"), preview_manifest: Some(manifest),
         }).unwrap();
         assert_eq!(resolved.source, "article.heic");

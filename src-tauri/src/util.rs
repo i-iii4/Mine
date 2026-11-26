@@ -100,7 +100,7 @@ fn acquire_single_instance_at(addr: SocketAddrV4) -> io::Result<SingleInstanceAc
     }
 }
 
-/// When a card or collection was saved, as the person's wall clock showed it:
+/// When an element or collection was saved, as the person's wall clock showed it:
 /// `YYYY-MM-DDTHH:MM:SS`, no time zone. Obsidian reads this form as a date,
 /// while a `Z` suffix makes it a plain string (decision of the user,
 /// 27.09.2026). Technical timestamps (logs, uploads) stay UTC via
@@ -151,7 +151,7 @@ pub(crate) fn local_offset_seconds(_epoch_secs: i64) -> i64 {
 /// A stored `saved_at` in the local wall-clock form used for ordering.
 ///
 /// Older files carry UTC (`…Z`) or an explicit offset; new files carry local
-/// time without a zone. Sorting mixed strings would misplace cards saved around
+/// time without a zone. Sorting mixed strings would misplace elements saved around
 /// the change, so the index keeps every value as local wall-clock time. The
 /// files themselves are never rewritten for this. Date-only and zone-less
 /// values are returned unchanged.
@@ -565,8 +565,8 @@ mod tests {
             "done"
         );
         assert_eq!(
-            startup_trace_message("startup", "milestone=first_cards_painted", false),
-            "milestone=first_cards_painted"
+            startup_trace_message("startup", "milestone=first_elements_painted", false),
+            "milestone=first_elements_painted"
         );
         assert_eq!(
             startup_trace_message("startup_maintenance", "scheduled trigger=no_frame", false),

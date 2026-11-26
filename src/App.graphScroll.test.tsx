@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter } from "react-router";
 import type {
   GridSnapshot,
-  LightBlock,
+  LightElement,
   ScrollAnchor,
   TabLocation,
   TabView,
@@ -28,20 +28,20 @@ const ALL_BLOCKS = vi.hoisted(() => ["alpha-block", "beta-block", "gamma-block"]
 /// feed's top.
 const feedState = vi.hoisted(() => ({ anchor: null as ScrollAnchor | null }));
 
-function block(id: number, slug: string): LightBlock {
+function block(id: number, slug: string): LightElement {
   return lightBlock({
     id,
     slug,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: slug,
     body: `${slug} body`,
     collections: [],
   });
 }
 
-function snapshot(blocks: LightBlock[]): GridSnapshot {
-  return { generation: 1, blocks, total_blocks: blocks.length, has_more: false };
+function snapshot(blocks: LightElement[]): GridSnapshot {
+  return { generation: 1, elements: blocks, total_elements: blocks.length, has_more: false };
 }
 
 const TAXONOMY: TaxonomySnapshot = {
@@ -54,9 +54,9 @@ const TAXONOMY: TaxonomySnapshot = {
     icon: null,
     position: 0,
     created_at: "2026-04-17T00:00:00Z",
-    block_count: 1,
+    element_count: 1,
   }],
-  total_blocks: ALL_BLOCKS.length,
+  total_elements: ALL_BLOCKS.length,
   memberships: [],
 };
 
@@ -130,7 +130,7 @@ vi.mock("@/components/Grid", () => ({
     onScrollAnchorRestored,
     onScrollPositionChange,
   }: {
-    blocks: LightBlock[];
+    blocks: LightElement[];
     currentTag?: string;
     restoreScrollAnchor?: ScrollAnchor | null;
     onScrollAnchorRestored?: () => void;
@@ -182,7 +182,7 @@ function tabView(overrides: Partial<TabView> = {}): TabView {
   return {
     location: { kind: "everything" },
     mode: "grid",
-    open_card: null,
+    open_element: null,
     scroll_anchor: null,
     collection_filter: "",
     ...overrides,

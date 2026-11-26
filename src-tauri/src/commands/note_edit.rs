@@ -1,4 +1,4 @@
-//! Commands of the editor of the open card (SPEC_EDITING.md, Л2.8, Л3.3,
+//! Commands of the editor of the open element (SPEC_EDITING.md, Л2.8, Л3.3,
 //! Л4.1). Thin: the steps are in `storage::note_edit`. Also the deferred
 //! preview of edited notes (Л3.3 step 8).
 
@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, State, Webview};
 use super::edit_sessions;
 use super::state::AppState;
 use crate::domain::vault::VaultLayout;
-use crate::storage::index::IndexedBlock;
+use crate::storage::index::IndexedElement;
 use crate::storage::note_edit::{
     self, NoteBodyState, NoteEditError, NoteSaveError, SaveNoteBodyParams, SavedNoteBody,
 };
@@ -24,8 +24,8 @@ pub const EDIT_PREVIEW_IDLE_MS: u64 = 3000;
 /// When the preview of a saved note is made (Л3.3 step 8, Л3.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PreviewDue {
-    /// The save changed the card's pictures: the feed and every picture
-    /// made from the card follow it at once (решение пользователя
+    /// The save changed the element's pictures: the feed and every picture
+    /// made from the element follow it at once (решение пользователя
     /// 09.11.2026).
     Now,
     /// New words over the same pictures: the preview waits for the note to
@@ -40,7 +40,7 @@ fn tab_vault(state: &AppState, webview: &Webview) -> Option<(String, VaultLayout
     Some((space.vault_id().to_string(), layout))
 }
 
-/// Check that the calling tab may edit the note `slug` and give its card
+/// Check that the calling tab may edit the note `slug` and give its element
 /// (Л2.8); a success opens the tab's edit session of the note (Л3.9). A
 /// refusal is logged.
 #[tauri::command(rename_all = "snake_case")]
@@ -48,25 +48,25 @@ pub async fn begin_note_edit(
     webview: Webview,
     state: State<'_, AppState>,
     slug: String,
-) -> Result<IndexedBlock, NoteEditError> {
+) -> Result<IndexedElement, NoteEditError> {
     let checked = async {
         let (vault_id, vault) = tab_vault(&state, &webview).ok_or(NoteEditError::NoVault)?;
         let note = slug.clone();
-        let card = tauri::async_runtime::spawn_blocking(move || {
+        let element = tauri::async_runtime::spawn_blocking(move || {
             let conn = db::open_or_create(&vault.index_db_path()).map_err(NoteEditError::internal)?;
             note_edit::begin_note_edit(&conn, &vault, &note)
         })
         .await
         .map_err(|error| NoteEditError::internal(format!("the edit check failed: {error}")))??;
-        Ok((vault_id, card))
+        Ok((vault_id, element))
     };
-    let (vault_id, card) = checked.await.map_err(|error| refused_edit(&slug, error))?;
+    let (vault_id, element) = checked.await.map_err(|error| refused_edit(&slug, error))?;
     state.edit_sessions.begin(webview.label(), &vault_id, &slug);
-    Ok(card)
+    Ok(element)
 }
 
 /// Log a refusal of `begin_note_edit` at info with the note's slug and the
-/// kind of the refusal, and give it back: the log tells why an open card
+/// kind of the refusal, and give it back: the log tells why an open element
 /// stayed in reading (Л2.8). Nothing of the note's text, of its file name or
 /// of an internal message goes to the log.
 fn refused_edit(slug: &str, error: NoteEditError) -> NoteEditError {
@@ -102,8 +102,8 @@ async fn save_note_body_unannounced(
     .await
     .map_err(|error| NoteSaveError::internal(format!("the save failed: {error}")))??;
     if !saved.unchanged {
-        let slug = saved.block.slug.as_str();
-        if let Some(body_hash) = saved.block.body_hash.as_deref() {
+        let slug = saved.element.slug.as_str();
+        if let Some(body_hash) = saved.element.body_hash.as_deref() {
             edit_sessions::announce_note(app, &vault_id, slug, body_hash, webview.label());
         }
         let due = if saved.pictures_changed {
@@ -152,7 +152,7 @@ struct PreviewQueue {
 impl PreviewQueue {
     /// The note `slug` of `vault_id` was saved at `now`: its preview is due
     /// [`EDIT_PREVIEW_IDLE_MS`] after the last save, or at once for a save
-    /// that changed the card's pictures. A preview already due stays due: a
+    /// that changed the element's pictures. A preview already due stays due: a
     /// save of new words right after one of a picture does not put the
     /// picture off.
     fn schedule(&mut self, vault_id: &str, vault: VaultLayout, slug: &str, now: Instant, due: PreviewDue) {
@@ -294,7 +294,7 @@ fn make_preview(app: &AppHandle, vault: &VaultLayout, slug: &str) {
                 app,
                 vault,
                 "thumb:updated",
-                super::blocks::ThumbUpdatedPayload {
+                super::elements::ThumbUpdatedPayload {
                     slug: slug.to_string(),
                     is_text: pictures.is_text,
                 },
@@ -329,7 +329,7 @@ mod tests {
             NoteEditError::SourceNotFound {
                 source_slug: "Cards/Note".into(),
             },
-            NoteEditError::NotACard {
+            NoteEditError::NotAnElement {
                 source_slug: "Cards/Note".into(),
             },
             NoteEditError::internal("cannot open /Users/someone/space/.mine/index.db"),
@@ -373,7 +373,7 @@ mod tests {
     }
 
     /// Л3.7 (решение пользователя 09.11.2026): a save that changed the
-    /// card's pictures has its preview due at once, and a save of words
+    /// element's pictures has its preview due at once, and a save of words
     /// right after it does not put that preview off; words alone still wait
     /// for the note to rest.
     #[test]

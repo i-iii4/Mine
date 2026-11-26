@@ -25,7 +25,7 @@ impl Space {
     }
 
     fn page(&self, name: &str, text: &str) -> PathBuf {
-        let path = self.vault.block_path(&format!("Collections/{name}"));
+        let path = self.vault.element_path(&format!("Collections/{name}"));
         std::fs::write(&path, text).unwrap();
         path
     }
@@ -105,14 +105,14 @@ fn the_move_from_position_keeps_the_order_and_changes_only_the_position_line() {
     let silent = clear_page_positions(&space.conn, &space.vault, true, |_| None).unwrap();
     assert_eq!(silent, MigrationPass::default());
     for (name, text) in &pages {
-        let path = space.vault.block_path(&format!("Collections/{name}"));
+        let path = space.vault.element_path(&format!("Collections/{name}"));
         assert_eq!(&std::fs::read_to_string(path).unwrap(), text);
     }
 
     // One page is in iCloud, another changes while it is cleared.
-    let in_cloud = space.vault.block_path("Collections/Collection 03");
+    let in_cloud = space.vault.element_path("Collections/Collection 03");
     cloud_files::test_seam::mark_offloaded(&in_cloud);
-    let edited = space.vault.block_path("Collections/Collection 07");
+    let edited = space.vault.element_path("Collections/Collection 07");
     let edited_once = std::cell::Cell::new(false);
     let edited_path = edited.clone();
     test_seam::on_after_page_read(move |path| {
@@ -143,7 +143,7 @@ fn the_move_from_position_keeps_the_order_and_changes_only_the_position_line() {
     );
 
     for (name, text) in &pages {
-        let path = space.vault.block_path(&format!("Collections/{name}"));
+        let path = space.vault.element_path(&format!("Collections/{name}"));
         let now = std::fs::read_to_string(&path).unwrap();
         let without_position: String = text
             .split_inclusive('\n')
@@ -366,8 +366,8 @@ fn a_rename_in_finder_with_saved_at_keeps_the_place_without_a_write() {
     let order_before = space.order_bytes().unwrap();
 
     std::fs::rename(
-        space.vault.block_path("Collections/C"),
-        space.vault.block_path("Collections/Renamed"),
+        space.vault.element_path("Collections/C"),
+        space.vault.element_path("Collections/Renamed"),
     )
     .unwrap();
     space.reconcile();
@@ -388,8 +388,8 @@ fn a_rename_this_mac_saw_of_a_page_without_saved_at_is_written_into_the_file() {
     assert_eq!(space.listed(), ["A", "C", "B"]);
 
     std::fs::rename(
-        space.vault.block_path("Collections/C"),
-        space.vault.block_path("Collections/Renamed"),
+        space.vault.element_path("Collections/C"),
+        space.vault.element_path("Collections/Renamed"),
     )
     .unwrap();
     space.reconcile();

@@ -1,6 +1,6 @@
 import { deriveCardLayoutDescriptor, hasCardText } from "@/lib/cardLayout";
 import type { FeedShow } from "@/lib/feedDisplay";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import type { MasonryPosition } from "@/lib/masonryLayout";
 
 const POSITION_DISTANCE_EPSILON_PX = 0.5;
@@ -30,7 +30,7 @@ export interface GridLayoutReadinessDiagnostics {
  * still catching up in the background.
  */
 export interface ViewportFirstMeasurementBatchInput {
-  blocks: readonly LightBlock[];
+  blocks: readonly LightElement[];
   positions: readonly MasonryPosition[];
   visibleItems: readonly MasonryPosition[];
   measuredBlockIds: ReadonlySet<number>;
@@ -65,7 +65,7 @@ function distanceToViewport(
  * to worst-clamped text geometry in `computeCardHeight`.
  */
 export function blockHasExactDeterministicHeight(
-  block: LightBlock,
+  block: LightElement,
   wordWidthsMap: ReadonlyMap<number, unknown>,
   show: FeedShow = "cards",
 ): boolean {
@@ -89,7 +89,7 @@ export function blockHasExactDeterministicHeight(
  * later arrival of word metrics.
  */
 export function generationHasExactDeterministicHeights(
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   wordWidthsMap: ReadonlyMap<number, unknown>,
   show: FeedShow = "cards",
 ): boolean {
@@ -102,7 +102,7 @@ export function generationHasExactDeterministicHeights(
 }
 
 export function computeCommittedEndIndex(
-  blocks: readonly LightBlock[],
+  blocks: readonly LightElement[],
   measuredBlockIds: ReadonlySet<number>,
   warmedUp: boolean,
 ): number {
@@ -134,13 +134,13 @@ export function collectViewportFirstMeasurementBatch({
   viewportHeight,
   targetEndIndex,
   batchSize,
-}: ViewportFirstMeasurementBatchInput): LightBlock[] {
+}: ViewportFirstMeasurementBatchInput): LightElement[] {
   if (targetEndIndex < 0 || batchSize <= 0) return [];
 
   const viewportTop = scrollTop;
   const viewportBottom = scrollTop + Math.max(0, viewportHeight);
   const queued = new Set<number>();
-  const batch: LightBlock[] = [];
+  const batch: LightElement[] = [];
 
   const addIndex = (index: number): void => {
     if (batch.length >= batchSize || queued.has(index)) return;
@@ -207,7 +207,7 @@ export function createGridLayoutReadinessDiagnostics({
   measurementBatchSize,
 }: {
   layoutGenerationKey: string;
-  blocks: readonly LightBlock[];
+  blocks: readonly LightElement[];
   visibleItems: readonly MasonryPosition[];
   measuredBlockIds: ReadonlySet<number>;
   committedEndIndex: number;

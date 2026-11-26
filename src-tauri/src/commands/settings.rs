@@ -1,7 +1,7 @@
 //! Settings window commands: window lifecycle, known-spaces list management
 //! and orphan-media maintenance (SPEC_SETTINGS_WINDOW.md).
 //!
-//! Orphan = a top-level vault file with a media extension that no block
+//! Orphan = a top-level vault file with a media extension that no element
 //! references through any media-accounting path (frontmatter file/thumbnail
 //! or inline body links) — the same `MediaResolver` walk the delete plan uses.
 
@@ -13,15 +13,15 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use unicode_normalization::UnicodeNormalization;
 
-use crate::commands::blocks::{
-    bring_index_up_to_files, collect_used_media_for_block, files_canvases_show, media_users_on_disk,
+use crate::commands::elements::{
+    bring_index_up_to_files, collect_used_media_for_element, files_canvases_show, media_users_on_disk,
 };
 use crate::commands::state::{chosen_space, AppState, CommandError, VaultState};
 use crate::commands::vault::{
     canonical_space_path, derived_store_root, initialize_new_space_layout, load_config,
     update_config,
 };
-use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
+use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
 use crate::domain::vault::VaultLayout;
 use crate::storage::{files, index, media_refs, preview_plan, thumbnails};
 
@@ -202,7 +202,7 @@ pub struct SpaceStats {
     pub media_count: u64,
     pub total_bytes: u64,
     /// From the space's local derived index; `None` when the space has never
-    /// been opened (no vault-id / no index) or the index predates `card_kind`.
+    /// been opened (no vault-id / no index) or the index predates `element_kind`.
     pub element_count: Option<u64>,
 }
 
@@ -212,7 +212,7 @@ pub struct SpaceStats {
 /// (SPEC_SETTINGS_WINDOW.md Р-3/Р-8).
 ///
 /// The walk goes into subfolders because a space is no longer flat: with the
-/// standard layout every card is under `Cards/` and every media file under
+/// standard layout every element is under `Cards/` and every media file under
 /// `Media/`, so a top-level scan would report a space full of files as empty.
 pub(crate) fn scan_space_files(root: &Path) -> Result<SpaceStats, CommandError> {
     let mut stats = SpaceStats {
@@ -271,7 +271,7 @@ fn scan_space_dir(entries: std::fs::ReadDir, stats: &mut SpaceStats, depth: usiz
 }
 
 /// Element count from a space's local index, opened read-only. Channels are
-/// excluded (`card_kind != 'channel'` — the same predicate the grid uses).
+/// excluded (`element_kind != 'channel'` — the same predicate the grid uses).
 /// Any failure (missing file, legacy schema) degrades to `None`.
 pub(crate) fn read_indexed_element_count(index_db: &Path) -> Option<u64> {
     if !index_db.is_file() {
@@ -281,7 +281,7 @@ pub(crate) fn read_indexed_element_count(index_db: &Path) -> Option<u64> {
         rusqlite::Connection::open_with_flags(index_db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .ok()?;
     conn.query_row(
-        "SELECT count(*) FROM blocks WHERE card_kind != 'channel'",
+        "SELECT count(*) FROM elements WHERE element_kind != 'channel'",
         [],
         |row| row.get::<_, i64>(0),
     )
@@ -357,7 +357,7 @@ pub struct OrphanMedia {
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct PromoteOrphanResult {
-    pub created: Vec<index::IndexedBlock>,
+    pub created: Vec<index::IndexedElement>,
     pub skipped: Vec<String>,
 }
 
@@ -435,23 +435,23 @@ fn nfc(value: &str) -> String {
     value.nfc().collect()
 }
 
-/// One pass over every indexed block and every canvas: the set of media file
+/// One pass over every indexed element and every canvas: the set of media file
 /// names any block references (frontmatter file/thumbnail and every link form
-/// of the body Obsidian reads, `collect_used_media_for_block`;
+/// of the body Obsidian reads, `collect_used_media_for_element`;
 /// SPEC_AUDIT_FIXES.md, Г1.1) or any canvas shows (SPEC_DEEP_AUDIT.md, Е5.6).
 fn referenced_media_file_names(vs: &VaultState) -> Result<BTreeSet<String>, CommandError> {
-    let blocks = index::list_blocks(&vs.conn).map_err(|e| CommandError::Internal(e.to_string()))?;
-    referenced_media_file_names_from_blocks(&vs.vault, blocks)
+    let elements = index::list_elements(&vs.conn).map_err(|e| CommandError::Internal(e.to_string()))?;
+    referenced_media_file_names_from_elements(&vs.vault, elements)
 }
 
-fn referenced_media_file_names_from_blocks(
+fn referenced_media_file_names_from_elements(
     vault: &VaultLayout,
-    blocks: Vec<index::IndexedBlock>,
+    elements: Vec<index::IndexedElement>,
 ) -> Result<BTreeSet<String>, CommandError> {
     let mut resolver = media_refs::MediaResolver::new(vault);
     let mut referenced: BTreeSet<String> = BTreeSet::new();
-    for block in blocks {
-        for media in collect_used_media_for_block(vault, &block, &mut resolver).values() {
+    for element in elements {
+        for media in collect_used_media_for_element(vault, &element, &mut resolver).values() {
             referenced.insert(nfc(&media.file_name));
         }
     }
@@ -566,12 +566,12 @@ pub async fn list_orphan_media(
     let vault = chosen_space(&state, vault_id.as_deref())?.layout()?;
     tauri::async_runtime::spawn_blocking(move || {
         let vault_id = space_id_of(&vault)?;
-        let blocks = super::state::read_owned_projection(&app, &vault, |conn| {
-            Ok(index::list_blocks(conn)?)
+        let elements = super::state::read_owned_projection(&app, &vault, |conn| {
+            Ok(index::list_elements(conn)?)
         })?;
         let orphans = scan_orphans_with_referenced(
             &vault,
-            referenced_media_file_names_from_blocks(&vault, blocks)?,
+            referenced_media_file_names_from_elements(&vault, elements)?,
         )?;
         Ok(OrphanMediaList { vault_id, orphans })
     })
@@ -591,7 +591,7 @@ fn orphan_worker_state(vault: VaultLayout) -> Result<VaultState, CommandError> {
 ///
 /// The operand crosses the IPC boundary and ends in a delete, so it is checked
 /// as untrusted input: no absolute paths, no `..`, no hidden segments, nothing
-/// that is not media, nothing a block still references.
+/// that is not media, nothing an element still references.
 fn validate_orphan_operand(
     file_name: &str,
     referenced: &BTreeSet<String>,
@@ -630,13 +630,13 @@ fn validate_orphan_operand(
     vault_root.join(file_name).is_file()
 }
 
-fn block_type_for_ext(ext: &str) -> BlockType {
+fn frontmatter_type_for_ext(ext: &str) -> FrontmatterType {
     if preview_plan::is_image_ext(ext) {
-        BlockType::Image
+        FrontmatterType::Image
     } else if preview_plan::is_video_ext(ext) {
-        BlockType::Video
+        FrontmatterType::Video
     } else {
-        BlockType::File
+        FrontmatterType::File
     }
 }
 
@@ -680,7 +680,7 @@ pub(crate) fn promote_orphan_media_inner(
             .filter(|path| path != &file_name)
             .collect::<Vec<_>>();
         let slug = match mine_core::save::select_unique_file_stem(&stem, "md", &occupied) {
-            Ok(name) => write_vault.new_card_slug(&name),
+            Ok(name) => write_vault.new_element_slug(&name),
             Err(error) => {
                 log::warn!("promote_orphan_media: slug for '{file_name}' failed: {error}");
                 skipped.push(file_name);
@@ -693,10 +693,10 @@ pub(crate) fn promote_orphan_media_inner(
             Ok(dt) => dt,
             Err(error) => return Err(CommandError::Internal(error.to_string())),
         };
-        let block = Block {
+        let element = ElementFile {
             slug: slug.clone(),
             frontmatter: Frontmatter {
-                block_type: block_type_for_ext(&ext),
+                frontmatter_type: frontmatter_type_for_ext(&ext),
                 title: None,
                 description: None,
                 url: None,
@@ -718,7 +718,7 @@ pub(crate) fn promote_orphan_media_inner(
             body: String::new(),
         };
 
-        match files::persist_new_block(&vs.conn, &write_vault, &block, None) {
+        match files::persist_new_element(&vs.conn, &write_vault, &element, None) {
             Ok(indexed) => {
                 // Best-effort sidebar thumb for images; video posters are
                 // produced by the regular thumbnail sweep.
@@ -751,8 +751,8 @@ pub(crate) fn promote_orphan_media_inner(
     Ok(PromoteOrphanResult { created, skipped })
 }
 
-/// Turn orphan media of the chosen space into cards (SPEC_TABS.md, В71); the
-/// tabs of that space hear of the new cards (В15).
+/// Turn orphan media of the chosen space into elements (SPEC_TABS.md, В71); the
+/// tabs of that space hear of the new elements (В15).
 #[tauri::command(async)]
 pub fn promote_orphan_media(
     app: AppHandle,
@@ -840,7 +840,7 @@ pub async fn delete_orphan_media(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::parse_block;
+    use crate::domain::element::parse_element;
     use crate::storage::db;
 
     fn make_vault() -> (tempfile::TempDir, tempfile::TempDir, VaultState) {
@@ -883,7 +883,7 @@ mod tests {
         let (root, derived, vs) = make_vault();
         for (base, path) in [
             (root.path(), ".mine/file-identity.json"),
-            (derived.path(), "cli-backups/Card.md"),
+            (derived.path(), "cli-backups/Element.md"),
             (derived.path(), "pending-uploads/capture/manifest.json"),
             (derived.path(), "indexes/foreign-generation/index.db"),
             (derived.path(), "indexes/foreign-generation/index.db-wal"),
@@ -907,7 +907,7 @@ mod tests {
         assert_eq!(snapshot(derived.path()), derived_before);
         let count: i64 = vs
             .conn
-            .query_row("SELECT COUNT(*) FROM blocks", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM elements", [], |row| row.get(0))
             .unwrap();
         assert_eq!(count, 0);
         assert!(vs.vault.index_db_path().is_file());
@@ -918,12 +918,12 @@ mod tests {
     }
 
     fn index_markdown(vs: &VaultState, slug: &str, md: &str) {
-        std::fs::write(vs.vault.block_path(slug), md).expect("write block");
-        let block = parse_block(slug, md).expect("parse block");
-        index::upsert_block(&vs.conn, &block, Some(vs.vault.root())).expect("index block");
+        std::fs::write(vs.vault.element_path(slug), md).expect("write element");
+        let element = parse_element(slug, md).expect("parse element");
+        index::upsert_element(&vs.conn, &element, Some(vs.vault.root())).expect("index element");
     }
 
-    fn write_block_with_media(vs: &VaultState, slug: &str, media: &str) {
+    fn write_element_with_media(vs: &VaultState, slug: &str, media: &str) {
         let md = format!("---\ntype: image\nfile: {media}\nsaved_at: 2026-01-01T00:00:00Z\n---\n",);
         index_markdown(vs, slug, &md);
     }
@@ -934,7 +934,7 @@ mod tests {
         write_media(&vs, "lonely.jpg");
         write_media(&vs, "used.jpg");
         write_media(&vs, "note.txt");
-        write_block_with_media(&vs, "owner", "used.jpg");
+        write_element_with_media(&vs, "owner", "used.jpg");
 
         let orphans = scan_orphans(&vs).expect("scan");
         let names: Vec<_> = orphans.iter().map(|o| o.file_name.as_str()).collect();
@@ -1005,7 +1005,7 @@ mod tests {
                     vec!["Media/a b.jpg", "Media/lonely.jpg"]
                 );
             } else {
-                std::fs::write(vs.vault.block_path("Cards/Note"), body).unwrap();
+                std::fs::write(vs.vault.element_path("Cards/Note"), body).unwrap();
             }
 
             let result = delete_orphan_media_with(
@@ -1029,7 +1029,7 @@ mod tests {
         let created = &result.created[0];
         assert_eq!(created.slug, "photo");
         assert_eq!(created.media_file.as_deref(), Some("photo.jpg"));
-        assert!(vs.vault.block_path("photo").exists());
+        assert!(vs.vault.element_path("photo").exists());
         // The media file stayed in place, no duplicate appeared.
         assert!(vs.vault.root().join("photo.jpg").exists());
         let media_like: Vec<_> = std::fs::read_dir(vs.vault.root())
@@ -1057,7 +1057,7 @@ mod tests {
         write_media(&vs, "clip.mp4");
         // Occupy the natural slug with an unrelated note.
         std::fs::write(
-            vs.vault.block_path("clip"),
+            vs.vault.element_path("clip"),
             "---\ntype: article\nsaved_at: 2026-01-01T00:00:00Z\n---\nbody",
         )
         .expect("write");
@@ -1068,7 +1068,7 @@ mod tests {
         assert_ne!(created.slug, "clip");
         assert!(created.slug.starts_with("clip"));
         assert_eq!(created.media_file.as_deref(), Some("clip.mp4"));
-        assert_eq!(created.block_type, BlockType::Video);
+        assert_eq!(created.frontmatter_type, FrontmatterType::Video);
     }
 
     #[test]
@@ -1145,7 +1145,7 @@ mod tests {
         let (_root, _derived, vs) = make_vault();
         write_media(&vs, "keep.jpg");
         write_media(&vs, "gone.jpg");
-        write_block_with_media(&vs, "owner", "keep.jpg");
+        write_element_with_media(&vs, "owner", "keep.jpg");
 
         let result = delete_orphan_media_inner(
             &vs,
@@ -1169,7 +1169,7 @@ mod tests {
         std::fs::create_dir_all(root.path().join("Media")).unwrap();
         std::fs::write(root.path().join("Media").join("loose.jpg"), b"x").unwrap();
         std::fs::write(root.path().join("Media").join("used.jpg"), b"x").unwrap();
-        write_block_with_media(&vs, "owner", "used.jpg");
+        write_element_with_media(&vs, "owner", "used.jpg");
 
         let orphans = scan_orphans(&vs).expect("scan");
         let names: Vec<_> = orphans.iter().map(|o| o.file_name.as_str()).collect();
@@ -1332,7 +1332,7 @@ mod tests {
         write_media(&vs, "gone.jpg");
         // Saved a moment ago: on disk, not yet in the index.
         std::fs::write(
-            vs.vault.block_path("Fresh note"),
+            vs.vault.element_path("Fresh note"),
             "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nLook: ![[fresh.jpg]]\n",
         )
         .unwrap();
@@ -1354,7 +1354,7 @@ mod tests {
         write_media(&vs, "Media/фото.jpg");
         // Saved a moment ago: on disk, not yet in the index.
         std::fs::write(
-            vs.vault.block_path("Cards/Note"),
+            vs.vault.element_path("Cards/Note"),
             "Look: ![](../Media/%D1%84%D0%BE%D1%82%D0%BE.jpg)\n",
         )
         .unwrap();
@@ -1391,7 +1391,7 @@ mod tests {
             "---\nsaved_at: 2026-01-01T00:00:00Z\n---\nNothing about any file.\n",
         );
         crate::storage::reconcile::reconcile_vault(&vs.conn, &vs.vault).unwrap();
-        let evicted = vs.vault.block_path("Evicted");
+        let evicted = vs.vault.element_path("Evicted");
         crate::storage::cloud_files::test_seam::mark_offloaded(&evicted);
         files::take_note_reads();
 

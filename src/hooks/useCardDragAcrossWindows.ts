@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { beginCardDrag, endCardDrag, updateCardDrag } from "@/lib/commands";
 import { listenPage } from "@/lib/pageEvents";
 import { logTabBarFailure } from "@/lib/tabBarFailure";
-import type { CardDragViewShown, CardStack, TabView } from "@/types";
+import type { ElementDragViewShown, ElementStack, TabView } from "@/types";
 
 /** The backend's word that the dragged card is drawn outside (`DRAG_VIEW_EVENT`). */
-export const CARD_DRAG_VIEW_EVENT = "card-drag-view";
+export const CARD_DRAG_VIEW_EVENT = "element-drag-view";
 
 /** What the page drags, as the backend needs it. */
 export interface CardDragAcrossInput {
@@ -19,7 +19,7 @@ export interface CardDragAcrossInput {
   thumbnail: boolean;
   confirm: boolean;
   /** The card as the outside window draws it; `null` until the page has it. */
-  stack: CardStack | null;
+  stack: ElementStack | null;
 }
 
 /** What the page does with cards dragged past its own edges. */
@@ -114,7 +114,7 @@ export function useCardDragAcrossWindows({
 
   useEffect(() => {
     if (!enabled) return;
-    const subscription = listenPage<CardDragViewShown>(CARD_DRAG_VIEW_EVENT, (event) => {
+    const subscription = listenPage<ElementDragViewShown>(CARD_DRAG_VIEW_EVENT, (event) => {
       const first = begun.current;
       if (first !== null && event.payload.seq >= first) setShownOutside(true);
     }).catch(() => null);

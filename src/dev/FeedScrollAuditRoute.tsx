@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { Grid } from "@/components/Grid";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 
 declare global {
   interface Window {
@@ -70,13 +70,13 @@ function makeAuditPreviewManifest(index: number): string | null {
 /// geometry. Layout must follow the artifact; a surface that derives its width
 /// from a height reserved by some other ratio collapses away from the card
 /// edge, which the audit measures.
-function makeRatioMismatchBlock(index: number): LightBlock {
+function makeRatioMismatchBlock(index: number): LightElement {
   const id = 100_000 + index;
   return {
     id,
     slug: `feed-scroll-audit-ratio-${id}`,
-    card_kind: "media",
-    block_type: "image",
+    element_kind: "media",
+    frontmatter_type: "image",
     title: null,
     content_heading: null,
     display_title: null,
@@ -114,19 +114,19 @@ function makeRatioMismatchBlock(index: number): LightBlock {
 /// An article card carrying a single image whose source geometry contradicts
 /// its artifact geometry.
 ///
-/// The media card above covers the same disagreement for `card_kind: media`.
+/// The media card above covers the same disagreement for `element_kind: media`.
 /// This one covers the path that used to read the source instead: an article
 /// laid out from a 1200×800 original while painting a 400×600 preview is
 /// cropped by its own card, and the crop looks deliberate.
-function makeArticleRatioMismatchBlock(index: number): LightBlock {
+function makeArticleRatioMismatchBlock(index: number): LightElement {
   const id = 300_000 + index;
   const asset = AUDIT_MEDIA_ASSETS[index % AUDIT_MEDIA_ASSETS.length]!;
   const source = AUDIT_SOURCE_ASSETS[index % AUDIT_SOURCE_ASSETS.length]!;
   return {
     id,
     slug: `feed-scroll-audit-article-ratio-${id}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: `Article ratio mismatch ${index + 1}`,
     content_heading: null,
     display_title: null,
@@ -179,15 +179,15 @@ function makeArticleRatioMismatchBlock(index: number): LightBlock {
 /// It is here to hold the layout and the surface to the same placeholder: the
 /// height the grid reserves and the ratio the surface paints must be the same
 /// shape, or the card is cropped or padded by its own frame.
-function makeUnmeasuredArticleBlock(index: number): LightBlock {
+function makeUnmeasuredArticleBlock(index: number): LightElement {
   const id = 400_000 + index;
   const asset = AUDIT_MEDIA_ASSETS[index % AUDIT_MEDIA_ASSETS.length]!;
   const source = AUDIT_SOURCE_ASSETS[index % AUDIT_SOURCE_ASSETS.length]!;
   return {
     id,
     slug: `feed-scroll-audit-unmeasured-${id}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: `Unmeasured artifact ${index + 1}`,
     content_heading: null,
     display_title: null,
@@ -229,7 +229,7 @@ function makeUnmeasuredArticleBlock(index: number): LightBlock {
   };
 }
 
-function makeAuditBlock(index: number): LightBlock {
+function makeAuditBlock(index: number): LightElement {
   if (index % 37 === 5) return makeRatioMismatchBlock(index);
   if (index % 37 === 11) return makeArticleRatioMismatchBlock(index);
   if (index % 37 === 17) return makeUnmeasuredArticleBlock(index);
@@ -256,8 +256,8 @@ function makeAuditBlock(index: number): LightBlock {
     slug: metadataOnlyLink
       ? `feed-scroll-audit-link-${id}`
       : `feed-scroll-audit-${id}`,
-    card_kind: metadataOnlyLink ? "link" : "article",
-    block_type: metadataOnlyLink ? "link" : "article",
+    element_kind: metadataOnlyLink ? "link" : "article",
+    frontmatter_type: metadataOnlyLink ? "link" : "article",
     title: metadataOnlyLink ? `AI 2027 link ${index + 1}` : `Feed scroll audit ${index + 1}`,
     content_heading: null,
     display_title: null,

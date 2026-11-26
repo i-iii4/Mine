@@ -172,7 +172,7 @@ JSON, и его описание называет `name` именем резул
   файла, который кончается закрывающей строкой, тело начинается с новой
   строки в переводах строк самого файла.
 - `card set` и `card unset` пишут поле общим писателем приложения
-  (`apply_block_changes`): ключ заменяется или снимается целиком вместе со
+  (`apply_element_changes`): ключ заменяется или снимается целиком вместе со
   строками продолжения (`|`, `>`, перенос), остальные байты на месте.
   `yaml_quote` экранирует перевод строки и другие управляющие символы
   (`\n`, `\r`, `\uXXXX`) внутри двойных кавычек, поэтому значение с
@@ -249,7 +249,7 @@ watcher приложения видит те же изменения и сход
 
 **Статус реализации (27.08.2026).** Реализованы: чтение (5 команд), `card set` /
 `unset` известных полей (замена ключа целиком писателем приложения
-`apply_block_changes`, `yaml_quote` общий с сериализатором), `card body` /
+`apply_element_changes`, `yaml_quote` общий с сериализатором), `card body` /
 `set-body` (фронтматтер байт-в-байт, защита вставок), `connect` /
 `disconnect` (единственная дверь к `Mine Collections`, через
 `patch_collections_frontmatter`), `restore` (своп с копией в derived store,
@@ -258,8 +258,8 @@ watcher приложения видит те же изменения и сход
 изобретает метаданные в чужих файлах.
 
 Структурные операции тоже реализованы и переиспользуют inner-функции
-приложения (`rename_block_file_inner`, `delete_block_inner`,
-`merge_blocks_inner`, `create/rename/delete_channel_inner`), поэтому
+приложения (`rename_element_file_inner`, `delete_element_inner`,
+`merge_elements_inner`, `create/rename/delete_channel_inner`), поэтому
 инварианты и транзакционность индекса совпадают с UI один в один:
 
 - `mine card create [--title] [--url] [--collection] [--file] [--from]` —

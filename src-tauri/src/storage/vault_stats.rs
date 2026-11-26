@@ -1,4 +1,4 @@
-// How many cards a route shows: Everything or one collection.
+// How many elements a route shows: Everything or one collection.
 //
 // Storage-only: no Tauri state, no UI formatting, no event emission.
 
@@ -7,9 +7,9 @@ use rusqlite::{params, Connection};
 
 use crate::storage::index;
 
-/// The cards of a route: the collection's members, or every card of the feed
+/// The elements of a route: the collection's members, or every element of the feed
 /// for Everything (`None`).
-pub fn count_current_collection_cards(
+pub fn count_current_collection_elements(
     conn: &Connection,
     current_collection: Option<&str>,
 ) -> Result<u64> {
@@ -17,14 +17,14 @@ pub fn count_current_collection_cards(
         // Members only: a name without a collection page is no place
         // (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К9).
         let membership =
-            crate::storage::block_queries::collection_membership_join_sql("bt", "page");
+            crate::storage::element_queries::collection_membership_join_sql("bt", "page");
         let count: i64 = conn.query_row(
             &format!(
                 "SELECT COUNT(DISTINCT b.id)
-                 FROM blocks b
-                 JOIN block_tags bt ON bt.block_id = b.id
+                 FROM elements b
+                 JOIN element_tags bt ON bt.element_id = b.id
                  {membership}
-                 WHERE b.card_kind != 'channel' AND page.tag = ?1"
+                 WHERE b.element_kind != 'channel' AND page.tag = ?1"
             ),
             params![collection_ref],
             |row| row.get(0),
@@ -32,7 +32,7 @@ pub fn count_current_collection_cards(
         return Ok(count as u64);
     }
 
-    Ok(index::count_grid_blocks(conn)? as u64)
+    Ok(index::count_grid_elements(conn)? as u64)
 }
 
 #[cfg(test)]
@@ -40,15 +40,15 @@ mod tests {
     use rusqlite::Connection;
 
     use super::*;
-    use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
+    use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
     use crate::domain::vault::VaultLayout;
     use crate::storage::{db, index};
 
-    fn make_block(slug: &str, block_type: BlockType, body: &str, tags: &[&str]) -> Block {
-        Block {
+    fn make_element(slug: &str, frontmatter_type: FrontmatterType, body: &str, tags: &[&str]) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type,
+                frontmatter_type,
                 title: Some(slug.to_string()),
                 description: None,
                 url: None,
@@ -71,8 +71,8 @@ mod tests {
         }
     }
 
-    fn insert_block(conn: &Connection, block: &Block, vault: &VaultLayout) {
-        index::upsert_block_with_diagnostics(conn, block, Some(vault.root()), None, None).unwrap();
+    fn insert_element(conn: &Connection, element: &ElementFile, vault: &VaultLayout) {
+        index::upsert_element_with_diagnostics(conn, element, Some(vault.root()), None, None).unwrap();
     }
 
     #[test]
@@ -80,27 +80,27 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = db::open_memory().unwrap();
-        insert_block(
+        insert_element(
             &conn,
-            &make_block("alpha", BlockType::Article, "body", &["Design"]),
+            &make_element("alpha", FrontmatterType::Article, "body", &["Design"]),
             &vault,
         );
-        insert_block(
+        insert_element(
             &conn,
-            &make_block("beta", BlockType::Image, "", &["Other"]),
+            &make_element("beta", FrontmatterType::Image, "", &["Other"]),
             &vault,
         );
-        let page = make_block("Design", BlockType::Channel, "", &[]);
-        insert_block(&conn, &page, &vault);
-        index::upsert_channel_from_block(&conn, &page, &index::PageOrderFacts::default()).unwrap();
+        let page = make_element("Design", FrontmatterType::Channel, "", &[]);
+        insert_element(&conn, &page, &vault);
+        index::upsert_channel_from_element(&conn, &page, &index::PageOrderFacts::default()).unwrap();
 
-        assert_eq!(count_current_collection_cards(&conn, None).unwrap(), 2);
+        assert_eq!(count_current_collection_elements(&conn, None).unwrap(), 2);
         assert_eq!(
-            count_current_collection_cards(&conn, Some("Design")).unwrap(),
+            count_current_collection_elements(&conn, Some("Design")).unwrap(),
             1,
         );
         // "Other" has no page: no collection, no members
         // (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К9).
-        assert_eq!(count_current_collection_cards(&conn, Some("Other")).unwrap(), 0);
+        assert_eq!(count_current_collection_elements(&conn, Some("Other")).unwrap(), 0);
     }
 }

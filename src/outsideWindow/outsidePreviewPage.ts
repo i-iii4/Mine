@@ -15,7 +15,7 @@ import {
 } from "@/lib/hoverPreviewPresenter";
 import { MessageRow } from "@/lib/menuPanelProtocol";
 import type {
-  CardStack,
+  ElementStack,
   OutsideLook,
   OutsidePageMessage,
   OutsidePageReport,
@@ -45,7 +45,7 @@ export interface OutsidePreviewSession {
 export interface OutsideDrag {
   id: number;
   at: ScreenPoint;
-  stack: CardStack;
+  stack: ElementStack;
 }
 
 interface Running extends OutsidePreviewSession {

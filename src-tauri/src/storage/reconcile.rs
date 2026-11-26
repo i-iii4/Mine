@@ -13,14 +13,14 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::domain::block::{
-    iter_inline_media_references, parse_markdown_document, Block, BlockType, DateTime,
+use crate::domain::element::{
+    iter_inline_media_references, parse_markdown_document, ElementFile, FrontmatterType, DateTime,
 };
 use crate::domain::vault::VaultLayout;
 use crate::storage::{article_audio, db, file_identity, files, index, media_refs};
 use mine_core::links::LinkIndex;
 
-/// The reference cards use for a collection page. `links` is the space's
+/// The reference elements use for a collection page. `links` is the space's
 /// path index, built once per pass: building it walks every file, and doing
 /// that for each collection made a pass over a large space quadratic
 /// (SPEC_AUDIT_FIXES.md, А8.3).
@@ -82,21 +82,21 @@ pub struct SourceStamp {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
-    Block,
+    Element,
     Channel,
 }
 
 impl SourceKind {
     fn as_str(self) -> &'static str {
         match self {
-            Self::Block => "block",
+            Self::Element => "element",
             Self::Channel => "channel",
         }
     }
 
     fn from_str(value: &str) -> Option<Self> {
         match value {
-            "block" => Some(Self::Block),
+            "element" => Some(Self::Element),
             "channel" => Some(Self::Channel),
             _ => None,
         }
@@ -176,7 +176,7 @@ struct PreparedSource {
     path: String,
     slug: String,
     kind: SourceKind,
-    block: Block,
+    element: ElementFile,
     origin: String,
     index_warning: Option<String>,
     stamp: SourceStamp,
@@ -232,7 +232,7 @@ pub fn reconcile_vault(
 /// since the last pass) is left as the index holds it: the next background
 /// pass reads it, and iCloud is asked for it meanwhile. A note unchanged by
 /// its metadata is unchanged and read by no pass. The live case of
-/// 13.10.2026: `mine card delete … --delete-unused-media` on «Тест» waited
+/// 13.10.2026: `mine element delete … --delete-unused-media` on «Тест» waited
 /// minutes reading `Oct 15th! ⌨️.md`, a note the clipper saved while no pass
 /// read it, whose contents macOS had taken away.
 pub fn reconcile_vault_for_action(
@@ -904,7 +904,7 @@ pub fn reread_notes_naming(
         media_refs::MediaResolver::with_link_index(vault, kept_link_index(vault)?);
     let mut prepared = Vec::with_capacity(to_read.len());
     for slug in to_read {
-        let path = vault.block_path(&slug);
+        let path = vault.element_path(&slug);
         let markdown_stamp = match FileStamp::read(&path) {
             Ok(stamp) => stamp,
             // The note is gone: its own event removes it from the index.
@@ -938,7 +938,7 @@ pub fn reread_notes_naming(
         match apply_prepared_source(&tx, &source, &mut media_resolver) {
             Ok(()) => {
                 outcome.reread.push(source.slug);
-                committed_sources.push((source.kind, source.block));
+                committed_sources.push((source.kind, source.element));
             }
             Err(error) => outcome.errors.push(ReconcileFileError {
                 path: source.path,
@@ -948,13 +948,13 @@ pub fn reread_notes_naming(
         }
     }
     tx.commit().context("commit the notes read again")?;
-    for (kind, block) in committed_sources {
+    for (kind, element) in committed_sources {
         match kind {
-            SourceKind::Block => {
-                let _ = article_audio::invalidate_for_block(vault, &block);
+            SourceKind::Element => {
+                let _ = article_audio::invalidate_for_element(vault, &element);
             }
             SourceKind::Channel => {
-                let _ = article_audio::delete_all_artifacts(vault, &block.slug);
+                let _ = article_audio::delete_all_artifacts(vault, &element.slug);
             }
         }
     }
@@ -1253,7 +1253,7 @@ fn reconcile_source_pass(
         })
         .collect();
     for (old_slug, new_slug) in moved {
-        if indexed_kinds.get(old_slug) == Some(&SourceKind::Block)
+        if indexed_kinds.get(old_slug) == Some(&SourceKind::Element)
             && indexed_kinds.get(new_slug).is_none()
         {
             index::rename_slug(&tx, old_slug, new_slug)
@@ -1269,7 +1269,7 @@ fn reconcile_source_pass(
                 if source.dependency_changed {
                     dependency_changed_slugs.push(source.slug.clone());
                 }
-                committed_sources.push((source.kind, source.block.clone()));
+                committed_sources.push((source.kind, source.element.clone()));
                 upserted.push(source.slug);
                 database_writes += 1;
             }
@@ -1300,8 +1300,8 @@ fn reconcile_source_pass(
         crate::storage::root_guard::ensure_root_present(vault)?;
     }
     for slug in &removed {
-        index::remove_block(&tx, slug)
-            .with_context(|| format!("remove stale block {slug}"))
+        index::remove_element(&tx, slug)
+            .with_context(|| format!("remove stale element {slug}"))
             .map_err(ReconcileError::Commit)?;
         remove_channel_if_orphaned(&tx, &mut media_resolver, slug)
             .with_context(|| format!("remove stale channel {slug}"))
@@ -1318,7 +1318,7 @@ fn reconcile_source_pass(
     // which never matched any file — outlives every such cleanup. Phantoms are
     // not cosmetic: a phantom's tag resolves to the real collection's document,
     // a reorder then plans two writes to one path, and the whole reorder is
-    // refused — the sidebar shows a duplicate collection that also blocks
+    // refused — the sidebar shows a duplicate collection that also elements
     // repositioning everything else.
     let swept = index::sweep_channels_without_documents(&tx, &live_channel_refs)
         .context("sweep phantom channels")
@@ -1329,13 +1329,13 @@ fn reconcile_source_pass(
         .context("commit VaultReconciler transaction")
         .map_err(ReconcileError::Commit)?;
 
-    for (kind, block) in committed_sources {
+    for (kind, element) in committed_sources {
         match kind {
-            SourceKind::Block => {
-                let _ = article_audio::invalidate_for_block(vault, &block);
+            SourceKind::Element => {
+                let _ = article_audio::invalidate_for_element(vault, &element);
             }
             SourceKind::Channel => {
-                let _ = article_audio::delete_all_artifacts(vault, &block.slug);
+                let _ = article_audio::delete_all_artifacts(vault, &element.slug);
             }
         }
     }
@@ -1405,7 +1405,7 @@ fn bring_down(vault: &VaultLayout, notes: &[PathBuf]) {
         vault.root().display()
     );
     for path in notes {
-        if let Err(error) = files::read_block_file(vault, path) {
+        if let Err(error) = files::read_element_file(vault, path) {
             log::debug!("{} did not come down before the pass: {error:#}", path.display());
         }
     }
@@ -1438,19 +1438,19 @@ pub fn note_unchanged_since_indexed(conn: &Connection, vault: &VaultLayout, path
 ///
 /// In-app source mutations use this helper inside their SQLite transaction so
 /// route visibility does not wait for a later watcher or full-vault catch-up.
-pub fn project_source_path(conn: &Connection, vault: &VaultLayout, path: &Path) -> Result<Block> {
+pub fn project_source_path(conn: &Connection, vault: &VaultLayout, path: &Path) -> Result<ElementFile> {
     let markdown_stamp = FileStamp::read(path)
         .with_context(|| format!("read source metadata for {}", path.display()))?;
     let mut media_resolver = media_refs::MediaResolver::new(vault);
     let source = prepare_source(vault, path, markdown_stamp, false, &mut media_resolver)
         .map_err(|error| anyhow::anyhow!("prepare source {}: {}", path.display(), error.message))?;
     apply_prepared_source(conn, &source, &mut media_resolver)?;
-    Ok(source.block)
+    Ok(source.element)
 }
 
-/// Record, in the source stamp of an indexed card, the dependencies the
+/// Record, in the source stamp of an indexed element, the dependencies the
 /// current parse of its indexed text names, after a migration derived the
-/// card again from that text (`index::backfill_media_index`;
+/// element again from that text (`index::backfill_media_index`;
 /// `SPEC_AUDIT_FIXES.md`, Д1.5).
 ///
 /// A pass reads a note again only when its Markdown or a recorded dependency
@@ -1461,20 +1461,20 @@ pub fn project_source_path(conn: &Connection, vault: &VaultLayout, path: &Path) 
 /// its recorded state, so a change made before still reads as one; and the
 /// dependencies only the older parse named stay too: the index does not hold
 /// the front matter's `source_media`, and a dependency too many costs at most
-/// one more reading of the note. A card without a stamp is left to the next
+/// one more reading of the note. An element without a stamp is left to the next
 /// pass, which reads it anyway. A dependency outside the space drops the
 /// stamp, so the next pass reads the note and reports it as an index of the
 /// note from scratch would.
 pub(crate) fn rederive_source_dependencies(
     conn: &Connection,
     vault: &VaultLayout,
-    block: &Block,
+    element: &ElementFile,
     media_resolver: &mut media_refs::MediaResolver<'_>,
 ) -> Result<()> {
     let stored: Option<(String, String)> = conn
         .query_row(
             "SELECT source_kind, source_stamp FROM source_index_state WHERE slug = ?1",
-            [&block.slug],
+            [&element.slug],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
@@ -1482,12 +1482,12 @@ pub(crate) fn rederive_source_dependencies(
         return Ok(());
     };
     let kind = SourceKind::from_str(&kind_raw)
-        .with_context(|| format!("unknown source kind '{kind_raw}' for {}", block.slug))?;
+        .with_context(|| format!("unknown source kind '{kind_raw}' for {}", element.slug))?;
     let mut stamp: SourceStamp = serde_json::from_str(&stamp_raw)
-        .with_context(|| format!("invalid source stamp for {}", block.slug))?;
-    let Ok(current) = collect_dependency_paths(vault, block, media_resolver) else {
-        conn.execute("DELETE FROM source_index_state WHERE slug = ?1", [&block.slug])
-            .with_context(|| format!("drop the source state of {}", block.slug))?;
+        .with_context(|| format!("invalid source stamp for {}", element.slug))?;
+    let Ok(current) = collect_dependency_paths(vault, element, media_resolver) else {
+        conn.execute("DELETE FROM source_index_state WHERE slug = ?1", [&element.slug])
+            .with_context(|| format!("drop the source state of {}", element.slug))?;
         return Ok(());
     };
     let mut dependencies = stamp
@@ -1501,7 +1501,7 @@ pub(crate) fn rederive_source_dependencies(
             .or_insert_with(|| DependencyStamp::read(relative, &absolute));
     }
     stamp.dependencies = dependencies.into_values().collect();
-    write_source_state(conn, &block.slug, kind, &stamp)
+    write_source_state(conn, &element.slug, kind, &stamp)
 }
 
 /// Drop a channel row only when no document answers to that name any more.
@@ -1543,7 +1543,7 @@ fn remove_channel_if_orphaned(
 ///
 /// This is nestable inside a larger source mutation transaction.
 pub fn remove_source_projection(conn: &Connection, vault: &VaultLayout, slug: &str) -> Result<()> {
-    index::remove_block(conn, slug).with_context(|| format!("remove stale block {slug}"))?;
+    index::remove_element(conn, slug).with_context(|| format!("remove stale element {slug}"))?;
     remove_channel_if_orphaned(conn, &mut media_refs::MediaResolver::new(vault), slug)
         .with_context(|| format!("remove stale channel {slug}"))?;
     conn.execute("DELETE FROM source_index_state WHERE slug = ?1", [slug])
@@ -1558,12 +1558,12 @@ fn prepare_source(
     dependency_changed: bool,
     media_resolver: &mut media_refs::MediaResolver<'_>,
 ) -> std::result::Result<PreparedSource, ReconcileFileError> {
-    let (slug, content) = files::read_block_file(vault, path)
+    let (slug, content) = files::read_element_file(vault, path)
         .map_err(|error| file_error(path, ReconcileFileErrorKind::Read, error.to_string()))?;
     let parsed = parse_markdown_document(&slug, &content, file_saved_at(path))
         .map_err(|error| file_error(path, ReconcileFileErrorKind::Parse, error.to_string()))?;
     let dependency_paths =
-        collect_dependency_paths(vault, &parsed.block, media_resolver).map_err(|message| {
+        collect_dependency_paths(vault, &parsed.element, media_resolver).map_err(|message| {
             file_error(
                 path,
                 ReconcileFileErrorKind::DependencyOutsideVault,
@@ -1577,19 +1577,19 @@ fn prepare_source(
             .map(|(relative, absolute)| DependencyStamp::read(relative, &absolute))
             .collect(),
     };
-    let order_facts = index::page_order_facts(&parsed.block, &content);
-    let mut block = parsed.block;
-    files::normalize_block_media_refs_for_index(media_resolver, &mut block);
-    let kind = if block.frontmatter.block_type == BlockType::Channel {
+    let order_facts = index::page_order_facts(&parsed.element, &content);
+    let mut element = parsed.element;
+    files::normalize_element_media_refs_for_index(media_resolver, &mut element);
+    let kind = if element.frontmatter.frontmatter_type == FrontmatterType::Channel {
         SourceKind::Channel
     } else {
-        SourceKind::Block
+        SourceKind::Element
     };
     Ok(PreparedSource {
         path: path.to_string_lossy().into_owned(),
         slug,
         kind,
-        block,
+        element,
         origin: parsed.origin,
         index_warning: parsed.index_warning,
         stamp,
@@ -1612,26 +1612,26 @@ fn apply_prepared_source(
         .context("begin source reconciliation savepoint")?;
     let result = (|| -> Result<()> {
         match source.kind {
-            SourceKind::Block => {
+            SourceKind::Element => {
                 index::remove_channel(conn, &source.slug).with_context(|| {
                     format!("remove stale channel projection for {}", source.slug)
                 })?;
-                index::upsert_block_with_resolver(
+                index::upsert_element_with_resolver(
                     conn,
-                    &source.block,
+                    &source.element,
                     media_resolver,
                     Some(&source.origin),
                     source.index_warning.as_deref(),
                 )
-                .with_context(|| format!("upsert block {}", source.slug))?;
+                .with_context(|| format!("upsert element {}", source.slug))?;
             }
             SourceKind::Channel => {
-                index::remove_block(conn, &source.slug).with_context(|| {
-                    format!("remove stale block projection for {}", source.slug)
+                index::remove_element(conn, &source.slug).with_context(|| {
+                    format!("remove stale element projection for {}", source.slug)
                 })?;
                 let collection_ref =
                     channel_ref_for_slug(media_resolver.link_index(), &source.slug)?;
-                index::upsert_channel_from_block_with_ref(conn, &source.block, &collection_ref, &source.order_facts)
+                index::upsert_channel_from_element_with_ref(conn, &source.element, &collection_ref, &source.order_facts)
                     .with_context(|| format!("upsert channel {}", source.slug))?;
             }
         }
@@ -1654,32 +1654,32 @@ fn apply_prepared_source(
 
 fn collect_dependency_paths(
     vault: &VaultLayout,
-    block: &Block,
+    element: &ElementFile,
     media_resolver: &mut media_refs::MediaResolver<'_>,
 ) -> std::result::Result<Vec<(String, PathBuf)>, String> {
     let mut paths = BTreeMap::<String, PathBuf>::new();
     for reference in [
-        block.frontmatter.file.as_deref(),
-        block.frontmatter.thumbnail.as_deref(),
-        block.frontmatter.source_media.as_deref(),
+        element.frontmatter.file.as_deref(),
+        element.frontmatter.thumbnail.as_deref(),
+        element.frontmatter.source_media.as_deref(),
     ]
     .into_iter()
     .flatten()
     {
         if let Some(path) = media_resolver
-            .resolve_frontmatter_media(&block.slug, reference)
-            .or_else(|| vault.resolve_local_reference(&block.slug, reference))
+            .resolve_frontmatter_media(&element.slug, reference)
+            .or_else(|| vault.resolve_local_reference(&element.slug, reference))
         {
             insert_dependency(vault, &mut paths, path)?;
         }
     }
-    for reference in iter_inline_media_references(&block.body) {
+    for reference in iter_inline_media_references(&element.body) {
         if reference.source.starts_with("http://") || reference.source.starts_with("https://") {
             continue;
         }
         if let Some(path) = media_resolver
-            .resolve_inline_media(&block.slug, &reference)
-            .or_else(|| vault.resolve_local_reference(&block.slug, &reference.source))
+            .resolve_inline_media(&element.slug, &reference)
+            .or_else(|| vault.resolve_local_reference(&element.slug, &reference.source))
         {
             insert_dependency(vault, &mut paths, path)?;
         }
@@ -1734,9 +1734,9 @@ fn load_source_states(conn: &Connection) -> Result<BTreeMap<String, StoredSource
 
 fn load_indexed_kinds(conn: &Connection) -> Result<BTreeMap<String, SourceKind>> {
     let mut kinds = BTreeMap::new();
-    let mut block_stmt = conn.prepare("SELECT slug FROM blocks")?;
-    for slug in block_stmt.query_map([], |row| row.get::<_, String>(0))? {
-        kinds.insert(slug?, SourceKind::Block);
+    let mut element_stmt = conn.prepare("SELECT slug FROM elements")?;
+    for slug in element_stmt.query_map([], |row| row.get::<_, String>(0))? {
+        kinds.insert(slug?, SourceKind::Element);
     }
     let mut channel_stmt = conn.prepare("SELECT COALESCE(source_slug, tag) FROM channels")?;
     for slug in channel_stmt.query_map([], |row| row.get::<_, String>(0))? {
@@ -1801,7 +1801,7 @@ fn file_error(
 
 /// The space the limits of a pass are timed on (AUDIT_PERFORMANCE.md, раздел
 /// 6): 10 000 notes of about 3 KB of prose, 30 MB in all, in the layout of
-/// three folders. Half are picture cards with a file of their own, a quarter
+/// three folders. Half are picture elements with a file of their own, a quarter
 /// links with a thumbnail, the rest articles, every third of them with a
 /// picture in its text; a note is in up to three of 100 collections. The same
 /// make-up as the set of the file identity limits (`file_identity.rs`).
@@ -1923,27 +1923,27 @@ mod tests {
         let pass = reconcile_vault_for_action(&conn, &vault).unwrap();
         assert_eq!(pass.deferred, [away.clone()]);
         assert!(!db::index_is_ready(&conn).unwrap());
-        assert!(index::get_block(&conn, "Here").unwrap().is_some());
-        assert!(index::get_block(&conn, "Away").unwrap().is_none());
+        assert!(index::get_element(&conn, "Here").unwrap().is_some());
+        assert!(index::get_element(&conn, "Away").unwrap().is_none());
         assert_eq!(test_seam::reads_of(&away), 0);
 
         reconcile_vault(&conn, &vault).unwrap();
         assert!(db::index_is_ready(&conn).unwrap());
-        assert!(index::get_block(&conn, "Away").unwrap().is_some());
+        assert!(index::get_element(&conn, "Away").unwrap().is_some());
 
         std::fs::write(&away, "# Away\n\nChanged on another Mac.\n").unwrap();
         test_seam::mark_offloaded(&away);
         let pass = reconcile_vault_for_action(&conn, &vault).unwrap();
         assert_eq!(pass.deferred, [away.clone()]);
         assert!(db::index_is_ready(&conn).unwrap());
-        assert!(index::get_block(&conn, "Away").unwrap().unwrap().body.contains("First text"));
+        assert!(index::get_element(&conn, "Away").unwrap().unwrap().body.contains("First text"));
         assert_eq!(test_seam::reads_of(&away), 1, "only the background pass read it");
 
         reconcile_vault(&conn, &vault).unwrap();
-        assert!(index::get_block(&conn, "Away").unwrap().unwrap().body.contains("another Mac"));
+        assert!(index::get_element(&conn, "Away").unwrap().unwrap().body.contains("another Mac"));
     }
 
-    /// П29: a space renamed in Finder reads as every card deleted. Nothing is
+    /// П29: a space renamed in Finder reads as every element deleted. Nothing is
     /// removed; the index and the previews wait for the folder to be found.
     #[test]
     fn a_renamed_space_keeps_its_index_and_previews() {
@@ -1965,7 +1965,7 @@ mod tests {
             reconcile_vault(&conn, &vault),
             Err(ReconcileError::RootUnavailable(_))
         ));
-        assert!(index::get_block(&conn, "Note").unwrap().is_some());
+        assert!(index::get_element(&conn, "Note").unwrap().is_some());
         // Still ready: reopening under the new name shows it at once (П31).
         assert!(db::index_is_ready(&conn).unwrap());
         assert_eq!(std::fs::read(vault.thumb_path("Note")).unwrap(), b"preview");
@@ -1993,7 +1993,7 @@ mod tests {
         .unwrap();
         let size = |conn: &Connection| -> (Option<i64>, Option<i64>, Option<String>) {
             conn.query_row(
-                "SELECT width, height, media_dimensions FROM blocks WHERE slug = 'Cloud'",
+                "SELECT width, height, media_dimensions FROM elements WHERE slug = 'Cloud'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
@@ -2082,7 +2082,7 @@ mod tests {
         assert_eq!(report.upserted.len(), NOTES + 1, "every note and the collection");
         assert_eq!(walks, (1, 0), "one walk for the pass, none for a reference");
         // The shared snapshot resolves what a walk per reference resolved.
-        let indexed = index::get_block(&conn, "Cards/Note 3").unwrap().unwrap();
+        let indexed = index::get_element(&conn, "Cards/Note 3").unwrap().unwrap();
         assert_eq!(indexed.media_file.as_deref(), Some("Media/photo-3.jpg"));
         assert_eq!(indexed.thumbnail.as_deref(), Some("Media/cover-3.jpg"));
         assert_eq!(
@@ -2109,14 +2109,14 @@ mod tests {
 
     fn write_note(vault: &VaultLayout, slug: &str, body: &str) {
         std::fs::write(
-            vault.block_path(slug),
+            vault.element_path(slug),
             format!("---\ntype: article\nsaved_at: 2026-07-10T00:00:00Z\n---\n{body}"),
         )
         .unwrap();
     }
 
     #[test]
-    fn moving_a_card_between_folders_carries_its_preview_across() {
+    fn moving_an_element_between_folders_carries_its_preview_across() {
         let (_dir, vault, conn) = setup();
         std::fs::create_dir_all(vault.thumbs_dir()).unwrap();
         std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
@@ -2126,12 +2126,12 @@ mod tests {
         // Stand in for whatever the derived store keyed by this slug.
         std::fs::write(vault.thumb_path("Note"), b"preview").unwrap();
 
-        std::fs::rename(vault.block_path("Note"), vault.block_path("Cards/Note")).unwrap();
+        std::fs::rename(vault.element_path("Note"), vault.element_path("Cards/Note")).unwrap();
         let report = reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
 
         assert_eq!(report.upserted, vec!["Cards/Note"]);
         assert_eq!(report.removed, vec!["Note"]);
-        // One card that moved, so its preview moved with it instead of being
+        // One element that moved, so its preview moved with it instead of being
         // thrown away and regenerated.
         assert!(!vault.thumb_path("Note").exists());
         assert_eq!(
@@ -2150,8 +2150,8 @@ mod tests {
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
         std::fs::write(vault.thumb_path("First"), b"first").unwrap();
 
-        std::fs::rename(vault.block_path("First"), vault.block_path("Cards/First")).unwrap();
-        std::fs::rename(vault.block_path("Second"), vault.block_path("Cards/Second")).unwrap();
+        std::fs::rename(vault.element_path("First"), vault.element_path("Cards/First")).unwrap();
+        std::fs::rename(vault.element_path("Second"), vault.element_path("Cards/Second")).unwrap();
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
 
         // Native file locators distinguish both notes despite identical bodies.
@@ -2163,7 +2163,7 @@ mod tests {
     }
 
     #[test]
-    fn an_edited_card_is_not_mistaken_for_a_move() {
+    fn an_edited_element_is_not_mistaken_for_a_move() {
         let (_dir, vault, conn) = setup();
         std::fs::create_dir_all(vault.thumbs_dir()).unwrap();
         std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
@@ -2171,11 +2171,11 @@ mod tests {
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
         std::fs::write(vault.thumb_path("Note"), b"preview").unwrap();
 
-        std::fs::remove_file(vault.block_path("Note")).unwrap();
+        std::fs::remove_file(vault.element_path("Note")).unwrap();
         write_note(&vault, "Cards/Note", "different body entirely");
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
 
-        // Same name, different content: a new card, and inheriting the old
+        // Same name, different content: a new element, and inheriting the old
         // preview would show the wrong picture.
         assert!(!vault.thumb_path("Cards/Note").exists());
     }
@@ -2186,30 +2186,30 @@ mod tests {
         write_note(&vault, "Target", "target content");
         write_note(&vault, "Source", "See [[Target]]");
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
-        std::fs::rename(vault.block_path("Target"), vault.block_path("Renamed")).unwrap();
-        let before_source = std::fs::read(vault.block_path("Source")).unwrap();
-        let before_target = std::fs::read(vault.block_path("Renamed")).unwrap();
+        std::fs::rename(vault.element_path("Target"), vault.element_path("Renamed")).unwrap();
+        let before_source = std::fs::read(vault.element_path("Source")).unwrap();
+        let before_target = std::fs::read(vault.element_path("Renamed")).unwrap();
         let history_path = vault.mine_dir().join("file-identity.json");
         let before_history = std::fs::read(&history_path).unwrap();
         reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(
-            std::fs::read(vault.block_path("Source")).unwrap(),
+            std::fs::read(vault.element_path("Source")).unwrap(),
             before_source
         );
         assert_eq!(
-            std::fs::read(vault.block_path("Renamed")).unwrap(),
+            std::fs::read(vault.element_path("Renamed")).unwrap(),
             before_target
         );
         assert_eq!(std::fs::read(&history_path).unwrap(), before_history);
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
-        assert!(std::fs::read_to_string(vault.block_path("Source"))
+        assert!(std::fs::read_to_string(vault.element_path("Source"))
             .unwrap()
             .contains("[[Renamed]]"));
         assert_eq!(
-            std::fs::read(vault.block_path("Renamed")).unwrap(),
+            std::fs::read(vault.element_path("Renamed")).unwrap(),
             before_target
         );
-        let source = index::get_block(&conn, "Source").unwrap().unwrap();
+        let source = index::get_element(&conn, "Source").unwrap().unwrap();
         assert!(source.body.contains("[[Renamed]]"));
     }
 
@@ -2228,7 +2228,7 @@ mod tests {
         reconcile_runtime_vault_with_progress(&conn, &vault, &|_, _| {}).unwrap();
         reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(std::fs::read(history).unwrap(), before);
-        assert!(index::get_block(&conn, "Source").unwrap().is_some());
+        assert!(index::get_element(&conn, "Source").unwrap().is_some());
     }
 
     #[test]
@@ -2240,7 +2240,7 @@ mod tests {
         // disappeared from the sidebar after the migration.
         let (_dir, vault, conn) = setup();
         std::fs::write(
-            vault.block_path("Каталоги"),
+            vault.element_path("Каталоги"),
             "---\ntype: channel\nsaved_at: 2026-07-10T00:00:00Z\nposition: 1\n---\n",
         )
         .unwrap();
@@ -2249,7 +2249,7 @@ mod tests {
 
         std::fs::create_dir_all(vault.root().join("Collections")).unwrap();
         std::fs::rename(
-            vault.block_path("Каталоги"),
+            vault.element_path("Каталоги"),
             vault.root().join("Collections/Каталоги.md"),
         )
         .unwrap();
@@ -2257,7 +2257,7 @@ mod tests {
 
         let channels = index::list_channels(&conn).unwrap();
         assert_eq!(channels.len(), 1, "the collection must survive the move");
-        assert_eq!(channels[0].tag, "Каталоги", "and keep the name cards use");
+        assert_eq!(channels[0].tag, "Каталоги", "and keep the name elements use");
     }
 
     #[test]
@@ -2324,14 +2324,14 @@ mod tests {
     fn deleting_a_collection_document_still_removes_the_collection() {
         let (_dir, vault, conn) = setup();
         std::fs::write(
-            vault.block_path("Каталоги"),
+            vault.element_path("Каталоги"),
             "---\ntype: channel\nsaved_at: 2026-07-10T00:00:00Z\nposition: 1\n---\n",
         )
         .unwrap();
         reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(index::list_channels(&conn).unwrap().len(), 1);
 
-        std::fs::remove_file(vault.block_path("Каталоги")).unwrap();
+        std::fs::remove_file(vault.element_path("Каталоги")).unwrap();
         reconcile_vault(&conn, &vault).unwrap();
 
         assert!(index::list_channels(&conn).unwrap().is_empty());
@@ -2345,7 +2345,7 @@ mod tests {
         let first = reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(first.upserted, vec!["Disk Note"]);
         assert_eq!(first.content_reads, 1);
-        assert!(index::get_block(&conn, "Disk Note").unwrap().is_some());
+        assert!(index::get_element(&conn, "Disk Note").unwrap().is_some());
 
         let second = reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(second.unchanged, 1);
@@ -2363,7 +2363,7 @@ mod tests {
         let report = reconcile_vault(&conn, &vault).unwrap();
 
         assert_eq!(report.upserted, vec!["Edited"]);
-        let indexed = index::get_block(&conn, "Edited").unwrap().unwrap();
+        let indexed = index::get_element(&conn, "Edited").unwrap().unwrap();
         assert_eq!(indexed.body.trim(), "new body with a different size");
     }
 
@@ -2373,11 +2373,11 @@ mod tests {
         write_note(&vault, "Deleted", "body");
         reconcile_vault(&conn, &vault).unwrap();
 
-        std::fs::remove_file(vault.block_path("Deleted")).unwrap();
+        std::fs::remove_file(vault.element_path("Deleted")).unwrap();
         let report = reconcile_vault(&conn, &vault).unwrap();
 
         assert_eq!(report.removed, vec!["Deleted"]);
-        assert!(index::get_block(&conn, "Deleted").unwrap().is_none());
+        assert!(index::get_element(&conn, "Deleted").unwrap().is_none());
     }
 
     #[test]
@@ -2385,13 +2385,13 @@ mod tests {
         let (_dir, vault, conn) = setup();
         write_note(&vault, "Repair", "body");
         reconcile_vault(&conn, &vault).unwrap();
-        index::remove_block(&conn, "Repair").unwrap();
+        index::remove_element(&conn, "Repair").unwrap();
 
         let report = reconcile_vault(&conn, &vault).unwrap();
 
         assert_eq!(report.upserted, vec!["Repair"]);
         assert_eq!(report.content_reads, 1);
-        assert!(index::get_block(&conn, "Repair").unwrap().is_some());
+        assert!(index::get_element(&conn, "Repair").unwrap().is_some());
     }
 
     #[test]
@@ -2399,7 +2399,7 @@ mod tests {
         let (_dir, vault, conn) = setup();
         std::fs::write(vault.root().join("photo.jpg"), b"first").unwrap();
         std::fs::write(
-            vault.block_path("Media Note"),
+            vault.element_path("Media Note"),
             "---\ntype: article\nsaved_at: 2026-07-10T00:00:00Z\nwidth: 100\nheight: 100\n---\n![[photo.jpg]]",
         )
         .unwrap();
@@ -2416,7 +2416,7 @@ mod tests {
     fn missing_media_dependency_is_detected_when_it_appears() {
         let (_dir, vault, conn) = setup();
         std::fs::write(
-            vault.block_path("Future Media"),
+            vault.element_path("Future Media"),
             "---\ntype: article\nsaved_at: 2026-07-10T00:00:00Z\n---\n![[future.jpg]]",
         )
         .unwrap();
@@ -2433,35 +2433,35 @@ mod tests {
     fn disk_only_markdown_reaches_every_route_projection_after_catch_up() {
         let (_dir, vault, conn) = setup();
         std::fs::write(
-            vault.block_path("Research"),
+            vault.element_path("Research"),
             "---\ntype: channel\nsaved_at: 2026-07-10T00:00:00Z\nposition: 0\n---",
         )
         .unwrap();
         std::fs::write(
-            vault.block_path("Disk Route Note"),
+            vault.element_path("Disk Route Note"),
             "---\ntype: article\nsaved_at: 2026-07-10T01:00:00Z\nMine Collections:\n  - \"[[Research]]\"\n---\n# Catch-up title\nfilesystem-needle",
         )
         .unwrap();
-        assert!(index::get_block(&conn, "Disk Route Note")
+        assert!(index::get_element(&conn, "Disk Route Note")
             .unwrap()
             .is_none());
 
         let report = reconcile_vault(&conn, &vault).unwrap();
 
         assert_eq!(report.upserted.len(), 2);
-        assert!(index::get_block(&conn, "Disk Route Note")
+        assert!(index::get_element(&conn, "Disk Route Note")
             .unwrap()
             .is_some());
-        assert!(index::list_grid_blocks(&conn, None, 0, 20)
+        assert!(index::list_grid_elements(&conn, None, 0, 20)
             .unwrap()
             .0
             .iter()
-            .any(|block| block.slug == "Disk Route Note"));
+            .any(|element| element.slug == "Disk Route Note"));
         assert!(
-            index::search_blocks(&conn, &parse_search_query("filesystem-needle"))
+            index::search_elements(&conn, &parse_search_query("filesystem-needle"))
                 .unwrap()
                 .iter()
-                .any(|block| block.slug == "Disk Route Note")
+                .any(|element| element.slug == "Disk Route Note")
         );
         assert!(index::get_all_tags(&conn)
             .unwrap()
@@ -2480,9 +2480,9 @@ mod tests {
         assert!(snapshot
             .nodes
             .iter()
-            .any(|node| node.id == "card:Disk Route Note"));
+            .any(|node| node.id == "element:Disk Route Note"));
         assert!(snapshot.links.iter().any(|link| {
-            link.id == "collection_membership|collection:Research|card:Disk Route Note"
+            link.id == "collection_membership|collection:Research|element:Disk Route Note"
         }));
     }
 
@@ -2490,7 +2490,7 @@ mod tests {
     fn cold_metadata_only_link_has_stable_link_projection() {
         let (_dir, vault, conn) = setup();
         std::fs::write(
-            vault.block_path("ai-2027-3"),
+            vault.element_path("ai-2027-3"),
             "---\ntype: link\ntitle: AI 2027\nurl: https://ai-2027.com/race\nsaved_at: 2026-03-12T19:19:25Z\nsource: web-clipper\n---",
         )
         .unwrap();
@@ -2499,14 +2499,14 @@ mod tests {
         assert_eq!(first.upserted, vec!["ai-2027-3"]);
         assert_eq!(first.content_reads, 1);
 
-        let first_projection = index::get_block(&conn, "ai-2027-3").unwrap().unwrap();
+        let first_projection = index::get_element(&conn, "ai-2027-3").unwrap().unwrap();
         assert_eq!(
-            first_projection.block_type,
-            crate::domain::block::BlockType::Link
+            first_projection.frontmatter_type,
+            crate::domain::element::FrontmatterType::Link
         );
         assert_eq!(
-            first_projection.card_kind,
-            crate::domain::block::CardKind::Link
+            first_projection.element_kind,
+            crate::domain::element::ElementKind::Link
         );
         let first_manifest: index::FeedPreviewManifest =
             serde_json::from_str(first_projection.preview_manifest.as_deref().unwrap()).unwrap();
@@ -2514,16 +2514,16 @@ mod tests {
         assert!(first_manifest.primary_preview_path.is_none());
         assert!(first_manifest.tiles.is_empty());
 
-        let grid = index::list_grid_blocks(&conn, None, 0, 20).unwrap().0;
+        let grid = index::list_grid_elements(&conn, None, 0, 20).unwrap().0;
         assert_eq!(grid.len(), 1);
-        assert_eq!(grid[0].card_kind, crate::domain::block::CardKind::Link);
+        assert_eq!(grid[0].element_kind, crate::domain::element::ElementKind::Link);
 
         let second = reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(second.unchanged, 1);
         assert_eq!(second.content_reads, 0);
         assert_eq!(second.database_writes, 0);
-        let second_projection = index::get_block(&conn, "ai-2027-3").unwrap().unwrap();
-        assert_eq!(second_projection.card_kind, first_projection.card_kind);
+        let second_projection = index::get_element(&conn, "ai-2027-3").unwrap().unwrap();
+        assert_eq!(second_projection.element_kind, first_projection.element_kind);
         assert_eq!(
             second_projection.preview_manifest,
             first_projection.preview_manifest
@@ -2537,7 +2537,7 @@ mod tests {
         write_note(&vault, "Rejected", "valid source but rejected projection");
         conn.execute_batch(
             "CREATE TRIGGER reject_test_source
-             BEFORE INSERT ON blocks
+             BEFORE INSERT ON elements
              WHEN new.slug = 'Rejected'
              BEGIN
                  SELECT RAISE(ABORT, 'injected index failure');
@@ -2551,8 +2551,8 @@ mod tests {
         assert_eq!(report.upserted, vec!["Good"]);
         assert_eq!(report.errors.len(), 1);
         assert_eq!(report.errors[0].kind, ReconcileFileErrorKind::Index);
-        assert!(index::get_block(&conn, "Good").unwrap().is_some());
-        assert!(index::get_block(&conn, "Rejected").unwrap().is_none());
+        assert!(index::get_element(&conn, "Good").unwrap().is_some());
+        assert!(index::get_element(&conn, "Rejected").unwrap().is_none());
     }
 
     /// Н6, Е5.1: a pass finished with an error in one note publishes the
@@ -2565,7 +2565,7 @@ mod tests {
         let (_dir, vault, conn) = setup();
         write_note(&vault, "Good", "valid body");
         write_note(&vault, "Locked", "unreadable body");
-        let locked = vault.block_path("Locked");
+        let locked = vault.element_path("Locked");
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
 
         let first = reconcile_vault(&conn, &vault);
@@ -2581,7 +2581,7 @@ mod tests {
         assert!(first_ready, "one bad note kept the index from being ready");
         assert_eq!(second.unwrap().errors.len(), 1);
         assert!(second_ready);
-        assert!(index::get_block(&conn, "Good").unwrap().is_some());
+        assert!(index::get_element(&conn, "Good").unwrap().is_some());
     }
 
     /// Н6, Е5.1: notes that keep changing during the pass leave the index as
@@ -2616,7 +2616,7 @@ mod tests {
     fn channel_pages_share_the_same_source_state_contract() {
         let (_dir, vault, conn) = setup();
         std::fs::write(
-            vault.block_path("Research"),
+            vault.element_path("Research"),
             "---\ntype: channel\nsaved_at: 2026-07-10T00:00:00Z\nposition: 2\n---",
         )
         .unwrap();
@@ -2642,7 +2642,7 @@ mod tests {
 
         let updated =
             "---\ntype: article\nsaved_at: 2026-07-10T00:00:00Z\n---\nnew concurrent body";
-        let parsed = crate::domain::block::parse_block("Concurrent", updated).unwrap();
+        let parsed = crate::domain::element::parse_element("Concurrent", updated).unwrap();
         let (write_locked_tx, write_locked_rx) = mpsc::channel();
         let (done_tx, done_rx) = mpsc::channel();
 
@@ -2650,7 +2650,7 @@ mod tests {
         let writer_done = done_tx.clone();
         let writer = thread::spawn(move || {
             let writer_conn = db::open_or_create(&writer_vault.index_db_path()).unwrap();
-            let path = writer_vault.block_path("Concurrent");
+            let path = writer_vault.element_path("Concurrent");
             let expected = std::fs::read(&path).unwrap();
             let staged = StagedSourceMutation::stage(vec![SourceFileWrite::replace(
                 path,
@@ -2662,7 +2662,7 @@ mod tests {
                 .commit_with_index(&writer_conn, "concurrent_test_write", |index_conn| {
                     write_locked_tx.send(()).unwrap();
                     thread::sleep(Duration::from_millis(150));
-                    index::upsert_block(index_conn, &parsed, Some(writer_vault.root())).map(|_| ())
+                    index::upsert_element(index_conn, &parsed, Some(writer_vault.root())).map(|_| ())
                 })
                 .unwrap();
             writer_done.send("writer").unwrap();
@@ -2689,7 +2689,7 @@ mod tests {
 
         let final_conn = db::open_or_create(&vault.index_db_path()).unwrap();
         reconcile_vault(&final_conn, &vault).unwrap();
-        let indexed = index::get_block(&final_conn, "Concurrent")
+        let indexed = index::get_element(&final_conn, "Concurrent")
             .unwrap()
             .unwrap();
         assert_eq!(indexed.body.trim(), "new concurrent body");
@@ -2858,7 +2858,7 @@ mod tests {
 
         assert_eq!(report.upserted, ["First", "Second"], "{report:?}");
         assert!(db::index_is_ready(&conn).unwrap());
-        assert!(index::get_block(&conn, "Second").unwrap().unwrap().body.contains("while the pass wrote"));
+        assert!(index::get_element(&conn, "Second").unwrap().unwrap().body.contains("while the pass wrote"));
     }
 
     /// A pass that could not list the space changed nothing in the index:
@@ -2925,7 +2925,7 @@ mod tests {
         let report = reconcile_vault(&conn, &vault).unwrap();
 
         assert_eq!(report.upserted, ["Away"], "{report:?}");
-        assert!(index::get_block(&conn, "Away").unwrap().unwrap().body.contains("another Mac"));
+        assert!(index::get_element(&conn, "Away").unwrap().unwrap().body.contains("another Mac"));
         assert!(db::index_is_ready(&conn).unwrap());
     }
 
@@ -2951,14 +2951,14 @@ mod tests {
 
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert!(test_seam::reads_of(&away) > 0, "the pass did not try the note");
-        let kept = index::get_block(&conn, "Away").unwrap().unwrap();
+        let kept = index::get_element(&conn, "Away").unwrap().unwrap();
         assert!(kept.body.contains("First text"), "{}", kept.body);
         assert!(db::index_is_ready(&conn).unwrap());
 
         test_seam::mark_downloaded(&away);
         let report = reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(report.upserted, ["Away"], "{report:?}");
-        assert!(index::get_block(&conn, "Away").unwrap().unwrap().body.contains("another Mac"));
+        assert!(index::get_element(&conn, "Away").unwrap().unwrap().body.contains("another Mac"));
     }
 
     /// SPEC_INTEGRATION.md, «Точное перечитывание»: the notes that name a
@@ -3002,11 +3002,11 @@ mod tests {
         );
         // The notes that resolve the name are projected with the file.
         for slug in ["Cards/Embed", "Cards/Path"] {
-            let block = index::get_block(&conn, slug).unwrap().unwrap();
+            let element = index::get_element(&conn, slug).unwrap().unwrap();
             assert!(
-                block.media_urls.as_deref().is_some_and(|urls| urls.contains("Media/")),
+                element.media_urls.as_deref().is_some_and(|urls| urls.contains("Media/")),
                 "{slug}: {:?}",
-                block.media_urls
+                element.media_urls
             );
         }
         // Already read by the caller: found, not read again.
@@ -3042,7 +3042,7 @@ mod tests {
         // written, and is found by its decoded name too.
         let two = |text: &str| {
             std::fs::write(
-                vault.block_path("Two"),
+                vault.element_path("Two"),
                 format!("---\ntype: article\nthumbnail: my%20cover.png\nsaved_at: 2026-07-10T00:00:00Z\n---\n{text}"),
             )
             .unwrap();
@@ -3070,7 +3070,7 @@ mod tests {
         assert_eq!(found["Two"].len(), 2);
 
         two("![](my%20clip.mp4)\n");
-        std::fs::remove_file(vault.block_path("One")).unwrap();
+        std::fs::remove_file(vault.element_path("One")).unwrap();
         reconcile_vault(&conn, &vault).unwrap();
         assert_eq!(
             names(&conn),

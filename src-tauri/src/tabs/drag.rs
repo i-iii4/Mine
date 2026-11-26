@@ -7,15 +7,15 @@
 //! guaranteed, and an HTML drag runs a system session in which no window can
 //! follow the pointer (В64).
 //!
-//! Cards dragged in a tab's page come here too (В86; SPEC_OUTSIDE_WINDOW.md,
+//! Elements dragged in a tab's page come here too (В86; SPEC_OUTSIDE_WINDOW.md,
 //! part Б). The page owns the drag; while its button is down the same kind
 //! of monitor follows the pointer here, over every window. It moves the
-//! dragged card drawn in the outside window, and finds the topmost window of
-//! Mine under the pointer (ПК4). A bar under it hears of the cards with the
+//! dragged element drawn in the outside window, and finds the topmost window of
+//! Mine under the pointer (ПК4). A bar under it hears of the elements with the
 //! same `tabbar-drop-hover`, and the slot comes back with the same
 //! `report_drop_slot`, whichever window the bar is in. The page of another
 //! window of the same space hears the point, and the drop, for its rows of
-//! collections. Let go anywhere else, the cards stay as they were.
+//! collections. Let go anywhere else, the elements stay as they were.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -29,7 +29,7 @@ use crate::domain::windows::{
     NewTab, SavedWindows, TabId, TabSpace, TabView, WindowFrame, WindowId, TAB_BAR_HEIGHT_PX,
 };
 use crate::menu_panel::geometry::ScreenPoint;
-use crate::outside_window::{self, CardStack};
+use crate::outside_window::{self, ElementStack};
 
 /// The event that tells a bar what is held over it (В63, В86).
 pub const TABBAR_DROP_HOVER_EVENT: &str = "tabbar-drop-hover";
@@ -48,100 +48,100 @@ pub struct DropHover {
 pub enum DropItem {
     /// A tab of another window (В63).
     Tab { tab_id: TabId },
-    /// Cards dragged in a tab page of Mine (В86), shown by the title
-    /// of the card the drag holds. `dropped`: the button went up at `x`; the
+    /// Elements dragged in a tab page of Mine (В86), shown by the title
+    /// of the element the drag holds. `dropped`: the button went up at `x`; the
     /// bar answers with the slot there (`report_drop_slot`).
-    Cards { title: String, dropped: bool },
+    Elements { title: String, dropped: bool },
 }
 
-/// What a tab page drags, said as the drag begins (`begin_card_drag`).
+/// What a tab page drags, said as the drag begins (`begin_element_drag`).
 #[derive(Debug, Clone, Deserialize, specta::Type)]
-pub struct CardDragBegin {
-    /// The title of the card the drag holds (В47).
+pub struct ElementDragBegin {
+    /// The title of the element the drag holds (В47).
     pub title: String,
-    /// A tab each, the grabbed card's first, the rest after it in the feed's
+    /// A tab each, the grabbed element's first, the rest after it in the feed's
     /// order (В86, п. 5).
     pub views: Vec<TabView>,
-    /// The dragged cards, for a row of collections of another window.
+    /// The dragged elements, for a row of collections of another window.
     pub slugs: Vec<String>,
-    /// The card was taken from a thumbnail of the sidebar: the feed of an
+    /// The element was taken from a thumbnail of the sidebar: the feed of an
     /// open collection takes it, in this window and another
     /// (SPEC_FRONTEND.md, «Бросок миниатюры в открытую коллекцию»).
     pub thumbnail: bool,
     /// So many tabs that the bar's window asks `Open N tabs?` first (В86, п. 6).
     pub confirm: bool,
-    /// The card as the outside window draws it; none keeps it in the page.
-    pub stack: Option<CardStack>,
+    /// The element as the outside window draws it; none keeps it in the page.
+    pub stack: Option<ElementStack>,
 }
 
-/// What came of the dragged cards after the drag began
-/// (`update_card_drag`): the grabbed card's title once it was read, and its
-/// card as the outside window draws it once the page has it.
+/// What came of the dragged elements after the drag began
+/// (`update_element_drag`): the grabbed element's title once it was read, and its
+/// element as the outside window draws it once the page has it.
 #[derive(Debug, Clone, Deserialize, specta::Type)]
-pub struct CardDragUpdate {
+pub struct ElementDragUpdate {
     pub title: String,
-    pub stack: Option<CardStack>,
+    pub stack: Option<ElementStack>,
 }
 
-/// `card-drag-over`: dragged cards are over this page of another window at
+/// `element-drag-over`: dragged elements are over this page of another window at
 /// `point` (its points from the page's top left), or no longer (`None`).
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct CardDragOver {
+pub struct ElementDragOver {
     pub point: Option<ScreenPoint>,
-    /// Taken from a thumbnail of the sidebar (`CardDragBegin::thumbnail`).
+    /// Taken from a thumbnail of the sidebar (`ElementDragBegin::thumbnail`).
     pub thumbnail: bool,
 }
 
-/// `card-drag-drop`: dragged cards were let go over this page at `point`.
+/// `element-drag-drop`: dragged elements were let go over this page at `point`.
 #[derive(Debug, Clone, Serialize, specta::Type)]
-pub struct CardDragDrop {
+pub struct ElementDragDrop {
     pub point: ScreenPoint,
     pub slugs: Vec<String>,
     pub thumbnail: bool,
 }
 
-/// `card-tabs-confirm`: a bar takes `count` cards dragged in this page once
-/// `Open N tabs?` is answered here (`answer_card_tabs`): the window the drag
+/// `element-tabs-confirm`: a bar takes `count` elements dragged in this page once
+/// `Open N tabs?` is answered here (`answer_element_tabs`): the window the drag
 /// began in keeps the keyboard (В86, decision of 16.11.2026).
 #[derive(Debug, Clone, Copy, Serialize, specta::Type)]
-pub struct CardTabsConfirm {
+pub struct ElementTabsConfirm {
     pub count: u32,
 }
 
-pub const CARD_DRAG_OVER_EVENT: &str = "card-drag-over";
-pub const CARD_DRAG_DROP_EVENT: &str = "card-drag-drop";
-pub const CARD_TABS_CONFIRM_EVENT: &str = "card-tabs-confirm";
+pub const ELEMENT_DRAG_OVER_EVENT: &str = "element-drag-over";
+pub const ELEMENT_DRAG_DROP_EVENT: &str = "element-drag-drop";
+pub const ELEMENT_TABS_CONFIRM_EVENT: &str = "element-tabs-confirm";
 
-/// Cards let go over a bar, waiting for that bar's slot.
-struct PendingCards {
+/// Elements let go over a bar, waiting for that bar's slot.
+struct PendingElements {
     window: WindowId,
     space: TabSpace,
     views: Vec<TabView>,
 }
 
-static PENDING_CARDS: Mutex<Option<PendingCards>> = Mutex::new(None);
+static PENDING_ELEMENTS: Mutex<Option<PendingElements>> = Mutex::new(None);
 
-/// Where the dragged cards are over (ПК4).
+/// Where the dragged elements are over (ПК4).
 #[derive(Debug, Clone, PartialEq)]
-enum CardTarget {
+enum ElementDropTarget {
     /// The bar of a window, at `x` from its left edge.
     Bar { window: WindowId, x: f64 },
     /// The page of a window's visible tab, at `point` on it.
     Page { window: WindowId, tab: TabId, space: TabSpace, point: ScreenPoint },
 }
 
-impl CardTarget {
-    fn same_place(&self, other: &CardTarget) -> bool {
+impl ElementDropTarget {
+    fn same_place(&self, other: &ElementDropTarget) -> bool {
         match (self, other) {
-            (CardTarget::Bar { window: a, .. }, CardTarget::Bar { window: b, .. }) => a == b,
-            (CardTarget::Page { tab: a, .. }, CardTarget::Page { tab: b, .. }) => a == b,
+            (ElementDropTarget::Bar { window: a, .. }, ElementDropTarget::Bar { window: b, .. }) => a == b,
+            (ElementDropTarget::Page { tab: a, .. }, ElementDropTarget::Page { tab: b, .. }) => a == b,
             _ => false,
         }
     }
 }
 
-/// Cards dragged in a tab page, followed here while its button is down.
-struct CardDrag {
+/// Elements dragged in a tab page, followed here while its button is down.
+struct ElementDrag {
     source: String,
     window: WindowId,
     space: TabSpace,
@@ -150,38 +150,38 @@ struct CardDrag {
     slugs: Vec<String>,
     thumbnail: bool,
     confirm: bool,
-    over: Option<CardTarget>,
+    over: Option<ElementDropTarget>,
 }
 
-static CARD_DRAG: Mutex<Option<CardDrag>> = Mutex::new(None);
+static ELEMENT_DRAG: Mutex<Option<ElementDrag>> = Mutex::new(None);
 
-/// Cards let go over a bar whose window asks `Open N tabs?` first.
+/// Elements let go over a bar whose window asks `Open N tabs?` first.
 struct Confirming {
     x: f64,
     title: String,
-    cards: PendingCards,
+    elements: PendingElements,
 }
 
 static CONFIRMING: Mutex<Option<Confirming>> = Mutex::new(None);
 
-fn card_drag() -> std::sync::MutexGuard<'static, Option<CardDrag>> {
-    CARD_DRAG.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+fn element_drag() -> std::sync::MutexGuard<'static, Option<ElementDrag>> {
+    ELEMENT_DRAG.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn confirming() -> std::sync::MutexGuard<'static, Option<Confirming>> {
     CONFIRMING.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The number of the latest card report taken from each tab page. A page's
+/// The number of the latest element report taken from each tab page. A page's
 /// calls may reach the backend in any order (В10): a report numbered no
 /// higher than one already taken is late and changes nothing, so the pointer
 /// leaving the bar is never undone by a move reported before it.
-static CARD_REPORTS: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
+static ELEMENT_REPORTS: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
 
 /// Whether the report `seq` of the page `label` is newer than every one
 /// taken from it; a newer one is taken.
-fn take_card_report(label: &str, seq: u32) -> bool {
-    let mut reports = CARD_REPORTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+fn take_element_report(label: &str, seq: u32) -> bool {
+    let mut reports = ELEMENT_REPORTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     newer_report(&mut reports, label, seq)
 }
 
@@ -193,49 +193,49 @@ fn newer_report(reports: &mut BTreeMap<String, u32>, label: &str, seq: u32) -> b
     true
 }
 
-/// The page `label` starts again or closes: its card reports count from the
+/// The page `label` starts again or closes: its element reports count from the
 /// start.
-pub fn forget_card_reports(label: &str) {
-    CARD_REPORTS
+pub fn forget_element_reports(label: &str) {
+    ELEMENT_REPORTS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .remove(label);
 }
 
-fn pending_cards() -> std::sync::MutexGuard<'static, Option<PendingCards>> {
-    PENDING_CARDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+fn pending_elements() -> std::sync::MutexGuard<'static, Option<PendingElements>> {
+    PENDING_ELEMENTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The window of the tab page `label` and the space its tab shows.
 fn tab_window_and_space(app: &AppHandle, label: &str) -> Option<(WindowId, TabSpace)> {
-    card_target(&shell(app).snapshot(), label)
+    element_target(&shell(app).snapshot(), label)
 }
 
-/// Whose bar hears of cards dragged in the page `label`: the window that
-/// holds its tab, and no other (В86, п. 7); with the space the cards' tabs
+/// Whose bar hears of elements dragged in the page `label`: the window that
+/// holds its tab, and no other (В86, п. 7); with the space the elements' tabs
 /// show. `None` for a page that is not a tab.
-fn card_target(windows: &SavedWindows, label: &str) -> Option<(WindowId, TabSpace)> {
+fn element_target(windows: &SavedWindows, label: &str) -> Option<(WindowId, TabSpace)> {
     let tab = TabId::from_label(label)?;
     let window = windows.window_of(&tab)?.id.clone();
     let space = windows.tab(&tab)?.space.clone();
     Some((window, space))
 }
 
-/// The tab page `label` began to drag cards, its drag `seq`: followed from
-/// now on, its card drawn outside when it can be (ПК1, ПК8).
-pub fn begin_card_drag(app: &AppHandle, label: &str, seq: u32, begin: CardDragBegin) {
-    if !take_card_report(label, seq) || drag().is_some() {
+/// The tab page `label` began to drag elements, its drag `seq`: followed from
+/// now on, its element drawn outside when it can be (ПК1, ПК8).
+pub fn begin_element_drag(app: &AppHandle, label: &str, seq: u32, begin: ElementDragBegin) {
+    if !take_element_report(label, seq) || drag().is_some() {
         return;
     }
     let Some((window, space)) = tab_window_and_space(app, label) else {
         return;
     };
-    // Cards let go over a bar that never answered stay where they are.
-    *pending_cards() = None;
+    // Elements let go over a bar that never answered stay where they are.
+    *pending_elements() = None;
     if let (Some(stack), Some(cursor)) = (begin.stack, outside_window::native::cursor()) {
         outside_window::begin_drag(app, label, seq, stack, cursor);
     }
-    *card_drag() = Some(CardDrag {
+    *element_drag() = Some(ElementDrag {
         source: label.to_string(),
         window,
         space,
@@ -247,18 +247,18 @@ pub fn begin_card_drag(app: &AppHandle, label: &str, seq: u32, begin: CardDragBe
         over: None,
     });
     follow_pointer(app);
-    on_card_moved(app);
+    on_element_moved(app);
 }
 
-/// The dragged card's title and look came once it was read (`seq` as for
-/// the rest): a card not drawn outside yet is drawn there now (ПК2).
-pub fn update_card_drag(app: &AppHandle, label: &str, seq: u32, update: CardDragUpdate) {
-    if !take_card_report(label, seq) {
+/// The dragged element's title and look came once it was read (`seq` as for
+/// the rest): an element not drawn outside yet is drawn there now (ПК2).
+pub fn update_element_drag(app: &AppHandle, label: &str, seq: u32, update: ElementDragUpdate) {
+    if !take_element_report(label, seq) {
         return;
     }
     let title = update.title;
     let over = {
-        let mut guard = card_drag();
+        let mut guard = element_drag();
         let Some(running) = guard.as_mut().filter(|running| running.source == label) else { return };
         running.title.clone_from(&title);
         running.over.clone()
@@ -268,18 +268,18 @@ pub fn update_card_drag(app: &AppHandle, label: &str, seq: u32, update: CardDrag
             outside_window::begin_drag(app, label, seq, stack, cursor);
         }
     }
-    if let Some(CardTarget::Bar { window, x }) = over {
-        emit_drop_hover(app, &window, Some(x), DropItem::Cards { title, dropped: false });
+    if let Some(ElementDropTarget::Bar { window, x }) = over {
+        emit_drop_hover(app, &window, Some(x), DropItem::Elements { title, dropped: false });
     }
 }
 
 /// The tab page `label` ended its drag: let go, or cancelled with Escape.
-/// What it was over hears it no longer, and the card drawn outside goes.
-pub fn end_card_drag(app: &AppHandle, label: &str, seq: u32) {
-    if !take_card_report(label, seq) {
+/// What it was over hears it no longer, and the element drawn outside goes.
+pub fn end_element_drag(app: &AppHandle, label: &str, seq: u32) {
+    if !take_element_report(label, seq) {
         return;
     }
-    let ended = card_drag().take_if(|running| running.source == label);
+    let ended = element_drag().take_if(|running| running.source == label);
     if let Some(ended) = ended {
         stop_following(app);
         if let Some(over) = &ended.over {
@@ -289,21 +289,21 @@ pub fn end_card_drag(app: &AppHandle, label: &str, seq: u32) {
     outside_window::end_drag(app);
 }
 
-/// `Open N tabs?` was answered in the bar's window: the cards land, or not.
-pub fn answer_card_tabs(app: &AppHandle, open: bool) {
+/// `Open N tabs?` was answered in the bar's window: the elements land, or not.
+pub fn answer_element_tabs(app: &AppHandle, open: bool) {
     let Some(asked) = confirming().take() else { return };
     if !open {
         return;
     }
-    let window = asked.cards.window.clone();
-    *pending_cards() = Some(asked.cards);
-    emit_drop_hover(app, &window, Some(asked.x), DropItem::Cards { title: asked.title, dropped: true });
+    let window = asked.elements.window.clone();
+    *pending_elements() = Some(asked.elements);
+    emit_drop_hover(app, &window, Some(asked.x), DropItem::Elements { title: asked.title, dropped: true });
 }
 
 /// The topmost window of Mine under `cursor` and what of it is there: its
 /// bar, or its visible tab's page (ПК4). The outside window, transparent to
 /// the mouse, is not one of them.
-fn target_at(app: &AppHandle, cursor: ScreenPoint) -> Option<CardTarget> {
+fn target_at(app: &AppHandle, cursor: ScreenPoint) -> Option<ElementDropTarget> {
     let below = outside_window::window_number(app).unwrap_or(0);
     let number = outside_window::native::window_at(cursor, below);
     if number == 0 {
@@ -320,10 +320,10 @@ fn target_at(app: &AppHandle, cursor: ScreenPoint) -> Option<CardTarget> {
         let y = cursor.y - frame.y;
         let bar = f64::from(TAB_BAR_HEIGHT_PX);
         if y < bar {
-            return Some(CardTarget::Bar { window: window.id.clone(), x });
+            return Some(ElementDropTarget::Bar { window: window.id.clone(), x });
         }
         let space = snapshot.tab(&window.active_tab)?.space.clone();
-        Some(CardTarget::Page {
+        Some(ElementDropTarget::Page {
             window: window.id.clone(),
             tab: window.active_tab.clone(),
             space,
@@ -332,35 +332,35 @@ fn target_at(app: &AppHandle, cursor: ScreenPoint) -> Option<CardTarget> {
     })
 }
 
-/// What the cards were over hears they left it.
-fn leave(app: &AppHandle, over: &CardTarget, title: &str) {
+/// What the elements were over hears they left it.
+fn leave(app: &AppHandle, over: &ElementDropTarget, title: &str) {
     match over {
-        CardTarget::Bar { window, .. } => {
-            emit_drop_hover(app, window, None, DropItem::Cards { title: title.to_string(), dropped: false });
+        ElementDropTarget::Bar { window, .. } => {
+            emit_drop_hover(app, window, None, DropItem::Elements { title: title.to_string(), dropped: false });
         }
-        CardTarget::Page { tab, .. } => {
-            emit_to_labels(app, [tab.label()], CARD_DRAG_OVER_EVENT, CardDragOver { point: None, thumbnail: false });
+        ElementDropTarget::Page { tab, .. } => {
+            emit_to_labels(app, [tab.label()], ELEMENT_DRAG_OVER_EVENT, ElementDragOver { point: None, thumbnail: false });
         }
     }
 }
 
-/// Whether a page of another window hears of the cards: only one of their
+/// Whether a page of another window hears of the elements: only one of their
 /// own space (SPEC_OUTSIDE_WINDOW.md, question 3, decided 16.11.2026).
-fn hears_cards(target: &CardTarget, from: &WindowId, space: &TabSpace) -> bool {
+fn hears_elements(target: &ElementDropTarget, from: &WindowId, space: &TabSpace) -> bool {
     match target {
-        CardTarget::Bar { .. } => true,
-        CardTarget::Page { window, space: shown, .. } => window != from && shown == space,
+        ElementDropTarget::Bar { .. } => true,
+        ElementDropTarget::Page { window, space: shown, .. } => window != from && shown == space,
     }
 }
 
-fn on_card_moved(app: &AppHandle) {
+fn on_element_moved(app: &AppHandle) {
     let Some(cursor) = outside_window::native::cursor() else { return };
     outside_window::move_drag(app, cursor);
     let found = target_at(app, cursor);
     let (left, now, title, thumbnail) = {
-        let mut guard = card_drag();
+        let mut guard = element_drag();
         let Some(running) = guard.as_mut() else { return };
-        let now = found.filter(|target| hears_cards(target, &running.window, &running.space));
+        let now = found.filter(|target| hears_elements(target, &running.window, &running.space));
         let left = running.over.clone().filter(|was| now.as_ref().is_none_or(|now| !now.same_place(was)));
         running.over.clone_from(&now);
         (left, now, running.title.clone(), running.thumbnail)
@@ -369,60 +369,60 @@ fn on_card_moved(app: &AppHandle) {
         leave(app, &left, &title);
     }
     match now {
-        Some(CardTarget::Bar { window, x }) => {
-            emit_drop_hover(app, &window, Some(x), DropItem::Cards { title, dropped: false });
+        Some(ElementDropTarget::Bar { window, x }) => {
+            emit_drop_hover(app, &window, Some(x), DropItem::Elements { title, dropped: false });
         }
-        Some(CardTarget::Page { tab, point, .. }) => {
-            emit_to_labels(app, [tab.label()], CARD_DRAG_OVER_EVENT, CardDragOver { point: Some(point), thumbnail });
+        Some(ElementDropTarget::Page { tab, point, .. }) => {
+            emit_to_labels(app, [tab.label()], ELEMENT_DRAG_OVER_EVENT, ElementDragOver { point: Some(point), thumbnail });
         }
         None => {}
     }
 }
 
-/// The button went up: the cards land where the pointer is, if anything
+/// The button went up: the elements land where the pointer is, if anything
 /// there takes them (ПК4). The page that dragged them ends its drag after.
-fn on_card_released(app: &AppHandle) {
-    let Some(running) = card_drag().take() else { return };
+fn on_element_released(app: &AppHandle) {
+    let Some(running) = element_drag().take() else { return };
     stop_following(app);
     outside_window::end_drag(app);
     match running.over {
-        Some(CardTarget::Bar { window, x }) => {
-            let cards = PendingCards { window: window.clone(), space: running.space, views: running.views };
+        Some(ElementDropTarget::Bar { window, x }) => {
+            let elements = PendingElements { window: window.clone(), space: running.space, views: running.views };
             if running.confirm {
                 // The room in the bar closes while the question is open; the
                 // tabs come at the place of the drop once it is answered. The
                 // page the drag began in asks: its window keeps the keyboard
                 // (decision of 16.11.2026; the asking page is the lead's
                 // reading of it).
-                emit_drop_hover(app, &window, None, DropItem::Cards { title: running.title.clone(), dropped: false });
-                let count = u32::try_from(cards.views.len()).unwrap_or(u32::MAX);
-                *confirming() = Some(Confirming { x, title: running.title, cards });
-                emit_to_labels(app, [running.source], CARD_TABS_CONFIRM_EVENT, CardTabsConfirm { count });
+                emit_drop_hover(app, &window, None, DropItem::Elements { title: running.title.clone(), dropped: false });
+                let count = u32::try_from(elements.views.len()).unwrap_or(u32::MAX);
+                *confirming() = Some(Confirming { x, title: running.title, elements });
+                emit_to_labels(app, [running.source], ELEMENT_TABS_CONFIRM_EVENT, ElementTabsConfirm { count });
             } else {
-                *pending_cards() = Some(cards);
-                emit_drop_hover(app, &window, Some(x), DropItem::Cards { title: running.title, dropped: true });
+                *pending_elements() = Some(elements);
+                emit_drop_hover(app, &window, Some(x), DropItem::Elements { title: running.title, dropped: true });
             }
         }
-        Some(CardTarget::Page { tab, point, .. }) => {
+        Some(ElementDropTarget::Page { tab, point, .. }) => {
             emit_to_labels(
                 app,
                 [tab.label()],
-                CARD_DRAG_DROP_EVENT,
-                CardDragDrop { point, slugs: running.slugs, thumbnail: running.thumbnail },
+                ELEMENT_DRAG_DROP_EVENT,
+                ElementDragDrop { point, slugs: running.slugs, thumbnail: running.thumbnail },
             );
         }
         None => {}
     }
 }
 
-/// The cards waiting for `window`'s slot land at `index`: a tab each from
-/// there, the grabbed card's first, where the placeholder stood; records
+/// The elements waiting for `window`'s slot land at `index`: a tab each from
+/// there, the grabbed element's first, where the placeholder stood; records
 /// without a page. The window's visible tab stays, and the window stays
 /// where it is among the windows: the bar shows the new tabs, nothing
 /// switches to them (В86, decision of 16.11.2026).
 /// The bar then hears the drop is over, also when nothing was waiting.
-fn land_cards(app: &AppHandle, window: &WindowId, index: usize) {
-    let pending = pending_cards().take_if(|pending| &pending.window == window);
+fn land_elements(app: &AppHandle, window: &WindowId, index: usize) {
+    let pending = pending_elements().take_if(|pending| &pending.window == window);
     if let Some(pending) = pending {
         let tabs: Vec<NewTab> = pending
             .views
@@ -438,7 +438,7 @@ fn land_cards(app: &AppHandle, window: &WindowId, index: usize) {
     // The state with the new tabs ends the gap they land in; the end of the
     // drop ends the bar's landing.
     emit_bar_state(app, window);
-    emit_drop_hover(app, window, None, DropItem::Cards { title: String::new(), dropped: false });
+    emit_drop_hover(app, window, None, DropItem::Elements { title: String::new(), dropped: false });
 }
 
 /// What a running drag needs to finish or undo.
@@ -475,7 +475,7 @@ pub fn windows_before_drag() -> Option<SavedWindows> {
 }
 
 /// The bar of `window` reports the slot under the dragged tab (В63), or the
-/// slot where cards were let go (В86).
+/// slot where elements were let go (В86).
 pub fn report_drop_slot(app: &AppHandle, window: &WindowId, index: Option<usize>) {
     if let Some(running) = drag().as_mut() {
         if let Some((over, slot)) = running.over.as_mut() {
@@ -486,7 +486,7 @@ pub fn report_drop_slot(app: &AppHandle, window: &WindowId, index: Option<usize>
         return;
     }
     if let Some(index) = index {
-        land_cards(app, window, index);
+        land_elements(app, window, index);
     }
 }
 
@@ -497,8 +497,8 @@ pub fn begin(app: &AppHandle, tab: &TabId, grab: (f64, f64)) {
     if drag().is_some() {
         return;
     }
-    // Cards let go over a bar that never answered stay where they are.
-    *pending_cards() = None;
+    // Elements let go over a bar that never answered stay where they are.
+    *pending_elements() = None;
     let shell = shell(app);
     let before = shell.snapshot();
     let Some(source) = before.window_of(tab).cloned() else {
@@ -733,24 +733,24 @@ mod monitor {
                 // SAFETY: AppKit hands the monitor a live event.
                 let event_ref = unsafe { event.as_ref() };
                 let kind = event_ref.r#type();
-                // A tab's drag or a card's: one mouse, one at a time.
+                // A tab's drag or an element's: one mouse, one at a time.
                 let tab = super::drag().is_some();
                 if kind == NSEventType::LeftMouseDragged {
                     if tab {
                         super::on_drag_moved(&events);
                     } else {
-                        super::on_card_moved(&events);
+                        super::on_element_moved(&events);
                     }
                 } else if kind == NSEventType::LeftMouseUp {
                     if tab {
                         super::on_drag_released(&events);
                     } else {
-                        super::on_card_released(&events);
+                        super::on_element_released(&events);
                     }
                 } else if tab && kind == NSEventType::KeyDown && event_ref.keyCode() == ESCAPE_KEY_CODE {
                     super::on_drag_cancelled(&events);
                     // The Escape belongs to the drag, not to a page. A
-                    // card's drag leaves it to its page, which cancels it.
+                    // element's drag leaves it to its page, which cancels it.
                     return std::ptr::null_mut();
                 }
                 event.as_ptr()
@@ -798,7 +798,7 @@ fn stop_following(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{card_target, hears_cards, moving_position, newer_report, CardTarget};
+    use super::{element_target, hears_elements, moving_position, newer_report, ElementDropTarget};
     use crate::menu_panel::geometry::ScreenPoint;
     use crate::domain::windows::{
         SavedTab, SavedWindow, SavedWindows, SidebarLayout, TabId, TabSpace, TabView, WindowFrame, WindowId,
@@ -826,28 +826,28 @@ mod tests {
         }
     }
 
-    /// В86, п. 7: cards dragged in a tab go to the bar of its own window,
+    /// В86, п. 7: elements dragged in a tab go to the bar of its own window,
     /// in its space; a bar or an unknown page takes none.
     #[test]
-    fn cards_go_to_the_bar_of_their_own_window_only() {
+    fn elements_go_to_the_bar_of_their_own_window_only() {
         let windows = SavedWindows {
             version: SAVED_WINDOWS_VERSION,
             windows: vec![window("w1", &[("a", "x"), ("b", "y")]), window("w2", &[("c", "x")])],
             window_surface: None,
         };
         assert_eq!(
-            card_target(&windows, "tab-b"),
+            element_target(&windows, "tab-b"),
             Some((WindowId("w1".into()), TabSpace::Space { vault_id: "y".into() })),
         );
-        assert_eq!(card_target(&windows, "tab-c").map(|(window, _)| window), Some(WindowId("w2".into())));
-        assert_eq!(card_target(&windows, "tabbar-w1"), None);
-        assert_eq!(card_target(&windows, "tab-gone"), None);
+        assert_eq!(element_target(&windows, "tab-c").map(|(window, _)| window), Some(WindowId("w2".into())));
+        assert_eq!(element_target(&windows, "tabbar-w1"), None);
+        assert_eq!(element_target(&windows, "tab-gone"), None);
     }
 
-    /// В86: a page's card reports may arrive out of order (В10); a late one
+    /// В86: a page's element reports may arrive out of order (В10); a late one
     /// changes nothing, a page that starts again counts from the start.
     #[test]
-    fn a_late_card_report_changes_nothing() {
+    fn a_late_element_report_changes_nothing() {
         let mut reports = BTreeMap::new();
         assert!(newer_report(&mut reports, "tab-a", 1));
         assert!(newer_report(&mut reports, "tab-a", 3));
@@ -865,8 +865,8 @@ mod tests {
         assert_eq!(at, PhysicalPosition::new(460, 281));
     }
 
-    fn page(window: &str, tab: &str, vault: &str) -> CardTarget {
-        CardTarget::Page {
+    fn page(window: &str, tab: &str, vault: &str) -> ElementDropTarget {
+        ElementDropTarget::Page {
             window: WindowId(window.to_string()),
             tab: TabId(tab.to_string()),
             space: TabSpace::Space { vault_id: vault.to_string() },
@@ -875,23 +875,23 @@ mod tests {
     }
 
     #[test]
-    fn hears_cards_on_any_bar_and_on_another_windows_page_of_their_space() {
+    fn hears_elements_on_any_bar_and_on_another_windows_page_of_their_space() {
         let from = WindowId("one".to_string());
         let space = TabSpace::Space { vault_id: "mine".to_string() };
-        // Every window's bar takes cards, the window's own too (ПК4).
-        assert!(hears_cards(&CardTarget::Bar { window: from.clone(), x: 40.0 }, &from, &space));
-        assert!(hears_cards(&CardTarget::Bar { window: WindowId("two".to_string()), x: 40.0 }, &from, &space));
+        // Every window's bar takes elements, the window's own too (ПК4).
+        assert!(hears_elements(&ElementDropTarget::Bar { window: from.clone(), x: 40.0 }, &from, &space));
+        assert!(hears_elements(&ElementDropTarget::Bar { window: WindowId("two".to_string()), x: 40.0 }, &from, &space));
         // Another window's page of the same space hears them.
-        assert!(hears_cards(&page("two", "t2", "mine"), &from, &space));
+        assert!(hears_elements(&page("two", "t2", "mine"), &from, &space));
         // Not one of another space (question 3, decided 16.11.2026), nor the
         // window's own page, whose drag finds its own targets.
-        assert!(!hears_cards(&page("two", "t2", "other"), &from, &space));
-        assert!(!hears_cards(&page("one", "t1", "mine"), &from, &space));
+        assert!(!hears_elements(&page("two", "t2", "other"), &from, &space));
+        assert!(!hears_elements(&page("one", "t1", "mine"), &from, &space));
     }
 
     #[test]
     fn tells_a_move_within_one_bar_or_page_from_a_move_to_another() {
-        let bar = |window: &str, x: f64| CardTarget::Bar { window: WindowId(window.to_string()), x };
+        let bar = |window: &str, x: f64| ElementDropTarget::Bar { window: WindowId(window.to_string()), x };
         assert!(bar("one", 10.0).same_place(&bar("one", 300.0)));
         assert!(!bar("one", 10.0).same_place(&bar("two", 10.0)));
         assert!(page("two", "t2", "mine").same_place(&page("two", "t2", "mine")));

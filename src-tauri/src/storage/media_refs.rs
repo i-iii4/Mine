@@ -11,7 +11,7 @@ use std::sync::Arc;
 #[error("ambiguous media reference: {0}")]
 pub struct AmbiguousMediaReference(pub String);
 
-use crate::domain::block::{FileReference, InlineMediaReference, InlineMediaSyntax};
+use crate::domain::element::{FileReference, InlineMediaReference, InlineMediaSyntax};
 use crate::domain::vault::VaultLayout;
 
 /// Media resolver over one snapshot of the vault's file list.
@@ -21,7 +21,7 @@ use crate::domain::vault::VaultLayout;
 /// whole tree. The resolver walks at most once, on its first lookup that
 /// needs the list, and answers every later lookup from that snapshot. A bulk
 /// pass (reconcile, the preview pass, the thumbnail sweep) owns one resolver
-/// and hands it to every card it visits, so the pass walks the vault once,
+/// and hands it to every element it visits, so the pass walks the vault once,
 /// not once per reference: on a space of hundreds of notes in iCloud Drive
 /// the per-reference walk turned indexing into minutes of directory listing.
 ///
@@ -66,14 +66,14 @@ impl<'a> MediaResolver<'a> {
     /// own link rule (a bare name anywhere in the vault, when unique).
     pub fn resolve_inline_media(
         &mut self,
-        block_slug: &str,
+        element_slug: &str,
         reference: &InlineMediaReference,
     ) -> Option<PathBuf> {
         let syntax = match reference.syntax {
             InlineMediaSyntax::MarkdownImage => LinkSyntax::MarkdownPath,
             InlineMediaSyntax::ObsidianEmbed => LinkSyntax::Obsidian,
         };
-        let source = format!("{block_slug}.md");
+        let source = format!("{element_slug}.md");
         resolve_with_index(
             self.vault,
             self.link_index(),
@@ -84,13 +84,13 @@ impl<'a> MediaResolver<'a> {
     }
 
     /// The file a body reference of any link form names
-    /// (`block::iter_file_references`, SPEC_AUDIT_FIXES.md, Г1.1).
+    /// (`element::iter_file_references`, SPEC_AUDIT_FIXES.md, Г1.1).
     pub fn resolve_file_reference(
         &mut self,
-        block_slug: &str,
+        element_slug: &str,
         reference: &FileReference,
     ) -> Option<PathBuf> {
-        let source = format!("{block_slug}.md");
+        let source = format!("{element_slug}.md");
         resolve_with_index(
             self.vault,
             self.link_index(),
@@ -103,15 +103,15 @@ impl<'a> MediaResolver<'a> {
     /// Resolve an inline media reference and render it vault-root-relative.
     pub fn resolve_inline_media_root_relative(
         &mut self,
-        block_slug: &str,
+        element_slug: &str,
         reference: &InlineMediaReference,
     ) -> Option<String> {
-        self.resolve_inline_media(block_slug, reference)
+        self.resolve_inline_media(element_slug, reference)
             .and_then(|path| self.vault.root_relative_reference(&path))
     }
 
-    pub fn resolve_note_target(&mut self, block_slug: &str, reference: &str) -> Option<String> {
-        let source = format!("{block_slug}.md");
+    pub fn resolve_note_target(&mut self, element_slug: &str, reference: &str) -> Option<String> {
+        let source = format!("{element_slug}.md");
         match self
             .link_index()
             .resolve(&source, reference, LinkSyntax::Obsidian)
@@ -125,7 +125,7 @@ impl<'a> MediaResolver<'a> {
     /// `../` relative to the note, anything else by Obsidian's link rule.
     pub fn resolve_frontmatter_media(
         &mut self,
-        block_slug: &str,
+        element_slug: &str,
         reference: &str,
     ) -> Option<PathBuf> {
         let syntax = if reference.starts_with("./") || reference.starts_with("../") {
@@ -137,7 +137,7 @@ impl<'a> MediaResolver<'a> {
         resolve_with_index(
             vault,
             self.link_index(),
-            &format!("{block_slug}.md"),
+            &format!("{element_slug}.md"),
             reference,
             syntax,
         )
@@ -148,11 +148,11 @@ impl<'a> MediaResolver<'a> {
     /// Indexed media paths are normalized to vault-root-relative when
     /// possible, so an exact root path is tried first and needs no snapshot;
     /// legacy rows may still contain note-relative values.
-    pub fn resolve_indexed_media(&mut self, block_slug: &str, reference: &str) -> Option<PathBuf> {
+    pub fn resolve_indexed_media(&mut self, element_slug: &str, reference: &str) -> Option<PathBuf> {
         if let Some(path) = exact_indexed_root_path(self.vault.root(), reference) {
             return Some(path);
         }
-        self.resolve_frontmatter_media(block_slug, reference)
+        self.resolve_frontmatter_media(element_slug, reference)
     }
 
     /// Find the document of a collection, wherever it sits in the vault.
@@ -255,10 +255,10 @@ pub fn collection_document_candidates(
 /// a pass uses [`MediaResolver::resolve_frontmatter_media`].
 pub fn resolve_frontmatter_media(
     vault: &VaultLayout,
-    block_slug: &str,
+    element_slug: &str,
     reference: &str,
 ) -> Option<PathBuf> {
-    MediaResolver::new(vault).resolve_frontmatter_media(block_slug, reference)
+    MediaResolver::new(vault).resolve_frontmatter_media(element_slug, reference)
 }
 
 /// Resolve a media path that already came from the SQLite index.
@@ -268,10 +268,10 @@ pub fn resolve_frontmatter_media(
 /// pass uses [`MediaResolver::resolve_indexed_media`].
 pub fn resolve_indexed_media(
     vault: &VaultLayout,
-    block_slug: &str,
+    element_slug: &str,
     reference: &str,
 ) -> Option<PathBuf> {
-    MediaResolver::new(vault).resolve_indexed_media(block_slug, reference)
+    MediaResolver::new(vault).resolve_indexed_media(element_slug, reference)
 }
 
 fn exact_indexed_root_path(root: &Path, reference: &str) -> Option<PathBuf> {
@@ -302,10 +302,10 @@ fn exact_indexed_root_path(root: &Path, reference: &str) -> Option<PathBuf> {
 /// lookup: a pass uses [`MediaResolver::resolve_inline_media`].
 pub fn resolve_inline_media(
     vault: &VaultLayout,
-    block_slug: &str,
+    element_slug: &str,
     reference: &InlineMediaReference,
 ) -> Option<PathBuf> {
-    MediaResolver::new(vault).resolve_inline_media(block_slug, reference)
+    MediaResolver::new(vault).resolve_inline_media(element_slug, reference)
 }
 
 fn resolve_with_index(
@@ -448,7 +448,7 @@ fn is_ignored_media_search_dir(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{InlineMediaReference, InlineMediaSyntax};
+    use crate::domain::element::{InlineMediaReference, InlineMediaSyntax};
 
     fn reference(source: &str, syntax: InlineMediaSyntax) -> InlineMediaReference {
         InlineMediaReference {
@@ -602,7 +602,7 @@ mod tests {
     fn indexed_media_finds_a_frontmatter_file_that_moved_to_another_folder() {
         // The layout this exists for: notes in Cards/, media in Media/, and
         // `file: "[[photo.jpg]]"` naming the file without a path. Resolving that
-        // only against the note's folder finds nothing, and every card with a
+        // only against the note's folder finds nothing, and every element with a
         // frontmatter medium loses its preview.
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf());

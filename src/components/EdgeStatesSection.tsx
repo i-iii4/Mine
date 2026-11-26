@@ -18,7 +18,7 @@ import { Card, CardPreviewPendingSurface, CardSourcelessSurface } from "@/compon
 import { SidebarTagRowDragPreview } from "@/components/Sidebar";
 import { computeCardHeight } from "@/lib/cardHeight";
 import { FeedShowContext } from "@/lib/feedDisplay";
-import type { LightBlock, PreviewCard } from "@/types";
+import type { LightElement, PreviewCard } from "@/types";
 import { CloudRecommendationCard } from "@/components/CloudRecommendation";
 import { IndexingProgress } from "@/components/IndexingProgress";
 import { FirstCardMarkerCard } from "@/components/FirstCardMarker";
@@ -83,12 +83,12 @@ const SHOWCASE_PICTURES = [
 
 const SHOWCASE_WIDTH = 224;
 
-function showcaseBlock(id: number, overrides: Partial<LightBlock>): LightBlock {
+function showcaseBlock(id: number, overrides: Partial<LightElement>): LightElement {
   return {
     id,
     slug: `design-showcase-${id}`,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: null,
     content_heading: null,
     display_title: null,
@@ -114,7 +114,7 @@ function showcaseBlock(id: number, overrides: Partial<LightBlock>): LightBlock {
 }
 
 /// A post with one picture under its title and text.
-function showcasePost(id: number, picture: string): LightBlock {
+function showcasePost(id: number, picture: string): LightElement {
   return showcaseBlock(id, {
     title: "Lunar Orbiter 2, frame 2021",
     preview_text: "The first oblique photograph of the Moon, taken from orbit in 1966.",
@@ -147,8 +147,8 @@ const SHOWCASE_TEXT_POST = showcaseBlock(9103, {
 });
 
 const SHOWCASE_PICTURE = showcaseBlock(9104, {
-  card_kind: "media",
-  block_type: "image",
+  element_kind: "media",
+  frontmatter_type: "image",
   media_file: "Media/orbit.jpg",
   preview_manifest: JSON.stringify({
     kind: "image",
@@ -164,7 +164,7 @@ const SHOWCASE_PICTURE = showcaseBlock(9104, {
 
 /// A real feed card at the size the feed would lay it out, with its hover
 /// buttons, so the lift answers the pointer here exactly as in the feed.
-function ShowcaseCard({ block }: { block: LightBlock }) {
+function ShowcaseCard({ block }: { block: LightElement }) {
   const height = computeCardHeight(block, SHOWCASE_WIDTH, null, "cards");
   return (
     <FeedShowContext.Provider value="cards">

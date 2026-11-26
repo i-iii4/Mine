@@ -62,7 +62,7 @@ interface IndexedBlock {
 }
 ```
 
-`LightBlock` mirrors the feed-safe subset of `IndexedBlock`. In active Surface
+`LightElement` mirrors the feed-safe subset of `IndexedElement`. In active Surface
 Search mode it may include search-only metadata. The Hybrid Search metadata
 shape is:
 
@@ -102,7 +102,7 @@ interface TagCount {
 }
 ```
 
-`TagCount` и поле `tags` у `IndexedBlock` несут только коллекции, у которых
+`TagCount` и поле `tags` у `IndexedElement` несут только коллекции, у которых
 есть страница (решение пользователя 10.10.2026,
 [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К9).
 `addTag` к имени без страницы отказывает с `CommandError` вида
@@ -241,7 +241,7 @@ resolveVaultConflict(path: string, choice: ConflictChoice, expectedTokens: strin
 - `Keep media` commits with `deleteUnusedMedia=false`: only the `.md` card and derived artifacts are removed.
 - Media referenced by other cards is never offered for deletion and remains on disk.
 - Batch delete uses the same plan-first contract through
-  `prepareDeleteBlocks(slugs)`. The returned `DeleteBlocksPlan` is computed
+  `prepareDeleteBlocks(slugs)`. The returned `DeleteElementsPlan` is computed
   against the whole selected set, so media shared only among selected cards can
   be offered as `unused_media` once. Commit uses one `deleteBlocks(slugs,
   deleteUnusedMedia)` backend command instead of looping over `deleteBlock`.
@@ -843,7 +843,7 @@ opacity, ни layout. Вход/выход text-state анимируется
 порядок и перечитывает снимок. Runtime использует `CollectionRef`
 из `Mine Collections` wikilinks. Изменение количества карточек в канале не
 должно менять порядок каналов в sidebar.
-Если локальный индекс был создан старой версией, `block_tags` может временно
+Если локальный индекс был создан старой версией, `element_tags` может временно
 содержать user-owned Obsidian `tags`; backend обязан очистить это через
 versioned collection-index backfill до формирования стабильного списка каналов.
 
@@ -1033,7 +1033,7 @@ preview в sticky card.
   клавиатуры прежний.
 - Нажатие на миниатюру не доходит до строки (`stopPropagation`), поэтому
   перетаскивание миниатюры не переставляет строку, в которой она стоит.
-- За указателем идёт тот же вид, что у карточки ленты: `DragCardStackPreview`
+- За указателем идёт тот же вид, что у карточки ленты: `DragElementStackPreview`
   с одной карточкой, прижатый к курсору (`snapToCursor`). У миниатюры есть
   только `slug`, поэтому `App` берёт карточку из ленты, если она там есть,
   иначе читает её (`getBlock`) и показывает вид, когда ответ пришёл. Ответ,
@@ -1089,7 +1089,7 @@ SPEC_TABS.md, В86 и В87; с 16.11.2026 и за окно, SPEC_OUTSIDE_WINDOW.
 пространства подключает карточку к коллекции.
 
 - Жест тот же: общий `PointerSensor` с `distance: 8`, `BlockDragData`,
-  `DragCardStackPreview`, исходная карточка тускнеет. Вид за указателем
+  `DragElementStackPreview`, исходная карточка тускнеет. Вид за указателем
   рисуется в наружном окне поверх всего (ПК1); вид в странице остаётся, пока
   наружное окно не нарисовало свой, и затем становится невидимым, сохраняя
   коробку для целей страницы (ПК2, `shownOutside`).
@@ -1255,7 +1255,7 @@ Sidebar и Detail body не должны рендерить свои допол�
 ### Grid
 
 Сетка карточек с собственным virtualized masonry renderer:
-- Источник данных: `LightBlock[]`
+- Источник данных: `LightElement[]`
 - Количество столбцов: адаптивное, на основе content-box ширины scrollport
   Grid. Initial mount и последующие `ResizeObserver` updates должны читать один
   и тот же width source; padding scrollport не входит в masonry layout width.
@@ -1776,7 +1776,7 @@ Image media expansion:
 `text-foreground`) и курсор становится текстовым (`cursor-text`); поле, пока
 оно открыто, стоит на подложке `state-active`, как прежде. Поведение одно, хук
 `src/hooks/useNameEdit.ts`: пока имя набирается, команда, которая ничего не
-пишет (`check_block_rename` для карточки, `check_collection_name` для
+пишет (`check_element_rename` для карточки, `check_collection_name` для
 коллекции), отвечает теми же правилами, что и переименование, и причина стоит
 под полем; отказ трясёт поле, после Enter поле остаётся с набранным текстом,
 после ухода из поля возвращается прежнее имя. Правила имени общие для карточек
@@ -2062,8 +2062,8 @@ Image media expansion:
   карточки под указателем в ленте (06.10.2026, SPEC_SEARCH_OVERLAY.md,
   «Команды строки»); в остальном он остаётся scoped shortcut для card/Detail
   overflow menus.
-- Search Overlay вызывает `search_grid_blocks` для непустого query и получает
-  `SearchSnapshot`; обычный Grid и recent-режим используют `list_grid_blocks`
+- Search Overlay вызывает `search_grid_elements` для непустого query и получает
+  `SearchSnapshot`; обычный Grid и recent-режим используют `list_grid_elements`
   без query-параметра, поэтому поиск не может изменить route snapshot под ним.
 - `GridSnapshot.generation` is the persisted SQLite projection generation, not
   a request counter or layout key. `App` accepts generations monotonically for
@@ -2071,7 +2071,7 @@ Image media expansion:
 - Pagination may append only when its generation equals the currently rendered
   route generation. A newer page response invalidates the old route snapshot
   and restarts from offset zero; an older page response is discarded.
-- Grid receives `blocks`, `total_blocks`, `has_more` and `generation` as one
+- Grid receives `blocks`, `total_elements`, `has_more` and `generation` as one
   atomic IPC envelope. Preview batches update Grid only through a newer full
   snapshot; UI code never patches a ready manifest into rows from another
   generation.
@@ -2214,7 +2214,7 @@ Image media expansion:
   and backlinks from other notes, excludes `channel` docs and self-links, and
   deduplicates by base slug.
 - Строки `RELATED NOTES` это строки поиска один в один (решение пользователя
-  07.10.2026): общий компонент `CardRow` (`src/components/CardRow.tsx`,
+  07.10.2026): общий компонент `ElementRow` (`src/components/ElementRow.tsx`,
   контракт в [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md), «Строка
   результата» и «Команды строки»). Миниатюра 32 пикселя, имя файла заметки
   (`getFileName`, не видимый заголовок), за ним тусклым начало её текста
@@ -2230,7 +2230,7 @@ Image media expansion:
   есть на 12 от рамки, на 4 левее правого края значений; миниатюра стоит на
   8 от рамки, вровень с подписями.
   Миниатюра это общий `MicroPreviewThumbnail`: рисуется, только когда
-  `IndexedBlock.thumb_format` подтверждает микропревью, дописывает
+  `IndexedElement.thumb_format` подтверждает микропревью, дописывает
   `?m=<thumb_mtime>` против кеша и получает PNG `dark:invert`, как миниатюры
   бокового меню.
   Под указателем строка показывает у правого края команды карточки ленты
@@ -2275,19 +2275,19 @@ Image media expansion:
   resolver maps `image src/mediaRef` to an existing extracted media block before
   interactive card actions are shown. If no media block exists, only the image
   hover outline is allowed; a fake card preview is not valid.
-- Open Detail must refresh its hydrated `IndexedBlock` snapshot on
+- Open Detail must refresh its hydrated `IndexedElement` snapshot on
   `vault-refreshed`, so a newly added connector/link updates `RELATED NOTES`
   in-place without closing and reopening the page.
 - Блоки связей (с 07.10.2026, контракт
   [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md), «Открытая карточка»):
   под Related notes, в обоих видах (рядом и мобильном), каждая связь своей
   коробкой `DetailPanelCard`, той же, что у Related notes, подпись внутри.
-  Порядок и предел строк задаёт бэкенд (`CARD_ASSOCIATION_ORDER`,
-  `CARD_ASSOCIATION_MAX_ROWS` в `storage/card_associations.rs`), подписи
+  Порядок и предел строк задаёт бэкенд (`ELEMENT_ASSOCIATION_ORDER`,
+  `ELEMENT_ASSOCIATION_MAX_ROWS` в `storage/element_associations.rs`), подписи
   лежат в `src/lib/cardAssociations.ts`: `Same URL`, автор как написан
   (кнопка: лента автора, подсказка `All elements by <автор>`), хост сайта
   текстом. Строки это общий список строк панели `PanelCardRows`, тот же, что
-  у Related notes (`CardRow`, команды под указателем, превью при
+  у Related notes (`ElementRow`, команды под указателем, превью при
   наведении); ключ строки содержит список, поэтому одна карточка в двух
   списках это две строки. Блок показывает все строки группы сразу, до 200
   (решение пользователя 08.10.2026); кнопок `Show all` и `Show N more` нет,

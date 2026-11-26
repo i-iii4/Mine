@@ -8,9 +8,9 @@
 
 import { useEffect, useState } from "react";
 import { getBlock } from "@/lib/commands";
-import type { IndexedBlock, LightBlock } from "@/types";
+import type { IndexedElement, LightElement } from "@/types";
 
-export function useCardMembership(block: LightBlock | IndexedBlock, active: boolean): string[] {
+export function useCardMembership(block: LightElement | IndexedElement, active: boolean): string[] {
   const known = "tags" in block ? block.tags : block.collections;
   const [read, setRead] = useState<{ slug: string; tags: string[] } | null>(null);
 

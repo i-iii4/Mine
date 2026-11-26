@@ -12,7 +12,7 @@ import {
 } from "@/components/CardHoverMenu";
 import { isSafeUrl } from "@/lib/assets";
 import { cn } from "@/lib/utils";
-import type { IndexedBlock, LightBlock, TagCount } from "@/types";
+import type { IndexedElement, LightElement, TagCount } from "@/types";
 
 /** An `icon-xs` button is 24 px; the card sets its buttons 4 px apart. */
 const ACTION_BUTTON_PX = 24;
@@ -21,19 +21,19 @@ const ACTION_GAP_PX = 4;
 const TEXT_TO_ACTIONS_PX = 8;
 
 /** Source is offered under the card's own check: a safe link. */
-export function cardRowHasSource(block: Pick<LightBlock, "url">): boolean {
+export function cardRowHasSource(block: Pick<LightElement, "url">): boolean {
   return block.url != null && isSafeUrl(block.url);
 }
 
 /** What the row's text leaves free at its end while the buttons show. */
-export function cardRowActionsReservePx(block: Pick<LightBlock, "url">): number {
+export function cardRowActionsReservePx(block: Pick<LightElement, "url">): number {
   const buttons = cardRowHasSource(block) ? 3 : 2;
   return buttons * ACTION_BUTTON_PX + (buttons - 1) * ACTION_GAP_PX + TEXT_TO_ACTIONS_PX;
 }
 
 type CloseAutoFocus = NonNullable<ComponentProps<typeof CardConnectMenu>["onCloseAutoFocus"]>;
 
-interface CardRowActionsProps<TBlock extends LightBlock | IndexedBlock> {
+interface CardRowActionsProps<TBlock extends LightElement | IndexedElement> {
   block: TBlock;
   vaultPath: string;
   tags: TagCount[];
@@ -54,7 +54,7 @@ interface CardRowActionsProps<TBlock extends LightBlock | IndexedBlock> {
   onMenuCloseAutoFocus: CloseAutoFocus;
 }
 
-export function CardRowActions<TBlock extends LightBlock | IndexedBlock>({
+export function CardRowActions<TBlock extends LightElement | IndexedElement>({
   block,
   vaultPath,
   tags,

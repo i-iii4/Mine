@@ -91,7 +91,7 @@ describe("cardMenuSpec", () => {
         id: CARD_MENU_PICKER_ID,
         widget: {
           kind: "collection_picker",
-          card: "card",
+          element: "card",
           selected: ["Web"],
           collections: [{ name: "Web", count: 3 }, { name: "Read", count: 1 }],
           current: "Web",

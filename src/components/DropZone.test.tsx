@@ -94,7 +94,7 @@ describe("DropZone", () => {
 
     await waitFor(() => {
       expect(mocks.createBlock).toHaveBeenCalledWith({
-        block_type: "image",
+        frontmatter_type: "image",
         title: "example",
         url: null,
         tags: ["Inbox"],

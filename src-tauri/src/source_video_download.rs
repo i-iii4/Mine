@@ -1,21 +1,21 @@
-//! Download Media: a card's source video becomes a file in the space.
+//! Download Media: an element's source video becomes a file in the space.
 //!
 //! The bundled `yt-dlp` reads the video's formats, then downloads an H.264
 //! video stream up to 720p and an AAC audio stream as two files; the bundled
 //! `video-mux-helper` joins them without re-encoding (Mine ships no ffmpeg).
 //! When YouTube offers no separate pair, one progressive MP4 with sound is
 //! taken instead. The finished file is published into the space by one atomic
-//! mutation (`commands::blocks::attach_downloaded_source_video`) and embedded
-//! under the card's heading, as a saved post's video is. Progress,
+//! mutation (`commands::elements::attach_downloaded_source_video`) and embedded
+//! under the element's heading, as a saved post's video is. Progress,
 //! cancellation and failure are reported as
 //! `source-video-download` events. See `SPEC_MEDIA_ASSET_ACTIONS.md`
 //! «Download Media».
 //!
 //! Every tool runs through `tool_process` (SPEC_DEEP_AUDIT.md, Н4): a process
 //! group of its own, a time limit, `Blocked` told apart. A download belongs to
-//! its card, not to the card's name: a rename or a move keeps its progress,
+//! its element, not to the element's name: a rename or a move keeps its progress,
 //! its Cancel and its video (Н4). Quitting Mine stops every download, and a
-//! video already finished but not yet in its card is kept for the next launch
+//! video already finished but not yet in its element is kept for the next launch
 //! (Н3).
 //!
 //! YouTube refusing with HTTP 403 means the downloader is older than
@@ -35,14 +35,14 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::commands::blocks::{MediaAssetActionError, MediaAssetMutationResult};
+use crate::commands::elements::{MediaAssetActionError, MediaAssetMutationResult};
 use crate::domain::vault::VaultLayout;
 use crate::tool_process::{Limits, RunningTools, ToolFailure};
 
 /// Event carrying a download's state to the interface.
 pub const EVENT: &str = "source-video-download";
 /// The tallest picture downloaded. Higher streams cost far more space for a
-/// card preview, and 720p H.264 plays everywhere macOS does.
+/// element preview, and 720p H.264 plays everywhere macOS does.
 const MAX_HEIGHT: u64 = 720;
 /// Prefix of the progress lines this module asks `yt-dlp` to print.
 const PROGRESS_PREFIX: &str = "MINE-PROGRESS";
@@ -106,7 +106,7 @@ impl From<&str> for StepError {
 /// What became of a finished video.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Delivered {
-    /// It went into its card.
+    /// It went into its element.
     Attached,
     /// It could not go in now and is kept; it goes in the next time the
     /// space opens. Nothing is said: there is nothing to do.
@@ -123,7 +123,7 @@ pub enum DownloadState {
     Done,
     Failed { message: String },
     Cancelled,
-    /// The card was not there to take the video (it vanished, or was busy):
+    /// The element was not there to take the video (it vanished, or was busy):
     /// the video is kept and goes in when the space opens next. The row
     /// under the player says nothing.
     Kept,
@@ -281,15 +281,15 @@ fn tool_failure_message(tool: &str, failure: &ToolFailure) -> String {
     }
 }
 
-/// A card's file as the file system knows it: the device and the inode,
+/// An element's file as the file system knows it: the device and the inode,
 /// which a rename or a move within the volume keeps (Н4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CardKey {
+pub struct ElementFileKey {
     pub device: u64,
     pub inode: u64,
 }
 
-impl CardKey {
+impl ElementFileKey {
     /// The key of the file at `path`, if it is there.
     pub fn of(path: &Path) -> Option<Self> {
         use std::os::unix::fs::MetadataExt;
@@ -311,22 +311,22 @@ enum Phase {
     Cancelled,
     /// Mine is quitting: the tools were ended; a finished video is kept (Н3).
     Quitting,
-    /// The finished video is going into its card. A Cancel now comes too
+    /// The finished video is going into its element. A Cancel now comes too
     /// late: the video goes in, and the job says so.
     Delivering,
 }
 
-/// The card a job belongs to: its name now, and its file's key.
+/// The element a job belongs to: its name now, and its file's key.
 #[derive(Debug, Clone)]
-struct CardRef {
+struct ElementFileRef {
     slug: String,
-    key: Option<CardKey>,
+    key: Option<ElementFileKey>,
 }
 
 struct Job {
     vault: VaultLayout,
     video_id: String,
-    card: Mutex<CardRef>,
+    element: Mutex<ElementFileRef>,
     /// The job's tools. Closing them ends the one running and any started
     /// later (`RunningTools::close`).
     tools: RunningTools,
@@ -339,11 +339,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Job {
-    fn new(vault: VaultLayout, video_id: &str, slug: &str, key: Option<CardKey>) -> Self {
+    fn new(vault: VaultLayout, video_id: &str, slug: &str, key: Option<ElementFileKey>) -> Self {
         Self {
             vault,
             video_id: video_id.to_owned(),
-            card: Mutex::new(CardRef {
+            element: Mutex::new(ElementFileRef {
                 slug: slug.to_owned(),
                 key,
             }),
@@ -353,18 +353,18 @@ impl Job {
         }
     }
 
-    /// The card's name now.
+    /// The element's name now.
     fn slug(&self) -> String {
-        lock(&self.card).slug.clone()
+        lock(&self.element).slug.clone()
     }
 
-    fn key(&self) -> Option<CardKey> {
-        lock(&self.card).key
+    fn key(&self) -> Option<ElementFileKey> {
+        lock(&self.element).key
     }
 
-    /// The card is called `slug` now (Н4).
+    /// The element is called `slug` now (Н4).
     fn follow(&self, slug: &str) {
-        lock(&self.card).slug = slug.to_owned();
+        lock(&self.element).slug = slug.to_owned();
     }
 
     fn phase(&self) -> Phase {
@@ -376,7 +376,7 @@ impl Job {
     }
 
     /// The person's Cancel: the download ends at whatever step it is, unless
-    /// the video is already going into its card (Е2.6). Returns whether the
+    /// the video is already going into its element (Е2.6). Returns whether the
     /// Cancel took.
     fn cancel(&self) -> bool {
         let mut phase = lock(&self.phase);
@@ -400,7 +400,7 @@ impl Job {
         self.tools.close();
     }
 
-    /// The video is finished: from here on it goes into the card, unless the
+    /// The video is finished: from here on it goes into the element, unless the
     /// job was stopped before. Returns the phase that stopped it.
     fn begin_delivery(&self) -> Result<(), Phase> {
         let mut phase = lock(&self.phase);
@@ -419,7 +419,7 @@ impl Job {
     }
 }
 
-/// What a job's end shows: a video that went into its card is Done even when
+/// What a job's end shows: a video that went into its element is Done even when
 /// a Cancel came during the delivery (Е2.6); a kept one says nothing; a
 /// stopped job that delivered nothing is Cancelled.
 fn final_state(outcome: &Result<Delivered, String>, phase: Phase) -> DownloadState {
@@ -445,8 +445,8 @@ pub(crate) fn same_space(a: &VaultLayout, b: &VaultLayout) -> bool {
     a.root() == b.root() && a.derived_root() == b.derived_root()
 }
 
-/// Running and finished downloads of this session. A job belongs to a card
-/// of one space: cards with the same name in two spaces are two downloads,
+/// Running and finished downloads of this session. A job belongs to an element
+/// of one space: elements with the same name in two spaces are two downloads,
 /// including two spaces that used one folder one after the other.
 #[derive(Default)]
 pub struct SourceVideoDownloads {
@@ -457,22 +457,22 @@ pub struct SourceVideoDownloads {
 }
 
 impl SourceVideoDownloads {
-    /// The job of the card `slug` in the space `vault`: by the card's name,
-    /// or, for a card renamed or moved outside Mine, by its file (Н4). A job
-    /// found by its file follows the card's new name.
+    /// The job of the element `slug` in the space `vault`: by the element's name,
+    /// or, for an element renamed or moved outside Mine, by its file (Н4). A job
+    /// found by its file follows the element's new name.
     fn job_for(&self, vault: &VaultLayout, slug: &str) -> Option<Arc<Job>> {
         let jobs = lock(&self.jobs);
         let in_space = || jobs.iter().rev().filter(|job| same_space(&job.vault, vault));
         if let Some(job) = in_space().find(|job| job.slug() == slug) {
             return Some(Arc::clone(job));
         }
-        let key = CardKey::of(&vault.block_path(slug))?;
+        let key = ElementFileKey::of(&vault.element_path(slug))?;
         let job = in_space().find(|job| job.key() == Some(key))?;
         job.follow(slug);
         Some(Arc::clone(job))
     }
 
-    /// The last known state of a card's download in the space `vault`, if
+    /// The last known state of an element's download in the space `vault`, if
     /// one ran in this session.
     pub fn status(&self, vault: &VaultLayout, slug: &str) -> Option<DownloadState> {
         let job = self.job_for(vault, slug)?;
@@ -480,7 +480,7 @@ impl SourceVideoDownloads {
         Some(state)
     }
 
-    /// A card of `vault` was renamed in Mine from `from` to `to`: its
+    /// An element of `vault` was renamed in Mine from `from` to `to`: its
     /// download goes on under the new name (Н4).
     pub fn follow_rename(&self, vault: &VaultLayout, from: &str, to: &str) {
         let jobs = lock(&self.jobs);
@@ -489,7 +489,7 @@ impl SourceVideoDownloads {
         }
     }
 
-    /// A new job for the card `slug`, unless one is running for it.
+    /// A new job for the element `slug`, unless one is running for it.
     fn register(&self, vault: &VaultLayout, slug: &str, video_id: &str) -> Result<Option<Arc<Job>>, String> {
         if self.quitting.load(Ordering::SeqCst) {
             // Quitting is said only in the log (SPEC_DEEP_AUDIT.md,
@@ -504,17 +504,17 @@ impl SourceVideoDownloads {
             vault.clone(),
             video_id,
             slug,
-            CardKey::of(&vault.block_path(slug)),
+            ElementFileKey::of(&vault.element_path(slug)),
         ));
         lock(&self.jobs).push(Arc::clone(&job));
         Ok(Some(job))
     }
 
-    /// Start downloading the card's source video into the space `vault`,
+    /// Start downloading the element's source video into the space `vault`,
     /// unless it already is.
     ///
     /// # Errors
-    /// The card has no YouTube source.
+    /// The element has no YouTube source.
     pub fn start(
         &self,
         app: &AppHandle,
@@ -557,7 +557,7 @@ impl SourceVideoDownloads {
         Ok(())
     }
 
-    /// Stop a running download of a card in the space `vault`; its partial
+    /// Stop a running download of an element in the space `vault`; its partial
     /// files are removed.
     pub fn cancel(&self, vault: &VaultLayout, slug: &str) {
         if let Some(job) = self.job_for(vault, slug) {
@@ -612,8 +612,8 @@ fn report(app: &AppHandle, job: &Job, state: DownloadState) {
     emit(app, job, state);
 }
 
-/// Progress reaches the tabs of the job's space only, named by the card's
-/// name now: a card of the same name in another space is another card
+/// Progress reaches the tabs of the job's space only, named by the element's
+/// name now: an element of the same name in another space is another element
 /// (SPEC_TABS.md, В21).
 fn emit(app: &AppHandle, job: &Job, state: DownloadState) {
     let space = app
@@ -643,7 +643,7 @@ impl Drop for Staging {
     }
 }
 
-/// A working folder of its own for every download: two cards of one video
+/// A working folder of its own for every download: two elements of one video
 /// never share files (`SPEC_AUDIT_FIXES.md`, А7.1).
 fn staging_dir(video_id: &str) -> PathBuf {
     static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -676,7 +676,7 @@ fn run(app: &AppHandle, job: &Job) -> Result<Delivered, String> {
     )
     .map_err(StepError::into_message)?;
     deliver_finished(job, &finished, |slug, key, finished| {
-        crate::commands::blocks::attach_downloaded_source_video(app, &job.vault, slug, key, &job.video_id, finished)
+        crate::commands::elements::attach_downloaded_source_video(app, &job.vault, slug, key, &job.video_id, finished)
     })
 }
 
@@ -724,13 +724,13 @@ fn update_downloader(app_data: Option<&Path>, job: &Job) {
     }
 }
 
-/// A finished video goes into its card under the card's name now (Н4), or,
+/// A finished video goes into its element under the element's name now (Н4), or,
 /// when Mine is quitting, into the space's kept list for the next launch
 /// (Н3). A Cancel before this point drops it; after, it comes too late (Е2.6).
 fn deliver_finished(
     job: &Job,
     finished: &Path,
-    attach: impl FnOnce(&str, Option<CardKey>, &Path) -> AttachOutcome,
+    attach: impl FnOnce(&str, Option<ElementFileKey>, &Path) -> AttachOutcome,
 ) -> Result<Delivered, String> {
     match job.begin_delivery() {
         Ok(()) => {
@@ -748,13 +748,13 @@ fn deliver_finished(
     }
 }
 
-/// Hand a finished download to its card through `attach` (`SPEC_AUDIT_FIXES.md`,
+/// Hand a finished download to its element through `attach` (`SPEC_AUDIT_FIXES.md`,
 /// Ф9, В3.2).
 ///
-/// A refusal no later attempt changes (the card links another clip or has
+/// A refusal no later attempt changes (the element links another clip or has
 /// its own video now) leaves the video to the job's working folder, which
-/// goes. Any other failure passes: a card not found (Н4), a busy index, the
-/// card edited in Obsidian between the read and the write, a folder that
+/// goes. Any other failure passes: an element not found (Н4), a busy index, the
+/// element edited in Obsidian between the read and the write, a folder that
 /// cannot be read now. Then the video is kept for the space, as a download
 /// finished for a closed space is, and attached when the space opens again;
 /// the person is told nothing, the log says why (SPEC_DEEP_AUDIT.md,
@@ -762,7 +762,7 @@ fn deliver_finished(
 pub(crate) fn deliver_download(
     vault: &VaultLayout,
     slug: &str,
-    key: Option<CardKey>,
+    key: Option<ElementFileKey>,
     video_id: &str,
     finished: &Path,
     attach: impl FnOnce(&Path) -> AttachOutcome,
@@ -784,17 +784,17 @@ pub(crate) fn deliver_download(
 }
 
 /// A finished download kept for a space whose folder was not reachable when
-/// the download ended, whose card was not found, or that Mine quit before
+/// the download ended, whose element was not found, or that Mine quit before
 /// it went in. It is attached the next time the space opens.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeptDownload {
     pub slug: String,
     pub video_id: String,
     pub file: String,
-    /// The card's file when the download started, to find it renamed (Н4).
+    /// The element's file when the download started, to find it renamed (Н4).
     /// Absent in a list written before 13.10.2026.
     #[serde(default)]
-    pub card: Option<CardKey>,
+    pub element: Option<ElementFileKey>,
 }
 
 fn kept_dir(vault: &VaultLayout) -> PathBuf {
@@ -822,6 +822,11 @@ fn read_kept(vault: &VaultLayout) -> Result<Vec<KeptDownload>, String> {
     let path = kept_list(vault);
     match std::fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(|mut list| {
+                mine_core::legacy_names::rename_keys(&mut list, mine_core::legacy_names::KEPT_DOWNLOAD_KEYS);
+                list
+            })
+            .and_then(serde_json::from_value)
             .map_err(|error| format!("kept video list {} is unreadable: {error}", path.display())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(format!("kept video list {}: {error}", path.display())),
@@ -882,11 +887,11 @@ fn change_kept(vault: &VaultLayout, change: impl FnOnce(&mut Vec<KeptDownload>))
 }
 
 /// Keep a finished download in the space's derived store: it could not go
-/// into its card now, and the result must not be lost (Ф9, Н3, Н4).
+/// into its element now, and the result must not be lost (Ф9, Н3, Н4).
 pub fn keep_download(
     vault: &VaultLayout,
     slug: &str,
-    card: Option<CardKey>,
+    element: Option<ElementFileKey>,
     video_id: &str,
     finished: &Path,
 ) -> Result<(), String> {
@@ -902,7 +907,7 @@ pub fn keep_download(
         slug: slug.to_owned(),
         video_id: video_id.to_owned(),
         file: name,
-        card,
+        element,
     };
     if let Err(error) = change_kept(vault, |kept| kept.push(record)) {
         // A video without its record would stay in the store for good, and
@@ -931,23 +936,23 @@ enum KeptFate {
     Retry,
 }
 
-/// What attaching a downloaded video to its card came to.
+/// What attaching a downloaded video to its element came to.
 type AttachOutcome = Result<MediaAssetMutationResult, MediaAssetActionError>;
 
 fn kept_fate(outcome: &AttachOutcome) -> KeptFate {
     match outcome {
         // Attached, or for a space that closed meanwhile moved to a record
-        // of its own; or the card links another clip or has its own video
+        // of its own; or the element links another clip or has its own video
         // now, an answer no later attempt changes.
         Ok(_) | Err(MediaAssetActionError::InvalidMediaRef { .. }) => KeptFate::Settled,
-        // A card not found (Н4), a busy index, a card edited in Obsidian
+        // An element not found (Н4), a busy index, an element edited in Obsidian
         // between the read and the write, an unreadable folder: all pass
         // (SPEC_AUDIT_FIXES.md, Б3.1).
         Err(_) => KeptFate::Retry,
     }
 }
 
-/// Act on the outcome of attaching `kept` to its card in `vault`.
+/// Act on the outcome of attaching `kept` to its element in `vault`.
 pub(crate) fn settle_kept_download(vault: &VaultLayout, kept: &KeptDownload, outcome: &AttachOutcome) {
     if let Err(error) = outcome {
         log::warn!("kept video for {} not attached: {error}", kept.slug);
@@ -968,8 +973,8 @@ pub(crate) fn settle_kept_download(vault: &VaultLayout, kept: &KeptDownload, out
 }
 
 /// Attach the downloads kept for the space that has just opened, in the
-/// background. A kept video whose card no longer wants it is discarded; one
-/// that failed for a passing reason, its card not found included, waits for
+/// background. A kept video whose element no longer wants it is discarded; one
+/// that failed for a passing reason, its element not found included, waits for
 /// the next opening.
 pub fn adopt_kept_downloads(app: AppHandle, vault: VaultLayout) {
     if kept_downloads(&vault).is_empty() {
@@ -988,11 +993,11 @@ pub fn adopt_kept_downloads(app: AppHandle, vault: VaultLayout) {
                     }
                     continue;
                 }
-                let outcome = crate::commands::blocks::attach_downloaded_source_video(
+                let outcome = crate::commands::elements::attach_downloaded_source_video(
                     &app,
                     &vault,
                     &kept.slug,
-                    kept.card,
+                    kept.element,
                     &kept.video_id,
                     &path,
                 );
@@ -1421,7 +1426,7 @@ mod tests {
     }
 
     /// Б3.4: a space that took the folder of another one is another space,
-    /// and so is each card's download there.
+    /// and so is each element's download there.
     #[test]
     fn two_spaces_at_one_folder_are_two_spaces() {
         let first = VaultLayout::with_derived_root(PathBuf::from("/space"), PathBuf::from("/vaults/a"));
@@ -1434,30 +1439,30 @@ mod tests {
         assert!(downloads.status(&second, "Film").is_none());
     }
 
-    /// Е2.3 (Н4): a card renamed in Mine, or renamed or moved outside it,
+    /// Е2.3 (Н4): an element renamed in Mine, or renamed or moved outside it,
     /// keeps its download: progress and Cancel follow the new name.
     #[test]
-    fn a_renamed_card_keeps_its_download() {
+    fn a_renamed_element_keeps_its_download() {
         let dir = tempfile::tempdir().unwrap();
         let vault = space_in(dir.path());
         std::fs::create_dir_all(vault.root().join("Cards")).unwrap();
-        std::fs::write(vault.block_path("Cards/Film"), b"# Film\n").unwrap();
+        std::fs::write(vault.element_path("Cards/Film"), b"# Film\n").unwrap();
         let downloads = SourceVideoDownloads::default();
         let job = downloads.register(&vault, "Cards/Film", "9KDDhAOyv9k").unwrap().unwrap();
         *lock(&job.state) = DownloadState::Downloading { percent: 40 };
 
         // Renamed in Mine.
-        std::fs::rename(vault.block_path("Cards/Film"), vault.block_path("Cards/Movie")).unwrap();
+        std::fs::rename(vault.element_path("Cards/Film"), vault.element_path("Cards/Movie")).unwrap();
         downloads.follow_rename(&vault, "Cards/Film", "Cards/Movie");
         assert_eq!(downloads.status(&vault, "Cards/Movie"), Some(DownloadState::Downloading { percent: 40 }));
         assert_eq!(job.slug(), "Cards/Movie");
 
         // Moved outside Mine: found by its file.
         std::fs::create_dir_all(vault.root().join("Archive")).unwrap();
-        std::fs::rename(vault.block_path("Cards/Movie"), vault.block_path("Archive/Movie")).unwrap();
+        std::fs::rename(vault.element_path("Cards/Movie"), vault.element_path("Archive/Movie")).unwrap();
         assert_eq!(downloads.status(&vault, "Archive/Movie"), Some(DownloadState::Downloading { percent: 40 }));
-        assert_eq!(job.slug(), "Archive/Movie", "events name the card as it is called now");
-        // A new download of the same card is not started beside it.
+        assert_eq!(job.slug(), "Archive/Movie", "events name the element as it is called now");
+        // A new download of the same element is not started beside it.
         assert!(downloads.register(&vault, "Archive/Movie", "9KDDhAOyv9k").unwrap().is_none());
         downloads.cancel(&vault, "Archive/Movie");
         assert_eq!(job.phase(), Phase::Cancelled);
@@ -1469,7 +1474,7 @@ mod tests {
         path
     }
 
-    /// Е2.6: a Cancel that comes while the video goes into the card does not
+    /// Е2.6: a Cancel that comes while the video goes into the element does not
     /// stop it, and the job says Done.
     #[test]
     fn a_cancel_during_the_delivery_comes_too_late() {
@@ -1490,7 +1495,7 @@ mod tests {
 
     /// Е2.2 (Н3): quitting stops a running download with its process group
     /// and removes its working folder; a video finished but not yet in its
-    /// card is kept for the next launch instead.
+    /// element is kept for the next launch instead.
     #[test]
     fn quitting_stops_downloads_and_keeps_a_finished_video() {
         let dir = tempfile::tempdir().unwrap();
@@ -1534,10 +1539,10 @@ mod tests {
         assert!(capture.lines().iter().any(|(_, line)| line.contains("Mine is quitting")));
     }
 
-    /// Н4: a card not found keeps its video for the next opening, and the
+    /// Н4: an element not found keeps its video for the next opening, and the
     /// person is told nothing (decision of 14.10.2026).
     #[test]
-    fn a_card_not_found_keeps_the_video() {
+    fn an_element_not_found_keeps_the_video() {
         let dir = tempfile::tempdir().unwrap();
         let vault = space_in(dir.path());
         let finished = finished_video(dir.path(), "joined.mp4");
@@ -1558,22 +1563,42 @@ mod tests {
         let vault = space_in(dir.path());
         let finished = dir.path().join("joined.mp4");
         std::fs::write(&finished, b"video").unwrap();
-        let key = Some(CardKey { device: 1, inode: 2 });
+        let key = Some(ElementFileKey { device: 1, inode: 2 });
         keep_download(&vault, "Cards/Film", key, "9KDDhAOyv9k", &finished).unwrap();
         let kept = kept_downloads(&vault);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].slug, "Cards/Film");
-        assert_eq!(kept[0].card, key);
+        assert_eq!(kept[0].element, key);
         assert_eq!(std::fs::read(kept_dir(&vault).join(&kept[0].file)).unwrap(), b"video");
         assert!(!finished.exists());
     }
 
-    /// A list written before cards had keys still reads.
+    /// A list written before elements had keys still reads.
     #[test]
-    fn a_kept_list_without_card_keys_reads() {
+    fn a_kept_list_without_element_keys_reads() {
         let kept: Vec<KeptDownload> =
             serde_json::from_str(r#"[{"slug":"Cards/Film","video_id":"9KDDhAOyv9k","file":"a.mp4"}]"#).unwrap();
-        assert_eq!(kept[0].card, None);
+        assert_eq!(kept[0].element, None);
+    }
+
+    /// A kept list written before 25.11.2026 names the file key of its
+    /// element by the old key (SPEC_ELEMENT_NAMING.md, ЭН5); it reads, and
+    /// the list is written with `element`.
+    #[test]
+    fn a_kept_list_with_the_old_name_of_its_element_key_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = space_in(dir.path());
+        let (old, new) = mine_core::legacy_names::KEPT_DOWNLOAD_KEYS[0];
+        std::fs::create_dir_all(kept_dir(&vault)).unwrap();
+        std::fs::write(
+            kept_list(&vault),
+            format!(r#"[{{"slug":"Cards/Film","video_id":"9KDDhAOyv9k","file":"a.mp4","{old}":{{"device":1,"inode":2}}}}]"#),
+        )
+        .unwrap();
+        let kept = read_kept(&vault).unwrap();
+        assert_eq!(kept[0].element, Some(ElementFileKey { device: 1, inode: 2 }));
+        let written = serde_json::to_value(&kept).unwrap();
+        assert!(written[0].get(new).is_some() && written[0].get(old).is_none());
     }
 
     /// Б3.2: downloads that end at once all stay on the list.

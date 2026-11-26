@@ -5,16 +5,16 @@ import {
   getMasonryColumnCount,
   getMasonryColumnWidth,
 } from "./masonryLayout";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { buildLayoutGenerationKey } from "./layoutGeneration";
 import { lightBlock } from "@/test/blocks";
 
-function mkBlock(id: number): LightBlock {
+function mkBlock(id: number): LightElement {
   return lightBlock({
     id,
     slug: `slug-${id}`,
-    block_type: "image",
-    card_kind: "media",
+    frontmatter_type: "image",
+    element_kind: "media",
     title: null,
     url: null,
     media_file: null,
@@ -33,7 +33,7 @@ function mkBlock(id: number): LightBlock {
 
 const sampleLayout = computeMasonryLayout([100, 200, 300], 1000, 240, 32);
 
-function generationKey(blocks: LightBlock[], parentWidth: number): string {
+function generationKey(blocks: LightElement[], parentWidth: number): string {
   return buildLayoutGenerationKey({
     blocks,
     routeKey: "__all__",

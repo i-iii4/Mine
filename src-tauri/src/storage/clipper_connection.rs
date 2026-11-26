@@ -51,7 +51,7 @@ fn validate_record(record: &ClipperConnectionCheck) -> Result<()> {
     {
         bail!("invalid connection-check record");
     }
-    crate::domain::block::DateTime::new(&record.confirmed_at)
+    crate::domain::element::DateTime::new(&record.confirmed_at)
         .map_err(|error| anyhow::anyhow!("invalid connection-check time: {error}"))?;
     Ok(())
 }

@@ -24,7 +24,7 @@ Related documents: [SPEC_SEARCH.md](SPEC_SEARCH.md) | [DESIGN_SYSTEM.md](DESIGN_
 Видимый поиск по блокам: модальный overlay, открываемый по `Cmd+F`, со строкой
 ввода, списком результатов слева и превью-карточкой справа. Это **первый
 видимый UI** для main search — backend-контракт гибридного поиска
-(`list_grid_blocks(query)` + `SearchMatch`, см. [SPEC_SEARCH.md](SPEC_SEARCH.md))
+(`list_grid_elements(query)` + `SearchMatch`, см. [SPEC_SEARCH.md](SPEC_SEARCH.md))
 переиспользуется без изменений.
 
 Поиск по каналам (`Shift+Cmd+F`, top-chrome sidebar search) не затрагивается
@@ -180,8 +180,8 @@ selection невозможен — модальность забирает кл�
   search rows (`blocks.length`, с суффиксом `+`, если backend вернул
   `has_more`), `text-sm text-tertiary-foreground`, как счётчики каналов в
   сайдбаре; отображается только при непустом query и завершённом запросе для
-  текущей строки ввода. `GridSnapshot.total_blocks` не используется здесь: в
-  `list_grid_blocks` это общий non-channel размер vault для `Everything`, а не
+  текущей строки ввода. `GridSnapshot.total_elements` не используется здесь: в
+  `list_grid_elements` это общий non-channel размер vault для `Everything`, а не
   количество совпадений поиска;
 - правее счётчика clear-кнопка `✕` (`h-6 w-6 rounded-1`, hover/focus
   `bg-component-fill-hover text-foreground`, `aria-label="Clear search"`),
@@ -193,7 +193,7 @@ selection невозможен — модальность забирает кл�
 - Контейнер: `overflow-y-auto p-surface` (поле поверхности, как у menu content).
 - Строка результата (геометрия пункта меню, одна строка текста; решение
   пользователя от 06.10.2026, образец: список поиска Notion). Это общий
-  компонент `CardRow` (`src/components/CardRow.tsx`): ту же строку
+  компонент `ElementRow` (`src/components/ElementRow.tsx`): ту же строку
   показывает Related notes открытой карточки (решение пользователя
   07.10.2026, SPEC_FRONTEND.md, Detail). Поиск даёт ей пункт `option`,
   Related notes кнопку; всё остальное, включая команды строки, общее:
@@ -380,7 +380,7 @@ selection невозможен — модальность забирает кл�
   отметка не уходит под кнопки. С 06.10.2026 по 09.10.2026 поле получал
   только текст, а имя держало 75% всей строки: рядом с длинным именем тексту
   оставались единицы пикселей, в них влезала обрезанная буква без многоточия.
-- Строение (`CardRow`): обёртка строки (`role="none"`, `relative`,
+- Строение (`ElementRow`): обёртка строки (`role="none"`, `relative`,
   `state-active` активной) и два соседа внутри: `role="option"` с миниатюрой
   и текстом и слой команд. Команды не вложены в `option`: нажатие на них не доходит до
   открытия карточки, доступное имя `option` остаётся именем результата.
@@ -463,7 +463,7 @@ sans value справа, hairline-разделители) — рендерятс
 Зафиксированные решения (Р-13…Р-16):
 
 - **Содержимое — последние добавленные** (`saved_at DESC`): тот же
-  `list_grid_blocks` без запроса — первая страница главной ленты. «Недавно
+  `list_grid_elements` без запроса — первая страница главной ленты. «Недавно
   просмотренные» отвергнуты (требуют трекинга просмотров, которого нет в
   модели данных), «недавно изменённые» — watcher-правки засоряют список
   техническими изменениями.
@@ -559,8 +559,8 @@ SPEC_SEARCH) промежуточное состояние не успевает
   «где угодно», а не фильтр текущей поверхности; пользователь в канале обязан
   находить карточки вне канала. Это сознательное отличие от грид-фильтра из
   SPEC_SEARCH (тот наследовал маршрут).
-- Команда: существующая `list_grid_blocks` с `query`, `limit = 200`
-  (дефолтный, перф-проверенный). Результаты — `LightBlock[]` c
+- Команда: существующая `list_grid_elements` с `query`, `limit = 200`
+  (дефолтный, перф-проверенный). Результаты — `LightElement[]` c
   `search_match`; никаких чтений `.md`, никаких новых IPC.
 - Гонки: раздел «Ответ на набранный текст».
 - Результаты живут в состоянии оверлея и не трогают `blocks` грида, кэш
@@ -576,14 +576,14 @@ SPEC_SEARCH) промежуточное состояние не успевает
      переисполняет активный запрос без debounce; это же самовосстанавливает
      список, если оптимистичное удаление не подтвердилось. Кэш lazy-коллекций
      сбрасывается тем же сигналом.
-- `Enter`/клик: `openDetailBlock(block)` — `LightBlock` из поиска уже
+- `Enter`/клик: `openDetailBlock(block)` — `LightElement` из поиска уже
   совместим с Detail-потоком (`handleBlockClick`). Стрелочная навигация
   внутри Detail работает по текущему гриду; для карточки вне текущего грида
   соседей нет — допустимая мягкая деградация.
 - Демонтаж старого пути: эффект `mainSearchQuery → loadGridSnapshot(query)`
   и query-составляющая ключей маршрутного кэша удаляются; `toggleMainSearch`
   переименовывается в открытие оверлея. Параметр `query` в
-  `fetchGridBlocks`/`list_grid_blocks` остаётся — это контракт бэкенда,
+  `fetchGridBlocks`/`list_grid_elements` остаётся — это контракт бэкенда,
   теперь его единственный потребитель — overlay.
 
 ### Ответ на набранный текст
@@ -655,7 +655,7 @@ React оставил в списке строки и подписи секций
 | `src/components/SearchOverlay.tsx` | Новый компонент: Dialog-поверхность, header, список, превью, клавиатура |
 | `src/lib/searchResultRow.ts` | Новый чистый маппер `deriveSearchResultRow(block)` → `{ title, titleMatch, snippet, snippetMatch }` по правилам Match Metadata (тестируемое ядро строк списка). С 06.10.2026 также `nameMatch`, `text`, `textMatch` (текст строки без повтора имени), `windowNameAroundMark` (окно имени вокруг отметки) и с 07.10.2026 `windowTextAroundMark` (окно текста вокруг отметки) |
 | `src/App.tsx` | Состояние `{open, query}`; `surface-search-shortcut: "main"` и `Search elements` открывают overlay; демонтаж эффекта грид-фильтрации; `openDetailBlock` из результата |
-| `src/components/CardRow.tsx`, `src/components/CardRowActions.tsx` | С 06.10.2026: команды строки (`Connect`, `Source`, `More`) из компонентов карточки, видимость, отклик на `⌘K`, поле под команды (`cardRowActionsReservePx`); с 07.10.2026 строка и команды вынесены в общий `CardRow`, его же показывает Related notes открытой карточки (прежний `SearchResultRowActions.tsx` переименован в `CardRowActions.tsx`) |
+| `src/components/ElementRow.tsx`, `src/components/CardRowActions.tsx` | С 06.10.2026: команды строки (`Connect`, `Source`, `More`) из компонентов карточки, видимость, отклик на `⌘K`, поле под команды (`cardRowActionsReservePx`); с 07.10.2026 строка и команды вынесены в общий `ElementRow`, его же показывает Related notes открытой карточки (прежний `SearchResultRowActions.tsx` переименован в `CardRowActions.tsx`) |
 | `src/components/CardHoverMenu.tsx` | С 06.10.2026: `CardConnectMenu` и `CardSourceButton` вынесены из `CardHoverMenu` для строки поиска; `CardMoreMenu` и `CardConnectMenu` принимают `onCloseAutoFocus` |
 | `SPEC_SEARCH.md` | Правки секций Main/Grid Search, Keyboard Contract, Frontend Data Flow, Test Contract (см. «Отношение к SPEC_SEARCH.md») |
 | `DESIGN_SYSTEM.md` | Раздел Search Overlay: геометрия панели, строка результата, счётчик, превью |
@@ -711,7 +711,7 @@ React оставил в списке строки и подписи секций
 - ввод → debounce → `fetchGridBlocks(undefined, 0, 200, query)` вызван;
   устаревший ответ (query успел смениться) отброшен;
 - счётчик показывает количество текущих search rows (`0`, `N`, `N+` при
-  `has_more`), не старый `total_blocks` vault-а; clear очищает query и
+  `has_more`), не старый `total_elements` vault-а; clear очищает query и
   возвращает фокус;
 - `ArrowDown/Up` двигают `activeIndex` и `aria-activedescendant`, фокус
   остаётся в инпуте; первый результат активен по умолчанию;

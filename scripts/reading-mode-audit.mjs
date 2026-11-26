@@ -70,7 +70,7 @@ const vite = await startAuditVite([{
       const params = new URLSearchParams(location.search);
       if (params.get('theme')) document.documentElement.setAttribute('data-theme', params.get('theme'));
       const body = ${JSON.stringify(PICTURE_NOTES)}[params.get('body')] ?? ${JSON.stringify(body)};
-      const base = { id: 1, block_type: 'article', card_kind: 'article', title: null, content_heading: null, description: null, url: null, media_file: null, thumbnail: null, saved_at: '2026-10-18T14:23:24Z', source: null, width: null, height: null, author: null, preview_text: null, first_image: null, media_urls: null, media_dimensions: null, preview_manifest: null, feed_playback: null, thumb_format: null, thumb_mtime: 0, related_notes: [], origin: null, index_warning: null, tags: [] };
+      const base = { id: 1, frontmatter_type: 'article', element_kind: 'article', title: null, content_heading: null, description: null, url: null, media_file: null, thumbnail: null, saved_at: '2026-10-18T14:23:24Z', source: null, width: null, height: null, author: null, preview_text: null, first_image: null, media_urls: null, media_dimensions: null, preview_manifest: null, feed_playback: null, thumb_format: null, thumb_mtime: 0, related_notes: [], origin: null, index_warning: null, tags: [] };
       const card = { ...base, slug: ${JSON.stringify(SOURCE_SLUG)}, display_title: 'Проверка просмотрщика', fallback_label: 'Проверка просмотрщика', body, body_hash: 'hash-0' };
       const embedded = { ...base, id: 2, slug: ${JSON.stringify(EMBED_SLUG)}, display_title: 'Пример заметки', fallback_label: 'Пример заметки', body: 'Текст примера заметки.', preview_text: 'Текст примера заметки.', body_hash: 'hash-embed' };
       const blocks = { [card.slug]: card, [embedded.slug]: embedded };
@@ -83,7 +83,7 @@ const vite = await startAuditVite([{
       window.__TAURI_INTERNALS__ = {
         convertFileSrc: (path) => location.origin + '/media/' + encodeURIComponent(path.split('/').pop()),
         invoke: async (command, args) => {
-          if (command === 'get_block') return blocks[args.slug] ?? null;
+          if (command === 'get_element') return blocks[args.slug] ?? null;
           if (command === 'resolve_note_link') return notes[args.rawTarget.split('#')[0]] ?? null;
           if (command === 'plugin:clipboard-manager|write_text') { window.__audit.clipboard.push(args.text); return null; }
           if (command === 'plugin:log|log') { window.__audit.logs.push(args.message); return null; }
@@ -98,7 +98,7 @@ const vite = await startAuditVite([{
             blocks[next.slug] = next;
             // A command that changes a space answers with its value and the
             // cards it changed (SPEC_INTEGRATION.md, «Список изменённых карточек»).
-            return { value: next, cards: [] };
+            return { value: next, elements: [] };
           }
           throw new Error(command);
         },

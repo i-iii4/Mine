@@ -197,7 +197,7 @@ Unsafe migration cases:
    - It derives `content_heading`, `display_title`, and `fallback_label`.
 
 2. Storage/read model exposes derived title fields.
-   - `IndexedBlock` and `LightBlock` carry `content_heading`,
+   - `IndexedElement` and `LightElement` carry `content_heading`,
      `display_title`, and `fallback_label`.
    - Physical `blocks.title` remains legacy metadata only.
 

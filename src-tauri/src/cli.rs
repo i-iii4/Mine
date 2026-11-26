@@ -13,9 +13,9 @@ use serde_json::json;
 
 use crate::cli_mutations::{self, MutationError};
 #[cfg(test)]
-use crate::domain::block::DateTime;
+use crate::domain::element::DateTime;
 use crate::domain::vault::VaultLayout;
-use crate::storage::{block_queries, db, media_refs, search_engine};
+use crate::storage::{element_queries, db, media_refs, search_engine};
 
 /// Exit codes per SPEC_AI_ACCESS: 0 success, 2 bad arguments, 3 space
 /// unavailable, 4 not found.
@@ -391,16 +391,16 @@ fn run_inner(env: &CliEnv, args: &[String]) -> Result<String, CliError> {
         "spaces" => cmd_spaces(env, &flags),
         "search" => cmd_search(env, &flags),
         "collections" => cmd_collections(env, &flags),
-        "cards" => cmd_cards(env, &flags),
+        "cards" => cmd_elements(env, &flags),
         "card" => match flags.positional.first().map(String::as_str) {
-            Some("body") => cmd_card_body(env, &flags),
-            Some("set") => cmd_card_set(env, &flags, true),
-            Some("unset") => cmd_card_set(env, &flags, false),
-            Some("set-body") => cmd_card_set_body(env, &flags),
-            Some("create") => cmd_card_create(env, &flags),
-            Some("rename") => cmd_card_rename(env, &flags),
-            Some("delete") => cmd_card_delete(env, &flags),
-            _ => cmd_card(env, &flags),
+            Some("body") => cmd_element_body(env, &flags),
+            Some("set") => cmd_element_set(env, &flags, true),
+            Some("unset") => cmd_element_set(env, &flags, false),
+            Some("set-body") => cmd_element_set_body(env, &flags),
+            Some("create") => cmd_element_create(env, &flags),
+            Some("rename") => cmd_element_rename(env, &flags),
+            Some("delete") => cmd_element_delete(env, &flags),
+            _ => cmd_element(env, &flags),
         },
         "merge" => cmd_merge(env, &flags),
         "collection" => match flags.positional.first().map(String::as_str) {
@@ -511,15 +511,15 @@ fn cmd_search(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     }
     let vault = resolve_space(env, flags.space.as_deref())?;
     let conn = open_index(&vault)?;
-    let (blocks, has_more) = read_index(&conn, |conn| {
-        search_engine::search_grid_blocks_read_only(conn, None, flags.offset, flags.limit, &query)
+    let (elements, has_more) = read_index(&conn, |conn| {
+        search_engine::search_grid_elements_read_only(conn, None, flags.offset, flags.limit, &query)
     })
     .map_err(|e| CliError::internal(format!("search: {e:#}")))?;
     // The embedding model is warmed inside the app process; a cold CLI process
     // runs the lexical half only. Said out loud per the honest-degrade rule.
     let semantic = false;
     if flags.json {
-        let rows: Vec<_> = blocks.iter().map(search_result_json).collect();
+        let rows: Vec<_> = elements.iter().map(search_result_json).collect();
         return Ok(format!(
             "{}\n",
             json!({
@@ -532,21 +532,21 @@ fn cmd_search(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
         ));
     }
     let mut out = String::new();
-    for block in &blocks {
-        out.push_str(&format!("{}\t{}\n", block.slug, card_file_name(&block.slug)));
+    for element in &elements {
+        out.push_str(&format!("{}\t{}\n", element.slug, element_file_name(&element.slug)));
     }
-    if blocks.is_empty() {
+    if elements.is_empty() {
         out.push_str("nothing found (lexical search; semantic runs inside the app)\n");
     }
     Ok(out)
 }
 
-/// The collections of the space with how many cards each holds: the
-/// collection pages, an empty one with 0, most cards first, then by name. A
-/// name cards link without a page is no collection and is not listed
+/// The collections of the space with how many elements each holds: the
+/// collection pages, an empty one with 0, most elements first, then by name. A
+/// name elements link without a page is no collection and is not listed
 /// (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К1 and К9).
 fn collection_counts(conn: &rusqlite::Connection) -> anyhow::Result<Vec<crate::storage::index::TagCount>> {
-    let counts: std::collections::HashMap<String, usize> = block_queries::get_all_tags(conn)?
+    let counts: std::collections::HashMap<String, usize> = element_queries::get_all_tags(conn)?
         .into_iter()
         .map(|tag| (tag.tag, tag.count))
         .collect();
@@ -595,7 +595,7 @@ fn cmd_collections(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     Ok(out)
 }
 
-fn cmd_cards(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
+fn cmd_elements(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(ref collection) = flags.collection else {
         return Err(CliError::usage("cards needs --collection".into()));
     };
@@ -605,16 +605,16 @@ fn cmd_cards(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
         if !collection_has_page(conn, collection)? {
             return Ok(None);
         }
-        block_queries::list_grid_blocks(conn, Some(collection), flags.offset, flags.limit).map(Some)
+        element_queries::list_grid_elements(conn, Some(collection), flags.offset, flags.limit).map(Some)
     })
     .map_err(|e| CliError::internal(format!("cards: {e:#}")))?;
-    let Some((blocks, has_more)) = listed else {
+    let Some((elements, has_more)) = listed else {
         return Err(CliError::not_found(cli_mutations::collection_not_found_message(
             &crate::domain::collection::normalize_collection_ref(collection),
         )));
     };
     if flags.json {
-        let rows: Vec<_> = blocks.iter().map(light_block_json).collect();
+        let rows: Vec<_> = elements.iter().map(light_element_json).collect();
         return Ok(format!(
             "{}\n",
             json!({
@@ -626,30 +626,30 @@ fn cmd_cards(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
         ));
     }
     let mut out = String::new();
-    for block in &blocks {
+    for element in &elements {
         out.push_str(&format!(
             "{}\t{}\n",
-            block.slug,
-            block
+            element.slug,
+            element
                 .display_title
                 .as_deref()
-                .unwrap_or(&block.fallback_label),
+                .unwrap_or(&element.fallback_label),
         ));
     }
-    if blocks.is_empty() {
+    if elements.is_empty() {
         out.push_str("no cards in this collection\n");
     }
     Ok(out)
 }
 
-fn cmd_card(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
+fn cmd_element(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(slug) = flags.positional.first() else {
         return Err(CliError::usage("card needs a slug".into()));
     };
     let vault = resolve_space(env, flags.space.as_deref())?;
     let conn = open_index(&vault)?;
-    let Some(block) =
-        read_index(&conn, |conn| block_queries::get_block(conn, slug))
+    let Some(element) =
+        read_index(&conn, |conn| element_queries::get_element(conn, slug))
             .map_err(|e| CliError::internal(format!("card: {e:#}")))?
     else {
         return Err(CliError::not_found(format!("no card {slug}")));
@@ -657,12 +657,12 @@ fn cmd_card(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
 
     // Media: absolute paths, resolved the same way the app resolves them.
     let mut media: Vec<PathBuf> = Vec::new();
-    if let Some(ref file) = block.media_file {
+    if let Some(ref file) = element.media_file {
         if let Some(path) = media_refs::resolve_indexed_media(&vault, slug, file) {
             media.push(path);
         }
     }
-    for reference in crate::domain::block::iter_inline_media_sources(&block.body) {
+    for reference in crate::domain::element::iter_inline_media_sources(&element.body) {
         if let Some(path) = media_refs::resolve_indexed_media(&vault, slug, &reference) {
             if !media.contains(&path) {
                 media.push(path);
@@ -675,43 +675,43 @@ fn cmd_card(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
             "{}\n",
             json!({
                 "contract": CONTRACT_VERSION,
-                "slug": block.slug,
-                "title": block.display_title,
-                "url": block.url,
-                "author": block.author,
-                "saved_at": crate::util::saved_at_with_zone(&block.saved_at),
-                // Derived, not stored: how the card presents (decision 044).
-                "card_kind": { "value": block.card_kind.as_str(), "derived": true },
-                "collections": block.tags,
-                "body": block.body,
+                "slug": element.slug,
+                "title": element.display_title,
+                "url": element.url,
+                "author": element.author,
+                "saved_at": crate::util::saved_at_with_zone(&element.saved_at),
+                // Derived, not stored: how the element presents (decision 044).
+                "card_kind": { "value": element.element_kind.as_str(), "derived": true },
+                "collections": element.tags,
+                "body": element.body,
                 "media": media,
-                "source_path": vault.block_path(&block.slug),
+                "source_path": vault.element_path(&element.slug),
             })
         ));
     }
     let mut out = String::new();
-    out.push_str(&format!("slug: {}\n", block.slug));
-    if let Some(ref title) = block.display_title {
+    out.push_str(&format!("slug: {}\n", element.slug));
+    if let Some(ref title) = element.display_title {
         out.push_str(&format!("title: {title}\n"));
     }
-    if let Some(ref url) = block.url {
+    if let Some(ref url) = element.url {
         out.push_str(&format!("url: {url}\n"));
     }
-    out.push_str(&format!("saved_at: {}\n", crate::util::saved_at_with_zone(&block.saved_at)));
-    if !block.tags.is_empty() {
-        out.push_str(&format!("collections: {}\n", block.tags.join(", ")));
+    out.push_str(&format!("saved_at: {}\n", crate::util::saved_at_with_zone(&element.saved_at)));
+    if !element.tags.is_empty() {
+        out.push_str(&format!("collections: {}\n", element.tags.join(", ")));
     }
     for path in &media {
         out.push_str(&format!("media: {}\n", path.display()));
     }
     out.push_str(&format!(
         "path: {}\n",
-        vault.block_path(&block.slug).display()
+        vault.element_path(&element.slug).display()
     ));
-    if !block.body.trim().is_empty() {
+    if !element.body.trim().is_empty() {
         out.push('\n');
-        out.push_str(&block.body);
-        if !block.body.ends_with('\n') {
+        out.push_str(&element.body);
+        if !element.body.ends_with('\n') {
             out.push('\n');
         }
     }
@@ -774,17 +774,17 @@ fn reindex_applied(vault: &VaultLayout, slug: &str, outcome: &cli_mutations::Mut
     }
 }
 
-fn cmd_card_body(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
+fn cmd_element_body(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(slug) = flags.positional.get(1) else {
         return Err(CliError::usage("card body needs a slug".into()));
     };
     let vault = resolve_space(env, flags.space.as_deref())?;
-    // The part after the closing fence the app finds; `card set-body`
+    // The part after the closing fence the app finds; `element set-body`
     // writes exactly this part (SPEC_DEEP_AUDIT.md, Н1).
-    Ok(cli_mutations::card_body(&vault, slug)?)
+    Ok(cli_mutations::element_body(&vault, slug)?)
 }
 
-fn cmd_card_set(env: &CliEnv, flags: &Flags, set: bool) -> Result<String, CliError> {
+fn cmd_element_set(env: &CliEnv, flags: &Flags, set: bool) -> Result<String, CliError> {
     let (Some(slug), Some(field)) = (flags.positional.get(1), flags.positional.get(2)) else {
         return Err(CliError::usage(
             "card set/unset needs <slug> <field>".into(),
@@ -807,7 +807,7 @@ fn cmd_card_set(env: &CliEnv, flags: &Flags, set: bool) -> Result<String, CliErr
     Ok(mutation_report(outcome, flags.json, index))
 }
 
-fn cmd_card_set_body(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
+fn cmd_element_set_body(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(slug) = flags.positional.get(1) else {
         return Err(CliError::usage("card set-body needs a slug".into()));
     };
@@ -880,11 +880,11 @@ fn cmd_restore(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
 
 /// Index one note after an applied file mutation the way the app projects a
 /// written note (`reconcile::project_source_path`): a collection page as its
-/// collection, a card as a card (SPEC_DEEP_AUDIT.md, Е1.6), a note gone as
+/// collection, an element as an element (SPEC_DEEP_AUDIT.md, Е1.6), a note gone as
 /// gone. Commands later in the same CLI session see it as written; the
 /// app's watcher indexes the file too.
 fn reindex_note(vault: &VaultLayout, slug: &str) -> Result<(), String> {
-    let path = vault.block_path(slug);
+    let path = vault.element_path(slug);
     let conn = db::open_or_create(&vault.index_db_path()).map_err(|error| format!("{error:#}"))?;
     let transaction = conn
         .unchecked_transaction()
@@ -911,7 +911,7 @@ fn open_index_rw(vault: &VaultLayout) -> Result<rusqlite::Connection, CliError> 
     db::open_or_create(&path).map_err(|e| CliError::internal(format!("open index: {e:#}")))
 }
 
-fn cmd_card_create(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
+fn cmd_element_create(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let vault = for_new_files(&resolve_space(env, flags.space.as_deref())?)?;
     let conn = open_index_rw(&vault)?;
     let body = match flags.from_file.as_deref() {
@@ -940,13 +940,13 @@ fn cmd_card_create(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
             return Err(CliError::usage(format!("--file {f}: no such file")));
         }
     }
-    // A card created into a collection links it only when it has a page;
+    // An element created into a collection links it only when it has a page;
     // the check runs before anything is written
     // (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).
     if let Some(collection) = flags.collection.as_deref() {
         cli_mutations::require_collection_page(&conn, &vault, collection)?;
     }
-    let name = crate::commands::blocks::select_capture_name(
+    let name = crate::commands::elements::select_capture_name(
         &conn,
         &vault,
         flags.title.as_deref(),
@@ -954,14 +954,14 @@ fn cmd_card_create(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     )
     .map_err(|e| CliError::internal(format!("slug: {e:#}")))?;
     let media_file = media_ext.as_ref().map(|ext| format!("{name}.{ext}"));
-    let slug = vault.new_card_slug(&name);
+    let slug = vault.new_element_slug(&name);
     let now = crate::util::now_saved_at();
     let tags = flags
         .collection
         .as_deref()
         .map(|c| vec![c.to_owned()])
         .unwrap_or_default();
-    let block = mine_core::save::build_capture(&mine_core::save::CaptureRequest {
+    let element = mine_core::save::build_capture(&mine_core::save::CaptureRequest {
         slug,
         intent: mine_core::save::CaptureIntent::Manual,
         title: flags.title.clone(),
@@ -974,7 +974,7 @@ fn cmd_card_create(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     })
     .map_err(|error| CliError::usage(error.to_string()))?;
     let source = flags.file.as_deref().map(std::path::Path::new);
-    let indexed = crate::storage::files::persist_new_block(&conn, &vault, &block, source)
+    let indexed = crate::storage::files::persist_new_element(&conn, &vault, &element, source)
         .map_err(|e| CliError::internal(format!("create: {e:#}")))?;
     if flags.json {
         return Ok(format!(
@@ -985,7 +985,7 @@ fn cmd_card_create(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     Ok(format!("created {}\n", indexed.slug))
 }
 
-fn cmd_card_rename(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
+fn cmd_element_rename(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let (Some(slug), Some(new_name)) = (flags.positional.get(1), flags.positional.get(2)) else {
         return Err(CliError::usage(
             "card rename needs <slug> <new-name>".into(),
@@ -994,7 +994,7 @@ fn cmd_card_rename(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let vault = resolve_space(env, flags.space.as_deref())?;
     let conn = open_index_rw(&vault)?;
     let result =
-        crate::commands::blocks::rename_block_file_inner(None, &conn, &vault, slug, new_name)
+        crate::commands::elements::rename_element_file_inner(None, &conn, &vault, slug, new_name)
             .map_err(|e| CliError::internal(format!("rename: {e:?}")))?;
     if flags.json {
         return Ok(format!(
@@ -1005,7 +1005,7 @@ fn cmd_card_rename(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     Ok(format!("renamed {slug} -> {}\n", result.new_slug))
 }
 
-fn cmd_card_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
+fn cmd_element_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(slug) = flags.positional.get(1) else {
         return Err(CliError::usage("card delete needs a slug".into()));
     };
@@ -1013,7 +1013,7 @@ fn cmd_card_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let conn = open_index_rw(&vault)?;
     if flags.dry_run {
         // The deletion builds its own plan: only a dry run needs one here.
-        let plan = crate::commands::blocks::build_delete_block_plan(&conn, &vault, slug)
+        let plan = crate::commands::elements::build_delete_element_plan(&conn, &vault, slug)
             .map_err(|e| CliError::not_found(format!("delete plan: {e:?}")))?;
         let unused: Vec<_> = plan
             .unused_media
@@ -1052,18 +1052,18 @@ fn cmd_card_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
             },
         ));
     }
-    // The card file is backed up before the transactional delete runs, so
+    // The element file is backed up before the transactional delete runs, so
     // `mine restore` can bring the text back even after a deletion; the
     // backup records that the deletion left no file, and restore puts the
     // text back only while none took its place (SPEC_DEEP_AUDIT.md, Е1.9).
     cli_mutations::checked_slug(slug)?;
-    if !vault.block_path(slug).is_file() {
+    if !vault.element_path(slug).is_file() {
         return Err(CliError::not_found(format!("no card {slug}")));
     }
-    let content = std::fs::read_to_string(vault.block_path(slug))
+    let content = std::fs::read_to_string(vault.element_path(slug))
         .map_err(|error| CliError::internal(format!("read {slug} for its backup: {error}")))?;
     let backup = cli_mutations::CliBackup::record(&vault, slug, &content, &cli_mutations::Left::Absent)?;
-    let deleted = crate::commands::blocks::delete_block_inner(
+    let deleted = crate::commands::elements::delete_element_inner(
         None,
         &conn,
         &vault,
@@ -1089,7 +1089,7 @@ fn cmd_merge(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let vault = for_new_files(&resolve_space(env, flags.space.as_deref())?)?;
     let conn = open_index_rw(&vault)?;
     let mutation =
-        crate::commands::blocks::merge_blocks_inner(None, &conn, &vault, flags.positional.clone())
+        crate::commands::elements::merge_elements_inner(None, &conn, &vault, flags.positional.clone())
             .map_err(|e| CliError::internal(format!("merge: {e:?}")))?;
     if flags.json {
         return Ok(format!(
@@ -1147,7 +1147,7 @@ fn cmd_collection_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError
     let vault = resolve_space(env, flags.space.as_deref())?;
     let conn = open_index_rw(&vault)?;
     // One deletion with the app's: the page goes to the Trash and its link
-    // comes off every card, in one mutation (SPEC_DEEP_AUDIT.md, Н2).
+    // comes off every element, in one mutation (SPEC_DEEP_AUDIT.md, Н2).
     let deletion = crate::commands::channels::delete_channel_inner(None, &conn, &vault, name)
         .map_err(|e| CliError::internal(format!("collection delete: {e:?}")))?;
     if flags.json {
@@ -1171,14 +1171,14 @@ fn cmd_collection_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError
     Ok(out)
 }
 
-fn light_block_json(block: &crate::storage::index::LightBlock) -> serde_json::Value {
+fn light_element_json(element: &crate::storage::index::LightElement) -> serde_json::Value {
     json!({
-        "slug": block.slug,
-        "title": block.display_title,
-        "url": block.url,
-        "saved_at": crate::util::saved_at_with_zone(&block.saved_at),
-        // Derived, not stored: how the card presents (decision 044).
-        "card_kind": { "value": block.card_kind.as_str(), "derived": true },
+        "slug": element.slug,
+        "title": element.display_title,
+        "url": element.url,
+        "saved_at": crate::util::saved_at_with_zone(&element.saved_at),
+        // Derived, not stored: how the element presents (decision 044).
+        "card_kind": { "value": element.element_kind.as_str(), "derived": true },
     })
 }
 
@@ -1186,17 +1186,17 @@ fn light_block_json(block: &crate::storage::index::LightBlock) -> serde_json::Va
 /// search list does (user's decision of 05.10.2026, SPEC_SEARCH.md): `name`
 /// is that name. `title` keeps its contract-1 meaning, the note's visible
 /// title (its H1 or legacy `frontmatter.title`), and is null without one.
-fn search_result_json(block: &crate::storage::index::LightBlock) -> serde_json::Value {
-    let mut row = light_block_json(block);
-    row["name"] = json!(card_file_name(&block.slug));
+fn search_result_json(element: &crate::storage::index::LightElement) -> serde_json::Value {
+    let mut row = light_element_json(element);
+    row["name"] = json!(element_file_name(&element.slug));
     row
 }
 
-/// The card's file name: its slug without the folder (a slug never carries
-/// `.md`), the name `mine card rename` changes. The same text the search
+/// The element's file name: its slug without the folder (a slug never carries
+/// `.md`), the name `mine element rename` changes. The same text the search
 /// `title` match field holds (`search_file_name` in `search_engine.rs`).
-fn card_file_name(slug: &str) -> String {
-    let name = crate::domain::block::fallback_title_from_slug(slug);
+fn element_file_name(slug: &str) -> String {
+    let name = crate::domain::element::fallback_title_from_slug(slug);
     if name.trim().is_empty() {
         slug.to_string()
     } else {
@@ -1209,10 +1209,10 @@ fn card_file_name(slug: &str) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::domain::block::parse_markdown_document;
-    use crate::domain::block::DateTime;
+    use crate::domain::element::parse_markdown_document;
+    use crate::domain::element::DateTime;
 
-    /// A disposable app-data dir + one initialized space with two cards and
+    /// A disposable app-data dir + one initialized space with two elements and
     /// the page of the collection `Nature` one of them is in: a collection
     /// exists only as its page (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К1).
     pub(crate) fn fixture() -> (tempfile::TempDir, CliEnv, PathBuf) {
@@ -1263,7 +1263,7 @@ pub(crate) mod tests {
                 DateTime::new("2026-01-01T00:00:00Z").unwrap(),
             )
             .unwrap();
-            crate::storage::index::upsert_block(&conn, &parsed.block, None).unwrap();
+            crate::storage::index::upsert_element(&conn, &parsed.element, None).unwrap();
         }
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         drop(conn);
@@ -1297,7 +1297,7 @@ pub(crate) mod tests {
         )
         .unwrap();
         let vault = resolve_space(&env, None).unwrap_or_else(|error| panic!("{}", error.message));
-        assert_eq!(vault.new_card_slug("New"), "Notes/Clips/New");
+        assert_eq!(vault.new_element_slug("New"), "Notes/Clips/New");
         assert_eq!(vault.new_media_stem("New.png"), "Assets/New.png");
         assert_eq!(vault.new_collection_slug("New"), "Sets/New");
         std::fs::write(&marker, "broken json").unwrap();
@@ -1349,7 +1349,7 @@ pub(crate) mod tests {
             .unwrap_or_else(|error| panic!("{}", error.message))
             .index_db_path();
 
-        // The index is not ready yet, and a card came meanwhile.
+        // The index is not ready yet, and an element came meanwhile.
         let conn = db::open_or_create(&index).unwrap();
         crate::storage::db::set_index_ready(&conn, false).unwrap();
         drop(conn);
@@ -1359,7 +1359,7 @@ pub(crate) mod tests {
         assert!(out.stderr.contains("open the space in Mine"), "{}", out.stderr);
         let conn = db::open_read_only(&index).unwrap();
         assert!(!db::index_is_ready(&conn).unwrap(), "a read finished the index");
-        let indexed: i64 = conn.query_row("SELECT COUNT(*) FROM blocks WHERE slug = 'Cards/new'", [], |row| row.get(0)).unwrap();
+        let indexed: i64 = conn.query_row("SELECT COUNT(*) FROM elements WHERE slug = 'Cards/new'", [], |row| row.get(0)).unwrap();
         assert_eq!(indexed, 0, "a read reconciled the space");
         drop(conn);
 
@@ -1385,15 +1385,15 @@ pub(crate) mod tests {
         drop(conn);
         let out = run(&env, &args(&["card", "Cards/local", "--json"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let card: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
-        let saved_at = card["saved_at"].as_str().unwrap();
+        let element: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        let saved_at = element["saved_at"].as_str().unwrap();
         assert!(saved_at.starts_with("2026-01-03T10:00:00"), "{saved_at}");
         let zone = &saved_at["2026-01-03T10:00:00".len()..];
         assert!(zone == "Z" || (zone.len() == 6 && (zone.starts_with('+') || zone.starts_with('-'))), "{saved_at}");
         // A value written in UTC names the same moment, in this Mac's zone.
         let out = run(&env, &args(&["card", "Cards/sunset", "--json"]));
-        let card: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
-        let sunset = card["saved_at"].as_str().unwrap();
+        let element: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        let sunset = element["saved_at"].as_str().unwrap();
         assert!(
             sunset.ends_with('Z') || sunset.len() == "2026-01-01T00:00:00+00:00".len(),
             "{sunset}"
@@ -1483,7 +1483,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn lists_cards_of_a_collection() {
+    fn lists_elements_of_a_collection() {
         let (_dir, env, _root) = fixture();
         let out = run(&env, &args(&["cards", "--collection", "Nature"]));
         assert_eq!(out.code, EXIT_OK);
@@ -1492,7 +1492,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn returns_a_card_with_body_and_derived_kind() {
+    fn returns_an_element_with_body_and_derived_kind() {
         let (_dir, env, _root) = fixture();
         let out = run(&env, &args(&["card", "Cards/sunset", "--json"]));
         assert_eq!(out.code, EXIT_OK);
@@ -1505,7 +1505,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn reports_a_missing_card_as_not_found() {
+    fn reports_a_missing_element_as_not_found() {
         let (_dir, env, _root) = fixture();
         let out = run(&env, &args(&["card", "Cards/absent"]));
         assert_eq!(out.code, EXIT_NOT_FOUND);
@@ -1523,7 +1523,7 @@ pub(crate) mod tests {
 
     #[test]
     fn search_names_a_result_by_its_file_name() {
-        // Search names a result by the card's file name, as the app's search
+        // Search names a result by the element's file name, as the app's search
         // list does (SPEC_SEARCH.md); the note's H1 stays its own field.
         let (dir, env, _root) = fixture();
         let body = dir.path().join("body.md");
@@ -1579,32 +1579,32 @@ mod mutation_tests {
     use super::tests::*;
     use super::*;
 
-    fn card_content(root: &std::path::Path, slug: &str) -> String {
+    fn element_content(root: &std::path::Path, slug: &str) -> String {
         std::fs::read_to_string(root.join(format!("{slug}.md"))).unwrap()
     }
 
     #[test]
     fn sets_and_unsets_a_known_field_surgically() {
         let (_dir, env, root) = fixture();
-        let before = card_content(&root, "Cards/sunset");
+        let before = element_content(&root, "Cards/sunset");
 
         let out = run(
             &env,
             &args(&["card", "set", "Cards/sunset", "title", "Evening: light"]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let after = card_content(&root, "Cards/sunset");
+        let after = element_content(&root, "Cards/sunset");
         // The colon forces quoting; everything else is byte-identical.
         assert!(after.contains("title: \"Evening: light\""));
         assert_eq!(after.replace("title: \"Evening: light\"\n", ""), before);
 
         let out = run(&env, &args(&["card", "unset", "Cards/sunset", "title"]));
         assert_eq!(out.code, EXIT_OK);
-        assert_eq!(card_content(&root, "Cards/sunset"), before);
+        assert_eq!(element_content(&root, "Cards/sunset"), before);
     }
 
     #[test]
-    fn creates_a_card_without_a_type_field() {
+    fn creates_an_element_without_a_type_field() {
         let (dir, env, root) = fixture();
         let body = dir.path().join("body.md");
         std::fs::write(&body, "Первый абзац.\n").unwrap();
@@ -1620,8 +1620,8 @@ mod mutation_tests {
             ]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        // The fixture has no layout.json, so new cards land in the vault root.
-        let content = card_content(&root, "Fresh Note");
+        // The fixture has no layout.json, so new elements land in the vault root.
+        let content = element_content(&root, "Fresh Note");
         assert!(content.starts_with("---\n"), "front matter present");
         assert!(!content.contains("type:"), "044: no type field on cards");
         assert!(
@@ -1631,7 +1631,7 @@ mod mutation_tests {
         assert!(content.contains("# Fresh Note"));
         assert!(content.contains("saved_at:"));
         assert!(content.contains("Первый абзац."));
-        // The new card is visible to the read side immediately.
+        // The new element is visible to the read side immediately.
         let out = run(&env, &args(&["card", "Fresh Note", "--json"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
     }
@@ -1651,7 +1651,7 @@ mod mutation_tests {
             &args(&["card", "create", "--title", "Explicit title"]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let content = card_content(&root, "Explicit title");
+        let content = element_content(&root, "Explicit title");
         assert!(!content.contains("title:"));
         assert!(content.ends_with("# Explicit title"));
     }
@@ -1691,7 +1691,7 @@ mod mutation_tests {
             ]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let content = card_content(&root, "Attachment");
+        let content = element_content(&root, "Attachment");
         assert!(content.contains("[[Attachment.bin]]"));
         assert!(!content.contains("title:"));
         assert!(!content.contains("# Attachment"));
@@ -1702,7 +1702,7 @@ mod mutation_tests {
     }
 
     #[test]
-    fn renames_a_card_on_disk_and_in_the_index() {
+    fn renames_an_element_on_disk_and_in_the_index() {
         let (_dir, env, root) = fixture();
         let out = run(
             &env,
@@ -1718,11 +1718,11 @@ mod mutation_tests {
     #[test]
     fn delete_dry_run_touches_nothing_and_delete_backs_up() {
         let (_dir, env, root) = fixture();
-        let before = card_content(&root, "Cards/plain");
+        let before = element_content(&root, "Cards/plain");
 
         let out = run(&env, &args(&["card", "delete", "Cards/plain", "--dry-run"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert_eq!(card_content(&root, "Cards/plain"), before);
+        assert_eq!(element_content(&root, "Cards/plain"), before);
 
         let out = run(&env, &args(&["card", "delete", "Cards/plain"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
@@ -1737,7 +1737,7 @@ mod mutation_tests {
     /// A space of the standard layout as the app leaves it after opening it:
     /// its identity in the registry and in the derived store, the folder the
     /// store serves recorded, the index built, and this Mac's copy of the
-    /// layout made when the layout was read. The card `Cards/Gone` uses
+    /// layout made when the layout was read. The element `Cards/Gone` uses
     /// `Media/Gone (image 1).jpg`.
     fn cloud_fixture() -> (tempfile::TempDir, CliEnv, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
@@ -1783,13 +1783,13 @@ mod mutation_tests {
 
     /// SPEC_CLOUD_STORAGE.md, Х12: the live case of 13.10.2026. On «Тест»
     /// macOS took away `.mine/layout.json`, `.mine/vault-id` and the notes,
-    /// and `mine card delete … --delete-unused-media` waited minutes: for
+    /// and `mine element delete … --delete-unused-media` waited minutes: for
     /// the layout, then for `Oct 15th! ⌨️.md`, a note the clipper saved
     /// while no pass read it. The deletion reads none of them: the identity
     /// comes from the registry, the layout from this Mac's copy, and the
     /// note is left to the background pass.
     #[test]
-    fn card_delete_waits_for_no_evicted_service_file_or_other_note() {
+    fn element_delete_waits_for_no_evicted_service_file_or_other_note() {
         use crate::storage::cloud_files::test_seam;
         let (_dir, env, root) = cloud_fixture();
         let arrived = root.join("Cards/Oct 15th! ⌨️.md");
@@ -1884,7 +1884,7 @@ mod mutation_tests {
     }
 
     #[test]
-    fn creates_a_media_card_from_a_file() {
+    fn creates_a_media_element_from_a_file() {
         let (dir, env, root) = fixture();
         let source = dir.path().join("shot.jpg");
         std::fs::write(&source, b"\xff\xd8\xff\xdbfake-jpeg-bytes").unwrap();
@@ -1900,8 +1900,8 @@ mod mutation_tests {
             ]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        // Flat fixture layout: card and media land in the vault root.
-        let content = card_content(&root, "Shot");
+        // Flat fixture layout: element and media land in the vault root.
+        let content = element_content(&root, "Shot");
         assert!(
             content.contains("file:"),
             "front matter references the media"
@@ -1961,17 +1961,17 @@ mod mutation_tests {
     }
 
     #[test]
-    fn restore_resurrects_a_deleted_card() {
+    fn restore_resurrects_a_deleted_element() {
         let (_dir, env, root) = fixture();
-        let before = card_content(&root, "Cards/plain");
+        let before = element_content(&root, "Cards/plain");
         let out = run(&env, &args(&["card", "delete", "Cards/plain"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         assert!(!root.join("Cards/plain.md").exists());
 
         let out = run(&env, &args(&["restore", "Cards/plain"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert_eq!(card_content(&root, "Cards/plain"), before);
-        // Back in the index too: the read side sees the card again.
+        assert_eq!(element_content(&root, "Cards/plain"), before);
+        // Back in the index too: the read side sees the element again.
         let out = run(&env, &args(&["card", "Cards/plain"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
     }
@@ -2034,14 +2034,14 @@ mod mutation_tests {
     #[test]
     fn structural_error_paths_fail_without_side_effects() {
         let (_dir, env, root) = fixture();
-        let sunset_before = card_content(&root, "Cards/sunset");
+        let sunset_before = element_content(&root, "Cards/sunset");
 
         // Rename onto an occupied name.
         let out = run(&env, &args(&["card", "rename", "Cards/plain", "sunset"]));
         assert_ne!(out.code, EXIT_OK, "occupied rename must fail");
         assert!(root.join("Cards/plain.md").exists());
 
-        // Structural commands aimed at a missing card.
+        // Structural commands aimed at a missing element.
         let out = run(&env, &args(&["card", "delete", "Cards/ghost"]));
         assert_ne!(out.code, EXIT_OK);
         let out = run(&env, &args(&["card", "rename", "Cards/ghost", "anything"]));
@@ -2049,7 +2049,7 @@ mod mutation_tests {
         let out = run(&env, &args(&["merge", "Cards/sunset", "Cards/ghost"]));
         assert_ne!(out.code, EXIT_OK);
         assert_eq!(
-            card_content(&root, "Cards/sunset"),
+            element_content(&root, "Cards/sunset"),
             sunset_before,
             "failed merge left sources alone"
         );
@@ -2064,7 +2064,7 @@ mod mutation_tests {
     #[test]
     fn space_flag_routes_mutations_to_the_chosen_space() {
         let (dir, env, root) = fixture();
-        // A second known space with its own card and index.
+        // A second known space with its own element and index.
         let second_root = dir.path().join("Second");
         std::fs::create_dir_all(second_root.join(".mine")).unwrap();
         std::fs::write(second_root.join(".mine/vault-id"), "secondspace").unwrap();
@@ -2078,13 +2078,13 @@ mod mutation_tests {
         let vault = VaultLayout::with_derived_root(second_root.clone(), derived);
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let content = std::fs::read_to_string(second_root.join("note.md")).unwrap();
-        let parsed = crate::domain::block::parse_markdown_document(
+        let parsed = crate::domain::element::parse_markdown_document(
             "note",
             &content,
             DateTime::new("2026-02-01T00:00:00Z").unwrap(),
         )
         .unwrap();
-        crate::storage::index::upsert_block(&conn, &parsed.block, None).unwrap();
+        crate::storage::index::upsert_element(&conn, &parsed.element, None).unwrap();
         drop(conn);
         std::fs::write(
             env.app_data_dir.join("config.json"),
@@ -2113,7 +2113,7 @@ mod mutation_tests {
             .unwrap()
             .contains("title: Routed"));
         // The active space is untouched.
-        assert!(!card_content(&root, "Cards/plain").contains("Routed"));
+        assert!(!element_content(&root, "Cards/plain").contains("Routed"));
     }
 
     #[test]
@@ -2135,7 +2135,7 @@ mod mutation_tests {
         assert!(!root.join("Reading.md").exists());
         assert!(root.join("Reading List.md").exists());
 
-        // Membership follows the rename inside card front matter.
+        // Membership follows the rename inside element front matter.
         let out = run(&env, &args(&["connect", "Cards/plain", "Reading List"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         let out = run(
@@ -2143,7 +2143,7 @@ mod mutation_tests {
             &args(&["collection", "rename", "Reading List", "Shelf"]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert!(card_content(&root, "Cards/plain").contains("[[Shelf]]"));
+        assert!(element_content(&root, "Cards/plain").contains("[[Shelf]]"));
 
         let out = run(&env, &args(&["collection", "delete", "Shelf"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
@@ -2151,7 +2151,7 @@ mod mutation_tests {
     }
 
     #[test]
-    fn merges_two_cards_into_the_first() {
+    fn merges_two_elements_into_the_first() {
         let (_dir, env, root) = fixture();
         let out = run(
             &env,
@@ -2160,10 +2160,10 @@ mod mutation_tests {
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         let parsed: serde_json::Value = serde_json::from_str(out.stdout.trim()).unwrap();
         let merged_slug = parsed["merged"].as_str().unwrap();
-        // Merge composes a new card and removes both sources.
+        // Merge composes a new element and removes both sources.
         assert!(!root.join("Cards/sunset.md").exists());
         assert!(!root.join("Cards/plain.md").exists());
-        let merged = card_content(&root, merged_slug);
+        let merged = element_content(&root, merged_slug);
         assert!(merged.contains("A sunset over the bay."));
         assert!(merged.contains("Notes about typography."));
     }
@@ -2208,7 +2208,7 @@ mod mutation_tests {
             ]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let after = card_content(&root, "Cards/gallery");
+        let after = element_content(&root, "Cards/gallery");
         assert!(after.starts_with("---\nsaved_at: 2026-01-03T00:00:00Z\n---\n"));
         assert!(after.contains("Перевод строки."));
         assert!(after.contains("![[a.jpg]]"));
@@ -2217,14 +2217,14 @@ mod mutation_tests {
     #[test]
     fn dry_run_changes_nothing() {
         let (_dir, env, root) = fixture();
-        let before = card_content(&root, "Cards/sunset");
+        let before = element_content(&root, "Cards/sunset");
         let out = run(
             &env,
             &args(&["card", "set", "Cards/sunset", "title", "X", "--dry-run"]),
         );
         assert_eq!(out.code, EXIT_OK);
         assert!(out.stdout.contains("would apply"));
-        assert_eq!(card_content(&root, "Cards/sunset"), before);
+        assert_eq!(element_content(&root, "Cards/sunset"), before);
     }
 
     /// Every file of the space with its bytes, `.mine` aside.
@@ -2242,9 +2242,9 @@ mod mutation_tests {
     }
 
     /// К1, К2, К7, К8, К9 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) through the
-    /// CLI: a name a card links without a page is no collection. Reads do not
-    /// show it, `connect`, `card create --collection` and
-    /// `cards --collection` refuse it with code 4 and write nothing, and
+    /// CLI: a name an element links without a page is no collection. Reads do not
+    /// show it, `connect`, `element create --collection` and
+    /// `elements --collection` refuse it with code 4 and write nothing, and
     /// `disconnect` takes the link off.
     /// SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К1 (10.10.2026): with the app
     /// closed nothing drops the index row of a page sent to the Trash. The
@@ -2284,13 +2284,13 @@ mod mutation_tests {
         {
             let vault = resolve_space(&env, None).map_err(|error| error.message).unwrap();
             let conn = db::open_or_create(&vault.index_db_path()).unwrap();
-            let parsed = crate::domain::block::parse_markdown_document(
+            let parsed = crate::domain::element::parse_markdown_document(
                 "Cards/loose",
                 loose,
                 DateTime::new("2026-01-03T00:00:00Z").unwrap(),
             )
             .unwrap();
-            crate::storage::index::upsert_block(&conn, &parsed.block, None).unwrap();
+            crate::storage::index::upsert_element(&conn, &parsed.element, None).unwrap();
         }
         let refusal = "no collection \"Pageless\": its page does not exist; create it with mine collection create";
         let before = space_snapshot(&root);
@@ -2325,7 +2325,7 @@ mod mutation_tests {
 
         let out = run(&env, &args(&["disconnect", "Cards/loose", "Pageless"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let after = card_content(&root, "Cards/loose");
+        let after = element_content(&root, "Cards/loose");
         assert!(!after.contains("Pageless"), "{after}");
         assert!(after.contains("[[Nature]]"), "{after}");
     }
@@ -2352,28 +2352,28 @@ mod mutation_tests {
     #[test]
     fn connect_disconnect_and_restore_round_trip() {
         let (_dir, env, root) = fixture();
-        let before = card_content(&root, "Cards/plain");
+        let before = element_content(&root, "Cards/plain");
 
         let out = run(&env, &args(&["connect", "Cards/plain", "Nature"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let connected = card_content(&root, "Cards/plain");
+        let connected = element_content(&root, "Cards/plain");
         assert!(connected.contains("Mine Collections"));
         assert!(connected.contains("[[Nature]]"));
 
         let out = run(&env, &args(&["restore", "Cards/plain"]));
         assert_eq!(out.code, EXIT_OK);
-        assert_eq!(card_content(&root, "Cards/plain"), before);
+        assert_eq!(element_content(&root, "Cards/plain"), before);
 
         // The swap keeps one level in the other direction too.
         let out = run(&env, &args(&["restore", "Cards/plain"]));
         assert_eq!(out.code, EXIT_OK);
-        assert_eq!(card_content(&root, "Cards/plain"), connected);
+        assert_eq!(element_content(&root, "Cards/plain"), connected);
     }
 
     #[test]
     fn refuses_field_edits_on_a_foreign_note() {
         // A note without front matter keeps its shape: the CLI does not
-        // invent metadata blocks inside other people's files.
+        // invent metadata elements inside other people's files.
         let (_dir, env, root) = fixture();
         std::fs::write(root.join("Cards/foreign.md"), "Just an Obsidian note.\n").unwrap();
         let out = run(&env, &args(&["card", "set", "Cards/foreign", "title", "X"]));
@@ -2400,8 +2400,8 @@ pub(crate) mod source_fidelity_tests {
     }
 
     /// The note as the app reads it.
-    pub(crate) fn parsed(root: &std::path::Path, slug: &str) -> crate::domain::block::ParsedMarkdownBlock {
-        crate::domain::block::parse_markdown_document(
+    pub(crate) fn parsed(root: &std::path::Path, slug: &str) -> crate::domain::element::ParsedElementFile {
+        crate::domain::element::parse_markdown_document(
             slug,
             &read(root, slug),
             DateTime::new("1999-01-01T00:00:00Z").unwrap(),
@@ -2440,8 +2440,8 @@ pub(crate) mod source_fidelity_tests {
             "---\r\nsaved_at: 2026-01-03T00:00:00Z\r\nauthor: Ann\r\n---\r\nNew body\n"
         );
         let note = parsed(&root, "Cards/crlf");
-        assert_eq!(note.block.frontmatter.author.as_deref(), Some("Ann"));
-        assert_eq!(note.block.body, "New body\n");
+        assert_eq!(note.element.frontmatter.author.as_deref(), Some("Ann"));
+        assert_eq!(note.element.body, "New body\n");
     }
 
     #[test]
@@ -2453,7 +2453,7 @@ pub(crate) mod source_fidelity_tests {
 
         ok(&out);
         assert_eq!(read(&root, "Cards/bare"), "---\nsaved_at: 2026-01-03T00:00:00Z\n---\nBody\n");
-        assert_eq!(parsed(&root, "Cards/bare").block.body, "Body\n");
+        assert_eq!(parsed(&root, "Cards/bare").element.body, "Body\n");
     }
 
     #[test]
@@ -2490,10 +2490,10 @@ pub(crate) mod source_fidelity_tests {
 
         ok(&out);
         let note = parsed(&root, "Cards/multi");
-        assert_eq!(note.block.frontmatter.description.as_deref(), Some("Short"));
-        assert_eq!(note.block.frontmatter.author.as_deref(), Some("Ann"));
-        assert_eq!(note.block.frontmatter.saved_at.as_str(), "2026-01-03T00:00:00Z");
-        assert_eq!(note.block.body, "Body\n");
+        assert_eq!(note.element.frontmatter.description.as_deref(), Some("Short"));
+        assert_eq!(note.element.frontmatter.author.as_deref(), Some("Ann"));
+        assert_eq!(note.element.frontmatter.saved_at.as_str(), "2026-01-03T00:00:00Z");
+        assert_eq!(note.element.body, "Body\n");
         assert!(!read(&root, "Cards/multi").contains("First line"));
     }
 
@@ -2526,24 +2526,24 @@ pub(crate) mod source_fidelity_tests {
         ok(&out);
         let note = parsed(&root, "Cards/multi");
         assert_eq!(note.origin, "partial_frontmatter");
-        assert_eq!(note.block.frontmatter.description.as_deref(), Some(value));
-        assert_eq!(note.block.frontmatter.author.as_deref(), Some("Ann"));
+        assert_eq!(note.element.frontmatter.description.as_deref(), Some(value));
+        assert_eq!(note.element.frontmatter.author.as_deref(), Some("Ann"));
     }
 
     // ── Е1.6: a collection page stays a collection ──────────────────────────
 
     #[test]
-    fn card_set_on_a_collection_page_keeps_it_a_collection() {
+    fn element_set_on_a_collection_page_keeps_it_a_collection() {
         let (_dir, env, _root) = fixture();
 
         let out = run(&env, &args(&["card", "set", "Collections/Nature", "description", "Wild things"]));
 
         ok(&out);
         let conn = index(&env);
-        let as_card: i64 = conn
-            .query_row("SELECT COUNT(*) FROM blocks WHERE slug = 'Collections/Nature'", [], |row| row.get(0))
+        let as_element: i64 = conn
+            .query_row("SELECT COUNT(*) FROM elements WHERE slug = 'Collections/Nature'", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(as_card, 0, "the page was indexed as a card");
+        assert_eq!(as_element, 0, "the page was indexed as a card");
         let description: Option<String> = conn
             .query_row("SELECT description FROM channels WHERE tag = 'Nature'", [], |row| row.get(0))
             .unwrap();
@@ -2553,7 +2553,7 @@ pub(crate) mod source_fidelity_tests {
     // ── Е1.9: writes and restore check the file they read ───────────────────
 
     #[test]
-    fn restore_refuses_a_card_edited_after_the_cli_wrote_it() {
+    fn restore_refuses_an_element_edited_after_the_cli_wrote_it() {
         let (_dir, env, root) = fixture();
         ok(&run(&env, &args(&["card", "set", "Cards/plain", "author", "Ann"])));
         let edited = "---\nsaved_at: 2026-01-02T00:00:00Z\nauthor: Ann\n---\nEdited in Obsidian.\n";
@@ -2566,7 +2566,7 @@ pub(crate) mod source_fidelity_tests {
     }
 
     #[test]
-    fn restore_never_puts_a_backup_over_another_card_that_took_the_name() {
+    fn restore_never_puts_a_backup_over_another_element_that_took_the_name() {
         let (_dir, env, root) = fixture();
         ok(&run(&env, &args(&["card", "set", "Cards/plain", "author", "Ann"])));
         ok(&run(&env, &args(&["card", "rename", "Cards/plain", "Typography"])));
@@ -2591,7 +2591,7 @@ pub(crate) mod source_fidelity_tests {
         assert!(!root.join("Collections/Nature.md").exists());
         let sunset = read(&root, "Cards/sunset");
         assert!(!sunset.contains("Nature"), "{sunset}");
-        assert_eq!(parsed(&root, "Cards/sunset").block.body, "A sunset over the bay.");
+        assert_eq!(parsed(&root, "Cards/sunset").element.body, "A sunset over the bay.");
 
         ok(&run(&env, &args(&["collection", "create", "Nature"])));
         let out = run(&env, &args(&["cards", "--collection", "Nature"]));
@@ -2620,11 +2620,11 @@ pub(crate) mod source_fidelity_tests {
 
         ok(&out);
         assert!(root.join("Collections/Wild.md").exists());
-        assert_eq!(parsed(&root, "Cards/fresh").block.frontmatter.tags, vec!["Wild"]);
-        assert_eq!(parsed(&root, "Cards/sunset").block.frontmatter.tags, vec!["Wild"]);
+        assert_eq!(parsed(&root, "Cards/fresh").element.frontmatter.tags, vec!["Wild"]);
+        assert_eq!(parsed(&root, "Cards/sunset").element.frontmatter.tags, vec!["Wild"]);
         let notes = parsed(&root, "Cards/notes");
-        assert_eq!(notes.block.frontmatter.related_notes, vec!["Wild"]);
-        assert_eq!(notes.block.body, "See [[Wild]] and [[Wild|the shelf]].\n");
+        assert_eq!(notes.element.frontmatter.related_notes, vec!["Wild"]);
+        assert_eq!(notes.element.body, "See [[Wild]] and [[Wild|the shelf]].\n");
         let out = run(&env, &args(&["collections", "--json"]));
         ok(&out);
         let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
@@ -2633,7 +2633,7 @@ pub(crate) mod source_fidelity_tests {
 
     /// К4: `mine disconnect` (and MCP `disconnect`, which runs it) takes off a
     /// link that names the collection with its page's folder; `connect` adds
-    /// no second link to such a card.
+    /// no second link to such an element.
     #[test]
     fn disconnect_takes_off_a_link_with_the_page_folder() {
         let (_dir, env, root) = fixture();
@@ -2644,15 +2644,15 @@ pub(crate) mod source_fidelity_tests {
         .unwrap();
 
         ok(&run(&env, &args(&["connect", "Cards/folder", "Nature"])));
-        assert_eq!(parsed(&root, "Cards/folder").block.frontmatter.tags, vec!["Collections/Nature"]);
+        assert_eq!(parsed(&root, "Cards/folder").element.frontmatter.tags, vec!["Collections/Nature"]);
         ok(&run(&env, &args(&["disconnect", "Cards/folder", "Nature"])));
-        assert!(parsed(&root, "Cards/folder").block.frontmatter.tags.is_empty());
+        assert!(parsed(&root, "Cards/folder").element.frontmatter.tags.is_empty());
     }
 
     // ── Е1.5: renaming a collection page renames the collection ─────────────
 
     #[test]
-    fn card_rename_of_a_collection_page_renames_the_collection() {
+    fn element_rename_of_a_collection_page_renames_the_collection() {
         let (_dir, env, root) = fixture();
 
         let out = run(&env, &args(&["card", "rename", "Collections/Nature", "Wild"]));
@@ -2660,7 +2660,7 @@ pub(crate) mod source_fidelity_tests {
         ok(&out);
         assert!(!root.join("Collections/Nature.md").exists());
         assert!(root.join("Collections/Wild.md").exists());
-        assert_eq!(parsed(&root, "Cards/sunset").block.frontmatter.tags, vec!["Wild"]);
+        assert_eq!(parsed(&root, "Cards/sunset").element.frontmatter.tags, vec!["Wild"]);
         let out = run(&env, &args(&["collections", "--json"]));
         ok(&out);
         let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();

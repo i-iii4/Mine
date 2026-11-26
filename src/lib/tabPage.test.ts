@@ -16,7 +16,7 @@ import {
 const view = (overrides: Partial<TabView> = {}): TabView => ({
   location: { kind: "everything" },
   mode: "grid",
-  open_card: null,
+  open_element: null,
   scroll_anchor: null,
   collection_filter: "",
   ...overrides,
@@ -155,8 +155,8 @@ describe("tab view helpers", () => {
     expect(sameTabView(view(), view())).toBe(true);
     expect(sameTabView(view(), view({ collection_filter: "a" }))).toBe(false);
     expect(sameTabView(
-      view({ open_card: { slug: "x", title: "X" } }),
-      view({ open_card: { slug: "y", title: "X" } }),
+      view({ open_element: { slug: "x", title: "X" } }),
+      view({ open_element: { slug: "y", title: "X" } }),
     )).toBe(false);
   });
 

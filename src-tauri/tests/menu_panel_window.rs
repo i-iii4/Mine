@@ -56,7 +56,7 @@ mod appkit {
     const PINNED_TO_THE_TOP: usize = 1 << 3;
     /// `NSPopUpMenuWindowLevel`.
     const POP_UP_MENU_LEVEL: isize = 101;
-    /// The panel at rest and a card's menu with its submenu, in points.
+    /// The panel at rest and an element's menu with its submenu, in points.
     const REST: (f64, f64) = (264.0, 300.0);
     const MENU: (f64, f64) = (564.0, 332.0);
     /// The whole test takes about a second; one that hangs ends here, at

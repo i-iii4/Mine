@@ -57,7 +57,7 @@ export const FEED_PATCH_GATHER_MS = 32;
 
 /** Who named cards for a partial read, strongest first: a read of cards
  *  named by several is told by the strongest. */
-const PATCH_REASONS = ["own_command", "news", "card_menu", "preview"] as const satisfies readonly FeedReadReason[];
+const PATCH_REASONS = ["own_command", "news", "element_menu", "preview"] as const satisfies readonly FeedReadReason[];
 export type FeedPatchReason = (typeof PATCH_REASONS)[number];
 
 /** Whether a read for `reason` changes what the space holds: the page then

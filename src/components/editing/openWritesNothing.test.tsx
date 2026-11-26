@@ -9,7 +9,7 @@ import { bodyOfState } from "@/lib/editing/lineEndings";
 import { indexedBlock } from "@/test/blocks";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import { LIST_OF_IMAGES_BODY, MEDIA_SHAPES_BODY } from "@/test/editingFixture";
-import type { IndexedBlock } from "@/types";
+import type { IndexedElement } from "@/types";
 
 // SPEC_EDITING.md, Л3 («при открытии ничего не записано»), Л17: the body of
 // a card the clipper saved (a list of 20 pictures, tables with empty cells,
@@ -57,11 +57,11 @@ beforeAll(async () => {
   await preloadNoteEditor();
 });
 
-function whole(body: string): IndexedBlock {
+function whole(body: string): IndexedElement {
   return indexedBlock({ slug: SLUG, body, body_hash: HASH, display_title: "-", url: "https://example.com/product" });
 }
 
-function openCard(block: IndexedBlock) {
+function openCard(block: IndexedElement) {
   return render(
     <TooltipProvider>
       <DndContext>

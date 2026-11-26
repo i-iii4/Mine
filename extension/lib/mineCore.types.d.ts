@@ -1,6 +1,6 @@
 import type {
   AddressRefusal,
-  CardFileRole,
+  ElementPictureRole,
   CoreCommand,
   InlineMedia,
   PageFilePlan,
@@ -37,7 +37,7 @@ export interface CoreResults {
   inline_media: InlineMedia[];
   rewrite_body: { body: string };
   media_failure: { reason: string };
-  card_file_role: CardFileRole;
+  element_picture_role: ElementPictureRole;
 }
 
 declare global {

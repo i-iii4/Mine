@@ -38,7 +38,7 @@ export function DropZone({ currentTag, onBlocksCreated }: DropZoneProps) {
       const tags = currentTagRef.current ? [currentTagRef.current] : [];
       try {
         const outcome = await createElementsInTurn([...new Set(paths)].map((filePath) => ({
-          block_type: inferBlockType(filePath.split(".").pop()?.toLowerCase() ?? ""),
+          frontmatter_type: inferBlockType(filePath.split(".").pop()?.toLowerCase() ?? ""),
           title: fileNameToTitle(filePath),
           url: null,
           tags,

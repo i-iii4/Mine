@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { computeMasonryLayout, type MasonryPosition } from "@/lib/masonryLayout";
 import {
   findFirstCardAtOrBelowTop,
@@ -48,7 +48,7 @@ describe("marqueeAutoScrollVelocity", () => {
 
 describe("findFirstCardAtOrBelowTop (SPEC_TABS.md, В28)", () => {
   // Only the slug is read; the rest of a card does not take part.
-  const card = (slug: string) => ({ slug }) as LightBlock;
+  const card = (slug: string) => ({ slug }) as LightElement;
   const at = (index: number, top: number, left: number): MasonryPosition => ({
     index,
     top,
@@ -85,7 +85,7 @@ describe("findLayoutNeighborSlug (SPEC_KEYBOARD.md, «Feed»)", () => {
 
   // Only the id and the slug are read; the rest of a card does not take part.
   function feedOf(heights: number[], width: number = FOUR_COLUMNS, notLive: number[] = []) {
-    const blocks = heights.map((_, index) => ({ id: index, slug: `c${index}` }) as LightBlock);
+    const blocks = heights.map((_, index) => ({ id: index, slug: `c${index}` }) as LightElement);
     const { positions } = computeMasonryLayout(heights, width, MIN_COLUMN, GAP);
     const live = new Set(blocks.map((block) => block.id).filter((id) => !notLive.includes(id)));
     const press = (slug: string, key: GridArrowKey) => findLayoutNeighborSlug(positions, blocks, slug, key, live);
@@ -129,7 +129,7 @@ describe("findLayoutNeighborSlug (SPEC_KEYBOARD.md, «Feed»)", () => {
       bottom,
       column: left === 0 ? 0 : 1,
     });
-    const blocks = [0, 1, 2].map((id) => ({ id, slug: `c${id}` }) as LightBlock);
+    const blocks = [0, 1, 2].map((id) => ({ id, slug: `c${id}` }) as LightElement);
     const positions = [at(0, 0, 150, 200), at(1, 232, 0, 100), at(2, 232, 250, 350)];
     expect(findLayoutNeighborSlug(positions, blocks, "c0", "ArrowRight", new Set([0, 1, 2]))).toBe("c1");
   });
@@ -179,7 +179,7 @@ describe("findLayoutNeighborSlug (SPEC_KEYBOARD.md, «Feed»)", () => {
       bottom: top + 100,
       column: 0,
     });
-    const blocks = [0, 1, 2].map((id) => ({ id, slug: `c${id}` }) as LightBlock);
+    const blocks = [0, 1, 2].map((id) => ({ id, slug: `c${id}` }) as LightElement);
     const positions = [at(0, 0), at(1, 132), at(2, 264)];
     const live = new Set([0, 1, 2]);
     const press = (slug: string, key: GridArrowKey) => findLayoutNeighborSlug(positions, blocks, slug, key, live);
@@ -278,7 +278,7 @@ describe("findLayoutNeighborSlug (SPEC_KEYBOARD.md, «Feed»)", () => {
 });
 
 describe("horizontalStepBackSlug (SPEC_KEYBOARD.md, «Feed»)", () => {
-  const blocks = [0, 1].map((id) => ({ id, slug: `c${id}` }) as LightBlock);
+  const blocks = [0, 1].map((id) => ({ id, slug: `c${id}` }) as LightElement);
   const { positions } = computeMasonryLayout([100, 100], 500, 220, 32);
   const live = new Set([0, 1]);
   const step = { from: "c1", to: "c0", direction: "ArrowLeft" as const, positions };

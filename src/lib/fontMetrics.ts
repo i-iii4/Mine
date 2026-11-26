@@ -5,7 +5,7 @@
 //
 // See SPEC_GRID.md for the pipeline rationale.
 
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import { deriveCardContent } from "@/lib/cardLayout";
 import type {
   FontHash,
@@ -343,7 +343,7 @@ async function ensureFontLoaded(): Promise<void> {
  * hashes exactly the text slice the worker measures.
  */
 export function createFontMetricsCacheIdentity(
-  block: LightBlock,
+  block: LightElement,
 ): FontMetricsCacheIdentity {
   // The card's own title and text, the same in every presentation: one
   // measurement serves both (SPEC_FEED_DISPLAY.md, Д15).
@@ -519,7 +519,7 @@ async function writeToCache(
  * null lookups via a conservative fallback in `computeCardHeight`.
  */
 export async function fetchWordWidths(
-  blocks: LightBlock[],
+  blocks: LightElement[],
 ): Promise<Map<number, WordWidths>> {
   if (blocks.length === 0) return new Map();
 
@@ -609,8 +609,8 @@ export const FIRST_MEASURED_BLOCKS = 48;
  * showing any of it kept a newly opened space blank for seconds.
  */
 export async function measureTopFirst(
-  blocks: LightBlock[],
-  fetch: (blocks: LightBlock[]) => Promise<Map<number, WordWidths>>,
+  blocks: LightElement[],
+  fetch: (blocks: LightElement[]) => Promise<Map<number, WordWidths>>,
   publish: (computed: Map<number, WordWidths>) => void,
   isCancelled: () => boolean,
 ): Promise<void> {

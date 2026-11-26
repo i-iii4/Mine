@@ -1,15 +1,15 @@
-// Importer: converts Are.na blocks into local vault blocks.
+// Importer: converts Are.na blocks into local vault elements.
 //
 // For each Are.na block: creates a .md file with frontmatter,
 // downloads media/thumbnail if available, generates local thumbnail.
-// Reports progress via callback for each imported block.
+// Reports progress via callback for each imported element.
 
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 use serde::Serialize;
 use std::collections::HashSet;
 
-use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
+use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
 use crate::domain::vault::VaultLayout;
 use crate::import::arena_api::{self, ArenaBlock};
 use crate::storage::source_mutation::{SourceFileWrite, StagedSourceMutation};
@@ -28,25 +28,25 @@ pub struct ImportChannelResult {
     pub errors: Vec<String>,
 }
 
-/// Progress update for a single block import.
+/// Progress update for a single element import.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct ImportProgress {
     pub channel_slug: String,
     pub current: usize,
     pub total: usize,
-    pub block_title: Option<String>,
+    pub arena_block_title: Option<String>,
 }
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
-/// Import all blocks from an Are.na channel into the vault.
+/// Import all elements from an Are.na channel into the vault.
 ///
 /// - `channel_slug`: Are.na channel slug (from URL)
-/// - `tag`: the local collection all imported blocks join
-/// - `on_progress`: called for each block with progress info
+/// - `tag`: the local collection all imported elements join
+/// - `on_progress`: called for each element with progress info
 ///
 /// A collection exists only as its page (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md,
-/// К5): before any card is written the import takes the page called `tag`,
+/// К5): before any element is written the import takes the page called `tag`,
 /// or makes one the way `create_channel` does. A name the rules of a new
 /// collection refuse stops this channel before the download, with the reason
 /// in `errors`.
@@ -65,9 +65,9 @@ where
         Ok(target) => target,
         Err(error) => return Ok(refused_channel(channel_slug, tag, &error)),
     };
-    let arena_blocks = arena_api::fetch_channel_blocks(channel_slug)
+    let arena_blocks = arena_api::fetch_channel_arena_blocks(channel_slug)
         .with_context(|| format!("failed to fetch channel {}", channel_slug))?;
-    import_blocks(conn, vault, channel_slug, tag, target, &arena_blocks, on_progress)
+    import_arena_blocks(conn, vault, channel_slug, tag, target, &arena_blocks, on_progress)
 }
 
 /// The result of a channel whose collection could not be had: nothing
@@ -86,9 +86,9 @@ fn refused_channel(
     }
 }
 
-/// Write the fetched blocks of one channel as cards of its collection: the
-/// collection's page first (reused or made), then the cards.
-fn import_blocks<F>(
+/// Write the fetched elements of one channel as elements of its collection: the
+/// collection's page first (reused or made), then the elements.
+fn import_arena_blocks<F>(
     conn: &Connection,
     vault: &VaultLayout,
     channel_slug: &str,
@@ -120,22 +120,22 @@ where
     let mut session_slugs: HashSet<String> = HashSet::new();
 
     for (i, arena_block) in arena_blocks.iter().enumerate() {
-        let block_title = arena_block.title.clone();
+        let arena_block_title = arena_block.title.clone();
 
         on_progress(ImportProgress {
             channel_slug: channel_slug.to_string(),
             current: i + 1,
             total,
-            block_title: block_title.clone(),
+            arena_block_title: arena_block_title.clone(),
         });
 
-        match import_single_block(conn, vault, arena_block, tag, &mut session_slugs) {
+        match import_arena_block(conn, vault, arena_block, tag, &mut session_slugs) {
             Ok(_) => imported += 1,
             Err(e) => {
                 let msg = format!(
-                    "block {} ({}): {:#}",
+                    "element {} ({}): {:#}",
                     arena_block.id,
-                    block_title.as_deref().unwrap_or("untitled"),
+                    arena_block_title.as_deref().unwrap_or("untitled"),
                     e
                 );
                 log::warn!("import error: {}", msg);
@@ -156,14 +156,14 @@ where
 
 // ─── Private ─────────────────────────────────────────────────────────────────
 
-fn import_single_block(
+fn import_arena_block(
     conn: &Connection,
     vault: &VaultLayout,
     arena_block: &ArenaBlock,
     tag: &str,
     session_slugs: &mut HashSet<String>,
 ) -> Result<()> {
-    let block_type = map_block_type(&arena_block.class);
+    let frontmatter_type = frontmatter_type_of_arena_class(&arena_block.class);
     let title = arena_block.title.clone();
     let url = arena_block.source.as_ref().and_then(|s| s.url.clone());
 
@@ -175,7 +175,7 @@ fn import_single_block(
         url.as_deref(),
         &existing,
     )?;
-    let slug = vault.new_card_slug(&name);
+    let slug = vault.new_element_slug(&name);
     session_slugs.insert(slug.clone());
 
     // Download media file if applicable
@@ -189,7 +189,7 @@ fn import_single_block(
         .transpose()?;
 
     // Download thumbnail for links
-    let thumbnail = if block_type == BlockType::Link {
+    let thumbnail = if frontmatter_type == FrontmatterType::Link {
         download_thumbnail(&name, arena_block)?
     } else {
         (None, None)
@@ -221,11 +221,11 @@ fn import_single_block(
         // infallible inner unwrap: parsing a hardcoded valid ISO-8601 literal.
         .unwrap_or_else(|_| DateTime::new("2026-01-01T00:00:00Z").unwrap());
 
-    // Build block
-    let block = Block {
+    // Build element
+    let element = ElementFile {
         slug: slug.clone(),
         frontmatter: Frontmatter {
-            block_type,
+            frontmatter_type,
             title,
             description: arena_block.description.clone(),
             url,
@@ -259,15 +259,15 @@ fn import_single_block(
         writes.push(SourceFileWrite::create(vault.root().join(filename), bytes));
     }
     writes.push(SourceFileWrite::create(
-        vault.block_path(&block.slug),
-        crate::domain::block::serialize_block(&block).into_bytes(),
+        vault.element_path(&element.slug),
+        crate::domain::element::serialize_element(&element).into_bytes(),
     ));
     let staged = StagedSourceMutation::stage(writes)?;
-    staged.commit_with_index(conn, "import_block", |index_conn| {
-        index::upsert_block(index_conn, &block, Some(vault.root())).map(|_| ())
+    staged.commit_with_index(conn, "import_element", |index_conn| {
+        index::upsert_element(index_conn, &element, Some(vault.root())).map(|_| ())
     })?;
 
-    if block_type == BlockType::Image {
+    if frontmatter_type == FrontmatterType::Image {
         if let Some(ref ext) = media_ext {
             let media_path = vault.media_path(&slug, ext);
             let thumb_path = vault.thumb_path(&slug);
@@ -284,15 +284,15 @@ fn import_single_block(
     Ok(())
 }
 
-/// Map Are.na block class to local BlockType.
-fn map_block_type(arena_class: &str) -> BlockType {
+/// Map Are.na block class to local FrontmatterType.
+fn frontmatter_type_of_arena_class(arena_class: &str) -> FrontmatterType {
     match arena_class {
-        "Image" => BlockType::Image,
-        "Text" => BlockType::Article,
-        "Link" => BlockType::Link,
-        "Media" => BlockType::Video,
-        "Attachment" => BlockType::File,
-        _ => BlockType::Link,
+        "Image" => FrontmatterType::Image,
+        "Text" => FrontmatterType::Article,
+        "Link" => FrontmatterType::Link,
+        "Media" => FrontmatterType::Video,
+        "Attachment" => FrontmatterType::File,
+        _ => FrontmatterType::Link,
     }
 }
 
@@ -330,7 +330,7 @@ fn download_media(
     Ok((Some(file_name), Some(ext.clone()), Some(bytes)))
 }
 
-/// Download thumbnail for link blocks from Are.na's thumb image.
+/// Download thumbnail for link elements from Are.na's thumb image.
 fn download_thumbnail(
     slug: &str,
     arena_block: &ArenaBlock,
@@ -359,7 +359,7 @@ fn download_thumbnail(
     }
 }
 
-/// Extract body text from an Are.na block (for text/article blocks).
+/// Extract body text from an Are.na block (for text/article elements).
 fn extract_body(arena_block: &ArenaBlock) -> String {
     if arena_block.class == "Text" {
         arena_block.content.clone().unwrap_or_default()
@@ -398,27 +398,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn text_import_uses_configured_cards_folder() {
+    fn text_import_uses_configured_elements_folder() {
         let dir = tempfile::tempdir().unwrap();
         let vault = VaultLayout::new(dir.path().to_path_buf()).with_write_layout(
             crate::domain::vault::VaultWriteLayout {
-                cards: "Notes/Imported".into(),
+                elements: "Notes/Imported".into(),
                 media: "Assets".into(),
                 collections: "Sets".into(),
             },
         );
         let conn = crate::storage::db::open_or_create(&vault.index_db_path()).unwrap();
-        let block: ArenaBlock = serde_json::from_value(serde_json::json!({
+        let arena_block: ArenaBlock = serde_json::from_value(serde_json::json!({
             "id": 1, "title": "Example", "content": "Imported text", "class": "Text",
             "created_at": "2026-04-25T14:00:40Z"
         }))
         .unwrap();
-        import_single_block(&conn, &vault, &block, "Reading", &mut HashSet::new()).unwrap();
-        assert!(vault.block_path("Notes/Imported/Example").exists());
-        assert!(!vault.block_path("Example").exists());
+        import_arena_block(&conn, &vault, &arena_block, "Reading", &mut HashSet::new()).unwrap();
+        assert!(vault.element_path("Notes/Imported/Example").exists());
+        assert!(!vault.element_path("Example").exists());
     }
 
-    fn text_blocks() -> Vec<ArenaBlock> {
+    fn text_arena_blocks() -> Vec<ArenaBlock> {
         ["First", "Second"]
             .iter()
             .enumerate()
@@ -460,20 +460,20 @@ mod tests {
     }
 
     /// К5 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): a channel without a page gets
-    /// one, made as `create_channel` makes it, and its cards link it.
+    /// one, made as `create_channel` makes it, and its elements link it.
     #[test]
     fn importing_a_channel_without_a_page_makes_the_page() {
         let (_dir, vault, conn) = standard_space();
 
         let target = crate::commands::channels::import_collection(&conn, &vault, "Reading").unwrap();
         assert!(matches!(&target, crate::commands::channels::ImportCollection::Create(name) if name == "Reading"));
-        let result = import_blocks(&conn, &vault, "reading", "Reading", target, &text_blocks(), |_| {}).unwrap();
+        let result = import_arena_blocks(&conn, &vault, "reading", "Reading", target, &text_arena_blocks(), |_| {}).unwrap();
 
         assert_eq!(result.imported, 2, "{:?}", result.errors);
         assert_eq!(result.channel_title, "Reading");
         assert_eq!(collection_pages(&vault), vec!["Collections/Reading.md".to_string()]);
-        let card = std::fs::read_to_string(vault.block_path("Cards/First")).unwrap();
-        assert!(card.contains("\"[[Reading]]\""), "{card}");
+        let element = std::fs::read_to_string(vault.element_path("Cards/First")).unwrap();
+        assert!(element.contains("\"[[Reading]]\""), "{element}");
         let counts = index::get_all_tags(&conn).unwrap();
         assert_eq!(counts.len(), 1);
         assert_eq!((counts[0].tag.as_str(), counts[0].count), ("Reading", 2));
@@ -487,16 +487,16 @@ mod tests {
 
         let target = crate::commands::channels::import_collection(&conn, &vault, "Reading").unwrap();
         assert!(matches!(&target, crate::commands::channels::ImportCollection::Page(name) if name == "Reading"));
-        let result = import_blocks(&conn, &vault, "reading", "Reading", target, &text_blocks(), |_| {}).unwrap();
+        let result = import_arena_blocks(&conn, &vault, "reading", "Reading", target, &text_arena_blocks(), |_| {}).unwrap();
 
         assert_eq!(result.imported, 2, "{:?}", result.errors);
         assert_eq!(collection_pages(&vault), vec!["Collections/Reading.md".to_string()]);
     }
 
     /// К5: a name the rules of a new collection refuse stops the channel
-    /// before the download and before any card, with the reason in `errors`.
+    /// before the download and before any element, with the reason in `errors`.
     #[test]
-    fn a_refused_collection_name_stops_the_channel_before_any_card() {
+    fn a_refused_collection_name_stops_the_channel_before_any_element() {
         let (_dir, vault, conn) = standard_space();
         let files_before = files::scan_vault_file_paths(&vault).unwrap();
 
@@ -537,11 +537,11 @@ mod tests {
 
     #[test]
     fn map_arena_types() {
-        assert_eq!(map_block_type("Image"), BlockType::Image);
-        assert_eq!(map_block_type("Text"), BlockType::Article);
-        assert_eq!(map_block_type("Link"), BlockType::Link);
-        assert_eq!(map_block_type("Media"), BlockType::Video);
-        assert_eq!(map_block_type("Attachment"), BlockType::File);
-        assert_eq!(map_block_type("Unknown"), BlockType::Link);
+        assert_eq!(frontmatter_type_of_arena_class("Image"), FrontmatterType::Image);
+        assert_eq!(frontmatter_type_of_arena_class("Text"), FrontmatterType::Article);
+        assert_eq!(frontmatter_type_of_arena_class("Link"), FrontmatterType::Link);
+        assert_eq!(frontmatter_type_of_arena_class("Media"), FrontmatterType::Video);
+        assert_eq!(frontmatter_type_of_arena_class("Attachment"), FrontmatterType::File);
+        assert_eq!(frontmatter_type_of_arena_class("Unknown"), FrontmatterType::Link);
     }
 }

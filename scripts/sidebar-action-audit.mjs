@@ -35,10 +35,10 @@ const vite = await startAuditVite([{
       const SELECTION=new URLSearchParams(location.search).has("selection");
       const GRAPH=new URLSearchParams(location.search).has("graph");
       if(SELECTION){
-        setCollectionMemberships([{block_id:7,tag:"alpha"},{block_id:8,tag:"alpha"},{block_id:7,tag:"gamma"}]);
+        setCollectionMemberships([{element_id:7,tag:"alpha"},{element_id:8,tag:"alpha"},{element_id:7,tag:"gamma"}]);
         setSelectedCards([{id:7,slug:"one"},{id:8,slug:"two"}]);
       }
-      window.hoverCard=()=>{setCollectionMemberships([{block_id:7,tag:"alpha"}]);setHoveredCard(7);};
+      window.hoverCard=()=>{setCollectionMemberships([{element_id:7,tag:"alpha"}]);setHoveredCard(7);};
       writeSidebarWidth((new URLSearchParams(location.search).get("width")??"600")+"px");
       function Fixture(){
         const [linked,setLinked]=React.useState(["alpha","gamma"]);

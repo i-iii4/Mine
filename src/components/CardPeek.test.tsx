@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createRef, useLayoutEffect } from "react";
-import type { LightBlock } from "@/types";
+import type { LightElement } from "@/types";
 import {
   CARD_PEEK_MARGIN_PX,
   CARD_PEEK_NUDGE_OFFSET_PX,
@@ -29,15 +29,15 @@ import { ViewToggleIcon } from "./ViewToggleIcon";
 
 // The card's collections are there as on every card the backend sends: its
 // menu's description names them the moment the menu opens.
-const block = { slug: "Cards/One", id: 1, collections: [] } as unknown as LightBlock;
+const block = { slug: "Cards/One", id: 1, collections: [] } as unknown as LightElement;
 
-function peek(props: Partial<CardPeekProps> & { block: LightBlock | null }) {
+function peek(props: Partial<CardPeekProps> & { block: LightElement | null }) {
   const area = document.createElement("main");
   document.body.append(area);
   const areaRef = createRef<HTMLElement>();
   Object.assign(areaRef, { current: area });
   const onClose = vi.fn();
-  const element = (next: Partial<CardPeekProps> & { block: LightBlock | null }) => (
+  const element = (next: Partial<CardPeekProps> & { block: LightElement | null }) => (
     <CardPeek
       opening={null}
       exit="return"
@@ -51,7 +51,7 @@ function peek(props: Partial<CardPeekProps> & { block: LightBlock | null }) {
     </CardPeek>
   );
   const view = render(element(props));
-  return { ...view, onClose, rerenderWith: (next: Partial<CardPeekProps> & { block: LightBlock | null }) => view.rerender(element(next)) };
+  return { ...view, onClose, rerenderWith: (next: Partial<CardPeekProps> & { block: LightElement | null }) => view.rerender(element(next)) };
 }
 
 const restored: CardPeekOpening = { sequence: 1, slug: block.slug, from: "elsewhere", restored: true };
@@ -996,7 +996,7 @@ describe("CardPeek", () => {
       try {
         run(80);
         view.rerenderWith(switched);
-        const other = { slug: "Cards/Two", id: 2 } as unknown as LightBlock;
+        const other = { slug: "Cards/Two", id: 2 } as unknown as LightElement;
         view.rerenderWith({ block: other, opening: { sequence: 2, slug: other.slug, from: "card", restored: false }, exit: "return" });
         expect(heard.every(({ cancel }) => cancel.mock.calls.length === 1)).toBe(true);
         expect(view.container.querySelector("[data-card-peek-switching]")).toBeNull();
@@ -1616,7 +1616,7 @@ describe("CardPeek", () => {
         run(8);
         act(() => heard[0]!.finish());
         view.rerenderWith({ block: null, opening: null });
-        const other = { slug: "Cards/Two", id: 2 } as unknown as LightBlock;
+        const other = { slug: "Cards/Two", id: 2 } as unknown as LightElement;
         view.rerenderWith({ block: other, opening: opening(2, other.slug) });
         expect(heard[2]!.animation.cancel).toHaveBeenCalled();
         expect(view.container.querySelectorAll("[data-card-peek-scrim]")).toHaveLength(1);
@@ -1724,7 +1724,7 @@ describe("CardPeek", () => {
 
   it("changes the card in place when another opens from it (О2)", () => {
     const view = peek({ block, opening: restored });
-    const other = { slug: "Cards/Two", id: 2 } as unknown as LightBlock;
+    const other = { slug: "Cards/Two", id: 2 } as unknown as LightElement;
     view.rerenderWith({ block: other, opening: restored });
     expect(view.getByTestId("content")).toHaveTextContent("Cards/Two");
     expect(view.container.querySelector("[data-card-peek-surface]")).not.toHaveAttribute("data-moving");

@@ -41,9 +41,9 @@ mod appkit {
     const ACTIVATION_PROHIBITED: isize = 2;
     /// `NSViewWidthSizable | NSViewHeightSizable`, as wry lays a page out.
     const FILLS_ITS_PARENT: usize = (1 << 1) | (1 << 4);
-    /// A preview's column and a dragged card's frame, in points.
+    /// A preview's column and a dragged element's frame, in points.
     const COLUMN: ScreenRect = ScreenRect { x: 736.0, y: 3.0, width: 284.0, height: 1124.0 };
-    const CARD: ScreenRect = ScreenRect { x: 420.0, y: 300.0, width: 284.0, height: 380.0 };
+    const ELEMENT: ScreenRect = ScreenRect { x: 420.0, y: 300.0, width: 284.0, height: 380.0 };
     /// The whole test takes about a second; one that hangs ends here.
     const DEADLINE: Duration = Duration::from_secs(60);
     /// How long the test waits for WebKit, a step of its run loop at a time.
@@ -175,7 +175,7 @@ mod appkit {
             &format!("dressing changed the window's class from {watched_class} to {}", class_name(window)),
         )?;
         takes(window, COLUMN, OutsideUse::Preview, PREVIEW_LEVEL)?;
-        takes(window, CARD, OutsideUse::Drag, DRAG_LEVEL)?;
+        takes(window, ELEMENT, OutsideUse::Drag, DRAG_LEVEL)?;
         takes(window, COLUMN, OutsideUse::Preview, PREVIEW_LEVEL)?;
         ensure(dressed(window).holds(), "the window lost its flags as it moved")?;
 

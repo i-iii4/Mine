@@ -26,7 +26,7 @@ import { setMotionLevel } from "@/test/motionLevel";
 import { MemoryRouter } from "react-router";
 import { isTauri } from "@tauri-apps/api/core";
 
-import type { ChannelDto, CollectionDeleted, DeleteBlockMedia, DeleteBlockOutcome, DeleteBlockPlan, DeleteBlocksOutcome, DeleteBlocksPlan, GridSnapshot, IndexedBlock, LightBlock, SidebarLayout, SidebarOverlay, TabBootstrap, TabLocation, TabView, TaxonomySnapshot, VaultOpenResult } from "@/types";
+import type { ChannelDto, CollectionDeleted, DeleteElementMedia, DeleteElementOutcome, DeleteElementPlan, DeleteElementsOutcome, DeleteElementsPlan, GridSnapshot, IndexedElement, LightElement, SidebarLayout, SidebarOverlay, TabBootstrap, TabLocation, TabView, TaxonomySnapshot, VaultOpenResult } from "@/types";
 import { App, AppWithVault } from "./App";
 import { GRAPH_COLLECTION_ENTRY_STORAGE_KEY, reloadGraphCollectionEntry } from "@/lib/graphCollectionEntry";
 import { APP_MAIN_MIN_WIDTH_PX, APP_MIN_WIDTH_PX } from "@/lib/appLayout";
@@ -36,7 +36,7 @@ import { indexedBlock as completeIndexedBlock, lightBlock } from "@/test/blocks"
 import { feedPatchOf } from "@/test/feedBackend";
 import { noteOwnFeedChange, takeOwnFeedChanges } from "@/lib/feedChanges";
 
-// The search overlay shares the list_grid_blocks command: recent mode passes
+// The search overlay shares the list_grid_elements command: recent mode passes
 // SEARCH_OVERLAY_RECENT_LIMIT without a query, query mode passes a query string
 // with SEARCH_OVERLAY_RESULT_LIMIT. Grid-load mocks must serve those calls
 // without asserting the grid-load contract (offset 0 / limit multiple of 200 /
@@ -58,12 +58,12 @@ function isSearchOverlayQuery(limit: number | undefined, query?: string): boolea
 }
 
 function gridSnapshot(
-  blocks: LightBlock[],
+  blocks: LightElement[],
   total = blocks.length,
   hasMore = false,
   generation = 1,
 ): GridSnapshot {
-  return { generation, blocks, total_blocks: total, has_more: hasMore };
+  return { generation, elements: blocks, total_elements: total, has_more: hasMore };
 }
 
 const commandMocks = vi.hoisted(() => ({
@@ -71,7 +71,7 @@ const commandMocks = vi.hoisted(() => ({
   // Unless a test says otherwise it answers from what the feed's reads
   // returned last (`shownFeed`), as the index would.
   readFeedChanges: vi.fn(),
-  shownFeed: { blocks: [] as LightBlock[], generation: 1 },
+  shownFeed: { blocks: [] as LightElement[], generation: 1 },
   getVaultPath: vi.fn<() => Promise<string | null>>(),
   openVault: vi.fn<(path: string) => Promise<VaultOpenResult>>(),
   startVaultSync: vi.fn<() => Promise<boolean>>(),
@@ -83,7 +83,7 @@ const commandMocks = vi.hoisted(() => ({
   // collection's tag (`undefined` on Everything and in an author's feed).
   gridPlaces: [] as TabLocation[],
   listCardAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
-  createBlock: vi.fn(async () => ({}) as IndexedBlock),
+  createBlock: vi.fn(async () => ({}) as IndexedElement),
   readClipboardPayload: vi.fn(async () => ({ kind: "empty" }) as const),
   listTaxonomySnapshot: vi.fn<() => Promise<TaxonomySnapshot>>(),
   createChannel: vi.fn<(tag: string) => Promise<ChannelDto>>(),
@@ -91,10 +91,10 @@ const commandMocks = vi.hoisted(() => ({
   moveCollection: vi.fn(async (_tag: string, _after: string | null) => undefined),
   renameBlockFile: vi.fn(),
   checkBlockRename: vi.fn(),
-  prepareDeleteBlock: vi.fn<(slug: string) => Promise<DeleteBlockPlan>>(),
-  deleteBlock: vi.fn<(slug: string, deleteUnusedMedia?: boolean, offeredMedia?: string[]) => Promise<DeleteBlockOutcome>>(),
-  prepareDeleteBlocks: vi.fn<(slugs: string[]) => Promise<DeleteBlocksPlan>>(),
-  deleteBlocks: vi.fn<(slugs: string[], deleteUnusedMedia: boolean, offeredMedia?: string[]) => Promise<DeleteBlocksOutcome>>(),
+  prepareDeleteBlock: vi.fn<(slug: string) => Promise<DeleteElementPlan>>(),
+  deleteBlock: vi.fn<(slug: string, deleteUnusedMedia?: boolean, offeredMedia?: string[]) => Promise<DeleteElementOutcome>>(),
+  prepareDeleteBlocks: vi.fn<(slugs: string[]) => Promise<DeleteElementsPlan>>(),
+  deleteBlocks: vi.fn<(slugs: string[], deleteUnusedMedia: boolean, offeredMedia?: string[]) => Promise<DeleteElementsOutcome>>(),
   deleteChannel: vi.fn<(tag: string) => Promise<CollectionDeleted>>(),
   mergeBlocks: vi.fn<(orderedSlugs: string[]) => Promise<unknown>>(),
   getBlock: vi.fn(),
@@ -185,7 +185,7 @@ vi.mock("@/lib/commands", () => ({
       : commandMocks.listGridBlocks(tag, offset, limit, order));
     if (grid) {
       commandMocks.shownFeed = {
-        blocks: offset ? [...commandMocks.shownFeed.blocks, ...grid.blocks] : grid.blocks,
+        blocks: offset ? [...commandMocks.shownFeed.blocks, ...grid.elements] : grid.elements,
         generation: grid.generation,
       };
     }
@@ -198,7 +198,7 @@ vi.mock("@/lib/commands", () => ({
     return {
       generation: grid.generation,
       search_generation: 1,
-      blocks: grid.blocks,
+      elements: grid.elements,
       has_more: grid.has_more,
       next_cursor: null,
       cursor_reset: false,
@@ -378,7 +378,7 @@ vi.mock("@/components/Grid", async () => {
     onRequestRename,
   }: {
     onMergeSelectedBlocks?: (orderedSlugs: string[]) => void | Promise<void>;
-    onRequestRename?: (block: LightBlock) => void;
+    onRequestRename?: (block: LightElement) => void;
     onBatchSetTag?: (slugs: string[], tag: string, connected: boolean) => void | Promise<unknown>;
     onToggleTag?: (slug: string, tag: string, hasTag: boolean) => void | Promise<unknown>;
     onCreateAndAssign?: (tag: string, blockSlug: string) => void | Promise<void>;
@@ -386,12 +386,12 @@ vi.mock("@/components/Grid", async () => {
     onDeleteSelectedBlocks?: (
       slugs: string[],
       deleteUnusedMedia: boolean,
-      offeredMedia: DeleteBlockMedia[],
+      offeredMedia: DeleteElementMedia[],
     ) => Promise<void>;
     restoreScrollAnchor?: { slug: string; offset_px: number } | null;
     onScrollAnchorRestored?: () => void;
     onScrollPositionChange?: (read: () => { slug: string; offset_px: number } | null) => void;
-    blocks: LightBlock[];
+    blocks: LightElement[];
     currentTag?: string;
     location?: TabLocation;
     routeSnapshotReady?: boolean;
@@ -400,7 +400,7 @@ vi.mock("@/components/Grid", async () => {
     restoreFocusSlug?: string | null;
     restoreFocusSequence?: number;
     thumbVersions?: ReadonlyMap<string, number>;
-    onBlockClick: (block: LightBlock) => void;
+    onBlockClick: (block: LightElement) => void;
     onGroupSelectionStart?: () => void;
     onSelectionCommandChange?: (clear: (() => void) | null) => void;
     onCardMenuShortcutChange?: (activate: (() => void) | null) => void;
@@ -575,10 +575,10 @@ vi.mock("@/components/Detail", () => ({
     onOpenAuthorFeed,
     onOpenImagePreview,
   }: {
-    block: LightBlock | IndexedBlock;
+    block: LightElement | IndexedElement;
     topChromeMode?: "classic" | "external";
     onClose: (options?: { byKey?: boolean }) => void;
-    onRequestRename: (block: LightBlock | IndexedBlock) => void;
+    onRequestRename: (block: LightElement | IndexedElement) => void;
     onRequestDelete: (slug: string) => void;
     onOpenAuthorFeed?: (author: string) => void;
     onOpenImagePreview?: (preview: { src: string; mediaRef: string | null; openedBy?: "pointer" | "keyboard" }) => void;
@@ -706,7 +706,7 @@ vi.mock("@/components/Sidebar", async () => {
     }: {
       isCreatingChannel?: boolean;
       isCreatingChannelByKey?: boolean;
-      onOpenCardMenu?: (block: LightBlock, point: { x: number; y: number }) => void;
+      onOpenCardMenu?: (block: LightElement, point: { x: number; y: number }) => void;
       keyboardFocusRowKey?: string | null;
       linkedBlockSlug?: string | null;
       linkedTags?: string[];
@@ -791,12 +791,12 @@ vi.mock("@/components/Sidebar", async () => {
   };
 });
 
-function block(id: number, slug: string): LightBlock {
+function block(id: number, slug: string): LightElement {
   return lightBlock({
     id,
     slug,
-    card_kind: "article",
-    block_type: "article",
+    element_kind: "article",
+    frontmatter_type: "article",
     title: slug,
     url: null,
     media_file: null,
@@ -815,7 +815,7 @@ function block(id: number, slug: string): LightBlock {
   });
 }
 
-function indexedBlock(id: number, slug: string, title = slug): IndexedBlock {
+function indexedBlock(id: number, slug: string, title = slug): IndexedElement {
   return completeIndexedBlock({
     ...block(id, slug),
     title,
@@ -930,7 +930,7 @@ describe("AppWithVault", () => {
       icon: null,
       position: 2,
       created_at: "2026-04-17T00:00:00Z",
-      block_count: 0,
+      element_count: 0,
     }));
     commandMocks.renameBlockFile.mockReset();
     commandMocks.checkBlockRename.mockResolvedValue(null);
@@ -969,7 +969,7 @@ describe("AppWithVault", () => {
           icon: null,
           position: 0,
           created_at: "2026-04-17T00:00:00Z",
-          block_count: 1,
+          element_count: 1,
         },
         {
           tag: "beta",
@@ -978,10 +978,10 @@ describe("AppWithVault", () => {
           icon: null,
           position: 1,
           created_at: "2026-04-17T00:00:00Z",
-          block_count: 1,
+          element_count: 1,
         },
       ],
-      total_blocks: 2,
+      total_elements: 2,
       memberships: [],
     });
   });
@@ -1004,7 +1004,7 @@ describe("AppWithVault", () => {
       generation: 1,
       tags: [],
       channels: [],
-      total_blocks: 1,
+      total_elements: 1,
       memberships: [],
     });
 
@@ -1071,7 +1071,7 @@ describe("AppWithVault", () => {
       generation: 1,
       tags: [],
       channels: [],
-      total_blocks: 1,
+      total_elements: 1,
       memberships: [],
     });
 
@@ -1335,10 +1335,10 @@ describe("AppWithVault", () => {
     expect(commandMocks.recordStartupMilestone).toHaveBeenCalledWith("first_route_committed");
     // The mocked grid paints no cards: the milestone waits for the real
     // grid's report (SPEC_AUDIT_FIXES.md, А8.2).
-    expect(commandMocks.recordStartupMilestone).not.toHaveBeenCalledWith("first_cards_painted");
+    expect(commandMocks.recordStartupMilestone).not.toHaveBeenCalledWith("first_elements_painted");
     reportCardsRendered();
     await waitFor(() => {
-      expect(commandMocks.recordStartupMilestone).toHaveBeenCalledWith("first_cards_painted");
+      expect(commandMocks.recordStartupMilestone).toHaveBeenCalledWith("first_elements_painted");
     });
     expect(commandMocks.recordStartupMilestone).toHaveBeenCalledWith("interactive");
     expect(commandMocks.recordStartupMilestone).toHaveBeenCalledWith("update_ready");
@@ -1484,14 +1484,14 @@ describe("AppWithVault", () => {
   it("loads the current route when navigation happens before the initial grid resolves", async () => {
     const allSnapshot: GridSnapshot = {
       generation: 1,
-      blocks: [block(1, "alpha-block"), block(2, "beta-block")],
-      total_blocks: 2,
+      elements: [block(1, "alpha-block"), block(2, "beta-block")],
+      total_elements: 2,
       has_more: false,
     };
     const alphaSnapshot: GridSnapshot = {
       generation: 1,
-      blocks: [block(1, "alpha-block")],
-      total_blocks: 1,
+      elements: [block(1, "alpha-block")],
+      total_elements: 1,
       has_more: false,
     };
     const allDeferred = deferred<GridSnapshot>();
@@ -2024,7 +2024,7 @@ describe("AppWithVault", () => {
           icon: null,
           position,
           created_at: "2026-04-17T00:00:00Z",
-          block_count: 1,
+          element_count: 1,
         }));
         return { generation: 1, tags: channels.map(({ tag }) => ({ tag, count: 1 })), channels };
       };
@@ -4386,7 +4386,7 @@ describe("AppWithVault", () => {
     }
 
     it("travels as the feed's card and connects it to the collection it is dropped on", async () => {
-      const read = deferred<IndexedBlock>();
+      const read = deferred<IndexedElement>();
       commandMocks.getBlock.mockImplementation(async (slug: string) => (
         slug === "gamma-card" ? read.promise : indexedBlock(1, slug, slug)
       ));
@@ -4427,7 +4427,7 @@ describe("AppWithVault", () => {
         { tag: "alpha", slug: "gamma-card" },
         { tag: "beta", slug: "delta-card" },
       ];
-      const read = deferred<IndexedBlock>();
+      const read = deferred<IndexedElement>();
       commandMocks.getBlock.mockImplementation(async (slug: string) => (
         slug === "gamma-card" ? read.promise : indexedBlock(8, slug, slug)
       ));
@@ -5649,10 +5649,10 @@ describe("AppWithVault", () => {
       let finishFirst!: () => void;
       commandMocks.readClipboardPayload.mockResolvedValue({ kind: "text", text: "A note" } as never);
       commandMocks.createBlock
-        .mockImplementationOnce(() => new Promise<IndexedBlock>((resolve) => {
-          finishFirst = () => resolve({} as IndexedBlock);
+        .mockImplementationOnce(() => new Promise<IndexedElement>((resolve) => {
+          finishFirst = () => resolve({} as IndexedElement);
         }))
-        .mockResolvedValueOnce({} as IndexedBlock);
+        .mockResolvedValueOnce({} as IndexedElement);
       await renderFeed();
 
       menuPaste();
@@ -5751,9 +5751,9 @@ describe("AppWithVault", () => {
           icon: null,
           position,
           created_at: "2026-04-17T00:00:00Z",
-          block_count: 1,
+          element_count: 1,
         })),
-        total_blocks: 2,
+        total_elements: 2,
         memberships: [],
       });
     }
@@ -5796,7 +5796,7 @@ describe("AppWithVault", () => {
         icon: null,
         position: 2,
         created_at: "2026-04-17T00:00:00Z",
-        block_count: 0,
+        element_count: 0,
       }));
       render(
         <MemoryRouter initialEntries={["/"]}>
@@ -6021,7 +6021,7 @@ describe("AppWithVault", () => {
           icon: null,
           position: 0,
           created_at: "2026-04-17T00:00:00Z",
-          block_count: 1,
+          element_count: 1,
         },
         {
           tag: "beta",
@@ -6030,10 +6030,10 @@ describe("AppWithVault", () => {
           icon: null,
           position: 1,
           created_at: "2026-04-17T00:00:00Z",
-          block_count: 9,
+          element_count: 9,
         },
       ],
-      total_blocks: 2,
+      total_elements: 2,
       memberships: [],
     });
 
@@ -6180,9 +6180,9 @@ describe("AppWithVault", () => {
   // User's decision of 11.10.2026: the window waits for its plan and opens at
   // its final width, never as a narrow "checking" window that widens.
   it("opens the delete window once its plan is here, at its final width", async () => {
-    let resolvePlan: (plan: DeleteBlockPlan) => void = () => {};
+    let resolvePlan: (plan: DeleteElementPlan) => void = () => {};
     commandMocks.prepareDeleteBlock.mockImplementation(
-      () => new Promise<DeleteBlockPlan>((resolve) => {
+      () => new Promise<DeleteElementPlan>((resolve) => {
         resolvePlan = resolve;
       }),
     );
@@ -6441,14 +6441,14 @@ describe("AppWithVault", () => {
     );
   });
 
-  it("updates the open detail when block:renamed arrives", async () => {
+  it("updates the open detail when element:renamed arrives", async () => {
     let renamed = false;
     commandMocks.listGridBlocks.mockImplementation(async () => ({
       generation: 1,
-      blocks: renamed
+      elements: renamed
         ? [{ ...block(1, "Renamed Alpha"), title: "Renamed Alpha" }]
         : [{ ...block(1, "alpha-block"), title: "Alpha Title" }],
-      total_blocks: 1,
+      total_elements: 1,
       has_more: false,
     }));
     commandMocks.getBlock.mockImplementation(async (slug: string) =>
@@ -6477,7 +6477,7 @@ describe("AppWithVault", () => {
     renamed = true;
     fireEvent(
       window,
-      new CustomEvent("block:renamed", {
+      new CustomEvent("element:renamed", {
         detail: {
           payload: {
             old_slug: "alpha-block",
@@ -6662,7 +6662,7 @@ describe("AppWithVault", () => {
 
     // The collections answer later: the feed's error is not theirs to clear.
     await act(async () => {
-      taxonomy.resolve({ generation: 2, tags: [], channels: [], total_blocks: 600, memberships: [] });
+      taxonomy.resolve({ generation: 2, tags: [], channels: [], total_elements: 600, memberships: [] });
       await taxonomy.promise;
     });
     expect(screen.getByText("Feed read failed")).toBeInTheDocument();
@@ -6956,8 +6956,8 @@ describe("AppWithVault", () => {
     vi.mocked(commands.firstCardMarkerPending).mockResolvedValue(true);
     commandMocks.listGridBlocks.mockImplementation(async () => ({
       generation: 1,
-      blocks: [],
-      total_blocks: 0,
+      elements: [],
+      total_elements: 0,
       has_more: false,
     }));
 
@@ -6972,7 +6972,7 @@ describe("AppWithVault", () => {
 
     fireEvent(
       window,
-      new CustomEvent("block:added", {
+      new CustomEvent("element:added", {
         detail: { payload: { slug: "Cards/First clip", tags: [], is_text: false } },
       }),
     );
@@ -6987,7 +6987,7 @@ describe("AppWithVault", () => {
     fireEvent.click(screen.getByLabelText("Dismiss"));
     fireEvent(
       window,
-      new CustomEvent("block:added", {
+      new CustomEvent("element:added", {
         detail: { payload: { slug: "Cards/Second clip", tags: [], is_text: false } },
       }),
     );
@@ -7000,8 +7000,8 @@ describe("AppWithVault", () => {
   it("bumps only the affected card's thumb version on thumb:updated without reloading the feed", async () => {
     commandMocks.listGridBlocks.mockImplementation(async () => ({
       generation: 1,
-      blocks: [block(1, "wide-clip")],
-      total_blocks: 1,
+      elements: [block(1, "wide-clip")],
+      total_elements: 1,
       has_more: false,
     }));
 
@@ -7042,8 +7042,8 @@ describe("AppWithVault", () => {
   it("does not bump the thumb version or reload the feed for a card outside the current feed", async () => {
     commandMocks.listGridBlocks.mockImplementation(async () => ({
       generation: 1,
-      blocks: [block(1, "visible-card")],
-      total_blocks: 1,
+      elements: [block(1, "visible-card")],
+      total_elements: 1,
       has_more: false,
     }));
 
@@ -7260,8 +7260,8 @@ describe("AppWithVault", () => {
   it("refreshes a loaded image once when thumb readiness supplies missing geometry", async () => {
     const initial = {
       ...block(1, "new-image"),
-      card_kind: "media" as const,
-      block_type: "image" as const,
+      element_kind: "media" as const,
+      frontmatter_type: "image" as const,
       media_file: "new-image.jpg",
       body: "",
     };
@@ -7278,8 +7278,8 @@ describe("AppWithVault", () => {
       gridRequest += 1;
       return {
         generation: gridRequest,
-        blocks: [current],
-        total_blocks: 1,
+        elements: [current],
+        total_elements: 1,
         has_more: false,
       };
     });
@@ -7319,7 +7319,7 @@ describe("AppWithVault", () => {
     const tabView = (overrides: Partial<TabView> = {}): TabView => ({
       location: { kind: "everything" },
       mode: "grid",
-      open_card: null,
+      open_element: null,
       scroll_anchor: null,
       collection_filter: "",
       ...overrides,
@@ -7358,7 +7358,7 @@ describe("AppWithVault", () => {
     it("returns to its place, mode, card, link mode and filter, read first (В40, В78)", async () => {
       const view = tabView({
         location: { kind: "collection", tag: "alpha" },
-        open_card: { slug: "alpha-block", title: "alpha-block" },
+        open_element: { slug: "alpha-block", title: "alpha-block" },
         collection_filter: "al",
       });
       const onRestored = vi.fn();
@@ -7402,7 +7402,7 @@ describe("AppWithVault", () => {
       ));
       const view = tabView({
         location: { kind: "collection", tag: "gone" },
-        open_card: { slug: "gone-card", title: "Gone card" },
+        open_element: { slug: "gone-card", title: "Gone card" },
         scroll_anchor: { slug: "gone-card", offset_px: 40 },
       });
       const onRestored = vi.fn();
@@ -7500,7 +7500,7 @@ describe("AppWithVault", () => {
         path: "/vault",
         renames: [
           { kind: "collection", from: "alpha", to: "alpha two" },
-          { kind: "card", from: "alpha-block", to: "alpha-renamed" },
+          { kind: "element", from: "alpha-block", to: "alpha-renamed" },
         ],
       });
 
@@ -7524,7 +7524,7 @@ describe("AppWithVault", () => {
         generation: 2,
         tags: [{ tag: "beta", count: 1 }],
         channels: [],
-        total_blocks: 2,
+        total_elements: 2,
         memberships: [],
       });
       send("vault-changed", { path: "/vault", renames: [] });
@@ -7717,7 +7717,7 @@ describe("AppWithVault", () => {
       await waitFor(() => {
         expect(commandMocks.reportTabView).toHaveBeenLastCalledWith(expect.objectContaining({
           location: { kind: "author", author: "@kotecinho" },
-          open_card: null,
+          open_element: null,
         }));
       }, { timeout: TAB_VIEW_REPORT_DEBOUNCE_MS * 8 });
       // The author's feed is in the history.
@@ -7743,7 +7743,7 @@ describe("AppWithVault", () => {
       fireEvent.click(screen.getByRole("button", { name: "Open alpha-block" }));
       await waitFor(() => {
         expect(commandMocks.reportTabView).toHaveBeenLastCalledWith(expect.objectContaining({
-          open_card: expect.objectContaining({ slug: "alpha-block", title: "alpha-block" }),
+          open_element: expect.objectContaining({ slug: "alpha-block", title: "alpha-block" }),
         }));
       }, { timeout: 2000 });
     });
@@ -7777,7 +7777,7 @@ describe("AppWithVault", () => {
       vi.useFakeTimers();
       try {
         send("vault-sync-progress", { path: "/vault", processed: 10, total: 643 });
-        send("block:added", { slug: "Cards/First clip", tags: [], is_text: false });
+        send("element:added", { slug: "Cards/First clip", tags: [], is_text: false });
         await act(async () => {
           await vi.advanceTimersByTimeAsync(INDEXING_NOTICE_DELAY_MS);
         });

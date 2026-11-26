@@ -31,7 +31,7 @@ const vite = await startAuditVite([{
         // Reject all other IPC explicitly.
         window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } }, invoke: async command => {
           if (command === "plugin:event|emit" || command === "plugin:event|emit_to") return;
-          if (command === "get_block") return { slug: "audit", content: "Text", tags: [] };
+          if (command === "get_element") return { slug: "audit", content: "Text", tags: [] };
           if (command === "start_window_drag") { window.dragCount = (window.dragCount || 0) + 1; return; }
           throw new Error("Unexpected fixture IPC: " + command);
         }};
@@ -51,7 +51,7 @@ const vite = await startAuditVite([{
           window.setDetail = setDetail;
           // A feed row: a LightBlock carries the collections the card is in,
           // which the card menu's Connect reads at its opening.
-          const block = { id: 1, slug: "audit", block_type: "article", card_kind: "article", display_title: "Audit", fallback_label: "Audit", saved_at: "2026-09-18T00:00:00Z", body: "Text", url: null, media_urls: null, author: null, collections: [] };
+          const block = { id: 1, slug: "audit", frontmatter_type: "article", element_kind: "article", display_title: "Audit", fallback_label: "Audit", saved_at: "2026-09-18T00:00:00Z", body: "Text", url: null, media_urls: null, author: null, collections: [] };
           const props = { ...secondaryProps, detailBlock: detail ? block : null, detailEntered: detail, onDetailClose: () => { window.closeCount = (window.closeCount || 0) + 1; } };
           return React.createElement(ChromeShell, null,
           React.createElement(ChromeRow, { as: "header", separator: "bottom", className: "bg-chrome" },

@@ -28,7 +28,7 @@ import { NODE } from "./syntax";
 export type LinkQuery =
   | { kind: "notes"; text: string }
   | { kind: "headings"; note: string; text: string }
-  | { kind: "blocks"; note: string; text: string };
+  | { kind: "obsidian_blocks"; note: string; text: string };
 
 /** One suggestion of the backend (`NoteLinkSuggestion`). */
 export interface LinkSuggestion {
@@ -121,7 +121,7 @@ export function wikilinkContext(state: EditorState, pos: number): WikilinkContex
   if (!note) return null;
   const rest = typed.slice(hash + 1);
   if (rest.startsWith("^")) {
-    return { open, end, keepsAlias, queryFrom: typedFrom + hash + 2, query: { kind: "blocks", note, text: rest.slice(1) } };
+    return { open, end, keepsAlias, queryFrom: typedFrom + hash + 2, query: { kind: "obsidian_blocks", note, text: rest.slice(1) } };
   }
   const lastHash = rest.lastIndexOf("#");
   const text = rest.slice(lastHash + 1);

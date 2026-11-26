@@ -1,4 +1,4 @@
-//! How long each step of one card merge took (SPEC_ELEMENT_MERGE.md, «Замер
+//! How long each step of one element merge took (SPEC_ELEMENT_MERGE.md, «Замер
 //! слияния»). A measurement only: it changes neither the order of the steps
 //! nor what they do. The command hands it back with its result, and the page
 //! writes one line of it to `Mine.log`, with its own steps up to the feed
@@ -22,35 +22,35 @@ pub enum MergeStep {
     Layout,
     /// The index brought up to the files of the whole space (Н5).
     IndexUpToFiles,
-    /// The merged cards' notes read and parsed.
+    /// The merged elements' notes read and parsed.
     ReadSources,
-    /// A free name for the merged card.
+    /// A free name for the merged element.
     MergedName,
     /// Every file path of the space, for the links that move.
     ScanSpaceFiles,
-    /// The merged card's text.
+    /// The merged element's text.
     Compose,
-    /// The notes that link a merged card, read and rewritten in memory.
+    /// The notes that link a merged element, read and rewritten in memory.
     ReferenceWrites,
     /// The watcher told to pass over the paths the merge writes.
     SuppressPaths,
     /// The writes staged next to their files.
     Stage,
-    /// The merged card's note written and the linking notes rewritten.
+    /// The merged element's note written and the linking notes rewritten.
     CommitWrites,
-    /// The merged cards' notes moved to the Trash.
+    /// The merged elements' notes moved to the Trash.
     CommitTrash,
     /// The index rows written and their transaction committed.
     CommitIndex,
     /// The copies kept for a rollback cleaned up.
     CommitFinalize,
-    /// The merged card's pictures made.
+    /// The merged element's pictures made.
     MergedPreview,
     /// The pictures of the notes whose links were rewritten made again.
     ReferencePreviews,
-    /// The merged cards' pictures and article audio removed.
+    /// The merged elements' pictures and article audio removed.
     SourcePictures,
-    /// The merged card read back from the index.
+    /// The merged element read back from the index.
     ReadMerged,
     /// The tabs of the space told of the change.
     Announce,
@@ -92,9 +92,9 @@ pub struct MergeStepTime {
 /// The steps one merge took, with the size of the merge.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, specta::Type)]
 pub struct MergeTiming {
-    /// The cards merged.
-    pub cards: u32,
-    /// The pictures the merged cards name: their `file` and `thumbnail`
+    /// The elements merged.
+    pub elements: u32,
+    /// The pictures the merged elements name: their `file` and `thumbnail`
     /// when those are images, and every image their bodies embed or link.
     pub pictures: u32,
     /// The steps run, in order; a step run twice adds up.

@@ -2,7 +2,7 @@
 //!
 //! Derived data (the index, previews, audio) is only ever removed in bulk once
 //! the space's own folder is proven to be there and to be the space that data
-//! belongs to. A renamed, moved or unmounted folder makes every card look
+//! belongs to. A renamed, moved or unmounted folder makes every element look
 //! deleted; without this guard a preview sweep on window focus erased the
 //! whole index and every preview of a space its user had merely renamed.
 //!

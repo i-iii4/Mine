@@ -56,5 +56,49 @@
   {
     "pattern": "\\bblock2::(?:Rc)?Block\\b|\\bRcBlock\\b",
     "reason": "замыкание Objective-C из крейта block2 (ЭН3)"
+  },
+  {
+    "pattern": "(?<![A-Za-z])block[ _-]?quotes?(?![a-z])",
+    "flags": "i",
+    "reason": "the block quote of Markdown (CommonMark) and pulldown-cmark's `Tag::BlockQuote` (ЭН3)"
+  },
+  {
+    "pattern": "\\bMetadataBlock(?:Kind)?\\b",
+    "reason": "pulldown-cmark's `Tag::MetadataBlock`, the frontmatter of Markdown (ЭН3)"
+  },
+  {
+    "pattern": "(?<![A-Za-z])block[ _-]?(?:scalars?|style)(?![a-z])",
+    "flags": "i",
+    "reason": "the block scalar and the block style of YAML (ЭН3)"
+  },
+  {
+    "pattern": "\\bWouldBlock\\b",
+    "reason": "std::io::ErrorKind::WouldBlock of Rust (ЭН3)"
+  },
+  {
+    "pattern": "(?<![A-Za-z0-9])(?:usingBlock|addOperationWithBlock)\\b|\\bblock2::DynBlock\\b",
+    "reason": "selectors of Objective-C that take a block, and block2's DynBlock (ЭН3)"
+  },
+  {
+    "pattern": "\\b_handleInsertFromCreditCardsCommand\\b",
+    "reason": "a selector of WebKit's own context menu (ЭН3)"
+  },
+  {
+    "pattern": "\\bblock-ids?\\b",
+    "reason": "the block id `^id` of Obsidian (ЭН3)"
+  },
+  {
+    "pattern": "\\bAre\\.na blocks?\\b",
+    "reason": "a block of Are.na named with its product (ЭН3)"
+  },
+  {
+    "pattern": "\\bmetadata\\.blocks\\(\\)|\\ballocated blocks\\b",
+    "reason": "the file system blocks of `std::os::unix::fs::MetadataExt::blocks` (ЭН3)"
+  },
+  {
+    "pattern": "^block2 = ",
+    "files": "Cargo\\.toml$",
+    "reason": "the crate block2 of Objective-C closures, a dependency (ЭН3)",
+    "flags": "m"
   }
 ]

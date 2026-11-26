@@ -1,10 +1,10 @@
-//! Which card rows the index wrote while a command ran.
+//! Which element rows the index wrote while a command ran.
 //!
 //! Contract: SPEC_INTEGRATION.md, «Список изменённых карточек». A command
-//! that changes a space names the cards it changed, so the tabs read those
+//! that changes a space names the elements it changed, so the tabs read those
 //! rows instead of the whole feed. The names come from the index itself:
 //! every connection opened through `storage::db` reports each row it writes
-//! to the tables a feed row is read from (`blocks`, `block_tags`,
+//! to the tables a feed row is read from (`elements`, `element_tags`,
 //! `channels`), and a recording collects what was written between its start
 //! and its end. No command lists its own writes, so none can leave one out.
 //!
@@ -23,27 +23,27 @@ use anyhow::Result;
 use rusqlite::hooks::Action;
 use rusqlite::Connection;
 
-/// The table of cards and collection pages as rows of the feed.
-const CARDS_TABLE: &str = "blocks";
-/// The links of cards to collections: a card's membership.
-const MEMBERSHIP_TABLE: &str = "block_tags";
-/// The table of collection pages: a card's collections are read through it.
+/// The table of elements and collection pages as rows of the feed.
+const ELEMENTS_TABLE: &str = "elements";
+/// The links of elements to collections: an element's membership.
+const MEMBERSHIP_TABLE: &str = "element_tags";
+/// The table of collection pages: an element's collections are read through it.
 const COLLECTIONS_TABLE: &str = "channels";
 /// Every table a row of the feed is read from (`grid_row_columns_sql`,
-/// `feed_place_sql` in `block_queries`): the card's own row with its preview,
+/// `feed_place_sql` in `element_queries`): the element's own row with its preview,
 /// its links to collections, and the collection pages that make a link a
 /// membership.
 #[cfg(test)]
-const FEED_TABLES: [&str; 3] = [CARDS_TABLE, MEMBERSHIP_TABLE, COLLECTIONS_TABLE];
+const FEED_TABLES: [&str; 3] = [ELEMENTS_TABLE, MEMBERSHIP_TABLE, COLLECTIONS_TABLE];
 
-/// How many cards a command names at most. Past it the recording stops
-/// keeping them and the cards are not known: the tabs read their feed in
+/// How many elements a command names at most. Past it the recording stops
+/// keeping them and the elements are not known: the tabs read their feed in
 /// full. A pass that writes thousands of rows while a command runs (the
 /// first index of a space, a pass over its files) then costs the recording
 /// nothing more.
 ///
 /// The number is from the partial read's speed (SPEC_STORAGE.md, «Замер
-/// частичного чтения», 15.11.2026): 500 named cards are read in 7.4 ms and
+/// частичного чтения», 15.11.2026): 500 named elements are read in 7.4 ms and
 /// 0.78 MB, a seventh of the 50 ms a change has to show in; 2 000 take 30 ms
 /// and 3.1 MB and leave the page less than half of that time.
 pub const FEED_CHANGE_LIMIT: usize = 500;
@@ -51,17 +51,17 @@ pub const FEED_CHANGE_LIMIT: usize = 500;
 /// What one recording has heard so far.
 #[derive(Default)]
 struct Written {
-    /// `blocks.id` of every card row inserted, updated or deleted.
-    cards: BTreeSet<i64>,
-    /// Row numbers of the `block_tags` rows inserted or updated: the index
+    /// `elements.id` of every element row inserted, updated or deleted.
+    elements: BTreeSet<i64>,
+    /// Row numbers of the `element_tags` rows inserted or updated: the index
     /// tells whose links they are. A deleted link is told by its row number
-    /// alone; the two places that delete links (`index::upsert_block`, the
-    /// membership backfill) and the cascade of a deleted card write the
-    /// card's own row in the same step, and the card is named by it.
+    /// alone; the two places that delete links (`index::upsert_element`, the
+    /// membership backfill) and the cascade of a deleted element write the
+    /// element's own row in the same step, and the element is named by it.
     links: BTreeSet<i64>,
     /// `channels.id` of every collection page that appeared.
     new_collections: BTreeSet<i64>,
-    /// The cards cannot be told. A collection page was changed or removed:
+    /// The elements cannot be told. A collection page was changed or removed:
     /// SQLite tells the row's number only, not what it held, so neither its
     /// former name nor whether its place moved is known. Or more rows were
     /// written than a command may name ([`FEED_CHANGE_LIMIT`]).
@@ -79,8 +79,8 @@ impl Written {
             return;
         }
         match table {
-            Table::Cards => {
-                self.cards.insert(row);
+            Table::Elements => {
+                self.elements.insert(row);
             }
             Table::Membership => {
                 if action != Action::SQLITE_DELETE {
@@ -95,12 +95,12 @@ impl Written {
                 }
             }
         }
-        if self.cards.len() + self.links.len() > FEED_CHANGE_LIMIT {
+        if self.elements.len() + self.links.len() > FEED_CHANGE_LIMIT {
             self.unknown = true;
         }
         if self.unknown {
-            // Nothing is kept past the point where the cards are not known.
-            self.cards = BTreeSet::new();
+            // Nothing is kept past the point where the elements are not known.
+            self.elements = BTreeSet::new();
             self.links = BTreeSet::new();
             self.new_collections = BTreeSet::new();
         }
@@ -109,7 +109,7 @@ impl Written {
 
 #[derive(Clone, Copy)]
 enum Table {
-    Cards,
+    Elements,
     Membership,
     Collections,
 }
@@ -136,7 +136,7 @@ impl Recordings {
 
 /// The recordings of this process. A write of any connection of any space
 /// reaches every open recording: what a recording names beyond its own
-/// command's writes costs a read of that card's row and breaks nothing.
+/// command's writes costs a read of that element's row and breaks nothing.
 static RECORDINGS: LazyLock<Recordings> = LazyLock::new(Recordings::default);
 
 /// Report every row `conn` writes to the open recordings. `storage::db`
@@ -152,7 +152,7 @@ fn note_write(table: &str, action: Action, row: i64) {
         return;
     }
     let table = match table {
-        CARDS_TABLE => Table::Cards,
+        ELEMENTS_TABLE => Table::Elements,
         MEMBERSHIP_TABLE => Table::Membership,
         COLLECTIONS_TABLE => Table::Collections,
         _ => return,
@@ -169,7 +169,7 @@ fn note_write(table: &str, action: Action, row: i64) {
     }
 }
 
-/// The card rows written to the index from [`FeedRecording::start`] until
+/// The element rows written to the index from [`FeedRecording::start`] until
 /// [`FeedRecording::finish`].
 pub struct FeedRecording {
     id: u64,
@@ -204,11 +204,11 @@ impl FeedRecording {
         let written = RECORDINGS.open().by_id.remove(&self.id).unwrap_or_default();
         if written.unknown {
             FeedWrites::Unknown
-        } else if written.cards.is_empty() && written.links.is_empty() && written.new_collections.is_empty() {
+        } else if written.elements.is_empty() && written.links.is_empty() && written.new_collections.is_empty() {
             FeedWrites::Nothing
         } else {
             FeedWrites::Rows(WrittenRows {
-                cards: written.cards,
+                elements: written.elements,
                 links: written.links,
                 collections: written.new_collections,
             })
@@ -220,67 +220,67 @@ impl FeedRecording {
 pub enum FeedWrites {
     /// No row of the feed's tables was written.
     Nothing,
-    /// Rows were written: the index tells which cards they are.
+    /// Rows were written: the index tells which elements they are.
     Rows(WrittenRows),
-    /// The cards cannot be told: a collection page was changed or removed,
+    /// The elements cannot be told: a collection page was changed or removed,
     /// or more rows were written than a command may name.
     Unknown,
 }
 
 /// The rows a recording heard written.
 pub struct WrittenRows {
-    cards: BTreeSet<i64>,
+    elements: BTreeSet<i64>,
     links: BTreeSet<i64>,
     collections: BTreeSet<i64>,
 }
 
 impl WrittenRows {
-    /// The cards, when the card rows written tell them all: no link and no
+    /// The elements, when the element rows written tell them all: no link and no
     /// collection page was written, so the index has nothing to add.
-    pub fn told_by_card_rows(&self) -> Option<Vec<i64>> {
+    pub fn told_by_element_rows(&self) -> Option<Vec<i64>> {
         (self.links.is_empty() && self.collections.is_empty())
-            .then(|| self.cards.iter().copied().collect())
+            .then(|| self.elements.iter().copied().collect())
     }
 
-    /// `blocks.id` of the cards the rows are, in order of id: every card row
-    /// inserted, updated or deleted, the cards whose links to collections
-    /// were written, and the cards that link a collection page that appeared
+    /// `elements.id` of the elements the rows are, in order of id: every element row
+    /// inserted, updated or deleted, the elements whose links to collections
+    /// were written, and the elements that link a collection page that appeared
     /// (they join it without a write of their own). `conn` reads whose the
     /// links are; `None` when they are more than a command may name
     /// ([`FEED_CHANGE_LIMIT`]).
-    pub fn cards(self, conn: &Connection) -> Result<Option<Vec<i64>>> {
-        let mut cards = self.cards;
+    pub fn elements(self, conn: &Connection) -> Result<Option<Vec<i64>>> {
+        let mut elements = self.elements;
         if !self.links.is_empty() {
             let links = serde_json::to_string(&self.links)?;
             let mut statement = conn.prepare(
-                "SELECT DISTINCT block_id FROM block_tags
+                "SELECT DISTINCT element_id FROM element_tags
                  WHERE rowid IN (SELECT value FROM json_each(?1))",
             )?;
-            for card in statement.query_map([links], |row| row.get::<_, i64>(0))? {
-                cards.insert(card?);
+            for element in statement.query_map([links], |row| row.get::<_, i64>(0))? {
+                elements.insert(element?);
             }
         }
         if !self.collections.is_empty() {
             let pages = serde_json::to_string(&self.collections)?;
             // A link names the page by its ref or by its path
             // (`collection_membership_join_sql`). One row past the limit
-            // tells that the cards are too many without reading them all.
+            // tells that the elements are too many without reading them all.
             let mut statement = conn.prepare(
-                "SELECT DISTINCT link.block_id
+                "SELECT DISTINCT link.element_id
                  FROM channels page
-                 JOIN block_tags link ON link.tag = page.tag OR link.tag = page.source_slug
+                 JOIN element_tags link ON link.tag = page.tag OR link.tag = page.source_slug
                  WHERE page.id IN (SELECT value FROM json_each(?1))
                  LIMIT ?2",
             )?;
             let limit = i64::try_from(FEED_CHANGE_LIMIT + 1)?;
-            for card in statement.query_map(rusqlite::params![pages, limit], |row| row.get::<_, i64>(0))? {
-                cards.insert(card?);
+            for element in statement.query_map(rusqlite::params![pages, limit], |row| row.get::<_, i64>(0))? {
+                elements.insert(element?);
             }
         }
-        if cards.len() > FEED_CHANGE_LIMIT {
+        if elements.len() > FEED_CHANGE_LIMIT {
             return Ok(None);
         }
-        Ok(Some(cards.into_iter().collect()))
+        Ok(Some(elements.into_iter().collect()))
     }
 }
 
@@ -294,15 +294,15 @@ impl Drop for FeedRecording {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::block::{Block, BlockType, DateTime, Frontmatter};
+    use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
     use crate::domain::channel::Channel;
     use crate::storage::{channel_index, db, index};
 
-    fn card(slug: &str, collections: &[&str]) -> Block {
-        Block {
+    fn element(slug: &str, collections: &[&str]) -> ElementFile {
+        ElementFile {
             slug: slug.to_string(),
             frontmatter: Frontmatter {
-                block_type: BlockType::Article,
+                frontmatter_type: FrontmatterType::Article,
                 title: None,
                 description: None,
                 url: None,
@@ -337,29 +337,29 @@ mod tests {
         }
     }
 
-    /// The cards a recording names, `None` when it cannot tell them.
+    /// The elements a recording names, `None` when it cannot tell them.
     fn named(recording: FeedRecording, conn: &Connection) -> Option<Vec<i64>> {
         match recording.finish() {
             FeedWrites::Nothing => Some(Vec::new()),
-            FeedWrites::Rows(rows) => rows.cards(conn).unwrap(),
+            FeedWrites::Rows(rows) => rows.elements(conn).unwrap(),
             FeedWrites::Unknown => None,
         }
     }
 
     fn id_of(conn: &Connection, slug: &str) -> i64 {
-        conn.query_row("SELECT id FROM blocks WHERE slug = ?1", [slug], |row| row.get(0))
+        conn.query_row("SELECT id FROM elements WHERE slug = ?1", [slug], |row| row.get(0))
             .unwrap()
     }
 
     /// The space's connections report their writes without being asked to:
     /// `storage::db` installs the listener on each one it opens.
     #[test]
-    fn a_recording_names_every_card_row_written() {
+    fn a_recording_names_every_element_row_written() {
         let conn = db::open_memory().unwrap();
-        index::upsert_block(&conn, &card("kept", &[]), None).unwrap();
-        index::upsert_block(&conn, &card("edited", &[]), None).unwrap();
-        index::upsert_block(&conn, &card("renamed", &[]), None).unwrap();
-        index::upsert_block(&conn, &card("removed", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("kept", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("edited", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("renamed", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("removed", &[]), None).unwrap();
         let (kept, edited, renamed, removed) = (
             id_of(&conn, "kept"),
             id_of(&conn, "edited"),
@@ -368,10 +368,10 @@ mod tests {
         );
 
         let recording = FeedRecording::start_on_this_thread();
-        index::upsert_block(&conn, &card("edited", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("edited", &[]), None).unwrap();
         index::rename_slug(&conn, "renamed", "renamed-again").unwrap();
-        index::remove_block(&conn, "removed").unwrap();
-        index::upsert_block(&conn, &card("created", &[]), None).unwrap();
+        index::remove_element(&conn, "removed").unwrap();
+        index::upsert_element(&conn, &element("created", &[]), None).unwrap();
         let named = named(recording, &conn).unwrap();
 
         let created = id_of(&conn, "created");
@@ -390,7 +390,7 @@ mod tests {
         let first = db::open_or_create(&path).unwrap();
         let second = db::open_or_create(&path).unwrap();
         let recording = FeedRecording::start_on_this_thread();
-        index::upsert_block(&second, &card("from-second", &[]), None).unwrap();
+        index::upsert_element(&second, &element("from-second", &[]), None).unwrap();
         let named = named(recording, &first).unwrap();
         assert!(named.contains(&id_of(&first, "from-second")));
     }
@@ -406,12 +406,12 @@ mod tests {
         std::thread::scope(|scope| {
             scope.spawn(|| {
                 let pooled = db::open_or_create(&path).unwrap();
-                index::upsert_block(&pooled, &card("from-the-pool", &[]), None).unwrap();
+                index::upsert_element(&pooled, &element("from-the-pool", &[]), None).unwrap();
             });
         });
         // Other tests write beside this one, so the list may hold more.
         let named = match recording.finish() {
-            FeedWrites::Rows(rows) => rows.cards(&conn).unwrap(),
+            FeedWrites::Rows(rows) => rows.elements(&conn).unwrap(),
             FeedWrites::Nothing => Some(Vec::new()),
             FeedWrites::Unknown => None,
         };
@@ -424,21 +424,21 @@ mod tests {
     #[test]
     fn a_recording_names_only_what_was_written_while_it_was_open() {
         let conn = db::open_memory().unwrap();
-        index::upsert_block(&conn, &card("before", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("before", &[]), None).unwrap();
         let recording = FeedRecording::start_on_this_thread();
         let named = named(recording, &conn).unwrap();
-        index::upsert_block(&conn, &card("after", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("after", &[]), None).unwrap();
         assert!(!named.contains(&id_of(&conn, "before")));
         assert!(!named.contains(&id_of(&conn, "after")));
     }
 
-    /// A collection page that appears names the cards that link it: they
+    /// A collection page that appears names the elements that link it: they
     /// become its members with no write of their own (К3).
     #[test]
-    fn a_new_collection_page_names_the_cards_that_link_it() {
+    fn a_new_collection_page_names_the_elements_that_link_it() {
         let conn = db::open_memory().unwrap();
-        index::upsert_block(&conn, &card("linking", &["Gamma"]), None).unwrap();
-        index::upsert_block(&conn, &card("other", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("linking", &["Gamma"]), None).unwrap();
+        index::upsert_element(&conn, &element("other", &[]), None).unwrap();
         let recording = FeedRecording::start_on_this_thread();
         channel_index::upsert_channel(&conn, &collection("Gamma", 0)).unwrap();
         let named = named(recording, &conn).unwrap();
@@ -447,7 +447,7 @@ mod tests {
     }
 
     /// A collection page changed or removed: SQLite tells the row's number
-    /// only, so the cards cannot be told and the feed is read in full.
+    /// only, so the elements cannot be told and the feed is read in full.
     #[test]
     fn a_changed_or_removed_collection_page_names_no_list() {
         let conn = db::open_memory().unwrap();
@@ -462,35 +462,35 @@ mod tests {
         assert_eq!(named(removed, &conn), None);
     }
 
-    /// A link to a collection written without the card's own row still names
-    /// the card: the index tells whose link it is.
+    /// A link to a collection written without the element's own row still names
+    /// the element: the index tells whose link it is.
     #[test]
-    fn a_written_link_names_its_card() {
+    fn a_written_link_names_its_element() {
         let conn = db::open_memory().unwrap();
-        index::upsert_block(&conn, &card("linked", &[]), None).unwrap();
-        index::upsert_block(&conn, &card("other", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("linked", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("other", &[]), None).unwrap();
         let linked = id_of(&conn, "linked");
         let recording = FeedRecording::start_on_this_thread();
-        conn.execute("INSERT INTO block_tags (block_id, tag) VALUES (?1, 'Alpha')", [linked])
+        conn.execute("INSERT INTO element_tags (element_id, tag) VALUES (?1, 'Alpha')", [linked])
             .unwrap();
         assert_eq!(named(recording, &conn), Some(vec![linked]));
     }
 
-    /// The two places that delete links write the card's row in the same
-    /// step, so a card whose links were only removed is named: a card
-    /// written without its collections (`index::upsert_block`) and the
+    /// The two places that delete links write the element's row in the same
+    /// step, so an element whose links were only removed is named: an element
+    /// written without its collections (`index::upsert_element`) and the
     /// membership backfill.
     #[test]
-    fn a_card_whose_links_were_removed_is_named() {
+    fn an_element_whose_links_were_removed_is_named() {
         let conn = db::open_memory().unwrap();
         channel_index::upsert_channel(&conn, &collection("Alpha", 1)).unwrap();
-        index::upsert_block(&conn, &card("member", &["Alpha"]), None).unwrap();
+        index::upsert_element(&conn, &element("member", &["Alpha"]), None).unwrap();
         let member = id_of(&conn, "member");
         let recording = FeedRecording::start_on_this_thread();
-        index::upsert_block(&conn, &card("member", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("member", &[]), None).unwrap();
         assert_eq!(named(recording, &conn), Some(vec![member]));
         let links: i64 = conn
-            .query_row("SELECT COUNT(*) FROM block_tags WHERE block_id = ?1", [member], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM element_tags WHERE element_id = ?1", [member], |row| row.get(0))
             .unwrap();
         assert_eq!(links, 0);
     }
@@ -504,13 +504,13 @@ mod tests {
         let recording = FeedRecording::start_on_this_thread();
         conn.execute_batch("BEGIN").unwrap();
         for index in 0..=FEED_CHANGE_LIMIT {
-            index::upsert_block(&conn, &card(&format!("card-{index}"), &[]), None).unwrap();
+            index::upsert_element(&conn, &element(&format!("element-{index}"), &[]), None).unwrap();
         }
         conn.execute_batch("COMMIT").unwrap();
         let kept = {
             let open = RECORDINGS.open();
             let written = &open.by_id[&recording.id];
-            (written.unknown, written.cards.len(), written.links.len())
+            (written.unknown, written.elements.len(), written.links.len())
         };
         assert_eq!(kept, (true, 0, 0));
         assert_eq!(named(recording, &conn), None);
@@ -519,19 +519,19 @@ mod tests {
         let conn = db::open_memory().unwrap();
         let recording = FeedRecording::start_on_this_thread();
         for index in 0..FEED_CHANGE_LIMIT {
-            index::upsert_block(&conn, &card(&format!("card-{index}"), &[]), None).unwrap();
+            index::upsert_element(&conn, &element(&format!("element-{index}"), &[]), None).unwrap();
         }
-        assert_eq!(named(recording, &conn).map(|cards| cards.len()), Some(FEED_CHANGE_LIMIT));
+        assert_eq!(named(recording, &conn).map(|elements| elements.len()), Some(FEED_CHANGE_LIMIT));
     }
 
-    /// A new collection page that more cards link than a command may name
+    /// A new collection page that more elements link than a command may name
     /// names no list.
     #[test]
-    fn a_new_collection_page_with_too_many_cards_names_no_list() {
+    fn a_new_collection_page_with_too_many_elements_names_no_list() {
         let conn = db::open_memory().unwrap();
         conn.execute_batch("BEGIN").unwrap();
         for index in 0..=FEED_CHANGE_LIMIT {
-            index::upsert_block(&conn, &card(&format!("card-{index}"), &["Gamma"]), None).unwrap();
+            index::upsert_element(&conn, &element(&format!("element-{index}"), &["Gamma"]), None).unwrap();
         }
         conn.execute_batch("COMMIT").unwrap();
         let recording = FeedRecording::start_on_this_thread();
@@ -547,11 +547,11 @@ mod tests {
     #[test]
     fn a_delete_of_every_row_is_heard_row_by_row() {
         let conn = db::open_memory().unwrap();
-        index::upsert_block(&conn, &card("one", &["Alpha"]), None).unwrap();
-        index::upsert_block(&conn, &card("two", &[]), None).unwrap();
+        index::upsert_element(&conn, &element("one", &["Alpha"]), None).unwrap();
+        index::upsert_element(&conn, &element("two", &[]), None).unwrap();
         let (one, two) = (id_of(&conn, "one"), id_of(&conn, "two"));
         let recording = FeedRecording::start_on_this_thread();
-        conn.execute("DELETE FROM blocks", []).unwrap();
+        conn.execute("DELETE FROM elements", []).unwrap();
         assert_eq!(named(recording, &conn), Some(vec![one, two]));
 
         for table in FEED_TABLES {
@@ -625,15 +625,15 @@ mod tests {
     }
 
     /// A deleted or retagged link is told by its row number alone, so the
-    /// card is named only through its own row: the statements that delete or
-    /// update links are the two that write the card's row in the same step.
+    /// element is named only through its own row: the statements that delete or
+    /// update links are the two that write the element's row in the same step.
     /// A new one fails here and is to be checked for the same.
     #[test]
-    fn links_are_deleted_only_where_the_card_row_is_written() {
+    fn links_are_deleted_only_where_the_element_row_is_written() {
         let mut places = Vec::new();
         for (path, text) in production_sources() {
             let upper = text.to_uppercase();
-            let count = upper.matches("DELETE FROM BLOCK_TAGS").count() + upper.matches("UPDATE BLOCK_TAGS").count();
+            let count = upper.matches("DELETE FROM ELEMENT_TAGS").count() + upper.matches("UPDATE ELEMENT_TAGS").count();
             if count > 0 {
                 places.push((path.rsplit("/src/").next().unwrap().to_string(), count));
             }

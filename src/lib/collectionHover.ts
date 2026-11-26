@@ -7,7 +7,7 @@
 // ones whose answer changes render again.
 
 import { useSyncExternalStore } from "react";
-import type { BlockCollection } from "@/types";
+import type { ElementCollection } from "@/types";
 
 /** Row key of the Everything row: every card is in it. */
 export const EVERYTHING_ROW_KEY = "all";
@@ -68,10 +68,10 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** Replace the membership pairs; they arrive with every taxonomy snapshot. */
-export function setCollectionMemberships(pairs: readonly BlockCollection[]): void {
+export function setCollectionMemberships(pairs: readonly ElementCollection[]): void {
   const byBlock = new Map<number, Set<string>>();
   const byTag = new Map<string, Set<number>>();
-  for (const { block_id: blockId, tag } of pairs) {
+  for (const { element_id: blockId, tag } of pairs) {
     let tags = byBlock.get(blockId);
     if (!tags) byBlock.set(blockId, (tags = new Set()));
     tags.add(tag);

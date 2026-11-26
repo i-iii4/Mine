@@ -141,7 +141,7 @@
     }
   },
   {
-    "name": "foreign existing card conflicts",
+    "name": "foreign existing element conflicts",
     "command": {
       "op": "advance",
       "phase": "prepared",
@@ -799,10 +799,10 @@
     }
   },
   {
-    "name": "card file role: the picture of a video is its thumbnail",
+    "name": "element picture role: the picture of a video is its thumbnail",
     "command": {
-      "op": "card_file_role",
-      "block_type": "video",
+      "op": "element_picture_role",
+      "frontmatter_type": "video",
       "extension": "jpg"
     },
     "expected": {
@@ -811,10 +811,10 @@
     }
   },
   {
-    "name": "card file role: the picture of a link is its file",
+    "name": "element picture role: the picture of a link is its file",
     "command": {
-      "op": "card_file_role",
-      "block_type": "link",
+      "op": "element_picture_role",
+      "frontmatter_type": "link",
       "extension": "jpg"
     },
     "expected": {

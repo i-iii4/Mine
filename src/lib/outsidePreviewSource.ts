@@ -28,8 +28,8 @@ import type {
   HoverPreviewTarget,
 } from "./hoverPreviewPresenter";
 import type {
-  IndexedBlock,
-  LightBlock,
+  IndexedElement,
+  LightElement,
   OutsideCloseReason,
   OutsideLook,
   OutsideSourceMessage,
@@ -96,8 +96,8 @@ export function outsideLook(vaultPath: string, thumbsRootPath: string | null): O
 }
 
 /** A card as the outside window draws it: the feed's record of it. */
-export function outsideCardContent(block: LightBlock | IndexedBlock, thumbVersion: number | null = null): PreviewContent {
-  return { kind: "card", block: "related_notes" in block ? lightBlockFromIndexed(block) : block, thumb_version: thumbVersion };
+export function outsideCardContent(block: LightElement | IndexedElement, thumbVersion: number | null = null): PreviewContent {
+  return { kind: "element", element: "related_notes" in block ? lightBlockFromIndexed(block) : block, thumb_version: thumbVersion };
 }
 
 /** A collection's window as the outside window draws it (С7.12). */
@@ -108,7 +108,7 @@ export function outsideCollectionContent(content: CollectionPreviewContent): Pre
       row_key: content.rowKey,
       name: content.name,
       count: content.count,
-      cards: content.cards.map((card) => ({ slug: card.slug ?? null, url: card.url, text: card.text, has_thumb: card.hasThumb })),
+      elements: content.cards.map((card) => ({ slug: card.slug ?? null, url: card.url, text: card.text, has_thumb: card.hasThumb })),
       placeholders: content.placeholders,
     },
   };

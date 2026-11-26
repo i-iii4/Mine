@@ -1,5 +1,5 @@
 // The hash of a body as the core computes it (`compute_body_hash`,
-// mine-core/src/domain/block.rs): the first 8 bytes of the SHA-256 of its
+// mine-core/src/domain/element.rs): the first 8 bytes of the SHA-256 of its
 // UTF-8 bytes, as 16 hexadecimal digits. The editor names the body a
 // selection was made in by it (SPEC_EDITING.md, Л11.2): the backend writes
 // the session's edits before it reads the note, so the file then holds that

@@ -653,7 +653,7 @@ fn separate_stem(name: &str, version: &ConflictVersion) -> String {
         Some(minute) => format!("{name} ({device} {minute})"),
         None => format!("{name} ({device})"),
     };
-    mine_core::domain::block::suggest_slug(Some(&raw), None)
+    mine_core::domain::element::suggest_slug(Some(&raw), None)
 }
 
 /// The separate note of `folder` an earlier resolution wrote for a version
