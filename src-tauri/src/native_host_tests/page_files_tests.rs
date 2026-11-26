@@ -34,14 +34,14 @@ fn saved(vault: &VaultLayout, request: serde_json::Value) -> serde_json::Value {
 
 fn article(id: &str, body: &str, browser_files: serde_json::Value) -> serde_json::Value {
     serde_json::json!({
-        "operation_id": id, "block_type": "article", "url": "https://shop.b8.test/a",
+        "operation_id": id, "frontmatter_type": "article", "url": "https://shop.b8.test/a",
         "body": body, "tags": [], "browser_files": browser_files,
     })
 }
 
 fn element(id: &str, frontmatter_type: &str, image_url: &str, browser_files: serde_json::Value) -> serde_json::Value {
     serde_json::json!({
-        "operation_id": id, "block_type": frontmatter_type, "url": "https://shop.b8.test/a",
+        "operation_id": id, "frontmatter_type": frontmatter_type, "url": "https://shop.b8.test/a",
         "title": format!("Element {id}"), "body": "# Element", "tags": [], "image_url": image_url,
         "browser_files": browser_files,
     })
@@ -519,7 +519,7 @@ fn an_element_file_renamed_by_its_content_releases_its_upload() {
 
     let screenshot = uploaded(&vault, "shot.jpg", "image/jpeg", avif);
     let response = saved(&vault, serde_json::json!({
-        "operation_id": "b9-shot", "block_type": "image", "url": "https://shop.b8.test/shot", "title": "Shot",
+        "operation_id": "b9-shot", "frontmatter_type": "image", "url": "https://shop.b8.test/shot", "title": "Shot",
         "body": "", "tags": [], "pre_uploaded_id": screenshot,
     }));
     assert_eq!(response["outcome"], "committed", "{response}");
@@ -793,18 +793,21 @@ fn a_poster_nobody_got_has_its_line() {
 
 /// Б9: a request without `browser_files` keeps the fingerprint it had before the
 /// field: this value was computed by the helper of 06.11.2026 without the field.
+/// That helper spoke the names of protocol 1, and a receipt with the value
+/// still names this request (SPEC_ELEMENT_NAMING.md, ЭН5.3).
 #[test]
 fn an_old_request_keeps_its_fingerprint() {
     let p: SaveElementParams = serde_json::from_value(serde_json::json!({
-        "block_type": "article", "url": "https://shop.test/a", "body": "# A\n\n![p](https://cdn.test/a.jpg)",
+        "frontmatter_type": "article", "url": "https://shop.test/a", "body": "# A\n\n![p](https://cdn.test/a.jpg)",
         "tags": [], "image_url": "https://cdn.test/og.jpg",
         "video_posters": [{ "video_url": "https://cdn.test/v.mp4", "poster_url": "https://cdn.test/p.jpg" }],
     }))
     .unwrap();
-    assert_eq!(
-        fingerprint_capture(&p, "binding-1"),
-        "69406222b5f219cb669fde7a62fa7a83e322ab634f47e7636fead4acc83d300b"
-    );
+    assert!(fingerprint_of_capture(
+        "69406222b5f219cb669fde7a62fa7a83e322ab634f47e7636fead4acc83d300b",
+        &p,
+        "binding-1"
+    ));
     let stored = serde_json::to_value(&p).unwrap();
     assert!(stored.get("browser_files").is_none(), "{stored}");
 }

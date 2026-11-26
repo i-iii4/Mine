@@ -28,9 +28,9 @@ const vite = await startAuditVite([{
       import "/src/styles/global.css";
       const noop=()=>{};
       const TAGS=[{tag:"alpha",count:18},{tag:"beta",count:7},{tag:"gamma",count:3}];
-      // A card open, the rows' buttons at work; ?feed, none open.
+      // An element open, the rows' buttons at work; ?feed, none open.
       const FEED=new URLSearchParams(location.search).has("feed");
-      // In the feed with cards selected, the rows edit the selection (С6): alpha holds
+      // In the feed with elements selected, the rows edit the selection (С6): alpha holds
       // both of them, gamma one.
       const SELECTION=new URLSearchParams(location.search).has("selection");
       const GRAPH=new URLSearchParams(location.search).has("graph");
@@ -38,7 +38,7 @@ const vite = await startAuditVite([{
         setCollectionMemberships([{element_id:7,tag:"alpha"},{element_id:8,tag:"alpha"},{element_id:7,tag:"gamma"}]);
         setSelectedElements([{id:7,slug:"one"},{id:8,slug:"two"}]);
       }
-      window.hoverCard=()=>{setCollectionMemberships([{element_id:7,tag:"alpha"}]);setHoveredElement(7);};
+      window.hoverElement=()=>{setCollectionMemberships([{element_id:7,tag:"alpha"}]);setHoveredElement(7);};
       writeSidebarWidth((new URLSearchParams(location.search).get("width")??"600")+"px");
       function Fixture(){
         const [linked,setLinked]=React.useState(["alpha","gamma"]);
@@ -232,7 +232,7 @@ async function eitherPart() {
   };
   try {
     for (const [look, width] of [["contents", 320], ["table", 600]]) {
-      // A card open: alpha current and connected, gamma connected, beta neither.
+      // An element open: alpha current and connected, gamma connected, beta neither.
       const page = await opened(look, width, "");
       const rest = {
         current: await read(page, "tag:alpha"),
@@ -344,7 +344,7 @@ async function eitherPart() {
       // flip under a pointer that crosses it slowly.
       for (const query of ["", "&feed&selection"]) {
         const page = await opened(look, width, query);
-        const where = query ? "a selection" : "a card open";
+        const where = query ? "a selection" : "an element open";
         const rows = await page.evaluate(() => [...document.querySelectorAll("[data-sidebar-row]")]
           .filter((row) => row.querySelector("[data-sidebar-link-action]"))
           .map((row) => {
@@ -393,7 +393,7 @@ async function eitherPart() {
 
 /** Under the keyboard's focus nothing moves (SPEC_KEYBOARD.md, М5; user's decision of
  *  07.11.2026): measured in the first frame after a key, by the page itself. The name lights
- *  in the feed and on the graph, and stays quiet over an open card. */
+ *  in the feed and on the graph, and stays quiet over an open element. */
 async function keyboardAtOnce() {
   const engine = await webkit.launch({ headless: true });
   const opened = async (look, query) => {
@@ -435,7 +435,7 @@ async function keyboardAtOnce() {
   const step = (page, key, rows) => page.evaluate(([keyName, rowKeys]) => window.firstFrame(keyName, rowKeys), [key, rows]);
   try {
     for (const look of ["contents", "table"]) {
-      // A card open: the button answers at once, and the name stays quiet.
+      // An element open: the button answers at once, and the name stays quiet.
       const page = await opened(look, "");
       const rest = await page.evaluate(() => ["tag:alpha", "tag:beta", "tag:gamma"].map((key) => window.readRow(key)));
       const muted = rest[1].name;
@@ -451,8 +451,8 @@ async function keyboardAtOnce() {
       still(seen, "on an arrow step");
       assert.equal(seen["tag:alpha"].label, "Connected", `${look}: the word it left is back at once`);
       assert.equal(seen["tag:beta"].label, "Connect", `${look}: the word it reached is there at once`);
-      assert.equal(seen["tag:beta"].name, muted, `${look}: a card open, the name stays quiet`);
-      assert.equal(seen["tag:beta"].plate, true, `${look}: a card open, the plate is there`);
+      assert.equal(seen["tag:beta"].name, muted, `${look}: an element open, the name stays quiet`);
+      assert.equal(seen["tag:beta"].plate, true, `${look}: an element open, the plate is there`);
       if (look === "contents") {
         assert.equal(seen["tag:beta"].mark, "1", "contents: the mark is in place at once");
         assert.equal(seen["tag:alpha"].mark, "0", "contents: the mark it left is gone at once");
@@ -720,11 +720,11 @@ try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
     await page.goto(new URL(`${route}?feed`, vite.origin).href);
     await page.waitForSelector(rowOf("tag:alpha"), { timeout: COLD_START_MS });
-    await page.evaluate(() => window.hoverCard());
+    await page.evaluate(() => window.hoverElement());
     await page.mouse.move(900, 650);
     await settle(page);
     const rest = await measure(page, "tag:alpha");
-    assert.equal(rest.shown, 1, "the row of the card under the keyboard shows Connected at rest");
+    assert.equal(rest.shown, 1, "the row of the element under the keyboard shows Connected at rest");
     assert.equal(rest.plate, false);
 
     await page.evaluate(() => window.keyboardFocus.enter());
@@ -748,7 +748,7 @@ try {
     await page.close();
   }
 
-  // Over an open card Enter presses the button, and the focused row shows it exactly
+  // Over an open element Enter presses the button, and the focused row shows it exactly
   // as under the pointer, the plate under it changing nothing (М5).
   {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
@@ -826,7 +826,7 @@ try {
       assert.equal(focused.text, rest.text, "the name is no brighter");
       assert.deepEqual(geometry(focused), geometry(rest), "nothing moves as the focus arrives");
       await leave();
-      console.log(`PASS a card open: ${label} under the keyboard's focus has the pointer's state and place`);
+      console.log(`PASS an element open: ${label} under the keyboard's focus has the pointer's state and place`);
     }
 
     // Enter toggles and the button follows at once, the focus staying.
@@ -839,7 +839,7 @@ try {
     await page.waitForFunction((selector) => window.shownLabel(document.querySelector(selector).querySelector("[data-sidebar-link-action]")) === "Connect", rowOf("tag:beta"));
     assert.equal(await page.evaluate(() => window.keyboardFocus.rowKey), "tag:beta");
     await leave();
-    console.log("PASS a card open: Enter toggles, the button follows, the focus stays");
+    console.log("PASS an element open: Enter toggles, the button follows, the focus stays");
 
     // Everything's row keeps its Connected, and Enter does nothing there.
     await focusOn("all");
@@ -847,9 +847,9 @@ try {
     await page.keyboard.press("Enter");
     assert.equal(await page.evaluate(() => window.keyboardFocus.rowKey), "all");
     await leave();
-    console.log("PASS a card open: Everything keeps Connected, and Enter does nothing");
+    console.log("PASS an element open: Everything keeps Connected, and Enter does nothing");
 
-    // With a card open only the current collection's row stays bright at rest; the
+    // With an element open only the current collection's row stays bright at rest; the
     // other connected rows are muted on the same button, and the pointer brightens them
     // (SPEC_ELEMENT_STATES.md, С7.10).
     const colours = (key) => page.evaluate((selector) => {
@@ -884,7 +884,7 @@ try {
     assert.equal(other.label, "Connected");
     assert.equal(other.connected, plain.name, "its Connected is muted by the same token");
     assert.deepEqual(other.fill, current.fill, "the button's fill, line, radius and size do not change");
-    console.log("PASS a card open: the current row bright, another connected row muted on the same button");
+    console.log("PASS an element open: the current row bright, another connected row muted on the same button");
 
     const button = await page.locator(`${rowOf("tag:gamma")} [data-sidebar-link-action]`).boundingBox();
     await page.mouse.move(button.x + button.width / 2 - 2, button.y + button.height / 2);
@@ -901,7 +901,7 @@ try {
       "the same hover look as the current row's",
     );
     assert.deepEqual(await colours("tag:gamma"), other, "and muted again as the pointer leaves");
-    console.log("PASS a card open: that row's button answers the pointer, and is muted again after it");
+    console.log("PASS an element open: that row's button answers the pointer, and is muted again after it");
 
     await focusOn("tag:gamma");
     const focusedOther = await colours("tag:gamma");
@@ -910,7 +910,7 @@ try {
     await focusOn("tag:alpha");
     assert.equal((await colours("tag:alpha")).name, current.name, "the current row stays bright under it");
     await leave();
-    console.log("PASS a card open: the keyboard's focus keeps the same colours");
+    console.log("PASS an element open: the keyboard's focus keeps the same colours");
 
     // Other rows, and the pointer's plate-less row, stay as they are.
     const beta = await page.locator(rowOf("tag:beta")).boundingBox();

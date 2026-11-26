@@ -1,7 +1,22 @@
 //! Baseline save compatibility, independent of app versions and index schemas.
 
 /// The B0 save protocol remains supported across ordinary component updates.
-pub const BASE_SAVE_PROTOCOL: u32 = 1;
+pub const BASE_SAVE_PROTOCOL: u32 = mine_core::legacy_names::SAVE_PROTOCOL_1;
+/// The save protocol of this build: protocol 1 with the new names of an
+/// element, `save_element` and `frontmatter_type` (SPEC_ELEMENT_NAMING.md,
+/// ЭН5.3).
+pub const SAVE_PROTOCOL: u32 = mine_core::legacy_names::SAVE_PROTOCOL_2;
+
+/// The save protocols this build speaks: protocol 1 too while the transition
+/// term lasts, for an extension the browser has not reloaded (ЭН6.3).
+#[must_use]
+pub fn save_protocols() -> Vec<u32> {
+    if mine_core::legacy_names::TRANSITION_OPEN {
+        vec![BASE_SAVE_PROTOCOL, SAVE_PROTOCOL]
+    } else {
+        vec![SAVE_PROTOCOL]
+    }
+}
 /// Capabilities needed to preserve save identity after a lost response.
 pub const BASE_SAVE_CAPABILITIES: &[&str] = &["save_operation_v1", "operation_lookup_v1"];
 
@@ -126,7 +141,11 @@ pub enum ProtocolError {
 /// Absent fields retain the existing baseline sender contract during transition.
 pub fn validate_save_request(params: &serde_json::Value) -> Result<(), ProtocolError> {
     if let Some(protocol) = params.get("save_protocol") {
-        if protocol.as_u64() != Some(u64::from(BASE_SAVE_PROTOCOL)) {
+        let known = protocol
+            .as_u64()
+            .and_then(|value| u32::try_from(value).ok())
+            .is_some_and(|value| save_protocols().contains(&value));
+        if !known {
             return Err(ProtocolError::UnsupportedProtocol);
         }
     }
@@ -158,6 +177,8 @@ mod tests {
             "required_capabilities": ["save_operation_v1", "operation_lookup_v1"]
         }))
         .is_ok());
+        assert!(validate_save_request(&serde_json::json!({ "save_protocol": 2 })).is_ok());
+        assert_eq!(save_protocols(), vec![1, 2]);
     }
 
     /// Е2.22: a program of another build than the app says so; the same
@@ -200,7 +221,7 @@ mod tests {
     #[test]
     fn unknown_protocol_or_required_capability_is_rejected() {
         for request in [
-            serde_json::json!({"save_protocol": 2}),
+            serde_json::json!({"save_protocol": 3}),
             serde_json::json!({"save_protocol": "1"}),
             serde_json::json!({"required_capabilities": ["future_save"]}),
             serde_json::json!({"required_capabilities": [null]}),

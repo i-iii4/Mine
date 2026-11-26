@@ -5,7 +5,7 @@
 // the backend a stand-in that counts `list_channel_previews` and answers
 // through a JSON body as the IPC does, the pictures 64 px from this server.
 //
-// The drag: Everything with 1000 cards and 40 collections of 100, in the
+// The drag: Everything with 1000 elements and 40 collections of 100, in the
 // light and the dark theme, the edge from 280 px to 2170 px and back, 8 px
 // and 72 px a frame, each variant twice. From the press to the release no
 // read; in every frame every strip holds exactly min(N(W), its list) tiles
@@ -17,7 +17,7 @@
 // variant no picture asked of the server; at rest at the widest as many
 // tiles as the rows hold.
 //
-// The full read (ЛМ6): 10 000 cards and 100 collections of 300, read on the
+// The full read (ЛМ6): 10 000 elements and 100 collections of 300, read on the
 // space's opening and again by events, the sidebar at its narrowest and its
 // widest: the longest frame of the page's handling of the answer within
 // 16.7 ms. The read itself is the Rust test built optimised as the app is
@@ -67,7 +67,7 @@ const FRAME_LIMIT_MS = 16.7;
 const LARGE_READS = 6;
 const skipRust = process.argv.includes("--skip-rust");
 
-/** One picture of the micro level, 64 px, for every card. */
+/** One picture of the micro level, 64 px, for every element. */
 const PICTURE = (() => {
   const png = new PNG({ width: 64, height: 64 });
   for (let index = 0; index < png.data.length; index += 4) {
@@ -113,21 +113,21 @@ const entryPlugin = {
       installMotionInput();
       const h=React.createElement, noop=()=>{};
       const large=new URLSearchParams(location.search).get("set")==="large";
-      const set=large?{cards:10000,collections:100,members:300}:{cards:1000,collections:40,members:100};
-      const slug=(index)=>"card-"+String(index).padStart(5,"0");
+      const set=large?{elements:10000,collections:100,members:300}:{elements:1000,collections:40,members:100};
+      const slug=(index)=>"element-"+String(index).padStart(5,"0");
       const names=Array.from({length:set.collections},(_,index)=>"Collection "+String(index+1).padStart(3,"0"));
-      // Newest first; each card in the same number of collections.
+      // Newest first; each element in the same number of collections.
       const lists={__all__:[]};
       for(const name of names) lists[name]=[];
-      const memberships=set.collections*set.members/set.cards;
-      for(let index=0;index<set.cards;index+=1){
+      const memberships=set.collections*set.members/set.elements;
+      for(let index=0;index<set.elements;index+=1){
         const item={slug:slug(index),text:index%9===0,mtime:1700000000+index,has_thumb:true};
         lists.__all__.push(item);
         for(let offset=0;offset<memberships;offset+=1) lists[names[(index*memberships+offset)%set.collections]].push(item);
       }
       const previewsJson=JSON.stringify(lists);
       const audit={reads:0,generation:0,unknown:[],
-        lengths:Object.fromEntries([["all",set.cards],...names.map((name)=>["tag:"+name,lists[name].length])]),
+        lengths:Object.fromEntries([["all",set.elements],...names.map((name)=>["tag:"+name,lists[name].length])]),
         tileCount:sidebarStripTileCount};
       window.__audit=audit;
       // The backend: the IPC answers with a JSON body the page parses.
@@ -171,7 +171,7 @@ const entryPlugin = {
         React.useEffect(()=>{ window.auditRefresh=previews.refresh; },[previews.refresh]);
         return h("div",{className:"relative flex h-screen w-screen overflow-hidden bg-background text-foreground"},
           h(Sidebar,{collapsed:resize.collapsed,widthAnimating:resize.widthAnimating,widthTransition:resize.widthTransition,orderedTags:tags,
-            channelPreviews:previews.channelPreviews,totalElements:set.cards,isDropDragging:false,isCreatingChannel:false,
+            channelPreviews:previews.channelPreviews,totalElements:set.elements,isDropDragging:false,isCreatingChannel:false,
             onSetCreatingChannel:noop,onDeleteTag:noop,onRenameTag:noop,onCreateChannel:noop}),
           h(SidebarResizeHandle,{isResizing:resize.isResizing,topRowHost:null,width:resize.width,disabled:false,
             onResizeStart:resize.startResize,onResizeUpdate:resize.updateResize,onResizeEnd:resize.endResize,onResizeTo:resize.resizeTo}),
@@ -208,7 +208,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 /** Pictures the server has sent. */
 const served = { pictures: 0 };
 
-/** Serves the build, and the micro level of every card. */
+/** Serves the build, and the micro level of every element. */
 const server = await new Promise((resolveServer) => {
   const http = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -745,7 +745,7 @@ try {
     await large.evaluate(tenFrames);
     const again = await tracedTasks(browser, large, () => readAgain(large));
     const longest = Math.max(...again);
-    console.log(`the full read of 10 000 cards and 100 collections of 300, the sidebar at its ${label}: the longest task of ${LARGE_READS} reads ${round(longest)} ms`);
+    console.log(`the full read of 10 000 elements and 100 collections of 300, the sidebar at its ${label}: the longest task of ${LARGE_READS} reads ${round(longest)} ms`);
     check(longest <= FRAME_LIMIT_MS, `the full read, the sidebar at its ${label}: a task of ${round(longest)} ms over ${FRAME_LIMIT_MS} ms`);
   }
   for (const level of MORPH_LEVELS) {

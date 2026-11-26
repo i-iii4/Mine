@@ -8,7 +8,7 @@ import { MineLogo } from "@/components/MineLogo";
 import "./xThread.js";
 import "./xFeedButton.js";
 import {
-  ALEXIS, ARTIGNATEV, card, column, GASPR, listResponse, LISTER, MICASSO, QUOTE_POST_ID, QUOTED_ID, QUOTED_VIDEO,
+  ALEXIS, ARTIGNATEV, cell, column, GASPR, listResponse, LISTER, MICASSO, QUOTE_POST_ID, QUOTED_ID, QUOTED_VIDEO,
   REPOSTED_ID, REST_COLOUR, syndication, VIDEO_POST_ID,
 } from "./xFeed.fixtures";
 import { switchStorage } from "./feedButtonSwitch.fixtures";
@@ -20,13 +20,13 @@ const feedButton = globalThis.MineXFeedButton;
 const OWNED = `[${feedButton.OWNED_ATTRIBUTE}]`;
 const HOVER_COLOUR = "rgb(29, 155, 240)";
 
-/** The cards as a feed in the page, and their posts: one per card, in order. */
-function feed<const Cards extends readonly string[]>(...cards: Cards): { -readonly [K in keyof Cards]: Element } {
-  showPage(cards.join(""));
+/** The cells as a feed in the page, and their posts: one per cell, in order. */
+function feed<const Cells extends readonly string[]>(...cells: Cells): { -readonly [K in keyof Cells]: Element } {
+  showPage(cells.join(""));
   const articles = [...document.querySelectorAll('article[data-testid="tweet"]')];
-  expect(articles).toHaveLength(cards.length);
-  // One post per card, as checked just above: the list is the tuple of the cards.
-  return articles as { -readonly [K in keyof Cards]: Element };
+  expect(articles).toHaveLength(cells.length);
+  // One post per cell, as checked just above: the list is the tuple of the cells.
+  return articles as { -readonly [K in keyof Cells]: Element };
 }
 /** The markup as the page: a feed, or an X Pro column with its stack. */
 function showPage(markup: string) {
@@ -35,17 +35,17 @@ function showPage(markup: string) {
 const caret = (article: Element) => article.querySelector('[data-testid="caret"]') as HTMLElement;
 /** The box of "…": the row that holds the button. */
 const caretBox = (article: Element) => caret(article).parentElement!;
-/** The boxes from the right block down to "…", found by build: the header
- *  row is the nearest box holding "…" and the author block. */
+/** The boxes from the right box down to "…", found by build: the header
+ *  row is the nearest box holding "…" and the author box. */
 function caretPath(article: Element) {
   const name = article.querySelector('[data-testid="User-Name"]')!;
   const path: Element[] = [];
   for (let node: Element = caret(article); !node.contains(name); node = node.parentElement!) path.unshift(node);
   return path;
 }
-const rightBlock = (article: Element) => caretPath(article)[0]!;
-const headerRow = (article: Element) => rightBlock(article).parentElement!;
-/** The first row under the right block, where Grok and the Mine button stand. */
+const rightBox = (article: Element) => caretPath(article)[0]!;
+const headerRow = (article: Element) => rightBox(article).parentElement!;
+/** The first row under the right box, where Grok and the Mine button stand. */
 const rightRow = (article: Element) => caretPath(article)[1]!;
 /** The box of that row on the way to "…". */
 const caretSlot = (article: Element) => caretPath(article)[2]!;
@@ -80,7 +80,7 @@ afterEach(() => {
 
 describe("the Mine button in a post's header (Р1)", () => {
   it("stands just before Grok in the post's header, and not in the action row", () => {
-    const [article] = feed(card(GASPR, VIDEO_POST_ID));
+    const [article] = feed(cell(GASPR, VIDEO_POST_ID));
     feedButton.scan(document, vi.fn());
     expect(article.querySelectorAll(OWNED)).toHaveLength(1);
     expect(box(article).parentElement).toBe(rightRow(article));
@@ -91,16 +91,16 @@ describe("the Mine button in a post's header (Р1)", () => {
 
   it("finds Grok by its build whatever the interface language, and without a label", () => {
     const articles = feed(
-      card(GASPR, "1001", { grok: "Действия Grok" }),
-      card(GASPR, "1002", { grok: null }),
+      cell(GASPR, "1001", { grok: "Действия Grok" }),
+      cell(GASPR, "1002", { grok: null }),
     );
     feedButton.scan(document, vi.fn());
     for (const article of articles) expect(box(article).nextElementSibling).toBe(grokBox(article));
   });
 
-  it("stands where Grok would when the post has none: in the first row under the right block, not in the column above \"…\"", () => {
+  it("stands where Grok would when the post has none: in the first row under the right box, not in the column above \"…\"", () => {
     // Posts of «Вы читаете», «Больше твитов» and lists on x.com have no Grok.
-    const [article] = feed(card(GASPR, VIDEO_POST_ID, { grok: false }));
+    const [article] = feed(cell(GASPR, VIDEO_POST_ID, { grok: false }));
     feedButton.scan(document, vi.fn());
     expect(article.querySelectorAll(OWNED)).toHaveLength(1);
     expect(box(article).parentElement).toBe(rightRow(article));
@@ -109,35 +109,35 @@ describe("the Mine button in a post's header (Р1)", () => {
     expect(box(article).parentElement).not.toBe(caretBox(article).parentElement);
   });
 
-  it("stands in the first row under the right block in a column of X Pro, whose classes are its own", () => {
-    const [article] = feed(card(GASPR, "2103621844733714548", { base: "https://x.com" }));
+  it("stands in the first row under the right box in a column of X Pro, whose classes are its own", () => {
+    const [article] = feed(cell(GASPR, "2103621844733714548", { base: "https://x.com" }));
     feedButton.scan(document, vi.fn());
     expect(article.querySelectorAll(OWNED)).toHaveLength(1);
-    expect(rightBlock(article).classList.contains("r-2pydbh")).toBe(true);
+    expect(rightBox(article).classList.contains("r-2pydbh")).toBe(true);
     expect(box(article).parentElement).toBe(rightRow(article));
     expect(box(article).nextElementSibling).toBe(caretSlot(article));
     expect(box(article).nextElementSibling!.classList.contains("r-6koalj")).toBe(true);
     expect(caretSlot(article).contains(box(article))).toBe(false);
   });
 
-  it("stands in a row, not in a column, when the right block holds the box of \"…\" or \"…\" itself", () => {
-    const [inBox, bare] = feed(card(GASPR, "1001", { grok: false }), card(GASPR, "1002", { grok: false }));
-    rightBlock(inBox).replaceChildren(caretBox(inBox));
-    rightBlock(bare).replaceChildren(caret(bare));
+  it("stands in a row, not in a column, when the right box holds the box of \"…\" or \"…\" itself", () => {
+    const [inBox, bare] = feed(cell(GASPR, "1001", { grok: false }), cell(GASPR, "1002", { grok: false }));
+    rightBox(inBox).replaceChildren(caretBox(inBox));
+    rightBox(bare).replaceChildren(caret(bare));
     feedButton.scan(document, vi.fn());
     for (const article of [inBox, bare]) expect(article.querySelectorAll(OWNED)).toHaveLength(1);
     // The box of "…" is a row: the button stands in it, before "…".
     expect(box(inBox).parentElement).toBe(caretBox(inBox));
     expect(box(inBox).nextElementSibling).toBe(caret(inBox));
-    // "…" right in the right block, a column: the header row is the row left.
+    // "…" right in the right box, a column: the header row is the row left.
     expect(box(bare).parentElement).toBe(headerRow(bare));
-    expect(box(bare).nextElementSibling).toBe(rightBlock(bare));
+    expect(box(bare).nextElementSibling).toBe(rightBox(bare));
   });
 
   it("keeps the same place beside Follow on the main post of a post page", () => {
     const [withGrok, withoutGrok] = feed(
-      card(ARTIGNATEV, QUOTE_POST_ID, { follow: true }),
-      card(ARTIGNATEV, "1003", { follow: true, grok: false }),
+      cell(ARTIGNATEV, QUOTE_POST_ID, { follow: true }),
+      cell(ARTIGNATEV, "1003", { follow: true, grok: false }),
     );
     feedButton.scan(document, vi.fn());
     const order = (article: Element) => [...rightRow(article).children].map((child) => child.matches(OWNED) ? "mine"
@@ -148,9 +148,9 @@ describe("the Mine button in a post's header (Р1)", () => {
 
   it("stands before \"…\" in a column of X Pro, and on a repost and a post with a quote", () => {
     const articles = feed(
-      card(GASPR, "2103621844733714548", { base: "https://x.com" }),
-      card(MICASSO, REPOSTED_ID, { social: "Lister" }),
-      card(ARTIGNATEV, QUOTE_POST_ID, { quote: { user: ALEXIS, id: QUOTED_ID, text: "Quote text" } }),
+      cell(GASPR, "2103621844733714548", { base: "https://x.com" }),
+      cell(MICASSO, REPOSTED_ID, { social: "Lister" }),
+      cell(ARTIGNATEV, QUOTE_POST_ID, { quote: { user: ALEXIS, id: QUOTED_ID, text: "Quote text" } }),
     );
     feedButton.scan(document, vi.fn());
     expect(box(articles[0]).nextElementSibling).toBe(caretSlot(articles[0]));
@@ -160,7 +160,7 @@ describe("the Mine button in a post's header (Р1)", () => {
   });
 
   it("copies the look of \"…\" from its row's box down, with Grok and without, and draws the Mine mark in its icon", () => {
-    const [article, withoutGrok] = feed(card(GASPR, VIDEO_POST_ID), card(GASPR, "1001", { grok: false }));
+    const [article, withoutGrok] = feed(cell(GASPR, VIDEO_POST_ID), cell(GASPR, "1001", { grok: false }));
     feedButton.scan(document, vi.fn());
     expect(chain(box(article))).toEqual(chain(caretSlot(article)));
     expect(chain(box(withoutGrok))).toEqual(chain(caretSlot(withoutGrok)));
@@ -178,14 +178,14 @@ describe("the Mine button in a post's header (Р1)", () => {
   });
 
   it("stays one per post through repeated passes and comes back after X redraws the header", async () => {
-    const [article] = feed(card(GASPR, VIDEO_POST_ID));
+    const [article] = feed(cell(GASPR, VIDEO_POST_ID));
     stop = feedButton.watch(document, vi.fn());
     feedButton.scan(document, vi.fn());
     feedButton.scan(document, vi.fn());
     expect(article.querySelectorAll(OWNED)).toHaveLength(1);
     box(article).remove();
     await vi.waitFor(() => expect(article.querySelectorAll(OWNED)).toHaveLength(1));
-    // X draws its right block anew: the new one gets the button.
+    // X draws its right box anew: the new one gets the button.
     const redrawn = rightRow(article).cloneNode(true) as Element;
     redrawn.querySelector(OWNED)!.remove();
     rightRow(article).replaceWith(redrawn);
@@ -194,7 +194,7 @@ describe("the Mine button in a post's header (Р1)", () => {
   });
 
   it("stays one per post without Grok through repeated passes, and takes a button left above \"…\" into the row", async () => {
-    const articles = feed(card(GASPR, "1001", { grok: false }), card(GASPR, "1002", { base: "https://x.com" }));
+    const articles = feed(cell(GASPR, "1001", { grok: false }), cell(GASPR, "1002", { base: "https://x.com" }));
     stop = feedButton.watch(document, vi.fn());
     const first = articles.map(box);
     feedButton.scan(document, vi.fn());
@@ -214,7 +214,7 @@ describe("the Mine button in a post's header (Р1)", () => {
   });
 
   it("after the first pass looks only at the posts X added or whose header it redrew", async () => {
-    const articles = feed(card(GASPR, "1001"), card(GASPR, "1002"), card(GASPR, "1003"));
+    const articles = feed(cell(GASPR, "1001"), cell(GASPR, "1002"), cell(GASPR, "1003"));
     stop = feedButton.watch(document, vi.fn());
     const [changed, other] = articles;
     const otherBox = box(other);
@@ -229,7 +229,7 @@ describe("the Mine button in a post's header (Р1)", () => {
     box(changed).remove();
     await vi.waitFor(() => expect(changed.querySelectorAll(OWNED)).toHaveLength(1));
     // A post X adds gets its button.
-    document.querySelector("main")!.insertAdjacentHTML("beforeend", card(GASPR, "1004"));
+    document.querySelector("main")!.insertAdjacentHTML("beforeend", cell(GASPR, "1004"));
     const added = document.querySelector("main")!.lastElementChild!.querySelector("article")!;
     await vi.waitFor(() => expect(added.querySelectorAll(OWNED)).toHaveLength(1));
 
@@ -239,7 +239,7 @@ describe("the Mine button in a post's header (Р1)", () => {
   });
 
   it("is made anew when X draws \"…\" in another look", () => {
-    const [article] = feed(card(GASPR, VIDEO_POST_ID));
+    const [article] = feed(cell(GASPR, VIDEO_POST_ID));
     feedButton.scan(document, vi.fn());
     const first = box(article);
     tint(caret(article)).style.color = "rgb(139, 152, 165)";
@@ -249,7 +249,7 @@ describe("the Mine button in a post's header (Р1)", () => {
   });
 
   it("keeps the press from X and hands the post to the clipper", () => {
-    const [article] = feed(card(GASPR, VIDEO_POST_ID));
+    const [article] = feed(cell(GASPR, VIDEO_POST_ID));
     const opened = vi.fn();
     article.addEventListener("click", opened);
     article.addEventListener("pointerdown", opened);
@@ -262,7 +262,7 @@ describe("the Mine button in a post's header (Р1)", () => {
   });
 
   it("changes only the cursor on hover until X has drawn a hover of its own", () => {
-    const [article] = feed(card(GASPR, VIDEO_POST_ID));
+    const [article] = feed(cell(GASPR, VIDEO_POST_ID));
     stop = feedButton.watch(document, vi.fn());
     const before = mine(article).outerHTML;
     mine(article).dispatchEvent(new MouseEvent("pointerenter"));
@@ -270,7 +270,7 @@ describe("the Mine button in a post's header (Р1)", () => {
   });
 
   it("repeats on hover what X draws on hover of \"…\", and takes it back off", async () => {
-    const [article] = feed(card(GASPR, VIDEO_POST_ID));
+    const [article] = feed(cell(GASPR, VIDEO_POST_ID));
     // X's hover script, as it changes "…" under the pointer.
     const more = caret(article);
     more.addEventListener("pointerover", () => {
@@ -298,7 +298,7 @@ describe("the Mine button in a post's header (Р1)", () => {
   });
 
   it("goes away from the whole page when the buttons are turned off", () => {
-    const articles = feed(card(GASPR, "1001"), card(GASPR, "1002"));
+    const articles = feed(cell(GASPR, "1001"), cell(GASPR, "1002"));
     feedButton.scan(document, vi.fn());
     feedButton.removeAll(document);
     for (const article of articles) expect(article.querySelectorAll(OWNED)).toHaveLength(0);
@@ -309,9 +309,9 @@ describe("the post X Pro opened over a column (Р2, Р3)", () => {
   const MAIN_ID = "2108800000000000001";
   const REPLY_ID = "2108800000000000002";
   const opened = () => column(
-    [card(GASPR, "2108800000000000010", { base: "https://x.com" })],
-    { main: card(ARTIGNATEV, MAIN_ID, { base: "https://x.com", opened: true }),
-      replies: [card(LISTER, REPLY_ID, { base: "https://x.com" })] },
+    [cell(GASPR, "2108800000000000010", { base: "https://x.com" })],
+    { main: cell(ARTIGNATEV, MAIN_ID, { base: "https://x.com", opened: true }),
+      replies: [cell(LISTER, REPLY_ID, { base: "https://x.com" })] },
   );
   const post = (id: string) => [...document.querySelectorAll('article[data-testid="tweet"]')]
     .find((article) => article.querySelector(`a[href*="/status/${id}"]`))!;
@@ -351,16 +351,16 @@ describe("the post X Pro opened over a column (Р2, Р3)", () => {
   });
 
   it("takes the opened post's ID from its own link, not from its quote or an analytics link of another post", () => {
-    showPage(column([], { main: card(ARTIGNATEV, MAIN_ID, { base: "https://x.com", opened: true, analyticsId: "999",
+    showPage(column([], { main: cell(ARTIGNATEV, MAIN_ID, { base: "https://x.com", opened: true, analyticsId: "999",
       quote: { user: ALEXIS, id: QUOTED_ID, text: "Quote text" } }) }));
     expect(feedButton.postIdentity(post(MAIN_ID))).toEqual({ tweetId: MAIN_ID, handle: "artignatev", href: `https://x.com/artignatev/status/${MAIN_ID}/photo/1` });
   });
 
   it("adds the stack button once X Pro has put the opened post in the stack", async () => {
-    showPage(column([card(GASPR, "2108800000000000010", { base: "https://x.com" })], { main: "" }));
+    showPage(column([cell(GASPR, "2108800000000000010", { base: "https://x.com" })], { main: "" }));
     stop = feedButton.watch(document, vi.fn());
     expect(stackMine()).toBeNull();
-    document.querySelector(".r-stack-timeline")!.insertAdjacentHTML("beforeend", card(ARTIGNATEV, MAIN_ID, { base: "https://x.com", opened: true }));
+    document.querySelector(".r-stack-timeline")!.insertAdjacentHTML("beforeend", cell(ARTIGNATEV, MAIN_ID, { base: "https://x.com", opened: true }));
     await vi.waitFor(() => expect(stackMine()).not.toBeNull());
     // X Pro draws its header anew: the button comes back.
     const redrawn = stackActions().cloneNode(true) as Element;
@@ -449,7 +449,7 @@ function xPage(url: string, markup: string, options: { cached?: boolean; syndica
 
 describe("pressing the Mine button of an X post", () => {
   it("opens the clipper in the page with the post the list's feed delivered", async () => {
-    const page = xPage("https://x.com/i/lists/123", card(GASPR, VIDEO_POST_ID));
+    const page = xPage("https://x.com/i/lists/123", cell(GASPR, VIDEO_POST_ID));
     const opened = await page.press(page.post);
     expect(page.messages[0]).toMatchObject({ target: "background", action: "readXPost", tweetId: VIDEO_POST_ID });
     expect(opened).toMatchObject({ target: "background", pageUrl: "https://x.com/i/lists/123" });
@@ -466,8 +466,8 @@ describe("pressing the Mine button of an X post", () => {
     expect(page.fetch).not.toHaveBeenCalled();
   });
 
-  it("saves the reposted post of a repost card", async () => {
-    const page = xPage("https://x.com/home", card(MICASSO, REPOSTED_ID, { social: "Lister" }));
+  it("saves the reposted post of a repost cell", async () => {
+    const page = xPage("https://x.com/home", cell(MICASSO, REPOSTED_ID, { social: "Lister" }));
     const opened = await page.press(page.post);
     expect(opened.preloaded?.metadata.url).toBe(`https://x.com/michaelmicasso/status/${REPOSTED_ID}`);
     expect(opened.preloaded?.article.content).toBe("post 2099105293938708797");
@@ -475,7 +475,7 @@ describe("pressing the Mine button of an X post", () => {
 
   it("saves a post with its quote and the quote's author line, not as a thread", async () => {
     const page = xPage("https://x.com/artignatev",
-      card(ARTIGNATEV, QUOTE_POST_ID, { quote: { user: ALEXIS, id: QUOTED_ID, text: "Quote text" } }));
+      cell(ARTIGNATEV, QUOTE_POST_ID, { quote: { user: ALEXIS, id: QUOTED_ID, text: "Quote text" } }));
     const opened = await page.press(page.post);
     expect(opened.preloaded?.article.content).toBe([
       "Main text",
@@ -488,7 +488,7 @@ describe("pressing the Mine button of an X post", () => {
   });
 
   it("reads the post of an X Pro column from its absolute timestamp link", async () => {
-    const page = xPage("https://pro.x.com/i/decks/1", card(GASPR, VIDEO_POST_ID, { base: "https://x.com" }));
+    const page = xPage("https://pro.x.com/i/decks/1", cell(GASPR, VIDEO_POST_ID, { base: "https://x.com" }));
     expect(page.post.querySelectorAll(OWNED)).toHaveLength(1);
     const opened = await page.press(page.post);
     expect(page.messages[0]).toMatchObject({ action: "readXPost", tweetId: VIDEO_POST_ID });
@@ -497,7 +497,7 @@ describe("pressing the Mine button of an X post", () => {
 
   it("opens the post X Pro opened from the button of its stack header, by the ID of its own link", async () => {
     const page = xPage("https://pro.x.com/i/decks/1",
-      column([], { main: card(GASPR, VIDEO_POST_ID, { base: "https://x.com", opened: true }) }));
+      column([], { main: cell(GASPR, VIDEO_POST_ID, { base: "https://x.com", opened: true }) }));
     const button = page.dom.window.document.querySelector(`[data-testid="root"] > ${OWNED} button`)!;
     const opened = await page.press(button);
     expect(page.messages[0]).toMatchObject({ action: "readXPost", tweetId: VIDEO_POST_ID });
@@ -506,7 +506,7 @@ describe("pressing the Mine button of an X post", () => {
 
   it("falls back to syndication by ID, asked of background, for a post the feeds did not deliver", async () => {
     const id = "2108700000000000001";
-    const page = xPage("https://pro.x.com/i/decks/1", card(GASPR, id, { base: "https://x.com", text: "Fallback text" }),
+    const page = xPage("https://pro.x.com/i/decks/1", cell(GASPR, id, { base: "https://x.com", text: "Fallback text" }),
       { cached: false, syndication: syndication(id, GASPR, "Fallback text https://t.co/p") });
     const opened = await page.press(page.post);
     expect(page.messages).toContainEqual({ target: "background", action: "readXSyndication", tweetId: id });
@@ -522,19 +522,19 @@ describe("pressing the Mine button of an X post", () => {
   it("saves from syndication the text X shows: no reply mentions, nothing escaped", async () => {
     const live = JSON.parse(readFileSync("extension/lib/xPost.live.test.json", "utf8")) as { syndication: Record<string, unknown> };
     const developers = { id: "2244994945", handle: "XDevelopers", name: "Developers" };
-    const reply = xPage("https://x.com/home", card(developers, "1724511614206898410", { text: "" }),
+    const reply = xPage("https://x.com/home", cell(developers, "1724511614206898410", { text: "" }),
       { cached: false, syndication: live.syndication["1724511614206898410"] });
     expect((await reply.press(reply.post)).preloaded?.article.content).toBe(
       "To clarify, this is a legacy integration. We've reached out to explore new integrations including live-streaming. Stay tuned!");
     const musk = { id: "44196397", handle: "elonmusk", name: "Elon Musk" };
-    const amp = xPage("https://x.com/home", card(musk, "1778833124643983615", { text: "" }),
+    const amp = xPage("https://x.com/home", cell(musk, "1778833124643983615", { text: "" }),
       { cached: false, syndication: live.syndication["1778833124643983615"] });
     expect(String((await amp.press(amp.post)).preloaded?.article.content)).toMatch(/^To an exciting & inspiring future!\n\n!\[\]\(/);
   });
 
   it("opens the clipper with the reason when neither the feeds nor syndication give the post", async () => {
     const id = "2108700000000000002";
-    const page = xPage("https://x.com/home", card(GASPR, id, { text: "Seen in the feed" }), { cached: false });
+    const page = xPage("https://x.com/home", cell(GASPR, id, { text: "Seen in the feed" }), { cached: false });
     const opened = await page.press(page.post);
     expect(opened.preloaded?.article).toMatchObject({
       content: "", twitterPosts: [],
@@ -544,12 +544,12 @@ describe("pressing the Mine button of an X post", () => {
 
   it("follows the switch in the clipper's menu at once, without a reload (Р11)", async () => {
     const storage = switchStorage();
-    const page = xPage("https://x.com/home", [card(GASPR, "1001"), card(GASPR, "1002")].join(""), { storage });
+    const page = xPage("https://x.com/home", [cell(GASPR, "1001"), cell(GASPR, "1002")].join(""), { storage });
     await vi.waitFor(() => expect(page.dom.window.document.querySelectorAll(OWNED)).toHaveLength(2));
     storage.set({ x: false, instagram: true });
     expect(page.dom.window.document.querySelectorAll(OWNED)).toHaveLength(0);
     // X adds a post meanwhile: no button while the switch is off.
-    page.dom.window.document.querySelector("main")!.insertAdjacentHTML("beforeend", card(GASPR, "1003"));
+    page.dom.window.document.querySelector("main")!.insertAdjacentHTML("beforeend", cell(GASPR, "1003"));
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(page.dom.window.document.querySelectorAll(OWNED)).toHaveLength(0);
     storage.set({ x: true, instagram: true });
@@ -558,13 +558,13 @@ describe("pressing the Mine button of an X post", () => {
 
   it("puts no button while the switch is off from the start", async () => {
     const storage = switchStorage({ mineFeedButtons: { x: false, instagram: true } });
-    const page = xPage("https://x.com/home", card(GASPR, "1001"), { storage });
+    const page = xPage("https://x.com/home", cell(GASPR, "1001"), { storage });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(page.dom.window.document.querySelectorAll(OWNED)).toHaveLength(0);
   });
 
   it("puts no button on a page outside X", () => {
-    const page = xPage("https://example.com/feed", card(GASPR, VIDEO_POST_ID));
+    const page = xPage("https://example.com/feed", cell(GASPR, VIDEO_POST_ID));
     expect(page.post.querySelectorAll(OWNED)).toHaveLength(0);
   });
 });

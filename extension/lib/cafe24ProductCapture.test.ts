@@ -6,7 +6,7 @@ import type { ArticleData, PageMetadata } from "../popup/lib/messaging";
 import { normalizeArticleMedia } from "../popup/lib/normalizeArticleMedia";
 import { resolveCaptureResult } from "../popup/lib/captureResult";
 
-// The card «-» of 19.10.2026: a Cafe24 product page whose og:title is «-» and
+// The element «-» of 19.10.2026: a Cafe24 product page whose og:title is «-» and
 // whose Swiper gallery loops (SPEC_CLIPPER.md, «Название страницы», «Копии
 // слайдов»). The fixture is a reduced copy of the page, see its header.
 const url = "https://m.en.anglan.co.kr/product/parachute-wide-track-pants-navy/4455/";
@@ -14,7 +14,7 @@ const fixture = readFileSync("extension/lib/cafe24Product.fixtures.html", "utf8"
 const productName = "Parachute Wide Track Pants - Navy";
 const documents: JSDOM[] = [];
 
-// The real save core, compiled to WebAssembly: it names the card and writes
+// The real save core, compiled to WebAssembly: it names the element and writes
 // the note in memory, no I/O.
 const core = createRequire(import.meta.url)("../../output/playwright/save-core-node/mine_core.js") as {
   execute_json(request: string): string;
@@ -28,7 +28,7 @@ function coreValue(command: object) {
   return reply.value ?? {};
 }
 
-/** The file name the core gives a card with this title from this page. */
+/** The file name the core gives an element with this title from this page. */
 function savedName(title: string): string {
   return coreValue({
     op: "name", title, url,
@@ -40,7 +40,7 @@ function savedName(title: string): string {
 function savedMarkdown(title: string, body: string): string {
   return coreValue({
     op: "capture",
-    request: { slug: "Cards/Product", block_type: "article", title, body, url, tags: [], saved_at: "2026-10-19T18:05:33Z" },
+    request: { slug: "Cards/Product", frontmatter_type: "article", title, body, url, tags: [], saved_at: "2026-10-19T18:05:33Z" },
   }).markdown ?? "";
 }
 

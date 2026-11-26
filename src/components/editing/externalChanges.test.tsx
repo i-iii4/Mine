@@ -9,12 +9,12 @@ import { beginNoteEdit, endNoteEdit, noteBodyState, reportNoteEdits, saveNoteBod
 import { clearActionFailures, NOTE_NOT_SAVED_TITLE, NOTE_SAVE_FAILED_TITLE, useActionFailures } from "@/lib/actionFailures";
 import { followNoteRename, isNoteHeldForEditing, noteMissingFromIndex } from "@/lib/noteEditSessions";
 import { NoteEmbedLookups } from "@/components/reading/NoteEmbed";
-import { TASK_NOTE_GONE, taskInCloudLine } from "@/components/reading/TaskCheckbox";
+import { TASK_NOTE_GONE } from "@/components/reading/TaskCheckbox";
 import { indexedElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import type { IndexedElement, NoteBodyState, NoteEditError, NoteSaveError, SavedNoteBody, SaveNoteBodyParams } from "@/types";
 import { NoteEditor } from "./NoteEditor";
-import { NOTE_CHANGED_ON_DISK, NOTE_TEXT_KEPT } from "./noteEditMessages";
+import { NOTE_CHANGED_ON_DISK, NOTE_TEXT_KEPT, noteSaveInCloudLine } from "./noteEditMessages";
 
 // SPEC_EDITING.md, Л4 (row 50.16): the file's own changes, conflicts, two
 // tabs, a rename and a deletion during a session, iCloud and read-only.
@@ -507,7 +507,7 @@ describe("iCloud and read-only during the session (Л4.5, Л4.6)", () => {
       throw { kind: "in_cloud", file_name: "Note.md" } satisfies NoteSaveError;
     });
     type(view, 4, "!");
-    await waitFor(() => expect(failures).toEqual([{ kind: "note-save", title: NOTE_SAVE_FAILED_TITLE, messages: [taskInCloudLine("Note.md")] }]));
+    await waitFor(() => expect(failures).toEqual([{ kind: "note-save", title: NOTE_SAVE_FAILED_TITLE, messages: [noteSaveInCloudLine("Note.md")] }]));
     expect(view.state.doc.toString()).toBe("Body!");
     if (save) vi.mocked(saveNoteBody).mockImplementation(save);
     await act(async () => {

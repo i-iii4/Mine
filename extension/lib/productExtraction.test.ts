@@ -118,7 +118,7 @@ describe("product extraction", () => {
 
   it("rejects an article with a Product recommendation and a catalog", () => {
     expect(extract(fixture(`<article><h1>Recommended books</h1><p>An editorial article.</p><aside>${root()}</aside></article>`, { ...product, url: "https://shop.example/products/other" }))).toBeNull();
-    expect(extract(fixture('<main><h1>Books</h1><div class="product-card"><h2>Meridian</h2><img src="/images/one.jpg"></div></main>'))).toBeNull();
+    expect(extract(fixture('<main><h1>Books</h1><div class="product-tile"><h2>Meridian</h2><img src="/images/one.jpg"></div></main>'))).toBeNull();
   });
 
   it("leaves the source document unchanged", () => {
@@ -175,7 +175,7 @@ describe("product extraction", () => {
     expect(output.images[0]?.src).toBe("https://shop.example/large.jpg?crop=0,0,1200,800&token=signed");
   });
 
-  it("rejects matching Product cards nested in non-product page regions", () => {
+  it("rejects matching Product roots nested in non-product page regions", () => {
     for (const tag of ["article", "aside", "nav", "header", "footer"]) {
       expect(extract(fixture(`<${tag}>${root()}</${tag}>`))).toBeNull();
     }

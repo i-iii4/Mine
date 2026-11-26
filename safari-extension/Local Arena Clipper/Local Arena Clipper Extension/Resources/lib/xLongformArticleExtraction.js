@@ -94,29 +94,29 @@
    * @param {Node} node
    * @returns {node is Element}
    */
-  function isElement(node) {
+  function isDomElement(node) {
     return node.nodeType === Node.ELEMENT_NODE;
   }
 
-  /** @param {Element} element */
-  function isVisibleElement(element) {
-    if (!element || element.nodeType !== 1) return false;
-    if (("hidden" in element && element.hidden) || element.getAttribute("aria-hidden") === "true") return false;
-    const view = element.ownerDocument?.defaultView;
+  /** @param {Element} node */
+  function isVisibleNode(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (("hidden" in node && node.hidden) || node.getAttribute("aria-hidden") === "true") return false;
+    const view = node.ownerDocument?.defaultView;
     if (!view?.getComputedStyle) return true;
-    const style = view.getComputedStyle(element);
+    const style = view.getComputedStyle(node);
     return style.display !== "none" && style.visibility !== "hidden";
   }
 
   /**
-   * @param {Element} element
+   * @param {Element} node
    * @param {ExtractionOptions} [options]
    */
-  function isExcludedElement(element, { excludeTweetText = true } = {}) {
-    if (!element || element.nodeType !== 1) return true;
-    if (!isVisibleElement(element)) return true;
-    if (excludeTweetText && element.closest(TWEET_TEXT_SELECTOR)) return true;
-    return Boolean(element.closest(EXCLUDED_SELECTOR));
+  function isExcludedNode(node, { excludeTweetText = true } = {}) {
+    if (!node || node.nodeType !== 1) return true;
+    if (!isVisibleNode(node)) return true;
+    if (excludeTweetText && node.closest(TWEET_TEXT_SELECTOR)) return true;
+    return Boolean(node.closest(EXCLUDED_SELECTOR));
   }
 
   /**
@@ -130,11 +130,11 @@
   }
 
   /**
-   * @param {Element} element
+   * @param {Element} node
    * @param {Element | null | undefined} rootTweetArticle
    */
-  function isInsideDifferentTweet(element, rootTweetArticle) {
-    const closestTweet = element.closest?.(TWEET_ARTICLE_SELECTOR);
+  function isInsideDifferentTweet(node, rootTweetArticle) {
+    const closestTweet = node.closest?.(TWEET_ARTICLE_SELECTOR);
     return Boolean(rootTweetArticle && closestTweet && closestTweet !== rootTweetArticle);
   }
 
@@ -147,26 +147,25 @@
     if (node.nodeType === Node.TEXT_NODE) {
       return compactText(node.nodeValue);
     }
-    if (!isElement(node)) return "";
+    if (!isDomElement(node)) return "";
 
-    const element = node;
-    if (isExcludedElement(element, options) || isInsideDifferentTweet(element, options.rootTweetArticle)) {
+    if (isExcludedNode(node, options) || isInsideDifferentTweet(node, options.rootTweetArticle)) {
       return "";
     }
 
-    const childText = Array.from(element.childNodes)
+    const childText = Array.from(node.childNodes)
       .map((child) => markdownFromNode(child, options))
       .filter(Boolean)
       .join(" ");
     const text = compactText(childText);
     if (!text || isChromeText(text)) return "";
 
-    if (element.tagName === "A") {
-      const href = element.getAttribute("href");
+    if (node.tagName === "A") {
+      const href = node.getAttribute("href");
       if (!href) return text;
       let absoluteHref = href;
       try {
-        absoluteHref = new URL(href, element.ownerDocument.baseURI).href;
+        absoluteHref = new URL(href, node.ownerDocument.baseURI).href;
       } catch { /* An address the page cannot resolve stays as the page wrote it. */ }
       return `[${text}](${absoluteHref})`;
     }
@@ -175,19 +174,19 @@
   }
 
   /**
-   * @param {Element} element
+   * @param {Element} container
    * @param {ExtractionOptions} [options]
    */
-  function textFromElement(element, options = {}) {
-    const doc = element.ownerDocument;
-    const walker = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  function textFromNode(container, options = {}) {
+    const doc = container.ownerDocument;
+    const walker = doc.createTreeWalker(container, NodeFilter.SHOW_TEXT);
     /** @type {string[]} */
     const pieces = [];
 
     while (walker.nextNode()) {
       const node = walker.currentNode;
       const parent = node.parentElement;
-      if (!parent || isExcludedElement(parent, options)) continue;
+      if (!parent || isExcludedNode(parent, options)) continue;
       const closestTweet = parent.closest(TWEET_ARTICLE_SELECTOR);
       if (options.rootTweetArticle && closestTweet && closestTweet !== options.rootTweetArticle) {
         continue;
@@ -249,29 +248,29 @@
       "span[dir]",
       "[data-testid]",
     ].join(",");
-    const blocks = Array.from(surface.querySelectorAll(selector));
-    const blockSet = new Set(blocks);
+    const candidates = Array.from(surface.querySelectorAll(selector));
+    const candidateSet = new Set(candidates);
     /** @type {MarkdownPiece[]} */
     const paragraphs = [];
 
-    for (const block of blocks) {
-      if (isExcludedElement(block, textOptions)) continue;
-      const closestTweet = block.closest(TWEET_ARTICLE_SELECTOR);
+    for (const candidate of candidates) {
+      if (isExcludedNode(candidate, textOptions)) continue;
+      const closestTweet = candidate.closest(TWEET_ARTICLE_SELECTOR);
       if (rootTweetArticle && closestTweet && closestTweet !== rootTweetArticle) {
         continue;
       }
-      const hasNestedTextBlock = Array.from(block.querySelectorAll(selector)).some((child) => {
+      const hasNestedCandidate = Array.from(candidate.querySelectorAll(selector)).some((child) => {
         const childTweet = child.closest(TWEET_ARTICLE_SELECTOR);
         return (
-          blockSet.has(child) &&
+          candidateSet.has(child) &&
           (!rootTweetArticle || !childTweet || childTweet === rootTweetArticle) &&
-          !isExcludedElement(child, textOptions)
+          !isExcludedNode(child, textOptions)
         );
       });
-      if (hasNestedTextBlock && !/^(P|H1|H2|H3|H4|H5|H6|LI|BLOCKQUOTE)$/.test(block.tagName)) {
+      if (hasNestedCandidate && !/^(P|H1|H2|H3|H4|H5|H6|LI|BLOCKQUOTE)$/.test(candidate.tagName)) {
         continue;
       }
-      const text = textFromElement(block, textOptions);
+      const text = textFromNode(candidate, textOptions);
       if (text.length < 2) continue;
       if (paragraphs.some((existing) => existing.markdown === text)) continue;
       if (paragraphs.some((existing) => existing.markdown.includes(text) && text.length < 120)) continue;
@@ -283,11 +282,11 @@
           }
         }
       }
-      paragraphs.push({ markdown: text, node: block });
+      paragraphs.push({ markdown: text, node: candidate });
     }
 
     if (paragraphs.length === 0) {
-      const text = textFromElement(surface, textOptions);
+      const text = textFromNode(surface, textOptions);
       if (text) paragraphs.push({ markdown: text, node: surface });
     }
 
@@ -305,25 +304,25 @@
 
     const rootTweetArticle = rootTweetArticleFor(surface);
     const textOptions = { ...options, rootTweetArticle, excludeTweetText: false };
-    const blocks = Array.from(richRoot.querySelectorAll('[data-block="true"]'));
+    const editorBlocks = Array.from(richRoot.querySelectorAll('[data-block="true"]'));
     /** @type {MarkdownPiece[]} */
     const paragraphs = [];
 
-    for (const block of blocks) {
-      if (isExcludedElement(block, textOptions) || isInsideDifferentTweet(block, rootTweetArticle)) {
+    for (const editorBlock of editorBlocks) {
+      if (isExcludedNode(editorBlock, textOptions) || isInsideDifferentTweet(editorBlock, rootTweetArticle)) {
         continue;
       }
-      let markdown = markdownFromNode(block, textOptions);
+      let markdown = markdownFromNode(editorBlock, textOptions);
       if (!markdown || markdown.length < 2) continue;
 
-      const tagName = block.tagName;
-      const className = String(block.className || "");
+      const tagName = editorBlock.tagName;
+      const className = String(editorBlock.className || "");
       if (/^H[1-6]$/.test(tagName) || className.includes("longform-header")) {
         markdown = `## ${markdown.replace(/^#+\s*/, "")}`;
       }
 
       if (!paragraphs.some((existing) => existing.markdown === markdown)) {
-        paragraphs.push({ markdown, node: block });
+        paragraphs.push({ markdown, node: editorBlock });
       }
     }
 
@@ -334,13 +333,13 @@
   function hasLongformSignal(surface) {
     if (!surface) return false;
     const rootTweetArticle = rootTweetArticleFor(surface);
-    for (const element of surface.querySelectorAll("[data-testid], [aria-label], a[href]")) {
-      const closestTweet = element.closest(TWEET_ARTICLE_SELECTOR);
+    for (const node of surface.querySelectorAll("[data-testid], [aria-label], a[href]")) {
+      const closestTweet = node.closest(TWEET_ARTICLE_SELECTOR);
       if (rootTweetArticle && closestTweet && closestTweet !== rootTweetArticle) continue;
       const attrs = [
-        element.getAttribute("data-testid"),
-        element.getAttribute("aria-label"),
-        element.getAttribute("href"),
+        node.getAttribute("data-testid"),
+        node.getAttribute("aria-label"),
+        node.getAttribute("href"),
       ].filter(Boolean).join(" ").toLowerCase();
       if (
         attrs.includes("longform") ||
@@ -481,8 +480,8 @@
    * @param {Element} surface
    */
   function titleFromParagraphs(paragraphs, fallbackTitle, surface) {
-    const titleElement = surface?.querySelector?.(LONGFORM_TITLE_SELECTOR);
-    const explicitTitle = titleElement ? compactText(titleElement.textContent || "") : "";
+    const titleNode = surface?.querySelector?.(LONGFORM_TITLE_SELECTOR);
+    const explicitTitle = titleNode ? compactText(titleNode.textContent || "") : "";
     if (explicitTitle) return explicitTitle;
     const candidate = paragraphs.find((paragraph) => {
       const plain = paragraph.markdown.replace(/^#+\s*/, "");
@@ -503,14 +502,14 @@
 
   const WEB_ARTICLE_BODY = "[data-article-body-html]";
 
-  // The elements that start a block of their own; anything else (text,
+  // The HTML elements that start an HTML block of their own; anything else (text,
   // spans, marks, links, code, pictures) is a piece of the paragraph it
   // stands in, read by `webRuns`.
-  const WEB_BLOCK_TAGS = new Set(["address", "article", "aside", "blockquote", "dd", "details", "div", "dl", "dt",
+  const HTML_BLOCK_TAGS = new Set(["address", "article", "aside", "blockquote", "dd", "details", "div", "dl", "dt",
     "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup",
     "hr", "li", "main", "nav", "ol", "p", "pre", "section", "summary", "table", "tbody", "td", "tfoot", "th",
     "thead", "tr", "ul"]);
-  const WEB_BLOCK_SELECTOR = [...WEB_BLOCK_TAGS].join(",");
+  const HTML_BLOCK_SELECTOR = [...HTML_BLOCK_TAGS].join(",");
   const WEB_SKIPPED_TAGS = new Set(["script", "style", "button", "svg", "noscript", "template"]);
 
   /**
@@ -524,35 +523,35 @@
    * @typedef {{ kind: "text" | "code" | "atom" | "break", text: string, marks: WebMarks }} WebRun
    */
   /**
-   * A block of the article. A list names its kind and whether it is written
+   * A Markdown block of the article. A list names its kind and whether it is written
    * with the other marker (`*`, `1)`), which a list right after a list of its
    * kind takes: CommonMark reads two lists of one marker in a row as one.
-   * @typedef {{ markdown: string, list: null | { ordered: boolean, other: boolean } }} WebBlock
+   * @typedef {{ markdown: string, list: null | { ordered: boolean, other: boolean } }} MarkdownBlock
    */
 
   // The values of `white-space` that show the line breaks of the text.
   const LINE_KEEPING = new Set(["pre", "pre-wrap", "pre-line", "break-spaces"]);
 
   /**
-   * Whether `element` shows the line breaks of its text, or `null` when its
+   * Whether `node` shows the line breaks of its text, or `null` when its
    * parent decides. The page's style says so; where it is not read (a page
    * without X's style sheet) X's class `whitespace-*` does.
-   * @param {Element} element
+   * @param {Element} node
    * @returns {boolean | null}
    */
-  function ownLineKeeping(element) {
+  function ownLineKeeping(node) {
     let computed = "";
     try {
-      computed = element.ownerDocument?.defaultView?.getComputedStyle(element).whiteSpace ?? "";
+      computed = node.ownerDocument?.defaultView?.getComputedStyle(node).whiteSpace ?? "";
     } catch { /* A style the page cannot give leaves the class to say. */ }
     if (computed) return LINE_KEEPING.has(computed);
-    const match = /(?:^|\s)whitespace-(pre|pre-wrap|pre-line|break-spaces|normal|nowrap)(?:\s|$)/.exec(element.getAttribute("class") || "");
+    const match = /(?:^|\s)whitespace-(pre|pre-wrap|pre-line|break-spaces|normal|nowrap)(?:\s|$)/.exec(node.getAttribute("class") || "");
     return match ? LINE_KEEPING.has(match[1] ?? "") : null;
   }
 
-  /** @param {Element | null} element */
-  function linesKept(element) {
-    for (let node = element; node; node = node.parentElement) {
+  /** @param {Element | null} start */
+  function linesKept(start) {
+    for (let node = start; node; node = node.parentElement) {
       const own = ownLineKeeping(node);
       if (own !== null) return own;
     }
@@ -561,17 +560,17 @@
 
   /**
    * The Markdown of a picture of the article, or text for an emoji.
-   * @param {Element} element
+   * @param {Element} node
    * @returns {WebRun | null}
    */
-  function webMedia(element) {
-    const src = element.getAttribute("src") || "";
-    if (element.localName === "img") {
+  function webMedia(node) {
+    const src = node.getAttribute("src") || "";
+    if (node.localName === "img") {
       if (!src) return null;
-      if (src.includes("/emoji/")) return { kind: "text", text: element.getAttribute("alt") || "", marks: {} };
+      if (src.includes("/emoji/")) return { kind: "text", text: node.getAttribute("alt") || "", marks: {} };
       if (src.includes("profile_images")) return null;
       let absolute = src;
-      try { absolute = new URL(src, element.ownerDocument.baseURI).href; } catch { /* Kept as the page wrote it. */ }
+      try { absolute = new URL(src, node.ownerDocument.baseURI).href; } catch { /* Kept as the page wrote it. */ }
       return { kind: "atom", text: `![](${destination(normalizeXArticleImageUrl(absolute))})`, marks: {} };
     }
     // A video under `blob:` lives only in the tab.
@@ -582,7 +581,7 @@
    * The pieces of a paragraph in `node`, in order, with the marks around each.
    * A heading is `plain`: it keeps no emphasis, as the earlier reader's
    * headings keep none (`collectDraftEditorBlocks`). `keepLines`: the
-   * element shows the line breaks of its text (`white-space: pre-wrap`).
+   * node shows the line breaks of its text (`white-space: pre-wrap`).
    * @param {Node} node
    * @param {WebMarks} marks
    * @param {boolean} plain
@@ -599,7 +598,7 @@
       });
       return;
     }
-    if (!isElement(node)) return;
+    if (!isDomElement(node)) return;
     const tag = node.localName;
     if (WEB_SKIPPED_TAGS.has(tag)) return;
     if (tag === "br") { runs.push({ kind: "break", text: "\n", marks }); return; }
@@ -1558,9 +1557,9 @@
   }
 
   /**
-   * Escapes the signs that would make a line of a paragraph start a block
-   * of its own: a heading, a quote, a list item, a thematic break, the
-   * underline of a heading, a row of a GFM table, a block of HTML.
+   * Escapes the signs that would make a line of a paragraph start a
+   * Markdown block of its own: a heading, a quote, a list item, a thematic break, the
+   * underline of a heading, a row of a GFM table, an HTML block.
    * @param {string} markdown
    */
   function guardLines(markdown) {
@@ -1606,33 +1605,33 @@
     }
   }
 
-  /** @param {Element} element */
-  function isWebBlock(element) {
-    return WEB_BLOCK_TAGS.has(element.localName) || Boolean(element.querySelector(WEB_BLOCK_SELECTOR));
+  /** @param {Element} node */
+  function isHtmlBlock(node) {
+    return HTML_BLOCK_TAGS.has(node.localName) || Boolean(node.querySelector(HTML_BLOCK_SELECTOR));
   }
 
   /**
    * `text` as the body of a list item after `marker`: its further lines set
    * under the first one's text.
    * @param {string} marker
-   * @param {readonly WebBlock[]} blocks
+   * @param {readonly MarkdownBlock[]} markdownBlocks
    */
-  function webListItem(marker, blocks) {
+  function webListItem(marker, markdownBlocks) {
     const indent = " ".repeat(marker.length + 1);
     // A nested list follows its line directly; paragraphs stand apart, and
     // so does a list whose first line starts an ordered list from a number
     // other than 1, at once or inside its first item (`- 3. x`): CommonMark
     // would read it as more of the line before it.
-    const close = /** @param {WebBlock} block */ (block) => {
-      if (!block.list) return false;
-      let line = block.markdown.split("\n", 1)[0] ?? "";
+    const close = /** @param {MarkdownBlock} markdownBlock */ (markdownBlock) => {
+      if (!markdownBlock.list) return false;
+      let line = markdownBlock.markdown.split("\n", 1)[0] ?? "";
       for (let marker = /^(?:[-*]|(\d{1,9})[.)]) /.exec(line); marker; marker = /^(?:[-*]|(\d{1,9})[.)]) /.exec(line)) {
         if (marker[1] !== undefined && Number(marker[1]) !== 1) return false;
         line = line.slice(marker[0].length);
       }
       return true;
     };
-    const body = blocks.map((block, index) => (index === 0 ? "" : close(block) ? "\n" : "\n\n") + block.markdown).join("");
+    const body = markdownBlocks.map((markdownBlock, index) => (index === 0 ? "" : close(markdownBlock) ? "\n" : "\n\n") + markdownBlock.markdown).join("");
     return body.split("\n").map((line, index) => (index === 0 ? `${marker} ${line}` : line ? `${indent}${line}` : "")).join("\n");
   }
 
@@ -1651,14 +1650,14 @@
    * only, so an item whose number does not follow starts a list of its own.
    * `other`: the list starts with the other marker, as after a list of its
    * kind; each list after it takes the other one again.
-   * @param {Element} element
+   * @param {Element} node
    * @param {boolean} other
-   * @returns {WebBlock[]}
+   * @returns {MarkdownBlock[]}
    */
-  function webList(element, other) {
-    const ordered = element.localName === "ol";
-    let number = ordered ? listNumber(element.getAttribute("start")) ?? 1 : 1;
-    /** @type {WebBlock[]} */
+  function webList(node, other) {
+    const ordered = node.localName === "ol";
+    let number = ordered ? listNumber(node.getAttribute("start")) ?? 1 : 1;
+    /** @type {MarkdownBlock[]} */
     const lists = [];
     /** @type {string[]} */
     let items = [];
@@ -1668,17 +1667,17 @@
       if (items.length) lists.push({ markdown: items.join("\n"), list: { ordered, other: style } });
       items = [];
     };
-    for (const item of element.children) {
+    for (const item of node.children) {
       if (item.localName !== "li") continue;
       const value = ordered ? listNumber(item.getAttribute("value")) : null;
       if (value !== null) number = value;
-      const blocks = webBlocks(item);
-      if (blocks.length) {
+      const markdownBlocks = webMarkdownBlocks(item);
+      if (markdownBlocks.length) {
         if (ordered && items.length && number !== expected) {
           flush();
           style = !style;
         }
-        items.push(webListItem(ordered ? `${number}${style ? ")" : "."}` : style ? "*" : "-", blocks));
+        items.push(webListItem(ordered ? `${number}${style ? ")" : "."}` : style ? "*" : "-", markdownBlocks));
         expected = number + 1;
       }
       number = Math.min(number + 1, MAX_LIST_NUMBER);
@@ -1688,95 +1687,95 @@
   }
 
   /**
-   * The text of a block of code, its line breaks those of its text and of
+   * The text of a code block, its line breaks those of its text and of
    * its `<br>`.
    * @param {Node} node
    * @returns {string}
    */
   function preText(node) {
     if (node.nodeType === Node.TEXT_NODE) return String(node.nodeValue || "");
-    if (!isElement(node) || WEB_SKIPPED_TAGS.has(node.localName)) return "";
+    if (!isDomElement(node) || WEB_SKIPPED_TAGS.has(node.localName)) return "";
     if (node.localName === "br") return "\n";
     return [...node.childNodes].map(preText).join("");
   }
 
   /**
-   * The Markdown of one block element. `previous` is the block before it,
+   * The Markdown blocks of one HTML block. `previous` is the Markdown block before it,
    * which a list of the same kind must not continue.
-   * @param {Element} element
-   * @param {WebBlock | null} previous
-   * @returns {WebBlock[]}
+   * @param {Element} node
+   * @param {MarkdownBlock | null} previous
+   * @returns {MarkdownBlock[]}
    */
-  function webBlock(element, previous) {
-    const tag = element.localName;
+  function webMarkdownBlock(node, previous) {
+    const tag = node.localName;
     if (/^h[1-6]$/.test(tag)) {
       // A run of `#` at the end after a space would close the heading.
-      const text = webParagraph([...element.childNodes], { plain: true }).replace(/(^|\s)(#+)$/, "$1\\$2");
+      const text = webParagraph([...node.childNodes], { plain: true }).replace(/(^|\s)(#+)$/, "$1\\$2");
       return text ? [{ markdown: `${tag === "h1" || tag === "h2" ? "##" : "###"} ${text}`, list: null }] : [];
     }
     if (tag === "blockquote") {
-      const text = webBlocks(element).map((block) => block.markdown).join("\n\n").trim();
+      const text = webMarkdownBlocks(node).map((markdownBlock) => markdownBlock.markdown).join("\n\n").trim();
       return text ? [{ markdown: text.split("\n").map((line) => (line ? `> ${line}` : ">")).join("\n"), list: null }] : [];
     }
     if (tag === "ul" || tag === "ol") {
       const ordered = tag === "ol";
-      return webList(element, previous?.list?.ordered === ordered && !previous.list.other);
+      return webList(node, previous?.list?.ordered === ordered && !previous.list.other);
     }
     if (tag === "pre") {
-      const code = preText(element).replace(/\r\n?/g, "\n").replace(/\n$/, "");
+      const code = preText(node).replace(/\r\n?/g, "\n").replace(/\n$/, "");
       if (!code.trim()) return [];
       const longest = Math.max(0, ...(code.match(/`+/g) || []).map((run) => run.length));
       const fence = "`".repeat(Math.max(3, longest + 1));
-      const language = /(?:^|\s)lang(?:uage)?-([\w+#.-]+)/.exec(element.querySelector("code")?.getAttribute("class") || element.getAttribute("class") || "")?.[1] ?? "";
+      const language = /(?:^|\s)lang(?:uage)?-([\w+#.-]+)/.exec(node.querySelector("code")?.getAttribute("class") || node.getAttribute("class") || "")?.[1] ?? "";
       return [{ markdown: `${fence}${language}\n${code}\n${fence}`, list: null }];
     }
     if (tag === "figure") {
-      /** @type {WebBlock[]} */
-      const blocks = [];
-      for (const media of element.querySelectorAll("img, video")) {
+      /** @type {MarkdownBlock[]} */
+      const markdownBlocks = [];
+      for (const media of node.querySelectorAll("img, video")) {
         const run = webMedia(media);
-        if (run?.kind === "atom") blocks.push({ markdown: run.text, list: null });
+        if (run?.kind === "atom") markdownBlocks.push({ markdown: run.text, list: null });
       }
-      const caption = element.querySelector("figcaption");
+      const caption = node.querySelector("figcaption");
       // The caption is set in italics: an italic mark inside it adds none.
       const text = caption ? webParagraph([...caption.childNodes], { marks: { italic: true } }) : "";
-      if (text) blocks.push({ markdown: text, list: null });
-      return blocks;
+      if (text) markdownBlocks.push({ markdown: text, list: null });
+      return markdownBlocks;
     }
     if (tag === "hr") return [{ markdown: "***", list: null }];
-    return webBlocks(element, previous);
+    return webMarkdownBlocks(node, previous);
   }
 
   /**
-   * The Markdown blocks of a container, in its order: each block child a
-   * block, each run of text and inline children between them one paragraph.
-   * `previous` is the block before the container, for a container that
-   * only groups blocks (a `div`).
-   * @param {Element} element
-   * @param {WebBlock | null} [previous]
-   * @returns {WebBlock[]}
+   * The Markdown blocks of a container, in its order: each HTML block child
+   * its Markdown blocks, each run of text and inline children between them
+   * one paragraph. `previous` is the Markdown block before the container,
+   * for a container that only groups HTML blocks (a `div`).
+   * @param {Element} node
+   * @param {MarkdownBlock | null} [previous]
+   * @returns {MarkdownBlock[]}
    */
-  function webBlocks(element, previous = null) {
-    /** @type {WebBlock[]} */
-    const blocks = [];
+  function webMarkdownBlocks(node, previous = null) {
+    /** @type {MarkdownBlock[]} */
+    const markdownBlocks = [];
     /** @type {Node[]} */
     let inline = [];
     const flush = () => {
       const text = webParagraph(inline);
-      if (text) blocks.push({ markdown: text, list: null });
+      if (text) markdownBlocks.push({ markdown: text, list: null });
       inline = [];
     };
-    for (const child of element.childNodes) {
-      if (isElement(child) && WEB_SKIPPED_TAGS.has(child.localName)) continue;
-      if (isElement(child) && isWebBlock(child)) {
+    for (const child of node.childNodes) {
+      if (isDomElement(child) && WEB_SKIPPED_TAGS.has(child.localName)) continue;
+      if (isDomElement(child) && isHtmlBlock(child)) {
         flush();
-        blocks.push(...webBlock(child, blocks[blocks.length - 1] ?? previous));
+        markdownBlocks.push(...webMarkdownBlock(child, markdownBlocks[markdownBlocks.length - 1] ?? previous));
       } else {
         inline.push(child);
       }
     }
     flush();
-    return blocks;
+    return markdownBlocks;
   }
 
   /**
@@ -1791,8 +1790,8 @@
   function extractWebArticle(doc, identity, fallbackTitle, fallbackByline) {
     const post = root.MineTwitterThreadSelection?.webPostArticle(doc, identity.tweetId) ?? null;
     const bodies = [...doc.querySelectorAll(WEB_ARTICLE_BODY)];
-    // The body inside the block of this post. Only a page whose block of the
-    // post is not found falls back to its one body: a block without a body
+    // The body inside the post box of this post. Only a page whose post box
+    // is not found falls back to its one body: a post box without a body
     // is a post of its own, and the one body of the page is another post's.
     const body = post ? bodies.find((candidate) => post.contains(candidate)) : bodies.length === 1 ? bodies[0] : null;
     if (!body) return null;
@@ -1800,9 +1799,9 @@
     let heading = null;
     for (let node = body.parentElement; node && !heading; node = node.parentElement) heading = node.querySelector("h1");
     const title = heading ? compactText(heading.textContent || "") : "";
-    // An article of pictures alone is an article: its blocks, not its
+    // An article of pictures alone is an article: its Markdown blocks, not its
     // text, say whether the body gave anything.
-    const content = webBlocks(body).map((block) => block.markdown).join("\n\n").trim();
+    const content = webMarkdownBlocks(body).map((markdownBlock) => markdownBlock.markdown).join("\n\n").trim();
     const bodyText = compactText(body.textContent);
     if (!content) {
       return { status: "empty", article: { title: title || fallbackTitle || "", content: "", byline, excerpt: "", embeddedVideos: [] } };

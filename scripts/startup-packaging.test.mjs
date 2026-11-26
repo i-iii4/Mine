@@ -26,9 +26,9 @@ test('native IPC smoke does not create a second production app bundle', () => {
   assert.doesNotMatch(script, /bundle\/macos\/Mine\.app|"--bundles"/);
 });
 
-function binBlock(name) {
-  const blocks = cargo.split('[[bin]]').slice(1);
-  return blocks.find((block) => block.match(new RegExp(`\\bname = "${name}"`))) ?? '';
+function binSection(name) {
+  const sections = cargo.split('[[bin]]').slice(1);
+  return sections.find((section) => section.match(new RegExp(`\\bname = "${name}"`))) ?? '';
 }
 
 test('GUI builds exclude developer and migration binaries', () => {
@@ -42,12 +42,12 @@ test('GUI builds exclude developer and migration binaries', () => {
     'export-bindings',
   ];
   for (const name of toolingBins) {
-    const block = binBlock(name);
-    assert.match(block, /required-features = \[[^\]]*"tooling"/);
-    assert.match(block, /path = "src\/tooling\//);
+    const section = binSection(name);
+    assert.match(section, /required-features = \[[^\]]*"tooling"/);
+    assert.match(section, /path = "src\/tooling\//);
   }
-  assert.doesNotMatch(binBlock('mine'), /"tooling"/);
-  assert.doesNotMatch(binBlock('native-host'), /"tooling"/);
+  assert.doesNotMatch(binSection('mine'), /"tooling"/);
+  assert.doesNotMatch(binSection('native-host'), /"tooling"/);
 });
 
 test('Tauri bundle hook creates and ships the runtime manifest', () => {
@@ -85,7 +85,7 @@ test('startup trace parser returns monotonic milestones for one launch', () => {
     launchId: '42-1',
     windowShellMs: 80,
     frontendShellPaintedMs: 120,
-    firstCardsMs: 240,
+    firstElementsMs: 240,
     interactiveMs: 245,
     maintenanceStartMs: 246,
   });

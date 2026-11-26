@@ -182,6 +182,7 @@ pub fn run() {
             commands::updates::install_update,
             commands::updates::restore_previous_update,
             commands::icloud_progress::icloud_download_progress,
+            commands::icloud_progress::note_download_progress,
             commands::cloud_recommendation::cloud_recommendation_state,
             commands::cloud_recommendation::dismiss_cloud_recommendation,
             commands::vault::first_element_marker_pending,

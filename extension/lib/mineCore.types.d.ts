@@ -9,10 +9,10 @@ import type {
   VaultWriteLayoutDto,
 } from "../../src/types/generated";
 
-/** One collection of a space and how many cards name it (mine-core `CollectionCount`). */
+/** One collection of a space and how many elements name it (mine-core `CollectionCount`). */
 export interface CollectionCount {
   tag: string;
-  block_count: number;
+  element_count: number;
 }
 
 /** What each save core command answers (mine-core/src/save.rs, `execute`). */

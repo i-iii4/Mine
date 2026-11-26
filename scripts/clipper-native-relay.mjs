@@ -36,8 +36,11 @@ function relay([host, fixtureVault, log, fault, ...origin]) {
       // Optional diagnostics and the user's known-space list are outside this
       // fixture. Do not dispatch the optional diagnostic write or known-space read.
       if (['confirm_connection_check', 'list_known_vaults'].includes(message.action)) continue;
-      if (!['get_status', 'list_channels', 'create_channel', 'save_block', 'get_save_operation'].includes(message.action)
-        || message.vault_path !== fixtureVault) {
+      // The plan of a clip's files reads no space: it answers from the
+      // addresses alone (SPEC_CLIPPER.md, Б7).
+      const spaceFree = message.action === 'plan_page_files';
+      if (!spaceFree && (!['get_status', 'list_channels', 'create_channel', 'save_element', 'get_save_operation'].includes(message.action)
+        || message.vault_path !== fixtureVault)) {
         record({ kind: 'out-of-fixture-request-blocked', action: message.action });
         stop();
         return;
@@ -53,7 +56,7 @@ function relay([host, fixtureVault, log, fault, ...origin]) {
   child.stdout.on('data', bytes => {
     for (const { frame, message } of output.push(bytes)) {
       const request = requests.get(message._messageId);
-      if (request?.action === 'save_block' && message.outcome === 'committed' && existsSync(`${fault}.armed`)) {
+      if (request?.action === 'save_element' && message.outcome === 'committed' && existsSync(`${fault}.armed`)) {
         writeFileSync(fault, JSON.stringify({ operationId: request.operation_id, slug: message.slug }));
         record({ kind: 'committed-response-dropped', request, response: message });
         stop();

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const DEFAULT_APP = 'target/release/bundle/macos/Mine.app';
 const WINDOW_P95_BUDGET_MS = 500;
-const CARDS_P95_BUDGET_MS = 1_000;
+const ELEMENTS_P95_BUDGET_MS = 1_000;
 
 function argument(name, fallback) {
   const index = process.argv.indexOf(name);
@@ -32,7 +32,7 @@ export function parseStartupTrace(text) {
     launchId,
     windowShellMs: eventElapsed(lines, 'window', 'created'),
     frontendShellPaintedMs: milestone(lines, 'window_shell_painted'),
-    firstCardsMs: milestone(lines, 'first_elements_painted'),
+    firstElementsMs: milestone(lines, 'first_elements_painted'),
     interactiveMs: milestone(lines, 'interactive'),
     maintenanceStartMs: eventElapsed(lines, 'startup_maintenance', 'start'),
   };
@@ -59,7 +59,7 @@ async function waitForTrace(tracePath, timeoutMs, expectedLaunchPrefix) {
         parsed.launchId !== null
         && parsed.launchId.startsWith(expectedLaunchPrefix)
         && parsed.windowShellMs !== null
-        && parsed.firstCardsMs !== null
+        && parsed.firstElementsMs !== null
         && parsed.interactiveMs !== null
         && parsed.maintenanceStartMs !== null
       ) return parsed;
@@ -122,30 +122,30 @@ async function main() {
     const result = await runOnce(executable, tracePath);
     results.push(result);
     console.log(
-      `run ${index + 1}/${runs}: shell=${result.windowShellMs}ms frontend=${result.frontendShellPaintedMs}ms cards=${result.firstCardsMs}ms`,
+      `run ${index + 1}/${runs}: shell=${result.windowShellMs}ms frontend=${result.frontendShellPaintedMs}ms elements=${result.firstElementsMs}ms`,
     );
   }
 
   const shell = results.map((result) => result.windowShellMs);
-  const cards = results.map((result) => result.firstCardsMs);
+  const elements = results.map((result) => result.firstElementsMs);
   const blockingMaintenance = results.filter(
-    (result) => result.maintenanceStartMs < result.firstCardsMs,
+    (result) => result.maintenanceStartMs < result.firstElementsMs,
   );
   const summary = {
     runs,
     shell: { p50: percentile(shell, 50), p95: percentile(shell, 95), max: Math.max(...shell) },
-    cards: { p50: percentile(cards, 50), p95: percentile(cards, 95), max: Math.max(...cards) },
+    elements: { p50: percentile(elements, 50), p95: percentile(elements, 95), max: Math.max(...elements) },
     blockingMaintenanceRuns: blockingMaintenance.length,
   };
   console.log(JSON.stringify(summary, null, 2));
   if (summary.shell.p95 > WINDOW_P95_BUDGET_MS) {
     throw new Error(`window shell p95 ${summary.shell.p95}ms exceeds ${WINDOW_P95_BUDGET_MS}ms`);
   }
-  if (summary.cards.p95 > CARDS_P95_BUDGET_MS) {
-    throw new Error(`first cards p95 ${summary.cards.p95}ms exceeds ${CARDS_P95_BUDGET_MS}ms`);
+  if (summary.elements.p95 > ELEMENTS_P95_BUDGET_MS) {
+    throw new Error(`first elements p95 ${summary.elements.p95}ms exceeds ${ELEMENTS_P95_BUDGET_MS}ms`);
   }
   if (summary.blockingMaintenanceRuns !== 0) {
-    throw new Error(`maintenance started before cards in ${summary.blockingMaintenanceRuns} runs`);
+    throw new Error(`maintenance started before elements in ${summary.blockingMaintenanceRuns} runs`);
   }
 }
 

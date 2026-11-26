@@ -1,7 +1,7 @@
 /** The layer one Mine surface on a page lies in (SPEC_CLIPPER.md, «Клиппер поверх модального окна страницы»). */
 export interface MineLayer {
-  /** The layer's element (a <dialog>, or a manual popover for a notice), in the shadow tree it was made in; the surface goes inside it. */
-  readonly element: HTMLElement;
+  /** The layer's node (a <dialog>, or a manual popover for a notice), in the shadow tree it was made in; the surface goes inside it. */
+  readonly node: HTMLElement;
   /** Places the layer and follows the page's modal windows from now on; the host is in the document. */
   follow(): void;
   /** Places the layer again, after its host came back into the document. */
@@ -12,7 +12,7 @@ export interface MineLayer {
 
 declare global {
   var MineTopLayer: Readonly<{
-    /** The attribute that marks the layer's element. */
+    /** The attribute that marks the layer's node. */
     LAYER_ATTRIBUTE: string;
     /** The layer's look, for the stylesheet of its shadow tree. */
     LAYER_CSS: string;

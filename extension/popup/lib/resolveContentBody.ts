@@ -3,7 +3,7 @@
 // Both the save() pipeline in useClipperState.ts and the preview render
 // in PopupApp.tsx delegate to this function. Keeping them both behind
 // one pure function makes it structurally impossible for the popup
-// preview to show one thing while the saved block contains another —
+// preview to show one thing while the saved element contains another —
 // a divergence that caused a real user-visible bug where the popup
 // displayed the full article while the user had only selected a
 // paragraph.

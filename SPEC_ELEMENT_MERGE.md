@@ -1,4 +1,4 @@
-# Card Merge Specification
+# Element Merge Specification
 
 **Состояние:** реализовано. Источник: строка «Status» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
@@ -9,11 +9,11 @@ Status: implemented.
 ## Goal
 
 Add a batch `Merge` action for Grid group selection. The user can select two
-or more cards, choose the order, and replace them with one new Markdown card
+or more elements, choose the order, and replace them with one new Markdown element
 that preserves all selected content, media references, collection membership
 and note relationships.
 
-The operation is destructive to the source card `.md` files but non-destructive
+The operation is destructive to the source element `.md` files but non-destructive
 to media files. Merge must feel like a local Markdown operation, not like an
 opaque database mutation.
 
@@ -21,15 +21,15 @@ opaque database mutation.
 
 ### User Scenario
 
-1. User enters Grid group selection and selects two or more cards.
+1. User enters Grid group selection and selects two or more elements.
 2. The bottom batch action island shows `Merge` between collection actions and
    `Delete`.
 3. User presses `Merge`.
-4. Mine opens a modal dialog with the selected cards in their current merge
+4. Mine opens a modal dialog with the selected elements in their current merge
    order.
-5. User can drag rows by a handle to reorder the cards.
+5. User can drag rows by a handle to reorder the elements.
 6. User confirms `Merge`.
-7. Mine creates one new card, removes the original selected cards, clears
+7. Mine creates one new element, removes the original selected elements, clears
    group selection and keeps the user near the same Grid viewport.
 
 ### Action Availability
@@ -41,8 +41,8 @@ Surfaces:
 | Surface | Contract |
 |---|---|
 | Bottom batch action island | Shows `Merge` between `Connect`/`Disconnect` and `Delete`. |
-| Focused-card batch `Cmd+K` menu | Shows the same `Merge` command when at least two cards are selected. |
-| Single-card menu | Does not show `Merge`. One card is not a merge set. |
+| Focused-element batch `Cmd+K` menu | Shows the same `Merge` command when at least two elements are selected. |
+| Single-element menu | Does not show `Merge`. One element is not a merge set. |
 | Detail | Out of scope. Merge is a Grid group-selection action. |
 
 Bottom island order:
@@ -51,7 +51,7 @@ Bottom island order:
 <count>  Connect  Disconnect?  Merge  Delete  X
 ```
 
-Focused-card batch menu order:
+Focused-element batch menu order:
 
 ```text
 <count header>
@@ -78,8 +78,8 @@ Recommended copy:
 
 | Element | Text |
 |---|---|
-| Title | `Merge 2 cards`, `Merge 36 cards` |
-| Helper | `Drag cards to set the merge order.` |
+| Title | `Merge 2 elements`, `Merge 36 elements` |
+| Helper | `Drag elements to set the merge order.` |
 | Cancel button | `Cancel` |
 | Confirm button | `Merge` |
 
@@ -94,19 +94,19 @@ not introduce a new modal style.
 Structure:
 
 1. Header:
-   - title `Merge N cards`;
+   - title `Merge N elements`;
    - helper text.
-2. Reorderable card list.
+2. Reorderable element list.
 3. Footer with `Cancel` and `Merge`.
 
-The selected-card list scrolls when it does not fit. Header and footer stay
+The selected-element list scrolls when it does not fit. Header and footer stay
 fixed. Only the repeated row list scrolls.
 
-### Card Row Reuse
+### Element Row Reuse
 
-Rows reuse the shared card-reference row `ElementReferenceRow`: compact shell,
+Rows reuse the shared element-reference row `ElementReferenceRow`: compact shell,
 `MicroPreviewThumbnail`, thumbnail on the left, and filename/display label on
-the right. The Detail media delete confirmation lists its connected cards with
+the right. The Detail media delete confirmation lists its connected elements with
 the same row. Detail `RELATED NOTES` used it until 07.10.2026; it now shows the
 search's row (`ElementRow`, SPEC_FRONTEND.md).
 
@@ -119,7 +119,7 @@ Merge-specific additions:
 
 - a drag handle is placed to the left of the reused row content;
 - the handle is the only drag activation surface;
-- dragging the row must not open a card and must not conflict with dialog
+- dragging the row must not open an element and must not conflict with dialog
   scroll;
 - the row still truncates long titles exactly like the Detail related-note row.
 
@@ -127,9 +127,9 @@ Merge-specific additions:
 
 The initial order is deterministic:
 
-1. current Grid visual order for selected cards;
-2. if opened from keyboard batch menu, the focused card may be moved to the
-   first position only if it is already the first selected visual card under
+1. current Grid visual order for selected elements;
+2. if opened from keyboard batch menu, the focused element may be moved to the
+   first position only if it is already the first selected visual element under
    Grid order. Keyboard focus itself must not secretly reorder the merge set.
 
 The dialog order is the only source of truth for backend merge order. The
@@ -138,7 +138,7 @@ collection order.
 
 The dialog takes the selection when it opens and keeps its rows and their
 order while it is open: a feed reload under the open dialog (a new list of
-the selected cards, often in another order) does not reset the order the
+the selected elements, often in another order) does not reset the order the
 person set. The next opening takes the selection as it is then
 ([SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md), Е1.7).
 
@@ -152,12 +152,12 @@ Keyboard support:
 
 ## Output Markdown Contract
 
-Merge creates one new `article` card. It does not create a media card even if
-all selected cards are media cards, because the result has a multi-section body.
+Merge creates one new `article` element. It does not create a media element even if
+all selected elements are media elements, because the result has a multi-section body.
 
 ### New Frontmatter
 
-The new card frontmatter is canonical Mine Markdown:
+The new element frontmatter is canonical Mine Markdown:
 
 ```markdown
 ---
@@ -170,7 +170,7 @@ Mine Collections:
 Mine Related Notes:
   - "[[Related Note]]"
 saved_at: 2026-05-27T12:00:00Z
-source: card-merge
+source: element-merge
 ---
 ```
 
@@ -179,21 +179,21 @@ Rules:
 | Field | Rule |
 |---|---|
 | `type` | Always `article`. |
-| `url` | First safe `http://` or `https://` `url` in merge order. Empty, relative or non-openable values are ignored so the merge can fall through to the next card. |
+| `url` | First safe `http://` or `https://` `url` in merge order. Empty, relative or non-openable values are ignored so the merge can fall through to the next element. |
 | `author` | First non-empty `author` in merge order. |
 | `description` | First non-empty `description` in merge order, only if present. |
-| `Mine Collections` | Ordered union of every selected source card's `Mine Collections`, deduped by collection ref. |
-| `Mine Related Notes` | Ordered union of every selected source card's related-note refs, after relationship rewrite rules below. |
+| `Mine Collections` | Ordered union of every selected source element's `Mine Collections`, deduped by collection ref. |
+| `Mine Related Notes` | Ordered union of every selected source element's related-note refs, after relationship rewrite rules below. |
 | `saved_at` | Merge time. |
-| `source` | Literal `card-merge`. |
+| `source` | Literal `element-merge`. |
 | `file` | Omitted. Media references live in the body sections. |
-| `thumbnail` | First non-empty `thumbnail` in merge order: the cover of the first card that has one is the merged card's cover. A reference written as a path from the note (`./`, `../`) is written again from the merged card's folder; any other form is copied as written. The covers of the other cards are embedded in their sections (Source Card Content Mapping). |
-| `Mine Source Media` | First non-empty value in merge order. Provenance only, as on the source card. |
+| `thumbnail` | First non-empty `thumbnail` in merge order: the cover of the first element that has one is the merged element's cover. A reference written as a path from the note (`./`, `../`) is written again from the merged element's folder; any other form is copied as written. The covers of the other elements are embedded in their sections (Source Element Content Mapping). |
+| `Mine Source Media` | First non-empty value in merge order. Provenance only, as on the source element. |
 | User properties | Every key Mine does not own (`MINE_FRONTMATTER_KEYS`), from every source, after Mine's keys: Obsidian `tags`, `aliases`, `rating`, any other. A key one source has keeps its value. A key several sources have takes the first value in merge order; when any of the values is a list, the merged value is the ordered union of all of them, each value once, a single value counting as one item. The merged note is read back before it is written: Mine's fields and these properties must read as composed. |
 | `title` | Not synthesized. Legacy `title` is not copied into new writes. |
 | `width` / `height` | Omitted. A merged article is not one primary media asset. |
 
-`source: card-merge` records operation provenance. It must not be confused with
+`source: element-merge` records operation provenance. It must not be confused with
 the user's source URL, which lives in `url`.
 
 ### Filename / Slug
@@ -202,9 +202,9 @@ The backend generates a readable unique filename.
 
 Seed priority:
 
-1. first selected card display label;
-2. first selected card fallback label;
-3. `Merged cards`.
+1. first selected element display label;
+2. first selected element fallback label;
+3. `Merged elements`.
 
 Recommended suffix: ` — merged`.
 
@@ -220,20 +220,20 @@ just to control the visible label.
 
 ### Body Sections
 
-The body is composed in the user-defined order. Every source card contributes
+The body is composed in the user-defined order. Every source element contributes
 one section. Sections are separated by a horizontal rule.
 
 Template:
 
 ```markdown
-<card content>
+<element content>
 
 Source: [example.com](https://example.com/article)
 Author: Author Name
 
 ---
 
-<next card content>
+<next element content>
 ```
 
 Section rules:
@@ -245,31 +245,31 @@ Section rules:
 4. Do not rewrite image syntax to another format. Existing canonical
    `![[media.ext]]` stays canonical.
 5. Do not add a section heading unless it already exists in the source body.
-6. Append `Source:` only when that source card has a safe `http://` or
+6. Append `Source:` only when that source element has a safe `http://` or
    `https://` `url`; relative placeholders such as `/` are treated as missing
    source metadata.
-7. Append `Author:` only when that source card has `author`.
+7. Append `Author:` only when that source element has `author`.
 8. Escape Markdown-special characters in appended author text.
 9. If a source section has no body and no renderable media/url fallback, write
-   the card display label as plain text so the section is not empty.
+   the element display label as plain text so the section is not empty.
 
-### Source Card Content Mapping
+### Source Element Content Mapping
 
-| Source card shape | Section content |
+| Source element shape | Section content |
 |---|---|
-| Bodyful article/card | Source body as-is, trimmed at section boundary only. |
-| Empty-body media card with `media_file` | `![[<media_file>]]`. |
-| Empty-body link card with `url` and no media | Markdown link using display label as text. |
-| Empty-body file/video card with `media_file` | `![[<media_file>]]`. |
-| Empty-body card with neither media nor url | Display/fallback label as plain text. |
+| Bodyful article/element | Source body as-is, trimmed at section boundary only. |
+| Empty-body media element with `media_file` | `![[<media_file>]]`. |
+| Empty-body link element with `url` and no media | Markdown link using display label as text. |
+| Empty-body file/video element with `media_file` | `![[<media_file>]]`. |
+| Empty-body element with neither media nor url | Display/fallback label as plain text. |
 
-Media-card sections may also append `Source:` and `Author:` if those fields are
-present on the source card.
+Media-element sections may also append `Source:` and `Author:` if those fields are
+present on the source element.
 
-A source card's `thumbnail` that is not the merged card's cover is embedded
-in its section after the card's own `file` embed, unless the section already
+A source element's `thumbnail` that is not the merged element's cover is embedded
+in its section after the element's own `file` embed, unless the section already
 names it: `![[<thumbnail>]]`, or `![](<path>)` for a path from the note and
-for a remote picture. Every cover stays referenced by the merged card, so
+for a remote picture. Every cover stays referenced by the merged element, so
 merge leaves no media file without a reference (decision of 13.10.2026,
 [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md), Е1.8).
 
@@ -318,7 +318,7 @@ Mine Collections:
   - "[[Research]]"
   - "[[Diagrams]]"
 saved_at: 2026-05-27T12:00:00Z
-source: card-merge
+source: element-merge
 ---
 
 # First Article
@@ -335,28 +335,28 @@ Author: Ada
 
 ### Preview Tiles
 
-Merged-карточка — это `article` с multi-section body, поэтому её preview-манифест
+Merged-элемент — это `article` с multi-section body, поэтому его preview-манифест
 (social/article tiles) собирается из **всех** `---`-секций body, а не только из
-первой. Card merge склеивает секции через `\n\n---\n\n`, и реальное медиа часто
+первой. Element merge склеивает секции через `\n\n---\n\n`, и реальное медиа часто
 живёт в поздних секциях; сбор только по первой секции терял бы эти тайлы и их
 постеры (`extract_social_preview_tiles`, `src-tauri/src/storage/index.rs`).
 `PREVIEW_TILE_LIMIT = 4` действует глобально по всему body, порядок тайлов —
 порядок медиа в документе.
 
-Правило действует для любой слитой карточки, какой бы адрес ей ни дала первая
-из слитых (10.11.2026). Слитую карточку узнаёт `source: card-merge`
+Правило действует для любого слитого элемента, какой бы адрес ему ни дала первая
+из слитых (10.11.2026). Слитый элемент узнаёт `source: element-merge`
 (`plans_every_part`, `src-tauri/src/storage/index.rs`). До этого план по всем
-частям строился только для адреса поста X или Instagram. Слитая карточка с
+частям строился только для адреса поста X или Instagram. Слитый элемент с
 адресом обычной страницы брала одни картинки: видео второй части не
-становилось плиткой, и карточка рисовалась одной плиткой первой картинки,
+становилось плиткой, и элемент рисовался одной плиткой первой картинки,
 байт в байт как первая из слитых. Так было в слиянии 10.11.2026 картинки
 страницы и поста с видео.
 
 Видео, постер которого Rust не декодирует, остаётся плиткой: постер делает
 браузер (`save_tile_poster`, SPEC_THUMBNAILS.md, Phase 2), а пока его нет,
-превью карточки не готово. Уже слитые карточки получают новый план при
+превью элемента не готово. Уже слитые элементы получают новый план при
 открытии пространства: версия схемы превью 4 строит план заново только им,
-остальные карточки сохраняют готовые превью
+остальные элементы сохраняют готовые превью
 (`backfill_missing_preview_manifest`).
 
 Проверки: `a_merged_element_takes_a_tile_from_every_part_its_video_included`,
@@ -375,27 +375,27 @@ Rules:
 
 1. Existing media filenames remain unchanged.
 2. Source body media embeds are copied as references into the merged body.
-3. Empty-body media cards become body wikilinks to their existing media file.
+3. Empty-body media elements become body wikilinks to their existing media file.
 4. No new media binary is created.
 5. No media binary is deleted as part of merge.
-6. After merge, media lifecycle belongs to the new merged card and any other
+6. After merge, media lifecycle belongs to the new merged element and any other
    remaining references in the vault.
 
-This is stricter than delete behavior. Merge removes source `.md` cards, but
+This is stricter than delete behavior. Merge removes source `.md` elements, but
 it does not perform unused-media cleanup. Deleting media remains an explicit
 delete operation.
 
 ## Relationship Preservation
 
 Merge is a many-to-one graph operation. It must preserve both outgoing
-relationships from selected source cards and incoming relationships from other
-notes/cards.
+relationships from selected source elements and incoming relationships from other
+notes/elements.
 
 ### Outgoing Relationships
 
-The merged card keeps the union of:
+The merged element keeps the union of:
 
-1. source cards' `Mine Related Notes` values;
+1. source elements' `Mine Related Notes` values;
 2. source bodies' existing Obsidian wikilinks and Markdown links, because body
    content is copied into the merged body;
 3. block-reference fragments such as `[[Source#^block-id]]`.
@@ -403,7 +403,7 @@ The merged card keeps the union of:
 Rules:
 
 - remove references that point to any selected source slug, because those
-  cards are deleted;
+  elements are deleted;
 - dedupe by normalized target while preserving first occurrence order;
 - preserve block-reference fragments and aliases when the target remains
   outside the selected set.
@@ -415,31 +415,31 @@ selected source slug must be rewritten to the new merged slug.
 
 This includes:
 
-- body wikilinks: `[[Old Card]]`, `[[Old Card|alias]]`,
-  `[[Old Card#^block-id]]`;
+- body wikilinks: `[[Old Element]]`, `[[Old Element|alias]]`,
+  `[[Old Element#^block-id]]`;
 - frontmatter `Mine Related Notes`;
-- frontmatter `Mine Collections` is not rewritten, because selected cards are
+- frontmatter `Mine Collections` is not rewritten, because selected elements are
   not collection pages.
 
 Many-to-one rewrite rules:
 
 | Old target | New target |
 |---|---|
-| `[[Old Card]]` | `[[Merged Card]]` |
-| `[[Old Card|alias]]` | `[[Merged Card|alias]]` |
-| `[[Old Card#^block-id]]` | `[[Merged Card#^block-id]]` |
-| `[[Old Card#^block-id|alias]]` | `[[Merged Card#^block-id|alias]]` |
+| `[[Old Element]]` | `[[Merged Element]]` |
+| `[[Old Element|alias]]` | `[[Merged Element|alias]]` |
+| `[[Old Element#^block-id]]` | `[[Merged Element#^block-id]]` |
+| `[[Old Element#^block-id|alias]]` | `[[Merged Element#^block-id|alias]]` |
 
 Preserving `#^block-id` is valid because merge copies source body content,
 including existing Obsidian block ids, into the merged body.
 
 ### Text-Selection Extraction Scenario
 
-When a user previously created an excerpt card from article `A`, that excerpt
+When a user previously created an excerpt element from article `A`, that excerpt
 stores `Mine Related Notes: [[A#^block-id]]`. If article `A` is later merged
-with other selected cards into `M`, the excerpt card must be rewritten to
+with other selected elements into `M`, the excerpt element must be rewritten to
 `[[M#^block-id]]`. This keeps the excerpt visible as a related note of the new
-merged card.
+merged element.
 
 This behavior is required. Without it, merge would silently break one of the
 core relationship use cases.
@@ -453,23 +453,23 @@ The frontend must not compose merge from independent `createElementFile`,
 
 ```rust
 #[tauri::command(rename_all = "snake_case")]
-fn merge_blocks(
+fn merge_elements(
     app: AppHandle,
     state: State<'_, AppState>,
     ordered_slugs: Vec<String>,
-) -> Result<MergeBlocksResult, MergeBlocksError>
+) -> Result<MergeElementsResult, MergeElementsError>
 ```
 
 ### TypeScript Wrapper
 
 ```ts
-type MergeBlocksResult = {
-  block: IndexedBlock;
+type MergeElementsResult = {
+  element: IndexedElement;
   merged_slug: string;
   removed_slugs: string[];
 };
 
-function mergeElements(orderedSlugs: string[]): Promise<MergeBlocksResult>;
+function mergeElements(orderedSlugs: string[]): Promise<MergeElementsResult>;
 ```
 
 ### Validation
@@ -480,8 +480,8 @@ The backend validates before writing:
 2. `ordered_slugs.length >= 2`;
 3. slugs are unique after normalization;
 4. every source `.md` exists;
-5. every source block is parseable;
-6. no source block is a `channel` collection page;
+5. every source element is parseable;
+6. no source element is a `channel` collection page;
 7. the generated output slug does not collide with an existing `.md`;
 8. all media refs copied into the merged body are local safe refs or existing
    remote URLs already present in source Markdown.
@@ -491,12 +491,12 @@ The backend validates before writing:
 ```rust
 #[derive(Debug, Error, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum MergeBlocksError {
+enum MergeElementsError {
     NoVault,
-    TooFewCards,
+    TooFewElements,
     DuplicateSlug { slug: String },
-    BlockNotFound { slug: String },
-    BlockNotMergeable { slug: String, block_type: String },
+    ElementNotFound { slug: String },
+    ElementNotMergeable { slug: String, frontmatter_type: String },
     InvalidSlug { slug: String, reason: String },
     ReferenceRewriteFailed { path: String, message: String },
     Internal { message: String },
@@ -514,35 +514,35 @@ filesystem, the command cannot rely only on SQLite transaction semantics.
 Algorithm:
 
 1. Read every source `.md` in `ordered_slugs`.
-2. Parse every source block and build a pure `MergePlan`.
+2. Parse every source element and build a pure `MergePlan`.
 3. Generate output slug and output Markdown bytes with create-new collision
    protection.
 4. Build many-to-one rewrite specs for every parseable non-selected `.md` file
    that references selected source slugs.
-5. Suppress watcher paths for the new card, removed source cards and rewritten
+5. Suppress watcher paths for the new element, removed source elements and rewritten
    files.
 6. Write the new merged `.md` using create-new semantics.
 7. Apply external relationship rewrites.
 8. Delete selected source `.md` files.
-9. Delete only source-card derived artifacts such as stale thumbnails/index
-   rows. Do not delete media binaries. Every derived picture of a source card
+9. Delete only source-element derived artifacts such as stale thumbnails/index
+   rows. Do not delete media binaries. Every derived picture of a source element
    goes: its thumbnail, the thumbnail's levels and its feed tiles, through
-   the one function every removal of cards uses
+   the one function every removal of elements uses
    (`thumbnails::remove_element_pictures`, SPEC_THUMBNAILS.md, «Свои записи
    Mine»). Until 10.11.2026 only the thumbnail went, and the levels and
-   tiles of merged cards stayed in the cache.
-10. Project the new block and every rewritten file from their committed
+   tiles of merged elements stayed in the cache.
+10. Project the new element and every rewritten file from their committed
     Markdown bytes, including `source_index_state`; remove the selected source
     rows and their source-state rows in the same SQLite transaction.
-11. Reconcile the merged card and every rewritten external card through the
+11. Reconcile the merged element and every rewritten external element through the
     canonical `derived_preview` pipeline before publishing the mutation. For
-    Rust-decodable local media, the returned block and rewritten route rows must
+    Rust-decodable local media, the returned element and rewritten route rows must
     already have `Ready` previews whose `preview_source_stamp` matches their
     committed source stamps. Browser-decode-required formats may remain typed
     non-ready and continue through the existing browser upgrade path.
 12. Emit events:
-    - `block:added` for the merged block;
-    - `block:removed` for each removed source slug;
+    - `element:added` for the merged element;
+    - `element:removed` for each removed source slug;
     - `thumb:updated` for the merged slug only after the synchronous preview
       reconciliation attempt;
     - refresh events for rewritten related-note targets as needed.
@@ -569,7 +569,7 @@ Rollback/repair contract:
 приложения `Mine.log` (папка журналов приложения, `~/Library/Logs/com.mine.app/`)
 одну строку уровня info с длительностью каждого шага. Это только замер:
 порядок шагов, кнопка `Merge` и поведение слияния не меняются. В строке
-только числа и названия шагов: ни путей, ни названий карточек, ни текста.
+только числа и названия шагов: ни путей, ни названий элементов, ни текста.
 
 Команда `merge_elements` замеряет свои шаги (`MergeTiming` в
 `src-tauri/src/commands/merge_timing.rs`) и возвращает их в
@@ -586,21 +586,21 @@ Rollback/repair contract:
 | `space_lock` | ожидание замка пространства: его держит любая другая работа с индексом этого пространства |
 | `layout` | папки новых файлов |
 | `index_up_to_files` | индекс сверяется со всеми заметками пространства (`reconcile_vault_for_action`) |
-| `read_sources` | заметки сливаемых карточек читаются и разбираются |
-| `merged_name` | свободное имя новой карточки |
+| `read_sources` | заметки сливаемых элементов читаются и разбираются |
+| `merged_name` | свободное имя нового элемента |
 | `scan_space_files` | обход всех файлов пространства для ссылок, которые переезжают (`scan_vault_file_paths`) |
-| `compose` | текст новой карточки |
-| `reference_writes` | заметки, которые могут ссылаться на сливаемые карточки, и все страницы коллекций читаются и переписываются в памяти |
+| `compose` | текст нового элемента |
+| `reference_writes` | заметки, которые могут ссылаться на сливаемые элементы, и все страницы коллекций читаются и переписываются в памяти |
 | `suppress_paths` | наблюдатель пропускает пути, которые пишет слияние |
 | `stage` | записи готовятся рядом с файлами |
 | `commit_writes` | новая заметка и переписанные заметки записаны, их папки сброшены на диск |
-| `commit_trash` | заметки сливаемых карточек ушли в Корзину |
+| `commit_trash` | заметки сливаемых элементов ушли в Корзину |
 | `commit_index` | строки индекса и транзакция |
 | `commit_finalize` | уборка копий для отката |
-| `merged_preview` | картинки новой карточки: план, миниатюра, уровни, плитки |
+| `merged_preview` | картинки нового элемента: план, миниатюра, уровни, плитки |
 | `reference_previews` | картинки переписанных заметок заново |
-| `source_pictures` | картинки и аудио сливаемых карточек удалены |
-| `read_merged` | новая карточка прочитана из индекса |
+| `source_pictures` | картинки и аудио сливаемых элементов удалены |
+| `read_merged` | новый элемент прочитан из индекса |
 | `announce` | вкладки пространства узнают о слиянии |
 
 Страница добавляет: `command_ms` от нажатия до ответа команды,
@@ -610,13 +610,13 @@ Rollback/repair contract:
 следующего кадра и `total_ms` от нажатия до этого кадра. Вид строки:
 
 ```
-merge timing: done cards=3 pictures=5 total_ms=812.4 command_ms=640.2 transport_ms=3.1 reload_ms=150.1 paint_ms=12.0 steps: flush_edits=0.1 space_lock=0.0 … announce=0.3
+merge timing: done elements=3 pictures=5 total_ms=812.4 command_ms=640.2 transport_ms=3.1 reload_ms=150.1 paint_ms=12.0 steps: flush_edits=0.1 space_lock=0.0 … announce=0.3
 ```
 
-Неудачное слияние пишет `merge timing: failed` с числом карточек и временем
+Неудачное слияние пишет `merge timing: failed` с числом элементов и временем
 страницы, без шагов команды. Проверки: `merge_timing.rs` (сумма шагов и
 имена), `a_merge_times_each_of_its_steps_and_counts_elements_and_pictures` в
-`commands/elements.rs` (все шаги по порядку, число карточек и картинок),
+`commands/elements.rs` (все шаги по порядку, число элементов и картинок),
 `src/lib/mergeTiming.test.ts` (строка содержит все шаги в порядке команды,
 список сверен с `MergeStep::ALL`, запись одна, уровень info).
 
@@ -632,27 +632,27 @@ merge timing: done cards=3 pictures=5 total_ms=812.4 command_ms=640.2 transport_
 5. On success:
    - close dialog;
    - clear group selection;
-   - remove deleted slugs from optimistic block state;
-   - insert or refresh the returned merged block through existing App refresh
+   - remove deleted slugs from optimistic element state;
+   - insert or refresh the returned merged element through existing App refresh
      path;
    - preserve Grid viewport using the existing delete/replace scroll-anchor
      contract.
 
 ### Viewport Preservation
 
-Merge removes multiple cards and inserts one card, so it must use the same
+Merge removes multiple elements and inserts one element, so it must use the same
 anchor principle as batch delete:
 
-- capture a surviving card near the viewport top before the source block list
+- capture a surviving element near the viewport top before the source element list
   changes;
 - after the new layout generation commits, restore that anchor offset;
-- if no surviving anchor exists, keep the merged card near the previous
+- if no surviving anchor exists, keep the merged element near the previous
   viewport rather than jumping to the top of the collection;
 - stale keyboard focus must not autoscroll over the pending merge anchor.
 
 ### Optimistic UI
 
-Do not optimistically delete source cards before the backend confirms success.
+Do not optimistically delete source elements before the backend confirms success.
 
 Allowed optimistic state:
 
@@ -662,8 +662,8 @@ Allowed optimistic state:
 
 Not allowed:
 
-- remove selected cards before command success;
-- create a fake merged card in Grid before backend returns the actual slug;
+- remove selected elements before command success;
+- create a fake merged element in Grid before backend returns the actual slug;
 - run N frontend delete calls after create.
 
 ## Accessibility
@@ -671,24 +671,24 @@ Not allowed:
 Dialog:
 
 - `role="dialog"` through the shared dialog primitive;
-- accessible title `Merge N cards`;
+- accessible title `Merge N elements`;
 - helper text is associated with the dialog description;
 - confirm button has accessible name `Merge`;
 - cancel button has accessible name `Cancel`.
 
 Rows:
 
-- drag handle has accessible name `Reorder card`;
-- row label is the card display/fallback label;
+- drag handle has accessible name `Reorder element`;
+- row label is the element display/fallback label;
 - rows remain readable and truncatable at narrow dialog widths;
 - focus ring follows the existing row/focus design-system contract.
 
 ## Out Of Scope
 
 - Merging channels/collection pages.
-- Partial merge that keeps original cards.
+- Partial merge that keeps original elements.
 - Media cleanup during merge.
-- Splitting a merged card back into source cards.
+- Splitting a merged element back into source elements.
 - Showing a rich preview of the final Markdown inside the merge dialog.
 - Editing section text inside the merge dialog.
 - Cross-vault merge.
@@ -699,7 +699,7 @@ Rows:
 
 - rejects fewer than two slugs;
 - rejects duplicate slugs;
-- rejects missing source block;
+- rejects missing source element;
 - rejects `channel` source;
 - output frontmatter uses first non-empty `url` and `author`;
 - output keeps the first `thumbnail` and `Mine Source Media`, embeds the
@@ -708,8 +708,8 @@ Rows:
 - output `Mine Collections` is ordered union and deduped;
 - output `Mine Related Notes` is ordered union and deduped;
 - bodyful articles preserve body Markdown;
-- empty-body media cards become `![[media]]` body sections;
-- empty-body link cards become Markdown link sections;
+- empty-body media elements become `![[media]]` body sections;
+- empty-body link elements become Markdown link sections;
 - sections are separated by `---`;
 - per-section `Source:` and `Author:` append only when present;
 - media files are not copied or deleted;
@@ -723,12 +723,12 @@ Rows:
 
 ### Frontend Tests
 
-- bottom action island shows `Merge` only for two or more selected cards;
+- bottom action island shows `Merge` only for two or more selected elements;
 - action order is `Connect`, optional `Disconnect`, `Merge`, `Delete`;
-- focused-card batch menu shows `Merge` only for two or more selected cards;
-- dialog opens with selected cards in Grid visual order;
-- dialog rows reuse the shared card-reference row component markers;
-- drag handle reorders rows without opening cards;
+- focused-element batch menu shows `Merge` only for two or more selected elements;
+- dialog opens with selected elements in Grid visual order;
+- dialog rows reuse the shared element-reference row component markers;
+- drag handle reorders rows without opening elements;
 - confirm sends exactly the visible row order to `mergeElements`;
 - a feed reload under the open dialog keeps its order
   (`keeps its order while the feed changes under the open window`);
@@ -739,9 +739,9 @@ Rows:
 
 ### Manual QA
 
-- merge mixed article, image, video/file and link cards;
-- merge cards from multiple collections and verify resulting membership;
-- merge cards where an external excerpt card points to one selected source via
+- merge mixed article, image, video/file and link elements;
+- merge elements from multiple collections and verify resulting membership;
+- merge elements where an external excerpt element points to one selected source via
   `Mine Related Notes`;
 - inspect raw `.md` in Obsidian and verify readable body, wikilinks and
   frontmatter;

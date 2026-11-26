@@ -19,7 +19,7 @@ import { useSidebarKeyboardFocus } from "./useSidebarKeyboardFocus";
 // (SPEC_KEYBOARD.md, «Списки элементов открытого элемента», СК1–СК9). jsdom
 // lays nothing out: the boxes the keys read are given here, the lists under
 // the text or beside them. Real layout, real held keys and the engine's own
-// scrolling are the browser check's (`scripts/editing-card-lists.mjs`).
+// scrolling are the browser check's (`scripts/editing-element-lists.mjs`).
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(async () => undefined),

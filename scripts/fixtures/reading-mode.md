@@ -58,26 +58,26 @@ saved_at: 2026-10-18T14:23:24
 
 ```typescript
 // TypeScript
-interface Card {
+interface ElementFile {
   slug: string;
   title: string | null;
   width?: number;
 }
 
-export function frameRatio(card: Card): number {
-  return card.width ? card.width / 680 : 1;
+export function frameRatio(element: ElementFile): number {
+  return element.width ? element.width / 680 : 1;
 }
 ```
 
 ```rust
 // Rust
 #[derive(Debug, Clone)]
-pub struct Block {
+pub struct ElementFile {
     pub slug: String,
     pub saved_at: chrono::DateTime<chrono::Utc>,
 }
 
-impl Block {
+impl ElementFile {
     pub fn is_recent(&self) -> bool {
         (chrono::Utc::now() - self.saved_at).num_days() < 7
     }
@@ -105,7 +105,7 @@ done
 ```json
 {
   "contract": 1,
-  "results": [{ "slug": "Cards/test", "card_kind": { "derived": true, "value": "article" } }]
+  "results": [{ "slug": "Cards/test", "element_kind": { "derived": true, "value": "article" } }]
 }
 ```
 
@@ -115,7 +115,7 @@ done
 const veryLongLine = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "omicron", "pi", "rho", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega"].map((name, index) => `${index}:${name}`).join(", ");
 ```
 
-Блок без языка:
+Блок кода без языка:
 
 ```
 plain text code block
@@ -138,7 +138,7 @@ sequenceDiagram
   participant U as Пользователь
   participant M as Mine
   participant F as Файлы
-  U->>M: Открыть карточку
+  U->>M: Открыть элемент
   M->>F: Прочитать .md
   F-->>M: Текст и медиа
   M-->>U: Просмотр
@@ -155,7 +155,7 @@ gantt
 ```
 
 ```mermaid
-pie title Типы карточек
+pie title Типы элементов
   "Статьи" : 42
   "Картинки" : 31
   "Видео" : 12
@@ -184,7 +184,7 @@ pie title Типы карточек
 |---|---|---|---|
 | Лента | С7.5 | `Grid.tsx` | [спецификация](https://example.com) |
 | Боковое меню | С7.10 | `Sidebar.tsx` | [спецификация](https://example.com) |
-| Открытая карточка | Р1 по Р9 | `detailLayout.ts` | [спецификация](https://example.com) |
+| Открытый элемент | Р1 по Р9 | `detailLayout.ts` | [спецификация](https://example.com) |
 
 Широкая таблица, двенадцать колонок:
 
@@ -209,7 +209,7 @@ pie title Типы карточек
 
 ## Прочее
 
-Формула строкой $E = mc^2$ и блоком:
+Формула строкой $E = mc^2$ и блоком формулы:
 
 $$
 \int_0^1 x^2 \, dx = \frac{1}{3}
@@ -235,7 +235,7 @@ $$
 
 Матрица в формуле $[[1,2],[3,4]]$ и вторая сноска.[^note]
 
-Абзац с меткой блока для прыжка по ссылке. ^reading-check
+Абзац с меткой для прыжка по ссылке. ^reading-check
 
 ### Выноски всех типов
 

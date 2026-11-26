@@ -93,7 +93,7 @@ const vite = await startAuditVite([{
             besideMounted?list:null,
             h("main",{"data-audit-feed":"",className:"relative isolate min-h-0 flex-1 overflow-hidden",
               style:{minWidth:APP_MAIN_MIN_WIDTH_PX},inert:overlay.open},
-              h("button",{type:"button","data-audit-feed-button":""},"A card"))),
+              h("button",{type:"button","data-audit-feed-button":""},"An element"))),
           h(ChromeRow,{separator:"top","data-audit-bottom-bar":"",className:"gap-2 bg-accent pl-4 pr-2",inert:overlay.open},
             // The bar's commands as App.tsx lays them out (У13): left and
             // right groups apart outside a narrow window, one scrolling row

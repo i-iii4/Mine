@@ -92,7 +92,7 @@
  */
 
 /**
- * A quoted post: as the card shows it, or as syndication gives it with the
+ * A quoted post: as the post box shows it, or as syndication gives it with the
  * details of its media.
  * @typedef {TweetQuoteGroup & { mediaDetails?: SyndicationMediaEntry[] }} QuotedPost
  */
@@ -849,7 +849,7 @@
   /**
    * Fetch all media URLs from Twitter syndication API.
    * Returns array of direct URLs (photos, GIFs as MP4, videos as MP4 highest bitrate).
-   * More reliable than DOM parsing — doesn't depend on lazy-loaded elements.
+   * More reliable than DOM parsing — doesn't depend on lazy-loaded nodes.
    * Background asks the service: it answers only https://platform.twitter.com,
    * so a request from this page fails on CORS (SPEC_CLIPPER.md, «Кнопка Mine
    * в ленте X», rule 6, 13.10.2026).
@@ -957,7 +957,7 @@
 
     const threadSelection = window.MineTwitterThreadSelection;
     // The X web app of 19.11.2026 marks no post for tests: its post is the
-    // block that holds the post's own time link (SPEC_X_THREADS.md, «Новая
+    // box that holds the post's own time link (SPEC_X_THREADS.md, «Новая
     // версия веб-приложения X»).
     const targetArticle = globalThis.MineXThread?.isWebApp(document)
       ? threadSelection?.webPostArticle?.(document, tweetId) ?? null
@@ -968,11 +968,11 @@
     return post && { ...post, threadWarning };
   }
 
-  /// One X post from its card in the page and the syndication API: the
+  /// One X post from its post box in the page and the syndication API: the
   /// fallback of a post page without collected thread data, and of a feed
   /// post its page's feeds did not deliver. `postUrl` is the post's address;
-  /// `videoScope` narrows the page-wide video scan to this card. With
-  /// `requireApi` the card alone is not enough (SPEC_CLIPPER.md, «Кнопка Mine
+  /// `videoScope` narrows the page-wide video scan to this post box. With
+  /// `requireApi` the post box alone is not enough (SPEC_CLIPPER.md, «Кнопка Mine
   /// в ленте X», rule 6): a feed cuts long text and keeps video behind `blob:`.
   /**
    * @param {Element} targetArticle
@@ -1734,10 +1734,10 @@
     });
   }
 
-  /// The post a feed card stands for: its ID and its author's handle as the
+  /// The post a feed cell stands for: its ID and its author's handle as the
   /// timestamp link spells it, or as the post's own links spell them where
   /// the time is not a link (the post X Pro opened, «Доработки после живого
-  /// просмотра», Р3). A repost card stands for the reposted post.
+  /// просмотра», Р3). A repost cell stands for the reposted post.
   /**
    * @param {Element} article
    * @returns {{ tweetId: string, handle: string } | null}
@@ -2082,7 +2082,7 @@
   /**
    * The host of a layer the crop puts on the page. Its content lives in a
    * closed shadow tree, so to the page the host is an empty <div>, and a page
-   * that hides empty elements hid the crop: Shopify's Dawn theme has
+   * that hides empty HTML elements hid the crop: Shopify's Dawn theme has
    * `div:empty { display: none }` (19.10.2026). The host declares
    * `all: initial` and then every property of `look` in its own style and
    * important: no rule of the page, important or not, outweighs that
@@ -2120,7 +2120,7 @@
     style.textContent = `:host { all: initial; }${MineTopLayer.LAYER_CSS}${css}`;
     shadow.appendChild(style);
     const layer = createLayer(shadow);
-    layer.element.innerHTML = markup;
+    layer.node.innerHTML = markup;
     document.body.appendChild(host);
     layer.follow();
     return { host, layer, shadow };

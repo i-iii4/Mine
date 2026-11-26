@@ -117,5 +117,33 @@
   {
     "pattern": "\\bBlockContent(?:Map)?\\b",
     "reason": "mdast's own types `BlockContent` and `BlockContentMap` (ЭН3)"
+  },
+  {
+    "pattern": "\\bcontaining block\\b",
+    "reason": "the containing block of CSS, the box an absolutely or fixed positioned box is placed in (CSS 2.1, 10.1) (ЭН3)"
+  },
+  {
+    "pattern": "\\.display\\)\\.toBe\\([\"']block[\"']\\)",
+    "files": "(?:^|/)extension/lib/[^/]+\\.test\\.ts$",
+    "reason": "the CSS display value a test reads from the computed style (ЭН3)"
+  },
+  {
+    "pattern": "data-testid=\"card\\.wrapper\"",
+    "reason": "the test id X gives the link card of a post in its own page markup (ЭН3)"
+  },
+  {
+    "pattern": "data-block=\\\\?\"true\\\\?\"",
+    "files": "(?:^|/)xLongformArticleExtraction(?:\\.test)?\\.(?:js|ts)$",
+    "reason": "the `data-block` attribute of Draft.js, the editor whose markup shows X's long articles (ЭН3)"
+  },
+  {
+    "pattern": "\"card_(?:url|platform)\"",
+    "files": "^extension/lib/x[A-Za-z]*\\.(?:live\\.test|fixtures)\\.json$",
+    "reason": "the fields `card_url` and `card_platform` of X's own data, the link card of a post (ЭН3)"
+  },
+  {
+    "pattern": "(?<=feed also )card(?=, client_event_info)",
+    "files": "^extension/lib/xWebData\\.fixtures\\.json$",
+    "reason": "the `card` field of X's own data, named in the list of fields the sample prunes (ЭН3)"
   }
 ]

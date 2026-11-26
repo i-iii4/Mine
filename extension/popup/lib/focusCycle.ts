@@ -7,18 +7,18 @@ const TABBABLE = [
   "[tabindex]",
 ].join(",");
 
-/// The elements Tab visits inside `container`, in document order.
+/// The nodes Tab visits inside `container`, in document order.
 export function tabbableIn(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(TABBABLE)).filter((element) => (
-    element.tabIndex >= 0
-    && !element.closest("[hidden], [inert], fieldset[disabled]")
+  return Array.from(container.querySelectorAll<HTMLElement>(TABBABLE)).filter((node) => (
+    node.tabIndex >= 0
+    && !node.closest("[hidden], [inert], fieldset[disabled]")
   ));
 }
 
 /// Keeps Tab inside the clipper panel (SPEC_CLIPPER.md, keyboard): past the
-/// last element it returns to the first, and Shift+Tab from the first goes to
+/// last node it returns to the first, and Shift+Tab from the first goes to
 /// the last, so the keyboard never falls into the page behind the panel.
-/// Returns the element to focus, or `null` when the browser's own step stays
+/// Returns the node to focus, or `null` when the browser's own step stays
 /// inside the panel.
 export function wrapTabFocus(
   container: HTMLElement,

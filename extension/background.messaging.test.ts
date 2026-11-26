@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "./popup/lib/legacyNames";
 import {
   eventSink, fakeStorageArea, keepIn, present, replyTo,
   type CaptureVisibleTab, type ExecuteScript, type FakeSender, type GetContexts, type LastError, type Message,
@@ -117,6 +118,8 @@ function background(apiMode: BrowserApiMode, options: {
     importScripts,
     // What dist/build-identity.js, the worker's first import, defines.
     MineBuildIdentity: { buildId: runningBuild, commit: "worker-commit" },
+    // What dist/legacy-names.js, its second, defines: this module.
+    MineLegacyNames: globalThis.MineLegacyNames,
     setTimeout,
     clearTimeout,
     // Timer functions by name: fake timers of a test take effect in the worker's world too.
@@ -350,7 +353,7 @@ describe("widget and background compatibility", () => {
   it("accepts an older widget through the retained baseline, independently of build identity", async () => {
     const worker = background("promise");
     const request = worker.dispatch({ target: "background", action: "clipperHandshake", build_id: "old-widget", save_protocols: [1] });
-    await expect(request.response).resolves.toMatchObject({ ok: true, save_protocols: [1], build_id: "worker-build", commit: "worker-commit" });
+    await expect(request.response).resolves.toMatchObject({ ok: true, save_protocols: [1, 2], build_id: "worker-build", commit: "worker-commit" });
     expect(worker.nativePort.postMessage).not.toHaveBeenCalled();
   });
 
@@ -929,7 +932,7 @@ describe("an extension update checks again right before the reload (SPEC_AUDIT_F
     vi.useFakeTimers();
     let finishWrite: () => void = () => undefined;
     const standaloneVault = {
-      saveStandaloneBlock: () => new Promise((resolve) => { finishWrite = () => resolve({ ok: true }); }),
+      saveStandaloneElement: () => new Promise((resolve) => { finishWrite = () => resolve({ ok: true }); }),
     };
     const worker = background("promise", { standaloneVault });
     const session = new Map<string, unknown>([["mineReloadPending", "new-build"]]);
@@ -1349,14 +1352,14 @@ describe("the ports of a browser folder", () => {
   it("makes a Save a port's work, with progress every 20 seconds until its answer", async () => {
     vi.useFakeTimers();
     let finish: (reply: Message) => void = () => undefined;
-    const saveStandaloneBlock = vi.fn(() => new Promise<Message>((resolve) => { finish = resolve; }));
-    const worker = background("promise", { standaloneVault: { saveStandaloneBlock } });
+    const saveStandaloneElement = vi.fn(() => new Promise<Message>((resolve) => { finish = resolve; }));
+    const worker = background("promise", { standaloneVault: { saveStandaloneElement } });
     const opened = worker.connect("mine-standalone-save:one", sender);
     opened.send({ kind: "start", payload: { title: "Long" } });
     opened.send({ kind: "start", payload: { title: "Second" } });
     await vi.advanceTimersByTimeAsync(0);
-    expect(saveStandaloneBlock).toHaveBeenCalledTimes(1);
-    expect(saveStandaloneBlock.mock.calls[0]).toEqual([expect.objectContaining({ title: "Long" })]);
+    expect(saveStandaloneElement).toHaveBeenCalledTimes(1);
+    expect(saveStandaloneElement.mock.calls[0]).toEqual([expect.objectContaining({ title: "Long" })]);
 
     await vi.advanceTimersByTimeAsync(41_000);
     expect(opened.port.postMessage.mock.calls.map(([message]) => message.kind)).toEqual(["progress", "progress"]);
@@ -1371,7 +1374,7 @@ describe("the ports of a browser folder", () => {
   it("keeps writing when the clipper closes, and says nothing to a closed port", async () => {
     vi.useFakeTimers();
     let finish: (reply: Message) => void = () => undefined;
-    const worker = background("promise", { standaloneVault: { saveStandaloneBlock: () => new Promise<Message>((resolve) => { finish = resolve; }) } });
+    const worker = background("promise", { standaloneVault: { saveStandaloneElement: () => new Promise<Message>((resolve) => { finish = resolve; }) } });
     const opened = worker.connect("mine-standalone-save:one", sender);
     opened.send({ kind: "start", payload: {} });
     await vi.advanceTimersByTimeAsync(0);

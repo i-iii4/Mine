@@ -4,7 +4,7 @@ import type { ArticleData, EmbeddedVideoPreview } from "./messaging";
 import { videoPreviewKey } from "./videoPreview";
 
 type HtmlNode = DefaultTreeAdapterMap["node"];
-type Element = DefaultTreeAdapterMap["element"];
+type HtmlTagNode = DefaultTreeAdapterMap["element"];
 type MarkdownNode = {
   type: string;
   position?: { start: { offset?: number }; end: { offset?: number } };
@@ -13,7 +13,7 @@ type MarkdownNode = {
 type Range = { start: number; end: number };
 type Edit = Range & { text: string };
 
-function attribute(node: Element, name: string): string {
+function attribute(node: HtmlTagNode, name: string): string {
   return node.attrs.find((attr) => attr.name === name)?.value.trim() ?? "";
 }
 
@@ -29,7 +29,7 @@ function httpUrl(raw: string, baseUrl: string): string | null {
   }
 }
 
-function directVideo(node: Element, baseUrl: string): string | null {
+function directVideo(node: HtmlTagNode, baseUrl: string): string | null {
   const url = httpUrl(attribute(node, "src"), baseUrl);
   const type = (attribute(node, "type").split(";")[0] ?? "").toLowerCase();
   if (!url || /\.(m3u8|mpd)(?:[?#]|$)/i.test(url)) return null;
@@ -82,7 +82,7 @@ export function normalizeArticleMedia(article: ArticleData, baseUrl: string): Ar
     const location = node.sourceCodeLocation;
     if (!location?.startTag || !location.endTag) return;
     if (!htmlRanges.some((range) => location.startOffset >= range.start && location.startOffset < range.end)) return;
-    const sources = node.childNodes.filter((child): child is Element => "tagName" in child && child.tagName === "source");
+    const sources = node.childNodes.filter((child): child is HtmlTagNode => "tagName" in child && child.tagName === "source");
     // HTML's src wins over source alternatives; never silently switch a blob
     // player to some unrelated fallback rendition.
     const src = attribute(node, "src")
@@ -106,7 +106,7 @@ export function normalizeArticleMedia(article: ArticleData, baseUrl: string): Ar
     else videos[index] = { ...existing, poster: existing.poster || poster };
 
     // Blank lines also make the embed visible inside a raw HTML wrapper.
-    // Keep blockquote/list continuation indentation when breaking that block.
+    // Keep blockquote/list continuation indentation when breaking that Markdown block.
     const lineStart = body.lastIndexOf("\n", location.startOffset - 1) + 1;
     const linePrefix = body.slice(lineStart, location.startOffset);
     const prefix = linePrefix.match(/^(?:[ \t]*>[ \t]?)*[ \t]*/)?.[0] ?? "";

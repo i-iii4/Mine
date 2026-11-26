@@ -1,14 +1,14 @@
-// The reading mode of an open card in headless Chromium (SPEC_READING_MODE.md,
+// The reading mode of an open element in headless Chromium (SPEC_READING_MODE.md,
 // Ч14): the fixture note `scripts/fixtures/reading-mode.md` drawn by `Detail`
-// with a made-up card and a made-up `invoke`, in the light and the dark
+// with a made-up element and a made-up `invoke`, in the light and the dark
 // theme, at 1600 × 800 (beside the panel) and 900 × 800 (stacked). Real
 // layout, fonts and lazy chunks, which the jsdom tests cannot see: nothing
-// pushes the page sideways, code in a line, the marker, HTML, tables, code
-// blocks, Mermaid, callouts, KaTeX, footnotes, note embeds and task boxes
+// pushes the page sideways, code in a line, the marker, HTML, tables,
+// code blocks, Mermaid, callouts, KaTeX, footnotes, note embeds and task boxes
 // look and act as the rules say, in the colours the user chose on 18.10.2026
 // (callout types, highlighted code, diagram series), an embed opens its note
-// and a card opened at a heading or a block scrolls to it, and nothing is
-// asked of the network. A card whose body can be edited opens in the editor
+// and an element opened at a heading or an Obsidian block scrolls to it, and nothing is
+// asked of the network. An element whose body can be edited opens in the editor
 // (SPEC_EDITING.md, Л1); the reading surface is what a body that cannot be
 // edited shows, and the check turns the editor off to look at it.
 // Starts and stops its own Vite.
@@ -25,7 +25,7 @@ const SOURCE_SLUG = 'Cards/Проверка просмотрщика';
 const EMBED_SLUG = 'Cards/Пример заметки';
 const SIZES = [[1600, 800], [900, 800]];
 const THEMES = ['light', 'dark'];
-/** The card of a note embed, as wide as the previews of related notes. */
+/** The element of a note embed, as wide as the previews of related notes. */
 const EMBED_WIDTH = 240;
 
 const fixture = readFileSync(new URL('./fixtures/reading-mode.md', import.meta.url), 'utf8');
@@ -71,33 +71,33 @@ const vite = await startAuditVite([{
       if (params.get('theme')) document.documentElement.setAttribute('data-theme', params.get('theme'));
       const body = ${JSON.stringify(PICTURE_NOTES)}[params.get('body')] ?? ${JSON.stringify(body)};
       const base = { id: 1, frontmatter_type: 'article', element_kind: 'article', title: null, content_heading: null, description: null, url: null, media_file: null, thumbnail: null, saved_at: '2026-10-18T14:23:24Z', source: null, width: null, height: null, author: null, preview_text: null, first_image: null, media_urls: null, media_dimensions: null, preview_manifest: null, feed_playback: null, thumb_format: null, thumb_mtime: 0, related_notes: [], origin: null, index_warning: null, tags: [] };
-      const card = { ...base, slug: ${JSON.stringify(SOURCE_SLUG)}, display_title: 'Проверка просмотрщика', fallback_label: 'Проверка просмотрщика', body, body_hash: 'hash-0' };
+      const element = { ...base, slug: ${JSON.stringify(SOURCE_SLUG)}, display_title: 'Проверка просмотрщика', fallback_label: 'Проверка просмотрщика', body, body_hash: 'hash-0' };
       const embedded = { ...base, id: 2, slug: ${JSON.stringify(EMBED_SLUG)}, display_title: 'Пример заметки', fallback_label: 'Пример заметки', body: 'Текст примера заметки.', preview_text: 'Текст примера заметки.', body_hash: 'hash-embed' };
-      const blocks = { [card.slug]: card, [embedded.slug]: embedded };
-      const notes = { 'Пример заметки': embedded.slug, 'Проверка просмотрщика': card.slug };
-      // The block of the wide table, the one whose header starts with "№".
-      const wideTableBlock = () => [...document.querySelectorAll('[data-article-table-scroll]')]
+      const elements = { [element.slug]: element, [embedded.slug]: embedded };
+      const notes = { 'Пример заметки': embedded.slug, 'Проверка просмотрщика': element.slug };
+      // The scroll box of the wide table, the one whose header starts with "№".
+      const wideTableScroll = () => [...document.querySelectorAll('[data-article-table-scroll]')]
         .find((wrapper) => wrapper.querySelector('tr')?.textContent.trim().startsWith('№'));
-      window.__audit = { toggles: [], clipboard: [], logs: [], opened: [], stripFadeMaskStyle, wideTableBlock };
+      window.__audit = { toggles: [], clipboard: [], logs: [], opened: [], stripFadeMaskStyle, wideTableScroll };
       let writes = 0;
       window.__TAURI_INTERNALS__ = {
         convertFileSrc: (path) => location.origin + '/media/' + encodeURIComponent(path.split('/').pop()),
         invoke: async (command, args) => {
-          if (command === 'get_element') return blocks[args.slug] ?? null;
+          if (command === 'get_element') return elements[args.slug] ?? null;
           if (command === 'resolve_note_link') return notes[args.rawTarget.split('#')[0]] ?? null;
           if (command === 'plugin:clipboard-manager|write_text') { window.__audit.clipboard.push(args.text); return null; }
           if (command === 'plugin:log|log') { window.__audit.logs.push(args.message); return null; }
           if (command === 'toggle_task_item') {
             const { params } = args;
             window.__audit.toggles.push(params);
-            const bytes = new TextEncoder().encode(blocks[params.source_slug].body);
+            const bytes = new TextEncoder().encode(elements[params.source_slug].body);
             const open = bytes.indexOf(91, params.item_start);
             bytes[open + 1] = params.checked ? 32 : 120;
             writes += 1;
-            const next = { ...blocks[params.source_slug], body: new TextDecoder().decode(bytes), body_hash: 'hash-' + writes };
-            blocks[next.slug] = next;
+            const next = { ...elements[params.source_slug], body: new TextDecoder().decode(bytes), body_hash: 'hash-' + writes };
+            elements[next.slug] = next;
             // A command that changes a space answers with its value and the
-            // cards it changed (SPEC_INTEGRATION.md, «Список изменённых карточек»).
+            // elements it changed (SPEC_INTEGRATION.md, «Список изменённых элементов»).
             return { value: next, elements: [] };
           }
           throw new Error(command);
@@ -105,12 +105,12 @@ const vite = await startAuditVite([{
       };
       const noop = () => {};
       // An embed's click asks the host to open a note: the page notes what.
-      // \`jump\` opens the card again at a place, as a link with \`#…\` does.
+      // \`jump\` opens the element again at a place, as a link with \`#…\` does.
       const openRelatedNote = (slug) => window.__audit.opened.push(slug);
       function Shell() {
         const [anchor, setAnchor] = React.useState(null);
         window.__audit.jump = setAnchor;
-        const detail = React.createElement(Detail, { element: card, scrollAnchor: anchor, vaultPath: '/vault', thumbsRootPath: '/thumbs', tags: [], onClose: noop, onToggleTag: noop, onCreateAndAssign: noop, onRequestRename: noop, onRequestDelete: noop, onOpenRelatedNote: openRelatedNote });
+        const detail = React.createElement(Detail, { element: element, scrollAnchor: anchor, vaultPath: '/vault', thumbsRootPath: '/thumbs', tags: [], onClose: noop, onToggleTag: noop, onCreateAndAssign: noop, onRequestRename: noop, onRequestDelete: noop, onOpenRelatedNote: openRelatedNote });
         return React.createElement(NoteEditingSwitch.Provider, { value: false },
           React.createElement('div', { style: { display: 'flex', height: '100vh' } },
             React.createElement('main', { style: { position: 'relative', flex: '1', minWidth: 0 } }, detail)));
@@ -136,14 +136,14 @@ function near(actual, expected, message) {
   assert(Math.abs(actual - expected) <= 1, `${message}: ${actual} against ${expected}`);
 }
 
-/** The edges the wide table's block dissolves, its mask as Chromium
+/** The edges the wide table's scroll box dissolves, its mask as Chromium
  *  computes it, and the shared strip mask for its right and its left edge
  *  alone (DESIGN_SYSTEM.md, «Растворение кромок»). */
 async function readWideTableFade(page) {
   return page.evaluate(() => {
-    const block = window.__audit.wideTableBlock();
-    const maskOf = (element) => {
-      const style = getComputedStyle(element);
+    const tableScroll = window.__audit.wideTableScroll();
+    const maskOf = (node) => {
+      const style = getComputedStyle(node);
       return style.maskImage && style.maskImage !== 'none' ? style.maskImage : style.webkitMaskImage;
     };
     const shared = (edges) => {
@@ -155,9 +155,9 @@ async function readWideTableFade(page) {
       return mask;
     };
     return {
-      left: block.dataset.fadeLeft ?? null,
-      right: block.dataset.fadeRight ?? null,
-      mask: maskOf(block),
+      left: tableScroll.dataset.fadeLeft ?? null,
+      right: tableScroll.dataset.fadeRight ?? null,
+      mask: maskOf(tableScroll),
       rightMask: shared({ left: false, right: true }),
       leftMask: shared({ left: true, right: false }),
     };
@@ -229,17 +229,17 @@ async function inspect(page) {
         })),
       };
     });
-    const codeBlocks = [...article.querySelectorAll('[data-code-block]')].map((block) => {
-      const pre = block.querySelector('pre');
+    const codeBlocks = [...article.querySelectorAll('[data-code-block]')].map((codeBlock) => {
+      const pre = codeBlock.querySelector('pre');
       return {
-        language: block.getAttribute('data-code-language'),
+        language: codeBlock.getAttribute('data-code-language'),
         text: pre.textContent,
-        highlighted: block.querySelector('[data-code-highlighted]') !== null,
+        highlighted: codeBlock.querySelector('[data-code-highlighted]') !== null,
         scrollWidth: pre.scrollWidth,
         clientWidth: pre.clientWidth,
         background: getComputedStyle(pre).backgroundColor,
-        muted: tokenIn(block, '--muted'),
-        copyOpacity: getComputedStyle(block.querySelector('[data-code-copy]')).opacity,
+        muted: tokenIn(codeBlock, '--muted'),
+        copyOpacity: getComputedStyle(codeBlock.querySelector('[data-code-copy]')).opacity,
       };
     });
     const series = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple']
@@ -265,8 +265,8 @@ async function inspect(page) {
       };
     });
     const embeds = [...article.querySelectorAll('[data-note-embed]')].map((embed) => {
-      const card = embed.firstElementChild;
-      const box = (card ?? embed).getBoundingClientRect();
+      const tile = embed.firstElementChild;
+      const box = (tile ?? embed).getBoundingClientRect();
       return { state: embed.getAttribute('data-note-embed'), text: textOf(embed), width: box.width, left: box.left - column.left, right: column.right - box.right };
     });
     const longWord = paragraphWith('Donaudampfschifffahrts');
@@ -324,7 +324,7 @@ async function inspect(page) {
       katexFont: document.fonts.check('16px KaTeX_Main'),
       embeds,
       tasks: article.querySelectorAll('[data-task-checkbox]').length,
-      cardText: { foreground: hex(getComputedStyle(document.documentElement).getPropertyValue('--foreground')), card: hex(getComputedStyle(document.documentElement).getPropertyValue('--card')) },
+      themeColors: { foreground: hex(getComputedStyle(document.documentElement).getPropertyValue('--foreground')), surface: hex(getComputedStyle(document.documentElement).getPropertyValue('--card')) },
     };
   });
 }
@@ -359,7 +359,7 @@ try {
 
       // Ч1. Nothing pushes the page sideways; a long word and a 200
       // character address stay in the column.
-      assert.equal(report.scrollWidth, report.scrollClientWidth, `${label}: the open card does not scroll sideways`);
+      assert.equal(report.scrollWidth, report.scrollClientWidth, `${label}: the open element does not scroll sideways`);
       assert(report.longWordRight <= 0.5, `${label}: the long word stays in the column (${report.longWordRight})`);
       assert(report.longAddressRight <= 0.5, `${label}: the 200 character address stays in the column (${report.longAddressRight})`);
 
@@ -384,7 +384,7 @@ try {
 
       // Ч5. Tables: a narrow one keeps its width, alignment from the
       // delimiter row, cells from the top line, the header row not bold, a
-      // wide one scrolls in its own block.
+      // wide one scrolls in its own scroll box.
       const narrow = report.tables.find((table) => table.text.startsWith('Ключ'));
       assert(narrow.width < report.columnWidth - 100, `${label}: the narrow table is not stretched (${narrow.width} of ${report.columnWidth})`);
       const aligned = report.tables.find((table) => table.text.startsWith('Слева'));
@@ -392,42 +392,42 @@ try {
       assert(aligned.cells.every((cell) => cell.vertical === 'top'), `${label}: cells from the top of their row`);
       assert(aligned.cells.slice(0, 3).every((cell) => cell.weight === '400'), `${label}: the header row is not bold`);
       const wide = report.tables.find((table) => table.text.startsWith('№'));
-      assert(wide.scrollWidth > wide.wrapperWidth + 1, `${label}: the wide table scrolls in its block (${wide.scrollWidth} in ${wide.wrapperWidth})`);
+      assert(wide.scrollWidth > wide.wrapperWidth + 1, `${label}: the wide table scrolls in its own scroll box (${wide.scrollWidth} in ${wide.wrapperWidth})`);
       const long = report.tables.find((table) => table.text.startsWith('Колонка'));
       const row = long.cells.slice(2, 4);
       assert(row[1].height > row[0].height || Math.abs(row[0].height - row[1].height) < 1, `${label}: a row of the long table`);
       near(row[0].firstLineTop, row[1].firstLineTop, `${label}: a one-line cell stands on the first line of a taller one`);
-      // The wide table's block dissolves the edge that hides columns, with
+      // The wide table's scroll box dissolves the edge that hides columns, with
       // the strip's own mask: the right one at rest, the left one scrolled
       // to the end.
       const rest = await readWideTableFade(page);
       assert.match(rest.rightMask, /linear-gradient/, `${label}: the shared right-edge mask`);
       assert.deepEqual([rest.left, rest.right], [null, 'true'], `${label}: at rest the wide table dissolves its right edge only`);
-      assert.equal(rest.mask, rest.rightMask, `${label}: the wide table's block wears the shared right-edge mask`);
+      assert.equal(rest.mask, rest.rightMask, `${label}: the wide table's scroll box wears the shared right-edge mask`);
       await page.evaluate(() => {
-        const block = window.__audit.wideTableBlock();
-        block.scrollLeft = block.scrollWidth;
+        const tableScroll = window.__audit.wideTableScroll();
+        tableScroll.scrollLeft = tableScroll.scrollWidth;
       });
       await page.waitForFunction(() => {
-        const block = window.__audit.wideTableBlock();
-        return block.dataset.fadeLeft === 'true' && block.dataset.fadeRight === undefined;
+        const tableScroll = window.__audit.wideTableScroll();
+        return tableScroll.dataset.fadeLeft === 'true' && tableScroll.dataset.fadeRight === undefined;
       }, null, { timeout: 5000 });
       const scrolled = await readWideTableFade(page);
-      assert.equal(scrolled.mask, scrolled.leftMask, `${label}: scrolled to the end the block wears the shared left-edge mask`);
+      assert.equal(scrolled.mask, scrolled.leftMask, `${label}: scrolled to the end the scroll box wears the shared left-edge mask`);
 
       // Ч6. Code blocks on --muted, highlighted, a long line scrolls inside
-      // its block, the copy button hidden until the pointer comes.
-      const blocks = report.codeBlocks.filter((block) => block.language && block.language !== 'mermaid');
-      assert(blocks.every((block) => block.highlighted), `${label}: known languages highlighted`);
-      assert(report.codeBlocks.every((block) => block.background === block.muted), `${label}: code blocks on --muted`);
-      const longLine = report.codeBlocks.find((block) => block.text.includes('veryLongLine'));
-      assert(longLine.scrollWidth > longLine.clientWidth, `${label}: the long line scrolls inside its block`);
-      assert(report.codeBlocks.every((block) => block.copyOpacity === '0'), `${label}: copy buttons hidden at rest`);
-      const tsBlock = page.locator('[data-code-block][data-code-language="typescript"]').first();
-      await tsBlock.hover();
+      // its code block, the copy button hidden until the pointer comes.
+      const known = report.codeBlocks.filter((codeBlock) => codeBlock.language && codeBlock.language !== 'mermaid');
+      assert(known.every((codeBlock) => codeBlock.highlighted), `${label}: known languages highlighted`);
+      assert(report.codeBlocks.every((codeBlock) => codeBlock.background === codeBlock.muted), `${label}: code blocks on --muted`);
+      const longLine = report.codeBlocks.find((codeBlock) => codeBlock.text.includes('veryLongLine'));
+      assert(longLine.scrollWidth > longLine.clientWidth, `${label}: the long line scrolls inside its code block`);
+      assert(report.codeBlocks.every((codeBlock) => codeBlock.copyOpacity === '0'), `${label}: copy buttons hidden at rest`);
+      const tsCodeBlock = page.locator('[data-code-block][data-code-language="typescript"]').first();
+      await tsCodeBlock.hover();
       await page.waitForTimeout(250);
-      assert.equal(await tsBlock.locator('[data-code-copy]').evaluate((node) => getComputedStyle(node).opacity), '1', `${label}: the copy button shows under the pointer`);
-      await tsBlock.locator('[data-code-copy-button]').click();
+      assert.equal(await tsCodeBlock.locator('[data-code-copy]').evaluate((node) => getComputedStyle(node).opacity), '1', `${label}: the copy button shows under the pointer`);
+      await tsCodeBlock.locator('[data-code-copy-button]').click();
       const expectedCode = /```typescript\n([\s\S]*?)\n```/.exec(body)[1];
       await page.waitForFunction((code) => window.__audit.clipboard.includes(code), expectedCode, { timeout: 5000 });
 
@@ -441,13 +441,13 @@ try {
       assert(drawn.length >= 5, `${label}: the diagrams drawn (${drawn.length})`);
       assert(drawn.every((diagram) => diagram.width <= report.columnWidth + 0.5), `${label}: no diagram wider than the column`);
       const flow = drawn[0];
-      assert.equal(flow.nodeFill, report.cardText.card, `${label}: a node's fill is --card`);
-      assert.equal(flow.labelColor, report.cardText.foreground, `${label}: a node's text is --foreground`);
+      assert.equal(flow.nodeFill, report.themeColors.surface, `${label}: a node's fill is --card`);
+      assert.equal(flow.labelColor, report.themeColors.foreground, `${label}: a node's text is --foreground`);
       // The series (В3 (в)): the pie's slices take the first colours of the
       // series, a Gantt task bar the blue one.
       assert.deepEqual([...report.pie].sort(), report.series.slice(0, report.pie.length).sort(), `${label}: the pie's slices in the series colours`);
       assert(report.pie.length >= 4, `${label}: the pie's slices (${report.pie.length})`);
-      assert.equal(report.pieLabelColor, report.cardText.foreground, `${label}: the text on a slice is --foreground`);
+      assert.equal(report.pieLabelColor, report.themeColors.foreground, `${label}: the text on a slice is --foreground`);
       assert(report.ganttBars.length >= 3 && report.ganttBars.every((fill) => fill === report.series[5]), `${label}: Gantt's task bars in the series blue (${report.ganttBars})`);
       const broken = report.diagrams.find((diagram) => diagram.failed);
       assert(broken && broken.code && !broken.drawn, `${label}: the broken diagram stands as a code block under the quiet line`);
@@ -496,7 +496,7 @@ try {
       const found = report.embeds.filter((embed) => embed.state === 'found');
       assert(found.length >= 3, `${label}: the embeds found`);
       for (const embed of found) {
-        near(embed.width, Math.min(EMBED_WIDTH, report.columnWidth), `${label}: an embed's card width`);
+        near(embed.width, Math.min(EMBED_WIDTH, report.columnWidth), `${label}: an embed's element width`);
         near(embed.left, embed.right, `${label}: an embed centred in the column`);
       }
       const missing = report.embeds.find((embed) => embed.state === 'missing');
@@ -509,13 +509,13 @@ try {
       await plain.hover();
       await page.waitForTimeout(250);
       const frame = await plain.evaluate((button) => {
-        const card = button.querySelector('[data-feed-element-frame]');
+        const frame = button.querySelector('[data-feed-element-frame]');
         const probe = document.createElement('span');
         probe.style.color = 'var(--border-accent)';
         button.appendChild(probe);
         const accent = getComputedStyle(probe).color;
         probe.remove();
-        return { line: getComputedStyle(card, '::after').borderTopColor, accent };
+        return { line: getComputedStyle(frame, '::after').borderTopColor, accent };
       });
       assert.equal(frame.line, frame.accent, `${label}: an embed under the pointer takes the focus frame`);
       await plain.click();
@@ -538,9 +538,9 @@ try {
       assert.equal(second.item_start, itemStartOf('Задача в цитате'), `${label}: a task in a quote names its marker after "> "`);
       assert.equal(second.source_body_hash, 'hash-1', `${label}: the next write takes the new hash`);
 
-      // Ч11.8. A card opened at a heading or a block scrolls its article
+      // Ч11.8. An element opened at a heading or an Obsidian block scrolls its article
       // there.
-      for (const [anchor, selector, text] of [['Таблицы', 'h2', 'Таблицы'], ['^READING-CHECK', 'p', 'Абзац с меткой блока']]) {
+      for (const [anchor, selector, text] of [['Таблицы', 'h2', 'Таблицы'], ['^READING-CHECK', 'p', 'Абзац с меткой']]) {
         await page.evaluate((value) => window.__audit.jump(value), anchor);
         await page.waitForFunction(([tag, words]) => {
           const target = [...document.querySelectorAll(`[data-article-body] ${tag}`)].find((element) => element.textContent.includes(words));
@@ -553,7 +553,7 @@ try {
       const foreign = requests.filter((url) => !url.startsWith(vite.origin) && !url.startsWith('data:') && !url.startsWith('blob:'));
       assert.deepEqual(foreign, [], `${label}: no request outside the page's origin`);
       assert.deepEqual(errors, [], `${label}: no page errors`);
-      console.log(`PASS ${label}: no sideways scroll, code in a line, marker, HTML, tables and their dissolving edges, code blocks and their colours, Mermaid and its series, callouts and their colours, KaTeX, footnotes, embeds that open their note, the jump to a heading and a block, and task boxes as the rules say; ${requests.length} requests, all local`);
+      console.log(`PASS ${label}: no sideways scroll, code in a line, marker, HTML, tables and their dissolving edges, code blocks and their colours, Mermaid and its series, callouts and their colours, KaTeX, footnotes, embeds that open their note, the jump to a heading and an element, and task boxes as the rules say; ${requests.length} requests, all local`);
       await page.close();
     }
   }
@@ -587,7 +587,7 @@ try {
         const scroller = document.querySelector('[data-detail-scroll]');
         return scroller.scrollWidth - scroller.clientWidth;
       });
-      assert(sideways <= 0, `${label}: nothing pushes the open card sideways (${sideways})`);
+      assert(sideways <= 0, `${label}: nothing pushes the open element sideways (${sideways})`);
       assert.deepEqual(errors, [], `${label}: no page errors`);
       console.log(`PASS ${label}: ${pairs.length} pairs of pictures ${PARAGRAPH_GAP} apart between items and paragraphs and 16 in one paragraph, every list item's marker beside its first row`);
       await page.close();

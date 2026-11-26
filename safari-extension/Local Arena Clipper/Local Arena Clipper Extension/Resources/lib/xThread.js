@@ -224,7 +224,7 @@
       mediaComplete: media.length === declaredMedia.length };
   }
   // A feed shows a repost as the post it reposts: that post, under its own ID,
-  // is what the feed card and its timestamp link stand for.
+  // is what the feed cell and its timestamp link stand for.
   /** @param {unknown} result */
   function feedPost(result) {
     const t = field(result, "tweet") || result;
@@ -395,7 +395,7 @@
     if (selected.some(p => p.incomplete)) issues.push("Some text or media could not be loaded.");
     return { posts: selected, issues: [...new Set(issues)] };
   }
-  // Name, @handle and a link to the quoted post: the first line of its block
+  // Name, @handle and a link to the quoted post: the first line of its quote block
   // (SPEC_CLIPPER.md, «Пост с цитатой как в оригинале», rule 2).
   /** @param {XPostContent} q */
   function quoteAuthor(q) {

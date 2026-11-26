@@ -8,7 +8,7 @@
 // the ⌘V keydown from the page's listeners, the first thing in the page, and
 // leaves WebKit's `paste:` alone; then it plays a page that gets both, which
 // must paste once. In each state of the feed one press reads the clipboard
-// once; in a field, a menu, a dialog and over an open card it reads nothing.
+// once; in a field, a menu, a dialog and over an open element it reads nothing.
 // The full App runs on a Tauri mock. Starts and stops its own Vite.
 import assert from "node:assert/strict";
 import { webkit } from "playwright";
@@ -16,29 +16,29 @@ import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
 
 /** The Tauri bridge the App boots on, with every command it is asked for. */
 function tauriMock() {
-  const card = (i) => {
+  const makeElement = (i) => {
     const kind = i % 3 === 1 ? "note" : i % 3 === 2 ? "link" : "image";
     return {
       id: i, slug: `element-${i}`, frontmatter_type: kind === "note" ? "article" : kind,
       element_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
-      title: `Card ${i}`, display_title: `Card ${i}`, fallback_label: `Card ${i}`,
+      title: `Element ${i}`, display_title: `Element ${i}`, fallback_label: `Element ${i}`,
       content_heading: null, description: null,
       url: kind === "link" ? `https://example.com/${i}` : null,
       media_file: kind === "image" ? `Media/picture-${i}.svg` : null,
       thumbnail: null, saved_at: "2026-10-18T14:23:24Z", source: null,
       width: kind === "image" ? 800 : null, height: kind === "image" ? 600 : null,
-      author: kind === "link" ? "Author" : null, preview_text: `Some text of card ${i}`,
+      author: kind === "link" ? "Author" : null, preview_text: `Some text of element ${i}`,
       first_image: null, media_urls: null, media_dimensions: null, preview_manifest: null,
       feed_playback: null, thumb_format: null, thumb_mtime: 0, related_notes: [], origin: null,
       index_warning: null, tags: ["Inbox"], collections: ["Inbox"],
       body: kind === "note" ? "# Note\n\nText." : "", body_hash: `h${i}`,
     };
   };
-  const blocks = Array.from({ length: 24 }, (_, i) => card(i + 1));
-  const find = (args) => blocks.find((b) => b.slug === args?.slug) ?? blocks[0];
+  const elements = Array.from({ length: 24 }, (_, i) => makeElement(i + 1));
+  const find = (args) => elements.find((b) => b.slug === args?.slug) ?? elements[0];
   const answers = {
     get_vault_path: "/vault",
-    open_vault: { indexed: blocks.length, derived_store_ready: true, thumbs_root: "/thumbs" },
+    open_vault: { indexed: elements.length, derived_store_ready: true, thumbs_root: "/thumbs" },
     selection_generation: 1,
     list_known_vaults: ["/vault"],
     list_spaces: [],
@@ -46,23 +46,23 @@ function tauriMock() {
     list_vault_conflict_paths: [],
     list_channel_previews: { generation: 1, previews: {} },
     space_onboarding_pending: false,
-    list_grid_elements: { generation: 1, elements: blocks, total_elements: blocks.length, has_more: false },
+    list_grid_elements: { generation: 1, elements: elements, total_elements: elements.length, has_more: false },
     list_taxonomy_snapshot: {
       generation: 1,
-      tags: [{ tag: "Inbox", count: blocks.length }, { tag: "Other", count: 3 }],
-      channels: [], total_elements: blocks.length,
-      memberships: blocks.map((b) => ({ element_id: b.id, tag: "Inbox" })),
+      tags: [{ tag: "Inbox", count: elements.length }, { tag: "Other", count: 3 }],
+      channels: [], total_elements: elements.length,
+      memberships: elements.map((b) => ({ element_id: b.id, tag: "Inbox" })),
     },
     list_pending_thumb_upgrades: [],
-    search_grid_elements: { generation: 1, search_generation: 1, elements: blocks, has_more: false, next_cursor: null, cursor_reset: false },
+    search_grid_elements: { generation: 1, search_generation: 1, elements: elements, has_more: false, next_cursor: null, cursor_reset: false },
     begin_note_edit: find,
     get_element: find,
     end_note_edit: null,
     list_element_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [] }),
     read_clipboard_payload: { kind: "text", text: "Pasted text" },
-    // A command that changes a space answers with its value and the cards it
-    // changed (SPEC_INTEGRATION.md, «Список изменённых карточек»).
-    create_element: () => ({ value: blocks[0], elements: [] }),
+    // A command that changes a space answers with its value and the elements it
+    // changed (SPEC_INTEGRATION.md, «Список изменённых элементов»).
+    create_element: () => ({ value: elements[0], elements: [] }),
   };
   window.__clipboardReads = 0;
   let callback = 1;
@@ -110,7 +110,7 @@ try {
   };
   const settle = (page, ms = 300) => page.waitForTimeout(ms);
   const field = (page) => page.getByRole("textbox", { name: "Find or create collection" }).first();
-  /** ArrowLeft from the left column's card goes into the sidebar (М1). */
+  /** ArrowLeft from the left column's element goes into the sidebar (М1). */
   const intoSidebar = async (page) => {
     await page.keyboard.press("ArrowRight");
     await settle(page, 150);
@@ -135,8 +135,8 @@ try {
   /** The states over the feed, each ending where ⌘V must paste. */
   const feedStates = [
     ["the feed as it opens", async () => {}],
-    ["a card opened with a click, closed with Escape", async (page) => {
-      await page.getByText("Card 3", { exact: true }).first().click();
+    ["an element opened with a click, closed with Escape", async (page) => {
+      await page.getByText("Element 3", { exact: true }).first().click();
       await settle(page, 1200);
       await page.keyboard.press("Escape");
       await settle(page, 900);
@@ -178,8 +178,8 @@ try {
       await page.keyboard.press("ArrowRight");
       await settle(page);
     }],
-    ["a card's context menu closed with Escape", async (page) => {
-      await page.getByText("Card 5", { exact: true }).first().click({ button: "right" });
+    ["an element's context menu closed with Escape", async (page) => {
+      await page.getByText("Element 5", { exact: true }).first().click({ button: "right" });
       await settle(page);
       await page.keyboard.press("Escape");
       await settle(page);
@@ -200,12 +200,12 @@ try {
       await field(page).click();
       await settle(page);
     }],
-    ["an open card", async (page) => {
-      await page.getByText("Card 3", { exact: true }).first().click();
+    ["an open element", async (page) => {
+      await page.getByText("Element 3", { exact: true }).first().click();
       await settle(page, 1200);
     }],
-    ["a card's context menu open", async (page) => {
-      await page.getByText("Card 5", { exact: true }).first().click({ button: "right" });
+    ["an element's context menu open", async (page) => {
+      await page.getByText("Element 5", { exact: true }).first().click({ button: "right" });
       await settle(page);
     }],
     ["the search overlay open", async (page) => {

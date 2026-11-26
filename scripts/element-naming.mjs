@@ -78,7 +78,7 @@ const MARKDOWN_DOCUMENTS = new Set([
 
 /** The areas where the DOM sense check runs over the repository (ЭН9.6):
  *  part Ч3 adds `src/`, part Ч4 adds `extension/` (ЭН10). */
-export const DOM_CHECK_ROOTS = ['src/'];
+export const DOM_CHECK_ROOTS = ['src/', 'extension/'];
 
 /** The program `bunx tsc --noEmit` checks (tsconfig.json), and the findings
  *  of the DOM sense check in the areas of DOM_CHECK_ROOTS. */

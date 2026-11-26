@@ -28,7 +28,7 @@ open_memory() -> Result<Connection>                  // для тестов
 
 ### Поколения и восстановление индекса
 
-Общий выбор производной базы реализован в [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs). Приложение, CLI, нативный обработчик и FFI выбирают индекс через `resolve_vault_index` или `open_vault_index`, а не копируют прежнюю базу. Номер схемы принадлежит [migrations.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/migrations.rs). Чистый контракт `INDEX_GENERATION` находится в [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs): `schema-12-semantics-1` (с 25.11.2026: схема 12, одно имя элемента в таблицах, столбцах, индексах и триггерах, SPEC_ELEMENT_NAMING.md, ЭН4; до неё `schema-11-semantics-1`, с 24.11.2026: схема 11, порядок коллекций в индексе, SPEC_COLLECTION_ORDER.md, КП11; до неё `schema-7-semantics-1`, с 11.10.2026: схема 7, таблица `vault_conflicts` по полному пути, SPEC_ICLOUD_CONFLICTS.md; до неё `schema-6-semantics-1`, столбцы связей карточек, SPEC_ELEMENT_ASSOCIATIONS.md). Его совместимость определяется схемой и смыслом проекции, а не версией приложения. База другой версии схемы в выбранном поколении не мигрирует, а откладывается, и строится новая; поэтому каждое изменение схемы меняет и этот ключ: сборки разных схем не делят одно поколение и не откладывают базы друг друга.
+Общий выбор производной базы реализован в [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs). Приложение, CLI, нативный обработчик и FFI выбирают индекс через `resolve_vault_index` или `open_vault_index`, а не копируют прежнюю базу. Номер схемы принадлежит [migrations.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/migrations.rs). Чистый контракт `INDEX_GENERATION` находится в [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs): `schema-12-semantics-1` (с 25.11.2026: схема 12, одно имя элемента в таблицах, столбцах, индексах и триггерах, SPEC_ELEMENT_NAMING.md, ЭН4; до неё `schema-11-semantics-1`, с 24.11.2026: схема 11, порядок коллекций в индексе, SPEC_COLLECTION_ORDER.md, КП11; до неё `schema-7-semantics-1`, с 11.10.2026: схема 7, таблица `vault_conflicts` по полному пути, SPEC_ICLOUD_CONFLICTS.md; до неё `schema-6-semantics-1`, столбцы связей элементов, SPEC_ELEMENT_ASSOCIATIONS.md). Его совместимость определяется схемой и смыслом проекции, а не версией приложения. База другой версии схемы в выбранном поколении не мигрирует, а откладывается, и строится новая; поэтому каждое изменение схемы меняет и этот ключ: сборки разных схем не делят одно поколение и не откладывают базы друг друга.
 
 ```text
 <derived_root>/indexes/schema-12-semantics-1/index.db
@@ -39,7 +39,7 @@ open_memory() -> Result<Connection>                  // для тестов
 
 `active-slot` хранит номер выбранной базы. Межпроцессная `selection.lock` защищает выбор. База неподдерживаемой версии, несовместимой структуры или с обнаруженным повреждением остаётся на месте вместе с WAL и SHM. Общая старая база в корне производного хранилища и база внутри `.arena` не открываются ради миграции или копирования. Повреждённый указатель сохраняется отдельно, затем выбирается новый свободный номер. При выборе проверяются метаданные схемы, без полного `quick_check`. Проверка существующих отвергнутых баз ограничена 16 попытками.
 
-`open_vault_index` проверяет фактическое чтение количества блоков. Последующие запросы используют `read_vault_projection`, `read_vault_projection_from` или `read_search_projection`. Только SQLite `CORRUPT` и `NOTADB` разрешают один повтор после чистой пересборки выбранной базы. Повторная ошибка возвращается вызывающему коду. Ошибки доступа, ввода и вывода, занятой базы и заполненного диска не запускают восстановление. Повтор чтения не повторяет сохранение, удаление, изменение исходных файлов или запись журналов. Поиск может обновлять только свои производные таблицы.
+`open_vault_index` проверяет фактическое чтение количества элементов. Последующие запросы используют `read_vault_projection`, `read_vault_projection_from` или `read_search_projection`. Только SQLite `CORRUPT` и `NOTADB` разрешают один повтор после чистой пересборки выбранной базы. Повторная ошибка возвращается вызывающему коду. Ошибки доступа, ввода и вывода, занятой базы и заполненного диска не запускают восстановление. Повтор чтения не повторяет сохранение, удаление, изменение исходных файлов или запись журналов. Поиск может обновлять только свои производные таблицы.
 
 Владельцем активного соединения и наблюдателя остаётся [state.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/state.rs). Результат принимается только для того же корня пространства и актуальной базы. Подготовка нового соединения и наблюдателя происходит до короткой публикации состояния. Завершившийся запрос прежнего пространства не заменяет уже выбранное пространство. CLI и нативный обработчик владеют соединением отдельного запроса, FFI хранит выбранную базу вместе с соединением в одной сессии.
 
@@ -77,12 +77,12 @@ open_memory() -> Result<Connection>                  // для тестов
 ### Схема
 
 ```sql
--- Блоки
-CREATE TABLE blocks (
+-- Элементы
+CREATE TABLE elements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     slug TEXT UNIQUE NOT NULL,
-    block_type TEXT NOT NULL, -- legacy frontmatter.type
-    card_kind TEXT NOT NULL DEFAULT 'media', -- derived runtime kind: article/media/link/channel
+    frontmatter_type TEXT NOT NULL, -- legacy frontmatter.type
+    element_kind TEXT NOT NULL DEFAULT 'media', -- derived runtime kind: article/media/link/channel
     title TEXT, -- legacy frontmatter.title only; new writes do not synthesize it
     description TEXT,
     url TEXT,
@@ -104,10 +104,10 @@ CREATE TABLE blocks (
     media_index_version INTEGER,
     body_hash TEXT,
     indexed_at TEXT NOT NULL DEFAULT (datetime('now')),
-    -- Связи карточек, схема 6 (SPEC_ELEMENT_ASSOCIATIONS.md, «Модель данных»):
+    -- Связи элементов, схема 6 (SPEC_ELEMENT_ASSOCIATIONS.md, «Модель данных»):
     -- выводятся из строки и её исходной, в файлы не пишутся.
     note_name TEXT,                  -- последний сегмент пути, ключ поиска исходной
-    extraction_source_name TEXT,     -- имя исходной у вытащенной карточки
+    extraction_source_name TEXT,     -- имя исходной у вытащенного элемента
     association_author TEXT,         -- автор как написан: свой или унаследованный
     association_author_key TEXT,     -- ключ автора (NFC, нижний регистр)
     association_site TEXT,           -- хост без www., не площадка и не прямой файл
@@ -116,12 +116,12 @@ CREATE TABLE blocks (
 );
 
 -- Теги
-CREATE TABLE block_tags (
-    block_id INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+CREATE TABLE element_tags (
+    element_id INTEGER NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
     tag TEXT NOT NULL,
-    PRIMARY KEY (block_id, tag)
+    PRIMARY KEY (element_id, tag)
 );
-CREATE INDEX idx_block_tags_tag ON block_tags(tag);
+CREATE INDEX idx_element_tags_tag ON element_tags(tag);
 
 -- Каналы
 CREATE TABLE channels (
@@ -142,19 +142,19 @@ CREATE TABLE collection_order_state (singleton INTEGER PRIMARY KEY CHECK (single
 CREATE TABLE collection_order_renames (sequence INTEGER PRIMARY KEY AUTOINCREMENT, old_name TEXT NOT NULL, new_name TEXT NOT NULL);
 
 -- FTS5
-CREATE VIRTUAL TABLE blocks_fts USING fts5(title, description, body);
+CREATE VIRTUAL TABLE elements_fts USING fts5(title, description, body);
 
 -- Wikilinks
 CREATE TABLE wikilinks (
-    source_id INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+    source_id INTEGER NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
     target_slug TEXT NOT NULL,
     PRIMARY KEY (source_id, target_slug)
 );
 
--- Filesystem freshness state shared by cards and collection pages.
+-- Filesystem freshness state shared by elements and collection pages.
 CREATE TABLE source_index_state (
     slug TEXT PRIMARY KEY,
-    source_kind TEXT NOT NULL, -- block | channel
+    source_kind TEXT NOT NULL, -- element | channel
     source_stamp TEXT NOT NULL, -- JSON SourceStamp
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -168,16 +168,16 @@ CREATE TABLE source_dependency_names (
 CREATE INDEX idx_source_dependency_names_slug ON source_dependency_names(slug);
 
 -- schema 10: the feed's order, one index for each direction («Страница ленты по ключу»).
-CREATE INDEX idx_blocks_feed_newest ON blocks(saved_at DESC, slug COLLATE NOCASE, slug)
-    WHERE card_kind != 'channel';
-CREATE INDEX idx_blocks_feed_oldest ON blocks(saved_at, slug COLLATE NOCASE, slug)
-    WHERE card_kind != 'channel';
-CREATE INDEX idx_blocks_author_feed_newest
-    ON blocks(association_author_key, saved_at DESC, slug COLLATE NOCASE, slug)
-    WHERE card_kind != 'channel' AND association_author_key IS NOT NULL;
-CREATE INDEX idx_blocks_author_feed_oldest
-    ON blocks(association_author_key, saved_at, slug COLLATE NOCASE, slug)
-    WHERE card_kind != 'channel' AND association_author_key IS NOT NULL;
+CREATE INDEX idx_elements_feed_newest ON elements(saved_at DESC, slug COLLATE NOCASE, slug)
+    WHERE element_kind != 'channel';
+CREATE INDEX idx_elements_feed_oldest ON elements(saved_at, slug COLLATE NOCASE, slug)
+    WHERE element_kind != 'channel';
+CREATE INDEX idx_elements_author_feed_newest
+    ON elements(association_author_key, saved_at DESC, slug COLLATE NOCASE, slug)
+    WHERE element_kind != 'channel' AND association_author_key IS NOT NULL;
+CREATE INDEX idx_elements_author_feed_oldest
+    ON elements(association_author_key, saved_at, slug COLLATE NOCASE, slug)
+    WHERE element_kind != 'channel' AND association_author_key IS NOT NULL;
 -- schema 10: a collection's page found by the path a link may name it by.
 CREATE INDEX idx_channels_source_slug ON channels(source_slug);
 ```
@@ -189,7 +189,7 @@ CREATE INDEX idx_channels_source_slug ON channels(source_slug);
 - Таблица не может пережить отпечаток: триггеры `source_dependency_names_ad` и `source_dependency_names_au` убирают имена заметки, когда строка `source_index_state` удалена или её отпечаток либо путь изменён. После изменения отпечатка имена пишутся заново.
 - Миграция на схему 9 очищает `source_index_state`: в отпечатках прежних версий имён нет, и следующий проход читает каждую заметку заново, как при постройке нового поколения индекса. Приложение при смене версии схемы и так строит индекс заново в новом поколении (`compatible_slot`), поэтому очистка касается только базы, открытой по пути напрямую.
 
-FTS5 синхронизируется через триггеры (INSERT/DELETE/UPDATE на blocks) и
+FTS5 синхронизируется через триггеры (INSERT/DELETE/UPDATE на elements) и
 остаётся текущим lexical backend. Целевой Search contract добавляет
 rebuildable derived stores для alias/transliteration и semantic chunks/
 embeddings в local app data store; пользовательские `.md` файлы не
@@ -227,16 +227,16 @@ Target hybrid search derived tables/indexes:
 
 ```sql
 CREATE TABLE search_document_state (
-    block_id INTEGER PRIMARY KEY REFERENCES blocks(id) ON DELETE CASCADE,
+    element_id INTEGER PRIMARY KEY REFERENCES elements(id) ON DELETE CASCADE,
     slug TEXT NOT NULL,
     document_hash TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    source_stamp TEXT                 -- schema 8: the card fields the document was built from
+    source_stamp TEXT                 -- schema 8: the element fields the document was built from
 );
 
 CREATE TABLE search_chunks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    block_id INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+    element_id INTEGER NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
     slug TEXT NOT NULL,
     field TEXT NOT NULL,
     chunk_index INTEGER NOT NULL,
@@ -245,7 +245,7 @@ CREATE TABLE search_chunks (
     end_char INTEGER NOT NULL,
     text_hash TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    UNIQUE(block_id, field, chunk_index)
+    UNIQUE(element_id, field, chunk_index)
 );
 
 CREATE TABLE search_embeddings (
@@ -290,16 +290,16 @@ Schema 8 also adds `search_state.source_revision` and
 
 ## storage/index
 
-Индексирование блоков в SQLite. Преобразование domain::Block в строки БД.
+Индексирование элементов в SQLite. Преобразование domain::ElementFile в строки БД.
 
 ### Типы
 
 ```rust
-struct IndexedBlock {
+struct IndexedElement {
     id: i64,
     slug: String,
-    block_type: BlockType, // legacy frontmatter.type
-    card_kind: CardKind, // derived source of truth for feed/detail/search
+    frontmatter_type: FrontmatterType, // legacy frontmatter.type
+    element_kind: ElementKind, // derived source of truth for feed/detail/search
     title: Option<String>, // legacy frontmatter.title
     content_heading: Option<String>, // first body H1
     display_title: Option<String>, // content_heading, then legacy title
@@ -317,18 +317,18 @@ struct IndexedBlock {
     tags: Vec<String>,
 }
 
-/// Облегчённый блок для списков — без description и source.
-/// `preview_text` — indexed read-model for feed cards: Markdown stripped,
+/// Облегчённый элемент для списков — без description и source.
+/// `preview_text` — indexed read-model for feed elements: Markdown stripped,
 /// whitespace normalized, and truncated on a word boundary to a backend
-/// buffer, not to the final visual card height. `preview_text_cap` stores the
+/// buffer, not to the final visual element height. `preview_text_cap` stores the
 /// buffer version used to build it, so startup backfill can rebuild stale
 /// rows exactly once after the cap changes. `body` remains a small legacy
 /// excerpt for media fallback/detail lazy-load heuristics.
-struct LightBlock {
+struct LightElement {
     id: i64,
     slug: String,
-    block_type: BlockType, // legacy frontmatter.type
-    card_kind: CardKind, // derived source of truth for feed/detail/search
+    frontmatter_type: FrontmatterType, // legacy frontmatter.type
+    element_kind: ElementKind, // derived source of truth for feed/detail/search
     title: Option<String>, // legacy frontmatter.title
     content_heading: Option<String>,
     display_title: Option<String>,
@@ -359,7 +359,7 @@ struct TagCount {
 }
 ```
 
-`collections` несёт коллекции карточки так, как их хранит таблица связей
+`collections` несёт коллекции элемента так, как их хранит таблица связей
 (`element_tags.tag`, те же ссылки, что `TagCount::tag` и текущая коллекция
 маршрута), в порядке бокового меню: по `channels.position`, затем по имени в
 байтовом порядке SQLite. В список входят только коллекции со страницей:
@@ -368,18 +368,18 @@ struct TagCount {
 К9; реализовано 10.10.2026, Phase 44). Каждый
 запрос `LightElement` собирает их одним коррелированным подзапросом
 `json_group_array` (`collections_column_sql` в
-[block_queries.rs](src-tauri/src/storage/element_queries.rs)), поэтому страница
-ленты остаётся одним запросом, без запроса на карточку. Колонка читается по
+[element_queries.rs](src-tauri/src/storage/element_queries.rs)), поэтому страница
+ленты остаётся одним запросом, без запроса на элемент. Колонка читается по
 имени `collections`, не по позиции. Значение, которое не разбирается как
-массив JSON, это ошибка запроса, а не карточка без коллекций. Строка ленты
-несёт коллекции, потому что ряд коллекций входит в карточку
+массив JSON, это ошибка запроса, а не элемент без коллекций. Строка ленты
+несёт коллекции, потому что ряд коллекций входит в элемент
 ([SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md), С8.9). Фронтенд сравнивает
 строки ленты с учётом `collections`, `content_in_cloud` и
 `preview_unreadable` (`lightElementContentEqual` в `src/lib/elementIdentity.ts`),
-поэтому присоединение карточки сразу обновляет её ряд.
+поэтому присоединение элемента сразу обновляет его ряд.
 
 `preview_text_cap` is currently `768` characters. The number is derived from
-the frontend's widest single-column article card: 8 preview lines × ~478px
+the frontend's widest single-column article element: 8 preview lines × ~478px
 inner text width ÷ conservative ~5px average glyph width. The indexed value is
 a bounded buffer for layout and IPC, while CSS line-clamp remains the final
 visual cutoff.
@@ -400,7 +400,7 @@ iCloud: сверка, проход превью, метка `In iCloud`, про�
 - `is_content_offloaded(path)`: содержимого файла нет на этом Маке. Признак
   это флаг `SF_DATALESS` (`0x40000000` в `st_flags`), который ядро ставит на
   файл-заглушку (`ls -lO` показывает `dataless`). Чтение флага это `stat`, файл
-  не скачивается. Разреженный локальный файл (полный размер, ноль блоков)
+  не скачивается. Разреженный локальный файл (полный размер, занятое место на диске равно нулю)
   флага не несёт и выгруженным не считается.
 - `is_icloud_item(path)`: файл или папку хранит iCloud
   (`NSFileManager isUbiquitousItemAtURL`): iCloud Drive и синхронизируемые им
@@ -507,7 +507,7 @@ fn reconcile_vault_for_action(
 
 - Markdown stamp is `mtime_ns + size`; content hashing is not part of the warm
   inventory path.
-- Dependencies are every resolved local source asset that can affect card
+- Dependencies are every resolved local source asset that can affect element
   projection or derived previews: canonical `file`, thumbnail source, body
   embeds and ordered `media_urls` sources.
 - Dependency paths are normalized vault-relative paths. Absolute paths,
@@ -517,7 +517,7 @@ fn reconcile_vault_for_action(
   `source_stamp`.
 - A changed/missing stamp reparses only that source file, recomputes its
   dependencies and updates index/search projection in the same transaction.
-- A missing `.md` removes the corresponding block/channel row and rebuildable
+- A missing `.md` removes the corresponding element/channel row and rebuildable
   derived artifacts. User media is never deleted by reconciliation.
 - A malformed file does not make the report `fresh`: the last-good row is
   retained for recovery, the report carries a typed file error and the
@@ -585,8 +585,8 @@ struct ProjectionRevision(u64);
 
 struct GridSnapshot {
     generation: ProjectionRevision,
-    blocks: Vec<LightBlock>,
-    total_blocks: usize,
+    elements: Vec<LightElement>,
+    total_elements: usize,
     has_more: bool,
 }
 
@@ -601,8 +601,8 @@ fn read_grid_snapshot(
 
 Rules:
 
-- `blocks`, `channels`, `element_tags`, `source_index_state` and every
-  preview/thumbnail column stored on a block are projection inputs.
+- `elements`, `channels`, `element_tags`, `source_index_state` and every
+  preview/thumbnail column stored on an element are projection inputs.
   Insert/update/delete advances one monotonic SQLite generation inside the same
   transaction as that write. Multiple row writes in one source transaction may
   advance it more than once; only ordering and atomic visibility are semantic.
@@ -614,9 +614,9 @@ Rules:
 - A preview manifest is route-visible when `preview_state = ready`, and also
   when it is `stale` with a non-null `preview_source_stamp`. The second case is
   a preview that exists on disk and is merely marked for recomputation: every
-  write to a block marks it, including one that edited only frontmatter tags,
+  write to an element marks it, including one that edited only frontmatter tags,
   and the source stamp covers the whole `.md`. Withholding it turned connecting
-  a card to a collection into minutes of a missing video, because the card fell
+  an element to a collection into minutes of a missing video, because the element fell
   back to text until the preview queue reached it. The cost of serving it is a
   poster one generation behind until reconciliation replaces it.
 - A `stale` preview with a null stamp was never generated, so nothing exists to
@@ -625,7 +625,7 @@ Rules:
 - Progressive preview batches are separate committed generations. The UI may
   replace generation `N` with `N + 1` and must not apply an older response
   after a newer one. Since 15.11.2026 the feed list of a page is no longer one
-  generation: it is a full read kept current by partial reads of named cards
+  generation: it is a full read kept current by partial reads of named elements
   (see «Частичное чтение ленты» below), and its generation is the newest
   generation any applied read was made at.
 - Generation zero is a valid empty/new database snapshot. Generation identity
@@ -637,28 +637,28 @@ Rules:
 ### Частичное чтение ленты
 
 Решение 15.11.2026 (`AUDIT_PERFORMANCE.md`, Л3, пункт 10 плана). Вкладка,
-которая знает, какие карточки изменились (SPEC_INTEGRATION.md, «Список
-изменённых карточек»), читает только их строки и их места в ленте.
+которая знает, какие элементы изменились (SPEC_INTEGRATION.md, «Список
+изменённых элементов»), читает только их строки и их места в ленте.
 
 ```rust
-/// The named cards as the feed of a place holds them now.
+/// The named elements as the feed of a place holds them now.
 struct FeedPatch {
     path: String,
     generation: ProjectionRevision,
-    /// The named cards that stand in the feed within the page's range, in
+    /// The named elements that stand in the feed within the page's range, in
     /// feed order.
     rows: Vec<FeedPatchRow>,
-    total_blocks: usize,
-    /// Whether the feed holds cards after the page's range.
+    total_elements: usize,
+    /// Whether the feed holds elements after the page's range.
     has_more: bool,
-    /// The page's last card is not in the feed: the range cannot be told.
+    /// The page's last element is not in the feed: the range cannot be told.
     range_lost: bool,
 }
 
 struct FeedPatchRow {
-    block: LightBlock,
-    /// `blocks.id` of the nearest card before this one in the feed that is
-    /// not among the named cards; `None` when no such card stands before it.
+    element: LightElement,
+    /// `elements.id` of the nearest element before this one in the feed that is
+    /// not among the named elements; `None` when no such element stands before it.
     after: Option<i64>,
 }
 
@@ -667,53 +667,53 @@ fn read_feed_patch(
     path: String,
     location: &TabLocation,
     order: FeedOrder,
-    cards: &[i64],
+    elements: &[i64],
     end: Option<i64>,
 ) -> Result<FeedPatch>;
 ```
 
 Правила:
 
-- `cards` это идентификаторы (`blocks.id`) названных карточек. Карточки,
-  которой больше нет или которая в ленту места не входит, в `rows` нет:
-  страница убирает её из списка.
+- `elements` это идентификаторы (`elements.id`) названных элементов. Элемента,
+  которого больше нет или который в ленту места не входит, в `rows` нет:
+  страница убирает его из списка.
 - `end` задаёт, докуда страница держит ленту. `None`: страница держит ленту
-  места целиком, и в `rows` входят все названные карточки ленты. Иначе `end`
-  это последняя карточка списка страницы, не входящая в `cards`; в `rows`
-  входят названные карточки, стоящие раньше первой карточки ленты после
-  `end`, которая не названа. Названные карточки сразу за `end` поэтому
+  места целиком, и в `rows` входят все названные элементы ленты. Иначе `end`
+  это последний элемент списка страницы, не входящий в `elements`; в `rows`
+  входят названные элементы, стоящие раньше первого элемента ленты после
+  `end`, которая не названа. Названные элементы сразу за `end` поэтому
   остаются в списке, а не уходят до следующей страницы.
-- `has_more`: есть ли в ленте неназванная карточка после `end`; при `end =
+- `has_more`: есть ли в ленте неназванный элемент после `end`; при `end =
   None` всегда `false`.
-- `range_lost`: `end` в ленте места нет (карточку убрало изменение, о котором
+- `range_lost`: `end` в ленте места нет (элемент убрало изменение, о котором
   страница ещё не знает). `rows` пуст, страница читает ленту целиком.
 - Порядок и принадлежность ленте считает тот же SQL, что у полного чтения
   (`FeedOrder::order_by`, условие места из `grid_filter_sql`), а строки
   собирает та же модель (`grid_row_columns_sql`). Страница порядок не
-  вычисляет: она ставит каждую строку после карточки `after`.
+  вычисляет: она ставит каждую строку после элемента `after`.
 - Поколение, строки, счётчик и границы читаются под одним снимком
   (`read_projection_snapshot`).
 
 **Частичное чтение равно полному.** Условие пользователя 15.11.2026. Для
 списка страницы, который до изменения был началом ленты места, список после
 частичного чтения равен началу ленты той же длины, которое вернуло бы полное
-чтение в тот же момент: те же карточки в том же порядке с теми же полями,
+чтение в тот же момент: те же элемента в том же порядке с теми же полями,
 тот же `has_more` и тот же `total_elements`. Тест
 `partial_read_gives_the_feed_a_full_read_gives` в `element_queries.rs`
 проверяет это для каждого вида изменения: подключение и отключение коллекции
-в Everything, в ленте этой коллекции и в ленте автора; создание карточки;
-удаление одной и нескольких; переименование со сменой места среди карточек с
+в Everything, в ленте этой коллекции и в ленте автора; создание элемента;
+удаление одной и нескольких; переименование со сменой места среди элементов с
 равной датой; слияние (исходные убраны, слитая создана); изменение даты
 сохранения; появление страницы коллекции; оба порядка ленты; список, который
-держит ленту целиком и только её начало; названная карточка на границе
+держит ленту целиком и только её начало; названный элемент на границе
 списка.
 
 **Замер частичного чтения.** 15.11.2026, сборка с оптимизацией, 10 000
-карточек с текстом и 100 коллекций в памяти, страница держит 7 000 из них,
-названные карточки разложены по всей загруженной части равномерно; время
+элементов с текстом и 100 коллекций в памяти, страница держит 7 000 из них,
+названные элементы разложены по всей загруженной части равномерно; время
 чтения вместе с JSON для страницы, медиана из 9, нагрузка машины 5:
 
-| Названо карточек | Время | Размер ответа |
+| Названо элементов | Время | Размер ответа |
 |---|---|---|
 | 1 | 0,29 мс | 1,7 КБ |
 | 10 | 0,36 мс | 15 КБ |
@@ -721,16 +721,16 @@ fn read_feed_patch(
 | 500 | 7,4 мс | 0,78 МБ |
 | 2 000 | 30 мс | 3,1 МБ |
 
-Полное чтение тех же 7 000 карточек в том же прогоне: 339 мс и 10,6 МБ
+Полное чтение тех же 7 000 элементов в том же прогоне: 339 мс и 10,6 МБ
 (один прогон, без прогрева).
 
 Отсюда предел списка `FEED_CHANGE_LIMIT = 500`
-([SPEC_INTEGRATION.md](SPEC_INTEGRATION.md), «Список изменённых карточек»):
-500 названных карточек читаются за 7,4 мс, седьмая часть 50 мс, за которые
+([SPEC_INTEGRATION.md](SPEC_INTEGRATION.md), «Список изменённых элементов»):
+500 названных элементов читаются за 7,4 мс, седьмая часть 50 мс, за которые
 лента должна показать изменение (`AUDIT_PERFORMANCE.md`, пункт 10 плана);
-2 000 карточек занимают 30 мс и оставляют странице меньше половины этого
+2 000 элементов занимают 30 мс и оставляют странице меньше половины этого
 времени. Тест скорости `a_partial_read_of_a_deep_feed_answers_within_its_limit`
-(`#[ignore]`, `bun run test:rust-speed`): чтение одной карточки и 500 карточек
+(`#[ignore]`, `bun run test:rust-speed`): чтение одного элемента и 500 элементов
 не дольше 20 мс; остальные 30 мс из 50 принадлежат странице.
 
 ### Страница ленты по ключу
@@ -738,28 +738,28 @@ fn read_feed_patch(
 Решение 15.11.2026 (`AUDIT_PERFORMANCE.md`, Л4, пункт 7 плана). До него
 страница ленты читалась по смещению (`LIMIT ? OFFSET ?`): SQLite проходил всю
 таблицу и сортировал её для каждой страницы, средняя страница при 7 000
-карточек стоила 110–118 мс, при 30 000 больше секунды.
+элементов стоила 110–118 мс, при 30 000 больше секунды.
 
 ```rust
-/// Where a feed page starts: after the card with this place in the order.
+/// Where a feed page starts: after the element with this place in the order.
 struct FeedPageToken {
     saved_at: String,
     slug: String,
 }
 ```
 
-- Страница читается после карточки, а не по её номеру: `list_grid_elements`
+- Страница читается после элемента, а не по её номеру: `list_grid_elements`
   принимает `after: Option<FeedPageToken>` вместо `offset`. `None` читает
-  ленту с первой карточки. Токен это место последней карточки списка
+  ленту с первого элемента. Токен это место последнего элемента списка
   страницы в порядке ленты: её `saved_at` и `slug`. Страница берёт оба поля
-  из строки карточки и ничего не вычисляет.
-- Токен называет место, а не строку: карточка токена может быть уже удалена,
-  страница после её места читается так же.
+  из строки элемента и ничего не вычисляет.
+- Токен называет место, а не строку: элемент токена может быть уже удалён,
+  страница после его места читается так же.
 - Условие «после токена» повторяет порядок ленты
   (`FeedOrder::order_by`): сначала `saved_at` в направлении порядка, затем
   `slug` без учёта регистра ASCII, затем `slug` побайтно.
 - Порядок ленты обслуживают индексы схемы 10 (`migrate_v9_to_v10`), все
-  частичные, для строк с `card_kind != 'channel'`:
+  частичные, для строк с `element_kind != 'channel'`:
 
   | Индекс | Столбцы | Чья страница |
   |---|---|---|
@@ -770,45 +770,45 @@ struct FeedPageToken {
 
   На каждый порядок свой индекс: дата в двух порядках идёт в разные стороны,
   а имя в обоих по возрастанию, поэтому один индекс, прочитанный с конца,
-  второй порядок не даёт. Индексы ленты автора держат только карточки с
+  второй порядок не даёт. Индексы ленты автора держат только элементы с
   автором (`association_author_key IS NOT NULL`): без этого условия группа
-  сайта у открытой карточки, которая читает карточки без автора в порядке
-  ленты, шла бы через индекс автора по всем карточкам без автора подряд.
+  сайта у открытого элемента, которая читает элементы без автора в порядке
+  ленты, шла бы через индекс автора по всем элементам без автора подряд.
   План запроса страницы Everything и ленты автора не содержит прохода таблицы
   (`SCAN b`) и временной сортировки (`USE TEMP B-TREE FOR ORDER BY`): тест
   `a_feed_page_is_read_through_the_index_of_its_order`.
 - Страница коллекции читается одним из двух путей; оба дают одну и ту же
   страницу (тест `both_ways_of_reading_a_collection_give_the_same_pages`):
   - **от участников:** запрос идёт от ссылок коллекции (`element_tags`),
-    сортирует места её карточек в порядке ленты по узким строкам и читает
-    полные строки только у карточек страницы. Посещает столько карточек,
+    сортирует места её элементов в порядке ленты по узким строкам и читает
+    полные строки только у элементов страницы. Посещает столько элементов,
     сколько в коллекции, где бы в ленте они ни стояли;
-  - **по ленте:** запрос идёт по индексу порядка ленты и спрашивает каждую
-    встреченную карточку, входит ли она в коллекцию, пока не наберёт
-    страницу. В худшем случае посещает все карточки пространства вне
+  - **по ленте:** запрос идёт по индексу порядка ленты и спрашивает каждый
+    встреченный элемент, входит ли он в коллекцию, пока не наберёт
+    страницу. В худшем случае посещает все элементы пространства вне
     коллекции.
 
   Выбирается путь с меньшим худшим случаем: от участников, пока в коллекции
-  не больше половины карточек пространства, иначе по ленте
+  не больше половины элементов пространства, иначе по ленте
   (`CollectionRead::with_the_smaller_worst_case`). Так страница посещает не
-  больше половины карточек пространства при любом расположении карточек
+  больше половины элементов пространства при любом расположении элементов
   коллекции в ленте. Размер коллекции считается по её ссылкам из индекса и не
   дальше половины пространства. До 16.11.2026 запрос сортировал полные строки
-  всех карточек коллекции: страница коллекции из 5 000 карточек стоила как
+  всех элементов коллекции: страница коллекции из 5 000 элементов стоила как
   чтение их всех.
-- Коллекции карточки (поле `collections` каждой строки ленты) ищутся по
+- Коллекции элемента (поле `collections` каждой строки ленты) ищутся по
   индексу с обеих сторон ссылки: ссылка называет страницу коллекции её именем
   (`channels.tag`, уникальный индекс) или её путём (`channels.source_slug`,
   индекс `idx_channels_source_slug` схемы 10). До схемы 10 у пути индекса не
   было, и каждая строка ленты на каждую свою ссылку проходила все страницы
   коллекций пространства: при 300 коллекциях страница Everything из 200 строк
   стоила 7,5 мс, с индексом 1,3 мс (замер ниже).
-- Принадлежность карточки ленте коллекции во всех чтениях, кроме пути «от
-  участников», записана как проверка самой карточки (`EXISTS` с
+- Принадлежность элемента ленте коллекции во всех чтениях, кроме пути «от
+  участников», записана как проверка самого элемента (`EXISTS` с
   `collection_membership_join_sql`, `feed_place_sql`). Поэтому частичное
-  чтение находит ближайшую карточку перед названной рядом с ней, по индексу
-  порядка, а не сортирует всю коллекцию на каждую названную карточку.
-- Командная строка читает ленту по номеру карточки (`--offset`,
+  чтение находит ближайший элемент перед названным рядом с ним, по индексу
+  порядка, а не сортирует всю коллекцию на каждый названный элемент.
+- Командная строка читает ленту по номеру элемента (`--offset`,
   [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md)): `element_queries::list_grid_elements`
   оставлен для неё, приложение его не вызывает.
 - Страница с более новым поколением, чем у списка, принимается: смещения нет,
@@ -816,22 +816,22 @@ struct FeedPageToken {
   поколением старше списка отбрасывается и запрашивается заново: её строки
   могли быть прочитаны до изменения, которое список уже показывает. До
   16.11.2026 страница любого другого поколения вела к полному чтению ленты с
-  первой карточки, в том числе после каждого готового превью.
-- Полное чтение загруженного (изменение снаружи) остаётся чтением с первой
-  карточки на длину списка: с индексом оно идёт по порядку индекса без
+  первого элемента, в том числе после каждого готового превью.
+- Полное чтение загруженного (изменение снаружи) остаётся чтением с первого
+  элемента на длину списка: с индексом оно идёт по порядку индекса без
   сортировки.
 
 Тест скорости `a_feed_page_at_any_depth_answers_within_its_limit`
 (`#[ignore]`, `bun run test:rust-speed`): каждая страница из 200 строк при
-30 000 карточек, от первой до последней, не дольше 15 мс вместе с JSON для
+30 000 элементов, от первой до последней, не дольше 15 мс вместе с JSON для
 страницы. Проверяются оба порядка для Everything, ленты автора (15 000
-карточек) и четырёх коллекций: обычной (300 карточек), большой (5 000, каждая
-шестая карточка пространства), из самой старой трети пространства (10 000,
-худший случай для чтения по ленте) и из двух карточек из трёх (20 000, больше
-половины пространства). Там же частичное чтение 100 карточек в большой
+элементов) и четырёх коллекций: обычной (300 элементов), большой (5 000, каждый
+шестой элемент пространства), из самой старой трети пространства (10 000,
+худший случай для чтения по ленте) и из двух элементов из трёх (20 000, больше
+половины пространства). Там же частичное чтение 100 элементов в большой
 коллекции, не дольше 20 мс.
 
-**Замер страниц ленты.** 16.11.2026, сборка с оптимизацией, 30 000 карточек
+**Замер страниц ленты.** 16.11.2026, сборка с оптимизацией, 30 000 элементов
 с текстом и 303 коллекции в памяти, каждая страница ленты от первой до
 последней, время чтения вместе с JSON для страницы, нагрузка машины от 2,4
 до 6,3:
@@ -840,20 +840,20 @@ struct FeedPageToken {
 |---|---|---|---|
 | Everything, сначала новые | 150 | 1,27 мс | 1,58 мс |
 | Everything, сначала старые | 150 | 1,26 мс | 1,40 мс |
-| Лента автора, 15 000 карточек, оба порядка | 75 | 1,26 мс | 1,38 мс |
-| Коллекция из 5 000 карточек, сначала новые | 25 | 3,84 мс | 5,42 мс |
-| Коллекция из 5 000 карточек, сначала старые | 25 | 3,07 мс | 3,66 мс |
+| Лента автора, 15 000 элементов, оба порядка | 75 | 1,26 мс | 1,38 мс |
+| Коллекция из 5 000 элементов, сначала новые | 25 | 3,84 мс | 5,42 мс |
+| Коллекция из 5 000 элементов, сначала старые | 25 | 3,07 мс | 3,66 мс |
 | Коллекция из самой старой трети, сначала новые | 50 | 5,01 мс | 7,02 мс |
 | Коллекция из самой старой трети, сначала старые | 50 | 3,90 мс | 4,15 мс |
-| Коллекция из двух карточек из трёх, оба порядка | 100 | 1,69 мс | 1,96 мс |
-| Коллекция из 300 карточек, оба порядка | 2 | 2,03 мс | 2,03 мс |
+| Коллекция из двух элементов из трёх, оба порядка | 100 | 1,69 мс | 1,96 мс |
+| Коллекция из 300 элементов, оба порядка | 2 | 2,03 мс | 2,03 мс |
 
 Цена страницы не растёт с глубиной: первая и последняя страница Everything
 стоят одинаково. Прежний запрос страницы коллекции (сортировка полных строк
-всех её карточек, страница по номеру) в том же прогоне на тех же индексах:
-19,6 мс для первой страницы коллекции из 5 000 карточек, 76,9 мс для
-страницы с 2 400-й карточки и 135,7 мс с 4 800-й. Частичное чтение 100
-карточек в той же коллекции: 1,44 мс, худшее 1,75 мс.
+всех её элементов, страница по номеру) в том же прогоне на тех же индексах:
+19,6 мс для первой страницы коллекции из 5 000 элементов, 76,9 мс для
+страницы с 2 400-го элемента и 135,7 мс с 4 800-го. Частичное чтение 100
+элементов в той же коллекции: 1,44 мс, худшее 1,75 мс.
 
 ### Search revision and cursor contract
 
@@ -870,7 +870,7 @@ struct SearchPageToken {
 struct SearchSnapshot {
     generation: ProjectionRevision,
     search_generation: SearchRevision,
-    blocks: Vec<LightBlock>,
+    elements: Vec<LightElement>,
     has_more: bool,
     next_cursor: Option<SearchPageToken>,
     cursor_reset: bool,
@@ -928,12 +928,12 @@ fn reconcile_all_previews(
 
 Rules:
 
-- `Ready` means the manifest is semantically valid for the current `card_kind`,
+- `Ready` means the manifest is semantically valid for the current `element_kind`,
   every required `primary_preview_path`/tile preview exists, stays inside the
   derived cache, is decodable by the receiving surface and matches the current
   `source_stamp`.
 - `text` is a valid asset-free feed recipe for `article`, `link` and nonvisual
-  file cards. It does not mount a bitmap panel. Visual image/video media cannot
+  file elements. It does not mount a bitmap panel. Visual image/video media cannot
   become `Ready` from a text placeholder; it remains a typed missing/failed
   state until its image/video/composite artifact exists.
 - Missing cache files and changed dependency stamps transition to `Stale` and
@@ -952,16 +952,16 @@ Rules:
   is built again (SPEC_THUMBNAILS.md, П10).
 - Encoding failures preserve the last complete manifest when safe, publish a
   typed retryable/non-retryable error and never expose partial files.
-- Grid/Card/measurement code consumes only `Ready` derived paths. Original
+- Grid/FeedElement/measurement code consumes only `Ready` derived paths. Original
   source assets remain Detail-only.
 
 Budgets:
 
 - One app-level worker owns preview generation. It processes only the current
-  vault, cancels obsolete work between blocks after a vault switch, and
+  vault, cancels obsolete work between elements after a vault switch, and
   coalesces full-vault/per-slug requests rather than spawning competing
   decoders/writers.
-- Full-pass batches are bounded to `24` blocks and yield between batches.
+- Full-pass batches are bounded to `24` elements and yield between batches.
   Changed slugs are published to the frontend after each completed batch; UI
   readiness never waits for an entire large-vault pass.
 - A warm validation pass performs metadata checks only and schedules zero
@@ -980,17 +980,17 @@ Budgets:
 главного превью и каждой плитки). Геометрию измеряют по готовому файлу и
 вписывают в манифест после записи файла.
 
-Геометрию вписывают два писателя. Проход превью измеряет все файлы карточки
+Геометрию вписывают два писателя. Проход превью измеряет все файлы элемента
 при каждой публикации. Каждый, кто переписал миниатюру `<slug>.jpg`, сразу
 вписывает её размер через `index::sync_thumb_metadata`
 ([SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md), решение
 02.10.2026): очередь превью наблюдателя, обход миниатюр, `save_thumb`. Эти
 писатели работают в других потоках одновременно с проходом. Одно событие
-наблюдателя о правке заметки ставит карточке и проход превью
+наблюдателя о правке заметки ставит элементу и проход превью
 (`schedule_preview_reconcile`), и задачу в очередь превью наблюдателя
 (`preview_queue`).
 
-Правило. Проход публикует состояние карточки, `ready` или любое неготовое,
+Правило. Проход публикует состояние элемента, `ready` или любое неготовое,
 если в индексе лежит тот же план, который проход прочитал, и тот же отпечаток
 источника. Размер, вписанный другим писателем за время прохода, входом
 прохода не считается и публикацию не отменяет. Смена плана или отпечатка
@@ -1007,7 +1007,7 @@ while publishing» и ничего не пишет, а публикует тот
 манифеста и записью он не меняется. Отказ откатывает транзакцию целиком.
 
 Что получается при каждом порядке двух потоков, которые строят превью одной
-версии карточки:
+версии элемента:
 
 - Размер миниатюры вписан до того, как проход прочитал план. Проход читает
   манифест уже с размером и публикует `ready`.
@@ -1016,17 +1016,17 @@ while publishing» и ничего не пишет, а публикует тот
 - Размер миниатюры вписан после публикации. Писатель измеряет ту же
   миниатюру, размер в манифесте уже верный, и манифест не меняется.
 
-Во всех трёх случаях карточка `ready`, а размер каждого файла в манифесте
+Во всех трёх случаях элемент `ready`, а размер каждого файла в манифесте
 равен размеру файла на диске.
 
 До 15.11.2026 публикация сверяла манифест побайтно с прочитанным в начале
 прохода. Во втором порядке проход отказывал, хотя картинки уже построил.
 Строка оставалась `stale` с новым планом и без размеров плиток, без
 `thumb:updated` от прохода. Лента рисовала по ней новые картинки, но
-карточка, чья форма берётся из размера плитки, стояла во временной пропорции
+элемент, чья форма берётся из размера плитки, стоял во временной пропорции
 16:9 до следующего прохода по пространству. Этот порядок обычен для правки
 заметки с картинками снаружи Mine: наблюдатель строит одну миниатюру, проход
-строит её же и плитки и кончает позже. Замер 15.11.2026 на карточке с двумя
+строит её же и плитки и кончает позже. Замер 15.11.2026 на элементе с двумя
 плитками: наблюдатель вписал размер через 12,7 мс после начала прохода,
 проход публиковал через 13,8 мс. Тот же отказ получала публикация неготового
 состояния, например `browser_decode_required`.
@@ -1073,7 +1073,7 @@ fn run_cold_space_audit(
   consumed by browser acceptance; tests must not recreate `LightElement` rows in
   TypeScript.
 - Snapshots include deterministic Grid order, source/projection counts,
-  runtime card kinds, preview state/manifests and semantic/fallback violations;
+  runtime element kinds, preview state/manifests and semantic/fallback violations;
   they exclude volatile row ids and timestamps.
 - Grid pagination orders by `saved_at DESC`, then case-insensitive and binary
   slug ascending as deterministic tie-breakers. Rebuilds cannot depend on
@@ -1084,7 +1084,7 @@ fn run_cold_space_audit(
 - Source file path, size and modification-time fingerprints are captured before
   and after every cycle. Any mutation fails the audit.
 - Browser-decode-required and missing-source previews are typed non-ready
-  outcomes, not audit infrastructure failures. Their cards still need a
+  outcomes, not audit infrastructure failures. Their elements still need a
   deterministic type-correct first-frame fallback.
 - The browser gate creates a real temporary source vault, builds an empty
   derived SQLite store through Rust, serializes the production IPC DTO and
@@ -1092,12 +1092,12 @@ fn run_cold_space_audit(
   -> SQLite -> Rust serialization -> frontend DTO -> Grid.
 - Холодное пространство браузерного гейта холодно и в iCloud, а не только на
   локальном диске (SPEC_DEEP_AUDIT.md, Е7.8, 13.10.2026). У образца своя
-  картинка `cold-icloud-image.png` для каждой двенадцатой карточки;
+  картинка `cold-icloud-image.png` для каждого двенадцатого элемента;
   `run_cold_space_audit_with_icloud` (флаг `--icloud-media` у
   `cold-space-audit`) перед каждым циклом объявляет её содержимое лежащим в
   iCloud через `cloud_files::test_seam`, потому что выгруженный файл делает
   только ядро системы. Проход индекса, который её скачал, валит цикл; первая
-  проекция показывает такие карточки без размеров, гейт проверяет это по
+  проекция показывает такие элементы без размеров, гейт проверяет это по
   снимку до запуска браузера. Сборка с оптимизациями выпуска шва не несёт и
   такой прогон отклоняет.
 
@@ -1121,7 +1121,7 @@ enum SourceMutationKind {
     Rewrite,
     Rename,
     Delete,
-    ImportBlock,
+    ImportElement,
 }
 
 enum SourceMutationError {
@@ -1186,9 +1186,9 @@ not started», а выход ждёт окончания начатых запи
 
 ### Checked publication (SPEC_AUDIT_FIXES.md, Ф1, Ф2)
 
-- A write never rebuilds an existing note from the `Block` model:
+- A write never rebuilds an existing note from the `ElementFile` model:
   `serialize_element` is for new notes only. Changes to an existing note go
-  through `mine_core::domain::source_patch::apply_block_changes(source,
+  through `mine_core::domain::source_patch::apply_element_changes(source,
   before, after)`: only Mine fields whose rendering changed and a changed body
   are carried into the original text; unknown keys, their order, YAML
   comments, blank lines and CRLF stay byte for byte. A note without
@@ -1235,45 +1235,45 @@ not started», а выход ждёт окончания начатых запи
   места. Откат возвращает файл из Корзины на его путь; в Корзине копии не
   остаётся.
 
-### Runtime/card kind derivation
+### Runtime/element kind derivation
 
 Storage derives a semantic presentation kind from document evidence. Legacy
 `frontmatter.type` is a compatibility hint only when the document shape is
 otherwise ambiguous. During indexing:
 
-1. `type: channel` derives `card_kind = channel`.
-2. Any other block with non-empty body derives `article`.
-3. An empty-body block with canonical `file` derives `media` even when its
+1. `type: channel` derives `element_kind = channel`.
+2. Any other element with non-empty body derives `article`.
+3. An empty-body element with canonical `file` derives `media` even when its
    source asset is temporarily missing.
-4. An empty-body block with URL/link metadata and no owned media derives `link`.
+4. An empty-body element with URL/link metadata and no owned media derives `link`.
    This URL evidence takes precedence over a legacy `type: image | video |
-   file` hint: a remote video bookmark is still a link card unless Mine owns a
+   file` hint: a remote video bookmark is still a link element unless Mine owns a
    local `file`.
 5. Without body, owned file or URL, a legacy `type: image | video | file` hint
    derives `media` for compatibility.
 6. Any remaining ordinary/foreign Markdown derives `article`, including an
    empty note; absence of body is not evidence of media ownership.
 
-The physical `block_type` column keeps the parsed legacy/source type
+The physical `frontmatter_type` column keeps the parsed legacy/source type
 (`image`, `link`, `video`, `file`, `article`, `channel`) for compatibility and
-diagnostics. Normal UI read models use `card_kind = article | media | link |
-channel`, not `block_type`.
+diagnostics. Normal UI read models use `element_kind = article | media | link |
+channel`, not `frontmatter_type`.
 
-`card_kind` and preview kind are orthogonal: a link may have an image preview,
-but remains a link. A link without a derived image renders its textual card and
+`element_kind` and preview kind are orthogonal: a link may have an image preview,
+but remains a link. A link without a derived image renders its textual element and
 Detail metadata without a faux media panel.
 
 ### Функции
 
 ```rust
-upsert_element(conn: &Connection, block: &Block) -> Result<i64>
-remove_block(conn: &Connection, slug: &str) -> Result<bool>
-get_block(conn: &Connection, slug: &str) -> Result<Option<IndexedBlock>>
-list_blocks(conn: &Connection) -> Result<Vec<IndexedBlock>>
-list_blocks_light(conn: &Connection) -> Result<Vec<LightBlock>>
-list_grid_blocks(conn: &Connection, tag: Option<&str>, offset: usize, limit: usize) -> Result<(Vec<LightBlock>, bool)>
+upsert_element(conn: &Connection, element: &ElementFile) -> Result<i64>
+remove_element(conn: &Connection, slug: &str) -> Result<bool>
+get_element(conn: &Connection, slug: &str) -> Result<Option<IndexedElement>>
+list_elements(conn: &Connection) -> Result<Vec<IndexedElement>>
+list_elements_light(conn: &Connection) -> Result<Vec<LightElement>>
+list_grid_elements(conn: &Connection, tag: Option<&str>, offset: usize, limit: usize) -> Result<(Vec<LightElement>, bool)>
 read_search_snapshot(conn: &Connection, tag: Option<&str>, query: &str, limit: usize, cursor: Option<&SearchPageToken>) -> Result<SearchSnapshot>
-list_blocks_by_tag(conn: &Connection, tag: &str) -> Result<Vec<IndexedBlock>>
+list_elements_by_tag(conn: &Connection, tag: &str) -> Result<Vec<IndexedElement>>
 get_all_tags(conn: &Connection) -> Result<Vec<TagCount>>
 slug_exists(conn: &Connection, slug: &str) -> Result<bool>
 resolve_unique_slug(conn: &Connection, raw_slug: &str) -> Result<String>
@@ -1281,10 +1281,10 @@ rename_slug(conn: &Connection, old_slug: &str, new_slug: &str) -> Result<bool>
 sync_thumb_metadata(conn: &Connection, slug: &str, thumb_path: &Path, vault_root: Option<&Path>) -> Result<bool>
 clear_thumb_metadata(conn: &Connection, slug: &str) -> Result<bool>
 backfill_missing_thumb_metadata(conn: &Connection, vault: &VaultLayout) -> Result<usize>
-list_preview_blocks(conn: &Connection, limit: usize) -> Result<Vec<PreviewBlock>>
-list_preview_blocks_by_tag(conn: &Connection, limit: usize) -> Result<Vec<(String, Vec<PreviewBlock>)>>
-list_pending_thumb_upgrade_blocks(conn: &Connection) -> Result<Vec<PendingThumbUpgradeBlock>>
-search_blocks(conn: &Connection, query: &SearchQuery) -> Result<Vec<IndexedBlock>>
+list_preview_elements(conn: &Connection, limit: usize) -> Result<Vec<PreviewElement>>
+list_preview_elements_by_tag(conn: &Connection, limit: usize) -> Result<Vec<(String, Vec<PreviewElement>)>>
+list_pending_thumb_upgrade_elements(conn: &Connection) -> Result<Vec<PendingThumbUpgradeElement>>
+search_elements(conn: &Connection, query: &SearchQuery) -> Result<Vec<IndexedElement>>
 upsert_channel(conn: &Connection, channel: &Channel) -> Result<i64>
 list_channels(conn: &Connection) -> Result<Vec<Channel>>
 apply_collection_order(conn: &Connection, order: Option<&OrderFile>) -> Result<()>
@@ -1293,14 +1293,14 @@ record_collection_rename(conn: &Connection, old: &str, new: &str) -> Result<()>
 remove_channel(conn: &Connection, tag: &str) -> Result<bool>
 ```
 
-### Поведение upsert_block
+### Поведение upsert_element
 
-- Если блок с таким slug уже есть — обновляет все поля
+- Если элемент с таким slug уже есть — обновляет все поля
 - Пересчитывает и сохраняет `body_hash` (body после frontmatter) для external rename detection
-- Обновляет block_tags: удаляет старые, вставляет новые
+- Обновляет element_tags: удаляет старые, вставляет новые
 - Обновляет `wikilinks`: удаляет старые, вставляет только plain note links из
   `extract_note_wikilinks`. Media embeds `![[file]]` остаются в media pipeline
-  и не попадают в block-to-block graph relation index.
+  и не попадают в element-to-element graph relation index.
 - FTS5 обновляется автоматически через триггеры
 - Не генерирует thumbnail и не угадывает `thumb_format` по slug. Thumbnail
   metadata синхронизируется отдельным `sync_thumb_metadata` после записи thumb.
@@ -1312,7 +1312,7 @@ remove_channel(conn: &Connection, tag: &str) -> Result<bool>
   является валидным JPEG/PNG, поля очищаются.
 - `list_preview_elements` и `list_preview_elements_by_tag` возвращают только
   non-channel rows с `thumb_format IS NOT NULL`. Отсутствующий thumb не должен
-  превращаться в пустую sidebar preview-card.
+  превращаться в пустую sidebar preview-element.
 - `backfill_missing_thumb_metadata` восстанавливает metadata для legacy rows,
   у которых thumb file уже лежит на диске, но SQLite columns ещё пустые.
 - `list_pending_thumb_upgrade_elements` отдаёт кандидатов для Phase 2 upgrade,
@@ -1321,7 +1321,7 @@ remove_channel(conn: &Connection, tag: &str) -> Result<bool>
 
 ### Поведение rename_slug
 
-- Меняет только `blocks.slug` в SQLite-индексе
+- Меняет только `elements.slug` в SQLite-индексе
 - Не делает silent conflict resolution: target slug должен быть свободен
 - Не переписывает другие `.md` файлы и не трогает source vault
 - Используется как low-level primitive для watcher-based external rename; in-app rename поверх него дополнительно переписывает vault refs и source media
@@ -1359,25 +1359,25 @@ a normalized tag. Legacy normalized values are migration inputs only.
 ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К1,
 К3 и К9). Реализовано 10.10.2026 (PLAN.md, Phase 44): общее условие это
 `collection_membership_join_sql` в
-[block_queries.rs](src-tauri/src/storage/element_queries.rs), соединение
+[element_queries.rs](src-tauri/src/storage/element_queries.rs), соединение
 `element_tags` со строкой `channels` того же `tag`; его же берёт поиск по месту
 коллекции в `search_engine.rs`. `list_elements_by_tag` остаётся отражением
 файлов без условия: по нему переименование и удаление коллекции находят
 файлы, которые переписывают.
 
-- `element_tags` хранит каждую ссылку `Mine Collections` карточки, как сейчас:
+- `element_tags` хранит каждую ссылку `Mine Collections` элемента, как сейчас:
   это отражение файла, а не членство. `upsert_element` не проверяет страницы.
 - Членство это строка `element_tags`, для которой есть строка `channels` с тем
   же `tag`. Одно общее условие (общий фрагмент SQL в
-  [block_queries.rs](src-tauri/src/storage/element_queries.rs)) применяют все
+  [element_queries.rs](src-tauri/src/storage/element_queries.rs)) применяют все
   чтения, которые показывают или считают коллекции: `get_all_tags`,
   `collections_column_sql`, `IndexedElement.tags` у `get_element`,
   `list_element_collections`, `list_grid_elements` и `list_preview_elements_by_tag`
   для коллекции, `count_current_collection_elements`, фильтр `tag:` в
   `search_elements`, `build_graph_snapshot`.
 - Страница появилась в `channels` (создана, возвращена из Корзины, пришла
-  синхронизацией): членство её карточек видно сразу, без переиндексации
-  карточек. Строка `channels` удалена вместе со страницей: членство пропадает,
+  синхронизацией): членство её элементов видно сразу, без переиндексации
+  элементов. Строка `channels` удалена вместе со страницей: членство пропадает,
   `element_tags` не меняется.
 - Ни одна запись `Mine Collections` не строится из индекса: она читает текст
   файла, поэтому ссылки без страницы при записи не теряются (К2).
@@ -1398,10 +1398,10 @@ a normalized tag. Legacy normalized values are migration inputs only.
 - Ordinary Obsidian/article/image/link files with human filenames are never
   canonicalized.
 
-### Поведение search_blocks
+### Поведение search_elements
 
 - Свободный текст: `WHERE elements_fts MATCH ?`
-- Фильтр type/card kind: against derived runtime card kind, not raw
+- Фильтр type/element kind: against derived runtime element kind, not raw
   `frontmatter.type`
 - Фильтр tag: `JOIN element_tags WHERE tag = ?`, только при паре в `channels`
   (членство по разделу «Членство в коллекции»)
@@ -1418,7 +1418,7 @@ Surface Search не возвращает отдельный `IndexedElement` res
   `WHERE elements_fts MATCH ?`;
 - ranking: `ORDER BY bm25(elements_fts, 8.0, 3.0, 1.0) ASC, b.saved_at DESC`;
 - projection остаётся lightweight `LightElement`, без полного body payload для
-  media cards и без per-block tags;
+  media elements и без per-element tags;
 - search excerpt/highlight metadata строится только для возвращаемых rows;
 - pagination uses `SearchPageToken`; raw offsets are not accepted for a
   continued search page;
@@ -1445,10 +1445,10 @@ Hybrid behavior:
   semantic-only rows into Grid results; semantic-only rows are reserved for
   Cyrillic cross-language queries and multi-token semantic queries;
 - collection route filtering is applied before final projection;
-- candidate chunks collapse to one card result per slug;
+- candidate chunks collapse to one element result per slug;
 - exact/prefix/alias matches carry real highlight ranges;
 - author/url metadata matches carry empty highlight ranges; author can explain
-  why a card matched, but URL remains hidden in card rendering;
+  why an element matched, but URL remains hidden in element rendering;
 - semantic-only matches carry an excerpt and empty highlight ranges;
 - embedding generation is background derived work after vault open; non-empty
   search never downloads the model or generates missing vectors in the
@@ -1460,46 +1460,46 @@ Hybrid behavior:
 
 ## storage/vault_stats
 
-Число карточек места ленты: Everything или коллекция. До 13.10.2026 модуль
+Число элементов места ленты: Everything или коллекция. До 13.10.2026 модуль
 был источником статистики пространства для второго ряда хрома (`VaultStats`,
 `get_vault_stats`, счёт файлов и объёма пространства); счётчик показывал
 только ряд метаданных внизу окна (Alt 2), и срез 46.10 удалил его вместе с
-командой. Осталась функция счёта карточек, ею пользуются тесты индекса
+командой. Осталась функция счёта элементов, ею пользуются тесты индекса
 (сверка членства) и модуля.
 
 ### Функции
 
 ```rust
-count_current_collection_cards(conn: &Connection, current_collection: Option<&str>) -> Result<u64>
+count_current_collection_elements(conn: &Connection, current_collection: Option<&str>) -> Result<u64>
 ```
 
 ### Поведение
 
 - `current_collection = None` (`Everything`) считает все indexed rows, где
-  `card_kind != channel`.
+  `element_kind != channel`.
 - `Some(collection_ref)` считает indexed non-channel rows, связанные с этим
   `CollectionRef` через `element_tags`, если у него есть страница в `channels`;
   без страницы маршрута коллекции нет.
-- Count строится из SQLite read-model, а не из frontend массива карточек.
+- Count строится из SQLite read-model, а не из frontend массива элементов.
 
 ---
 
 ## storage/files
 
-Файловые операции: создание/чтение/удаление блоков и медиафайлов в vault.
+Файловые операции: создание/чтение/удаление элементов и медиафайлов в vault.
 
 ### Функции
 
 ```rust
-write_block_file(vault: &VaultLayout, block: &Block) -> Result<PathBuf>
-read_block_file(vault: &VaultLayout, path: &Path) -> Result<(String, String)>  // (vault-relative slug, content)
+write_element_file(vault: &VaultLayout, element: &ElementFile) -> Result<PathBuf>
+read_element_file(vault: &VaultLayout, path: &Path) -> Result<(String, String)>  // (vault-relative slug, content)
 scan_md_files(vault: &VaultLayout) -> Result<Vec<PathBuf>>
 copy_media_file(source: &Path, vault: &VaultLayout, slug: &str) -> Result<PathBuf>
 delete_user_file(path: &Path) -> Result<()>
-delete_block_files(vault: &VaultLayout, slug: &str, media_ext: Option<&str>) -> Result<()>
-delete_block_files_with_media_paths(vault: &VaultLayout, slug: &str, media_paths: &[PathBuf]) -> Result<()>
-persist_new_block(conn: &Connection, vault: &VaultLayout, block: &Block, source_file: Option<&Path>) -> Result<IndexedBlock>
-persist_new_reference_block(conn: &Connection, vault: &VaultLayout, block: &Block) -> Result<IndexedBlock>
+delete_element_files(vault: &VaultLayout, slug: &str, media_ext: Option<&str>) -> Result<()>
+delete_element_files_with_media_paths(vault: &VaultLayout, slug: &str, media_paths: &[PathBuf]) -> Result<()>
+persist_new_element(conn: &Connection, vault: &VaultLayout, element: &ElementFile, source_file: Option<&Path>) -> Result<IndexedElement>
+persist_new_reference_element(conn: &Connection, vault: &VaultLayout, element: &ElementFile) -> Result<IndexedElement>
 rename_derived_artifacts(vault: &VaultLayout, old_slug: &str, new_slug: &str) -> Result<()>
 load_vault_write_layout(vault: &VaultLayout) -> Result<VaultWriteLayout>          // никогда не ждёт iCloud
 load_vault_write_layout_waiting(vault: &VaultLayout) -> Result<VaultWriteLayout>  // открытие пространства
@@ -1529,17 +1529,17 @@ ensure_vault_write_layout(vault: &VaultLayout, requested: &VaultWriteLayout) -> 
 То, что не создаёт файлов (чтения CLI, удаление, переименование, список
 коллекций помощника), на `LayoutInCloud` идёт с раскладкой по умолчанию:
 она ему не нужна. Создание файла (`layout_for_new_files`, команды CLI
-`card create`, `collection create`, `merge`, сохранение и новая коллекция
+`element create`, `collection create`, `merge`, сохранение и новая коллекция
 помощника) отказывает с причиной и не пишет в корень (SPEC_VAULT_LIFECYCLE.md,
 П2). `ensure_vault_write_layout` сверяет план сохранения с копией, пока файл в
 iCloud, и не скачивает его.
 
-### Поведение write_block_file
+### Поведение write_element_file
 
-- Сериализует Block через domain::block::serialize_block
+- Сериализует ElementFile через domain::element::serialize_element
 - Записывает в `vault/slug.md`
 - Создаёт директории при необходимости
-- `slug` должен приходить из `domain::block::suggest_slug`: human-readable Unicode stem, NFC-normalized, bounded by `100` chars и `220` NFD bytes. Storage не должен повторно обрезать имя или строить media path из legacy title: source media references берутся из `frontmatter.file`.
+- `slug` должен приходить из `domain::element::suggest_slug`: human-readable Unicode stem, NFC-normalized, bounded by `100` chars и `220` NFD bytes. Storage не должен повторно обрезать имя или строить media path из legacy title: source media references берутся из `frontmatter.file`.
 - New writes serialize `frontmatter.file` as an Obsidian wikilink string
   (`file: "[[Media/name.ext]]"` for a configured Media folder; basename
   references are also valid). Legacy raw `file: name.ext` remains accepted on
@@ -1562,7 +1562,7 @@ classify_notify_event»).
 - Игнорирует файлы, не являющиеся `.md`
 - NFC-normalizes filename boundary перед возвратом в indexing/watcher pipeline
 
-### Поведение delete_block_files
+### Поведение delete_element_files
 
 - User-owned source files удаляются только в системную Корзину
   (`files::delete_user_files`). Отказ Корзины никогда не превращается в
@@ -1643,7 +1643,7 @@ classify_notify_event»).
   случай: Корзина iCloud сделала так один раз из двух).
 - `delete_element_files` сохраняет legacy contract: удаляет `.md`, slug-owned primary media `<slug>.<ext>` и derived thumbnail.
 - `delete_element_files_with_media_paths` получает уже проверенный higher-level deletion plan и удаляет `.md`, перечисленные media paths и derived thumbnail.
-- Shared/orphan решение не принимается в storage layer; оно принадлежит `commands::blocks::prepare_delete_element`.
+- Shared/orphan решение не принимается в storage layer; оно принадлежит `commands::elements::prepare_delete_element`.
 
 ### Поведение media reference resolution
 
@@ -1672,7 +1672,7 @@ classify_notify_event»).
 ### Поведение rename_derived_artifacts
 
 - Переименовывает только local derived artifacts, не source vault:
-  - block-level thumbnail `thumbs/<slug>.jpg`
+  - element-level thumbnail `thumbs/<slug>.jpg`
     - stable path/key; file content may be JPEG or PNG
     - app `asset://` protocol must serve MIME by magic bytes, not extension
   - article audio artifacts и sidecar через `storage::article_audio::rename_all_artifacts`
@@ -1680,19 +1680,19 @@ classify_notify_event»).
 - Если higher-level rename flow меняет speakable article text, audio может быть дополнительно инвалидирован поверх этого helper'а
 - Генерация article audio выключена (см. `SPEC_ARTICLE_AUDIO.md`), но
   обслуживание уже существующих артефактов — переименование, инвалидация,
-  удаление вместе с блоком — остаётся скомпилированным намеренно: иначе аудио,
+  удаление вместе с элементом — остаётся скомпилированным намеренно: иначе аудио,
   созданное до отключения, зависло бы в derived store навсегда
 
-### Поведение persist_new_reference_block
+### Поведение persist_new_reference_element
 
 - Записывает только новый `.md` файл.
-- Не копирует media-файл и не объявляет новый блок владельцем `frontmatter.file`.
+- Не копирует media-файл и не объявляет новый элемент владельцем `frontmatter.file`.
 - Генерирует thumbnail через общий `generate_for_element`, то есть из уже существующего файла, на который указывает `frontmatter.file`.
-- Индексирует блок и синхронизирует thumbnail metadata так же, как `persist_new_element`.
-- Используется для inline-media extraction: новый media-card копирует ссылку
+- Индексирует элемент и синхронизирует thumbnail metadata так же, как `persist_new_element`.
+- Используется для inline-media extraction: новый media-element копирует ссылку
   на media из исходной статьи, а не бинарный файл, и пишет empty body. Source
   article body is not changed.
-- Will be used for text-selection extraction: новый article-блок копирует
+- Will be used for text-selection extraction: новый article-элемент копирует
   selected text snapshot и related-note reference; media copy не выполняется.
 
 ### Text selection extraction storage contract
@@ -1701,7 +1701,7 @@ Text-selection extraction writes two source-vault files in the successful path:
 
 1. Source article `.md`: patched only if the first selected Markdown block lacks
    a native Obsidian block id.
-2. New excerpt card `.md`: normal Mine article block with `Mine Collections`,
+2. New excerpt element `.md`: normal Mine article element with `Mine Collections`,
    `Mine Related Notes: [[Source#^block-id]]`, and snapshot body.
 
 Storage rules:
@@ -1710,10 +1710,10 @@ Storage rules:
   suffix.
 - Source patch must not add frontmatter, sidecar metadata, hidden comments, or
   backlinks.
-- New excerpt card does not own any media file and must not influence media
+- New excerpt element does not own any media file and must not influence media
   cleanup planning.
 - Thumbnail generation for the new excerpt uses the normal text-thumbnail path.
-- Relationship indexing must preserve the full block-reference target for
+- Relationship indexing must preserve the full Obsidian block-reference target for
   display/opening and expose the base note target for existence checks and
   rename rewrite.
 - In-app rename of a source note must rewrite `[[Old#^id]]` to `[[New#^id]]`
@@ -1725,7 +1725,7 @@ Storage rules:
 
 Генерация превью: resize для изображений, text-to-image для статей, unified cascade через `generate_for_element`.
 
-> **Note**: Этот раздел описывает Rust-side API модуля `storage/thumbnails`. Полная архитектура thumbnail pipeline (включая WebView upgrade path, event flow, Phase 1/Phase 2 разделение) — в [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md). Следующие функции — это building blocks, вызываемые из shared dispatch `generate_for_element`.
+> **Note**: Этот раздел описывает Rust-side API модуля `storage/thumbnails`. Полная архитектура thumbnail pipeline (включая WebView upgrade path, event flow, Phase 1/Phase 2 разделение) — в [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md). Следующие функции — это building elements, вызываемые из shared dispatch `generate_for_element`.
 
 ### Функции
 
@@ -1733,7 +1733,7 @@ Storage rules:
 generate_thumbnail(source: &Path, dest: &Path, max_size: u32) -> Result<(u32, u32)>
 generate_text_thumbnail(display_title: Option<&str>, body: &str, dest: &Path) -> Result<(u32, u32)>
 is_thumb_fresh(thumb_path: &Path, source_path: &Path) -> bool
-generate_for_block(block: &Block, vault: &VaultLayout) -> ThumbSource
+generate_for_element(element: &ElementFile, vault: &VaultLayout) -> ThumbSource
 is_image_ext(ext: &str) -> bool
 is_video_ext(ext: &str) -> bool
 ```
@@ -1761,7 +1761,7 @@ is_video_ext(ext: &str) -> bool
 - Возвращает `true` если миниатюра существует, свежая по mtime, и имеет валидное image content
 - Используется в `full_scan` и `index_md_file` для пропуска избыточной генерации
 
-### Поведение — generate_for_block (unified cascade)
+### Поведение — generate_for_element (unified cascade)
 
 Единая точка входа для thumbnail generation. Вызывается и из native host (Phase 1 at save time), и из watcher handler (full_scan, index_md_file). Cascade с graceful fallback chain:
 
@@ -1775,22 +1775,22 @@ is_video_ext(ext: &str) -> bool
 5. Later body media fallback:
    - usable article images → composite или single-image thumbnail
    - first local video → `generate_video_thumbnail` (с fallback к text при ошибке)
-6. Media-bearing blocks whose source cannot be decoded by Rust remain typed
+6. Media-bearing elements whose source cannot be decoded by Rust remain typed
    `browser_decode_required`/failed for the feed recipe. A text micro-preview may
    still exist for Sidebar diagnostics, but cannot satisfy media readiness.
-7. Runtime card kind is `article` or `link` → text recipe; an optional micro
+7. Runtime element kind is `article` or `link` → text recipe; an optional micro
    thumbnail may be generated for compact Sidebar surfaces.
 
 `storage::preview_plan::resolve_upgrade_media` owns browser-upgrade source
 selection. Watcher and `list_pending_thumb_upgrades` pass the same indexed
 `PreviewUpgradeInput` (`media_file`, `thumbnail`, ordered `media_urls`, then
 legacy `first_image`) and cannot maintain independent cascades. Derived-preview
-reconciliation separately validates `card_kind + block_type + media_file`
+reconciliation separately validates `element_kind + frontmatter_type + media_file`
 against the persisted manifest before it may publish `Ready`.
 
 Для inline video `preview_manifest.tiles[].preview_path` не должен указывать
 на derived `<video-stem>.jpg`, пока такой per-video thumbnail реально не
-создаётся. Video tiles используют block-level `<slug>.jpg` poster fallback.
+создаётся. Video tiles используют element-level `<slug>.jpg` poster fallback.
 
 Возвращает `ThumbSource` enum (`Image | Video | Text | None`) для telemetry и определения необходимости WebView upgrade (см. SPEC_THUMBNAILS.md Phase 2).
 
@@ -1798,8 +1798,8 @@ against the persisted manifest before it may publish `Ready`.
 
 Предикаты расширений для dispatching. Один список на всё пространство
 (SPEC_DEEP_AUDIT.md, Е5.16): `IMAGE_MEDIA_EXTS` и `VIDEO_MEDIA_EXTS` в
-`mine_core::domain::block`; `preview_plan`, `thumbnails`, размеры медиа
-(`media_dimensions`), Orphans и вид карточки спрашивают его. До 13.10.2026
+`mine_core::domain::element`; `preview_plan`, `thumbnails`, размеры медиа
+(`media_dimensions`), Orphans и вид элемента спрашивают его. До 13.10.2026
 списков было пять, и в списке размеров не было TIFF.
 - `is_image_ext`: `jpg | jpeg | png | gif | webp | bmp | tiff | tif | heic | heif | avif`
 - `is_video_ext`: `mp4 | webm | m4v | mov`

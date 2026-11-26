@@ -6,30 +6,30 @@ Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_FRONTEND.md](SPEC_
 
 ## Goal
 
-Search is hybrid retrieval over blocks plus scoped channel filtering. The
-visible block-search UI is the Search Overlay
+Search is hybrid retrieval over elements plus scoped channel filtering. The
+visible element-search UI is the Search Overlay
 ([SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md)); this document owns the
-backend read model, ranking, match metadata and card rendering rules.
+backend read model, ranking, match metadata and element rendering rules.
 
-- `Cmd+F` opens/closes the Search Overlay — modal block-search navigation. The
+- `Cmd+F` opens/closes the Search Overlay — modal element-search navigation. The
   former invisible grid-filter mode is removed: the Grid is never filtered by a
   search query.
 - `Shift+Cmd+F` focuses search in the left top chrome segment and filters the
   channel list.
-- `Cmd+K` remains reserved for scoped card/Detail overflow actions and never
+- `Cmd+K` remains reserved for scoped element/Detail overflow actions and never
   opens search.
 - "No command palette" stays in force: the overlay searches and navigates, it
   never executes commands. There is still no `/search` route.
 
-The main Grid search must search titles, full card content and searchable
+The main Grid search must search titles, full element content and searchable
 metadata (`author`, `url`) while keeping the current page model: the user stays
 on Everything or the current collection, and the same masonry Grid rerenders
-with filtered/ranked cards.
+with filtered/ranked elements.
 
 The target search experience is hybrid retrieval, not a single text matcher.
-The user can type a query in a different language from the saved card content
+The user can type a query in a different language from the saved element content
 and still get relevant results. Example: a Russian query such as `память`,
-`память как стая птиц` or `майн` can surface English cards containing
+`память как стая птиц` or `майн` can surface English elements containing
 `memory`, `memory is a flock of birds` or `Mine` when the semantic/alias signal
 is strong enough.
 
@@ -50,7 +50,7 @@ under vague semantic-neighbor results.
 
 ## Search Scopes
 
-### Main Block Search (`Cmd+F`) — Search Overlay
+### Main Element Search (`Cmd+F`) — Search Overlay
 
 `Cmd+F` opens or closes the Search Overlay; the full visual/keyboard/data
 contract lives in [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md). Key points
@@ -58,7 +58,7 @@ owned here:
 
 - the overlay calls the dedicated route-facing backend command
   (`search_grid_elements`) vault-wide (`currentTag` is not passed) and
-  renders `LightElement` + `search_match` per the Match Metadata / Card Rendering
+  renders `LightElement` + `search_match` per the Match Metadata / Element Rendering
   rules below;
 - the Grid is never filtered by a search query: overlay results live in
   overlay-owned state, the route snapshot underneath stays untouched, and
@@ -88,8 +88,8 @@ one vertical `bg-border` separator, the `VaultSwitcher`/space selector, a
 second vertical `bg-border` separator, a no-icon `Input ghost` search field
 with the design-system `h-8 px-3` geometry, then the existing
 `border-r border-sidebar-border` Sidebar/Main divider. При свёрнутом меню
-левого сегмента в ряду нет, ряд начинается с названия места или открытой
-карточки (решение пользователя 11.11.2026, DESIGN_SYSTEM.md, «Верхние ряды»).
+левого сегмента в ряду нет, ряд начинается с названия места или открытого
+элемента (решение пользователя 11.11.2026, DESIGN_SYSTEM.md, «Верхние ряды»).
 До 11.11.2026 свёрнутый сегмент оставался в ряду, сжатый по `VaultSwitcher`.
 
 The space selector shows the current folder name, truncates before the search
@@ -135,7 +135,7 @@ active descendant.
 нет выпадающего списка, поля `Search collections`, пункта `Create collection`
 и стрелки (решение пользователя 31.10.2026; SPEC_FRONTEND.md, пункт о
 `TopCollectionSwitcher`; DESIGN_SYSTEM.md, «Верхние ряды»). Место меняют
-боковое меню и ⌘⌥↑↓, коллекцию создают боковое меню, ⇧⌘N и меню карточки.
+боковое меню и ⌘⌥↑↓, коллекцию создают боковое меню, ⇧⌘N и меню элемента.
 Щелчок по названию коллекции открывает поле переименования (`ChromeNameField`),
 `Everything` и автор это простой текст. Отступ названия от линии сегмента или
 от края окна задаёт `--top-collection-pad-x`, он равен `--chrome-edge-pad`. При
@@ -165,7 +165,7 @@ keep the current channel order, so the sidebar remains deterministic.
 
 | Shortcut | Scope | Behavior |
 |---|---|---|
-| `Cmd+F` | Search Overlay | Open/close the modal block-search overlay (keyboard contract inside: SPEC_SEARCH_OVERLAY.md) |
+| `Cmd+F` | Search Overlay | Open/close the modal element-search overlay (keyboard contract inside: SPEC_SEARCH_OVERLAY.md) |
 | `Shift+Cmd+F` | Sidebar | Focus/select the top-chrome channel search input |
 | `Escape` in sidebar search input | Sidebar | Clear the query; if empty, blur the input |
 | `Escape` in the search overlay | Search Overlay | Close the overlay regardless of query |
@@ -188,7 +188,7 @@ Main search uses a dedicated route-facing `search_grid_elements` snapshot, not
 the normal Grid command and not the removed global `search()` frontend surface.
 
 ```ts
-interface SearchGridBlocksParams {
+interface SearchGridElementsParams {
   currentTag?: string;
   limit: number;
   query: string;
@@ -198,7 +198,7 @@ interface SearchGridBlocksParams {
 interface SearchSnapshot {
   generation: ProjectionRevision;
   search_generation: SearchRevision;
-  blocks: LightBlock[];
+  elements: LightElement[];
   has_more: boolean;
   next_cursor: SearchPageToken | null;
   cursor_reset: boolean;
@@ -216,7 +216,7 @@ If `query` is empty, Search Overlay recent mode uses vault-wide
 If `query` is non-empty, `search_grid_elements` uses the backend `SearchEngine`
 path:
 
-- sync normalized derived `search_chunks` for changed indexed blocks, found
+- sync normalized derived `search_chunks` for changed indexed elements, found
   by their stamps without reading any text («Отметка документа» below);
 - run lexical FTS5 over `elements_fts`;
 - run alias/transliteration-expanded FTS5 groups;
@@ -240,8 +240,8 @@ The FTS column weights are:
 
 `bm25(...) ASC` is required: in SQLite FTS5 lower scores are better.
 
-Колонка `title` в FTS хранит все имена карточки и только отбирает и
-упорядочивает кандидатов: карточка с совпавшим H1 не выпадает из окна
+Колонка `title` в FTS хранит все имена элемента и только отбирает и
+упорядочивает кандидатов: элемент с совпавшим H1 не выпадает из окна
 кандидатов. Поле совпадения и ранг задаёт `build_search_match`, где `title`
 означает только имя файла (см. Match Metadata).
 
@@ -282,8 +282,8 @@ Implemented behavior:
   `~/Library/Application Support/com.mine.app/cache/fastembed` unless
   `FASTEMBED_CACHE_DIR` is explicitly set;
 - single-token Latin queries stay strict and bypass semantic embedding work:
-  semantic-only cards are not injected into the visible result set;
-- semantic-only cards are allowed for cross-language Cyrillic queries and
+  semantic-only elements are not injected into the visible result set;
+- semantic-only elements are allowed for cross-language Cyrillic queries and
   multi-token semantic queries where literal matching alone is insufficient,
   but only after the normalized meaningful query has at least 3 alphanumeric
   characters. One- and two-character queries stay lexical/alias/fuzzy only so
@@ -293,18 +293,18 @@ Implemented behavior:
   foreground;
 - when the local semantic model is still warming or vectors are unavailable,
   search degrades to lexical/alias/fuzzy results for the same input;
-- fusion collapses duplicate chunk hits to one card and keeps exact title/body
+- fusion collapses duplicate chunk hits to one element and keeps exact title/body
   evidence above weaker semantic-only evidence.
 
 ## Search Documents And Chunks
 
-Search operates on derived search documents, not directly on rendered cards.
+Search operates on derived search documents, not directly on rendered elements.
 The `.md` file remains the source of truth; every search artifact is rebuildable
 from Markdown + frontmatter + media metadata.
 
 ```rust
 struct SearchDocument {
-    block_id: i64,
+    element_id: i64,
     slug: String,
     title: Option<String>,
     description: Option<String>,
@@ -313,7 +313,7 @@ struct SearchDocument {
 }
 
 struct SearchChunk {
-    block_id: i64,
+    element_id: i64,
     slug: String,
     chunk_index: usize,
     field: SearchField,
@@ -330,7 +330,7 @@ Chunking rules:
 - article/social body chunks use a bounded token window with overlap;
 - chunks must keep offsets back to normalized plain text so snippets can map to
   rendered excerpts;
-- chunks include enough surrounding text for cards to show a useful 2-3 line
+- chunks include enough surrounding text for elements to show a useful 2-3 line
   preview without loading the full `.md` during keypress search.
 
 ## Query Semantics
@@ -365,7 +365,7 @@ Hybrid query normalization additionally produces:
 
 Решение пользователя 15.11.2026: поиск начинается с первого символа, но на
 одном символе ищет только по названиям. Запрос, который после обрезки пробелов
-состоит из одной буквы или цифры (`char::is_alphanumeric`), ищет карточки, у
+состоит из одной буквы или цифры (`char::is_alphanumeric`), ищет элементы, у
 которых какое-то слово имени файла начинается с этого символа без учёта
 регистра. Имя файла здесь то же поле `title`, что в Match Metadata: последний
 сегмент `slug`, которое показывает строка результата. H1 и legacy
@@ -373,7 +373,7 @@ Hybrid query normalization additionally produces:
 `title` и на длинном запросе. Текст, описание, автор, адрес, псевдонимы,
 транслитерация и поиск по смыслу на одном символе не участвуют, служебные
 слова не отбрасываются: символ это начало слова, а не слово. Порядок по
-свежести, как у недавних карточек при пустом запросе (`FeedOrder::Newest`:
+свежести, как у недавних элементов при пустом запросе (`FeedOrder::Newest`:
 `saved_at DESC`, затем имя). Совпадение возвращается как `field: "title"`,
 `kind: "prefix"` (`"exact"`, если слово из одной буквы латиницы), диапазон
 покрывает первую букву совпавшего слова. Регистр сравнивается по правилу
@@ -383,7 +383,7 @@ Hybrid query normalization additionally produces:
 
 Путь использует индекс: префиксный запрос `title : "x"*` к колонке `title` в
 `elements_fts` даёт надмножество ответа, потому что эта колонка хранит все имена
-карточки, имя файла среди них. Читаются и сортируются только `slug`
+элемента, имя файла среди них. Читаются и сортируются только `slug`
 кандидатов, имя файла решает, и строки страницы читаются так же, как лента
 (`grid_rows_by_slug`). Один знак, который не буква и не цифра, остаётся
 ожиданием и плана не получает. Запросы от двух символов не меняются. Так же
@@ -417,7 +417,7 @@ Fusion contract:
   score is high and lexical evidence is absent or low-value;
 - collection route filtering is applied before final result return;
 - recency is a tie-breaker, not the primary relevance signal;
-- duplicates from multiple chunks collapse to one card result using the best
+- duplicates from multiple chunks collapse to one element result using the best
   evidence and best excerpt.
 
 The implementation uses explicit, auditable boosts: title/description/body
@@ -453,21 +453,21 @@ Field priority for the visible first match:
 3. `body`
 
 `author` and `url` are searchable metadata fields, but they are not visible
-highlight surfaces. An author-only or URL-only match can return and rank a card,
-but the backend must return an empty `ranges` array for that match. The card
+highlight surfaces. An author-only or URL-only match can return and rank an element,
+but the backend must return an empty `ranges` array for that match. The element
 keeps its normal title/preview rendering; it must not replace the preview with
 the author string, must not reveal the hidden URL, and must not draw a fake
 mark.
 
 Поиск называет результат именем файла (решение пользователя от 05.10.2026).
-Поле `title` везде означает имя `.md` файла карточки без папки и без `.md`,
+Поле `title` везде означает имя `.md` файла элемента без папки и без `.md`,
 то есть последний сегмент `slug` (`Cards/Шуховская башня` даёт
 `Шуховская башня`), то самое имя, которое меняет переименование. Из него
 собран чанк `title`, по нему считаются совпадение `title`, его `excerpt` и
 диапазоны, его же показывает строка списка в оверлее. H1 заметки и legacy
 `frontmatter.title` в поле `title` не входят: H1 лежит в теле и находится как
-совпадение `body` со сниппетом. Имя файла видно в строке у любой карточки,
-поэтому у социальных карточек совпадение в имени тоже видимое совпадение
+совпадение `body` со сниппетом. Имя файла видно в строке у любого элемента,
+поэтому у социальных элементов совпадение в имени тоже видимое совпадение
 `title`. Так же называют результат `mine search` в терминале и
 MCP-инструмент `search`: имя файла лежит в поле `name` их JSON, а поле
 `title` там по контракту CLI остаётся видимым заголовком заметки
@@ -483,30 +483,30 @@ Match metadata is built only for returned rows, never for the full result set.
 
 Semantic-only matches return `kind: "semantic"`, `field: "semantic"` and an
 empty `ranges` array unless the chosen excerpt also contains a literal/alias
-range. The card renders the excerpt normally and may show subtle secondary
+range. The element renders the excerpt normally and may show subtle secondary
 metadata later, but it must not invent highlight ranges.
 
-## Card Rendering
+## Element Rendering
 
-Article-derived feed cards in active main search mode use search metadata,
-including social/X/Instagram cards with media previews:
+Article-derived feed elements in active main search mode use search metadata,
+including social/X/Instagram elements with media previews:
 
 - if `field === "title"`, render the normal title with highlighted ranges and
   keep normal preview behavior;
 - if `field === "description"` or `field === "body"`, replace the normal
   preview text with a 2-3 line excerpt around the first match;
-- if `field === "author"` or `field === "url"`, keep the normal card preview
-  and draw no highlight; those fields only explain why the card was returned;
+- if `field === "author"` or `field === "url"`, keep the normal element preview
+  and draw no highlight; those fields only explain why the element was returned;
 - highlighted ranges render with the design-system search mark token;
 - semantic-only excerpts render without highlighted text;
 - clearing the query restores normal title/preview rendering.
 
-Standalone media cards do not synthesize body excerpts. They may highlight
+Standalone media elements do not synthesize body excerpts. They may highlight
 title or description matches, but empty-body media remains visually media-first.
 
 Search metadata must not affect masonry measurement stability outside active
-search mode. In active search mode, layout recomputes from the filtered blocks
-and the excerpt text actually rendered by cards.
+search mode. In active search mode, layout recomputes from the filtered elements
+and the excerpt text actually rendered by elements.
 
 ## Frontend Data Flow
 
@@ -611,7 +611,7 @@ Default privacy contract:
 
 Watcher/indexer responsibilities:
 
-- update lexical and alias artifacts synchronously with block indexing;
+- update lexical and alias artifacts synchronously with element indexing;
 - enqueue embedding jobs for changed chunks;
 - mark semantic state as `ready`, `building`, `stale` or `unavailable`;
 - keep stale embeddings searchable only when their `chunk_hash` still matches;
@@ -632,8 +632,8 @@ The overlay is modal: while open it owns the keyboard entirely, so it cannot
 conflict with Grid group selection or Grid keyboard focus. The Grid dataset is
 never filtered by search, so no focus pruning is needed.
 
-Opening a result is normal card open behavior into Detail; the overlay closes.
-For a card outside the current route's grid, Detail's sibling navigation has no
+Opening a result is normal element open behavior into Detail; the overlay closes.
+For an element outside the current route's grid, Detail's sibling navigation has no
 neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
 
 ## Устройство поиска на большом пространстве
@@ -641,7 +641,7 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
 Решение 15.11.2026 ([AUDIT_PERFORMANCE.md](AUDIT_PERFORMANCE.md), П1–П5,
 строки 2 и 12 плана). До него запрос от четырёх знаков читал текст всех
 фрагментов пространства, первый поиск процесса заново читал и резал тексты
-всех карточек, а каждый запрос открывал соединение с проверкой схемы. Правила
+всех элементов, а каждый запрос открывал соединение с проверкой схемы. Правила
 ниже меняют только объём работы. Состав выдачи, порядок, поля совпадения и
 диапазоны подсветки остаются прежними.
 
@@ -666,7 +666,7 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
   (`write_search_document`, слова фрагмента: `index_chunk_terms`), в той же
   транзакции. Удаление фрагмента убирает
   его строку из `search_word_chunks` триггером `search_chunk_terms_ad`, в том
-  числе когда фрагменты уходят вместе с удалённой карточкой.
+  числе когда фрагменты уходят вместе с удалённым элементом.
 - Из `search_words` слова не удаляются. Слово, которого больше нет ни в одном
   фрагменте, остаётся в словаре и ничего не находит. Словарь строится заново
   вместе с индексом.
@@ -677,11 +677,11 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
   запроса от 1 до допустимого, и ни одно из двух слов не начинается с
   другого.
 - По подошедшим словам `search_word_chunks` называет фрагменты. У каждого
-  такого фрагмента читаются карточка, имя и поле, без текста. Карточка
-  проверяется один раз: она не страница коллекции и входит в коллекцию
+  такого фрагмента читаются элемент, имя и поле, без текста. Элемент
+  проверяется один раз: он не страница коллекции и входит в коллекцию
   маршрута, если поиск идёт внутри коллекции.
-- Текст читается только у фрагмента, по которому карточка найдена. Это
-  первый фрагмент карточки с опечаткой в прежнем порядке предпочтения: выше
+- Текст читается только у фрагмента, по которому элемент найден. Это
+  первый фрагмент элемента с опечаткой в прежнем порядке предпочтения: выше
   вес поля, затем меньший `id`. По его тексту `first_typo` находит первое
   слово с опечаткой и его диапазон: слово текста считается опечаткой, если
   оно входит в набор подошедших слов словаря. Диапазон берётся по строчному
@@ -696,22 +696,22 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
 ### Отметка документа
 
 Какие документы поиска устарели, решает сравнение отметок запросом SQL. Тела
-карточек читаются только у устаревших документов.
+элементов читаются только у устаревших документов.
 
-- Отметка карточки это её поля, от которых зависит документ: `slug`,
+- Отметка элемента это его поля, от которых зависит документ: `slug`,
   `description`, `author`, `url` и `body_hash`, соединённые знаком `U+001F`.
   Отметку, с которой документ построен, хранит
   `search_document_state.source_stamp`. Сравнение идёт в SQL: документ
   устарел, если его строки нет или её `source_stamp` отличается от отметки
-  карточки. В памяти процесса отметки больше не хранятся, поэтому первый
+  элемента. В памяти процесса отметки больше не хранятся, поэтому первый
   поиск процесса не читает ни одного тела, если документы записаны.
 - Сравнение не идёт на каждый запрос. `search_state.source_revision` растёт
-  триггерами `search_source_ai` и `search_source_au`, когда карточка
-  появляется в индексе или у неё меняется поле отметки или `card_kind`.
+  триггерами `search_source_ai` и `search_source_au`, когда элемент
+  появляется в индексе или у неё меняется поле отметки или `element_kind`.
   Сверка записывает номер, на котором она прошла, в
   `search_state.synced_source_revision`. Пока оба номера равны, запрос
   читает одну строку `search_state` и больше ничего не сверяет. Запись
-  превью, коллекций и остальных полей карточки номер не меняет.
+  превью, коллекций и остальных полей элемента номер не меняет.
 - Сверка устаревшего документа: тело читается и режется на фрагменты. Если
   хэш документа прежний, фрагменты и их векторы остаются, меняется только
   отметка. Если хэш другой, фрагменты и слова документа пишутся заново.
@@ -721,7 +721,7 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
   фрагменты и векторы и получает слова и отметку. Эту работу делает прогрев
   после открытия пространства; поиск, пришедший раньше прогрева, делает её
   сам.
-- Документ с отметкой карточки заново не строится. Поэтому изменение
+- Документ с отметкой элемента заново не строится. Поэтому изменение
   правила, по которому строится документ (другое поле, другой размер
   фрагмента), идёт вместе с миграцией, которая очищает `source_stamp` и
   `synced_source_revision`: тогда следующая сверка сравнит каждый документ.
@@ -760,24 +760,24 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
 
 ### Поиск по словам в два шага
 
-До 15.11.2026 запрос к `elements_fts` упорядочивал все найденные карточки
-вместе с их строками и для этого читал текст каждой найденной карточки
+До 15.11.2026 запрос к `elements_fts` упорядочивал все найденные элементы
+вместе с их строками и для этого читал текст каждого найденного элемента
 ([AUDIT_PERFORMANCE.md](AUDIT_PERFORMANCE.md), П5). Теперь шагов два, порядок
-карточек тот же.
+элементов тот же.
 
-- Первый запрос находит карточки и упорядочивает их (`bm25`, затем
+- Первый запрос находит элементы и упорядочивает их (`bm25`, затем
   `saved_at DESC`), возвращая только `id` оставленных кандидатов. Число
   кандидатов прежнее: `offset + limit + 200`.
 - Строки с описанием и текстом читаются по `id` только у оставленных
   кандидатов, и совпадение каждого строит прежняя `build_search_match`.
-- Совпадение карточки, найденной по тексту, требует весь её текст без
+- Совпадение элемента, найденного по тексту, требует весь его текст без
   разметки и в нижнем регистре: около 0,2 мс на статью в 20 КБ, а кандидатов
   до 400. Поэтому совпадения строятся в четырёх потоках, когда текста
   кандидатов вместе больше 256 КБ. Совпадение строится только из своей
   строки, и потоки ответа не меняют.
-- Карточка должна отвечать каждой группе слов запроса. Если группа одна или
+- Элемент должен отвечать каждой группе слов запроса. Если группа одна или
   у групп нет общего слова, это одно выражение FTS5: группы через `AND`. Оно
-  находит те же карточки, что прежнее выражение (все слова через `OR` и
+  находит те же элементы, что прежнее выражение (все слова через `OR` и
   отдельное сужение по каждой группе), и `bm25` даёт им тот же счёт: счёт
   складывается по фразам выражения, а фразы те же и в том же порядке.
 - Если у групп есть общее слово (запрос `memory память`: каждое слово
@@ -789,13 +789,13 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
 
 Кандидат, найденный через фрагмент (автор, адрес, опечатка), участвует в
 порядке ответа без своей строки: порядку нужны только счёт, `saved_at` и
-имя. Строка карточки читается после того, как из порядка вырезана страница
-ответа, и только у карточек этой страницы. До 15.11.2026 строка читалась у
+имя. Строка элемента читается после того, как из порядка вырезана страница
+ответа, и только у элементов этой страницы. До 15.11.2026 строка читалась у
 каждого кандидата.
 
-Так идёт кандидат, чей документ записан под нынешним именем карточки. Если
+Так идёт кандидат, чей документ записан под нынешним именем элемента. Если
 документ отстал от переименования (такое видит только поиск без сверки:
-`mine search` и MCP), карточка ищется по имени документа до порядка, как
+`mine search` и MCP), элемент ищется по имени документа до порядка, как
 раньше.
 
 ### Соединение поиска
@@ -853,13 +853,13 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
 числа и названия шагов: ни текста запроса, ни путей, ни названий.
 
 ```
-search timing: done chars=5 terms=1 cards=10000 results=200 total_ms=41.3 steps: fresh=0.4 wait=0.0 sync=0.1 lexical=20.1 metadata=0.4 fuzzy=3.2 fuse=1.2
+search timing: done chars=5 terms=1 elements=10000 results=200 total_ms=41.3 steps: fresh=0.4 wait=0.0 sync=0.1 lexical=20.1 metadata=0.4 fuzzy=3.2 fuse=1.2
 ```
 
-`chars` это число знаков запроса, `terms` число его значимых слов, `cards`
-число карточек пространства, `results` число строк ответа, `total_ms` время
+`chars` это число знаков запроса, `terms` число его значимых слов, `elements`
+число элементов пространства, `results` число строк ответа, `total_ms` время
 от вызова команды до её ответа. Вместо `done` стоит `superseded` у
-остановленного запроса и `failed` у запроса с ошибкой; у них нет `cards` и
+остановленного запроса и `failed` у запроса с ошибкой; у них нет `elements` и
 `results`, а шаги перечислены до того, на котором запрос кончился. В строке стоят только шаги, которые у запроса были, в порядке,
 в котором они шли. Строку пишет команда (`search_timing_line` в
 `commands/search.rs`); время шагов собирает `SearchRun` в
@@ -872,7 +872,7 @@ search timing: done chars=5 terms=1 cards=10000 results=200 total_ms=41.3 steps:
 | `wait` | ожидание соединения поиска, пока по нему идёт другой запрос |
 | `sync` | сверка документов поиска |
 | `names` | запрос из одного знака: поиск по именам файлов |
-| `lexical` | поиск по словам в `elements_fts` и совпадения найденных карточек |
+| `lexical` | поиск по словам в `elements_fts` и совпадения найденных элементов |
 | `metadata` | авторы и адреса |
 | `fuzzy` | поиск с опечаткой |
 | `semantic` | поиск по смыслу; есть только у запроса, которому он разрешён |
@@ -889,11 +889,11 @@ The search path must stay fast for large vaults:
 - build excerpts only for returned rows;
 - keep existing virtual masonry and pagination;
 - semantic search uses chunk-level vector lookup and returns candidate slugs
-  before card projection; the storage boundary can move this to ANN later
+  before element projection; the storage boundary can move this to ANN later
   without changing the frontend contract;
 - embedding generation is background work and must not run on the UI thread.
 
-Behavior target: typing in a 10k-card vault remains interactive. If profiling
+Behavior target: typing in a 10k-element vault remains interactive. If profiling
 shows IPC payload or excerpt generation as the bottleneck, reduce result payload
 before changing the visual contract.
 
@@ -904,7 +904,7 @@ Semantic behavior:
 - a vault without completed embeddings must still feel functional.
 
 Пределы (15.11.2026, [AUDIT_PERFORMANCE.md](AUDIT_PERFORMANCE.md), строки 2 и
-12 плана). Набор: 10 000 карточек с 30 МБ текста, сборка с оптимизацией
+12 плана). Набор: 10 000 элементов с 30 МБ текста, сборка с оптимизацией
 приложения, слой поиска по смыслу не загружен.
 
 | Запрос | Предел |
@@ -922,12 +922,12 @@ Semantic behavior:
 Backend:
 
 - text search matches `display_title`, fallback label, description and body;
-- cross-language query over a semantic-ready index can return a card with no
+- cross-language query over a semantic-ready index can return an element with no
   literal token overlap;
-- transliteration/alias query can return the canonical card;
+- transliteration/alias query can return the canonical element;
 - collection search combines FTS and `element_tags` filter;
 - relevance order prefers title matches over body-only matches;
-- author and URL matches return the matching card without visible highlight
+- author and URL matches return the matching element without visible highlight
   ranges;
 - exact title matches outrank semantic-only body matches;
 - punctuation in user query cannot break FTS SQL;
@@ -936,13 +936,13 @@ Backend:
   first, never by text, H1, description, author, URL or meaning, with no stop
   words and no transliteration (`г` does not find `Gorod`); one character that
   is neither a letter nor a digit finds nothing; it pages by offset and limit;
-  two characters keep the full search; on 10 000 cards it answers within the
+  two characters keep the full search; on 10 000 elements it answers within the
   lexical limit (15.11.2026);
 - short Cyrillic/mixed-layout queries bypass the semantic provider;
 - pagination returns `has_more` correctly in search mode;
 - snippets return plain text and valid ranges;
 - prefix snippets return only the typed prefix range;
-- совпадение `title` считается по имени файла у любой карточки, включая
+- совпадение `title` считается по имени файла у любого элемента, включая
   социальные; legacy `frontmatter.title` никогда не становится причиной
   совпадения, H1 заметки с другим именем файла находится как `body` со
   сниппетом;
@@ -950,21 +950,21 @@ Backend:
 - stale embedding rows are ignored when their `chunk_hash` no longer matches;
 - поиск с опечаткой и поиск по автору и адресу через индексы дают тех же
   кандидатов с теми же совпадениями, что полный проход по фрагментам до
-  15.11.2026: тест сравнивает оба пути на наборе карточек, в том числе с
+  15.11.2026: тест сравнивает оба пути на наборе элементов, в том числе с
   текстом, где нижний регистр меняет длину знака;
 - сверка читает тела только у документов с разошедшейся отметкой; новое
   соединение к индексу с записанными документами не читает ни одного тела;
   запись превью и коллекций номер `source_revision` не меняет;
 - документ без отметки с прежним хэшем сохраняет фрагменты и векторы и
   получает слова;
-- удаление карточки убирает её фрагменты из `search_word_chunks` и
+- удаление элемента убирает его фрагменты из `search_word_chunks` и
   `search_metadata_terms`;
 - поиск, чья сверка не может писать из-за другого соединения, отвечает по
   документам как они есть и сверяет их, когда индекс свободен;
 - новый поиск вкладки останавливает её прежний поиск и не трогает поиск
   другой вкладки; остановленный поиск кончается `search_superseded`;
 - строка замера содержит шаги по порядку и не содержит текста запроса;
-- тесты скорости на 10 000 карточек с 30 МБ текста утверждают пределы из
+- тесты скорости на 10 000 элементов с 30 МБ текста утверждают пределы из
   Performance Contract.
 
 Frontend (overlay-specific contract: SPEC_SEARCH_OVERLAY.md → Test Contract):
@@ -976,9 +976,9 @@ Frontend (overlay-specific contract: SPEC_SEARCH_OVERLAY.md → Test Contract):
 - `Shift+Cmd+F` focuses/selects top-chrome sidebar search and does not change Grid;
 - stale search responses are ignored;
 - article body matches render the highlighted excerpt as the row snippet and in
-  the preview card;
+  the preview element;
 - title matches highlight the title without replacing the preview;
 - author and URL matches do not replace preview text, do not reveal hidden URL
   text and render no `mark`;
 - semantic-only matches show an excerpt without text highlight;
-- `Cmd+K` remains scoped to card/Detail menus and never opens search.
+- `Cmd+K` remains scoped to element/Detail menus and never opens search.

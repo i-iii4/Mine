@@ -40,13 +40,13 @@
 
 ### CRIT-2. Отсутствие транзакций в `upsert_element()`
 - **Файл:** `src-tauri/src/storage/index.rs:51—120`
-- **Суть:** 4 SQL-операции (INSERT block, SELECT id, DELETE/INSERT tags, DELETE/INSERT wikilinks) выполняются без `BEGIN TRANSACTION`. При сбое — неконсистентные данные
+- **Суть:** 4 SQL-операции (INSERT element, SELECT id, DELETE/INSERT tags, DELETE/INSERT wikilinks) выполняются без `BEGIN TRANSACTION`. При сбое — неконсистентные данные
 - **Принцип:** #5 — «Ошибки обрабатываются явно»
 - **Исправление:** обернуть в `conn.transaction()? ... tx.commit()?`
 
 ### CRIT-3. N+1 запросы при выборке тегов
 - **Файл:** `src-tauri/src/storage/index.rs:366—388`
-- **Суть:** `collect_elements()` вызывает `get_tags_for_element()` для каждого блока. 10 000 блоков = 10 001 SQL-запрос
+- **Суть:** `collect_elements()` вызывает `get_tags_for_element()` для каждого элемента. 10 000 элементов = 10 001 SQL-запрос
 - **Принцип:** #8 — «Производительность — архитектурное решение»
 - **Исправление:** один запрос с `GROUP_CONCAT` или батч-выборка через `WHERE element_id IN (...)`
 
@@ -73,13 +73,13 @@
 
 ### HIGH-1. Отсутствие индексов на часто используемых столбцах
 - **Файл:** `src-tauri/src/storage/db.rs`
-- **Суть:** нет индекса на `blocks(saved_at)` (сортировка каждого запроса) и `element_tags(element_id)` (обратный поиск тегов)
-- **Исправление:** добавить `CREATE INDEX idx_elements_saved_at ON blocks(saved_at DESC)` и `CREATE INDEX idx_element_tags_element_id ON element_tags(element_id, tag)`
+- **Суть:** нет индекса на `elements(saved_at)` (сортировка каждого запроса) и `element_tags(element_id)` (обратный поиск тегов)
+- **Исправление:** добавить `CREATE INDEX idx_elements_saved_at ON elements(saved_at DESC)` и `CREATE INDEX idx_element_tags_element_id ON element_tags(element_id, tag)`
 
-### HIGH-2. Тихое проглатывание ошибки типа блока
+### HIGH-2. Тихое проглатывание ошибки типа элемента
 - **Файл:** `src-tauri/src/storage/index.rs:350`
-- **Суть:** `FrontmatterType::from_str(...).unwrap_or(FrontmatterType::File)` — если в БД невалидный тип, блок молча становится File
-- **Исправление:** возвращать ошибку: `.context("invalid block_type in database")?`
+- **Суть:** `FrontmatterType::from_str(...).unwrap_or(FrontmatterType::File)` — если в БД невалидный тип, элемент молча становится File
+- **Исправление:** возвращать ошибку: `.context("invalid frontmatter_type in database")?`
 
 ### HIGH-3. `unwrap()` на Mutex в commands
 - **Файл:** `src-tauri/src/commands/elements.rs:131` и аналогичные
@@ -137,7 +137,7 @@
 
 ### MED-3. `list_elements()` без LIMIT
 - **Файл:** `storage/index.rs:151—158`
-- **Суть:** загружает все блоки в память. При 10 000+ блоков — замедление
+- **Суть:** загружает все элементы в память. При 10 000+ элементов — замедление
 - **Исправление:** добавить LIMIT/OFFSET или пагинацию
 
 ### MED-4. TOCTOU в `delete_element_files()`
@@ -162,7 +162,7 @@
 
 ### MED-8. Open redirect в Detail.tsx
 - **Файл:** `src/components/Detail.tsx:170—177`
-- **Суть:** `block.url` может быть `javascript:alert()` — нет валидации протокола
+- **Суть:** `element.url` может быть `javascript:alert()` — нет валидации протокола
 - **Исправление:** проверка `['http:', 'https:'].includes(parsed.protocol)`
 
 ### MED-9. Markdown-ссылки без валидации URL
@@ -177,8 +177,8 @@
 
 ### MED-11. Ошибки импорта не различают recoverable/fatal
 - **Файл:** `import/importer.rs:80—93`
-- **Суть:** ошибка парсинга блока и ошибка БД обрабатываются одинаково (скип)
-- **Исправление:** разделить на `ImportError::BlockParseFailed` и `ImportError::DatabaseFailed`
+- **Суть:** ошибка парсинга элемента и ошибка БД обрабатываются одинаково (скип)
+- **Исправление:** разделить на `ImportError::ElementParseFailed` и `ImportError::DatabaseFailed`
 
 ### MED-12. `as PointerEvent` без проверки типа
 - **Файл:** `src/App.tsx:37`
@@ -192,7 +192,7 @@
 
 | Модуль | Тестов | Оценка |
 |---|---|---|
-| domain/block | 87 | Отлично — эталонный модуль |
+| domain/element | 87 | Отлично — эталонный модуль |
 | domain/tag | 17 | Хорошо |
 | domain/channel | 20 | Хорошо |
 | domain/vault | 13 | Хорошо |
@@ -263,7 +263,7 @@
 
 | # | Задача | Файлы | Время |
 |---|---|---|---|
-| 16 | Вынести `is_image_ext()` в shared util | util.rs, handler.rs, blocks.rs | 15 мин |
+| 16 | Вынести `is_image_ext()` в shared util | util.rs, handler.rs, elements.rs | 15 мин |
 | 17 | FTS5 tokenizer `unicode61` | storage/db.rs | 10 мин |
 | 18 | Лимит размера изображений | storage/thumbnails.rs | 10 мин |
 | 19 | Таймауты HTTP в native_host | bin/native_host.rs | 15 мин |
@@ -294,7 +294,7 @@
 Аудит выявил не только проблемы, но и образцовые решения:
 
 1. **Архитектурные границы безупречны** — domain/ не знает о storage/, commands/ тонкие, DAG без циклов
-2. **Эталонный модуль block.rs** — 87 тестов, все 20 edge cases, roundtrip тесты
+2. **Эталонный модуль element.rs** — 87 тестов, все 20 edge cases, roundtrip тесты
 3. **Типизация сквозная** — thiserror в domain, anyhow в storage, no `any` во фронтенде
 4. **Нет TODO/FIXME/HACK** — нулевой технический долг в комментариях
 5. **Документация** — 13 файлов, 99% покрытие модулей, перекрёстные ссылки целостны
@@ -344,23 +344,23 @@
   - `handleElementDrop()` (306—312)
   - `handleToggleTag()` (363—374)
   - `handleCreateTagFromMenu()` (376—383)
-  - `handleDeleteBlock()` (385—391)
+  - `handleDeleteElement()` (385—391)
 - **Исправление:** try/catch на каждую async-функцию + console.error
 
 ### HIGH-12. O(N) вычисления channelPreviews при каждом рендере
 - **Файл:** `src/App.tsx:238—277`
-- **Суть:** двойной цикл по всем блокам * все теги при каждом рендере, без `useMemo`. При 10K блоков — заметные тормоза
-- **Исправление:** `useMemo` с зависимостью от blocks/channels
+- **Суть:** двойной цикл по всем элементам * все теги при каждом рендере, без `useMemo`. При 10K элементов — заметные тормоза
+- **Исправление:** `useMemo` с зависимостью от elements/channels
 
 ### HIGH-13. ChannelPage фильтрация без мемоизации
 - **Файл:** `src/App.tsx:522—524`
-- **Суть:** `blocks.filter(...)` на каждый рендер без `useMemo`
+- **Суть:** `elements.filter(...)` на каждый рендер без `useMemo`
 - **Исправление:** `useMemo` на фильтрацию
 
-### HIGH-14. O(N) загрузка всех блоков для проверки slug
+### HIGH-14. O(N) загрузка всех элементов для проверки slug
 - **Файл:** `src-tauri/src/commands/elements.rs:62—65`
-- **Суть:** `list_elements()` загружает все блоки для проверки существования slug. При 10K блоков — O(N) на каждое создание
-- **Исправление:** SQL-запрос `SELECT 1 FROM blocks WHERE path = ? LIMIT 1`
+- **Суть:** `list_elements()` загружает все элементы для проверки существования slug. При 10K элементов — O(N) на каждое создание
+- **Исправление:** SQL-запрос `SELECT 1 FROM elements WHERE path = ? LIMIT 1`
 
 ### HIGH-15. O(N) линейный поиск в list_channels
 - **Файл:** `src-tauri/src/commands/channels.rs:57—66`
@@ -418,7 +418,7 @@
 - **Суть:** `previewThumb.src = metadata.image` — data:image/svg+xml URL обходит CSP
 - **Исправление:** проверка протокола (http/https)
 
-### MED-18. Неправильный порядок удаления в delete_block
+### MED-18. Неправильный порядок удаления в delete_element
 - **Файл:** `commands/elements.rs:145`
 - **Суть:** сначала удаляет из индекса, потом файлы. При ошибке удаления файлов — запись потеряна из индекса, но файлы остались
 - **Исправление:** сначала файлы (идемпотентно), потом индекс
@@ -439,7 +439,7 @@
 
 | Модуль | Тестов | Оценка |
 |---|---|---|
-| domain/block | 87 | Отлично |
+| domain/element | 87 | Отлично |
 | domain/tag | 17 | Хорошо |
 | domain/channel | 20 | Хорошо |
 | domain/vault | 13 + 1 (новый) | Хорошо |
@@ -456,7 +456,7 @@
 | **import/arena_api** | **0** | **Нет тестов** |
 | import/importer | 4 | Слабо |
 | **bin/native_host** | **0** | **Нет тестов** |
-| Frontend (Card, Sidebar, Search, VaultPicker, assets) | 49 | Среднее |
+| Frontend (FeedElement, Sidebar, Search, VaultPicker, assets) | 49 | Среднее |
 | **App.tsx, Detail.tsx, Grid.tsx, DropZone.tsx, ImportDialog.tsx, ElementContextMenu.tsx** | **0** | **Нет тестов** |
 | **lib/commands.ts** | **0** | **Нет тестов** |
 
@@ -484,7 +484,7 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 
 Аудит выявил три системных проблемы, пронизывающих всю кодовую базу:
 
-1. **Масштабируемость при росте коллекции.** Множество O(N) паттернов: загрузка всех блоков через IPC (включая body), создание slug через полный список, превью каналов через N syscall-ов, отсутствие пагинации. При 10K блоков приложение станет заметно медленным.
+1. **Масштабируемость при росте коллекции.** Множество O(N) паттернов: загрузка всех элементов через IPC (включая body), создание slug через полный список, превью каналов через N syscall-ов, отсутствие пагинации. При 10K элементов приложение станет заметно медленным.
 
 2. **Безопасность IPC-границы.** Slug от фронтенда принимается без валидации — path traversal. Бизнес-логика размазана по commands/ вместо domain/. Нет транзакций в составных операциях.
 
@@ -497,20 +497,20 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 - **Суть:** slug от фронтенда передаётся в `VaultLayout::element_path()` (`root.join(format!("{}.md", slug))`) без валидации. Slug вида `../../etc/passwd` выведет операцию за пределы vault
 - **Исправление:** валидатор `fn validate_slug(s: &str) -> Result<()>` — проверка `^[a-z0-9-]+$` на IPC-границе
 
-### CRIT-11. Загрузка ВСЕХ блоков (включая body) через IPC
+### CRIT-11. Загрузка ВСЕХ элементов (включая body) через IPC
 - **Файл:** `App.tsx:292`, `commands/elements.rs`
-- **Суть:** `listBlocks()` возвращает все блоки с полем `body: String`. При 10K блоков со статьями — 50-100 МБ JSON через IPC, хранящиеся в React-состоянии
+- **Суть:** `listElements()` возвращает все элементы с полем `body: String`. При 10K элементов со статьями — 50-100 МБ JSON через IPC, хранящиеся в React-состоянии
 - **Исправление:** `list_elements` без `body`, отдельный `get_element` с `body` для Detail
 
-### CRIT-12. `create_element` загружает ВСЕ блоки для проверки slug
+### CRIT-12. `create_element` загружает ВСЕ элементы для проверки slug
 - **Файл:** `commands/elements.rs:62`
 - **Суть:** `list_elements()` → `HashSet<String>` вместо SQL-запроса
-- **Исправление:** `SELECT slug FROM blocks WHERE slug LIKE ?1 || '%'`
+- **Исправление:** `SELECT slug FROM elements WHERE slug LIKE ?1 || '%'`
 
-### CRIT-13. `list_channel_previews` — O(N) блоков + O(N) syscall-ов
+### CRIT-13. `list_channel_previews` — O(N) элементов + O(N) syscall-ов
 - **Файл:** `commands/channels.rs:237`
-- **Суть:** загружает все блоки, затем `thumb_path.exists()` для каждого. 10K блоков = 10K syscall-ов на каждый `vault-changed`
-- **Исправление:** `has_thumbnail BOOLEAN` в таблице `blocks`, запрос через SQL
+- **Суть:** загружает все элементы, затем `thumb_path.exists()` для каждого. 10K элементов = 10K syscall-ов на каждый `vault-changed`
+- **Исправление:** `has_thumbnail BOOLEAN` в таблице `elements`, запрос через SQL
 
 ### CRIT-14. Паника в потоке thumb-gen без catch_unwind
 - **Файл:** `watcher/handler.rs`
@@ -541,22 +541,22 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 
 ### HIGH-25. 9 IPC-вызовов без try/catch в App.tsx
 - **Файл:** `App.tsx`
-- **Суть:** `loadData`, `handleRenameTag`, `handleCreateChannel`, `handleReorderTag`, `handleElementDrop`, `handleToggleTag`, `handleCreateTagFromMenu`, `handleDeleteBlock` — ошибка бэкенда оставляет UI в неопределённом состоянии
+- **Суть:** `loadData`, `handleRenameTag`, `handleCreateChannel`, `handleReorderTag`, `handleElementDrop`, `handleToggleTag`, `handleCreateTagFromMenu`, `handleDeleteElement` — ошибка бэкенда оставляет UI в неопределённом состоянии
 - **Перекрытие:** подтверждает HIGH-11 из повторного аудита
 
-### HIGH-26. Card не обёрнут в React.memo
+### HIGH-26. FeedElement не обёрнут в React.memo
 - **Файл:** `FeedElement.tsx`
-- **Суть:** каждое изменение `focusedBlockId` перерисовывает все карточки в Grid
-- **Исправление:** `React.memo` на `Card` + `useCallback` на `handleClick`/`handleKeyDown`
+- **Суть:** каждое изменение `focusedElementId` перерисовывает все элементы в Grid
+- **Исправление:** `React.memo` на `Element` + `useCallback` на `handleClick`/`handleKeyDown`
 
 ### HIGH-27. full_scan — 10K отдельных транзакций
 - **Файл:** `watcher/handler.rs`
-- **Суть:** каждый `upsert_element` создаёт свою транзакцию. 10K блоков = 10K fsync
+- **Суть:** каждый `upsert_element` создаёт свою транзакцию. 10K элементов = 10K fsync
 - **Исправление:** одна транзакция на весь `full_scan`
 
 ### HIGH-28. IN-список с 10K параметров
 - **Файл:** `storage/index.rs:403`
-- **Суть:** `WHERE element_id IN (?,?,?,...,?)` с одним `?` на блок. При 10K может превысить `SQLITE_MAX_VARIABLE_NUMBER`
+- **Суть:** `WHERE element_id IN (?,?,?,...,?)` с одним `?` на элемент. При 10K может превысить `SQLITE_MAX_VARIABLE_NUMBER`
 - **Исправление:** батчинг по 500-900 или временная таблица
 
 ### HIGH-29. Сломанная ссылка popup в контекстном меню
@@ -653,10 +653,10 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 - **Суть:** документация говорит `.webp`, код возвращает `.jpg`
 - **Исправление:** обновить SPEC_DOMAIN.md
 
-### MED-37. Нет индекса на block_type
+### MED-37. Нет индекса на frontmatter_type
 - **Файл:** `storage/db.rs`
-- **Суть:** `search_elements` фильтрует по `block_type` без индекса — full scan при 10K+
-- **Исправление:** `CREATE INDEX idx_blocks_block_type ON blocks(block_type)`
+- **Суть:** `search_elements` фильтрует по `frontmatter_type` без индекса — full scan при 10K+
+- **Исправление:** `CREATE INDEX idx_elements_frontmatter_type ON elements(frontmatter_type)`
 
 ### MED-38. `popup/_legacy/` — мёртвый код
 - **Файлы:** `extension/popup/_legacy/popup.html`, `popup.js`, `popup.css`
@@ -679,7 +679,7 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 
 | Модуль | Тестов | Оценка |
 |---|---|---|
-| domain/block | 59 | Отлично |
+| domain/element | 59 | Отлично |
 | domain/tag | 17 | Хорошо |
 | domain/channel | 20 | Хорошо |
 | domain/vault | 14 | Хорошо |
@@ -696,7 +696,7 @@ CRIT-1—CRIT-6 (первый аудит) исправлены. Phase 9.1 и 9.2
 | import/importer | 4 | Слабо |
 | **bin/native_host** | **0** | **Нет тестов** |
 | **util.rs** | **0** | **Нет тестов** |
-| Frontend (Card, Sidebar, Search, VaultPicker, assets) | 37 | Среднее |
+| Frontend (FeedElement, Sidebar, Search, VaultPicker, assets) | 37 | Среднее |
 | **App.tsx, Detail.tsx, Grid.tsx, DropZone.tsx, ImportDialog.tsx, ElementContextMenu.tsx** | **0** | **Нет тестов** |
 
 ### Критические пробелы

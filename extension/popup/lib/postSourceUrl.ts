@@ -1,11 +1,11 @@
 import "../../lib/xThread.js";
 
-/// Which URL a photo card should carry (SPEC_CLIPPER.md, «Ссылка карточки при
+/// Which URL a photo element should carry (SPEC_CLIPPER.md, «Ссылка элемента при
 /// сохранении фото»).
 ///
 /// A saved photo used to point at the image file itself (`pbs.twimg.com/…`,
 /// `cdn.shopify.com/…`). A file URL cannot lead back to the publication or
-/// the product, which is the one thing the card's link is for. In order:
+/// the product, which is the one thing the element's link is for. In order:
 ///
 /// 1. the post permalink found in the DOM around the clicked image;
 /// 2. the page URL, when the page itself is a post (X rewrites the location to
@@ -58,7 +58,7 @@ function parsedHref(url: string): string | null {
   }
 }
 
-export function pickImageCardUrl(input: {
+export function pickImageElementUrl(input: {
   /// Post permalink found next to the image in the DOM, if any.
   domPostUrl?: string | null;
   /// The page the save happened on.

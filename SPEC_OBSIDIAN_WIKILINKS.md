@@ -109,7 +109,7 @@ downloaded inline media в body.
 
 Правила:
 
-1. Новые карточки всегда используют wikilink для local downloaded media.
+1. Новые элементы всегда используют wikilink для local downloaded media.
 2. Internal URLs (http://, https://), которые не download'ятся (fail
    или skipped), остаются в `![alt](url)` форме.
 3. Alt text preserved через pipe separator; пустой alt даёт `![[name]]`.
@@ -123,7 +123,7 @@ Primary media writes use the same Obsidian filename identity in frontmatter:
 - `thumbnail` remains a normal derived/metadata filename field unless a
   specific thumbnail wikilink migration is introduced later;
 - writer must not mirror a primary media file into body just to make a media
-  card render.
+  element render.
 
 ### Read path (oba syntax)
 
@@ -187,7 +187,7 @@ source файле. Пользователь, смотрящий raw `.md` в Obs
 `<ReactMarkdown>`, memoized per body. `decodeLocalMarkdownUrl` живёт в
 `src/lib/markdownUrl.ts` (модуль реэкспортирует её): лента декодирует
 локальные адреса без разборщика чтения в первой части сборки.
-Card preview (`stripMarkdown` в `elementLayout.ts`) отдельно
+Element preview (`stripMarkdown` в `elementLayout.ts`) отдельно
 обрабатывает wikilinks — embed strip'ается полностью (не prose),
 text link collapse'ится в display text.
 
@@ -225,7 +225,7 @@ frontmatter `file` field:
 
 It must not rewrite body bytes. Existing singleton embed bodies such as
 `![[image.png]]` remain body content and therefore derive `article` runtime
-kind. New inline-media extraction creates an empty-body media-card with
+kind. New inline-media extraction creates an empty-body media-element with
 `file: "[[image.png]]"` instead of writing a singleton embed body.
 
 ## Invariants
@@ -276,10 +276,10 @@ kind. New inline-media extraction creates an empty-body media-card with
 
 ### Manual QA
 
-1. Новая twitter-карточка с видео — `.md` содержит `![[name (video 1).mp4]]`,
+1. Новый twitter-элемент с видео — `.md` содержит `![[name (video 1).mp4]]`,
    видео рендерится в Detail.
 2. Новая статья с embedded images — wikilinks для всех embed'ов.
-3. Existing block (pre-18.H.1) — продолжает рендериться корректно.
+3. Existing element (pre-18.H.1) — продолжает рендериться корректно.
 4. `migrate-body-to-wikilinks --dry-run` на realistic Mine vault —
    показывает список ожидаемых изменений.
 5. `migrate-body-to-wikilinks --apply` + reload — блоки отображаются

@@ -56,6 +56,7 @@ pub const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("install_update", Effect::Reads),
     ("restore_previous_update", Effect::Reads),
     ("icloud_download_progress", Effect::Reads),
+    ("note_download_progress", Effect::Reads),
     ("cloud_recommendation_state", Effect::Reads),
     ("dismiss_cloud_recommendation", Effect::Reads),
     ("first_element_marker_pending", Effect::Reads),

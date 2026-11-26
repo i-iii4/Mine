@@ -32,11 +32,11 @@ function streamScript({ queryId, variables, response }, blank = false) {
     + `result:$R[${index + 1}]={kind:"Result.Ok",value:${jsString(JSON.stringify(response))}}});`
     + `${blank ? 'document.currentScript.textContent="";' : ''}document.currentScript.remove()</script>`;
 }
-/** A document of the web app: the mark on <html>, the stream's start, blocks, the stream. */
-function webDocument(blocks, answers, extra = '', { blank = false } = {}) {
+/** A document of the web app: the mark on <html>, the stream's start, the posts' markup, the stream. */
+function webDocument(markup, answers, extra = '', { blank = false } = {}) {
   return `<!doctype html><html lang="ru" data-app-env="prod" data-app-version="smoke" data-theme="light"><head><meta charset="utf-8">`
     + `<title>X</title><script>self.$R=self.$R||[];$R[1]={next(){self.__streamParts=(self.__streamParts||0)+1}}</script></head>`
-    + `<body><main>${blocks}</main>${answers.map((answer) => streamScript(answer, blank)).join('')}${extra}</body></html>`;
+    + `<body><main>${markup}</main>${answers.map((answer) => streamScript(answer, blank)).join('')}${extra}</body></html>`;
 }
 const stripComments = (markup) => markup.replace(/<!--[\s\S]*?-->/g, '');
 
@@ -47,7 +47,7 @@ const THREAD = { path: '/i/status/2099106114575143209',
   parts: ['I have this one bad r/lostmedia case', 'I watched this movie when I was maybe', "I remember there's a sad love drama", "I've searched and scrapped around the internet"],
   reply: 'very close but it\'s not exactly a Hongko' };
 const REPOST = { id: '1976263214338883873', text: 'DOM3 22A /144 BPM', syndicated: 'DOM3 22A /144 BPM, the whole post from syndication' };
-const LONG = { id: '2123453758394818911', end: 'and that is the end of this long post, which the card cuts off.' };
+const LONG = { id: '2123453758394818911', end: 'and that is the end of this long post, which the feed cuts off.' };
 // The article of x.com/DaveShapi/status/2123194511329304615 as X served it on
 // 19.11.2026, its text replaced by placeholders of the same length
 // (xWebArticle.fixtures.html): bold as <b><strong>, bold italics as
@@ -55,7 +55,7 @@ const LONG = { id: '2123453758394818911', end: 'and that is the end of this long
 // bold labels, three figures.
 const ARTICLE = { path: '/DaveShapi/status/2123194511329304615', title: 'Xxxx Xxxx Xxx Xxxxx Xxxx',
   heading: 'Xxx Xxxxxxxxx Xxxxxx Xxxxxxx Xxxxxxxxxx', phrase: 'Xxxx-Xxxxx Xxxxxxxxx',
-  card: ['Xxxx X xxxx xxxxx ***Xxxx-Xxxxx Xxxxxxxxx***, xxxxxx', 'Xxxx xxxx? *Xxx*. Xxx xx xxxx? *Xx.*', 'xxx ***Xxxxxx Xxxxx Xxxxxx**.*',
+  element: ['Xxxx X xxxx xxxxx ***Xxxx-Xxxxx Xxxxxxxxx***, xxxxxx', 'Xxxx xxxx? *Xxx*. Xxx xx xxxx? *Xx.*', 'xxx ***Xxxxxx Xxxxx Xxxxxx**.*',
     '> ***"Xx x xxxxxxx', '- **Xxxxxxxx:** Xxx xxxx xxxxx x', '\n\n### Xxx Xxxxxxxxx Xxxxxx Xxxxxxx Xxxxxxxxxx\n\n'] };
 // A long chain opened at its first part: the stream holds the focal post and
 // the author's module up to a ShowMore cursor, the rest comes by TweetDetail.
@@ -92,8 +92,8 @@ const pages = {
   [VIDEO.path]: webDocument(stripComments(fixture('xWebVideoPost.fixtures.html')), [data.video_ssrConversation]),
   [THREAD.path]: webDocument('<article class="flex flex-col gap-1"><a href="/michaelmicasso/status/2099106114575143209">13:28</a></article>',
     [data.thread_ssrConversation_lastPart]),
-  // The post page without the stream: only the block of the post is there to read.
-  [`${PHOTO.path}?block`]: webDocument(stripComments(fixture('xWebPhotoPost.fixtures.html')), []),
+  // The post page without the stream: only the post's markup is there to read.
+  [`${PHOTO.path}?markup`]: webDocument(stripComments(fixture('xWebPhotoPost.fixtures.html')), []),
   // The chain's page whose stream no observer of the document could keep:
   // the page's document asked once more gives it.
   [`${THREAD.path}?late`]: webDocument('<article class="flex flex-col gap-1"><a href="/michaelmicasso/status/2099106114575143209">13:28</a></article>',
@@ -107,17 +107,17 @@ const pages = {
     [chainStream], `<script>self.__poll = () => fetch('https://api.x.com/graphql/Nb1/fetchNotificationBadgeCountsQuery', `
       + `{ method: 'POST', body: '{}', headers: { 'content-type': 'application/json', 'x-client-transaction-id': 'for-the-poll', `
       + `'x-csrf-token': '${CHAIN.session}' }, credentials: 'include' }).then(() => { self.__polled = true; });</script>`),
-  // A post page whose post no path reads: no stream, an empty block, no syndication answer.
+  // A post page whose post no path reads: no stream, an empty post markup, no syndication answer.
   '/nobody/status/1999999999999999999': webDocument('<article class="flex flex-col gap-1"><a href="/nobody/status/1999999999999999999">13:28</a></article>', []),
-  // The cards of the «Подписки» feed; the page asks X's API for its feed,
-  // and a press on a card opens its post (X's navigation, recorded here).
+  // The posts of the «Подписки» feed; the page asks X's API for its feed,
+  // and a press on a post opens it (X's navigation, recorded here).
   '/home': webDocument(stripComments(fixture('xWebFeedRepostQuote.fixtures.html')) + stripComments(fixture('xWebFeedLongPost.fixtures.html')), [],
-    `<script>for (const card of document.querySelectorAll('[role="link"][data-href]')) card.addEventListener('click', () => { self.__navigatedTo = card.dataset.href; });
+    `<script>for (const post of document.querySelectorAll('[role="link"][data-href]')) post.addEventListener('click', () => { self.__navigatedTo = post.dataset.href; });
 fetch('https://api.x.com/graphql/Hq1/HomeLatestTimelineQuery', { method: 'POST', body: '{"queryId":"Hq1","variables":{"count":20}}' })
   .then((response) => response.json()).then(() => { self.__feedRead = true; });</script>`),
 };
 
-// The feed answer of the web app, the long post of the card in it with its
+// The feed answer of the web app, the long post in it with its
 // whole text (its note), the way X gives it (shape of feed_homeLatestTimeline).
 function homeFeed() {
   const answer = JSON.parse(JSON.stringify(data.feed_homeLatestTimeline.response));
@@ -216,14 +216,14 @@ async function settledText(panel, expected) {
   return shown;
 }
 
-/** Save into the collection with the panel's own buttons; the card the space got. */
-async function saveCard(worker, page, panel) {
-  const before = await cardNames(worker);
+/** Save into the collection with the panel's own buttons; the element the space got. */
+async function saveElement(worker, page, panel) {
+  const before = await elementNames(worker);
   await page.getByRole('button', { name: `Connect ${COLLECTION}`, exact: true }).click({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Save to 1 collection', exact: true }).click({ timeout: 15_000 });
   await panel.locator('[data-clipper-saved]').waitFor({ state: 'visible', timeout: 20_000 });
-  const added = (await cardNames(worker)).filter((name) => !before.includes(name));
-  assert.equal(added.length, 1, `one card was to be saved: ${JSON.stringify(added)}`);
+  const added = (await elementNames(worker)).filter((name) => !before.includes(name));
+  assert.equal(added.length, 1, `one element was to be saved: ${JSON.stringify(added)}`);
   return worker.evaluate(async (name) => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
     const markdown = await (await (await (await folder.getDirectoryHandle('Cards')).getFileHandle(name)).getFile()).text();
@@ -240,11 +240,11 @@ async function saveCard(worker, page, panel) {
   }, added[0]);
 }
 
-function cardNames(worker) {
+function elementNames(worker) {
   return worker.evaluate(async () => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
     const names = [];
-    try { for await (const name of (await folder.getDirectoryHandle('Cards')).keys()) names.push(name); } catch { /* No cards yet. */ }
+    try { for await (const name of (await folder.getDirectoryHandle('Cards')).keys()) names.push(name); } catch { /* No elements yet. */ }
     return names;
   });
 }
@@ -255,10 +255,10 @@ async function closeClipper(page, panel) {
   await panel.waitFor({ state: 'detached', timeout: 5_000 });
 }
 
-/** A local file of the card's body, its first bytes. */
+/** A local file of the element's body, its first bytes. */
 function localFile(saved, extension, label) {
   const name = Object.keys(saved.media).find((file) => file.endsWith(extension) && saved.markdown.includes(file));
-  assert.ok(name, `${label}: no local ${extension} file in the card: ${saved.markdown}\nMedia: ${Object.keys(saved.media).join(', ')}`);
+  assert.ok(name, `${label}: no local ${extension} file in the element: ${saved.markdown}\nMedia: ${Object.keys(saved.media).join(', ')}`);
   return saved.media[name];
 }
 
@@ -298,7 +298,7 @@ try {
 
   // (а) A post page opened directly: the post comes from the stream of its
   // document, whose scripts removed themselves; the preview shows its
-  // picture and the card keeps it as a file.
+  // picture and the element keeps it as a file.
   await scenario('(а) post page of the web app: picture from the stream shown and saved as a file', async (page) => {
     await page.goto(`https://x.com${PHOTO.path}`);
     assert.equal(await page.evaluate(() => [globalThis.__streamParts, document.querySelectorAll('script[data-tsr-stream-part]').length]).then(JSON.stringify),
@@ -310,7 +310,7 @@ try {
     } catch (error) {
       throw new Error(`(а) the preview of the photo post shows no picture: ${await panel.innerText()}`, { cause: error });
     }
-    const saved = await saveCard(worker, page, panel);
+    const saved = await saveElement(worker, page, panel);
     assert.ok(saved.markdown.includes(`https://x.com${PHOTO.path}`), saved.markdown);
     // The observer from document_start read the stream: the document was not asked for again.
     assert.equal(documentRequests(PHOTO.path), 1, '(а) the document was asked for again: the stream observer read nothing');
@@ -318,13 +318,13 @@ try {
   });
 
   // (б) The age-restricted post: syndication gives a tombstone, the stream
-  // its MP4. The preview shows its text and the card keeps the MP4.
+  // its MP4. The preview shows its text and the element keeps the MP4.
   await scenario('(б) age-restricted post: text shown, MP4 from the stream saved as a file over a syndication tombstone', async (page) => {
     await page.goto(`https://x.com${VIDEO.path}`);
     const panel = await openClipper(worker, page);
     const shown = await settledText(panel, [VIDEO.text]);
     assert.ok(shown.includes(VIDEO.text), `(б) the preview lacks the post's text: ${shown}`);
-    const saved = await saveCard(worker, page, panel);
+    const saved = await saveElement(worker, page, panel);
     assert.ok(saved.markdown.includes(VIDEO.text), saved.markdown);
     assert.deepEqual(localFile(saved, '.mp4', '(б)').slice(4, 8), [...Buffer.from('ftyp', 'latin1')]);
     assert.ok(requests.some((request) => request.includes(VIDEO.mp4.split('?')[0])), '(б) the MP4 of the stream was not fetched');
@@ -353,8 +353,8 @@ try {
   });
 
   // (и) The sample of a real article: the preview shows X's marks as marks,
-  // its headings, quote and list; the card keeps one mark of each kind.
-  await scenario('(и) article of the web app from the sample of a real one: marks, headings, quote and list in the preview and the card', async (page) => {
+  // its headings, quote and list; the element keeps one mark of each kind.
+  await scenario('(и) article of the web app from the sample of a real one: marks, headings, quote and list in the preview and the element', async (page) => {
     await page.goto(`https://x.com${ARTICLE.path}`);
     const panel = await openClipper(worker, page);
     const shown = await settledText(panel, [ARTICLE.phrase, ARTICLE.heading]);
@@ -364,16 +364,16 @@ try {
     assert.equal(await panel.locator('blockquote strong em, blockquote em strong').count(), 1, '(и) the quote of the preview lost its bold italics');
     assert.equal(await panel.locator('li').count(), 4, '(и) the list of the preview lacks items');
     assert.equal(await panel.locator('li strong').count(), 4, '(и) the labels of the list lost their bold');
-    const saved = await saveCard(worker, page, panel);
-    for (const piece of ARTICLE.card) assert.ok(saved.markdown.includes(piece), `(и) the card lacks «${piece}»: ${saved.markdown}`);
-    assert.ok(!saved.markdown.includes('****'), `(и) the card holds doubled marks: ${saved.markdown}`);
+    const saved = await saveElement(worker, page, panel);
+    for (const piece of ARTICLE.element) assert.ok(saved.markdown.includes(piece), `(и) the element lacks «${piece}»: ${saved.markdown}`);
+    assert.ok(!saved.markdown.includes('****'), `(и) the element holds doubled marks: ${saved.markdown}`);
   });
 
   // (к) A long chain opened at its first part, the clipper opened before the
   // page's first request to X's API: the page made no TweetDetail of its own;
   // the collection waits for that request, then the rest of the author's
   // module comes by the stream's query with the page's session, every part
-  // in the preview and the card, in order. The session goes to api.x.com
+  // in the preview and the element, in order. The session goes to api.x.com
   // alone, without the headers of the request it came with.
   await scenario('(к) long chain opened directly, clipper before the page asked X: the ShowMore continuation loaded, every part shown and saved in order', async (page) => {
     await page.goto(`https://x.com/${CHAIN.handle}/status/${CHAIN.id}`);
@@ -386,10 +386,10 @@ try {
     for (const part of CHAIN.parts) assert.ok(shown.includes(part), `(к) the preview lacks «${part}»: ${shown}`);
     const order = CHAIN.parts.map((part) => shown.indexOf(part));
     assert.deepEqual(order, [...order].sort((a, b) => a - b), '(к) the preview shows the parts out of order');
-    const saved = await saveCard(worker, page, panel);
-    for (const part of CHAIN.parts) assert.ok(saved.markdown.includes(part), `(к) the card lacks «${part}»: ${saved.markdown}`);
+    const saved = await saveElement(worker, page, panel);
+    for (const part of CHAIN.parts) assert.ok(saved.markdown.includes(part), `(к) the element lacks «${part}»: ${saved.markdown}`);
     const saving = CHAIN.parts.map((part) => saved.markdown.indexOf(part));
-    assert.deepEqual(saving, [...saving].sort((a, b) => a - b), '(к) the card holds the parts out of order');
+    assert.deepEqual(saving, [...saving].sort((a, b) => a - b), '(к) the element holds the parts out of order');
     const continuations = apiHeaders.filter((request) => request.path === `/graphql/${CHAIN.queryId}/TweetDetail` && request.method === 'GET');
     assert.equal(continuations.length, 1, '(к) the continuation was not asked for once');
     const names = continuations[0].names;
@@ -399,20 +399,20 @@ try {
     assert.deepEqual([...sessionHosts], ['api.x.com'], `(к) the session went to hosts other than api.x.com: ${[...sessionHosts].join(', ')}`);
   });
 
-  // (г) The Mine button in a card of the feed: in the header beside "…", a
+  // (г) The Mine button in a post of the feed: in the header beside "…", a
   // press opens the clipper with that post and does not open it on X.
-  await scenario('(г) Mine button in cards of the web app: beside "…", opens the clipper with the post, X does not navigate', async (page) => {
+  await scenario('(г) Mine button in posts of the web app: beside "…", opens the clipper with the post, X does not navigate', async (page) => {
     await page.goto('https://x.com/home');
     await page.waitForFunction(() => globalThis.__feedRead === true);
     const buttons = page.locator('[data-mine-x-post]');
     const deadline = Date.now() + 10_000;
     while (Date.now() < deadline && await buttons.count() < 2) await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.equal(await buttons.count(), 2, '(г) the cards of the web app got no Mine buttons');
+    assert.equal(await buttons.count(), 2, '(г) the posts of the web app got no Mine buttons');
     const press = async (id) => {
       const button = page.locator(`[role="link"][data-href$="/status/${id}"]:not([data-slot]) [data-mine-x-post]`);
       assert.equal(await button.evaluate((element) => element.nextElementSibling?.nextElementSibling?.querySelector('use')?.getAttribute('href')),
         '#icon-more-dots-hor', `(г) the button of ${id} is not beside "…"`);
-      // The person scrolls the feed to the card first.
+      // The person scrolls the feed to the post first.
       await button.scrollIntoViewIfNeeded();
       const box = await button.boundingBox();
       assert.ok(box && box.width > 0 && box.height > 0, `(г) the button of ${id} is not shown`);
@@ -421,7 +421,7 @@ try {
       await page.mouse.up();
       return page.locator('[data-mine-clipper-panel]');
     };
-    // The long post from the feed the page read: its whole text, past the card's cut.
+    // The long post from the feed the page read: its whole text, past the feed's cut.
     let panel = await press(LONG.id);
     await panel.waitFor({ state: 'visible', timeout: 15_000 });
     let shown = await settledText(panel, [LONG.end]);
@@ -436,16 +436,16 @@ try {
     assert.equal(await page.evaluate(() => globalThis.__navigatedTo ?? null), null, '(г) the press opened the post on X');
     await closeClipper(page, panel);
   });
-  // (е) The data of X gives nothing for the post: the block of the post on the
+  // (е) The data of X gives nothing for the post: the markup of the post on the
   // page gives its picture, at the large size of a post picture.
-  await scenario('(е) post page without data: the picture from the block of the post', async (page) => {
-    await page.goto(`https://x.com${PHOTO.path}?block`);
+  await scenario('(е) post page without data: the picture from the markup of the post', async (page) => {
+    await page.goto(`https://x.com${PHOTO.path}?markup`);
     const panel = await openClipper(worker, page);
     const picture = panel.locator(`img[src*="${PHOTO.picture}?format=jpg&name=large"]`);
     try {
       await picture.first().waitFor({ state: 'visible', timeout: 20_000 });
     } catch (error) {
-      throw new Error(`(е) the preview shows no picture of the block: ${await panel.innerText()}`, { cause: error });
+      throw new Error(`(е) the preview shows no picture of the post's markup: ${await panel.innerText()}`, { cause: error });
     }
     await closeClipper(page, panel);
   });

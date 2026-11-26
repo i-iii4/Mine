@@ -2,15 +2,15 @@
 
 **Состояние:** реализовано; разделы несут свои даты и статусы. Источник: PLAN.md, Phase 5. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
-## Видеопрезентация источника карточки
+## Видеопрезентация источника элемента
 
-Наличие текста не исключает просмотр видео. Проверенный основной URL поддерживаемого видеопровайдера задаёт внешнее воспроизведение независимо от вида карточки. В просмотре доступны проигрыватель и транскрипт; внешний проигрыватель загружается сразу при открытии карточки, без автоплея: воспроизведение запускает пользователь в самом проигрывателе (решение пользователя 27.09.2026). Основной локальный видеофайл сохраняет приоритет. Ссылки внутри обычного текста не меняют презентацию карточки.
+Наличие текста не исключает просмотр видео. Проверенный основной URL поддерживаемого видеопровайдера задаёт внешнее воспроизведение независимо от вида элемента. В просмотре доступны проигрыватель и транскрипт; внешний проигрыватель загружается сразу при открытии элемента, без автоплея: воспроизведение запускает пользователь в самом проигрывателе (решение пользователя 27.09.2026). Основной локальный видеофайл сохраняет приоритет. Ссылки внутри обычного текста не меняют презентацию элемента.
 
-Проигрыватель YouTube не встраивается в документ интерфейса. YouTube отказывает встраиванию без HTTP `Referer` (ошибка проигрывателя 153), а WKWebView со схемы `tauri://localhost` его не передаёт. Поэтому приложение по первому запросу поднимает локальный сервер на случайном порту, один порт на оба адреса, которыми macOS называет `localhost`: `127.0.0.1` и `::1` (SPEC_DEEP_AUDIT.md, Е2.17; до 13.10.2026 сервер слушал только IPv4, и по адресу `::1` не отвечал никто, его мог занять любой другой процесс). На Маке без IPv6 сервер слушает только `127.0.0.1`. Он отдаёт только страницу-обёртку `http://localhost:<порт>/youtube/<id>`, и уже она встраивает YouTube, передавая свой адрес как `Referer`. Имя `localhost` обязательно: с голым IP в `Referer` YouTube отказывает части роликов. Адрес обёртки выдаёт команда `youtube_player_url` по основному URL карточки. Она проверяет его той же грамматикой провайдера, иначе сервер не запускается. Интерфейс запрашивает адрес при открытии карточки; пока адреса нет, видна сохранённая обложка. Если адрес получить не удалось, поверх обложки показывается «This video can't play inside Mine.», ссылка на источник остаётся. CSP окна разрешает кадры только `'self'` и `http://localhost:*`. Реализация: [youtube_embed.rs](src-tauri/src/youtube_embed.rs), [YoutubeSourcePlayer.tsx](src/components/YoutubeSourcePlayer.tsx).
+Проигрыватель YouTube не встраивается в документ интерфейса. YouTube отказывает встраиванию без HTTP `Referer` (ошибка проигрывателя 153), а WKWebView со схемы `tauri://localhost` его не передаёт. Поэтому приложение по первому запросу поднимает локальный сервер на случайном порту, один порт на оба адреса, которыми macOS называет `localhost`: `127.0.0.1` и `::1` (SPEC_DEEP_AUDIT.md, Е2.17; до 13.10.2026 сервер слушал только IPv4, и по адресу `::1` не отвечал никто, его мог занять любой другой процесс). На Маке без IPv6 сервер слушает только `127.0.0.1`. Он отдаёт только страницу-обёртку `http://localhost:<порт>/youtube/<id>`, и уже она встраивает YouTube, передавая свой адрес как `Referer`. Имя `localhost` обязательно: с голым IP в `Referer` YouTube отказывает части роликов. Адрес обёртки выдаёт команда `youtube_player_url` по основному URL элемента. Она проверяет его той же грамматикой провайдера, иначе сервер не запускается. Интерфейс запрашивает адрес при открытии элемента; пока адреса нет, видна сохранённая обложка. Если адрес получить не удалось, поверх обложки показывается «This video can't play inside Mine.», ссылка на источник остаётся. CSP окна разрешает кадры только `'self'` и `http://localhost:*`. Реализация: [youtube_embed.rs](src-tauri/src/youtube_embed.rs), [YoutubeSourcePlayer.tsx](src/components/YoutubeSourcePlayer.tsx).
 
-В ленте изображения тела и галереи сохраняют приоритет. Для видеоссылки без такого превью используется сохранённая миниатюра как изображение, не как локальный ролик. Изменённый рецепт использует существующее версионирование производного превью. Markdown и медиа старых карточек не переписываются.
+В ленте изображения тела и галереи сохраняют приоритет. Для видеоссылки без такого превью используется сохранённая миниатюра как изображение, не как локальный ролик. Изменённый рецепт использует существующее версионирование производного превью. Markdown и медиа старых элементов не переписываются.
 
-Приёмка: старая карточка с транскриптом и миниатюрой; ссылка без транскрипта; обычная статья; локальное видео; галерея; недопустимый домен; отказ внешнего проигрывателя; восстановление превью из прежних исходников; фактическое воспроизведение в WKWebView со страницы на пользовательской схеме: прямое встраивание даёт ошибку 153, через обёртку проигрыватель переходит в состояние «играет».
+Приёмка: старый элемент с транскриптом и миниатюрой; ссылка без транскрипта; обычная статья; локальное видео; галерея; недопустимый домен; отказ внешнего проигрывателя; восстановление превью из прежних исходников; фактическое воспроизведение в WKWebView со страницы на пользовательской схеме: прямое встраивание даёт ошибку 153, через обёртку проигрыватель переходит в состояние «играет».
 
 Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_TABS.md](SPEC_TABS.md)
 
@@ -35,14 +35,14 @@ adapter в читаемый JavaScript `Error`; feature-specific tagged errors �
 ### IndexedElement
 
 ```typescript
-interface IndexedBlock {
+interface IndexedElement {
   id: number;
   slug: string;
-  block_type: "image" | "article" | "link" | "video" | "file" | "channel"; // производная проекция содержимого (044); поля в файлах нет
-  card_kind: "article" | "media" | "link" | "channel"; // derived runtime/card kind
+  frontmatter_type: "image" | "article" | "link" | "video" | "file" | "channel"; // производная проекция содержимого (044); поля в файлах нет
+  element_kind: "article" | "media" | "link" | "channel"; // derived runtime/element kind
   title: string | null; // legacy frontmatter.title; not canonical for new writes
   content_heading: string | null; // first body H1, if present
-  display_title: string | null; // first body H1, then legacy title; null for untitled cards
+  display_title: string | null; // first body H1, then legacy title; null for untitled elements
   fallback_label: string; // filename stem / media filename for non-title surfaces
   description: string | null;
   url: string | null;
@@ -54,7 +54,7 @@ interface IndexedBlock {
   height: number | null;
   author: string | null;
   body: string;
-  preview_text?: string | null; // same stripped preview buffer used by feed cards
+  preview_text?: string | null; // same stripped preview buffer used by feed elements
   first_image: string | null; // indexed primary inline image candidate
   media_urls: string | null; // indexed JSON array of inline/local media refs
   related_notes: string[];
@@ -78,19 +78,19 @@ interface SearchMatch {
 ```
 
 `search_match` is search-only metadata. It must be absent or `null` in normal
-route snapshots. `ranges` are backend character offsets, so Card rendering
+route snapshots. `ranges` are backend character offsets, so `FeedElement` rendering
 slices excerpts by Unicode characters rather than JavaScript UTF-16 code units.
 
 Frontend title rendering follows [SPEC_DISPLAY_TITLE.md](./SPEC_DISPLAY_TITLE.md):
-card title slots use `display_title` and render it as one line with ellipsis.
-If `display_title` is null, social/quote/media cards do not invent a title
+element title slots use `display_title` and render it as one line with ellipsis.
+If `display_title` is null, social/quote/media elements do not invent a title
 slot; utility surfaces can still show `fallback_label`.
 
-`card_kind` is the source of truth for card/detail rendering. `block_type`
+`element_kind` is the source of truth for element/detail rendering. `frontmatter_type`
 (derived, 044 — remains on the wire until a separate removal pass)
 is still delivered for compatibility and diagnostics, but the frontend must
 not branch on legacy source types such as `image`, `link`, `video`, or `file`.
-Media presentation is resolved from `card_kind`, `media_file`, `thumbnail`,
+Media presentation is resolved from `element_kind`, `media_file`, `thumbnail`,
 `preview_manifest`, dimensions, URL, and file extension.
 
 ### TagCount
@@ -124,7 +124,7 @@ interface ChannelDto {
   icon: string | null;
   position: number;
   created_at: string;
-  block_count: number;
+  element_count: number;
 }
 ```
 
@@ -140,14 +140,14 @@ interface ScanResult {
 ### RenameElementResult / RenameElementError
 
 ```typescript
-interface RenameBlockResult {
+interface RenameElementResult {
   old_slug: string;
   new_slug: string;
 }
 
-type RenameBlockError =
+type RenameElementError =
   | { kind: "no_vault" }
-  | { kind: "block_not_found"; slug: string }
+  | { kind: "element_not_found"; slug: string }
   | { kind: "invalid_filename"; reason: string }
   | { kind: "name_taken"; requested: string }
   | { kind: "internal"; message: string };
@@ -156,8 +156,8 @@ type RenameBlockError =
 ### MergeElementsResult
 
 ```typescript
-interface MergeBlocksResult {
-  block: IndexedBlock;
+interface MergeElementsResult {
+  element: IndexedElement;
   merged_slug: string;
   removed_slugs: string[];
 }
@@ -170,15 +170,15 @@ interface MergeBlocksResult {
 ```typescript
 selectVault(path: string): Promise<ScanResult>
 getVaultPath(): Promise<string | null>
-getElement(slug: string): Promise<IndexedBlock | null>
-createElementFile(params: CreateBlockParams): Promise<IndexedBlock>
-extractTextSelection(params: ExtractTextSelectionParams): Promise<IndexedBlock>
-prepareDeleteElement(slug: string): Promise<DeleteBlockPlan>
-deleteElement(slug: string, deleteUnusedMedia?: boolean): Promise<DeleteBlockOutcome>
-prepareDeleteElements(slugs: string[]): Promise<DeleteBlocksPlan>
-deleteElements(slugs: string[], deleteUnusedMedia: boolean): Promise<DeleteBlocksOutcome>
-mergeElements(orderedSlugs: string[]): Promise<MergeBlocksResult>
-renameElementFile(oldSlug: string, newStem: string): Promise<RenameBlockResult>
+getElement(slug: string): Promise<IndexedElement | null>
+createElementFile(params: CreateElementParams): Promise<IndexedElement>
+extractTextSelection(params: ExtractTextSelectionParams): Promise<IndexedElement>
+prepareDeleteElement(slug: string): Promise<DeleteElementPlan>
+deleteElement(slug: string, deleteUnusedMedia?: boolean): Promise<DeleteElementOutcome>
+prepareDeleteElements(slugs: string[]): Promise<DeleteElementsPlan>
+deleteElements(slugs: string[], deleteUnusedMedia: boolean): Promise<DeleteElementsOutcome>
+mergeElements(orderedSlugs: string[]): Promise<MergeElementsResult>
+renameElementFile(oldSlug: string, newStem: string): Promise<RenameElementResult>
 addTag(slug: string, tag: string): Promise<void>
 removeTag(slug: string, tag: string): Promise<void>
 setElementsMembership(slugs: string[], tag: string, connected: boolean): Promise<void> // all or none
@@ -219,15 +219,15 @@ resolveVaultConflict(path: string, choice: ConflictChoice, expectedTokens: strin
 
 **События страницы** (В21, В22). Бэкенд адресует события страницам по меткам: новости пространства уходят вкладкам этого пространства, роль вкладке, состояние полосе её окна. Страница подписывается только на свои события через `listenPage` ([pageEvents.ts](src/lib/pageEvents.ts)), то есть `getCurrentWebview().listen()`; события без пространства (`settings-changed`, `shortcuts-changed`, `update-status`) приходят и так. Общий `listen` и `once` из `@tauri-apps/api/event`, `getCurrentWindow()` и `getCurrentWebviewWindow()` в коде вкладок и полосы запрещены правилом ESLint `no-restricted-imports` ([eslint.config.js](eslint.config.js); исключения `src/settings/**`, `src/test/**` и тесты), правило проверяет `src/lib/pageEvents.lint.test.ts`, исходники полосы проверяет `src/tabbar/sourceGuard.test.ts`. Общий `listen` слышал бы события чужих вкладок, а метка окна записывается в страницу один раз при создании и после переноса вкладки в другое окно устаревает. Действия с окном идут командами бэкенда: перетаскивание окна за хром `startWindowDrag` (`useChromeDragGesture`), цвет фона окна `reportWindowSurface` (`useNativeWindowChromeSurface`). Бросок файлов слушает `getCurrentWebview().onDragDropEvent`: слушатель уровня окна в дочерней странице ничего не получает.
 
-**Запуск вкладки.** `App` до первого экрана читает `get_tab_bootstrap()`: `tab_id`, `window_id`, пространство вкладки, её `TabView`, раскладку бокового меню окна, роль ведущей и признак `fresh_start` (сохранённых окон не было). Вне Tauri (браузерные маршруты разработки) ответа нет, и страница ведёт себя как до вкладок. Вкладка возвращается к своей памяти (В18, В40): место открывается до первого чтения маршрута, поэтому лента сразу читает нужную коллекцию; режим Grid или Graph, открытая карточка с режимом связей, фильтр коллекций и прокрутка к карточке-якорю. Якорь ищется не дальше `SCROLL_RESTORE_PAGE_LIMIT` (25) страниц ленты, иначе лента открывается с начала. Исчезнувшая коллекция ведёт на Everything, исчезнувшая карточка закрывается.
+**Запуск вкладки.** `App` до первого экрана читает `get_tab_bootstrap()`: `tab_id`, `window_id`, пространство вкладки, её `TabView`, раскладку бокового меню окна, роль ведущей и признак `fresh_start` (сохранённых окон не было). Вне Tauri (браузерные маршруты разработки) ответа нет, и страница ведёт себя как до вкладок. Вкладка возвращается к своей памяти (В18, В40): место открывается до первого чтения маршрута, поэтому лента сразу читает нужную коллекцию; режим Grid или Graph, открытый элемент с режимом связей, фильтр коллекций и прокрутка к элементу-якорю. Якорь ищется не дальше `SCROLL_RESTORE_PAGE_LIMIT` (25) страниц ленты, иначе лента открывается с начала. Исчезнувшая коллекция ведёт на Everything, исчезнувший элемент закрывается.
 
 **Память вкладки** (В31). Вкладка сообщает свой `TabView` командой `report_tab_view` не чаще раза в 250 мс (`createTabViewReporter` в [tabPage.ts](src/lib/tabPage.ts)) и не повторяет уже сообщённое. Ключи `mine.mainViewMode`, `mine:sidebar` (и прежний `arena:sidebar`) уходят из `localStorage`: при запуске без сохранённых окон их значения становятся режимом первой вкладки и боковым меню первого окна, затем ключи удаляются; `mine:recentTags` удаляется вместе с записью в него (`takeLegacyTabState`, В79).
 
 **Переключение вкладок** (В5, В41). Первый экран вкладки (первый маршрут, экран без пространства или ошибка) через два кадра сообщается командой `tab_painted`, и бэкенд только после этого скрывает прежнюю вкладку. Событие `tab-visibility-changed` говорит странице, показана она или скрыта ([tabVisibility.ts](src/lib/tabVisibility.ts)); собственный `visibilitychange` страницы сигналом не служит, потому что перенос вкладки в другое окно на 1 мс скрывает страницу. При скрытии `pauseTabMedia` ставит на паузу видео и звук страницы и встроенный проигрыватель YouTube (команда `pauseVideo` через `postMessage`); при показе ничего само не запускается, автозапуск ленты ждёт `useTabVisible` и свои правила, а страница снова сообщает кадр.
 
-**Ведущая вкладка** (В19, В20). Роль приходит в `TabBootstrap.lead` и событием `space-lead-changed`. Только ведущая вкладка ведёт вторую фазу миниатюр (`useThumbnailUpgrade`), показывает уведомление о ходе индексации, пометку первой карточки и рекомендацию Keep Downloaded. Закрытое уведомление индексации запоминает бэкенд (`dismiss_space_notice`, `space_notice_dismissed`).
+**Ведущая вкладка** (В19, В20). Роль приходит в `TabBootstrap.lead` и событием `space-lead-changed`. Только ведущая вкладка ведёт вторую фазу миниатюр (`useThumbnailUpgrade`), показывает уведомление о ходе индексации, пометку первого элемента и рекомендацию Keep Downloaded. Закрытое уведомление индексации запоминает бэкенд (`dismiss_space_notice`, `space_notice_dismissed`).
 
-**Прочие события вкладки.** `tab-refresh-requested` запускает сверку с диском вместо прежних `focus` и `visibilitychange` (бэкенд шлёт его видимой вкладке окна, вернувшегося в фокус, раз на пространство и не чаще 10 с, В42). `tab-space-forgotten` переводит вкладку к выбору пространства (В70). `tab-go-everything` возвращает вкладку на Everything после открытия пространства из Finder или расширения (В72). `vault-changed` от команды другой вкладки несёт `renames`: место и открытая карточка следуют за переименованием (В15 по В18).
+**Прочие события вкладки.** `tab-refresh-requested` запускает сверку с диском вместо прежних `focus` и `visibilitychange` (бэкенд шлёт его видимой вкладке окна, вернувшегося в фокус, раз на пространство и не чаще 10 с, В42). `tab-space-forgotten` переводит вкладку к выбору пространства (В70). `tab-go-everything` возвращает вкладку на Everything после открытия пространства из Finder или расширения (В72). `vault-changed` от команды другой вкладки несёт `renames`: место и открытый элемент следуют за переименованием (В15 по В18).
 
 **Клавиши и новые вкладки.** ⌃Tab и ⌃⇧Tab страница ловит в фазе перехвата из любого экрана и передаёт `activateAdjacentTab` (SPEC_KEYBOARD.md, «Вкладки и окна»). Переключатель пространств открывает пространство в новой вкладке по ⌘-щелчку, ⌘Return и действию строки `Open in New Tab` (`onOpenInNewTab` у `VaultSwitcher`, команда `new_tab(vault_id)`, В52); обычный выбор меняет пространство этой вкладки.
 
@@ -236,13 +236,13 @@ resolveVaultConflict(path: string, choice: ConflictChoice, expectedTokens: strin
 ## Delete confirmation
 
 - Grid and Detail delete entry points open the same App-level delete dialog through `prepareDeleteElement` before committing.
-- Решение пользователя 11.10.2026 ([SPEC_INTEGRATION.md](SPEC_INTEGRATION.md), «Поведение delete_block»): план окна приходит из индекса, окно открывается, когда план готов, и сразу в своей ширине. Файл, который окно предлагало удалить, а удаление оставило по сверке с диском, называет уведомление `Media kept`.
-- If the plan has `unused_media`, the dialog shows compact previews, uses the card thumbnail/poster for video previews, and offers both `Keep media` and `Delete`.
-- `Keep media` commits with `deleteUnusedMedia=false`: only the `.md` card and derived artifacts are removed.
-- Media referenced by other cards is never offered for deletion and remains on disk.
+- Решение пользователя 11.10.2026 ([SPEC_INTEGRATION.md](SPEC_INTEGRATION.md), «Поведение delete_element»): план окна приходит из индекса, окно открывается, когда план готов, и сразу в своей ширине. Файл, который окно предлагало удалить, а удаление оставило по сверке с диском, называет уведомление `Media kept`.
+- If the plan has `unused_media`, the dialog shows compact previews, uses the element thumbnail/poster for video previews, and offers both `Keep media` and `Delete`.
+- `Keep media` commits with `deleteUnusedMedia=false`: only the `.md` element and derived artifacts are removed.
+- Media referenced by other elements is never offered for deletion and remains on disk.
 - Batch delete uses the same plan-first contract through
   `prepareDeleteElements(slugs)`. The returned `DeleteElementsPlan` is computed
-  against the whole selected set, so media shared only among selected cards can
+  against the whole selected set, so media shared only among selected elements can
   be offered as `unused_media` once. Commit uses one `deleteElements(slugs,
   deleteUnusedMedia)` backend command instead of looping over `deleteElement`.
 - Групповое удаление (реализовано 11.10.2026, SPEC_GROUP_SELECTION.md, «Batch
@@ -265,8 +265,8 @@ resolveVaultConflict(path: string, choice: ConflictChoice, expectedTokens: strin
   пока идёт пакет: нажатая кнопка показывает `Deleting…`, остальные
   недоступны, сбой показывается в окне над кнопками, выделение сохраняется.
   `Delete` передаёт `deleteUnusedMedia = true`, только когда окно предлагает
-  медиа; окно удаляет карточки своего плана (`plan.slugs`). Успех закрывает
-  окно, очищает выделение, закрывает открытую карточку, если она была в
+  медиа; окно удаляет элементы своего плана (`plan.slugs`). Успех закрывает
+  окно, очищает выделение, закрывает открытый элемент, если он был в
   выделении, и показывает `Media kept` по `keptOfferedMedia`.
 - Сбой удаления, чьё окно уже закрыто (DESIGN_SYSTEM.md, «Сбой после
   закрытия окна»): `performDeleteElement` показывает уведомление этой вкладки
@@ -292,20 +292,20 @@ become elements are the tab's notice (`createElementsInTurn` in
 `src/lib/createElements.ts`, shared with ⌘V; DESIGN_SYSTEM.md, «Сбой после
 закрытия окна»; SPEC_DEEP_AUDIT.md, Е6.4, Е6.5). Before 13.10.2026 a second
 drop was thrown away, a failure stopped the drop, and a red `Failed to import`
-card over the feed did not name what had already come in.
+element over the feed did not name what had already come in.
 
 One mounted `DropZone` owns exactly one Tauri subscription. React rerenders and
 callback identity changes must not resubscribe it. If the asynchronous
 registration resolves after unmount, the returned listener is immediately
 removed. Repeated copies of the same path inside one native `drop` payload are
-collapsed before import. One physical file drop therefore creates one card per
+collapsed before import. One physical file drop therefore creates one element per
 unique path, including in development Strict Mode and after hot reloads.
 
 ## Native selection policy
 
 Mine runs as a native-feeling WebKit app, so app chrome must not expose random
 blue system selection rectangles while the user drags across the toolbar,
-sidebar, feed cards, metadata rail, hover previews, or media surfaces.
+sidebar, feed elements, metadata rail, hover previews, or media surfaces.
 `global.css` disables `user-select` at the app level and disables native
 image/video drag. Only editable controls (`input`, `textarea`, `select`,
 `contenteditable`) and Detail article prose (`[data-article-body]`) opt back
@@ -330,7 +330,7 @@ near the first selected rendered Markdown block:
 
 - left: drag grip. The user drags this grip, not the native highlighted text.
   It is a `dnd-kit` draggable with payload `type: "text_selection"`, so it uses
-  the same Pointer Events drag stack as card, tag, and inline-media drags and
+  the same Pointer Events drag stack as element, tag, and inline-media drags and
   does not depend on WebKit HTML5 selected text drag behavior. Visually it uses
   the same ghost icon button contract as close: no independent border or fill.
 - right: `Create Element`, `Delete Text`, and close.
@@ -339,11 +339,11 @@ near the first selected rendered Markdown block:
 `Create Element`: `Everything` plus channels, shared `SearchMenuInput`, shared
 `QuantizedMenuScrollArea`, and optional channel creation when the filtered list
 is empty. It uses the same `Plus` icon convention as the main grid group-action
-bar. Selecting `Everything` creates the text card without collection membership.
+bar. Selecting `Everything` creates the text element without collection membership.
 
 `Delete Text` removes the selected text from the source article. It uses the
 `Trash2` icon and patches only the selected text range; it does not delete the
-source card and does not create a new card. Close clears the transient native
+source element and does not create a new element. Close clears the transient native
 selection/action bar without creating, deleting, or modifying content.
 
 Placement is calculated by the shared text-selection action-bar placement
@@ -357,25 +357,25 @@ applying flip first and horizontal clamp second.
 
 Native selected-text drag is not a Mine command. If WebKit/OS allows the user
 to drag the highlighted text range itself, Mine does not write Mine metadata to
-that native drag and sidebar rows must not create cards from it. Card creation
+that native drag and sidebar rows must not create elements from it. Element creation
 is deterministic and only happens through the visible selection handle.
 
 Rendered Markdown block elements carry source offsets in
 `data-mine-md-start` / `data-mine-md-end`. The extraction payload anchors to
-the first selected rendered block by these offsets. The backend still treats
-the selected text itself as the source of truth and resolves the source block
+the first selected rendered Markdown block by these offsets. The backend still treats
+the selected text itself as the source of truth and resolves the source element
 from exact text search first, then from whitespace-normalized text search with
 byte offsets preserved. This is required because rendered Markdown selections
 can collapse source newlines into spaces, including CJK paragraphs split across
-multiple Markdown lines. Frontend block offsets are only a fallback hint when
+multiple Markdown lines. Frontend Markdown block offsets are only a fallback hint when
 the selected text cannot be located directly. This prevents duplicate text from
 anchoring to the wrong paragraph without rejecting valid rendered selections.
 
-Drag/drop or `Create Element` creates a new article card through
-`extractTextSelection`; it does not connect the source card itself and does not
+Drag/drop or `Create Element` creates a new article element through
+`extractTextSelection`; it does not connect the source element itself and does not
 enter the inline-media extraction path.
 
-The new card body is a creation-time snapshot of the selected text. It is not a
+The new element body is a creation-time snapshot of the selected text. It is not a
 live embed and must not auto-update when the source paragraph changes.
 
 Source provenance is stored in `Mine Related Notes` as an Obsidian block
@@ -386,7 +386,7 @@ Mine Related Notes:
   - "[[Source Article#^attention-is-selection]]"
 ```
 
-If the user selects text across multiple paragraphs, the card body includes the
+If the user selects text across multiple paragraphs, the element body includes the
 selected text across paragraphs, but the related-note link anchors only the
 first selected paragraph. This is the intended v1 reverse-navigation behavior:
 the anchor brings the user back to the start/context of the source passage.
@@ -408,14 +408,14 @@ The action bar grip stores the active payload in same-WebView memory at
 pointerdown so the payload survives selection changes or action-bar remounts
 during the dnd-kit activation threshold. This store is internal to the Mine
 selection-action path; it is not exposed through native `DataTransfer`.
-Existing `dnd-kit` paths remain responsible for card/tag drag and inline-media
+Existing `dnd-kit` paths remain responsible for element/tag drag and inline-media
 extraction.
 
 After successful extraction:
 
 1. Detail remains open on the source article.
-2. The command emits normal `block:added` / `thumb:updated` events for the new
-   card, and App schedules grid/taxonomy/preview refresh immediately after the
+2. The command emits normal `element:added` / `thumb:updated` events for the new
+   element, and App schedules grid/taxonomy/preview refresh immediately after the
    successful drop.
 3. Metadata renders the related note as provenance/source context, not as a
    synced body.
@@ -423,11 +423,11 @@ After successful extraction:
 After successful deletion:
 
 1. Detail remains open on the source article.
-2. Backend validates source hash and selected source block range before writing.
-3. Backend patches the source `.md`, re-indexes that same source block and emits
+2. Backend validates source hash and selected source element range before writing.
+3. Backend patches the source `.md`, re-indexes that same source element and emits
    `thumb:updated` for it.
 4. App refreshes grid/taxonomy/previews immediately and updates the open Detail
-   block if it is the patched source.
+   element if it is the patched source.
 4. Clicking a related note that includes `#^block-id` opens the source article
    by base slug and scrolls the Detail body to the visible block-id marker when
    the marker is still present.
@@ -436,9 +436,9 @@ After successful deletion:
 
 | Путь | Компонент | Описание |
 |---|---|---|
-| `/` | AllBlocks | Все блоки (по умолчанию после выбора vault) |
-| `/channel/:tag` | ChannelView | Blocks filtered by percent-encoded `CollectionRef` |
-| `/author/:author` | AuthorPage | Карточки одного автора, имя как написано, в процентной записи; только сетка (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора») |
+| `/` | AllElementsPage | Все элементы (по умолчанию после выбора vault) |
+| `/channel/:tag` | ChannelView | Elements filtered by percent-encoded `CollectionRef` |
+| `/author/:author` | AuthorPage | Элементы одного автора, имя как написано, в процентной записи; только сетка (SPEC_ELEMENT_ASSOCIATIONS.md, «Лента автора») |
 
 Route params encode `CollectionRef`, derived from the Obsidian wikilink target,
 not a normalized tag. The URL currently keeps `/channel/:tag` for compatibility,
@@ -463,14 +463,14 @@ Vault-пикер — не маршрут, а состояние: если `vault
   `getTabBootstrap()` (память вкладки, раздел «Страница вкладки»); если пути
   нет, показывает VaultPicker
 - После выбора vault — Layout с sidebar + router
-- Подписывается на `block:renamed` и ретаргетит открытый Detail / scroll target на `new_slug` без закрытия текущего контекста
+- Подписывается на `element:renamed` и ретаргетит открытый Detail / scroll target на `new_slug` без закрытия текущего контекста
 
 ### VaultPicker
 
 Полноэкранный экран первого запуска:
 - Кнопка «Select Vault» — вызывает `open()` из `@tauri-apps/plugin-dialog` (directory mode)
 - После выбора вызывает `selectVault(path)`
-- Показывает ScanResult (сколько блоков проиндексировано)
+- Показывает ScanResult (сколько элементов проиндексировано)
 
 ### Layout
 
@@ -478,7 +478,7 @@ Vault-пикер — не маршрут, а состояние: если `vault
 - Sidebar (ширина от `350` до `600px`, может быть collapsed; решение пользователя 16.10.2026: наименьшая ширина меню равна наименьшей ширине окна минус 40 px, было `314`)
 - Main area (flex-1, содержит Outlet роутера) имеет минимум `390px`, равный
   наименьшей ширине окна (решение пользователя 16.10.2026: наименьшая ширина ленты равна наименьшей ширине окна; было `304px`: `240px` минимальной metadata
-  card и два боковых inset по `32px`). Одна постоянная задаёт обе:
+  panel и два боковых inset по `32px`). Одна постоянная задаёт обе:
   `APP_MAIN_MIN_WIDTH_PX` выводится из `WINDOW_MIN_WIDTH_PX`.
 - Ширины по SPEC_NARROW_WINDOW.md, У1 (15.10.2026): пока окно не уже
   `S_target + 390`, меню шириной `S_target` (ширина последнего
@@ -495,7 +495,7 @@ Vault-пикер — не маршрут, а состояние: если `vault
   перетаскивания.
 - Уже `670px` (наименьшее меню рядом с лентой `280px` и `390px` наименьшей
   ленты; решения пользователя 22.10.2026, 23.10.2026 и 25.10.2026, было
-  `740px`, с 22.10.2026 `563,5px` по левому блоку полосы вкладок, с
+  `740px`, с 22.10.2026 `563,5px` по левой группе полосы вкладок, с
   23.10.2026 `630px`)
   меню уходит из ряда: лента занимает всё окно, а меню ложится поверх неё, когда
   открыто (раздел «Меню поверх ленты»).
@@ -576,12 +576,12 @@ SPEC_NARROW_WINDOW.md, У4 по У8, У11, У12; PLAN 47.3b и 47.3c (15.10.2026
   16.10.2026); в ряду он растягивается на высоту под строкой фильтра до низа панели, а его
   `nav` прокручивается. Края для перетаскивания нет.
 - **Закрытие.** Щелчок по коллекции, в том числе уже открытой, и открытие
-  карточки из меню (сначала переход, потом закрытие: обёртки
+  элементы из меню (сначала переход, потом закрытие: обёртки
   `handleSidebarNavClick`, `handleSidebarSameClick`, `handleSidebarOpenElement`
   в `App.tsx`), Enter в поиске коллекций, ведущий к коллекции, подложка и
   полоса, Escape, кнопка, пункт View, ⌃⌘S, жест влево. Escape слой слышит
-  на фазе захвата окна раньше открытой карточки и забирает его
-  (`preventDefault`): карточка под меню остаётся открытой; Escape поля,
+  на фазе захвата окна раньше открытого элемента и забирает его
+  (`preventDefault`): элемент под меню остаётся открытым; Escape поля,
   меню, списка и другого диалога остаётся им. Не закрывают ⌘-щелчок,
   действия контекстного меню строки, Rename, New collection и Enter,
   создающий коллекцию. Первый щелчок двойного щелчка по строке уже
@@ -592,7 +592,7 @@ SPEC_NARROW_WINDOW.md, У4 по У8, У11, У12; PLAN 47.3b и 47.3c (15.10.2026
   При открытии фокус уходит в панель, если страница уже не поставила его
   внутрь (⇧⌘F ставит в поиск), при закрытии возвращается туда, где был.
   `isDetailShortcutBlockedTarget` считает панель поверхностью страницы, как
-  открытую карточку, а не слоем со своей клавиатурой: поиск, история и
+  открытый элемент, а не слоем со своей клавиатурой: поиск, история и
   смена коллекций работают и из панели.
 - **Переход через порог** (SPEC_NARROW_WINDOW.md, У7, 16.10.2026). Меню
   рядом с лентой уезжает из ряда и возвращается с анимацией ширины `200ms`,
@@ -650,7 +650,7 @@ columns» (`SidebarColumnsMenu.tsx`, `src/lib/sidebarColumnLayout.ts`) и
 панели Display (White или Soft), удалена вместе с `LightCanvasMenu.tsx` и
 `src/lib/lightCanvas.ts`: холст светлой темы прежний, L 1 (К1). Вывод светлых
 токенов из холста `src/lib/lightLadder.ts` остался: `colorLaw.test.ts`
-проверяет по нему, что светлый блок `global.css` следует закону цвета.
+проверяет по нему, что светлый раздел `global.css` следует закону цвета.
 
 ### Временные пробы компактного меню
 
@@ -658,7 +658,7 @@ columns» (`SidebarColumnsMenu.tsx`, `src/lib/sidebarColumnLayout.ts`) и
 (PLAN 51.21), код в истории Git. С ней удалены пробы PLAN 50.38: группы
 Sidebar style (Table или List) и Compact stack edge (Shadow или Ring) панели
 Display (`CompactStackMenu.tsx`, `src/lib/compactStack.ts`), стопка
-мини-карточек узкой строки (`ChannelIcon.tsx`, `src/lib/channelIcon.ts`) и
+мини-элементов узкой строки (`ChannelIcon.tsx`, `src/lib/channelIcon.ts`) и
 превращение широких строк в узкие (`src/lib/sidebarRowsMorph.ts`). Вид меню
 ниже порога компактных строк стал правилом: всегда List. Отметки корня
 `data-sidebar-list` и `data-sidebar-stack-ring` больше не ставятся; правила
@@ -668,7 +668,7 @@ List в `global.css` действуют в компактном виде стр�
 на которой шла стопка, осталась у поворота знака строки List, перехода между
 List и таблицей и окна превью: `src/lib/spring.ts`. Общий механизм хранения
 выбора (`trialChoice`) переехал в `src/lib/storedChoice.ts` под именем
-`storedChoice`: им пользуется вид открытой карточки (`src/lib/elementView.ts`).
+`storedChoice`: им пользуется вид открытого элемента (`src/lib/elementView.ts`).
 В виде List кнопки Connect, Connected и Disconnect стоят словами на месте
 числа; указатель над кнопкой отмечает `data-sidebar-link-pointer`
 (`Sidebar.tsx`), а не `:hover`, который WebKit называет только на следующем
@@ -797,9 +797,9 @@ must not expose a channel display-mode selector.
 Обычный режим:
 1. Пункт `Everything` — навигация на `/`
 2. Список каналов (из `listTaxonomySnapshot()`) — навигация на `/channel/:tag`
-3. Каждый канал: название + счётчик блоков (у пустой коллекции `0`, решение
+3. Каждый канал: название + счётчик элементов (у пустой коллекции `0`, решение
    пользователя 28.10.2026; счётчик `Everything` пуст, пока снимок коллекций
-   не пришёл, чтобы на запуске не мелькал `0`) + лента превью-карточек
+   не пришёл, чтобы на запуске не мелькал `0`) + лента превью-элементов
    (thumbnails): столько, сколько помещается в ширину ленты, `N(W)`, из
    полного списка коллекции; своего предела у числа нет (24.10.2026,
    PLAN 50.41, [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>)).
@@ -813,7 +813,7 @@ must not expose a channel display-mode selector.
 sidebar поднимает только текст focused row до `text-foreground`; все остальные
 row labels/counts остаются `text-muted-foreground`. Выбранный route также
 остаётся `text-foreground`, даже если hover/focus находится на другой строке.
-Thumbnail strips и превью-карточки не участвуют в этом state и не меняют ни
+Thumbnail strips и превью-элемента не участвуют в этом state и не меняют ни
 opacity, ни layout. Вход/выход text-state анимируется
 `180ms cubic-bezier(0.22, 1, 0.36, 1)`;
 переключение между строками внутри уже активного focus-mode происходит
@@ -826,7 +826,7 @@ opacity, ни layout. Вход/выход text-state анимируется
 `channels` является source of truth для порядка; legacy `tags` используется
 только как физическое имя текущего индекса. Строки списка (`orderedTags` в
 `App`) берутся только из `channels`, то есть из страниц коллекций: названия
-из `Mine Collections` карточек без страницы в список не входят (решение
+из `Mine Collections` элементов без страницы в список не входят (решение
 пользователя 10.10.2026,
 [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К1,
 К2 и К9; часть `noPos` убрана 10.10.2026, PLAN.md, Phase 44). Место `/channel/<имя>` существует, только
@@ -841,7 +841,7 @@ opacity, ни layout. Вход/выход text-state анимируется
 записи и чтения снимка. Отказ показывает уведомление вкладки
 `Could not move the collection` с текстом ошибки, снимает предварительный
 порядок и перечитывает снимок. Runtime использует `CollectionRef`
-из `Mine Collections` wikilinks. Изменение количества карточек в канале не
+из `Mine Collections` wikilinks. Изменение количества элементов в канале не
 должно менять порядок каналов в sidebar.
 Если локальный индекс был создан старой версией, `element_tags` может временно
 содержать user-owned Obsidian `tags`; backend обязан очистить это через
@@ -853,7 +853,7 @@ versioned collection-index backfill до формирования стабиль
 2. Sidebar показывает все каналы. Фильтра `All / Connected` нет: убран из
    всех режимов 03.10.2026, удалён из кода 07.10.2026 вместе с режимом
    `linkMode` и полем `link_mode` сохранённой вкладки.
-3. Связанные с открытым блоком каналы отмечены по правилу 4a.
+3. Связанные с открытым элементом каналы отмечены по правилу 4a.
 4. Строка канала продолжает работать как навигация на `/channel/:tag`.
 4a. Visual highlight в link-editor привязан только к membership: связанные
    каналы (`Connected`) используют `text-foreground`, все остальные остаются
@@ -865,10 +865,10 @@ versioned collection-index backfill до формирования стабиль
    линии и без изменения толщины.
 5. Правый action slot строки управляет membership через текстовую кнопку, не
    через checkbox. Нажатие на строку вне action slot не меняет membership.
-6. Если канал уже связан с открытым блоком, action slot всегда показывает
+6. Если канал уже связан с открытым элементом, action slot всегда показывает
    `Connected`; на hover/focus строки кнопка замещается действием
    `Disconnect`.
-7. Если канал не связан с открытым блоком, без hover/focus виден счётчик; на
+7. Если канал не связан с открытым элементом, без hover/focus виден счётчик; на
    hover/focus счётчик скрывается и появляется кнопка `Connect`.
 8. Клик по `Connect`/`Disconnect` вызывает membership toggle и не должен
    вызывать навигацию строки.
@@ -876,7 +876,7 @@ versioned collection-index backfill до формирования стабиль
    ordinary sidebar ↔ Detail link-editor. Нельзя менять весь row component tree
    только ради action slot: thumbnail strip остаётся тем же DOM-поддеревом, меняется
    только правый action slot. Это предотвращает remount `<img>` и blink превью
-   при открытии карточки.
+   при открытии элемента.
 
 Geometry не добавляет ad-hoc пустой header над списком. Основной shell имеет
 второй top-bar level: `h-8 border-b border-border bg-background`, split на
@@ -893,7 +893,7 @@ chrome: мягкий `opacity + translateY` enter/exit (`220–280ms`,
 `cubic-bezier(0.22, 1, 0.36, 1)`). Close detail не должен блокировать возврат
 к grid: sidebar сразу возвращается в обычный interactive state, а exit sidebar
 chrome доигрывается неблокирующим overlay-путём.
-Переключение между открытыми карточками не является lifecycle-событием для
+Переключение между открытыми элементами не является lifecycle-событием для
 этой плашки: изменение `linkedElementSlug` не должно сбрасывать `data-entered` и
 не должно повторно запускать enter transition.
 
@@ -916,7 +916,7 @@ thumbnail strip, положение mask/fade или baseline count.
 выравниваются по краям `data-sidebar-scroll` padding (`px-8`). Правые счётчики
 используют `font-mono text-sm text-right`; названия каналов остаются в обычном
 UI-шрифте. Освобождённая ширина должна доставаться центральной strip-зоне
-preview-карточек. Из-за font side bearings применяется только визуальная
+preview-элементов. Из-за font side bearings применяется только визуальная
 оптическая компенсация в 1 px: название получает её в левом отступе своей
 ячейки (с 16.10.2026; прежний `translate-x-px` заводил ячейку на
 направляющую), а правый count text получает `-translate-x-px`.
@@ -963,46 +963,46 @@ Hover navigation row не должен менять background. Обычный s
 должен заменяться hover-многоточием или другим action trigger; Rename, Reveal
 in Finder и Delete остаются в меню строки по правому щелчку. Active route не должен иметь отдельный
 selected background. Hover/selection меняют только яркость текста строки; ни
-thumbnail strip, ни preview cards не должны участвовать в этом contract и не
+thumbnail strip, ни preview elements не должны участвовать в этом contract и не
 могут менять ширину, opacity или layout.
-Hover на thumbnail открывает только read-only card preview. Preview не
+Hover на thumbnail открывает только read-only element preview. Preview не
 интерактивен (`pointer-events: none`), не содержит `Source` / `Connect` /
 `More` и не имеет hover bridge. Выделение строки и outline thumbnail остаются
 локальными состояниями trigger'а и не переносятся на popup. Это одно окно на весь
-список, общее с панелью открытой карточки и графом (SPEC_ELEMENT_STATES.md, С7.11, решение
+список, общее с панелью открытого элемента и графом (SPEC_ELEMENT_STATES.md, С7.11, решение
 пользователя 05.11.2026; `HoverPreviewWindow` в `src/lib/hoverPreviewWindow.ts`):
 оно стоит справа от бокового меню, его центр стоит на центре текущей миниатюры, а
-карточка и место меняются вместе только на новой миниатюре в режиме внимания. Время
-первого появления задаёт общее правило превью карточки (SPEC_ELEMENT_STATES.md,
+элемент и место меняются вместе только на новой миниатюре в режиме внимания. Время
+первого появления задаёт общее правило превью элемента (SPEC_ELEMENT_STATES.md,
 С7.10; `HoverPreviewOpener` в `src/lib/hoverPreviewTiming.ts`): cold open delay
 `500ms`, затем остановившийся указатель; в течение `800ms` warm window после того,
 как preview последний раз был на экране, новое появление идёт с `0ms` delay.
-Right/context click на thumbnail открывает app-level карточное меню
-(`ElementPointMenu`) для конкретного блока из preview strip. Thumbnail обязан
+Right/context click на thumbnail открывает app-level меню элемента
+(`ElementPointMenu`) для конкретного элемента из preview strip. Thumbnail обязан
 `preventDefault()` и `stopPropagation()` для `contextmenu`, чтобы событие не
 попало в `ContextMenuTrigger` строки канала. Right/context click по любой другой
 области строки канала продолжает открывать только меню управления каналом
-(`Rename` / `Delete`). Пока карточное меню открыто, sidebar thumbnail hover
+(`Rename` / `Delete`). Пока меню элемента открыто, sidebar thumbnail hover
 updates frozen так же, как в Graph View: текущий hover preview не заменяется
-другой карточкой и pending preview timers отменяются. Когда карточное меню
+другим элементом и pending preview timers отменяются. Когда меню элемента
 закрывается, frozen preview сохраняется только если последняя позиция pointer
 всё ещё внутри исходного thumbnail trigger. Если pointer ушёл, preview
 закрывается на том же unfreeze transition; freeze не должен превращать hover
-preview в sticky card.
+preview в sticky element.
 
 **Миниатюра ушла из-под превью (16.10.2026).** Превью принадлежит своей
 миниатюре. Обновление полосы (`thumb:updated` и другие события превью
-коллекций: карточку сохранили или удалили, её миниатюра больше не
+коллекций: элемент сохранили или удалили, его миниатюра больше не
 подтверждена, строка ушла из списка) может снять миниатюру под неподвижным
 указателем или поставить на её место другую, а узел, снятый со страницы, об
 уходе указателя не сообщает: `pointerleave` не приходит. Поэтому снятие
 миниатюры со страницы закрывает её превью так же, как уход указателя: сразу,
-а пока превью держит открытое карточное меню (freeze), на снятии заморозки,
+а пока превью держит открытое меню элемента (freeze), на снятии заморозки,
 потому что исходной миниатюры уже нет.
 
-- Миниатюра остаётся той же, пока у неё тот же ключ: строка, карточка и
-  место в полосе. Новая версия картинки той же карточки и обновление другой
-  строки превью не закрывают; карточка, сдвинутая на другое место, считается
+- Миниатюра остаётся той же, пока у неё тот же ключ: строка, элемент и
+  место в полосе. Новая версия картинки того же элемента и обновление другой
+  строки превью не закрывают; элемент, сдвинутый на другое место, считается
   другой миниатюрой.
 - Миниатюра, оказавшаяся под неподвижным указателем, молчит, пока указатель не
   сменит координаты (решение пользователя 05.11.2026, SPEC_ELEMENT_STATES.md, С7.5).
@@ -1018,49 +1018,49 @@ preview в sticky card.
   миниатюру.
 
 **Перетаскивание миниатюры (09.10.2026).** Миниатюра полосы строки (коллекции
-или `Everything`) несёт свою карточку, как карточка ленты (`Card`), и
+или `Everything`) несёт свой элемент, как элемент ленты (`FeedElement`), и
 перетаскивается на коллекции так же.
 
 - Порог тот же, что у ленты: общий `PointerSensor` с `distance: 8`. Нажатие
-  без сдвига остаётся щелчком и открывает карточку, наведение открывает
-  превью, правый щелчок открывает карточное меню, как раньше: правая кнопка
+  без сдвига остаётся щелчком и открывает элемент, наведение открывает
+  превью, правый щелчок открывает меню элемента, как раньше: правая кнопка
   перетаскивания не начинает.
-- Источник: `useDraggable` с данными `ElementDragData` (`type: "block"`,
+- Источник: `useDraggable` с данными `ElementDragData` (`type: "element"`,
   `slug`, у строки коллекции ещё `sourceTag`, имя этой коллекции).
-  Идентификатор `sidebar-thumbnail:<ключ миниатюры>`: одна карточка стоит в
+  Идентификатор `sidebar-thumbnail:<ключ миниатюры>`: один элемент стоит в
   ленте и в полосах нескольких строк, и у каждого места свой идентификатор.
   Своих `tabIndex` и роли кнопки миниатюра не получает, порядок обхода с
   клавиатуры прежний.
 - Нажатие на миниатюру не доходит до строки (`stopPropagation`), поэтому
   перетаскивание миниатюры не переставляет строку, в которой она стоит.
-- За указателем идёт тот же вид, что у карточки ленты: `DragElementStackPreview`
-  с одной карточкой, прижатый к курсору (`snapToCursor`). У миниатюры есть
-  только `slug`, поэтому `App` берёт карточку из ленты, если она там есть,
-  иначе читает её (`getElement`) и показывает вид, когда ответ пришёл. Ответ,
+- За указателем идёт тот же вид, что у элемента ленты: `DragElementStackPreview`
+  с одним элементом, прижатый к курсору (`snapToCursor`). У миниатюры есть
+  только `slug`, поэтому `App` берёт элемент из ленты, если он там есть,
+  иначе читает его (`getElement`) и показывает вид, когда ответ пришёл. Ответ,
   пришедший после конца жеста, отбрасывается. Сама миниатюра на время жеста
-  тускнеет, как карточка ленты (`opacity-30`).
-- Признак перетаскивания карточки (`isDropDragging` у `Sidebar`) включается с
+  тускнеет, как элемент ленты (`opacity-30`).
+- Признак перетаскивания элемента (`isDropDragging` у `Sidebar`) включается с
   первого кадра жеста, не дожидаясь чтения: строки отвечают броску, появляется
   строка `New Collection`, превью по наведению не открывается, открытое
   закрывается.
-- Бросок на строку коллекции подключает к ней карточку (`handleElementDrop`), на
-  строку `New Collection` создаёт коллекцию из броска, как у карточки ленты.
-  Бросок на строку своей коллекции ничего не меняет: карточка уже в ней, и
+- Бросок на строку коллекции подключает к ней элемент (`handleElementDrop`), на
+  строку `New Collection` создаёт коллекцию из броска, как у элемента ленты.
+  Бросок на строку своей коллекции ничего не меняет: элемент уже в ней, и
   команда не вызывается.
 - Выделение ленты жест не снимает и не переносит: миниатюра не часть ленты,
-  тащится только её карточка.
+  тащится только её элемент.
 
 **Бросок миниатюры в открытую коллекцию (09.10.2026).** Миниатюру из полосы
 бокового меню можно бросить и в правую часть окна: в ленту или граф открытой
-коллекции. Карточка подключается к этой коллекции так же, как при броске на
+коллекции. Элемент подключается к этой коллекции так же, как при броске на
 её строку.
 
 - Цель: вся правая часть окна (`main`), пока открыта коллекция
-  (`/channel/<имя>`) и не открыта карточка: `Detail` закрывает собой ленту и
+  (`/channel/<имя>`) и не открыт элемент: `Detail` закрывает собой ленту и
   граф. В `Everything` и в ленте автора правая часть броска не принимает,
   коллекции для подключения там нет.
-- Цель принимает только карточку с миниатюры бокового меню (идентификатор
-  `sidebar-thumbnail:…`). Для карточки ленты, медиа из статьи и выделенного
+- Цель принимает только элемент с миниатюры бокового меню (идентификатор
+  `sidebar-thumbnail:…`). Для элемента ленты, медиа из статьи и выделенного
   фрагмента цель выключена (`disabled`): над правой частью они цели не
   находят, их бросок туда ничего не делает, как и раньше.
 - Идентификатор цели `open-collection:<имя коллекции>`. Имя для подключения
@@ -1070,34 +1070,34 @@ preview в sticky card.
   `pointerWithin`, когда указатель вне бокового меню.
 - Бросок идёт тем же путём, что бросок на строку коллекции: `handleDndEnd`,
   затем `handleElementDrop` (`addTag`, перечитывание снимков).
-- Бросок карточки, которая уже в этой коллекции, ничего не меняет: команда не
+- Бросок элемента, который уже в этой коллекции, ничего не меняет: команда не
   вызывается. Миниатюра из строки этой же коллекции (`sourceTag`) отсекается
   сразу. Для остальных (строка `Everything`, строки других коллекций)
   членство читается из индекса в момент броска (`getElement`, поле `tags`). Не
-  удалось прочитать карточку: ничего не подключается.
-- Подсветка: пока карточка над правой частью, на ней рамка изолированной
+  удалось прочитать элемент: ничего не подключается.
+- Подсветка: пока элемент над правой частью, на ней рамка изолированной
   цели броска из дизайн-системы (DESIGN_SYSTEM.md, «Состояния
   Drag-and-Drop»: `ring-2 ring-ring ring-inset`). Слой рамки пропускает
   указатель (`pointer-events-none`) и не меняет раскладку; вне жеста его не
   видно.
 
-**Бросок карточки на полосу вкладок (15.11.2026, решение пользователя;
+**Бросок элемента на полосу вкладок (15.11.2026, решение пользователя;
 SPEC_TABS.md, В86 и В87; с 16.11.2026 и за окно, SPEC_OUTSIDE_WINDOW.md,
-часть Б).** Карточку ленты и миниатюру бокового меню можно бросить на полосу
-вкладок любого окна Mine: карточка открывается в новой вкладке на месте
+часть Б).** Элемент ленты и миниатюру бокового меню можно бросить на полосу
+вкладок любого окна Mine: элемент открывается в новой вкладке на месте
 вставки. Бросок на строку коллекции бокового меню другого окна того же
-пространства подключает карточку к коллекции.
+пространства подключает элемент к коллекции.
 
 - Жест тот же: общий `PointerSensor` с `distance: 8`, `ElementDragData`,
-  `DragElementStackPreview`, исходная карточка тускнеет. Вид за указателем
+  `DragElementStackPreview`, исходный элемент тускнеет. Вид за указателем
   рисуется в наружном окне поверх всего (ПК1); вид в странице остаётся, пока
   наружное окно не нарисовало свой, и затем становится невидимым, сохраняя
   коробку для целей страницы (ПК2, `shownOutside`).
 - Перетаскиванием владеет страница (`useElementDragAcrossWindows`). При пороге
-  она сообщает бэкенду начало (`beginElementDrag`): заголовок схваченной
-  карточки по `getNavigationLabel`, а для миниатюры, чья карточка ещё
-  читается, по имени файла (`getFileName`); вкладку на каждую карточку; имена
-  карточек; нужен ли вопрос `Open N tabs?`; вид для наружного окна. Что
+  она сообщает бэкенду начало (`beginElementDrag`): заголовок схваченного
+  элемента по `getNavigationLabel`, а для миниатюры, чей элемент ещё
+  читается, по имени файла (`getFileName`); вкладку на каждый элемент; имена
+  элементов; нужен ли вопрос `Open N tabs?`; вид для наружного окна. Что
   прочитано позже, уходит обновлением (`updateElementDrag`), конец жеста
   `endElementDrag`. Сообщения пронумерованы: вызовы доходят в любом порядке.
 - Где указатель, решает бэкенд по экрану (ПК4): полоса любого окна, страница
@@ -1105,31 +1105,31 @@ SPEC_TABS.md, В86 и В87; с 16.11.2026 и за окно, SPEC_OUTSIDE_WINDOW.
   страницы, страница не применяет к своим целям (`releasedOutside` в
   `handleDndEnd`): его принял бэкенд.
 - Порядок вкладок даёт `elementTabsOrder` (решение пользователя 15.11.2026):
-  первой схваченная карточка, её вкладка встаёт на место заготовки, за ней
+  первой схваченный элемент, его вкладка встаёт на место заготовки, за ней
   остальные в порядке ленты. Фокус на новые вкладки не переходит: видимая
   вкладка окна полосы и активное окно не меняются (решение пользователя
-  16.11.2026). Каждая карточка
+  16.11.2026). Каждый элемент
   получает `TabView`, как у ⇧⌘-щелчка (`openPlaceElsewhere`): текущий раздел
-  вкладки, её вид Grid или Graph, карточка открыта.
+  вкладки, её вид Grid или Graph, элемент открыт.
 - 15 вкладок и больше (`asksBeforeOpening`, `CONFIRM_ELEMENT_TABS_FROM` в
   `src/tabbar/constants.ts`) спрашивают окном `Open N tabs?`
-  (`OpenElementTabsDialog`) на странице, где тянули (`card-tabs-confirm`):
+  (`OpenElementTabsDialog`) на странице, где тянули (`element-tabs-confirm`):
   `Open` отдаёт ответ бэкенду (`answerElementTabs`), `Cancel` ничего не
   создаёт; промежуток в полосе закрывается сразу после броска.
-- Страница другого окна слышит указатель над собой (`card-drag-over`) и
-  бросок (`card-drag-drop`): строку коллекции под точкой находит
+- Страница другого окна слышит указатель над собой (`element-drag-over`) и
+  бросок (`element-drag-drop`): строку коллекции под точкой находит
   `collectionRowAt` (`src/lib/remoteElementDrop.ts`), строка выглядит как под
-  своим перетаскиванием (`remoteDropRowKey` бокового меню). Карточку
+  своим перетаскиванием (`remoteDropRowKey` бокового меню). Элемент
   миниатюры бокового меню принимает и лента открытой коллекции другого окна,
   как своя (`openCollectionAt`, рамка цели `remoteOver`; решение пользователя
   16.11.2026).
 - Escape, бросок мимо целей и уход указателя с полосы закрывают промежуток.
 
-#### Лента не прокручивается под перетаскиванием карточки
+#### Лента не прокручивается под перетаскиванием элемента
 
-Решение пользователя 15.11.2026: карточку (одну или группу выделенных, из
-ленты и из миниатюр бокового меню), подведённую к верхнему или нижнему краю
-ленты, лента не догоняет и сама не прокручивается. Карточки в ленте не
+Решение пользователя 15.11.2026: элемент (один или группу выделенных, из
+ленты и из миниатюр бокового меню), подведённый к верхнему или нижнему краю
+ленты, лента не догоняет и сама не прокручивается. Элементы в ленте не
 переставляются, и цели для броска вне видимой части ленты нет, поэтому такое
 движение только отвлекает.
 
@@ -1141,28 +1141,28 @@ SPEC_TABS.md, В86 и В87; с 16.11.2026 и за окно, SPEC_OUTSIDE_WINDOW.
   установлено замером в WebKit без окна 15.11.2026: ни один сценарий страницы
   ленту не прокручивал (`scrollBy`, `scrollTo`, `scrollTop` не вызывались), а
   нажатие с отменённым действием по умолчанию оставляло ленту на месте.
-- Нажатие основной кнопкой на карточку ленты и на миниатюру бокового меню
+- Нажатие основной кнопкой на элемент ленты и на миниатюру бокового меню
   отменяет действие по умолчанию (`holdScrollUnderElementPress` в
   `src/lib/elementPressScroll.ts`) и само отдаёт фокус туда, куда его отдало бы
-  нажатие: ближайшему элементу с `tabindex` (карточке, у миниатюры её строке),
-  а если такого нет, снимает фокус. Кнопки и поля внутри карточки сохраняют
+  нажатие: ближайшему элементу с `tabindex` (элементу, у миниатюры её строке),
+  а если такого нет, снимает фокус. Кнопки и поля внутри элемента сохраняют
   своё нажатие. Правая и средняя кнопки не меняются.
-- Список коллекций бокового меню прокручивается у своих краёв под карточкой,
-  как прежде: это `autoScroll` библиотеки, когда карточка над строкой списка.
+- Список коллекций бокового меню прокручивается у своих краёв под элементом,
+  как прежде: это `autoScroll` библиотеки, когда элемент над строкой списка.
   У миниатюры, нажатой в списке, WebKit раньше прокручивал и сам список, пока
   указатель был за его краем; теперь список прокручивает только библиотека у
   его краёв.
-- Граф карточек не перетаскивает. Открытая карточка и окно карточки под
-  перетаскиванием карточки ленты не прокручиваются: нажатие начато в ленте.
-  Полоса вкладок при броске карточки ведёт себя по SPEC_TABS.md, В86 и В87.
+- Граф элементов не перетаскивает. Открытый элемент и окно элемента под
+  перетаскиванием элементы ленты не прокручиваются: нажатие начато в ленте.
+  Полоса вкладок при броске элемента ведёт себя по SPEC_TABS.md, В86 и В87.
 - Остальные перетаскивания (строки бокового меню, вкладки, картинки из
-  карточки, строки окна слияния, выделение текста) не меняются.
-- Проверка: `bun run test:card-drag-scroll` (`scripts/card-drag-scroll-audit.mjs`,
+  элемента, строки окна слияния, выделение текста) не меняются.
+- Проверка: `bun run test:element-drag-scroll` (`scripts/element-drag-scroll-audit.mjs`,
   WebKit без окна, свой Vite): лента стоит у верхнего и нижнего края и за
   ними, список бокового меню прокручивается у своего края, нажатие отдаёт
-  карточке фокус; без правки проверка падает на прокрутке за краями.
+  элементу фокус; без правки проверка падает на прокрутке за краями.
   `src/lib/elementPressScroll.test.tsx`: отмена действия, фокус, кнопки внутри
-  карточки, правая и средняя кнопки.
+  элемента, правая и средняя кнопки.
 
 Title text в row-mode не должен уходить в жёсткое ellipsis. Он использует тот
 же right-fade contract, что и preview strip: fade `24px` + `4px` прозрачный
@@ -1170,26 +1170,26 @@ tail перед левой направляющей. Title slot остаётся
 `min-w-[100px] max-w-[150px] flex-1`: пока хватает места, сначала сужается
 preview strip, и только после этого начинает ужиматься текстовая колонка.
 
-**Виртуализация.** CSS-native подход: `content-visibility: auto` + `contain-intrinsic-size: auto 42px` на каждом `TagNavItem`. WKWebView на macOS 14.4+ пропускает layout/paint для offscreen channel rows автоматически. Отключается во время любого drag-to-channel (`isDropDragging || isDragging`), чтобы `getBoundingClientRect` в dnd-kit возвращал реальную геометрию. Для sidebar drop-target применяется `sidebarPointerWithin`: фактический row под курсором берётся через `document.elementsFromPoint()` и `[data-sidebar-row]`, после чего fallback идёт в `pointerWithin`. Это защищает drop/hover от stale droppable rects при sidebar scroll/перерисовке и привязывает цель к реальному положению курсора. Drag-over карточки, inline-media или выделенного фрагмента над channel row визуально равен обычному sidebar row hover/focus-mode: `data-sidebar-row-focus-mode`, `data-sidebar-row-focused` и seam accent; отдельный `ring-2 ring-ring ring-inset` для sidebar drop target запрещён. `SortableContext` получает полный список channels IDs независимо от видимости.
+**Виртуализация.** CSS-native подход: `content-visibility: auto` + `contain-intrinsic-size: auto 42px` на каждом `TagNavItem`. WKWebView на macOS 14.4+ пропускает layout/paint для offscreen channel rows автоматически. Отключается во время любого drag-to-channel (`isDropDragging || isDragging`), чтобы `getBoundingClientRect` в dnd-kit возвращал реальную геометрию. Для sidebar drop-target применяется `sidebarPointerWithin`: фактический row под курсором берётся через `document.elementsFromPoint()` и `[data-sidebar-row]`, после чего fallback идёт в `pointerWithin`. Это защищает drop/hover от stale droppable rects при sidebar scroll/перерисовке и привязывает цель к реальному положению курсора. Drag-over элемента, inline-media или выделенного фрагмента над channel row визуально равен обычному sidebar row hover/focus-mode: `data-sidebar-row-focus-mode`, `data-sidebar-row-focused` и seam accent; отдельный `ring-2 ring-ring ring-inset` для sidebar drop target запрещён. `SortableContext` получает полный список channels IDs независимо от видимости.
 
-**Event-driven previews.** Превью карточек в sidebar обновляются через Tauri events (`block:added`, `block:removed`, `thumb:updated`, `vault-changed`), а не через polling. Initial state и event refresh идут через `listChannelPreviews()`: полный список каждой коллекции и `__all__` без предела ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>), ЛМ1); ответ перерисовывает только строки, чей список изменился; `useChannelPreviewsEvents` коалесцирует события и фильтрует `has_thumb=false` как defense-in-depth. Cache-bust: initial load использует `?m=<mtime>` из SQLite `thumb_mtime`, real-time updates используют `?v=<counter>` (per-slug version counter, инкрементируется на `thumb:updated`). Два механизма дополняют друг друга: `?m=` покрывает межсессионные изменения (Phase 2 worker перезаписал PNG→JPEG), `?v=` покрывает live-обновления внутри сессии.
+**Event-driven previews.** Превью элементов в sidebar обновляются через Tauri events (`element:added`, `element:removed`, `thumb:updated`, `vault-changed`), а не через polling. Initial state и event refresh идут через `listChannelPreviews()`: полный список каждой коллекции и `__all__` без предела ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>), ЛМ1); ответ перерисовывает только строки, чей список изменился; `useChannelPreviewsEvents` коалесцирует события и фильтрует `has_thumb=false` как defense-in-depth. Cache-bust: initial load использует `?m=<mtime>` из SQLite `thumb_mtime`, real-time updates используют `?v=<counter>` (per-slug version counter, инкрементируется на `thumb:updated`). Два механизма дополняют друг друга: `?m=` покрывает межсессионные изменения (Phase 2 worker перезаписал PNG→JPEG), `?v=` покрывает live-обновления внутри сессии.
 
 **Нет файла превью** (11.10.2026, SPEC_THUMBNAILS.md, «Нет файла
-миниатюры»). Карточка сохранена только что или превью ещё собирается: ошибка
+миниатюры»). Элемент сохранён только что или превью ещё собирается: ошибка
 загрузки прячет картинку, ячейка остаётся с заливкой загрузки, значка битой
-картинки нет. После `thumb:updated` своей карточки файл грузится снова с
+картинки нет. После `thumb:updated` своего элемента файл грузится снова с
 меткой `retry=<n>` (`withRetry` в `src/lib/assets.ts`). Случай принадлежит
 общему хуку `usePreviewFileRetry` (`src/hooks/usePreviewFileRetry.ts`), им
 пользуются `MicroPreviewThumbnail` (строки поиска, связанные заметки, окно
 слияния), плитки лент бокового меню через
-`useMicroPreviewPicture` того же файла (картинка стоит прямо в плитке) и подложка превью открытой карточки
+`useMicroPreviewPicture` того же файла (картинка стоит прямо в плитке) и подложка превью открытого элемента
 (`data-detail-preview-backing` в `Detail.tsx`); своих обработчиков ошибки у
 вызывающих нет.
 
-**Sidebar hover preview.** С 06.10.2026 превью мини-карточки бокового меню
-показывает ту же карточку, что лента, в итоговом виде наведения и без
+**Sidebar hover preview.** С 06.10.2026 превью мини-элемента бокового меню
+показывает тот же элемент, что лента, в итоговом виде наведения и без
 активных элементов (SPEC_ELEMENT_STATES.md, С10), с галереей из
-`preview_manifest.tiles`, как в ленте. Сама полоса мини-карточек берёт уровень
+`preview_manifest.tiles`, как в ленте. Сама полоса мини-элементов берёт уровень
 `micro` подтверждённой миниатюры, `<slug>.micro.jpg`, с `decoding="async"`, а
 не полную миниатюру 640 px ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>), ЛМ4).
 
@@ -1205,7 +1205,7 @@ App-level Detail chrome: sidebar segment показывает `Collections:` + `
 Connected` + иконочную кнопку `+` (New Collection), content segment показывает
 title/filename, `ElementMoreMenu` и close. Кнопка `+` стоит на том же месте, что
 над закрытым списком (`ChromeActions windowEdge={false} className="ml-auto
-mr-2"`), и при открытии карточки не сдвигается.
+mr-2"`), и при открытии элемента не сдвигается.
 Sidebar и Detail body не должны рендерить свои дополнительные top overlays в
 этот момент; иначе получается третий слой chrome под вторым bar.
 
@@ -1220,7 +1220,7 @@ Sidebar и Detail body не должны рендерить свои допол�
 **Создание коллекции в `App`.** Один путь для всех мест (SPEC_DEEP_AUDIT.md,
 Е6.2, 13.10.2026; контракт в DESIGN_SYSTEM.md, «Создание коллекции»):
 `createCollection(name, contents)` создаёт страницу (`createChannel`), кладёт в
-неё, что коллекция берёт сразу (`contents`: брошенную карточку или карточки
+неё, что коллекция берёт сразу (`contents`: брошенный элемент или элементы
 одной командой `setElementsMembership`, медиа, выделенный текст), и перечитывает
 снимки. Отказ имени отклоняет обещание, и место, где имя набирали, показывает
 причину: строка создания бокового меню (`handleSidebarCreateCollection`).
@@ -1228,7 +1228,7 @@ Sidebar и Detail body не должны рендерить свои допол�
 первым свободным `Untitled Collection` (`createUntitledCollection`, команда
 `create_untitled_channel`); бросок на фильтр создаёт такую же коллекцию с
 брошенным (DESIGN_SYSTEM.md, «Создание коллекции»). Окна `New collection`
-приложение больше не открывает. Выбор коллекций карточки и выделения, у которых поля
+приложение больше не открывает. Выбор коллекций элемента и выделения, у которых поля
 для причины после нажатия нет, идут через `createCollectionReporting`: отказ
 это уведомление вкладки `Could not create the collection`, затем снимки
 перечитываются. `Enter` в фильтре сначала проверяет имя
@@ -1240,7 +1240,7 @@ Sidebar и Detail body не должны рендерить свои допол�
 создании не вызывается. Ни один путь не переходит в новую коллекцию. До
 13.10.2026 путь бокового меню вызывал `reorderChannels` и переписывал позиции
 всех страниц, переключатель коллекций переходил в новую коллекцию, а меню
-`Connect` карточки и выделения, медиа и текст ставили её последней.
+`Connect` элементы и выделения, медиа и текст ставили её последней.
 
 Половина над лентой держит единственный main view-mode switcher: пилюля
 `Grid / Graph` (`Tabs` chrome, размер `row`; DESIGN_SYSTEM.md, «Пилюля») у
@@ -1250,48 +1250,48 @@ Sidebar и Detail body не должны рендерить свои допол�
 `ActionButton`-переключатели `Graph/Grid` в bottom action bar или top fallback
 не рендерятся.
 
-**Thumbnail upgrade.** Для блоков с inline media которое Rust не умеет декодировать (WebP VP8X, HEIC, AVIF, HEVC), Rust Phase 1 пишет text placeholder на диск. Main app через `useThumbnailUpgrade` hook подписан на `thumb:upgrade-requested` event и отправляет работу в Web Worker (`src/workers/thumbWorker.ts`). Worker декодирует через `createImageBitmap` (native browser decoder, поддерживает все форматы которые WebView рендерит) → `OffscreenCanvas.convertToBlob('image/jpeg', 0.85)` → IPC `save_thumb` → Rust пишет поверх placeholder. После `thumb:updated` event sidebar cache-bust'ит `<img>` URL. Полная архитектура: [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md).
+**Thumbnail upgrade.** Для элементов с inline media которое Rust не умеет декодировать (WebP VP8X, HEIC, AVIF, HEVC), Rust Phase 1 пишет text placeholder на диск. Main app через `useThumbnailUpgrade` hook подписан на `thumb:upgrade-requested` event и отправляет работу в Web Worker (`src/workers/thumbWorker.ts`). Worker декодирует через `createImageBitmap` (native browser decoder, поддерживает все форматы которые WebView рендерит) → `OffscreenCanvas.convertToBlob('image/jpeg', 0.85)` → IPC `save_thumb` → Rust пишет поверх placeholder. После `thumb:updated` event sidebar cache-bust'ит `<img>` URL. Полная архитектура: [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md).
 
 ### Grid
 
-Сетка карточек с собственным virtualized masonry renderer:
+Сетка элементов с собственным virtualized masonry renderer:
 - Источник данных: `LightElement[]`
 - Количество столбцов: адаптивное, на основе content-box ширины scrollport
   Grid. Initial mount и последующие `ResizeObserver` updates должны читать один
   и тот же width source; padding scrollport не входит в masonry layout width.
 - Layout считается чистой функцией: `containerWidth + estimatedHeights -> positions[]`
-- **Карточка с открытым меню остаётся на месте.** Пока у карточки открыто любое
-  её меню — «…» или `Connect`, — она не покидает ленту, даже если правка вывела
-  её из текущей коллекции. Запись уже произошла, ждёт только перестроение
-  списка: иначе снятие текущего канала выдёргивало бы карточку вместе с
-  открытым меню прямо из-под курсора, посреди жеста. Карточка возвращается на
+- **Элемент с открытым меню остаётся на месте.** Пока у элемента открыто любое
+  его меню — «…» или `Connect`, — он не покидает ленту, даже если правка вывела
+  его из текущей коллекции. Запись уже произошла, ждёт только перестроение
+  списка: иначе снятие текущего канала выдёргивало бы элемент вместе с
+  открытым меню прямо из-под курсора, посреди жеста. Элемент возвращается на
   свой прежний индекс, поэтому соседи не сдвигаются. Как только меню
-  закрывается, страница читает строку этой одной карточки («Обновление
-  ленты»), и карточка, которой в ленте места больше нет, уходит.
-  Механика: `Card` сообщает наверх через `onMenuOpenChange` (покрывает оба меню
+  закрывается, страница читает строку этого одного элемента («Обновление
+  ленты»), и элемент, которому в ленте места больше нет, уходит.
+  Механика: `FeedElement` сообщает наверх через `onMenuOpenChange` (покрывает оба меню
   и мышь, в отличие от `onKeyboardMoreMenuOpenChange`, который срабатывает
   только на клавиатурное открытие «…»), `Grid` пробрасывает как
   `onElementMenuOpenChange`, `App` держит множество слагов и передаёт его в
   `reconcileElements`.
 - `columnWidth` и `left` позиций снапятся к целым CSS-пикселям. Скрытая
   measurement pass использует тот же pixel-snapped width, что и visible render,
-  чтобы hover controls внутри `translate3d`-позиционированных карточек не
+  чтобы hover controls внутри `translate3d`-позиционированных элементов не
   переснапливались при opacity/focus transitions.
-- Карточки позиционируются абсолютно (`translate(x, y)`), контейнер имеет вычисленную `totalHeight`
+- Элементы позиционируются абсолютно (`translate(x, y)`), контейнер имеет вычисленную `totalHeight`
 - Top inset ленты — `32px` через `marginTop` на `data-grid-layout`, не через padding scrollport.
 - Empty channel state: when a real channel route has an authoritative loaded
-  route snapshot with zero cards and Grid search is inactive, Grid renders a
+  route snapshot with zero elements and Grid search is inactive, Grid renders a
   centered italic text placeholder instead of an empty masonry layout:
-  `Cards connected to this channel will appear here.` The placeholder is
+  `Elements connected to this collection will appear here.` The placeholder is
   centered in the visible Grid viewport, uses a plain `p`, and has no quote
-  marker, border, card surface, icon, or CTA. It is not shown for Everything,
+  marker, border, element surface, icon, or CTA. It is not shown for Everything,
   empty search results, or while a route switch/search request is still pending.
-- В DOM находятся только видимые карточки + direction-aware overscan: forward 2200px / backward 600px (зависит от направления scroll'а). Предзагружает больше карточек по направлению движения.
-- **Priority bounds**: зона ±1400px по направлению scroll'а. Карточки внутри зоны получают `priority=true` → `<img loading="eager">` для image/link/article карточек. Карточки вне зоны — `loading="lazy"`.
+- В DOM находятся только видимые элементы + direction-aware overscan: forward 2200px / backward 600px (зависит от направления scroll'а). Предзагружает больше элементов по направлению движения.
+- **Priority bounds**: зона ±1400px по направлению scroll'а. Элементы внутри зоны получают `priority=true` → `<img loading="eager">` для image/link/article элементов. Элементы вне зоны — `loading="lazy"`.
 - Planned feed scroll readiness is specified separately in
   [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md). The
   target contract keeps render overscan bounded, computes render and priority
-  windows from viewport height and scroll velocity, and has every mounted card
+  windows from viewport height and scroll velocity, and has every mounted element
   prepare its own picture with `HTMLImageElement.decode()` (since 15.11.2026;
   the separate preload window and its queue were removed). Implementations
   must not solve canvas feel by mounting the whole route or by loading
@@ -1304,44 +1304,44 @@ Sidebar и Detail body не должны рендерить свои допол�
 - `article` — по длине заголовка, indexed `preview_text` и наличию `first_image`
 - После первого paint реальная высота уточняется через `ResizeObserver` и кешируется по `slug`
 
-`preview_text` не является визуальным лимитом карточки. Backend отдаёт
+`preview_text` не является визуальным лимитом элемента. Backend отдаёт
 очищенный buffer до 768 символов, рассчитанный из максимальной геометрии
-article-card без media (8 lines × widest single-column inner width). Frontend
+article-element без media (8 lines × widest single-column inner width). Frontend
 сохраняет финальное решение за CSS line-clamp/реальной измеренной высотой, так
 что текст не обрезается заранее на уровне SQLite payload.
 
-**CLS prevention**: слот медиа карточки (`ElementMediaSlot`, [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md)) получает форму артефакта превью (`aspectRatio`). Картинка через `absolute inset-0 object-cover`. Размер карточки стабилен до загрузки — нет layout shift.
+**CLS prevention**: слот медиа элемента (`ElementMediaSlot`, [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md)) получает форму артефакта превью (`aspectRatio`). Картинка через `absolute inset-0 object-cover`. Размер элемента стабилен до загрузки — нет layout shift.
 
-Это даёт быстрый resize и мгновенное переключение между разделами при тысячах блоков, потому что browser layout работает только с окном видимых карточек, а не со всей коллекцией.
+Это даёт быстрый resize и мгновенное переключение между разделами при тысячах элементов, потому что browser layout работает только с окном видимых элементов, а не со всей коллекцией.
 
 ### Обновление ленты
 
 Решение 15.11.2026 (`AUDIT_PERFORMANCE.md`, Л3 и В2, пункт 10 плана). Список
-карточек страницы обновляется двумя путями, и оба обязаны давать одинаковый
+элементов страницы обновляется двумя путями, и оба обязаны давать одинаковый
 результат (условие пользователя 15.11.2026; SPEC_STORAGE.md, «Частичное
 чтение ленты»).
 
-**Частичный путь.** Когда страница знает, какие карточки изменились, она
+**Частичный путь.** Когда страница знает, какие элементы изменились, она
 читает только их (`read_feed_changes`) и правит список: убирает названные
-карточки и ставит пришедшие строки на их места в ленте (`applyFeedPatch` в
-`src/lib/feedPatch.ts`). Названные карточки страница узнаёт из четырёх
+элементы и ставит пришедшие строки на их места в ленте (`applyFeedPatch` в
+`src/lib/feedPatch.ts`). Названные элементы страница узнаёт из четырёх
 источников:
 
-- ответ своей команды изменения (`Changed.cards`; SPEC_INTEGRATION.md,
-  «Список изменённых карточек»). Обёртки `commands.ts` записывают список в
+- ответ своей команды изменения (`Changed.elements`; SPEC_INTEGRATION.md,
+  «Список изменённых элементов»). Обёртки `commands.ts` записывают список в
   журнал страницы (`src/lib/feedChanges.ts`) и возвращают значение команды,
   как прежде;
 - известие `vault-changed` со списком: команда другой вкладки пространства;
-- `thumb:updated`: у карточки готово новое превью, читается её строка. До
+- `thumb:updated`: у элемента готово новое превью, читается его строка. До
   15.11.2026 это делала отдельная очередь строк превью;
-- закрытие меню карточки, которую лента удерживала на месте (раздел `Grid`):
-  читается строка этой карточки.
+- закрытие меню элемента, который лента удерживала на месте (раздел `Grid`):
+  читается строка этого элемента.
 
-**Полный путь.** Лента читается с первой карточки на всю загруженную длину
+**Полный путь.** Лента читается с первого элемента на всю загруженную длину
 (`refreshPageLimit`), когда список изменений неизвестен: известие без списка
 (наблюдатель, сверка, окно настроек), ошибка команды изменения, смена места,
 порядка ленты и пространства, ответ частичного чтения `range_lost`, и когда
-названных карточек больше, чем загружено. В последнем случае полное чтение
+названных элементов больше, чем загружено. В последнем случае полное чтение
 читает меньше строк, чем частичное.
 
 Правила частичного пути:
@@ -1355,7 +1355,7 @@ article-card без media (8 lines × widest single-column inner width). Fronten
 - Ответ применяется, если место, порядок и пространство те же, что при
   запросе.
 - Список после правки проходит через `reconcileElements`: неизменившиеся
-  карточки остаются теми же объектами, удерживаемая карточка остаётся на
+  элементы остаются теми же объектами, удерживаемый элемент остаётся на
   месте.
 - Поколение списка становится поколением ответа, счётчик и признак «есть
   ещё» берутся из ответа, кэш лент других мест сбрасывается.
@@ -1369,16 +1369,16 @@ article-card без media (8 lines × widest single-column inner width). Fronten
 (`list_channel_previews`) после изменения читаются целиком, как прежде
 (`AUDIT_PERFORMANCE.md`, Л6: решено не менять).
 
-**Страница ленты** читается по ключу последней карточки списка
+**Страница ленты** читается по ключу последнего элемента списка
 (SPEC_STORAGE.md, «Страница ленты по ключу»): `listGridElements(place, after,
-limit, order)`, где `after` это `saved_at` и `slug` последней карточки.
+limit, order)`, где `after` это `saved_at` и `slug` последнего элемента.
 Страница с поколением новее списка принимается, с поколением старше списка
 отбрасывается и запрашивается заново.
 
-Проверки: `App.feedChanges.test.tsx` (после подключения карточки при 7 000
-загруженных чтений ленты с первой карточки ноль, лента обновлена за 50 мс;
+Проверки: `App.feedChanges.test.tsx` (после подключения элемента при 7 000
+загруженных чтений ленты с первого элемента ноль, лента обновлена за 50 мс;
 известие без списка ведёт к полному чтению; известие со списком к
-частичному; закрытие меню карточки читает одну строку); `feedPatch.test.ts`
+частичному; закрытие меню элемента читает одну строку); `feedPatch.test.ts`
 (правка списка) и `feedChanges.test.ts` (журнал и очерёдность чтений).
 
 ### Sidebar Resize
@@ -1448,47 +1448,47 @@ limit, order)`, где `after` это `saved_at` и `slug` последней к
 
 ### FeedElement
 
-Диспатчер по derived runtime/card kind (`card_kind` API field):
+Диспатчер по derived runtime/element kind (`element_kind` API field):
 
 | Тип | Отображение |
 |---|---|
 | `article` | Body preview, optional body-derived media preview, display title if present |
 | `media` | Resolved `media_file` / thumbnail / extension-specific affordance; no synthetic title |
-| `link` | Compact title/domain card without a graphic shell unless a ready image preview exists |
-| `channel` | Not rendered in feed/grid as a normal card |
+| `link` | Compact title/domain element without a graphic shell unless a ready image preview exists |
+| `channel` | Not rendered in feed/grid as a normal element |
 
 Thumbnail отображается через `convertFileSrc(thumbsRootPath + "/" + slug + ".jpg")`,
 где `thumbsRootPath` приходит из `open_vault()` и указывает на local derived
 store, а не на source vault.
 
-Медиафайлы (для media-карточек без thumbnail): `convertFileSrc(vaultPath + "/" + media_file)`.
+Медиафайлы (для media-элементов без thumbnail): `convertFileSrc(vaultPath + "/" + media_file)`.
 
-Feed card frame is a persistent `border border-border bg-card` surface.
+Feed element frame is a persistent `border border-border bg-card` surface.
 In light theme `--card` uses the same half-step surface as top chrome
-(`--chrome`, `oklch(0.99 0 0)`), so cards sit slightly above the page without
+(`--chrome`, `oklch(0.99 0 0)`), so elements sit slightly above the page without
 becoming a stronger component fill. In dark theme `--card` uses the same
-one-step surface as top chrome (`--chrome`, `oklch(0.17 0 0)`), so cards,
+one-step surface as top chrome (`--chrome`, `oklch(0.17 0 0)`), so elements,
 hover previews and floating menu shells are visibly filled above the page
 background.
 Read-only hover previews in Sidebar, Search Overlay, Graph View and Detail
-related notes are the feed card itself (`ReadOnlyElementPreview`, one path
-`StaticElement`): the same surface `bg-card` (one card surface for every
+related notes are the feed element itself (`ReadOnlyElementPreview`, one path
+`StaticElement`): the same surface `bg-card` (one element surface for every
 variant in both themes since 06.10.2026), the feed's current `Show`, lifted to the final hover state
 with nothing to press (SPEC_ELEMENT_STATES.md, С10).
-Hover does not change the card frame: no border recolor, outline, inset border,
+Hover does not change the element frame: no border recolor, outline, inset border,
 shadow, glow, transition, or extra overlay. The feed hover affordance is the
-card action controls. Feed keyboard focus is not Card state: Grid owns
+element action controls. Feed keyboard focus is not `FeedElement` state: Grid owns
 `focusedSlug` and marks the focused masonry item with
 `data-feed-grid-item-focused="true"`. The visual treatment reuses the left
-sidebar focus token: the existing Card frame border changes to
-`var(--border-accent)` with the same 180ms transition. No card-frame overlay,
+sidebar focus token: the existing element frame border changes to
+`var(--border-accent)` with the same 180ms transition. No element-frame overlay,
 extra line, ring, glow, or `foreground` border is rendered. Real graphic slots
-inside the focused GridItem are marked by Card as `data-element-graphic-surface`
+inside the focused GridItem are marked by `FeedElement` as `data-element-graphic-surface`
 and receive a visible media wash only in focus mode: light theme darkens with
 `oklch(0 0 0 / 14%)`, dark theme brightens with `oklch(1 0 0 / 18%)`. Text-only
-cards do not get a graphic surface state.
-Every feed card stands on `bg-card` (`--card`) in both themes (06.10.2026);
-the former dark-only `--accent` fill of article cards is gone.
+elements do not get a graphic surface state.
+Every feed element stands on `bg-card` (`--card`) in both themes (06.10.2026);
+the former dark-only `--accent` fill of article elements is gone.
 
 Article inline media renders from backend-derived paths. For bare Obsidian
 embeds such as `![[01.jpg]]`, Detail first asks `preview_manifest.tiles` for a
@@ -1506,36 +1506,36 @@ text+media paragraphs remain block `<div>` wrappers to avoid invalid
 ### ElementHoverMenu
 
 - Hover overlay содержит сверху справа `Source` (только при безопасном
-  адресе) и `…`, снизу ряд коллекций карточки обычным текстом и `Connect`
-  плюсом; `Connect` открывает `CollectionPicker` для связи карточки с
+  адресе) и `…`, снизу ряд коллекций элемента обычным текстом и `Connect`
+  плюсом; `Connect` открывает `CollectionPicker` для связи элемента с
   каналами, имя коллекции открывает её. Все кнопки `icon-xs`. Ряд выезжает с
-  подъёмом карточки (SPEC_ELEMENT_STATES.md, С8, С8.8, С8.9).
+  подъёмом элемента (SPEC_ELEMENT_STATES.md, С8, С8.8, С8.9).
 - Overflow `…` menu содержит `Connect` submenu, `Source`, `Reveal in Finder`,
   `Copy Path`, `Rename…`, collection-scoped `Disconnect from “…”` и `Delete`.
   Правый клик (`ElementPointMenuHost`, то же описание меню) зеркалит этот контракт.
-- Членство карточки в меню, в правом клике и в плюсе `Connect` берёт один хук
+- Членство элемента в меню, в правом клике и в плюсе `Connect` берёт один хук
   `useElementMembership`: с первого кадра это коллекции, которые знает лента
-  (`collections` лёгкой карточки, `tags` полной), а пока меню открыто, файл
-  карточки читается заново (`getElement`) и его ответ их заменяет; чтение,
+  (`collections` лёгкого элемента, `tags` полной), а пока меню открыто, файл
+  элемента читается заново (`getElement`) и его ответ их заменяет; чтение,
   которое не удалось, оставляет коллекции ленты (SPEC_DEEP_AUDIT.md, Е6.12; до
-  13.10.2026 меню до ответа показывало карточку ни в одной коллекции, а сбой
+  13.10.2026 меню до ответа показывало элемент ни в одной коллекции, а сбой
   чтения был необработанным отказом).
 - `Source`, `Reveal in Finder` и `Copy Path` идут через `openLinkInBrowser`,
   `revealInFinder` (`src/lib/systemActions.ts`) и `copyTextToClipboard`
   (`src/lib/clipboard.ts`): сбой это уведомление вкладки (DESIGN_SYSTEM.md,
   «Сбой после закрытия окна»; Е6.16). Те же помощники у `Open Original` и
-  `Copy Link` проигрывателя YouTube, `Source` открытой карточки и строки
-  поиска, Reveal in Finder медиафайла, коллекции, пространства и первой
-  карточки, `⌘L`.
+  `Copy Link` проигрывателя YouTube, `Source` открытого элемента и строки
+  поиска, Reveal in Finder медиафайла, коллекции, пространства и первого
+  элемента, `⌘L`.
 - Overflow `…` menu uses the shared `DropdownMenu` focus surface: item
   hover/focus and open submenu trigger render `bg-active`, not `bg-accent`.
-- Overflow `…` dropdown and right-click context menu shells use the feed card
+- Overflow `…` dropdown and right-click context menu shells use the feed element
   surface (`bg-card text-card-foreground`), not `bg-popover`, so floating lists
-  and hover preview cards sit on the same fill.
+  and hover preview elements sit on the same fill.
 - Ширина меню задаётся ролью, а не строками (решение пользователя
   11.10.2026; DESIGN_SYSTEM.md, «Всплывающие элементы», «Ширина»; правило
   07.10.2026 «по самой длинной строке, от `128px` до `300px`» снято). Меню
-  `…` и правый клик карточки имеют роль `action` (`240px`); подменю
+  `…` и правый клик элемента имеют роль `action` (`240px`); подменю
   `Connect` в них и отдельная кнопка `Connect` нижнего ряда открывают список
   под полем поиска с ролью `search` (`300px`). Роль передаётся свойством
   `widthRole` обёртки, ширину держит только `global.css`; не помещающаяся
@@ -1551,13 +1551,13 @@ text+media paragraphs remain block `<div>` wrappers to avoid invalid
 - Overflow/right-click menu icon policy is conservative: only `Connect` and
   `Source` render icons. `Reveal in Finder`, `Copy Path`, `Rename…`,
   `Disconnect…` and `Delete` reserve the same leading icon slot but render it
-  empty, so labels stay aligned. Card membership removal is always named
+  empty, so labels stay aligned. Element membership removal is always named
   `Disconnect`, never `Remove`.
 - Programmatic `Cmd+K` requests toggle this overflow menu: first request opens,
   repeated request closes, including when focus is already inside the menu or
-  its `Connect` submenu. Keyboard-opened card menus pin only top-right `…`;
+  its `Connect` submenu. Keyboard-opened element menus pin only top-right `…`;
   bottom hover actions remain hidden.
-- `Rename…` открытой карточки переводит пользователя в имя файла в её шапке, если это поле на экране. В остальных случаях пункт открывает единый rename dialog для выбранного блока (решение пользователя 05.11.2026; раздел «RenameElementDialog»).
+- `Rename…` открытого элемента переводит пользователя в имя файла в его шапке, если это поле на экране. В остальных случаях пункт открывает единый rename dialog для выбранного элемента (решение пользователя 05.11.2026; раздел «RenameElementDialog»).
 - Rename не делает silent auto-fix: занятое имя и invalid stem показываются как явные ошибки
 
 ### MediaAssetActionMenu
@@ -1565,7 +1565,7 @@ text+media paragraphs remain block `<div>` wrappers to avoid invalid
 Media asset actions are defined by
 [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md). This is not a
 variant of `ElementHoverMenu`: the action target is the local media file rendered
-inside Detail/article content, not the block/card that contains it.
+inside Detail/article content, not the element that contains it.
 
 Frontend rules:
 
@@ -1579,7 +1579,7 @@ Frontend rules:
   a copy that waits for iCloud or fails keeps it open with a line under the row
   (decision of the user 20.11.2026; SPEC_MEDIA_ASSET_ACTIONS.md, «Что видит
   человек после нажатия»);
-- media action menu icon policy matches card menus: only `Create Element` renders
+- media action menu icon policy matches element menus: only `Create Element` renders
   the `Plus` icon; all other media commands reserve the leading icon slot but
   render it empty so text aligns without decorative per-command icons;
 - the `Create Element` submenu is part of the same searchable floating-menu
@@ -1587,9 +1587,9 @@ Frontend rules:
   through `QuantizedMenuScrollArea`, rows use the shared `default` 32px token,
   and no raw `max-h-*`/ad hoc scroll cap is allowed;
 - `Delete` opens a media-level confirmation that shows the exact media preview
-  and all cards/notes returned by `prepare_delete_media_asset`;
+  and all elements/notes returned by `prepare_delete_media_asset`;
 - the media-level delete confirmation must not grow or overflow horizontally:
-  connected-card rows use the card-reference row component (`ElementReferenceRow`,
+  connected-element rows use the element-reference row component (`ElementReferenceRow`,
   the Merge dialog's row), but every wrapper in
   the dialog/list chain is `min-w-0` and long titles truncate inside the fixed
   AlertDialog width;
@@ -1626,14 +1626,14 @@ Image media expansion:
   Copy Media, and `Collapse image preview` (`Minimize2`, inward arrows). There
   is no top-right X close button;
 - переход от щелчка к просмотру и обратно идёт движением из рамки медиа по
-  пружине окна карточки (решение пользователя 05.11.2026;
+  пружине окна элемента (решение пользователя 05.11.2026;
   [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md), «Движение
   просмотра изображения»).
 
 ### CollectionPicker
 
 `CollectionPicker` используется в hover menu, context menu и Detail action row
-для связи карточки с каналами. Он не использует checkbox UI. Строка канала сама
+для связи элемента с каналами. Он не использует checkbox UI. Строка канала сама
 по себе не toggles membership; toggle делает только правая action button.
 
 - Host dropdown/submenu content takes the `search` width role (`300px`,
@@ -1646,7 +1646,7 @@ Image media expansion:
   footer/create action from `--floating-menu-available-height`. This is the
   invariant that prevents partial clipped channel rows in dropdown, context
   submenu and Clipper surfaces.
-- Inline picker shells use the same feed card surface as floating menu content:
+- Inline picker shells use the same feed element surface as floating menu content:
   `COLLECTION_PICKER_INLINE_SURFACE_CLASS` must include
   `bg-card text-card-foreground`.
 - Порядок каналов всегда равен порядку `tags`, полученному из taxonomy/sidebar.
@@ -1675,7 +1675,7 @@ Image media expansion:
   дёргался под курсором.
 - `Enter` на active row выполняет `Connect`/`Disconnect`, оставляя меню
   пригодным для дальнейшей навигации. `Enter` на active `Create collection`
-  создаёт канал и присоединяет текущую карточку: сначала страница коллекции
+  создаёт канал и присоединяет текущий элемент: сначала страница коллекции
   (`createChannel`), затем `addTag`; присоединения к имени без страницы не
   бывает ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md),
   К5 и К7).
@@ -1692,10 +1692,10 @@ Image media expansion:
   (SPEC_DEEP_AUDIT.md, Е6.1, Е6.3; до 13.10.2026 после сбоя строка оставалась
   `Connected`).
 - `Escape` внутри submenu закрывает только Connect submenu и возвращает фокус
-  на parent `Connect` item. Так во всех подменю Connect: в меню карточки по
-  кнопке `···` и по ⌘K, в контекстном меню карточки по правому щелчку (решение
+  на parent `Connect` item. Так во всех подменю Connect: в меню элемента по
+  кнопке `···` и по ⌘K, в контекстном меню элемента по правому щелчку (решение
   пользователя 15.11.2026, до него оно закрывало всё контекстное меню), в меню
-  и контекстном меню выделения и в пробе меню карточки в отдельном окне. С
+  и контекстном меню выделения и в пробе меню элемента в отдельном окне. С
   набранным запросом первый `Escape` только очищает запрос, меню и подменю
   остаются открытыми, каретка в поле; следующий закрывает подменю, ещё один
   меню. Выбор коллекций слышит `Escape` на окне раньше Radix
@@ -1723,7 +1723,7 @@ Image media expansion:
 - Видимый `Disconnect` использует destructive button semantics:
   `text-destructive` без изменения серой заливки и outline-hover.
 - Клик по action button должен останавливать propagation/default, чтобы событие
-  не уходило в parent card, dropdown/context menu trigger или sidebar row.
+  не уходило в parent element, dropdown/context menu trigger или sidebar row.
 - UI оптимистически обновляет selected membership внутри открытого picker после
   клика и не откатывается от stale `selectedTags`, пока backend mutation и
   snapshot reload догоняют состояние. Откатывается он только по ответу
@@ -1731,7 +1731,7 @@ Image media expansion:
 
 ### RenameElementDialog
 
-- Один modal для всех entry points (`ElementHoverMenu`, `Detail`), когда поля имени этой карточки нет на экране
+- Один modal для всех entry points (`ElementHoverMenu`, `Detail`), когда поля имени этого элемента нет на экране
 - Поля:
   - текущее имя файла
   - input `Filename`
@@ -1739,13 +1739,13 @@ Image media expansion:
 - При success закрывается и UI уже работает с `new_slug`
 - Ошибки `name_taken` / `invalid_filename` показываются inline
 
-`Rename…` открытой карточки (решение пользователя 05.11.2026). Пункт, который
-называет открытую карточку, переводит пользователя в имя файла в её шапке, а
+`Rename…` открытого элемента (решение пользователя 05.11.2026). Пункт, который
+называет открытый элемент, переводит пользователя в имя файла в его шапке, а
 диалог не открывает.
 
-- Правило действует для каждого входа в пункт, пока карточка открыта: кнопка
-  `⋯` в окне карточки и на полной странице, `⌘K`, который открывает то же
-  меню, и меню этой же карточки из бокового меню или с графа.
+- Правило действует для каждого входа в пункт, пока элемент открыт: кнопка
+  `⋯` в окне элемента и на полной странице, `⌘K`, который открывает то же
+  меню, и меню этого же элемента из бокового меню или с графа.
 - Пункт закрывает меню, и имя становится полем точно так же, как от щелчка по
   нему: курсор в конце имени, те же сохранение, отказ и Escape. Поле одно, путь
   сохранения один: `handleRenameElement`.
@@ -1754,35 +1754,35 @@ Image media expansion:
   свою кнопку. Раньше открывать нельзя: закрывающаяся поверхность ещё принимает
   указатель, Radix ставит фокус на пункт под указателем и на саму поверхность,
   когда указатель уходит с пункта, и поле потеряло бы фокус и закрылось.
-- Диалог остаётся там, где поля этой карточки нет на экране или оно не может
-  принять фокус: меню карточки ленты, меню другой карточки (список связей в
-  открытой карточке, превью бокового меню), строка результатов поиска (поиск
+- Диалог остаётся там, где поля этого элемента нет на экране или оно не может
+  принять фокус: меню элемента ленты, меню другого элемента (список связей в
+  открытом элементе, превью бокового меню), строка результатов поиска (поиск
   модальный и держит фокус у себя), боковое меню поверх ленты в узком окне (всё
-  под ним `inert`), карточка, которая уже закрывается.
-- Пункт `Rename Media...` на медиа открытой карточки переименовывает файл медиа,
-  а не карточку, и этим правилом не затронут.
+  под ним `inert`), элемент, который уже закрывается.
+- Пункт `Rename Media...` на медиа открытого элемента переименовывает файл медиа,
+  а не элемент, и этим правилом не затронут.
 
 Переименование на месте (решение пользователя 05.10.2026). Имя файла
-открытой карточки в пути и имя коллекции в боковом меню правятся прямо в
+открытого элемента в пути и имя коллекции в боковом меню правятся прямо в
 строке, а не в диалоге: уход из поля и Enter сохраняют, Escape оставляет
-прежнее имя. Поле имени карточки открывает один щелчок (решение пользователя
+прежнее имя. Поле имени элемента открывает один щелчок (решение пользователя
 16.10.2026): остаток двойного щелчка ничего сверх этого не делает, второе и
 третье нажатие не выделяют слово или строку в новом поле, курсор остаётся в
 конце имени. Щелчок, который только делает окно без фокуса активным, до
 страницы не доходит (`acceptsFirstMouse` выключен, SPEC_TABS.md, В85) и поля
 не открывает. Поле имени коллекции открывает двойной щелчок, потому что
-одиночный щелчок открывает коллекцию. При наведении у имени карточки нет
+одиночный щелчок открывает коллекцию. При наведении у имени элемента нет
 подложки: текст становится ярче (`text-muted-foreground`, при наведении
 `text-foreground`) и курсор становится текстовым (`cursor-text`); поле, пока
 оно открыто, стоит на подложке `state-active`, как прежде. Поведение одно, хук
 `src/hooks/useNameEdit.ts`: пока имя набирается, команда, которая ничего не
-пишет (`check_element_rename` для карточки, `check_collection_name` для
+пишет (`check_element_rename` для элемента, `check_collection_name` для
 коллекции), отвечает теми же правилами, что и переименование, и причина стоит
 под полем; отказ трясёт поле, после Enter поле остаётся с набранным текстом,
-после ухода из поля возвращается прежнее имя. Правила имени общие для карточек
+после ухода из поля возвращается прежнее имя. Правила имени общие для элементов
 и коллекций (`name_problem` в `src-tauri/src/domain/vault.rs`): нельзя
 `\ : # ^ | [ ]`, точку в начале части пути, пустые части и имя длиннее 255
-байт вместе с `.md`. Название карточки в пути не перетаскивается.
+байт вместе с `.md`. Название элемента в пути не перетаскивается.
 Имя, отличающееся от прежнего только регистром букв, сохраняется: хук
 сравнивает его с прежним с учётом регистра, а команды переименования не
 считают его занятым и дают файлу новое написание (06.10.2026).
@@ -1878,7 +1878,7 @@ Image media expansion:
   здесь сознательно не используется — меню внутри открытого меню борется с
   внешним за указатель и фокус, а два действия не нуждаются в контейнере.
 - Иконка удаления — `X`, а не `Unlink`. `Unlink` в дизайн-системе закреплён за
-  `Disconnect`, то есть за разрывом связи карточки с коллекцией; здесь речь о
+  `Disconnect`, то есть за разрывом связи элемента с коллекцией; здесь речь о
   другом действии, и одна иконка на два смысла делает оба менее читаемыми.
 - Оформление действий строки: `Button variant="ghost" size="icon-xs"` с
   `text-muted-foreground` в покое и `bg-component-fill-hover` +
@@ -1894,7 +1894,7 @@ Image media expansion:
   красный сообщал бы о потере данных, то есть ровно то, что диалог опровергает.
 - Every `vault-selected` event replaces the mounted vault subtree by source
   path identity. During rapid `A -> B -> A -> B` switching, promises and events
-  from an unmounted subtree cannot publish cards, taxonomy, preview updates or
+  from an unmounted subtree cannot publish elements, taxonomy, preview updates or
   readiness into the final subtree. The final visible Grid must contain only
   the latest selected space even when earlier IPC responses resolve later.
 - Space selector подстраивается под имя текущей папки, но ограничен половиной
@@ -1952,7 +1952,7 @@ Image media expansion:
 - `Enter` действует на набранное имя (trimmed;
   пустое поле не обрабатывается). Коллекция с таким тегом или подписью без
   учёта регистра открывается. Иначе создаётся пустая коллекция
-  (`createCollectionReporting(name, null)`): открытая карточка в неё не попадает,
+  (`createCollectionReporting(name, null)`): открытый элемент в неё не попадает,
   её связи меняются на строке. Затем фильтр очищается.
 - All search inputs suppress native browser/WebKit typing suggestions through
   shared `SEARCH_INPUT_SUPPRESSION_PROPS`: `autoComplete="off"`,
@@ -1966,20 +1966,20 @@ Image media expansion:
   (решение пользователя 31.10.2026; прежде оно открывало выпадающий список
   коллекций с полем `Search collections` и пунктом `Create collection`).
   Место меняют боковое меню и ⌘⌥ ↕; коллекцию создают боковое меню, ⇧⌘N и
-  меню карточки. Название коллекции переименовывает её щелчком, так же как
-  имя файла открытой карточки (общий `ChromeNameField`, тот же вид в покое,
+  меню элемента. Название коллекции переименовывает её щелчком, так же как
+  имя файла открытого элемента (общий `ChromeNameField`, тот же вид в покое,
   то же поле, Enter и уход из поля сохраняют, Escape оставляет прежнее имя,
   причина отказа под именем, отказ встряхивает поле): той же командой и той
   же проверкой, что переименование в боковом меню (`rename_channel` через
   `handleRenameTag` в `App.tsx`, `check_collection_name`), с теми же
   словами отказа (`collectionNameRefusal`). `Everything` и автор это простой
   текст: щелчок ничего не делает, подсветки и текстового курсора нет. При
-  скрытом меню название места стоит в ряду первым, а при открытой карточке
-  его нет ни в полном виде, ни в окне карточки (решение пользователя
+  скрытом меню название места стоит в ряду первым, а при открытом элементе
+  его нет ни в полном виде, ни в окне элемента (решение пользователя
   11.11.2026, DESIGN_SYSTEM.md, «Верхние ряды», «Одно название в ряду»).
   Название занимает ряд до соседа справа и кончается многоточием, только
   когда упирается в него (решение пользователя 15.11.2026), как имя
-  открытой карточки до её кнопок. Слот названия сжимается
+  открытого элемента до его кнопок. Слот названия сжимается
   (`flex h-full min-w-0 shrink`), а `MainSecondaryTopBar` не уже кнопок
   ленты: у него `min-w-min`, и слой `Grid / Graph` и `Display`
   (`data-main-secondary-main-layer`) стоит в его потоке с `pl-1`, остальные
@@ -1999,7 +1999,7 @@ Image media expansion:
   `useChromeDragGesture()`. Dropdown triggers use
   `useTopChromeTriggerInteraction()` so pointer drag never opens the dropdown
   and pointer-close does not leave a sticky focus-colored trigger. Names
-  renamed in place (`ChromeNameField`: the open card's file, the collection)
+  renamed in place (`ChromeNameField`: the open element's file, the collection)
   are not dragged.
 Следующее описание компактного меню сохранено как история проектирования.
 Флаг больше не применяется, а контрол удалён из настроек.
@@ -2017,27 +2017,27 @@ Image media expansion:
 - Compact Detail has no `All / Connected` control: the filter left every mode
   on 03.10.2026 and its code (`linkMode`, `SidebarLinkModeSwitch`,
   `DetailLinkModeTabs`) was removed on 07.10.2026. The Sidebar lists every
-  channel while a card is open. The `Channels:` label is omitted.
+  channel while an element is open. The `Channels:` label is omitted.
 - Compact Detail right top chrome layout after the Sidebar/search divider:
-  persistent clickable `TopCollectionSwitcher`, opened-card title, card
+  persistent clickable `TopCollectionSwitcher`, opened-element title, element
   overflow button, close button. The collection control must keep the normal
   dropdown behavior and stable DOM/layout identity across Detail open/close;
   plain text collection labels are forbidden.
 - Compact Detail controls inherit the same top-chrome drag contract. The
-  close button and the compact card overflow trigger are directly draggable
+  close button and the compact element overflow trigger are directly draggable
   via the shared threshold. `ElementMoreMenu` uses this behavior only
-  when explicitly rendered with top-chrome interaction enabled; regular card
-  menus keep ordinary card/menu pointer behavior.
+  when explicitly rendered with top-chrome interaction enabled; regular element
+  menus keep ordinary element/menu pointer behavior.
 - Compact Detail top chrome uses compact control spacing only: `px-3` root
   slots and `h-6 p-[2px]` segmented controls/buttons. The right-side `32px`
   content axis (`px-6` / `px-8`) is forbidden throughout this setting, including
   the main Grid state before any Detail is open. The far right edge still keeps
   compact inset (`pr-3`) so the close button never touches the window edge.
-- The gap between the visible collection pill and the card title is a single
-  compact slot. `TopCollectionSwitcher` owns the right-side `px-3`; the card
+- The gap between the visible collection pill and the element title is a single
+  compact slot. `TopCollectionSwitcher` owns the right-side `px-3`; the element
   title starts with `pl-0` and does not add a second left padding layer.
 - Compact Detail motion uses the existing Detail chrome animation language.
-  Detail-only controls (card title, overflow, close and
+  Detail-only controls (element title, overflow, close and
   their collapsed-sidebar separator) enter and exit with `opacity + translateY`
   using `detail-top-bar-enter` / `detail-top-bar-line-enter`. The top chrome
   background is not animated and remains `bg-chrome`; Detail-only controls use the
@@ -2046,21 +2046,21 @@ Image media expansion:
   Close starts the exit state synchronously in the close handler, before
   selected Detail state is cleared, so exit uses the same animated path as
   enter and does not jump to the normal top chrome.
-- Responsive priority in Compact Detail top chrome: card title shrinks first
+- Responsive priority in Compact Detail top chrome: element title shrinks first
   (`min-w-0 flex-1 truncate`), current collection switcher shrinks second
   through its own compact trigger constraints, Sidebar search shrinks third
   through its existing flex slot. Overflow and close stay
   non-shrinking and visible.
 - `Cmd+K` while Compact Detail top menu is active opens/toggles the compact
-  top overflow menu. `Cmd+L` keeps copying the opened card path. Closing Detail
+  top overflow menu. `Cmd+L` keeps copying the opened element path. Closing Detail
   returns the global top chrome to the normal main-page layout.
 - Desktop shortcut delivery идёт через native Tauri menu accelerators:
   `Cmd+F`/`Shift+Cmd+F` emit `surface-search-shortcut` (`main`/`sidebar`).
   DOM `keydown` остаётся browser/dev fallback и принимает physical
   `KeyboardEvent.code === "KeyF"` плюс Latin `key === "f"`.
 - `Cmd+K` открывает меню `More` активной строки выдачи Search Overlay, как у
-  карточки под указателем в ленте (06.10.2026, SPEC_SEARCH_OVERLAY.md,
-  «Команды строки»); в остальном он остаётся scoped shortcut для card/Detail
+  элемента под указателем в ленте (06.10.2026, SPEC_SEARCH_OVERLAY.md,
+  «Команды строки»); в остальном он остаётся scoped shortcut для element/Detail
   overflow menus.
 - Search Overlay вызывает `search_grid_elements` для непустого query и получает
   `SearchSnapshot`; обычный Grid и recent-режим используют `list_grid_elements`
@@ -2071,7 +2071,7 @@ Image media expansion:
 - Pagination may append only when its generation equals the currently rendered
   route generation. A newer page response invalidates the old route snapshot
   and restarts from offset zero; an older page response is discarded.
-- Grid receives `blocks`, `total_elements`, `has_more` and `generation` as one
+- Grid receives `elements`, `total_elements`, `has_more` and `generation` as one
   atomic IPC envelope. Preview batches update Grid only through a newer full
   snapshot; UI code never patches a ready manifest into rows from another
   generation.
@@ -2086,10 +2086,10 @@ Image media expansion:
   appending incompatible ranking generations.
   Frontend не знает, какой backend дал результат: FTS5, alias/transliteration,
   fuzzy или semantic. Разница видна только через `search_match.kind`.
-- Article-derived feed cards в search mode получают optional `search_match`,
-  включая social cards с media preview: title matches подсвечиваются в title,
+- Article-derived feed elements в search mode получают optional `search_match`,
+  включая social elements с media preview: title matches подсвечиваются в title,
   body matches заменяют обычный preview на 2-3 строки excerpt вокруг первого
-  совпадения. Author/URL matches являются searchable metadata: карточка
+  совпадения. Author/URL matches являются searchable metadata: элемент
   попадает в выдачу и ранжируется, но preview не заменяется, URL не
   раскрывается, `<mark>` не рисуется. Semantic-only matches заменяют preview
   на excerpt, но не рисуют fake `<mark>`, потому что `ranges` пустой.
@@ -2100,7 +2100,7 @@ Image media expansion:
 
 ### Detail (fullscreen overlay)
 
-Полноэкранный detail layer при клике на карточку:
+Полноэкранный detail layer при клике на элемент:
 - Занимает app content area: `absolute inset-0 z-10`
 - Не использует отдельный dim/blur overlay; это полноценный режим просмотра внутри приложения
 - Верхнее меню detail имеет фиксированную высоту `h-8`.
@@ -2111,14 +2111,14 @@ Image media expansion:
 - Внешний non-compact Detail chrome показывает filename/title в
   `font-mono text-sm text-muted-foreground`; справа находятся shared overflow
   menu (`ElementMoreMenu`) и close button. Filename это имя файла без папки
-  (`Шуховская башня.md`, не `Cards/Шуховская башня.md`); путь от корня
+  (`Шуховская башня.md`, не `Elements/Шуховская башня.md`); путь от корня
   пространства остаётся в подсказке `title`.
 - Между `⋯` и `×` этого ряда стоит кнопка «свернуть в окно» (`Minimize2`
   из lucide в `ViewToggleIcon`, тот же вариант `chrome` и размер
   `chrome-icon`, что у соседних кнопок), пока правой части хватает места
-  для окна карточки, при любом значении «Element view». Она ставит группе
-  «Element view» значение «Peek», как выбор в панели Display, и открытая
-  карточка сразу встаёт в своё окно. Пока правая часть уже 470 px, кнопки
+  для окна элемента, при любом значении «Element view». Она ставит группе
+  «Element view» значение «Peek», как выбор в панели Display, и открытый
+  элемент сразу встаёт в своё окно. Пока правая часть уже 470 px, кнопки
   нет (решения пользователя 30.10.2026;
   [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>),
   О1, О9, О16).
@@ -2138,23 +2138,23 @@ Image media expansion:
   transition; нижняя hairline живёт отдельным visual layer и анимируется
   отдельно от fill
 - Верхний chrome Detail анимируется по lifecycle самого Detail (`open` /
-  `closing`), но не по смене активного `block.slug`. При переходе между
-  открытыми карточками верхний chrome остаётся тем же DOM
+  `closing`), но не по смене активного `element.slug`. При переходе между
+  открытыми элементами верхний chrome остаётся тем же DOM
   subtree; меняются только filename/action data.
 - Sidebar link-editor chrome следует тому же правилу: при переходе между
-  открытыми карточками меняются linked channel rows, но `Channels: All /
+  открытыми элементами меняются linked channel rows, но `Channels: All /
   Connected` не сбрасывает entered-state и не переанимируется.
 - Двухслойный layout: scroll-слой (article content + невидимый rail spacer)
   и fixed-слой (метаданные). Оба слоя используют один Detail grid contract,
   чтобы article column, fixed metadata rail и invisible spacer сохраняли одну
   горизонтальную систему.
 - Панель не отнимает место у содержимого (решение пользователя 07.10.2026):
-  у содержимого открытой карточки есть полный размер, и рядом с панелью оно
+  у содержимого открытого элемента есть полный размер, и рядом с панелью оно
   всегда стоит в нём, никогда не сжимаясь из-за панели. Полный размер,
   место содержимого рядом с панелью и под ней, переход в мобильный вид и
-  рамка медиа описаны ниже, в разделе «Раскладка открытой карточки»
+  рамка медиа описаны ниже, в разделе «Раскладка открытого элемента»
   (правила Р1 по Р9, решения пользователя 16.10.2026).
-- Metadata card itself has `min-width: 240px`, so the `Source` / `Connect`
+- Metadata panel itself has `min-width: 240px`, so the `Source` / `Connect`
   action row cannot squeeze below its content minimum.
 - Article column не добавляет внутренний left guard: article body starts at
   the left edge of its bounded article column. Горизонтальную дистанцию до rail
@@ -2173,23 +2173,23 @@ Image media expansion:
 - Article content keeps a stable top inset (`pt-4`) even when duplicate
   author/title chrome is removed. The inset belongs to the article content
   wrapper; `ArticleBody` itself does not carry a compensating `mt-*` margin.
-- Статья открытой карточки рисуется конвейером чтения (реализация
+- Статья открытого элемента рисуется конвейером чтения (реализация
   18.10.2026, правила Ч0 по Ч14
   [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>)):
   `ArticleBody` в `Detail.tsx` держит выделение текста, действия медиа и
-  прыжок к блоку `^id` и рисует `ArticleMarkdown` из
+  прыжок к блоку Markdown `^id` и рисует `ArticleMarkdown` из
   `src/components/reading/`; картинки и видео тела он отдаёт ему своим
   элементом `ArticleBodyImage`, который берёт тело, медиа и действия из
   контекста, поэтому новое тело (после записи флажка задачи) не
   пересоздаёт статью. Корень статьи держит `data-article-body`,
   `data-content-font` и класс `mine-article` (стили `src/styles/article.css`).
-  Прыжок к блоку ждёт первых ответов по вставкам заметок (Ч11.4). Запись
-  флажка задачи отдаёт открытой карточке новую полную карточку
+  Прыжок к блоку Markdown ждёт первых ответов по вставкам заметок (Ч11.4). Запись
+  флажка задачи отдаёт открытому элементу новый полный элемент
   (`setFullElement`); отказ, после которого файл не тот, что видел читатель,
   перечитывает тело (`refreshFullElement`).
 - Метаданные справа (Geist Mono): AUDIO, WARNING, RESOLUTION, DATE, TYPE, SOURCE, AUTHOR
 - Metadata labels используют `text-sm leading-4 text-muted-foreground`;
-  значения — `text-sm leading-4 text-foreground`, matching feed-card text scale.
+  значения — `text-sm leading-4 text-foreground`, matching feed-element text scale.
 - `FILENAME`, `Rename…` и `TAGS` не рендерятся в metadata panel. Metadata
   table и action row живут в одной коробке `DetailPanelSection`:
   `overflow-hidden rounded-[var(--radius-element)] border border-border bg-card
@@ -2197,16 +2197,16 @@ Image media expansion:
   (DESIGN_SYSTEM.md, «Система отступов поверхностей», 08.10.2026): плашки
   (кнопки, свет строк) на 4 от рамки, их содержимое на 8 внутри, текст без
   плашки на 12. Metadata content `px-surface`: подписи и значения на 8 от
-  рамки, как текст карточки ленты (решение пользователя 08.10.2026); строки
+  рамки, как текст элемента ленты (решение пользователя 08.10.2026); строки
   `MetadataRow` рядами 32 (`py-plate`, текст по центру), разделитель на
   нижней кромке ряда от 8 до 8. Action row `m-surface gap-surface`: кнопки на
   8 от рамки и низа коробки, на 4 друг от друга и от последней строки. В row остаются только `Source` и `Connect`;
-  обе кнопки `flex-1` и занимают всю ширину карточки. Overflow menu остаётся в
-  верхнем chrome Detail, а не внутри metadata card.
-  `RELATED NOTES` это вторая такая же карточка ниже (решение пользователя
+  обе кнопки `flex-1` и занимают всю ширину коробки. Overflow menu остаётся в
+  верхнем chrome Detail, а не внутри metadata panel.
+  `RELATED NOTES` это вторая такая же коробка ниже (решение пользователя
   07.10.2026): обе рисует одна оболочка `DetailPanelSection`
   (`data-detail-panel-section`: рамка, радиус, `bg-card`, `min-width: 240px`),
-  зазор между карточками `--shell-rhythm`, 16 px, интервал оболочки (решения пользователя 08.10.2026 и 15.11.2026: Spacing трогает только ленту). Без связанных заметок второй карточки нет.
+  зазор между коробками `--shell-rhythm`, 16 px, интервал оболочки (решения пользователя 08.10.2026 и 15.11.2026: Spacing трогает только ленту). Без связанных заметок второй коробки нет.
 - Для `article` author не дублируется над body; в открытой странице author
   показывается только в metadata panel
 - `RELATED NOTES` is a derived note-graph view, not raw `Mine Related Notes`
@@ -2220,7 +2220,7 @@ Image media expansion:
   (`getFileName`, не видимый заголовок), за ним тусклым начало её текста
   (`preview_text` без повтора имени, `deriveSearchResultRow`). Своего фона и
   рамки у строки нет: она светится `state-active` только под указателем и
-  при фокусе клавиатуры. Подпись `Related notes` стоит внутри карточки
+  при фокусе клавиатуры. Подпись `Related notes` стоит внутри коробки
   сверху рядом 32 (`h-row px-surface`), её текст на 8 от рамки по
   горизонтали (как сведения, 08.10.2026) и на 12 сверху, вровень с левым
   краем миниатюр. Строки идут под ней без зазора, по 40
@@ -2233,26 +2233,26 @@ Image media expansion:
   `IndexedElement.thumb_format` подтверждает микропревью, дописывает
   `?m=<thumb_mtime>` против кеша и получает PNG `dark:invert`, как миниатюры
   бокового меню.
-  Под указателем строка показывает у правого края команды карточки ленты
+  Под указателем строка показывает у правого края команды элемента ленты
   (`ElementRowActions`): `More`, `Source` (только при безопасном адресе) и
   `Connect` у самого края. Действия те же, что у ленты и поиска: `Connect` через
   `onToggleTag` и `onCreateAndAssign`, `Rename…` и `Delete` открывают
-  диалоги App. Удаление заметки из строки не закрывает открытую карточку:
-  App закрывает её, только если удалена она сама. Открытое меню держит свою
-  строку и её свет; уход указателя, прокрутка панели и смена карточки прячут
+  диалоги App. Удаление заметки из строки не закрывает открытый элемент:
+  App закрывает его, только если удалён он сам. Открытое меню держит свою
+  строку и её свет; уход указателя, прокрутка панели и смена элемента прячут
   команды (SPEC_ELEMENT_STATES.md, С7.5). Закрытое меню
   не возвращает фокус на скрытую кнопку, фокус остаётся у страницы, и
-  клавиши открытой карточки работают. `⌘K` в открытой карточке открывает
-  меню самой карточки, поэтому подсказка `More` в строке его не называет.
+  клавиши открытого элемента работают. `⌘K` в открытом элементе открывает
+  меню самого элемента, поэтому подсказка `More` в строке его не называет.
   Нажатие на строку вне команд открывает заметку. Ссылка на заметку, которой
   нет (или ещё не загруженная), показывает одно имя тусклым и не нажимается.
-  Hover shows a read-only feed-style card preview in the one window the sidebar
+  Hover shows a read-only feed-style element preview in the one window the sidebar
   and the graph share (SPEC_ELEMENT_STATES.md, С7.11, user's decision 05.11.2026;
   `HoverPreviewWindow` in `src/lib/hoverPreviewWindow.ts`). It lives while the
   pointer goes over the rows, is keyed by row identity rather than base slug, and
   stands left of the panel, its centre on the current row's centre, 8 px off the app
   window's edges. The pointer's Y is no input: inside one row the window does not
-  move. Its card and its place change together, the place by one motion of the
+  move. Its element and its place change together, the place by one motion of the
   spring, and only for a new row in the attending mode (one threshold, 500 px/s,
   user's decision 05.11.2026). In the stacked view the row
   spans the column and neither side has room: the window then stands under the
@@ -2261,25 +2261,25 @@ Image media expansion:
   panel, or after `leaveGraceMs` over no row in the attending mode. While a row's
   menu is open the window stays closed. It is non-interactive
   (`pointer-events: none`), has no hover bridge, and does not show
-  `Source` / `Connect` / `More`. Its first appearance takes the shared card preview
+  `Source` / `Connect` / `More`. Its first appearance takes the shared element preview
   rule (`HoverPreviewOpener` in `src/lib/hoverPreviewTiming.ts`,
   SPEC_ELEMENT_STATES.md, С7.10): `500ms` cold open delay, then the attending mode, so
   a pointer passing over the rows opens nothing; `0ms` warm delay inside an `800ms`
   warm window counted from when a preview was last on screen. The association
-  blocks' rows share this.
+  sections' rows share this.
 - Article inline image hover preview is a separate, not-yet-implemented feature.
   It must not be added by copying the related-notes implementation. The required
   contract is: image wrapper gets the same button-like hover/focus outline
   (`outline-component-fill-hover`, `outline-1`, `-outline-offset-1`), preview
   opens below or above the image depending on available vertical space, and a
-  resolver maps `image src/mediaRef` to an existing extracted media block before
-  interactive card actions are shown. If no media block exists, only the image
-  hover outline is allowed; a fake card preview is not valid.
+  resolver maps `image src/mediaRef` to an existing extracted media element before
+  interactive element actions are shown. If no media element exists, only the image
+  hover outline is allowed; a fake element preview is not valid.
 - Open Detail must refresh its hydrated `IndexedElement` snapshot on
   `vault-refreshed`, so a newly added connector/link updates `RELATED NOTES`
   in-place without closing and reopening the page.
-- Блоки связей (с 07.10.2026, контракт
-  [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md), «Открытая карточка»):
+- Разделы связей (с 07.10.2026, контракт
+  [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md), «Открытый элемент»):
   под Related notes, в обоих видах (рядом и мобильном), каждая связь своей
   коробкой `DetailPanelSection`, той же, что у Related notes, подпись внутри.
   Порядок и предел строк задаёт бэкенд (`ELEMENT_ASSOCIATION_ORDER`,
@@ -2288,20 +2288,20 @@ Image media expansion:
   (кнопка: лента автора, подсказка `All elements by <автор>`), хост сайта
   текстом. Строки это общий список строк панели `PanelElementRows`, тот же, что
   у Related notes (`ElementRow`, команды под указателем, превью при
-  наведении); ключ строки содержит список, поэтому одна карточка в двух
-  списках это две строки. Блок показывает все строки группы сразу, до 200
+  наведении); ключ строки содержит список, поэтому один элемент в двух
+  списках это две строки. Раздел показывает все строки группы сразу, до 200
   (решение пользователя 08.10.2026); кнопок `Show all` и `Show N more` нет,
-  все карточки автора открывает его подпись. Данные читает `useElementAssociations` после загрузки полной
-  карточки (исключаются её Related notes), снова на `vault-refreshed`; ответ с
+  все элементы автора открывает его подпись. Данные читает `useElementAssociations` после загрузки полного
+  элемента (исключаются его Related notes), снова на `vault-refreshed`; ответ с
   поколением проекции меньше показанного отбрасывается. Ошибка чтения
-  блоков не рисует.
-- После успешного rename Detail продолжает показывать тот же блок уже под новым slug; visible title меняется только если изменился body H1 or legacy `frontmatter.title`, а filename-only surfaces используют новый `fallback_label`
+  разделов не рисует.
+- После успешного rename Detail продолжает показывать тот же элемент уже под новым slug; visible title меняется только если изменился body H1 or legacy `frontmatter.title`, а filename-only surfaces используют новый `fallback_label`
 - Markdown body H1 не полагается на prose-default sizes; Detail задаёт `text-lg leading-6 font-semibold` для `h1` и `text-base leading-5 font-semibold` для `h2-h6`, чтобы article typography не выходила за рамки дизайн-системы
 - Кнопка X справа вверху, Esc для закрытия. Escape не должен закрывать Detail,
   если событие принадлежит вложенному menu/listbox/input/contenteditable
   surface.
 - Стрелки внутри Detail остаются нативными для reading surface и не делают
-  линейную навигацию между блоками.
+  линейную навигацию между разделами.
 - Detail — plain div с `absolute inset-0 z-10` (не Radix Dialog), но с
   `role="dialog"` и accessible name по текущему filename.
 - Close Detail должен быть мгновенным для navigation state: `selectedElement`
@@ -2309,20 +2309,20 @@ Image media expansion:
   верхнего chrome доигрывается через отдельный closing snapshot без ожидания
   таймера пользователем
 
-#### Раскладка открытой карточки
+#### Раскладка открытого элемента
 
 Решения пользователя 16.10.2026 (PLAN.md, Phase 48) поверх решения
 07.10.2026 «панель не отнимает место у содержимого». Постоянные и чистые
 функции раскладки и рамки медиа лежат в `src/lib/detailLayout.ts`, их
 применяет `src/components/Detail.tsx`.
 
-- **Р1. Полный размер содержимого `W`.** Одно правило для любой карточки
-  (видов карточек нет, SPEC_ELEMENT_UNIFIED.md): колонка чтения `680px`
+- **Р1. Полный размер содержимого `W`.** Одно правило для любого элемента
+  (видов элементов нет, SPEC_ELEMENT_UNIFIED.md): колонка чтения `680px`
   (решение пользователя 16.10.2026: 680 вместо 768, как у Medium; шрифт
   статьи не меняется). Одна постоянная `DETAIL_CONTENT_MAX_WIDTH_PX` в
   `src/lib/detailLayout.ts`: за ней следуют ширина колонки, рамка одной
   картинки или одного видео, порог мобильного вида (Р3) и наибольшая
-  ширина карточек панели в мобильном виде (Р4). Если содержимое это одна
+  ширина коробок панели в мобильном виде (Р4). Если содержимое это одна
   картинка или одно видео без текста под ним и запись знает его размер
   `w × h`, то `W` это ширина его рамки (Р6), когда она меньше колонки:
   `min(680, w, 0.85 × высота окна × w / h)`. Когда оригинал одной картинки
@@ -2334,14 +2334,14 @@ Image media expansion:
   внутри неё узнаёт размер при загрузке (Р6).
 - **Р2. Рядом с панелью** (решение пользователя 16.10.2026): содержимое
   всегда стоит по центру свободного места между боковым меню (левым краем
-  открытой карточки) и колонкой панели. Сетка `grid w-full` с колонками
+  открытого элемента) и колонкой панели. Сетка `grid w-full` с колонками
   `minmax(pad,1fr) | W | minmax(pad,1fr) | 321px + 2 × pad`, где `pad` это
   `--element-content-pad`: две гибкие колонки по бокам содержимого всегда
   равны, каждая `(ширина - W - 321 - 2 × pad) / 2`, а колонка панели
   постоянна: слева вертикальная линия `--border` 1 px на всю высоту под
   верхним рядом, затем `pad`, панель `20rem` (`320px`) и `pad` до правого
   края; колонка залита фоном бокового меню `--sidebar` (решения
-  пользователя 24.10.2026), в полном виде и в окне карточки
+  пользователя 24.10.2026), в полном виде и в окне элемента
   ([SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О7). Колонка содержимого
   своих боковых отступов не добавляет; содержимое уже `W` (видео в колонке
   чтения, файл без превью) стоит по центру колонки, поэтому тоже по центру
@@ -2364,14 +2364,14 @@ Image media expansion:
   `grid-cols-[var(--element-content-pad)_minmax(0,1fr)_var(--element-content-pad)]`.
   Содержимое по центру шириной `W`, а в узком окне по ширине между
   отступами. Под ним с отступом `mt-[var(--element-content-pad)]` горизонтальная
-  линия `--border` во всю ширину открытой карточки, ниже полоса до низа
-  карточки, залитая `--sidebar`, как колонка панели в Р2
-  (решение пользователя 24.10.2026). В полосе в `pad` под линией карточки
-  панели (сведения с кнопками, Related notes, блоки связей) по центру и не
+  линия `--border` во всю ширину открытого элемента, ниже полоса до низа
+  элемента, залитая `--sidebar`, как колонка панели в Р2
+  (решение пользователя 24.10.2026). В полосе в `pad` под линией элемента
+  панели (сведения с кнопками, Related notes, разделы связей) по центру и не
   шире колонки чтения `680` (решения пользователя 16.10.2026, включая 680
   вместо 768): та же одна постоянная `DETAIL_CONTENT_MAX_WIDTH_PX`, что у
   колонки содержимого, независимо от ширины статьи или картинки. В окне,
-  где между боковыми отступами `pad` меньше `680`, карточки панели на всю
+  где между боковыми отступами `pad` меньше `680`, коробки панели на всю
   ширину между ними, как прежде. Неподвижного слоя панели в мобильном виде нет, прокрутка
   одна, вертикальная.
 - **Р5. Медиа в теле статьи и поста** (решение пользователя 16.10.2026):
@@ -2385,22 +2385,22 @@ Image media expansion:
   перенос, в чтении и в редакторе (SPEC_READING_MODE.md, Ч15;
   SPEC_EDITING.md, Л8.6).
 - **Р6. Рамка медиа** (решение пользователя 16.10.2026): одна рамка для
-  картинки и видео открытой карточки (`DetailMediaFrame`,
+  картинки и видео открытого элемента (`DetailMediaFrame`,
   `detailMediaFrameStyle`), коробка элемента всегда равна нарисованному
   кадру: без полос по краям, родные кнопки видео не шире кадра. При
   известном размере `w × h` рамка берёт `width: min(w px, предел × w / h)`,
   `max-width: 100%` и `aspect-ratio: w / h`, картинка или видео внутри
   `absolute inset-0 size-full object-contain`. Размер даёт запись: у
-  картинки карточки `width` и `height` записи, иначе манифест превью; у
+  картинки элемента `width` и `height` записи, иначе манифест превью; у
   видео его плитка в манифесте, иначе `width` и `height` записи, когда это
-  файл карточки; у картинки и видео в теле их плитка. Без размера рамку
+  файл элемента; у картинки и видео в теле их плитка. Без размера рамку
   задаёт первая загруженная версия (`naturalWidth` картинки, `videoWidth`
   из метаданных видео) и держит её до смены источника. Загрузка картинки
   рамку не меняет (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Развёрнутое
   изображение»), кроме неверного размера ниже. У видео пропорция самого
   файла важнее записи: если метаданные видео дают пропорцию, отличную от
   записи больше чем на 1 % (видео телефона с поворотом), рамка берёт
-  размер видео. Так стоят видео карточки видео, видео в теле статьи и
+  размер видео. Так стоят видео элемента видео, видео в теле статьи и
   поста и первое видео статьи над текстом. У картинки так же (решение
   пользователя 16.10.2026): если пропорция загруженного оригинала
   (`naturalWidth × naturalHeight`) отличается от пропорции рамки больше
@@ -2413,53 +2413,53 @@ Image media expansion:
   читалась бы иной. Ширина рамки, предел высоты (Р7), центровка и кнопки
   следуют исправленной рамке, у одной картинки за ней следует и `W` (Р1).
   Картинка с верной записью (в пределах 1 %) не сдвигается. Правило одно для
-  каждой картинки в рамке: картинка карточки, картинки в теле и картинка
+  каждой картинки в рамке: картинка элемента, картинки в теле и картинка
   страницы у ссылки (Р9).
 - **Р7. Предел высоты** (решение пользователя 16.10.2026: предел
-  остаётся): картинка и видео открытой карточки не выше `85 %` высоты
+  остаётся): картинка и видео открытого элемента не выше `85 %` высоты
   окна. Одна постоянная `DETAIL_MEDIA_MAX_HEIGHT_VH = 85` в
   `src/lib/detailLayout.ts`: из неё считается `W` (Р1), и она же стоит на
-  корне открытой карточки переменной `--detail-media-max-height: 85vh`,
+  корне открытого элемента переменной `--detail-media-max-height: 85vh`,
   которой пользуются рамка медиа (Р6) и рамка действий медиа
   (`MediaAssetActionFrame`). Своих `85vh` у элементов нет.
 - **Р8. Своя прокрутка колонки панели** (решение пользователя 16.10.2026):
-  рядом с содержимым карточки панели, которые выше видимой области,
+  рядом с содержимым, коробки панели, которые выше видимой области,
   достижимы все до последней. Прежде колонка панели росла до высоты своих
-  карточек, а неподвижный слой с `overflow-hidden` обрезал её низ, поэтому
-  её `overflow-y-auto` не прокручивал ничего и нижние карточки были
+  коробок, а неподвижный слой с `overflow-hidden` обрезал её низ, поэтому
+  её `overflow-y-auto` не прокручивал ничего и нижние коробки были
   недостижимы. Колонка прокручивается сама, а не вместе со страницей:
   содержимое прокручивается в своём слое (`data-detail-scroll`), а панель
   стоит в неподвижном слое и не уезжает при чтении (двухслойная
   раскладка выше). Прокрутка вместе со страницей увела бы сведения и
   кнопки от читателя, пока он листает статью, и отменила бы этот слой.
-  Сетка неподвижного слоя в одну строку высотой открытой карточки (`h-full`,
+  Сетка неподвижного слоя в одну строку высотой открытого элемента (`h-full`,
   `grid-rows-[minmax(0,1fr)]`), колонки прежние (`detailRailGridTemplate`).
   Прокрутка панели (`data-metadata-scroll`) в колонке
-  `data-detail-panel-column` по высоте своих карточек с отступами, но не
-  выше открытой карточки; под короткой панелью колёсико по-прежнему
+  `data-detail-panel-column` по высоте своих коробок с отступами, но не
+  выше открытого элемента; под короткой панелью колёсико по-прежнему
   прокручивает содержимое. Отступы лежат внутри прокрутки, как у
   содержимого: сверху и снизу `pad`. С 25.11.2026 нижний запас под колонкой
   текста, под панелью сбоку и под панелью под текстом равен верхнему отступу
   того же содержимого, `pad` (16 px), а не 80 px (`pb-20`): под последней
   панелью оставалась пустота (решение пользователя 25.11.2026). Поэтому
-  карточки уходят под верхний хром, как статья, а последняя не упирается в
+  коробки уходят под верхний хром, как статья, а последняя не упирается в
   нижний край.
 - **Р9. Картинка страницы у ссылки** (решение пользователя 16.10.2026):
   превью ссылки, картинка страницы над её заголовком и описанием, стоит в
-  той же одной рамке медиа, что картинка карточки (Р6): в своей пропорции,
+  той же одной рамке медиа, что картинка элемента (Р6): в своей пропорции,
   без серых полос, шириной `min(w px, предел × w / h)` и не шире колонки,
   не выше предела (Р7), по центру колонки (`data-detail-link-picture`,
-  `flex justify-center`). Размер берётся так же, как у картинки карточки:
+  `flex justify-center`). Размер берётся так же, как у картинки элемента:
   `width` и `height` записи, иначе манифест превью, без них первая
   загруженная версия; неверный размер записи правит оригинал (Р6).
   Прежняя коробка `16:9` (`aspect-video bg-accent`) снята, а с ней серые
-  поля по бокам картинки другой пропорции. Карточка ссылки и карточка
-  медиа, которая показывает ссылку, рисуют её одним кодом
+  поля по бокам картинки другой пропорции. Элемент ссылки и элемент
+  медиа, который показывает ссылку, рисуют её одним кодом
   (`DetailLinkPage`, `DetailLinkPicture` в `src/components/Detail.tsx`).
   Ссылка держит колонку `680` (Р1), заголовок и описание под картинкой
   прежние. Картинка, которая не загрузилась, уходит вместе с рамкой и
   кнопками, как прежде уходила сама картинка. Картинка страницы это превью
-  из кеша, а не медиафайл карточки, поэтому из кнопок медиа у неё ⤢ и
+  из кеша, а не медиафайл элемента, поэтому из кнопок медиа у неё ⤢ и
   открытие по щелчку в просмотре изображения; меню ⋯, меню правого щелчка,
   перетаскивания и Copy Media в просмотре у неё нет
   (SPEC_MEDIA_ASSET_ACTIONS.md, «Картинка страницы у ссылки»).
@@ -2472,7 +2472,7 @@ Image media expansion:
   и одного видео, колонка `680`, панель в мобильном виде не шире `680` и
   при узкой картинке, своя прокрутка панели с отступами и полосой, рамка
   видео; картинка страницы у ссылки в рамке своей пропорции без коробки
-  `16:9` у обеих карточек, её размер при загрузке, ⤢ и щелчок в просмотр
+  `16:9` у обоих элементов, её размер при загрузке, ⤢ и щелчок в просмотр
   без меню ⋯, уход при ошибке загрузки; запись `1077 × 1500` при оригинале
   `1920 × 1080` даёт рамку `16:9` и `W` колонки, запись в пределах 1 %
   рамку не меняет), `src/components/ImagePreviewOverlay.test.tsx`
@@ -2480,11 +2480,11 @@ Image media expansion:
   `bun run test:detail-image-geometry` (Chromium без окна, боковое
   меню 240: статья рядом с панелью на 1600 и 1336, мобильный вид на 1335 и
   900, содержимое по центру между боковым меню и панелью, переход в
-  мобильный вид при полях `pad`, карточки панели в мобильном виде шириной
+  мобильный вид при полях `pad`, коробки панели в мобильном виде шириной
   `680` по центру на 1335, 1199 и 1038 и на всю ширину между отступами на
   900, медиа в теле по центру колонки, коробка видео равна его рамке,
-  колонка панели в окне 1600 × 400 высотой с открытую карточку
-  прокручивается колёсиком до последней карточки, картинка страницы у
+  колонка панели в окне 1600 × 400 высотой с открытый элемент
+  прокручивается колёсиком до последней коробки, картинка страницы у
   ссылки `400 × 300` в своей рамке по центру колонки `680` с ⤢ в её углу и
   заголовком под ней, запись `1077 × 1500` при файле `1920 × 1080`: рамка
   `16:9` шириной `680` по центру рядом с панелью и кнопки в углу картинки).
@@ -2532,20 +2532,20 @@ Image media expansion:
   `Cmd`/`Ctrl`/`Alt` + `ArrowDown`/`ArrowUp`/`Enter`/`Space` считаются
   глобальными/системными shortcut candidates, а не keyboard-командой trigger.
   Поэтому `Cmd+ArrowDown` на главной странице не может открыть случайное
-  card overflow menu, даже если DOM focus остался на скрытой кнопке `…`.
+  element overflow menu, даже если DOM focus остался на скрытой кнопке `…`.
 
 #### Grid (экран коллекции)
-- Стрелки (4 направления) — перемещение фокуса между карточками
+- Стрелки (4 направления) — перемещение фокуса между элементами
 - Grid владеет `focusedSlug`; App только передаёт `keyboardNavigationDisabled`
   и restore-сигнал `restoreFocusSlug` + `restoreFocusSequence` после закрытия Detail.
-- Визуальная навигация идёт по `layout.positions`, а не по DOM. Ближайшая
-  карточка в направлении стрелки выбирается по функции
+- Визуальная навигация идёт по `layout.positions`, а не по DOM. Ближайший
+  элемент в направлении стрелки выбирается по функции
   `primaryAxis + 3 × crossAxis`.
-- Первое нажатие стрелки выбирает первую реально видимую committed-card в
+- Первое нажатие стрелки выбирает первую реально видимый committed-element в
   текущем viewport, не первый элемент коллекции.
 - Если пользователь вручную проскроллил ленту и текущий `focusedSlug` оказался
   вне текущего viewport, следующее нажатие стрелки сначала ресинхронизирует
-  фокус на первую видимую committed-card текущего viewport и не продолжает
+  фокус на первый видимый committed-element текущего viewport и не продолжает
   навигацию от старой offscreen-позиции.
 - У ленты один interaction owner: `keyboard` или `pointer`. Arrow navigation
   переводит Grid в `keyboard` mode: keyboard focus/badge/media wash включены,
@@ -2554,45 +2554,45 @@ Image media expansion:
   движение pointer с новыми координатами переводит Grid обратно в `pointer`
   mode. Pointer events с теми же координатами, включая первый stationary
   `pointermove` после keyboard-scroll, игнорируются.
-- Меню `…`, открытое через focused-card `Cmd+K`, создаёт отдельный pinned
-  anchor visual state: пока menu open, исходная карточка сохраняет
+- Меню `…`, открытое через focused-element `Cmd+K`, создаёт отдельный pinned
+  anchor visual state: пока menu open, исходный элемент сохраняет
   `data-feed-grid-item-focused`, `⌘K` badge, frame focus и graphic wash даже
   если pointer уже вернул Grid в `pointer` mode. Это не второй interaction
-  owner: pointer hover продолжает работать на других карточках. На pinned
+  owner: pointer hover продолжает работать на других элементах. На pinned
   anchor `ElementHoverMenu.hoverEnabled=false`, поэтому bottom hover actions не
   появляются и под открытым menu ничего не меняет layout/opacity. Pin снимается
   при закрытии этого keyboard-opened menu.
-- Enter — открыть выделенную карточку в Detail
+- Enter — открыть выделенный элемент в Detail
 - Esc — сбросить фокус
 - Выделение: GridItem получает `data-feed-grid-item-focused="true"`, а
-  существующий Card frame меняет border color на тот же token, что sidebar
+  существующий element frame меняет border color на тот же token, что sidebar
   focus seam — `var(--border-accent)` — с тем же `180ms cubic-bezier(0.22, 1,
-  0.36, 1)` transition. Это не card-frame overlay, не extra line, не ring/glow
-  и не `foreground` border. Card не получает focus props/classes.
+  0.36, 1)` transition. Это не element-frame overlay, не extra line, не ring/glow
+  и не `foreground` border. `FeedElement` не получает focus props/classes.
 - Графические surface внутри focused GridItem получают дополнительный
   `data-element-graphic-surface::after` wash: в light theme `oklch(0 0 0 / 14%)`,
   в dark theme `oklch(1 0 0 / 18%)`. Состояние применяется только к реальным
-  media/preview slots; текстовые карточки не меняются.
-- Карточка в клавиатурном фокусе показывает значок `data-feed-grid-action-badge`
+  media/preview slots; текстовые элементы не меняются.
+- Элемент в клавиатурном фокусе показывает значок `data-feed-grid-action-badge`
   с текстом `⌘K` последним в верхнем правом ряду `data-element-top-row` (`absolute
   right-2 top-2`, `gap-1`), `Source` и `More` в клавиатурном режиме скрыты (решения
   пользователя 05.11.2026; SPEC_ELEMENT_STATES.md, С8.5, С8.8). Значок рендерится только в Grid keyboard
   focus mode, не от pointer hover, не перехватывает pointer events и использует
   interface radius `rounded-1` (3px). Меню `Cmd+K` выходит из него (`plateOf` у
-  `DropdownMenuContent`, `cardMenuBadgeOf`).
+  `DropdownMenuContent`, `ElementMenuBadge`).
 - `Cmd+K` — scoped Grid shortcut: если Grid keyboard focus активен и focused
-  committed-card видна в текущем viewport, Grid показывает/pin-ит top-right
-  `…` action button и toggles overflow menu этой карточки: первое нажатие
+  committed-element виден в текущем viewport, Grid показывает/pin-ит top-right
+  `…` action button и toggles overflow menu этого элемента: первое нажатие
   открывает, повторное закрывает. Нижний hover action row (`Source` /
   `Connect`) при этом не появляется и не pin-ится; он остаётся только pointer
   hover / interactive hover-action affordance. Если Grid focus отсутствует,
-  focused card невалидна/offscreen или открыт Detail/dialog/menu, `Cmd+K` не
+  focused element невалидна/offscreen или открыт Detail/dialog/menu, `Cmd+K` не
   открывает глобальный Search, потому что такого surface больше нет.
 - Автоподскрол идёт по `layout.positions` и scroll container, без
   `scrollIntoView`/DOM lookup.
-- При закрытии Detail фокус возвращается на последнюю просмотренную карточку
+- При закрытии Detail фокус возвращается на последний просмотренный элемент
   по slug, только если лента в режиме клавиатуры (`feedInteractionMode`
-  `keyboard`). Карточка, открытая и закрытая указателем, садится без
+  `keyboard`). Элемент, открытый и закрытый указателем, садится без
   подсветки (решение пользователя 26.10.2026).
 
 #### Grid Group Selection
@@ -2600,13 +2600,13 @@ Image media expansion:
 Полный контракт группового выделения и batch actions живёт в
 [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md). Кратко:
 
-- `Cmd+click` and `Shift+click` both toggle only the clicked committed card
+- `Cmd+click` and `Shift+click` both toggle only the clicked committed element
   without opening Detail.
-- While group selection is active, plain card click also toggles the clicked
-  card and does not open Detail.
+- While group selection is active, plain element click also toggles the clicked
+  element and does not open Detail.
 - Empty-area pointer drag renders a marquee rectangle and selects every
-  committed card whose `layout.positions` rectangle intersects it.
-- Grid owns `selectedSlugs` and transient `marqueeSelection`; Card receives
+  committed element whose `layout.positions` rectangle intersects it.
+- Grid owns `selectedSlugs` and transient `marqueeSelection`; `FeedElement` receives
   only derived visual state.
 - Starting group selection deactivates empty main search state; non-empty
   query/filter remains active.
@@ -2614,24 +2614,24 @@ Image media expansion:
   `--border`, no radius.
 - Selected GridItem renders `data-feed-grid-item-selected="true"` and an
   individual monochrome external selection frame: `2px` black/white frame with
-  a `1px` gap outside the card and no corner radius.
-- While one or more cards are selected, Grid suppresses ElementHoverMenu hover
-  affordances for every feed card. Hidden hover action layers stay
+  a `1px` gap outside the element and no corner radius.
+- While one or more elements are selected, Grid suppresses ElementHoverMenu hover
+  affordances for every feed element. Hidden hover action layers stay
   non-interactive.
 - Keyboard batch selection is fully usable from Grid focus: `Shift+Enter`
-  toggles the focused card, and once selection exists plain `Enter` toggles the
-  focused card instead of opening Detail. Keyboard mode uses Grid `focusedSlug`
-  as the source of truth and ignores stale DOM focus on another card. Pointer
-  mode can still toggle a committed pointer-hovered or DOM-focused feed card.
-  `Enter` must not fall through to Card activation. The macOS `Delete` key
+  toggles the focused element, and once selection exists plain `Enter` toggles the
+  focused element instead of opening Detail. Keyboard mode uses Grid `focusedSlug`
+  as the source of truth and ignores stale DOM focus on another element. Pointer
+  mode can still toggle a committed pointer-hovered or DOM-focused feed element.
+  `Enter` must not fall through to `FeedElement` activation. The macOS `Delete` key
   (`⌫`, DOM `Backspace`) goes through `requestDeleteSelection()`, as every
   `Delete` of the selection: один выделенный элемент открывает `Delete
   element?`, два и более общее окно группового удаления (раздел «Delete
   confirmation»). `Cmd+K` opens a contextual
-  batch menu anchored to the focused card's top-right overflow action; the menu
+  batch menu anchored to the focused element's top-right overflow action; the menu
   contains a muted selected-count header plus `Connect`, collection-scoped
-  `Disconnect` outside Everything, `Merge` when at least two cards are
-  selected, and `Delete`. Its icon policy matches the card menu: icon only for
+  `Disconnect` outside Everything, `Merge` when at least two elements are
+  selected, and `Delete`. Its icon policy matches the element menu: icon only for
   `Connect`, empty leading slots for `Disconnect`, `Merge` and `Delete`. The
   menu shell takes the `action` width role (`240px`) and its `Connect`
   submenu the `search` role (`300px`) (11.10.2026; DESIGN_SYSTEM.md,
@@ -2646,7 +2646,7 @@ Image media expansion:
   оно доходит до `Grid / Graph` (решение пользователя 15.11.2026).
   Выделением и всеми обработчиками владеет Grid: он переносит команды в слот
   ряда через `createPortal`, без слота (в модульных тестах) команды стоят на
-  месте; слот смонтирован всегда, а на время перетаскивания карточек команд
+  месте; слот смонтирован всегда, а на время перетаскивания элементов команд
   нет. Слева счётчик `{n} element(s) selected` (`selectedElementCountLabel`,
   `font-mono text-sm text-muted-foreground`), при сужении ряда он обрезается
   первым; справа в одной `ChromeActions` (`data-feed-selection-actions`)
@@ -2658,50 +2658,50 @@ Image media expansion:
   удаления показывает окно удаления.
 - `Merge` opens the reorder-first dialog from
   [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md). The dialog reuses the shared
-  card-reference row (`ElementReferenceRow`), lets the user reorder
-  selected cards by a drag handle, and commits through one backend
+  element-reference row (`ElementReferenceRow`), lets the user reorder
+  selected elements by a drag handle, and commits through one backend
   `mergeElements(orderedSlugs)` command. Frontend must not implement merge as
   create-plus-N-deletes.
-- Batch Delete opens a plan-first destructive dialog equivalent to single-card
+- Batch Delete opens a plan-first destructive dialog equivalent to single-element
   deletion. It calls `prepareDeleteElements(selectedSlugs)`, shows eligible
   unused media when present, offers `Keep media` and `Delete`, and commits
   through one backend `deleteElements` command. Media still referenced by
-  non-selected cards/notes is never offered for deletion. Точки входа, одно
+  non-selected elements/notes is never offered for deletion. Точки входа, одно
   окно у Grid и ход пакета в окне: раздел «Delete confirmation».
-- Selection clears on plain empty-Grid click, route/channel change, plain card
+- Selection clears on plain empty-Grid click, route/channel change, plain element
   opening and any App-level Detail open from Sidebar/related surfaces.
-- After single-card or batch card deletion, Grid preserves the approximate
-  viewport by anchoring to a surviving card from the previous
-  `layout.positions` and restoring that card's viewport offset after the new
+- After single-element or batch element deletion, Grid preserves the approximate
+  viewport by anchoring to a surviving element from the previous
+  `layout.positions` and restoring that element's viewport offset after the new
   masonry generation is committed. Delete reflow must not be driven by the old
   absolute `scrollTop`, and stale keyboard focus must not autoscroll over the
   pending delete anchor.
-- Dragging a selected card creates a group block drag: draggable data carries
+- Dragging a selected element creates a group element drag: draggable data carries
   every selected slug, App applies channel drops to all dragged slugs, and
   DragOverlay renders a macOS-style `data-feed-drag-stack` preview capped at
-  four visible real frozen card-preview layers. The front layer is not
+  four visible real frozen element-preview layers. The front layer is not
   transformed; back layers use only integer `translate3d(...)` and small
   `rotate(...)`; `scale(...)` is forbidden. If selected count exceeds the
   visible cap, the preview shows a count badge while the payload still carries
-  every slug. Dragging a non-selected card while selection exists is a
-  single-card drag and clears the old selection on drag start.
+  every slug. Dragging a non-selected element while selection exists is a
+  single-element drag and clears the old selection on drag start.
 
 #### Detail
 - Escape закрывает Detail, кроме случаев, когда keyboard event уже
   defaultPrevented или пришёл из вложенного menu/listbox/input/contenteditable.
 - Стрелки не перехватываются: чтение статьи не должно случайно переключать
-  карточки.
+  элементы.
 - `Cmd+L` при открытом Detail копирует абсолютный путь к текущему `.md` файлу
-  карточки (`<vault>/<slug>.md`).
+  элемента (`<vault>/<slug>.md`).
 - `Cmd+K` внутри открытого Detail toggles верхнее `…` меню classic top bar:
-  первое нажатие открывает card overflow menu, повторное закрывает. Shortcut
+  первое нажатие открывает element overflow menu, повторное закрывает. Shortcut
   не срабатывает внутри nested dialog / image preview overlay.
 - Остальные модификаторы (Cmd/Alt/Ctrl) пропускаются — Detail не перехватывает
   системные/browser shortcuts.
 
 #### Переключение каналов
 - Opt+Cmd+Up/Down — навигация по `orderedTags` (All → каналы по порядку). При
-  открытой карточке она закрывается, и канал переключается: карточка
+  открытом элементе она закрывается, и канал переключается: элемент
   принадлежит покидаемому каналу. Detail — полноэкранный просмотрщик внутри того
   же маршрута, а не модальное окно, владеющее клавиатурой, и стрелки он не
   перехватывает. Шорткат по-прежнему молчит в полях ввода, меню, списках и
@@ -2746,6 +2746,6 @@ const mediaUrl = convertFileSrc(vaultPath + "/" + mediaFile);
 2. IPC layer (`src/lib/commands.ts`)
 3. VaultPicker — экран выбора vault
 4. Layout + Sidebar — навигация
-5. Grid + Card — сетка карточек
+5. Grid + FeedElement — сетка элементов
 6. Detail — lightbox
 7. Доработки: drag-and-drop, горячие клавиши, анимации

@@ -51,24 +51,24 @@ async function waitForLiveViewport(page) {
 async function inspectViewport(page) {
   return page.locator("[data-grid-scroll]").evaluate((scrollElement) => {
     const scrollRect = scrollElement.getBoundingClientRect();
-    const cards = Array.from(
+    const items = Array.from(
       scrollElement.querySelectorAll('[data-feed-grid-item-live="true"]'),
     ).filter((node) => {
       const rect = node.getBoundingClientRect();
       return rect.bottom >= scrollRect.top && rect.top <= scrollRect.bottom;
     });
     const emptySlugs = [];
-    for (const card of cards) {
-      const text = card.textContent?.trim() ?? "";
-      const hasGraphic = card.querySelector("[data-element-graphic-surface]") !== null;
+    for (const item of items) {
+      const text = item.textContent?.trim() ?? "";
+      const hasGraphic = item.querySelector("[data-element-graphic-surface]") !== null;
       if (text.length === 0 && !hasGraphic) {
-        emptySlugs.push(card.getAttribute("data-feed-grid-item-slug") ?? "unknown");
+        emptySlugs.push(item.getAttribute("data-feed-grid-item-slug") ?? "unknown");
       }
     }
     return {
-      liveElements: cards.length,
+      liveElements: items.length,
       emptySlugs,
-      order: cards.map((card) => card.getAttribute("data-feed-grid-item-slug") ?? "unknown"),
+      order: items.map((item) => item.getAttribute("data-feed-grid-item-slug") ?? "unknown"),
       blankViewportRisk: window.__MINE_FEED_SCROLL_DEBUG__?.viewport?.blankViewportRisk ?? null,
     };
   });
@@ -109,7 +109,7 @@ function respondWithColdSpace(url, response) {
     response.writeHead(200, { "Content-Type": ASSET_TYPES[extname(path).toLowerCase()] ?? "image/jpeg" });
     response.end(bytes);
   } catch {
-    // A preview that is not made yet: the page shows the card without it.
+    // A preview that is not made yet: the page shows the element without it.
     response.writeHead(404);
     response.end();
   }

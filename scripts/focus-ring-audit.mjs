@@ -6,19 +6,19 @@
 // the user agent's `outline-style: auto` ring. The audit plays the presses
 // that leave focus on an element and the key after them, then focuses every
 // focusable element after a key in each state of the window, and fails on any
-// computed `auto` outline. It also plays a card's More button under a real
+// computed `auto` outline. It also plays an element's More button under a real
 // pointer: no ring of its own after a press, and the hover back under the still
 // pointer when the menu closes. The full App runs on a Tauri mock. Starts and
 // stops its own Vite.
 //
-// An open card with its YouTube source in the player, above an article with a
+// An open element with its YouTube source in the player, above an article with a
 // link and a picture, in the editor and in reading (21.11.2026): the ways a
 // person leaves the focus somewhere in it, each followed by a key, and every
 // focusable element of it after a key. The player's frame, its source video
 // menu closed by Escape or a press beside it, on the page and in the menu
 // window; a picture's right click menu and its ellipsis menu closed the same
 // ways, Copy Media and Create Element that close them; text selected in the
-// article and copied; the card opened from the feed by a press and by keys.
+// article and copied; the element opened from the feed by a press and by keys.
 // Last, that a ring none of these ways shows is named in Mine's log
 // (src/lib/focusRingLog.ts).
 import assert from "node:assert/strict";
@@ -52,7 +52,7 @@ const NOTE_BODY = [
   "",
 ].join("\n");
 
-/** The article of the card with a YouTube source: a paragraph, a link, a
+/** The article of the element with a YouTube source: a paragraph, a link, a
  *  picture of the space and text under it. */
 const SOURCE_BODY = [
   "A paragraph of the article above its picture, with words to select.",
@@ -69,36 +69,36 @@ const SOURCE_BODY = [
 const PLAYER_PAGE = "<!doctype html><html><body style='margin:0;background:#000;color:#fff;font:14px sans-serif'><p>This video is unavailable</p><a href='https://www.youtube.com/'>Watch on YouTube</a></body></html>";
 
 /** The Tauri bridge the App boots on: a space of notes, links and pictures.
- *  `source` gives card 1 a YouTube source and `SOURCE_BODY`; `readOnly`
+ *  `source` gives element 1 a YouTube source and `SOURCE_BODY`; `readOnly`
  *  refuses the editor, so the article stays in reading (SPEC_EDITING.md,
  *  Л2.8); `menuWindow` has menus open in the menu window. */
 function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow = false }) {
-  const card = (i) => {
+  const makeElement = (i) => {
     const kind = i % 3 === 1 ? "note" : i % 3 === 2 ? "link" : "image";
     return {
       id: i, slug: `element-${i}`, frontmatter_type: kind === "note" ? "article" : kind,
       element_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
-      title: `Card ${i}`, display_title: `Card ${i}`, fallback_label: `Card ${i}`,
+      title: `Element ${i}`, display_title: `Element ${i}`, fallback_label: `Element ${i}`,
       content_heading: null, description: null,
       url: kind === "link" ? `https://example.com/${i}` : null,
       media_file: kind === "image" ? `Media/picture-${i}.svg` : null,
       thumbnail: null, saved_at: "2026-10-18T14:23:24Z", source: null,
       width: kind === "image" ? 800 : null, height: kind === "image" ? 600 : null,
-      author: kind === "link" ? "Author" : null, preview_text: `Some text of card ${i}`,
+      author: kind === "link" ? "Author" : null, preview_text: `Some text of element ${i}`,
       first_image: null, media_urls: null, media_dimensions: null, preview_manifest: null,
       feed_playback: null, thumb_format: null, thumb_mtime: 0, related_notes: [], origin: null,
       index_warning: null, tags: ["Inbox"], collections: ["Inbox"],
       body: kind === "note" ? noteBody : "", body_hash: `h${i}`,
     };
   };
-  const withSource = (block) => (sourceBody !== null && block.id === 1
-    ? { ...block, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", body: sourceBody }
-    : block);
-  const blocks = Array.from({ length: 24 }, (_, i) => withSource(card(i + 1)));
-  const find = (args) => blocks.find((b) => b.slug === args?.slug) ?? blocks[0];
+  const withSource = (element) => (sourceBody !== null && element.id === 1
+    ? { ...element, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", body: sourceBody }
+    : element);
+  const elements = Array.from({ length: 24 }, (_, i) => withSource(makeElement(i + 1)));
+  const find = (args) => elements.find((b) => b.slug === args?.slug) ?? elements[0];
   const answers = {
     get_vault_path: "/vault",
-    open_vault: { indexed: blocks.length, derived_store_ready: true, thumbs_root: "/thumbs" },
+    open_vault: { indexed: elements.length, derived_store_ready: true, thumbs_root: "/thumbs" },
     selection_generation: 1,
     list_known_vaults: ["/vault"],
     list_spaces: [],
@@ -106,19 +106,19 @@ function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow =
     list_vault_conflict_paths: [],
     list_channel_previews: { generation: 1, previews: {} },
     space_onboarding_pending: false,
-    list_grid_elements: { generation: 1, elements: blocks, total_elements: blocks.length, has_more: false },
-    list_taxonomy_snapshot: { generation: 1, tags: [{ tag: "Inbox", count: blocks.length }], channels: [], total_elements: blocks.length, memberships: blocks.map((b) => ({ element_id: b.id, tag: "Inbox" })) },
+    list_grid_elements: { generation: 1, elements: elements, total_elements: elements.length, has_more: false },
+    list_taxonomy_snapshot: { generation: 1, tags: [{ tag: "Inbox", count: elements.length }], channels: [], total_elements: elements.length, memberships: elements.map((b) => ({ element_id: b.id, tag: "Inbox" })) },
     list_pending_thumb_upgrades: [],
-    search_grid_elements: { generation: 1, search_generation: 1, elements: blocks, has_more: false, next_cursor: null, cursor_reset: false },
+    search_grid_elements: { generation: 1, search_generation: 1, elements: elements, has_more: false, next_cursor: null, cursor_reset: false },
     begin_note_edit: (args) => {
       if (readOnly) throw new Error("The note is read-only.");
       return find(args);
     },
-    // The open card checks the file once its listener is in place (SPEC_EDITING.md, Л4.1).
+    // The open element checks the file once its listener is in place (SPEC_EDITING.md, Л4.1).
     note_body_state: (args) => { const b = find(args); return { body_hash: b.body_hash, body: b.body }; },
     get_element: find,
     end_note_edit: null,
-    list_element_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [{ kind: "site", label: "example.com", elements: blocks.slice(1, 4) }] }),
+    list_element_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [{ kind: "site", label: "example.com", elements: elements.slice(1, 4) }] }),
     youtube_player_url: `${location.origin}/__focus-ring-player.html`,
     // Copy Media and Create Element succeed: their menu closes.
     create_media_asset_element: { value: null, elements: [] },
@@ -219,26 +219,26 @@ try {
   {
     const page = await fresh();
     for (const modifier of ["Shift", "Meta"]) {
-      await page.getByText("Card 3", { exact: true }).first().click({ modifiers: [modifier] });
+      await page.getByText("Element 3", { exact: true }).first().click({ modifiers: [modifier] });
       await settle(page);
       await page.keyboard.press("ArrowRight");
       await settle(page, 150);
-      await expectNoRing(page, `${modifier}-click on a feed card, then an arrow`);
+      await expectNoRing(page, `${modifier}-click on a feed element, then an arrow`);
       await page.keyboard.press("Escape");
       await settle(page);
     }
-    await page.getByText("Card 5", { exact: true }).first().click({ button: "right" });
+    await page.getByText("Element 5", { exact: true }).first().click({ button: "right" });
     await settle(page);
     await page.keyboard.press("Escape");
     await settle(page);
     await page.keyboard.press("ArrowRight");
     await settle(page, 150);
-    await expectNoRing(page, "a card's context menu closed with Escape, then an arrow");
+    await expectNoRing(page, "an element's context menu closed with Escape, then an arrow");
     await page.close();
   }
   {
     const page = await fresh();
-    await page.getByText("Card 3", { exact: true }).first().click();
+    await page.getByText("Element 3", { exact: true }).first().click();
     await settle(page, 1200);
     await page.locator("[data-detail-scroll] img").first().click();
     await settle(page, 800);
@@ -248,7 +248,7 @@ try {
     await page.close();
   }
 
-  // A card's More button under a real pointer: a press leaves no ring on it, a
+  // An element's More button under a real pointer: a press leaves no ring on it, a
   // key still does, and the hover comes back to the still pointer when the menu
   // closes, with no movement (SPEC_ELEMENT_STATES.md, С7.8, С8.8).
   {
@@ -281,7 +281,7 @@ try {
     await pressMore();
     await expectNoRingOnMore("More pressed twice, then a key");
 
-    /** The card under the still point answers, within what WebKit takes to say so. */
+    /** The element under the still point answers, within what WebKit takes to say so. */
     const expectHoverAt = async (label, x, y) => {
       const answered = await page.waitForFunction(([px, py]) => {
         const hit = document.elementsFromPoint(px, py).find((el) => !el.closest("[data-radix-popper-content-wrapper]"));
@@ -301,7 +301,7 @@ try {
     await page.mouse.click(onEntry.x, onEntry.y, { button: "right" });
     await settle(page, 300);
     await page.keyboard.press("Escape");
-    await expectHoverAt("a card's context menu closed", onEntry.x, onEntry.y);
+    await expectHoverAt("an element's context menu closed", onEntry.x, onEntry.y);
     await page.close();
   }
   // The keyboard's own way to the button keeps its ring.
@@ -353,17 +353,17 @@ try {
     await page.close();
   }
 
-  // ── An open card with its YouTube source (21.11.2026) ────────────────
-  // The ways a person leaves the focus somewhere in the card, each followed
+  // ── An open element with its YouTube source (21.11.2026) ────────────────
+  // The ways a person leaves the focus somewhere in the element, each followed
   // by a key, as the person's next key would; then every focusable element
-  // of the card after a key.
+  // of the element after a key.
   const keyThenNoRing = async (page, label) => {
     await page.keyboard.press("Shift");
     await settle(page, 150);
     await expectNoRing(page, `${label}, then a key`);
   };
-  const openSourceCard = async (page) => {
-    await page.getByText("Card 1", { exact: true }).first().click();
+  const openSourceElement = async (page) => {
+    await page.getByText("Element 1", { exact: true }).first().click();
     await page.locator("[data-youtube-source-player] iframe").waitFor();
     await settle(page, 1200);
     const frame = await page.locator("[data-source-video-surface]").boundingBox();
@@ -382,11 +382,11 @@ try {
     await settle(page);
   };
   for (const reading of [false, true]) {
-    const where = reading ? "the YouTube card in reading" : "the YouTube card in the editor";
+    const where = reading ? "the YouTube element in reading" : "the YouTube element in the editor";
     const mock = { sourceBody: SOURCE_BODY, readOnly: reading };
     {
       const page = await fresh("full", mock);
-      const inFrame = await openSourceCard(page);
+      const inFrame = await openSourceElement(page);
       await keyThenNoRing(page, `${where}: opened by a press`);
       await page.mouse.click(inFrame.x, inFrame.y);
       await settle(page);
@@ -415,7 +415,7 @@ try {
     for (const menuWindow of [false, true]) {
       for (const close of ["Escape", "a press beside it"]) {
         const page = await fresh("full", { ...mock, menuWindow });
-        const inFrame = await openSourceCard(page);
+        const inFrame = await openSourceElement(page);
         // A right click in the frame: the shell sends its point and the
         // player replays it as a right click on itself (YoutubeSourcePlayer).
         await page.mouse.click(inFrame.x, inFrame.y, { button: "right" });
@@ -438,15 +438,15 @@ try {
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
     await settle(page, 1200);
-    await keyThenNoRing(page, "the YouTube card opened by keys");
+    await keyThenNoRing(page, "the YouTube element opened by keys");
     await page.close();
   }
 
   // A picture's menus: the right click's and the ellipsis's, closed by
   // Escape, by a press beside them, by Copy Media and by Create Element, on
   // the page and in the menu window.
-  const openPictureCard = async (page) => {
-    await page.getByText("Card 3", { exact: true }).first().click();
+  const openPictureElement = async (page) => {
+    await page.getByText("Element 3", { exact: true }).first().click();
     await settle(page, 1200);
     const picture = await page.locator("[data-detail-scroll] [data-detail-media-action-frame]").first().boundingBox();
     const at = { x: picture.x + picture.width / 2, y: picture.y + picture.height / 2 };
@@ -458,7 +458,7 @@ try {
   for (const close of ["Escape", "a press beside it"]) {
     for (const opener of ["right click", "ellipsis"]) {
       const page = await fresh();
-      const at = await openPictureCard(page);
+      const at = await openPictureElement(page);
       if (opener === "right click") await page.mouse.click(at.x, at.y, { button: "right" });
       else await page.locator("[aria-label='Media actions']").locator("visible=true").first().click();
       await pageMenuRow(page, "Copy Media").waitFor();
@@ -469,7 +469,7 @@ try {
       await page.close();
     }
     const page = await fresh("full", { menuWindow: true });
-    const at = await openPictureCard(page);
+    const at = await openPictureElement(page);
     await page.mouse.click(at.x, at.y, { button: "right" });
     await closeInMenuWindow(page, close === "Escape" ? "escape" : "outside");
     await keyThenNoRing(page, `the picture's right click menu in the menu window closed by ${close}`);
@@ -478,7 +478,7 @@ try {
   for (const opener of ["right click", "ellipsis"]) {
     {
       const page = await fresh();
-      const at = await openPictureCard(page);
+      const at = await openPictureElement(page);
       if (opener === "right click") await page.mouse.click(at.x, at.y, { button: "right" });
       else await page.locator("[aria-label='Media actions']").locator("visible=true").first().click();
       await pageMenuRow(page, "Copy Media").click();
@@ -489,7 +489,7 @@ try {
     }
     {
       const page = await fresh();
-      const at = await openPictureCard(page);
+      const at = await openPictureElement(page);
       if (opener === "right click") await page.mouse.click(at.x, at.y, { button: "right" });
       else await page.locator("[aria-label='Media actions']").locator("visible=true").first().click();
       await pageMenuRow(page, "Create Element").hover();

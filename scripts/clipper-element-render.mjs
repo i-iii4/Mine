@@ -6,9 +6,9 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
 // Render the actual scanner output through Mine's production Grid. No synthetic
-// card data or native IPC success is substituted here. This is browser rendering,
+// element data or native IPC success is substituted here. This is browser rendering,
 // not a claim that the installed Tauri window was exercised.
-export async function renderCapturedCard({ snapshotPath, outputDirectory, slug, expectedText }) {
+export async function renderCapturedElement({ snapshotPath, outputDirectory, slug, expectedText }) {
   const payload = JSON.parse(await readFile(snapshotPath, 'utf8'));
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const allowedAssets = await realpath(outputDirectory);
@@ -43,17 +43,17 @@ export async function renderCapturedCard({ snapshotPath, outputDirectory, slug, 
         await page.evaluate(() => window.__MINE_COLD_SPACE_AUDIT__.settle());
       }
       await page.locator(`[data-cold-space-stage="${stage}"]`).waitFor();
-      // Grid exposes the source slug on the item itself across card variants.
-      const sourceCard = page.locator(`[data-feed-grid-item-live="true"][data-feed-grid-item-slug=${JSON.stringify(slug)}]`);
-      await sourceCard.waitFor({ state: 'visible' });
-      assert.equal(await sourceCard.count(), 1);
+      // Grid exposes the source slug on the item itself across element variants.
+      const sourceElement = page.locator(`[data-feed-grid-item-live="true"][data-feed-grid-item-slug=${JSON.stringify(slug)}]`);
+      await sourceElement.waitFor({ state: 'visible' });
+      assert.equal(await sourceElement.count(), 1);
       await page.waitForFunction(({ slug, expectedText }) => {
         const item = Array.from(document.querySelectorAll('[data-feed-grid-item-live="true"]'))
           .find(node => node.getAttribute('data-feed-grid-item-slug') === slug);
         return item?.textContent?.includes(expectedText);
       }, { slug, expectedText });
-      stages.push({ stage, slug, text: await sourceCard.innerText() });
-      await sourceCard.screenshot({ path: join(outputDirectory, `mine-card-${stage}.png`) });
+      stages.push({ stage, slug, text: await sourceElement.innerText() });
+      await sourceElement.screenshot({ path: join(outputDirectory, `mine-element-${stage}.png`) });
     }
     assert.deepEqual(errors, [], 'Mine Grid renderer must not crash');
     return { productionGridRendered: true, stages, errors };

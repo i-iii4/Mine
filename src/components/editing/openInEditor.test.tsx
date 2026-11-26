@@ -3,8 +3,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DndContext } from "@dnd-kit/core";
 import { Detail, preloadNoteEditor } from "@/components/Detail";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { TASK_NOTE_GONE, taskInCloudLine, taskReadOnlyLine } from "@/components/reading/TaskCheckbox";
-import { beginNoteEdit, getElement, noteBodyState } from "@/lib/commands";
+import { TASK_NOTE_GONE, taskReadOnlyLine } from "@/components/reading/TaskCheckbox";
+import { beginNoteEdit, getElement, noteBodyState, noteDownloadProgress } from "@/lib/commands";
+import { CLOUD_BADGE_DELAY_MS, CLOUD_DOWNLOADING_LABEL } from "@/lib/cloudContent";
+import { noteEditableOnArrivalLine } from "./noteEditMessages";
 import { clearActionFailures, NOTE_EDIT_FAILED_TITLE, useActionFailures } from "@/lib/actionFailures";
 import { indexedElement, lightElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
@@ -34,6 +36,7 @@ vi.mock("@/lib/commands", () => ({
   saveNoteBody: vi.fn(),
   suggestNoteLinks: vi.fn(async () => []),
   icloudDownloadProgress: vi.fn(async () => ({ status: "unknown", percent: null })),
+  noteDownloadProgress: vi.fn(async () => ({ in_icloud: true, percent: null })),
   youtubePlayerUrl: vi.fn(),
   startSourceVideoDownload: vi.fn(async () => null),
   cancelSourceVideoDownload: vi.fn(async () => null),
@@ -111,6 +114,8 @@ beforeEach(() => {
   vi.mocked(noteBodyState).mockResolvedValue({ body: BODY, body_hash: "hash-0" });
   vi.mocked(getElement).mockReset();
   vi.mocked(getElement).mockResolvedValue(null);
+  vi.mocked(noteDownloadProgress).mockReset();
+  vi.mocked(noteDownloadProgress).mockResolvedValue({ in_icloud: true, percent: null });
   clearActionFailures();
 });
 
@@ -165,8 +170,32 @@ describe("which element opens in the editor (Л1, Л2)", () => {
     expect(beginNoteEdit).not.toHaveBeenCalled();
   });
 
+  it("waits for a note in iCloud in the reading mode, says it is downloading, and opens the editor once it has arrived (Л2.8)", async () => {
+    vi.mocked(beginNoteEdit).mockRejectedValueOnce({ kind: "in_cloud", file_name: "Note.md" } satisfies NoteEditError);
+    let arrived = false;
+    vi.mocked(noteDownloadProgress).mockImplementation(async () => (arrived ? { in_icloud: false, percent: null } : { in_icloud: true, percent: 40.4 }));
+    const opened = performance.now();
+    const { container } = openElement(whole());
+    await waitFor(() => expect(beginNoteEdit).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    await settle();
+    expect(container.querySelector("[data-article-body]")).not.toBeNull();
+    // A note that arrives at once says nothing: the notice waits (Х9).
+    if (performance.now() - opened < CLOUD_BADGE_DELAY_MS) expect(failures).toEqual([]);
+    await waitFor(() => expect(failures).toEqual([{
+      kind: "note-edit",
+      title: CLOUD_DOWNLOADING_LABEL,
+      messages: [noteEditableOnArrivalLine("Note.md")],
+      download: { percent: 40 },
+    }]), { timeout: 5000 });
+    expect(container.querySelector(".mine-note-editor")).toBeNull();
+    arrived = true;
+    await waitFor(() => expect(container.querySelector(".mine-note-editor .cm-content")).not.toBeNull(), { timeout: 5000 });
+    expect(beginNoteEdit).toHaveBeenCalledTimes(2);
+    expect(container.querySelector("[data-article-body]")).toBeNull();
+    expect(failures).toEqual([]);
+  });
+
   const refusals: Array<[string, NoteEditError, string | null]> = [
-    ["in iCloud and not downloaded", { kind: "in_cloud", file_name: "Note.md" }, taskInCloudLine("Note.md")],
     ["read-only", { kind: "read_only", file_name: "Note.md" }, taskReadOnlyLine("Note.md")],
     ["no longer on disk", { kind: "source_not_found", source_slug: SLUG }, TASK_NOTE_GONE],
     ["a collection page after all", { kind: "not_an_element", source_slug: SLUG }, null],

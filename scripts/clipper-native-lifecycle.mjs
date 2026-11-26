@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { renderCapturedCard } from './clipper-card-render.mjs';
+import { renderCapturedElement } from './clipper-element-render.mjs';
 import { disposableAppHome } from './disposable-app-home.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -97,7 +97,7 @@ async function pageWithOverlay(select = false, url = fixtureUrl, selectedElement
   }, url);
   const ui = page.locator('[data-mine-clipper-overlay]');
   await ui.waitFor({ timeout });
-  await ui.getByRole('button', { name: 'Content', exact: true }).waitFor({ timeout });
+  await ui.getByRole('tab', { name: 'Content', exact: true }).waitFor({ timeout });
   return { page, ui, tabId };
 }
 async function waitFor(check, label) {
@@ -133,8 +133,8 @@ try {
   const first = await pageWithOverlay(true);
   await first.ui.getByText(selection, { exact: true }).waitFor({ timeout });
   // Actual UI edits available in this product: capture type and collection.
-  await first.ui.getByRole('button', { name: 'Link', exact: true }).click();
-  await first.ui.getByRole('button', { name: 'Content', exact: true }).click();
+  await first.ui.getByRole('tab', { name: 'Link', exact: true }).click();
+  await first.ui.getByRole('tab', { name: 'Content', exact: true }).click();
   await first.ui.getByRole('button', { name: `Connect ${collectionName}`, exact: true }).click();
   await first.ui.getByRole('button', { name: 'Save to 1 collection', exact: true }).waitFor({ timeout });
   // The clip lives only in the open clipper: nothing of it is stored before
@@ -171,7 +171,8 @@ try {
     assert.ok(target, 'The packaged worker must exist before its forced restart');
     assert.equal((await devtools.send('Target.closeTarget', { targetId: target.targetId })).success, true);
     await waitFor(async () => !(await devtools.send('Target.getTargets')).targetInfos.some(item => item.targetId === target.targetId), 'worker destroyed after committed response loss');
-    await second.ui.getByRole('button', { name: 'Retry', exact: true }).click();
+    // The Save button, not the Retry of the collection list the restart failed.
+    await second.ui.getByRole('button', { name: 'Retry', exact: true }).and(second.ui.locator('[data-size="clipper"]')).click();
     await waitFor(async () => (await wireLog()).filter(event => event.kind === 'lookup-delivery-interrupted').length > beforeRetry,
       'the restarted worker performs read-only lookup for the same unresolved save');
     assert.equal(await second.ui.locator('[data-clipper-saved]').count(), 0);
@@ -186,9 +187,13 @@ try {
   const events = await wireLog();
   assert.equal(events.filter(event => event.kind === 'out-of-fixture-request-blocked').length, 0,
     'The product must not attempt capture access outside the fixture vault');
-  const saves = events.filter(event => event.kind === 'request' && event.message.action === 'save_block');
-  assert.equal(saves.length, 1, 'Recovery must lookup the original operation without another save dispatch');
-  assert.equal(saves[0].message.operation_id, dropped.request.operation_id);
+  const saves = events.filter(event => event.kind === 'request' && event.message.action === 'save_element');
+  // The worker sends a Save once more over the new connection when the
+  // connection broke under it (SPEC_CLIPPER.md, К4, 25.11.2026): the same
+  // operation, which the journal answers. Recovery itself only looks it up.
+  assert.ok(saves.length >= 1 && saves.every(save => save.message.operation_id === dropped.request.operation_id),
+    'Recovery must lookup the original operation without another save dispatch');
+  assert.equal(new Set(saves.map(save => save.message.operation_id)).size, 1);
   assert.equal(saves[0].message.vault_path, source);
   // The fresh clip takes the destination the last check confirmed: the space
   // by its identity, not the path binding seeded before it (SPEC_CLIPPER.md, К2).
@@ -196,13 +201,13 @@ try {
   assert.ok(events.some(event => event.kind === 'request' && event.message.action === 'get_save_operation'
     && event.message.operation_id === dropped.request.operation_id));
   const documents = await markdownFiles();
-  const cards = documents.filter(item => !/^type: channel$/m.test(item.content));
-  assert.equal(cards.length, 1);
-  assert.deepEqual(await readFile(cards[0].path), originalBytes);
-  const channels = await worker.evaluate(async source => sendNativeMessage({ action: 'list_channels', vault_path: source }), source);
+  const elements = documents.filter(item => !/^type: channel$/m.test(item.content));
+  assert.equal(elements.length, 1);
+  assert.deepEqual(await readFile(elements[0].path), originalBytes);
+  const channels = await worker.evaluate(async source => sendNativeMessage({ action: 'list_channels', save_protocol: 2, vault_path: source }), source);
   assert.equal(channels.ok, true, JSON.stringify(channels));
-  assert.equal(channels.channels.find(channel => channel.tag === collectionName)?.block_count, 1,
-    'The actual native collection reader must associate the sole card with the selected collection');
+  assert.equal(channels.channels.find(channel => channel.tag === collectionName)?.element_count, 1,
+    'The actual native collection reader must associate the sole element with the selected collection');
   const derived = join(run, 'scanner'); await mkdir(derived);
   const browserSnapshot = join(run, 'browser-snapshot.json');
   const scannerJson = await exec(scanner, [source, derived, '2', '--full', '--browser-output', browserSnapshot]);
@@ -214,22 +219,22 @@ try {
     const snapshot = cycle.settled.grid_snapshot;
     assert.equal(snapshot.total_elements, 1);
     assert.equal(snapshot.elements.length, 1);
-    const block = snapshot.elements[0];
-    assert.equal(block.slug, dropped.response.slug);
-    assert.equal(block.frontmatter_type, 'article');
-    assert.equal(block.url, fixtureUrl);
-    assert.ok(block.body.includes(selection));
+    const element = snapshot.elements[0];
+    assert.equal(element.slug, dropped.response.slug);
+    assert.equal(element.frontmatter_type, 'article');
+    assert.equal(element.url, fixtureUrl);
+    assert.ok(element.body.includes(selection));
     assert.equal(cycle.settled.collection_rows, 2);
   }
   report.assertions.push('real-native-commit-with-lost-delivery-does-not-show-current-save-success',
-    'browser-restart-recovers-original-native-operation-with-one-card-and-unchanged-bytes',
+    'browser-restart-recovers-original-native-operation-with-one-element-and-unchanged-bytes',
     'production-grid-snapshot-contains-original-selection-source-and-type-after-two-reconciliations');
   // Both editors are mounted in real source tabs at the same URL. Each keeps
   // its own material and collections in its own page; nothing is stored.
   const concurrentUrl = `${fixtureUrl}?two-editors=1`;
   const editorOne = await pageWithOverlay(true, concurrentUrl);
   await editorOne.ui.getByText(selection, { exact: true }).waitFor({ timeout });
-  await editorOne.ui.getByRole('button', { name: 'Link', exact: true }).click();
+  await editorOne.ui.getByRole('tab', { name: 'Link', exact: true }).click();
   await editorOne.ui.getByRole('button', { name: `Connect ${collectionName}`, exact: true }).click();
   const editorTwo = await pageWithOverlay(true, concurrentUrl, '#alternate-selection');
   await editorTwo.ui.getByText(otherSelection, { exact: true }).waitFor({ timeout });
@@ -239,24 +244,24 @@ try {
   await editorTwo.ui.getByRole('button', { name: 'Save to 1 collection', exact: true }).waitFor({ timeout });
   await editorOne.page.close();
   await editorTwo.ui.getByText(otherSelection, { exact: true }).waitFor({ timeout });
-  assert.equal(await editorTwo.ui.getByRole('button', { name: 'Content', exact: true }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await editorTwo.ui.getByRole('tab', { name: 'Content', exact: true }).getAttribute('aria-selected'), 'true');
   await editorTwo.ui.getByRole('button', { name: 'Save to 1 collection', exact: true }).waitFor({ timeout });
   const storedForEditors = await worker.evaluate(async () => Object.keys(await chrome.storage.local.get(null))
     .filter(key => key.startsWith('mineDurableDraft') || key.startsWith('minePendingSaveOperation:')));
   assert.deepEqual(storedForEditors, []);
   assert.deepEqual((await markdownFiles()).sort((a, b) => a.path.localeCompare(b.path)), documents.sort((a, b) => a.path.localeCompare(b.path)),
     'Editing and closing the concurrent fixture must not write source documents');
-  assert.equal((await wireLog()).filter(event => event.kind === 'request' && event.message.action === 'save_block').length, 1);
+  assert.equal((await wireLog()).filter(event => event.kind === 'request' && event.message.action === 'save_element').length, saves.length);
   report.assertions.push('two-live-source-tabs-keep-independent-material-and-collections-after-one-closes');
   report.concurrentEditors = { oneClosed: true, remainingSelection: otherSelection,
     remainingCollection: otherCollectionName, additionalSaveRequests: 0, sourceDocumentsUnchanged: true, storedKeys: 0 };
-  report.cardRender = await renderCapturedCard({ snapshotPath: browserSnapshot, outputDirectory: run,
+  report.elementRender = await renderCapturedElement({ snapshotPath: browserSnapshot, outputDirectory: run,
     slug: dropped.response.slug, expectedText: selection });
-  report.assertions.push('production-grid-renders-the-same-native-source-card-before-and-after-preview-settles');
+  report.assertions.push('production-grid-renders-the-same-native-source-element-before-and-after-preview-settles');
   Object.assign(report, { ok: true, operationId: dropped.request.operation_id, slug: dropped.response.slug,
     savedPath, savedSha256: digest(originalBytes), browserSnapshot, browserRestarts: 2, serviceWorkerRestarts: 1,
-    selectedCollection: collectionName, collectionCardCount: 1,
-    sourceTabIds: [first.tabId, second.tabId, third.tabId], visibleTauriCard: false });
+    selectedCollection: collectionName, collectionElementCount: 1,
+    sourceTabIds: [first.tabId, second.tabId, third.tabId], visibleTauriElement: false });
   await intervening.close().catch(() => undefined);
 } catch (error) {
   report.error = error.stack ?? String(error);

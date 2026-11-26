@@ -307,6 +307,9 @@ function installBackend(initialBody: string): EditingRecord {
         record.sessions.push(`begin ${String(args.slug)}`);
         if (refusal) throw refusal;
         return element;
+      case "note_download_progress":
+        // A note `?refuse=in_cloud` names stays in iCloud for the whole visit.
+        return { in_icloud: refusal?.kind === "in_cloud", percent: null };
       case "note_body_state":
         if (gone) throw { kind: "source_not_found", source_slug: element.slug };
         return { body_hash: element.body_hash, body: element.body };

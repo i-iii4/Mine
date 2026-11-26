@@ -153,8 +153,12 @@
   // is therefore typed by what was put.
   /** @param {StandaloneStore} store @param {string} id */
   const readBinding = (store, id) => /** @type {Promise<Binding | undefined>} */ (store.get("bindings", id));
+  // An entry an earlier build wrote names the type of its capture in the
+  // words of save protocol 1; it is read in those of protocol 2
+  // (SPEC_ELEMENT_NAMING.md, ЭН5.3).
   /** @param {StandaloneStore} store @param {string} id */
-  const readOperation = (store, id) => /** @type {Promise<StandaloneJournalEntry | undefined>} */ (store.get("operations", id));
+  const readOperation = async (store, id) => root.MineLegacyNames.fromSaveProtocol1(
+    /** @type {StandaloneJournalEntry | undefined} */ (await store.get("operations", id)));
   /** @param {StandaloneStore} store @param {string} id */
   const readPageFile = (store, id) => /** @type {Promise<StandalonePageFile | undefined>} */ (store.get(PAGE_FILES, id));
 
@@ -571,12 +575,12 @@
    * its caption, identical bytes in one file, a file that was not obtained a
    * link named in `remote` with why.
    * @param {StandaloneSaveRequest} request
-   * @param {string} cardName
+   * @param {string} elementName
    * @param {VaultWriteLayoutDto} layout
    * @param {string[]} planned
    * @param {ReturnType<typeof pageFilesOf>} obtained
    */
-  async function localizedBody(request, cardName, layout, planned, obtained) {
+  async function localizedBody(request, elementName, layout, planned, obtained) {
     const body = request.body ?? "";
     /** @type {StandaloneFileRecord[]} */
     const files = [];
@@ -598,7 +602,7 @@
       const { file } = await obtained.of(url);
       if (file) types[url] = file.extension;
     }
-    const media = await core({ op: "inline_media", body, slug: cardName, types });
+    const media = await core({ op: "inline_media", body, slug: elementName, types });
     /** One file for the same bytes: the first of them, wherever else they stand. */
     /** @type {Map<string, string>} */
     const pathOfBytes = new Map();
@@ -635,8 +639,8 @@
     const rewritten = await core({ op: "rewrite_body", body, placements, paths: planned });
     return { body: rewritten.body, files, remote: [...failed, ...nameless], reasons, unresolvedVideos };
   }
-  // A collection answers with the reference cards name it by, not with the
-  // path of its page: `Collections/Reference` tagged on a card splits one
+  // A collection answers with the reference elements name it by, not with the
+  // path of its page: `Collections/Reference` tagged on an element splits one
   // collection into two rows (SPEC_AUDIT_FIXES.md, Б4.2).
   /**
    * @param {StandaloneOperationRecord | StandaloneReceipt} record
@@ -644,7 +648,7 @@
    */
   function result(record) {
     return { ok: true, outcome: "committed", operation_id: record.id, binding_id: record.binding,
-      executor_id: "browser", standalone: true, slug: record.slug, block_type: record.block_type,
+      executor_id: "browser", standalone: true, slug: record.slug, frontmatter_type: record.frontmatter_type,
       remote_media: record.remote_media ?? [],
       ...(record.media_reasons?.length ? { media_reasons: record.media_reasons } : {}),
       ...(record.warning ? { warning: record.warning } : {}),
@@ -798,7 +802,7 @@
     const { action } = await core({ op: "media_evidence", phase: record.phase, markdown: md, media });
     if (action === "unknown_outcome") return unknown(record.id);
     if (action === "name_conflict") {
-      // The core can prove no card/media effect began only in Prepared.
+      // The core can prove no element/media effect began only in Prepared.
       // Persist that terminal result before allowing an explicit new save to
       // collect fresh names.
       if (record.phase !== "prepared") return unknown(record.id);
@@ -838,7 +842,7 @@
     }
     /** @type {StandaloneReceipt} */
     const receipt = { id: record.id, binding: record.binding, fingerprint: record.fingerprint,
-      phase: "committed", slug: record.slug, block_type: record.block_type, kind: record.kind,
+      phase: "committed", slug: record.slug, frontmatter_type: record.frontmatter_type, kind: record.kind,
       ...(typeof record.tag === "string" ? { tag: record.tag } : {}),
       ...(record.remote_media ? { remote_media: record.remote_media } : {}),
       ...(record.media_reasons?.length ? { media_reasons: record.media_reasons } : {}),
@@ -887,7 +891,11 @@
       fingerprint = await core({ op: "fingerprint", value: JSON.stringify({ kind, request: semanticRequest(request) }) });
       record = await readOperation(store, id);
       if (record) {
-        if (record.fingerprint !== fingerprint) throw error("operation_conflict", "Operation identity belongs to another payload");
+        // An entry an earlier build wrote holds the fingerprint of the same
+        // request in the names of save protocol 1 (ЭН5.3).
+        const same = record.fingerprint === fingerprint || record.fingerprint === await core({ op: "fingerprint",
+          value: JSON.stringify({ kind, request: semanticRequest(root.MineLegacyNames.toSaveProtocol1(request)) }) });
+        if (!same) throw error("operation_conflict", "Operation identity belongs to another payload");
         if (request.binding_id && record.binding !== request.binding_id) throw error("binding_mismatch", "Operation belongs to another folder");
         if (record.phase === "committed") return result(record);
         if (record.phase === "rejected") return record.response;
@@ -918,11 +926,11 @@
       const planned = [...paths];
       const obtained = pageFilesOf(request, store);
       /** @type {StandaloneFileRecord | null} */
-      let cardFile = null;
+      let elementFile = null;
       /** @type {string | null} */
       let warning = null;
       /** @type {"file" | "thumbnail"} */
-      let cardRole = "file";
+      let elementRole = "file";
       if (kind === "capture") {
         const atHand = request.screenshot_data_url || (request.image_url?.startsWith("data:") ? request.image_url : null);
         if (atHand) {
@@ -931,13 +939,13 @@
           const kept = await keepPageFile(blob, "data:", store);
           uploads.push(kept.id);
           const path = await namedInMedia(named.name, extension, layout, planned);
-          cardFile = { path, hash: kept.hash, size: kept.size, upload_id: kept.id };
+          elementFile = { path, hash: kept.hash, size: kept.size, upload_id: kept.id };
         } else if (request.image_url) {
           const { file, reason } = await obtained.of(request.image_url);
           if (file) {
             const path = await namedInMedia(named.name, file.extension, layout, planned);
-            cardRole = await core({ op: "element_picture_role", frontmatter_type: request.block_type ?? "", extension: file.extension });
-            cardFile = { path, hash: file.hash, size: file.size, upload_id: file.upload_id };
+            elementRole = await core({ op: "element_picture_role", frontmatter_type: request.frontmatter_type ?? "", extension: file.extension });
+            elementFile = { path, hash: file.hash, size: file.size, upload_id: file.upload_id };
           } else {
             warning = reason ?? null;
           }
@@ -950,9 +958,9 @@
       /** @type {StandaloneFileRecord | null} */
       let posterFile = null;
       // A video too large to store leaves the note on someone else's server; its
-      // poster gives the feed a real card. A poster that cannot be saved is named
+      // poster gives the feed a real element. A poster that cannot be saved is named
       // with the video (SPEC_DEEP_AUDIT.md, Н10).
-      if (!(cardFile && cardRole === "thumbnail") && localized.unresolvedVideos.length > 0) {
+      if (!(elementFile && elementRole === "thumbnail") && localized.unresolvedVideos.length > 0) {
         const poster = request.video_posters?.find(entry => localized.unresolvedVideos.includes(entry.video_url));
         if (poster) {
           const { file, reason } = await obtained.of(poster.poster_url);
@@ -965,29 +973,29 @@
           }
         }
       }
-      // A card that needs its file and did not get it says why (Б3).
-      if (request.block_type === "image" && !cardFile && !posterFile && warning) throw error("download_failed", warning);
-      if (cardFile) files.push(cardFile);
+      // An element that needs its file and did not get it says why (Б3).
+      if (request.frontmatter_type === "image" && !elementFile && !posterFile && warning) throw error("download_failed", warning);
+      if (elementFile) files.push(elementFile);
       if (posterFile) files.push(posterFile);
       const linkTo = async (/** @type {StandaloneFileRecord | null} */ target) => target
         ? (await core({ op: "shortest_link", target: target.path, paths: planned, omit_md_ext: false })).target : null;
-      const file = await linkTo(cardRole === "file" ? cardFile : null);
-      const thumbnail = await linkTo(cardRole === "thumbnail" ? cardFile : posterFile);
+      const file = await linkTo(elementRole === "file" ? elementFile : null);
+      const thumbnail = await linkTo(elementRole === "thumbnail" ? elementFile : posterFile);
       // A new collection page carries no position: the order file does not
       // know it, so the core's order puts it first (SPEC_COLLECTION_ORDER.md, КП5).
       const document = kind === "collection"
         ? await core({ op: "collection", slug: named.slug, saved_at: request.saved_at ?? now() })
-        // A capture without a block type is refused here by the core, its
+        // A capture without a frontmatter type is refused here by the core, its
         // request lacking a required field, before anything is recorded.
-        : await core({ op: "capture", request: { slug: named.slug, block_type: /** @type {string} */ (request.block_type),
+        : await core({ op: "capture", request: { slug: named.slug, frontmatter_type: /** @type {string} */ (request.frontmatter_type),
           title: request.title ?? null, url: request.url ?? null, body: localized.body, file,
           thumbnail, tags: request.tags ?? [], saved_at: request.saved_at ?? now(),
           author: request.author ?? null, description: request.description ?? null,
           width: request.width ?? null, height: request.height ?? null,
           selection: request.selection === true } });
       record = { id, binding: binding.id, fingerprint, kind, phase: "prepared", layout, newSpace,
-        // A capture has a block type: the core refused it above otherwise.
-        slug: named.slug, block_type: kind === "collection" ? "channel" : /** @type {string} */ (request.block_type),
+        // A capture has a frontmatter type: the core refused it above otherwise.
+        slug: named.slug, frontmatter_type: kind === "collection" ? "channel" : /** @type {string} */ (request.frontmatter_type),
         ...(kind === "collection" ? { tag: await collectionTag(named.slug, paths) } : {}),
         markdown: document.markdown, hash: await hash(document.markdown), files, uploads,
         ...(kind === "capture" ? { remote_media: remote } : {}),
@@ -1018,9 +1026,11 @@
    * @param {StandaloneOptions} [options]
    * @returns {Promise<StandaloneSaveReply>}
    */
-  const saveStandaloneBlock = (request, options) => {
+  const saveStandaloneElement = (request, options) => {
     const rejection = root.MineSaveProtocol.validate(request);
-    return rejection ? Promise.resolve(rejection) : serialized(() => save(request, options));
+    // A clip of protocol 1, journaled by an earlier build, is the same clip
+    // in the names of protocol 2 (ЭН5.3).
+    return rejection ? Promise.resolve(rejection) : serialized(() => save(root.MineLegacyNames.fromSaveProtocol1(request), options));
   };
   // The folder named at the action receives the collection; a folder chosen
   // since then refuses it (SPEC_AUDIT_FIXES.md, Ф6).
@@ -1127,7 +1137,7 @@
     catch (failure) { console.warn("[Mine] collection list could not keep what it read:", String(fieldOf(failure, "message") ?? failure)); }
   }
   // The collection pages of the folder, with the `position` and `saved_at`
-  // the order of collections reads, and each card's `Mine Collections`, read
+  // the order of collections reads, and each element's `Mine Collections`, read
   // through the notes cache.
   /**
    * @param {Binding} binding
@@ -1201,9 +1211,9 @@
       if (!binding) throw error("folder_required", "Choose a folder first");
       await requirePermission(binding.handle);
       // The same list the app shows: collection pages in the order of the
-      // space's order file and how many cards each holds
+      // space's order file and how many elements each holds
       // (SPEC_COLLECTION_ORDER.md, КП4). A collection exists only as its
-      // page: a name cards link without one is not listed
+      // page: a name elements link without one is not listed
       // (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К1 and К9).
       const { pages, memberships } = await readNotes(binding, options);
       const order = await collectionOrderText(binding.handle);
@@ -1212,6 +1222,6 @@
     } catch (failure) { return failed(undefined, failure); }
   }
   root.MineStandaloneVault = { storeDirectoryHandle, loadDirectoryHandle, clearDirectoryHandle,
-    resolveLayout, existingStems, getStandaloneStatus, saveStandaloneBlock, lookupOperation,
+    resolveLayout, existingStems, getStandaloneStatus, saveStandaloneElement, lookupOperation,
     createStandaloneChannel, listStandaloneChannels, collectPageFiles, discardPageFiles, sweepPageFiles };
 })(globalThis);

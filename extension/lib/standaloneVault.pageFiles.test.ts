@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./browserFile.js";
 import "./pageFiles.js";
 import "./saveProtocol.js";
+import { toSaveProtocol1 } from "../popup/lib/legacyNames";
 import "./standaloneVault.js";
 import type { BrowserFileEntry, FileAnswer, PageFile, PageFileWork } from "./pageFiles.types";
 import type { PageFileAnswer } from "./browserFile.types";
@@ -39,7 +40,7 @@ type Collection = Pick<PageFileWork, "signal" | "limiter" | "pageRead" | "reques
 // The adapter as these tests drive it: its folder and journal are the fakes
 // below, which hold only the File System Access and IndexedDB calls it makes.
 const vault = (globalThis as unknown as { MineStandaloneVault: {
-  saveStandaloneBlock(request: Record<string, unknown>, options: Options): Promise<Reply>;
+  saveStandaloneElement(request: Record<string, unknown>, options: Options): Promise<Reply>;
   lookupOperation(id: string, binding: string, options: Options): Promise<Reply>;
   collectPageFiles(request: Record<string, unknown>, work: Collection, options: Options): Promise<BrowserFileEntry[]>;
   discardPageFiles(ids: string[], options: Options): Promise<void>;
@@ -118,7 +119,7 @@ let folder: FakeDirectory;
 let store: MemoryStore;
 const options = (): Options => ({ directory: folder, store });
 const request = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
-  operation_id: "clip-1", binding_id: "test-vault", executor_id: "browser", block_type: "article",
+  operation_id: "clip-1", binding_id: "test-vault", executor_id: "browser", frontmatter_type: "article",
   title: "Article", url: PAGE, tags: [], saved_at: "2026-11-06T12:00:00", ...extra,
 });
 
@@ -190,7 +191,7 @@ describe("table Б13, row by row", () => {
     const { asked, fetchFile } = network({});
     const clip = await collected({ body: `![a](${PICTURE})` }, fetchFile, { [PICTURE]: { cache: fromPage(JPEG("cached")) } });
     expect(clip.browser_files).toEqual([{ url: PICTURE, upload_id: expect.any(String), source: "cache" }]);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true, outcome: "committed", remote_media: [] });
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, outcome: "committed", remote_media: [] });
     expect(asked).toEqual([]);
     expect(folder.names()).toEqual(["Article (image 1).jpg"]);
     const markdown = await folder.text("Cards/Article.md");
@@ -201,7 +202,7 @@ describe("table Б13, row by row", () => {
   it("a file the browser requested costs one request", async () => {
     const { asked, fetchFile } = network({ [SECOND]: () => answer(JPEG("second")) });
     const clip = await collected({ body: `![b](${SECOND})` }, fetchFile);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true, remote_media: [] });
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, remote_media: [] });
     expect(count(asked, SECOND)).toBe(1);
     expect(await folder.text("Media/Article (image 1).jpg")).toBe(await new NodeBlob([JPEG("second")]).text());
   });
@@ -216,7 +217,7 @@ describe("table Б13, row by row", () => {
       [FOURTH]: () => answer(JPEG("fourth")),
     });
     const clip = await collected({ body: `![b](${SECOND})\n\n![c](${THIRD})\n\n![d](${FOURTH})` }, fetchFile);
-    const saved = await vault.saveStandaloneBlock(clip, options());
+    const saved = await vault.saveStandaloneElement(clip, options());
     expect(saved).toMatchObject({ ok: true, remote_media: [
       { url: SECOND, kind: "image", reason: "download_failed" },
       { url: FOURTH, kind: "image", reason: "download_failed" },
@@ -239,7 +240,7 @@ describe("table Б13, row by row", () => {
   ])("%s leaves a link after one request", async (_case, respond, reason) => {
     const { asked, fetchFile } = network({ [SECOND]: respond });
     const clip = await collected({ body: `![b](${SECOND})` }, fetchFile);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true,
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true,
       remote_media: [{ url: SECOND, kind: "image", reason: "download_failed" }],
       media_reasons: [{ url: SECOND, reason }] });
     expect(count(asked, SECOND)).toBe(1);
@@ -252,14 +253,14 @@ describe("table Б13, row by row", () => {
     const clip = await collected({ body: `![b](${SECOND})` }, fetchFile);
     expect(clip.browser_files).toEqual([expect.objectContaining({ url: SECOND, source: "browser" })]);
     expect(count(asked, SECOND)).toBe(3);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true, remote_media: [] });
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, remote_media: [] });
   });
 
   it("a 5xx that stays leaves a link after three requests", async () => {
     const { asked, fetchFile } = network({ [SECOND]: () => answer("", "text/plain", 502) });
     const clip = await collected({ body: `![b](${SECOND})` }, fetchFile);
     expect(count(asked, SECOND)).toBe(3);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true,
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true,
       remote_media: [{ url: SECOND, kind: "image", reason: "download_failed" }],
       media_reasons: [{ url: SECOND, reason: "cdn.example.net did not give the file (HTTP 502)." }] });
   });
@@ -290,7 +291,7 @@ describe("table Б13, row by row", () => {
     const clip = await collected({ body: `![v](${VIDEO})`, video_posters: [{ video_url: VIDEO, poster_url: POSTER }] }, fetchFile);
     expect(clip.browser_files).toEqual([{ url: VIDEO, failure: "too_large" }, expect.objectContaining({ url: POSTER, upload_id: expect.any(String) })]);
     expect(count(asked, VIDEO)).toBe(1);
-    const saved = await vault.saveStandaloneBlock(clip, options());
+    const saved = await vault.saveStandaloneElement(clip, options());
     expect(saved).toMatchObject({ ok: true, remote_media: [{ url: VIDEO, kind: "video", reason: "download_failed" }],
       media_reasons: [{ url: VIDEO, reason: "cdn.example.net did not give the file: the file is larger than 500 MiB." }] });
     expect(folder.names()).toEqual(["Article (poster).jpg"]);
@@ -303,7 +304,7 @@ describe("table Б13, row by row", () => {
     const { asked, fetchFile } = network({ [VIDEO]: () => answer(JPEG("video"), "video/mp4"), [POSTER]: () => answer(JPEG("poster")) });
     const clip = await collected({ body: `![v](${VIDEO})`, video_posters: [{ video_url: VIDEO, poster_url: POSTER }] }, fetchFile);
     expect(count(asked, POSTER)).toBe(0);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true, remote_media: [] });
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, remote_media: [] });
     expect(folder.names().length).toBe(1);
   });
 
@@ -313,7 +314,7 @@ describe("table Б13, row by row", () => {
     const clip = await collected({ body: `![a](${inside})` }, fetchFile);
     expect(asked).toEqual([]);
     expect(clip.browser_files).toEqual([]);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true,
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true,
       remote_media: [{ url: inside, kind: "image", reason: "download_failed" }],
       media_reasons: [{ url: inside, reason: "nas.local did not give the file: the name has no known public suffix." }] });
   });
@@ -323,7 +324,7 @@ describe("table Б13, row by row", () => {
     const { asked, fetchFile } = network({});
     const clip = await collected({ body: `![a](${inside})` }, fetchFile, { [inside]: { request: fromPage(JPEG("own"), "page") } });
     expect(asked).toEqual([]);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true, remote_media: [] });
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, remote_media: [] });
     expect(folder.names()).toEqual(["Article (image 1).jpg"]);
   });
 
@@ -333,7 +334,7 @@ describe("table Б13, row by row", () => {
     const { fetchFile } = network({ [SECOND]: () => led });
     const clip = await collected({ body: `![b](${SECOND})` }, fetchFile);
     expect(clip.browser_files).toEqual([expect.objectContaining({ final_url: "http://10.0.0.5/secret.jpg" })]);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true,
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true,
       remote_media: [{ url: SECOND, kind: "image", reason: "download_failed" }],
       media_reasons: [{ url: SECOND, reason: "10.0.0.5 did not give the file: the address names this Mac or a private network." }] });
     expect(folder.names()).toEqual([]);
@@ -345,12 +346,12 @@ describe("table Б13, row by row", () => {
     const clip = await collected({ body: `![b](${SECOND})` }, fetchFile);
     expect(clip.browser_files).toEqual([{ url: SECOND, failure: "not_stored" }]);
     store.refuse = null;
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true,
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true,
       media_reasons: [{ url: SECOND, reason: "cdn.example.net did not give the file: the browser could not keep the file." }] });
   });
 
   it("a file the collection never reached stays a link", async () => {
-    const saved = await vault.saveStandaloneBlock(request({ body: `![b](${SECOND})`, browser_files: [] }), options());
+    const saved = await vault.saveStandaloneElement(request({ body: `![b](${SECOND})`, browser_files: [] }), options());
     expect(saved).toMatchObject({ ok: true,
       media_reasons: [{ url: SECOND, reason: "cdn.example.net did not give the file: the browser did not ask for the file." }] });
     expect(await folder.text("Cards/Article.md")).toContain(`![b](${SECOND})`);
@@ -360,8 +361,8 @@ describe("table Б13, row by row", () => {
 describe("the same result as with the helper", () => {
   it("writes every file before the note", async () => {
     const { fetchFile } = network({ [SECOND]: () => answer(JPEG("two")), [THIRD]: () => answer(PNG, "image/png"), [POSTER]: () => answer(JPEG("og")) });
-    const clip = await collected({ block_type: "link", image_url: POSTER, body: `![b](${SECOND})\n\n![c](${THIRD})` }, fetchFile);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true, slug: "Cards/Article" });
+    const clip = await collected({ frontmatter_type: "link", image_url: POSTER, body: `![b](${SECOND})\n\n![c](${THIRD})` }, fetchFile);
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, slug: "Cards/Article" });
     expect(written.at(-1)).toBe("Cards/Article.md");
     expect(written.filter((path) => path.startsWith("Media/")).sort()).toEqual(["Media/Article (image 1).jpg", "Media/Article (image 2).png", "Media/Article.jpg"]);
   });
@@ -369,7 +370,7 @@ describe("the same result as with the helper", () => {
   it("names a medium by its bytes", async () => {
     const { fetchFile } = network({ [SECOND]: () => answer(PNG, "image/jpeg") });
     const clip = await collected({ body: `![b](${SECOND})` }, fetchFile);
-    await vault.saveStandaloneBlock(clip, options());
+    await vault.saveStandaloneElement(clip, options());
     expect(folder.names()).toEqual(["Article (image 1).png"]);
     expect(await folder.text("Cards/Article.md")).toContain("![[Article (image 1).png|b]]");
   });
@@ -379,14 +380,14 @@ describe("the same result as with the helper", () => {
     const silent = "https://pds.example.org/xrpc/getBlob?cid=2";
     const { fetchFile } = network({ [blob]: () => answer(JPEG("video bytes").slice(4), "video/mp4"), [silent]: () => new Response(Buffer.from("unknown bytes")) });
     const clip = await collected({ body: `![v](${blob})\n\n![s](${silent})` }, fetchFile);
-    await vault.saveStandaloneBlock(clip, options());
+    await vault.saveStandaloneElement(clip, options());
     expect(folder.names()).toEqual(["Article (image 1).jpg", "Article (video 1).mp4"]);
   });
 
   it("makes a repeated address one file with both captions", async () => {
     const { asked, fetchFile } = network({ [SECOND]: () => answer(JPEG("same")) });
     const clip = await collected({ body: `![one](${SECOND})\n\n![two](${SECOND})` }, fetchFile);
-    await vault.saveStandaloneBlock(clip, options());
+    await vault.saveStandaloneElement(clip, options());
     expect(count(asked, SECOND)).toBe(1);
     expect(folder.names()).toEqual(["Article (image 1).jpg"]);
     const markdown = await folder.text("Cards/Article.md");
@@ -397,7 +398,7 @@ describe("the same result as with the helper", () => {
   it("keeps one file for the same bytes at two addresses, each place with its caption (Ф5)", async () => {
     const { fetchFile } = network({ [SECOND]: () => answer(JPEG("same")), [THIRD]: () => answer(JPEG("same")) });
     const clip = await collected({ body: `![one](${SECOND})\n\n![two](${THIRD})` }, fetchFile);
-    await vault.saveStandaloneBlock(clip, options());
+    await vault.saveStandaloneElement(clip, options());
     expect(folder.names()).toEqual(["Article (image 1).jpg"]);
     const markdown = await folder.text("Cards/Article.md");
     expect(markdown).toContain("![[Article (image 1).jpg|one]]");
@@ -405,28 +406,28 @@ describe("the same result as with the helper", () => {
     expect(store.kept()).toEqual([]);
   });
 
-  it("writes the picture of a video card as its thumbnail, not as its file", async () => {
+  it("writes the picture of a video element as its thumbnail, not as its file", async () => {
     const { fetchFile } = network({ [POSTER]: () => answer(JPEG("preview")) });
-    const clip = await collected({ block_type: "video", title: "Video", body: "", image_url: POSTER }, fetchFile);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true });
+    const clip = await collected({ frontmatter_type: "video", title: "Video", body: "", image_url: POSTER }, fetchFile);
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true });
     const markdown = await folder.text("Cards/Video.md");
     expect(markdown).toMatch(/thumbnail: .*Video\.jpg/);
     expect(markdown).not.toMatch(/\nfile:/);
   });
 
-  it.each(["link", "video"])("saves a %s without its preview and says why", async (block_type) => {
+  it.each(["link", "video"])("saves a %s without its preview and says why", async (frontmatter_type) => {
     const { fetchFile } = network({ [POSTER]: () => answer("", "text/plain", 404) });
-    const clip = await collected({ block_type, image_url: POSTER, body: "Text" }, fetchFile);
-    const saved = await vault.saveStandaloneBlock(clip, options());
+    const clip = await collected({ frontmatter_type, image_url: POSTER, body: "Text" }, fetchFile);
+    const saved = await vault.saveStandaloneElement(clip, options());
     expect(saved).toMatchObject({ ok: true, warning: "cdn.example.net did not give the file (HTTP 404)." });
     expect(folder.names()).toEqual([]);
     expect(await folder.text("Cards/Article.md")).not.toMatch(/thumbnail|\nfile:/);
   });
 
-  it("does not save a picture card without its file and names the reason (Б3)", async () => {
+  it("does not save a picture element without its file and names the reason (Б3)", async () => {
     const { fetchFile } = network({ [PICTURE]: () => answer("", "text/plain", 429, { "retry-after": "600" }) });
-    const clip = await collected({ block_type: "image", body: "", image_url: PICTURE }, fetchFile);
-    const refused = await vault.saveStandaloneBlock(clip, options());
+    const clip = await collected({ frontmatter_type: "image", body: "", image_url: PICTURE }, fetchFile);
+    const refused = await vault.saveStandaloneElement(clip, options());
     expect(refused).toMatchObject({ ok: false, outcome: "not_committed", terminal_rejected: true, code: "download_failed",
       error: "shop.example.com is not giving the file right now (HTTP 429). Try again in 10 min." });
     expect(folder.directories.size).toBe(0);
@@ -435,10 +436,10 @@ describe("the same result as with the helper", () => {
   it("repeats remote_media and the reasons from the receipt", async () => {
     const { fetchFile } = network({ [SECOND]: () => answer("", "text/plain", 404) });
     const clip = await collected({ body: `![b](${SECOND})` }, fetchFile);
-    const saved = await vault.saveStandaloneBlock(clip, options());
+    const saved = await vault.saveStandaloneElement(clip, options());
     expect(saved.remote_media).toHaveLength(1);
     expect(await store.get("operations", "clip-1")).toMatchObject({ phase: "committed", remote_media: saved.remote_media, media_reasons: saved.media_reasons });
-    expect(await vault.saveStandaloneBlock(clip, options())).toEqual(saved);
+    expect(await vault.saveStandaloneElement(clip, options())).toEqual(saved);
     expect(await vault.lookupOperation("clip-1", "test-vault", options())).toEqual(saved);
   });
 
@@ -447,7 +448,7 @@ describe("the same result as with the helper", () => {
     line.mockClear();
     const { fetchFile } = network({ [SECOND]: () => answer(JPEG("two")), [THIRD]: () => answer("", "text/plain", 404) });
     const clip = await collected({ body: `![b](${SECOND})\n\n![c](${THIRD})` }, fetchFile);
-    await vault.saveStandaloneBlock(clip, options());
+    await vault.saveStandaloneElement(clip, options());
     const lines = line.mock.calls.map((call) => String(call[0])).filter((text) => text.includes("page-file:"));
     expect(lines).toEqual([
       `[Mine] page-file: ${SECOND} from browser`,
@@ -464,7 +465,7 @@ describe("the journal", () => {
 
   it("holds a list of files without their bytes", async () => {
     const clip = await prepared();
-    await vault.saveStandaloneBlock(clip, { ...options(), afterPrepared: () => { throw new Error("worker stopped"); } });
+    await vault.saveStandaloneElement(clip, { ...options(), afterPrepared: () => { throw new Error("worker stopped"); } });
     const record = await store.get("operations", "clip-1") as { phase: string; files: Record<string, unknown>[]; media?: unknown };
     expect(record.phase).toBe("prepared");
     expect(record.media).toBeUndefined();
@@ -481,7 +482,7 @@ describe("the journal", () => {
       store = new MemoryStore();
       const clip = await prepared();
       let effects = 0;
-      const broken = await vault.saveStandaloneBlock(clip, { ...options(), afterEffect: (effect) => {
+      const broken = await vault.saveStandaloneElement(clip, { ...options(), afterEffect: (effect) => {
         if (effect === "media" && ++effects === breakAt) throw new Error("worker stopped");
       } });
       expect(broken).toMatchObject({ ok: false, outcome: "unknown" });
@@ -490,7 +491,7 @@ describe("the journal", () => {
       if (breakAt === 1) {
         // The next file is not there: the save is not repeated over it.
         expect(await vault.lookupOperation("clip-1", "test-vault", options())).toMatchObject({ outcome: "unknown" });
-        expect(await vault.saveStandaloneBlock({ ...clip, operation_mode: "resume" }, options())).toMatchObject({ outcome: "unknown" });
+        expect(await vault.saveStandaloneElement({ ...clip, operation_mode: "resume" }, options())).toMatchObject({ outcome: "unknown" });
         expect(folder.names()).toHaveLength(1);
       }
       expect(folder.directories.get("Cards")?.files.size ?? 0).toBe(0);
@@ -511,14 +512,14 @@ describe("the journal", () => {
       if (how?.create && ++creations === 2) throw new DOMException("the disk is full", "QuotaExceededError");
       return create(name, how);
     };
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: false, outcome: "unknown" });
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: false, outcome: "unknown" });
     expect(folder.directories.get("Cards")!.files.size).toBe(0);
     expect(store.kept()).toHaveLength(2);
   });
 
   it("finishes a note whose files are all there after a break", async () => {
     const clip = await prepared();
-    await vault.saveStandaloneBlock(clip, { ...options(), afterEffect: (effect) => { if (effect === "markdown") throw new Error("worker stopped"); } });
+    await vault.saveStandaloneElement(clip, { ...options(), afterEffect: (effect) => { if (effect === "markdown") throw new Error("worker stopped"); } });
     expect(await vault.lookupOperation("clip-1", "test-vault", options())).toMatchObject({ ok: true, outcome: "committed" });
     expect(store.kept()).toEqual([]);
   });
@@ -528,7 +529,7 @@ describe("the journal", () => {
     const site: Site = Object.fromEntries(urls.map((url) => [url, () => answer(JPEG(url))]));
     const { fetchFile } = network(site);
     const clip = await collected({ body: urls.map((url) => `![p](${url})`).join("\n\n") }, fetchFile);
-    expect(await vault.saveStandaloneBlock(clip, options())).toMatchObject({ ok: true, remote_media: [] });
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, remote_media: [] });
     const reads = [...folder.directories.get("Media")!.files.values()].map((file) => file.reads);
     expect(reads).toHaveLength(20);
     expect(Math.max(...reads)).toBe(2);
@@ -536,10 +537,10 @@ describe("the journal", () => {
 
   it("refuses by any target whose name another file of the folder took after the plan", async () => {
     const clip = await prepared();
-    await vault.saveStandaloneBlock(clip, { ...options(), afterPrepared: () => { throw new Error("worker stopped"); } });
+    await vault.saveStandaloneElement(clip, { ...options(), afterPrepared: () => { throw new Error("worker stopped"); } });
     const archive = await folder.getDirectoryHandle("Archive", { create: true });
     archive.files.set("Article (image 2).jpg", new FakeFile("Archive/Article (image 2).jpg", "foreign"));
-    expect(await vault.saveStandaloneBlock({ ...clip, operation_mode: "resume" }, options()))
+    expect(await vault.saveStandaloneElement({ ...clip, operation_mode: "resume" }, options()))
       .toMatchObject({ code: "name_conflict", terminal_rejected: true });
     expect(folder.names()).toEqual([]);
     expect(store.kept()).toEqual([]);
@@ -554,23 +555,26 @@ describe("the journal", () => {
     const sizes = digest.mock.calls.map(([, data]) => (data as ArrayBuffer).byteLength);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(4 * 1024 * 1024);
     digest.mockRestore();
-    await vault.saveStandaloneBlock(clip, { ...options(), afterPrepared: () => { throw new Error("worker stopped"); } });
+    await vault.saveStandaloneElement(clip, { ...options(), afterPrepared: () => { throw new Error("worker stopped"); } });
     const record = await store.get("operations", "clip-1") as { files: { hash: string; size: number }[] };
     const part = (from: number, to: number) => createHash("sha256").update(bytes.subarray(from, to)).digest();
     const parts = Buffer.concat([part(0, 4 * 1024 * 1024), part(4 * 1024 * 1024, 8 * 1024 * 1024), part(8 * 1024 * 1024, size)]);
     expect(record.files[0]).toMatchObject({ size, hash: createHash("sha256").update(parts).digest("hex") });
-    expect(await vault.saveStandaloneBlock({ ...clip, operation_mode: "resume" }, options())).toMatchObject({ ok: true });
+    expect(await vault.saveStandaloneElement({ ...clip, operation_mode: "resume" }, options())).toMatchObject({ ok: true });
   });
 
   it("does not take a file of the right size with other bytes", async () => {
     const clip = await prepared();
-    await vault.saveStandaloneBlock(clip, { ...options(), afterEffect: (effect) => { if (effect === "markdown") throw new Error("worker stopped"); } });
+    await vault.saveStandaloneElement(clip, { ...options(), afterEffect: (effect) => { if (effect === "markdown") throw new Error("worker stopped"); } });
     const media = folder.directories.get("Media")!;
     const replaced = await media.getFileHandle("Article (image 1).jpg");
     replaced.blob = new NodeBlob([JPEG("owt")]);
     expect((await vault.lookupOperation("clip-1", "test-vault", options())).outcome).toBe("unknown");
   });
 
+  // The entry is of an earlier build: its type and its fingerprint are in the
+  // names of save protocol 1, and the clipper of this build resumes it in
+  // those of protocol 2 (SPEC_ELEMENT_NAMING.md, ЭН-Т12).
   it("reads an old entry with one medium and its bytes to the end", async () => {
     const bytes = new NodeBlob([JPEG("old")]);
     const hash = createHash("sha256").update(JPEG("old")).digest("hex");
@@ -580,16 +584,16 @@ describe("the journal", () => {
     await folder.getDirectoryHandle("Collections", { create: true });
     const mine = await folder.getDirectoryHandle(".mine", { create: true });
     mine.files.set("layout.json", new FakeFile(".mine/layout.json", JSON.stringify({ cards: "Cards", media: "Media", collections: "Collections" })));
-    const fingerprint = await call({ op: "fingerprint", value: JSON.stringify({ kind: "capture", request: { block_type: "image", title: "Old" } }) });
-    await store.put("operations", "old-1", {
+    const fingerprint = await call({ op: "fingerprint", value: JSON.stringify({ kind: "capture", request: toSaveProtocol1({ frontmatter_type: "image", title: "Old" }) }) });
+    await store.put("operations", "old-1", toSaveProtocol1({
       id: "old-1", binding: "test-vault", fingerprint, kind: "capture", phase: "prepared",
       layout: { cards: "Cards", media: "Media", collections: "Collections" }, newSpace: false,
-      slug: "Cards/Old", block_type: "image", markdown,
+      slug: "Cards/Old", frontmatter_type: "image", markdown,
       hash: createHash("sha256").update(markdown).digest("hex"),
       media: { blob: bytes, extension: "jpg", hash, path: "Media/Old.jpg" },
-    });
+    }));
     expect(await vault.lookupOperation("old-1", "test-vault", options())).toMatchObject({ resumable: true });
-    expect(await vault.saveStandaloneBlock({ operation_id: "old-1", block_type: "image", title: "Old", operation_mode: "resume" }, options()))
+    expect(await vault.saveStandaloneElement({ operation_id: "old-1", frontmatter_type: "image", title: "Old", operation_mode: "resume" }, options()))
       .toMatchObject({ ok: true, slug: "Cards/Old" });
     expect(await folder.text("Media/Old.jpg")).toBe(await bytes.text());
     expect(await folder.text("Cards/Old.md")).toBe(markdown);
@@ -607,7 +611,7 @@ describe("the journal", () => {
     await store.put("operations", "old-2", {
       id: "old-2", binding: "test-vault", fingerprint: "f", kind: "capture", phase: "media_published",
       layout: { cards: "Cards", media: "Media", collections: "Collections" }, newSpace: false,
-      slug: "Cards/Old", block_type: "image", markdown,
+      slug: "Cards/Old", frontmatter_type: "image", markdown,
       hash: createHash("sha256").update(markdown).digest("hex"),
       media: { blob: new NodeBlob([JPEG("old")]), extension: "jpg", hash, path: "Media/Old.jpg" },
     });
@@ -624,29 +628,29 @@ describe("the files of page_files", () => {
   it("go after the receipt", async () => {
     const clip = await collectedOne();
     expect(store.kept()).toHaveLength(1);
-    await vault.saveStandaloneBlock(clip, options());
+    await vault.saveStandaloneElement(clip, options());
     expect(store.kept()).toEqual([]);
   });
 
   it("go with a poster that was not needed", async () => {
     const { fetchFile } = network({ [VIDEO]: () => answer("", "text/plain", 404), [POSTER]: () => answer(JPEG("poster")), [SECOND]: () => answer(JPEG("thumb")) });
-    const clip = await collected({ block_type: "video", image_url: SECOND, body: `![v](${VIDEO})`, video_posters: [{ video_url: VIDEO, poster_url: POSTER }] }, fetchFile);
+    const clip = await collected({ frontmatter_type: "video", image_url: SECOND, body: `![v](${VIDEO})`, video_posters: [{ video_url: VIDEO, poster_url: POSTER }] }, fetchFile);
     expect(store.kept()).toHaveLength(2);
-    await vault.saveStandaloneBlock(clip, options());
+    await vault.saveStandaloneElement(clip, options());
     expect(folder.names()).toEqual(["Article.jpg"]);
     expect(store.kept()).toEqual([]);
   });
 
   it("go at terminal_rejected, before any effect", async () => {
     const clip = await collectedOne();
-    expect(await vault.saveStandaloneBlock({ ...clip, tags: ["No such collection"] }, options()))
+    expect(await vault.saveStandaloneElement({ ...clip, tags: ["No such collection"] }, options()))
       .toMatchObject({ terminal_rejected: true, code: "collection_not_found" });
     expect(store.kept()).toEqual([]);
   });
 
   it("stay with an outcome that is unknown", async () => {
     const clip = await collectedOne();
-    await vault.saveStandaloneBlock(clip, { ...options(), afterEffect: () => { throw new Error("worker stopped"); } });
+    await vault.saveStandaloneElement(clip, { ...options(), afterEffect: () => { throw new Error("worker stopped"); } });
     expect(store.kept()).toHaveLength(1);
   });
 
@@ -691,9 +695,9 @@ describe("the files of page_files", () => {
 
   it("refuse a prepared save whose bytes are gone before any effect", async () => {
     const clip = await collectedOne();
-    await vault.saveStandaloneBlock(clip, { ...options(), afterPrepared: () => { throw new Error("worker stopped"); } });
+    await vault.saveStandaloneElement(clip, { ...options(), afterPrepared: () => { throw new Error("worker stopped"); } });
     for (const key of store.kept()) store.values.delete(key);
-    expect(await vault.saveStandaloneBlock({ ...clip, operation_mode: "resume" }, options()))
+    expect(await vault.saveStandaloneElement({ ...clip, operation_mode: "resume" }, options()))
       .toMatchObject({ outcome: "not_committed", terminal_rejected: true });
     expect(folder.names()).toEqual([]);
   });

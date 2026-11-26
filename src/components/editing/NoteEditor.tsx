@@ -40,6 +40,7 @@ import {
   reportActionFailure,
 } from "@/lib/actionFailures";
 import { logFailure } from "@/lib/appLog";
+import { CLOUD_BADGE_DELAY_MS } from "@/lib/cloudContent";
 import { refreshEditMenu, registerEditMenuEditor } from "@/lib/editMenu";
 import { computeBodyHash } from "@/lib/editing/bodyHash";
 import {
@@ -62,6 +63,7 @@ import { caretAtTextEnd, caretAtTextStart, focusTextEnd, focusTextStart } from "
 import { SaveQueue, type SaveAnswer } from "@/lib/editing/saveQueue";
 import { mineMarkdownLanguage, NODE } from "@/lib/editing/syntax";
 import { safeMarkdownUrl } from "@/lib/markdownUrl";
+import { watchNoteDownload, type NoteDownloadWatch } from "@/lib/noteDownloads";
 import { holdNoteForEditing } from "@/lib/noteEditSessions";
 import { registerNoteTextEnd } from "@/lib/noteTextEnd";
 import { listenPage } from "@/lib/pageEvents";
@@ -75,6 +77,7 @@ import {
   asNoteSaveError,
   NOTE_CHANGED_ON_DISK,
   NOTE_TEXT_KEPT,
+  noteEditableOnArrivalLine,
   noteEditErrorLine,
   noteSaveDisposition,
   noteSaveErrorLine,
@@ -259,8 +262,11 @@ interface OpenedSession {
 /**
  * The open element's note in the editor. It opens the tab's edit session with
  * `begin_note_edit`, which answers the body from disk; until then, and when
- * the note cannot be edited, it shows `fallback`. A session goes on under a
- * new name when its note is renamed (Л4.8); another note is another session.
+ * the note cannot be edited, it shows `fallback`. A note whose contents are in
+ * iCloud is waited for: the tab's notice says it is downloading, and the
+ * session opens by itself once the note has arrived (Л2.8). A session goes on
+ * under a new name when its note is renamed (Л4.8); another note is another
+ * session.
  */
 export function NoteEditor(props: NoteEditorProps) {
   const { slug } = props;
@@ -277,33 +283,61 @@ export function NoteEditor(props: NoteEditorProps) {
     // coming back to its note opens a session anew.
     setOpened(null);
     let current = true;
-    motionGate.track(beginNoteEdit(slug)).then(
-      (element) => motionGate.defer(() => {
-        if (!current) {
-          // The element went before the session opened: it ends at once.
-          void endNoteEdit(slug).catch((error: unknown) => logFailure(NOTE_SESSION_LOG, error));
-          return;
-        }
-        if (!isEditable(element)) {
-          void endNoteEdit(slug).catch((error: unknown) => logFailure(NOTE_SESSION_LOG, error));
-          reportActionFailure({ kind: "note-edit", title: NOTE_EDIT_FAILED_TITLE, messages: [NO_BODY_HASH] });
+    // The note's download while its contents are in iCloud (Л2.8): Mine
+    // never reads it before it has arrived, then asks for the session again.
+    let download: NoteDownloadWatch | null = null;
+    const begin = (again: boolean) => {
+      const asked = beginNoteEdit(slug);
+      // Only the first question holds the element's window (detailMotionGate.ts).
+      (again ? asked : motionGate.track(asked)).then(
+        (element) => motionGate.defer(() => {
+          if (!current) {
+            // The element went before the session opened: it ends at once.
+            void endNoteEdit(slug).catch((error: unknown) => logFailure(NOTE_SESSION_LOG, error));
+            return;
+          }
+          if (!isEditable(element)) {
+            void endNoteEdit(slug).catch((error: unknown) => logFailure(NOTE_SESSION_LOG, error));
+            reportActionFailure({ kind: "note-edit", title: NOTE_EDIT_FAILED_TITLE, messages: [NO_BODY_HASH] });
+            setRefused(slug);
+            return;
+          }
+          dismissActionFailure("note-edit");
+          nextSessionKey += 1;
+          setRefused(null);
+          setOpened({ key: nextSessionKey, slug, previous: null, element });
+        }),
+        (error: unknown) => motionGate.defer(() => {
+          if (!current) return;
+          const refusal = asNoteEditError(error);
           setRefused(slug);
-          return;
-        }
-        dismissActionFailure("note-edit");
-        nextSessionKey += 1;
-        setRefused(null);
-        setOpened({ key: nextSessionKey, slug, previous: null, element });
-      }),
-      (error: unknown) => motionGate.defer(() => {
-        if (!current) return;
-        const line = noteEditErrorLine(asNoteEditError(error));
-        if (line) reportActionFailure({ kind: "note-edit", title: NOTE_EDIT_FAILED_TITLE, messages: [line] });
-        setRefused(slug);
-      }),
-    );
+          if (refusal.kind === "in_cloud") {
+            // A notice that already stands stays as it is; a first one
+            // waits, so a note that arrives at once says nothing (Х9).
+            const shown = download?.shown ?? false;
+            download = watchNoteDownload({
+              kind: "note-edit",
+              slug,
+              line: noteEditableOnArrivalLine(refusal.file_name),
+              delayMs: shown ? 0 : CLOUD_BADGE_DELAY_MS,
+              onArrived: () => {
+                if (current) begin(true);
+              },
+            });
+            return;
+          }
+          const line = noteEditErrorLine(refusal);
+          if (line) reportActionFailure({ kind: "note-edit", title: NOTE_EDIT_FAILED_TITLE, messages: [line] });
+          else download?.dismiss();
+        }),
+      );
+    };
+    begin(false);
     return () => {
       current = false;
+      // The element closed or another opened: nothing turns on, and the
+      // notice of the download goes (Л2.8).
+      download?.dismiss();
     };
   }, [follows, motionGate, slug]);
 

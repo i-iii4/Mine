@@ -119,7 +119,7 @@ fn read_element(vault: &VaultLayout, slug: &str) -> Result<(PathBuf, String), Mu
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(MutationError::NotFound(format!("no card {slug}")));
+            return Err(MutationError::NotFound(format!("no element {slug}")));
         }
         Err(error) => {
             return Err(MutationError::Internal(format!(
@@ -195,7 +195,7 @@ fn verify_patched(
     let new_read = read_as_app(slug, new_content)?;
     if old_read.origin != MALFORMED_ORIGIN && new_read.origin == MALFORMED_ORIGIN {
         return Err(MutationError::Refused(
-            "the patched card's front matter no longer parses — refused".into(),
+            "the patched element's front matter no longer parses — refused".into(),
         ));
     }
     // Every property the mutation does not own reads as before; `saved_at`
@@ -208,7 +208,7 @@ fn verify_patched(
     let intended_body = scope.body.unwrap_or_else(|| body_of(old_content));
     if body_of(new_content) != intended_body {
         return Err(MutationError::Refused(
-            "the patched card would not read back with the intended body — refused".into(),
+            "the patched element would not read back with the intended body — refused".into(),
         ));
     }
     Ok(())
@@ -659,7 +659,7 @@ pub fn restore(vault: &VaultLayout, slug: &str) -> Result<MutationOutcome, Mutat
     };
     let Some(left) = read_optional(&left_path)? else {
         return Err(MutationError::Refused(format!(
-            "the CLI backup of {slug} was made before restore could check the card; nothing was restored; the earlier text is at {}",
+            "the CLI backup of {slug} was made before restore could check the element; nothing was restored; the earlier text is at {}",
             text_path.display()
         )));
     };

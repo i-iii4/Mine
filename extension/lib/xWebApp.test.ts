@@ -11,8 +11,8 @@ import "./twitterTweetContent.js";
 import "./xLongformArticleExtraction.js";
 
 // The X web app of 19.11.2026 (SPEC_X_THREADS.md, «Новая версия
-// веб-приложения X»): its answers, the stream of its document and the blocks
-// of its posts, read from the samples taken that day.
+// веб-приложения X»): its answers, the stream of its document and the post
+// boxes of its posts, read from the samples taken that day.
 
 const api = globalThis.MineXThread;
 const data = JSON.parse(readFileSync("extension/lib/xWebData.fixtures.json", "utf8")) as Record<string, {
@@ -23,7 +23,7 @@ const sample = (name: string) => {
   if (!entry) throw new Error(`no sample ${name}`);
   return entry;
 };
-// The samples of the web app's blocks, by the paths the registry binds.
+// The samples of the web app's post boxes, by the paths the registry binds.
 const SAMPLES = {
   xWebPhotoPost: "extension/lib/xWebPhotoPost.fixtures.html",
   xWebVideoPost: "extension/lib/xWebVideoPost.fixtures.html",
@@ -158,7 +158,7 @@ describe("the stream of a document of the X web app", () => {
   });
 });
 
-describe("the block of a post of the X web app", () => {
+describe("the post box of a post of the X web app", () => {
   const selection = globalThis.MineTwitterThreadSelection;
   const content = globalThis.MineTwitterTweetContent;
 
@@ -171,7 +171,7 @@ describe("the block of a post of the X web app", () => {
       media: ["https://pbs.twimg.com/media/HB77mRXWwAkVgLX?format=jpg&name=large"] });
   });
 
-  it("finds the post among its ancestors, not the first block of the page", () => {
+  it("finds the post among its ancestors, not the first post box of the page", () => {
     const ancestor = html("xWebPhotoPost").replaceAll(PHOTO_ID, "2000000000000000001");
     showWebPage(`${ancestor}${html("xWebVideoPost")}`);
     const article = selection.webPostArticle(document, VIDEO_ID);
@@ -187,7 +187,7 @@ describe("the block of a post of the X web app", () => {
     expect(parts.media).toEqual(["https://video.twimg.com/tweet_video/HTGOUI-a8AA8ROt.mp4"]);
   });
 
-  it("reads a repost card: the reposted post's text and its quote with author, not the quote's text as the post's", () => {
+  it("reads a repost cell: the reposted post's text and its quote with author, not the quote's text as the post's", () => {
     showWebPage(html("xWebFeedRepostQuote"));
     const inner = document.querySelector("article article") as Element;
     const parts = content.extractTweetContentParts(inner);
@@ -314,13 +314,13 @@ describe("an article of the X web app", () => {
     return texts.join("");
   };
 
-  it("takes the body of this post only from its block, not the one body of another post", () => {
+  it("takes the body of this post only from its post box, not the one body of another post", () => {
     showWebPage(`<article><a href="/other/status/100">1h</a><h1>Someone's article</h1><div data-article-body-html><p>Body of the other post's article.</p></div></article>`
       + `<article><a href="/DaveShapi/status/2123194511329304615">1h</a><div dir="auto" class="whitespace-pre-wrap">My short reply</div></article>`);
     expect(extract()).toBeNull();
   });
 
-  it("reads a container with text and inline pieces as one paragraph, its block children as blocks", () => {
+  it("reads a container with text and inline pieces as one paragraph, its HTML block children as Markdown blocks", () => {
     articlePage(`<div>Hello <b>world</b> end</div><div><span>Hello </span><span><b>world</b></span><span> again</span></div>`
       + `<blockquote>Quote text <b>bold</b> tail</blockquote><div>Lead <p>inner paragraph</p> tail</div>`);
     expect(extract()?.article.content).toBe("Hello **world** end\n\nHello **world** again\n\n> Quote text **bold** tail\n\n"
@@ -439,15 +439,15 @@ describe("the Markdown of an article of the X web app on any markup", () => {
   };
 
   /**
-   * What the page shows of the inline content of `element`, worked out from
+   * What the page shows of the inline content of `container`, worked out from
    * the markup alone. A heading shows no emphasis and no line breaks, a
    * caption is set in italics. With `addresses`, the addresses of the text
    * are links, as remark-gfm reads them in a piece of text of one emphasis
    * between code, pictures, links and line breaks.
    */
-  const shown = (element: Element, { heading = false, caption = false, addresses = false } = {}): Piece[] => {
+  const shown = (container: Element, { heading = false, caption = false, addresses = false } = {}): Piece[] => {
     const pieces: Piece[] = [];
-    const keepsLines = !heading && (/whitespace-pre-wrap/.test(element.className) || /pre/.test((element as HTMLElement).style.whiteSpace));
+    const keepsLines = !heading && (/whitespace-pre-wrap/.test(container.className) || /pre/.test((container as HTMLElement).style.whiteSpace));
     const walk = (node: Node, marks: { bold: boolean; italic: boolean; code: boolean; href: string | null }) => {
       if (node.nodeType === Node.TEXT_NODE) {
         for (const char of node.nodeValue ?? "") {
@@ -468,7 +468,7 @@ describe("the Markdown of an article of the X web app on any markup", () => {
       if (tag === "code") inner.code = true;
       for (const child of node.childNodes) walk(child, inner);
     };
-    walk(element, { bold: false, italic: caption, code: false, href: null });
+    walk(container, { bold: false, italic: caption, code: false, href: null });
     // Spaces collapse as the browser shows them; none at a line's edges.
     const collapsed: Piece[] = [];
     const isSpace = (piece: Piece | undefined) => piece?.kind === "char" && !piece.code && piece.char === " ";
@@ -546,34 +546,34 @@ describe("the Markdown of an article of the X web app on any markup", () => {
     });
     return mismatch ? `at ${at}: ${JSON.stringify(expected[at])} ${JSON.stringify(actual[at])}\nshown ${text(expected)}\nread  ${text(actual)}` : null;
   };
-  /** The inline content of the one block `tree` is, and of its one paragraph or heading. */
+  /** The inline content of the one Markdown block `tree` is, and of its one paragraph or heading. */
   const paragraphOf = (tree: Tree | undefined): Tree | undefined =>
     tree?.type === "paragraph" || tree?.type === "heading" ? tree : tree?.children?.length === 1 ? paragraphOf(tree.children[0]) : undefined;
   // remark-gfm, as the app reads, makes the addresses of the text links;
   // CommonMark alone does not, and reads the signs inside an address as
-  // written, so a block with an address is the app's to check.
+  // written, so a Markdown block with an address is the app's to check.
   const readings: Array<[string, (markdown: string) => Tree, boolean]> = [
     ["CommonMark", (markdown) => fromMarkdown(markdown) as Tree, false],
     ["the reading of the app", (markdown) => parseReadingSyntax(preprocessWikilinks(markdown)) as Tree, true],
   ];
-  /** The blocks of the Markdown of each block of the body: what each shows and where. */
-  const shownBlocks = (block: Element, addresses: boolean): Array<{ pieces: Piece[] | "image"; heading: boolean }> => {
-    if (block.localName === "figure") {
-      return [{ pieces: "image", heading: false }, { pieces: shown(block.querySelector("figcaption") as Element, { caption: true, addresses }), heading: false }];
+  /** The Markdown blocks of each HTML block of the body: what each shows and where. */
+  const shownMarkdownBlocks = (htmlBlock: Element, addresses: boolean): Array<{ pieces: Piece[] | "image"; heading: boolean }> => {
+    if (htmlBlock.localName === "figure") {
+      return [{ pieces: "image", heading: false }, { pieces: shown(htmlBlock.querySelector("figcaption") as Element, { caption: true, addresses }), heading: false }];
     }
-    if (/^h[1-6]$/.test(block.localName)) return [{ pieces: shown(block, { heading: true, addresses }), heading: true }];
-    return [{ pieces: shown(block.localName === "p" ? block : block.querySelector("p") ?? block, { addresses }), heading: false }];
+    if (/^h[1-6]$/.test(htmlBlock.localName)) return [{ pieces: shown(htmlBlock, { heading: true, addresses }), heading: true }];
+    return [{ pieces: shown(htmlBlock.localName === "p" ? htmlBlock : htmlBlock.querySelector("p") ?? htmlBlock, { addresses }), heading: false }];
   };
-  /** Every block of the body against its blocks of the Markdown, in both readings. */
+  /** Every HTML block of the body against its Markdown blocks, in both readings. */
   const expectShownAsMarkup = () => {
     const markdown = extract();
-    const blocks = [...(document.querySelector("[data-article-body-html]")?.children ?? [])];
-    const expectedOf = (addresses: boolean) => blocks.flatMap((block) => shownBlocks(block, addresses).map((entry) => ({ ...entry, html: block.outerHTML })));
+    const htmlBlocks = [...(document.querySelector("[data-article-body-html]")?.children ?? [])];
+    const expectedOf = (addresses: boolean) => htmlBlocks.flatMap((htmlBlock) => shownMarkdownBlocks(htmlBlock, addresses).map((entry) => ({ ...entry, html: htmlBlock.outerHTML })));
     const linked = expectedOf(true);
     for (const [name, parse, addresses] of readings) {
       const tree = parse(markdown);
       const expected = addresses ? linked : expectedOf(false);
-      expect(tree.children?.length, `${name}: blocks of\n${markdown}`).toBe(expected.length);
+      expect(tree.children?.length, `${name}: Markdown blocks of\n${markdown}`).toBe(expected.length);
       expected.forEach(({ pieces, heading, html }, index) => {
         const node = tree.children?.[index];
         if (pieces === "image") {
@@ -633,7 +633,7 @@ describe("the Markdown of an article of the X web app on any markup", () => {
     expect(tree.children?.map((node) => [node.start, node.children?.length])).toEqual([[3, 2], [10, 2], [7, 2]]);
   });
 
-  it("writes the line breaks of an element that shows them, and only of one that does", () => {
+  it("writes the line breaks of an HTML element that shows them, and only of one that does", () => {
     expect(markdownOf('<p class="whitespace-pre-wrap">one\ntwo\n</p><p style="white-space: pre-line"><span>three\n</span><b>four</b></p>'
       + '<p>five\nsix</p><div class="whitespace-pre-wrap"><span>seven\n\neight</span></div>'))
       .toBe("one\\\ntwo\n\nthree\\\n**four**\n\nfive six\n\nseven\\\n\\\neight");
@@ -658,7 +658,7 @@ describe("the Markdown of an article of the X web app on any markup", () => {
     expectShownAsMarkup();
   });
 
-  it("writes a block of code whole, its language kept, inside a list item too", () => {
+  it("writes a code block whole, its language kept, inside a list item too", () => {
     expect(markdownOf('<pre><code class="language-js">a\n\n  b</code></pre><pre>x<br>y</pre><ul><li><pre><code>c\n\nd</code></pre></li></ul>'))
       .toBe("```js\na\n\n  b\n```\n\n```\nx\ny\n```\n\n- ```\n  c\n\n  d\n  ```");
     const tree = fromMarkdown(extract()) as Tree;
@@ -709,10 +709,10 @@ describe("the Markdown of an article of the X web app on any markup", () => {
   // code, pictures, line breaks and spaces at every edge, ordinary and
   // non-breaking, in paragraphs, quotes, lists, headings and captions.
   it("reads random markup as the page shows it", () => {
-    // The style of an element as its own attribute says it: the reader's
+    // The style of a node as its own attribute says it: the reader's
     // fallback to X's classes is what is read where no style sheet is.
-    const computed = vi.spyOn(window, "getComputedStyle").mockImplementation((element) =>
-      ({ whiteSpace: (element as HTMLElement).style.whiteSpace }) as CSSStyleDeclaration);
+    const computed = vi.spyOn(window, "getComputedStyle").mockImplementation((node) =>
+      ({ whiteSpace: (node as HTMLElement).style.whiteSpace }) as CSSStyleDeclaration);
     try {
       let seed = 20261119;
       const random = () => {
@@ -750,8 +750,8 @@ describe("the Markdown of an article of the X web app on any markup", () => {
       }).join("");
       let cases = 0;
       for (let batch = 0; batch < 20; batch += 1) {
-        const blocks = Array.from({ length: 100 }, () => {
-          // A letter at the end keeps each block one block.
+        const htmlBlocks = Array.from({ length: 100 }, () => {
+          // A letter at the end keeps each HTML block one Markdown block.
           const paragraph = `<p${random() < 0.3 ? ' class="whitespace-pre-wrap"' : ""}>${inline(0)} Q</p>`;
           const container = random();
           return container < 0.6 ? paragraph : container < 0.7 ? `<blockquote>${paragraph}</blockquote>`
@@ -759,16 +759,16 @@ describe("the Markdown of an article of the X web app on any markup", () => {
             : container < 0.92 ? `<h3>${inline(0)} Q</h3>`
             : `<figure><img src="https://pbs.twimg.com/media/F?format=jpg&amp;name=small"><figcaption>${inline(0, false)} Q</figcaption></figure>`;
         });
-        articlePage(blocks.join(""));
+        articlePage(htmlBlocks.join(""));
         expectShownAsMarkup();
-        cases += blocks.length;
+        cases += htmlBlocks.length;
       }
       expect(cases).toBe(2000);
     } finally { computed.mockRestore(); }
   }, 30_000);
 
-  // Random blocks of a fixed seed: lists side by side and nested, from any
-  // `start` and `value`, with items of several blocks, quotes, code and
+  // Random Markdown blocks of a fixed seed: lists side by side and nested,
+  // from any `start` and `value`, with items of several Markdown blocks, quotes, code and
   // headings. Each list reads as the page numbers it; a list whose number
   // does not follow on is a list of its own.
   it("reads random lists, quotes, code and headings in their structure", () => {
@@ -783,15 +783,15 @@ describe("the Markdown of an article of the X web app on any markup", () => {
     type Shown = { kind: "p" | "h"; text: string } | { kind: "code"; text: string } | { kind: "quote"; inner: Shown[] }
       | { kind: "list"; ordered: boolean; numbers: number[]; items: Shown[][] };
     let word = 0;
-    const blocks = (depth: number, count: number): [string, Shown[]] => {
+    const markdownBlocks = (depth: number, count: number): [string, Shown[]] => {
       let html = "";
-      const shownBlocks: Shown[] = [];
+      const shownMarkdownBlocks: Shown[] = [];
       for (let index = 0; index < count; index += 1) {
         const choice = random();
         if (choice < 0.35 || depth > 2) {
           const text = `w${word++}`;
           html += `<p>${text}</p>`;
-          shownBlocks.push({ kind: "p", text });
+          shownMarkdownBlocks.push({ kind: "p", text });
         } else if (choice < 0.75) {
           const ordered = random() < 0.6;
           const start = ordered && random() < 0.5 ? below(5) : null;
@@ -802,7 +802,7 @@ describe("the Markdown of an article of the X web app on any markup", () => {
           for (let item = 1 + below(3); item > 0; item -= 1) {
             const value = ordered && random() < 0.25 ? below(6) : null;
             if (value !== null) number = value;
-            const [inner, shownInner] = blocks(depth + 1, 1 + below(2));
+            const [inner, shownInner] = markdownBlocks(depth + 1, 1 + below(2));
             list += `<li${value === null ? "" : ` value="${value}"`}>${inner}</li>`;
             numbers.push(number);
             items.push(shownInner);
@@ -810,35 +810,35 @@ describe("the Markdown of an article of the X web app on any markup", () => {
           }
           list += ordered ? "</ol>" : "</ul>";
           html += random() < 0.3 ? `<div>${list}</div>` : list;
-          shownBlocks.push({ kind: "list", ordered, numbers, items });
+          shownMarkdownBlocks.push({ kind: "list", ordered, numbers, items });
         } else if (choice < 0.85) {
-          const [inner, shownInner] = blocks(depth + 1, 1 + below(2));
+          const [inner, shownInner] = markdownBlocks(depth + 1, 1 + below(2));
           html += `<blockquote>${inner}</blockquote>`;
-          shownBlocks.push({ kind: "quote", inner: shownInner });
+          shownMarkdownBlocks.push({ kind: "quote", inner: shownInner });
         } else if (choice < 0.93) {
           const code = ["a\n\n  b", "```x```", "~~~\nq", "  lead", "a`b``c```d", "\n\nmid"][below(6)] as string;
           html += `<pre><code>${code.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</code></pre>`;
-          shownBlocks.push({ kind: "code", text: code.replace(/\n$/, "") });
+          shownMarkdownBlocks.push({ kind: "code", text: code.replace(/\n$/, "") });
         } else {
           const text = ["C#", "a # b ##", "F #", "1. no", "- no", "Q&amp;A"][below(6)] as string;
           html += `<h3>${text}</h3>`;
-          shownBlocks.push({ kind: "h", text: text.replace("&amp;", "&") });
+          shownMarkdownBlocks.push({ kind: "h", text: text.replace("&amp;", "&") });
         }
       }
-      return [html, shownBlocks];
+      return [html, shownMarkdownBlocks];
     };
-    const expected = (shownBlocks: Shown[]): string => shownBlocks.map((block) => {
-      if (block.kind === "code") return `code(${JSON.stringify(block.text)})`;
-      if (block.kind === "quote") return `quote[${expected(block.inner)}]`;
-      if (block.kind !== "list") return `${block.kind}(${block.text})`;
+    const expected = (shownMarkdownBlocks: Shown[]): string => shownMarkdownBlocks.map((markdownBlock) => {
+      if (markdownBlock.kind === "code") return `code(${JSON.stringify(markdownBlock.text)})`;
+      if (markdownBlock.kind === "quote") return `quote[${expected(markdownBlock.inner)}]`;
+      if (markdownBlock.kind !== "list") return `${markdownBlock.kind}(${markdownBlock.text})`;
       const lists: Array<{ start: number; items: Shown[][] }> = [];
-      block.numbers.forEach((number, index) => {
+      markdownBlock.numbers.forEach((number, index) => {
         const last = lists[lists.length - 1];
-        const item = block.items[index] as Shown[];
-        if (!last || (block.ordered && number !== (block.numbers[index - 1] as number) + 1)) lists.push({ start: number, items: [item] });
+        const item = markdownBlock.items[index] as Shown[];
+        if (!last || (markdownBlock.ordered && number !== (markdownBlock.numbers[index - 1] as number) + 1)) lists.push({ start: number, items: [item] });
         else last.items.push(item);
       });
-      return lists.map((list) => `${block.ordered ? `ol${list.start}` : "ul"}{${list.items.map(expected).join(" | ")}}`).join(" ");
+      return lists.map((list) => `${markdownBlock.ordered ? `ol${list.start}` : "ul"}{${list.items.map(expected).join(" | ")}}`).join(" ");
     }).join(" ");
     const read = (nodes: Tree[]): string => nodes.map((node) => {
       const text = () => (node.children ?? []).map((child) => child.value ?? `<${child.type}>`).join("");
@@ -852,9 +852,9 @@ describe("the Markdown of an article of the X web app on any markup", () => {
     const computed = vi.spyOn(window, "getComputedStyle").mockImplementation(() => ({ whiteSpace: "" }) as CSSStyleDeclaration);
     try {
       for (let index = 0; index < 500; index += 1) {
-        const [html, shownBlocks] = blocks(0, 2 + below(4));
+        const [html, shownMarkdownBlocks] = markdownBlocks(0, 2 + below(4));
         const markdown = markdownOf(html);
-        for (const [name, parse] of readings) expect(read(parse(markdown).children ?? []), `${name}: ${html}\n→ ${markdown}`).toBe(expected(shownBlocks));
+        for (const [name, parse] of readings) expect(read(parse(markdown).children ?? []), `${name}: ${html}\n→ ${markdown}`).toBe(expected(shownMarkdownBlocks));
       }
     } finally { computed.mockRestore(); }
   }, 30_000);

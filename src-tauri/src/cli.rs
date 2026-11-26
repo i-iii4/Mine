@@ -24,7 +24,7 @@ pub const EXIT_USAGE: i32 = 2;
 pub const EXIT_SPACE: i32 = 3;
 pub const EXIT_NOT_FOUND: i32 = 4;
 
-const CONTRACT_VERSION: u32 = 1;
+const CONTRACT_VERSION: u32 = 2;
 
 /// Where the app keeps its config and derived stores. Overridable so tests
 /// run against a fixture directory instead of the user's real one.
@@ -360,18 +360,18 @@ const USAGE: &str = "mine — read access to Mine spaces\n\n\
   mine spaces [--json]\n\
   mine search <query> [--space P] [--limit N] [--json]\n\
   mine collections [--space P] [--json]\n\
-  mine cards --collection C [--space P] [--limit N] [--offset K] [--json]\n\
-  mine card <slug> [--space P] [--json]\n\
-  mine card body <slug>\n\
-  mine card set <slug> <field> <value> [--dry-run]   (title|description|url|author|source)\n\
-  mine card unset <slug> <field> [--dry-run]\n\
-  mine card set-body <slug> [--from FILE] [--allow-media-changes] [--dry-run]\n\
+  mine elements --collection C [--space P] [--limit N] [--offset K] [--json]\n\
+  mine element <slug> [--space P] [--json]\n\
+  mine element body <slug>\n\
+  mine element set <slug> <field> <value> [--dry-run]   (title|description|url|author|source)\n\
+  mine element unset <slug> <field> [--dry-run]\n\
+  mine element set-body <slug> [--from FILE] [--allow-media-changes] [--dry-run]\n\
   mine connect <slug> <collection> [--dry-run]\n\
   mine disconnect <slug> <collection> [--dry-run]\n\
   mine restore <slug>\n\
-  mine card create [--title T] [--url U] [--collection C] [--file PATH] [--from BODYFILE]\n\
-  mine card rename <slug> <new-name>\n\
-  mine card delete <slug> [--delete-unused-media] [--dry-run]\n\
+  mine element create [--title T] [--url U] [--collection C] [--file PATH] [--from BODYFILE]\n\
+  mine element rename <slug> <new-name>\n\
+  mine element delete <slug> [--delete-unused-media] [--dry-run]\n\
   mine merge <slug> <slug> [...]\n\
   mine collection create <name>\n\
   mine collection rename <old> <new>\n\
@@ -391,8 +391,8 @@ fn run_inner(env: &CliEnv, args: &[String]) -> Result<String, CliError> {
         "spaces" => cmd_spaces(env, &flags),
         "search" => cmd_search(env, &flags),
         "collections" => cmd_collections(env, &flags),
-        "cards" => cmd_elements(env, &flags),
-        "card" => match flags.positional.first().map(String::as_str) {
+        "elements" => cmd_elements(env, &flags),
+        "element" => match flags.positional.first().map(String::as_str) {
             Some("body") => cmd_element_body(env, &flags),
             Some("set") => cmd_element_set(env, &flags, true),
             Some("unset") => cmd_element_set(env, &flags, false),
@@ -597,7 +597,7 @@ fn cmd_collections(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
 
 fn cmd_elements(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(ref collection) = flags.collection else {
-        return Err(CliError::usage("cards needs --collection".into()));
+        return Err(CliError::usage("elements needs --collection".into()));
     };
     let vault = resolve_space(env, flags.space.as_deref())?;
     let conn = open_index(&vault)?;
@@ -607,7 +607,7 @@ fn cmd_elements(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
         }
         element_queries::list_grid_elements(conn, Some(collection), flags.offset, flags.limit).map(Some)
     })
-    .map_err(|e| CliError::internal(format!("cards: {e:#}")))?;
+    .map_err(|e| CliError::internal(format!("elements: {e:#}")))?;
     let Some((elements, has_more)) = listed else {
         return Err(CliError::not_found(cli_mutations::collection_not_found_message(
             &crate::domain::collection::normalize_collection_ref(collection),
@@ -621,7 +621,7 @@ fn cmd_elements(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
                 "contract": CONTRACT_VERSION,
                 "collection": collection,
                 "has_more": has_more,
-                "cards": rows,
+                "elements": rows,
             })
         ));
     }
@@ -637,22 +637,22 @@ fn cmd_elements(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
         ));
     }
     if elements.is_empty() {
-        out.push_str("no cards in this collection\n");
+        out.push_str("no elements in this collection\n");
     }
     Ok(out)
 }
 
 fn cmd_element(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(slug) = flags.positional.first() else {
-        return Err(CliError::usage("card needs a slug".into()));
+        return Err(CliError::usage("element needs a slug".into()));
     };
     let vault = resolve_space(env, flags.space.as_deref())?;
     let conn = open_index(&vault)?;
     let Some(element) =
         read_index(&conn, |conn| element_queries::get_element(conn, slug))
-            .map_err(|e| CliError::internal(format!("card: {e:#}")))?
+            .map_err(|e| CliError::internal(format!("element: {e:#}")))?
     else {
-        return Err(CliError::not_found(format!("no card {slug}")));
+        return Err(CliError::not_found(format!("no element {slug}")));
     };
 
     // Media: absolute paths, resolved the same way the app resolves them.
@@ -681,7 +681,7 @@ fn cmd_element(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
                 "author": element.author,
                 "saved_at": crate::util::saved_at_with_zone(&element.saved_at),
                 // Derived, not stored: how the element presents (decision 044).
-                "card_kind": { "value": element.element_kind.as_str(), "derived": true },
+                "element_kind": { "value": element.element_kind.as_str(), "derived": true },
                 "collections": element.tags,
                 "body": element.body,
                 "media": media,
@@ -776,7 +776,7 @@ fn reindex_applied(vault: &VaultLayout, slug: &str, outcome: &cli_mutations::Mut
 
 fn cmd_element_body(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(slug) = flags.positional.get(1) else {
-        return Err(CliError::usage("card body needs a slug".into()));
+        return Err(CliError::usage("element body needs a slug".into()));
     };
     let vault = resolve_space(env, flags.space.as_deref())?;
     // The part after the closing fence the app finds; `element set-body`
@@ -787,7 +787,7 @@ fn cmd_element_body(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
 fn cmd_element_set(env: &CliEnv, flags: &Flags, set: bool) -> Result<String, CliError> {
     let (Some(slug), Some(field)) = (flags.positional.get(1), flags.positional.get(2)) else {
         return Err(CliError::usage(
-            "card set/unset needs <slug> <field>".into(),
+            "element set/unset needs <slug> <field>".into(),
         ));
     };
     let value = if set {
@@ -795,7 +795,7 @@ fn cmd_element_set(env: &CliEnv, flags: &Flags, set: bool) -> Result<String, Cli
             flags
                 .positional
                 .get(3)
-                .ok_or_else(|| CliError::usage("card set needs a value".into()))?
+                .ok_or_else(|| CliError::usage("element set needs a value".into()))?
                 .as_str(),
         )
     } else {
@@ -809,7 +809,7 @@ fn cmd_element_set(env: &CliEnv, flags: &Flags, set: bool) -> Result<String, Cli
 
 fn cmd_element_set_body(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(slug) = flags.positional.get(1) else {
-        return Err(CliError::usage("card set-body needs a slug".into()));
+        return Err(CliError::usage("element set-body needs a slug".into()));
     };
     let new_body = match flags.from_file.as_deref() {
         Some(path) => std::fs::read_to_string(path)
@@ -925,7 +925,7 @@ fn cmd_element_create(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
         && body.trim().is_empty()
     {
         return Err(CliError::usage(
-            "card create needs at least one of --title, --url, --file, --from".into(),
+            "element create needs at least one of --title, --url, --file, --from".into(),
         ));
     }
     let media_ext = flags.file.as_deref().map(|f| {
@@ -988,7 +988,7 @@ fn cmd_element_create(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
 fn cmd_element_rename(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let (Some(slug), Some(new_name)) = (flags.positional.get(1), flags.positional.get(2)) else {
         return Err(CliError::usage(
-            "card rename needs <slug> <new-name>".into(),
+            "element rename needs <slug> <new-name>".into(),
         ));
     };
     let vault = resolve_space(env, flags.space.as_deref())?;
@@ -1007,7 +1007,7 @@ fn cmd_element_rename(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
 
 fn cmd_element_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     let Some(slug) = flags.positional.get(1) else {
-        return Err(CliError::usage("card delete needs a slug".into()));
+        return Err(CliError::usage("element delete needs a slug".into()));
     };
     let vault = resolve_space(env, flags.space.as_deref())?;
     let conn = open_index_rw(&vault)?;
@@ -1058,7 +1058,7 @@ fn cmd_element_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
     // text back only while none took its place (SPEC_DEEP_AUDIT.md, Е1.9).
     cli_mutations::checked_slug(slug)?;
     if !vault.element_path(slug).is_file() {
-        return Err(CliError::not_found(format!("no card {slug}")));
+        return Err(CliError::not_found(format!("no element {slug}")));
     }
     let content = std::fs::read_to_string(vault.element_path(slug))
         .map_err(|error| CliError::internal(format!("read {slug} for its backup: {error}")))?;
@@ -1164,7 +1164,7 @@ fn cmd_collection_delete(env: &CliEnv, flags: &Flags) -> Result<String, CliError
     let mut out = format!("deleted collection {name}\n");
     if !deletion.kept_links.is_empty() {
         out.push_str(&format!(
-            "these cards could not be changed and still link it: {}\n",
+            "these elements could not be changed and still link it: {}\n",
             deletion.kept_links.join(", ")
         ));
     }
@@ -1178,7 +1178,7 @@ fn light_element_json(element: &crate::storage::index::LightElement) -> serde_js
         "url": element.url,
         "saved_at": crate::util::saved_at_with_zone(&element.saved_at),
         // Derived, not stored: how the element presents (decision 044).
-        "card_kind": { "value": element.element_kind.as_str(), "derived": true },
+        "element_kind": { "value": element.element_kind.as_str(), "derived": true },
     })
 }
 
@@ -1220,7 +1220,7 @@ pub(crate) mod tests {
         let app_data = dir.path().join("appdata");
         let vault_root = dir.path().join("Space");
         std::fs::create_dir_all(vault_root.join(".mine")).unwrap();
-        std::fs::create_dir_all(vault_root.join("Cards")).unwrap();
+        std::fs::create_dir_all(vault_root.join("Elements")).unwrap();
         std::fs::create_dir_all(vault_root.join("Collections")).unwrap();
         std::fs::write(
             vault_root.join("Collections/Nature.md"),
@@ -1241,12 +1241,12 @@ pub(crate) mod tests {
         .unwrap();
 
         std::fs::write(
-            vault_root.join("Cards/sunset.md"),
+            vault_root.join("Elements/sunset.md"),
             "---\nsaved_at: 2026-01-01T00:00:00Z\nMine Collections:\n  - \"[[Nature]]\"\n---\nA sunset over the bay.",
         )
         .unwrap();
         std::fs::write(
-            vault_root.join("Cards/plain.md"),
+            vault_root.join("Elements/plain.md"),
             "---\nsaved_at: 2026-01-02T00:00:00Z\n---\nNotes about typography.",
         )
         .unwrap();
@@ -1255,7 +1255,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&derived).unwrap();
         let vault = VaultLayout::with_derived_root(vault_root.clone(), derived);
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
-        for slug in ["Cards/sunset", "Cards/plain"] {
+        for slug in ["Elements/sunset", "Elements/plain"] {
             let content = std::fs::read_to_string(vault_root.join(format!("{slug}.md"))).unwrap();
             let parsed = parse_markdown_document(
                 slug,
@@ -1325,7 +1325,7 @@ pub(crate) mod tests {
             .pragma_update(None, "user_version", 7)
             .unwrap();
 
-        for command in [&["search", "sunset"][..], &["cards", "--collection", "Nature"][..]] {
+        for command in [&["search", "sunset"][..], &["elements", "--collection", "Nature"][..]] {
             let out = run(&env, &args(command));
             assert_eq!(out.code, EXIT_SPACE, "{}", out.stderr);
             assert!(
@@ -1353,19 +1353,19 @@ pub(crate) mod tests {
         let conn = db::open_or_create(&index).unwrap();
         crate::storage::db::set_index_ready(&conn, false).unwrap();
         drop(conn);
-        std::fs::write(root.join("Cards/new.md"), "---\nsaved_at: 2026-01-04T00:00:00Z\n---\nA new card.").unwrap();
-        let out = run(&env, &args(&["cards", "--collection", "Nature"]));
+        std::fs::write(root.join("Elements/new.md"), "---\nsaved_at: 2026-01-04T00:00:00Z\n---\nA new element.").unwrap();
+        let out = run(&env, &args(&["elements", "--collection", "Nature"]));
         assert_eq!(out.code, EXIT_SPACE, "{}", out.stdout);
         assert!(out.stderr.contains("open the space in Mine"), "{}", out.stderr);
         let conn = db::open_read_only(&index).unwrap();
         assert!(!db::index_is_ready(&conn).unwrap(), "a read finished the index");
-        let indexed: i64 = conn.query_row("SELECT COUNT(*) FROM elements WHERE slug = 'Cards/new'", [], |row| row.get(0)).unwrap();
+        let indexed: i64 = conn.query_row("SELECT COUNT(*) FROM elements WHERE slug = 'Elements/new'", [], |row| row.get(0)).unwrap();
         assert_eq!(indexed, 0, "a read reconciled the space");
         drop(conn);
 
         // No index at all: nothing is built.
         std::fs::remove_dir_all(&derived).unwrap();
-        for command in [&["collections"][..], &["search", "sunset"][..], &["card", "Cards/sunset"][..]] {
+        for command in [&["collections"][..], &["search", "sunset"][..], &["element", "Elements/sunset"][..]] {
             let out = run(&env, &args(command));
             assert_eq!(out.code, EXIT_SPACE, "{command:?}: {}", out.stdout);
             assert!(out.stderr.contains("open the space in Mine"), "{command:?}: {}", out.stderr);
@@ -1378,12 +1378,12 @@ pub(crate) mod tests {
     #[test]
     fn saved_at_goes_out_with_its_zone() {
         let (_dir, env, root) = fixture();
-        std::fs::write(root.join("Cards/local.md"), "---\nsaved_at: 2026-01-03T10:00:00\n---\nLocal time.").unwrap();
+        std::fs::write(root.join("Elements/local.md"), "---\nsaved_at: 2026-01-03T10:00:00\n---\nLocal time.").unwrap();
         let vault = resolve_space(&env, None).unwrap_or_else(|error| panic!("{}", error.message));
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
         drop(conn);
-        let out = run(&env, &args(&["card", "Cards/local", "--json"]));
+        let out = run(&env, &args(&["element", "Elements/local", "--json"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         let element: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
         let saved_at = element["saved_at"].as_str().unwrap();
@@ -1391,7 +1391,7 @@ pub(crate) mod tests {
         let zone = &saved_at["2026-01-03T10:00:00".len()..];
         assert!(zone == "Z" || (zone.len() == 6 && (zone.starts_with('+') || zone.starts_with('-'))), "{saved_at}");
         // A value written in UTC names the same moment, in this Mac's zone.
-        let out = run(&env, &args(&["card", "Cards/sunset", "--json"]));
+        let out = run(&env, &args(&["element", "Elements/sunset", "--json"]));
         let element: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
         let sunset = element["saved_at"].as_str().unwrap();
         assert!(
@@ -1477,7 +1477,7 @@ pub(crate) mod tests {
         let out = run(&env, &args(&["collections", "--json"]));
         assert_eq!(out.code, EXIT_OK);
         let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
-        assert_eq!(value["contract"], 1);
+        assert_eq!(value["contract"], 2);
         assert_eq!(value["collections"][0]["name"], "Nature");
         assert_eq!(value["collections"][0]["count"], 1);
     }
@@ -1485,29 +1485,75 @@ pub(crate) mod tests {
     #[test]
     fn lists_elements_of_a_collection() {
         let (_dir, env, _root) = fixture();
-        let out = run(&env, &args(&["cards", "--collection", "Nature"]));
+        let out = run(&env, &args(&["elements", "--collection", "Nature"]));
         assert_eq!(out.code, EXIT_OK);
-        assert!(out.stdout.contains("Cards/sunset"));
-        assert!(!out.stdout.contains("Cards/plain"));
+        assert!(out.stdout.contains("Elements/sunset"));
+        assert!(!out.stdout.contains("Elements/plain"));
     }
 
     #[test]
     fn returns_an_element_with_body_and_derived_kind() {
         let (_dir, env, _root) = fixture();
-        let out = run(&env, &args(&["card", "Cards/sunset", "--json"]));
+        let out = run(&env, &args(&["element", "Elements/sunset", "--json"]));
         assert_eq!(out.code, EXIT_OK);
         let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
         assert_eq!(value["body"], "A sunset over the bay.");
-        assert_eq!(value["card_kind"]["derived"], true);
-        assert_eq!(value["card_kind"]["value"], "article");
+        assert_eq!(value["element_kind"]["derived"], true);
+        assert_eq!(value["element_kind"]["value"], "article");
         // No `type` anywhere: the taxonomy is gone (decision 044).
         assert!(!out.stdout.contains("\"type\""));
+    }
+
+    /// SPEC_ELEMENT_NAMING.md, ЭН-Т27 (ЭН8.2): the lists and the element go
+    /// out as contract 2, with `elements` and `element_kind`.
+    #[test]
+    fn elements_and_element_go_out_as_contract_2() {
+        let (_dir, env, _root) = fixture();
+        let out = run(&env, &args(&["elements", "--collection", "Nature", "--json"]));
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+        let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(value["contract"], 2);
+        assert_eq!(value["elements"][0]["slug"], "Elements/sunset");
+        assert_eq!(value["elements"][0]["element_kind"]["value"], "article");
+        assert_eq!(value["elements"][0]["element_kind"]["derived"], true);
+
+        let out = run(&env, &args(&["element", "Elements/sunset", "--json"]));
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+        let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(value["contract"], 2);
+        assert_eq!(value["element_kind"]["value"], "article");
+    }
+
+    /// The names of the two commands before 26.11.2026, named once, for the
+    /// test that proves them gone (SPEC_ELEMENT_NAMING.md, ЭН8.3).
+    const FORMER_COMMANDS: [&str; 2] = ["card", "cards"];
+
+    /// SPEC_ELEMENT_NAMING.md, ЭН-Т27 (ЭН8.3): the former commands stay no
+    /// synonym; each answers as any unknown command, code 2 and the list.
+    #[test]
+    fn the_former_command_names_are_unknown_commands() {
+        let (_dir, env, root) = fixture();
+        let [one, list] = FORMER_COMMANDS;
+        for command in [
+            vec![one, "Elements/sunset"],
+            vec![list, "--collection", "Nature"],
+            vec![one, "create", "--title", "Former"],
+        ] {
+            let out = run(&env, &args(&command));
+            assert_eq!(out.code, EXIT_USAGE, "{command:?}: {}", out.stdout);
+            assert!(out.stderr.starts_with(&format!("unknown command {}\n", command[0])), "{}", out.stderr);
+            assert!(out.stderr.contains(USAGE), "{}", out.stderr);
+            assert!(!root.join("Former.md").exists());
+        }
+        for name in FORMER_COMMANDS {
+            assert!(!USAGE.contains(&format!("mine {name} ")), "{USAGE}");
+        }
     }
 
     #[test]
     fn reports_a_missing_element_as_not_found() {
         let (_dir, env, _root) = fixture();
-        let out = run(&env, &args(&["card", "Cards/absent"]));
+        let out = run(&env, &args(&["element", "Elements/absent"]));
         assert_eq!(out.code, EXIT_NOT_FOUND);
     }
 
@@ -1518,7 +1564,7 @@ pub(crate) mod tests {
         assert_eq!(out.code, EXIT_OK);
         let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
         assert_eq!(value["semantic"], false);
-        assert_eq!(value["results"][0]["slug"], "Cards/plain");
+        assert_eq!(value["results"][0]["slug"], "Elements/plain");
     }
 
     #[test]
@@ -1530,7 +1576,7 @@ pub(crate) mod tests {
         std::fs::write(&body, "# Typography notes\n\nNotes about typography.\n").unwrap();
         let out = run(
             &env,
-            &args(&["card", "set-body", "Cards/plain", "--from", body.to_str().unwrap()]),
+            &args(&["element", "set-body", "Elements/plain", "--from", body.to_str().unwrap()]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
 
@@ -1538,13 +1584,13 @@ pub(crate) mod tests {
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
         let result = &value["results"][0];
-        assert_eq!(result["slug"], "Cards/plain");
+        assert_eq!(result["slug"], "Elements/plain");
         assert_eq!(result["name"], "plain");
         assert_eq!(result["title"], "Typography notes");
 
         let out = run(&env, &args(&["search", "typography"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert_eq!(out.stdout, "Cards/plain\tplain\n");
+        assert_eq!(out.stdout, "Elements/plain\tplain\n");
     }
 
     #[test]
@@ -1561,8 +1607,8 @@ pub(crate) mod tests {
         for command in [
             args(&["spaces"]),
             args(&["collections"]),
-            args(&["cards", "--collection", "Nature"]),
-            args(&["card", "Cards/sunset"]),
+            args(&["elements", "--collection", "Nature"]),
+            args(&["element", "Elements/sunset"]),
             args(&["search", "sunset"]),
         ] {
             let out = run(&env, &command);
@@ -1586,21 +1632,21 @@ mod mutation_tests {
     #[test]
     fn sets_and_unsets_a_known_field_surgically() {
         let (_dir, env, root) = fixture();
-        let before = element_content(&root, "Cards/sunset");
+        let before = element_content(&root, "Elements/sunset");
 
         let out = run(
             &env,
-            &args(&["card", "set", "Cards/sunset", "title", "Evening: light"]),
+            &args(&["element", "set", "Elements/sunset", "title", "Evening: light"]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let after = element_content(&root, "Cards/sunset");
+        let after = element_content(&root, "Elements/sunset");
         // The colon forces quoting; everything else is byte-identical.
         assert!(after.contains("title: \"Evening: light\""));
         assert_eq!(after.replace("title: \"Evening: light\"\n", ""), before);
 
-        let out = run(&env, &args(&["card", "unset", "Cards/sunset", "title"]));
+        let out = run(&env, &args(&["element", "unset", "Elements/sunset", "title"]));
         assert_eq!(out.code, EXIT_OK);
-        assert_eq!(element_content(&root, "Cards/sunset"), before);
+        assert_eq!(element_content(&root, "Elements/sunset"), before);
     }
 
     #[test]
@@ -1611,7 +1657,7 @@ mod mutation_tests {
         let out = run(
             &env,
             &args(&[
-                "card",
+                "element",
                 "create",
                 "--title",
                 "Fresh Note",
@@ -1623,7 +1669,7 @@ mod mutation_tests {
         // The fixture has no layout.json, so new elements land in the vault root.
         let content = element_content(&root, "Fresh Note");
         assert!(content.starts_with("---\n"), "front matter present");
-        assert!(!content.contains("type:"), "044: no type field on cards");
+        assert!(!content.contains("type:"), "044: no type field on elements");
         assert!(
             !content.contains("title:"),
             "explicit title belongs to the body"
@@ -1632,14 +1678,14 @@ mod mutation_tests {
         assert!(content.contains("saved_at:"));
         assert!(content.contains("Первый абзац."));
         // The new element is visible to the read side immediately.
-        let out = run(&env, &args(&["card", "Fresh Note", "--json"]));
+        let out = run(&env, &args(&["element", "Fresh Note", "--json"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
     }
 
     #[test]
     fn create_requires_some_content() {
         let (_dir, env, _root) = fixture();
-        let out = run(&env, &args(&["card", "create"]));
+        let out = run(&env, &args(&["element", "create"]));
         assert_eq!(out.code, EXIT_USAGE);
     }
 
@@ -1648,7 +1694,7 @@ mod mutation_tests {
         let (_dir, env, root) = fixture();
         let out = run(
             &env,
-            &args(&["card", "create", "--title", "Explicit title"]),
+            &args(&["element", "create", "--title", "Explicit title"]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         let content = element_content(&root, "Explicit title");
@@ -1662,7 +1708,7 @@ mod mutation_tests {
         let out = run(
             &env,
             &args(&[
-                "card",
+                "element",
                 "create",
                 "--title",
                 "Invalid",
@@ -1682,7 +1728,7 @@ mod mutation_tests {
         let out = run(
             &env,
             &args(&[
-                "card",
+                "element",
                 "create",
                 "--title",
                 "Attachment",
@@ -1706,29 +1752,29 @@ mod mutation_tests {
         let (_dir, env, root) = fixture();
         let out = run(
             &env,
-            &args(&["card", "rename", "Cards/plain", "Typography Notes"]),
+            &args(&["element", "rename", "Elements/plain", "Typography Notes"]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert!(!root.join("Cards/plain.md").exists());
-        assert!(root.join("Cards/Typography Notes.md").exists());
-        let out = run(&env, &args(&["card", "Cards/Typography Notes"]));
+        assert!(!root.join("Elements/plain.md").exists());
+        assert!(root.join("Elements/Typography Notes.md").exists());
+        let out = run(&env, &args(&["element", "Elements/Typography Notes"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
     }
 
     #[test]
     fn delete_dry_run_touches_nothing_and_delete_backs_up() {
         let (_dir, env, root) = fixture();
-        let before = element_content(&root, "Cards/plain");
+        let before = element_content(&root, "Elements/plain");
 
-        let out = run(&env, &args(&["card", "delete", "Cards/plain", "--dry-run"]));
+        let out = run(&env, &args(&["element", "delete", "Elements/plain", "--dry-run"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert_eq!(element_content(&root, "Cards/plain"), before);
+        assert_eq!(element_content(&root, "Elements/plain"), before);
 
-        let out = run(&env, &args(&["card", "delete", "Cards/plain"]));
+        let out = run(&env, &args(&["element", "delete", "Elements/plain"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert!(!root.join("Cards/plain.md").exists());
+        assert!(!root.join("Elements/plain.md").exists());
         let vault = resolve_space(&env, None).map_err(|e| e.message).unwrap();
-        let backup = vault.derived_root().join("cli-backups/Cards/plain.md");
+        let backup = vault.derived_root().join("cli-backups/Elements/plain.md");
         assert_eq!(std::fs::read_to_string(backup).unwrap(), before);
     }
 
@@ -1737,28 +1783,28 @@ mod mutation_tests {
     /// A space of the standard layout as the app leaves it after opening it:
     /// its identity in the registry and in the derived store, the folder the
     /// store serves recorded, the index built, and this Mac's copy of the
-    /// layout made when the layout was read. The element `Cards/Gone` uses
+    /// layout made when the layout was read. The element `Elements/Gone` uses
     /// `Media/Gone (image 1).jpg`.
     fn cloud_fixture() -> (tempfile::TempDir, CliEnv, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let app_data = dir.path().join("appdata");
         let root = dir.path().join("Space");
-        for folder in [".mine", "Cards", "Collections", "Media"] {
+        for folder in [".mine", "Elements", "Collections", "Media"] {
             std::fs::create_dir_all(root.join(folder)).unwrap();
         }
         std::fs::write(root.join(".mine/vault-id"), format!("{CLOUD_SPACE_ID}\n")).unwrap();
         std::fs::write(
             root.join(".mine/layout.json"),
-            r#"{"cards":"Cards","media":"Media","collections":"Collections"}"#,
+            r#"{"cards":"Elements","media":"Media","collections":"Collections"}"#,
         )
         .unwrap();
         std::fs::write(root.join("Media/Gone (image 1).jpg"), b"\xff\xd8\xff\xdbphoto").unwrap();
         std::fs::write(
-            root.join("Cards/Gone.md"),
+            root.join("Elements/Gone.md"),
             "---\nsaved_at: 2026-01-01T00:00:00Z\nfile: \"[[Gone (image 1).jpg]]\"\n---\nA photo.",
         )
         .unwrap();
-        std::fs::write(root.join("Cards/Other.md"), "---\nsaved_at: 2026-01-02T00:00:00Z\n---\nText.").unwrap();
+        std::fs::write(root.join("Elements/Other.md"), "---\nsaved_at: 2026-01-02T00:00:00Z\n---\nText.").unwrap();
         std::fs::create_dir_all(&app_data).unwrap();
         std::fs::write(
             app_data.join("config.json"),
@@ -1792,7 +1838,7 @@ mod mutation_tests {
     fn element_delete_waits_for_no_evicted_service_file_or_other_note() {
         use crate::storage::cloud_files::test_seam;
         let (_dir, env, root) = cloud_fixture();
-        let arrived = root.join("Cards/Oct 15th! ⌨️.md");
+        let arrived = root.join("Elements/Oct 15th! ⌨️.md");
         std::fs::write(&arrived, "---\nsaved_at: 2026-01-03T00:00:00Z\n---\nSaved by the clipper.").unwrap();
         let layout = root.join(".mine/layout.json");
         let identity = root.join(".mine/vault-id");
@@ -1803,11 +1849,11 @@ mod mutation_tests {
 
         let out = run(
             &env,
-            &args(&["card", "delete", "Cards/Gone", "--delete-unused-media", "--space", &space]),
+            &args(&["element", "delete", "Elements/Gone", "--delete-unused-media", "--space", &space]),
         );
 
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert!(!root.join("Cards/Gone.md").exists());
+        assert!(!root.join("Elements/Gone.md").exists());
         assert!(!root.join("Media/Gone (image 1).jpg").exists());
         assert_eq!(test_seam::reads_of(&layout), 0, "the layout was brought down");
         assert_eq!(test_seam::reads_of(&identity), 0, "the identity was brought down");
@@ -1833,14 +1879,14 @@ mod mutation_tests {
 
         let out = run(&env, &args(&["collections"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let out = run(&env, &args(&["card", "rename", "Cards/Other", "Renamed"]));
+        let out = run(&env, &args(&["element", "rename", "Elements/Other", "Renamed"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert!(root.join("Cards/Renamed.md").exists());
+        assert!(root.join("Elements/Renamed.md").exists());
 
-        let out = run(&env, &args(&["card", "create", "--title", "New"]));
+        let out = run(&env, &args(&["element", "create", "--title", "New"]));
         assert_ne!(out.code, EXIT_OK, "{}", out.stdout);
         assert!(out.stderr.contains("iCloud"), "{}", out.stderr);
-        assert!(!root.join("New.md").exists() && !root.join("Cards/New.md").exists());
+        assert!(!root.join("New.md").exists() && !root.join("Elements/New.md").exists());
         assert_eq!(test_seam::reads_of(&layout), 0, "the layout was brought down");
         test_seam::mark_downloaded(&layout);
     }
@@ -1853,7 +1899,7 @@ mod mutation_tests {
         let out = run(
             &env,
             &args(&[
-                "card",
+                "element",
                 "create",
                 "--title",
                 "Фото",
@@ -1865,14 +1911,14 @@ mod mutation_tests {
         assert!(root.join("Фото.jpg").is_file());
         // Written by another editor a moment ago: on disk, not in the index.
         std::fs::write(
-            root.join("Cards/Note.md"),
+            root.join("Elements/Note.md"),
             "Look: ![](../%D0%A4%D0%BE%D1%82%D0%BE.jpg)\n",
         )
         .unwrap();
 
         let out = run(
             &env,
-            &args(&["card", "delete", "Фото", "--delete-unused-media"]),
+            &args(&["element", "delete", "Фото", "--delete-unused-media"]),
         );
 
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
@@ -1891,7 +1937,7 @@ mod mutation_tests {
         let out = run(
             &env,
             &args(&[
-                "card",
+                "element",
                 "create",
                 "--title",
                 "Shot",
@@ -1908,7 +1954,7 @@ mod mutation_tests {
         );
         assert!(
             content.contains("Shot.jpg"),
-            "media reference uses the card name"
+            "media reference uses the element name"
         );
         let media = root.join("Shot.jpg");
         assert!(media.is_file(), "media file copied into the vault");
@@ -1916,7 +1962,7 @@ mod mutation_tests {
             std::fs::read(&media).unwrap(),
             std::fs::read(&source).unwrap()
         );
-        let out = run(&env, &args(&["card", "Shot"]));
+        let out = run(&env, &args(&["element", "Shot"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
     }
 
@@ -1931,15 +1977,15 @@ mod mutation_tests {
 
         let out = run(
             &env,
-            &args(&["card", "set", "Cards/plain", "title", "Kept open"]),
+            &args(&["element", "set", "Elements/plain", "title", "Kept open"]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         let out = run(
             &env,
-            &args(&["card", "rename", "Cards/plain", "Busy Rename"]),
+            &args(&["element", "rename", "Elements/plain", "Busy Rename"]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert!(root.join("Cards/Busy Rename.md").exists());
+        assert!(root.join("Elements/Busy Rename.md").exists());
 
         // Now the other side holds an actual write transaction; the CLI must
         // wait it out (busy_timeout) instead of failing. The lock is released
@@ -1953,26 +1999,26 @@ mod mutation_tests {
             });
             let out = run(
                 &env,
-                &args(&["card", "rename", "Cards/Busy Rename", "After Lock"]),
+                &args(&["element", "rename", "Elements/Busy Rename", "After Lock"]),
             );
             assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         });
-        assert!(root.join("Cards/After Lock.md").exists());
+        assert!(root.join("Elements/After Lock.md").exists());
     }
 
     #[test]
     fn restore_resurrects_a_deleted_element() {
         let (_dir, env, root) = fixture();
-        let before = element_content(&root, "Cards/plain");
-        let out = run(&env, &args(&["card", "delete", "Cards/plain"]));
+        let before = element_content(&root, "Elements/plain");
+        let out = run(&env, &args(&["element", "delete", "Elements/plain"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert!(!root.join("Cards/plain.md").exists());
+        assert!(!root.join("Elements/plain.md").exists());
 
-        let out = run(&env, &args(&["restore", "Cards/plain"]));
+        let out = run(&env, &args(&["restore", "Elements/plain"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert_eq!(element_content(&root, "Cards/plain"), before);
+        assert_eq!(element_content(&root, "Elements/plain"), before);
         // Back in the index too: the read side sees the element again.
-        let out = run(&env, &args(&["card", "Cards/plain"]));
+        let out = run(&env, &args(&["element", "Elements/plain"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
     }
 
@@ -1986,25 +2032,25 @@ mod mutation_tests {
 
         let v = parse(&run(
             &env,
-            &args(&["card", "create", "--title", "Json Card", "--json"]),
+            &args(&["element", "create", "--title", "Json Element", "--json"]),
         ));
-        assert_eq!(v["contract"], 1);
+        assert_eq!(v["contract"], 2);
         let created = v["created"].as_str().unwrap().to_string();
 
         let v = parse(&run(
             &env,
-            &args(&["card", "rename", &created, "Json Card 2", "--json"]),
+            &args(&["element", "rename", &created, "Json Element 2", "--json"]),
         ));
         let renamed_to = v["to"].as_str().unwrap().to_string();
 
         let v = parse(&run(
             &env,
-            &args(&["card", "delete", &renamed_to, "--dry-run", "--json"]),
+            &args(&["element", "delete", &renamed_to, "--dry-run", "--json"]),
         ));
         assert_eq!(v["applied"], false);
         let v = parse(&run(
             &env,
-            &args(&["card", "delete", &renamed_to, "--json"]),
+            &args(&["element", "delete", &renamed_to, "--json"]),
         ));
         assert_eq!(v["deleted"], true);
 
@@ -2034,22 +2080,22 @@ mod mutation_tests {
     #[test]
     fn structural_error_paths_fail_without_side_effects() {
         let (_dir, env, root) = fixture();
-        let sunset_before = element_content(&root, "Cards/sunset");
+        let sunset_before = element_content(&root, "Elements/sunset");
 
         // Rename onto an occupied name.
-        let out = run(&env, &args(&["card", "rename", "Cards/plain", "sunset"]));
+        let out = run(&env, &args(&["element", "rename", "Elements/plain", "sunset"]));
         assert_ne!(out.code, EXIT_OK, "occupied rename must fail");
-        assert!(root.join("Cards/plain.md").exists());
+        assert!(root.join("Elements/plain.md").exists());
 
         // Structural commands aimed at a missing element.
-        let out = run(&env, &args(&["card", "delete", "Cards/ghost"]));
+        let out = run(&env, &args(&["element", "delete", "Elements/ghost"]));
         assert_ne!(out.code, EXIT_OK);
-        let out = run(&env, &args(&["card", "rename", "Cards/ghost", "anything"]));
+        let out = run(&env, &args(&["element", "rename", "Elements/ghost", "anything"]));
         assert_ne!(out.code, EXIT_OK);
-        let out = run(&env, &args(&["merge", "Cards/sunset", "Cards/ghost"]));
+        let out = run(&env, &args(&["merge", "Elements/sunset", "Elements/ghost"]));
         assert_ne!(out.code, EXIT_OK);
         assert_eq!(
-            element_content(&root, "Cards/sunset"),
+            element_content(&root, "Elements/sunset"),
             sunset_before,
             "failed merge left sources alone"
         );
@@ -2099,7 +2145,7 @@ mod mutation_tests {
         let out = run(
             &env,
             &args(&[
-                "card",
+                "element",
                 "set",
                 "note",
                 "title",
@@ -2113,7 +2159,7 @@ mod mutation_tests {
             .unwrap()
             .contains("title: Routed"));
         // The active space is untouched.
-        assert!(!element_content(&root, "Cards/plain").contains("Routed"));
+        assert!(!element_content(&root, "Elements/plain").contains("Routed"));
     }
 
     #[test]
@@ -2136,14 +2182,14 @@ mod mutation_tests {
         assert!(root.join("Reading List.md").exists());
 
         // Membership follows the rename inside element front matter.
-        let out = run(&env, &args(&["connect", "Cards/plain", "Reading List"]));
+        let out = run(&env, &args(&["connect", "Elements/plain", "Reading List"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         let out = run(
             &env,
             &args(&["collection", "rename", "Reading List", "Shelf"]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert!(element_content(&root, "Cards/plain").contains("[[Shelf]]"));
+        assert!(element_content(&root, "Elements/plain").contains("[[Shelf]]"));
 
         let out = run(&env, &args(&["collection", "delete", "Shelf"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
@@ -2155,14 +2201,14 @@ mod mutation_tests {
         let (_dir, env, root) = fixture();
         let out = run(
             &env,
-            &args(&["merge", "Cards/sunset", "Cards/plain", "--json"]),
+            &args(&["merge", "Elements/sunset", "Elements/plain", "--json"]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         let parsed: serde_json::Value = serde_json::from_str(out.stdout.trim()).unwrap();
         let merged_slug = parsed["merged"].as_str().unwrap();
         // Merge composes a new element and removes both sources.
-        assert!(!root.join("Cards/sunset.md").exists());
-        assert!(!root.join("Cards/plain.md").exists());
+        assert!(!root.join("Elements/sunset.md").exists());
+        assert!(!root.join("Elements/plain.md").exists());
         let merged = element_content(&root, merged_slug);
         assert!(merged.contains("A sunset over the bay."));
         assert!(merged.contains("Notes about typography."));
@@ -2172,7 +2218,7 @@ mod mutation_tests {
     fn refuses_unknown_and_managed_fields() {
         let (_dir, env, _root) = fixture();
         for field in ["type", "saved_at", "file", "Mine Collections", "custom"] {
-            let out = run(&env, &args(&["card", "set", "Cards/sunset", field, "x"]));
+            let out = run(&env, &args(&["element", "set", "Elements/sunset", field, "x"]));
             assert_eq!(out.code, EXIT_USAGE, "{field} must be refused");
         }
     }
@@ -2181,7 +2227,7 @@ mod mutation_tests {
     fn set_body_keeps_front_matter_and_guards_embeds() {
         let (_dir, env, root) = fixture();
         std::fs::write(
-            root.join("Cards/gallery.md"),
+            root.join("Elements/gallery.md"),
             "---\nsaved_at: 2026-01-03T00:00:00Z\n---\nA line.\n\n![[a.jpg]]\n",
         )
         .unwrap();
@@ -2189,7 +2235,7 @@ mod mutation_tests {
         // Losing the embed is refused…
         let out = run(
             &env,
-            &args(&["card", "set-body", "Cards/gallery", "--from", "/dev/null"]),
+            &args(&["element", "set-body", "Elements/gallery", "--from", "/dev/null"]),
         );
         assert_eq!(out.code, EXIT_USAGE);
         assert!(out.stderr.contains("a.jpg"));
@@ -2200,15 +2246,15 @@ mod mutation_tests {
         let out = run(
             &env,
             &args(&[
-                "card",
+                "element",
                 "set-body",
-                "Cards/gallery",
+                "Elements/gallery",
                 "--from",
                 body.to_str().unwrap(),
             ]),
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let after = element_content(&root, "Cards/gallery");
+        let after = element_content(&root, "Elements/gallery");
         assert!(after.starts_with("---\nsaved_at: 2026-01-03T00:00:00Z\n---\n"));
         assert!(after.contains("Перевод строки."));
         assert!(after.contains("![[a.jpg]]"));
@@ -2217,14 +2263,14 @@ mod mutation_tests {
     #[test]
     fn dry_run_changes_nothing() {
         let (_dir, env, root) = fixture();
-        let before = element_content(&root, "Cards/sunset");
+        let before = element_content(&root, "Elements/sunset");
         let out = run(
             &env,
-            &args(&["card", "set", "Cards/sunset", "title", "X", "--dry-run"]),
+            &args(&["element", "set", "Elements/sunset", "title", "X", "--dry-run"]),
         );
         assert_eq!(out.code, EXIT_OK);
         assert!(out.stdout.contains("would apply"));
-        assert_eq!(element_content(&root, "Cards/sunset"), before);
+        assert_eq!(element_content(&root, "Elements/sunset"), before);
     }
 
     /// Every file of the space with its bytes, `.mine` aside.
@@ -2258,11 +2304,11 @@ mod mutation_tests {
         std::fs::remove_file(root.join("Reading.md")).unwrap();
         let before = space_snapshot(&root);
 
-        let out = run(&env, &args(&["connect", "Cards/plain", "Reading"]));
+        let out = run(&env, &args(&["connect", "Elements/plain", "Reading"]));
         assert_eq!(out.code, EXIT_NOT_FOUND, "{}", out.stderr);
         let out = run(
             &env,
-            &args(&["card", "create", "--title", "Into the Trash", "--collection", "Reading"]),
+            &args(&["element", "create", "--title", "Into the Trash", "--collection", "Reading"]),
         );
         assert_eq!(out.code, EXIT_NOT_FOUND, "{}", out.stderr);
         assert_eq!(space_snapshot(&root), before);
@@ -2280,12 +2326,12 @@ mod mutation_tests {
     fn a_name_without_a_page_is_no_collection_for_the_cli() {
         let (_dir, env, root) = fixture();
         let loose = "---\nsaved_at: 2026-01-03T00:00:00Z\nMine Collections:\n  - \"[[Pageless]]\"\n  - \"[[Nature]]\"\n---\nA loose note.";
-        std::fs::write(root.join("Cards/loose.md"), loose).unwrap();
+        std::fs::write(root.join("Elements/loose.md"), loose).unwrap();
         {
             let vault = resolve_space(&env, None).map_err(|error| error.message).unwrap();
             let conn = db::open_or_create(&vault.index_db_path()).unwrap();
             let parsed = crate::domain::element::parse_markdown_document(
-                "Cards/loose",
+                "Elements/loose",
                 loose,
                 DateTime::new("2026-01-03T00:00:00Z").unwrap(),
             )
@@ -2295,17 +2341,17 @@ mod mutation_tests {
         let refusal = "no collection \"Pageless\": its page does not exist; create it with mine collection create";
         let before = space_snapshot(&root);
 
-        let out = run(&env, &args(&["connect", "Cards/plain", "Pageless"]));
+        let out = run(&env, &args(&["connect", "Elements/plain", "Pageless"]));
         assert_eq!(out.code, EXIT_NOT_FOUND, "{}", out.stderr);
         assert!(out.stderr.contains(refusal), "{}", out.stderr);
 
-        let out = run(&env, &args(&["cards", "--collection", "Pageless"]));
+        let out = run(&env, &args(&["elements", "--collection", "Pageless"]));
         assert_eq!(out.code, EXIT_NOT_FOUND, "{}", out.stdout);
         assert!(out.stderr.contains(refusal), "{}", out.stderr);
 
         let out = run(
             &env,
-            &args(&["card", "create", "--title", "Into nowhere", "--collection", "Pageless"]),
+            &args(&["element", "create", "--title", "Into nowhere", "--collection", "Pageless"]),
         );
         assert_eq!(out.code, EXIT_NOT_FOUND, "{}", out.stderr);
         assert!(out.stderr.contains(refusal), "{}", out.stderr);
@@ -2316,16 +2362,16 @@ mod mutation_tests {
         let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
         assert_eq!(value["collections"], json!([{ "name": "Nature", "count": 2 }]));
 
-        let out = run(&env, &args(&["card", "Cards/loose", "--json"]));
+        let out = run(&env, &args(&["element", "Elements/loose", "--json"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
         assert_eq!(value["collections"], json!(["Nature"]));
-        let out = run(&env, &args(&["card", "Cards/loose"]));
+        let out = run(&env, &args(&["element", "Elements/loose"]));
         assert!(!out.stdout.contains("Pageless"), "{}", out.stdout);
 
-        let out = run(&env, &args(&["disconnect", "Cards/loose", "Pageless"]));
+        let out = run(&env, &args(&["disconnect", "Elements/loose", "Pageless"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let after = element_content(&root, "Cards/loose");
+        let after = element_content(&root, "Elements/loose");
         assert!(!after.contains("Pageless"), "{after}");
         assert!(after.contains("[[Nature]]"), "{after}");
     }
@@ -2344,30 +2390,30 @@ mod mutation_tests {
             value["collections"],
             json!([{ "name": "Nature", "count": 1 }, { "name": "Empty shelf", "count": 0 }])
         );
-        let out = run(&env, &args(&["cards", "--collection", "Empty shelf"]));
+        let out = run(&env, &args(&["elements", "--collection", "Empty shelf"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        assert!(out.stdout.contains("no cards in this collection"));
+        assert!(out.stdout.contains("no elements in this collection"));
     }
 
     #[test]
     fn connect_disconnect_and_restore_round_trip() {
         let (_dir, env, root) = fixture();
-        let before = element_content(&root, "Cards/plain");
+        let before = element_content(&root, "Elements/plain");
 
-        let out = run(&env, &args(&["connect", "Cards/plain", "Nature"]));
+        let out = run(&env, &args(&["connect", "Elements/plain", "Nature"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
-        let connected = element_content(&root, "Cards/plain");
+        let connected = element_content(&root, "Elements/plain");
         assert!(connected.contains("Mine Collections"));
         assert!(connected.contains("[[Nature]]"));
 
-        let out = run(&env, &args(&["restore", "Cards/plain"]));
+        let out = run(&env, &args(&["restore", "Elements/plain"]));
         assert_eq!(out.code, EXIT_OK);
-        assert_eq!(element_content(&root, "Cards/plain"), before);
+        assert_eq!(element_content(&root, "Elements/plain"), before);
 
         // The swap keeps one level in the other direction too.
-        let out = run(&env, &args(&["restore", "Cards/plain"]));
+        let out = run(&env, &args(&["restore", "Elements/plain"]));
         assert_eq!(out.code, EXIT_OK);
-        assert_eq!(element_content(&root, "Cards/plain"), connected);
+        assert_eq!(element_content(&root, "Elements/plain"), connected);
     }
 
     #[test]
@@ -2375,8 +2421,8 @@ mod mutation_tests {
         // A note without front matter keeps its shape: the CLI does not
         // invent metadata elements inside other people's files.
         let (_dir, env, root) = fixture();
-        std::fs::write(root.join("Cards/foreign.md"), "Just an Obsidian note.\n").unwrap();
-        let out = run(&env, &args(&["card", "set", "Cards/foreign", "title", "X"]));
+        std::fs::write(root.join("Elements/foreign.md"), "Just an Obsidian note.\n").unwrap();
+        let out = run(&env, &args(&["element", "set", "Elements/foreign", "title", "X"]));
         assert_eq!(out.code, EXIT_USAGE);
         assert!(out.stderr.contains("no front matter"));
     }
@@ -2430,16 +2476,16 @@ pub(crate) mod source_fidelity_tests {
     #[test]
     fn set_body_keeps_a_crlf_front_matter() {
         let (dir, env, root) = fixture();
-        write(&root, "Cards/crlf", "---\r\nsaved_at: 2026-01-03T00:00:00Z\r\nauthor: Ann\r\n---\r\nOld body\r\n");
+        write(&root, "Elements/crlf", "---\r\nsaved_at: 2026-01-03T00:00:00Z\r\nauthor: Ann\r\n---\r\nOld body\r\n");
 
-        let out = run(&env, &args(&["card", "set-body", "Cards/crlf", "--from", &body_file(&dir, "New body\n")]));
+        let out = run(&env, &args(&["element", "set-body", "Elements/crlf", "--from", &body_file(&dir, "New body\n")]));
 
         ok(&out);
         assert_eq!(
-            read(&root, "Cards/crlf"),
+            read(&root, "Elements/crlf"),
             "---\r\nsaved_at: 2026-01-03T00:00:00Z\r\nauthor: Ann\r\n---\r\nNew body\n"
         );
-        let note = parsed(&root, "Cards/crlf");
+        let note = parsed(&root, "Elements/crlf");
         assert_eq!(note.element.frontmatter.author.as_deref(), Some("Ann"));
         assert_eq!(note.element.body, "New body\n");
     }
@@ -2447,32 +2493,32 @@ pub(crate) mod source_fidelity_tests {
     #[test]
     fn set_body_starts_on_its_own_line_after_a_closing_fence_without_a_line_break() {
         let (dir, env, root) = fixture();
-        write(&root, "Cards/bare", "---\nsaved_at: 2026-01-03T00:00:00Z\n---");
+        write(&root, "Elements/bare", "---\nsaved_at: 2026-01-03T00:00:00Z\n---");
 
-        let out = run(&env, &args(&["card", "set-body", "Cards/bare", "--from", &body_file(&dir, "Body\n")]));
+        let out = run(&env, &args(&["element", "set-body", "Elements/bare", "--from", &body_file(&dir, "Body\n")]));
 
         ok(&out);
-        assert_eq!(read(&root, "Cards/bare"), "---\nsaved_at: 2026-01-03T00:00:00Z\n---\nBody\n");
-        assert_eq!(parsed(&root, "Cards/bare").element.body, "Body\n");
+        assert_eq!(read(&root, "Elements/bare"), "---\nsaved_at: 2026-01-03T00:00:00Z\n---\nBody\n");
+        assert_eq!(parsed(&root, "Elements/bare").element.body, "Body\n");
     }
 
     #[test]
     fn an_empty_front_matter_is_found_and_a_rule_in_the_body_stays_body() {
         let (dir, env, root) = fixture();
         let note = "---\n---\nIntro\n---\nMore\n";
-        write(&root, "Cards/empty", note);
+        write(&root, "Elements/empty", note);
 
-        let out = run(&env, &args(&["card", "set", "Cards/empty", "author", "Ann"]));
+        let out = run(&env, &args(&["element", "set", "Elements/empty", "author", "Ann"]));
         ok(&out);
-        assert_eq!(read(&root, "Cards/empty"), "---\nauthor: Ann\n---\nIntro\n---\nMore\n");
+        assert_eq!(read(&root, "Elements/empty"), "---\nauthor: Ann\n---\nIntro\n---\nMore\n");
 
-        write(&root, "Cards/empty", note);
-        let out = run(&env, &args(&["card", "set-body", "Cards/empty", "--from", &body_file(&dir, "New\n")]));
+        write(&root, "Elements/empty", note);
+        let out = run(&env, &args(&["element", "set-body", "Elements/empty", "--from", &body_file(&dir, "New\n")]));
         ok(&out);
-        assert_eq!(read(&root, "Cards/empty"), "---\n---\nNew\n");
+        assert_eq!(read(&root, "Elements/empty"), "---\n---\nNew\n");
 
-        write(&root, "Cards/empty", note);
-        let out = run(&env, &args(&["card", "body", "Cards/empty"]));
+        write(&root, "Elements/empty", note);
+        let out = run(&env, &args(&["element", "body", "Elements/empty"]));
         ok(&out);
         assert_eq!(out.stdout, "Intro\n---\nMore\n");
     }
@@ -2484,17 +2530,17 @@ pub(crate) mod source_fidelity_tests {
     #[test]
     fn set_replaces_a_block_scalar_whole() {
         let (_dir, env, root) = fixture();
-        write(&root, "Cards/multi", MULTILINE);
+        write(&root, "Elements/multi", MULTILINE);
 
-        let out = run(&env, &args(&["card", "set", "Cards/multi", "description", "Short"]));
+        let out = run(&env, &args(&["element", "set", "Elements/multi", "description", "Short"]));
 
         ok(&out);
-        let note = parsed(&root, "Cards/multi");
+        let note = parsed(&root, "Elements/multi");
         assert_eq!(note.element.frontmatter.description.as_deref(), Some("Short"));
         assert_eq!(note.element.frontmatter.author.as_deref(), Some("Ann"));
         assert_eq!(note.element.frontmatter.saved_at.as_str(), "2026-01-03T00:00:00Z");
         assert_eq!(note.element.body, "Body\n");
-        assert!(!read(&root, "Cards/multi").contains("First line"));
+        assert!(!read(&root, "Elements/multi").contains("First line"));
     }
 
     #[test]
@@ -2502,15 +2548,15 @@ pub(crate) mod source_fidelity_tests {
         let (_dir, env, root) = fixture();
         write(
             &root,
-            "Cards/folded",
+            "Elements/folded",
             "---\nsaved_at: 2026-01-03T00:00:00Z\ndescription: >\n  folded\n  text\nauthor: Ann\n---\nBody\n",
         );
 
-        let out = run(&env, &args(&["card", "unset", "Cards/folded", "description"]));
+        let out = run(&env, &args(&["element", "unset", "Elements/folded", "description"]));
 
         ok(&out);
         assert_eq!(
-            read(&root, "Cards/folded"),
+            read(&root, "Elements/folded"),
             "---\nsaved_at: 2026-01-03T00:00:00Z\nauthor: Ann\n---\nBody\n"
         );
     }
@@ -2518,13 +2564,13 @@ pub(crate) mod source_fidelity_tests {
     #[test]
     fn a_value_with_line_breaks_reads_back_as_written() {
         let (_dir, env, root) = fixture();
-        write(&root, "Cards/multi", MULTILINE);
+        write(&root, "Elements/multi", MULTILINE);
 
         let value = "Line one\nLine two: \"quoted\"\n";
-        let out = run(&env, &args(&["card", "set", "Cards/multi", "description", value]));
+        let out = run(&env, &args(&["element", "set", "Elements/multi", "description", value]));
 
         ok(&out);
-        let note = parsed(&root, "Cards/multi");
+        let note = parsed(&root, "Elements/multi");
         assert_eq!(note.origin, "partial_frontmatter");
         assert_eq!(note.element.frontmatter.description.as_deref(), Some(value));
         assert_eq!(note.element.frontmatter.author.as_deref(), Some("Ann"));
@@ -2536,14 +2582,14 @@ pub(crate) mod source_fidelity_tests {
     fn element_set_on_a_collection_page_keeps_it_a_collection() {
         let (_dir, env, _root) = fixture();
 
-        let out = run(&env, &args(&["card", "set", "Collections/Nature", "description", "Wild things"]));
+        let out = run(&env, &args(&["element", "set", "Collections/Nature", "description", "Wild things"]));
 
         ok(&out);
         let conn = index(&env);
         let as_element: i64 = conn
             .query_row("SELECT COUNT(*) FROM elements WHERE slug = 'Collections/Nature'", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(as_element, 0, "the page was indexed as a card");
+        assert_eq!(as_element, 0, "the page was indexed as an element");
         let description: Option<String> = conn
             .query_row("SELECT description FROM channels WHERE tag = 'Nature'", [], |row| row.get(0))
             .unwrap();
@@ -2555,28 +2601,28 @@ pub(crate) mod source_fidelity_tests {
     #[test]
     fn restore_refuses_an_element_edited_after_the_cli_wrote_it() {
         let (_dir, env, root) = fixture();
-        ok(&run(&env, &args(&["card", "set", "Cards/plain", "author", "Ann"])));
+        ok(&run(&env, &args(&["element", "set", "Elements/plain", "author", "Ann"])));
         let edited = "---\nsaved_at: 2026-01-02T00:00:00Z\nauthor: Ann\n---\nEdited in Obsidian.\n";
-        write(&root, "Cards/plain", edited);
+        write(&root, "Elements/plain", edited);
 
-        let out = run(&env, &args(&["restore", "Cards/plain"]));
+        let out = run(&env, &args(&["restore", "Elements/plain"]));
 
         assert_ne!(out.code, EXIT_OK, "{}", out.stdout);
-        assert_eq!(read(&root, "Cards/plain"), edited);
+        assert_eq!(read(&root, "Elements/plain"), edited);
     }
 
     #[test]
     fn restore_never_puts_a_backup_over_another_element_that_took_the_name() {
         let (_dir, env, root) = fixture();
-        ok(&run(&env, &args(&["card", "set", "Cards/plain", "author", "Ann"])));
-        ok(&run(&env, &args(&["card", "rename", "Cards/plain", "Typography"])));
-        let other = "---\nsaved_at: 2026-02-01T00:00:00Z\n---\nAnother card under the old name.\n";
-        write(&root, "Cards/plain", other);
+        ok(&run(&env, &args(&["element", "set", "Elements/plain", "author", "Ann"])));
+        ok(&run(&env, &args(&["element", "rename", "Elements/plain", "Typography"])));
+        let other = "---\nsaved_at: 2026-02-01T00:00:00Z\n---\nAnother element under the old name.\n";
+        write(&root, "Elements/plain", other);
 
-        let out = run(&env, &args(&["restore", "Cards/plain"]));
+        let out = run(&env, &args(&["restore", "Elements/plain"]));
 
         assert_ne!(out.code, EXIT_OK, "{}", out.stdout);
-        assert_eq!(read(&root, "Cards/plain"), other);
+        assert_eq!(read(&root, "Elements/plain"), other);
     }
 
     // ── Е1.3: deleting a collection takes its links off ─────────────────────
@@ -2589,14 +2635,14 @@ pub(crate) mod source_fidelity_tests {
 
         ok(&out);
         assert!(!root.join("Collections/Nature.md").exists());
-        let sunset = read(&root, "Cards/sunset");
+        let sunset = read(&root, "Elements/sunset");
         assert!(!sunset.contains("Nature"), "{sunset}");
-        assert_eq!(parsed(&root, "Cards/sunset").element.body, "A sunset over the bay.");
+        assert_eq!(parsed(&root, "Elements/sunset").element.body, "A sunset over the bay.");
 
         ok(&run(&env, &args(&["collection", "create", "Nature"])));
-        let out = run(&env, &args(&["cards", "--collection", "Nature"]));
+        let out = run(&env, &args(&["elements", "--collection", "Nature"]));
         ok(&out);
-        assert!(!out.stdout.contains("Cards/sunset"), "{}", out.stdout);
+        assert!(!out.stdout.contains("Elements/sunset"), "{}", out.stdout);
     }
 
     // ── Е1.4: renaming a collection finds every member and every link ───────
@@ -2607,12 +2653,12 @@ pub(crate) mod source_fidelity_tests {
         // Written with the app closed: on disk, not in the index.
         write(
             &root,
-            "Cards/fresh",
+            "Elements/fresh",
             "---\nsaved_at: 2026-01-05T00:00:00Z\nMine Collections:\n  - \"[[Nature]]\"\n---\nFresh.\n",
         );
         write(
             &root,
-            "Cards/notes",
+            "Elements/notes",
             "---\nsaved_at: 2026-01-05T00:00:00Z\nMine Related Notes:\n  - \"[[Nature]]\"\n---\nSee [[Nature]] and [[Nature|the shelf]].\n",
         );
 
@@ -2620,9 +2666,9 @@ pub(crate) mod source_fidelity_tests {
 
         ok(&out);
         assert!(root.join("Collections/Wild.md").exists());
-        assert_eq!(parsed(&root, "Cards/fresh").element.frontmatter.tags, vec!["Wild"]);
-        assert_eq!(parsed(&root, "Cards/sunset").element.frontmatter.tags, vec!["Wild"]);
-        let notes = parsed(&root, "Cards/notes");
+        assert_eq!(parsed(&root, "Elements/fresh").element.frontmatter.tags, vec!["Wild"]);
+        assert_eq!(parsed(&root, "Elements/sunset").element.frontmatter.tags, vec!["Wild"]);
+        let notes = parsed(&root, "Elements/notes");
         assert_eq!(notes.element.frontmatter.related_notes, vec!["Wild"]);
         assert_eq!(notes.element.body, "See [[Wild]] and [[Wild|the shelf]].\n");
         let out = run(&env, &args(&["collections", "--json"]));
@@ -2638,15 +2684,15 @@ pub(crate) mod source_fidelity_tests {
     fn disconnect_takes_off_a_link_with_the_page_folder() {
         let (_dir, env, root) = fixture();
         std::fs::write(
-            root.join("Cards/folder.md"),
+            root.join("Elements/folder.md"),
             "---\nsaved_at: 2026-01-03T00:00:00Z\nMine Collections:\n  - \"[[Collections/Nature]]\"\n---\nBody",
         )
         .unwrap();
 
-        ok(&run(&env, &args(&["connect", "Cards/folder", "Nature"])));
-        assert_eq!(parsed(&root, "Cards/folder").element.frontmatter.tags, vec!["Collections/Nature"]);
-        ok(&run(&env, &args(&["disconnect", "Cards/folder", "Nature"])));
-        assert!(parsed(&root, "Cards/folder").element.frontmatter.tags.is_empty());
+        ok(&run(&env, &args(&["connect", "Elements/folder", "Nature"])));
+        assert_eq!(parsed(&root, "Elements/folder").element.frontmatter.tags, vec!["Collections/Nature"]);
+        ok(&run(&env, &args(&["disconnect", "Elements/folder", "Nature"])));
+        assert!(parsed(&root, "Elements/folder").element.frontmatter.tags.is_empty());
     }
 
     // ── Е1.5: renaming a collection page renames the collection ─────────────
@@ -2655,12 +2701,12 @@ pub(crate) mod source_fidelity_tests {
     fn element_rename_of_a_collection_page_renames_the_collection() {
         let (_dir, env, root) = fixture();
 
-        let out = run(&env, &args(&["card", "rename", "Collections/Nature", "Wild"]));
+        let out = run(&env, &args(&["element", "rename", "Collections/Nature", "Wild"]));
 
         ok(&out);
         assert!(!root.join("Collections/Nature.md").exists());
         assert!(root.join("Collections/Wild.md").exists());
-        assert_eq!(parsed(&root, "Cards/sunset").element.frontmatter.tags, vec!["Wild"]);
+        assert_eq!(parsed(&root, "Elements/sunset").element.frontmatter.tags, vec!["Wild"]);
         let out = run(&env, &args(&["collections", "--json"]));
         ok(&out);
         let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();

@@ -34,10 +34,10 @@ describe("packaged classic-worker save core", () => {
     expect(runInContext("typeof wasm_bindgen", context)).toBe("function");
     expect(runInContext("typeof globalThis.wasm_bindgen", context)).toBe("undefined");
     const replies = await runInContext(`Promise.all([1, 2, 3].map(() => MineCore.call({
-      op: "name", title: "One card", url: null,
+      op: "name", title: "One element", url: null,
       layout: { cards: "Cards", media: "Media", collections: "Collections" }, existing: []
     })))`, context);
-    expect(replies).toEqual(Array(3).fill({ name: "One card", slug: "Cards/One card" }));
+    expect(replies).toEqual(Array(3).fill({ name: "One element", slug: "Cards/One element" }));
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 

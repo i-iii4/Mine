@@ -1,7 +1,7 @@
 declare global {
   var MinePageTitle: {
     /**
-     * Whether `value` can name a card: a letter, a digit or another visible
+     * Whether `value` can name an element: a letter, a digit or another visible
      * sign. Punctuation, dashes and separators alone are a placeholder.
      */
     hasNameText(value: unknown): boolean;

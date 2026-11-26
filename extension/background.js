@@ -23,7 +23,9 @@
 // answers the channel of a YouTube clip. dist/build-identity.js is the build
 // this worker's code belongs to, written by the extension build, and
 // lib/extensionBuild.js compares it with the build of the files on disk (К4).
-importScripts("dist/build-identity.js", "lib/extensionBuild.js", "generated/save-core/mine_core.js", "lib/mineCore.js", "lib/saveProtocol.js", "lib/standaloneVault.js", "lib/youtubeSource.js", "lib/browserFile.js", "lib/pageFiles.js");
+// dist/legacy-names.js is the clipper's module of the old names of an
+// element, the one the popup imports (SPEC_ELEMENT_NAMING.md, ЭН6.1).
+importScripts("dist/build-identity.js", "dist/legacy-names.js", "lib/extensionBuild.js", "generated/save-core/mine_core.js", "lib/mineCore.js", "lib/saveProtocol.js", "lib/standaloneVault.js", "lib/youtubeSource.js", "lib/browserFile.js", "lib/pageFiles.js");
 
 const HOST_NAME = "com.mine.clipper.v1";
 // Must match extension/popup/popup-layout.css body { width: 360px }
@@ -1533,7 +1535,7 @@ let clipperActivity = 0;
 function reloadWaits(activity) {
   if (browserWritesInFlight > 0 || clipperOpeningsInFlight > 0 || clipperActivity !== activity) return true;
   for (const [, pending] of pendingCallbacks) {
-    if (pending.action === "save_block") return true;
+    if (globalThis.MineLegacyNames.isSaveAction(pending.action)) return true;
   }
   return false;
 }
@@ -1631,7 +1633,7 @@ function overlayOpenIn(tabId, keepsClip) {
 // without acting on it. Every request still waiting goes again, once, to the
 // new helper: one the old helper never read, and a Save it had already begun,
 // which the operation journal answers with the same receipt rather than a
-// second card.
+// second element.
 /** @param {chrome.runtime.Port} port @param {HostReply} reply */
 function retireReplacedHost(port, reply) {
   dropNativePort(port);
@@ -1658,7 +1660,7 @@ const LEGACY_SAVE_TIMEOUT_MS = 180_000;
 
 /** @param {unknown} action */
 function timeoutForAction(action) {
-  if (action === "save_block") {
+  if (globalThis.MineLegacyNames.isSaveAction(action)) {
     return nativePortFeatures?.has("save_progress_v1") ? SAVE_IDLE_TIMEOUT_MS : LEGACY_SAVE_TIMEOUT_MS;
   }
   // The folder chooser waits on a human, not on IPC.
@@ -1691,7 +1693,7 @@ function sendNativeMessage(message, expectedPort = null, afterReplacement = fals
   // A request that is no object carries no fields, as spreading it did.
   const request = isRecord(message) ? message : {};
   const action = request.action;
-  const isSave = action === "save_block";
+  const isSave = globalThis.MineLegacyNames.isSaveAction(action);
   /** @type {Promise<HostReply>} */
   const sent = new Promise((settle) => {
     // The connection broke under the request: the helper was replaced and did
@@ -2392,7 +2394,7 @@ function serveStandaloneSave(port) {
     // The save core validates every field; a payload that is no object
     // carries none, as `?? {}` and spreading it did.
     const payload = isRecord(message.payload) ? message.payload : {};
-    void trackBrowserWrite(() => globalThis.MineStandaloneVault.saveStandaloneBlock(payload)).then((response) => {
+    void trackBrowserWrite(() => globalThis.MineStandaloneVault.saveStandaloneElement(payload)).then((response) => {
       if (response?.ok && payload.tags) void broadcastChannelsChanged(null);
       return response;
     }, (error) => ({ ok: false, error: failureText(error) })).then((response) => {
@@ -2706,11 +2708,14 @@ chrome.runtime.onMessage.addListener((/** @type {unknown} */ message, sender, se
   }
 
   if (msg.action === "clipperHandshake") {
-    const supported = Array.isArray(msg.save_protocols) && msg.save_protocols.includes(1)
+    // A widget of protocol 2 or of protocol 1 shares one with this worker,
+    // which carries out both (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+    const protocols = globalThis.MineSaveProtocol.protocols;
+    const supported = Array.isArray(msg.save_protocols) && msg.save_protocols.some((protocol) => protocols.includes(protocol))
       && !globalThis.MineSaveProtocol.validate({ required_capabilities: msg.required_capabilities });
     // The build of the running worker, not of the copy on disk (К4).
     const identity = runningBuild() ?? { buildId: "unbuilt", commit: "unknown" };
-    sendResponse({ ok: supported, save_protocols: [1], features: ["save_operation_v1", "operation_lookup_v1"],
+    sendResponse({ ok: supported, save_protocols: [...protocols], features: ["save_operation_v1", "operation_lookup_v1"],
       build_id: identity.buildId, commit: identity.commit,
       ...(supported ? {} : { code: "incompatible_protocol", error: "This Mine widget uses an unsupported protocol. Reload the page to open the current widget." }) });
     return false;
@@ -2722,7 +2727,7 @@ chrome.runtime.onMessage.addListener((/** @type {unknown} */ message, sender, se
       sendNativeMessage(msg.payload).then((response) => {
         if (response.ok && request?.action === "create_channel") {
           void broadcastChannelsChanged(response.tag ?? request.tag ?? null);
-        } else if (response.ok && request?.action === "save_block" && request.tags) {
+        } else if (response.ok && globalThis.MineLegacyNames.isSaveAction(request?.action) && request?.tags) {
           void broadcastChannelsChanged(null);
         }
         sendResponse(response);

@@ -115,7 +115,7 @@ fn space_prop() -> (String, Value) {
 }
 
 fn slug_prop() -> (String, Value) {
-    prop("slug", "string", "Vault-relative card slug, e.g. Cards/sunset")
+    prop("slug", "string", "Space-relative element slug, e.g. Elements/sunset")
 }
 
 const TOOLS: &[ToolSpec] = &[
@@ -126,7 +126,7 @@ const TOOLS: &[ToolSpec] = &[
     },
     ToolSpec {
         name: "search",
-        description: "Hybrid search over cards (lexical when the embedding model is absent). \
+        description: "Hybrid search over elements (lexical when the embedding model is absent). \
 Each result is named by its file name (`name`); `title` is the note's H1 or legacy title, null without one",
         schema: || schema(&["query"], vec![
             prop("query", "string", "Search query"),
@@ -137,12 +137,12 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
     },
     ToolSpec {
         name: "collections",
-        description: "List collections with card counts",
+        description: "List collections with element counts",
         schema: || schema(&[], vec![space_prop()]),
     },
     ToolSpec {
-        name: "cards",
-        description: "List cards of one collection",
+        name: "elements",
+        description: "List elements of one collection",
         schema: || schema(&["collection"], vec![
             prop("collection", "string", "Collection name"),
             prop("limit", "integer", "Max results"),
@@ -151,17 +151,17 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
         ]),
     },
     ToolSpec {
-        name: "card",
-        description: "Read one card's metadata",
+        name: "element",
+        description: "Read one element's metadata",
         schema: || schema(&["slug"], vec![slug_prop(), space_prop()]),
     },
     ToolSpec {
-        name: "card_body",
-        description: "Read one card's markdown body",
+        name: "element_body",
+        description: "Read one element's markdown body",
         schema: || schema(&["slug"], vec![slug_prop(), space_prop()]),
     },
     ToolSpec {
-        name: "card_set",
+        name: "element_set",
         description: "Set one known front-matter field (title|description|url|author|source)",
         schema: || schema(&["slug", "field", "value"], vec![
             slug_prop(),
@@ -171,7 +171,7 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
         ]),
     },
     ToolSpec {
-        name: "card_unset",
+        name: "element_unset",
         description: "Remove one known front-matter field",
         schema: || schema(&["slug", "field"], vec![
             slug_prop(),
@@ -180,8 +180,8 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
         ]),
     },
     ToolSpec {
-        name: "card_set_body",
-        description: "Replace a card's body; media embeds are guarded unless allow_media_changes",
+        name: "element_set_body",
+        description: "Replace an element's body; media embeds are guarded unless allow_media_changes",
         schema: || schema(&["slug", "body"], vec![
             slug_prop(),
             prop("body", "string", "New markdown body"),
@@ -190,29 +190,29 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
         ]),
     },
     ToolSpec {
-        name: "card_create",
-        description: "Create a card from title/url/body/media file",
+        name: "element_create",
+        description: "Create an element from title/url/body/media file",
         schema: || schema(&[], vec![
-            prop("title", "string", "Card title"),
+            prop("title", "string", "Element title"),
             prop("url", "string", "Source URL"),
-            prop("collection", "string", "Existing collection to connect the card to; refused when it has no page"),
+            prop("collection", "string", "Existing collection to connect the element to; refused when it has no page"),
             prop("file", "string", "Absolute path of a media file to copy in"),
             prop("body", "string", "Markdown body"),
             space_prop(),
         ]),
     },
     ToolSpec {
-        name: "card_rename",
-        description: "Rename a card; references and index follow. A collection page renames its collection, membership included",
+        name: "element_rename",
+        description: "Rename an element; references and index follow. A collection page renames its collection, membership included",
         schema: || schema(&["slug", "new_name"], vec![
             slug_prop(),
-            prop("new_name", "string", "New card name (no folder, no extension)"),
+            prop("new_name", "string", "New element name (no folder, no extension)"),
             space_prop(),
         ]),
     },
     ToolSpec {
-        name: "card_delete",
-        description: "Delete a card (files go to the OS trash; text backed up for restore)",
+        name: "element_delete",
+        description: "Delete an element (files go to the OS trash; text backed up for restore)",
         schema: || schema(&["slug"], vec![
             slug_prop(),
             prop("delete_unused_media", "boolean", "Also trash unused media files"),
@@ -222,18 +222,18 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
     },
     ToolSpec {
         name: "merge",
-        description: "Merge two or more cards into a new one (sources removed)",
+        description: "Merge two or more elements into a new one (sources removed)",
         schema: || schema(&["slugs"], vec![
             ("slugs".to_string(), json!({
                 "type": "array", "items": { "type": "string" },
-                "description": "Card slugs in merge order, first defines the base",
+                "description": "Element slugs in merge order, first defines the base",
             })),
             space_prop(),
         ]),
     },
     ToolSpec {
         name: "connect",
-        description: "Add a card to an existing collection; refused when the collection has no page (collection_create makes one)",
+        description: "Add an element to an existing collection; refused when the collection has no page (collection_create makes one)",
         schema: || schema(&["slug", "collection"], vec![
             slug_prop(),
             prop("collection", "string", "Collection name"),
@@ -242,7 +242,7 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
     },
     ToolSpec {
         name: "disconnect",
-        description: "Remove a card from a collection",
+        description: "Remove an element from a collection",
         schema: || schema(&["slug", "collection"], vec![
             slug_prop(),
             prop("collection", "string", "Collection name"),
@@ -259,7 +259,7 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
     },
     ToolSpec {
         name: "collection_rename",
-        description: "Rename a collection; its page, the membership in cards and the links to it in text and Mine Related Notes follow",
+        description: "Rename a collection; its page, the membership in elements and the links to it in text and Mine Related Notes follow",
         schema: || schema(&["old", "new"], vec![
             prop("old", "string", "Current name"),
             prop("new", "string", "New name"),
@@ -268,7 +268,7 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
     },
     ToolSpec {
         name: "collection_delete",
-        description: "Delete a collection: its page goes to the Trash and its link comes off every card (cards keep their files); kept_links names cards that could not be changed",
+        description: "Delete a collection: its page goes to the Trash and its link comes off every element (elements keep their files); kept_links names elements that could not be changed",
         schema: || schema(&["name"], vec![
             prop("name", "string", "Collection name"),
             space_prop(),
@@ -276,7 +276,7 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
     },
     ToolSpec {
         name: "restore",
-        description: "Swap a card with its CLI backup (one level of undo)",
+        description: "Swap an element with its CLI backup (one level of undo)",
         schema: || schema(&["slug"], vec![slug_prop(), space_prop()]),
     },
 ];
@@ -348,34 +348,34 @@ fn tool_argv(
             push_opt_int(&mut argv, arguments, "offset", "--offset");
         }
         "collections" => argv.push("collections".into()),
-        "cards" => {
-            argv.push("cards".into());
+        "elements" => {
+            argv.push("elements".into());
             argv.push("--collection".into());
             argv.push(required_str(arguments, "collection")?);
             push_opt_int(&mut argv, arguments, "limit", "--limit");
             push_opt_int(&mut argv, arguments, "offset", "--offset");
         }
-        "card" => {
-            argv.push("card".into());
+        "element" => {
+            argv.push("element".into());
             argv.push(required_str(arguments, "slug")?);
         }
-        "card_body" => {
-            argv.extend(["card".into(), "body".into()]);
+        "element_body" => {
+            argv.extend(["element".into(), "body".into()]);
             argv.push(required_str(arguments, "slug")?);
         }
-        "card_set" => {
-            argv.extend(["card".into(), "set".into()]);
+        "element_set" => {
+            argv.extend(["element".into(), "set".into()]);
             argv.push(required_str(arguments, "slug")?);
             argv.push(required_str(arguments, "field")?);
             argv.push(required_str(arguments, "value")?);
         }
-        "card_unset" => {
-            argv.extend(["card".into(), "unset".into()]);
+        "element_unset" => {
+            argv.extend(["element".into(), "unset".into()]);
             argv.push(required_str(arguments, "slug")?);
             argv.push(required_str(arguments, "field")?);
         }
-        "card_set_body" => {
-            argv.extend(["card".into(), "set-body".into()]);
+        "element_set_body" => {
+            argv.extend(["element".into(), "set-body".into()]);
             argv.push(required_str(arguments, "slug")?);
             let file = body_to_temp_file(&required_str(arguments, "body")?)?;
             argv.push("--from".into());
@@ -385,8 +385,8 @@ fn tool_argv(
                 argv.push("--allow-media-changes".into());
             }
         }
-        "card_create" => {
-            argv.extend(["card".into(), "create".into()]);
+        "element_create" => {
+            argv.extend(["element".into(), "create".into()]);
             push_opt_str(&mut argv, arguments, "title", "--title");
             push_opt_str(&mut argv, arguments, "url", "--url");
             push_opt_str(&mut argv, arguments, "collection", "--collection");
@@ -398,13 +398,13 @@ fn tool_argv(
                 temp = Some(file);
             }
         }
-        "card_rename" => {
-            argv.extend(["card".into(), "rename".into()]);
+        "element_rename" => {
+            argv.extend(["element".into(), "rename".into()]);
             argv.push(required_str(arguments, "slug")?);
             argv.push(required_str(arguments, "new_name")?);
         }
-        "card_delete" => {
-            argv.extend(["card".into(), "delete".into()]);
+        "element_delete" => {
+            argv.extend(["element".into(), "delete".into()]);
             argv.push(required_str(arguments, "slug")?);
             if flag_on(arguments, "delete_unused_media") {
                 argv.push("--delete-unused-media".into());
@@ -510,9 +510,9 @@ mod tests {
         // SPEC_TABS.md, В75: switching tabs in Mine never moves an agent.
         let env = CliEnv::in_dir(std::path::PathBuf::from("/nonexistent"));
         env.pinned_space.set(Some("/spaces/First".into())).unwrap();
-        let pinned = with_pinned_space(&env, &json!({ "slug": "Card" }));
+        let pinned = with_pinned_space(&env, &json!({ "slug": "Note" }));
         assert_eq!(pinned["space"], "/spaces/First");
-        let named = with_pinned_space(&env, &json!({ "slug": "Card", "space": "/spaces/Other" }));
+        let named = with_pinned_space(&env, &json!({ "slug": "Note", "space": "/spaces/Other" }));
         assert_eq!(named["space"], "/spaces/Other");
     }
 
@@ -573,6 +573,12 @@ mod tests {
         assert_eq!(result["content"].as_array().unwrap().len(), 1, "{result}");
     }
 
+    /// The names of the nine tools before 26.11.2026, named once, for the
+    /// test that proves them gone (SPEC_ELEMENT_NAMING.md, ЭН8.3).
+    const FORMER_TOOLS: [&str; 9] = ["cards", "card", "card_body", "card_set", "card_unset", "card_set_body", "card_create", "card_rename", "card_delete"];
+
+    /// SPEC_ELEMENT_NAMING.md, ЭН-Т26 (ЭН8.1): exactly the 19 tools, the
+    /// nine of an element by the name `element`.
     #[test]
     fn initialize_and_list_all_tools() {
         let (_dir, env, _root) = fixture();
@@ -581,19 +587,33 @@ mod tests {
 
         let response = request(&env, "tools/list", json!({}));
         let tools = response["result"]["tools"].as_array().unwrap();
-        let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        for expected in [
-            "spaces", "search", "collections", "cards", "card", "card_body",
-            "card_set", "card_unset", "card_set_body", "card_create",
-            "card_rename", "card_delete", "merge", "connect", "disconnect",
+        let mut names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        names.sort_unstable();
+        let mut expected = vec![
+            "spaces", "search", "collections", "elements", "element", "element_body",
+            "element_set", "element_unset", "element_set_body", "element_create",
+            "element_rename", "element_delete", "merge", "connect", "disconnect",
             "collection_create", "collection_rename", "collection_delete",
             "restore",
-        ] {
-            assert!(names.contains(&expected), "missing tool {expected}");
-        }
-        assert_eq!(names.len(), 19, "no undocumented tools");
+        ];
+        expected.sort_unstable();
+        assert_eq!(names, expected, "exactly the documented tools");
         for tool in tools {
             assert!(tool["inputSchema"]["type"] == "object", "schema present for {}", tool["name"]);
+        }
+    }
+
+    /// SPEC_ELEMENT_NAMING.md, ЭН-Т26 (ЭН8.3): a former tool name is no
+    /// synonym; a call by it is a malformed call, JSON-RPC -32602.
+    #[test]
+    fn a_former_tool_name_is_an_unknown_tool() {
+        let (_dir, env, _root) = fixture();
+        for name in FORMER_TOOLS {
+            let response = request(&env, "tools/call", json!({
+                "name": name, "arguments": { "slug": "Elements/sunset", "collection": "Nature" },
+            }));
+            assert_eq!(response["error"]["code"], -32602, "{name}: {response}");
+            assert_eq!(response["error"]["message"], format!("unknown tool: {name}"));
         }
     }
 
@@ -614,18 +634,18 @@ mod tests {
     #[test]
     fn read_tools_return_the_cli_json() {
         let (_dir, env, _root) = fixture();
-        let result = call(&env, "card", json!({ "slug": "Cards/sunset" }));
+        let result = call(&env, "element", json!({ "slug": "Elements/sunset" }));
         assert_eq!(result["isError"], false);
         let payload: Value = serde_json::from_str(&text_of(&result)).unwrap();
-        assert_eq!(payload["contract"], 1);
-        assert_eq!(payload["slug"], "Cards/sunset");
+        assert_eq!(payload["contract"], 2);
+        assert_eq!(payload["slug"], "Elements/sunset");
     }
 
     #[test]
     fn search_names_a_result_by_its_file_name() {
         let (_dir, env, _root) = fixture();
-        let result = call(&env, "card_set_body", json!({
-            "slug": "Cards/plain", "body": "# Typography notes\n\nNotes about typography.\n",
+        let result = call(&env, "element_set_body", json!({
+            "slug": "Elements/plain", "body": "# Typography notes\n\nNotes about typography.\n",
         }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
 
@@ -633,7 +653,7 @@ mod tests {
         assert_eq!(result["isError"], false, "{}", text_of(&result));
         let payload: Value = serde_json::from_str(&text_of(&result)).unwrap();
         let first = &payload["results"][0];
-        assert_eq!(first["slug"], "Cards/plain");
+        assert_eq!(first["slug"], "Elements/plain");
         assert_eq!(first["name"], "plain");
         assert_eq!(first["title"], "Typography notes");
     }
@@ -641,29 +661,29 @@ mod tests {
     #[test]
     fn mutation_tools_mirror_the_cli() {
         let (_dir, env, root) = fixture();
-        let result = call(&env, "card_set", json!({
-            "slug": "Cards/plain", "field": "title", "value": "Via MCP",
+        let result = call(&env, "element_set", json!({
+            "slug": "Elements/plain", "field": "title", "value": "Via MCP",
         }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
-        let content = std::fs::read_to_string(root.join("Cards/plain.md")).unwrap();
+        let content = std::fs::read_to_string(root.join("Elements/plain.md")).unwrap();
         assert!(content.contains("title: Via MCP"));
 
-        let result = call(&env, "card_set_body", json!({
-            "slug": "Cards/plain", "body": "Тело через MCP.\n",
+        let result = call(&env, "element_set_body", json!({
+            "slug": "Elements/plain", "body": "Тело через MCP.\n",
         }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
-        let content = std::fs::read_to_string(root.join("Cards/plain.md")).unwrap();
+        let content = std::fs::read_to_string(root.join("Elements/plain.md")).unwrap();
         assert!(content.contains("Тело через MCP."));
 
-        let result = call(&env, "card_create", json!({ "title": "MCP Card", "body": "Раз.\n" }));
+        let result = call(&env, "element_create", json!({ "title": "MCP Element", "body": "Раз.\n" }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
-        assert!(root.join("MCP Card.md").exists());
+        assert!(root.join("MCP Element.md").exists());
 
         let result = call(&env, "collection_create", json!({ "name": "MCP Shelf" }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
-        let result = call(&env, "connect", json!({ "slug": "MCP Card", "collection": "MCP Shelf" }));
+        let result = call(&env, "connect", json!({ "slug": "MCP Element", "collection": "MCP Shelf" }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
-        assert!(std::fs::read_to_string(root.join("MCP Card.md")).unwrap().contains("[[MCP Shelf]]"));
+        assert!(std::fs::read_to_string(root.join("MCP Element.md")).unwrap().contains("[[MCP Shelf]]"));
     }
 
     /// К7 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): `connect` to a name without a
@@ -672,9 +692,9 @@ mod tests {
     #[test]
     fn connect_to_a_name_without_a_page_is_a_tool_failure() {
         let (_dir, env, root) = fixture();
-        let before = std::fs::read(root.join("Cards/plain.md")).unwrap();
+        let before = std::fs::read(root.join("Elements/plain.md")).unwrap();
 
-        let result = call(&env, "connect", json!({ "slug": "Cards/plain", "collection": "Pageless" }));
+        let result = call(&env, "connect", json!({ "slug": "Elements/plain", "collection": "Pageless" }));
 
         assert_eq!(result["isError"], true);
         assert!(
@@ -682,9 +702,9 @@ mod tests {
             "{}",
             text_of(&result)
         );
-        assert_eq!(std::fs::read(root.join("Cards/plain.md")).unwrap(), before);
+        assert_eq!(std::fs::read(root.join("Elements/plain.md")).unwrap(), before);
 
-        let result = call(&env, "card_create", json!({ "title": "Nowhere", "collection": "Pageless" }));
+        let result = call(&env, "element_create", json!({ "title": "Nowhere", "collection": "Pageless" }));
         assert_eq!(result["isError"], true);
         assert!(!root.join("Nowhere.md").exists());
     }
@@ -692,13 +712,13 @@ mod tests {
     #[test]
     fn tool_failures_come_back_as_is_error_not_rpc_errors() {
         let (_dir, env, _root) = fixture();
-        let result = call(&env, "card", json!({ "slug": "Cards/ghost" }));
+        let result = call(&env, "element", json!({ "slug": "Elements/ghost" }));
         assert_eq!(result["isError"], true);
         assert!(!text_of(&result).is_empty());
 
         // A malformed call (missing argument) is a JSON-RPC error instead.
         let response = request(&env, "tools/call", json!({
-            "name": "card_set", "arguments": { "slug": "Cards/plain" },
+            "name": "element_set", "arguments": { "slug": "Elements/plain" },
         }));
         assert_eq!(response["error"]["code"], -32602);
 
@@ -727,25 +747,25 @@ mod tests {
     fn field_and_body_tools_keep_the_note_as_the_app_reads_it() {
         use crate::cli::source_fidelity_tests::{parsed, read, write, MULTILINE};
         let (_dir, env, root) = fixture();
-        write(&root, "Cards/crlf", "---\r\nsaved_at: 2026-01-03T00:00:00Z\r\nauthor: Ann\r\n---\r\nOld\r\n");
-        write(&root, "Cards/multi", MULTILINE);
+        write(&root, "Elements/crlf", "---\r\nsaved_at: 2026-01-03T00:00:00Z\r\nauthor: Ann\r\n---\r\nOld\r\n");
+        write(&root, "Elements/multi", MULTILINE);
 
-        let result = call(&env, "card_set_body", json!({ "slug": "Cards/crlf", "body": "New\n" }));
+        let result = call(&env, "element_set_body", json!({ "slug": "Elements/crlf", "body": "New\n" }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
         assert_eq!(
-            read(&root, "Cards/crlf"),
+            read(&root, "Elements/crlf"),
             "---\r\nsaved_at: 2026-01-03T00:00:00Z\r\nauthor: Ann\r\n---\r\nNew\n"
         );
 
         let value = "One\nTwo";
-        let result = call(&env, "card_set", json!({
-            "slug": "Cards/multi", "field": "description", "value": value,
+        let result = call(&env, "element_set", json!({
+            "slug": "Elements/multi", "field": "description", "value": value,
         }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
-        let note = parsed(&root, "Cards/multi");
+        let note = parsed(&root, "Elements/multi");
         assert_eq!(note.element.frontmatter.description.as_deref(), Some(value));
         assert_eq!(note.element.frontmatter.author.as_deref(), Some("Ann"));
-        assert!(!read(&root, "Cards/multi").contains("First line"));
+        assert!(!read(&root, "Elements/multi").contains("First line"));
     }
 
     /// SPEC_DEEP_AUDIT.md, Е1.3 and Е1.5 (Н2) through the MCP: deleting a
@@ -755,14 +775,14 @@ mod tests {
         use crate::cli::source_fidelity_tests::parsed;
         let (_dir, env, root) = fixture();
 
-        let result = call(&env, "card_rename", json!({ "slug": "Collections/Nature", "new_name": "Wild" }));
+        let result = call(&env, "element_rename", json!({ "slug": "Collections/Nature", "new_name": "Wild" }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
-        assert_eq!(parsed(&root, "Cards/sunset").element.frontmatter.tags, vec!["Wild"]);
+        assert_eq!(parsed(&root, "Elements/sunset").element.frontmatter.tags, vec!["Wild"]);
 
         let result = call(&env, "collection_delete", json!({ "name": "Wild" }));
         assert_eq!(result["isError"], false, "{}", text_of(&result));
         assert!(!root.join("Collections/Wild.md").exists());
-        assert!(parsed(&root, "Cards/sunset").element.frontmatter.tags.is_empty());
-        assert!(!std::fs::read_to_string(root.join("Cards/sunset.md")).unwrap().contains("Wild"));
+        assert!(parsed(&root, "Elements/sunset").element.frontmatter.tags.is_empty());
+        assert!(!std::fs::read_to_string(root.join("Elements/sunset.md")).unwrap().contains("Wild"));
     }
 }

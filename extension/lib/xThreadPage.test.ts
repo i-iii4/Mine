@@ -56,7 +56,7 @@ describe("posts a feed of the page delivered", () => {
     expect(await response.json()).toEqual(listResponse());
     expect((await page.post(QUOTE_POST_ID))?.quote?.id).toBe("2108000000000000001");
     expect((await page.post(VIDEO_POST_ID))?.handle).toBe("GasprArt");
-    // The repost card stands for the reposted post.
+    // The repost cell stands for the reposted post.
     expect((await page.post(REPOSTED_ID))?.text).toBe("post 2099105293938708797");
   });
 

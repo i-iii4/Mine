@@ -1,14 +1,14 @@
-// The card's window at the three motion levels in headless WebKit, the engine
+// The element's window at the three motion levels in headless WebKit, the engine
 // of Mine's window (SPEC_MOTION_LEVELS.md, «Новая браузерная проверка окна
-// карточки»): real layout, real compositor animations and real frames, which
-// the jsdom tests cannot see. A stand page holds a feed of two cards and the
+// элемента»): real layout, real compositor animations and real frames, which
+// the jsdom tests cannot see. A stand page holds a feed of two elements and the
 // real `ElementPeek`; the level is written as `mine.motion` before the page
 // loads. Every frame records the transform and the opacity of the window
 // (`[data-element-peek-nudge]`, the one element Minimal moves) and of its scrim,
 // read after the frame was produced. It checks the rise (ОУ2), the sink for
 // each way of closing (ОУ3), the hint's step as the leaving's start with a
 // press at rest, in the step and midway through it (ОУ4, rules 1–5), Off
-// (ОУ8), Full's growth out of the card and back (О10, п. 1; О11, п. 4), the
+// (ОУ8), Full's growth out of the element and back (О10, п. 1; О11, п. 4), the
 // way to the full page and back on the three levels (О17, ОУ7), the
 // system's flag with no stored level (НС3) and the level on the root before
 // the first render of the three app pages (НС5). Starts and stops its own
@@ -47,7 +47,7 @@ const LINE_TOLERANCE = 0.002;
  *  read as the frame begins, both to a few milliseconds (ОУ4, rule 2). */
 const CLOCK_SLACK_MS = 3;
 
-const entry = "/card-peek-motion-audit-entry.js";
+const entry = "/element-peek-motion-audit-entry.js";
 
 const STAND_PAGE = `
   import React from 'react';
@@ -61,16 +61,16 @@ const STAND_PAGE = `
   installMotionLevel();
   listenPeekInput();
   const h=React.createElement;
-  const SLUGS=['Cards/One','Cards/Two'];
+  const SLUGS=['One','Two'];
   let sequence=0;
   function Stand(){
     const areaRef=React.useRef(null);
-    const [state,setState]=React.useState({block:null,opening:null,exit:'return',place:'one',full:null,handover:null});
+    const [state,setState]=React.useState({element:null,opening:null,exit:'return',place:'one',full:null,handover:null});
     const open=(slug)=>{
       sequence+=1;
-      setState((s)=>({...s,block:{slug,id:sequence},opening:{sequence,slug,from:peekOpeningFrom(lastPeekInput(),slug,performance.now()),restored:false},exit:'return'}));
+      setState((s)=>({...s,element:{slug,id:sequence},opening:{sequence,slug,from:peekOpeningFrom(lastPeekInput(),slug,performance.now()),restored:false},exit:'return'}));
     };
-    const close=()=>setState((s)=>({...s,block:null,exit:'return'}));
+    const close=()=>setState((s)=>({...s,element:null,exit:'return'}));
     // The stand's commands commit in the task that calls them, as the app's
     // press of a collection or of ⤢ does: React renders a discrete event's
     // update before the event's task ends. Called from the audit's script,
@@ -78,38 +78,38 @@ const STAND_PAGE = `
     // frame could come between: the frame after the trigger's mark would
     // show the page as it was before it, and the audit would read that
     // frame as the motion's first.
-    window.__switchPlace=()=>flushSync(()=>setState((s)=>({...s,block:null,exit:'switch',place:s.place==='one'?'two':'one'})));
-    window.__hideCards=()=>{for(const card of document.querySelectorAll('[data-feed-element-frame]'))card.style.display='none';};
+    window.__switchPlace=()=>flushSync(()=>setState((s)=>({...s,element:null,exit:'switch',place:s.place==='one'?'two':'one'})));
+    window.__hideElements=()=>{for(const frame of document.querySelectorAll('[data-feed-element-frame]'))frame.style.display='none';};
     // The page's side of the way to the full page and back (App.tsx, О17):
     // the full page laid out unseen until the window hands it over, and
     // shown until the window comes to take it.
-    window.__expand=()=>flushSync(()=>setState((s)=>({...s,full:s.block,block:null,exit:'expand',handover:'toFull'})));
+    window.__expand=()=>flushSync(()=>setState((s)=>({...s,full:s.element,element:null,exit:'expand',handover:'toFull'})));
     window.__collapse=()=>flushSync(()=>setState((s)=>{
       sequence+=1;
       const slug=s.full.slug;
-      return {...s,block:s.full,opening:{sequence,slug,from:'full',restored:false},exit:'return',full:null,handover:'toWindow'};
+      return {...s,element:s.full,opening:{sequence,slug,from:'full',restored:false},exit:'return',full:null,handover:'toWindow'};
     }));
     const handOver=()=>setState((s)=>({...s,handover:null}));
-    const content=(block,id)=>h('div',{'data-detail-root':'',id,style:{padding:24,height:'100%',boxSizing:'border-box'}},
+    const content=(element,id)=>h('div',{'data-detail-root':'',id,style:{padding:24,height:'100%',boxSizing:'border-box'}},
       h('button',{id:id?undefined:'close',onClick:close,style:{width:32,height:32}},'×'),
-      h('h1',{style:{fontSize:24}},block.slug),
-      h('p',null,'The card in its window.'));
-    const fullElement=state.full??(state.handover==='toWindow'?state.block:null);
+      h('h1',{style:{fontSize:24}},element.slug),
+      h('p',null,'The element in its window.'));
+    const fullElement=state.full??(state.handover==='toWindow'?state.element:null);
     return h('div',{style:{display:'flex',height:'100vh',background:'#eef2f7'}},
       h('main',{ref:areaRef,style:{position:'relative',flex:'1',minWidth:0,overflow:'hidden'}},
         fullElement&&h('div',{'data-full-page':'',style:{position:'absolute',inset:0,zIndex:5,background:'white',visibility:state.handover==='toFull'?'hidden':'visible'}},content(fullElement,'full-root')),
         h('div',{'data-grid-scroll':'',id:'feed','data-place':state.place,style:{position:'absolute',inset:0}},
           SLUGS.map((slug,index)=>h('div',{key:slug,'data-feed-element-frame':'','data-element-slug':slug,id:'element-'+index,onClick:()=>open(slug),
             style:{position:'absolute',left:80+index*300,top:220,width:240,height:180,borderRadius:4,background:'#c9d6ea',border:'1px solid #9fb1c9'}},slug))),
-        h(ElementPeek,{element:state.block,opening:state.opening,exit:state.exit,placeReady:true,areaRef,onClose:close,onReopen:(block)=>open(block.slug),onHandOver:handOver},
-          (block)=>content(block,undefined))));
+        h(ElementPeek,{element:state.element,opening:state.opening,exit:state.exit,placeReady:true,areaRef,onClose:close,onReopen:(element)=>open(element.slug),onHandOver:handOver},
+          (element)=>content(element,undefined))));
   }
   createRoot(document.getElementById('root')).render(h(Stand));
 `;
 
 /** Records every frame from now on: the window's place and opacity, the
  *  scrim's opacity, the surface's box, the content's opacity, and whether the
- *  card in the feed shows. Read after the frame is produced, so it is what
+ *  element in the feed shows. Read after the frame is produced, so it is what
  *  the frame showed. Each frame has its place in the record, `index`; a
  *  click or a trigger is marked with the number of frames recorded before
  *  it, so a frame is after it when its `index` is not below the mark. Not
@@ -125,7 +125,7 @@ function installRecorder() {
     const surface = document.querySelector("[data-element-peek-surface]");
     const content = document.querySelector("[data-element-peek-content]");
     const anchor = document.querySelector("[data-element-peek-window]");
-    const card = document.querySelector("#element-0");
+    const tile = document.querySelector("#element-0");
     const full = document.querySelector("[data-full-page]");
     const fullRoot = full?.querySelector("[data-detail-root]");
     const boxOf = (element) => {
@@ -154,10 +154,10 @@ function installRecorder() {
       scrim: Number(getComputedStyle(scrim).opacity),
       content: content ? Number(getComputedStyle(content).opacity) : 1,
       surface: { x: box.left, y: box.top, width: box.width, height: box.height },
-      cardShown: card ? getComputedStyle(card).visibility !== "hidden" && !card.hasAttribute("data-element-peek-hidden") : false,
+      elementShown: tile ? getComputedStyle(tile).visibility !== "hidden" && !tile.hasAttribute("data-element-peek-hidden") : false,
       preparing: document.querySelector("[data-element-peek-preparing]") !== null,
       // The way to and from the full page (О17): the frame's line, shadow
-      // and the window's corner by their shares, the card's box, the full
+      // and the window's corner by their shares, the element's box, the full
       // page's box while it shows.
       line: weight('[data-peek-piece="lineTop"]'),
       shadow: weight('[data-peek-piece="shadow"]'),
@@ -222,12 +222,12 @@ function near(actual, expected, message, within) {
 const passed = (message) => console.log(`PASS: ${message}`);
 
 const vite = await startAuditVite([{
-  name: "card-peek-motion-audit",
+  name: "element-peek-motion-audit",
   resolveId(id) { if (id === entry) return `\0${entry}`; return undefined; },
   load(id) { if (id === `\0${entry}`) return STAND_PAGE; return undefined; },
   configureServer(server) {
     server.middlewares.use(async (req, res, next) => {
-      if (!req.url.startsWith("/__card-peek-motion-audit")) return next();
+      if (!req.url.startsWith("/__element-peek-motion-audit")) return next();
       res.setHeader("Content-Type", "text/html");
       res.end(await server.transformIndexHtml(req.url, `<html><body><div id="root"></div><script type="module" src="${entry}"></script></body></html>`));
       return undefined;
@@ -250,7 +250,7 @@ try {
       else window.localStorage.setItem("mine.motion", stored);
     }, level);
     await page.addInitScript(installRecorder);
-    await page.goto(new URL("/__card-peek-motion-audit", vite.origin).href, { timeout: COLD_START_MS });
+    await page.goto(new URL("/__element-peek-motion-audit", vite.origin).href, { timeout: COLD_START_MS });
     await page.waitForSelector("#element-0", { timeout: COLD_START_MS });
     await page.waitForTimeout(300);
     return { page, errors };
@@ -280,7 +280,7 @@ try {
   }), count);
   const level = (page) => page.evaluate(() => document.documentElement.getAttribute("data-motion"));
 
-  /** Opens the first card with a click and lets the window come to rest. */
+  /** Opens the first element with a click and lets the window come to rest. */
   const openToRest = async (page) => {
     await page.click("#element-0");
     await page.waitForSelector("[data-element-peek]:not([data-element-peek-preparing])");
@@ -365,7 +365,7 @@ try {
     assert(first.scale >= CENTER_SCALE - 1e-4, `the rise starts at 95 % or more: ${first.scale}`);
     for (const frame of shown) {
       near(frame.content, 1, "the content shows from the first frame", 1e-4);
-      assert(frame.cardShown, "the card in the feed stays in view");
+      assert(frame.elementShown, "the element in the feed stays in view");
       near(frame.scale, frame.scaleY, "one scale on both axes", 1e-6);
       near(frame.scrim, frame.opacity, "the scrim at the window's opacity", 0.02);
       // On the rise's own line: 6.67 px at 95 % to its place.
@@ -382,7 +382,7 @@ try {
     near(took, ENTER_MS, "the rise lasts Поверхность's 200 ms", 2 * (1000 / 60) + 1);
     assert(moving.length >= 4, `the rise has frames of its own (${moving.length})`);
     assert.deepEqual(errors, [], "page errors");
-    passed(`Minimal rises from ${first.y.toFixed(2)} px and ${first.scale.toFixed(4)} to its place in ${Math.round(took)} ms, content shown, the card in view`);
+    passed(`Minimal rises from ${first.y.toFixed(2)} px and ${first.scale.toFixed(4)} to its place in ${Math.round(took)} ms, content shown, the element in view`);
 
     // ── ОУ3: the sink, by its × ──
     await record(page);
@@ -394,15 +394,15 @@ try {
     await page.close();
   }
 
-  // ── ОУ3: the sink by a press on the scrim's side, by a change of place, with no card on screen ──
+  // ── ОУ3: the sink by a press on the scrim's side, by a change of place, with no element on screen ──
   for (const [name, close] of [
     ["a press on the scrim's side", (page) => page.mouse.click(12, 500)],
     ["a change of collection", (page) => page.evaluate(() => {
       window.__clicks.push(window.__frames.length);
       window.__switchPlace();
     })],
-    ["a card gone from the screen", async (page) => {
-      await page.evaluate(() => window.__hideCards());
+    ["an element gone from the screen", async (page) => {
+      await page.evaluate(() => window.__hideElements());
       await page.click("#close");
     }],
   ]) {
@@ -499,7 +499,7 @@ try {
     near(firstAfter.opacity, 1, "Off: whole at once", 1e-4);
     near(firstAfter.scrim, 1, "Off: the scrim at once", 1e-4);
     near(firstAfter.y, 0, "Off: at its place", 1e-4);
-    assert(firstAfter.cardShown, "Off: the card stays in view");
+    assert(firstAfter.elementShown, "Off: the element stays in view");
     await record(page);
     await page.click("#close");
     await frames(page, 3);
@@ -511,10 +511,10 @@ try {
     await page.close();
   }
 
-  // ── Full: the growth starts on the card and the closing ends on it ──
+  // ── Full: the growth starts on the element and the closing ends on it ──
   {
     const { page, errors } = await fresh({ level: "full" });
-    const card = await page.evaluate(() => {
+    const tileBox = await page.evaluate(() => {
       const box = document.querySelector("#element-0").getBoundingClientRect();
       return { x: box.left, y: box.top, width: box.width, height: box.height };
     });
@@ -525,16 +525,16 @@ try {
     // Full's spring writes in its own frame callback: read once they ran.
     const moving = opened.frames.map((frame) => frame.painted).filter((frame) => frame?.present && !frame.preparing);
     const first = moving[0];
-    for (const side of ["x", "y", "width", "height"]) near(first.surface[side], card[side], `Full: the first frame on the card (${side})`, 1.5);
-    assert(!first.cardShown, "Full: the card hidden while the window stands for it (О14)");
+    for (const side of ["x", "y", "width", "height"]) near(first.surface[side], tileBox[side], `Full: the first frame on the element (${side})`, 1.5);
+    assert(!first.elementShown, "Full: the element hidden while the window stands for it (О14)");
     await record(page);
     await page.click("#close");
     await frames(page, 40);
     const closed = await recorded(page);
     const last = closed.frames.filter((frame) => frame.index >= closed.clicks[0]).map((frame) => frame.painted).filter((frame) => frame?.present).at(-1);
-    for (const side of ["x", "y", "width", "height"]) near(last.surface[side], card[side], `Full: the last frame on the card (${side})`, 1.5);
+    for (const side of ["x", "y", "width", "height"]) near(last.surface[side], tileBox[side], `Full: the last frame on the element (${side})`, 1.5);
     assert.deepEqual(errors, [], "Full: page errors");
-    passed("Full grows out of its card and lands back on it as before");
+    passed("Full grows out of its element and lands back on it as before");
     await page.close();
   }
 
@@ -601,10 +601,10 @@ try {
     }
     const lastOut = outWindow.at(-1);
     boxNear(lastOut.surface, fullRect(lastOut), `${motionName}: the last frame on the right part's edges`);
-    boxNear(lastOut.contentBox, lastOut.area, `${motionName}: the card in the last frame where the full page stands`);
+    boxNear(lastOut.contentBox, lastOut.area, `${motionName}: the element in the last frame where the full page stands`);
     const handed = out[out.indexOf(lastOut) + 1];
     assert(handed && !handed.present && handed.fullPage, `${motionName}: the full page in the frame after the window's last`);
-    boxNear(handed.fullPage, lastOut.contentBox, `${motionName}: the full page where the window's last frame held the card`);
+    boxNear(handed.fullPage, lastOut.contentBox, `${motionName}: the full page where the window's last frame held the element`);
     const outMs = lastOut.frameTime - outWindow[0].frameTime;
     if (motionName === "minimal") near(outMs, MOVE_MS, "Minimal: the way to the full page lasts Перемещение's 200 ms", 2 * FRAME_MS + 1);
     else near(outMs, SPRING_MS, "Full: the way to the full page on the window's spring", 3 * FRAME_MS + 1);
@@ -643,7 +643,7 @@ try {
     if (motionName === "minimal") near(backMs, MOVE_MS, "Minimal: the way back lasts Перемещение's 200 ms", 2 * FRAME_MS + 1);
     else near(backMs, SPRING_MS, "Full: the way back on the window's spring", 3 * FRAME_MS + 1);
     assert.deepEqual(errors, [], `${motionName}: page errors`);
-    passed(`${motionName}: the full page gives the card back, the window's first frame on the full page's place, at its place in ${Math.round(backMs)} ms`);
+    passed(`${motionName}: the full page gives the element back, the window's first frame on the full page's place, at its place in ${Math.round(backMs)} ms`);
     await page.close();
   }
   {

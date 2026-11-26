@@ -1,7 +1,7 @@
-/** Called when the Mine button of a post is pressed: the post's card and the button. */
+/** Called when the Mine button of a post is pressed: the post's box and the button. */
 export type XFeedButtonActivate = (article: Element, control: Element) => void;
 
-/** The post a card stands for, as its links spell it. */
+/** The post a post box stands for, as its links spell it. */
 export interface XFeedPostIdentity {
   tweetId: string;
   /** Screen name without `@`, as the link spells it. */
@@ -16,7 +16,7 @@ declare global {
     readonly OWNED_ATTRIBUTE: string;
     isXHost(hostname: string | null | undefined): boolean;
     postIdentity(article: Element): XFeedPostIdentity | null;
-    /** Whether the card is the post X Pro opened over a column (Р2). */
+    /** Whether the post box is the post X Pro opened over a column (Р2). */
     isStackMainPost(article: Element): boolean;
     /** The post's Mine button, made or kept, or `null` when the post gets none here. */
     ensureButton(article: Element, activate: XFeedButtonActivate): Element | null;

@@ -391,7 +391,7 @@ async function holdsAndPresses(browser, origin, surface, check) {
 
 /** Every check of the related lists. `check(label, name, ok, detail)`
  *  records one result, as the editing check's own. */
-export async function checkCardLists(browser, origin, check) {
+export async function checkElementLists(browser, origin, check) {
   for (const surface of SURFACES) await onSurface(browser, origin, surface, check);
   for (const surface of SURFACES) await holdsAndPresses(browser, origin, surface, check);
 }

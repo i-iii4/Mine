@@ -1,8 +1,8 @@
-/** Where the helper gets the file of a picture card. */
+/** Where the helper gets the file of a picture element. */
 export type PictureFileSource = { pre_uploaded_id: string } | { image_url: string };
 
 /**
- * The file of a picture card (SPEC_CLIPPER.md, «Файл картинки из браузера,
+ * The file of a picture element (SPEC_CLIPPER.md, «Файл картинки из браузера,
  * отказ сайта и причина ошибки», Б1): the bytes the browser already has when
  * `fromBrowser` uploads them, else the address the helper downloads, as
  * before. A failed or missing browser path never fails the save.

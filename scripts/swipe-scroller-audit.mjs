@@ -97,7 +97,7 @@ try {
   };
 
   const wideWidths = await wide.evaluate((element) => [element.scrollWidth, element.clientWidth]);
-  assert(wideWidths[0] > wideWidths[1], `the wide table is wider than its block: ${wideWidths}`);
+  assert(wideWidths[0] > wideWidths[1], `the wide table is wider than its scroll box: ${wideWidths}`);
   const wideMiddle = await pointTo(wide);
   assert.equal(await answerAt(wideMiddle), true, "the wide table answers yes");
   assert(await wheelMoves(wide, 200), "a real wheel scrolls the wide table");
@@ -124,7 +124,7 @@ try {
   console.log("PASS: a long code block answers yes and the wheel scrolls it");
 
   const clippedWidths = await clipped.evaluate((element) => [element.scrollWidth, element.clientWidth]);
-  assert(clippedWidths[0] > clippedWidths[1], `the clipped block has more to show: ${clippedWidths}`);
+  assert(clippedWidths[0] > clippedWidths[1], `the clipped scroll box has more to show: ${clippedWidths}`);
   await clipped.scrollIntoViewIfNeeded();
   assert.equal(await answerAt(await pointTo(clipped)), false, "overflow-x: hidden answers no");
   console.log("PASS: a wider element under overflow-x: hidden answers no");
@@ -136,7 +136,7 @@ try {
   console.log("PASS: a paragraph in a vertically scrolling pane answers no");
 
   // A cell inside it too. The first one: the table goes back to its start, where
-  // that cell stands in the block's view.
+  // that cell stands in the scroll box's view.
   await wide.evaluate((element) => { element.scrollLeft = 0; });
   const cell = wide.locator("td").first();
   assert.equal(await answerAt(await pointTo(cell)), true, "a cell of the wide table answers yes");

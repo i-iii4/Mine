@@ -28,7 +28,7 @@ interface OverlayHandle {
   /// clipper.
   returnFocus: Element | null;
   /// Whether the keyboard was in the clipper when it was hidden for a
-  /// screenshot or a crop, and on which of its elements.
+  /// screenshot or a crop, and on which of its nodes.
   hiddenWithKeyboard: boolean;
   focusBeforeHide: Element | null;
   /// Whether the person changed this clip; the editor sets it.
@@ -72,7 +72,7 @@ async function loadCss(): Promise<string> {
 const XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
 /// Whether this document can hold the overlay: an HTML document with a body.
-/// An SVG or XML page has neither, and its elements cannot host a shadow
+/// An SVG or XML page has neither, and its nodes cannot host a shadow
 /// root (SPEC_DEEP_AUDIT.md, Е3.8).
 function documentHoldsOverlay(): boolean {
   return document.body !== null && document.documentElement?.namespaceURI === XHTML_NAMESPACE;
@@ -235,7 +235,7 @@ async function mount(generation: number, returnFocus: Element | null, restored: 
        inside a Shadow DOM, so the initial-value never applies here —
        --tw-border-style resolves to unset and .border { border-style:
        var(--tw-border-style) } renders as border-style:none. We set the
-       values explicitly on every element in the shadow tree to restore
+       values explicitly on every node in the shadow tree to restore
        visible borders, outlines and dividers. */
     *, *::before, *::after {
       --tw-border-style: solid;
@@ -257,11 +257,11 @@ async function mount(generation: number, returnFocus: Element | null, restored: 
   const floatingRoot = document.createElement("div");
   floatingRoot.id = "floating-root";
   root.append(appRoot, floatingRoot);
-  layer.element.appendChild(root);
+  layer.node.appendChild(root);
 
   document.body.appendChild(host);
   const keep = keepInDocument(host, layer.place);
-  // The level on the shadow's top element: `:root` selects nothing in a
+  // The level on the shadow's top node: `:root` selects nothing in a
   // shadow root, and the level's rules read an ancestor's attribute
   // (SPEC_MOTION_LEVELS.md, НС7, Р8). The system's flag alone (УД10).
   const stopMotion = followSystemMotion(root);
@@ -277,7 +277,7 @@ async function mount(generation: number, returnFocus: Element | null, restored: 
   const edits: ClipperEdits = { changed: restored?.edited ?? false };
 
   // The panel is drawn before the layer opens: over a modal window of the
-  // page, `showModal()` gives the keyboard to the first element that takes
+  // page, `showModal()` gives the keyboard to the first node that takes
   // it, the panel (М6).
   const reactRoot = createRoot(appRoot);
   flushSync(() => {
@@ -395,8 +395,8 @@ export function hideClipperOverlay(): void {
   host.style.display = "none";
 }
 
-/// Give the keyboard back to the element that had it before the hide, or to
-/// the panel when that element is gone or cannot take focus now. The page
+/// Give the keyboard back to the node that had it before the hide, or to
+/// the panel when that node is gone or cannot take focus now. The page
 /// keeps the keyboard if it was there, or if someone moved it there since.
 function restoreKeyboard(handle: OverlayHandle): void {
   const { host, hiddenWithKeyboard, focusBeforeHide } = handle;

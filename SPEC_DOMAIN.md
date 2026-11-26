@@ -4,7 +4,7 @@
 
 Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)
 
-Чистые `block/collection/channel/markdown/search/tag/article_audio` находятся
+Чистые `element/collection/channel/markdown/search/tag/article_audio` находятся
 в `mine-core/src/domain`; прежние native-модули их переэкспортируют.
 Чистая часть `vault` принимает факты о каталогах, а не читает диск.
 Native `VaultLayout` и сканирование остаются в `src-tauri`.
@@ -54,9 +54,9 @@ Mine Collections:
   пользователя 10.10.2026, [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md),
   К1 и К9). `list_collections(pages, memberships, order)` отдаёт только
   страницы: в порядке коллекций по `collection_order::arrange` и файлу
-  `order`, у каждой счётчик карточек, пустая страница со счётчиком 0. Значение `Mine Collections`, цель которого не совпадает ни с
+  `order`, у каждой счётчик элементов, пустая страница со счётчиком 0. Значение `Mine Collections`, цель которого не совпадает ни с
   одной страницей, в список не входит и ни в одном счётчике не считается.
-  Части `named_only` (коллекции, которые называют только карточки) больше
+  Части `named_only` (коллекции, которые называют только элементы) больше
   нет (реализовано 10.10.2026, PLAN.md, Phase 44).
 - Решение пользователя 24.11.2026, реализовано: ручной порядок берётся из
   `.mine/collection-order.json` правилом `collection_order::arrange`;
@@ -155,7 +155,7 @@ struct Channel {
     color: Option<String>,     // hex-цвет, например "#FF5733"
     icon: Option<String>,      // имя иконки
     position: i64,             // ручной порядок в sidebar: меньше значит выше; может быть меньше нуля
-    created_at: DateTime,      // из domain::block::DateTime
+    created_at: DateTime,      // из domain::element::DateTime
 }
 ```
 
@@ -229,8 +229,8 @@ struct VaultLayout {
 VaultLayout::new(root: PathBuf) -> Self
 VaultLayout::with_derived_root(root: PathBuf, derived_root: PathBuf) -> Self
 VaultLayout::root(&self) -> &Path
-VaultLayout::block_path(&self, slug: &str) -> PathBuf       // root/slug.md
-VaultLayout::media_path(&self, slug: &str, ext: &str) -> PathBuf  // <папка медиа>/<имя карточки>.ext; в плоском пространстве root/slug.ext
+VaultLayout::element_path(&self, slug: &str) -> PathBuf       // root/slug.md
+VaultLayout::media_path(&self, slug: &str, ext: &str) -> PathBuf  // <папка медиа>/<имя элемента>.ext; в плоском пространстве root/slug.ext
 VaultLayout::mine_dir(&self) -> PathBuf                      // root/.mine/
 VaultLayout::derived_root(&self) -> &Path                    // производный каталог
 VaultLayout::index_db_path(&self) -> PathBuf                 // <derived_root>/indexes/<поколение>/index.db
@@ -250,23 +250,23 @@ resolve_slug_conflict(slug: &str, existing: &HashSet<String>) -> Result<String, 
 - Если есть -> `slug (2)`, если и он есть -> `slug (3)`, и так далее
 - После `slug (1000)` возвращается `VaultError::SlugConflictExhausted`
 
-### Имя новой карточки: resolve_card_name_conflict
+### Имя нового элемента: resolve_element_name_conflict
 
-Отдельная функция, и разделение принципиальное. Имя карточки голое
+Отдельная функция, и разделение принципиальное. Имя элемента голое
 (`Inspora`), а занятые места хранятся как пути относительно корня хранилища и
 несут настроенную папку (`Cards/Inspora`). Сравнение голого имени с набором
 таких путей не находит ничего никогда.
 
 Именно это ломало веб-клипер: повторный клип уже сохранённой страницы получал
-занятое имя и падал на `failed to create block file`. В хранилище пользователя
+занятое имя и падал на `failed to create element file`. В хранилище пользователя
 549 записей из 572 лежали в `Cards/`, то есть проверка не срабатывала почти
 никогда.
 
 Проверять нужно **оба** места, куда ляжет имя:
 
-- путь карточки — `new_element_slug(name)`, с папкой карточек;
+- путь элемента — `new_element_slug(name)`, с папкой элементов;
 - путь медиафайла — `new_media_stem(name)`, с папкой медиа и голым именем,
-  потому что медиа не наследует папку карточки.
+  потому что медиа не наследует папку элемента.
 
 Свободным считается только имя, свободное в обоих. `resolve_slug_conflict`
 остаётся для сравнения уже готовых slug друг с другом.
@@ -313,7 +313,7 @@ enum SearchMatchKind {
 }
 
 enum SearchFilter {
-    Type(CardKind),                  // type:media / type:article / type:link / type:channel
+    Type(ElementKind),                  // type:media / type:article / type:link / type:channel
     Tag(String),                     // tag:design
 }
 ```
@@ -332,7 +332,7 @@ SearchQuery::has_filters(&self) -> bool
 type:image tag:design sunset tokyo
 ```
 
-- `type:X` — фильтр по derived card kind. X = media, article, channel; legacy
+- `type:X` — фильтр по derived element kind. X = media, article, channel; legacy
   aliases image/link/video/file map to media
 - `tag:X`: фильтр по коллекции; учитывается только членство в коллекции со
   страницей ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К9)

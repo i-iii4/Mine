@@ -20,6 +20,6 @@ export function identityStateMessage(folderState: unknown): string | null {
 }
 
 /** Whether the helper's state keeps Save off until the next check. */
-export function folderStateBlocksSave(folderState: unknown): boolean {
+export function folderStateKeepsSaveOff(folderState: unknown): boolean {
   return identityStateMessage(folderState) !== null;
 }

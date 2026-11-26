@@ -27,7 +27,7 @@ const vite = await startAuditVite([{
         installMotionLevel();
         const noop = () => {};
         // Menu focus/drag hooks emit application events; no native shell exists
-        // in this isolated geometry fixture. Menu content also reads its card.
+        // in this isolated geometry fixture. Menu content also reads its element.
         // Reject all other IPC explicitly.
         window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } }, invoke: async command => {
           if (command === "plugin:event|emit" || command === "plugin:event|emit_to") return;
@@ -49,10 +49,10 @@ const vite = await startAuditVite([{
         function Fixture() {
           const [detail, setDetail] = React.useState(false);
           window.setDetail = setDetail;
-          // A feed row: a LightBlock carries the collections the card is in,
-          // which the card menu's Connect reads at its opening.
-          const block = { id: 1, slug: "audit", frontmatter_type: "article", element_kind: "article", display_title: "Audit", fallback_label: "Audit", saved_at: "2026-09-18T00:00:00Z", body: "Text", url: null, media_urls: null, author: null, collections: [] };
-          const props = { ...secondaryProps, detailElement: detail ? block : null, detailEntered: detail, onDetailClose: () => { window.closeCount = (window.closeCount || 0) + 1; } };
+          // A feed row: a LightElement carries the collections the element is in,
+          // which the element menu's Connect reads at its opening.
+          const element = { id: 1, slug: "audit", frontmatter_type: "article", element_kind: "article", display_title: "Audit", fallback_label: "Audit", saved_at: "2026-09-18T00:00:00Z", body: "Text", url: null, media_urls: null, author: null, collections: [] };
+          const props = { ...secondaryProps, detailElement: detail ? element : null, detailEntered: detail, onDetailClose: () => { window.closeCount = (window.closeCount || 0) + 1; } };
           return React.createElement(ChromeShell, null,
           React.createElement(ChromeRow, { as: "header", separator: "bottom", className: "bg-chrome" },
             React.createElement(TopCollectionSwitcher, { onRename: async () => undefined, joinsNext: true }),
@@ -334,7 +334,7 @@ try {
   }
   await page.evaluate(() => window.setDetail(true));
   const actions = page.locator('[data-secondary-detail-top-menu]');
-  // The open card's close is the chrome's one close button (ChromeCloseButton.tsx).
+  // The open element's close is the chrome's one close button (ChromeCloseButton.tsx).
   await actions.getByRole('button', { name: 'Close', exact: true }).waitFor();
   await page.waitForTimeout(450);
   const geometry = await actions.evaluate(element => {
@@ -349,7 +349,7 @@ try {
   assert.equal(geometry.gap, 4);
   assert.equal(geometry.top, 0);
   assert.equal(geometry.bottom, 0);
-  // The card's actions and the logo share the top row and do not overlap.
+  // The element's actions and the logo share the top row and do not overlap.
   assert.ok(geometry.logoGap >= 0);
   await actions.getByRole('button', { name: 'Element actions' }).click();
   await page.getByRole('menu').waitFor();

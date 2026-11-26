@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Fetch og:image thumbnails for link blocks in the vault.
+// Fetch og:image thumbnails for link elements in the vault.
 // Reads .md files with type: link, fetches og:image from URL,
 // saves as .arena/cache/thumbs/{slug}.jpg
 
@@ -67,7 +67,7 @@ async function main() {
     const content = readFileSync(join(VAULT, file), "utf-8");
     const slug = file.replace(/\.md$/, "");
 
-    // Check if it's a link block
+    // Check if it's a link element
     if (!content.match(/^type:\s*link/m)) continue;
 
     // Extract URL

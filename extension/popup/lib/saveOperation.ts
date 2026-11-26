@@ -1,5 +1,6 @@
 import { sendToNative, type NativeRequest, type NativeResponse } from "./messaging";
 import { standaloneLookup, standaloneSave } from "./standalone";
+import { isSaveAction } from "./legacyNames";
 import "../../lib/storedValue.js";
 
 declare global {
@@ -89,13 +90,13 @@ export async function clearCommittedSaves(): Promise<void> {
 }
 
 /** The unresolved save of this page, if any. A committed record is not one:
- *  it never blocks Save or asks for a check. */
+ *  it never holds Save back or asks for a check. */
 export async function findPendingSave(url: string): Promise<PinnedSaveOperation | null> {
   const stored: Record<string, unknown> = await chrome.storage.local.get(null);
   for (const [key, value] of Object.entries(stored)) {
     if (!key.startsWith(PENDING_PREFIX) || !value || typeof value !== "object") continue;
     const operation = value as Partial<PinnedSaveOperation>;
-    const payload = operation.payload && typeof operation.payload === "object" && operation.payload.action === "save_block" ? operation.payload : null;
+    const payload = operation.payload && typeof operation.payload === "object" && isSaveAction(operation.payload.action) ? operation.payload : null;
     const sourceUrl = typeof operation.sourceUrl === "string" ? operation.sourceUrl : typeof payload?.url === "string" ? payload.url : undefined;
     // The source envelope scopes recovery before interpreting the versioned
     // payload. Preserve foreign records without blocking an unrelated page.

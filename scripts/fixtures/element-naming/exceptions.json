@@ -78,5 +78,15 @@
     "file": "src/styles/colorLaw.test.ts",
     "text": "{ sidebar: 1 / 3, card: 1,",
     "reason": "the zone of shadcn's theme token `--card`, whose lightness the colour rules set (ЭН3)"
+  },
+  {
+    "file": "src-tauri/src/cli.rs",
+    "text": "const FORMER_COMMANDS: [&str; 2] = [\"card\", \"cards\"];",
+    "reason": "the test that proves the former names of the commands and tools gone names them once (SPEC_ELEMENT_NAMING.md, ЭН8.3, ЭН-Т26, ЭН-Т27)"
+  },
+  {
+    "file": "src-tauri/src/mcp.rs",
+    "text": "const FORMER_TOOLS: [&str; 9] = [\"cards\", \"card\", \"card_body\", \"card_set\", \"card_unset\", \"card_set_body\", \"card_create\", \"card_rename\", \"card_delete\"];",
+    "reason": "the test that proves the former names of the commands and tools gone names them once (SPEC_ELEMENT_NAMING.md, ЭН8.3, ЭН-Т26, ЭН-Т27)"
   }
 ]

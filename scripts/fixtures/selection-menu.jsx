@@ -25,7 +25,7 @@ window.__TAURI_INTERNALS__ = {
   convertFileSrc: () => "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
   invoke: async (command) => {
     if (command === "get_element") return element;
-    // The open card edits its note at once and asks the disk for the body it
+    // The open element edits its note at once and asks the disk for the body it
     // shows (NoteEditor.tsx), as the backend answers (commands.ts).
     if (command === "begin_note_edit") return element;
     if (command === "note_body_state") return { body_hash: element.body_hash, body: element.body };

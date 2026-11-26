@@ -496,7 +496,7 @@ pub fn relative_markdown_path(note: &str, target: &str) -> String {
 /// (`LinkIndex::resolve_obsidian_target` compares exact paths, path suffixes
 /// and bare names, all ending in that segment), so this name selects every
 /// note a target can reach without listing the space
-/// (SPEC_ELEMENT_ASSOCIATIONS.md, «Имена для поиска исходной»).
+/// (SPEC_ELEMENT_ASSOCIATIONS.md, «Имена для поиска исходного элемента»).
 #[must_use]
 pub fn note_name_key(note_path_without_ext: &str) -> Option<String> {
     let path = normalize_path(note_path_without_ext)?;

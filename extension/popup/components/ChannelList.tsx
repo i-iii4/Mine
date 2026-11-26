@@ -38,7 +38,7 @@ export function ChannelList({
   const tags = useMemo<PickerTag[]>(() => {
     return channels.map((channel) => ({
       tag: channel.tag,
-      count: channel.block_count,
+      count: channel.element_count,
     }));
   }, [channels]);
 

@@ -13,6 +13,7 @@ import { ScreenshotPreview } from "./components/ScreenshotPreview";
 import { VaultSelect } from "./components/VaultSelect";
 import { StandaloneSetup, StandaloneFolderRow } from "./components/StandaloneSetup";
 import { emptyContentMessage } from "./lib/articleExtractionState";
+import { fromSaveProtocol1 } from "./lib/legacyNames";
 import { remoteMediaNotice as remoteMediaNoticeOf, type EmbeddedVideoPreview } from "./lib/messaging";
 import { buildEmbeddedVideoPreviewMap, isVideoUrl, markdownMediaKeys, videoPreviewKey } from "./lib/videoPreview";
 import { cn } from "@/lib/utils";
@@ -63,14 +64,14 @@ function isBodyVideo(videoBySrc: BodyMedia["videoBySrc"], src: string | null | u
   return videoBySrc.has(videoPreviewKey(src) ?? "") || isVideoUrl(src);
 }
 
-// At module level on purpose: React keeps an element only while its type is the
+// At module level on purpose: React keeps a React element only while its type is the
 // same function. Components made during a render are new types each time, so
 // every render of the clipper recreated the body's pictures, and a picture
 // loading again changed the panel's height, which rendered the clipper again
 // (SPEC_CLIPPER.md, Layout).
 const BODY_COMPONENTS: Components = {
-  // A paragraph that is only a video holds a block poster, which a <p> may not
-  // contain.
+  // A paragraph that is only a video holds a poster with `display: block`,
+  // which a <p> may not contain.
   p: function BodyParagraph({ node, children, ...props }) {
     const { videoBySrc } = useContext(BodyMediaContext);
     const content = node?.children.filter((child) => child.type !== "text" || child.value.trim());
@@ -190,7 +191,7 @@ export function PopupApp() {
     function activeIsOverlayTextField(): boolean {
       const host = document.querySelector("[data-mine-clipper-overlay]");
       // Walk shadow roots: activeElement retargets to the shadow host,
-      // so we descend until we reach the true leaf focused element.
+      // so we descend until we reach the true leaf focused node.
       function drillToLeaf(start: Element | null): Element | null {
         let el = start;
         while (el) {
@@ -218,11 +219,11 @@ export function PopupApp() {
       return isText(drillToLeaf(document.activeElement));
     }
     function focusedLeaf(): Element | null {
-      let element: Element | null = document.activeElement;
-      while (element) {
-        const shadow = (element as HTMLElement & { shadowRoot?: ShadowRoot | null }).shadowRoot;
-        if (!shadow?.activeElement) return element;
-        element = shadow.activeElement;
+      let node: Element | null = document.activeElement;
+      while (node) {
+        const shadow = (node as HTMLElement & { shadowRoot?: ShadowRoot | null }).shadowRoot;
+        if (!shadow?.activeElement) return node;
+        node = shadow.activeElement;
       }
       return null;
     }
@@ -328,6 +329,8 @@ export function PopupApp() {
   const bodyHoldsPicture = resolvedBody.source !== "selection" && bodyMediaKeys.size > 0;
   const hasTypeRow = metadata?.detectedType !== "image";
   const previous = clipper.previousOperation;
+  // An earlier build journaled the clip in the names of save protocol 1.
+  const previousPayload = previous?.payload ? fromSaveProtocol1(previous.payload) : null;
   const previousSavePanel = previous && (
     <div className="grid gap-2 border-b border-border p-3" data-clipper-previous-save="">
       <p className="text-sm font-semibold">A previous clip from this page has an unresolved save.</p>
@@ -336,7 +339,7 @@ export function PopupApp() {
         <summary>{typeof previous.payload?.title === "string" ? previous.payload.title : "Previous clip details"}</summary>
         <p className="break-words">Folder: {previous.folderLabel ?? previous.vaultPath ?? "Original browser folder"}</p>
         <p className="break-words">Source: {previous.sourceUrl ?? "Unavailable"}</p>
-        <p>Type: {typeof previous.payload?.block_type === "string" ? previous.payload.block_type : "Unavailable"}</p>
+        <p>Type: {typeof previousPayload?.frontmatter_type === "string" ? previousPayload.frontmatter_type : "Unavailable"}</p>
         {Array.isArray(previous.payload?.tags) && <p>Collections: {previous.payload.tags.filter((tag): tag is string => typeof tag === "string").join(", ")}</p>}
         {typeof previous.payload?.body === "string" && <p className="whitespace-pre-wrap">{previous.payload.body.slice(0, 500)}</p>}
         {!previous.payload && <p>Original content is unavailable. Only the recorded save outcome can be checked.</p>}
@@ -424,7 +427,7 @@ export function PopupApp() {
       </fieldset>
 
       <div className="mine-clipper-body" data-after-type={hasTypeRow ? "true" : "false"}>
-        {/* Elastic model: the only elements that compress under a short
+        {/* Elastic model: the only nodes that compress under a short
             viewport are the preview surfaces themselves — an image scales
             down (object-contain), the article box shrinks onto its own
             scroll. Buttons, the channel picker's quantized list and the save

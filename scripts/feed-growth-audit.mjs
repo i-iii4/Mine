@@ -4,16 +4,16 @@
 //
 // What it measures, on the real Grid built for production, in WebKit and in
 // Chromium without a window:
-// - how long the page works without a break when a page of 200 cards arrives
-//   in a feed that holds 6 800 and when the row of one card arrives changed
+// - how long the page works without a break when a page of 200 elements arrives
+//   in a feed that holds 6 800 and when the row of one element arrives changed
 //   in a feed that holds 7 000: the update of the list and the feed's work
 //   on it, then the longest piece of work that follows it until the feed is
-//   at rest again (the widths of the new cards' words arrive later). A page
+//   at rest again (the widths of the new elements' words arrive later). A page
 //   is first read as the app reads it in the task of the answer
 //   (`prepareArrivingElements`), timed as a piece of work of its own and
 //   held to the same limit;
 // - the frames of a feed whose width changes by 8 px in every frame, 40
-//   frames, with 1 000, 3 000 and 7 000 cards held. These are reported
+//   frames, with 1 000, 3 000 and 7 000 elements held. These are reported
 //   without a limit: they decide whether the layout by parts is built
 //   (AUDIT_PERFORMANCE.md, пункт 6).
 //
@@ -26,9 +26,9 @@ const AUDIT_ROUTE = "/__feed-growth-audit";
 const COLD_START_MS = 120_000;
 /** The window of the measurements of AUDIT_PERFORMANCE.md, Л1 and Л2. */
 const VIEWPORT = { width: 1440, height: 1000 };
-/** The cards the feed holds when it is measured, and a page of the feed. */
-const LOADED_CARDS = 7000;
-const PAGE_CARDS = 200;
+/** The elements the feed holds when it is measured, and a page of the feed. */
+const LOADED_ELEMENTS = 7000;
+const PAGE_ELEMENTS = 200;
 /** Half a frame of 16.7 ms: the work of one change leaves the other half to
  *  the frame it lands in (AUDIT_PERFORMANCE.md, раздел 3). */
 const MAX_WORK_MS = 8;
@@ -39,7 +39,7 @@ const REPEATS = 9;
 const MAX_ATTEMPTS = 3;
 const ENGINES = { webkit, chromium };
 
-const WIDTH_CARDS = [1000, 3000, 7000];
+const WIDTH_ELEMENTS = [1000, 3000, 7000];
 const WIDTH_FRAMES = 40;
 const WIDTH_STEP_PX = 8;
 /** A frame of a 60 Hz screen: what a frame of a width change has to fit. */
@@ -69,7 +69,7 @@ const load = () => Number(loadavg()[0].toFixed(1));
 
 // ─── The page side ──────────────────────────────────────────────────────────
 
-/** Resolves once the feed is at rest: every card it holds has its exact
+/** Resolves once the feed is at rest: every element it holds has its exact
  *  height and is shown, over twelve frames in a row. With `sample`, resolves
  *  to the longest time the page worked without a break meanwhile: the
  *  longest wait of a message the page sends itself, one after another. A
@@ -249,11 +249,11 @@ async function judgeChange(page, name, change, between) {
 }
 
 /** The feed scrolled down to where it asks for its next page: the lowest
- *  place, by steps of a window, where the cards left under the last card on
+ *  place, by steps of a window, where the elements left under the last element on
  *  the page are still as many as the feed's rule keeps ahead
- *  (`shouldPrefetchNextFeedPage`: 96, or four times the cards on the page).
- *  A page that arrives there adds no card to the page: what is measured is
- *  the feed's work on its list, not the drawing of new cards. */
+ *  (`shouldPrefetchNextFeedPage`: 96, or four times the elements on the page).
+ *  A page that arrives there adds no element to the page: what is measured is
+ *  the feed's work on its list, not the drawing of new elements. */
 async function scrollToWhereAPageIsAsked(page) {
   for (let windows = 3; ; windows += 1) {
     const top = await page.evaluate((above) => {
@@ -273,7 +273,7 @@ async function scrollToWhereAPageIsAsked(page) {
   }
 }
 
-/** A picture card on screen whose preview is not the shape its row declares:
+/** A picture element on screen whose preview is not the shape its row declares:
  *  its height changes when the preview comes and when it goes. */
 function pictureOnScreen() {
   const scroll = document.querySelector("[data-grid-scroll]");
@@ -288,32 +288,32 @@ function pictureOnScreen() {
 
 async function measureGrowth(page) {
   const results = [];
-  await page.evaluate((count) => window.__MINE_FEED_GROWTH_AUDIT__.load(count), LOADED_CARDS - PAGE_CARDS);
+  await page.evaluate((count) => window.__MINE_FEED_GROWTH_AUDIT__.load(count), LOADED_ELEMENTS - PAGE_ELEMENTS);
   await rest(page);
   await scrollToWhereAPageIsAsked(page);
   const restingMs = round(await page.evaluate(restingWait, 400));
 
-  results.push(await judgeChange(page, `a page of ${PAGE_CARDS} cards arrives, ${LOADED_CARDS - PAGE_CARDS} held`, {
+  results.push(await judgeChange(page, `a page of ${PAGE_ELEMENTS} elements arrives, ${LOADED_ELEMENTS - PAGE_ELEMENTS} held`, {
     arrive: "arrivePage",
     method: "appendPage",
-    argument: PAGE_CARDS,
-  }, () => page.evaluate((count) => window.__MINE_FEED_GROWTH_AUDIT__.truncate(count), LOADED_CARDS - PAGE_CARDS)));
+    argument: PAGE_ELEMENTS,
+  }, () => page.evaluate((count) => window.__MINE_FEED_GROWTH_AUDIT__.truncate(count), LOADED_ELEMENTS - PAGE_ELEMENTS)));
 
-  await page.evaluate((count) => window.__MINE_FEED_GROWTH_AUDIT__.appendPage(count), PAGE_CARDS);
+  await page.evaluate((count) => window.__MINE_FEED_GROWTH_AUDIT__.appendPage(count), PAGE_ELEMENTS);
   await rest(page);
   const onScreen = await page.evaluate(pictureOnScreen);
-  if (onScreen === null) throw new Error("No picture card stands on screen where the feed asks for its next page");
+  if (onScreen === null) throw new Error("No picture element stands on screen where the feed asks for its next page");
   const changeElement = { method: "changeElement" };
-  results.push(await judgeChange(page, `the row of a card on screen arrives changed, ${LOADED_CARDS} held`, { ...changeElement, argument: onScreen }));
-  // Every card under the first one in its column moves with it.
-  results.push(await judgeChange(page, `the row of the first card arrives changed, ${LOADED_CARDS} held`, { ...changeElement, argument: 0 }));
+  results.push(await judgeChange(page, `the row of an element on screen arrives changed, ${LOADED_ELEMENTS} held`, { ...changeElement, argument: onScreen }));
+  // Every element under the first one in its column moves with it.
+  results.push(await judgeChange(page, `the row of the first element arrives changed, ${LOADED_ELEMENTS} held`, { ...changeElement, argument: 0 }));
   return { restingMs, results };
 }
 
 async function measureWidth(page) {
   const results = [];
-  for (const count of WIDTH_CARDS) {
-    await page.evaluate((cards) => window.__MINE_FEED_GROWTH_AUDIT__.load(cards), count);
+  for (const count of WIDTH_ELEMENTS) {
+    await page.evaluate((elements) => window.__MINE_FEED_GROWTH_AUDIT__.load(elements), count);
     await rest(page);
     await page.evaluate(() => { document.querySelector("[data-grid-scroll]").scrollTop = 0; });
     await rest(page);
@@ -323,7 +323,7 @@ async function measureWidth(page) {
     await rest(page);
     const lateAfterMs = lateAfter(restingFrameMs);
     results.push({
-      cards: count,
+      elements: count,
       medianFrameMs: round(median(frames)),
       longestFrameMs: round(Math.max(...frames)),
       framesOver: frames.filter((frame) => frame > lateAfterMs).length,
@@ -406,7 +406,7 @@ async function main() {
         for (const failure of change.failures) failures.push(`${result.engine}: ${change.change}: ${failure}`);
       }
       for (const width of result.width ?? []) {
-        console.log(`${result.engine}: the width changes by ${WIDTH_STEP_PX} px a frame, ${width.cards} cards held: the median frame ${width.medianFrameMs} ms, `
+        console.log(`${result.engine}: the width changes by ${WIDTH_STEP_PX} px a frame, ${width.elements} elements held: the median frame ${width.medianFrameMs} ms, `
           + `the longest ${width.longestFrameMs} ms, ${width.framesOver} of ${width.frames} frames did not fit ${FRAME_MS} ms `
           + `(the next one came after more than ${width.lateAfterMs} ms; a frame at rest ${width.restingFrameMs} ms), load ${width.load.join(" to ")}`);
       }

@@ -12,7 +12,7 @@ function durableImageSourceUrl(srcUrl: string | undefined): string {
  * (SPEC_AUDIT_FIXES.md, Ф5, Ф6, В4.2). B is also the capture's document. The
  * tab, which shows A, is not read for B's content: Content says why instead
  * (SPEC_DEEP_AUDIT.md, Е3.17). A screenshot or crop takes the page the tab
- * shows and goes with the card of B, as for any clip (SPEC_CLIPPER.md, Р9,
+ * shows and goes with the element of B, as for any clip (SPEC_CLIPPER.md, Р9,
  * 12.10.2026).
  */
 export function linkTargetMetadata(linkUrl: string): PageMetadata {

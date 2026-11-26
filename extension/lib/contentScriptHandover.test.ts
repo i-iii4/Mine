@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
-import { card, GASPR } from "./xFeed.fixtures";
+import { cell, GASPR } from "./xFeed.fixtures";
 import { switchStorage } from "./feedButtonSwitch.fixtures";
 
 const libs = ["youtubeSource", "xThread", "twitterThreadSelection", "twitterTweetContent", "tweetTextCompletion", "xFeedButton", "feedButtonSettings"]
@@ -82,7 +82,7 @@ function runContentScript(dom: JSDOM, world: Window, host: ReturnType<typeof ext
   });
 }
 
-const xPage = () => page("https://x.com/home", POSTS.map((id) => card(GASPR, id)).join(""));
+const xPage = () => page("https://x.com/home", POSTS.map((id) => cell(GASPR, id)).join(""));
 const buttonsOf = (dom: JSDOM) => [...dom.window.document.querySelectorAll(X_BUTTON)];
 const press = (box: Element) => (box.querySelector("button") as HTMLButtonElement).click();
 const frames = () => new Promise((resolve) => setTimeout(resolve, 60));
@@ -151,7 +151,7 @@ describe("a content script put into a page that already has one (К4)", () => {
     expect(buttonsOf(dom)).toEqual([]);
     expect(host.listeners.size).toBe(0);
     // X adds a post: nothing puts a button on it.
-    dom.window.document.querySelector("main")!.insertAdjacentHTML("beforeend", card(GASPR, "2003"));
+    dom.window.document.querySelector("main")!.insertAdjacentHTML("beforeend", cell(GASPR, "2003"));
     await frames();
     expect(buttonsOf(dom)).toEqual([]);
   });

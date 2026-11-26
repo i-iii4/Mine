@@ -45,7 +45,9 @@ use crate::commands::cloud_recommendation::CloudRecommendationState;
 use crate::commands::conflicts::VaultConflictsChanged;
 use crate::commands::freshness::VaultFreshnessChanged;
 use crate::storage::reconcile::{ReconcileFileError, ReconcileFileErrorKind};
-use crate::commands::icloud_progress::{IcloudDownloadProgress, IcloudDownloadStatus};
+use crate::commands::icloud_progress::{
+    IcloudDownloadProgress, IcloudDownloadStatus, NoteDownloadProgress,
+};
 use crate::storage::icloud_conflicts::{ConflictChoice, ConflictVersion, VaultConflict, VaultConflictError};
 use crate::commands::vault::{SpaceEntry, UnavailableVault, UnavailableVaultReason, VaultOpenResult, VaultWriteLayoutDto};
 use crate::import::importer::{ImportChannelResult, ImportProgress};
@@ -231,6 +233,7 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<UnavailableVaultReason>()
         .register::<CloudRecommendationState>()
         .register::<IcloudDownloadProgress>()
+        .register::<NoteDownloadProgress>()
         .register::<IcloudDownloadStatus>()
         .register::<ConflictVersion>()
         .register::<VaultConflict>()

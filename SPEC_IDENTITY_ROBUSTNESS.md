@@ -43,7 +43,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 ### Скорость сверки истории
 
-Решение 15.11.2026 по [AUDIT_PERFORMANCE.md](AUDIT_PERFORMANCE.md), Б4. Время сверки истории (`file_identity::reconcile`) растёт линейно с числом файлов и ссылок пространства. Файл сверка находит по пути, по идентификатору и по имени через словарь, а привязки и неразрешённые ссылки заметки через список этой заметки. Прохода по всем записям истории на каждую ссылку нет. До 15.11.2026 такой проход был: первая сверка 7 000 карточек занимала 18,4 с, 30 000 карточек 451 с.
+Решение 15.11.2026 по [AUDIT_PERFORMANCE.md](AUDIT_PERFORMANCE.md), Б4. Время сверки истории (`file_identity::reconcile`) растёт линейно с числом файлов и ссылок пространства. Файл сверка находит по пути, по идентификатору и по имени через словарь, а привязки и неразрешённые ссылки заметки через список этой заметки. Прохода по всем записям истории на каждую ссылку нет. До 15.11.2026 такой проход был: первая сверка 7 000 элементов занимала 18,4 с, 30 000 элементов 451 с.
 
 Остальное время сверки без изменений уходило на опись файлов и на копии истории. Опись читает атрибуты каждого файла один раз, папки корня пространства перечисляются одновременно (не больше четырёх списков сразу), и одновременно с описью читается файл истории. Копий истории сверка не держит: списки привязок и неразрешённых ссылок сами отвечают, изменились ли они, и перегруппируются только когда есть заметки к чтению.
 
@@ -74,7 +74,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 Уникальность относится к полному имени с расширением: `photo.md` и `photo.jpg` не конфликтуют. Два новых `photo.jpg` в разных папках конфликтуют. Для уже существующей коллекции повторное создание с тем же именем сохраняет прежнее правило отказа, а не создаёт вторую коллекцию с числовым суффиксом.
 
-Адаптер публикует новый файл без перезаписи существующего. При конкурирующем появлении цели нельзя подтвердить запись поверх чужих данных. Восстановление операции с тем же идентификатором использует журнал и доказательства уже опубликованных файлов, а не создаёт вторую карточку. История переименований не является обязательным этапом перед успешной квитанцией.
+Адаптер публикует новый файл без перезаписи существующего. При конкурирующем появлении цели нельзя подтвердить запись поверх чужих данных. Восстановление операции с тем же идентификатором использует журнал и доказательства уже опубликованных файлов, а не создаёт второй элемент. История переименований не является обязательным этапом перед успешной квитанцией.
 
 ### Обработка перемещений и переименований
 
@@ -136,7 +136,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 После подтверждённого переноса затронутые ссылки переписываются по точным
 позициям в исходном Markdown. Для wikilink, Markdown-ссылки и ссылки в
 frontmatter применяются соответствующие правила синтаксиса. Перемещение само
-по себе не требует правки заголовка, текста карточки или иных пользовательских
+по себе не требует правки заголовка, текста элемента или иных пользовательских
 свойств. SQLite и превью остаются производными.
 Ошибка чтения одного документа оставляет его в очереди; остальные документы
 продолжают обрабатываться.
@@ -158,17 +158,17 @@ frontmatter применяются соответствующие правила
 
 ## Goal
 
-Укрепить текущую filename-based модель идентичности блоков против реальных сценариев, при которых она сейчас теряет identity:
+Укрепить текущую filename-based модель идентичности элементов против реальных сценариев, при которых она сейчас теряет identity:
 
 - in-app rename внутри Mine;
 - rename `.md` файла в Obsidian или Finder;
 - iCloud sync conflict files;
 - Unicode normalization mismatch (NFC vs NFD) между устройствами;
-- slug collision при clip'е второго блока с тем же H1/readable seed.
+- slug collision при clip'е второго элемента с тем же H1/readable seed.
 
 **Не меняется:**
 
-- идентичность блока остаётся производной от имени `.md` файла (`file_stem`);
+- идентичность элемента остаётся производной от имени `.md` файла (`file_stem`);
 - никаких служебных UUID, `id`, `slug` полей не добавляется во frontmatter;
 - `.md` файл остаётся чистым, human-readable markdown — принцип Markdown First сохраняется строго;
 - Obsidian wikilink compatibility без изменений.
@@ -178,7 +178,7 @@ frontmatter применяются соответствующие правила
 Текущий контракт (`src-tauri/src/storage/files.rs:37`):
 
 ```rust
-pub fn read_block_file(vault: &VaultLayout, path: &Path) -> Result<(String, String)> {
+pub fn read_element_file(vault: &VaultLayout, path: &Path) -> Result<(String, String)> {
     let slug = vault.slug_for_path(path)...;
     ...
 }
@@ -188,14 +188,14 @@ pub fn read_block_file(vault: &VaultLayout, path: &Path) -> Result<(String, Stri
 vault-relative:
 
 - **mutable**: rename файла = смена identity;
-- **collision-prone**: два блока с одинаковым заголовком получают суффикс `-2` в имени файла;
+- **collision-prone**: два элемента с одинаковым заголовком получают суффикс `-2` в имени файла;
 - **normalization-sensitive**: `закат-в-токио.md` на HFS+ (NFD) и APFS (NFC) могут не совпадать byte-level;
-- **duplicate-prone**: iCloud conflict `sunset-tokyo (conflict).md` создаёт второй блок с тем же контентом.
+- **duplicate-prone**: iCloud conflict `sunset-tokyo (conflict).md` создаёт второй элемент с тем же контентом.
 
 Последствия для пользователя:
 
 - rename `sunset-tokyo.md` → `закат-токио.md`: thumb cache orphan, audio position потерян, wikilinks в других `.md` ломаются;
-- iCloud conflict: в vault появляется дубликат блока, пользователь не понимает, что это тот же контент;
+- iCloud conflict: в vault появляется дубликат элемента, пользователь не понимает, что это тот же контент;
 - clip того же Twitter поста дважды: файлы `spotted-in-prod.md`, `spotted-in-prod-2.md`, `spotted-in-prod-3.md` засоряют vault.
 
 ## Scope
@@ -220,18 +220,18 @@ vault-relative:
 
 ### Identity invariants
 
-1. Identity блока выводится только из `file_stem` `.md` файла.
+1. Identity элемента выводится только из `file_stem` `.md` файла.
 2. Identity stable для immutable контента: если `.md` файл не менялся и не был перемещён, slug гарантированно тот же при каждом scan.
-3. Rename файла без изменения body содержимого **не создаёт** новый блок в DB — существующая запись обновляется.
-4. iCloud conflict file (`<name> (conflict).md`) **не создаёт** второй блок автоматически — требуется user decision.
-   Заменено 11.10.2026: конфликт это неразрешённые версии `NSFileVersion` у одного файла, файл с любым именем индексируется как карточка ([SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md), ВК1).
+3. Rename файла без изменения body содержимого **не создаёт** новый элемент в DB — существующая запись обновляется.
+4. iCloud conflict file (`<name> (conflict).md`) **не создаёт** второй элемент автоматически — требуется user decision.
+   Заменено 11.10.2026: конфликт это неразрешённые версии `NSFileVersion` у одного файла, файл с любым именем индексируется как элемент ([SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md), ВК1).
 5. In-app rename через Mine — канонический smart path: `.md` файл переименовывается, Mine-owned media rename-family переименовывается, wikilinks и file references переписываются по vault.
 6. External rename через Finder / Obsidian сохраняет identity и derived artifacts, но **не** переписывает другие `.md` файлы и не переименовывает source media.
 
 ### Markdown First invariants
 
 7. `.md` файл не содержит служебных полей идентификации.
-8. Obsidian может открыть любой блок Mine, увидеть только человекочитаемые поля (`Mine Collections`, `saved_at`, `url`, body H1, и т.д.); `frontmatter.title` остаётся legacy metadata, а не обязательным новым полем.
+8. Obsidian может открыть любой элемент Mine, увидеть только человекочитаемые поля (`Mine Collections`, `saved_at`, `url`, body H1, и т.д.); `frontmatter.title` остаётся legacy metadata, а не обязательным новым полем.
 9. Wikilinks `[[sunset-tokyo]]` работают в Obsidian без Mine-specific processing.
 10. In-app rename меняет filename stem only: it must not synthesize or rewrite
     `frontmatter.title`, and it must not edit body H1. External rename через
@@ -257,7 +257,7 @@ vault-relative:
    - при занятом target возвращает typed error `NameTaken`, без silent suffix.
 
 2. **Vault rewrite policy** в `src-tauri/src/commands/elements.rs`:
-   - `.md` файл блока переименовывается;
+   - `.md` файл элемента переименовывается;
    - по всем parseable `.md` в vault переписываются `[[old_slug]]` / `![[old_slug]]` → `[[new_slug]]` / `![[new_slug]]`;
    - `frontmatter.file` / `thumbnail` и inline media references переписываются только для Mine-owned rename-family:
      - primary media `old_slug.ext` → `new_slug.ext`;
@@ -270,7 +270,7 @@ vault-relative:
    - remote URLs не меняются.
 
 4. **Derived artifact migration**:
-   - `src-tauri/src/storage/files.rs::rename_derived_artifacts(vault, old_slug, new_slug)` — переименовывает block-level thumb;
+   - `src-tauri/src/storage/files.rs::rename_derived_artifacts(vault, old_slug, new_slug)` — переименовывает element-level thumb;
    - `src-tauri/src/storage/article_audio.rs::rename_all_artifacts(vault, old_slug, new_slug)` — переименовывает slug-bound audio `.wav` и sidecar, сохраняя `position_ms` и корректируя `audio_file_name` внутри sidecar;
    - если in-app rename меняет speakable article text, higher-level command инвалидирует перенесённый article-audio state вместо silent stale migration.
 
@@ -279,7 +279,7 @@ vault-relative:
    - `src-tauri/src/watcher/watch.rs` отфильтровывает эти события до `handle_event`;
    - это делает in-app rename атомарной для runtime: команды сами выполняют rewrite + rename, watcher не дублирует ту же работу.
 
-Переименование, меняющее только регистр букв (решение пользователя 06.10.2026). На диске без различия регистра (по умолчанию в macOS) новое написание находит собственный файл карточки, и проверка отказывала с `NameTaken`. Теперь имя занято, только если путь называет другую запись каталога: `files::names_same_entry` сравнивает устройство и inode и требует одинакового канонического пути, так что вторая жёсткая ссылка на тот же файл остаётся чужим именем, а сравнения строк без учёта регистра нет. Новое написание допускается только для имени файла: путь, где в другом регистре набрана папка карточки, по-прежнему занят, потому что переименование папку не трогает. Правило общее для файла карточки и её медиа, страницы коллекции, превью и звука статьи, для `check_element_rename` и `check_collection_name` и для назначения в `StagedSourceMutation`. Простое переименование делает один `renamex_np(RENAME_EXCL)`, им APFS меняет регистр на месте; при переписанном тексте исходник сначала уходит в скрытое имя рядом и проверяется там, затем новый файл занимает имя, а при неудаче исходник возвращается. Ссылки, строка индекса с прежним id, подавление наблюдателя для обоих написаний и оповещение вкладок работают как при любом переименовании. Новая коллекция, отличающаяся от существующей только регистром, по-прежнему отклоняется.
+Переименование, меняющее только регистр букв (решение пользователя 06.10.2026). На диске без различия регистра (по умолчанию в macOS) новое написание находит собственный файл элемента, и проверка отказывала с `NameTaken`. Теперь имя занято, только если путь называет другую запись каталога: `files::names_same_entry` сравнивает устройство и inode и требует одинакового канонического пути, так что вторая жёсткая ссылка на тот же файл остаётся чужим именем, а сравнения строк без учёта регистра нет. Новое написание допускается только для имени файла: путь, где в другом регистре набрана папка элемента, по-прежнему занят, потому что переименование папку не трогает. Правило общее для файла элемента и его медиа, страницы коллекции, превью и звука статьи, для `check_element_rename` и `check_collection_name` и для назначения в `StagedSourceMutation`. Простое переименование делает один `renamex_np(RENAME_EXCL)`, им APFS меняет регистр на месте; при переписанном тексте исходник сначала уходит в скрытое имя рядом и проверяется там, затем новый файл занимает имя, а при неудаче исходник возвращается. Ссылки, строка индекса с прежним id, подавление наблюдателя для обоих написаний и оповещение вкладок работают как при любом переименовании. Новая коллекция, отличающаяся от существующей только регистром, по-прежнему отклоняется.
 
 ### Rename detection
 
@@ -294,11 +294,11 @@ vault-relative:
    - читаем новый файл, парсим frontmatter + body, считаем body hash;
    - ищем в `PendingRemoves` запись с тем же hash;
    - если найдена — выполняем `rename_slug(old_slug, new_slug)`, переименовываем derived artifacts в app data;
-   - эмитим событие `block:renamed { old_slug, new_slug }`;
+   - эмитим событие `element:renamed { old_slug, new_slug }`;
    - Pending remove помечается как consumed, не обрабатывается дальше.
 
 3. **Cache file rename helpers** в `src-tauri/src/storage/files.rs`:
-   - `rename_derived_artifacts(vault, old_slug, new_slug)` — переименовывает block-level `.jpg`;
+   - `rename_derived_artifacts(vault, old_slug, new_slug)` — переименовывает element-level `.jpg`;
    - `storage::article_audio::rename_all_artifacts(vault, old_slug, new_slug)` — переименовывает `.wav`, sidecar `.json`, сохраняет `position_ms`;
    - rename в app data derived store, не в vault.
 
@@ -330,7 +330,7 @@ vault-relative:
          UNIQUE(base_slug, conflict_slug)
      )
      ```
-   - при scan conflict file — записываем в таблицу вместо создания блока.
+   - при scan conflict file — записываем в таблицу вместо создания элемента.
 
 3. **Frontend UX** в `src/components/Sidebar.tsx` через `VaultConflictsBanner`:
    - badge `N conflicts detected` в sidebar header slot;
@@ -346,7 +346,7 @@ vault-relative:
 
 **Правило:** все входящие filename паттерны нормализуются в NFC **на boundary**.
 
-**Канонический helper:** [`domain/vault.rs::normalize_filename_stem`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/vault.rs) — предпочтительная точка вызова `.nfc().collect()` для всех path→slug преобразований. При добавлении новой path boundary — переиспользовать helper, не дублировать `.nfc().collect()`. Для slug-генерации из произвольной user-строки (body H1, readable seed, url) доступен второй канал — `domain::block::sanitize_for_filename` (вызывает `.nfc()` внутри и дополнительно фильтрует fs-unsafe символы).
+**Канонический helper:** [`domain/vault.rs::normalize_filename_stem`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/vault.rs) — предпочтительная точка вызова `.nfc().collect()` для всех path→slug преобразований. При добавлении новой path boundary — переиспользовать helper, не дублировать `.nfc().collect()`. Для slug-генерации из произвольной user-строки (body H1, readable seed, url) доступен второй канал — `domain::element::sanitize_for_filename` (вызывает `.nfc()` внутри и дополнительно фильтрует fs-unsafe символы).
 
 **Точки применения** (boundary, где path/slug впервые попадает в runtime):
 
@@ -354,7 +354,7 @@ vault-relative:
 2. [`storage/files.rs::read_element_file`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/storage/files.rs) — NFC при извлечении slug из `file_stem()` перед возвратом содержимого.
 3. [`commands/elements.rs`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/commands/elements.rs) rename target — NFC при rename операции.
 4. [`domain/vault.rs::validate_slug`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/vault.rs) — NFC при валидации slug перед записью.
-5. [`domain/element.rs::sanitize_for_filename`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/element.rs) — NFC внутри `suggest_slug`. Покрывает весь slug-generation path: clipper native host (`bin/native_host.rs`), Are.na import, IPC команды создания блоков.
+5. [`domain/element.rs::sanitize_for_filename`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/element.rs) — NFC внутри `suggest_slug`. Покрывает весь slug-generation path: clipper native host (`bin/native_host.rs`), Are.na import, IPC команды создания элементов.
 6. [`asset_protocol::decode_request_path`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/asset_protocol.rs) — NFC при декодировании WebView asset URL (защита от NFD путей с HFS+ или wikilink с кириллицей до нормализации).
 
 **Верификация** полноты списка:
@@ -373,7 +373,7 @@ Grep "normalize_filename_stem|\.nfc\(\)" src-tauri/src/
 
 **Новое поведение:**
 
-1. Расширение при повторном сохранении того же URL (detected via `block.url` DB match) **не создаёт** новый блок, показывает: `Already saved: [Open in Mine]`.
+1. Расширение при повторном сохранении того же URL (detected via `element.url` DB match) **не создаёт** новый элемент, показывает: `Already saved: [Open in Mine]`.
 2. Расширение при разных URL but identical H1/readable slug seed — суффикс ` — YYYY-MM-DD` вместо `(2)`:
    - `sunset-tokyo.md` (первый)
    - `sunset-tokyo — 2026-04-22.md` (второй)
@@ -385,23 +385,23 @@ Grep "normalize_filename_stem|\.nfc\(\)" src-tauri/src/
 | Situation | Behaviour |
 |---|---|
 | Rename + edit в одном debounce окне | Content hash не совпадает → rename не детектится → treated as delete + create. Acceptable: rare case, user может вручную восстановить |
-| Два одинаковых блока с одинаковым body (clipboard duplicate) | Content hashes совпадают, rename detection может ошибочно link'нуть. Mitigation: require `file_stem` также не совпадающим в pending queue — true rename всегда меняет stem |
+| Два одинаковых элемента с одинаковым body (clipboard duplicate) | Content hashes совпадают, rename detection может ошибочно link'нуть. Mitigation: require `file_stem` также не совпадающим в pending queue — true rename всегда меняет stem |
 | In-app rename на уже занятое имя | Команда не делает silent ` (2)`, а возвращает typed `NameTaken`; UI просит ввести другое имя |
 | External rename оставил старые wikilinks в других заметках | Acceptable boundary: identity и derived state сохраняются, но другие `.md` не переписываются автоматически |
-| Conflict file detected но user ignored | Badge остаётся в sidebar, блок не создаётся. На следующем open — re-detection, badge не исчезает до явного решения |
+| Conflict file detected но user ignored | Badge остаётся в sidebar, элемент не создаётся. На следующем open — re-detection, badge не исчезает до явного решения |
 | Rename в subfolder | Create в subfolder не обнаруживается (scan non-recursive), pending remove висит 500ms и commit как delete. Acceptable: subfolder move документирован как unsupported |
-| NFC/NFD двойная запись | Первый scan нормализует, блок видится одним. Second device с другой normalization — при следующем iCloud sync filename переписывается, watcher видит как rename, content hash сохраняет identity |
+| NFC/NFD двойная запись | Первый scan нормализует, элемент видится одним. Second device с другой normalization — при следующем iCloud sync filename переписывается, watcher видит как rename, content hash сохраняет identity |
 | Clipper native host в stale state | Compatibility gate Phase 17 уже блокирует — этот spec не добавляет новых failure paths |
 
 ## Migration
 
 **Существующие `-2`, `-3` файлы:** остаются как есть. Это валидные имена, collision уже разрешён. Backfill tool для массового переименования — отдельный follow-up в backlog.
 
-**Существующие iCloud conflict files:** при первом scan после deploy этой фазы — записываются в `vault_conflicts`, пользователь видит badge. Ранее созданные дубликаты остаются в DB как отдельные блоки до явного разрешения.
+**Существующие iCloud conflict files:** при первом scan после deploy этой фазы — записываются в `vault_conflicts`, пользователь видит badge. Ранее созданные дубликаты остаются в DB как отдельные элементы до явного разрешения.
 
 **DB schema migration:**
 
-1. `ALTER TABLE blocks ADD COLUMN body_hash TEXT` — nullable, backfill при первом scan через `UPDATE blocks SET body_hash = ? WHERE slug = ?` для каждого existing блока.
+1. `ALTER TABLE elements ADD COLUMN body_hash TEXT` — nullable, backfill при первом scan через `UPDATE elements SET body_hash = ? WHERE slug = ?` для каждого existing элемента.
 2. `CREATE TABLE vault_conflicts` — idempotent `IF NOT EXISTS`.
 
 **Legacy frontmatter:** никаких изменений. Файлы vault не трогаются.
@@ -412,7 +412,7 @@ Grep "normalize_filename_stem|\.nfc\(\)" src-tauri/src/
 
 - `src-tauri/src/commands/elements.rs`:
   - `rename_element_file_rewrites_links_and_inline_media`
-  - `rename_block_file_does_not_rewrite_frontmatter_title_or_body_h1`
+  - `rename_element_file_does_not_rewrite_frontmatter_title_or_body_h1`
   - `rename_element_file_leaves_custom_media_filenames_untouched`
   - `rename_element_file_rejects_taken_name`
 - `src-tauri/src/watcher/handler.rs`:
@@ -439,22 +439,22 @@ Grep "normalize_filename_stem|\.nfc\(\)" src-tauri/src/
 
 ### Integration tests
 
-- end-to-end in-app rename в test vault: create block, rename via command, verify `.md` renamed, DB slug updated, Mine-owned media rewritten, `frontmatter.title` and body H1 unchanged, thumb moved, stale article-audio unchanged unless speakable body text changed by a separate edit;
-- external rename в test vault: rename `.md` вручную, verify DB slug updated, derived artifacts preserved, no duplicate block;
-- iCloud conflict simulation: create `foo.md` + `foo (conflict).md` with different bodies, verify `vault_conflicts` entry, verify second block NOT created in `blocks`;
+- end-to-end in-app rename в test vault: create element, rename via command, verify `.md` renamed, DB slug updated, Mine-owned media rewritten, `frontmatter.title` and body H1 unchanged, thumb moved, stale article-audio unchanged unless speakable body text changed by a separate edit;
+- external rename в test vault: rename `.md` вручную, verify DB slug updated, derived artifacts preserved, no duplicate element;
+- iCloud conflict simulation: create `foo.md` + `foo (conflict).md` with different bodies, verify `vault_conflicts` entry, verify second element NOT created in `elements`;
 - NFC roundtrip: write filename в NFD, read back, verify matched как NFC в DB.
 
 ### Manual QA
 
-- реальный Mine vault: переименовать 3-5 блоков внутри Mine и убедиться что `.md`, Mine-owned media, wikilinks и derived artifacts обновились;
-- реальный Mine vault: переименовать 3-5 блоков в Obsidian/Finder, убедиться что thumb и audio переносятся, но другие заметки не переписываются;
-- реальный iCloud Drive конфликт: синхронизировать vault между двумя Mac, спровоцировать sync conflict, убедиться что Mine показывает banner, не создаёт дубликат блока.
+- реальный Mine vault: переименовать 3-5 элементов внутри Mine и убедиться что `.md`, Mine-owned media, wikilinks и derived artifacts обновились;
+- реальный Mine vault: переименовать 3-5 элементов в Obsidian/Finder, убедиться что thumb и audio переносятся, но другие заметки не переписываются;
+- реальный iCloud Drive конфликт: синхронизировать vault между двумя Mac, спровоцировать sync conflict, убедиться что Mine показывает banner, не создаёт дубликат элемента.
 
 ## Acceptance criteria
 
 1. In-app rename внутри Mine: `.md` файл переименован, Mine-owned rename-family переименован, wikilinks и file references обновлены, `frontmatter.title` and body H1 are not rewritten, thumb перенесён; если отдельный body/H1 edit меняет speakable article text, stale article-audio инвалидируется.
 2. Rename `.md` файла в Obsidian/Finder: identity сохраняется, thumb cache не становится orphan, audio position сохраняется, другие `.md` файлы не переписываются silently.
-3. iCloud conflict file: появляется в `vault_conflicts`, не создаёт второй блок в `blocks`, UI показывает banner с вариантами разрешения.
+3. iCloud conflict file: появляется в `vault_conflicts`, не создаёт второй элемент в `elements`, UI показывает banner с вариантами разрешения.
 4. Rename с одновременным edit body (same debounce window): content hash не совпадает, treated как delete + create — documented edge case, acceptable.
 5. NFC/NFD mismatch между устройствами: при первом scan после sync filename нормализуется в NFC, identity сохраняется.
 6. Повторное сохранение того же URL: расширение детектит via DB match, показывает `Already saved`, не создаёт дубликат.
@@ -472,5 +472,5 @@ Grep "normalize_filename_stem|\.nfc\(\)" src-tauri/src/
 
 - `notify` crate debounce 500ms достаточно для типичного rename через Obsidian / Finder: оба инструмента emit delete+create в пределах 50-200ms.
 - Content hash SHA-256 первых 8 bytes достаточен для практической уникальности — коллизия требует либо identical body (legitimate duplicate), либо deliberate collision attack (out of scope).
-- User, обнаруживший `vault_conflicts` banner, разрешает его в течение сессии — длительное игнорирование приемлемо, блоки не создаются.
+- User, обнаруживший `vault_conflicts` banner, разрешает его в течение сессии — длительное игнорирование приемлемо, элементы не создаются.
 - Obsidian не пишет служебные поля в frontmatter существующих `.md` файлов Mine — это уже предположение Markdown First, не ослабляется.

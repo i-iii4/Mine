@@ -7,6 +7,7 @@ import {
   reportActionFailure,
   TASK_TOGGLE_FAILED_TITLE,
 } from "@/lib/actionFailures";
+import { activeNoteDownload, watchNoteDownload, type NoteDownloadWatch } from "@/lib/noteDownloads";
 import type { IndexedElement, TaskToggleError } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -17,8 +18,11 @@ export const TASK_STATE_CHANGED = "The task changed outside Mine.";
 export const TASK_NOTE_GONE = "The note is no longer on disk.";
 export const NO_SPACE_FOR_TASK = "No space is open.";
 
+/** The line under `Downloading from iCloud` of a task whose note is in
+ *  iCloud: the box went back, and the reader presses it again once the note
+ *  is here; nothing presses it for them (SPEC_EDITING.md, Л2.8). */
 export function taskInCloudLine(fileName: string): string {
-  return `“${fileName}” is downloading from iCloud. Try again when it has arrived.`;
+  return `The task can be changed when “${fileName}” arrives.`;
 }
 
 export function taskReadOnlyLine(fileName: string): string {
@@ -87,7 +91,9 @@ export interface TaskBoxes {
  * same box before the answer queues the reverse change. A failed write puts
  * every box back as the file has it, drops the writes still queued, says why
  * in the tab's notice and, when the file is not the reader's, has the element
- * read it again; the next success takes the notice away.
+ * read it again; the next success takes the notice away. A note in iCloud is
+ * a state, not a failure: the notice says it is downloading, with the
+ * system's percent, until the note has arrived or the element is closed.
  */
 export class TaskToggles implements TaskBoxes {
   private readonly overrides = new Map<number, boolean>();
@@ -95,6 +101,8 @@ export class TaskToggles implements TaskBoxes {
   private queue: TaskWrite[] = [];
   private running = false;
   private bodyHash: string | null = null;
+  /** The note's download after a write found it in iCloud. */
+  private download: NoteDownloadWatch | null = null;
 
   constructor(
     private readonly sourceSlug: string | undefined,
@@ -136,6 +144,12 @@ export class TaskToggles implements TaskBoxes {
     this.run();
   }
 
+  /** The element is closed: the notice of the note's download goes. */
+  dispose(): void {
+    this.download?.dismiss();
+    this.download = null;
+  }
+
   private notify() {
     for (const listener of this.listeners) listener();
   }
@@ -156,6 +170,8 @@ export class TaskToggles implements TaskBoxes {
         this.queue.shift();
         this.bodyHash = element.body_hash;
         this.running = false;
+        this.download?.stop();
+        this.download = null;
         dismissActionFailure("task-toggle");
         this.host.current.onWritten(element);
         this.run();
@@ -166,6 +182,26 @@ export class TaskToggles implements TaskBoxes {
         this.running = false;
         this.overrides.clear();
         this.notify();
+        this.download?.stop();
+        this.download = null;
+        if (error.kind === "in_cloud") {
+          // Said at once: the box the reader pressed went back. The editor
+          // waiting for the same note already has a notice of it.
+          const waiting = activeNoteDownload(sourceSlug);
+          if (waiting) {
+            waiting.showNow();
+            return;
+          }
+          const download = watchNoteDownload({
+            kind: "task-toggle",
+            slug: sourceSlug,
+            line: taskInCloudLine(error.file_name),
+            delayMs: 0,
+            onArrived: () => download.dismiss(),
+          });
+          this.download = download;
+          return;
+        }
         reportActionFailure({
           kind: "task-toggle",
           title: TASK_TOGGLE_FAILED_TITLE,
@@ -190,6 +226,7 @@ export function useTaskToggles(
     hostRef.current = host;
   });
   const toggles = useMemo(() => new TaskToggles(sourceSlug, hostRef), [sourceSlug]);
+  useEffect(() => () => toggles.dispose(), [toggles]);
   useEffect(() => {
     toggles.sync(bodyHash);
   }, [bodyHash, toggles]);

@@ -7,12 +7,12 @@ import "./xFeedButton.js";
 
 // The Mine button on the posts of the X web app of 19.11.2026
 // (SPEC_CLIPPER.md, «Кнопка Mine в ленте X», rules 1 to 3; SPEC_X_THREADS.md,
-// «Новая версия веб-приложения X»), on the cards and the post block taken
+// «Новая версия веб-приложения X»), on the feed cells and the post box taken
 // from the live pages that day.
 
 const feedButton = globalThis.MineXFeedButton;
 const OWNED = `[${feedButton.OWNED_ATTRIBUTE}]`;
-// The samples of the web app's blocks, by the paths the registry binds.
+// The samples of the web app's post boxes, by the paths the registry binds.
 const SAMPLES = {
   xWebPhotoPost: "extension/lib/xWebPhotoPost.fixtures.html",
   xWebVideoPost: "extension/lib/xWebVideoPost.fixtures.html",
@@ -39,17 +39,17 @@ afterEach(() => {
 /** The post's own "…" in its header. */
 const more = (article: Element) => [...article.querySelectorAll('button[aria-haspopup="menu"]')]
   .find((button) => button.querySelector('use[href="#icon-more-dots-hor"]') && button.closest("article") === article) as HTMLElement;
-const card = (id: string) => document.querySelector(`[role="link"][data-href$="/status/${id}"]:not([data-slot])`) as HTMLElement;
-/** The post whose header holds "…" in a card: the reposted post of a repost. */
-const postOf = (id: string) => more(card(id).querySelector("article article") ?? card(id).querySelector("article") as Element).closest("article") as Element;
+const cell = (id: string) => document.querySelector(`[role="link"][data-href$="/status/${id}"]:not([data-slot])`) as HTMLElement;
+/** The post whose header holds "…" in a cell: the reposted post of a repost. */
+const postOf = (id: string) => more(cell(id).querySelector("article article") ?? cell(id).querySelector("article") as Element).closest("article") as Element;
 
 describe("the Mine button of the X web app", () => {
-  it("stands in each card's header before Grok, a copy of \"…\", and none in the quote", () => {
+  it("stands in each cell's header before Grok, a copy of \"…\", and none in the quote", () => {
     showWebPage(html("xWebFeedRepostQuote") + html("xWebFeedLongPost"));
     feedButton.scan(document, vi.fn());
     for (const id of [REPOST, LONG]) {
       const article = postOf(id);
-      const boxes = card(id).querySelectorAll(OWNED);
+      const boxes = cell(id).querySelectorAll(OWNED);
       expect(boxes, id).toHaveLength(1);
       const mine = boxes[0] as HTMLElement;
       expect(mine.parentElement).toBe(more(article).parentElement);
@@ -62,10 +62,10 @@ describe("the Mine button of the X web app", () => {
       expect(mine.querySelectorAll("[aria-haspopup], [data-slot], use")).toHaveLength(0);
       expect(mine.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 800 500");
     }
-    expect(card(REPOST).querySelector('[data-slot="embedded-tweet-frame"]')?.querySelector(OWNED)).toBeNull();
+    expect(cell(REPOST).querySelector('[data-slot="embedded-tweet-frame"]')?.querySelector(OWNED)).toBeNull();
   });
 
-  it("names the reposted post by the card's data-href, and a post page's post by its time link", () => {
+  it("names the reposted post by the cell's data-href, and a post page's post by its time link", () => {
     showWebPage(html("xWebFeedRepostQuote"));
     expect(feedButton.postIdentity(postOf(REPOST))).toMatchObject({ tweetId: REPOST, handle: "lennyjpg" });
     showWebPage(html("xWebPhotoPost"));
@@ -81,13 +81,13 @@ describe("the Mine button of the X web app", () => {
     expect(mine.nextElementSibling?.querySelector('[data-icon="icon-logo-grok"]')).not.toBeNull();
   });
 
-  it("opens the post and keeps the press from X's card", () => {
+  it("opens the post and keeps the press from X's cell", () => {
     showWebPage(html("xWebFeedRepostQuote"));
     const activate = vi.fn();
     feedButton.scan(document, activate);
     const navigated = vi.fn();
-    for (const type of ["click", "pointerdown", "mousedown", "pointerup"]) card(REPOST).addEventListener(type, navigated);
-    const mine = card(REPOST).querySelector(OWNED) as HTMLElement;
+    for (const type of ["click", "pointerdown", "mousedown", "pointerup"]) cell(REPOST).addEventListener(type, navigated);
+    const mine = cell(REPOST).querySelector(OWNED) as HTMLElement;
     for (const type of ["pointerdown", "mousedown", "pointerup"]) mine.dispatchEvent(new MouseEvent(type, { bubbles: true }));
     mine.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     expect(navigated).not.toHaveBeenCalled();
@@ -95,16 +95,16 @@ describe("the Mine button of the X web app", () => {
     expect(activate.mock.calls[0]?.[0]).toBe(postOf(REPOST));
   });
 
-  it("stays one per post and comes back when X redraws the header or adds a card", async () => {
+  it("stays one per post and comes back when X redraws the header or adds a cell", async () => {
     showWebPage(html("xWebFeedLongPost"));
     stop = feedButton.watch(document, vi.fn());
     feedButton.scan(document, vi.fn());
-    expect(card(LONG).querySelectorAll(OWNED)).toHaveLength(1);
-    (card(LONG).querySelector(OWNED) as Element).remove();
-    await vi.waitFor(() => expect(card(LONG).querySelectorAll(OWNED)).toHaveLength(1));
+    expect(cell(LONG).querySelectorAll(OWNED)).toHaveLength(1);
+    (cell(LONG).querySelector(OWNED) as Element).remove();
+    await vi.waitFor(() => expect(cell(LONG).querySelectorAll(OWNED)).toHaveLength(1));
     document.querySelector("main")?.insertAdjacentHTML("beforeend", html("xWebFeedRepostQuote"));
-    await vi.waitFor(() => expect(card(REPOST).querySelectorAll(OWNED)).toHaveLength(1));
-    expect(card(LONG).querySelectorAll(OWNED)).toHaveLength(1);
+    await vi.waitFor(() => expect(cell(REPOST).querySelectorAll(OWNED)).toHaveLength(1));
+    expect(cell(LONG).querySelectorAll(OWNED)).toHaveLength(1);
   });
 
   it("puts no button on a page of the earlier X by the rules of the web app", () => {
@@ -116,7 +116,7 @@ describe("the Mine button of the X web app", () => {
 });
 
 // The content script on a page of the web app: the post a press reads, and the
-// post page's own block when X's data gives nothing (SPEC_CLIPPER.md, «Кнопка
+// post page's own post box when X's data gives nothing (SPEC_CLIPPER.md, «Кнопка
 // Mine в ленте X», rules 4 to 6; SPEC_X_THREADS.md, «Новая версия
 // веб-приложения X»).
 const libs = ["youtubeSource", "xThread", "twitterThreadSelection", "twitterTweetContent", "tweetTextCompletion", "xLongformArticleExtraction", "xFeedButton", "feedButtonSettings"]
@@ -152,7 +152,7 @@ function webContentPage(url: string, markup: string, answers: { cached?: unknown
 }
 
 describe("the content script on a page of the X web app", () => {
-  it("opens the clipper with the post of the feed the page read, by the card's ID", async () => {
+  it("opens the clipper with the post of the feed the page read, by the cell's ID", async () => {
     const cached = globalThis.MineXThread.feed(feedData.feed_homeLatestTimeline.response)[3];
     const { dom, messages } = webContentPage("https://x.com/home", html("xWebFeedRepostQuote"), { cached: { ...cached, id: REPOST } });
     const button = await vi.waitFor(() => {
@@ -170,7 +170,7 @@ describe("the content script on a page of the X web app", () => {
     expect(messages.some((message) => message.action === "readXSyndication")).toBe(false);
   });
 
-  it("reads a card no feed delivered from syndication and the card, and refuses by rule 7 without either", async () => {
+  it("reads a cell no feed delivered from syndication and the cell, and refuses by rule 7 without either", async () => {
     const syndicated = webContentPage("https://x.com/home", html("xWebFeedRepostQuote"),
       { syndication: { __typename: "Tweet", id_str: REPOST, text: "DOM3 22A /144 BPM", user: { screen_name: "lennyjpg", name: "Leander Herzog" }, mediaDetails: [] } });
     const refused = webContentPage("https://x.com/home", html("xWebFeedRepostQuote"));
@@ -186,19 +186,19 @@ describe("the content script on a page of the X web app", () => {
       results.push(messages.find((message) => message.action === "showOverlayInThisTab")?.preloaded?.article);
     }
     expect(String(results[0]?.content)).toContain("DOM3 22A /144 BPM");
-    // The quote of the card stays inside the post, with its author.
+    // The quote of the cell stays inside the post, with its author.
     expect(String(results[0]?.content)).toContain("> **Giannis Sourdis (🦉,🦉)** [@Greekdx](https://x.com/Greekdx/status/1976258492555227619)");
     expect(results[1]).toMatchObject({ content: "", unavailableReason: "Mine couldn't read this post here. Open the post and save it from its page." });
   });
 
-  it("reads the post page's own block when X's data gives nothing", async () => {
+  it("reads the post page's own post box when X's data gives nothing", async () => {
     const page = webContentPage(`https://x.com/Orthodox_angels/status/${PHOTO}`, html("xWebPhotoPost"));
     const article = await page.ask("extractArticleAsync");
     expect(article).toMatchObject({ threadPostCount: 1, twitterPosts: [{ id: PHOTO }] });
     expect(article.content).toBe("![](https://pbs.twimg.com/media/HB77mRXWwAkVgLX?format=jpg&name=large)");
   });
 
-  it("marks the video of a post page's block for the video path of the signed-in session", async () => {
+  it("marks the video of a post page's post box for the video path of the signed-in session", async () => {
     const page = webContentPage("https://x.com/GasprArt/status/2103621844733714547", html("xWebVideoPost"), { syndication: { __typename: "TweetTombstone" } });
     const article = await page.ask("extractArticleAsync");
     expect(article.twitterPosts).toMatchObject([{ id: "2103621844733714547", hasVideo: true }]);

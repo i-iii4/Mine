@@ -25,7 +25,7 @@ B1–B3 на настоящей системной папке остаются �
 |---|---|---|
 | N1: два `write_new_atomically` | Один полный файл; проигравший получает `AlreadyExists`; следующая запись не меняет байты; временных файлов не осталось | Примитив отказывает при занятом имени; это не гарантия всего host |
 | N2: два `finalize_pending_upload` с тем же ID | Созданы `Door.jpg` и `Door (2).jpg`; manifest не изменился | Нет подтверждения первого результата; повтор финализации не идемпотентен |
-| N3: отброшен ответ успешного host, повторён ID | Карточка существует; staging удалён; тот же ID возвращает `failed to read pending upload`; новый upload ID создаёт вторую карточку | Потеря ответа не обрабатывается как проверка предыдущего commit |
+| N3: отброшен ответ успешного host, повторён ID | Элемент существует; staging удалён; тот же ID возвращает `failed to read pending upload`; новый upload ID создаёт второй элемент | Потеря ответа не обрабатывается как проверка предыдущего commit |
 | N4: реконструирован диск после Markdown до cleanup | Повтор того же ID создаёт вторые Markdown и медиа, первые остаются | Оставшийся staging не позволяет распознать состоявшийся commit |
 | N5: legacy upload при занятом `Media/Door.jpg` | Существующие байты заменены новым upload | Проверка имени смотрит в корень, rename пишет в настроенную папку медиа; дефект есть без гонки |
 | B1: видимость файла до browser close | Не выполнена | Нужен настоящий OS-directory handle |
@@ -84,8 +84,8 @@ Playwright заполнить не может. Без окна такой сте
 
 | Клиент | Текущий владелец создания/записи | Граница, которую нельзя потерять |
 |---|---|---|
-| Host | `native_host::handle_save_element`; общий Rust serializer, собственный сборщик | Новая карточка не должна зависеть от доступности индекса; сейчас DB всё ещё открывается до записи |
-| Desktop | `commands::blocks::create_element` → `persist_new_element` | `StagedSourceMutation` содержит runtime rollback с SQLite; это не долговечный журнал аварий |
+| Host | `native_host::handle_save_element`; общий Rust serializer, собственный сборщик | Новый элемент не должен зависеть от доступности индекса; сейчас DB всё ещё открывается до записи |
+| Desktop | `commands::elements::create_element` → `persist_new_element` | `StagedSourceMutation` содержит runtime rollback с SQLite; это не долговечный журнал аварий |
 | CLI create/структурные изменения | Свой сборщик + desktop/storage helpers | Известный vault, текущие guards, dry-run и rollback |
 | CLI поля/body/membership | Текстовые patchers + backup + atomic replace | Чужие frontmatter-поля и существующие media refs; последующий best-effort reindex |
 | MCP | Tools → CLI argv → `cli::run` | API уже содержит мутации; только читающие вызовы остаются без записи |

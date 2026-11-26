@@ -226,7 +226,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 Место коллекции сохраняется при любом переименовании.
 
 - **Переименование в Mine** (боковое меню, граф, `mine collection rename`,
-  `mine card rename` и MCP `card_rename` страницы, К15): `rename_channel_inner`
+  `mine element rename` и MCP `element_rename` страницы, К15): `rename_channel_inner`
   добавляет в ту же `StagedSourceMutation` запись файла порядка с
   переименованной записью (`renamed`, затем `to_write`), поверх байтов,
   прочитанных под блокировкой файла (КП10). Страница, ссылки и порядок
@@ -533,9 +533,9 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 - **Приложение, интерфейс.** КП9. `ChannelDto.position` остаётся и означает
   место в порядке (КП11).
 - **CLI и MCP.** `mine collection create` и `collection_create` пишут
-  страницу без `position`. `mine collection rename`, `mine card rename` и
-  `card_rename` страницы пишут файл по КП8. Вывод `mine collections` и
-  `collections` не меняется (по числу карточек, затем по имени).
+  страницу без `position`. `mine collection rename`, `mine element rename` и
+  `element_rename` страницы пишут файл по КП8. Вывод `mine collections` и
+  `collections` не меняется (по числу элементов, затем по имени).
 - **Помощник клиппера.** `create_channel` не вычисляет позицию:
   `index::new_channel_position` и `page_positions_on_disk` уходят.
   `list_channels` отдаёт страницы в порядке `arrange` по файлу (КП3).
@@ -558,7 +558,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 | Часть | Где |
 |---|---|
 | Правило, формат, перемещение, переименование, слияние | `mine-core/src/domain/collection_order.rs` |
-| `saved_at` без подстановки | `mine_core::domain::block::written_saved_at` |
+| `saved_at` без подстановки | `mine_core::domain::element::written_saved_at` |
 | Список без индекса | `list_collections(pages, memberships, order)` в `mine-core/src/domain/collection.rs`; команды ядра `collections` (поле `order`), `collection` (без `position`), `inspect` (`saved_at`) |
 | Чтение, копия, блокировка, запись, переход, слияние | `src-tauri/src/storage/collection_order.rs` |
 | Общая копия служебного файла `.mine/` | `src-tauri/src/storage/mine_file_copy.rs`; раскладка (`layout_copy.rs`) пользуется ею же |
@@ -608,9 +608,9 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 
 ## Проверка по PRINCIPLES.md (шаг REVIEW, 24.11.2026)
 
-- **Markdown File First (принцип 10).** Принцип говорит о блоке: `.md`
-  единственный источник правды карточки. Порядок коллекций не данные
-  карточки и не данные страницы, а настройка пространства, как
+- **Markdown File First (принцип 10).** Принцип говорит о элементе: `.md`
+  единственный источник правды элемента. Порядок коллекций не данные
+  элемента и не данные страницы, а настройка пространства, как
   `.mine/layout.json`. Источник правды порядка это файл в пространстве, а не
   индекс: индекс (КП11) и копия этого Мака (КП3) пересоздаются из него.
   Проверка принципа «в Obsidian то же, что в Mine» выполняется: Obsidian

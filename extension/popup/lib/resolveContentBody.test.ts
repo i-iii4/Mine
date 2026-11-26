@@ -5,7 +5,7 @@
 // the single source of truth for BOTH save() and the popup preview
 // rendering. Any silent change in priority or behavior breaks either
 // save or preview, and since they both go through this function, the
-// failure mode is now "preview shows X, block contains X" — they must
+// failure mode is now "preview shows X, element contains X" — they must
 // never diverge.
 //
 // The four cases below are a byte-for-byte reference of the save()
@@ -122,7 +122,7 @@ describe("resolveContentBody — save-equivalence contract", () => {
 
   it("non-X media-only article: stays empty instead of saving generic preview media", () => {
     const result = resolveContentBody(
-      meta({ url: "https://example.com/video-card", detectedType: "article", selection: "" }),
+      meta({ url: "https://example.com/video-page", detectedType: "article", selection: "" }),
       article({
         content: "",
         embeddedVideos: [

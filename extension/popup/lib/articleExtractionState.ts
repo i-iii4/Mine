@@ -53,7 +53,7 @@ export function emptyContentMessage(
   if (metadata?.detectedType === "video") {
     return "No transcript was extracted. Save as Screenshot or Link instead.";
   }
-  // A post of X read by no path: neither X's data nor its block on the page
+  // A post of X read by no path: neither X's data nor its post box on the page
   // (SPEC_CLIPPER.md, «Кнопка Mine в ленте X», «Новая версия веб-приложения X»).
   if (isTwitterStatusUrl(metadata?.url)) return X_POST_UNREAD;
   return "No article text was extracted. Save as Screenshot or Link instead.";

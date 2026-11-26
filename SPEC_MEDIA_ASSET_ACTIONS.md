@@ -6,7 +6,7 @@
 от наличия плитки превью. Неоднозначное имя отклоняется без изменения файлов.
 Подготовка удаления возвращает найденный путь относительно корня хранилища;
 подтверждение использует именно этот путь. Ошибка подготовки не отображается
-как пустой список связанных карточек.
+как пустой список связанных элементов.
 
 Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md)
 
@@ -16,7 +16,7 @@ Unify the behavior of every local media file rendered by Mine. A photo or video
 referenced by `frontmatter.file` and a photo embedded in Markdown body are the
 same product object for user interaction: a concrete local media asset.
 
-The action target is the media asset itself, not the card or note that happens
+The action target is the media asset itself, not the element or note that happens
 to display it.
 
 ## Definitions
@@ -39,8 +39,8 @@ Not media assets:
 - remote `http://` or `https://` images;
 - generated thumbnails, preview tiles, stitched preview manifests, micro
   previews, and other derived artifacts;
-- the `.md` card/note file;
-- card-level preview chrome.
+- the `.md` element/note file;
+- element-level preview chrome.
 
 ### Source context
 
@@ -57,34 +57,34 @@ type MediaAssetSourceContext = {
 The context explains where the user saw the media. It must not change the action
 target. Actions still operate on the local media file.
 
-### Materialized media card
+### Materialized media element
 
-Some actions need a card-level object because collections attach to cards, not
-raw files. A materialized media card is a normal `.md` file with empty body and
+Some actions need an element-level object because collections attach to elements, not
+raw files. A materialized media element is a normal `.md` file with empty body and
 canonical `file: "[[media-ref]]"` frontmatter.
 
 Materialization is a bridge from file-level interaction to collection
-membership. It does not make the source article/card the action target.
+membership. It does not make the source article/element the action target.
 
 ## Product Invariants
 
-1. Media actions never rename, delete, or connect the visible source card as a
+1. Media actions never rename, delete, or connect the visible source element as a
    side effect.
-2. `Create Element` and image drag always create a new standalone media card for
+2. `Create Element` and image drag always create a new standalone media element for
    the selected media asset. Choosing `Everything` creates it without channel
-   membership; choosing a channel writes that channel to the new card.
+   membership; choosing a channel writes that channel to the new element.
 3. `Rename Media` renames the physical media file and rewrites references to that
    media file, but it does not rename any `.md` file, title, H1, URL, or source
    note.
-4. `Remove from Element` removes only this media reference from the current card.
-   The media file and all other cards/notes remain unchanged.
+4. `Remove from Element` removes only this media reference from the current element.
+   The media file and all other elements/notes remain unchanged.
 5. `Delete` deletes only the physical media file and removes parseable
-   references to that file from every card/note that used it. Cards and notes
+   references to that file from every element/note that used it. Elements and notes
    remain in the vault.
 6. `Reveal in Finder`, `Copy Path`, and `Copy Media` all resolve and act on the
    media file, not the `.md` file.
 7. The feature is local-media only. Remote media has no media-asset actions in
-   this contract. The one exception is the card's source video, which has its
+   this contract. The one exception is the element's source video, which has its
    own menu: see «Меню видео источника».
 8. Video has no hover actions and no drag-to-sidebar behavior; its media menu
    opens on right click.
@@ -96,22 +96,22 @@ interaction boundary.
 
 Included surfaces:
 
-- primary media in a media-card Detail view;
+- primary media in a media-element Detail view;
 - local images embedded in article/channel Markdown body;
 - local videos embedded in article/channel Markdown body;
-- local video shown as primary media in a media-card Detail view;
+- local video shown as primary media in a media-element Detail view;
 - any future full-fidelity media renderer that displays an original local vault
   file.
 
 Excluded surfaces:
 
-- feed card hover menu, because it is card-level chrome;
+- feed element hover menu, because it is element-level chrome;
 - sidebar micro previews, because they are derived thumbnails and may not map to
   one exact source asset;
 - Related Notes hover preview chrome, except for media rendered inside the
   opened preview if that preview later becomes interactive;
 - remote images and iframes that do not resolve to a local vault file;
-- картинка страницы у ссылки в открытой карточке: превью из кеша, а не
+- картинка страницы у ссылки в открытом элементе: превью из кеша, а не
   медиафайл; у неё только ⤢ и открытие по щелчку, см. «Картинка страницы у
   ссылки».
 
@@ -173,10 +173,10 @@ Menu items:
 6. `Remove from Element`.
 7. `Delete`.
 
-The menu must not include card-level actions such as `Source`, `Remove from
-collection`, card rename, or card delete.
+The menu must not include element-level actions such as `Source`, `Remove from
+collection`, element rename, or element delete.
 
-Icon policy matches the main card overflow menu: only `Create Element` renders an
+Icon policy matches the main element overflow menu: only `Create Element` renders an
 icon (`Plus`). `Reveal in Finder`, `Copy Path`, `Copy Media`, `Rename Media...`,
 `Remove from Element` and `Delete` keep the same leading icon slot empty so labels
 align without adding decorative per-command icons.
@@ -204,15 +204,15 @@ Image click contract:
   drag is actually in progress;
 - the top-right media controls keep the standard `Expand` icon button for
   fullscreen image preview;
-- both entry points pass every image of the card, in reading order, so the
-  viewer can step through them. The set is read from the rendered card: the body
+- both entry points pass every image of the element, in reading order, so the
+  viewer can step through them. The set is read from the rendered element: the body
   is Markdown turned into elements, so document order is reading order and no
   separate index can be more authoritative than what the reader sees;
 - inside the viewer `ArrowLeft` / `ArrowRight` move between those images and
   wrap at both ends; zoom and pan reset on each step, and `Copy Media` copies
   whatever is on screen rather than the image the viewer was opened with;
-- the arrows are claimed only while the viewer is open and the card holds more
-  than one image, so card-to-card navigation on the same keys keeps working;
+- the arrows are claimed only while the viewer is open and the element holds more
+  than one image, so element-to-element navigation on the same keys keeps working;
 - fullscreen image preview is an app-level overlay, not a nested `Detail`
   dialog and not a Radix portal;
 - the overlay is fixed to `top: 32px; bottom: 0`, covers the body and bottom
@@ -222,11 +222,11 @@ Image click contract:
   making it non-interactive and lower-priority: `background: rgb(0 0 0 / 0.28)`;
 - the overlay must not use `backdrop-filter` or blur, because blur destroys the
   semantic readability of the secondary canvas;
-- the opened card top bar is covered by the overlay because it belongs to the
+- the opened element top bar is covered by the overlay because it belongs to the
   body/detail working area, not to the app shell;
 - the viewer does not show a standalone top-right close button;
 - viewer controls live in a bottom floating island that uses the same compact
-  floating chrome as the opened-card floating top bar;
+  floating chrome as the opened-element floating top bar;
 - the bottom island contains zoom out, current zoom label, zoom in, Copy Media,
   and Close controls;
   - исключение: картинка, которая не медиафайл (картинка страницы у ссылки),
@@ -250,7 +250,7 @@ Image click contract:
 - the bottom island appears on pointer movement and fades out after 3 seconds
   of inactivity;
 - right click on any local media asset (image or video) opens a context menu at
-  the pointer, the way a feed card's right click does; it holds the same items
+  the pointer, the way a feed element's right click does; it holds the same items
   as the ellipsis menu and never opens the ellipsis menu itself. Both menus are
   drawn from one item list (`MediaAssetMenuItems`), and their dialogs belong to
   the media frame, so either entry point opens the same Rename, Remove and
@@ -261,14 +261,14 @@ Image click contract:
 ## Картинка страницы у ссылки
 
 Решение пользователя 16.10.2026. Картинка страницы над заголовком ссылки в
-открытой карточке стоит в той же рамке, что картинка карточки
-([SPEC_FRONTEND.md](SPEC_FRONTEND.md), «Раскладка открытой карточки», Р9),
+открытом элементе стоит в той же рамке, что картинка элемента
+([SPEC_FRONTEND.md](SPEC_FRONTEND.md), «Раскладка открытого элемента», Р9),
 но медиафайлом не является:
 
-- у карточки ссылки нет ни `frontmatter.file`, ни медиа в тексте: иначе
+- у элемента ссылки нет ни `frontmatter.file`, ни медиа в тексте: иначе
   `derive_element_kind` дал бы ей вид `media` или `article`. Её
-  `block.media_file` всегда пуст. Карточка медиа, которая показывает
-  ссылку, тоже без `file:`: с ним она показала бы свой файл;
+  `element.media_file` всегда пуст. Элемент медиа, который показывает
+  ссылку, тоже без `file:`: с ним он показал бы свой файл;
 - рисуется превью из кеша: `primary_preview_path` манифеста превью, которое
   генератор сделал из `thumbnail` (`detailPreviewImageSource`), и только без
   него сам `thumbnail`;
@@ -290,21 +290,21 @@ Remove from Element и Delete. По решению пользователя у �
 
 Решение пользователя 05.11.2026: переход от щелчка указателем к просмотру
 изображения идёт быстрым и аккуратным движением. Пружина, доли времени и
-подложка те же, что у окна карточки
+подложка те же, что у окна элемента
 ([SPEC_ELEMENT_PEEK.md](SPEC_ELEMENT_PEEK.md), «Величины», О10 по О13). Своих
 значений у просмотра нет.
 
 Источник это рамка медиа на странице, из которой просмотр открыт: главная
-картинка карточки, картинка в теле статьи и в редакторе, картинка страницы у
+картинка элемента, картинка в теле статьи и в редакторе, картинка страницы у
 ссылки. Лента просмотр не открывает.
 
 **Открытие щелчком (решение пользователя 05.11.2026).**
 
-1. В первый кадр картинка стоит точно на своём месте в карточке, тем же
+1. В первый кадр картинка стоит точно на своём месте в элементе, тем же
    прямоугольником на экране и с тем же скруглением. Видимых изменений нет.
    Часть источника, которую срезает прокрутка, срезана и в этом кадре.
 2. Одним движением картинка едет и растёт до своего места в просмотре по
-   пружине окна карточки: критическое демпфирование, без выброса, отклик
+   пружине окна элемента: критическое демпфирование, без выброса, отклик
    0,25 с, остановка на 367 мс (`ELEMENT_PEEK_SPRING_RESPONSE_S`,
    `ELEMENT_PEEK_SPRING_MS`).
 3. Если источник показывает картинку обрезанной (`object-cover`), обрезка
@@ -333,13 +333,13 @@ Remove from Element и Delete. По решению пользователя у �
 [modal-window.ts](src/components/ui/modal-window.ts)).
 
 Пока картинка стоит за источник, его место на странице пусто, как место
-карточки в О14: двух картинок на экране нет. Источник скрывается со второго
+элемента в О14: двух картинок на экране нет. Источник скрывается со второго
 кадра открытия и показывается под картинкой за кадр до её ухода.
 
 **Клавиатура (решение пользователя 05.11.2026).** Открытие с клавиатуры (⤢
-клавишей) и закрытие Escape мгновенны, как у окна карточки (О10, О11).
+клавишей) и закрытие Escape мгновенны, как у окна элемента (О10, О11).
 Просмотр, открытый с клавиатуры, при закрытии кнопкой или щелчком по фону
-гаснет на месте, как окно карточки, открытое с клавиатуры (О10).
+гаснет на месте, как окно элемента, открытое с клавиатуры (О10).
 
 **Прерывание (решение пользователя 05.11.2026).** Движение разворачивается на
 середине из текущего положения на экране и с текущей скоростью, без скачка.
@@ -352,18 +352,18 @@ Remove from Element и Delete. По решению пользователя у �
 и кнопки масштаба разворачивают движение обратно, и просмотр остаётся открытым.
 С начала закрытия щелчок мимо картинки и кнопок доходит до страницы. Второй
 щелчок двойного щелчка (`detail` 2 и больше) просмотр не закрывает и до страницы
-под закрывающимся просмотром не доходит, как у окна карточки (О11).
+под закрывающимся просмотром не доходит, как у окна элемента (О11).
 
 **Уровни движения (решения пользователя 11.11.2026).** Правила этого раздела
 описывают уровень `Full`. В `Minimal` просмотр появляется подъёмом на 6,67 px от
-95 % за 150 мс и уходит на 40 px к 95 % за 100 мс, как окно карточки, в `Off`
+95 % за 150 мс и уходит на 40 px к 95 % за 100 мс, как окно элемента, в `Off`
 появляется и уходит сразу
 ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>), ОУ9). Прежнее правило для
 «Уменьшить движение» (решение пользователя 05.11.2026: просмотр проявляется на
 месте и гаснет) заменено.
 
 **Соседние картинки (решение пользователя 05.11.2026).** Стрелки листают
-картинки карточки, как прежде. При закрытии картинка возвращается к медиа,
+картинки элемента, как прежде. При закрытии картинка возвращается к медиа,
 которое показано сейчас, если оно на экране, иначе гаснет как диалоговое окно.
 
 **Вызов без источника (решение пользователя 05.11.2026).** Вызов, который не
@@ -448,7 +448,7 @@ Remove from Element и Delete. По решению пользователя у �
   collection).
 
 Основания значения 200 мс без полёта: это время ухода Поверхности в системе
-продукта, и окно карточки тоже уходит растворением, а не полётом, когда под
+продукта, и окно элемента тоже уходит растворением, а не полётом, когда под
 ним меняется место или вид ([SPEC_ELEMENT_PEEK.md](SPEC_ELEMENT_PEEK.md), О4 и О11;
 [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>), ОУ4). Новых
 значений движения нет.
@@ -504,8 +504,8 @@ Remove from Element и Delete. По решению пользователя у �
 ## Меню видео источника
 
 Согласовано с пользователем 27.09.2026. Касается проигрывателя YouTube в
-открытой карточке ([SPEC_FRONTEND.md](SPEC_FRONTEND.md), «Видеопрезентация
-источника карточки»). Видео источника не является локальным файлом, поэтому
+открытом элементе ([SPEC_FRONTEND.md](SPEC_FRONTEND.md), «Видеопрезентация
+источника элемента»). Видео источника не является локальным файлом, поэтому
 меню отдельное, но вид, место и поведение у него те же, что у меню медиа.
 
 ### Правый клик
@@ -513,7 +513,7 @@ Remove from Element и Delete. По решению пользователя у �
 1. Правый клик в любой точке проигрывателя YouTube не показывает системное
    меню WebKit («Open Frame in New Window» и другие пункты).
 2. Вместо него открывается контекстное меню Mine в точке клика, как у
-   карточки в ленте и у локального медиа. Точку из окна macOS интерфейс
+   элемента в ленте и у локального медиа. Точку из окна macOS интерфейс
    воспроизводит событием `contextmenu` на поверхности проигрывателя.
 3. Меню закрывается как у изображений: Esc или клик мимо.
 4. Левый клик по-прежнему принадлежит проигрывателю: запуск, пауза, перемотка,
@@ -576,7 +576,7 @@ Mine под ним не подсвечиваются, первый щелчок 
      пришёлся на страницу, а не на рамку, что бы ни говорило последнее
      сообщение. `contextmenu`, который страница воспроизводит по точке от
      приложения, сюда не считается;
-   - рамка ушла со страницы (карточка закрылась): указатель не над видео;
+   - рамка ушла со страницы (элемент закрылся): указатель не над видео;
    - документ страницы загрузился (в том числе после `location.reload()`):
      указатель не над видео.
 2. Когда WebKit предлагает меню вкладки, приложение смотрит последнее
@@ -592,7 +592,7 @@ Mine под ним не подсвечиваются, первый щелчок 
 4. Закрытая или заново созданная вкладка забывает своё сообщение.
 
 Довод. Над чем указатель, решает сам WebKit по попаданию, поэтому учтены всё,
-что лежит поверх рамки (шапка карточки, просмотр изображения, окно
+что лежит поверх рамки (шапка элемента, просмотр изображения, окно
 подтверждения, затемнение Peek), обрезка прокручиваемым родителем и сдвиг
 сменой `transform`. Прямоугольник `getBoundingClientRect` этого не знает:
 независимая проверка 21.11.2026 нашла три дефекта прямоугольника (меню видео
@@ -697,14 +697,14 @@ AutoFill внутри меню с текстовыми командами, ес�
    Название не привязано к провайдеру; так же названа ссылка под проигрывателем.
 2. `Copy Link`: скопировать канонический адрес ролика
    `https://www.youtube.com/watch?v=<id>` в системный буфер обмена.
-3. `Delete Embed`: убрать встроенное видео из карточки. Из свойств карточки удаляется
+3. `Delete Embed`: убрать встроенное видео из элемента. Из свойств элемента удаляется
    ссылка `url` на YouTube; файл обложки из `thumbnail` удаляется так же, как
-   файл при Delete Media у изображения, если на него не ссылается ни одна
-   другая карточка, и свойство `thumbnail` тоже удаляется. Команда
-   `delete_source_video(slug)` выполняет запись карточки и удаление обложки
-   одной атомарной мутацией. Заголовок, тело, расшифровка, коллекции и имя файла карточки
+   файл при Delete Media у изображения, если на него не ссылается ни один
+   другой элемент, и свойство `thumbnail` тоже удаляется. Команда
+   `delete_source_video(slug)` выполняет запись элемента и удаление обложки
+   одной атомарной мутацией. Заголовок, тело, расшифровка, коллекции и имя файла элемента
    не меняются. Перед удалением показывается подтверждение, как у удаления
-   медиа. После удаления проигрыватель исчезает, карточка остаётся текстом.
+   медиа. После удаления проигрыватель исчезает, элемент остаётся текстом.
 
 Пункты медиафайла (Reveal in Finder, Copy Path, Copy Media, Rename Media,
 Remove from Element, Create Element) в меню видео источника не входят: у
@@ -717,7 +717,7 @@ Remove from Element, Create Element) в меню видео источника �
 
 Поведение:
 
-1. Загрузка идёт в фоне, в процессе приложения. Карточку можно закрыть; при
+1. Загрузка идёт в фоне, в процессе приложения. Элемент можно закрыть; при
    повторном открытии видно, где загрузка сейчас.
 2. Прогресс показывается строкой под проигрывателем, не поверх него: ролик
    можно смотреть, пока он скачивается. Этапы: «Preparing…» (чтение форматов,
@@ -726,16 +726,16 @@ Remove from Element, Create Element) в меню видео источника �
    (полоса без процента, Cancel). Полоса: `Progress` дизайн-системы.
 3. Процент честный: доля полученных байтов обоих потоков по их размерам из
    метаданных; 100% означает готовый файл, до этого не больше 99%.
-4. После записи карточка ведёт себя как штатно сохранённый пост с видео:
+4. После записи элемент ведёт себя как штатно сохранённый пост с видео:
    ролик вставлен в текст (`![[имя.mp4]]`) сразу под заголовком, в ленте у
-   карточки превью «кадр видео» и автоплей, в открытой карточке видео играет
+   элемента превью «кадр видео» и автоплей, в открытом элементе видео играет
    само вместо проигрывателя YouTube. Ссылка на источник, обложка и
    расшифровка остаются. Правый клик по видео открывает обычное меню медиа;
-   Delete Media удаляет файл и вставку, и карточка возвращается к
+   Delete Media удаляет файл и вставку, и элемент возвращается к
    проигрывателю. (Первая версия от 27.09.2026 писала файл в свойство `file`:
-   карточка оставалась статьёй с картинкой-обложкой, без автоплея и без кадра
+   элемент оставался статьёй с картинкой-обложкой, без автоплея и без кадра
    видео в ленте; исправлено в тот же день.)
-5. При ошибке карточка не меняется, недокачанные файлы удаляются, под
+5. При ошибке элемент не меняется, недокачанные файлы удаляются, под
    проигрывателем видна причина своим предложением и кнопка `Try Again`,
    которая начинает загрузку заново; повтор есть и в том же меню. Тексты по
    решению пользователя 14.10.2026 (SPEC_DEEP_AUDIT.md, «Решения
@@ -748,31 +748,31 @@ Remove from Element, Create Element) в меню видео источника �
    «Download failed:».
    Отмена удаляет недокачанное без сообщения и действует на любом шаге: и до
    того, как процесс успел зарегистрироваться, и во время склейки. Отмена,
-   пришедшая, когда готовое видео уже вставляется в карточку, опоздала:
+   пришедшая, когда готовое видео уже вставляется в элемент, опоздала:
    видео вставляется, и строка под проигрывателем говорит, что загрузка
    закончена, а не отменена (SPEC_DEEP_AUDIT.md, Е2.6; до 13.10.2026 она
    говорила Cancelled при вставленном видео).
-6. Задание принадлежит пространству и карточке (SPEC_AUDIT_FIXES.md, Ф9): у
-   каждого задания своя рабочая папка, одноимённые карточки двух пространств
+6. Задание принадлежит пространству и элементу (SPEC_AUDIT_FIXES.md, Ф9): у
+   каждого задания своя рабочая папка, одноимённые элементы двух пространств
    качаются отдельно, прогресс показывается только в открытом пространстве
    задания. Результат попадает в пространство, где загрузка начата: открыто
    оно или нет, пока его папка на месте и хранит ту же идентичность. Если
    папки нет, файл остаётся в производном хранилище пространства
    (`source-videos/`, список `kept.json`) и вставляется при следующем
-   открытии, если карточка всё ещё ссылается на ролик.
-7. Задание привязано к карточке, а не к её имени (SPEC_DEEP_AUDIT.md, Н4,
-   Е2.3). Карточка, переименованная в Mine, уносит загрузку под новым именем:
-   прогресс, Cancel и события идут с новым именем. Карточка, переименованная
-   или перенесённая вне Mine (Finder, Obsidian, CLI), находится по своему
-   файлу: задание помнит устройство и номер узла файла карточки с начала
+   открытии, если элемент всё ещё ссылается на ролик.
+7. Задание привязано к элементу, а не к его имени (SPEC_DEEP_AUDIT.md, Н4,
+   Е2.3). Элемент, переименованный в Mine, уносит загрузку под новым именем:
+   прогресс, Cancel и события идут с новым именем. Элемент, переименованный
+   или перенесённый вне Mine (Finder, Obsidian, CLI), находится по своему
+   файлу: задание помнит устройство и номер узла файла элемента с начала
    загрузки, они не меняются при переименовании и переносе внутри тома. Так
-   её находят и запрос состояния из открытой карточки, и вставка готового
-   видео (среди карточек индекса, ссылающихся на этот ролик). Карточку, не
+   его находят и запрос состояния из открытого элемента, и вставка готового
+   видео (среди элементов индекса, ссылающихся на этот ролик). Элемент, не
    найденную ни по имени, ни по файлу, видео ждёт в `kept.json`, а не
-   удаляется; запись хранит и ключ файла карточки (поле `card`, у записей до
+   удаляется; запись хранит и ключ файла элемента (поле `element`, у записей до
    13.10.2026 его нет). До 13.10.2026 переименование во время загрузки
    удаляло скачанное видео, а прогресс и Cancel пропадали. С 14.10.2026
-   видео, оставленное в `kept.json` (карточка пропала, занята или папка
+   видео, оставленное в `kept.json` (элемент пропал, занят или папка
    недоступна), ничего не говорит: состояние задания `kept`, строка под
    проигрывателем пуста, причина в журнале; видео вставляется при следующем
    открытии пространства.
@@ -808,10 +808,10 @@ Remove from Element, Create Element) в меню видео источника �
   он берёт из метаданных источника: для фрагментированных MP4 YouTube
   AVFoundation считает дорожки вдвое длиннее, и без этого файл заканчивался
   бы пустой половиной;
-- `attach_downloaded_source_video` находит карточку (пункт 7), перечитывает
-  её, проверяет, что она всё ещё ссылается на этот ролик и не имеет своего
+- `attach_downloaded_source_video` находит элемент (пункт 7), перечитывает
+  его, проверяет, что он всё ещё ссылается на этот ролик и не имеет своего
   видео (ни `file`, ни локальной видеовставки в тексте), называет файл по
-  карточке с уникальностью по всему пространству, переносит его в папку
+  элементу с уникальностью по всему пространству, переносит его в папку
   медиа и вставляет `![[имя.mp4]]` под заголовком одной атомарной мутацией.
   Индекс строит из вставки превью `video_poster` и описание автоплея ленты,
   как для поста X. Рассылка вкладкам после вставки сбоем вставки не
@@ -843,13 +843,13 @@ Remove from Element, Create Element) в меню видео источника �
 (запуск вручную с `--ignored`) скачивает настоящий ролик и склеивает его.
 С 13.10.2026 добавлены тесты без сети: молчащий загрузчик останавливается по
 сроку, отказ macOS распознаётся, Cancel во время вставки опаздывает,
-переименованная и перенесённая карточка сохраняет загрузку, выход
+переименованный и перенесённый элемент сохраняет загрузку, выход
 останавливает загрузку с её группой и убирает рабочую папку, готовое видео
-при выходе и видео ненайденной карточки остаются в `kept.json`. С
+при выходе и видео ненайденного элемента остаются в `kept.json`. С
 14.10.2026: отказ 403 ведёт к одному обновлению и одному повтору, второй
 отказ даёт `YouTube refused the download. Try again later.`, другой отказ
 обновления не вызывает, молчащий и заблокированный загрузчик дают `Could not
-download the video.` с подробностями в журнале, видео ненайденной карточки
+download the video.` с подробностями в журнале, видео ненайденного элемента
 не даёт сообщения, загрузка во время выхода не начинается без сообщения;
 строка под проигрывателем показывает текст отказа и `Try Again`, а для
 `kept` пуста.
@@ -858,22 +858,22 @@ download the video.` с подробностями в журнале, видео
 
 ### Create Element from primary media
 
-1. User opens a media card whose primary file is `photo.jpg`.
+1. User opens a media element whose primary file is `photo.jpg`.
 2. User hovers the image and opens `...`.
 3. User selects `Create Element`.
 4. User picks `Everything` or a channel from the plain list. Rows do not contain
    separate per-row action buttons.
-5. Backend creates a new standalone media card for `photo.jpg`.
-6. If the user picked a channel, backend writes that channel to the new card's
-   `Mine Collections`; if the user picked `Everything`, the new card has no
+5. Backend creates a new standalone media element for `photo.jpg`.
+6. If the user picked a channel, backend writes that channel to the new element's
+   `Mine Collections`; if the user picked `Everything`, the new element has no
    collection membership.
-7. The menu closes after the selection: once the new card is made, the menu
+7. The menu closes after the selection: once the new element is made, the menu
    and its `Create Element` submenu close. See «Что видит человек после
    выбора коллекции» below.
-8. The currently open card is not otherwise renamed, deleted, or rewritten.
+8. The currently open element is not otherwise renamed, deleted, or rewritten.
 
-Even if the current card already points to `photo.jpg`, `Create Element` still
-creates a new card. Reuse is not part of the contract.
+Even if the current element already points to `photo.jpg`, `Create Element` still
+creates a new element. Reuse is not part of the contract.
 
 #### Что видит человек после выбора коллекции (решение пользователя 21.11.2026)
 
@@ -886,24 +886,24 @@ creates a new card. Reuse is not part of the contract.
    на 75 мс и загорается на 75 мс. Меню и подменю во время мигания открыты.
    Так же мигает строка `Create “…”`, которая создаёт коллекцию из набранного
    в поиске.
-2. После мигания начинается создание карточки. Пока оно идёт, в строке стоит
+2. После мигания начинается создание элемента. Пока оно идёт, в строке стоит
    `Creating...`, остальные строки недоступны, меню и подменю открыты.
-3. Карточка создана: меню и подменю закрываются. Для `Create “…”` сначала
-   создаётся коллекция, затем карточка в ней, и меню закрывается так же.
-4. Карточка не создана: меню и подменю остаются открытыми, строка снова
+3. Элемент создан: меню и подменю закрываются. Для `Create “…”` сначала
+   создаётся коллекция, затем элемент в ней, и меню закрывается так же.
+4. Элемент не создан: меню и подменю остаются открытыми, строка снова
    называет коллекцию, под списком стоит причина цветом ошибки. Набранный
    поиск остаётся для новой попытки.
-5. Меню закрыли, пока карточка создавалась (Escape, щелчок мимо), и открыли
+5. Меню закрыли, пока элемент создавался (Escape, щелчок мимо), и открыли
    снова: конец создания это новое меню не закрывает. Закрывается только то
    открытие меню, в котором выбрали коллекцию, как у `Copy Media` (п. 7).
 
-После закрытия меню открытая карточка остаётся открытой и не меняется, новая
-карточка не открывается. Так же ведут себя соседние пути создания карточки из
+После закрытия меню открытый элемент остаётся открытым и не меняется, новый
+элемент не открывается. Так же ведут себя соседние пути создания элемента из
 файла: перетаскивание картинки на коллекцию («Drag image to sidebar») и
 `Create Element` по встроенной картинке («Create Element from inline image»,
 п. 5: исходная статья остаётся открытой). `Create Element` выделенного текста
-закрывает меню и панель выделения и тоже не открывает новую карточку
-([SPEC_TEXT_SELECTION_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TEXT_SELECTION_EXTRACTION.md>)). Других знаков созданной карточки
+закрывает меню и панель выделения и тоже не открывает новый элемент
+([SPEC_TEXT_SELECTION_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TEXT_SELECTION_EXTRACTION.md>)). Других знаков созданного элемента
 спецификация не задаёт: лента и счётчики коллекций перечитываются после
 создания (`reloadAllSnapshots` в [App.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/App.tsx>)), как и раньше.
 
@@ -911,12 +911,12 @@ creates a new card. Reuse is not part of the contract.
 
 - До 21.11.2026 строки выбора коллекции не мигали (`staysOpen`), а меню
   после создания оставалось открытым с прежними строками. Человек видел
-  только `Creating...` на мгновение и не видел, что карточка создана
+  только `Creating...` на мгновение и не видел, что элемент создан
   (независимая проверка 20.11.2026). Требование п. 7 выше не выполнялось.
-- Меню закрывает страница карточки по результату, а не строка при выборе:
+- Меню закрывает страница элемента по результату, а не строка при выборе:
   иначе негде показать причину неудачи. Окно меню отправляет выбор без
   закрытия (МО24 в [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>)), вкладка закрывает меню после
-  создания карточки.
+  создания элемента.
 - Счётчик открытий меню общий с `Copy Media` (`openingRef` в
   `useMediaAssetMenu`): второго механизма «своего открытия» нет.
 - Выбор коллекции для `Create Element` выделенного текста сделан тем же
@@ -929,7 +929,7 @@ creates a new card. Reuse is not part of the contract.
 `page, Create Element failed`, `window, Create Element` и
 `window, Create Element failed` в [menu-person-audit.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/menu-person-audit.mjs>); Vitest
 «Create Element in the file's menu, on the page» и «does not close a menu
-opened after a card was chosen in the last one» в `Detail.test.tsx`, мигание
+opened after an element was chosen in the last one» в `Detail.test.tsx`, мигание
 строк в `NewElementCollectionPicker.test.tsx`.
 
 ### Create Element from inline image
@@ -937,7 +937,7 @@ opened after a card was chosen in the last one» в `Detail.test.tsx`, мига�
 1. User opens an article containing `![[photo.jpg]]`.
 2. User hovers that exact inline image and opens `...`.
 3. User selects `Create Element` and picks `Everything` or a channel.
-4. Backend creates a new standalone media card for `photo.jpg`.
+4. Backend creates a new standalone media element for `photo.jpg`.
 5. The source article stays open and unchanged.
 
 ### Drag image to sidebar
@@ -945,12 +945,12 @@ opened after a card was chosen in the last one» в `Detail.test.tsx`, мига�
 1. User drags any local image asset.
 2. User drops it on a sidebar collection.
 3. Frontend routes `type: "media_asset"` to the media materialization path.
-4. Backend creates a new standalone media card and connects it to the target
+4. Backend creates a new standalone media element and connects it to the target
    collection.
-5. The source card/article is not connected to the collection.
+5. The source element/article is not connected to the collection.
 
 Video is excluded from drag. Native browser image drag is disabled so Mine owns
-the drag payload and can distinguish media drag from card drag.
+the drag payload and can distinguish media drag from element drag.
 
 ### Reveal in Finder
 
@@ -965,7 +965,7 @@ It must not reveal `<sourceSlug>.md`.
 1. User chooses `Copy Path`.
 2. Clipboard receives the absolute filesystem path to the media file.
 
-It must not copy the Markdown note path, wikilink syntax, or card slug.
+It must not copy the Markdown note path, wikilink syntax, or element slug.
 
 ### Copy Media
 
@@ -1015,7 +1015,7 @@ unsupported.
 - Мигание до копирования, а не во время: так выбирается каждый пункт меню
   (`useMenuItemBlink`, [menuBlink.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/menuBlink.ts>)). Повторное нажатие во время
   мигания пункт не выбирает, поэтому команда уходит один раз.
-- Меню не закрывается при выборе, а закрывает его страница карточки по
+- Меню не закрывается при выборе, а закрывает его страница элемента по
   результату. Ожидание iCloud и ошибку больше негде показать: если меню
   закрылось бы сразу, человек не увидел бы ни того, ни другого.
 - Закрытие и после ожидания iCloud. Если бы меню после ожидания оставалось
@@ -1024,7 +1024,7 @@ unsupported.
   пункт не мигал, меню не закрывалось, сообщения не было, и нажатие казалось
   несработавшим.
 - Строка снимается при закрытии меню, а не при следующем открытии. Окно меню
-  получает описание в момент открытия, раньше, чем страница карточки узнаёт об
+  получает описание в момент открытия, раньше, чем страница элемента узнаёт об
   открытии. Описание, очищенное только при открытии, уходило бы в окно со
   строкой прошлого копирования, и окно оставляло её навсегда (найдено
   независимой проверкой 20.11.2026).
@@ -1052,7 +1052,7 @@ chosen in it is done» и два теста «opens the menu again without…» 
    - legacy local markdown image URLs.
 5. Backend refreshes index rows, media dimensions, preview manifests, and
    affected derived thumbnails.
-6. Card filenames, titles, H1s, source URLs, and collection membership stay
+6. Element filenames, titles, H1s, source URLs, and collection membership stay
    unchanged.
 
 Conflicts are explicit errors. The command must not silently suffix, overwrite,
@@ -1061,7 +1061,7 @@ or rewrite the user's requested name without confirmation.
 Media-action scans must use the same Obsidian-compatible Markdown read path as
 indexing:
 
-- Markdown files without `type` are valid scan inputs and must not block
+- Markdown files without `type` are valid scan inputs and must not stop
   `prepare_delete_media_asset`, `delete_media_asset`, or `rename_media_asset`.
 - Unrelated Markdown files must be ignored without rewriting.
 - Only files with matched media references are rewritten.
@@ -1078,14 +1078,14 @@ indexing:
 3. UI confirmation shows:
    - thumbnail/preview of the exact media file that will be deleted;
    - `Connected elements` subsection title above the reference list;
-   - every card/note that currently references that file, rendered with the
+   - every element/note that currently references that file, rendered with the
      same clickable related-note row component used in the Detail right sidebar.
      Rows keep the same thumbnail, hover preview, and click-to-open behavior.
-     Long card titles must stay inside the dialog width: the dialog body,
+     Long element titles must stay inside the dialog width: the dialog body,
      scroll area and related-note list are `min-w-0`, and row labels truncate
      instead of widening the confirmation surface.
    - reference kind is not shown as custom text in the primary confirmation UI.
-   - the list shows up to 5 connected-card rows without scrolling; additional
+   - the list shows up to 5 connected-element rows without scrolling; additional
      rows scroll inside the list area.
 4. Backend removes all parseable references to that file:
    - `frontmatter.file`;
@@ -1097,20 +1097,20 @@ indexing:
    command, before it answers: the row with its source stamp, the feed's
    tiles, the previews and the thumbnail (SPEC_THUMBNAILS.md, «Свои записи
    Mine»).
-7. Affected cards/notes remain in the app; they no longer intentionally contain
+7. Affected elements/notes remain in the app; they no longer intentionally contain
    stale references to the deleted file.
 
 #### Какие заметки читаются
 
 Реализовано 13.10.2026 по [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md), Н5,
 Е5.5 и Е5.6. Случай: удаление медиа в пространстве iCloud больше чем на 700
-карточек держало приложение около 30 секунд, потому что подготовка шла в
+элементов держало приложение около 30 секунд, потому что подготовка шла в
 главном потоке и читала с диска каждую заметку.
 
 `prepare_delete_media_asset`, `delete_media_asset` и с 13.10.2026
 `rename_media_asset` читают с диска только заметки-кандидаты. То же правило
-служит удалению элемента и группы с медиа, переименованию карточки, склейке и
-Orphans (SPEC_INTEGRATION.md, «Поведение delete_block»):
+служит удалению элемента и группы с медиа, переименованию элемента, склейке и
+Orphans (SPEC_INTEGRATION.md, «Поведение delete_element»):
 
 1. Индекс приводится к файлам той же сверкой, что и перед действиями с
    коллекциями (Н2): `reconcile_vault` читает только заметки, изменившиеся
@@ -1120,7 +1120,7 @@ Orphans (SPEC_INTEGRATION.md, «Поведение delete_block»):
    `media_file`, `thumbnail` или ссылка в тексте (`iter_file_references`)
    содержит имя файла в одной нормализации Юникода и одном регистре, как
    написано или после декодирования процентов. Это та же проверка, что у окна
-   удаления карточки (`MediaUsers`). Любая ссылка, которая ведёт к файлу,
+   удаления элемента (`MediaUsers`). Любая ссылка, которая ведёт к файлу,
    содержит его имя, поэтому каждая заметка с файлом попадает в кандидаты;
    лишним кандидатом может стать заметка с другим файлом того же имени.
    Кандидаты также все страницы коллекций, известные сверке
@@ -1157,7 +1157,7 @@ Orphans (SPEC_INTEGRATION.md, «Поведение delete_block»):
 type DeleteMediaAssetPlan = {
   media_ref: string; // vault-relative path the confirmation deletes
   media_kind: DeleteMediaAssetKind;
-  referenced_by: MediaAssetReferenceBlock[];
+  referenced_by: MediaAssetReferenceElement[];
   canvases: string[]; // .canvas files that show the file
 };
 ```
@@ -1166,14 +1166,14 @@ type DeleteMediaAssetPlan = {
 заметка, тем же путём: сверка, кандидаты из индекса, чтение только
 кандидатов.
 
-### Remove media from card
+### Remove media from element
 
 1. User chooses `Remove from Element` from a media menu.
-2. UI confirms that only the current card reference will be removed.
+2. UI confirms that only the current element reference will be removed.
 3. Backend removes `frontmatter.file`/matching `thumbnail` for primary media,
    or removes matching inline body embeds for body media.
 4. Backend does not delete the media file.
-5. Backend does not rewrite other cards/notes that reference the same file.
+5. Backend does not rewrite other elements/notes that reference the same file.
 
 ### Missing media
 
@@ -1181,12 +1181,12 @@ If the file disappears before the action:
 
 - hover controls may still render from stale indexed state until refresh;
 - the next command must fail with `media_not_found`;
-- UI refreshes the affected block/media surface;
-- no fallback card-level action is attempted.
+- UI refreshes the affected element/media surface;
+- no fallback element-level action is attempted.
 
 ## Backend Commands
 
-The existing card commands remain card-level and must not be reused for
+The existing element commands remain element-level and must not be reused for
 media-level mutations.
 
 Command shape (`commands/elements.rs`). Every media command waits for the
@@ -1196,12 +1196,12 @@ or `async` in the attribute (SPEC_INTEGRATION.md, «Команды вне гла
 
 ```rust
 #[tauri::command(rename_all = "snake_case")]
-async fn create_media_asset_card(
+async fn create_media_asset_element(
     webview: Webview,
     app: AppHandle,
     state: State<'_, AppState>,
-    params: CreateMediaAssetCardParams, // media_ref, target_tag, source_slug
-) -> Result<IndexedBlock, MediaAssetActionError>;
+    params: CreateMediaAssetElementParams, // media_ref, target_tag, source_slug
+) -> Result<IndexedElement, MediaAssetActionError>;
 
 #[tauri::command(async, rename_all = "snake_case")]
 fn rename_media_asset(
@@ -1227,11 +1227,11 @@ fn delete_media_asset(
 ) -> Result<MediaAssetMutationResult, MediaAssetActionError>;
 
 #[tauri::command(async, rename_all = "snake_case")]
-fn remove_media_asset_from_card(
+fn remove_media_asset_from_element(
     webview: Webview,
     app: AppHandle,
     state: State<'_, AppState>,
-    params: RemoveMediaAssetFromCardParams, // media_ref, source_slug, reference_kind, occurrence_index
+    params: RemoveMediaAssetFromElementParams, // media_ref, source_slug, reference_kind, occurrence_index
 ) -> Result<MediaAssetMutationResult, MediaAssetActionError>;
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -1249,7 +1249,7 @@ fn copy_media_asset_to_clipboard(
 
 `Reveal in Finder` and `Copy Path` may use existing frontend utilities only if
 they first resolve the media path from `mediaRef`. They must never derive a path
-from block slug.
+from element slug.
 
 ### Materialization
 
@@ -1261,7 +1261,7 @@ Algorithm:
 1. Validate and resolve `media_ref`.
 2. Normalize `target_collection_ref`. Empty value means `Everything` and is
    valid only for this command.
-3. Always create a new empty-body media card:
+3. Always create a new empty-body media element:
 
    ```markdown
    ---
@@ -1279,7 +1279,7 @@ Algorithm:
 
 4. If `target_collection_ref` is empty, write no `Mine Collections` entries.
 5. Generate/refresh thumbnail from the media file.
-6. Index affected blocks and emit the same refresh events as normal block
+6. Index affected elements and emit the same refresh events as normal element
    creation/update.
 
 `Mine Related Notes` and `Mine Source Media` are written only when the source
@@ -1326,7 +1326,7 @@ type MediaAssetActionFrameProps = {
 Rules:
 
 1. The wrapper owns the hover trigger and menu.
-2. The wrapper does not know about card-level actions.
+2. The wrapper does not know about element-level actions.
 3. Image renderers set `canDrag=true`; video renderers set `canDrag=false`.
 4. The wrapper keeps native media playback controls accessible.
 5. Remote media renderers do not instantiate the wrapper.
@@ -1344,12 +1344,12 @@ Drop routing:
 
 | Active payload | Drop target | Behavior |
 |---|---|---|
-| `block` | `collection:<ref>` | Existing card connect path |
+| `element` | `collection:<ref>` | Existing element connect path |
 | `media_asset` | `collection:<ref>` | `create_media_asset_element` |
 | `media_asset` | anything else | No-op |
 | `collection:<ref>` | `collection:<ref>` | Existing reorder path |
 
-`media_asset` must never fall through to the card connect path.
+`media_asset` must never fall through to the element connect path.
 
 ## Testing Plan
 
@@ -1358,9 +1358,9 @@ Drop routing:
 | Area | Scenarios |
 |---|---|
 | media ref resolver | rejects absolute/remote/traversal, normalizes NFC, resolves frontmatter/body refs |
-| create card | creates a new media card from primary/inline image, optional channel membership, no source card membership change |
-| rename | renames file, rewrites frontmatter/body references, preserves card slugs/titles/H1s, rejects conflict |
-| delete | prepares referenced-card plan, deletes file, keeps `.md`, removes frontmatter/body refs, invalidates stale thumbnails |
+| create element | creates a new media element from primary/inline image, optional channel membership, no source element membership change |
+| rename | renames file, rewrites frontmatter/body references, preserves element slugs/titles/H1s, rejects conflict |
+| delete | prepares referenced-element plan, deletes file, keeps `.md`, removes frontmatter/body refs, invalidates stale thumbnails |
 | delete, Н5 | plan and deletion read from disk only the 2 notes of 42 that name the file (`media_delete_reads_only_the_notes_that_name_the_file`, counter of `read_element_file`); an unreadable note that does not name the file stops neither (`an_unreadable_note_that_does_not_name_the_file_stops_nothing`) |
 | delete, Е5.6 | plan names the canvases that show the file by a file node or a text embed, leaves out a canvas of another file, one that is not JSON and one in a skipped folder; deletion leaves the canvas as it is (`the_delete_plan_names_the_canvases_that_show_the_file`); canvas parsing in `domain/canvas.rs` |
 | main thread | every registered command runs off the main thread unless `MAIN_THREAD_COMMANDS` in `commands/effects.rs` lists it with a reason (`no_command_runs_on_the_main_thread_unless_listed`) |
@@ -1376,19 +1376,19 @@ Drop routing:
 | Drag | image drag creates `media_asset`, sidebar drop calls media command |
 | Menu | contains Create Element, Reveal in Finder, Copy Path, Copy Media, Rename Media, Remove from Element, Delete only |
 | Icon economy | only Create Element renders an icon; remaining command rows keep empty icon slots |
-| Regression | card hover menu remains card-level and still uses card actions |
+| Regression | element hover menu remains element-level and still uses element actions |
 
 ### Manual QA
 
-1. Open a media card with `file: "[[photo.jpg]]"` and verify menu/actions act on
+1. Open a media element with `file: "[[photo.jpg]]"` and verify menu/actions act on
    `photo.jpg`.
 2. Open an article with `![[photo.jpg]]` and verify the same menu/actions.
-3. Drag primary image to sidebar collection and verify a media card, not the
+3. Drag primary image to sidebar collection and verify a media element, not the
    source article, is connected.
 4. Drag inline image to sidebar collection and verify the source article is
    unchanged.
 5. Rename inline image and verify both the source article embed and any
-   media-card `file` field point to the new filename.
+   media-element `file` field point to the new filename.
 6. Delete media and verify `.md` files remain, parseable references to the media
    file are removed, and affected previews refresh.
 7. Reveal/copy path and verify they target the media file, not `.md`.
@@ -1404,14 +1404,14 @@ Drop routing:
 - [ ] Menu actions target only the media file.
 - [ ] Only `Create Element` renders an icon in the media menu; other rows reserve
       an empty leading slot.
-- [ ] Create Element always creates a new standalone media card and optionally
-      connects that card.
+- [ ] Create Element always creates a new standalone media element and optionally
+      connects that element.
 - [ ] Create Element submenu uses the shared quantized menu list height and never
       clips a partial channel row.
 - [ ] Image drag to sidebar uses the same media materialization path.
 - [ ] Video has actions but no drag.
-- [ ] Rename media does not rename any card.
-- [ ] Delete media does not delete any card and removes parseable references to
+- [ ] Rename media does not rename any element.
+- [ ] Delete media does not delete any element and removes parseable references to
       the deleted file.
 - [ ] Reveal in Finder and Copy Path resolve the media file.
 - [ ] Copy Media copies the media object, not the path string.

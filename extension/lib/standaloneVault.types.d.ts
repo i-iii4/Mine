@@ -36,7 +36,7 @@ export interface StandaloneSaveRequest {
   binding_id?: string;
   executor_id?: string;
   vault_path?: string | null;
-  block_type?: string;
+  frontmatter_type?: string;
   title?: string | null;
   url?: string | null;
   body?: string;
@@ -49,7 +49,7 @@ export interface StandaloneSaveRequest {
   selection?: boolean;
   /** The bytes of a screenshot: they are at hand, and take no route. */
   screenshot_data_url?: string;
-  /** The file of the card, a preview or a picture: its address names an entry of `browser_files`, or a `data:` address holds it. */
+  /** The file of the element, a preview or a picture: its address names an entry of `browser_files`, or a `data:` address holds it. */
   image_url?: string;
   /** The posters of the videos of the body (SPEC_CLIPPER.md, Б7). */
   video_posters?: Array<{ video_url: string; poster_url: string }> | null;
@@ -69,14 +69,14 @@ export type StandaloneCommitted = {
   executor_id: "browser";
   standalone: true;
   slug: string;
-  block_type: string;
-  /** The reference cards name a new collection by. */
+  frontmatter_type: string;
+  /** The reference elements name a new collection by. */
   tag?: string;
   /** The media that stayed links, each with its place in the text (Н10). */
   remote_media: StandaloneRemoteMedia[];
   /** Why each address stayed a link, with the code of the answer (Б13). */
   media_reasons?: StandaloneMediaReason[];
-  /** Why the card has no preview (Б3). */
+  /** Why the element has no preview (Б3). */
   warning?: string;
 };
 
@@ -166,7 +166,7 @@ export interface StandaloneOperationRecord {
   /** The folder was a new space when the save was prepared. */
   newSpace: boolean;
   slug: string;
-  block_type: string;
+  frontmatter_type: string;
   tag?: string;
   markdown: string;
   /** SHA-256 of `markdown`, lowercase hex. */
@@ -189,7 +189,7 @@ export interface StandaloneReceipt {
   fingerprint: string;
   phase: "committed";
   slug: string;
-  block_type: string;
+  frontmatter_type: string;
   kind: "capture" | "collection";
   tag?: string;
   remote_media?: StandaloneRemoteMedia[];
@@ -263,7 +263,7 @@ declare global {
     /** Every path of the folder without its extension, hidden entries left out. */
     existingStems(handle: FileSystemDirectoryHandle): Promise<string[]>;
     getStandaloneStatus(options?: StandaloneOptions): Promise<StandaloneStatusReply>;
-    saveStandaloneBlock(request: StandaloneSaveRequest, options?: StandaloneOptions): Promise<StandaloneSaveReply>;
+    saveStandaloneElement(request: StandaloneSaveRequest, options?: StandaloneOptions): Promise<StandaloneSaveReply>;
     lookupOperation(id: string, bindingId: string, options?: StandaloneOptions): Promise<StandaloneSaveReply>;
     /** Create the page of collection `tag` in the folder of `bindingId`, else the chosen one. */
     createStandaloneChannel(tag: string, bindingId: string | null, options?: StandaloneOptions): Promise<StandaloneSaveReply>;

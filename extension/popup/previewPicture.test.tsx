@@ -1,4 +1,4 @@
-// A picture once shown in the clipper's preview stays the same element: the
+// A picture once shown in the clipper's preview stays the same DOM node: the
 // panel's height following its content, the clipper's own updates and a hover
 // in the collection list never recreate it (SPEC_CLIPPER.md, Layout).
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -12,7 +12,7 @@ const { state, renders } = vi.hoisted(() => {
       state: "main", saveMode: "app", currentType: "content", articleExtractionState: "ready",
       metadata: { url: "https://example.test/walton-ford", title: "Walton Ford", selection: "", detectedType: "article", image: null as string | null },
       articleData: { content: "Walton Ford\n\n![](https://example.test/big.png)", embeddedVideos: undefined as unknown },
-      channels: [{ tag: "Интерфейсы", block_count: 173 }, { tag: "Покупки", block_count: 8 }],
+      channels: [{ tag: "Интерфейсы", element_count: 173 }, { tag: "Покупки", element_count: 8 }],
       selectedTags: [], saving: false, savePinned: false, canSave: true, nativeStatusError: null,
       reconnecting: false, connectionChecking: false, retryConnection: vi.fn(),
       channelsLoading: false, channelsError: null, retryChannels: vi.fn(),
@@ -68,7 +68,7 @@ function panelBecomes(height: number) {
 }
 
 describe("the picture in the clipper's preview", () => {
-  it("stays the same element while the panel's height follows its content", () => {
+  it("stays the same DOM node while the panel's height follows its content", () => {
     const { container } = render(<OverlayShell portalContainer={null} edits={{ changed: false }} />);
     const shown = picture(container);
     expect(shown).not.toBeNull();
@@ -83,7 +83,7 @@ describe("the picture in the clipper's preview", () => {
     expect(renders.popup).toBe(rendersBefore);
   });
 
-  it("stays the same element when the clipper itself updates", () => {
+  it("stays the same DOM node when the clipper itself updates", () => {
     const { container, rerender } = render(<PopupApp />);
     const shown = picture(container);
     expect(shown).not.toBeNull();
@@ -128,7 +128,7 @@ describe("a panel left low in the window", () => {
   });
 });
 
-// In a browser a picture has no height until it loads. What a block will
+// In a browser a picture has no height until it loads. What the preview will
 // measure is known from its first frame (SPEC_CLIPPER.md, Layout); the real
 // geometry is measured in scripts/clipper-worker-smoke.mjs.
 describe("the preview's height before the picture arrives", () => {

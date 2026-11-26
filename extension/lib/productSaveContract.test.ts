@@ -31,7 +31,7 @@ it("preserves nine ordered product embeds, title and source in final save-core M
     const result = JSON.parse(wasm.execute_json(JSON.stringify({
       op: "capture",
       request: {
-        slug: "Cards/Meridian", block_type: "article", title: article!.title,
+        slug: "Cards/Meridian", frontmatter_type: "article", title: article!.title,
         body: article!.content, url, author: article!.byline,
         source: "web-clipper", tags: [], saved_at: "2026-09-21T12:00:00Z",
       },
@@ -41,7 +41,7 @@ it("preserves nine ordered product embeds, title and source in final save-core M
     expect(markdown.match(/^# Meridian$/gm)).toHaveLength(1);
     expect(Array.from(markdown.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g), (match) => match[1])).toEqual(imageUrls);
     expect(markdown).toContain(`url: ${url}`);
-    // Cards carry no `source` property any more, even when a client sends one.
+    // Elements carry no `source` property any more, even when a client sends one.
     expect(markdown).not.toContain("source:");
     expect(markdown).toContain("A book about geometry.");
     expect(markdown).toContain("192 pages");

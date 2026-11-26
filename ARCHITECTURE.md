@@ -617,9 +617,9 @@ UI contract:
     `scripts/<имя>-audit.mjs`: `feed-scroll`, `feed-images`, `graph-view`,
     `cold-space-browser`, `sidebar-reorder`, `edge-states`, `selection-menu`,
     `sidebar-action`, `top-row-wrap`, `detail-image-geometry`, `settings-menu`,
-    `card-drag-scroll`, `menu-panel`, `narrow-window`, `sidebar-strip`,
+    `element-drag-scroll`, `menu-panel`, `narrow-window`, `sidebar-strip`,
     `reading-mode`, `editing`, `focus-ring`, `paste-feed`,
-    `image-preview-motion`, `card-peek-motion`, `card-open`, `tooltip-motion`,
+    `image-preview-motion`, `element-peek-motion`, `element-open`, `tooltip-motion`,
     `swipe-scroller`, `editing-perf`. Группы процессов
     проверки и сервера завершаются при успехе, сбое, `SIGINT` и `SIGTERM`.
     Упавшая проверка не останавливает следующие; после последней сценарий
@@ -1330,7 +1330,7 @@ popup owns an explicit article extraction state (`idle/loading/ready/empty/faile
 and uses one `ensureArticleLoaded()` gateway for initial Content, manual Content
 switches and Save. `detectedType=link` may still default to Screenshot for fast
 startup, but switching to Content must run Defuddle before Save. The native host
-also rejects `block_type=article` with empty body, so a future frontend
+also rejects `frontmatter_type=article` with empty body, so a future frontend
 regression cannot persist a blank article that later derives runtime `media`.
 
 Capture identity is resolved with content, not reconstructed at Save.
@@ -1364,7 +1364,7 @@ must not duplicate app visual primitives.
 Large clipper uploads use a two-phase commit. The HTTP `/upload` endpoint writes
 binary payloads into the local derived store under `pending_uploads/<upload_id>`
 and returns `pending_uploads_v1` capability data through `get_status`. Only
-`save_block(pre_uploaded_id)` copies that payload into the source vault and
+`save_element(pre_uploaded_id)` copies that payload into the source vault and
 writes the markdown card. If that second phase fails or the browser loses the
 native-message response, the pending payload is retained and the extension
 checks the same operation ID before any retry. There is no desktop recovery
@@ -2300,7 +2300,7 @@ feature `tooling`. В release acceptance shell p95 составил 216 мс, п
 ### 047: Видео источника живёт вне документа интерфейса
 
 Принято и реализовано 27.09.2026. Контракты:
-[SPEC_FRONTEND.md](SPEC_FRONTEND.md) «Видеопрезентация источника карточки» и
+[SPEC_FRONTEND.md](SPEC_FRONTEND.md) «Видеопрезентация источника элемента» и
 [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) «Меню видео источника».
 
 Три ограничения платформы определили устройство.
@@ -2727,7 +2727,7 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
 ### 059: Раскладку открытой карточки решает одна чистая функция
 
 Решения пользователя 16.10.2026. Контракт:
-[SPEC_FRONTEND.md](SPEC_FRONTEND.md), «Раскладка открытой карточки», Р1 по
+[SPEC_FRONTEND.md](SPEC_FRONTEND.md), «Раскладка открытого элемента», Р1 по
 Р8; Phase 48 в [PLAN.md](PLAN.md). Код: `src/lib/detailLayout.ts`, рамка
 `DetailMediaFrame` и `DetailVideo` в `src/components/Detail.tsx`.
 
@@ -3008,8 +3008,8 @@ Tauri по умолчанию), приложение и native-host 11.0 (зна
    кадре, который страница показала последним. Шаг подсказки лежит на прямой
    ухода, и щелчок продолжает ту же прямую без скачка и без остановки.
 5. **Проверки.** `src/test/motionLevel.ts` задаёт уровень в тестах вместо
-   подмены `matchMedia`; `scripts/card-peek-motion-audit.mjs`
-   (`bun run test:card-peek-motion`) покадрово проверяет окно карточки на трёх
+   подмены `matchMedia`; `scripts/element-peek-motion-audit.mjs`
+   (`bun run test:element-peek-motion`) покадрово проверяет окно карточки на трёх
    уровнях в WebKit.
 
 | Вариант | Результат выбора |

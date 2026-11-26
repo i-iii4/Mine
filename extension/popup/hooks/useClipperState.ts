@@ -10,7 +10,7 @@ import {
   type VideoToolFailureReason,
   type VideoToolState,
 } from "../lib/videoTool";
-import { folderStateBlocksSave, identityStateMessage } from "../lib/folderState";
+import { folderStateKeepsSaveOff, identityStateMessage } from "../lib/folderState";
 
 import {
   sendToNative,
@@ -91,7 +91,7 @@ import {
   type ArticleExtractionState,
 } from "../lib/articleExtractionState";
 import { applySaveImageContextMenu, linkTargetMetadata } from "../lib/contextMenuMetadata";
-import { pickImageCardUrl } from "../lib/postSourceUrl";
+import { pickImageElementUrl } from "../lib/postSourceUrl";
 import { pictureFileSource } from "../lib/pictureFile";
 import { isTwitterStatusUrl, isXPageUrl, syndicationShownText, xPostAddress } from "../lib/socialContent";
 import {
@@ -113,6 +113,7 @@ import {
 import { clearCommittedSaves, clearPendingSave, executePinnedSave, findPendingSave, persistPendingSave, persistSaveReceipt, type PinnedSaveOperation } from "../lib/saveOperation";
 import { ClipperEditsContext, type ClipperEdits } from "../lib/clipperEdits";
 import { baselineSaveRequest, negotiateSaveProtocol, negotiateWidgetProtocol } from "../lib/protocol";
+import { SAVE_PROTOCOL_1 } from "../lib/legacyNames";
 import { localSavedAt } from "../lib/savedAt";
 
 export type ClipType = "content" | "link" | "image" | "video" | "screenshot";
@@ -793,7 +794,7 @@ export function useClipperState() {
         setNativeStatusError(null);
         setReconnecting(false);
 
-        // Taxonomy and vault list are useful, but they must not block the
+        // Taxonomy and vault list are useful, but they must not hold up the
         // first paint of the clipper. Open overlays refresh again when another
         // tab creates a channel.
         refreshKnownVaults();
@@ -1354,7 +1355,7 @@ export function useClipperState() {
         if (photo) {
           meta.detectedType = "image";
           meta.imageToSave = photo.src;
-          meta.url = pickImageCardUrl({ pageUrl: tabUrl, srcUrl: photo.src });
+          meta.url = pickImageElementUrl({ pageUrl: tabUrl, srcUrl: photo.src });
           if (photo.alt) meta.imageAlt = photo.alt;
           if (photo.width) meta.imageWidth = photo.width;
           if (photo.height) meta.imageHeight = photo.height;
@@ -1376,7 +1377,7 @@ export function useClipperState() {
       //   selection  → Content (quote takes over the preview via resolveContentBody)
       //   image      → Image-only view (TypeSwitcher hidden in PopupApp)
       //   article    → Content
-      //   video      → Content (video block, transcript in body)
+      //   video      → Content (video element, transcript in body)
       //   Save link  → Link, with no screenshot at opening: the tab shows
       //                another page; Screenshot chosen takes it (Р9)
       //   link/other → Screenshot (default visual clip for everything else)
@@ -1399,7 +1400,7 @@ export function useClipperState() {
       setState("main");
 
       // Background: content extraction can be expensive on DOM-heavy pages.
-      // Never block initial popup paint on Defuddle; hydrate the preview/body
+      // Never hold up initial popup paint on Defuddle; hydrate the preview/body
       // after the clipper is already usable.
       if (detected === "content" && contentModeNeedsArticleExtraction(meta)) {
         void ensureArticleLoaded();
@@ -1491,9 +1492,9 @@ export function useClipperState() {
             // Optional — ignore
           }
         }
-        // The card links to the publication, not to the image file: the file
+        // The element links to the publication, not to the image file: the file
         // is what gets downloaded, the post is what the link is for.
-        meta.url = pickImageCardUrl({
+        meta.url = pickImageElementUrl({
           domPostUrl,
           pageUrl: ctx.pageUrl,
           srcUrl: ctx.srcUrl,
@@ -1525,7 +1526,7 @@ export function useClipperState() {
       }
       case "save-page": {
         // Twitter lightbox: user right-clicked on the overlay image but
-        // Chrome didn't detect an <img> context (transparent element on
+        // Chrome didn't detect an <img> context (transparent node on
         // top). Check if a lightbox is open and extract the image URL.
         const pageUrl = meta.url || "";
         if (isXPageUrl(pageUrl)) {
@@ -1537,7 +1538,7 @@ export function useClipperState() {
               if (lightbox.alt) meta.imageAlt = lightbox.alt;
               if (lightbox.width) meta.imageWidth = lightbox.width;
               if (lightbox.height) meta.imageHeight = lightbox.height;
-              // The lightbox belongs to a publication; the card should link
+              // The lightbox belongs to a publication; the element should link
               // to it rather than to the profile the lightbox opened over.
               let domPostUrl: string | null = null;
               try {
@@ -1545,7 +1546,7 @@ export function useClipperState() {
               } catch {
                 // Optional — ignore
               }
-              const postUrl = pickImageCardUrl({
+              const postUrl = pickImageElementUrl({
                 domPostUrl,
                 pageUrl,
                 srcUrl: "",
@@ -1647,7 +1648,9 @@ export function useClipperState() {
     const movesWhenPressed = destinationMoveRef.current;
     let pageFiles: PageFilesCollection | null = null;
     try {
-    await negotiateWidgetProtocol();
+    // The protocol the widget and the worker share; a Save to the helper
+    // also takes the one it shares with the helper (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+    const widgetProtocol = await negotiateWidgetProtocol();
     const pending = operationRef.current ?? preparedOperationRef.current;
     if (pending) {
       if (pending.terminalResult?.ok || pending.terminalResult?.outcome === "committed") {
@@ -1728,16 +1731,16 @@ export function useClipperState() {
     // helper that has it (Б4, Б12, Б13).
     const collectsFiles = chosenExecutor === "browser" || nativeFeaturesRef.current.includes("browser_files_v1");
 
-    let blockType: string;
+    let frontmatterType: string;
     if (currentType === "content") {
-      blockType = saveMetadata.detectedType === "video" ? "video" : "article";
-    } else if (currentType === "image" || currentType === "screenshot") blockType = "image";
-    else blockType = currentType;
+      frontmatterType = saveMetadata.detectedType === "video" ? "video" : "article";
+    } else if (currentType === "image" || currentType === "screenshot") frontmatterType = "image";
+    else frontmatterType = currentType;
 
     const payload: NativeRequest = {
-      action: "save_block",
+      action: "save_element",
       vault_path: chosenVault,
-      block_type: blockType,
+      frontmatter_type: frontmatterType,
       title: title || null,
       description: null,
       url: capture.sourceUrl || null,
@@ -1861,7 +1864,7 @@ export function useClipperState() {
         };
       }
     } else if (currentType === "image") {
-      // Image block requires a media source. Prefer the curated
+      // An image element requires a media source. Prefer the curated
       // imageToSave (content script picked it from the page's best
       // candidate), fall back to the og:image the preview already
       // shows, otherwise refuse the save to prevent a frontmatter
@@ -1927,12 +1930,12 @@ export function useClipperState() {
       vaultPath: chosenVault,
       // saved_at is the local wall clock without a zone, shared by both
       // executors. A helper that has not declared this form gets no saved_at
-      // and stamps the card itself (К4).
+      // and stamps the element itself (К4).
       payload: baselineSaveRequest(
         chosenExecutor === "browser" || nativeFeaturesRef.current.includes("local_saved_at_v1")
           ? { ...payload, saved_at: localSavedAt() }
           : payload,
-        chosenExecutor === "browser" ? 1 : saveProtocolRef.current ?? 1,
+        chosenExecutor === "browser" ? widgetProtocol : Math.min(widgetProtocol, saveProtocolRef.current ?? SAVE_PROTOCOL_1),
       ),
       attempted: false,
     };
@@ -2090,7 +2093,7 @@ export function useClipperState() {
       && !(connectionChecking && !reconnecting)
       // Mine cannot tell which space the folder is yet: nothing could be
       // saved there until a check clears it (Д2.1).
-      && !(saveMode === "app" && folderStateBlocksSave(nativeFolderState)),
+      && !(saveMode === "app" && folderStateKeepsSaveOff(nativeFolderState)),
     /** Where the clip was made and where Save now puts it, when they differ. */
     destinationNotice,
     /** Access to the folder of the waiting save came back (Е3.7). */

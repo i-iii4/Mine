@@ -2,7 +2,7 @@
 // and of the editor measure them (SPEC_READING_MODE.md, Ч15; SPEC_EDITING.md,
 // Л8.6): placeholder files for the embeds of the picture notes
 // (`fixtures/list-of-images.md`, `fixtures/media-shapes.md`), the box of
-// every picture in the open card's scroll, the gaps the rule gives between
+// every picture in the open element's scroll, the gaps the rule gives between
 // pictures that stand next to each other, and the rows a list item's marker
 // is drawn in, read from the screen (a marker has no box to ask).
 import { PNG } from 'pngjs';
@@ -67,7 +67,7 @@ export async function routePictures(page) {
 
 /**
  * The box of every picture under `root` (`[data-article-body]` or the
- * editor's `.cm-content`) in the open card's scroll, by its name (`shape 3`,
+ * editor's `.cm-content`) in the open element's scroll, by its name (`shape 3`,
  * `image 7`; a name met again gets `#2`), walking the note so the editor
  * draws every part of it and each picture loads. A list item's picture
  * carries its item's box (`item`), where the marker is drawn.

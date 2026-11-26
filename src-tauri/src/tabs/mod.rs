@@ -892,7 +892,7 @@ fn on_window_focused(app: &AppHandle, window_id: &WindowId) {
         return;
     }
     // TRIAL: the window takes the keyboard back from the element menu's panel
-    // (DESIGN_SYSTEM.md, «Меню карточки в отдельном окне: проба»). It is no
+    // (DESIGN_SYSTEM.md, «Меню элемента в отдельном окне: проба»). It is no
     // return to the app: the window stayed the last one, its page kept the
     // keyboard's place, and the disk was not left (В42).
     if crate::menu_panel::focus_returns_from_panel(app, window_id) {

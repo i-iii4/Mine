@@ -901,12 +901,12 @@
     {
       "paths": [
         "scripts/clipper-native-lifecycle.mjs",
-        "scripts/clipper-card-render.mjs"
+        "scripts/clipper-element-render.mjs"
       ],
       "requirement": "SPEC_CLIPPER.md#### Журнал операции Save и базовый протокол",
       "tests": [
         "scripts/clipper-native-lifecycle.mjs",
-        "scripts/clipper-card-render.mjs"
+        "scripts/clipper-element-render.mjs"
       ],
       "command": "test:clipper-native-release"
     },
@@ -921,7 +921,7 @@
         "src/lib/elementLayout.ts",
         "src/test/elements.ts"
       ],
-      "requirement": "SPEC_FRONTEND.md### Видеопрезентация источника карточки",
+      "requirement": "SPEC_FRONTEND.md### Видеопрезентация источника элемента",
       "tests": [
         "src/components/Detail.test.tsx",
         "src/lib/youtubeSource.test.ts",
@@ -948,7 +948,7 @@
         "src-tauri/src/commands/youtube_player.rs",
         "src-tauri/tauri.conf.json"
       ],
-      "requirement": "SPEC_FRONTEND.md### Видеопрезентация источника карточки",
+      "requirement": "SPEC_FRONTEND.md### Видеопрезентация источника элемента",
       "tests": [
         "mine-core/src/domain/video_source.rs",
         "src-tauri/src/storage/index.rs",
@@ -1095,7 +1095,7 @@
         "extension/lib/extensionBuild.js",
         "src/lib/layoutCache.test.ts"
       ],
-      "requirement": "SPEC_GRID_LAYOUT_READINESS.md### Колонка карточки",
+      "requirement": "SPEC_GRID_LAYOUT_READINESS.md### Колонка элемента",
       "tests": [
         "src/lib/elementAspect.test.ts",
         "src/lib/masonryLayout.test.ts",
@@ -1614,7 +1614,7 @@
         "src/lib/selectionRing.test.ts",
         "src/lib/appLayout.ts"
       ],
-      "requirement": "SPEC_ELEMENT_STATES.md#### С8. Подъём карточки при наведении",
+      "requirement": "SPEC_ELEMENT_STATES.md#### С8. Подъём элемента при наведении",
       "tests": [
         "src/components/FeedElement.test.tsx",
         "src/components/ElementHoverMenu.test.tsx",
@@ -1736,7 +1736,7 @@
         "src/components/FeedElement.tsx",
         "src/components/FeedElement.test.tsx"
       ],
-      "requirement": "SPEC_ELEMENT_MEDIA_GEOMETRY.md### Карточка без превью",
+      "requirement": "SPEC_ELEMENT_MEDIA_GEOMETRY.md### Элемент без превью",
       "tests": [
         "src/lib/elementPreviewState.test.ts",
         "src/components/FeedElement.test.tsx"
@@ -1812,7 +1812,7 @@
         "src/components/graph/contracts.ts",
         "src/components/graph/paintElementNode.test.ts"
       ],
-      "requirement": "DESIGN_SYSTEM.md#### Карточка на графе",
+      "requirement": "DESIGN_SYSTEM.md#### Элемент на графе",
       "tests": [
         "src/components/graph/paintElementNode.test.ts",
         "src/components/graph/elementCorner.test.ts"
@@ -2429,7 +2429,7 @@
         "src/components/Detail.test.tsx",
         "src/lib/commands.ts"
       ],
-      "requirement": "SPEC_ELEMENT_ASSOCIATIONS.md### Открытая карточка",
+      "requirement": "SPEC_ELEMENT_ASSOCIATIONS.md### Открытый элемент",
       "tests": [
         "src/components/Detail.test.tsx",
         "src/lib/commands.test.ts"
@@ -3299,7 +3299,7 @@
         "scripts/clipper-extension-payload.test.mjs",
         "scripts/clipper-extension-payload.mjs"
       ],
-      "requirement": "SPEC_GRID_LAYOUT_READINESS.md### Колонка карточки",
+      "requirement": "SPEC_GRID_LAYOUT_READINESS.md### Колонка элемента",
       "tests": [
         "scripts/clipper-extension-payload.test.mjs"
       ],
@@ -3384,7 +3384,7 @@
       "paths": [
         "scripts/graph-view-audit.mjs"
       ],
-      "requirement": "DESIGN_SYSTEM.md#### Карточка на графе",
+      "requirement": "DESIGN_SYSTEM.md#### Элемент на графе",
       "tests": [
         "scripts/graph-view-audit.mjs"
       ],
@@ -3622,7 +3622,7 @@
         "scripts/selection-menu-audit.mjs",
         "scripts/audit-vite.mjs"
       ],
-      "requirement": "SPEC_SEARCH_OVERLAY.md## Search Overlay — поиск по блокам",
+      "requirement": "SPEC_SEARCH_OVERLAY.md## Search Overlay — поиск по элементам",
       "tests": [
         "scripts/selection-menu-audit.mjs"
       ],
@@ -3668,7 +3668,7 @@
         "src/lib/detailLayout.ts",
         "src/lib/detailLayout.test.ts"
       ],
-      "requirement": "SPEC_FRONTEND.md##### Раскладка открытой карточки",
+      "requirement": "SPEC_FRONTEND.md##### Раскладка открытого элемента",
       "tests": [
         "src/lib/detailLayout.test.ts"
       ],
@@ -3992,20 +3992,20 @@
     },
     {
       "paths": [
-        "scripts/card-drag-scroll-audit.mjs"
+        "scripts/element-drag-scroll-audit.mjs"
       ],
-      "requirement": "SPEC_FRONTEND.md##### Лента не прокручивается под перетаскиванием карточки",
+      "requirement": "SPEC_FRONTEND.md##### Лента не прокручивается под перетаскиванием элемента",
       "tests": [
-        "scripts/card-drag-scroll-audit.mjs"
+        "scripts/element-drag-scroll-audit.mjs"
       ],
-      "command": "test:card-drag-scroll"
+      "command": "test:element-drag-scroll"
     },
     {
       "paths": [
         "src/lib/elementPressScroll.ts",
         "src/lib/elementPressScroll.test.tsx"
       ],
-      "requirement": "SPEC_FRONTEND.md##### Лента не прокручивается под перетаскиванием карточки",
+      "requirement": "SPEC_FRONTEND.md##### Лента не прокручивается под перетаскиванием элемента",
       "tests": [
         "src/lib/elementPressScroll.test.tsx"
       ],
@@ -4743,10 +4743,23 @@
     },
     {
       "paths": [
+        "src/lib/noteDownloads.ts",
+        "src/components/ActionFailureNotices.test.tsx"
+      ],
+      "requirement": "SPEC_EDITING.md### Л2. Что редактируется",
+      "tests": [
+        "src/components/editing/NoteEditor.test.tsx",
+        "src/components/reading/TaskCheckbox.test.tsx",
+        "src/components/ActionFailureNotices.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "src/lib/reading/intents.ts",
         "src/lib/reading/intents.test.ts"
       ],
-      "requirement": "SPEC_EDITING.md### Л11. Работа с открытой карточкой",
+      "requirement": "SPEC_EDITING.md### Л11. Работа с открытым элементом",
       "tests": [
         "src/lib/reading/intents.test.ts"
       ],
@@ -4789,7 +4802,7 @@
         "src/components/editing/parityCorpus.test.tsx",
         "src/components/editing/openElement.test.tsx"
       ],
-      "requirement": "SPEC_EDITING.md### Л11. Работа с открытой карточкой",
+      "requirement": "SPEC_EDITING.md### Л11. Работа с открытым элементом",
       "tests": [
         "src/lib/editing/bodyHash.test.ts",
         "src/components/reading/readingIntents.test.ts",
@@ -5303,7 +5316,7 @@
         "src/lib/cubicBezier.ts",
         "src/lib/cubicBezier.test.ts"
       ],
-      "requirement": "SPEC_MOTION_LEVELS.md### Окно карточки и просмотр изображения",
+      "requirement": "SPEC_MOTION_LEVELS.md### Окно элемента и просмотр изображения",
       "tests": [
         "src/lib/poseMotion.test.ts",
         "src/lib/cubicBezier.test.ts"
@@ -5312,13 +5325,13 @@
     },
     {
       "paths": [
-        "scripts/card-peek-motion-audit.mjs"
+        "scripts/element-peek-motion-audit.mjs"
       ],
       "requirement": "SPEC_MOTION_LEVELS.md### Тесты",
       "tests": [
-        "scripts/card-peek-motion-audit.mjs"
+        "scripts/element-peek-motion-audit.mjs"
       ],
-      "command": "test:card-peek-motion"
+      "command": "test:element-peek-motion"
     },
     {
       "paths": [
@@ -5489,7 +5502,7 @@
       "paths": [
         "src/hooks/useNameEdit.test.ts"
       ],
-      "requirement": "SPEC_MOTION_LEVELS.md#### Верхние ряды и полный вид карточки",
+      "requirement": "SPEC_MOTION_LEVELS.md#### Верхние ряды и полный вид элемента",
       "tests": [
         "src/hooks/useNameEdit.test.ts"
       ],
@@ -5558,7 +5571,7 @@
         "src/components/Grid.menuPanel.test.tsx",
         "src/tabbar/settingsMenu.test.ts"
       ],
-      "requirement": "DESIGN_SYSTEM.md#### Меню карточки в отдельном окне: проба",
+      "requirement": "DESIGN_SYSTEM.md#### Меню элемента в отдельном окне: проба",
       "tests": [
         "src/lib/menuSpec.test.ts",
         "src/lib/elementMenuEntries.test.ts",
@@ -5608,7 +5621,7 @@
         "src-tauri/src/commands/menu_panel.rs",
         "src-tauri/tests/menu_panel_window.rs"
       ],
-      "requirement": "DESIGN_SYSTEM.md#### Меню карточки в отдельном окне: проба",
+      "requirement": "DESIGN_SYSTEM.md#### Меню элемента в отдельном окне: проба",
       "tests": [
         "src-tauri/src/menu_panel/mod.rs",
         "src-tauri/src/menu_panel/geometry.rs",
@@ -5626,7 +5639,7 @@
         "menu-panel.html",
         "src/lib/menuSpec.ts"
       ],
-      "requirement": "DESIGN_SYSTEM.md#### Меню карточки в отдельном окне: проба",
+      "requirement": "DESIGN_SYSTEM.md#### Меню элемента в отдельном окне: проба",
       "tests": [
         "scripts/menu-panel-audit.mjs"
       ],
@@ -5669,7 +5682,9 @@
       "paths": [
         "scripts/script-imports.mjs",
         "scripts/script-imports.test.mjs",
-        "scripts/import-arena.ts"
+        "scripts/import-arena.ts",
+        "scripts/seed-vault.ts",
+        "scripts/fetch-link-thumbs.ts"
       ],
       "requirement": "AUDIT_CODE_QUALITY.md### 8. Обман",
       "tests": [
@@ -5717,7 +5732,7 @@
         "src/components/FeedVideoPoster.test.tsx",
         "src/test/pictureDecode.ts"
       ],
-      "requirement": "SPEC_FEED_SCROLL_PERFORMANCE.md### Подготовка картинки карточки",
+      "requirement": "SPEC_FEED_SCROLL_PERFORMANCE.md### Подготовка картинки элемента",
       "tests": [
         "src/hooks/usePreparedPicture.test.tsx",
         "src/components/FeedVideoPoster.test.tsx"
@@ -5751,7 +5766,7 @@
         "scripts/detail-image-geometry-audit.mjs",
         "scripts/audit-vite.mjs"
       ],
-      "requirement": "SPEC_FRONTEND.md##### Раскладка открытой карточки",
+      "requirement": "SPEC_FRONTEND.md##### Раскладка открытого элемента",
       "tests": [
         "scripts/detail-image-geometry-audit.mjs"
       ],
@@ -5780,14 +5795,14 @@
     },
     {
       "paths": [
-        "scripts/card-open-audit.mjs",
+        "scripts/element-open-audit.mjs",
         "src/dev/ElementOpenAuditRoute.tsx"
       ],
       "requirement": "SPEC_READING_MODE.md### Ч14. Проверки",
       "tests": [
-        "scripts/card-open-audit.mjs"
+        "scripts/element-open-audit.mjs"
       ],
-      "command": "test:card-open"
+      "command": "test:element-open"
     },
     {
       "paths": [
@@ -5798,7 +5813,7 @@
         "src/components/grid/feedIndex.ts",
         "src/components/grid/feedIndex.test.ts"
       ],
-      "requirement": "SPEC_GRID.md### Кэш при карточке и продолжение раскладки (15.11.2026)",
+      "requirement": "SPEC_GRID.md### Кэш при элементе и продолжение раскладки (15.11.2026)",
       "tests": [
         "src/components/grid/feedLayout.test.ts",
         "src/components/grid/wordMetrics.test.ts",
@@ -5811,7 +5826,7 @@
         "src/lib/elementTextIdentity.ts",
         "src/lib/elementTextIdentity.test.ts"
       ],
-      "requirement": "SPEC_GRID.md### Кэш при карточке и продолжение раскладки (15.11.2026)",
+      "requirement": "SPEC_GRID.md### Кэш при элементе и продолжение раскладки (15.11.2026)",
       "tests": [
         "src/lib/elementTextIdentity.test.ts"
       ],
@@ -5821,7 +5836,7 @@
       "paths": [
         "src/components/Grid.feedGrowth.test.tsx"
       ],
-      "requirement": "SPEC_GRID.md### Кэш при карточке и продолжение раскладки (15.11.2026)",
+      "requirement": "SPEC_GRID.md### Кэш при элементе и продолжение раскладки (15.11.2026)",
       "tests": [
         "src/components/Grid.feedGrowth.test.tsx"
       ],
@@ -5864,7 +5879,7 @@
       "paths": [
         "src-tauri/src/storage/feed_changes.rs"
       ],
-      "requirement": "SPEC_INTEGRATION.md### Список изменённых карточек",
+      "requirement": "SPEC_INTEGRATION.md### Список изменённых элементов",
       "tests": [
         "src-tauri/src/storage/feed_changes.rs"
       ],
@@ -6280,7 +6295,7 @@
     },
     {
       "paths": [
-        "scripts/editing-card-lists.mjs"
+        "scripts/editing-element-lists.mjs"
       ],
       "requirement": "SPEC_KEYBOARD.md#### Списки элементов открытого элемента",
       "tests": [
@@ -6385,7 +6400,7 @@
         "src/lib/collectionHover.ts",
         "src/lib/collectionHover.test.ts"
       ],
-      "requirement": "SPEC_ELEMENT_STATES.md#### С6. Боковое меню при выделении нескольких карточек",
+      "requirement": "SPEC_ELEMENT_STATES.md#### С6. Боковое меню при выделении нескольких элементов",
       "tests": [
         "src/lib/collectionHover.test.ts"
       ]
@@ -6609,6 +6624,39 @@
       "tests": [
         "scripts/element-naming.test.mjs"
       ]
+    },
+    {
+      "paths": [
+        "extension/popup/lib/legacyNames.ts",
+        "extension/popup/lib/legacyNames.test.ts",
+        "src-tauri/src/native_host_tests/protocol_tests.rs"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН5. Данные на диске, в настройках и в протоколах",
+      "tests": [
+        "extension/popup/lib/legacyNames.test.ts",
+        "src-tauri/src/native_host_tests/protocol_tests.rs"
+      ],
+      "command": "test"
+    },
+    {
+      "paths": [
+        "extension/popup/lib/focusCycle.ts",
+        "extension/popup/lib/focusCycle.test.ts",
+        "extension/popup/lib/normalizeArticleMedia.ts",
+        "extension/popup/lib/resolveContentBody.ts",
+        "extension/popup/lib/resolveContentBody.test.ts",
+        "extension/popup/lib/savedAt.ts",
+        "extension/lib/xLongformArticleExtraction.test.ts"
+      ],
+      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН2. DOM, HTML, React и синтаксические деревья",
+      "tests": [
+        "extension/popup/lib/focusCycle.test.ts",
+        "extension/popup/lib/normalizeArticleMedia.test.ts",
+        "extension/popup/lib/resolveContentBody.test.ts",
+        "extension/popup/lib/savedAt.test.ts",
+        "extension/lib/xLongformArticleExtraction.test.ts"
+      ],
+      "command": "test:frontend"
     }
   ],
   "release": null

@@ -23,9 +23,9 @@
 // - entering editing on the fixture with the editor's part already loaded:
 //   the first frame of the editor, without raw markup;
 // - loading the editor's part of the build;
-// - memory: the open card with its editor holds the document once, not
+// - memory: the open element with its editor holds the document once, not
 //   twice: from 1 MB to 10 MB of prose its heap grows by under 2.5 copies
-//   of the text added, the card's own content text one of them;
+//   of the text added, the element's own content text one of them;
 // - `save_note_body` on a note of 100 KB: the Rust test built optimised as
 //   the app is (`opt-level` 3, the target folder `target/editing-perf`).
 //
@@ -64,13 +64,13 @@ const LIMITS = {
   longFrameMs: 50,
   entryMs: 150,
   chunkLoadMs: 100,
-  /** The card just opened in the editor, before its first edit, holds the
+  /** The element just opened in the editor, before its first edit, holds the
    *  note's text once: the editor's document, whose lines are slices of the
    *  body the session opened with; the save queue keeps the same string. Its
    *  content text is a preview of 400 signs. The half above one is room for
    *  the structures that grow with the text (the document's tree, the
    *  parse). Until 15.11.2026 the limit was 2.5 on the belief that the
-   *  content text was a second copy the card needs: it was the whole cleaned
+   *  content text was a second copy the element needs: it was the whole cleaned
    *  body kept alive under the preview's slice, and the queue kept a third
    *  copy from the file asked on opening (SPEC_EDITING.md, Л14.3). After
    *  the first save the saved text and the document are two copies by
@@ -125,8 +125,8 @@ const KNOWN_EXCEEDANCES = [
     places: ['a cell of the long table'],
     measure: 'typingP95Ms',
     ceilingMs: 90,
-    why: 'a key in a cell of the table of 5000 rows: @lezer/markdown parses the whole table again as one block',
-    waitsFor: 'the user\'s decision on the parser of large blocks (PLAN 50.21, 50.28; SPEC_EDITING.md, Л14, «Исключения»)',
+    why: 'a key in a cell of the table of 5000 rows: @lezer/markdown parses the whole table again as one Markdown block',
+    waitsFor: 'the user\'s decision on the parser of large Markdown blocks (PLAN 50.21, 50.28; SPEC_EDITING.md, Л14, «Исключения»)',
   },
   {
     id: 'И2',
@@ -144,7 +144,7 @@ const KNOWN_EXCEEDANCES = [
     measure: 'typingP95Ms',
     ceilingMs: 45,
     why: 'a key in a paragraph right after a list of 1000 items: @lezer/markdown parses the whole list again',
-    waitsFor: 'the user\'s decision on the parser of large blocks (PLAN 50.28; SPEC_EDITING.md, Л14, «Исключения»)',
+    waitsFor: 'the user\'s decision on the parser of large Markdown blocks (PLAN 50.28; SPEC_EDITING.md, Л14, «Исключения»)',
   },
   {
     id: 'И4',
@@ -421,7 +421,7 @@ async function typeAt(page, cdp, overhead) {
   };
 }
 
-/** Scroll the open card from the top to the bottom and back, a few views a
+/** Scroll the open element from the top to the bottom and back, a few views a
  *  frame: the frames longer than the limit and their scripts, each with
  *  where it stands on the page's clock. */
 async function scrollPass(page, stepViews) {
@@ -566,8 +566,8 @@ async function measureSet(browser, origin, set) {
   };
   await ready();
   const parsedMs = Date.now() - opened;
-  // What the open card with its editor holds, before any edit: the heap
-  // with the card open, then closed. The note's file stays in the made-up
+  // What the open element with its editor holds, before any edit: the heap
+  // with the element open, then closed. The note's file stays in the made-up
   // backend and the reading pipeline's caches in their module: both are in
   // either count.
   let heap = null;
@@ -806,7 +806,7 @@ try {
     // A copy of the text is two bytes a sign: the prose is not Latin-1.
     const copies = (large.editorBytes - small.editorBytes) / ((large.documentChars - small.documentChars) * 2);
     report.memory = { small, large, copies: round(copies) };
-    judge(`memory: what the open card with the editor adds from 1 MB to 10 MB of prose, in copies of the text added (${Math.round(small.editorBytes / 1e6)} MB and ${Math.round(large.editorBytes / 1e6)} MB)`, round(copies), LIMITS.memoryCopies, { unit: 'copies' });
+    judge(`memory: what the open element with the editor adds from 1 MB to 10 MB of prose, in copies of the text added (${Math.round(small.editorBytes / 1e6)} MB and ${Math.round(large.editorBytes / 1e6)} MB)`, round(copies), LIMITS.memoryCopies, { unit: 'copies' });
   }
 
   // Л14.4: the size from which typing does not hold its limit, among prose

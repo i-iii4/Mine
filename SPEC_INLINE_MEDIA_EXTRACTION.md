@@ -20,20 +20,20 @@ SPEC_DEEP_AUDIT.md, Е8.2): интерфейс её не вызывал, мед�
 
 ## Цель
 
-Пользователь может открыть статью в `Detail`, взять конкретное inline-изображение из тела статьи и перетащить его на коллекцию в sidebar. Mine создаёт новый самостоятельный блок в этой коллекции, содержащий только выбранное изображение и метаданные происхождения. Исходная статья не меняется.
+Пользователь может открыть статью в `Detail`, взять конкретное inline-изображение из тела статьи и перетащить его на коллекцию в sidebar. Mine создаёт новый самостоятельный элемент в этой коллекции, содержащий только выбранное изображение и метаданные происхождения. Исходная статья не меняется.
 
-Это не перетаскивание целой карточки. Это отдельное содержимое drag-события для медиа внутри открытой заметки.
+Это не перетаскивание целого элемента. Это отдельное содержимое drag-события для медиа внутри открытой заметки.
 
 ## Продуктовый контракт
 
 ### Пользовательский сценарий
 
-1. Пользователь открывает article-блок в `Detail`.
+1. Пользователь открывает article-элемент в `Detail`.
 2. В теле статьи есть локальное inline-изображение, отрендеренное из `![[name.jpg]]` или legacy `![alt](name.jpg)`.
 3. Пользователь тянет именно изображение.
 4. Пользователь бросает изображение на коллекцию в sidebar.
-5. В целевой коллекции появляется новый image-блок.
-6. Новый блок содержит только это изображение, URL источника из исходной статьи, если он есть, и одностороннюю связь на исходную заметку.
+5. В целевой коллекции появляется новый image-элемент.
+6. Новый элемент содержит только это изображение, URL источника из исходной статьи, если он есть, и одностороннюю связь на исходную заметку.
 7. Исходная статья не получает обратную ссылку и не переписывается.
 
 ### Что не входит в v1
@@ -43,13 +43,13 @@ SPEC_DEEP_AUDIT.md, Е8.2): интерфейс её не вызывал, мед�
 | Удалять изображение из исходной статьи | Нет. Извлечение означает копирование ссылки на медиа, а не перенос |
 | Добавлять backlink в исходную статью | Нет. Связь строго односторонняя |
 | Remote images | Нет. v1 принимает только локальные медиа-ссылки внутри vault |
-| Multi-select media drag | Нет. Одно перетаскивание создаёт один блок |
+| Multi-select media drag | Нет. Одно перетаскивание создаёт один элемент |
 | Video/audio extraction | Не входит в первый срез реализации. Модель данных резервирует `media_kind`, но интерфейс включает только изображения |
 | Drop на `Everything` | Нет. Создание требует конкретной коллекции |
 
 ## Формат файла
 
-### Новый извлечённый блок
+### Новый извлечённый элемент
 
 Пример результата для извлечения `Source Article (image 1).jpg` из статьи `Source Article.md` в коллекцию `Inspiration`:
 
@@ -74,7 +74,7 @@ source: inline-media-extraction
 |---|---:|---|
 | `type` | да | `image` для v1 |
 | `file` | да | Та же локальная media-ссылка, которая была извлечена из исходной статьи |
-| `url` | нет | URL источника, скопированный из исходного блока |
+| `url` | нет | URL источника, скопированный из исходного элемента |
 | `Mine Collections` | да | Целевая коллекция из drop на sidebar как quoted Obsidian wikilink |
 | `Mine Related Notes` | да | Односторонняя связь на исходную заметку как Obsidian wikilink |
 | `Mine Source Media` | да | Исходная media-ссылка внутри исходной заметки |
@@ -91,7 +91,7 @@ source: inline-media-extraction
 
 Без текста статьи, подписи и обратной ссылки отдельным абзацем. Связь с исходной заметкой живёт во frontmatter, поэтому тело остаётся самим извлечённым медиа.
 
-`frontmatter.file` и body wikilink — живые ссылки на существующий media-файл в vault. `Mine Source Media` — строка происхождения: она фиксирует, какая media-ссылка была извлечена при создании блока. Если исходную статью позже переименовали и её собственное семейство медиафайлов получило новые имена, `frontmatter.file` и body wikilink обновляются через общий rename path, а `Mine Source Media` может остаться историческим исходным значением.
+`frontmatter.file` и body wikilink — живые ссылки на существующий media-файл в vault. `Mine Source Media` — строка происхождения: она фиксирует, какая media-ссылка была извлечена при создании элемента. Если исходную статью позже переименовали и её собственное семейство медиафайлов получило новые имена, `frontmatter.file` и body wikilink обновляются через общий rename path, а `Mine Source Media` может остаться историческим исходным значением.
 
 Inline-media extraction follows [SPEC_DISPLAY_TITLE.md](./SPEC_DISPLAY_TITLE.md):
 it does not synthesize `title:` frontmatter from alt text or media stem. Alt
@@ -100,29 +100,29 @@ filename, but neither becomes a generated metadata title.
 
 ## Модель владения
 
-Извлечение копирует ссылку на исходный media-файл, а не сам бинарный файл. Новый блок является самостоятельным `.md`, но не становится владельцем media-файла исходной статьи.
+Извлечение копирует ссылку на исходный media-файл, а не сам бинарный файл. Новый элемент является самостоятельным `.md`, но не становится владельцем media-файла исходной статьи.
 
 Причины:
 
 | Подход | Проблема |
 |---|---|
-| Copy media into new block-owned filename | Создаёт лишний бинарник и ломает пользовательское ожидание: это выглядит как перенос/дубликат медиа, а не извлечение карточки из существующей статьи |
+| Copy media into new element-owned filename | Создаёт лишний бинарник и ломает пользовательское ожидание: это выглядит как перенос/дубликат медиа, а не извлечение элемента из существующей статьи |
 | Reuse source media file | Требует явного lifecycle-контракта, но сохраняет Obsidian-readable структуру и не плодит невидимые копии |
 
 Выбранное поведение:
 
 1. Source file stays in place.
 2. No new media file is copied.
-3. New block `frontmatter.file` and body wikilink both point to the original `media_ref`.
-4. Deleting the new image block deletes only its `.md` and derived artifacts; it must not delete the shared media file.
-5. New block slug generation must avoid `<shared-media-stem>.<ext>` ownership collisions, because legacy primary-media cleanup is slug-based.
-6. Renaming the new image block does not rename the shared media file unless the media is rewritten by a separate source-note rename map.
+3. New element `frontmatter.file` and body wikilink both point to the original `media_ref`.
+4. Deleting the new image element deletes only its `.md` and derived artifacts; it must not delete the shared media file.
+5. New element slug generation must avoid `<shared-media-stem>.<ext>` ownership collisions, because legacy primary-media cleanup is slug-based.
+6. Renaming the new image element does not rename the shared media file unless the media is rewritten by a separate source-note rename map.
 
 ## Контракт связи
 
 ### Односторонняя связь
 
-Извлечённый media-блок указывает на исходную статью. Исходная статья не указывает обратно.
+Извлечённый media-элемент указывает на исходную статью. Исходная статья не указывает обратно.
 
 ```yaml
 Mine Related Notes:
@@ -153,7 +153,7 @@ async extract_inline_media(
     source_slug: String,
     media_ref: String,
     target_collection_ref: String,
-) -> Result<IndexedBlock, InlineMediaExtractError>
+) -> Result<IndexedElement, InlineMediaExtractError>
 ```
 
 ### Параметры
@@ -167,31 +167,31 @@ async extract_inline_media(
 ### Валидация
 
 1. `source_slug` must pass existing filename validation.
-2. Source block must exist and be parseable.
-3. Source block must be `article` or an implicit article. Other source types are rejected in v1.
+2. Source element must exist and be parseable.
+3. Source element must be `article` or an implicit article. Other source types are rejected in v1.
 4. `media_ref` must be a local leaf filename, not absolute, not remote, not containing path separators.
-5. `media_ref` must be present in the source block body according to the same dual-syntax parser used by `SPEC_OBSIDIAN_WIKILINKS.md`.
+5. `media_ref` must be present in the source element body according to the same dual-syntax parser used by `SPEC_OBSIDIAN_WIKILINKS.md`.
 6. Resolved source media path must exist under the vault root.
-7. File extension must be an image extension supported by Mine's image block contract.
+7. File extension must be an image extension supported by Mine's image element contract.
 8. `target_collection_ref` must be a valid collection ref and must not be
    lowercase/kebab-normalized as a tag.
 
 ### Алгоритм создания
 
-1. Read and parse source block.
+1. Read and parse source element.
 2. Verify `media_ref` belongs to source body.
 3. Resolve source media file under vault root.
 4. Generate a readable unique slug from media stem/source context through
    `suggest_slug` and `resolve_unique_slug`, while rejecting candidates whose
    `<slug>.<ext>` path already exists as the shared media file.
 5. Do not copy source media.
-6. Create a new compatibility `type: image` block with fields from `Source
+6. Create a new compatibility `type: image` element with fields from `Source
    Format`, without generated `title:` frontmatter.
 7. Write `.md` with canonical `file: "[[<media_ref>]]"` and empty body, so the
-   derived runtime card kind is `media`.
+   derived runtime element kind is `media`.
 8. Generate thumbnail from the existing referenced media file.
-9. Index block, including `Mine Collections`, `Mine Related Notes`, media dimensions and preview manifest.
-10. Emit `block:added` and `thumb:updated` through existing event paths.
+9. Index element, including `Mine Collections`, `Mine Related Notes`, media dimensions and preview manifest.
+10. Emit `element:added` and `thumb:updated` through existing event paths.
 11. Return `IndexedElement` for immediate UI update.
 
 ### Ошибки
@@ -202,7 +202,7 @@ async extract_inline_media(
 enum InlineMediaExtractError {
     NoVault,
     SourceNotFound { source_slug: String },
-    SourceNotArticle { source_slug: String, block_type: String },
+    SourceNotArticle { source_slug: String, frontmatter_type: String },
     InvalidMediaRef { reason: String },
     MediaNotReferenced { media_ref: String, source_slug: String },
     MediaNotFound { media_ref: String },
@@ -224,7 +224,7 @@ enum InlineMediaExtractError {
 
 ### Drag payload
 
-Существующее перетаскивание карточек использует `type: "block"`. Извлечение inline-медиа добавляет отдельный payload:
+Существующее перетаскивание элементов использует `type: "element"`. Извлечение inline-медиа добавляет отдельный payload:
 
 ```ts
 type InlineMediaDragPayload = {
@@ -239,7 +239,7 @@ type InlineMediaDragPayload = {
 
 1. `type: "inline_media"` never falls through to `handleElementDrop`.
 2. `id` uses a stable prefix, for example `inline-media:<sourceSlug>:<mediaRef>`.
-3. Drag overlay previews the image itself, not the source article card.
+3. Drag overlay previews the image itself, not the source article element.
 4. Native browser image drag must be disabled on the rendered `<img>` to avoid conflicting drag ghosts.
 5. Keyboard navigation in Detail remains unchanged.
 
@@ -264,23 +264,23 @@ Remote-изображения рендерятся как обычно, но н�
 
 | Active payload | Drop target | Поведение |
 |---|---|---|
-| `block` | `collection:<ref>` | Existing connect-to-collection path |
+| `element` | `collection:<ref>` | Existing connect-to-collection path |
 | `inline_media` | `collection:<ref>` | New `extract_inline_media` command |
 | `inline_media` | anything else | No-op |
 | `collection:<ref>` | `collection:<ref>` | Existing reorder path |
 
 После успешного извлечения:
 
-1. Backend emits `block:added` and `thumb:updated`.
+1. Backend emits `element:added` and `thumb:updated`.
 2. Frontend relies on the existing event-driven refresh path for grid, sidebar counts and previews; it must not force a full `reloadAllSnapshots()` from the drop handler.
-3. If current route equals target collection, the new block appears in the current grid after the immediate event refresh.
+3. If current route equals target collection, the new element appears in the current grid after the immediate event refresh.
 4. Detail remains open on the source article.
 5. The source article's selected collections and body are unchanged.
 6. User-initiated extraction clears the default debounce and schedules this refresh immediately. The 2-second coalescing window is for watcher/background events, not for a direct drop interaction.
 
 ## Изменения бэкенда
 
-### domain/block
+### domain/element
 
 Extend `Frontmatter` with Mine-owned related-note fields:
 
@@ -307,22 +307,22 @@ source_media: Option<String>,
 
 Связанные заметки индексируются явно:
 
-1. Add `related_notes TEXT` JSON column to `blocks`.
+1. Add `related_notes TEXT` JSON column to `elements`.
 2. Populate `IndexedElement.related_notes` from this JSON.
 3. Insert related-note targets into `wikilinks` together with body wikilinks.
 4. `list_grid_elements` does not need `related_notes` in `LightElement`.
 
-### commands/blocks
+### commands/elements
 
-Добавить `extract_inline_media` рядом с `create_element`, потому что операции нужны валидация исходного блока и metadata связи. Не перегружать `create_element`: его текущий контракт — общий импорт файла.
+Добавить `extract_inline_media` рядом с `create_element`, потому что операции нужны валидация исходного элемента и metadata связи. Не перегружать `create_element`: его текущий контракт — общий импорт файла.
 
 Команда должна быть async на IPC boundary и выполнять parse/write/thumbnail/index в blocking worker с короткоживущим SQLite connection. Она не должна держать `AppState.vault_state` mutex во время filesystem/thumbnail работы: из shared state берётся только `VaultLayout`, затем работа продолжается вне UI-facing command path.
 
-Sidebar drop targets use the same hover contract for card drags and inline-media drags: `TagNavItem` disables `content-visibility` during any collection-drop drag and shows the same `isOver` ring for both payload types.
+Sidebar drop targets use the same hover contract for element drags and inline-media drags: `TagNavItem` disables `content-visibility` during any collection-drop drag and shows the same `isOver` ring for both payload types.
 
 ## Совместимость с Obsidian
 
-Извлечённый блок должен быть полезен как обычный Markdown-файл:
+Извлечённый элемент должен быть полезен как обычный Markdown-файл:
 
 1. Obsidian properties show `file` as a wikilink to the extracted image.
 2. Obsidian properties show `Mine Related Notes` as a link to the source note.
@@ -336,10 +336,10 @@ Sidebar drop targets use the same hover contract for card drags and inline-media
 
 | Область | Сценарии |
 |---|---|
-| `domain/block` | parse/serialize `Mine Related Notes`, raw slug input, wikilink input, malformed list |
-| `storage/index` | related notes stored on block, inserted into `wikilinks`, returned by `get_element` |
-| `commands/blocks` | successful image extraction, source article untouched, shared media reference, no copied media file, delete extracted block leaves shared media, related notes, unsupported remote media, missing media, non-referenced media |
-| rename | in-app rename source note rewrites `Mine Related Notes` in extracted block |
+| `domain/element` | parse/serialize `Mine Related Notes`, raw slug input, wikilink input, malformed list |
+| `storage/index` | related notes stored on element, inserted into `wikilinks`, returned by `get_element` |
+| `commands/elements` | successful image extraction, source article untouched, shared media reference, no copied media file, delete extracted element leaves shared media, related notes, unsupported remote media, missing media, non-referenced media |
+| rename | in-app rename source note rewrites `Mine Related Notes` in extracted element |
 
 ### Frontend tests
 
@@ -347,7 +347,7 @@ Sidebar drop targets use the same hover contract for card drags and inline-media
 |---|---|
 | `Detail` | local article image receives `inline_media` drag payload |
 | `Detail` | remote image is not draggable for extraction |
-| `App` drag end | `inline_media` dropped on collection calls `extractInlineMedia`, not the card connect path |
+| `App` drag end | `inline_media` dropped on collection calls `extractInlineMedia`, not the element connect path |
 | `App` drag end | source Detail remains open after successful extraction |
 | `MetadataPanel` | `RELATED NOTES` renders links for related slugs |
 
@@ -355,25 +355,25 @@ Sidebar drop targets use the same hover contract for card drags and inline-media
 
 1. Open article with local inline image.
 2. Drag image to a sidebar collection.
-3. Verify new card appears in that collection.
-4. Open new card and verify it displays the same image file as the source article.
+3. Verify new element appears in that collection.
+4. Open new element and verify it displays the same image file as the source article.
 5. Open new `.md` in Obsidian and verify body is empty and `file` is a
    wikilink to the media.
 6. Verify frontmatter contains `Mine Related Notes` with source wikilink.
 7. Verify original article file is byte-for-byte unchanged.
-8. Rename source article in Mine and verify extracted block's `Mine Related Notes` updates.
+8. Rename source article in Mine and verify extracted element's `Mine Related Notes` updates.
 
 ## Критерии приёмки
 
-- [ ] Local inline image in Detail can be dragged independently from the source article block.
-- [ ] Dropping on sidebar collection creates a new image block in that collection.
+- [ ] Local inline image in Detail can be dragged independently from the source article element.
+- [ ] Dropping on sidebar collection creates a new image element in that collection.
 - [ ] New block references the same media file as the source article; no copied media file is created.
-- [ ] New block body is empty.
-- [ ] New block `file` frontmatter is `[[source-media-ref]]`.
-- [ ] New block frontmatter contains source URL if available.
-- [ ] New block frontmatter contains one-way `Mine Related Notes` link to source article.
+- [ ] New element body is empty.
+- [ ] New element `file` frontmatter is `[[source-media-ref]]`.
+- [ ] New element frontmatter contains source URL if available.
+- [ ] New element frontmatter contains one-way `Mine Related Notes` link to source article.
 - [ ] Source article `.md` is not modified.
-- [ ] Existing block drag-to-collection still works unchanged.
+- [ ] Existing element drag-to-collection still works unchanged.
 - [ ] Existing collection reorder still works unchanged.
 - [ ] Unsupported remote or missing media fails without closing Detail.
 

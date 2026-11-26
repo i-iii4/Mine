@@ -113,7 +113,7 @@ function nonBackgroundRatio(buffer) {
   return sampled > 0 ? 1 - dominant / sampled : 0;
 }
 
-function findAuditCardPixel(buffer) {
+function findAuditElementPixel(buffer) {
   const png = PNG.sync.read(buffer);
   for (let y = 0; y < png.height; y += 1) {
     for (let x = 0; x < png.width; x += 1) {
@@ -135,7 +135,7 @@ function changedPixels(beforeBuffer, afterBuffer, maskBuffer) {
   const mask = PNG.sync.read(maskBuffer);
   if (before.width !== after.width || before.height !== after.height
     || before.width !== mask.width || before.height !== mask.height) {
-    throw new Error("Card hover changed the canvas dimensions");
+    throw new Error("Element hover changed the canvas dimensions");
   }
   let changed = 0;
   let outsideOutline = 0;
@@ -338,10 +338,10 @@ async function waitForGraphRest(page, canvas) {
   }
 }
 
-async function installCardHoverProbe(canvas, target) {
-  // Trace the card's real edge, not its hover paint: the stroke the card
+async function installElementHoverProbe(canvas, target) {
+  // Trace the element's real edge, not its hover paint: the stroke the element
   // draws right after its picture, the buttons' 0.5 CSS px edge inside the
-  // thumbnail's clipping path (DESIGN_SYSTEM.md, «Карточка на графе»; user's
+  // thumbnail's clipping path (DESIGN_SYSTEM.md, «Элемент на графе»; user's
   // decision of 22.10.2026). The only permitted pixel changes are that
   // stroke. This catches enlargement, inner-image changes and changes to
   // other nodes without allowing an arbitrary percentage of the canvas to
@@ -354,7 +354,7 @@ async function installCardHoverProbe(canvas, target) {
     const maskContext = mask.getContext("2d");
     const colorProbe = document.createElement("span");
     colorProbe.className = "bg-chrome";
-    // Every card carries the buttons' edge at rest, a step and a half of the
+    // Every element carries the buttons' edge at rest, a step and a half of the
     // quiet line off its face `--chrome`, and the pointer works it out from
     // the face with the state layer (SPEC_COLOR_RULES.md, К10): the rest
     // edge on the same path is allowed, only the lit one counts.
@@ -375,7 +375,7 @@ async function installCardHoverProbe(canvas, target) {
       context[name] = wrapper(context[name]);
     };
     let commands = [];
-    // The audit card's picture is drawn and its edge comes next.
+    // The audit element's picture is drawn and its edge comes next.
     let edgeNext = false;
     const probe = { strokes: 0, errors: [], finish: null };
     replace("beginPath", (original) => function (...args) {
@@ -433,19 +433,19 @@ async function installCardHoverProbe(canvas, target) {
   }, target);
 }
 
-async function verifyCardHoverOutline(page) {
+async function verifyElementHoverOutline(page) {
   const canvas = page.locator("[data-graph-view] canvas").first();
   await waitForGraphRest(page, canvas);
   const box = await canvas.boundingBox();
   if (!box) throw new Error("Graph canvas has no bounding box for hover verification");
   const before = await canvasScreenshot(page);
-  const target = findAuditCardPixel(before);
+  const target = findAuditElementPixel(before);
   if (!target) throw new Error("Could not locate the red audit thumbnail in graph pixels");
-  await installCardHoverProbe(canvas, target);
+  await installElementHoverProbe(canvas, target);
   let probe;
   let after;
   try {
-    // The pointer's own step onto the card: a report at another point. A node
+    // The pointer's own step onto the element: a report at another point. A node
     // with no step under the pointer answers nothing (SPEC_ELEMENT_STATES.md, С7.5).
     await page.mouse.move(box.x + target.x - 1, box.y + target.y);
     await page.mouse.move(box.x + target.x, box.y + target.y);
@@ -456,14 +456,14 @@ async function verifyCardHoverOutline(page) {
   }
   if (!probe) throw new Error("Graph route reloaded during hover verification");
   if (probe.strokes === 0 || probe.errors.length > 0) {
-    throw new Error(`Card hover must work out its 0.5px edge: ${JSON.stringify({
+    throw new Error(`Element hover must work out its 0.5px edge: ${JSON.stringify({
       strokes: probe.strokes, errors: probe.errors,
     })}`);
   }
   const mask = Buffer.from(probe.mask.split(",", 2)[1], "base64");
   const changed = changedPixels(before, after, mask);
   if (changed.ratio === 0 || changed.outsideOutline !== 0) {
-    throw new Error(`Card hover changed outside its 0.5px edge: ${JSON.stringify(changed)}`);
+    throw new Error(`Element hover changed outside its 0.5px edge: ${JSON.stringify(changed)}`);
   }
   await page.mouse.move(box.x + 8, box.y + 8);
   return changed.ratio;
@@ -512,18 +512,18 @@ async function waitForCanvasPixel(page, point, wanted, tolerance) {
 
 async function verifyCollectionHoverDimming(page) {
   // SPEC_GRAPH_VIEW.md, «Приглушение при наведении на коллекцию». The red
-  // audit thumbnail is a Research card (GraphAuditRoute: card i is in
+  // audit thumbnail is a Research element (GraphAuditRoute: element i is in
   // collection i % 6 and draws audit-(i % 6).svg). Resting on Design must dim
-  // that pixel to the card drawn at the colour law's graph context share
+  // that pixel to the element drawn at the colour law's graph context share
   // (`GRAPH_CONTEXT_OPACITY`) over the canvas, once the hover intent engine
   // has answered; moving on to Research must leave it as it was; leaving
-  // must bring it back. That card hover dims nothing is the zero-change check
-  // of verifyCardHoverOutline.
+  // must bring it back. That element hover dims nothing is the zero-change check
+  // of verifyElementHoverOutline.
   const canvas = page.locator("[data-graph-view] canvas").first();
   const box = await canvas.boundingBox();
   if (!box) throw new Error("Graph canvas has no bounding box for collection hover");
   const before = await canvasScreenshot(page);
-  const target = findAuditCardPixel(before);
+  const target = findAuditElementPixel(before);
   if (!target) throw new Error("Could not locate the red audit thumbnail for collection hover");
   const labels = await page.evaluate(() => window.__MINE_GRAPH_LABELS__ ?? {});
   const design = labels.Design;
@@ -572,10 +572,10 @@ async function verifyCollectionHoverDimming(page) {
     .every((channel, index) => Math.abs(actual[index] - channel) <= tolerance);
   const report = { target, original, dimmed, dimmedTarget, lit, restored, opacity: expected.opacity };
   if (Math.abs(dimmed[0] - original[0]) < 20 || !near(dimmed, dimmedTarget, 4)) {
-    throw new Error(`Resting on Design must dim a Research card to GRAPH_CONTEXT_OPACITY: ${JSON.stringify(report)}`);
+    throw new Error(`Resting on Design must dim a Research element to GRAPH_CONTEXT_OPACITY: ${JSON.stringify(report)}`);
   }
   if (!near(lit, original.slice(0, 3), 2)) {
-    throw new Error(`Moving on to Research must leave its own card as it was: ${JSON.stringify(report)}`);
+    throw new Error(`Moving on to Research must leave its own element as it was: ${JSON.stringify(report)}`);
   }
   if (!near(restored, original.slice(0, 3), 2)) {
     throw new Error(`Leaving the collection must bring the graph back: ${JSON.stringify(report)}`);
@@ -616,7 +616,7 @@ async function switchExtraLinks(page, shown) {
 async function verifyLinkSwitchKeepsLayout(page) {
   // SPEC_GRAPH_VIEW.md, «Панель графа», ГП4: switching the extra kinds of
   // link off and on takes their dashed lines away and brings them back, and
-  // leaves every card and pill where it was. The new lines are drawn in a
+  // leaves every element and pill where it was. The new lines are drawn in a
   // frame or two; a restarted simulation would redraw for seconds and move
   // the pictures.
   const atRest = await waitForCanvasAtRest(page);
@@ -1068,7 +1068,7 @@ async function runTheme(browser, theme) {
   await assertControlsFit(page, `${theme} desktop`);
   await installFrameProbe(page);
   const hoverChangedRatio = theme === "dark"
-    ? await verifyCardHoverOutline(page)
+    ? await verifyElementHoverOutline(page)
     : null;
   const collectionHoverDimming = theme === "dark"
     ? await verifyCollectionHoverDimming(page)
@@ -1156,8 +1156,8 @@ async function runTheme(browser, theme) {
  *  for the dev route (installAuditTauriMocks). */
 function graphAssetAddress(path) {
   if (path.startsWith("/feed-scroll-audit/")) return path;
-  const card = path.match(/\/graph-audit\/thumbs\/graph-element-(\d+)(?:\.(?:micro|zoom|preview-\d+))?\.jpg$/);
-  return card ? `/feed-scroll-audit/audit-${Number(card[1]) % 6}.svg` : null;
+  const match = path.match(/\/graph-audit\/thumbs\/graph-element-(\d+)(?:\.(?:micro|zoom|preview-\d+))?\.jpg$/);
+  return match ? `/feed-scroll-audit/audit-${Number(match[1]) % 6}.svg` : null;
 }
 
 const served = GIVEN_AUDIT_URL ? null : await serveProductionPage({

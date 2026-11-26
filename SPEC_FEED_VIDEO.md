@@ -14,13 +14,13 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 - preview-only
 - никогда не монтирует `<video>`
-- multi-media cards показывают только preview assets / posters / play badge
+- multi-media elements показывают только preview assets / posters / play badge
 
 ### 2. Feed autoplay surface
 
 - узкое исключение поверх preview-first feed
 - разрешён только для:
-  - dedicated `video` blocks
+  - dedicated `video` elements
   - single-video `article` / `social` previews
 - источник истины для eligibility — только `feed_playback`
 
@@ -47,7 +47,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 - `tiles`
 - `overflow_count`
 - `preview_width` / `preview_height` — геометрия артефакта, которую записывает
-  генератор превью; из неё раскладывается карточка
+  генератор превью; из неё раскладывается элемент
 - `width` / `height` — геометрия источника; из неё считаются пиксельные бюджеты
   autoplay
 
@@ -55,7 +55,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 ### `feed_playback`
 
-Новый nullable internal field в indexed/light block:
+Новый nullable internal field в indexed/light element:
 
 ```ts
 type FeedPlaybackDescriptor = {
@@ -107,7 +107,7 @@ type FeedPlaybackDescriptor = {
   - любая ошибка direct у heavy => сразу `failed_poster_only`; восстановление
     идёт через memory-free retry (переигрывание с `loading_direct`), не через blob
   - direct-loading не обрывается по короткому таймеру: heavy clip может дождаться
-    первого playable frame, пока карточка остаётся active playback candidate
+    первого playable frame, пока элемент остаётся active playback candidate
 
 ### Policy thresholds v1
 
@@ -125,7 +125,7 @@ type FeedPlaybackDescriptor = {
     потолок нужен, чтобы `<video src>` к dataless multi-gigabyte iCloud-файлу не
     форсил полную загрузку ради проскролла
 - above hard limits (пиксельные лимиты или source bytes > 512 MiB) =>
-  `feed_playback = null`: карточка остаётся poster-only в ленте, играбелен только в
+  `feed_playback = null`: элемент остаётся poster-only в ленте, играбелен только в
   Detail
 
 Все пороги этого раздела — утверждения об **исходном файле**, а не о превью.
@@ -143,9 +143,9 @@ specta — см. [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md
 (браузер декодирует standard в ленте, а размер кадра мог бы оказаться 4K/8K) и
 падает в `heavy` — прямой стрим с диска с bounded memory, а не standard.
 
-### Allowed block cases
+### Allowed element cases
 
-- dedicated `video` block с локальным `media_file`
+- dedicated `video` element с локальным `media_file`
 - `article` / `social` с `preview_manifest.kind = video_poster` и ровно одним video tile
 
 ### Poster requirement
@@ -173,12 +173,12 @@ Autoplay semantics в descriptor не кодируются.
 - video tiles рендерятся как preview/poster image + play badge
 - fallback к source media допустим только для image tiles, не для video tiles
 
-### Dedicated / single-video cards
+### Dedicated / single-video elements
 
 - autoplay возможен только через `FeedVideoSurface`
-- при `feed_playback == null` карточка показывает poster-only preview
+- при `feed_playback == null` элемент показывает poster-only preview
 - `PlayBadge` показывается только для poster/preview states и не остаётся поверх уже autoplay-playing surface
-- карточка принимает форму постера в пределах от 1:2 до 2:1, а не жёсткую
+- элемент принимает форму постера в пределах от 1:2 до 2:1, а не жёсткую
   рамку 16:9; поверхность, высота в раскладке и конверт автовоспроизведения
   читают одну пропорцию ([SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md),
   решение пользователя 30.09.2026)
@@ -235,7 +235,7 @@ Autoplay semantics в descriptor не кодируются.
 
 ## Poster contract
 
-Single-video feed cards используют единый poster contract независимо от autoplay state.
+Single-video feed elements используют единый poster contract независимо от autoplay state.
 
 ### Poster candidate order
 
@@ -244,23 +244,23 @@ Poster source резолвится в таком порядке:
 1. `feed_playback.poster_preview_path`
 2. `preview_manifest.primary_preview_path`
 3. tile-level `previewPath` у primary video tile
-4. block-level thumb `<slug>.jpg`
+4. element-level thumb `<slug>.jpg`
 
 ### Runtime behavior
 
 - `FeedVideoSurface` и poster-only branches обязаны использовать один и тот же candidate chain
 - dedicated `video`, single-video `article` и single-video `social` не имеют отдельных poster source-of-truth
-- autoplay ineligible / delayed / disabled card остаётся visual-video-card с постером и `PlayBadge`
+- autoplay ineligible / delayed / disabled element остаётся visual-video-element с постером и `PlayBadge`
 - `FeedVideoSurface` сам рендерит `PlayBadge` во всех фазах с видимым постером
   (`poster`, `loading_direct`, `loading_blob`, `failed_poster_only`) и убирает
   его только над реально играющей поверхностью; разрыв, при котором
   `failed_poster_only` оставался без бейджа, закрыт
-- при `img` load failure runtime пробует следующий candidate, а не схлопывается сразу в blank/black card
+- при `img` load failure runtime пробует следующий candidate, а не схлопывается сразу в blank/black element
 - inline video tiles не должны полагаться на derived `video-stem.jpg`, если
-  backend не создал такой asset; tile UI обязан fallback'иться на block-level
+  backend не создал такой asset; tile UI обязан fallback'иться на element-level
   poster
 - если article/social body начинается с local video, а позже содержит images,
-  block-level poster и Phase 2 upgrade source выбираются из первого video, а
+  element-level poster и Phase 2 upgrade source выбираются из первого video, а
   не из более поздней картинки
 
 ## Remaining architectural direction
@@ -288,11 +288,11 @@ Poster source резолвится в таком порядке:
 
 ### Selection rule
 
-- карточка должна быть committed
-- карточка должна иметь валидный `feed_playback`
-- playback surface карточки должна быть покрыта expanded autoplay window минимум на `50%`
-- `standard` cards autoplay'ят все, если проходят visibility threshold
-- из `heavy` cards активны до `FEED_HEAVY_MAX_ACTIVE` (= 2):
+- элемент должен быть committed
+- элемент должен иметь валидный `feed_playback`
+- playback surface элемента должна быть покрыта expanded autoplay window минимум на `50%`
+- `standard` elements autoplay'ят все, если проходят visibility threshold
+- из `heavy` elements активны до `FEED_HEAVY_MAX_ACTIVE` (= 2):
   - отбор по видимой доле поверхности с детерминированным total tie-break:
     `inViewport` → viewport-доля → window-доля → верхний раньше (меньший `top`) →
     расстояние до центра → `slug`; финальный slug-tie-break делает порядок
@@ -310,12 +310,12 @@ Poster source резолвится в таком порядке:
 
 - autoplay может стартовать до фактического входа playback surface в viewport
 - autoplay может продолжаться после фактического выхода playback surface из viewport
-- симметричное expanded autoplay window в `50%` высоты экрана даёт poster→video transition заранее и убирает визуальный скачок в момент появления карточки на экране
+- симметричное expanded autoplay window в `50%` высоты экрана даёт poster→video transition заранее и убирает визуальный скачок в момент появления элемента на экране
 
 ### Loss of eligibility
 
 - при потере active status за пределами expanded autoplay window autoplay surface unmount’ится
-- карточка возвращается к poster-only preview
+- элемент возвращается к poster-only preview
 
 ## Out of scope
 

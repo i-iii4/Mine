@@ -85,7 +85,7 @@ describe("popup runtime transport", () => {
       let answer: (response: unknown) => void = () => {};
       (globalThis as Record<string, unknown>).chrome = { runtime: { sendMessage: (_message: unknown, callback: typeof answer) => { answer = callback; } } };
       const settled = vi.fn();
-      const response = sendToNative({ action: "save_block" }).then(settled);
+      const response = sendToNative({ action: "save_element" }).then(settled);
       await vi.advanceTimersByTimeAsync(30 * 60_000);
       expect(settled).not.toHaveBeenCalled();
       answer({ ok: true, outcome: "committed" });

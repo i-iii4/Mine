@@ -1,5 +1,5 @@
-// The stand of the element opening check (`bun run test:card-open`,
-// scripts/card-open-audit.mjs; SPEC_READING_MODE.md, Ч0.5): one element of the
+// The stand of the element opening check (`bun run test:element-open`,
+// scripts/element-open-audit.mjs; SPEC_READING_MODE.md, Ч0.5): one element of the
 // feed, a light element with the start of an article of 100 KB, and the open
 // element as the app draws it, `DetailView` under a Suspense boundary, loaded
 // ahead of the first opening the way the app loads it (`useDetailPreload`,

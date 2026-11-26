@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Seed a vault with test blocks of all types for UI testing.
+// Seed a vault with test elements of all types for UI testing.
 // Usage: bun run scripts/seed-vault.ts <vault_path>
 
 import { writeFileSync, mkdirSync } from "fs";
@@ -7,7 +7,7 @@ import { join } from "path";
 
 const VAULT = process.argv[2] || "/Users/i_iii/Desktop/Тест";
 
-interface TestBlock {
+interface TestElement {
   slug: string;
   type: string;
   title: string;
@@ -21,7 +21,7 @@ interface TestBlock {
   height?: number;
 }
 
-const BLOCKS: TestBlock[] = [
+const ELEMENTS: TestElement[] = [
   // Links
   { slug: "stripe-homepage", type: "link", title: "Stripe — Financial Infrastructure", tags: ["web-design", "fintech"], url: "https://stripe.com", description: "Financial infrastructure for the internet" },
   { slug: "linear-app", type: "link", title: "Linear — Plan and build products", tags: ["web-design", "tools"], url: "https://linear.app", description: "Streamline software projects, sprints, tasks, and bug tracking" },
@@ -36,7 +36,7 @@ const BLOCKS: TestBlock[] = [
   { slug: "local-first-software", type: "article", title: "Local-first software: You own your data", tags: ["programming", "architecture"], url: "https://www.inkandswitch.com/local-first/", author: "Ink & Switch", body: "Cloud apps like Google Docs and Trello are popular because they enable real-time collaboration with colleagues, and they make it easy for us to access our work from all of our devices.\n\nHowever, by centralizing data storage on servers, cloud apps also take away ownership and agency from users. If a service shuts down, the software stops functioning, and data created with that software is lost.\n\nIn this article we propose local-first software: a set of principles for software that enables both collaboration and ownership for users." },
   { slug: "crdt-explained", type: "article", title: "An introduction to CRDTs", tags: ["programming", "distributed-systems"], author: "Lars Hupel", body: "CRDTs (Conflict-free Replicated Data Types) are data structures that can be replicated across multiple computers in a network. They have a mathematically proven property: replicas can be updated independently and concurrently without coordination between the replicas, and it is always mathematically possible to resolve inconsistencies." },
   { slug: "tauri-vs-electron", type: "article", title: "Tauri vs Electron: a comparison", tags: ["programming", "tools"], body: "Tauri applications are built with a Rust backend and use the operating system's native WebView for rendering. This means significantly smaller bundle sizes (3-6 MB vs 150+ MB), lower memory usage, and better performance.\n\nElectron bundles Chromium, which provides consistent rendering across platforms but at a significant cost in terms of size and resources.\n\nFor macOS-first applications, Tauri is the clear winner." },
-  { slug: "design-systems-guide", type: "article", title: "Building a design system from scratch", tags: ["web-design", "typography"], author: "Nathan Curtis", body: "A design system is a collection of reusable components, guided by clear standards, that can be assembled together to build any number of applications.\n\nStart with tokens: colors, spacing, typography. Then build atoms: buttons, inputs, labels. Molecules come next: search bars, cards, navigation items. Finally, organisms: headers, footers, complex forms.\n\nThe key is consistency and documentation." },
+  { slug: "design-systems-guide", type: "article", title: "Building a design system from scratch", tags: ["web-design", "typography"], author: "Nathan Curtis", body: "A design system is a collection of reusable components, guided by clear standards, that can be assembled together to build any number of applications.\n\nStart with tokens: colors, spacing, typography. Then build atoms: buttons, inputs, labels. Molecules come next: search bars, elements, navigation items. Finally, organisms: headers, footers, complex forms.\n\nThe key is consistency and documentation." },
   { slug: "brutalist-web-design", type: "article", title: "Brutalist Web Design", tags: ["web-design", "architecture"], url: "https://brutalistwebdesign.com", body: "Raw content true to its construction. Websites that offer no apologies for lack of visual polish or design sophistication.\n\nBrutalist web design challenges the expectation that websites should conform to established visual standards." },
 
   // Images (we create colored SVG placeholders)
@@ -68,16 +68,16 @@ function createColorSvg(width: number, height: number, hue: number): string {
 </svg>`;
 }
 
-function buildFrontmatter(block: TestBlock): string {
+function buildFrontmatter(element: TestElement): string {
   const lines = ["---"];
   lines.push(`type: ${block.type}`);
-  if (block.title) lines.push(`title: ${block.title}`);
-  if (block.description) lines.push(`description: ${block.description}`);
-  if (block.url) lines.push(`url: ${block.url}`);
-  if (block.file) lines.push(`file: ${block.file}`);
-  if (block.author) lines.push(`author: ${block.author}`);
-  if (block.width) lines.push(`width: ${block.width}`);
-  if (block.height) lines.push(`height: ${block.height}`);
+  if (element.title) lines.push(`title: ${block.title}`);
+  if (element.description) lines.push(`description: ${block.description}`);
+  if (element.url) lines.push(`url: ${block.url}`);
+  if (element.file) lines.push(`file: ${block.file}`);
+  if (element.author) lines.push(`author: ${block.author}`);
+  if (element.width) lines.push(`width: ${block.width}`);
+  if (element.height) lines.push(`height: ${block.height}`);
   lines.push(`tags: [${block.tags.join(", ")}]`);
   lines.push(`saved_at: ${new Date(Date.now() - Math.random() * 30 * 86400000).toISOString().replace(/\.\d+Z$/, "Z")}`);
   lines.push(`source: seed-script`);
@@ -90,34 +90,34 @@ function main() {
   mkdirSync(join(VAULT, ".arena", "cache", "thumbs"), { recursive: true });
 
   let imageIdx = 0;
-  for (const block of BLOCKS) {
+  for (const element of ELEMENTS) {
     // Write .md
     const fm = buildFrontmatter({
-      ...block,
-      file: block.type === "image" ? `${block.slug}.svg` :
-            block.type === "file" ? `${block.slug}.pdf` :
-            block.file,
+      ...element,
+      file: element.type === "image" ? `${element.slug}.svg` :
+            element.type === "file" ? `${element.slug}.pdf` :
+            element.file,
     });
-    const body = block.body ? `\n${block.body}\n` : "\n";
-    writeFileSync(join(VAULT, `${block.slug}.md`), fm + body);
+    const body = element.body ? `\n${element.body}\n` : "\n";
+    writeFileSync(join(VAULT, `${element.slug}.md`), fm + body);
 
     // Create placeholder media for images
-    if (block.type === "image" && block.width && block.height) {
+    if (element.type === "image" && element.width && element.height) {
       const hue = (imageIdx * 47) % 360;
-      const svg = createColorSvg(block.width, block.height, hue);
-      writeFileSync(join(VAULT, `${block.slug}.svg`), svg);
+      const svg = createColorSvg(element.width, element.height, hue);
+      writeFileSync(join(VAULT, `${element.slug}.svg`), svg);
       imageIdx++;
     }
 
     // Create placeholder for files
-    if (block.type === "file") {
-      writeFileSync(join(VAULT, `${block.slug}.pdf`), `%PDF-1.4 placeholder for ${block.title}`);
+    if (element.type === "file") {
+      writeFileSync(join(VAULT, `${element.slug}.pdf`), `%PDF-1.4 placeholder for ${element.title}`);
     }
 
-    console.log(`  ${block.type.padEnd(7)} ${block.slug}`);
+    console.log(`  ${element.type.padEnd(7)} ${element.slug}`);
   }
 
-  console.log(`\nDone! Created ${BLOCKS.length} blocks in ${VAULT}`);
+  console.log(`\nDone! Created ${ELEMENTS.length} elements in ${VAULT}`);
   console.log("Restart the app or re-select the vault to see them.");
 }
 

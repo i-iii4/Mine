@@ -9,14 +9,14 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 Сделать обычные Obsidian Markdown-файлы first-class readable material в Mine.
 
 `.md` файл без Mine frontmatter должен индексироваться и отображаться как
-обычная article/note карточка. Mine не должен требовать предварительной
+обычный article/note элемент. Mine не должен требовать предварительной
 конвертации, добавления `type:` или переписывания исходного текста, чтобы
 пользователь увидел Obsidian-материал в ленте.
 
 ## Non-goals
 
-- Не отменять frontmatter для Mine-authored blocks.
-- Не превращать каждый Markdown-файл в полноценный Mine-owned block с
+- Не отменять frontmatter для Mine-authored elements.
+- Не превращать каждый Markdown-файл в полноценный Mine-owned element с
   агрессивными write/cleanup semantics.
 - Не менять canonical wikilink syntax из `SPEC_OBSIDIAN_WIKILINKS.md`.
 - Не делать папки каналами. Mine collections остаются frontmatter metadata, а
@@ -60,9 +60,9 @@ Mine Collections:
 Body.
 ```
 
-Это полный Mine block. Frontmatter является source of truth для explicit
+Это полный Mine element. Frontmatter является source of truth для explicit
 metadata such as URL, collections, primary media, and saved timestamp, but not
-for feed/detail/search card kind. Visible heading lives in body H1. Existing
+for feed/detail/search element kind. Visible heading lives in body H1. Existing
 `frontmatter.title` остаётся legacy read fallback.
 
 ### Foreign Markdown
@@ -100,7 +100,7 @@ Mine Collections:
 
 ## Read Model
 
-Indexer строит `Block` из `.md` файла через двухступенчатую модель:
+Indexer строит `ElementFile` из `.md` файла через двухступенчатую модель:
 
 1. Parse explicit frontmatter if present.
 2. Fill missing fields from implicit Markdown/file metadata.
@@ -109,7 +109,7 @@ Indexer строит `Block` из `.md` файла через двухступе
 
 | Field | Explicit source | Fallback source |
 |---|---|---|
-| runtime/card kind | `type: channel` only | non-empty body → `article`; empty body → `media` |
+| runtime/element kind | `type: channel` only | non-empty body → `article`; empty body → `media` |
 | source `type` metadata | known Mine `frontmatter.type` | absent |
 | display title | first H1 in body | legacy `frontmatter.title` → filename stem |
 | `saved_at` | `frontmatter.saved_at` | filesystem creation time → modified time |
@@ -126,7 +126,7 @@ Rules:
 
 - If `frontmatter.type` is `channel`, the document is a collection document.
 - Other known `frontmatter.type` values are preserved as compatibility/source
-  metadata, but runtime/card kind is derived from body emptiness.
+  metadata, but runtime/element kind is derived from body emptiness.
 - If `frontmatter.type` exists but is unknown to Mine, it is preserved as user
   YAML; the indexed runtime kind is still body-derived with an index warning.
 - If body contains a first H1, it is the preferred display title.
@@ -162,7 +162,7 @@ Markdown unless the user explicitly owns that metadata in Mine:
   `invalid_saved_at`, `malformed_frontmatter`, or `unsupported_tag_shape`;
 - media-derived fields such as `first_image`, `media_urls`,
   `preview_manifest`, and `media_dimensions`.
-- runtime/card kind (`article`, `media`, `channel`) derived from body emptiness
+- runtime/element kind (`article`, `media`, `channel`) derived from body emptiness
   and `type: channel`.
 
 `source` is not a required compatibility field. If a user file already contains
@@ -265,7 +265,7 @@ not rewrite body inline tags or `frontmatter.tags`.
 ### Text Excerpts And Block References
 
 Text-selection extraction uses Obsidian block references as lightweight source
-anchors. The excerpt card stores selected text as a snapshot; it is not a live
+anchors. The excerpt element stores selected text as a snapshot; it is not a live
 sync or transclusion of the source paragraph.
 
 Source note patch:
@@ -274,7 +274,7 @@ Source note patch:
 The paragraph that starts the selected range. ^attention-is-selection
 ```
 
-Excerpt card provenance:
+Excerpt element provenance:
 
 ```yaml
 Mine Related Notes:
@@ -334,13 +334,13 @@ The following are not hard parse errors:
 
 ### Storage Index
 
-`storage/index` must upsert implicit Markdown blocks into the same `blocks`
-table as Mine blocks, using the derived read model.
+`storage/index` must upsert implicit Markdown blocks into the same `elements`
+table as Mine elements, using the derived read model.
 
 For an indexed Markdown file:
 
 - `slug` = filename stem;
-- `block_type` / card kind = `channel` for `type: channel`; otherwise
+- `frontmatter_type` / element kind = `channel` for `type: channel`; otherwise
   `article` when body is non-empty and `media` when body is empty;
 - known non-channel `frontmatter.type` values are compatibility/source
   metadata and must not drive feed/detail/search;
@@ -361,7 +361,7 @@ For an indexed Markdown file:
   empty in post-migration runtime. Legacy `tags` fallback is migration-only;
 - Obsidian tags = compatible `tags` if present, otherwise empty;
 - `first_image`, `media_urls`, `preview_manifest`, `media_dimensions` are
-  derived from body exactly like article blocks with frontmatter.
+  derived from body exactly like article elements with frontmatter.
 
 ### Rebuild Idempotency
 
@@ -380,20 +380,20 @@ Foreign Markdown uses the existing article thumbnail cascade:
 2. Text thumbnail fallback if no local media exists.
 
 The preview pipeline must not require raw `type: article` to exist in source
-text. It consumes the derived `Block` read model. When `frontmatter.file`
+text. It consumes the derived `ElementFile` read model. When `frontmatter.file`
 exists, both canonical `[[...]]` and legacy raw filename syntax are accepted.
 
 ## Frontend Display
 
 Foreign Markdown displays as article/note:
 
-- feed card uses article layout;
+- feed element uses article layout;
 - title slot uses the display title contract from `SPEC_DISPLAY_TITLE.md`; H1
   is preferred, legacy `frontmatter.title` is fallback, filename is the final
   navigation label;
 - body preview uses indexed `preview_text`: markdown/embed syntax stripped,
   whitespace normalized, and truncated on a word boundary to a backend buffer
-  of 768 chars. This is not the final visual clamp; feed cards still decide
+  of 768 chars. This is not the final visual clamp; feed elements still decide
   visible lines from their measured layout;
 - detail renders full markdown body through existing wikilink preprocessing;
 - local embeds render from vault media files;
@@ -502,8 +502,8 @@ Foreign Markdown is safe to read and index. Mutations require care:
 | Assign collection | allowed, patch/add canonical `Mine Collections` wikilinks only |
 | Remove collection | allowed if collection is in `Mine Collections`; legacy `tags` membership requires the manual migration tool |
 | Rename in Mine | allowed only if rename path preserves Obsidian links and unknown frontmatter |
-| Delete block | allowed only after existing delete confirmation |
-| Media cleanup | delete confirmation must surface unused local media; media referenced by other cards is protected even if referenced via body wikilinks such as `![[name.jpg]]` |
+| Delete element | allowed only after existing delete confirmation |
+| Media cleanup | delete confirmation must surface unused local media; media referenced by other elements is protected even if referenced via body wikilinks such as `![[name.jpg]]` |
 | Web clipper save | unchanged as a Mine-owned write path; collection metadata uses `Mine Collections` |
 
 ## Directory / Import Scenarios
@@ -529,7 +529,7 @@ frontmatter.
 
 ### User Moves File Outside Vault
 
-Existing delete/rename detection applies. The block leaves the index if the
+Existing delete/rename detection applies. The element leaves the index if the
 source `.md` no longer exists in the vault.
 
 ## Error Handling
@@ -540,9 +540,9 @@ source `.md` no longer exists in the vault.
 | `.md` has valid partial frontmatter | runtime kind derives from body unless `type: channel` |
 | `.md` starts with `---` but has no closing fence | valid implicit article; whole file is body |
 | `.md` starts frontmatter but YAML invalid | valid implicit article with `index_warning`; whole file is body |
-| `.md` has unknown explicit `type` | valid body-derived card with `index_warning`; original value preserved |
-| `.md` has invalid explicit `saved_at` | valid body-derived card with filesystem date fallback and `index_warning` |
-| `.md` has unsupported `tags` shape | valid body-derived card with best-effort tags and `index_warning` |
+| `.md` has unknown explicit `type` | valid body-derived element with `index_warning`; original value preserved |
+| `.md` has invalid explicit `saved_at` | valid body-derived element with filesystem date fallback and `index_warning` |
+| `.md` has unsupported `tags` shape | valid body-derived element with best-effort tags and `index_warning` |
 | `.md` has both `tags` and `Mine Collections` | `Mine Collections` drives Mine collections; `tags` remains Obsidian metadata |
 | legacy Mine `.md` has `tags` but no `Mine Collections` | migration tool can convert it; post-migration runtime may show a diagnostic instead of silently treating `tags` as collections |
 | embedded media file missing | article still indexes; preview falls back to next media or text |
@@ -564,7 +564,7 @@ Rules:
 - legacy raw `file: image.png` remains readable forever;
 - existing singleton embed bodies such as `![[image.png]]` are body content and
   therefore derive `article`, not `media`;
-- new inline-media extraction creates a media-card with empty body and
+- new inline-media extraction creates a media-element with empty body and
   canonical `file: "[[image.png]]"` instead of writing a singleton embed body.
 
 ## Migration To Obsidian-Linked `Mine Collections`
@@ -655,10 +655,10 @@ Rollback is file-level: restore the timestamped backup and rebuild the index.
 - implicit article with `![[image.jpg]]` fills `first_image`,
   `media_urls`, `preview_manifest`.
 - existing Mine frontmatter metadata remains readable, but non-channel
-  `type` no longer drives feed/detail/search card kind.
+  `type` no longer drives feed/detail/search element kind.
 - canonical file migration rewrites frontmatter `file` only and leaves body
   bytes unchanged.
-- stale DB row is replaced when file changes from Mine block to foreign
+- stale DB row is replaced when file changes from Mine element to foreign
   Markdown and is reindexed.
 - mass import of 10k foreign Markdown files completes within the agreed
   indexing performance budget.
@@ -667,7 +667,7 @@ Rollback is file-level: restore the timestamped backup and rebuild the index.
 
 ### Frontend
 
-- feed renders implicit article card.
+- feed renders implicit article element.
 - detail renders Obsidian embed from implicit article body.
 - metadata panel handles derived display title/date without source frontmatter
   fields.
@@ -691,7 +691,7 @@ Rollback is file-level: restore the timestamped backup and rebuild the index.
 
 ## Acceptance Criteria
 
-- A plain Obsidian `.md` with text appears in Everything as an article card.
+- A plain Obsidian `.md` with text appears in Everything as an article element.
 - A plain Obsidian `.md` with `![[image.jpg]]` uses that image as preview.
 - Rebuilding the local index keeps those files visible.
 - Opening Mine does not rewrite Obsidian files.
@@ -699,5 +699,5 @@ Rollback is file-level: restore the timestamped backup and rebuild the index.
 - Obsidian `tags` are not rewritten by collection assignment.
 - Legacy Mine files using `tags` are migration inputs, not a permanent runtime
   source format.
-- Existing Mine-authored blocks with full frontmatter continue to behave after
+- Existing Mine-authored elements with full frontmatter continue to behave after
   migration, with collection membership rewritten to canonical wikilinks.

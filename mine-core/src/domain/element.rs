@@ -1339,7 +1339,7 @@ pub fn compute_body_hash(body: &str) -> String {
 }
 
 /// Unicode ranges of punctuation, dashes, separators and invisible marks. The
-/// same table as `PUNCTUATION_BLOCKS` in `extension/lib/pageTitle.js`, which
+/// same table as `PUNCTUATION_RANGES` in `extension/lib/pageTitle.js`, which
 /// applies this rule when the clipper chooses a page's name.
 const TITLE_PUNCTUATION_RANGES: [(char, char); 12] = [
     ('\u{00A0}', '\u{00BF}'),

@@ -1,4 +1,4 @@
-// The note's editor in headless Chromium (SPEC_EDITING.md, Л17): the open card
+// The note's editor in headless Chromium (SPEC_EDITING.md, Л17): the open element
 // on the dev page `/__editing` (`src/dev/EditingPage.tsx`, its made-up
 // backend checking every write against its base), opened as the app opens
 // it, straight in the editor with nothing turned on (Л1, the user's decision
@@ -7,7 +7,7 @@
 // light and the dark theme, at 1600 × 800 and 900 × 800. Real layout, fonts,
 // lazy parts and events, which the jsdom tests cannot see:
 //
-// - the card opens in the editor by itself; a note the backend refuses and a
+// - the element opens in the editor by itself; a note the backend refuses and a
 //   collection page stay in the reading mode, a refusal with its reason in
 //   the tab's notice (Л1, Л2);
 // - the Edit menu's Undo, Redo and Select All, as the backend sends them,
@@ -15,20 +15,20 @@
 //   for the menu (Л12);
 // - the field's name and role, Escape and Tab out of it, the task boxes'
 //   names, the table and its active cell, the `Table` menu by its keys (Л16);
-// - nothing written on opening, an edit in every kind of block writes its own
+// - nothing written on opening, an edit in every kind of Markdown block writes its own
 //   bytes only, and its undo gives the file back byte for byte, in the note
 //   with `\n`, `\r\n`, mixed line endings, a byte order mark and no final
 //   line break (Л3.4, Л17);
-// - Live Preview reveals one element under the caret, a block by a click and
+// - Live Preview reveals one element under the caret, a Markdown block by a click and
 //   by the arrows (Л5);
-// - lists and tasks (Л7); block widgets as tall and wide as the reading
+// - lists and tasks (Л7); Markdown block widgets as tall and wide as the reading
 //   mode's elements (Л8); the table editor (Л9); a change of the file applied
 //   by itself, and kept apart from unsaved edits with the conflict's notice
 //   (Л4); the `[[` menu (Л10);
-//   the open card's selection bar and jumps (Л11); a composition through CDP
+//   the open element's selection bar and jumps (Л11); a composition through CDP
 //   writes nothing until it ends (Л13.1);
 // - the page never scrolls sideways, and nothing is asked of the network;
-// - the body of a card the clipper saved (a list of 20 pictures, tables with
+// - the body of an element the clipper saved (a list of 20 pictures, tables with
 //   empty cells, items with tabbed lines) and the note of pictures in lists,
 //   paragraphs and quotes: nothing written on opening, on the focus, a
 //   scroll, the focus leaving, the page hidden and back, the backend's
@@ -36,18 +36,18 @@
 //   their pictures as far apart as in the reading mode, 20 between items
 //   and paragraphs, 16 in one paragraph, each item's marker beside its
 //   first row (Л8.6, SPEC_READING_MODE.md, Ч15);
-// - the keys between the text and the open card's lists of cards, in the
-//   full page and in the card's window, the list under the text and beside
+// - the keys between the text and the open element's lists of elements, in the
+//   full page and in the element's window, the list under the text and beside
 //   it, in Chromium and in WebKit, the engine of Mine's window, whose held
 //   arrow key scrolls on its own (SPEC_KEYBOARD.md, СК1–СК8;
-//   `editing-card-lists.mjs`).
+//   `editing-element-lists.mjs`).
 //
 // What waits for the user's decisions is reported as PENDING with the
 // decision's name, never passed. Starts and stops its own Vite.
 import { readFileSync } from 'node:fs';
 import { chromium, webkit } from 'playwright';
 import { COLD_START_MS, startAuditVite } from './audit-vite.mjs';
-import { checkCardLists } from './editing-card-lists.mjs';
+import { checkElementLists } from './editing-element-lists.mjs';
 import { CLIPPER_LIST, gapBetween, LINE_HEIGHT, markerRows, PARAGRAPH_GAP, pictureBoxes, routePictures, SHAPE_ITEMS, SHAPE_PAIRS } from './picture-rows.mjs';
 
 const PAGE = '/__editing';
@@ -71,14 +71,14 @@ const VARIANTS = {
   'no-final-newline': fixtureBody.replace(/\n+$/, ''),
 };
 
-/** Where an edit goes in each kind of block: a text right before the place,
- *  and the widget to press first when the block is drawn as one. */
+/** Where an edit goes in each kind of Markdown block: a text right before the place,
+ *  and the widget to press first when the Markdown block is drawn as one. */
 const EDITS = [
   { kind: 'paragraph', after: 'Короткий абзац с ' },
   { kind: 'heading', after: '## Заголовок второго ' },
   { kind: 'list item', after: '- Пункт маркированного ' },
   { kind: 'task', after: '- [ ] Невыполненная ' },
-  { kind: 'code', after: 'interface Card', widget: "[data-editor-block='code']", widgetText: 'interface Card' },
+  { kind: 'code', after: 'interface ElementFile', widget: "[data-editor-block='code']", widgetText: 'interface ElementFile' },
   { kind: 'callout', after: 'Выноска Obsidian типа ', widget: "[data-editor-block='callout']", widgetText: 'Выноска Obsidian типа note' },
   { kind: 'formula', after: '\\int_0^1 ', widget: "[data-editor-block='math']", widgetText: '' },
 ];
@@ -88,10 +88,10 @@ const PENDING = [
   ['the choice in a conflict, its window and its words beyond the notice (Л4.3)', 'ЛВ2 (а), row 50.16'],
   ['what the person is offered for a note deleted during the session (Л4.9)', 'ЛВ2 (б), row 50.16'],
   ['`New note` in the `[[` menu and a click on a link to a missing note (Л10)', 'ЛВ4, row 50.22'],
-  ['⌘K from a cell to the open card\'s menu, ⌘L, ⌘[ ⌘] in the editor (Л12, Л16)', 'ЛВ5, row 50.24'],
+  ['⌘K from a cell to the open element\'s menu, ⌘L, ⌘[ ⌘] in the editor (Л12, Л16)', 'ЛВ5, row 50.24'],
   ['Enter in a cell (Л9.6)', 'ЛВ6'],
   ['the handles and the add strips of a table, their names, the row and column drag (Л9.8, Л16)', 'ЛВ7 (а), (б), (е), (ж)'],
-  ['how the active cell, a range, a chosen block look (Л15)', 'ЛВ7 (в), (г), (д), row 50.26'],
+  ['how the active cell, a range, a chosen Markdown block look (Л15)', 'ЛВ7 (в), (г), (д), row 50.26'],
   ['pictures, files and formatted text pasted or dropped (Л13.3, Л13.5)', 'ЛВ3, row 50.25'],
   ['spelling and the substitutions of macOS (Л13.2)', 'ЛВ8, row 50.25'],
   ['input methods, dead keys, the menu\'s Undo in WKWebView (Л13)', 'row 50.25, the user\'s live acceptance 50.31'],
@@ -178,7 +178,7 @@ async function lineText(page, fragment) {
   }, fragment);
 }
 
-/** Press a drawn block's widget whose text holds `text` (the first one when
+/** Press a drawn Markdown block's widget whose text holds `text` (the first one when
  *  `text` is empty). */
 async function pressWidget(page, selector, text) {
   const point = await page.evaluate(async ([css, words]) => {
@@ -217,7 +217,7 @@ function changed(before, after) {
 
 // ─── The checks ─────────────────────────────────────────────────────────────
 
-/** Л1, Л2: a card opens straight in the editor, nothing turned on, and no
+/** Л1, Л2: an element opens straight in the editor, nothing turned on, and no
  *  control turns it into a reading view (ЛВ1). */
 async function opensInEditor(label, page) {
   const opened = await page.evaluate(() => ({
@@ -225,32 +225,34 @@ async function opensInEditor(label, page) {
     article: document.querySelector('[data-article-body]') !== null,
     toggle: [...document.querySelectorAll('button')].some((button) => /^(Edit|Done)$/.test(button.textContent.trim()) || /^(Edit|Done)$/.test(button.getAttribute('aria-label') ?? '')),
   }));
-  check(label, 'the card opens straight in the editor, no reading article and no Edit or Done button (Л1, ЛВ1)', opened.sessions >= 1 && !opened.article && !opened.toggle, JSON.stringify(opened));
+  check(label, 'the element opens straight in the editor, no reading article and no Edit or Done button (Л1, ЛВ1)', opened.sessions >= 1 && !opened.article && !opened.toggle, JSON.stringify(opened));
 }
 
 /** Л1, Л2.5, Л2.8: a note the backend refuses and a collection page stay in
- *  the reading mode; a refusal says why in the tab's notice. */
+ *  the reading mode; a refusal says why in the tab's notice, and a note in
+ *  iCloud says it is downloading once the 1.5 s of `CLOUD_BADGE_DELAY_MS`
+ *  have passed. */
 async function readingWhenNotEditable(label, theme) {
   const cases = [
-    { query: '&refuse=read_only', name: 'a read-only note', line: '“Проверка просмотрщика.md” is read-only.', asks: true },
-    { query: '&refuse=in_cloud', name: 'a note in iCloud not downloaded', line: '“Проверка просмотрщика.md” is downloading from iCloud. Try again when it has arrived.', asks: true },
-    { query: '&element=collection', name: 'a collection page', line: null, asks: false },
+    { query: '&refuse=read_only', name: 'a read-only note', title: 'Could not edit the note', line: '“Проверка просмотрщика.md” is read-only.', asks: true, waitMs: 600 },
+    { query: '&refuse=in_cloud', name: 'a note in iCloud not downloaded', title: 'Downloading from iCloud', line: '“Проверка просмотрщика.md” becomes editable when it arrives.', asks: true, waitMs: 2_200 },
+    { query: '&element=collection', name: 'a collection page', title: null, line: null, asks: false, waitMs: 600 },
   ];
-  for (const { query, name, line, asks } of cases) {
+  for (const { query, name, title, line, asks, waitMs } of cases) {
     const page = await browser.newPage({ viewport: WIDE });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(`${vite.origin}${PAGE}?theme=${theme}${query}`, { waitUntil: 'domcontentloaded', timeout: COLD_START_MS });
     await page.waitForSelector('[data-article-body]', { timeout: COLD_START_MS });
     if (asks) await page.waitForFunction(() => window.__editing.record.sessions.some((entry) => entry.startsWith('begin ')), null, { timeout: 10_000 });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(waitMs);
     const state = await page.evaluate(() => ({
       article: document.querySelector('[data-article-body]') !== null,
       editor: document.querySelector('.mine-note-editor') !== null,
       asked: window.__editing.record.sessions.filter((entry) => entry.startsWith('begin ')).length,
-      notices: [...document.querySelectorAll('[data-notice-panel]')].map((card) => card.textContent),
+      notices: [...document.querySelectorAll('[data-notice-panel]')].map((panel) => panel.textContent),
     }));
-    const said = line === null ? state.notices.length === 0 : state.notices.some((text) => text.includes('Could not edit the note') && text.includes(line));
+    const said = line === null ? state.notices.length === 0 : state.notices.some((text) => text.includes(title) && text.includes(line));
     check(label, `${name} stays in the reading mode${line ? ' and the notice says why' : ', the backend is not asked'} (Л2)`, state.article && !state.editor && (asks ? state.asked >= 1 : state.asked === 0) && said && errors.length === 0, JSON.stringify({ ...state, errors }));
     await page.close();
   }
@@ -297,11 +299,11 @@ async function accessibility(label, page) {
   const aria = await page.locator('.mine-note-editor .cm-content').ariaSnapshot();
   check(label, 'the accessibility tree names the text box', aria.includes(`textbox "Text of ${FILE_NAME}"`), aria.slice(0, 120));
 
-  // Escape with nothing to close puts the focus on the card's root, with no caret.
+  // Escape with nothing to close puts the focus on the element's root, with no caret.
   await caretAfter(page, 'Короткий абзац');
   await page.keyboard.press('Escape');
   const onRoot = await page.evaluate(() => document.activeElement?.hasAttribute('data-detail-scroll') ?? false);
-  check(label, 'Escape with nothing to close puts the focus on the card\'s root (Л16)', onRoot);
+  check(label, 'Escape with nothing to close puts the focus on the element\'s root (Л16)', onRoot);
   // From the root Tab goes on: the text comes first, and the Tab after it leaves
   // the text forward (CodeMirror's rule, for two seconds after the Escape); ⇧Tab
   // goes back.
@@ -341,7 +343,7 @@ async function accessibility(label, page) {
   check(label, 'every task box in view is named by its task\'s text (Л16, Ч12.7)', box.count > 0 && box.named.includes('Невыполненная задача') && box.named.every((name) => name && name.length > 0), JSON.stringify(box));
 }
 
-/** Л3.4, Л17: nothing written on opening; an edit in every kind of block
+/** Л3.4, Л17: nothing written on opening; an edit in every kind of Markdown block
  *  writes its own bytes and its undo gives the file back. */
 async function byteExact(label, theme, variant) {
   const { page, errors } = await open(theme, WIDE, variant === 'lf' ? '' : `&body=${variant}`);
@@ -377,7 +379,7 @@ async function keyboardUndo(label, page) {
   check(label, '⌘Z in the page undoes the edit through the editor\'s history', await bodyBecomes(page, before));
 }
 
-/** Л5: one element under the caret shows its marks; a block by a click and by
+/** Л5: one element under the caret shows its marks; a Markdown block by a click and by
  *  the arrows. */
 async function livePreview(label, page) {
   const rest = await lineText(page, 'Короткий абзац с');
@@ -399,23 +401,23 @@ async function livePreview(label, page) {
 
   // A code block: a press shows its source, Escape chooses it, Escape again
   // puts the caret after it and draws it again (Л5.3).
-  await pressWidget(page, "[data-editor-block='code']", 'interface Card');
+  await pressWidget(page, "[data-editor-block='code']", 'interface ElementFile');
   const source = await page.evaluate(() => document.querySelectorAll('.mine-note-editor .cm-line.cm-md-source').length);
   check(label, 'a press on a code block shows its source lines (Л5.3)', source > 3, `${source}`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
   const chosen = await page.evaluate(() => document.querySelector("[data-editor-block='code'][data-editor-block-selected]") !== null);
-  check(label, 'Escape from its source chooses the block, drawn again', chosen);
+  check(label, 'Escape from its source chooses the Markdown block, drawn again', chosen);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
   const left = await page.evaluate(() => document.querySelector('[data-editor-block-selected]') === null && document.querySelectorAll('.mine-note-editor .cm-line.cm-md-source').length === 0);
-  check(label, 'Escape again leaves the block drawn', left);
+  check(label, 'Escape again leaves the Markdown block drawn', left);
   // ↓ from the line above a callout chooses it, Enter shows its source.
   await caretAfter(page, '> Второй абзац цитаты.');
   for (let index = 0; index < 4; index += 1) await page.keyboard.press('ArrowDown');
   await page.waitForTimeout(150);
   const arrowed = await page.evaluate(() => document.querySelector("[data-editor-block='callout'][data-editor-block-selected]")?.textContent?.slice(0, 40) ?? null);
-  check(label, '↓ from the text above chooses the callout as a block (Л5.3)', arrowed !== null && arrowed.includes('Заметка'), arrowed ?? 'nothing chosen');
+  check(label, '↓ from the text above chooses the callout as a Markdown block (Л5.3)', arrowed !== null && arrowed.includes('Заметка'), arrowed ?? 'nothing chosen');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
   check(label, 'Enter on the chosen callout shows its source', (await lineText(page, '> [!note] Заметка')) !== null);
@@ -482,7 +484,7 @@ async function widgetsAsReading(label, page) {
         if (!found.has(name)) found.set(name, { width: Math.round(rect.width * 10) / 10, height: Math.round(rect.height * 10) / 10 });
       };
       for (const table of host.querySelectorAll('[data-article-table-scroll] > table')) add('table', table, table.querySelector('tr')?.textContent.trim().slice(0, 40));
-      for (const block of host.querySelectorAll('[data-code-block]:not([data-mermaid] [data-code-block])')) add('code', block, block.textContent.trim().slice(0, 40));
+      for (const codeBlock of host.querySelectorAll('[data-code-block]:not([data-mermaid] [data-code-block])')) add('code', codeBlock, codeBlock.textContent.trim().slice(0, 40));
       for (const callout of host.querySelectorAll('[data-callout]')) add('callout', callout, callout.textContent.trim().slice(0, 40));
       for (const math of host.querySelectorAll('.katex-display')) add('formula', math, math.textContent.trim().slice(0, 30));
       for (const embed of host.querySelectorAll('[data-note-embed="found"] [data-note-embed-open]')) add('embed', embed, embed.closest('[data-note-embed]').getAttribute('data-note-embed-slug') + embed.textContent.trim().slice(0, 30));
@@ -587,7 +589,7 @@ async function tables(label, theme) {
   await page.keyboard.press('Escape');
 
   // The `Table` menu by its keys (Л9.8, Л16). The way from a cell to the
-  // open card's menu is ⌘K, which waits for ЛВ5: the check gives the focus
+  // open element's menu is ⌘K, which waits for ЛВ5: the check gives the focus
   // to the menu's button as that key will.
   await cell(0, 1, 0, 0);
   const rowsBefore = original.split('\n').length;
@@ -647,7 +649,7 @@ async function externalChanges(label, theme) {
   const overwritten = await page.evaluate(() => window.__editing.record.writes.some((write, index, all) => write.accepted && index === all.length - 1 && write.body.includes('✎')));
   check(label, 'with an unsaved edit the text and the changed file both stay, nothing written over the file (Л4.3)', kept && fileKept && !overwritten, JSON.stringify({ kept, fileKept, overwritten }));
   // Until the user decides ЛВ2 (а), the tab's notice says it (Л4.3).
-  const notice = await page.evaluate(() => [...document.querySelectorAll('[data-notice-panel]')].map((card) => card.textContent));
+  const notice = await page.evaluate(() => [...document.querySelectorAll('[data-notice-panel]')].map((panel) => panel.textContent));
   check(label, 'the conflict shows the notice Not saved, the text kept, the file changed (Л4.3)', notice.some((text) => text.startsWith('Not saved') && text.includes('Your text is kept here.') && text.includes('The file changed on disk while you were editing.')), JSON.stringify(notice));
   check(label, 'external changes: no page errors', errors.length === 0, errors.join(' | '));
   await page.close();
@@ -668,8 +670,8 @@ async function linkMenu(label, page) {
   await bodyBecomes(page, original, 2000);
 }
 
-/** Л11: the selection bar without `Delete Text`, the jumps to a heading and a
- *  block. */
+/** Л11: the selection bar without `Delete Text`, the jumps to a heading and an
+ *  Obsidian block. */
 async function openElement(label, page) {
   const from = await caretAfter(page, 'Очень длинный абзац для проверки');
   await page.evaluate((anchor) => window.__editing.editor.select(anchor - 'Очень длинный абзац для проверки'.length, anchor), from);
@@ -680,14 +682,14 @@ async function openElement(label, page) {
   });
   check(label, 'a selection in the editor shows the action bar without Delete Text (Л11.2)', bar?.create && !bar.remove, JSON.stringify(bar));
   await page.evaluate(() => window.__editing.editor.select(0));
-  for (const [anchor, text] of [['Таблицы', 'Таблицы'], ['^reading-check', 'Абзац с меткой блока']]) {
+  for (const [anchor, text] of [['Таблицы', 'Таблицы'], ['^reading-check', 'Абзац с меткой']]) {
     await page.evaluate((value) => window.__editing.jump(value), anchor);
     const inView = await page.waitForFunction((words) => {
       const line = [...document.querySelectorAll('.mine-note-editor .cm-line')].find((candidate) => candidate.textContent.includes(words) && candidate.textContent.length < 80);
       const box = line?.getBoundingClientRect();
       return box && box.top >= 0 && box.bottom <= window.innerHeight;
     }, text, { timeout: 5000 }).then(() => true, () => false);
-    check(label, `a card opened at ${anchor} scrolls the editor there (Л11.8)`, inView);
+    check(label, `an element opened at ${anchor} scrolls the editor there (Л11.8)`, inView);
     await page.evaluate(() => window.__editing.jump(null));
   }
 }
@@ -794,7 +796,7 @@ async function layoutChecks(label, page, requests) {
     const scroller = document.querySelector('[data-detail-scroll]');
     return { scroll: scroller.scrollWidth - scroller.clientWidth, page: document.scrollingElement.scrollWidth - window.innerWidth };
   });
-  check(label, 'nothing pushes the open card or the page sideways', sideways.scroll <= 0 && sideways.page <= 0, JSON.stringify(sideways));
+  check(label, 'nothing pushes the open element or the page sideways', sideways.scroll <= 0 && sideways.page <= 0, JSON.stringify(sideways));
   const foreign = requests.filter((url) => !url.startsWith(vite.origin) && !url.startsWith('data:') && !url.startsWith('blob:'));
   check(label, 'nothing is asked of the network outside the page', foreign.length === 0, foreign.slice(0, 3).join(', '));
 }
@@ -833,15 +835,15 @@ try {
     const narrow = `${theme} ${NARROW.width} × ${NARROW.height}`;
     const { page, errors, requests } = await open(theme, NARROW);
     const field = await page.evaluate(() => document.querySelector('.mine-note-editor .cm-content')?.getAttribute('aria-label'));
-    check(narrow, 'the editor stands in the stacked open card, its field named', field === `Text of ${FILE_NAME}`, field);
+    check(narrow, 'the editor stands in the stacked open element, its field named', field === `Text of ${FILE_NAME}`, field);
     await widgetsAsReading(narrow, page);
     await layoutChecks(narrow, page, requests);
     check(narrow, 'no page errors', errors.length === 0, errors.join(' | '));
     await page.close();
   }
-  await checkCardLists(browser, vite.origin, (label, name, ok, detail) => check(`chromium ${label}`, name, ok, detail));
+  await checkElementLists(browser, vite.origin, (label, name, ok, detail) => check(`chromium ${label}`, name, ok, detail));
   webkitBrowser = await webkit.launch({ headless: true });
-  await checkCardLists(webkitBrowser, vite.origin, (label, name, ok, detail) => check(`webkit ${label}`, name, ok, detail));
+  await checkElementLists(webkitBrowser, vite.origin, (label, name, ok, detail) => check(`webkit ${label}`, name, ok, detail));
 } finally {
   await browser?.close();
   await webkitBrowser?.close();

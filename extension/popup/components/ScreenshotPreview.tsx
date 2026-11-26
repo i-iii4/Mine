@@ -23,7 +23,7 @@ export function ScreenshotPreview({
 }: ScreenshotPreviewProps) {
   return (
     <div className="mine-clipper-section-stack min-h-0" data-clipper-preview-stack="">
-      {/* The image is the section's only elastic element: in a short viewport
+      {/* The image is the section's only elastic node: in a short viewport
           the box compresses and object-fit scales the screenshot down, never
           up past its size; in a panel the person sized it takes the room left.
           The box's height stands before the frame arrives. The action row
@@ -42,7 +42,7 @@ export function ScreenshotPreview({
           </p>
         )}
       </div>
-      {/* Always visible (unlike main app CardHoverMenu which reveals on
+      {/* Always visible (unlike main app ElementHoverMenu which reveals on
           hover) because the screenshot preview is the whole point of
           this clip type — the user must always be able to retake or
           crop without discovery. Standard Button variant="default"

@@ -1,14 +1,14 @@
 // What a failed entry into editing and a failed write say (SPEC_EDITING.md,
 // Л2.8, Л3.8): the lines of the task box's notices, which name the same
-// situations (SPEC_READING_MODE.md, Ч12.3). The words are a proposal the user
-// approves, like the texts of windows.
+// situations (SPEC_READING_MODE.md, Ч12.3). A note in iCloud has its own
+// line: it is a state of the file the editor waits out, not a failure. The
+// words are a proposal the user approves, like the texts of windows.
 
 import type { NoteEditError, NoteSaveError } from "@/types";
 import {
   NO_SPACE_FOR_TASK,
   TASK_NOTE_CHANGED,
   TASK_NOTE_GONE,
-  taskInCloudLine,
   taskReadOnlyLine,
 } from "@/components/reading/TaskCheckbox";
 import type { SaveDisposition } from "@/lib/editing/saveQueue";
@@ -26,12 +26,24 @@ export const NOTE_CHANGED_ON_DISK = "The file changed on disk while you were edi
  *  the element stays open. */
 export const NOTE_TEXT_KEPT = "Your text is kept here.";
 
+/** The line under `Downloading from iCloud` while the editor waits for a note
+ *  whose contents are in iCloud (Л2.8): the editor turns on by itself. */
+export function noteEditableOnArrivalLine(fileName: string): string {
+  return `“${fileName}” becomes editable when it arrives.`;
+}
+
+/** The line of a write the backend refused because the note went to iCloud
+ *  during the session (Л4.5): the write is tried again by itself (Л3.8). */
+export function noteSaveInCloudLine(fileName: string): string {
+  return `“${fileName}” is downloading from iCloud. Try again when it has arrived.`;
+}
+
 /** The line of a note the editor could not open; `null` where nothing is
  *  said: a collection page simply has no editing (Л2.8). */
 export function noteEditErrorLine(error: NoteEditError): string | null {
   switch (error.kind) {
     case "in_cloud":
-      return taskInCloudLine(error.file_name);
+      return noteEditableOnArrivalLine(error.file_name);
     case "read_only":
       return taskReadOnlyLine(error.file_name);
     case "source_not_found":
@@ -52,7 +64,7 @@ export function noteSaveErrorLine(error: NoteSaveError): string {
     case "changed":
       return TASK_NOTE_CHANGED;
     case "in_cloud":
-      return taskInCloudLine(error.file_name);
+      return noteSaveInCloudLine(error.file_name);
     case "read_only":
       return taskReadOnlyLine(error.file_name);
     case "source_not_found":

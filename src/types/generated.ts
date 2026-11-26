@@ -41,11 +41,7 @@ export type CaptureIntent =
 /**
  * A prepared capture. Resource acquisition belongs to the executor.
  */
-export type CaptureRequest = { slug?: string;
-/**
- * The name of clipper protocol 1 until part Ч4 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
- */
-block_type: string; intent?: CaptureIntent; title: string | null; description: string | null; url: string | null; body?: string; file: string | null; thumbnail: string | null; tags?: string[]; saved_at: string; width: number | null; height: number | null; author: string | null;
+export type CaptureRequest = { slug?: string; frontmatter_type: string; intent?: CaptureIntent; title: string | null; description: string | null; url: string | null; body?: string; file: string | null; thumbnail: string | null; tags?: string[]; saved_at: string; width: number | null; height: number | null; author: string | null;
 /**
  * The body is text the person selected on the page. It is saved as it
  * was shown: no page title is put above it (SPEC_AUDIT_FIXES.md, Ф5).
@@ -1519,6 +1515,23 @@ export type NoteBodyState = { body_hash: string; body: string }
  * any other takes the body from `note_body_state` or enters a conflict.
  */
 export type NoteChangedPayload = { slug: string; body_hash: string }
+
+/**
+ * Where the download of a note whose contents were in iCloud stands
+ * (SPEC_EDITING.md, Л2.8; SPEC_CLOUD_STORAGE.md, Х30).
+ */
+export type NoteDownloadProgress = {
+/**
+ * The note's contents are still in iCloud. `false` once they are on
+ * this Mac, and also when no note is at its place any more:
+ * `begin_note_edit` then says which.
+ */
+in_icloud: boolean;
+/**
+ * 0–100 while the system publishes the download's progress. Never
+ * invented.
+ */
+percent: number | null }
 
 /**
  * Why editing does not begin, or the body on disk cannot be given (Л2.8,

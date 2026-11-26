@@ -115,7 +115,7 @@
 
   /**
    * The file name the upload carries: only its extension matters, the helper
-   * names the media after the card and checks the bytes.
+   * names the media after the element and checks the bytes.
    * @param {string} url
    * @param {string} contentType
    */

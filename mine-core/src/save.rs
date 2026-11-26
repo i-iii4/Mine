@@ -23,8 +23,6 @@ use crate::page_files::{ext_from_url_opt, ASSUMED_EXTENSION};
 pub struct CaptureRequest {
     #[serde(default)]
     pub slug: String,
-    /// The name of clipper protocol 1 until part Ч4 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
-    #[serde(rename = "block_type")]
     pub frontmatter_type: String,
     #[serde(default)]
     pub intent: CaptureIntent,
@@ -913,7 +911,7 @@ mod tests {
     }
     #[test]
     fn capture_writes_no_source_even_when_a_client_sends_one() {
-        let json = r#"{"slug":"Cards/Example","block_type":"article","body":"Text","saved_at":"2026-09-27T22:25:11","source":"web-clipper","title":null,"description":null,"url":null,"file":null,"thumbnail":null,"width":null,"height":null,"author":null}"#;
+        let json = r#"{"slug":"Cards/Example","frontmatter_type":"article","body":"Text","saved_at":"2026-09-27T22:25:11","source":"web-clipper","title":null,"description":null,"url":null,"file":null,"thumbnail":null,"width":null,"height":null,"author":null}"#;
         let input: CaptureRequest = serde_json::from_str(json).expect("an old client's request still parses");
         let element = build_capture(&input).expect("capture");
         assert_eq!(element.frontmatter.source, None);

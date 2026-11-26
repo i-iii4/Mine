@@ -33,6 +33,12 @@ export interface ActionFailure {
   summary?: string;
   /** The error lines, each in the destructive tone. */
   messages: string[];
+  /** A note iCloud is bringing down, not a failure (SPEC_EDITING.md, Л2.8;
+   *  SPEC_CLOUD_STORAGE.md, Х30): the lines are in the quiet tone of the
+   *  Keep Downloaded advice, the title's line holds the percent the system
+   *  published, and there is no cross, since the notice goes by itself and
+   *  closing it would stop nothing (DESIGN_SYSTEM.md, «Уведомления»). */
+  download?: { percent: number | null };
 }
 
 /** Said under a failed change that changed no file. */
@@ -89,9 +95,10 @@ export function reportActionError(
 }
 
 /** Hide the notice of `kind`: closed by the person, or the action that
- *  failed has since succeeded. */
-export function dismissActionFailure(kind: ActionFailureKind): void {
-  if (!failures.some((shown) => shown.kind === kind)) return;
+ *  failed has since succeeded. With `only`, the notice is hidden only while
+ *  it is that one: a later notice of the kind stays. */
+export function dismissActionFailure(kind: ActionFailureKind, only?: ActionFailure): void {
+  if (!failures.some((shown) => shown.kind === kind && (only === undefined || shown === only))) return;
   publish(failures.filter((shown) => shown.kind !== kind));
 }
 

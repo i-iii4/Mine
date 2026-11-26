@@ -1,4 +1,4 @@
-// The crop's layer on a page that hides empty elements (SPEC_CLIPPER.md,
+// The crop's layer on a page that hides empty HTML elements (SPEC_CLIPPER.md,
 // «Слой обрезки и CSS страницы»). On 19.10.2026 Crop Area showed nothing on
 // a Shopify product page: the theme Dawn hides `div:empty`, and the crop's
 // host, whose content lives in a closed shadow tree, is an empty <div> to
@@ -14,7 +14,7 @@ const youtubeScript = readFileSync("extension/lib/youtubeSource.js", "utf8");
 const topLayerScript = readFileSync("extension/lib/topLayer.js", "utf8");
 const fixture = readFileSync("extension/lib/shopifyDawnProduct.fixtures.html", "utf8");
 const productPage = "https://wallacemercantileshop.com/products/mondrian-light-shorts-mud";
-// A page that hides empty elements with an important rule, the look of the
+// A page that hides empty HTML elements with an important rule, the look of the
 // crop's layer included.
 const importantHiding = "<style>div:empty{display:none!important;visibility:hidden!important;position:static!important}</style>";
 
@@ -73,7 +73,7 @@ describe("the crop's layer holds its look against the page's CSS", () => {
     expect(look.zIndex).toBe("2147483647");
   });
 
-  it("shows when the page hides empty elements with an important rule", () => {
+  it("shows when the page hides empty HTML elements with an important rule", () => {
     const tab = productTab(importantHiding);
 
     tab.crop.start(null, "crop-important");

@@ -195,7 +195,7 @@ const HEADER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" class="r-4qtqp9
 /**
  * "…" in a post's header as X renders it on 11.10.2026, with or without Grok
  * beside it: a row, a column without classes, the box of "…" (a row) and the
- * button. The first row of the right block holds this chain, Grok's box
+ * button. The first row of the right box holds this chain, Grok's box
  * before it when the post has Grok.
  */
 function caretChain() {
@@ -222,7 +222,7 @@ function followBox(user: RawUser) {
     + `<div dir="ltr" class="css-146c3p1"><span><span>Follow</span></span></div></button></div>`;
 }
 
-interface CardOptions {
+interface CellOptions {
   /** `""` for x.com's relative links, `https://x.com` for X Pro's absolute ones and its own header classes. */
   base?: string;
   text?: string;
@@ -238,8 +238,8 @@ interface CardOptions {
   analyticsId?: string;
 }
 
-/** One feed cell with its post card, as X renders it. */
-export function card(user: RawUser, id: string, options: CardOptions = {}) {
+/** One feed cell with its post box, as X renders it. */
+export function cell(user: RawUser, id: string, options: CellOptions = {}) {
   const base = options.base ?? "";
   const statusPath = `${base}/${user.handle}/status/${id}`;
   const social = options.social ? `<span data-testid="socialContext">${options.social} reposted</span>` : "";
@@ -253,21 +253,21 @@ export function card(user: RawUser, id: string, options: CardOptions = {}) {
     : `<a href="${statusPath}" role="link"><time datetime="2026-10-10T10:00:00.000Z">1h</time></a>`;
   const grok = options.grok === undefined ? (base ? false : "Grok actions") : options.grok;
   const right = (options.follow ? followBox(user) : "") + (grok === false ? "" : grokBox(grok)) + caretChain();
-  // The header row: the author block and the right block (a column), whose
+  // The header row: the author box and the right box (a column), whose
   // first row holds Follow, Grok and "…". X Pro builds it the same way with
   // classes of its own (measured on 11.10.2026).
-  const [rightBlock, firstRow] = base
+  const [rightBox, firstRow] = base
     ? ["r-2pydbh", "r-1awozwy r-18u37iz r-1ey881g r-1wtj0ep"]
     : ["r-1kkk96v", "r-1awozwy r-18u37iz r-1cmwbt1 r-1wtj0ep"];
   const header = `<div class="css-175oi2r r-zl2h9q"><div class="css-175oi2r r-k4xj1c r-18u37iz r-1wtj0ep">`
     + `<div class="css-175oi2r r-1d09ksm r-18u37iz r-1wbh5a2"><div class="css-175oi2r r-1wbh5a2 r-dnmrzs">${userName(user, base, time)}</div></div>`
-    + `<div class="css-175oi2r ${rightBlock}"><div class="css-175oi2r ${firstRow}">${right}</div></div>`
+    + `<div class="css-175oi2r ${rightBox}"><div class="css-175oi2r ${firstRow}">${right}</div></div>`
     + `</div></div>`;
   const openedLinks = options.opened
     ? (options.analyticsId ? `<a href="${base}/${user.handle}/status/${options.analyticsId}/analytics" role="link">Views</a>` : "")
       + `<a href="${statusPath}/photo/1" role="link"><img alt="" src="https://pbs.twimg.com/media/own.jpg"></a>`
     : "";
-  return `<div data-testid="cellInnerDiv"><div><article aria-labelledby="id__card" role="article" tabindex="0" data-testid="tweet">`
+  return `<div data-testid="cellInnerDiv"><div><article aria-labelledby="id__post" role="article" tabindex="0" data-testid="tweet">`
     + `<div>${social}${header}</div>`
     + `<div data-testid="tweetText"><span>${options.text ?? `post ${id}`}</span></div>${quote}${openedLinks}${actions(statusPath)}`
     + `</article></div></div>`;

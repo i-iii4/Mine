@@ -35,7 +35,7 @@ fn saved(vault: &VaultLayout, request: serde_json::Value) -> serde_json::Value {
 
 fn picture_request(id: &str, image_url: &str) -> serde_json::Value {
     serde_json::json!({
-        "operation_id": id, "block_type": "image", "url": "https://shop.test/products/shirt",
+        "operation_id": id, "frontmatter_type": "image", "url": "https://shop.test/products/shirt",
         "body": "", "tags": [], "image_url": image_url, "width": 800, "height": 600,
     })
 }
@@ -122,7 +122,7 @@ fn the_browser_file_becomes_the_element_file_without_a_download() {
     let response = saved(
         &vault,
         serde_json::json!({
-            "operation_id": upload_id, "block_type": "image",
+            "operation_id": upload_id, "frontmatter_type": "image",
             "url": "https://b1.picture.test/Harvest.jpg", "body": "", "tags": [],
             "pre_uploaded_id": upload_id, "width": 800, "height": 600,
         }),
@@ -195,7 +195,7 @@ fn a_request_without_a_file_source_is_still_missing_media() {
     let response = saved(
         &vault,
         serde_json::json!({
-            "operation_id": "b3-none", "block_type": "image", "url": "https://shop.test/products/shirt",
+            "operation_id": "b3-none", "frontmatter_type": "image", "url": "https://shop.test/products/shirt",
             "body": "", "tags": [],
         }),
     );

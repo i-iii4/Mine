@@ -10,7 +10,7 @@
   /** @typedef {import("./xFeedButton.types").XFeedPostIdentity} XFeedPostIdentity */
   /** @typedef {typeof KIND_POST | typeof KIND_STACK} TemplateKind */
   /** The post a Mine button saves, found when it is pressed. @typedef {(control: Element) => Element | null} PostOfControl */
-  /** @typedef {Element & ElementCSSInlineStyle} StyledElement */
+  /** @typedef {Element & ElementCSSInlineStyle} StyledNode */
   /** @typedef {{ classes: Set<string>, style: Record<string, string> }} PartLook */
   /** @typedef {{ add: string[], remove: string[], style: Record<string, string> }} PartChange */
 
@@ -20,8 +20,8 @@
   const USER_NAME = '[data-testid="User-Name"]';
   const STACK_HEADER = '[data-testid="root"]';
   const HEADING = 'h1[role="heading"]';
-  // X's links are `a` elements with role="link"; any other element with that
-  // role inside a post is the clickable card of a quoted post.
+  // X's links are `a` nodes with role="link"; any other node with that
+  // role inside a post is the clickable box of a quoted post.
   const QUOTE_SHELL = '[role="link"]:not(a)';
   // The label of the Grok button is a hint only: it changes with the
   // interface language (Р1).
@@ -53,7 +53,7 @@
    * @param {Node} node
    * @returns {node is Element}
    */
-  function isElement(node) {
+  function isDomElement(node) {
     return node.nodeType === 1;
   }
 
@@ -68,19 +68,19 @@
   }
 
   /** @param {Element} node */
-  function elementChildren(node) {
+  function domElementChildren(node) {
     return [...node.children].filter((child) => !child.matches(`[${OWNED}]`));
   }
 
-  /// Whether `element` belongs to `article` itself rather than to a post
-  /// nested in it or to the card of a quoted post.
+  /// Whether `target` belongs to `article` itself rather than to a post
+  /// nested in it or to the box of a quoted post.
   /**
    * @param {Element} article
-   * @param {Element} element
+   * @param {Element} target
    */
-  function ownedBy(article, element) {
-    if (element.closest(POST) !== article) return false;
-    for (let node = element.parentElement; node && node !== article; node = node.parentElement) {
+  function ownedBy(article, target) {
+    if (target.closest(POST) !== article) return false;
+    for (let node = target.parentElement; node && node !== article; node = node.parentElement) {
       if (node.matches(QUOTE_SHELL)) return false;
     }
     return true;
@@ -92,8 +92,8 @@
    * @returns {Element | null}
    */
   function own(article, selector) {
-    for (const element of article.querySelectorAll(selector)) {
-      if (!isOwned(element) && ownedBy(article, element)) return element;
+    for (const node of article.querySelectorAll(selector)) {
+      if (!isOwned(node) && ownedBy(article, node)) return node;
     }
     return null;
   }
@@ -191,14 +191,14 @@
   // Its posts carry no test IDs (SPEC_X_THREADS.md, «Новая версия
   // веб-приложения X»; SPEC_CLIPPER.md, «Кнопка Mine в ленте X»): a post is an
   // <article>, its header ends in "…", a menu button with the dots icon, a
-  // card of a feed is a `[role=link]` box whose `data-href` names its post,
+  // cell of a feed is a `[role=link]` box whose `data-href` names its post,
   // and a quoted post sits in an embedded frame. The version is told by the
   // document, not by X's classes.
 
   const WEB_MORE = 'button[aria-haspopup="menu"]';
   const WEB_MORE_ICON = 'use[href="#icon-more-dots-hor"]';
   const WEB_QUOTE_FRAME = '[data-slot="embedded-tweet-frame"]';
-  const WEB_CARD = '[role="link"][data-href]';
+  const WEB_CELL = '[role="link"][data-href]';
 
   /** @param {Document | null | undefined} doc */
   function isWebApp(doc) {
@@ -213,11 +213,11 @@
 
   /**
    * @param {Element} article
-   * @param {Element} element
+   * @param {Element} node
    */
-  function ownedByWebPost(article, element) {
-    if (element.closest("article") !== article) return false;
-    const frame = element.closest(WEB_QUOTE_FRAME);
+  function ownedByWebPost(article, node) {
+    if (node.closest("article") !== article) return false;
+    const frame = node.closest(WEB_QUOTE_FRAME);
     return !frame || !article.contains(frame);
   }
 
@@ -231,21 +231,21 @@
     return null;
   }
 
-  /// The post a block of the web app stands for: the `data-href` of its feed
-  /// card, a repost's card naming the reposted post, else its own time link
-  /// (the post a post page opened sits in no card).
+  /// The post a post box of the web app stands for: the `data-href` of its
+  /// feed cell, a repost's cell naming the reposted post, else its own time
+  /// link (the post a post page opened sits in no cell).
   /**
    * @param {Element} article
    * @returns {XFeedPostIdentity | null}
    */
   function webPostIdentity(article) {
     const baseURI = article.ownerDocument?.baseURI;
-    const card = article.closest(WEB_CARD);
-    // The card of this post: no quote frame, and the first post in it is this
+    const cell = article.closest(WEB_CELL);
+    // The cell of this post: no quote frame, and the first post in it is this
     // one or the repost that holds it.
-    if (card && !card.matches(WEB_QUOTE_FRAME)) {
-      const first = card.querySelector("article");
-      const identity = statusIdentity(card.getAttribute("data-href"), baseURI);
+    if (cell && !cell.matches(WEB_QUOTE_FRAME)) {
+      const first = cell.querySelector("article");
+      const identity = statusIdentity(cell.getAttribute("data-href"), baseURI);
       if (identity && !identity.rest && (first === article || first?.querySelector("article") === article)) {
         return { tweetId: identity.tweetId, handle: identity.handle, href: identity.href };
       }
@@ -281,7 +281,7 @@
   }
 
   /// The row of the post's header: the nearest box holding both its "…" and
-  /// its author block, or `null` when the post has no header of its own.
+  /// its author box, or `null` when the post has no header of its own.
   /** @param {Element} article */
   function headerRow(article) {
     const caret = own(article, CARET);
@@ -301,34 +301,34 @@
     const header = headerRow(article);
     if (!header) return null;
     const { row, caret } = header;
-    // The boxes from the right block, the header row's child with "…", down
+    // The boxes from the right box, the header row's child with "…", down
     // to "…" itself. The row holds "…", so the walk up reaches it.
     /** @type {Element[]} */
     const path = [];
     for (let node = /** @type {Element | null} */ (caret); node && node !== row; node = node.parentElement) path.unshift(node);
-    const rightBlock = path[0];
-    // The first level, from "…" up to the right block, where "…" has a
+    const rightBox = path[0];
+    // The first level, from "…" up to the right box, where "…" has a
     // neighbour: Grok, or a box with text such as Follow.
-    for (let node = /** @type {Element | null} */ (caret); node && node !== rightBlock; node = node.parentElement) {
+    for (let node = /** @type {Element | null} */ (caret); node && node !== rightBox; node = node.parentElement) {
       let neighbour = node.previousElementSibling;
       while (neighbour?.matches(`[${OWNED}]`)) neighbour = neighbour.previousElementSibling;
       if (!neighbour) continue;
       return { source: node, before: isIconControlBox(neighbour) ? neighbour : node, control: caret };
     }
     // Nothing beside "…": the button stands where Grok stands in a post with
-    // Grok, in the first row under the right block, before that row's box on
+    // Grok, in the first row under the right box, before that row's box on
     // the way to "…", and is copied from that box down to "…". The right
-    // block is a column and the boxes below the row's box may be columns too.
-    // When "…" sits right in the right block, the header row is the row left.
+    // box is a column and the boxes below the row's box may be columns too.
+    // When "…" sits right in the right box, the header row is the row left.
     const before = path.length > 2 ? path[2] : path[0];
     if (!before) return null;
     return { source: before, before, control: caret };
   }
 
-  /** @param {Element | null | undefined} element */
-  function isStackHeader(element) {
-    if (!element?.matches?.(STACK_HEADER)) return false;
-    const children = elementChildren(element);
+  /** @param {Element | null | undefined} node */
+  function isStackHeader(node) {
+    if (!node?.matches?.(STACK_HEADER)) return false;
+    const children = domElementChildren(node);
     if (children.length < STACK_HEADER_MIN_CHILDREN) return false;
     const actions = children[children.length - 1];
     if (!actions) return false;
@@ -338,7 +338,7 @@
 
   /** @param {Element} header */
   function stackActions(header) {
-    const children = elementChildren(header);
+    const children = domElementChildren(header);
     return children[children.length - 1] ?? null;
   }
 
@@ -369,14 +369,14 @@
 
   // ── The copy ─────────────────────────────────────────────────────────────
 
-  /// Classes and inline styles of the copied elements: a different value
+  /// Classes and inline styles of the copied nodes: a different value
   /// means X drew its controls anew (theme, font size), and the copy is made
   /// again.
-  /** @param {readonly Element[]} elements */
-  function look(elements) {
-    return elements
-      .filter((element) => element.localName !== "path" && element.localName !== "g")
-      .map((element) => `${element.localName}.${element.getAttribute("class") ?? ""}{${element.getAttribute("style") ?? ""}}`)
+  /** @param {readonly Element[]} nodes */
+  function look(nodes) {
+    return nodes
+      .filter((node) => node.localName !== "path" && node.localName !== "g")
+      .map((node) => `${node.localName}.${node.getAttribute("class") ?? ""}{${node.getAttribute("style") ?? ""}}`)
       .join("|");
   }
 
@@ -404,7 +404,7 @@
     return look([...pathTo(from, control), control, ...control.querySelectorAll("*")]);
   }
 
-  // A copy of an element is an element: the casts below only restore the
+  // A copy of a DOM element is a DOM element: the casts below only restore the
   // type `cloneNode` declares as any node.
   /**
    * @param {Element} from
@@ -425,25 +425,25 @@
     return top ?? copy;
   }
 
-  /** @param {Element} element */
-  function isHovered(element) {
+  /** @param {Element} node */
+  function isHovered(node) {
     try {
-      return element.matches(":hover");
+      return node.matches(":hover");
     } catch {
       return false;
     }
   }
 
-  /// The elements X restyles when the pointer is over a control: from the
+  /// The nodes X restyles when the pointer is over a control: from the
   /// control down to its icon, and the halo drawn just before the icon.
   /**
    * @param {Element} control
-   * @returns {StyledElement[] | null}
+   * @returns {StyledNode[] | null}
    */
   function hoverParts(control) {
     const icon = control.querySelector("svg");
     if (!icon) return null;
-    /** @type {StyledElement[]} */
+    /** @type {StyledNode[]} */
     const parts = [];
     for (let node = icon.parentElement; node && node !== control.parentElement; node = node.parentElement) {
       parts.unshift(node);
@@ -453,22 +453,22 @@
     const halo = icon.previousElementSibling;
     // The halo X draws before the icon is an HTML or SVG element, and both
     // carry inline style.
-    if (halo) parts.push(/** @type {StyledElement} */ (halo));
+    if (halo) parts.push(/** @type {StyledNode} */ (halo));
     return parts;
   }
 
   /**
-   * @param {StyledElement} element
+   * @param {StyledNode} part
    * @returns {PartLook}
    */
-  function partLook(element) {
+  function partLook(part) {
     /** @type {Record<string, string>} */
     const style = {};
-    for (let index = 0; index < element.style.length; index += 1) {
-      const name = element.style.item(index);
-      style[name] = element.style.getPropertyValue(name);
+    for (let index = 0; index < part.style.length; index += 1) {
+      const name = part.style.item(index);
+      style[name] = part.style.getPropertyValue(name);
     }
-    return { classes: new Set(element.classList), style };
+    return { classes: new Set(part.classList), style };
   }
 
   /// What X changed on each part between rest and hover, or `null` when it
@@ -507,17 +507,17 @@
     const parts = hoverParts(control);
     const hover = learnedHover.get(kind);
     if (!hover || !parts || parts.length !== hover.length) return null;
-    const saved = parts.map((element) => ({ element, className: element.getAttribute("class"), style: element.getAttribute("style") }));
-    parts.forEach((element, index) => {
+    const saved = parts.map((part) => ({ part, className: part.getAttribute("class"), style: part.getAttribute("style") }));
+    parts.forEach((part, index) => {
       // The lengths are equal, checked above.
       const { add, remove, style } = /** @type {PartChange} */ (hover[index]);
-      element.classList.remove(...remove);
-      element.classList.add(...add);
-      for (const [name, value] of Object.entries(style)) element.style.setProperty(name, value);
+      part.classList.remove(...remove);
+      part.classList.add(...add);
+      for (const [name, value] of Object.entries(style)) part.style.setProperty(name, value);
     });
-    return () => saved.forEach(({ element, className, style }) => {
-      if (className === null) element.removeAttribute("class"); else element.setAttribute("class", className);
-      if (style === null) element.removeAttribute("style"); else element.setAttribute("style", style);
+    return () => saved.forEach(({ part, className, style }) => {
+      if (className === null) part.removeAttribute("class"); else part.setAttribute("class", className);
+      if (style === null) part.removeAttribute("style"); else part.setAttribute("style", style);
     });
   }
 
@@ -551,14 +551,14 @@
   /// Mine buttons copied from it repeat it (rule 2).
   /** @param {PointerEvent} event */
   function learnHover(event) {
-    // The target of a pointer event over the page is an element; `closest`
+    // The target of a pointer event over the page is a DOM element; `closest`
     // is still looked up before it is called.
     const target = /** @type {Element | null} */ (event.target);
     const control = target?.closest?.("button");
     if (!control || isOwned(control)) return;
     const kind = templateKind(control);
     if (!kind) return;
-    // The related target of a pointer event is an element of the page, or none.
+    // The related target of a pointer event is a node of the page, or none.
     const related = /** @type {Node | null} */ (event.relatedTarget);
     if (related && control.contains(related)) return;
     const parts = hoverParts(control);
@@ -617,14 +617,14 @@
    */
   function createButton(box, kind, post, activate) {
     const doc = box.ownerDocument;
-    for (const element of [box, ...box.querySelectorAll("*")]) {
-      for (const name of element.getAttributeNames()) {
+    for (const node of [box, ...box.querySelectorAll("*")]) {
+      for (const name of node.getAttributeNames()) {
         if (name === "id" || name === "href" || name.startsWith("data-") || name.startsWith("aria-")) {
-          element.removeAttribute(name);
+          node.removeAttribute(name);
         }
       }
       // Counts and labels are X's, not Mine's.
-      for (const child of [...element.childNodes]) if (child.nodeType === 3) child.remove();
+      for (const child of [...node.childNodes]) if (child.nodeType === 3) child.remove();
     }
     const control = box.localName === "button" ? box : box.querySelector("button");
     const icon = control?.querySelector("svg");
@@ -851,7 +851,7 @@
    * @param {string} selector
    */
   function holds(node, selector) {
-    return isElement(node) && (node.matches(selector) || Boolean(node.querySelector(selector)));
+    return isDomElement(node) && (node.matches(selector) || Boolean(node.querySelector(selector)));
   }
 
   const HEADER_PARTS = `${CARET}, ${USER_NAME}, [${OWNED}]`;
@@ -869,14 +869,14 @@
   function changedPosts(records, posts, headers) {
     for (const record of records) {
       for (const node of record.addedNodes) {
-        if (!isElement(node)) continue;
+        if (!isDomElement(node)) continue;
         if (node.matches(POST)) posts.add(node);
         for (const post of node.querySelectorAll(POST)) posts.add(post);
         if (node.matches(STACK_HEADER)) headers.add(node);
         for (const header of node.querySelectorAll(STACK_HEADER)) headers.add(header);
       }
       const target = record.target;
-      if (!isElement(target)) continue;
+      if (!isDomElement(target)) continue;
       const header = target.closest(STACK_HEADER);
       if (header) headers.add(header);
       const post = target.closest(POST);
@@ -901,12 +901,12 @@
   function changedWebPosts(records, posts) {
     for (const record of records) {
       for (const node of record.addedNodes) {
-        if (!isElement(node)) continue;
+        if (!isDomElement(node)) continue;
         if (node.localName === "article") posts.add(node);
         for (const post of node.querySelectorAll("article")) posts.add(post);
       }
       const target = record.target;
-      if (!isElement(target)) continue;
+      if (!isDomElement(target)) continue;
       const post = target.closest("article");
       if (!post) continue;
       if ([...record.addedNodes].some((node) => holds(node, WEB_HEADER_PARTS))

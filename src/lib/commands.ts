@@ -73,6 +73,7 @@ import type {
   NativeShellSmokeReport,
   CommandError,
   IcloudDownloadProgress,
+  NoteDownloadProgress,
   ConflictChoice,
   VaultConflict,
   VaultConflictError,
@@ -807,6 +808,12 @@ export const dismissCloudRecommendation = (neverShowAgain: boolean) =>
  *  See SPEC_CLOUD_STORAGE.md Х4, Х9. */
 export const icloudDownloadProgress = (mediaRef: string) =>
   invoke<IcloudDownloadProgress>("icloud_download_progress", { mediaRef });
+
+/** Whether the contents of the note `slug`, which `begin_note_edit` found in
+ *  iCloud, are still there, and the download's percent while the system
+ *  publishes one (SPEC_EDITING.md, Л2.8; SPEC_CLOUD_STORAGE.md, Х30). */
+export const noteDownloadProgress = (slug: string) =>
+  invoke<NoteDownloadProgress>("note_download_progress", { slug });
 
 /** Local page that hosts the YouTube player for an element's source URL.
  *  YouTube refuses an embed without a referrer, and the interface origin

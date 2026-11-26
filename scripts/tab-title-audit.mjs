@@ -72,7 +72,7 @@ function emojiInk(png, box) {
 function showTabs(page, tabs) {
   return page.evaluate((shown) => window.__auditFire("tabbar-state", {
     window_id: 1,
-    tabs: shown.map((tab) => ({ id: tab.id, space_name: "Mine", place: tab.place, card: null, live: true, history: { back: false, forward: false } })),
+    tabs: shown.map((tab) => ({ id: tab.id, space_name: "Mine", place: tab.place, element: null, live: true, history: { back: false, forward: false } })),
     active_tab: 1,
     sidebar_shown: true,
     fullscreen: false,

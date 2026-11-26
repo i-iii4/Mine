@@ -58,7 +58,7 @@ function open(initialBounds?: Parameters<typeof OverlayShell>[0]["initialBounds"
 }
 
 /** A press at (500, 100), a move by `dx`, `dy`, a release, and the click a
- *  browser sends after it to the element pressed. */
+ *  browser sends after it to the node pressed. */
 function press(from: HTMLElement, panel: HTMLElement, dx: number, dy: number) {
   fireEvent.pointerDown(from, { pointerId: 1, button: 0, clientX: 500, clientY: 100 });
   fireEvent.pointerMove(panel, { pointerId: 1, clientX: 500 + dx, clientY: 100 + dy });

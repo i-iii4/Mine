@@ -16,7 +16,7 @@ describe("tweet text completion", () => {
 
   it("takes the API text when the page stopped mid-sentence", () => {
     // The real failure: X collapsed the post behind "Show more" and the saved
-    // card ended on "automating it would".
+    // element ended on "automating it would".
     const dom = "the value of ths process actually lies within myself. aka, automating it would";
     const api = `${dom} defeat the point entirely.`;
 
@@ -58,7 +58,7 @@ describe("tweet text completion", () => {
 describe("thread separator", () => {
   it("never writes the front matter delimiter into a body", async () => {
     // `---` on its own line is also how front matter is delimited: a body that
-    // opens with it can be read as a second front matter block.
+    // opens with it can be read as a second front matter.
     // Both X paths of content.js compose the body with MineXThread.compose.
     await import("./xThread.js");
     const body = globalThis.MineXThread.compose([

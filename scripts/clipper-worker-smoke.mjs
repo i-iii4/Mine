@@ -127,7 +127,7 @@ async function quietTransportPage() {
 // the built extension the way a person meets it (SPEC_CLIPPER.md, «Доработки
 // после живого просмотра», Р5 to Р10): the page under it keeps working, a new
 // document brings it back with the same clip, Screenshot takes the page shown
-// now for the card of the page the clip was opened on, the header moves it,
+// now for the element of the page the clip was opened on, the header moves it,
 // the corners resize it, and the window keeps it whole.
 const SITE_PAGES = {
   '/a': { title: 'Page A', colour: 'rgb(255, 0, 0)' },
@@ -258,7 +258,7 @@ async function checkOverlayAcrossPages(worker) {
     assert.ok(Math.abs(restored.x - sized.x) <= 1 && Math.abs(restored.y - sized.y) <= 1, JSON.stringify({ sized, restored }));
     assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-mine-clipper-overlay') ?? false), false);
 
-    // Р9: Screenshot takes page B for the card of page A.
+    // Р9: Screenshot takes page B for the element of page A.
     await page.getByRole('tab', { name: 'Screenshot', exact: true }).click();
     await page.getByRole('button', { name: 'Retake', exact: true }).click();
     // Save waits for the frame being taken (В4.5).
@@ -267,9 +267,9 @@ async function checkOverlayAcrossPages(worker) {
 
     const saved = await worker.evaluate(async () => {
       const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
-      const cards = await folder.getDirectoryHandle('Cards');
+      const elementFolder = await folder.getDirectoryHandle('Cards');
       const media = await folder.getDirectoryHandle('Media');
-      const markdown = await (await (await cards.getFileHandle('Page A.md')).getFile()).text();
+      const markdown = await (await (await elementFolder.getFileHandle('Page A.md')).getFile()).text();
       const names = [];
       for await (const name of media.keys()) names.push(name);
       const image = names.find((name) => name.startsWith('Page A.'));
@@ -830,7 +830,7 @@ async function checkHeaderDragBySpaceName(worker) {
 }
 
 // A collection exists only as its page (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md,
-// К1, К7, К9). The browser folder lists the pages only, not a name a card
+// К1, К7, К9). The browser folder lists the pages only, not a name an element
 // links without one; a Save into a collection whose page was deleted after
 // the clipper opened writes nothing, says why under the collection list, and
 // a Save again saves the clip without it.
@@ -958,8 +958,8 @@ async function checkCollectionsArePages(worker) {
     const created = await adapter.createStandaloneChannel('Vanishing');
     if (!created.ok) throw new Error(JSON.stringify(created));
     const folder = await adapter.loadDirectoryHandle();
-    const cards = await folder.getDirectoryHandle('Cards');
-    const loose = await (await cards.getFileHandle('Loose note.md', { create: true })).createWritable();
+    const elementFolder = await folder.getDirectoryHandle('Cards');
+    const loose = await (await elementFolder.getFileHandle('Loose note.md', { create: true })).createWritable();
     await loose.write('---\nMine Collections:\n  - "[[Pageless]]"\n---\nA note linking a name without a page.\n');
     await loose.close();
     const status = await adapter.getStandaloneStatus();
@@ -969,13 +969,13 @@ async function checkCollectionsArePages(worker) {
   assert.ok(listed.includes('Vanishing') && listed.includes('Worker collection'), JSON.stringify(listed));
   assert.ok(!listed.includes('Pageless'), `a name without a page is listed: ${JSON.stringify(listed)}`);
 
-  const cardNames = () => worker.evaluate(async () => {
+  const elementNames = () => worker.evaluate(async () => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
     const names = [];
     for await (const name of (await folder.getDirectoryHandle('Cards')).keys()) names.push(name);
     return names.sort();
   });
-  const cardsBefore = await cardNames();
+  const elementsBefore = await elementNames();
   const { popup, source } = await openClipperWindow(worker, {
     metadata: { url: 'https://example.test/vanishing', title: 'Vanishing check',
       description: null, image: null, author: null, ogType: 'article',
@@ -994,7 +994,7 @@ async function checkCollectionsArePages(worker) {
     await reason.waitFor({ state: 'visible', timeout: 15_000 });
     assert.ok((await reason.textContent()).includes('“Vanishing”'), await reason.textContent());
     assert.equal(await popup.locator('[data-clipper-save-error]').count(), 0);
-    assert.deepEqual(await cardNames(), cardsBefore, 'a refused Save wrote a card');
+    assert.deepEqual(await elementNames(), elementsBefore, 'a refused Save wrote an element');
     // The list is read again without it, and the clip is still open.
     await popup.getByRole('button', { name: 'Connect Vanishing', exact: true }).waitFor({ state: 'detached', timeout: 15_000 });
     await popup.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 15_000 });
@@ -1008,8 +1008,8 @@ async function checkCollectionsArePages(worker) {
   }
   const saved = await worker.evaluate(async () => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
-    const cards = await folder.getDirectoryHandle('Cards');
-    return (await (await cards.getFileHandle('Vanishing check.md')).getFile()).text();
+    const elementFolder = await folder.getDirectoryHandle('Cards');
+    return (await (await elementFolder.getFileHandle('Vanishing check.md')).getFile()).text();
   });
   assert.ok(saved.includes('A clip whose collection page goes.'), saved);
   assert.ok(!saved.includes('[[Vanishing]]'), saved);
@@ -1722,14 +1722,17 @@ async function checkPageFileRoute() {
     assert.equal(typeof folderTab, 'number');
 
     // A journal of the database's second version, with one medium and its bytes,
-    // is read to its end after the upgrade.
+    // is read to its end after the upgrade. An earlier build wrote it in the
+    // names of save protocol 1, and the clipper of this build resumes it in
+    // those of protocol 2 (SPEC_ELEMENT_NAMING.md, ЭН-Т12).
     const oldEntry = await workerNow().evaluate(async () => {
       await new Promise((resolve, reject) => {
         const removal = indexedDB.deleteDatabase('mine-standalone');
         removal.onsuccess = resolve;
         removal.onerror = () => reject(removal.error);
       });
-      const fingerprint = await globalThis.MineCore.call({ op: 'fingerprint', value: JSON.stringify({ kind: 'capture', request: { block_type: 'image', title: 'Old' } }) });
+      const earlier = globalThis.MineLegacyNames.toSaveProtocol1;
+      const fingerprint = await globalThis.MineCore.call({ op: 'fingerprint', value: JSON.stringify({ kind: 'capture', request: earlier({ frontmatter_type: 'image', title: 'Old' }) }) });
       const bytes = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])], { type: 'image/jpeg' });
       const toHex = (buffer) => Array.from(new Uint8Array(buffer), (n) => n.toString(16).padStart(2, '0')).join('');
       const markdown = '---\nsaved_at: 2026-08-31T12:00:00Z\n---\n# Old';
@@ -1742,10 +1745,10 @@ async function checkPageFileRoute() {
         opening.onsuccess = () => resolve(opening.result);
         opening.onerror = () => reject(opening.error);
       });
-      const record = { id: 'old-entry', binding: 'pending', fingerprint, kind: 'capture', phase: 'prepared',
+      const record = earlier({ id: 'old-entry', binding: 'pending', fingerprint, kind: 'capture', phase: 'prepared',
         layout: { cards: 'Cards', media: 'Media', collections: 'Collections' }, newSpace: true,
-        slug: 'Cards/Old', block_type: 'image', markdown, hash: await digest(new TextEncoder().encode(markdown)),
-        media: { blob: bytes, extension: 'jpg', hash: await digest(await bytes.arrayBuffer()), path: 'Media/Old.jpg' } };
+        slug: 'Cards/Old', frontmatter_type: 'image', markdown, hash: await digest(new TextEncoder().encode(markdown)),
+        media: { blob: bytes, extension: 'jpg', hash: await digest(await bytes.arrayBuffer()), path: 'Media/Old.jpg' } });
       await new Promise((resolve, reject) => {
         const tx = db.transaction(['operations'], 'readwrite');
         tx.objectStore('operations').put(record, 'old-entry');
@@ -1776,7 +1779,7 @@ async function checkPageFileRoute() {
         opening.onerror = () => reject(opening.error);
       });
       const lookup = await adapter.lookupOperation('old-entry', status.bindingId);
-      const reply = await adapter.saveStandaloneBlock({ operation_id: 'old-entry', block_type: 'image', title: 'Old', operation_mode: 'resume' });
+      const reply = await adapter.saveStandaloneElement({ operation_id: 'old-entry', frontmatter_type: 'image', title: 'Old', operation_mode: 'resume' });
       return { status, upgraded, lookup, reply };
     });
     assert.equal(oldEntry.status.permission, 'granted');
@@ -1824,7 +1827,7 @@ async function checkPageFileRoute() {
       port.onDisconnect.addListener(() => resolve(null));
       port.postMessage({ kind: 'start', payload: request });
     }), payload);
-    const clip = (operation, extra) => ({ operation_id: operation, binding_id: bindingId, executor_id: 'browser', block_type: 'article',
+    const clip = (operation, extra) => ({ operation_id: operation, binding_id: bindingId, executor_id: 'browser', frontmatter_type: 'article',
       url: folderPageUrl, tags: [], saved_at: '2026-11-06T12:00:00', ...extra });
 
     const pictures = {
@@ -1880,19 +1883,19 @@ async function checkPageFileRoute() {
     assert.deepEqual(await keptFiles(), [], 'the kept files outlived the receipt');
     assert.deepEqual(await savedOnPort(clip('folder-article', { title: 'Folder clip', body: folderBody, browser_files: entries })), article, 'the receipt does not repeat its answer');
 
-    // The picture of a video card is its thumbnail; a link without its preview is saved.
+    // The picture of a video element is its thumbnail; a link without its preview is saved.
     const preview = at(FOLDER_CDN, '/folder/preview.jpg');
     const previewEntries = await collectedForFolder({ body: '', image_url: preview });
-    const video = await savedOnPort(clip('folder-video', { block_type: 'video', title: 'Folder video', body: '', image_url: preview, browser_files: previewEntries }));
+    const video = await savedOnPort(clip('folder-video', { frontmatter_type: 'video', title: 'Folder video', body: '', image_url: preview, browser_files: previewEntries }));
     assert.equal(video.outcome, 'committed', JSON.stringify(video));
     assert.match((await fileBytes('Cards/Folder video.md')).toString('utf8'), /thumbnail: .*Folder video\.jpg/);
     const brokenPreview = at(FOLDER_CDN, '/gone.jpg');
     const brokenEntries = await collectedForFolder({ body: 'Text', image_url: brokenPreview });
-    const link = await savedOnPort(clip('folder-link', { block_type: 'link', title: 'Folder link', body: 'Text', image_url: brokenPreview, browser_files: brokenEntries }));
+    const link = await savedOnPort(clip('folder-link', { frontmatter_type: 'link', title: 'Folder link', body: 'Text', image_url: brokenPreview, browser_files: brokenEntries }));
     assert.equal(link.outcome, 'committed', JSON.stringify(link));
     assert.equal(link.warning, `${FOLDER_CDN} did not give the file (HTTP 404).`);
-    // A picture card without its file is not saved, and names why.
-    const picture = await savedOnPort(clip('folder-picture', { block_type: 'image', title: 'Folder picture', body: '', image_url: brokenPreview, browser_files: brokenEntries }));
+    // A picture element without its file is not saved, and names why.
+    const picture = await savedOnPort(clip('folder-picture', { frontmatter_type: 'image', title: 'Folder picture', body: '', image_url: brokenPreview, browser_files: brokenEntries }));
     assert.equal(picture.terminal_rejected, true, JSON.stringify(picture));
     assert.equal(picture.error, `${FOLDER_CDN} did not give the file (HTTP 404).`);
 
@@ -2057,7 +2060,7 @@ const SYNDICATION_ALLOWED_ORIGIN = 'https://platform.twitter.com';
 const X_POST_UNAVAILABLE = "Mine couldn't read this post here. Open the post and save it from its page.";
 const X_HEADER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" class="r-4qtqp9"><g><path d="M3 12c0-1.1.9-2 2-2"></path></g></svg>';
 
-function xCard({ id, text }) {
+function xElement({ id, text }) {
   const status = `/smokeposter/status/${id}`;
   const name = '<div data-testid="User-Name"><div><a href="/smokeposter" role="link"><span>Smoke Poster</span></a></div>'
     + `<div><a href="/smokeposter" role="link"><span>@smokeposter</span></a><a href="${status}" role="link"><time datetime="2026-10-13T10:00:00.000Z">1h</time></a></div></div>`;
@@ -2074,7 +2077,7 @@ function xCard({ id, text }) {
 }
 
 const X_FEED_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Home / X</title></head>
-<body><main>${X_POSTS.map(xCard).join('')}</main></body></html>`;
+<body><main>${X_POSTS.map(xElement).join('')}</main></body></html>`;
 
 /// Serve the X feed and the syndication answers inside `browser`: no request
 /// leaves the machine.
@@ -2220,7 +2223,7 @@ async function checkXPageWorldAfterReload() {
 
     // X reads the next part of its feed and shows its post.
     await feed.evaluate(() => fetch('/i/api/graphql/smoke/HomeTimeline').then((response) => response.json()));
-    await feed.evaluate((html) => document.querySelector('main').insertAdjacentHTML('beforeend', html), xCard(X_FEED_POST));
+    await feed.evaluate((html) => document.querySelector('main').insertAdjacentHTML('beforeend', html), xElement(X_FEED_POST));
     await pollUntil(async () => (await pageState()).buttons === X_POSTS.length + 1 || undefined, 'the post of the feed got no Mine button');
     assert.equal((await feed.evaluate((id) => globalThis.MineXThreadPage.post(id), X_FEED_POST.id))?.text, X_FEED_POST.text,
       'the cache of the page world did not read the feed');
@@ -2809,9 +2812,9 @@ try {
     await adapter.storeDirectoryHandle(await navigator.storage.getDirectory());
     const status = await adapter.getStandaloneStatus();
     const request = { operation_id: 'worker-persisted-image', executor_id: 'browser',
-      binding_id: status.bindingId, block_type: 'image', title: 'Worker image', body: '',
+      binding_id: status.bindingId, frontmatter_type: 'image', title: 'Worker image', body: '',
       image_url: 'data:image/png;base64,aW1hZ2UgYnl0ZXM=', saved_at: '2026-08-31T12:00:00Z' };
-    const reply = await adapter.saveStandaloneBlock(request, {
+    const reply = await adapter.saveStandaloneElement(request, {
       afterPrepared() { throw new Error('stop after durable preparation'); },
     });
     return { request, reply, status };
@@ -2829,16 +2832,16 @@ try {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async () => { throw new Error('unexpected fetch during recovery'); };
     try {
-      const reply = await adapter.saveStandaloneBlock({ ...request, operation_mode: 'resume' });
-      const duplicate = await adapter.saveStandaloneBlock(request);
+      const reply = await adapter.saveStandaloneElement({ ...request, operation_mode: 'resume' });
+      const duplicate = await adapter.saveStandaloneElement(request);
       const folder = await adapter.loadDirectoryHandle(request.binding_id);
-      const cards = await folder.getDirectoryHandle('Cards');
+      const elementFolder = await folder.getDirectoryHandle('Cards');
       const media = await folder.getDirectoryHandle('Media');
       const read = async (directory, name) => (await (await directory.getFileHandle(name)).getFile()).text();
       const names = [];
-      for await (const name of cards.keys()) names.push(name);
+      for await (const name of elementFolder.keys()) names.push(name);
       return { status, lookup, reply, duplicate, names,
-        markdown: await read(cards, 'Worker image.md'), media: await read(media, 'Worker image.png') };
+        markdown: await read(elementFolder, 'Worker image.md'), media: await read(media, 'Worker image.png') };
     } finally { globalThis.fetch = originalFetch; }
   }, prepared.request);
   assert.equal(recovered.status.bindingId, prepared.request.binding_id);
@@ -2853,7 +2856,7 @@ try {
   worker = await launch();
   const persistedReceipt = await worker.evaluate(async (request) => ({
     lookup: await globalThis.MineStandaloneVault.lookupOperation(request.operation_id, request.binding_id),
-    repeated: await globalThis.MineStandaloneVault.saveStandaloneBlock(request),
+    repeated: await globalThis.MineStandaloneVault.saveStandaloneElement(request),
   }), prepared.request);
   assert.deepEqual(persistedReceipt.lookup, recovered.reply);
   assert.deepEqual(persistedReceipt.repeated, recovered.reply);
@@ -2921,8 +2924,8 @@ try {
   }
   const uiCapture = await worker.evaluate(async () => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
-    const cards = await folder.getDirectoryHandle('Cards');
-    const markdown = await (await (await cards.getFileHandle('Worker UI article.md')).getFile()).text();
+    const elementFolder = await folder.getDirectoryHandle('Cards');
+    const markdown = await (await (await elementFolder.getFileHandle('Worker UI article.md')).getFile()).text();
     const collections = await folder.getDirectoryHandle('Collections');
     const collectionMarkdown = await (await (await collections.getFileHandle('Worker collection.md')).getFile()).text();
     const channels = await globalThis.MineStandaloneVault.listStandaloneChannels();
@@ -2933,11 +2936,11 @@ try {
   });
   assert.ok(uiCapture.markdown.includes('Saved through the real popup button.'));
   assert.ok(uiCapture.markdown.includes('https://example.test/worker-ui-article'));
-  // A card names its collection the way the app does: by the page's name
+  // An element names its collection the way the app does: by the page's name
   // when it is unique (SPEC_AUDIT_FIXES.md, А3.12).
   assert.ok(uiCapture.markdown.includes('[[Worker collection]]'));
   assert.ok(uiCapture.collectionMarkdown.includes('type: channel'));
-  assert.ok(uiCapture.channels.channels.some(channel => channel.tag === 'Worker collection' && channel.block_count === 1));
+  assert.ok(uiCapture.channels.channels.some(channel => channel.tag === 'Worker collection' && channel.element_count === 1));
   // The committed save leaves no record, and no draft was ever written (Ч1, Ч4).
   assert.deepEqual(uiCapture.pending, []);
   assert.deepEqual(uiCapture.drafts, []);
@@ -2968,13 +2971,13 @@ try {
   worker = await launch();
   const finalCapture = await worker.evaluate(async () => {
     const folder = await globalThis.MineStandaloneVault.loadDirectoryHandle();
-    const cards = await folder.getDirectoryHandle('Cards');
+    const elementFolder = await folder.getDirectoryHandle('Cards');
     const collections = await folder.getDirectoryHandle('Collections');
     const read = async (directory, name) => (await (await directory.getFileHandle(name)).getFile()).text();
     const names = [];
-    for await (const name of cards.keys()) names.push(name);
+    for await (const name of elementFolder.keys()) names.push(name);
     const stored = await chrome.storage.local.get(null);
-    return { markdown: await read(cards, 'Worker UI article.md'),
+    return { markdown: await read(elementFolder, 'Worker UI article.md'),
       collectionMarkdown: await read(collections, 'Worker collection.md'), names: names.sort(),
       pending: Object.keys(stored).filter(key => key.startsWith('minePendingSaveOperation:')) };
   });
@@ -3009,7 +3012,7 @@ try {
     popupSelectedCollectionToFile: true, noClipStorageBeforeSave: true, journalClearedAfterSave: true,
     savedFileStableAfterBrowserReopen: true,
     standaloneSetupTransport: true, nativeRefusalWithoutHelper: true, nativeHelperRepliesPassedOn: true, serviceWorkerRestarts: 2,
-    overlayLeavesPageWorking: true, overlayClipAcrossNewDocument: true, screenshotOfShownPageForOriginalCard: true,
+    overlayLeavesPageWorking: true, overlayClipAcrossNewDocument: true, screenshotOfShownPageForOriginalElement: true,
     screenshotOfShownPageForSaveLinkClip: true, screenshotStaysChosenAfterContent: true,
     cropLayerShownOnPageHidingEmptyElements: true,
     overlayMovedResizedKeptAndFitted: true, overlayResizedByTopLeftCorner: true,

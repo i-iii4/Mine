@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { native, save, lookup } = vi.hoisted(() => ({ native: vi.fn(), save: vi.fn(), lookup: vi.fn() }));
 vi.mock("./messaging", () => ({ sendToNative: native }));
 vi.mock("./standalone", () => ({ standaloneSave: save, standaloneLookup: lookup }));
+import { fromSaveProtocol1, toSaveProtocol1 } from "./legacyNames";
 import { BUSY_RECHECK_MS, clearCommittedSaves, clearPendingSave, executePinnedSave, findPendingSave, lookupPinnedSave, persistPendingSave, persistSaveReceipt, type PinnedSaveOperation } from "./saveOperation";
 
 function operation(executor: "native" | "browser" = "native"): PinnedSaveOperation {
   return { id: "same-operation", executor, bindingId: "same-folder", vaultPath: executor === "native" ? "/v" : null,
-    payload: { action: "save_block", title: "Original", url: "https://example.com" }, attempted: false };
+    payload: { action: "save_element", title: "Original", url: "https://example.com" }, attempted: false };
 }
 function sortedKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortedKeys);
@@ -49,6 +50,28 @@ describe("pinned save operation", () => {
     vi.unstubAllGlobals();
   });
 
+  // ЭН-Т12 (SPEC_ELEMENT_NAMING.md, ЭН5.3): a record the clipper of an
+  // earlier build wrote names its Save in protocol 1. It is found, and its
+  // retry sends the request as it was journaled: a helper of protocol 2
+  // takes protocol 1 and knows the Save by its journal.
+  it("finds and retries a Save the earlier clipper journaled in protocol 1", async () => {
+    const earlier = { ...operation(), schemaVersion: 1, attempted: true,
+      payload: toSaveProtocol1({ action: "save_element", save_protocol: 2, frontmatter_type: "link", title: "Original", url: "https://example.com" }) };
+    vi.stubGlobal("chrome", { storage: { local: {
+      get: async () => ({ "minePendingSaveOperation:same-operation": earlier }),
+      set: async () => undefined,
+    } } });
+    const found = await findPendingSave("https://example.com");
+    expect(found).toMatchObject({ id: "same-operation", payload: earlier.payload });
+    expect(fromSaveProtocol1(found!.payload)).toMatchObject({ action: "save_element", save_protocol: 2, frontmatter_type: "link" });
+    lookup.mockReset();
+    native.mockResolvedValueOnce({ ok: false, outcome: "not_committed", resumable: true })
+      .mockResolvedValueOnce({ ok: true, outcome: "committed", slug: "Cards/Original" });
+    expect(await executePinnedSave(found!)).toMatchObject({ outcome: "committed" });
+    expect(native.mock.calls[1]![0]).toMatchObject({ ...earlier.payload, operation_id: "same-operation", mode: "resume" });
+    vi.unstubAllGlobals();
+  });
+
   it("rejects a pending operation readback that changes content or attachment order", async () => {
     const pinned = operation();
     pinned.payload = { ...pinned.payload!, tags: ["B", "A"] };
@@ -69,7 +92,7 @@ describe("pinned save operation", () => {
     native.mockResolvedValueOnce({ ok: false, outcome: "unknown" }).mockResolvedValue({ ok: true, outcome: "committed" });
     const pinned = operation();
     expect(await executePinnedSave(pinned)).toMatchObject({ outcome: "committed" });
-    expect(native.mock.calls[0]![0]).toMatchObject({ action: "save_block", operation_id: "same-operation", binding_id: "same-folder", vault_path: "/v" });
+    expect(native.mock.calls[0]![0]).toMatchObject({ action: "save_element", operation_id: "same-operation", binding_id: "same-folder", vault_path: "/v" });
     expect(native.mock.calls[1]![0]).toMatchObject({ action: "get_save_operation", operation_id: "same-operation", vault_path: "/v" });
     expect(save).not.toHaveBeenCalled();
   });
@@ -93,7 +116,7 @@ describe("pinned save operation", () => {
     const pinned = operation();
     await executePinnedSave(pinned);
     await executePinnedSave(pinned);
-    expect(native.mock.calls.map(([request]) => request.action)).toEqual(["save_block", "get_save_operation"]);
+    expect(native.mock.calls.map(([request]) => request.action)).toEqual(["save_element", "get_save_operation"]);
   });
 
   it("resumes only an explicitly resumable prepared record, preserving the exact request", async () => {
@@ -127,7 +150,7 @@ describe("pinned save operation", () => {
     await persistPendingSave(operation());
     expect(await findPendingSave("https://example.com")).toMatchObject({ attempted: true, id: "same-operation" });
     await persistPendingSave(operation());
-    await expect(persistPendingSave({ ...operation(), payload: { action: "save_block", title: "Changed" } })).rejects.toThrow("already stored");
+    await expect(persistPendingSave({ ...operation(), payload: { action: "save_element", title: "Changed" } })).rejects.toThrow("already stored");
     vi.unstubAllGlobals();
   });
 
@@ -183,7 +206,7 @@ describe("pinned save operation", () => {
     const unrelated = { ...operation(), schemaVersion: 2,
       ...(source === "envelope"
         ? { sourceUrl: "https://example.com/other", payload: null }
-        : { payload: { action: "save_block", url: "https://example.com/other" } }),
+        : { payload: { action: "save_element", url: "https://example.com/other" } }),
     };
     const values: Record<string, unknown> = { "minePendingSaveOperation:older": unrelated };
     const remove = vi.fn();
@@ -213,7 +236,7 @@ describe("pinned save operation", () => {
     vi.unstubAllGlobals();
   });
 
-  it("a committed receipt left by a failed removal never blocks the page and goes on the next opening (Т6)", async () => {
+  it("a committed receipt left by a failed removal never holds the page back and goes on the next opening (Т6)", async () => {
     const values: Record<string, unknown> = {};
     vi.stubGlobal("chrome", { storage: { local: {
       get: async () => ({ ...values }), set: async (record: Record<string, unknown>) => { Object.assign(values, record); },

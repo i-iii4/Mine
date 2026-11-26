@@ -26,24 +26,24 @@
     return String(value || "").replace(/\s+/g, " ").trim();
   }
 
-  /** @param {Element} element */
-  function elementIdentity(element) {
+  /** @param {Element} node */
+  function nodeIdentity(node) {
     return [
-      element.getAttribute("src"),
-      element.getAttribute("srcset"),
-      element.getAttribute("class"),
-      element.getAttribute("id"),
-      element.getAttribute("data-testid"),
-      element.getAttribute("data-test-id"),
+      node.getAttribute("src"),
+      node.getAttribute("srcset"),
+      node.getAttribute("class"),
+      node.getAttribute("id"),
+      node.getAttribute("data-testid"),
+      node.getAttribute("data-test-id"),
     ].map(compact).filter(Boolean).join(" ");
   }
 
   /**
-   * @param {Element} element
+   * @param {Element} node
    * @param {string} name
    */
-  function numericAttribute(element, name) {
-    const raw = element.getAttribute(name);
+  function numericAttribute(node, name) {
+    const raw = node.getAttribute(name);
     if (!raw) return null;
     const value = Number.parseFloat(raw);
     return Number.isFinite(value) ? value : null;
@@ -67,9 +67,9 @@
     return width !== null && height !== null && width <= 8 && height <= 8;
   }
 
-  /** @param {Element} element */
-  function hasContentAncestor(element) {
-    let current = element.parentElement;
+  /** @param {Element} node */
+  function hasContentAncestor(node) {
+    let current = node.parentElement;
     while (current && current.tagName !== "BODY" && current.tagName !== "HTML") {
       if (PROTECTED_TAGS.has(current.tagName)) return true;
       if (current.getAttribute("role") === "main") return true;
@@ -109,7 +109,7 @@
     if (hasContentAncestor(img)) return false;
     if (hasImageSemantics(img)) return false;
 
-    const identity = elementIdentity(img);
+    const identity = nodeIdentity(img);
     if (!identity) return false;
     if (isExplicitlyHidden(img)) return true;
     if (hasTinyDeclaredSize(img) && NON_CONTENT_ASSET_RE.test(identity)) return true;

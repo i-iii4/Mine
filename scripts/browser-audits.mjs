@@ -128,9 +128,9 @@ async function main() {
     coldPayload,
   ]);
   const coldFirst = JSON.parse(fs.readFileSync(coldPayload, "utf8")).first.elements;
-  const inIcloud = coldFirst.filter((block) => block.media_file?.endsWith("cold-icloud-image.png"));
-  if (inIcloud.length === 0 || inIcloud.some((block) => block.width != null || block.height != null)) {
-    throw new Error(`The cold space has no card whose picture waits in iCloud: ${JSON.stringify(inIcloud)}`);
+  const inIcloud = coldFirst.filter((element) => element.media_file?.endsWith("cold-icloud-image.png"));
+  if (inIcloud.length === 0 || inIcloud.some((element) => element.width != null || element.height != null)) {
+    throw new Error(`The cold space has no element whose picture waits in iCloud: ${JSON.stringify(inIcloud)}`);
   }
 
   const port = await reserveFreePort();
@@ -188,7 +188,7 @@ async function main() {
     // scrolls, which Chromium never shows.
     await runAudit("scripts/feed-images-audit.mjs", {}, onAuditChildChange);
     // WebKit and Chromium: the page's work when a page of the feed arrives
-    // and when a card changes with 7 000 cards held.
+    // and when an element changes with 7 000 elements held.
     await runAudit("scripts/feed-growth-audit.mjs", {}, onAuditChildChange, [], SPEED);
     // Build their pages for production too: the graph's first paint, frames
     // and long tasks and the cold feed are the app's (AUDIT_PERFORMANCE.md, Пр3).
@@ -211,7 +211,7 @@ async function main() {
     await runAudit("scripts/top-row-wrap-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/detail-image-geometry-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/settings-menu-audit.mjs", {}, onAuditChildChange);
-    await runAudit("scripts/card-drag-scroll-audit.mjs", {}, onAuditChildChange);
+    await runAudit("scripts/element-drag-scroll-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/menu-panel-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/fade-text-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/outside-window-audit.mjs", {}, onAuditChildChange);
@@ -230,8 +230,8 @@ async function main() {
     await runAudit("scripts/focus-ring-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/paste-feed-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/image-preview-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
-    await runAudit("scripts/card-peek-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
-    await runAudit("scripts/card-open-audit.mjs", {}, onAuditChildChange, [], SPEED);
+    await runAudit("scripts/element-peek-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
+    await runAudit("scripts/element-open-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/tooltip-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/swipe-scroller-audit.mjs", {}, onAuditChildChange);
     // WebKit: the search overlay's answers to typed and erased text, and its

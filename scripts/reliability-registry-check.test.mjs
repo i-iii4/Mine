@@ -314,7 +314,7 @@ test('artifact digest includes bundle link targets and nested file bytes', async
   } finally { await rm(temporary, { recursive: true, force: true }); }
 });
 
-test('signature rejection, installed bundle drift, skipped report and missing defect reproduction block release', async () => {
+test('signature rejection, installed bundle drift, skipped report and missing defect reproduction hold back the release', async () => {
   const temporary = await mkdtemp(join(tmpdir(), 'mine-evidence-reject-'));
   try {
     const data = await completeEvidence(temporary);

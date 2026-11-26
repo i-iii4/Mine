@@ -22,5 +22,7 @@ declare global {
     validate(request: SaveProtocolRequest): SaveProtocolRejection | null;
     /** The capabilities every save of this build requires. */
     required: readonly string[];
+    /** The save protocols this build carries out (SPEC_ELEMENT_NAMING.md, ЭН5.3). */
+    protocols: readonly number[];
   }>;
 }

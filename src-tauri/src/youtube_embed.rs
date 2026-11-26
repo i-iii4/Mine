@@ -6,7 +6,7 @@
 //! interface directly can never play. The player therefore lives one level
 //! down, in a page this process serves from `http://localhost:<port>`: that
 //! page's origin becomes the referrer YouTube sees. See SPEC_FRONTEND.md
-//! «Видеопрезентация источника карточки».
+//! «Видеопрезентация источника элемента».
 
 use std::sync::Mutex;
 

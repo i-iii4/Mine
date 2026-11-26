@@ -23,10 +23,10 @@ describe("Tab stays inside the clipper panel (А6.9)", () => {
       <div tabindex="-1" id="skip"></div>
       <div tabindex="0" id="c"></div>
     `);
-    expect(tabbableIn(container).map((element) => element.id)).toEqual(["a", "b", "c"]);
+    expect(tabbableIn(container).map((node) => node.id)).toEqual(["a", "b", "c"]);
   });
 
-  it("wraps past the last element and before the first", () => {
+  it("wraps past the last node and before the first", () => {
     const container = panel(`<button id="a">A</button><button id="b">B</button><button id="c">C</button>`);
     const [a, b, c] = ["a", "b", "c"].map((id) => document.getElementById(id)!);
 

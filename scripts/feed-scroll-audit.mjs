@@ -397,8 +397,8 @@ async function runViewportAudit(browser, viewport) {
   }
 
   // A graphic surface that derives its width from the height it is handed
-  // shrinks away from the card edge as soon as the committed height and the
-  // render ratio disagree. Measure it: the graphic must span its card.
+  // shrinks away from the element edge as soon as the committed height and the
+  // render ratio disagree. Measure it: the graphic must span its element.
   const narrowGraphicSurfaces = await page.evaluate(() => {
     const narrow = [];
     for (const item of document.querySelectorAll("[data-feed-grid-item-slug]")) {
@@ -406,8 +406,8 @@ async function runViewportAudit(browser, viewport) {
       const holder = surface?.parentElement;
       if (!(surface instanceof HTMLElement) || !(holder instanceof HTMLElement)) continue;
       const style = getComputedStyle(holder);
-      // Content width of whatever holds the surface: the card frame for media
-      // cards, the padded content box for article cards.
+      // Content width of whatever holds the surface: the element frame for media
+      // elements, the padded content box for article elements.
       const available =
         holder.clientWidth -
         Number.parseFloat(style.paddingLeft) -
@@ -429,19 +429,19 @@ async function runViewportAudit(browser, viewport) {
       .map((entry) => `${entry.slug} ${entry.surfaceWidth}/${entry.available}`)
       .join(", ");
     failures.push(
-      `graphic surface narrower than its card on ${narrowGraphicSurfaces.length} card(s): ${sample}`,
+      `graphic surface narrower than its element on ${narrowGraphicSurfaces.length} element(s): ${sample}`,
     );
   }
   if (!metadataLinkProbe.text.includes("AI 2027 link")) {
     failures.push("metadata-only link did not render its link title");
   }
 
-  // A ready card must be drawn at the shape of the artifact it paints.
+  // A ready element must be drawn at the shape of the artifact it paints.
   //
   // Both ratio fixtures state a source of 1200x800 and an artifact of 400x600,
-  // so a card laid out from the source lands on 1.5 and a card laid out from
+  // so an element laid out from the source lands on 1.5 and an element laid out from
   // the artifact on 0.667 — far enough apart that no tolerance hides the
-  // difference. The fallback envelope is checked separately: a ready card that
+  // difference. The fallback envelope is checked separately: a ready element that
   // still calls its geometry pending has no shape at all, which is the state
   // that reads as an arbitrary crop rather than as a missing measurement.
   const artifactShapes = await page.evaluate(() => {
@@ -476,12 +476,12 @@ async function runViewportAudit(browser, viewport) {
       .map((entry) => `${entry.slug} drawn at ${entry.ratio} (${entry.drift}% off)`)
       .join(", ");
     failures.push(
-      `card drawn at a shape other than its artifact on ${artifactShapes.wrong.length} card(s): ${sample}`,
+      `element drawn at a shape other than its artifact on ${artifactShapes.wrong.length} element(s): ${sample}`,
     );
   }
   if (artifactShapes.pending.length > 0) {
     failures.push(
-      `ready card left on the placeholder envelope: ${artifactShapes.pending.slice(0, 3).join(", ")}`,
+      `ready element left on the placeholder envelope: ${artifactShapes.pending.slice(0, 3).join(", ")}`,
     );
   }
   {
@@ -490,17 +490,17 @@ async function runViewportAudit(browser, viewport) {
     const inspected = artifactShapes.checked;
     const ok = artifactShapes.wrong.length === 0 && artifactShapes.pending.length === 0;
     if (inspected === 0) {
-      failures.push("artifact-shape check inspected no cards");
+      failures.push("artifact-shape check inspected no elements");
     }
     console.log(
-      `${ok && inspected > 0 ? "PASS" : "FAIL"} ${viewport.name}: every ready card drawn at its artifact's shape`
-      + ` — ${inspected} card(s) inspected, ${artifactShapes.wrong.length} mis-shaped,`
+      `${ok && inspected > 0 ? "PASS" : "FAIL"} ${viewport.name}: every ready element drawn at its artifact's shape`
+      + ` — ${inspected} element(s) inspected, ${artifactShapes.wrong.length} mis-shaped,`
       + ` ${artifactShapes.pending.length} on the placeholder envelope`,
     );
   }
 
   // Collage tiles are cropped into fixed slots and must keep the layout they
-  // had before card geometry moved to artifact dimensions: their own ratios are
+  // had before element geometry moved to artifact dimensions: their own ratios are
   // deliberately not the source ratios, and nothing about this change may
   // reshape them.
   const collageTileShapes = await page.evaluate(() => {
@@ -584,13 +584,13 @@ async function runViewportAudit(browser, viewport) {
       failures.push(`native scroll exposed an empty DOM viewport at ${top}`);
     }
     if (immediateMetrics.liveDomViewportItemCount === 0) {
-      failures.push(`native scroll exposed no live cards at ${top}`);
+      failures.push(`native scroll exposed no live elements at ${top}`);
     }
     if (firstFrameMetrics.domViewportItemCount === 0) {
-      failures.push(`first animation frame has no mounted cards at ${top}`);
+      failures.push(`first animation frame has no mounted elements at ${top}`);
     }
     if (firstFrameMetrics.liveDomViewportItemCount === 0) {
-      failures.push(`first animation frame has no live cards at ${top}`);
+      failures.push(`first animation frame has no live elements at ${top}`);
     }
     if (firstFramePixels.visiblePixelRatio < MIN_VISIBLE_PIXEL_RATIO) {
       failures.push(
@@ -604,7 +604,7 @@ async function runViewportAudit(browser, viewport) {
       failures.push(`no mounted DOM items in viewport at ${top}`);
     }
     if (metrics.liveDomViewportItemCount === 0) {
-      failures.push(`no live cards in viewport at ${top}`);
+      failures.push(`no live elements in viewport at ${top}`);
     }
     if (pixels.visiblePixelRatio < MIN_VISIBLE_PIXEL_RATIO) {
       failures.push(
@@ -763,7 +763,7 @@ async function servePage() {
 }
 
 /** The feed's layout at Spacing 8 and 2 (user's decision of 15.11.2026;
- *  SPEC_FEED_DISPLAY.md, Д17): the gaps between cards, the feed's edges and
+ *  SPEC_FEED_DISPLAY.md, Д17): the gaps between elements, the feed's edges and
  *  the number of columns are the token, in the production build. */
 const SPACING_STEPS = [8, 2];
 async function runSpacingAudit(browser, step) {
@@ -778,7 +778,7 @@ async function runSpacingAudit(browser, step) {
     await page.goto(AUDIT_URL, { waitUntil: "domcontentloaded" });
     await page.waitForSelector('[data-grid-scroll] [data-feed-grid-item-live="true"]');
     await waitForViewportPaint(page);
-    // The feed settled: the same cards in the same places over ten frames.
+    // The feed settled: the same elements in the same places over ten frames.
     await page.evaluate(() => new Promise((resolve) => {
       let last = "";
       let same = 0;
@@ -826,13 +826,13 @@ async function runSpacingAudit(browser, step) {
       const gap = ordered[index][0] - Math.round(ordered[index - 1][1][0].right);
       if (gap !== step) failures.push(`${gap} px between columns ${index} and ${index + 1}, not ${step}`);
     }
-    for (const [left, cards] of ordered) {
-      for (let index = 1; index < cards.length; index += 1) {
-        const gap = Math.round(cards[index].top - cards[index - 1].bottom);
-        if (gap !== step) failures.push(`${gap} px between two cards of the column at ${left}, not ${step}`);
+    for (const [left, elements] of ordered) {
+      for (let index = 1; index < elements.length; index += 1) {
+        const gap = Math.round(elements[index].top - elements[index - 1].bottom);
+        if (gap !== step) failures.push(`${gap} px between two elements of the column at ${left}, not ${step}`);
       }
     }
-    return { viewport: `${viewport.name} at Spacing ${step}`, columns: lefts.length, cardsOnScreen: read.items.length, failures };
+    return { viewport: `${viewport.name} at Spacing ${step}`, columns: lefts.length, elementsOnScreen: read.items.length, failures };
   } finally {
     await page.close();
   }

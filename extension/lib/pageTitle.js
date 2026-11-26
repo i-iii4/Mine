@@ -5,10 +5,10 @@
 
   const LETTER_OR_DIGIT = /[\p{Alphabetic}\p{N}]/u;
   const BLANK = /[\s\p{Cc}]/u;
-  // Unicode blocks of punctuation, dashes, separators and invisible marks.
-  // The same table as `TITLE_PUNCTUATION_BLOCKS` in
+  // Unicode ranges of punctuation, dashes, separators and invisible marks.
+  // The same table as `TITLE_PUNCTUATION_RANGES` in
   // mine-core/src/domain/element.rs: the save core applies this rule again.
-  const PUNCTUATION_BLOCKS =
+  const PUNCTUATION_RANGES =
     /[\u00A0-\u00BF\u00D7\u00F7\u2000-\u206F\u2E00-\u2E7F\u3000-\u303F\u30FB\uFE10-\uFE1F\uFE30-\uFE6F\uFEFF\uFF01-\uFF65\uFFE0-\uFFEE]/u;
   // The separators a site's name is joined to a page title with, as
   // Defuddle's own title cleaning reads them.
@@ -19,11 +19,11 @@
   function isNameCharacter(character) {
     if (LETTER_OR_DIGIT.test(character)) return true;
     const code = character.codePointAt(0) ?? 0;
-    return !(BLANK.test(character) || code < ASCII_LIMIT || PUNCTUATION_BLOCKS.test(character));
+    return !(BLANK.test(character) || code < ASCII_LIMIT || PUNCTUATION_RANGES.test(character));
   }
 
   /**
-   * Whether `value` can name a card: it holds a letter, a digit or another
+   * Whether `value` can name an element: it holds a letter, a digit or another
    * visible sign such as an emoji. Punctuation, dashes and separators alone
    * (`-`, `|`, `…`, `・`) are a template's placeholder, not a name.
    * @param {unknown} value
@@ -64,7 +64,7 @@
    * with name text wins. A declared title that has none is a placeholder:
    * the document title names the page then, without the site's name. With
    * no declared title the document title stays as it is. No candidate with
-   * name text gives an empty name, and the save core names the card by its
+   * name text gives an empty name, and the save core names the element by its
    * address.
    * @param {ReadonlyArray<string | null | undefined>} declared
    * @param {string | null | undefined} documentTitle

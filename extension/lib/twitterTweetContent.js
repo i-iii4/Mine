@@ -53,9 +53,9 @@
     return null;
   }
 
-  /** @param {Element} element */
-  function closestAncestorTweetArticle(element) {
-    let parent = element?.parentElement || null;
+  /** @param {Element} node */
+  function closestAncestorTweetArticle(node) {
+    let parent = node?.parentElement || null;
     while (parent) {
       if (parent.matches?.(TWEET_ARTICLE_SELECTOR)) return parent;
       parent = parent.parentElement;
@@ -64,15 +64,15 @@
   }
 
   /**
-   * @param {Element} element
+   * @param {Element} node
    * @param {string | undefined} baseURI
    */
-  function elementStatusIdentity(element, baseURI) {
-    if (element.matches?.('a[href*="/status/"]')) {
-      const identity = statusIdentityFromHref(element.getAttribute("href"), baseURI);
+  function nodeStatusIdentity(node, baseURI) {
+    if (node.matches?.('a[href*="/status/"]')) {
+      const identity = statusIdentityFromHref(node.getAttribute("href"), baseURI);
       if (identity) return identity;
     }
-    for (const link of element.querySelectorAll?.('a[href*="/status/"]') || []) {
+    for (const link of node.querySelectorAll?.('a[href*="/status/"]') || []) {
       const identity = statusIdentityFromHref(link.getAttribute("href"), baseURI);
       if (identity) return identity;
     }
@@ -81,22 +81,22 @@
 
   /**
    * @param {Element} rootArticle
-   * @param {Element} element
+   * @param {Element} node
    * @param {TweetIdentity | null} rootIdentity
    * @returns {Element | null}
    */
-  function quoteContainerForElement(rootArticle, element, rootIdentity) {
-    const nestedTweet = closestAncestorTweetArticle(element);
+  function quoteContainerForNode(rootArticle, node, rootIdentity) {
+    const nestedTweet = closestAncestorTweetArticle(node);
     if (nestedTweet && nestedTweet !== rootArticle && rootArticle.contains(nestedTweet)) {
       return nestedTweet;
     }
 
     const baseURI = rootArticle.ownerDocument?.baseURI;
-    let current = element?.parentElement || null;
+    let current = node?.parentElement || null;
     while (current && current !== rootArticle) {
       const isClickableQuoteShell = current.matches?.('a[href*="/status/"], [role="link"]');
       if (isClickableQuoteShell) {
-        const identity = elementStatusIdentity(current, baseURI);
+        const identity = nodeStatusIdentity(current, baseURI);
         if (identity?.tweetId && identity.tweetId !== rootIdentity?.tweetId) {
           return current;
         }
@@ -112,7 +112,7 @@
    */
   function firstTopLevelTweetText(rootArticle, rootIdentity) {
     for (const textEl of rootArticle.querySelectorAll(TWEET_TEXT_SELECTOR)) {
-      if (!quoteContainerForElement(rootArticle, textEl, rootIdentity)) return textEl;
+      if (!quoteContainerForNode(rootArticle, textEl, rootIdentity)) return textEl;
     }
     return null;
   }
@@ -121,7 +121,7 @@
    * @param {Node} node
    * @returns {node is Element}
    */
-  function isElement(node) {
+  function isDomElement(node) {
     return node.nodeType === Node.ELEMENT_NODE;
   }
 
@@ -136,7 +136,7 @@
         result += node.textContent;
       } else if (node.nodeName === "BR") {
         result += "\n";
-      } else if (node.nodeName === "A" && isElement(node)) {
+      } else if (node.nodeName === "A" && isDomElement(node)) {
         const href = node.getAttribute("href") || "";
         const text = node.textContent || "";
         if (href.startsWith("/hashtag/") || href.startsWith("/")) {
@@ -144,7 +144,7 @@
         } else {
           result += `[${text}](${href})`;
         }
-      } else if (node.nodeName === "IMG" && isElement(node)) {
+      } else if (node.nodeName === "IMG" && isDomElement(node)) {
         result += node.getAttribute("alt") || "";
       } else if (node.childNodes.length > 0) {
         result += tweetTextToMarkdown(node);
@@ -180,7 +180,7 @@
     const baseURI = rootArticle.ownerDocument?.baseURI;
     const identity = container.matches?.(TWEET_ARTICLE_SELECTOR)
       ? getTweetIdentity(container)
-      : elementStatusIdentity(container, baseURI);
+      : nodeStatusIdentity(container, baseURI);
     if (identity?.tweetId && identity.tweetId !== rootIdentity?.tweetId) return identity;
     return null;
   }
@@ -193,13 +193,13 @@
     let out = "";
     for (const child of node.childNodes) {
       if (child.nodeType === Node.TEXT_NODE) out += child.textContent;
-      else if (child.nodeName === "IMG" && isElement(child)) out += child.getAttribute("alt") || "";
+      else if (child.nodeName === "IMG" && isDomElement(child)) out += child.getAttribute("alt") || "";
       else out += textWithEmoji(child);
     }
     return out;
   }
 
-  /// The quoted author as the quote card shows it: display name, then
+  /// The quoted author as the quote box shows it: display name, then
   /// `@handle`. The permalink only knows the handle, lowercased.
   /**
    * @param {Element} container
@@ -245,7 +245,7 @@
   // ── The X web app of 19.11.2026 (SPEC_X_THREADS.md, «Новая версия
   // веб-приложения X») ────────────────────────────────────────────────────
   //
-  // The block of a post: its text is a `div[dir=auto]` that keeps line
+  // The post box of a post: its text is a `div[dir=auto]` that keeps line
   // breaks (`whitespace-pre-wrap`, the one mark it has), a link of the text
   // names its whole address in `title`, a picture is a `pbs.twimg.com/media`
   // image, a video plays from `blob:` (a GIF from its MP4), and a quoted post
@@ -254,23 +254,23 @@
   const WEB_QUOTE_FRAME = '[data-slot="embedded-tweet-frame"]';
   const WEB_VIDEO_THUMB = /pbs\.twimg\.com\/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\//;
 
-  /** @param {Element} element */
-  function isWebText(element) {
-    return element.matches('div[dir="auto"]') && element.classList.contains("whitespace-pre-wrap");
+  /** @param {Element} node */
+  function isWebText(node) {
+    return node.matches('div[dir="auto"]') && node.classList.contains("whitespace-pre-wrap");
   }
 
   /**
    * @param {Element} scope
-   * @param {Element} element
+   * @param {Element} node
    */
-  function ownedByWebScope(scope, element) {
+  function ownedByWebScope(scope, node) {
     const selection = root.MineTwitterThreadSelection;
-    if (scope.localName === "article") return selection ? selection.isOwnWebElement(scope, element) : element.closest("article") === scope;
+    if (scope.localName === "article") return selection ? selection.isOwnWebNode(scope, node) : node.closest("article") === scope;
     // A quote frame: its own article, nothing nested deeper.
-    return element.closest(WEB_QUOTE_FRAME) === scope;
+    return node.closest(WEB_QUOTE_FRAME) === scope;
   }
 
-  /// The text of a post's block as Markdown: a link with its whole address,
+  /// The text of a post's box as Markdown: a link with its whole address,
   /// a mention or hashtag as its text, X's "Show more" left out.
   /**
    * @param {Node} el
@@ -280,7 +280,7 @@
     let result = "";
     for (const node of el.childNodes) {
       if (node.nodeType === Node.TEXT_NODE) result += node.textContent;
-      else if (!isElement(node) || node.localName === "button") continue;
+      else if (!isDomElement(node) || node.localName === "button") continue;
       else if (node.localName === "br") result += "\n";
       else if (node.localName === "a") {
         const href = node.getAttribute("href") || "";
@@ -295,26 +295,26 @@
   }
 
   /**
-   * The text, pictures and video of one block of the web app (a post or a
+   * The text, pictures and video of one post box of the web app (a post or a
    * quote frame), its own only.
    * @param {Element} scope
    */
-  function webBlockContent(scope) {
+  function webPostBoxContent(scope) {
     const textEl = [...scope.querySelectorAll('div[dir="auto"]')].find((el) => isWebText(el) && ownedByWebScope(scope, el));
     /** @type {string[]} */
     const media = [];
     let hasVideo = false;
-    for (const element of scope.querySelectorAll("img, video")) {
-      if (!ownedByWebScope(scope, element)) continue;
-      if (element.localName === "video") {
+    for (const node of scope.querySelectorAll("img, video")) {
+      if (!ownedByWebScope(scope, node)) continue;
+      if (node.localName === "video") {
         hasVideo = true;
         // The selector names video elements alone.
-        const video = /** @type {HTMLVideoElement} */ (element);
+        const video = /** @type {HTMLVideoElement} */ (node);
         const src = video.src || video.querySelector("source")?.src || "";
         if (src && !src.startsWith("blob:") && src.includes("video.twimg.com/")) pushUnique(media, src);
         continue;
       }
-      const src = element.getAttribute("src") || "";
+      const src = node.getAttribute("src") || "";
       if (WEB_VIDEO_THUMB.test(src)) { hasVideo = true; continue; }
       const picture = normalizeTweetImageSrc(src);
       if (picture) pushUnique(media, picture);
@@ -323,19 +323,19 @@
   }
 
   /**
-   * The parts of a post's block on a page of the X web app.
+   * The parts of a post's box on a page of the X web app.
    * @param {Element} article
    * @returns {TweetContentParts}
    */
   function extractWebTweetContentParts(article) {
-    const own = webBlockContent(article);
+    const own = webPostBoxContent(article);
     /** @type {TweetQuoteGroup[]} */
     const quotes = [];
     for (const frame of article.querySelectorAll(WEB_QUOTE_FRAME)) {
       // The frames of this post, not of a post nested in it.
       if (frame.closest("article") !== article) continue;
       const identity = statusIdentityFromHref(frame.getAttribute("data-href"), article.ownerDocument?.baseURI);
-      const quote = webBlockContent(frame);
+      const quote = webPostBoxContent(frame);
       const nameLink = identity ? [...frame.querySelectorAll("a[href]")].find((link) =>
         (link.getAttribute("href") || "").replace(/^\//, "").toLowerCase() === identity.handle && link.querySelector('div[dir="auto"]')) : null;
       const handle = (frame.getAttribute("data-href") || "").match(/^\/([^/]+)\/status\//)?.[1] || identity?.handle || "";
@@ -366,7 +366,7 @@
 
     for (const textEl of article.querySelectorAll(TWEET_TEXT_SELECTOR)) {
       if (textEl === mainTextEl) continue;
-      const container = quoteContainerForElement(article, textEl, rootIdentity);
+      const container = quoteContainerForNode(article, textEl, rootIdentity);
       if (!container) continue;
       const identity = quoteIdentityForContainer(article, container, rootIdentity);
       const quote = ensureQuoteGroup(quoteGroups, quoteOrder, identity?.tweetId || container, identity, container);
@@ -379,7 +379,7 @@
     for (const img of images) {
       const src = normalizeTweetImageSrc(img.src || "");
       if (!src) continue;
-      const container = quoteContainerForElement(article, img, rootIdentity);
+      const container = quoteContainerForNode(article, img, rootIdentity);
       if (container) {
         const identity = quoteIdentityForContainer(article, container, rootIdentity);
         pushUnique(ensureQuoteGroup(quoteGroups, quoteOrder, identity?.tweetId || container, identity, container).media, src);
@@ -389,7 +389,7 @@
     }
 
     for (const video of article.querySelectorAll("video")) {
-      const container = quoteContainerForElement(article, video, rootIdentity);
+      const container = quoteContainerForNode(article, video, rootIdentity);
       /** @type {TweetQuoteGroup | null} */
       let quote = null;
       if (container) {

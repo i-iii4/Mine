@@ -28,7 +28,7 @@
       "op": "capture",
       "request": {
         "slug": "Cards/Article",
-        "block_type": "article",
+        "frontmatter_type": "article",
         "title": "Article",
         "body": "Content",
         "saved_at": "2026-08-31T12:00:00Z",
@@ -49,7 +49,7 @@
       "op": "capture",
       "request": {
         "slug": "Cards/Image",
-        "block_type": "image",
+        "frontmatter_type": "image",
         "title": "Image",
         "file": "Image.png",
         "saved_at": "2026-08-31T12:00:00Z"
@@ -67,7 +67,7 @@
       "op": "capture",
       "request": {
         "slug": "Post",
-        "block_type": "article",
+        "frontmatter_type": "article",
         "title": "Social title",
         "url": "https://x.com/example/status/123",
         "body": "Post content",
@@ -174,7 +174,7 @@
       "op": "capture",
       "request": {
         "slug": "Empty",
-        "block_type": "article",
+        "frontmatter_type": "article",
         "body": "",
         "saved_at": "2026-08-31T12:00:00Z"
       }
@@ -187,7 +187,7 @@
       "op": "capture",
       "request": {
         "slug": "Image",
-        "block_type": "image",
+        "frontmatter_type": "image",
         "saved_at": "2026-08-31T12:00:00Z"
       }
     }
@@ -369,15 +369,15 @@
       "value": [
         {
           "tag": "Art",
-          "block_count": 0
+          "element_count": 0
         },
         {
           "tag": "Travel",
-          "block_count": 1
+          "element_count": 1
         },
         {
           "tag": "Empty",
-          "block_count": 0
+          "element_count": 0
         }
       ]
     }

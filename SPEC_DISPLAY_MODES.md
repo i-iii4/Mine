@@ -6,7 +6,7 @@ Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_FRONTEND.md](SPEC_
 
 ## Overview
 
-Mine поддерживает несколько способов отображения блоков в главной области. Каждый способ — отдельный компонент с единым интерфейсом. Пользователь переключает их через Settings → Layout. Выбор сохраняется между запусками в `localStorage`.
+Mine поддерживает несколько способов отображения элементов в главной области. Каждый способ — отдельный компонент с единым интерфейсом. Пользователь переключает их через Settings → Layout. Выбор сохраняется между запусками в `localStorage`.
 
 ## Принципы
 
@@ -18,7 +18,7 @@ Mine поддерживает несколько способов отображ
 - `src/components/MasonryGrid.tsx` (бывший Grid.tsx)
 - `src/components/DenseGrid.tsx`, `TableView.tsx`, `ColumnView.tsx` и т.д.
 - `src/components/GridSwitch.tsx` (диспатчер)
-- `src/components/FeedElement.tsx` (варианты отображения карточки, если mode требует)
+- `src/components/FeedElement.tsx` (варианты отображения элемента, если mode требует)
 - `src/App.tsx` (подключение GridSwitch)
 - `src/settings/AppearanceSection.tsx` (Settings UI — окно настроек)
 - `src/hooks/useLayoutMode.ts`
@@ -41,17 +41,17 @@ Mine поддерживает несколько способов отображ
 
 ```typescript
 interface DisplayModeProps {
-  blocks: LightBlock[];
+  elements: LightElement[];
   vaultPath: string;
   tags: TagCount[];
   currentTag?: string;
   scrollToTop: number;
   sidebarCollapsed?: boolean;
-  focusedBlockId?: number | null;
-  onElementClick: (block: LightBlock) => void;
+  focusedElementId?: number | null;
+  onElementClick: (element: LightElement) => void;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
   onCreateAndAssign: (tag: string, elementSlug: string) => void;
-  onDeleteBlock: (slug: string) => void;
+  onDeleteElement: (slug: string) => void;
   onColumnCountChange?: (count: number) => void;
 }
 ```
@@ -93,14 +93,14 @@ Masonry layout с virtualized rendering. Сохраняет всю сущест�
 Режим `grid`. Визуальные характеристики:
 
 - **Направляющие** — тонкие линии `border-border` между всеми ячейками. Направляющие — часть дизайна, не невидимая разметка
-- **Карточка = набор ячеек**, не обёрнутая в Card с border/shadow. Картинка занимает ячейку целиком
-- **Нет отступов** между карточками — только линии
+- **Элемент = набор ячеек**, не обёрнутый в FeedElement с border/shadow. Картинка занимает ячейку целиком
+- **Нет отступов** между элементами — только линии
 - **Картинки разной высоты**, ширина строго по колонке
 - **CSS grid** для layout: `grid-template-columns: repeat(auto-fill, minmax(Xpx, 1fr))`
 - **Виртуализация** через `content-visibility: auto` (нативная, без JS windowing)
 - **Нет `elementHeight.ts`**, нет `heightCache`, нет word-width worker — высота определяется CSS/browser
 
-Карточки в DenseGrid рендерятся без `<Card>` обёртки. Каждая ячейка:
+Элементы в DenseGrid рендерятся без `<Element>` обёртки. Каждая ячейка:
 
 ```
 ┌─────────────────────┐
@@ -169,7 +169,7 @@ type LayoutMode = "gallery" | "grid" | "table" | "columns";
 ## Graph View Exception
 
 Graph View is a special display surface, not a pure renderer over
-`DisplayModeProps.blocks`.
+`DisplayModeProps.elements`.
 
 Reason: graph edges are not present in `LightElement[]`. They come from
 `element_tags`, `wikilinks`, `related_notes`, and `channels`, so the frontend must

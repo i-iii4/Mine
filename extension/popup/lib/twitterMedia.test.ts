@@ -49,7 +49,7 @@ describe("X media recovery", () => {
   });
 
   // SPEC_CLIPPER.md, «Пост с цитатой как в оригинале»: the preview list and
-  // the body come from the same posts, the quote video inside its block.
+  // the body come from the same posts, the quote video inside its quote block.
   it("keeps a quote's video inside the quote block, after the post's own photos", async () => {
     const photos = ["one", "two"].map(name => ({ kind: "image" as const, url: `https://pbs.twimg.com/media/${name}.jpg`, poster: null }));
     const target: XPostContent = { id: "10", text: "Main text", media: photos, mediaComplete: true,

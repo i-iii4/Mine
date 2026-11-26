@@ -17,7 +17,7 @@ title is content when it is real, and content belongs in Markdown.
 
 The target model:
 
-1. New Mine-authored blocks do not write `title:` to frontmatter.
+1. New Mine-authored elements do not write `title:` to frontmatter.
 2. A real visible heading is written as the first Markdown H1 in body.
 3. UI derives its title slot from the first H1.
 4. Existing `frontmatter.title` remains a legacy read fallback.
@@ -29,7 +29,7 @@ The target model:
 
 `content heading`
 
-The first level-1 Markdown heading in the block body, for example
+The first level-1 Markdown heading in the element body, for example
 `# Stripe - Financial Infrastructure`. It is user-visible content and should be
 editable in Obsidian like any other Markdown.
 
@@ -46,12 +46,12 @@ source metadata.
 `fallback label`
 
 A human-readable label derived from the filename stem. It is used only when a
-surface requires a navigation label and the block has no content heading or
+surface requires a navigation label and the element has no content heading or
 legacy title.
 
 ## Derivation
 
-For any block, Mine derives UI title data in this order:
+For any element, Mine derives UI title data in this order:
 
 1. First H1 in body.
 2. Existing `frontmatter.title` as legacy fallback.
@@ -62,23 +62,23 @@ index/cache and can be rebuilt from files.
 
 ## UX Contract
 
-Card title slot:
+Element title slot:
 
 1. If a content heading exists, show it as the title slot.
 2. If no content heading exists but a legacy title exists, show the legacy
    title as a compatibility fallback.
 3. The title slot is one line only and truncates with ellipsis.
-4. If the block is a social/tweet card or a text-selection quote with no H1,
+4. If the element is a social/tweet element or a text-selection quote with no H1,
    do not create a title slot from the body. Show the normal preview/body
    content instead.
-5. Медиакарточка (картинка или видео) показывает в слоте заголовка только
+5. Медиаэлемент (картинка или видео) показывает в слоте заголовка только
    настоящий заголовок: первый H1 тела (`content_heading`, функция
    `getMediaOwnTitle` в `src/lib/displayTitle.ts`). Старый
    `frontmatter.title` (клиппер раньше писал на картинку заголовок страницы)
    и имя файла в этом слоте не показываются, как их не показывает над
-   содержимым развёрнутая карточка (решение пользователя 02.10.2026). Правило
+   содержимым развёрнутый элемент (решение пользователя 02.10.2026). Правило
    действует в `Media and Text` и в подписи, которая выезжает при подъёме
-   (SPEC_ELEMENT_STATES.md, С8.7). Без H1 слота нет. Доступным именем карточки
+   (SPEC_ELEMENT_STATES.md, С8.7). Без H1 слота нет. Доступным именем элемента
    остаётся `getNavigationLabel`, с прежней цепочкой запасных вариантов.
 
 Detail:
@@ -95,7 +95,7 @@ Detail:
 
 Search:
 
-1. Результат поиска назван именем файла карточки без папки и без `.md`, а не
+1. Результат поиска назван именем файла элемента без папки и без `.md`, а не
    видимым заголовком (решение пользователя от 05.10.2026, SPEC_SEARCH.md,
    Match Metadata). Поле `title` в поиске и есть это имя; H1 находится через
    тело заметки.
@@ -104,8 +104,8 @@ Search:
 
 Drag preview:
 
-Use the same card rendering contract as the grid. It must not reintroduce a
-synthetic title for quotes or social cards.
+Use the same element rendering contract as the grid. It must not reintroduce a
+synthetic title for quotes or social elements.
 
 ## Write Contract
 
@@ -153,7 +153,7 @@ Article text...
 If the extracted article body already starts with the same H1, do not duplicate
 it.
 
-### Text Selection And Quote Cards
+### Text Selection And Quote Elements
 
 Do not generate H1 from the selected text. A one-word quote remains a one-word
 body, not a one-word title.
@@ -167,7 +167,7 @@ Do not generate H1 from tweet text. A tweet is displayed as social content:
 body/preview plus author/source context. The first 80 characters of a tweet may
 be used as a filename seed, but not as a visible title.
 
-### Image, Video, And File Blocks
+### Image, Video, And File Elements
 
 Do not write `title:` automatically for media/file imports. A real video page
 heading may be written as body H1, but local/anonymous videos do not get a
@@ -186,9 +186,9 @@ human-reviewable.
 Unsafe migration cases:
 
 1. Body already has a different H1.
-2. Social/tweet cards where the legacy title is synthetic.
-3. Quote cards where the legacy title was generated from selected text.
-4. Media/file cards where the legacy title merely mirrors filename.
+2. Social/tweet elements where the legacy title is synthetic.
+3. Quote elements where the legacy title was generated from selected text.
+4. Media/file elements where the legacy title merely mirrors filename.
 
 ## Implemented Notes
 
@@ -199,10 +199,10 @@ Unsafe migration cases:
 2. Storage/read model exposes derived title fields.
    - `IndexedElement` and `LightElement` carry `content_heading`,
      `display_title`, and `fallback_label`.
-   - Physical `blocks.title` remains legacy metadata only.
+   - Physical `elements.title` remains legacy metadata only.
 
 3. Frontend title surfaces consume derived titles.
-   - Card title slot reads `display_title`; слот медиакарточки читает только
+   - Element title slot reads `display_title`; слот медиаэлемента читает только
      `content_heading` (пункт 5 выше).
    - Строка результата поиска показывает имя файла (с 05.10.2026), не
      `display_title`.
@@ -228,7 +228,7 @@ Unsafe migration cases:
    from body H1.
 3. A saved tweet does not show an artificial heading made from tweet text.
 4. A one-word quote does not show that word as a title.
-5. Card title rendering for H1 is one line with ellipsis.
+5. Element title rendering for H1 is one line with ellipsis.
 6. Detail does not duplicate heading above body.
 7. Existing old files with `frontmatter.title` still display correctly.
 8. In-app rename no longer rewrites `frontmatter.title`.

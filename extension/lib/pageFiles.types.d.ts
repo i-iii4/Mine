@@ -5,7 +5,7 @@ import type { PageFile, PageFilePlan } from "../../src/types/generated";
 
 export type { PageFile, PageFilePlan };
 
-/** What the browser did about one file: the element of `browser_files` of a Save. */
+/** What the browser did about one file: the entry of `browser_files` of a Save. */
 export interface BrowserFileEntry {
   url: string;
   upload_id?: string;

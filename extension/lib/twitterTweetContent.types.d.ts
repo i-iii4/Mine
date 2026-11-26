@@ -1,18 +1,18 @@
-/** A quoted post inside a post's card, as the page shows it. */
+/** A quoted post inside a post's box, as the page shows it. */
 export interface TweetQuoteGroup {
   tweetId: string | null;
-  /** Screen name without `@`; empty when the card names none. */
+  /** Screen name without `@`; empty when the post box names none. */
   handle: string;
-  /** Display name; empty when the card names none. */
+  /** Display name; empty when the post box names none. */
   name: string;
   text: string;
-  /** Picture and video addresses, in card order. */
+  /** Picture and video addresses, in the order of the post box. */
   media: string[];
   /** The quote shows a video, whether or not its address could be read. */
   hasVideo?: boolean;
 }
 
-/** The parts of a post's card: its own text and media, and its quotes. */
+/** The parts of a post's box: its own text and media, and its quotes. */
 export interface TweetContentParts {
   mainText: string;
   media: string[];
@@ -37,7 +37,7 @@ declare global {
     normalizeTweetImageSrc(src: string | null | undefined): string | null;
     /** The quote as a Markdown blockquote; empty when it has neither text nor media. */
     quoteToMarkdown(quote: TweetQuoteText | null | undefined): string;
-    /** The text of a `tweetText` element as Markdown. */
+    /** The text of a `tweetText` node as Markdown. */
     tweetTextToMarkdown(el: Element): string;
   };
 }

@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { webcrypto } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import "./saveProtocol.js";
+import "../popup/lib/legacyNames";
 import "./standaloneVault.js";
 
 const wasm: { execute_json(input: string): string } =
@@ -65,8 +66,8 @@ beforeEach(() => {
 
 it("answers a refused folder write with storage_error, not the DOMException's numeric code", async () => {
   const folder = new FullFolder();
-  const reply = await globalThis.MineStandaloneVault.saveStandaloneBlock(
-    { operation_id: "save-1", binding_id: "test-vault", executor_id: "browser", block_type: "article",
+  const reply = await globalThis.MineStandaloneVault.saveStandaloneElement(
+    { operation_id: "save-1", binding_id: "test-vault", executor_id: "browser", frontmatter_type: "article",
       title: "Article", body: "Content", tags: [], saved_at: "2026-10-13T12:00:00" },
     // The fake holds only the File System Access calls the adapter makes.
     { directory: folder as unknown as FileSystemDirectoryHandle, store: new MemoryStore() },

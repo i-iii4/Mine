@@ -1,7 +1,7 @@
 // The menus as a person uses them, on the app's pages built for production
 // (scripts/built-app-pages.mjs) in WebKit without a window: real presses,
 // right clicks, keys and pointer moves, and what the person sees after each:
-// where the menu stands, that it holds its rows, what closes it, which card
+// where the menu stands, that it holds its rows, what closes it, which element
 // looks hovered (SPEC_MENU_WINDOW.md, sections 3, 6, 7 and 10;
 // SPEC_ELEMENT_STATES.md, С7.8).
 //
@@ -27,11 +27,11 @@
 // (src-tauri/src/menu_panel/geometry.rs, its Rust tests): this audit does
 // not stand for that.
 //
-// A card a right click opened a menu on keeps its hovered look while the
+// An element a right click opened a menu on keeps its hovered look while the
 // menu is open, in both places, and after it closed until the pointer shows
-// off the card (С7.8, decision of 16.11.2026).
+// off the element (С7.8, decision of 16.11.2026).
 //
-// Copy Media in the menu of an open card's picture, in both places
+// Copy Media in the menu of an open element's picture, in both places
 // (SPEC_MEDIA_ASSET_ACTIONS.md, «Copy Media»; decision of 20.11.2026): the
 // row blinks as every chosen row does, its highlight out and back; a copy of
 // a file on the disk then closes the menu, and the system is asked for the
@@ -40,13 +40,13 @@
 //
 // Create Element in the same menu, in both places (SPEC_MEDIA_ASSET_ACTIONS.md,
 // «Create Element from primary media»; decision of 21.11.2026): the row of
-// the collection chosen blinks, its highlight out and back; the card made
-// closes the menu and its submenu, and the card is asked for once, in that
-// collection. A collection created from the search does the same. A card
+// the collection chosen blinks, its highlight out and back; the element made
+// closes the menu and its submenu, and the element is asked for once, in that
+// collection. A collection created from the search does the same. An element
 // that could not be made keeps the menu and its submenu, and says why.
 import { webkit } from "playwright";
 import { PNG } from "pngjs";
-import { installBackend, painted, spaceCards } from "./app-backend-stand-in.mjs";
+import { installBackend, painted, spaceElements } from "./app-backend-stand-in.mjs";
 import { PAGES, serveBuiltApp } from "./built-app-pages.mjs";
 
 const VIEWPORT = { width: 1200, height: 760 };
@@ -66,18 +66,18 @@ const REACTION_MS = 150;
 const BLINK_MS = 150;
 const BADGE_DELAY_MS = 1500;
 /** When a quick hand presses a second row after the first, inside the
- *  first one's blink: late enough that the first card is made and its
+ *  first one's blink: late enough that the first element is made and its
  *  menu closing before the second row's blink would end. */
 const SECOND_PRESS_MS = 120;
 /** Longest wait for the menu window's entrance to land before it is
  *  measured anyway: at Off it lasts 0.01ms once started. */
 const ENTRANCE_CAP_MS = 1000;
-/** A picture's card (spaceCards: cards 3, 6, 9… are pictures) and its file. */
+/** A picture's element (spaceElements: elements 3, 6, 9… are pictures) and its file. */
 const PICTURE = "element-3";
 const PICTURE_FILE = "Media/picture-3.png";
 const COPY = "copy_media_asset_to_clipboard";
 const CREATE = "create_media_asset_element";
-/** The backend's word on a card made: no card of the feed changed yet. */
+/** The backend's word on an element made: no element of the feed changed yet. */
 const MADE = { value: null, elements: [] };
 
 const picture = (() => {
@@ -112,7 +112,7 @@ async function openTab(browser, { mode, relay = null, relayedCommands = [], moti
   page.on("pageerror", (error) => errors.push(error.message));
   if (relay) await page.exposeBinding("__auditRelay", (_source, command, args) => relay(command, args));
   await page.addInitScript(installBackend, {
-    cards: spaceCards(),
+    elements: spaceElements(),
     collections: ["Reading", "Design"],
     label: "main",
     relayed: relay ? [...(mode === "window" ? ["menu_panel_open", "menu_panel_close", "menu_panel_update", "menu_panel_answer"] : []), ...relayedCommands] : [],
@@ -129,24 +129,24 @@ async function openTab(browser, { mode, relay = null, relayedCommands = [], moti
   return { page, errors };
 }
 
-/** Cards wholly in the feed's view, with their boxes. */
-function shownCards(page) {
+/** Elements wholly in the feed's view, with their boxes. */
+function shownElements(page) {
   return page.evaluate(() => {
-    const cards = [...document.querySelectorAll("[data-element-slug]")];
-    return cards.map((card) => {
-      const box = card.getBoundingClientRect();
-      return { slug: card.getAttribute("data-element-slug"), left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+    const tiles = [...document.querySelectorAll("[data-element-slug]")];
+    return tiles.map((tile) => {
+      const box = tile.getBoundingClientRect();
+      return { slug: tile.getAttribute("data-element-slug"), left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
     }).filter((box) => box.width > 0 && box.top >= 48 && box.bottom <= window.innerHeight - 40);
   });
 }
 
-/** What the person sees of a card's hovered look: its hover shade and its
+/** What the person sees of an element's hovered look: its hover shade and its
  *  buttons at the top right. */
 function hovered(page, slug) {
   return page.evaluate((wanted) => {
-    const card = document.querySelector(`[data-element-slug="${wanted}"]`);
-    const overlay = card?.querySelector("[data-element-hover-overlay]");
-    const actions = card?.querySelector("[data-element-hover-more-action]");
+    const tile = document.querySelector(`[data-element-slug="${wanted}"]`);
+    const overlay = tile?.querySelector("[data-element-hover-overlay]");
+    const actions = tile?.querySelector("[data-element-hover-more-action]");
     if (!overlay || !actions) return null;
     return Number(getComputedStyle(overlay).opacity) > 0.5 && Number(getComputedStyle(actions).opacity) > 0.5;
   }, slug);
@@ -189,12 +189,12 @@ function platePlace(plate, size) {
   return { left, top };
 }
 
-/** Open the picture's card from the feed: a press on it, as a person opens
- *  it. Resolves to the centre of the open card's picture. */
+/** Open the picture's element from the feed: a press on it, as a person opens
+ *  it. Resolves to the centre of the open element's picture. */
 async function openPicture(page) {
-  const card = page.locator(`[data-element-slug="${PICTURE}"]`);
-  await card.scrollIntoViewIfNeeded();
-  const box = await card.boundingBox();
+  const tile = page.locator(`[data-element-slug="${PICTURE}"]`);
+  await tile.scrollIntoViewIfNeeded();
+  const box = await tile.boundingBox();
   await moveTo(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForFunction(() => [...document.querySelectorAll("[data-detail-media-action-frame] img")].some((image) => image.complete && image.naturalWidth > 0 && image.checkVisibility()), null, { timeout: 5_000 });
@@ -273,7 +273,7 @@ async function pressRow(page, label) {
   return watched;
 }
 
-/** The cards of a file the tab asked the backend for: the file and the
+/** The elements of a file the tab asked the backend for: the file and the
  *  collection of each. */
 function creationsOf(page) {
   return page.evaluate((command) => window.__auditCommands.filter((call) => call.command === command)
@@ -325,35 +325,35 @@ async function until(done) {
 /** Move the pointer to `to` as a hand does: in steps, not a jump. */
 async function moveTo(page, to, steps = 12) {
   await page.mouse.move(to.x, to.y, { steps });
-  // The pointer comes to rest: a card a fast pass crossed answers a still
+  // The pointer comes to rest: an element a fast pass crossed answers a still
   // pointer within 60 ms (SPEC_ELEMENT_STATES.md, С7.2).
   await page.waitForTimeout(120);
   await painted(page);
 }
 
 let browser;
-/** The card menu's rows as the page draws them. */
-let pageRowsOfCard;
+/** The element menu's rows as the page draws them. */
+let pageRowsOfElement;
 try {
   browser = await webkit.launch({ headless: true });
 
   // ── On the page ───────────────────────────────────────────────────────
   {
     const { page, errors } = await openTab(browser, { mode: "web" });
-    const cards = await shownCards(page);
-    const leftmost = Math.min(...cards.map((card) => card.left));
-    const rightmost = Math.max(...cards.map((card) => card.right));
-    const left = cards.find((card) => card.left === leftmost);
-    const right = cards.find((card) => card.right === rightmost);
+    const elements = await shownElements(page);
+    const leftmost = Math.min(...elements.map((element) => element.left));
+    const rightmost = Math.max(...elements.map((element) => element.right));
+    const left = elements.find((element) => element.left === leftmost);
+    const right = elements.find((element) => element.right === rightmost);
 
-    // A right click in the middle of a card of the left column.
+    // A right click in the middle of an element of the left column.
     const point = { x: left.left + left.width / 2, y: left.top + left.height / 2 };
     await moveTo(page, point);
-    check(await hovered(page, left.slug), "page: the card under the pointer looks hovered before the right click");
+    check(await hovered(page, left.slug), "page: the element under the pointer looks hovered before the right click");
     await page.mouse.click(point.x, point.y, { button: "right" });
     await painted(page);
     const menu = await pageMenu(page);
-    check(menu !== null, "page: a right click on a card opens its menu");
+    check(menu !== null, "page: a right click on an element opens its menu");
     const pageRows = menu?.rows ?? [];
     if (menu) {
       const want = pointPlace(point, menu);
@@ -361,17 +361,17 @@ try {
       check(menu.rows.length >= 5 && menu.rows.every((row) => row.length > 0), "page: the menu holds its rows", JSON.stringify(menu.rows));
       check(!/rgba\(.*, 0\)|transparent/.test(menu.background), "page: the menu is drawn on its own surface", menu.background);
     }
-    check(await hovered(page, left.slug), "page: the card keeps its hovered look while its menu is open");
-    // The pointer goes over the menu's rows: the card stays hovered, the
-    // card under the menu does not answer.
+    check(await hovered(page, left.slug), "page: the element keeps its hovered look while its menu is open");
+    // The pointer goes over the menu's rows: the element stays hovered, the
+    // element under the menu does not answer.
     if (menu) await moveTo(page, { x: menu.left + menu.width / 2, y: menu.top + menu.height - 20 });
-    check(await hovered(page, left.slug), "page: the card keeps its hovered look while the pointer is on its menu");
-    // Escape closes the menu; the look stays until the pointer is off the card.
+    check(await hovered(page, left.slug), "page: the element keeps its hovered look while the pointer is on its menu");
+    // Escape closes the menu; the look stays until the pointer is off the element.
     await page.keyboard.press("Escape");
     await painted(page);
     check(await pageMenu(page) === null, "page: Escape closes the right click's menu");
     await moveTo(page, { x: 200, y: 600 });
-    check(!(await hovered(page, left.slug)), "page: the card's hovered look goes once the pointer is off the card and off the menu");
+    check(!(await hovered(page, left.slug)), "page: the element's hovered look goes once the pointer is off the element and off the menu");
 
     // At the window's right edge the menu turns left of the click.
     const edgePoint = { x: right.right - 12, y: right.top + 30 };
@@ -384,18 +384,18 @@ try {
       check(near(turned.right, edgePoint.x) && near(turned.left, want.left) && near(turned.top, want.top), "page: at the right edge the menu turns, its right corner on the click", `click ${edgePoint.x},${edgePoint.y}; menu ${JSON.stringify(round(turned))}`);
       check(turned.left >= EDGE - NEAR, "page: the turned menu stays inside the window", `left ${turned.left}`);
     } else check(false, "page: a right click at the right edge opens the menu");
-    // A press beside the menu, on another card, only closes the menu.
-    const other = cards.find((card) => card.slug !== right.slug && card.slug !== left.slug && card.left > leftmost);
+    // A press beside the menu, on another element, only closes the menu.
+    const other = elements.find((element) => element.slug !== right.slug && element.slug !== left.slug && element.left > leftmost);
     const before = await page.evaluate(() => ({ path: location.pathname + location.search, opens: window.__auditCommands.filter(({ command }) => command === "begin_note_edit").length }));
     await moveTo(page, { x: other.left + 20, y: other.top + 20 });
     await page.mouse.click(other.left + 20, other.top + 20);
     await painted(page, 4);
     const after = await page.evaluate(() => ({ path: location.pathname + location.search, opens: window.__auditCommands.filter(({ command }) => command === "begin_note_edit").length, open: document.querySelector("[data-detail-root],[data-element-peek]") !== null }));
     check(await pageMenu(page) === null, "page: a press beside the menu closes it");
-    check(after.path === before.path && after.opens === before.opens && !after.open, "page: the press that closes the menu does not open the card under it", `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+    check(after.path === before.path && after.opens === before.opens && !after.open, "page: the press that closes the menu does not open the element under it", `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
 
     // At the window's bottom the menu moves up to stand inside it: a right
-    // click on whatever card is under the point 50 px over the window's
+    // click on whatever element is under the point 50 px over the window's
     // bottom, in the left column.
     {
       const lowPoint = await page.evaluate((x) => {
@@ -414,13 +414,13 @@ try {
         } else check(false, "page: a right click near the bottom opens the menu");
         await page.keyboard.press("Escape");
         await painted(page);
-      } else check(false, "page: a card near the window's bottom to right click");
+      } else check(false, "page: an element near the window's bottom to right click");
     }
 
-    // The card's `More` button: under its plate, its left edge on the plate's.
-    for (const [name, card] of [["left column", left], ["right column", right]]) {
-      await moveTo(page, { x: card.left + card.width / 2, y: card.top + card.height / 2 });
-      const button = page.locator(`[data-element-slug="${card.slug}"] button[aria-label="Element actions"]`);
+    // The element's `More` button: under its plate, its left edge on the plate's.
+    for (const [name, element] of [["left column", left], ["right column", right]]) {
+      await moveTo(page, { x: element.left + element.width / 2, y: element.top + element.height / 2 });
+      const button = page.locator(`[data-element-slug="${element.slug}"] button[aria-label="Element actions"]`);
       await button.waitFor({ state: "visible" });
       const box = await button.boundingBox();
       await moveTo(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, 6);
@@ -429,7 +429,7 @@ try {
       await painted(page);
       const opened = await pageMenu(page);
       if (!opened) {
-        check(false, `page, ${name}: More opens the card's menu`);
+        check(false, `page, ${name}: More opens the element's menu`);
         continue;
       }
       const want = platePlace(plate, opened);
@@ -502,10 +502,10 @@ try {
     }
     check(errors.length === 0, "page: no page errors", errors.join("; "));
     await page.close();
-    pageRowsOfCard = pageRows;
+    pageRowsOfElement = pageRows;
   }
 
-  // ── Copy Media in the menu of an open card's picture, on the page ─────
+  // ── Copy Media in the menu of an open element's picture, on the page ─────
   {
     // A file on the disk: the copy is done at once.
     const { page, errors } = await openTab(browser, { mode: "web" });
@@ -556,10 +556,10 @@ try {
     await page.close();
   }
 
-  // ── Create Element in the menu of an open card's picture, on the page ─
+  // ── Create Element in the menu of an open element's picture, on the page ─
   {
-    // A card of the file in a collection of the space, then in a collection
-    // the search creates, then a card that could not be made.
+    // An element of the file in a collection of the space, then in a collection
+    // the search creates, then an element that could not be made.
     let fail = false;
     const relay = (command) => {
       if (command !== CREATE) return null;
@@ -584,10 +584,10 @@ try {
       const blink = await blinkOf(page);
       const made = await creationsOf(page);
       const picker = await pickerOf(page);
-      console.log(`page, Create Element: Reading's ${blink.trace}; cards asked ${JSON.stringify(made)}; picker after ${JSON.stringify(picker)}`);
+      console.log(`page, Create Element: Reading's ${blink.trace}; elements asked ${JSON.stringify(made)}; picker after ${JSON.stringify(picker)}`);
       check(watched && blink.blinked, "page, Create Element: the collection's row blinks as it is chosen, its highlight out and back", blink.trace);
-      check(await pageMenu(page) === null && picker === null, "page, Create Element: the card made closes the menu and its submenu", JSON.stringify(picker));
-      check(made.length === 1 && made[0].target_tag === "Reading" && made[0].media_ref === PICTURE_FILE, "page, Create Element: the card of the file is asked for once, in the collection chosen", JSON.stringify(made));
+      check(await pageMenu(page) === null && picker === null, "page, Create Element: the element made closes the menu and its submenu", JSON.stringify(picker));
+      check(made.length === 1 && made[0].target_tag === "Reading" && made[0].media_ref === PICTURE_FILE, "page, Create Element: the element of the file is asked for once, in the collection chosen", JSON.stringify(made));
     } else check(false, "page, Create Element: the picture's menu opens Create Element's picker");
 
     if (await openMenu()) {
@@ -602,10 +602,10 @@ try {
       const made = await creationsOf(page);
       const collections = await page.evaluate(() => window.__auditCommands.filter((call) => call.command === "create_channel").map((call) => call.args.tag));
       const picker = await pickerOf(page);
-      console.log(`page, Create Element of a new collection: the row's ${blink.trace}; collections made ${JSON.stringify(collections)}; cards asked ${JSON.stringify(made)}`);
+      console.log(`page, Create Element of a new collection: the row's ${blink.trace}; collections made ${JSON.stringify(collections)}; elements asked ${JSON.stringify(made)}`);
       check(watched && blink.blinked, "page, Create Element of a new collection: the row to create it blinks as it is chosen", blink.trace);
-      check(await pageMenu(page) === null && picker === null, "page, Create Element of a new collection: the card made closes the menu and its submenu", JSON.stringify(picker));
-      check(collections.length === 1 && collections[0] === "Films" && made.length === 2 && made[1].target_tag === "Films", "page, Create Element of a new collection: the collection is made once and the card asked for once in it", `${JSON.stringify(collections)}; ${JSON.stringify(made)}`);
+      check(await pageMenu(page) === null && picker === null, "page, Create Element of a new collection: the element made closes the menu and its submenu", JSON.stringify(picker));
+      check(collections.length === 1 && collections[0] === "Films" && made.length === 2 && made[1].target_tag === "Films", "page, Create Element of a new collection: the collection is made once and the element asked for once in it", `${JSON.stringify(collections)}; ${JSON.stringify(made)}`);
     } else check(false, "page, Create Element of a new collection: the picture's menu opens Create Element's picker");
 
     if (await openMenu()) {
@@ -619,8 +619,8 @@ try {
       console.log(`page, Create Element failed: Reading's ${blink.trace}; picker ${JSON.stringify(picker)}`);
       check(watched && blink.blinked, "page, Create Element failed: the collection's row blinks as it is chosen", blink.trace);
       check(await pageMenu(page) !== null && picker !== null && picker.rows.includes("Reading"), "page, Create Element failed: the menu and its submenu stay, the row named again", JSON.stringify(picker));
-      check(/The disk is full\./.test(picker?.alert ?? ""), "page, Create Element failed: the picker says why the card could not be made", JSON.stringify(picker?.alert));
-      check(made.length === 3, "page, Create Element failed: the card is asked for once", JSON.stringify(made));
+      check(/The disk is full\./.test(picker?.alert ?? ""), "page, Create Element failed: the picker says why the element could not be made", JSON.stringify(picker?.alert));
+      check(made.length === 3, "page, Create Element failed: the element is asked for once", JSON.stringify(made));
       await page.keyboard.press("Escape");
     } else check(false, "page, Create Element failed: the picture's menu opens Create Element's picker");
     check(errors.length === 0, "page, Create Element: no page errors", errors.join("; "));
@@ -630,10 +630,10 @@ try {
   // ── Two rows of Create Element chosen one after the other, on the page ─
   {
     // The second row pressed while the first one blinks, at the level whose
-    // menus close with a motion: the first card made closes the menu, and
+    // menus close with a motion: the first element made closes the menu, and
     // the closing menu still holds the second row when its blink would end.
     // Nothing is chosen while another row of the menu blinks, nor in a menu
-    // that closes (SPEC_MOTION_LEVELS.md, РД5): one card, in the first
+    // that closes (SPEC_MOTION_LEVELS.md, РД5): one element, in the first
     // row's collection.
     const relay = (command) => (command === CREATE ? MADE : null);
     const { page, errors } = await openTab(browser, { mode: "web", relay, relayedCommands: [CREATE], motion: "full" });
@@ -663,10 +663,10 @@ try {
       await painted(page);
       const made = await creationsOf(page);
       const timeline = await page.evaluate((command) => window.__auditCommands.filter((call) => call.command === command).map((call) => Math.round(call.at)), CREATE);
-      console.log(`page, two rows of Create Element: the second pressed ${secondAfter} ms after the first; cards asked ${JSON.stringify(made)} at ${JSON.stringify(timeline)}`);
+      console.log(`page, two rows of Create Element: the second pressed ${secondAfter} ms after the first; elements asked ${JSON.stringify(made)} at ${JSON.stringify(timeline)}`);
       check(secondAfter < BLINK_MS, "page, two rows of Create Element: the second row is pressed during the first one's blink", `${secondAfter} ms`);
-      check(made.length === 1 && made[0].target_tag === "Reading", "page, two rows of Create Element: one card, in the first row's collection", JSON.stringify(made));
-      check(await pageMenu(page) === null && await pickerOf(page) === null, "page, two rows of Create Element: the card made closes the menu and its submenu");
+      check(made.length === 1 && made[0].target_tag === "Reading", "page, two rows of Create Element: one element, in the first row's collection", JSON.stringify(made));
+      check(await pageMenu(page) === null && await pickerOf(page) === null, "page, two rows of Create Element: the element made closes the menu and its submenu");
     } else check(false, "page, two rows of Create Element: the picture's menu opens Create Element's picker");
     check(errors.length === 0, "page, two rows of Create Element: no page errors", errors.join("; "));
     await page.close();
@@ -700,7 +700,7 @@ try {
      *  the audit settles `heldCopy`. */
     let holdCopies = false;
     let heldCopy = null;
-    /** Whether the backend refuses the tab's next card. */
+    /** Whether the backend refuses the tab's next element. */
     let failCreate = false;
     const relayOfTab = async (command, args) => {
       if (command === CREATE) {
@@ -750,9 +750,9 @@ try {
 
     const opened = await openTab(browser, { mode: "window", relay: relayOfTab, relayedCommands: [COPY, CREATE] });
     tab = opened.page;
-    const cards = await shownCards(tab);
-    const leftmost = Math.min(...cards.map((card) => card.left));
-    const card = cards.find((item) => item.left === leftmost);
+    const elements = await shownElements(tab);
+    const leftmost = Math.min(...elements.map((element) => element.left));
+    const element = elements.find((item) => item.left === leftmost);
     /** What the menu window shows, once its entrance has landed. At Off
      *  the entrance lasts 0.01ms, yet until WebKit starts it the menu
      *  stands at the entrance's start, `zoom-in-95`: 0.95 of its size, for
@@ -777,8 +777,8 @@ try {
     }, ENTRANCE_CAP_MS);
 
     // A right click: the tab asks for the menu at the click, the window
-    // draws it, the card keeps its hovered look.
-    const point = { x: card.left + card.width / 2, y: card.top + card.height / 2 };
+    // draws it, the element keeps its hovered look.
+    const point = { x: element.left + element.width / 2, y: element.top + element.height / 2 };
     await moveTo(tab, point);
     await tab.mouse.click(point.x, point.y, { button: "right" });
     await tab.waitForFunction(() => window.__auditCommands.some(({ command }) => command === "menu_panel_open"));
@@ -786,10 +786,10 @@ try {
     let drawn = await panelMenu();
     check(open?.request.opener.kind === "point" && near(open.request.anchor.x, point.x) && near(open.request.anchor.y, point.y) && open.request.anchor.width === 0, "window: the right click's menu is anchored on the click", JSON.stringify(open?.request.anchor));
     check(drawn !== null && drawn.rows.length >= 5, "window: the menu window draws the menu, not an empty frame", JSON.stringify(drawn));
-    check(drawn !== null && JSON.stringify(drawn.rows) === JSON.stringify(pageRowsOfCard), "window: the menu window holds the rows the menu has on the page", JSON.stringify(drawn?.rows));
+    check(drawn !== null && JSON.stringify(drawn.rows) === JSON.stringify(pageRowsOfElement), "window: the menu window holds the rows the menu has on the page", JSON.stringify(drawn?.rows));
     check(drawn !== null && near(drawn.width, open.request.size.width) && drawn.height <= open.request.size.height + NEAR, "window: the drawn menu is the size the tab counted for its frame", `${JSON.stringify(round(drawn))} vs ${JSON.stringify(open?.request.size)}`);
     check(await tab.evaluate(() => document.querySelector("[data-radix-menu-content][data-state='open']") === null), "window: the tab draws no menu of its own meanwhile");
-    check(await hovered(tab, card.slug), "window: the card keeps its hovered look while its menu is open in the window");
+    check(await hovered(tab, element.slug), "window: the element keeps its hovered look while its menu is open in the window");
     // Escape in the menu window closes it; the tab hears it.
     await panel.locator("[data-menu-panel-surface]").focus().catch(() => undefined);
     await panel.keyboard.press("Escape");
@@ -797,9 +797,9 @@ try {
     await painted(tab);
     await until(() => open?.closed !== null);
     check(open?.closed === "escape" && await panelMenu() === null, "window: Escape in the menu window closes the menu", String(open?.closed));
-    check(await hovered(tab, card.slug), "window: after the menu closed the card keeps its look while the pointer has not moved off it");
+    check(await hovered(tab, element.slug), "window: after the menu closed the element keeps its look while the pointer has not moved off it");
     await moveTo(tab, { x: 200, y: 600 });
-    check(!(await hovered(tab, card.slug)), "window: the card's hovered look goes once the pointer is off it");
+    check(!(await hovered(tab, element.slug)), "window: the element's hovered look goes once the pointer is off it");
 
     // A choice in the window runs in the tab.
     await moveTo(tab, point);
@@ -818,8 +818,8 @@ try {
     } else check(false, "window: the menu window has Reveal in Finder");
 
     // A press beside the window: the backend closes the menu, the tab forgets it.
-    await moveTo(tab, { x: card.left + card.width / 2, y: card.top + card.height / 2 });
-    const button = tab.locator(`[data-element-slug="${card.slug}"] button[aria-label="Element actions"]`);
+    await moveTo(tab, { x: element.left + element.width / 2, y: element.top + element.height / 2 });
+    const button = tab.locator(`[data-element-slug="${element.slug}"] button[aria-label="Element actions"]`);
     await button.waitFor({ state: "visible" });
     const box = await button.boundingBox();
     await moveTo(tab, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, 6);
@@ -828,7 +828,7 @@ try {
     await panel.waitForSelector("[data-menu-panel-surface]", { timeout: 2_000 }).catch(() => undefined);
     drawn = await panelMenu();
     check(open?.request.opener.kind === "plate" && near(open.request.anchor.x, plate.left) && near(open.request.anchor.y, plate.top) && near(open.request.anchor.width, plate.right - plate.left) && near(open.request.anchor.height, plate.bottom - plate.top), "window: More's menu is anchored on the button's visible plate", `anchor ${JSON.stringify(round(open?.request.anchor))}, plate ${JSON.stringify(round(plate))}`);
-    check(drawn !== null && JSON.stringify(drawn.rows) === JSON.stringify(pageRowsOfCard), "window: More's menu window holds the card's menu", JSON.stringify(drawn?.rows));
+    check(drawn !== null && JSON.stringify(drawn.rows) === JSON.stringify(pageRowsOfElement), "window: More's menu window holds the element's menu", JSON.stringify(drawn?.rows));
     check(await button.getAttribute("data-state") === "open", "window: More looks pressed while its menu is open in the window");
     await closeAs("outside");
     check(await panelMenu() === null && await button.getAttribute("data-state") !== "open", "window: a press beside the menu closes it and More no longer looks pressed", String(await button.getAttribute("data-state")));
@@ -838,7 +838,7 @@ try {
     check(await panelMenu() !== null, "window: More opens its menu again after a press beside it closed it");
     await closeAs("outside");
 
-    // Copy Media in the menu of an open card's picture: the row blinks in
+    // Copy Media in the menu of an open element's picture: the row blinks in
     // the menu window, the copy runs in the tab, and the tab closes the menu
     // once the file is copied.
     {
@@ -859,7 +859,7 @@ try {
       } else check(false, "window, picture: the picture's menu in the window has Copy Media", JSON.stringify(rows));
     }
 
-    /** A right click on the open card's picture: the menu in the window. */
+    /** A right click on the open element's picture: the menu in the window. */
     const openPictureMenu = async () => {
       const picture = await tab.evaluate(() => {
         const frame = [...document.querySelectorAll("[data-detail-media-action-frame]")].find((element) => element.checkVisibility());
@@ -944,7 +944,7 @@ try {
     } else check(false, "window, copy from iCloud, menu opened again: the picture's menu in the window has Copy Media");
     holdCopies = false;
 
-    // Create Element in the menu window: the row blinks there, the card is
+    // Create Element in the menu window: the row blinks there, the element is
     // made in the tab, and the tab closes the menu once it is made.
     if (await openPictureMenu() && await openCreatePicker(panel)) {
       const watched = await pressRow(panel, "Reading");
@@ -952,13 +952,13 @@ try {
       await painted(tab);
       const blink = await blinkOf(panel);
       const made = await creationsOf(tab);
-      console.log(`window, Create Element: Reading's ${blink.trace}; closed ${open?.closed}; cards asked ${JSON.stringify(made)}`);
+      console.log(`window, Create Element: Reading's ${blink.trace}; closed ${open?.closed}; elements asked ${JSON.stringify(made)}`);
       check(watched && blink.blinked, "window, Create Element: the collection's row blinks in the menu window as it is chosen", blink.trace);
-      check(open?.closed === "source" && await panelMenu() === null, "window, Create Element: the tab closes the menu and its submenu once the card is made", String(open?.closed));
-      check(made.length === 1 && made[0].target_tag === "Reading" && made[0].media_ref === PICTURE_FILE, "window, Create Element: the tab asks for the card of the file once, in the collection chosen", JSON.stringify(made));
+      check(open?.closed === "source" && await panelMenu() === null, "window, Create Element: the tab closes the menu and its submenu once the element is made", String(open?.closed));
+      check(made.length === 1 && made[0].target_tag === "Reading" && made[0].media_ref === PICTURE_FILE, "window, Create Element: the tab asks for the element of the file once, in the collection chosen", JSON.stringify(made));
     } else check(false, "window, Create Element: the picture's menu in the window opens Create Element's picker");
 
-    // A card that could not be made: the menu window stays and says why.
+    // An element that could not be made: the menu window stays and says why.
     if (await openPictureMenu() && await openCreatePicker(panel)) {
       failCreate = true;
       await pressRow(panel, "Reading");
@@ -969,8 +969,8 @@ try {
       const stays = open?.closed === null && await panelMenu() !== null;
       console.log(`window, Create Element failed: picker ${JSON.stringify(picker)}; closed ${open?.closed}`);
       check(stays && picker !== null && picker.rows.includes("Reading"), "window, Create Element failed: the menu window keeps the menu and its submenu, the row named again", `${JSON.stringify(picker)}, closed ${open?.closed}`);
-      check(/The disk is full\./.test(picker?.alert ?? ""), "window, Create Element failed: the picker in the menu window says why the card could not be made", JSON.stringify(picker?.alert));
-      check(made.length === 2, "window, Create Element failed: the tab asks for the card once", JSON.stringify(made));
+      check(/The disk is full\./.test(picker?.alert ?? ""), "window, Create Element failed: the picker in the menu window says why the element could not be made", JSON.stringify(picker?.alert));
+      check(made.length === 2, "window, Create Element failed: the tab asks for the element once", JSON.stringify(made));
       failCreate = false;
       if (stays) await escapeInPanel();
     } else check(false, "window, Create Element failed: the picture's menu in the window opens Create Element's picker");

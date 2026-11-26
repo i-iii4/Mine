@@ -13,7 +13,7 @@ describe("ScreenshotPreview", () => {
       />,
     );
 
-    // The image box is the section's only elastic element: it may compress
+    // The image box is the section's only elastic node: it may compress
     // and lets object-fit scale the screenshot down. Its height stands before
     // the frame arrives.
     const imageBox = container.querySelector("img")?.parentElement as HTMLElement;

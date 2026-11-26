@@ -57,7 +57,7 @@ Native-shell smoke читает настроенный путь через IPC, 
 | Native storage | 364 теста |
 | Регистрация helper | 10 тестов; exact allowlist, checksum, atomic binary replacement, реальная структура `Resources/binaries/yt-dlp` и legacy fallback |
 | Подтверждение связи | 6 Rust-тестов app-local записи, 6 тестов browser ACK и 3 теста Settings; read-only проверки не пишут |
-| Клиенты | Desktop blocks 44, CLI 29, MCP 6, FFI parser 2 — проходят без изменения действующих guards |
+| Клиенты | Desktop elements 44, CLI 29, MCP 6, FFI parser 2 — проходят без изменения действующих guards |
 | Общий frontend | `bun run test:frontend` — 1072 теста в 130 файлах, все проходят |
 | Общий Rust | `cargo test --workspace --all-targets --locked` — проходит: 639 main lib, 82 native host, 197 core, 2 FFI и тесты вспомогательных binaries |
 | MSRV | `cargo +1.88.0 check --workspace --all-targets --locked` — проходит |
@@ -82,7 +82,7 @@ Fixtures проверяют настоящий WASM в Node runtime, не ими
 | `user_version = 2147483647` | Изображение | Несовместимость индекса подтверждена; Markdown и точные PNG-байты записаны; версия индекса не понижена |
 
 Для каждого сценария обычный scanner дважды строит свежие производные данные:
-ровно одна карточка нужного типа, стабильное повторное чтение и неизменные
+ровно один элемент нужного типа, стабильное повторное чтение и неизменные
 исходники. Это проверка проекции, не видимого интерфейса; потеря ответа или
 выключение питания здесь не инжектируются.
 
@@ -108,12 +108,12 @@ Fixtures проверяют настоящий WASM в Node runtime, не ими
 | Native post-publication fsync | При известных полных MD/media и доступном journal возвращается committed с durability warning; staging/request/pending upload не удаляются. Если байты или receipt подтвердить нельзя, результат unknown |
 | Native legacy staging | Manifest без проверенной folder binding не объявляется мусором/успехом. Legacy bare upload копируется create-new; оригинал не удаляется без доказательства владения |
 | FSA layout initialization | Marker фиксируется до создания role directories; битый marker не скрывается fallback-раскладкой |
-| Позднее изменение карточки | Durable committed receipt остаётся фактом завершения; replay не отменяет пользовательские правки и не восстанавливает удалённую карточку |
+| Позднее изменение элемента | Durable committed receipt остаётся фактом завершения; replay не отменяет пользовательские правки и не восстанавливает удалённый элемент |
 
 ## Открытая реальная приёмка SC6
 
 Проверить в отдельных профилях Chrome и Dia с собранной папкой `extension/`
-и `.app`; каждую строку подтверждают реальные файлы и карточки, не только UI.
+и `.app`; каждую строку подтверждают реальные файлы и элементы, не только UI.
 
 Пройденный срез 01.09.2026: release helper установлен, exact allowlist Dia
 указывает на `eioalidaccoahofcggkbinalibpajokh`, бинарь совпадает с

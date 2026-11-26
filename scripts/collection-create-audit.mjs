@@ -7,16 +7,16 @@
 //   opens;
 // - a name typed in `Find or create...` and `+` make a collection of that
 //   name, and the field empties;
-// - a card dragged onto `Find or create...` lights the field's words while
+// - an element dragged onto `Find or create...` lights the field's words while
 //   it is over it, and dropped there makes an untitled collection holding
-//   the card.
+//   the element.
 //
 // The backend's stand-in keeps the collections it is asked to make and
 // names an untitled one as the backend does (`create_untitled_channel`:
 // the first free name, `(2)`, `(3)` after it).
 import { webkit } from "playwright";
 import { PNG } from "pngjs";
-import { installBackend, painted, spaceCards } from "./app-backend-stand-in.mjs";
+import { installBackend, painted, spaceElements } from "./app-backend-stand-in.mjs";
 import { PAGES, serveBuiltApp } from "./built-app-pages.mjs";
 
 const VIEWPORT = { width: 1200, height: 760 };
@@ -64,7 +64,7 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(installBackend, {
-    cards: spaceCards(),
+    elements: spaceElements(),
     collections: ["Design"],
     storage: { "mine.motion": "off", theme: "light" },
   });
@@ -101,9 +101,9 @@ try {
   check(rowsNamed(rows, "Reading list").length === 1, "a typed name and + make a collection of that name, without the spaces round it", JSON.stringify(rows));
   check(typed === "", "the field empties once the collection is made", JSON.stringify(typed));
 
-  // A card dragged onto the field.
-  const card = page.locator("[data-element-slug='element-4']");
-  const from = await card.boundingBox();
+  // An element dragged onto the field.
+  const dragged = page.locator("[data-element-slug='element-4']");
+  const from = await dragged.boundingBox();
   const to = await field.boundingBox();
   const brightness = () => page.evaluate(() => {
     const input = document.querySelector("[data-sidebar-top-search]");
@@ -118,19 +118,19 @@ try {
   await page.waitForTimeout(150);
   await painted(page);
   const over = await brightness();
-  console.log(`the field's words at rest ${atRest.colour}, under the card ${over.colour}`);
-  check(over.over && over.colour !== atRest.colour, "the field's words light while a card is over it", `${atRest.colour} → ${over.colour}`);
+  console.log(`the field's words at rest ${atRest.colour}, under the element ${over.colour}`);
+  check(over.over && over.colour !== atRest.colour, "the field's words light while an element is over it", `${atRest.colour} → ${over.colour}`);
   await page.mouse.up();
   await settle();
   await page.waitForTimeout(400);
   rows = await sidebarRows(page);
   const made = rowsNamed(rows, "Untitled Collection (3)");
-  check(made.length === 1, "a card dropped on the field makes the next untitled collection", JSON.stringify(rows));
+  check(made.length === 1, "an element dropped on the field makes the next untitled collection", JSON.stringify(rows));
   check(made[0] === 1, "the new collection's count is 1", JSON.stringify(made));
-  const holds = await page.evaluate(() => window.__auditState.cards.find((item) => item.slug === "element-4").collections);
-  check(holds.includes("Untitled Collection (3)"), "the dropped card is in the new collection", JSON.stringify(holds));
+  const holds = await page.evaluate(() => window.__auditState.elements.find((item) => item.slug === "element-4").collections);
+  check(holds.includes("Untitled Collection (3)"), "the dropped element is in the new collection", JSON.stringify(holds));
   const opened = await page.evaluate(() => window.__auditCommands.filter(({ command }) => command === "begin_note_edit").length);
-  check(opened === 0, "the drop opens no card");
+  check(opened === 0, "the drop opens no element");
   check(errors.length === 0, "no page errors", errors.join("; "));
 } finally {
   await browser?.close();

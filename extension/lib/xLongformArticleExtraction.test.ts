@@ -73,7 +73,7 @@ describe("X long-form article extraction", () => {
       <div data-testid="x-longform-article">
         <h1>Avoiding Death on the Yellow Brick Road</h1>
         <div dir="auto">The first paragraph explains why a story about Oz became a meditation on illness, fear, and the strange comfort of returning to a childhood image when adult life becomes hard to parse.</div>
-        <div dir="auto">The second paragraph continues the argument with enough prose to prove this is not a card, not a recommendation, and not a short tweet body pretending to be an article preview.</div>
+        <div dir="auto">The second paragraph continues the argument with enough prose to prove this is not a link preview, not a recommendation, and not a short tweet body pretending to be an article preview.</div>
         <div dir="auto">The third paragraph keeps the same source surface and gives the extractor a stable article body without depending on generic Defuddle over the entire X timeline.</div>
         <img src="https://pbs.twimg.com/media/article-cover.jpg" />
       </div>
@@ -91,7 +91,7 @@ describe("X long-form article extraction", () => {
     expect(result?.article.content).not.toContain("Reply");
   });
 
-  it("extracts X DraftEditor long-form article blocks from the real read-view surface", () => {
+  it("extracts the editor blocks of an X DraftEditor long-form article from the real read-view surface", () => {
     renderTweet(`
       <div data-testid="twitterArticleReadView">
         <a href="/joeschmidtiv/article/2059642470334677472/media/2059494901952503808">

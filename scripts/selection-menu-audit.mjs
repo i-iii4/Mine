@@ -1,6 +1,6 @@
 // The Connect menu of search results and the selection menu of the expanded
-// card in headless Chromium, on the fixture scripts/fixtures/selection-menu.*
-// (SPEC_SEARCH_OVERLAY.md); the card's selection is the editor's (SPEC_EDITING.md,
+// element in headless Chromium, on the fixture scripts/fixtures/selection-menu.*
+// (SPEC_SEARCH_OVERLAY.md); the element's selection is the editor's (SPEC_EDITING.md,
 // Л11.2). Starts and stops its own Vite.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -42,7 +42,7 @@ try {
 
   await page.goto(`${url}?detail`);
   await page.waitForLoadState("networkidle");
-  // The open card shows its note in the editor (SPEC_EDITING.md, Л1); the
+  // The open element shows its note in the editor (SPEC_EDITING.md, Л1); the
   // editor's selection takes the same action bar (Л11.2). Select the second
   // paragraph from the keyboard: the end of its line, then to its start.
   const lastLine = page.locator(".cm-content .cm-line").filter({ hasText: "Author: @test" }).last();

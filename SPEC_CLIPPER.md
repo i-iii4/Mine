@@ -159,7 +159,7 @@ pending operations и сохранённые заметки автоматиче
 браузером, помощник не повторяет вовсе (Б8).
 
 **Б3. Ошибка называет причину.** Если файл не получен ни у браузера, ни
-скачиванием, ответ `save_block` несёт причину скачивания вместо
+скачиванием, ответ `save_element` несёт причину скачивания вместо
 `MissingMedia`: сайт, код ответа и, при `429`, через сколько повторить,
 по-английски, как остальные ошибки попапа, например
 `upload.wikimedia.org is not giving the file right now (HTTP 429). Try again in 10 min.`
@@ -369,7 +369,7 @@ pending operations и сохранённые заметки автоматиче
 посылает одно сообщение `start`: тело, адреса, `documentUrl`, вкладка и данные
 Upload Server. Фон получает файлы, отправляет их через
 `POST /upload?source=browser_file` и отвечает одним сообщением `done`. Его список
-клиппер кладёт в запрос `save_block`:
+клиппер кладёт в запрос `save_element`:
 
 ```json
 "browser_files": [
@@ -456,7 +456,7 @@ Cookie и значения заголовков в журнал не попад�
   (`INLINE_DOWNLOAD_IDLE_TIMEOUT`). Запрос страницы и запрос фона читают ответ
   порциями, поэтому срок действует на оба. Общего срока нет, пока байты идут (Н9).
 - **Срок Save.** `timeoutForAction` (`background.js:1528`) и 60 секунд от последнего
-  признака работы начинаются с `save_block`, сбор идёт раньше. Общий срок клиппера
+  признака работы начинаются с `save_element`, сбор идёт раньше. Общий срок клиппера
   180 секунд (`BROWSER_FILE_TIMEOUT_MS`, `messaging.ts:513`) снимается: он обрывал
   ожидание большого файла, пока фон продолжал отправку, и запускал второе скачивание.
   Клиппер своего срока не держит, как при Save (Н9). Копия каждой загрузки в staging
@@ -486,7 +486,7 @@ Cookie и значения заголовков в журнал не попад�
   остаётся Б6.
 - **Вкладка ушла на другую страницу** (Р3, Р7). Б5 действует, только если origin
   вкладки совпадает с origin файла. Остальное получает Б6 с адресом страницы клипа.
-  Если оверлей ушёл вместе со страницей до `save_block`, порт закрывается, карточки
+  Если оверлей ушёл вместе со страницей до `save_element`, порт закрывается, карточки
   нет, клип возвращается по Р7.
 - **Старый помощник** без `browser_files_v1`. Файл карточки-картинки идёт как в Б1
   при `pending_uploads_v1` (`supportsPendingUploadsRef`), остальное скачивает помощник.
@@ -1128,7 +1128,7 @@ Chromium без окна. Этап перезапуска браузера: ко
   который отвечает в своей вкладке, что открыт (скрытый на время снимка или
   обрезки и ещё монтирующийся тоже), и страница расширения (окно клиппера,
   страница настройки папки). Прежние условия остаются: идущая запись в
-  папку браузера, создание коллекции, неотвеченный `save_block`,
+  папку браузера, создание коллекции, неотвеченный `save_element`,
   незавершённое открытие.
 - Клип вкладки, оверлей которой ушёл вместе со страницей (Ч12),
   перезагрузку не держит. Перед `reload()` фон переносит каждый такой клип в
@@ -1317,7 +1317,7 @@ Reveal молчал из-за вложенного `params.path`; помощни
 Дополнено 29.09.2026: `list_channels` не запускает сверку пространства и не
 читает файлы карточек. Помощник отвечает из готового индекса только на
 чтение; пока индекса нет, имена приходят из списка файлов папки коллекций
-(`block_count: null`, `indexing: true`), а индекс строится в фоне. Попап
+(`element_count: null`, `indexing: true`), а индекс строится в фоне. Попап
 показывает имена, подсказку об индексации и переспрашивает каждые 3 секунды.
 Причина: на пространстве в iCloud первый запрос шёл 173 секунды, попап
 сдавался через 30. Идентичность пространства в списках и в статусе
@@ -1478,11 +1478,11 @@ Chromium без окна: оверлей со стилями на страниц
   закончится (не дольше 10 мин), и ничего не показывает: проверка исхода
   дожидается сохранения сама (решение пользователя 14.10.2026; до него
   клиппер показывал «Mine is saving to this space now»). Запросы, которые пишут в
-  пространство (`save_block`, `create_channel`), помощник доводит до конца,
+  пространство (`save_element`, `create_channel`), помощник доводит до конца,
   когда браузер закрыл соединение или его сменил новый помощник (К4); фон
   повторяет новому помощнику и Save, который старый уже начал, а журнал
   отвечает той же квитанцией, второй карточки нет.
-- **Н9, Е4.3. Срок Save по признакам работы.** Фон добавляет к `save_block`
+- **Н9, Е4.3. Срок Save по признакам работы.** Фон добавляет к `save_element`
   поле `_progress: true`. Помощник с возможностью `save_progress_v1`
   отвечает на такой Save, пока тот идёт, сообщениями
   `{"progress": true, "_messageId": N}` не чаще раза в 5 секунд и только
@@ -1573,7 +1573,7 @@ Chromium без окна: оверлей со стилями на страниц
   (решение пользователя 14.10.2026). Копия получает свою
   идентичность при выборе через Add space (`pick_vault_folder`), при
   открытии в Mine и при запросе, который открывает пространство
-  (`list_channels`, `save_block`, `create_channel`). Загрузка снимка
+  (`list_channels`, `save_element`, `create_channel`). Загрузка снимка
   (`POST /upload`) пишет только в производное хранилище идентичности
   пространства и не пишет в папку пространства ничего, в том числе файл
   идентичности; папка без устоявшейся идентичности загрузку не принимает.
@@ -1769,7 +1769,7 @@ Popup и save() используют одну чистую функцию — `r
 ### 3a.1. Автор клипа
 
 С 07.10.2026 (SPEC_ELEMENT_ASSOCIATIONS.md, «Клиппер: канал YouTube») `author`
-запроса `save_block` решает одна чистая функция
+запроса `save_element` решает одна чистая функция
 `resolveCaptureAuthor(kind, metadata, article, youtubeChannel)`
 (`extension/popup/lib/captureResult.ts`):
 
@@ -1818,9 +1818,9 @@ Save-инварианты:
   сохраняться как empty article.
 - `loading` не создаёт `.md`: Save ждёт текущий extraction promise.
 - `empty` / `failed` показывают inline error и оставляют popup открытым.
-- `block_type` в протоколе клипер→host — подсказка режима сохранения, в файл
+- `frontmatter_type` в протоколе клипер→host — подсказка режима сохранения, в файл
   не пишется (044); host выводит персистентный тип из содержимого.
-- Native host дополнительно отказывает `block_type=article` с пустым body, чтобы
+- Native host дополнительно отказывает `frontmatter_type=article` с пустым body, чтобы
   future frontend regression не мог записать media-looking article в vault.
 
 Контракт состояния зафиксирован unit-тестом
@@ -2909,7 +2909,7 @@ SPEC_ONBOARDING.md, О8; здесь то, что держит клиппер ж�
 - **В1. Вне очереди.** `resolve_twitter_media` и `video_tool_status`
   выполняются в отдельном потоке хоста, с 13.10.2026 как и каждый запрос
   (раздел «Помощник после глубокого аудита», Н9). Пока они идут, хост
-  отвечает на остальные запросы (`get_status`, `list_channels`, `save_block`
+  отвечает на остальные запросы (`get_status`, `list_channels`, `save_element`
   и другие).
   Каждый ответ несёт `_messageId` своего запроса, а не последнего
   принятого; расширение сопоставляет ответы по нему, поэтому порядок ответов
@@ -3107,7 +3107,7 @@ dropped, so the post never reaches a later clipper.
 |---|---|
 | type | `image` |
 | url | URL страницы (для ссылки на источник) |
-| file | JPEG/PNG, залит через HTTP upload, pending id передаётся в save_block как `pre_uploaded_id`; frontmatter writes canonical `[[file]]` |
+| file | JPEG/PNG, залит через HTTP upload, pending id передаётся в save_element как `pre_uploaded_id`; frontmatter writes canonical `[[file]]` |
 | source | `web-clipper` |
 
 Screenshot clips do not write generated `title:`. If the user explicitly adds a
@@ -3836,10 +3836,29 @@ was made for “A”. It will be saved to “B”.»: назначение ме�
 расширения; журнал, настройки и папка браузера не трогаются ([SPEC_CLIPPER_DRAFTS_REMOVAL.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER_DRAFTS_REMOVAL.md>), Ч6).
 
 [protocol.ts](/Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/protocol.ts)
-согласует базовый протокол `1` и обязательные возможности `save_operation_v1`
-и `operation_lookup_v1`, независимо от версии приложения. Отсутствующие поля
-старого отправителя означают прежний базовый контракт; явно неизвестный протокол
-или обязательная возможность отклоняются до доступа к папке и журналу.
+согласует протокол сохранения и обязательные возможности `save_operation_v1`
+и `operation_lookup_v1`, независимо от версии приложения. Протоколов два:
+`2` и базовый `1`, который отличается от `2` только прежними именами
+([SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>),
+ЭН5.3; прежние имена названы в [legacyNames.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/legacyNames.ts>)).
+Помощник объявляет `save_protocols: [1, 2]` и принимает оба. Расширение
+выбирает `2`, если его объявили и помощник, и фон расширения (рукопожатие
+виджета `clipperHandshake`), иначе `1`; помощник без списка считается
+помощником протокола `1`. Запрос протокола `2` говорит о себе
+`save_protocol: 2`, Save протокола `2` это `save_element`; запрос без этого
+помощник читает как протокол `1` и отвечает в его именах. Расширение
+отправляет каждый запрос с `save_protocol`, кроме Save, который прежняя версия
+записала в журнал без поля: он уходит как записан. Ответ любого протокола
+расширение читает в именах протокола `2`. Журнал хранит запрос в именах того
+протокола, которым он отправлен; запись прежней версии читается с полями
+протокола `1`, а её повтор уходит как записан. Отпечаток в журнале помощника и
+в журнале папки браузера, сделанный прежней версией над именами протокола `1`,
+узнаётся как отпечаток того же запроса. Фон получает модуль прежних имён
+сборкой `dist/legacy-names.js`. Приём протокола `1` уходит в части Ч8
+вместе с `TRANSITION_OPEN`.
+Отсутствующие поля старого отправителя означают прежний базовый контракт;
+явно неизвестный протокол или обязательная возможность отклоняются до доступа
+к папке и журналу.
 Ответ содержит исходный `operation_id`, `outcome:not_committed` и
 `terminal_rejected:true`. И браузерный исполнитель, и native host проверяют
 запрос до эффектов. Старый виджет подтверждает совместимость с новым фоновым
@@ -4011,7 +4030,7 @@ Readerability эвристика может использоваться тол�
 после открытия или отправки либо обработан за 1 с и больше, пишет в свой
 журнал одну строку с местным временем: сколько прошло от открытия и от
 отправки до чтения и сколько занял каждый шаг. Быстрые запросы журнал не
-засоряют; тесты в журнал не пишут. Сохранение (`save_block`) не засекается:
+засоряют; тесты в журнал не пишут. Сохранение (`save_element`) не засекается:
 оно долгое по природе.
 
 #### `get_status`
@@ -4110,7 +4129,7 @@ Values are collection refs from Obsidian page targets, not normalized tags.
 [native_host.rs](src-tauri/src/bin/native_host.rs); реализовано 10.10.2026,
 PLAN.md, Phase 44).
 
-Пустая страница коллекции обязана возвращаться с `block_count: 0`: страница сама по себе является достаточным источником истины для списка коллекций, даже если watcher ещё не успел посчитать блоки.
+Пустая страница коллекции обязана возвращаться с `element_count: 0`: страница сама по себе является достаточным источником истины для списка коллекций, даже если watcher ещё не успел посчитать блоки.
 
 ```json
 {
@@ -4123,13 +4142,13 @@ Response:
 {
   "ok": true,
   "channels": [
-    { "tag": "Design", "block_count": 42 },
-    { "tag": "Красивый веб", "block_count": 15 }
+    { "tag": "Design", "element_count": 42 },
+    { "tag": "Красивый веб", "element_count": 15 }
   ]
 }
 ```
 
-Channel list refresh не является одноразовым init-state. Popup грузит список каналов асинхронно, не блокируя первый paint. Если любой открытый clipper context создаёт канал через `create_channel` или сохраняет блок с `Mine Collections` через `save_block`, background рассылает event `mineChannelsChanged`, и остальные открытые overlays повторно вызывают `list_channels`.
+Channel list refresh не является одноразовым init-state. Popup грузит список каналов асинхронно, не блокируя первый paint. Если любой открытый clipper context создаёт канал через `create_channel` или сохраняет блок с `Mine Collections` через `save_element`, background рассылает event `mineChannelsChanged`, и остальные открытые overlays повторно вызывают `list_channels`.
 
 Доставка события идёт двумя путями:
 
@@ -4139,7 +4158,7 @@ Channel list refresh не является одноразовым init-state. Po
 `create_channel` returns the collection ref matching the Obsidian page target,
 and popup must use that response ref instead of normalizing raw user input.
 `create_channel("Красивый веб")` и
-`save_block(Mine Collections: ["[[Красивый веб]]"])` должны сходиться на одном
+`save_element(Mine Collections: ["[[Красивый веб]]"])` должны сходиться на одном
 collection ref.
 
 Native host обязан открывать тот же local derived index, что и desktop app:
@@ -4153,7 +4172,7 @@ desktop app.
 `list_channels` отдаёт страницы коллекций из одного индекса, без имён, которые
 называют только карточки. Legacy normalized tags are migration inputs only.
 
-#### `save_block`
+#### `save_element`
 
 Сохранение блока в vault.
 
@@ -4171,14 +4190,16 @@ atomic no-clobber и OS-level durable flush.
 
 ```json
 {
-  "action": "save_block",
+  "action": "save_element",
+  "save_protocol": 2,
+  "required_capabilities": ["save_operation_v1", "operation_lookup_v1"],
   "operation_id": "persisted-operation-id",
   "operation_mode": "start",
   "binding_id": "canonical-folder-sha256",
   "executor_id": "native",
   "vault_path": "/Users/user/LocalArena",
   "saved_at": "2026-08-31T12:00:00Z",
-  "block_type": "link",
+  "frontmatter_type": "link",
   "description": "Financial infrastructure for the internet",
   "url": "https://stripe.com",
   "body": "# Stripe — Financial Infrastructure\n\nFinancial infrastructure for the internet",
@@ -4195,7 +4216,7 @@ Response:
   "outcome": "committed",
   "operation_id": "persisted-operation-id",
   "slug": "stripe-financial-infrastructure",
-  "block_type": "link",
+  "frontmatter_type": "link",
   "remote_media": [
     { "url": "https://cdn.example/figure.png", "kind": "image", "reason": "download_failed" }
   ]
@@ -4248,14 +4269,14 @@ binding в `MineStandaloneVault.lookupOperation`. Оба пути возвращ
 UI повторяет только её исходный payload/ID/binding. Подтверждённая квитанция
 успеха не отменяется из-за последующих пользовательских правок исходников.
 
-#### Media-параметры `save_block`
+#### Media-параметры `save_element`
 
 Для creation mode `image` к обязательным полям операции (`operation_id`,
 `operation_mode`, `binding_id`, `executor_id`, `vault_path`) добавляются:
 ```json
 {
-  "action": "save_block",
-  "block_type": "image",
+  "action": "save_element",
+  "frontmatter_type": "image",
   "url": "https://unsplash.com/photo/abc",
   "body": "",
   "tags": ["Photography"],
@@ -4292,7 +4313,7 @@ desktop app.
 vault от битых media-карточек без `file:`. Ошибка неудачного скачивания несёт
 его причину, а не `MissingMedia` (Б3).
 
-Инвариант для article creation mode: `block_type=article` не может быть записан
+Инвариант для article creation mode: `frontmatter_type=article` не может быть записан
 с пустым body. Frontend обязан пройти через `ensureArticleLoaded()` и отправить
 только non-empty body; native host повторно валидирует это условие и возвращает
 `ok:false`, если body пустой. Link creation mode отдельно отправляет body H1 из
@@ -4301,13 +4322,13 @@ vault от битых media-карточек без `file:`. Ошибка неу
 
 ##### Article inline-media pipeline
 
-`block_type=article` со `body`, содержащим `![alt](https://...)` — тяжёлая операция: native host получает каждую inline-картинку и переписывает body на Obsidian-wikilink `![[name|alt]]`. Файлы к нему приходят от браузера в `browser_files`, а сам он скачивает только то, что браузер не получил (раздел «Один путь файла со страницы», Б4, Б8, Б9). Реализовано как **three-phase алгоритм** в `localize_body_images` ([src-tauri/src/bin/native_host.rs](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/bin/native_host.rs)):
+`frontmatter_type=article` со `body`, содержащим `![alt](https://...)` — тяжёлая операция: native host получает каждую inline-картинку и переписывает body на Obsidian-wikilink `![[name|alt]]`. Файлы к нему приходят от браузера в `browser_files`, а сам он скачивает только то, что браузер не получил (раздел «Один путь файла со страницы», Б4, Б8, Б9). Реализовано как **three-phase алгоритм** в `localize_body_images` ([src-tauri/src/bin/native_host.rs](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/bin/native_host.rs)):
 
 1. **Phase A — scan_inline_tasks**: картинки берутся из событий `Tag::Image` разборщика CommonMark `pulldown-cmark` с их байтовыми диапазонами (общий модуль `mine-core/src/domain/markdown_images.rs`, им же пользуется `localize-remote-media`); переписывается только диапазон самой картинки, текст, код, экранирование и вики-ссылки остаются байт в байт. Картинки с подписью `"t"` и через определение `[ref]: url` остаются как написаны: форма `![[name|alt]]` не передаёт их целиком (SPEC_AUDIT_FIXES.md, В4.1). Далее для каждого внешнего адреса расчёт детерминистичного per-kind индекса (image/video/file) в ядре (`mine_core::page_files::inline_media`), формирование `Vec<InlineTask>`. Предела на число медиа нет (Б11). Адрес, повторённый в теле, это один файл и один запрос: задача держит все его места в тексте. Тип файла берётся из расширения в ссылке; если ссылка расширения не несёт (API-адреса вроде `com.atproto.sync.getBlob`), тип говорит `content_type` загрузки браузера, а для файла, который браузер не получил, выполняется HEAD-запрос и тип определяется по `Content-Type`. Проба передаётся параметром, поэтому сама функция остаётся чистой, а сеть задействуется только на пути сохранения и только для таких ссылок. Если проба не дала ответа, действует прежнее допущение `jpg`. Это расширение только заявленное: после загрузки помощник сверяет его с первыми байтами файла и, если картинка другого формата, переименовывает файл в staging по содержимому до публикации (`name_inline_media_by_content`, SPEC_SAVE_CORE.md, «Имя медиафайла по содержимому», 11.10.2026).
 2. **Phase B — run_parallel_downloads**: задача с загрузкой из `browser_files` копирует её в staging, задача с отказом следует таблице Б8, остальные скачиваются. Фиксированный пул из `MAX_PARALLEL_DOWNLOADS = 3` worker-thread'ов выполняет задачи через shared `VecDeque` queue. Per-domain ограничение `MAX_PER_DOMAIN = 2` через `DomainLimiter` (Mutex+Condvar) — защита от 429 при инлайне с одного CDN. Per-request `INLINE_REQUEST_TIMEOUT = 15s` на каждый `ureq.call()`.
 3. **Phase C — apply_rewrites**: dedup через `files_identical` byte-comparison (оставляем самый ранний по порядку, второй удаляем с диска); rewrite-specs строятся против оригинального body (range + replacement) и применяются в **обратном порядке offset'ов**, чтобы не сбивать смещения. Failed downloads оставляют remote URL в body (рендерится через CSP `img-src https:`) и перечисляются в `remote_media` ответа вместе с медиа, которым не нашлось имени; одно такое медиа остаётся ссылкой одно (раздел «Помощник после глубокого аудита», Н10).
 
-Архитектурный инвариант: `.md` записывается **одним атомарным write** после Phase C — Obsidian видит либо ничего, либо полностью локализованную статью. Промежуточного состояния «.md существует, но картинки ещё качаются» **нет**. Файлы от браузера приходят до `save_block`, поэтому инвариант держится и для них (Б9).
+Архитектурный инвариант: `.md` записывается **одним атомарным write** после Phase C — Obsidian видит либо ничего, либо полностью локализованную статью. Промежуточного состояния «.md существует, но картинки ещё качаются» **нет**. Файлы от браузера приходят до `save_element`, поэтому инвариант держится и для них (Б9).
 
 Потолок на размер файла — `MAX_MEDIA_BYTES = 500 МиБ`. Он рассчитан на то, что люди реально сохраняют: прежние 50 МиБ отсекали обычный ролик 1080p, и заметка молча оставалась со ссылкой на чужой сервер — то есть переставала быть самодостаточной и ломалась насовсем, стоило источнику удалить файл. Если видео всё же не помещается, расширение передаёт в `video_posters` постер, хост сохраняет его как `thumbnail` блока, а лента строит карточку из постера (ветка `ElementKind::Article` без локальных плиток). Видео при этом остаётся удалённой ссылкой и играет только при наличии сети — это осознанная деградация, а не норма.
 
@@ -4434,7 +4455,7 @@ Response: `{ "ok": true }`.
 - `Authorization: Bearer {token}` — обязательный заголовок, несовпадение → `403`
 - `Content-Type` — MIME-тип файла (`image/jpeg`, `image/png`, и т.д.)
 - Query `?filename=<name.ext>` — имя файла (используется санитайзер на стороне хоста)
-- Query `&vault_path=<absolute path>` — целевой vault для staging upload. Обязателен для новых extension builds: HTTP upload и последующий `save_block` должны работать с одним и тем же vault, даже если пользователь переключал пространство или native host был запущен до переключения.
+- Query `&vault_path=<absolute path>` — целевой vault для staging upload. Обязателен для новых extension builds: HTTP upload и последующий `save_element` должны работать с одним и тем же vault, даже если пользователь переключал пространство или native host был запущен до переключения.
 - Body — сырые байты файла (не base64). Предел зависит от параметра `source`: снимок экрана (без параметра или `source=screenshot`) `25 MiB`, файл со страницы из браузера (`source=browser_file`, Б1, Б4) `500 MiB` (`net::MAX_MEDIA_BYTES`). Заявленная длина больше предела даёт `413` без чтения тела, тело длиннее предела обрывается на лету и ничего не оставляет; превышение возвращает `413`
 
 Успешный ответ:
@@ -4449,7 +4470,7 @@ Response: `{ "ok": true }`.
 
 Файл сохраняется не в source vault, а в local derived store:
 `<derived_root>/pending_uploads/<upload_id>/`. Upload endpoint не создаёт
-пользовательский media-файл: его публикует `save_block` перед `.md`. В папку
+пользовательский media-файл: его публикует `save_element` перед `.md`. В папку
 пространства загрузка не пишет ничего, в том числе файл идентичности;
 папка без устоявшейся идентичности загрузку не принимает (раздел «Помощник
 после глубокого аудита», Е4.15).
@@ -4460,9 +4481,9 @@ staging или чужой source-файл — см. «Время жизни пр
 Поле `filename: "pending:<id>"` оставлено как compatibility bridge для старых
 popup build'ов, которые ещё передают только `pre_uploaded_file`.
 
-### Интеграция с `save_block`
+### Интеграция с `save_element`
 
-После успешного upload popup передаёт `upload_id` в `save_block` через
+После успешного upload popup передаёт `upload_id` в `save_element` через
 `pre_uploaded_id`. Native host копирует pending payload в source vault под
 финальным именем `<slug>.<ext>` с create-new semantics, затем пишет `.md`.
 Pending manifest помечается committed только после успешной записи блока.
@@ -4486,7 +4507,7 @@ Legacy `pre_uploaded_file` продолжает поддерживаться: е
 
 Если background service worker потерял in-memory cache и upload вернул `Screenshot upload expired`, popup ре-кэширует уже имеющийся `dataUrl` и один раз повторяет upload без нового screenshot capture. Остальные upload-ошибки (`timeout`, PNA/loopback отказ, сервер upload не настроен) показываются inline через `StatusBar`; popup остаётся в основном UI, а превью, выбранные коллекции, display heading/body H1 if present, vault и кнопки `Save` / `Retake` сохраняются. Такие ошибки не переводят popup в full-screen `ErrorState`, потому что пользователь должен иметь возможность повторить сохранение без повторного сбора контекста.
 
-Если HTTP upload успешен, но ответ `save_block` потерян, popup проверяет
+Если HTTP upload успешен, но ответ `save_element` потерян, popup проверяет
 `get_save_operation` с исходным `operation_id`, binding и vault path.
 Screenshot больше не имеет собственного слепого повтора команды Save.
 `unknown` сохраняет материал и контекст; committed receipt возвращает прежний
@@ -4511,8 +4532,8 @@ slug, а разрешённый resume сохраняет исходный `pre_
 
 ```json
 {
-  "action": "save_block",
-  "block_type": "image",
+  "action": "save_element",
+  "frontmatter_type": "image",
   "pre_uploaded_id": "8f7e0a91d9b44d0cb1e6f52bb612ab8d",
   "tags": ["reference"]
 }
@@ -4775,7 +4796,7 @@ Native host читает путь к vault из файла конфигурац�
 Загрузка коллекций имеет отдельные состояния ожидания, успешного результата и отказа. `No collections` показывается только после успешного ответа с пустым списком. Ошибка чтения индекса или соединения сохраняет предпросмотр и возможность сохранения, показывает причину отказа загрузки и кнопку повторного запроса. Ответ для прежнего пространства либо более раннего запроса не заменяет актуальный список.
 
 Отказ соединения не доказывает отсутствие Mine. Исход записи отделён от
-ошибки производного индекса. Неоднозначный ответ `save_block` требует проверки
+ошибки производного индекса. Неоднозначный ответ `save_element` требует проверки
 той же операции, а не другого ID или удаления её единственного материала.
 
 | Situation | Behavior |
@@ -4796,7 +4817,7 @@ Native host читает путь к vault из файла конфигурац�
 | Link/video thumbnail download failed | Блок может быть создан без thumbnail; media failure для preview не ломает сохранение самой ссылки/видео |
 | Video tool missing, blocked, timed out or failed | `code:"video_tool_failed"` с `reason`; остальные запросы обслуживаются; пост X сохраняется без видео со строкой о причине (раздел 3d, В1–В5) |
 | Screenshot upload failed | Popup показывает inline error и сохраняет preview/tags/display heading для retry |
-| Screenshot upload succeeded but `save_block` failed | Pin id/payload/binding, lookup исходного save; нет отдельного слепого screenshot retry и удаления неизвестного staging |
+| Screenshot upload succeeded but `save_element` failed | Pin id/payload/binding, lookup исходного save; нет отдельного слепого screenshot retry и удаления неизвестного staging |
 | SQLite locked | Source `.md`/media commit сохраняется; derived update best-effort, watcher/startup scan догоняют индекс |
 | Previous save at same URL | Отдельный recovery UI; старый receipt никогда не отмечает новый клип Saved; подтверждённая запись не показывается |
 | Proven terminal rejection | `not_committed` + durable `terminal_rejected:true` снимает pin и разрешает редактирование; остальные ошибки не трактуются как отсутствие эффектов |
@@ -5025,10 +5046,10 @@ bun run test:frontend -- extension/popup extension/lib/standaloneVault.test.ts
 |---|---|---|
 | 1 | get_status без vault | `ok:true, connected:true, vaultConfigured:false`, folder state unconfigured |
 | 2 | get_status с vault | Путь, canonical binding, folder state и capabilities; отсутствующая/запрещённая папка — отдельная причина |
-| 3 | save_block link | Создаёт .md + загружает thumbnail |
-| 4 | save_block article | Создаёт .md с body |
-| 5 | save_block image | Загружает файл, генерирует thumbnail, синхронизирует thumb metadata |
-| 6 | save_block с новыми коллекциями | `Mine Collections` wikilinks добавляются в frontmatter |
+| 3 | save_element link | Создаёт .md + загружает thumbnail |
+| 4 | save_element article | Создаёт .md с body |
+| 5 | save_element image | Загружает файл, генерирует thumbnail, синхронизирует thumb metadata |
+| 6 | save_element с новыми коллекциями | `Mine Collections` wikilinks добавляются в frontmatter |
 | 7 | list_channels | Возвращает каналы из индекса |
 | 8 | create_channel | Создаёт канал, возвращает collection ref |
 | 9 | concurrent access | Блок создаётся при запущенном приложении |
@@ -5036,7 +5057,7 @@ bun run test:frontend -- extension/popup extension/lib/standaloneVault.test.ts
 | 11 | Lost save acknowledgement | Тот же operation ID проверяется/возвращает прежний receipt; ни duplicate, ни другой executor |
 | 12 | Source commit without index | Повреждённый/недоступный SQLite не отменяет сохранённые исходники |
 | 13 | Registration | Dev key выводит точный allowlisted ID; wrong path/wildcard не считается регистрацией; binary replacement сохраняет старый inode |
-| 14 | Коллекции только со страницей (Phase 44) | `list_channels` без имён, которые называют только карточки; `save_block` с коллекцией без страницы ничего не пишет и отвечает `collection_not_found` (`list_channels_offers_pages_only_not_names_elements_link`, `a_save_into_a_collection_without_a_page_writes_nothing`, `a_save_finds_a_page_through_a_ready_index` в `native_host.rs`) |
+| 14 | Коллекции только со страницей (Phase 44) | `list_channels` без имён, которые называют только карточки; `save_element` с коллекцией без страницы ничего не пишет и отвечает `collection_not_found` (`list_channels_offers_pages_only_not_names_elements_link`, `a_save_into_a_collection_without_a_page_writes_nothing`, `a_save_finds_a_page_through_a_ready_index` в `native_host.rs`) |
 | 15 | Находки Е4 (раздел «Помощник после глубокого аудита») | `e4_tests.rs` на временных папках и подставном вебе; настоящий бинарник в `tests/native_host_requests.rs`: короткие запросы во время Save и открытого выбора папки, сбой выбора папки |
 
 ### Extension (manual)

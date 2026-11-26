@@ -1,5 +1,5 @@
-// The article of the element opening check (`bun run test:card-open`,
-// scripts/card-open-audit.mjs; SPEC_READING_MODE.md, Ч0.5): a body shaped as
+// The article of the element opening check (`bun run test:element-open`,
+// scripts/element-open-audit.mjs; SPEC_READING_MODE.md, Ч0.5): a body shaped as
 // the clipper saves an article, of a given size in bytes. Sections with
 // headings, paragraphs with bold text and links, lists, quotes, a code block
 // and a table now and then, and every picture written as the clipper

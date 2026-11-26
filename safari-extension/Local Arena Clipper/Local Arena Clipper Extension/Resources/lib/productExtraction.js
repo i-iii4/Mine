@@ -57,7 +57,7 @@
       if (node["@graph"]) visit(node["@graph"]);
     }
     for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
-      // The text of an element is never null.
+      // The text of a DOM element is never null.
       try { visit(JSON.parse(script.textContent ?? "")); }
       catch { return null; }
     }
@@ -97,12 +97,12 @@
   }
 
   /**
-   * @param {Element} element
+   * @param {Element} description
    * @param {string} pageUrl
    */
-  function cleanDescription(element, pageUrl) {
-    // A deep clone of an element is an element.
-    const copy = /** @type {Element} */ (element.cloneNode(true));
+  function cleanDescription(description, pageUrl) {
+    // A deep clone of a DOM element is a DOM element.
+    const copy = /** @type {Element} */ (description.cloneNode(true));
     copy.querySelectorAll(REMOVED_TAGS).forEach(node => node.remove());
     for (const node of Array.from(copy.querySelectorAll("*"))) {
       const tag = node.tagName.toLowerCase();

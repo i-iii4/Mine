@@ -1,4 +1,4 @@
-// TRIAL (SPEC_MENU_WINDOW.md, МО74; DESIGN_SYSTEM.md, «Меню карточки в
+// TRIAL (SPEC_MENU_WINDOW.md, МО74; DESIGN_SYSTEM.md, «Меню элемента в
 // отдельном окне: проба»): the menu panel's page in WebKit without a window,
 // its own Vite (audit-vite.mjs). It holds what the panel's window shows to
 // its pixels, for every menu that opens in the panel:
@@ -90,9 +90,9 @@ const MANY = Array.from({ length: 20 }, (_, index) => ({ tag: `Collection ${Stri
 
 /** The menus that open in the panel, by what the page they come from holds. */
 const SHAPES = [
-  { name: "card menu: link, collection, table", kind: "menu", hasUrl: true, disconnectFrom: "Web", table: true, tags: MANY, rightClick: false },
-  { name: "card menu: no link", kind: "menu", hasUrl: false, disconnectFrom: null, table: false, tags: [{ tag: "Web", count: 1 }], rightClick: false },
-  { name: "card menu by a right click", kind: "menu", hasUrl: true, disconnectFrom: null, table: false, tags: MANY, rightClick: true },
+  { name: "element menu: link, collection, table", kind: "menu", hasUrl: true, disconnectFrom: "Web", table: true, tags: MANY, rightClick: false },
+  { name: "element menu: no link", kind: "menu", hasUrl: false, disconnectFrom: null, table: false, tags: [{ tag: "Web", count: 1 }], rightClick: false },
+  { name: "element menu by a right click", kind: "menu", hasUrl: true, disconnectFrom: null, table: false, tags: MANY, rightClick: true },
   { name: "Connect: many collections", kind: "connect", tags: MANY, rightClick: false },
   { name: "Connect: one collection, turned at the screen's right edge", kind: "connect", tags: [{ tag: "Web", count: 1 }], rightClick: false, turned: true },
   { name: "selection's menu by a right click", kind: "group", error: null, tags: MANY, rightClick: true },
@@ -101,7 +101,7 @@ const SHAPES = [
   { name: "media file's menu", kind: "media", error: null, tags: MANY, rightClick: false },
   { name: "media file's menu with a failed copy", kind: "media", error: "Media file was not found.", tags: MANY, rightClick: true },
   { name: "media file's menu while a copy waits for iCloud", kind: "media", error: null, waiting: "Downloading from iCloud", tags: MANY, rightClick: true },
-  { name: "new card's collection", kind: "new-element", tags: MANY, rightClick: false },
+  { name: "new element's collection", kind: "new-element", tags: MANY, rightClick: false },
   { name: "embedded video's menu, a download running", kind: "source-video", tags: [], rightClick: true },
   { name: "feed's Display panel with the Peek window's width", kind: "display-feed", tags: [], rightClick: false },
   { name: "graph's Display panel", kind: "display-graph", tags: [], rightClick: false },
@@ -456,7 +456,7 @@ try {
       const shapeOf = (kind) => SHAPES.find((shape) => shape.kind === kind);
       const asked = () => page.waitForFunction(() => window.__auditCommands.some(({ command, args }) => command === "menu_panel_request" && args.request.menu === window.__auditMenu));
 
-      // A new card that could not be made: the words stand under the list,
+      // A new element that could not be made: the words stand under the list,
       // and the list gives them its rows.
       const picker = await prepare(page, shapeOf("new-element"));
       await page.setViewportSize(picker.frame);
@@ -470,7 +470,7 @@ try {
       await asked();
       const creating = await requests(page);
       if (creating.length !== 1 || creating[0].action?.action?.kind !== "create_element" || creating[0].close !== null) {
-        failures.push(`${label}: a choice in the picker did not ask for the card alone: ${JSON.stringify(creating)}`);
+        failures.push(`${label}: a choice in the picker did not ask for the element alone: ${JSON.stringify(creating)}`);
       }
       const why = "This selection cannot be mapped safely to the note. Select a smaller text fragment.";
       await page.evaluate(async (message) => {

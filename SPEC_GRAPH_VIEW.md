@@ -14,7 +14,7 @@ Obsidian-first data model.
 
 The verified boundary includes:
 
-- card and collection nodes;
+- element and collection nodes;
 - collection-membership, wikilink and related-note edges with provenance,
   direction, dedupe and duplicate counts;
 - automatic `current_route` / `library` scope derived from the active route,
@@ -25,7 +25,7 @@ The verified boundary includes:
   synchronization, conditional centering, keyboard navigation and an
   `aria-live` status model;
 - с 11.10.2026 панель графа на кнопке `Display` и в окне настроек включает и
-  выключает только дополнительные связи между карточками (`Wikilinks`,
+  выключает только дополнительные связи между элементами (`Wikilinks`,
   `Related notes`), коллекции показываются всегда (раздел «Панель графа»);
 - Rust/unit coverage and dark/light real-browser Canvas pixel, hover, resize,
   request-bound and interaction-performance acceptance.
@@ -47,7 +47,7 @@ with the following files and decisions:
 | `src/components/graph/graph-with-filters.tsx` | Keep graph controls outside Canvas: search, toggle filters, Detail Panel integration, selected-node sync. |
 | `src/components/graph/force-edge-repel.ts` + DEVLOG | The custom O(n^2) edge-repulsion force was kept as an experiment; the shipped approach is proportional many-body charge plus `forceCollide`, because it scales better. |
 | `docs/ARCHITECTURE.md` | Chosen library: `react-force-graph-2d`. Rejected `@xyflow/react`, Sigma.js + Graphology, Reagraph, and handwritten D3-force + Canvas. |
-| `docs/DEVLOG.md` | Critical lessons: no `key` remount around canvas; `overflow-hidden` on graph container; center only when Detail covers the node; no hover card on graph; labels/1-hop highlight are enough. |
+| `docs/DEVLOG.md` | Critical lessons: no `key` remount around canvas; `overflow-hidden` on graph container; center only when Detail covers the node; no hover preview on graph; labels/1-hop highlight are enough. |
 
 This spec treats those decisions as prior art. Mine does not copy the domain
 model of actors/events or the exact visual tuning. It uses the same broad
@@ -59,7 +59,7 @@ are tuned manually in this project.
 Graph View gives a spatial map of a local Mine vault:
 
 - collection membership as first-class structure;
-- block-to-block wikilinks and related-note provenance;
+- element-to-element wikilinks and related-note provenance;
 - current route context, so a user can inspect the neighborhood of the
   collection they are already viewing;
 - direct navigation into the existing Detail panel without opening a separate
@@ -75,8 +75,8 @@ Search Overlay, or Sidebar.
 - No hidden UUIDs in frontmatter.
 - No Electron/WebGL-only renderer.
 - No graph editor in v1: nodes are navigable, not manually placed or connected.
-- No full card wall by default. Card nodes use small square derived thumbnails;
-  full card rendering remains owned by Grid and Detail.
+- No full element wall by default. Element nodes use small square derived thumbnails;
+  full element rendering remains owned by Grid and Detail.
 - No semantic layout persistence in source files. User-authored content remains
   independent of visual coordinates.
 
@@ -107,7 +107,7 @@ one purpose-built snapshot, backend owns filtering, dedupe, and payload shape.
 ## Node Types
 
 ```typescript
-type GraphNodeKind = "card" | "collection";
+type GraphNodeKind = "element" | "collection";
 
 interface GraphNode {
   id: string;
@@ -115,24 +115,24 @@ interface GraphNode {
   label: string;
   slug: string | null;
   collection_ref: string | null;
-  card_kind: "article" | "media" | "channel" | null;
-  block_type: "image" | "article" | "link" | "video" | "file" | "channel" | null;
+  element_kind: "article" | "media" | "channel" | null;
+  frontmatter_type: "image" | "article" | "link" | "video" | "file" | "channel" | null;
   thumbnail: string | null;
   preview_manifest: string | null;
   degree: number;
 }
 ```
 
-### Card Nodes
+### Element Nodes
 
-`kind = "card"` represents non-channel blocks (`card_kind != 'channel'`).
-Card nodes render as small square thumbnails using the same derived
+`kind = "element"` represents non-channel elements (`element_kind != 'channel'`).
+Element nodes render as small square thumbnails using the same derived
 thumbnail source as sidebar micro-previews.
 
 Identity:
 
 ```text
-card:<slug>
+element:<slug>
 ```
 
 Label priority follows [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md):
@@ -157,7 +157,7 @@ Collection nodes render as text pill nodes. They are always label-visible
 because a collection node without text is not meaningful.
 
 Graph View materializes only real objects. A plain note link whose target does
-not resolve to an indexed card or collection is omitted together with its edge.
+not resolve to an indexed element or collection is omitted together with its edge.
 Missing targets are neither graph nodes nor a Graph filter.
 
 Узел коллекции строится только из строки `channels`, то есть из страницы
@@ -167,7 +167,7 @@ Missing targets are neither graph nodes nor a Graph filter.
 К1, К2 и К9). `build_graph_snapshot` в
 [graph.rs](src-tauri/src/storage/graph.rs) берёт членство через общее условие
 индекса (`collection_membership_join_sql`); до 10.10.2026 он создавал узел и
-по ссылке карточки (реализовано 10.10.2026, PLAN.md, Phase 44).
+по ссылке элемента (реализовано 10.10.2026, PLAN.md, Phase 44).
 
 ## Edge Types
 
@@ -199,7 +199,7 @@ Source data:
 Graph edge:
 
 ```text
-collection:<CollectionRef> -> card:<slug>
+collection:<CollectionRef> -> element:<slug>
 ```
 
 `directed = false` for interaction. The source/target order is stable for
@@ -215,26 +215,26 @@ Source data:
 Graph edge:
 
 ```text
-card:<source_slug> -> card:<target_slug>
+element:<source_slug> -> element:<target_slug>
 ```
 
 `directed = true`, because body wikilinks have a source note and a target note.
 Only plain note links `[[note]]` are present in the `wikilinks` read model.
 Media embeds `![[file]]` belong to the media pipeline and never become Graph
-edges. If a note target does not resolve to a real card or collection, the edge
+edges. If a note target does not resolve to a real element or collection, the edge
 is omitted.
 
 ### Related-Note Edges
 
 Source data:
 
-- `blocks.related_notes`, including Obsidian block-reference fragments like
+- `elements.related_notes`, including Obsidian block-reference fragments like
   `[[Source#^block-id]]`.
 
 Graph edge:
 
 ```text
-card:<source_slug> -> card:<base_related_note_slug>
+element:<source_slug> -> element:<base_related_note_slug>
 ```
 
 `directed = true`. Related-note edges are provenance/source context, not
@@ -273,7 +273,7 @@ interface GraphOptions {
 interface GraphSnapshot {
   nodes: GraphNode[];
   links: GraphLink[];
-  total_cards: number;
+  total_elements: number;
   total_collections: number;
   current_collection: string | null;
   truncated: boolean;
@@ -295,13 +295,13 @@ visible/total counters.
 
 `current_route`:
 
-- on a collection route: collection node, member blocks, their 1-hop wikilink
-  and related-note neighbors, plus neighbor collections for those blocks.
+- on a collection route: collection node, member elements, their 1-hop wikilink
+  and related-note neighbors, plus neighbor collections for those elements.
 
 `library`:
 
 - used by Everything;
-- for small vaults, full card + collection graph;
+- for small vaults, full element + collection graph;
 - for large vaults, collection-level graph first; `Show all` is the only
   explicit full-materialization action when the backend marks it safe.
 
@@ -312,13 +312,13 @@ visible/total counters.
 > состояний, которые они порождают, и не знает, где находится `Show all`.
 > Состояния существуют в продукте: кнопка живёт в самом графе и появляется
 > только при обрезанном снимке, то есть свыше пяти тысяч узлов — на хранилище в
-> 572 карточки её невозможно увидеть.
+> 572 элемента её невозможно увидеть.
 >
 > Пороги подлежат пересмотру вместе с уровнями миниатюр: `micro` снимает
 > ограничение по памяти, ради которого они, судя по всему, и вводились. До
 > пересмотра числа ниже описывают действующий код, а не согласованное решение.
 
-Mine targets 10,000+ blocks. A full 10,000-node force simulation is not the
+Mine targets 10,000+ elements. A full 10,000-node force simulation is not the
 default first paint.
 
 Thresholds:
@@ -360,14 +360,14 @@ pub fn graph_snapshot(
 ### Data Access Rules
 
 - Use SQLite read model only; do not read Markdown files in the IPC hot path.
-- Exclude `card_kind = 'channel'` from block nodes.
+- Exclude `element_kind = 'channel'` from element nodes.
 - Resolve collection identity through `CollectionRef` values in `element_tags`.
 - Resolve wikilink targets through the same normalization rules used by the
   indexer.
 - `wikilinks` contains only plain note links. Inline media embeds are indexed by
   the media pipeline and must not enter Graph projection.
 - Omit a wikilink or related-note edge when its target does not resolve to a
-  materialized card or collection.
+  materialized element or collection.
 - Strip `#^block-id` fragments for related-note node identity while preserving
   the full source target in `target_ref`.
 - Open the database read-only unless a future graph maintenance pass needs a
@@ -375,23 +375,23 @@ pub fn graph_snapshot(
 
 ### Suggested SQL Shape
 
-Block nodes:
+Element nodes:
 
 ```sql
-SELECT id, slug, card_kind, block_type, display_title,
+SELECT id, slug, element_kind, frontmatter_type, display_title,
        COALESCE(fallback_label, slug), thumbnail, saved_at
-FROM blocks
-WHERE card_kind != 'channel'
+FROM elements
+WHERE element_kind != 'channel'
 ```
 
 Collection edges:
 
 ```sql
 SELECT b.slug, bt.tag
-FROM block_tags bt
-JOIN blocks b ON b.id = bt.block_id
+FROM element_tags bt
+JOIN elements b ON b.id = bt.element_id
 JOIN channels c ON c.tag = bt.tag
-WHERE b.card_kind != 'channel'
+WHERE b.element_kind != 'channel'
 ```
 
 Wikilink edges:
@@ -399,8 +399,8 @@ Wikilink edges:
 ```sql
 SELECT source.slug AS source_slug, w.target_slug
 FROM wikilinks w
-JOIN blocks source ON source.id = w.source_id
-WHERE source.card_kind != 'channel'
+JOIN elements source ON source.id = w.source_id
+WHERE source.element_kind != 'channel'
 ```
 
 The implementation should adapt these to the existing normalized wikilink
@@ -434,7 +434,7 @@ src-tauri/src/storage/graph.rs
 ```
 
 `GraphView` owns one coherent snapshot state for Canvas rendering, physics,
-image cache, sidebar-style hover preview, shared card menu invocation,
+image cache, sidebar-style hover preview, shared element menu invocation,
 collection navigation, route-derived scope, empty/truncated states, Detail
 integration and selected-node sync. Persisted edge visibility is passed from the
 main settings owner. There is no second `GraphWithControls` owner and no DOM
@@ -453,7 +453,7 @@ Use `react-force-graph-2d` with custom Canvas drawing:
 - `nodeLabel={() => ""}` disables browser tooltips; graph uses labels on canvas
   instead.
 - `linkWidth` remains stable (`1`) to avoid hover-induced layout noise.
-- Наведение на карточку не меняет цвет линий. Наведение на коллекцию
+- Наведение на элемент не меняет цвет линий. Наведение на коллекцию
   приглушает линии вне её части графа: цвет остаётся `--border`, меняется
   только непрозрачность (раздел «Приглушение при наведении на коллекцию»,
   решение пользователя 16.10.2026; заменяет прежнее «hover must not recolor
@@ -488,7 +488,7 @@ canvas escape the resizable panel, breaks `ResizeObserver` dimensions, and makes
 ### Canvas Palette And Labels
 
 Graph View uses one renderer, one hit-testing layer and one d3-force simulation:
-card thumbnails, collection labels, pointer hit areas, hover and drag all live in
+element thumbnails, collection labels, pointer hit areas, hover and drag all live in
 the same Canvas/graph coordinate space. Collection labels must not be rendered as
 a DOM overlay above the canvas; that creates a second clock and causes visible
 parallax during pan/zoom. The rename field of a pill is no label layer: it
@@ -512,8 +512,8 @@ camera.
 **Статус: эксперимент от 22.08.2026.** Предыдущая модель — размер от масштаба и
 плотности раскладки — заменена; при неудаче откат одним коммитом.
 
-**Карточка имеет размер в координатах графа** (`ELEMENT_GRAPH_SIZE`), ровно как
-связь имеет длину, и камера масштабирует обе. Отношение карточки к промежутку
+**Элемент имеет размер в координатах графа** (`ELEMENT_GRAPH_SIZE`), ровно как
+связь имеет длину, и камера масштабирует обе. Отношение элемента к промежутку
 между узлами постоянно **по построению**, а не поддерживается формулой.
 
 Ничего не измеряется и не сглаживается: экранный размер есть размер в графе,
@@ -527,19 +527,19 @@ camera.
 |---|---|
 | `32 × масштаб` | расстояния множатся тем же масштабом, доля экрана под картинками не менялась |
 | от числа узлов в кадре | вход дискретный; сглаживание ступеней стало запаздыванием за трекпадом |
-| от плотности раскладки | плотность отвечает «как тесно стоят», а нужен ответ «сколько на экране»: в библиотеке из 572 узлов карточки выходили крупнее, чем в коллекции из шести |
+| от плотности раскладки | плотность отвечает «как тесно стоят», а нужен ответ «сколько на экране»: в библиотеке из 572 узлов элементы выходили крупнее, чем в коллекции из шести |
 
 Вся машинерия вокруг третьей — измерение, сглаживание, порог смены, отмена
 измерения, признак «уже измерено» — удалена: 371 строка против 60 добавленных.
 Все дефекты трёх дней жили в ней.
 
-**Верхний предел масштаба следует из карточки и из уровня миниатюры.** Потолок
+**Верхний предел масштаба следует из элемента и из уровня миниатюры.** Потолок
 размера — 100 логических пикселей, то есть 200 физических на удвоенной
 плотности, ровно под уровень `zoom` в 256 px. Больший потолок не показывает
 больше — он растягивает ту же картинку. **Отдаление намеренно не ограничено.**
 
-Ниже масштаба `GRAPH_NODE_MIN_PX / ELEMENT_GRAPH_SIZE` карточка перестаёт
-уменьшаться, а расстояния вокруг продолжают, поэтому карточки начинают
+Ниже масштаба `GRAPH_NODE_MIN_PX / ELEMENT_GRAPH_SIZE` элемент перестаёт
+уменьшаться, а расстояния вокруг продолжают, поэтому элементы начинают
 накладываться. Это принятый размен: увидеть библиотеку целиком важнее, чем
 сохранить разреженность на дальнем конце. Обратный выбор — ограничить отдаление
 — означал бы, что большой граф можно только панорамировать, и он отвергнут.
@@ -557,7 +557,7 @@ camera.
 Закрытая рука остаётся у обеих разновидностей перетаскивания: узла — по классу
 библиотеки, вида — по атрибуту `data-graph-panning`, который ставится при
 движении с зажатой кнопкой. Именно при движении: пометка по нажатию давала бы
-вспышку курсора на каждом клике по карточке.
+вспышку курсора на каждом клике по элементу.
 
 ### Силы и перетаскивание
 
@@ -571,40 +571,40 @@ camera.
 **Под рукой симуляция вязче.** `DRAG_VELOCITY_DECAY` = 0,7 против рабочих 0,36:
 узел сохраняет 30 процентов скорости за такт вместо 64, поэтому не проскакивает
 мимо равновесия и не качается вокруг него. Выше поднимать нельзя — соседи
-перестанут следовать за карточкой, и вернутся растянутые связи, ради которых
+перестанут следовать за элементом, и вернутся растянутые связи, ради которых
 оживление вообще нужно.
 
-**Изолированная карточка отталкивает слабее связанной**
-(`UNLINKED_CHARGE_RATIO`). Карточку, привязанную к коллекции, притягивает
-связь — этим и держатся плотные грозди. У карточки без связей притяжения нет
+**Изолированный элемент отталкивает слабее связанного**
+(`UNLINKED_CHARGE_RATIO`). Элемент, привязанный к коллекции, притягивает
+связь — этим и держатся плотные грозди. У элемента без связей притяжения нет
 вовсе, только отталкивание и очень слабый центр, поэтому при равной силе она
 уходила далеко, и свободная часть библиотеки читалась как пустая. Слипнуться
-таким карточкам не даёт та же коллизия, что работает внутри грозди.
+таким элементам не даёт та же коллизия, что работает внутри грозди.
 
 Отвергнуто как средство уплотнения: усиление центральной силы — оно действует
 на все узлы и стянуло бы грозди внутрь; уменьшение радиуса отталкивания — оно
-задело бы и связанные карточки.
+задело бы и связанные элементы.
 
-### Углы и подсветка карточки
+### Углы и подсветка элемента
 
-**Углы скругляются вместе с ростом карточки.** Радиус отсчитывается от нижней
-границы размера, а не от нуля: карточка в 32 пикселя имеет строго прямые углы.
+**Углы скругляются вместе с ростом элемента.** Радиус отсчитывается от нижней
+границы размера, а не от нуля: элемент в 32 пикселя имеет строго прямые углы.
 Доля от размера дала бы там полтора пикселя — на экране удвоенной плотности это
 три физических, и выглядит как размытый край, а не как скругление.
 
 Дальше радиус растёт непрерывно — `GRAPH_ELEMENT_RADIUS_RATIO` на каждый пиксель
 роста, и упирается в `--radius-1` = 3 px, радиус, который дизайн-система даёт
-интерфейсу и скруглённым карточкам: 0 при 32, 1,35 при 50, 2,9 при 70, 3 при
+интерфейсу и скруглённым элементам: 0 при 32, 1,35 при 50, 2,9 при 70, 3 при
 потолке. Брать `--radius-2`
 (5 px) нельзя: он принадлежит другим компонентам, и с ним полностью
-приближённая карточка выглядит скруглённее любой карточки в остальном
+приближённый элемент выглядит скруглённее любого элемента в остальном
 интерфейсе.
 
 Ни появления, ни исчезновения скачком нет ни в одной точке диапазона — это
 проверяется тестом, который проходит весь диапазон по пикселю и требует, чтобы
 наибольший шаг оставался малым.
 
-**Обводка карточки та же, что у кнопок** (К10; решение пользователя
+**Обводка элемента та же, что у кнопок** (К10; решение пользователя
 22.10.2026, DESIGN_SYSTEM.md, «Обводка миниатюр»): линия 0,5 px внутри
 скруглённого контура, в покое на полтора тихих шага линии ярче лица
 `--chrome` (`elementOutline`), при наведении выведена из лица со слоем состояния
@@ -707,7 +707,7 @@ The centring force is aimed at the pinned collection, never at the origin. The
 force pulls the graph's centre of mass toward a point; with the anchor somewhere
 else that pull can never be satisfied, so every tick shifts all the free nodes
 toward the point while the pinned one snaps back, and the mismatch repeats. The
-result is a steady drift that carries a collection's cards off screen and
+result is a steady drift that carries a collection's elements off screen and
 stretches its links — measured at 140 px of drift over four seconds against 18
 px once the force follows the anchor.
 
@@ -757,7 +757,7 @@ Rules:
 
 - avoid category rainbow as the default visual language;
 - use muted fills and ring/border strokes;
-- every card node carries the buttons' 0.5 CSS px edge inside its rounded
+- every element node carries the buttons' 0.5 CSS px edge inside its rounded
   contour (`elementOutline`); a hovered or selected node works it out with the
   state layer (`elementHoverOutline`); opacity, label visibility, size and link
   styling stay fixed;
@@ -771,7 +771,7 @@ Rules:
 - collection labels use a graph-space rectangular collision d3-force sized from
   screen-space typography (`h-7`, measured label width, `2px` gap divided by
   current zoom). It must resolve overlap inside the same simulation as the graph,
-  so channel pills do not pass through each other or lag behind card nodes during
+  so channel pills do not pass through each other or lag behind element nodes during
   pan/zoom;
 - continuous zoom is camera-only: `onZoom` may update the current scale ref used
   by paint/hit/collision math, but it must not call `d3ReheatSimulation()` or add
@@ -780,7 +780,7 @@ Rules:
   (`ctx.scale(1 / globalScale)` + normal `14px` font), not as a tiny
   `14 / globalScale` canvas font. This prevents text rasterization from
   disappearing at high zoom;
-- collection nodes render after card nodes, so card thumbnails cannot cover the
+- collection nodes render after element nodes, so element thumbnails cannot cover the
   capsule text while the simulation is moving;
 - collection label pointer interaction uses native ForceGraph node hit areas:
   click navigates to the collection, drag moves the collection node on canvas and
@@ -793,9 +793,9 @@ Rules:
 | Kind | Shape | Label |
 |---|---|---|
 | `collection` | canvas-native capsule (DESIGN_SYSTEM.md, «Подпись коллекции на графе») | always visible |
-| `card` | sidebar micro thumbnail: screen-fixed square `32 / globalScale`, no rounding, no stroke | search match or keyboard/pointer selection |
+| `element` | sidebar micro thumbnail: screen-fixed square `32 / globalScale`, no rounding, no stroke | search match or keyboard/pointer selection |
 
-Card thumbnails use cover crop, clipped into the square. Collection hit areas
+Element thumbnails use cover crop, clipped into the square. Collection hit areas
 must match the capsule bounds closely enough that click/drag begin on the
 visible pill, not on a hidden circle.
 
@@ -804,13 +804,13 @@ visible pill, not on a hidden circle.
 Labels:
 
 - collection labels: always visible as canvas-native capsules;
-- card labels: none. A card node is never captioned. The rule used to name two
+- element labels: none. An element node is never captioned. The rule used to name two
   cases and both were wrong: there are no search matches to label, because Graph
   View has no graph-local search, and the selected node already carries a
   selection outline — a caption said the same thing a second time. It was also
   unreadable: `fillText` with a `maxWidth` does not truncate, it compresses, so
-  a card named after a page title was squeezed into 180 px of micro-type. A
-  card's title and text belong to the hover preview, which has room for them;
+  an element named after a page title was squeezed into 180 px of micro-type. A
+  element's title and text belong to the hover preview, which has room for them;
 - no graph-local label backgrounds, custom rgba fills, custom radii, custom
   typography or custom paddings outside the design-system label contract;
 - collection labels preserve at least `2px` visual gap through the canvas/d3
@@ -818,8 +818,8 @@ Labels:
 
 ### Image Use
 
-M1 draws ready derived Mine thumbnails for materialized card nodes by default.
-Explicit full materialization for a `1001..5000` card library suppresses
+M1 draws ready derived Mine thumbnails for materialized element nodes by default.
+Explicit full materialization for a `1001..5000` element library suppresses
 thumbnails to keep decode/request work bounded.
 
 Allowed:
@@ -830,12 +830,12 @@ Allowed:
   glyphs taken from the thumbnail's alpha, so article/text previews read as
   the interface's text in both themes (09.10.2026; until then the baked grey
   was inverted in the dark theme and read as a muted step). DESIGN_SYSTEM.md,
-  «Карточка на графе».
+  «Элемент на графе».
 
 Not allowed:
 
 - decode original media files for graph nodes;
-- use full card rendering inside graph nodes.
+- use full element rendering inside graph nodes.
 
 ## Physics
 
@@ -861,10 +861,10 @@ function graphPhysics(nodeCount: number) {
 
 Apply d3 forces after graph initialization:
 
-- `charge`: separate card and collection charge constants;
+- `charge`: separate element and collection charge constants;
 - `center`: weaker as node count grows;
-- `link.distance`: separate card-card and collection-involved distances;
-- `forceCollide`: collection radius `48`, card radius `22`, strength `0.75`,
+- `link.distance`: separate element-element and collection-involved distances;
+- `forceCollide`: collection radius `48`, element radius `22`, strength `0.75`,
   iterations `2`.
 
 The custom `forceEdgeRepel` from Longevity is not part of the initial contract.
@@ -875,8 +875,8 @@ cannot resolve overlaps in Mine's real vaults.
 
 ### Hover
 
-Превью карточки показывает одно окно, общее с боковым меню и панелью открытой
-карточки (решение пользователя 05.11.2026; SPEC_ELEMENT_STATES.md, С7.11;
+Превью элемента показывает одно окно, общее с боковым меню и панелью открытого
+элемента (решение пользователя 05.11.2026; SPEC_ELEMENT_STATES.md, С7.11;
 `HoverPreviewWindow` в `src/lib/hoverPreviewWindow.ts`). До этого решения у каждого
 узла было своё превью, оно появлялось и исчезало мгновенно, а узел, который раскладка
 приносила под неподвижный указатель, открывал его.
@@ -886,13 +886,13 @@ cannot resolve overlaps in Mine's real vaults.
   ничего не открывает. Окно проявляется на месте за 150 мс.
 - В течение 800 мс (`HOVER_PREVIEW_WARM_WINDOW_MS`) после того, как окно было на
   экране, следующее появление идёт без задержки.
-- Карточка меняется только на новом узле карточки в режиме внимания, при скорости
+- Элемент меняется только на новом узле элемента в режиме внимания, при скорости
   указателя не выше 500 px/с (`previewSpeed`). Старая гаснет за 100 мс, новая
   проявляется за 150 мс, а новая картинка ждёт декодирования не дольше 100 мс.
-- На быстром проходе окно держит прежнюю карточку и своё место.
+- На быстром проходе окно держит прежний элемент и своё место.
 - Над пустым холстом и над коллекцией быстрый проход окно держит, а в режиме внимания
   оно гаснет через `leaveGraceMs` = 150 мс за 100 мс. Уход указателя с графа гасит
-  его на месте за 100 мс, открытая карточка закрывает его сразу.
+  его на месте за 100 мс, открытый элемент закрывает его сразу.
 - Окно стоит под узлом, а без места снизу над ним (`graphPreviewPlace` в
   `src/components/graph/interaction.ts`). Его место считается от `graph2ScreenCoords`
   и экранного размера узла. Смена узла идёт одним движением по обеим осям, двумя
@@ -901,7 +901,7 @@ cannot resolve overlaps in Mine's real vaults.
 - Пока показанный узел сам движется (физика, панорамирование, масштаб), окно идёт за
   ним в тот же кадр, без запаздывания пружины. Переход на другую сторону узла идёт по
   пружине. В кадре читаются только координаты. Раскладка читается один раз при смене
-  карточки и при изменении размера вида, и окно ищет узел по его идентификатору, а не
+  элемента и при изменении размера вида, и окно ищет узел по его идентификатору, а не
   перебором снимка.
 - Узел, сдвинутый под неподвижный указатель, ничего не включает, пока указатель не
   сменит координаты (`RestingPointer`; SPEC_ELEMENT_STATES.md, С7.5). force-graph читает
@@ -914,14 +914,14 @@ cannot resolve overlaps in Mine's real vaults.
   настоящего шага новых ответов нет.
 
 Приглушение при наведении на коллекцию отвечает тому же правилу намерения,
-что карточки ленты и строки бокового меню (решение пользователя 16.10.2026,
+что элементы ленты и строки бокового меню (решение пользователя 16.10.2026,
 SPEC_ELEMENT_STATES.md, С7.1 по С7.8): один движок `HoverIntent`
 (`src/lib/hoverIntent.ts`) через `useHoverIntent`, тот же, что даёт окну превью его
 режим внимания; своих таймеров у графа нет. Как граф кормит движок:
 
 - force-graph сообщает узел под указателем через `onNodeHover`, когда узел
   под ним сменился (проверка идёт в кадре отрисовки). Граф запоминает
-  коллекцию под указателем (карточка и пустой холст это не цель) и сообщает
+  коллекцию под указателем (элемент и пустой холст это не цель) и сообщает
   её движку в последней точке указателя: та же точка для движка не
   движение, он только узнаёт, над чем указатель теперь;
 - каждое `pointermove` контейнера графа передаёт движку точку и эту
@@ -930,34 +930,34 @@ SPEC_ELEMENT_STATES.md, С7.1 по С7.8): один движок `HoverIntent`
   после задержки `dwellMs` (300 мс) у медленного или стоящего указателя
   (С7.1); быстрый пролёт через подпись коллекции не приглушает ничего;
   после первого ответа соседняя коллекция отвечает сразу, пока длится тёплое
-  окно `warmMs` (400 мс, С7.3); уход на пустое место или на карточку гасит
+  окно `warmMs` (400 мс, С7.3); уход на пустое место или на элемент гасит
   ответ через `leaveGraceMs` (150 мс), быстрое движение держит его до конца
   тёплого окна (С7.4);
-- уход указателя с графа и открытая карточка сообщают движку уход (С7.4);
-  перетаскивание узла и открытое контекстное меню (меню карточки
+- уход указателя с графа и открытый элемент сообщают движку уход (С7.4);
+  перетаскивание узла и открытое контекстное меню (меню элемента
   `ElementPointMenu` отмечается как контекстное) останавливают движок, и
   приглушение гаснет сразу (С7.8);
 - обводка подписи коллекции под указателем остаётся мгновенной, как у
-  карточки: это отклик того, что под указателем, а не ответ намерения.
+  элемента: это отклик того, что под указателем, а не ответ намерения.
 
 Rules:
 
-- наведение на карточку ничего не приглушает; коллекция, на которой
+- наведение на элемент ничего не приглушает; коллекция, на которой
   указатель задержался по правилу намерения выше, приглушает остальной граф
   по разделу «Приглушение при наведении на коллекцию» (решение пользователя
   16.10.2026, заменяет прежнее «do not dim nodes or links»);
-- do not change card size, opacity, border, label visibility or link color on
-  card hover; the only canvas change is the card's 0.5 CSS px edge turning to
+- do not change element size, opacity, border, label visibility or link color on
+  element hover; the only canvas change is the element's 0.5 CSS px edge turning to
   `elementHoverOutline`;
-- the window reads a card the feed has loaded from memory, and any other with
+- the window reads an element the feed has loaded from memory, and any other with
   `get_element`;
-- render `ReadOnlyElementPreview` with width `240`: the feed's own card unfolded,
+- render `ReadOnlyElementPreview` with width `240`: the feed's own element unfolded,
   everything its lift brings up shown without the lift, nothing to press (SPEC_ELEMENT_STATES.md, С10, since
-  06.10.2026), the same card as the sidebar and search previews;
+  06.10.2026), the same element as the sidebar and search previews;
 - граф отвечает наведению, только пока указатель над его поверхностью и её
-  не закрывает открытая карточка (решение 16.10.2026, причина живой ошибки
+  не закрывает открытый элемент (решение 16.10.2026, причина живой ошибки
   того же дня). Уход указателя с контейнера графа (`pointerleave`) и
-  открытая карточка (`detailOpen`) снимают наведённые карточку и коллекцию
+  открытый элемент (`detailOpen`) снимают наведённые элемент и коллекцию
   (а с ними обводку и приглушение коллекции), убирают окно превью и выключают
   `enablePointerInteraction` у `ForceGraph2D`; вход указателя включает его
   обратно. Причина: force-graph запоминает последнюю точку указателя только
@@ -965,15 +965,15 @@ Rules:
   сбрасывает и каждый кадр спрашивает узел под ней. Узел, который сдвиг
   раскладки (остывание после щелчка, новый снимок после `Connect`) приносил
   под старую точку, считался наведённым и открывал превью (`fixed z-50`)
-  поверх открытой карточки (`z-10`). Выключение `enablePointerInteraction`
+  поверх открытого элемента (`z-10`). Выключение `enablePointerInteraction`
   забывает узел, о котором библиотека сообщила последним, поэтому возврат на
   тот же узел снова его наводит. Один владелец: поток указателя контейнера
   графа; фокус окна не нужен (SPEC_ELEMENT_STATES.md, С7.8, 14.10.2026).
-  Открытое меню карточки по-прежнему замораживает наведение, а после его
+  Открытое меню элемента по-прежнему замораживает наведение, а после его
   закрытия то же правило снимает наведение, если указатель уже не над
   графом;
-- collection hover has no card preview;
-- when an app-level card actions menu is open, `App` passes
+- collection hover has no element preview;
+- when an app-level element actions menu is open, `App` passes
   `hoverPreviewFrozen=true`; Graph View must keep the current hover preview and
   collection hover state unchanged, cancel pending preview timers, and ignore
   new `onNodeHover` enter/leave updates until the menu closes;
@@ -982,14 +982,14 @@ Rules:
   temporary interaction pause, not a new resting layout state; label collision,
   charge, and link forces must resume immediately after the dropdown closes,
   without requiring the user to drag a node;
-- freeze preserves the current card hover preview only while the menu is open.
+- freeze preserves the current element hover preview only while the menu is open.
   On unfreeze, Graph View compares the latest pointer position to the original
-  card-node square. If the pointer is no longer inside that node, the preview
+  element-node square. If the pointer is no longer inside that node, the preview
   closes immediately; if it is still inside, normal hover state resumes.
 
 ### Приглушение при наведении на коллекцию
 
-Решение пользователя 16.10.2026: наведение на коллекцию приглушает карточки
+Решение пользователя 16.10.2026: наведение на коллекцию приглушает элементы
 и рёбра вне её собственной части; коллекции не приглушаются никогда. Заменяет прежнее правило «hover must
 not recolor or dim the graph». Код:
 [hoverDim.ts](src/components/graph/hoverDim.ts) (состав части, переход,
@@ -997,26 +997,26 @@ not recolor or dim the graph». Код:
 [GraphView.tsx](src/components/GraphView.tsx) (наведение и кадры).
 
 **ПН1. Что остаётся обычным.** При наведении на узел коллекции обычными
-остаются этот узел, карточки, с которыми он соединён ребром членства
+остаются этот узел, элементы, с которыми он соединён ребром членства
 (`collection_membership`), и сами эти рёбра. Приглушены все прочие
-карточки и все прочие рёбра. Другие коллекции остаются обычными. Правило строгое:
-ссылки `wikilink` и `related_note` между карточками этой коллекции, рёбра
-членства этих карточек в других коллекциях и ссылка `[[…]]` карточки на
+элементы и все прочие рёбра. Другие коллекции остаются обычными. Правило строгое:
+ссылки `wikilink` и `related_note` между элементами этой коллекции, рёбра
+членства этих элементов в других коллекциях и ссылка `[[…]]` элемента на
 страницу самой коллекции приглушены, потому что членством не являются.
-Коллекция без карточек оставляет обычной только себя.
+Коллекция без элементов оставляет обычной только себя.
 
-**ПН2. Карточка ничего не приглушает.** Наведение на карточку не меняет
+**ПН2. Элемент ничего не приглушает.** Наведение на элемент не меняет
 граф, кроме обводки наведения (раздел «Hover»). Без ответа намерения граф
-обычный: уход указателя с коллекции, в том числе на карточку или на пустое
+обычный: уход указателя с коллекции, в том числе на элемент или на пустое
 место, возвращает его по правилу движка (раздел «Hover», С7.4).
 
-**ПН3. Величина.** Приглушение одно для карточек и рёбер в обеих темах:
+**ПН3. Величина.** Приглушение одно для элементов и рёбер в обеих темах:
 непрозрачность 25 %, постоянная закона цвета `GRAPH_CONTEXT_OPACITY` в
 [colorLaw.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/lib/colorLaw.ts>)
 (К13 и закон 3.9.4 в
 [SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/SPEC_COLOR_RULES.md>)).
 Коллекции не приглушаются никогда. Решение пользователя 16.10.2026: при
-доле 0.6 приглушение карточек не было видно, а коллекции приглушать не
+доле 0.6 приглушение элементов не было видно, а коллекции приглушать не
 нужно. Эталоны делятся на три яруса:
 
 | Ярус | Доля | Эталоны |
@@ -1028,7 +1028,7 @@ not recolor or dim the graph». Код:
 Выбрана точка 0.25 на стыке третичного яруса и графовых библиотек: macOS
 `tertiaryLabelColor` 0.26 (ступень К8), Cytoscape.js и AntV G6 0.25.
 Вторичный ярус (0.6) взят первым и снят: он рассчитан на текст, а
-миниатюра карточки несёт свой контраст, и при 0.6 она почти не менялась.
+миниатюра элемента несёт свой контраст, и при 0.6 она почти не менялась.
 Прежние 68 % (1 минус доля подложки `--scrim-color`) сняты раньше:
 подложка значит другой слой над страницей. Одна доля на обе темы. Ни
 Obsidian, ни Gephi эталоном не взяты.
@@ -1046,13 +1046,13 @@ Obsidian, ни Gephi эталоном не взяты.
 [plotly.js](https://github.com/plotly/plotly.js/blob/master/src/constants/interactions.ts),
 [ECharts](https://github.com/apache/echarts/blob/master/src/util/states.ts).
 
-Подписи коллекций не приглушаются и сохраняют свой контраст. Приглушённая
-карточка остаётся контекстом, а не текстом для чтения: основной цвет под
+Подписи коллекций не приглушаются и сохраняют свой контраст. Приглушённый
+элемент остаётся контекстом, а не текстом для чтения: основной цвет под
 ней даёт 1.79:1 в светлой теме и 2.09:1 в тёмной.
 
-**ПН4. Как рисуется.** Карточка сначала заливает свой контур холстом
+**ПН4. Как рисуется.** Элемент сначала заливает свой контур холстом
 `--background`, затем рисуется весь (миниатюра, заливка, рамка, подпись) с
-этой непрозрачностью. Так приглушённая карточка выглядит карточкой под подложкой,
+этой непрозрачностью. Так приглушённый элемент выглядит элементом под подложкой,
 а не прозрачной: линии под ней сквозь неё не проступают. Ребро и его стрелка рисуются тем же цветом `--border` с этой
 непрозрачностью. Толщина линий, пунктир, изгиб, размер узлов, обводки,
 области попадания и физика не меняются: симуляция не разогревается,
@@ -1078,7 +1078,7 @@ Obsidian, ни Gephi эталоном не взяты.
 строка цвета линии строится один раз на значение непрозрачности.
 
 **ПН7. Выделение и открытая коллекция.** Приглушение читает только
-наведение. Выбранная карточка сохраняет свою обводку и приглушается вместе
+наведение. Выбранный элемент сохраняет свою обводку и приглушается вместе
 с остальными, если лежит вне части наведённой коллекции. Открытая коллекция
 не приглушается, как и любая коллекция. Наведение на открытую коллекцию
 приглушает соседей, попавших в граф только по связям.
@@ -1090,50 +1090,50 @@ Obsidian, ни Gephi эталоном не взяты.
 
 **ПН9. Перетаскивание и меню.** Пока узел тащат, движок намерения
 остановлен (С7.8): приглушение гаснет сразу и не включается; отпустили над
-коллекцией, оно возвращается после задержки движка. Открытое меню карточки
+коллекцией, оно возвращается после задержки движка. Открытое меню элемента
 замораживает наведение (обводку и превью, раздел «Hover»), а движок на это
 время останавливает общая подписка на контекстные меню (С7.8), поэтому
 приглушение гаснет сразу.
 
-Проверки: `hoverDim.test.ts` (состав части, карточка без приглушения,
-переход, цвет линии), `paintElementNode.test.ts` (холст под приглушённой
-карточкой), `colorLaw.test.ts` (доля `GRAPH_CONTEXT_OPACITY` закреплена,
+Проверки: `hoverDim.test.ts` (состав части, элемент без приглушения,
+переход, цвет линии), `paintElementNode.test.ts` (холст под приглушённым
+элементом), `colorLaw.test.ts` (доля `GRAPH_CONTEXT_OPACITY` закреплена,
 коллекции не приглушаются, граф не читает подложку), `GraphView.test.tsx` (быстрый пролёт через коллекцию не
 приглушает, коллекции остаются обычными, остановка приглушает после задержки движка и не раньше, соседняя
 коллекция после ответа отвечает сразу, перетаскивание гасит сразу, уход
-гасит после `leaveGraceMs`; узлы и линии, выбранная карточка, карточка без
+гасит после `leaveGraceMs`; узлы и линии, выбранный элемент, элемент без
 приглушения, без разогрева симуляции), `test:graph` (тёмная тема: указатель
-остановился на Design, и пиксель карточки чужой коллекции дошёл до
+остановился на Design, и пиксель элемента чужой коллекции дошёл до
 `GRAPH_CONTEXT_OPACITY` над холстом; переход на Research вернул его, после
 ухода граф обычный).
 
 ### Click And Context Menu
 
-Block node left click:
+Element node left click:
 
 1. close any open hover preview;
 2. resolve the `LightElement` from the current route cache, falling back to
    `get_element` only when the graph node is outside the loaded route window;
-3. call the existing app-level `onOpenElement(block)` path, so Graph View opens
+3. call the existing app-level `onOpenElement(element)` path, so Graph View opens
    the same Detail surface as Grid, Sidebar, and Search Overlay.
 
-Block node right/context click:
+Element node right/context click:
 
 1. prevent the native WebView context menu on the graph surface;
 2. keep any currently open hover preview visible;
-3. resolve the block the same way as left click;
-4. call `onOpenElementMenu(block, { x, y })`;
+3. resolve the element the same way as left click;
+4. call `onOpenElementMenu(element, { x, y })`;
 5. let `App` render `ElementPointMenu`, a point-anchored wrapper over the shared
    `ElementMenuDropdownContent`/`ElementMoreMenu` action contract.
 6. while that menu is open, freeze Graph View hover updates so moving across
    other nodes does not replace or close the visible hover preview.
 
-Graph View must never dispatch synthetic `contextmenu` events from card nodes:
-cards are painted on Canvas, and WebView can route synthetic context menus to
+Graph View must never dispatch synthetic `contextmenu` events from element nodes:
+elements are painted on Canvas, and WebView can route synthetic context menus to
 the system/page menu instead of Mine's app menu.
 
 The first click or context click outside the point menu closes the menu only;
-it must not reach the canvas, open another card, navigate a collection, or
+it must not reach the canvas, open another element, navigate a collection, or
 replace the frozen hover preview. Every menu does this through the shared
 outside-press guard (`src/lib/openMenus.ts`, DESIGN_SYSTEM.md «Открытое меню»),
 so the point menu installs no layer of its own over the window: hover keeps
@@ -1163,8 +1163,8 @@ Collection node click:
 отличаются только тем, что делает `Rename`. Меню открывается в обработчике
 правого щелчка, поэтому работает в обоих режимах места меню: в отдельном
 окне и на странице ([SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md), раздел 4.8).
-Пилюля под меню получает выделение, как карточка под своим меню. Правый
-щелчок по карточке открывает меню карточки, как прежде (раздел «Click And
+Пилюля под меню получает выделение, как элемент под своим меню. Правый
+щелчок по элементу открывает меню элемента, как прежде (раздел «Click And
 Context Menu»).
 
 **МК2. Команды.** `Reveal in Finder` показывает страницу коллекции в Finder и
@@ -1270,7 +1270,7 @@ Graph View remounts; it is not a general preference.
 ## Панель графа
 
 Требование пользователя 11.10.2026: «в граф добавь панель настроек. Сделай
-возможность включать и выключать дополнительные связи между карточками.
+возможность включать и выключать дополнительные связи между элементами.
 Коллекции скрывать нельзя». Пользователь показал кнопку настроек справа от
 переключателя `Grid | Graph` во втором ряду. Реализовано 11.10.2026, доведено
 16.10.2026 (линии без перезапуска симуляции, ГП4; ГП9), живая приёмка за
@@ -1299,7 +1299,7 @@ Graph View remounts; it is not a general preference.
 цветов и токенов нет.
 
 **ГП3.** Состав. Одна группа `Links` с двумя переключателями: `Wikilinks`
-(ссылки `[[…]]` из текста заметки на другую карточку или на страницу
+(ссылки `[[…]]` из текста заметки на другой элемент или на страницу
 коллекции) и `Related notes` (связи происхождения, которые записывает Mine).
 Переключатель это пункт-флажок меню (`DropdownMenuCheckboxItem`): у
 включённого галочка `Check` 13px в обычном слоте иконки, у выключенного слот
@@ -1309,7 +1309,7 @@ Graph View remounts; it is not a general preference.
 панель остаётся открытой. Граф запрашивает новый снимок без перезагрузки
 страницы и без пересоздания холста: позиции узлов переносятся между снимками
 (раздел «Rearranging Around An Opened Collection»), линии выключенного вида
-уходят, включённого появляются. В Everything все карточки и коллекции
+уходят, включённого появляются. В Everything все элементы и коллекции
 остаются на месте. В коллекции соседи, попавшие в граф только по связи
 выключенного вида, уходят вместе с ней (раздел «Scope Semantics»). Escape и
 щелчок снаружи закрывают панель, клавиатура работает как в остальных меню,
@@ -1330,7 +1330,7 @@ Graph View remounts; it is not a general preference.
 состав узлов (сосед коллекции ушёл вместе со связью), это перестройка по
 разделу «Rearranging Around An Opened Collection». Линии сравниваются по
 идентификаторам (`linkIdentity`), а не по числу: столько же других линий
-(заметка теперь ссылается на другую карточку) тоже доходят до холста; до
+(заметка теперь ссылается на другой элемент) тоже доходят до холста; до
 16.10.2026 холст сравнивал только число и оставлял прежние линии.
 
 **ГП5.** Коллекции. Узлы коллекций и рёбра членства показываются всегда.
@@ -1422,23 +1422,23 @@ Required user-facing behavior:
 
 Решение пользователя 16.10.2026: лента, переключённая на граф и обратно, возвращается на ту же позицию прокрутки, а не в начало.
 
-- В графе лента снимается со страницы, поэтому позиция хранится не в ней, а тем же якорем по карточке, по которому вкладка возвращает прокрутку при восстановлении (SPEC_TABS.md, В40): карточка в верху ленты и её сдвиг (`ScrollAnchor`), ключ места (`placeKey`). Второго хранилища нет: это `pendingScroll` в `App.tsx`, и память вкладки (`TabView.scroll_anchor`) в графе сообщает только его. Ленту, снятую со страницы, о прокрутке не спрашивают: её последний ответ относится к месту, где она стояла.
+- В графе лента снимается со страницы, поэтому позиция хранится не в ней, а тем же якорем по элементу, по которому вкладка возвращает прокрутку при восстановлении (SPEC_TABS.md, В40): элемент в верху ленты и его сдвиг (`ScrollAnchor`), ключ места (`placeKey`). Второго хранилища нет: это `pendingScroll` в `App.tsx`, и память вкладки (`TabView.scroll_anchor`) в графе сообщает только его. Ленту, снятую со страницы, о прокрутке не спрашивают: её последний ответ относится к месту, где она стояла.
 - При переключении `Grid → Graph` вкладка берёт якорь у ленты (`readScrollPosition`). Лента в самом верху якоря не даёт и возвращается в начало.
 - Пока граф показывает то же место, якорь ждёт, страницы ленты ради него не читаются. Другое место (коллекция, Everything) якорь сбрасывает: якорь принадлежит месту, где его дала лента, и своей вкладке.
-- При возврате в `Grid` лента получает якорь (`restoreScrollAnchor`) и прокручивается к карточке, как восстановленная вкладка: когда у карточки и всех выше неё есть высота. Карточки нет среди прочитанных: лента дочитывает страницы, как восстановленная вкладка, и предел (`SCROLL_RESTORE_PAGE_LIMIT`) свой у каждого возврата. Карточки уже нет: лента остаётся в начале.
-- Лента при появлении на странице сама в начало не прокручивается: в начало её ведут только смена места при той же ленте и явный сигнал (`scrollToTop`), поэтому появление ленты не отменяет возврат к карточке.
+- При возврате в `Grid` лента получает якорь (`restoreScrollAnchor`) и прокручивается к элементу, как восстановленная вкладка: когда у элемента и всех выше него есть высота. Элемента нет среди прочитанных: лента дочитывает страницы, как восстановленная вкладка, и предел (`SCROLL_RESTORE_PAGE_LIMIT`) свой у каждого возврата. Элемента уже нет: лента остаётся в начале.
+- Лента при появлении на странице сама в начало не прокручивается: в начало её ведут только смена места при той же ленте и явный сигнал (`scrollToTop`), поэтому появление ленты не отменяет возврат к элементу.
 - Вкладка, сохранённая в режиме графа, хранит якорь ленты и возвращает его при переходе в `Grid`.
 - В ленте автора графа нет: переключатель её не снимает, якорь не берётся.
 
-Проверки: `src/App.graphScroll.test.tsx` (граф и обратно возвращают ту же карточку в Everything и в коллекции, лента в начале остаётся в начале, другое место в графе сбрасывает якорь, память вкладки в графе хранит ждущий якорь и не хранит якорь другого места, вкладка, сохранённая в графе, возвращает карточку при переходе в `Grid`), `Grid.wordMetrics.test.tsx` (лента при появлении не прокручивается в начало, смена места и сигнал прокручивают).
+Проверки: `src/App.graphScroll.test.tsx` (граф и обратно возвращают тот же элемент в Everything и в коллекции, лента в начале остаётся в начале, другое место в графе сбрасывает якорь, память вкладки в графе хранит ждущий якорь и не хранит якорь другого места, вкладка, сохранённая в графе, возвращает элемент при переходе в `Grid`), `Grid.wordMetrics.test.tsx` (лента при появлении не прокручивается в начало, смена места и сигнал прокручивают).
 
 ## Events And Refresh
 
 Graph snapshots refresh on the same invalidation classes as Grid:
 
-- `block:added`;
-- `block:removed`;
-- `block:renamed`;
+- `element:added`;
+- `element:removed`;
+- `element:renamed`;
 - `vault-changed`;
 - collection membership changes;
 - watcher-driven index refresh completion.
@@ -1450,8 +1450,8 @@ Optimization:
 
 Correctness rule:
 
-If `block:renamed` retargets an open Detail, selected graph node id must retarget
-from `block:<old_slug>` to `block:<new_slug>` without closing Detail.
+If `element:renamed` retargets an open Detail, selected graph node id must retarget
+from `element:<old_slug>` to `element:<new_slug>` without closing Detail.
 
 ## Accessibility And Keyboard
 
@@ -1476,7 +1476,7 @@ neighbor count for assistive technology.
   `Mine Collections` / `element_tags`.
 - Ссылка `Mine Collections` на имя без страницы не даёт ни узла коллекции, ни
   ребра; появление страницы с этим именем добавляет и узел, и ребро.
-- Wikilinks become directed block edges.
+- Wikilinks become directed element edges.
 - Missing wikilink and related-note targets are omitted together with their
   edges.
 - Media embeds are absent from `wikilinks` after runtime indexing and
@@ -1486,27 +1486,27 @@ neighbor count for assistive technology.
 - Запрос от старой страницы с `include_collections: false` читается без этого
   поля и получает узлы коллекций и рёбра членства (ГП5).
 - Выключение `Wikilinks`, `Related notes` или обоих убирает только рёбра
-  своего вида: все карточки, коллекции и рёбра членства остаются (ГП4, ГП5).
+  своего вида: все элементы, коллекции и рёбра членства остаются (ГП4, ГП5).
 - Duplicate links increment `count`.
 - `current_route` scope includes collection members and 1-hop related neighbors.
 - Large vault thresholds set `truncated` and exact `visible_nodes`.
-- Renamed blocks do not leave stale edge targets after reindex.
+- Renamed elements do not leave stale edge targets after reindex.
 
 ### Frontend Unit
 
-- card node paint uses a screen-fixed 32px square with no corner radius.
-- card hover uses the shared `HoverPreviewOpener`: a moving pointer opens
+- element node paint uses a screen-fixed 32px square with no corner radius.
+- element hover uses the shared `HoverPreviewOpener`: a moving pointer opens
   nothing past the delay, and a preview read past the warm window hands over
   to the next node at once.
-- card hover open/close does not change node opacity, link color, card size, or
-  card labels.
-- наведение на коллекцию оставляет обычными её узел, карточки её членства и
+- element hover open/close does not change node opacity, link color, element size, or
+  element labels.
+- наведение на коллекцию оставляет обычными её узел, элементы её членства и
   рёбра членства, приглушает всё остальное и не разогревает симуляцию;
-  наведение на карточку не приглушает ничего (раздел «Приглушение при
+  наведение на элемент не приглушает ничего (раздел «Приглушение при
   наведении на коллекцию»).
-- уход указателя с графа и открытая карточка закрывают превью, снимают
+- уход указателя с графа и открытый элемент закрывают превью, снимают
   наведение и выключают `enablePointerInteraction`; узел, оказавшийся под
-  старой точкой указателя при открытой карточке, превью не открывает
+  старой точкой указателя при открытом элементе, превью не открывает
   (раздел «Hover»).
 - новые линии над теми же узлами не перезапускают симуляцию и камеру,
   столько же других линий доходят до холста (ГП4).
@@ -1547,10 +1547,10 @@ Use Playwright for real Canvas verification:
 
 - Graph View first paint is nonblank in dark and light themes.
 - Resizing Sidebar/Detail changes canvas dimensions without remounting.
-- Hovering a card for the cold delay shows the sidebar-style micro preview and
-  changes only the card's 0.5 CSS px edge, not any other canvas pixels.
-- Наведение на коллекцию (тёмная тема): пиксель карточки другой коллекции
-  приглушается до карточки под долей подложки холста, пиксель карточки этой
+- Hovering an element for the cold delay shows the sidebar-style micro preview and
+  changes only the element's 0.5 CSS px edge, not any other canvas pixels.
+- Наведение на коллекцию (тёмная тема): пиксель элемента другой коллекции
+  приглушается до элемента под долей подложки холста, пиксель элемента этой
   коллекции не меняется, после ухода указателя пиксель прежний.
 - Переключение дополнительных связей (тёмная тема): выключение убирает
   пунктир, включение возвращает, картинки узлов остаются на тех же местах,
@@ -1574,7 +1574,7 @@ The executable acceptance is `bun run test:graph` against the dev-only
 `/__graph-audit` route. It runs both dark and light themes and verifies settled
 first paint, raw Canvas pixels, automatic route switching, resize without
 remount, absence of removed Graph controls, bounded image requests, real delayed
-hover with the card's 0.5 CSS px edge and zero pixel changes outside its mask,
+hover with the element's 0.5 CSS px edge and zero pixel changes outside its mask,
 collection hover dimming (ПН1, ПН3), the collection's menu and its rename on
 the pill (МК1 по МК6) and pan/zoom timing. Hover comparison waits for a settled canvas rather than
 assuming the force simulation has stopped after a fixed delay.
@@ -1596,7 +1596,7 @@ verification prerequisite.
   task above 100 ms during the Playwright interaction trace.
 - Settled collection labels keep at least 2 CSS pixels between pill bounds at
   every tested zoom; text never disappears while the node is visible.
-- Image requests are bounded by materialized card nodes and deduplicated by
+- Image requests are bounded by materialized element nodes and deduplicated by
   preview URL.
 
 ### M1 interaction state machine
@@ -1604,7 +1604,7 @@ verification prerequisite.
 - `idle -> hovered` is delayed by the shared sidebar timing and never mutates
   graph geometry.
 - A left click without crossing the drag threshold opens Detail.
-- A right click opens the shared card menu and freezes hover replacement; on a
+- A right click opens the shared element menu and freezes hover replacement; on a
   collection pill it opens the sidebar row's collection menu («Меню коллекции
   и переименование на месте»).
 - Pointer movement across the drag threshold cancels click activation and pins

@@ -1,6 +1,6 @@
-# SPEC: domain/block
+# SPEC: domain/element
 
-**Состояние:** реализовано; остаток: `block_type` в типах IPC. Источник: PLAN.md, Phase 1; абзацы «Статус реализации (27.08.2026)» и «Остаток» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано; остаток: `frontmatter_type` в типах IPC. Источник: PLAN.md, Phase 1; абзацы «Статус реализации (27.08.2026)» и «Остаток» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
 Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md)
 
@@ -12,25 +12,25 @@ Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.m
 
 `yaml_quote` берёт значение в кавычки, если оно **заканчивается двоеточием**.
 Без этого `title: … garden:` читается как ключ без значения, и стандартный
-разбор YAML отказывается от всего документа — сохранённая карточка поста,
+разбор YAML отказывается от всего документа — сохранённый элемент поста,
 чей текст вводит следующий («turning my notes into a garden:»), оказывалась
 нечитаемой. Двоеточие внутри слова по-прежнему кавычек не требует: YAML ломается
 только на разделительных формах — `": "` и двоеточии в конце.
 
-## Отмена поля `type` и классификации карточек — принято 27.08.2026, реализовано 27.08.2026
+## Отмена поля `type` и классификации элементов — принято 27.08.2026, реализовано 27.08.2026
 
 Итог обсуждения 27.08.2026: уходят и поле `type`, и сами понятия «статья» /
 «картинка» как классы записей. Никаких порогов длины. Остаётся одно решение —
 **про отображение**, и один параметр, который его принимает.
 
-**Принцип.** Карточка в ленте показывает только изображение или изображение с
+**Принцип.** Элемент в ленте показывает только изображение или изображение с
 дополнительной информацией. Решает содержимое тела за вычетом медиа-вставок:
 
 - **тело за вычетом вставок `![[…]]` пусто** → в ленте только изображение;
   вставки — это само содержимое, а не информация о нём;
-- **в теле есть что-то ещё** (текст, ссылки, цитаты) → карточка выводит
+- **в теле есть что-то ещё** (текст, ссылки, цитаты) → элемент выводит
   дополнительную информацию;
-- **медиа нет вовсе** → карточка показывает текст; голая ссылка без тела —
+- **медиа нет вовсе** → элемент показывает текст; голая ссылка без тела —
   информацию из фронтматтера, больше показывать нечего.
 
 Проверочные случаи: пост с четырьмя картинками без текста — только
@@ -39,15 +39,15 @@ Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.m
 
 **Поле `type`:**
 
-- не пишется при создании карточек (клипер, native host, DropZone, вставка,
+- не пишется при создании элементов (клипер, native host, DropZone, вставка,
   `create_element`);
-- игнорируется при чтении карточек — мёртвый текст;
+- игнорируется при чтении элементов — мёртвый текст;
 - вычищается из существующих файлов хранилища одной перезаписью в рамках
   реализации (контекст: личное хранилище, один пользователь);
 - `type: channel` — единственное живое значение, маркер страницы коллекции:
   пустая коллекция в плоском хранилище не распознаётся ничем другим.
 
-**Следствия:** `FrontmatterType` в коде сжимается до маркера коллекции; `block_type`
+**Следствия:** `FrontmatterType` в коде сжимается до маркера коллекции; `frontmatter_type`
 уходит из `CreateElementParams` и IPC-типов; внутренний `ElementKind`
 перестаёт быть классификацией записи и сводится к решению отображения по
 принципу выше; картинка/видео/файл для проигрывания различаются расширением.
@@ -55,36 +55,36 @@ Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.m
 **Статус реализации (27.08.2026).** Разбор читает только маркер `channel`;
 сериализация пишет `type:` только для коллекций; `derive_frontmatter_type` и
 `derive_element_kind` следуют принципу; пути превью гейтятся формой содержимого
-(`has_body_media`), манифест галереи строится из тела и для медиа-карточек;
+(`has_body_media`), манифест галереи строится из тела и для медиа-элементов;
 native host выводит тип из содержимого. Хранилища Mine и NSFV вычищены
-(27.08.2026): 644 карточки переписаны без `type`, 38 страниц коллекций не тронуты,
+(27.08.2026): 644 элемента переписаны без `type`, 38 страниц коллекций не тронуты,
 один битый заголовок с двоеточием закавычен.
 
-**Остаток:** `block_type` ещё присутствует в IPC-типах — теперь как
+**Остаток:** `frontmatter_type` ещё присутствует в IPC-типах — теперь как
 производная проекция (не врёт), её удаление вынесено отдельным заходом. Разделы ниже приведены к реализованному контракту.
 
 ## Назначение
 
-`domain/block` — чистая бизнес-логика работы с блоками. Блок — центральная единица данных Mine: `.md` файл с YAML frontmatter + опциональный медиафайл.
+`domain/element` — чистая бизнес-логика работы с элементами. Элемент — центральная единица данных Mine: `.md` файл с YAML frontmatter + опциональный медиафайл.
 
 **Зависимости:** нет. Модуль не знает о Tauri, SQLite, файловой системе.
-**Зависят от него:** storage/index, storage/files, commands/blocks, watcher/handler.
+**Зависят от него:** storage/index, storage/files, commands/elements, watcher/handler.
 
 ---
 
 ## Типы
 
-### Source type and runtime card kind
+### Source type and runtime element kind
 
 Persisted `type` remains in Mine-authored Markdown for compatibility and import
-provenance, but it is not the source of truth for feed/detail/search card
+provenance, but it is not the source of truth for feed/detail/search element
 selection. The only runtime-special `type` value is `channel`, used as a
 temporary explicit marker for collection documents.
 
 Persisted/source type:
 
 ```rust
-enum BlockType {
+enum FrontmatterType {
     Image,    // Изображение (PNG, JPG, WEBP, GIF, SVG)
     Article,  // Статья или фрагмент текста
     Link,     // Ссылка (URL без текстового контента)
@@ -104,10 +104,10 @@ enum BlockType {
 
 Любое другое значение — ошибка `InvalidFrontmatterType`.
 
-Runtime/card kind:
+Runtime/element kind:
 
 ```rust
-enum CardKind {
+enum ElementKind {
     Article, // body после frontmatter непустой
     Media,   // owned visual/file media
     Link,    // metadata-only URL/link without owned media
@@ -119,7 +119,7 @@ Derivation:
 
 1. `frontmatter.type == channel` → `ElementKind::Channel`.
 2. Otherwise body **minus media embeds** non-empty → `ElementKind::Article` —
-   the card has its own text and shows information (decision 044). Its
+   the element has its own text and shows information (decision 044). Its
    preview comes from the media in its text; when the text holds none, from
    its own `file:` (a saved link keeps the page's picture there, 30.09.2026).
 3. Otherwise `file:` or a body embed → `ElementKind::Media`; image/video/file
@@ -127,7 +127,7 @@ Derivation:
 4. Otherwise URL → `ElementKind::Link`.
 5. Otherwise → `ElementKind::Article`; an empty ordinary note is not media.
 
-Легаси-значения `type:` карточек не читаются вовсе — единственное живое
+Легаси-значения `type:` элементов не читаются вовсе — единственное живое
 значение поля — `channel`.
 
 ### Frontmatter
@@ -136,8 +136,8 @@ Derivation:
 
 ```rust
 struct Frontmatter {
-    block_type: BlockType,       // ПРОИЗВОДНОЕ: выводится из содержимого
-                                 // (derive_block_type); из файла читается
+    frontmatter_type: FrontmatterType,       // ПРОИЗВОДНОЕ: выводится из содержимого
+                                 // (derive_frontmatter_type); из файла читается
                                  // только маркер `channel`
     title: Option<String>,       // legacy read fallback; new write paths do not synthesize it
     description: Option<String>,
@@ -157,24 +157,24 @@ struct Frontmatter {
 
 **Обязательные поля:** `saved_at`.
 **Поведение при отсутствии обязательного поля:** ошибка `MissingRequiredField`.
-Поле `type` не обязательно и для карточек не читается; `type: channel` —
+Поле `type` не обязательно и для элементов не читается; `type: channel` —
 маркер страницы коллекции.
 
 Status: this is the strict Mine-authored frontmatter model. Obsidian
 compatibility layers add optional implicit articles, collection membership is
 stored in `Mine Collections` wikilinks, visible titles live in body H1, and
-runtime card kind is derived from content (body minus media embeds) except
+runtime element kind is derived from content (body minus media embeds) except
 for `type: channel`.
 The in-memory field remains `tags` as a legacy physical/API name, but its
 semantic value is `CollectionRef`. See `SPEC_OBSIDIAN_MARKDOWN_COMPAT.md`,
 `SPEC_COLLECTIONS_OBSIDIAN_LINKS.md`, and `SPEC_DISPLAY_TITLE.md`.
 
-### Block
+### ElementFile
 
-Полная модель блока: frontmatter + тело + метаданные файла.
+Полная модель элемента: frontmatter + тело + метаданные файла.
 
 ```rust
-struct Block {
+struct ElementFile {
     /// Имя .md файла без расширения (slug).
     /// Используется как идентификатор: "sunset-tokyo" для "sunset-tokyo.md".
     slug: String,
@@ -212,7 +212,7 @@ struct DateTime(String);
 Парсит строку YAML frontmatter в структуру `Frontmatter`.
 
 ```rust
-fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, BlockError>
+fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, ElementFileError>
 ```
 
 **Поведение:**
@@ -234,12 +234,12 @@ fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, BlockError>
   Mine collection parser
 - Неизвестные поля в YAML → игнорируются (forward compatibility)
 
-### parse_block
+### parse_element
 
-Парсит полное содержимое `.md` файла в `Block`.
+Парсит полное содержимое `.md` файла в `ElementFile`.
 
 ```rust
-fn parse_block(slug: &str, content: &str) -> Result<Block, BlockError>
+fn parse_element(slug: &str, content: &str) -> Result<ElementFile, ElementFileError>
 ```
 
 **Поведение:**
@@ -277,12 +277,12 @@ fn serialize_frontmatter(frontmatter: &Frontmatter) -> String
   alt text, or URL metadata
 - Порядок полей: type, legacy title (only when present), description, url, file, thumbnail, Mine Collections, Mine Related Notes, Mine Source Media, saved_at, source, width, height, author
 
-### derive_card_kind
+### derive_element_kind
 
-Derives the read-model card kind used by feed/detail/search.
+Derives the read-model element kind used by feed/detail/search.
 
 ```rust
-fn derive_card_kind(block: &Block) -> CardKind
+fn derive_element_kind(element: &ElementFile) -> ElementKind
 ```
 
 Rules:
@@ -304,29 +304,29 @@ Mine derives visible title from content:
 2. Existing `frontmatter.title` as legacy fallback.
 3. Filename stem as final fallback label.
 
-New Mine-authored blocks write real page/article titles as body H1, not as
-`title:`. Social clips, text-selection quote cards, image/video/file imports,
-and inline-media extraction media-cards must not generate artificial titles.
+New Mine-authored elements write real page/article titles as body H1, not as
+`title:`. Social clips, text-selection quote elements, image/video/file imports,
+and inline-media extraction media-elements must not generate artificial titles.
 See
 `SPEC_DISPLAY_TITLE.md`.
 
-### serialize_block
+### serialize_element
 
-Сериализует `Block` в полное содержимое `.md` файла.
+Сериализует `ElementFile` в полное содержимое `.md` файла.
 
 ```rust
-fn serialize_block(block: &Block) -> String
+fn serialize_element(element: &ElementFile) -> String
 ```
 
 **Поведение:**
 - Формат: `---\n<yaml>\n---\n<body>` (если body непустое) или `---\n<yaml>\n---\n` (если пустое)
-- Гарантия: `parse_element(slug, &serialize_element(block)) == Ok(block)` (roundtrip)
+- Гарантия: `parse_element(slug, &serialize_element(element)) == Ok(element)` (roundtrip)
 
 ### extract_note_wikilinks
 
-Извлекает только plain note links `[[note]]` из тела блока. Media embeds
+Извлекает только plain note links `[[note]]` из тела элемента. Media embeds
 `![[file]]` принадлежат отдельному inline-media parser и не являются
-block-to-block graph relations.
+element-to-element graph relations.
 
 ```rust
 fn extract_note_wikilinks(body: &str) -> Vec<String>
@@ -367,7 +367,7 @@ fn suggest_slug(seed: Option<&str>, url: Option<&str>) -> String
 ## Ошибки
 
 ```rust
-enum BlockError {
+enum ElementFileError {
     /// Frontmatter пуст (только пробелы или ничего между ---)
     EmptyFrontmatter,
 
@@ -378,7 +378,7 @@ enum BlockError {
     MissingRequiredField { field: &'static str },
 
     /// Неизвестное значение поля type
-    InvalidBlockType { value: String },
+    InvalidFrontmatterType { value: String },
 
     /// Невалидный формат даты
     InvalidDateTime { value: String },
@@ -404,11 +404,11 @@ enum BlockError {
 
 ## Инварианты
 
-1. `Block.slug` — непустая строка, содержит только `[a-z0-9-]`
-2. `Block.frontmatter.block_type` — всегда производное значение
-   (`derive_frontmatter_type`); в файле карточки поля `type` нет
-3. `Block.frontmatter.saved_at` — всегда валидная дата ISO 8601
-4. `Block.frontmatter.tags` — может быть пустым, но каждый элемент — непустой `CollectionRef`
+1. `ElementFile.slug` — непустая строка, содержит только `[a-z0-9-]`
+2. `ElementFile.frontmatter.frontmatter_type` — всегда производное значение
+   (`derive_frontmatter_type`); в файле элемента поля `type` нет
+3. `ElementFile.frontmatter.saved_at` — всегда валидная дата ISO 8601
+4. `ElementFile.frontmatter.tags` — может быть пустым, но каждый элемент — непустой `CollectionRef`
 5. `serialize_element(parse_element(slug, content).unwrap())` воспроизводит семантически эквивалентный content (roundtrip)
 
 ---

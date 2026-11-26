@@ -6,15 +6,21 @@
 //! resolving an element's media reference to a vault path, refusing anything that
 //! points outside the vault, and translating the helper's answer into a typed
 //! result the interface can poll. See SPEC_CLOUD_STORAGE.md Х4, Х9.
+//!
+//! The same helper answers for a note the editor could not open because its
+//! contents are in iCloud (`note_download_progress`, SPEC_EDITING.md, Л2.8;
+//! SPEC_CLOUD_STORAGE.md, Х30): the open element polls it to show the percent
+//! and to learn when the note has arrived.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::commands::state::{AppState, CommandError};
-use crate::storage::media_refs;
+use crate::domain::vault::{validate_slug, VaultLayout};
+use crate::storage::{cloud_files, icloud_downloads, media_refs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -72,21 +78,97 @@ pub fn icloud_download_progress(
         return Ok(UNKNOWN);
     };
 
-    let helper = bundled_helper(&app, PROGRESS_HELPER)?;
-    let output = Command::new(&helper)
-        .arg(&path)
-        .output()
-        .map_err(|error| {
-            CommandError::Internal(format!(
-                "failed to run the iCloud progress helper at {}: {error}",
-                helper.display()
-            ))
-        })?;
+    probe_with_helper(&app, &path)
+}
+
+/// Run the bundled helper on `path` and read its answer.
+fn probe_with_helper(app: &AppHandle, path: &Path) -> Result<IcloudDownloadProgress, CommandError> {
+    let helper = bundled_helper(app, PROGRESS_HELPER)?;
+    let output = Command::new(&helper).arg(path).output().map_err(|error| {
+        CommandError::Internal(format!(
+            "failed to run the iCloud progress helper at {}: {error}",
+            helper.display()
+        ))
+    })?;
     if !output.status.success() {
         return Ok(UNKNOWN);
     }
 
     Ok(parse_helper_output(&output.stdout))
+}
+
+/// Where the download of a note whose contents were in iCloud stands
+/// (SPEC_EDITING.md, Л2.8; SPEC_CLOUD_STORAGE.md, Х30).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+pub struct NoteDownloadProgress {
+    /// The note's contents are still in iCloud. `false` once they are on
+    /// this Mac, and also when no note is at its place any more:
+    /// `begin_note_edit` then says which.
+    pub in_icloud: bool,
+    /// 0–100 while the system publishes the download's progress. Never
+    /// invented.
+    pub percent: Option<f64>,
+}
+
+/// Poll the download of the note `slug`, whose contents were in iCloud when
+/// the editor asked for it. The check of the contents reads only the file's
+/// flags, as `begin_note_edit` does; the helper gives the percent.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn note_download_progress(
+    webview: tauri::Webview,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    slug: String,
+) -> Result<NoteDownloadProgress, CommandError> {
+    let vault = state
+        .space_for(webview.label())
+        .ok_or(CommandError::NoVault)?
+        .layout()?;
+    note_download_state(&vault, &slug, |path| {
+        probe_with_helper(&app, path).unwrap_or_else(|error| {
+            // No helper, no percent: the note's own flags still tell when it
+            // has arrived.
+            log::debug!("the iCloud progress helper gave no answer: {error}");
+            UNKNOWN
+        })
+    })
+}
+
+/// The download of the note `slug` of `vault`, with `probe` asking the system
+/// about the file while its contents are in iCloud. A note the system no
+/// longer brings down is asked for again: iCloud may have dropped the request
+/// `begin_note_edit` made.
+///
+/// # Errors
+///
+/// `Internal` for a slug that names no note of the space.
+pub(crate) fn note_download_state(
+    vault: &VaultLayout,
+    slug: &str,
+    probe: impl FnOnce(&Path) -> IcloudDownloadProgress,
+) -> Result<NoteDownloadProgress, CommandError> {
+    validate_slug(slug).map_err(|error| {
+        CommandError::Internal(format!("'{slug}' names no note of the space: {error}"))
+    })?;
+    let path = vault.element_path(slug);
+    if !cloud_files::is_content_offloaded(&path) {
+        return Ok(NoteDownloadProgress {
+            in_icloud: false,
+            percent: None,
+        });
+    }
+    let progress = probe(&path);
+    if progress.status == IcloudDownloadStatus::NotDownloaded {
+        icloud_downloads::request_downloads([path.as_path()]);
+    }
+    Ok(NoteDownloadProgress {
+        in_icloud: true,
+        // A percent is the download's only while one is under way; the
+        // file's flags, not the helper, say whether the contents are here.
+        percent: (progress.status == IcloudDownloadStatus::Downloading)
+            .then_some(progress.percent)
+            .flatten(),
+    })
 }
 
 /// Resolve a media reference to a real file inside the vault, or nothing.
@@ -193,6 +275,109 @@ mod tests {
         let omitted = parse_helper_output(br#"{"status":"not_managed"}"#);
         assert_eq!(omitted.status, IcloudDownloadStatus::NotManaged);
         assert_eq!(omitted.percent, None);
+    }
+
+    fn downloading(percent: Option<f64>) -> IcloudDownloadProgress {
+        IcloudDownloadProgress {
+            status: IcloudDownloadStatus::Downloading,
+            percent,
+        }
+    }
+
+    /// Л2.8, Х30: while the note's contents are in iCloud the answer says so
+    /// with the percent the system published, and once they are on this Mac
+    /// it says they arrived without asking the helper.
+    #[test]
+    fn a_note_in_icloud_is_reported_until_its_contents_arrive() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = VaultLayout::new(dir.path().to_path_buf());
+        let path = vault.element_path("Note");
+        std::fs::write(&path, "# Note\n").unwrap();
+        cloud_files::test_seam::mark_offloaded(&path);
+
+        let waiting = note_download_state(&vault, "Note", |_| downloading(Some(41.0))).unwrap();
+        assert_eq!(
+            waiting,
+            NoteDownloadProgress {
+                in_icloud: true,
+                percent: Some(41.0)
+            }
+        );
+
+        let quiet = note_download_state(&vault, "Note", |_| downloading(None)).unwrap();
+        assert_eq!(
+            quiet,
+            NoteDownloadProgress {
+                in_icloud: true,
+                percent: None
+            }
+        );
+
+        cloud_files::test_seam::mark_downloaded(&path);
+        let arrived = note_download_state(&vault, "Note", |_| {
+            panic!("the helper is not asked about a note on this Mac")
+        })
+        .unwrap();
+        assert_eq!(
+            arrived,
+            NoteDownloadProgress {
+                in_icloud: false,
+                percent: None
+            }
+        );
+    }
+
+    /// Х4: a percent only stands for a download under way; a helper that
+    /// calls the file current while its flags say the contents are absent
+    /// gives no number.
+    #[test]
+    fn only_a_download_under_way_gives_a_note_a_percent() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = VaultLayout::new(dir.path().to_path_buf());
+        let path = vault.element_path("Note");
+        std::fs::write(&path, "# Note\n").unwrap();
+        cloud_files::test_seam::mark_offloaded(&path);
+
+        for status in [
+            IcloudDownloadStatus::Current,
+            IcloudDownloadStatus::NotDownloaded,
+            IcloudDownloadStatus::NotManaged,
+            IcloudDownloadStatus::Unknown,
+        ] {
+            let answer = note_download_state(&vault, "Note", |_| IcloudDownloadProgress {
+                status,
+                percent: Some(100.0),
+            })
+            .unwrap();
+            assert_eq!(
+                answer,
+                NoteDownloadProgress {
+                    in_icloud: true,
+                    percent: None
+                },
+                "{status:?}"
+            );
+        }
+        cloud_files::test_seam::mark_downloaded(&path);
+    }
+
+    /// A note gone from its place is not in iCloud: the editor asks
+    /// `begin_note_edit`, which says it is gone. A slug that leaves the space
+    /// is refused.
+    #[test]
+    fn a_gone_note_is_no_longer_waited_for_and_a_foreign_slug_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = VaultLayout::new(dir.path().to_path_buf());
+        let gone = note_download_state(&vault, "Gone", |_| panic!("no helper for a missing note"))
+            .unwrap();
+        assert_eq!(
+            gone,
+            NoteDownloadProgress {
+                in_icloud: false,
+                percent: None
+            }
+        );
+        assert!(note_download_state(&vault, "../Outside", |_| UNKNOWN).is_err());
     }
 
     #[test]

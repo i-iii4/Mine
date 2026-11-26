@@ -6,12 +6,12 @@
 // opened after it, above it and pressable; a notice, which nobody presses, is
 // a manual popover shown after it, above it, and leaves the page's window
 // working (М7). Without a modal window on the page, either is an ordinary
-// element and the page under it keeps working. Shared by the content scripts
+// DOM node and the page under it keeps working. Shared by the content scripts
 // and the clipper.
 (function (root) {
   "use strict";
 
-  /** The attribute that marks the layer's element in its shadow tree. */
+  /** The attribute that marks the layer's node in its shadow tree. */
   const LAYER_ATTRIBUTE = "data-mine-top-layer";
 
   // The layer's look in its own shadow tree, where no rule of the page
@@ -35,7 +35,7 @@
 `;
 
   /// Whether the page shows a modal window: a dialog opened with
-  /// `showModal()` or an element in full screen. Mine's own layers lie in
+  /// `showModal()` or a DOM node in full screen. Mine's own layers lie in
   /// shadow trees, which the document's query does not enter (М2).
   /** @param {Document} document */
   function pageHasModal(document) {
@@ -47,7 +47,7 @@
    * press, opened modal, or a notice nobody presses, a manual popover that
    * leaves the page's window working.
    * @typedef {{
-   *   element: HTMLElement,
+   *   node: HTMLElement,
    *   isOver: () => boolean,
    *   showOver: () => void,
    *   showInPage: () => void,
@@ -63,7 +63,7 @@
     const dialog = document.createElement("dialog");
     const isOver = () => dialog.matches(":modal");
     return {
-      element: dialog,
+      node: dialog,
       isOver,
       // The close and the opening run in one task, before a frame.
       showOver: () => {
@@ -89,7 +89,7 @@
     notice.setAttribute("popover", "manual");
     const isOver = () => notice.matches(":popover-open");
     return {
-      element: notice,
+      node: notice,
       isOver,
       showOver: () => {
         if (isOver()) notice.hidePopover();
@@ -106,7 +106,7 @@
 
   /**
    * A layer people press in `shadowRoot`: the clipper's window, the crop's
-   * layer. The caller puts its content into `element`, connects the shadow's
+   * layer. The caller puts its content into `node`, connects the shadow's
    * host and then calls `follow()`. `place()` puts the layer back over the
    * page after its host came back into the document (Р6). `release()` comes
    * before the host's removal: a modal layer gives the keyboard back where it
@@ -136,22 +136,22 @@
   function layerOf(shadowRoot, kind) {
     const document = shadowRoot.ownerDocument;
     const view = /** @type {Window & typeof globalThis} */ (document.defaultView);
-    const element = kind.element;
-    element.setAttribute(LAYER_ATTRIBUTE, "");
-    shadowRoot.appendChild(element);
+    const node = kind.node;
+    node.setAttribute(LAYER_ATTRIBUTE, "");
+    shadowRoot.appendChild(node);
     let following = false;
     let released = false;
     const observer = new view.MutationObserver(onPageDialogs);
 
     // Only a pressable layer is ever modal.
     function isModal() {
-      return element.matches(":modal");
+      return node.matches(":modal");
     }
 
     /// `raise`: a window of the page opened above the layer since.
     /** @param {boolean} raise */
     function place(raise = false) {
-      if (released || !following || !element.isConnected) return;
+      if (released || !following || !node.isConnected) return;
       if (!pageHasModal(document)) kind.showInPage();
       else if (raise || !kind.isOver()) kind.showOver();
     }
@@ -163,7 +163,7 @@
         && /** @type {Element} */ (record.target).matches(":modal")));
     }
 
-    // An element of the page went full screen and lies above the layer now,
+    // A node of the page went full screen and lies above the layer now,
     // or left full screen.
     function onFullscreen() {
       place(document.fullscreenElement !== null);
@@ -187,18 +187,18 @@
     /** @param {KeyboardEvent} event */
     function onWindowKey(event) {
       if (event.key !== "Escape" || event.isComposing || !isModal()) return;
-      if (!event.composedPath().includes(element)) event.preventDefault();
+      if (!event.composedPath().includes(node)) event.preventDefault();
     }
 
-    element.addEventListener("keydown", onLayerKey);
+    node.addEventListener("keydown", onLayerKey);
     // The browser's other requests to close (an accessibility gesture) do
     // not close the layer either; one it closes or hides anyway is placed
     // again. A layer that closes or hides itself is shown again by then.
-    element.addEventListener("cancel", (event) => event.preventDefault());
-    element.addEventListener("close", () => {
-      if (!kind.isOver() && !element.hasAttribute("open")) place();
+    node.addEventListener("cancel", (event) => event.preventDefault());
+    node.addEventListener("close", () => {
+      if (!kind.isOver() && !node.hasAttribute("open")) place();
     });
-    element.addEventListener("toggle", () => {
+    node.addEventListener("toggle", () => {
       if (!kind.isOver()) place();
     });
 
@@ -220,7 +220,7 @@
       kind.hide();
     }
 
-    return { element, follow, place: () => place(), release };
+    return { node, follow, place: () => place(), release };
   }
 
   root.MineTopLayer = Object.freeze({ LAYER_ATTRIBUTE, LAYER_CSS, pageHasModal, create, createNotice });

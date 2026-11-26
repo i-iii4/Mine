@@ -86,8 +86,6 @@ struct StatusResponse {
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 struct ChannelInfo {
     tag: String,
-    /// The name of clipper protocol 1 until part Ч4 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
-    #[serde(rename = "block_count")]
     element_count: usize,
 }
 
@@ -105,8 +103,6 @@ struct ErrorResponse {
 
 #[derive(serde::Deserialize, serde::Serialize)]
 struct SaveElementParams {
-    /// The name of clipper protocol 1 until part Ч4 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
-    #[serde(rename = "block_type")]
     frontmatter_type: String,
     saved_at: Option<String>,
     title: Option<String>,
@@ -294,23 +290,78 @@ fn current_message_id() -> i64 {
     CURRENT_MESSAGE_ID.with(std::cell::Cell::get)
 }
 
-/// Serialize a response, injecting the current `_messageId` when one is set so
-/// the extension can correlate it. Falls back to id-less JSON when no id is
-/// active or the response is not a JSON object.
+std::thread_local! {
+    /// The save protocol of the request being answered: an answer to a
+    /// sender of protocol 1 carries its names (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+    static CURRENT_SAVE_PROTOCOL: std::cell::Cell<u32> =
+        const { std::cell::Cell::new(mine_lib::runtime_protocol::SAVE_PROTOCOL) };
+}
+
+fn set_current_save_protocol(protocol: u32) {
+    CURRENT_SAVE_PROTOCOL.with(|current| current.set(protocol));
+}
+
+fn current_save_protocol() -> u32 {
+    CURRENT_SAVE_PROTOCOL.with(std::cell::Cell::get)
+}
+
+/// The save protocol `req` speaks (ЭН5.3). An extension of protocol 2 says
+/// so in `save_protocol` of every request, and its Save is `save_element`;
+/// a request that says neither comes from an extension of protocol 1, which
+/// the browser has not reloaded yet. Once the transition term ends, every
+/// request is read as protocol 2 (ЭН6.3).
+fn request_save_protocol(req: &Request) -> u32 {
+    use mine_lib::runtime_protocol::{BASE_SAVE_PROTOCOL, SAVE_PROTOCOL};
+    let declared = req.params.get("save_protocol").and_then(serde_json::Value::as_u64);
+    if !mine_core::legacy_names::TRANSITION_OPEN
+        || declared == Some(u64::from(SAVE_PROTOCOL))
+        || req.action == SAVE_ELEMENT
+    {
+        SAVE_PROTOCOL
+    } else {
+        BASE_SAVE_PROTOCOL
+    }
+}
+
+/// The Save action of protocol 2.
+const SAVE_ELEMENT: &str = "save_element";
+
+/// `req` in the names of protocol 2, whatever protocol it speaks: the rest
+/// of the helper knows only these.
+fn in_protocol_2(mut req: Request, protocol: u32) -> Request {
+    if protocol != mine_lib::runtime_protocol::SAVE_PROTOCOL {
+        req.action = mine_core::legacy_names::save_action_of_protocol_2(&req.action).to_owned();
+        mine_core::legacy_names::save_protocol_1_to_2(&mut req.params);
+    }
+    req
+}
+
+/// An answer in the names of the protocol its request speaks. A receipt
+/// the journal kept from before part Ч4 holds the names of protocol 1 and
+/// gets those of protocol 2 for a sender of protocol 2.
+fn in_request_protocol(mut answer: serde_json::Value) -> serde_json::Value {
+    if current_save_protocol() == mine_lib::runtime_protocol::SAVE_PROTOCOL {
+        mine_core::legacy_names::save_protocol_1_to_2(&mut answer);
+    } else {
+        mine_core::legacy_names::save_protocol_2_to_1(&mut answer);
+    }
+    answer
+}
+
+/// Serialize a response in the names of its request's save protocol,
+/// injecting the current `_messageId` when one is set so the extension can
+/// correlate it. Falls back to id-less JSON when no id is active or the
+/// response is not a JSON object.
 fn serialize_response<T: serde::Serialize>(resp: &T) -> String {
     let fallback = || r#"{"ok":false,"error":"serialization failed"}"#.to_string();
     let id = current_message_id();
-    if id < 0 {
-        return serde_json::to_string(resp).unwrap_or_else(|_| fallback());
+    let Ok(mut answer) = serde_json::to_value(resp).map(in_request_protocol) else {
+        return fallback();
+    };
+    if let (true, serde_json::Value::Object(map)) = (id >= 0, &mut answer) {
+        map.insert("_messageId".to_string(), serde_json::Value::from(id));
     }
-    match serde_json::to_value(resp) {
-        Ok(serde_json::Value::Object(mut map)) => {
-            map.insert("_messageId".to_string(), serde_json::Value::from(id));
-            serde_json::to_string(&serde_json::Value::Object(map)).unwrap_or_else(|_| fallback())
-        }
-        Ok(other) => serde_json::to_string(&other).unwrap_or_else(|_| fallback()),
-        Err(_) => fallback(),
-    }
+    serde_json::to_string(&answer).unwrap_or_else(|_| fallback())
 }
 
 #[cfg(not(test))]
@@ -1453,7 +1504,7 @@ fn handle_get_status_with_upload(
         host_api_version: HOST_API_VERSION,
         build_id: option_env!("MINE_BUILD_ID").unwrap_or("unidentified-build").into(),
         commit: option_env!("MINE_BUILD_COMMIT").unwrap_or("unknown").into(),
-        save_protocols: vec![mine_lib::runtime_protocol::BASE_SAVE_PROTOCOL],
+        save_protocols: mine_lib::runtime_protocol::save_protocols(),
         features: vec![
             "pending_uploads_v1".into(),
             "save_operation_v1".into(),
@@ -1533,7 +1584,7 @@ fn list_channels_response(vault: &VaultLayout) -> serde_json::Value {
             "indexing": true,
             "channels": folder_collections(vault)
                 .into_iter()
-                .map(|tag| serde_json::json!({ "tag": tag, "block_count": null }))
+                .map(|tag| serde_json::json!({ "tag": tag, "element_count": null }))
                 .collect::<Vec<_>>(),
         }),
         Err(error) => {
@@ -1858,9 +1909,24 @@ fn incompatible_save_response(params: &serde_json::Value, error: impl ToString) 
 }
 
 fn fingerprint_capture(p: &SaveElementParams, binding: &str) -> String {
-    mine_core::save::request_fingerprint(&serde_json::json!({
-        "capture": p, "binding_id": binding, "executor_id": "native"
-    }))
+    mine_core::save::request_fingerprint(&capture_identity(p, binding))
+}
+
+fn capture_identity(p: &SaveElementParams, binding: &str) -> serde_json::Value {
+    serde_json::json!({ "capture": p, "binding_id": binding, "executor_id": "native" })
+}
+
+/// Whether a journal record's fingerprint is that of `p`: the one this build
+/// writes, or the one a helper before part Ч4 wrote over the same request in
+/// the names of protocol 1 (SPEC_ELEMENT_NAMING.md, ЭН5.3). A Save that lost
+/// its answer before the update is then the same Save after it.
+fn fingerprint_of_capture(fingerprint: &str, p: &SaveElementParams, binding: &str) -> bool {
+    if fingerprint == fingerprint_capture(p, binding) {
+        return true;
+    }
+    let mut earlier = capture_identity(p, binding);
+    mine_core::legacy_names::save_protocol_2_to_1(&mut earlier);
+    fingerprint == mine_core::save::request_fingerprint(&earlier)
 }
 
 fn check_binding(params: &serde_json::Value, binding: &str) -> anyhow::Result<()> {
@@ -1969,11 +2035,11 @@ fn save_element_with_store(
     };
     match locked.load(&id) {
         Ok(Some(mut record)) => {
-            let same_request = record.fingerprint == fingerprint
+            let same_request = fingerprint_of_capture(&record.fingerprint, &p, &binding)
                 || record
                     .adopted_from
                     .as_deref()
-                    .is_some_and(|legacy| fingerprint_capture(&p, legacy) == record.fingerprint);
+                    .is_some_and(|legacy| fingerprint_of_capture(&record.fingerprint, &p, legacy));
             if !same_request {
                 return operation_failure(
                     &id,
@@ -2394,7 +2460,7 @@ fn perform_save_element_with_publisher(
     // Н10). The answer is the receipt a lost reply is recovered from.
     let response = serde_json::json!({
         "ok": true, "outcome": "committed", "operation_id": record.operation_id,
-        "slug": slug, "block_type": p.frontmatter_type, "warning": warning,
+        "slug": slug, "frontmatter_type": p.frontmatter_type, "warning": warning,
         "remote_media": remote,
     });
     let markdown_path = files::write_new_element_file(vault, &element)?;
@@ -3811,10 +3877,12 @@ static WRITERS: Mutex<Vec<std::thread::JoinHandle<()>>> = Mutex::new(Vec::new())
 /// a writer is kept to be waited for before the helper ends.
 fn spawn_request(writes: bool, handle: impl FnOnce() + Send + 'static) {
     let id = current_message_id();
+    let protocol = current_save_protocol();
     let spawned = std::thread::Builder::new()
         .name("mine-host-request".into())
         .spawn(move || {
             set_current_message_id(id);
+            set_current_save_protocol(protocol);
             handle();
         });
     match spawned {
@@ -4671,7 +4739,7 @@ fn main() {
             schema_version: 1, version: VERSION.into(),
             build_id: option_env!("MINE_BUILD_ID").unwrap_or("unidentified-build").into(),
             commit: option_env!("MINE_BUILD_COMMIT").unwrap_or("unknown").into(),
-            save_protocols: vec![mine_lib::runtime_protocol::BASE_SAVE_PROTOCOL],
+            save_protocols: mine_lib::runtime_protocol::save_protocols(),
         };
         match serde_json::to_string(&probe) {
             Ok(json) => println!("{json}"),
@@ -4707,10 +4775,14 @@ fn main() {
         let req: Request = match serde_json::from_str(&msg) {
             Ok(r) => r,
             Err(e) => {
+                set_current_save_protocol(mine_lib::runtime_protocol::SAVE_PROTOCOL);
                 send_error(&format!("invalid JSON: {e}"));
                 continue;
             }
         };
+        let protocol = request_save_protocol(&req);
+        set_current_save_protocol(protocol);
+        let req = in_protocol_2(req, protocol);
 
         // Echo this request's correlation id back on every response it produces.
         if let Some(id) = req.params.get("_messageId").and_then(|v| v.as_i64()) {
@@ -4739,7 +4811,7 @@ fn main() {
         // Every request runs on a thread of its own: a Save, the folder
         // chooser, an external tool or a request waiting for iCloud never
         // holds the others (SPEC_CLIPPER.md, 3d, В1; SPEC_DEEP_AUDIT.md, Н9).
-        let writes = matches!(req.action.as_str(), "save_block" | "create_channel");
+        let writes = matches!(req.action.as_str(), SAVE_ELEMENT | "create_channel");
         let upload = upload_server.clone();
         spawn_request(writes, move || serve_request(req, upload));
     }
@@ -4753,7 +4825,7 @@ fn main() {
 
 /// Answer one request of the clipper.
 fn serve_request(req: Request, upload_server: Option<UploadServer>) {
-    if req.action == "save_block" {
+    if req.action == SAVE_ELEMENT {
         if let Err(error) = mine_lib::runtime_protocol::validate_save_request(&req.params) {
             send_response(&incompatible_save_response(&req.params, error));
             return;
@@ -4799,11 +4871,11 @@ fn serve_request(req: Request, upload_server: Option<UploadServer>) {
         "video_tool_status" => handle_video_tool_status(),
         "plan_page_files" => handle_plan_page_files(&req.params),
 
-        "list_channels" | "save_block" | "create_channel" | "get_save_operation" | "discard_pending_uploads" => {
+        "list_channels" | SAVE_ELEMENT | "create_channel" | "get_save_operation" | "discard_pending_uploads" => {
             let space = resolve_request_space(req.vault_path.clone(), binding_hint.as_deref());
             remember_for_uploads(&space);
             timing.step("space");
-            let writes = matches!(req.action.as_str(), "save_block" | "create_channel");
+            let writes = matches!(req.action.as_str(), SAVE_ELEMENT | "create_channel");
             let opened = native_app_data_dir()
                 .map_err(SpaceRefusal::Failed)
                 .and_then(|state| open_request_vault(&space, writes, state));
@@ -4823,12 +4895,12 @@ fn serve_request(req: Request, upload_server: Option<UploadServer>) {
             };
 
             let mut params = req.params;
-            if matches!(req.action.as_str(), "save_block" | "get_save_operation") {
+            if matches!(req.action.as_str(), SAVE_ELEMENT | "get_save_operation") {
                 adopt_space_journal(&vault, &space, &mut params);
             }
             match req.action.as_str() {
                 "list_channels" => handle_list_channels(&vault),
-                "save_block" if wants_progress(&params) => {
+                SAVE_ELEMENT if wants_progress(&params) => {
                     // Signs of work while the Save runs: the clipper's
                     // deadline counts from the last of them (Н9).
                     let id = current_message_id();
@@ -4841,7 +4913,7 @@ fn serve_request(req: Request, upload_server: Option<UploadServer>) {
                     });
                     send_response(&response);
                 }
-                "save_block" => handle_save_element(&vault, params),
+                SAVE_ELEMENT => handle_save_element(&vault, params),
                 "get_save_operation" => handle_get_save_operation(&vault, params),
                 "create_channel" => handle_create_channel(&vault, params),
                 "discard_pending_uploads" => send_response(&discard_pending_uploads_response(&vault, &params)),
@@ -4849,7 +4921,7 @@ fn serve_request(req: Request, upload_server: Option<UploadServer>) {
             }
             timing.step("answer");
             // A save is long by nature; the short requests are timed.
-            if req.action != "save_block" {
+            if req.action != SAVE_ELEMENT {
                 timing.log_if_slow();
             }
         }
@@ -4877,6 +4949,11 @@ mod picture_file_tests;
 #[cfg(test)]
 #[path = "../native_host_tests/page_files_tests.rs"]
 mod page_files_tests;
+
+/// Tests of save protocol 2 beside protocol 1 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+#[cfg(test)]
+#[path = "../native_host_tests/protocol_tests.rs"]
+mod protocol_tests;
 
 /// The stand-in web of the helper's tests.
 #[cfg(test)]
@@ -5031,7 +5108,7 @@ mod tests {
 
     fn sc0_image_request(title: &str, upload_id: &str) -> serde_json::Value {
         serde_json::json!({
-            "block_type": "image",
+            "frontmatter_type": "image",
             "title": title,
             "pre_uploaded_id": upload_id,
             "body": "",
@@ -5053,8 +5130,8 @@ mod tests {
         std::fs::write(vault.root().join("existing.md"), "# Existing source\n").unwrap();
         let before = std::fs::read(vault.root().join("existing.md")).unwrap();
         let response = sc0_save_response(&vault, serde_json::json!({
-            "block_type": "link", "title": "Rejected", "url": "https://example.com",
-            "save_protocol": 2, "operation_id": "incompatible-operation"
+            "frontmatter_type": "link", "title": "Rejected", "url": "https://example.com",
+            "save_protocol": 3, "operation_id": "incompatible-operation"
         }));
         assert_eq!(response["code"], "incompatible_protocol");
         assert_eq!(response["outcome"], "not_committed");
@@ -5094,7 +5171,7 @@ mod tests {
     #[test]
     fn sc2_no_effects_rejection_is_terminal_durable_and_replayable() {
         let (_tmp, vault) = sc2_temp_vault();
-        let request = serde_json::json!({"operation_id":"invalid-article", "block_type":"article", "body":"", "tags":[]});
+        let request = serde_json::json!({"operation_id":"invalid-article", "frontmatter_type":"article", "body":"", "tags":[]});
         let first = sc0_save_response(&vault, request.clone());
         assert_eq!(first["terminal_rejected"], true);
         assert_eq!(first["outcome"], "not_committed");
@@ -5310,14 +5387,14 @@ mod tests {
     }
 
     fn sc2_link_request(id: &str) -> serde_json::Value {
-        serde_json::json!({"operation_id":id,"block_type":"link","title":"Local link",
+        serde_json::json!({"operation_id":id,"frontmatter_type":"link","title":"Local link",
             "url":"https://example.com","body":"","tags":[]})
     }
 
     #[test]
     fn a_selection_is_saved_as_shown_without_page_title_or_post_video() {
         let (_tmp, vault) = sc2_temp_vault();
-        let request = serde_json::json!({"operation_id":"selection","block_type":"article",
+        let request = serde_json::json!({"operation_id":"selection","frontmatter_type":"article",
             "title":"Long article title","url":"https://example.com/article",
             "body":"Selected words","tags":[],"selection":true});
         let response = sc0_save_response(&vault, request);
@@ -5337,7 +5414,7 @@ mod tests {
         for (index, selection) in [false, true].into_iter().enumerate() {
             SYNDICATION_REQUESTS.with(|requests| requests.set(0));
             let response = sc0_save_response(&vault, serde_json::json!({
-                "operation_id": format!("x-post-{index}"), "block_type": "article",
+                "operation_id": format!("x-post-{index}"), "frontmatter_type": "article",
                 "title": format!("Post {index}"),
                 "url": "https://x.com/author/status/1234567890123456789",
                 "body": body, "tags": [], "selection": selection
@@ -5621,7 +5698,7 @@ mod tests {
     fn sc2_failed_resource_preparation_preserves_request_and_never_publishes() {
         let (_tmp, vault) = sc2_temp_vault();
         let request = serde_json::json!({
-            "operation_id":"decode-failed", "block_type":"image", "title":"Broken data",
+            "operation_id":"decode-failed", "frontmatter_type":"image", "title":"Broken data",
             "image_url":"data:image/png;base64,NOT-BASE64", "body":"captured original body",
         });
         let response = sc0_save_response(&vault, request.clone());
@@ -5940,7 +6017,7 @@ mod tests {
         let response = list_channels_response(&vault);
         assert_eq!(response["ok"], true);
         assert_eq!(response["indexing"], true);
-        assert_eq!(response["channels"], serde_json::json!([{ "tag": "Art", "block_count": null }]));
+        assert_eq!(response["channels"], serde_json::json!([{ "tag": "Art", "element_count": null }]));
         // Answering created no index: building one is background work.
         assert!(db::existing_selected_index(&vault).unwrap().is_none());
     }
@@ -5958,7 +6035,7 @@ mod tests {
         let response = list_channels_response(&vault);
         assert_eq!(response["ok"], true);
         assert!(response.get("indexing").is_none());
-        assert_eq!(response["channels"], serde_json::json!([{ "tag": "Art", "block_count": 1 }]));
+        assert_eq!(response["channels"], serde_json::json!([{ "tag": "Art", "element_count": 1 }]));
     }
 
     /// К1, К9 (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md): `list_channels` offers the
@@ -5984,8 +6061,8 @@ mod tests {
         assert_eq!(
             response["channels"],
             serde_json::json!([
-                { "tag": "Art", "block_count": 2 },
-                { "tag": "Empty", "block_count": 0 },
+                { "tag": "Art", "element_count": 2 },
+                { "tag": "Empty", "element_count": 0 },
             ])
         );
     }
@@ -6609,7 +6686,7 @@ mod tests {
         let p: SaveElementParams = serde_json::from_value(request.clone()).unwrap();
         let binding = save_operations::binding_id(&vault).unwrap();
         let expected = serde_json::json!({"ok": true, "outcome": "committed",
-            "operation_id": upload.upload_id, "slug": "SC0 crash", "block_type": "image", "warning": null});
+            "operation_id": upload.upload_id, "slug": "SC0 crash", "frontmatter_type": "image", "warning": null});
         {
             let store = operation_store(&vault).unwrap();
             let locked = store.lock(&binding).unwrap();
@@ -7048,7 +7125,7 @@ mod tests {
         handle_save_element(
             &vault,
             serde_json::json!({
-                "block_type": "image",
+                "frontmatter_type": "image",
                 "title": "Door Link",
                 "url": "https://door.link",
                 "pre_uploaded_id": upload.upload_id,
@@ -7095,7 +7172,7 @@ mod tests {
             handle_save_element(
                 &vault,
                 serde_json::json!({
-                    "block_type": "image",
+                    "frontmatter_type": "image",
                     "title": "Inspora",
                     "url": "https://www.inspora.design/posts/4-3",
                     "pre_uploaded_id": upload.upload_id,
@@ -7145,7 +7222,7 @@ mod tests {
         handle_save_element(
             &vault,
             serde_json::json!({
-                "block_type": "image",
+                "frontmatter_type": "image",
                 "title": "Logo",
                 "url": "https://example.com/logo",
                 "pre_uploaded_id": upload.upload_id,
@@ -7185,7 +7262,7 @@ mod tests {
         handle_save_element(
             &vault,
             serde_json::json!({
-                "block_type": "image",
+                "frontmatter_type": "image",
                 "title": "Opal Camera",
                 "url": "https://example.com/opal",
                 "pre_uploaded_id": upload.upload_id,
@@ -7219,7 +7296,7 @@ mod tests {
         handle_save_element(
             &vault,
             serde_json::json!({
-                "block_type": "article",
+                "frontmatter_type": "article",
                 "title": "Empty Article",
                 "url": "https://example.com/article",
                 "body": "   ",

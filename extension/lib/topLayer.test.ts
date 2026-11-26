@@ -2,7 +2,7 @@
 // (SPEC_CLIPPER.md, «Клиппер поверх модального окна страницы», М2, М3, М5).
 // jsdom has no top layer: the browser's part (showModal, close, `:modal`,
 // showPopover, hidePopover, `:popover-open`) is played here by a stack of
-// elements in the top layer, the order the browser paints them in. How a real browser paints and hit-tests the layer is checked by
+// nodes in the top layer, the order the browser paints them in. How a real browser paints and hit-tests the layer is checked by
 // test:clipper-worker (`checkClipperOverPageModal`).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MineLayer } from "./topLayer.types";
@@ -12,7 +12,7 @@ const { create, createNotice, pageHasModal } = globalThis.MineTopLayer;
 
 /** The browser's top layer, bottom first. */
 let topLayer: Element[] = [];
-/** The elements of the top layer that are modal; the others are popovers. */
+/** The nodes of the top layer that are modal; the others are popovers. */
 let modal = new Set<Element>();
 const restore: Array<() => void> = [];
 
@@ -40,7 +40,7 @@ beforeEach(() => {
   patch(HTMLDialogElement.prototype, "close", function close(this: HTMLDialogElement) {
     if (!this.hasAttribute("open")) return;
     this.removeAttribute("open");
-    topLayer = topLayer.filter((element) => element !== this);
+    topLayer = topLayer.filter((node) => node !== this);
     modal.delete(this);
     setTimeout(() => this.dispatchEvent(new Event("close")), 0);
   });
@@ -51,7 +51,7 @@ beforeEach(() => {
   });
   patch(HTMLElement.prototype, "hidePopover", function hidePopover(this: HTMLElement) {
     if (!topLayer.includes(this)) return;
-    topLayer = topLayer.filter((element) => element !== this);
+    topLayer = topLayer.filter((node) => node !== this);
     setTimeout(() => this.dispatchEvent(new Event("toggle")), 0);
   });
   patch(Element.prototype, "matches", function (this: Element, selector: string) {
@@ -61,7 +61,7 @@ beforeEach(() => {
   });
   patch(Document.prototype, "querySelector", function (this: Document, selector: string) {
     if (selector !== ":modal") return querySelector.call(this, selector);
-    return topLayer.find((element) => modal.has(element) && element.getRootNode() === this) ?? null;
+    return topLayer.find((node) => modal.has(node) && node.getRootNode() === this) ?? null;
   } as Document["querySelector"]);
 });
 
@@ -88,7 +88,7 @@ function surface(make = create) {
   const layer = make(shadow);
   layers.push(layer);
   const button = document.createElement("button");
-  layer.element.appendChild(button);
+  layer.node.appendChild(button);
   document.body.appendChild(host);
   layer.follow();
   return { host, layer, button };
@@ -107,9 +107,9 @@ describe("MineTopLayer: where the layer lies", () => {
   it("is an ordinary open dialog while the page shows no modal window (М2)", () => {
     const { layer } = surface();
 
-    expect(layer.element.hasAttribute("open")).toBe(true);
-    expect(layer.element.matches(":modal")).toBe(false);
-    expect(layer.element.hasAttribute(globalThis.MineTopLayer.LAYER_ATTRIBUTE)).toBe(true);
+    expect(layer.node.hasAttribute("open")).toBe(true);
+    expect(layer.node.matches(":modal")).toBe(false);
+    expect(layer.node.hasAttribute(globalThis.MineTopLayer.LAYER_ATTRIBUTE)).toBe(true);
   });
 
   it("opens over a modal window the page shows, and the page does not find it among its own (М2)", () => {
@@ -118,7 +118,7 @@ describe("MineTopLayer: where the layer lies", () => {
 
     const { layer } = surface();
 
-    expect(topLayer).toEqual([page, layer.element]);
+    expect(topLayer).toEqual([page, layer.node]);
     expect(pageHasModal(document)).toBe(true);
     expect(document.querySelector(":modal")).toBe(page);
   });
@@ -130,20 +130,20 @@ describe("MineTopLayer: where the layer lies", () => {
 
     first.showModal();
     await settled();
-    expect(topLayer).toEqual([first, layer.element]);
+    expect(topLayer).toEqual([first, layer.node]);
 
     second.showModal();
     await settled();
-    expect(topLayer).toEqual([first, second, layer.element]);
+    expect(topLayer).toEqual([first, second, layer.node]);
 
     second.close();
     await settled();
-    expect(topLayer).toEqual([first, layer.element]);
+    expect(topLayer).toEqual([first, layer.node]);
 
     first.close();
     await settled();
     expect(topLayer).toEqual([]);
-    expect(layer.element.hasAttribute("open")).toBe(true);
+    expect(layer.node.hasAttribute("open")).toBe(true);
   });
 
   it("stands again over the page after its host came back into the document (Р6)", () => {
@@ -153,12 +153,12 @@ describe("MineTopLayer: where the layer lies", () => {
 
     // Taking a modal dialog out of the document takes it out of the top layer.
     host.remove();
-    topLayer = topLayer.filter((element) => element !== layer.element);
-    modal.delete(layer.element);
+    topLayer = topLayer.filter((node) => node !== layer.node);
+    modal.delete(layer.node);
     document.body.appendChild(host);
     layer.place();
 
-    expect(topLayer).toEqual([page, layer.element]);
+    expect(topLayer).toEqual([page, layer.node]);
   });
 
   it("is placed again when the browser closed it anyway, and its cancel is refused (М5)", async () => {
@@ -166,13 +166,13 @@ describe("MineTopLayer: where the layer lies", () => {
     const { layer } = surface();
     const cancel = new Event("cancel", { cancelable: true });
 
-    layer.element.dispatchEvent(cancel);
+    layer.node.dispatchEvent(cancel);
     // The browser closes the layer's dialog itself.
-    HTMLDialogElement.prototype.close.call(layer.element);
+    HTMLDialogElement.prototype.close.call(layer.node);
     await settled();
 
     expect(cancel.defaultPrevented).toBe(true);
-    expect(layer.element.matches(":modal")).toBe(true);
+    expect(layer.node.matches(":modal")).toBe(true);
   });
 
   it("closes and stops following the page once released", async () => {
@@ -186,8 +186,8 @@ describe("MineTopLayer: where the layer lies", () => {
     pageDialog().showModal();
     await settled();
 
-    expect(layer.element.matches(":modal")).toBe(false);
-    expect(topLayer).not.toContain(layer.element);
+    expect(layer.node.matches(":modal")).toBe(false);
+    expect(topLayer).not.toContain(layer.node);
   });
 });
 
@@ -195,7 +195,7 @@ describe("MineTopLayer: the crop's notice (М7)", () => {
   it("stays out of the top layer while the page shows no modal window", () => {
     const { layer } = surface(createNotice);
 
-    expect(layer.element.getAttribute("popover")).toBe("manual");
+    expect(layer.node.getAttribute("popover")).toBe("manual");
     expect(topLayer).toEqual([]);
   });
 
@@ -205,8 +205,8 @@ describe("MineTopLayer: the crop's notice (М7)", () => {
 
     const { layer } = surface(createNotice);
 
-    expect(topLayer).toEqual([page, layer.element]);
-    expect(layer.element.matches(":modal")).toBe(false);
+    expect(topLayer).toEqual([page, layer.node]);
+    expect(layer.node.matches(":modal")).toBe(false);
     expect(document.querySelector(":modal")).toBe(page);
   });
 
@@ -218,7 +218,7 @@ describe("MineTopLayer: the crop's notice (М7)", () => {
 
     second.showModal();
     await settled();
-    expect(topLayer).toEqual([first, second, layer.element]);
+    expect(topLayer).toEqual([first, second, layer.node]);
 
     second.close();
     first.close();
@@ -235,7 +235,7 @@ describe("MineTopLayer: the crop's notice (М7)", () => {
     pageDialog().showModal();
     await settled();
 
-    expect(topLayer).not.toContain(layer.element);
+    expect(topLayer).not.toContain(layer.node);
   });
 });
 
@@ -272,7 +272,7 @@ describe("MineTopLayer: Escape (М5)", () => {
     const plain = escape(button);
     pageDialog().showModal();
     await settled();
-    expect(layer.element.matches(":modal")).toBe(true);
+    expect(layer.node.matches(":modal")).toBe(true);
     const composing = escape(document.body, { isComposing: true });
 
     expect(plain.defaultPrevented).toBe(false);

@@ -90,7 +90,7 @@ describe("twitter tweet content extraction", () => {
     expect(content.text).not.toContain("This reply must never be clipped");
   });
 
-  it("reads the quoted author as the quote card shows it", () => {
+  it("reads the quoted author as the quote box shows it", () => {
     renderTweet(`
       <div data-testid="tweetText">Main post.</div>
       <div role="link">
@@ -113,7 +113,7 @@ describe("twitter tweet content extraction", () => {
     });
   });
 
-  it("does not treat an inline status link in the main tweet text as a quote card", () => {
+  it("does not treat an inline status link in the main tweet text as a quote box", () => {
     renderTweet(`
       <div data-testid="tweetText">
         Main post links to <a href="/someone/status/123">another status</a> inline.

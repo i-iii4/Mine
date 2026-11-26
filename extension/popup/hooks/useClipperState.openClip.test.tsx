@@ -1,6 +1,6 @@
 // The clip of an open overlay outlives its page: the editor hands every change
 // to background, an editor reopened on a new document is the same clip, the
-// screenshot takes the page shown now and the card keeps its own page
+// screenshot takes the page shown now and the element keeps its own page
 // (SPEC_CLIPPER.md, «Доработки после живого просмотра», Р7 to Р9;
 // SPEC_CLIPPER_DRAFTS_REMOVAL.md, Ч12).
 import type { ReactNode } from "react";
@@ -66,7 +66,7 @@ vi.mock("../lib/messaging", async (importOriginal) => ({
 }));
 vi.mock("../lib/standalone", () => ({
   getStandaloneStatus: async () => ({ configured: true, folderName: "Mine", permission: "granted", bindingId: "browser-folder" }),
-  standaloneListChannels: async () => ({ ok: true, channels: [{ tag: "Design", block_count: 1 }] }),
+  standaloneListChannels: async () => ({ ok: true, channels: [{ tag: "Design", element_count: 1 }] }),
   standaloneCreateChannel: async () => ({ ok: true }),
   standaloneSave: (payload: unknown) => standaloneSave(payload),
   standaloneLookup: async () => ({ ok: false, outcome: "unknown" }),
@@ -206,7 +206,7 @@ describe("an overlay reopened on a new document is the same clip (Р7)", () => {
     expect(sent.some((message) => message.action === "captureForCrop")).toBe(false);
   });
 
-  it("saves the card of page A with a screenshot taken on page B (Р9)", async () => {
+  it("saves the element of page A with a screenshot taken on page B (Р9)", async () => {
     Object.assign(page, { documentUrl: pageB, captureGeneration: "b:1" });
     const { result } = reopen(keptClip());
     await waitFor(() => expect(result.current.canSave).toBe(true));
@@ -216,7 +216,7 @@ describe("an overlay reopened on a new document is the same clip (Р7)", () => {
     expect(sent.find((message) => message.action === "captureForCrop")).toEqual({ target: "background", action: "captureForCrop" });
     await act(async () => { expect(await result.current.save()).toMatchObject({ ok: true }); });
     expect(standaloneSave.mock.calls[0]![0]).toMatchObject({
-      block_type: "image", url: pageA, title: "My title", screenshot_data_url: frameB, tags: ["Design"],
+      frontmatter_type: "image", url: pageA, title: "My title", screenshot_data_url: frameB, tags: ["Design"],
     });
   });
 
@@ -239,7 +239,7 @@ describe("an overlay reopened on a new document is the same clip (Р7)", () => {
     }));
     await waitFor(() => expect(result.current.canSave).toBe(true));
     await act(async () => { expect(await result.current.save()).toMatchObject({ ok: true }); });
-    expect(standaloneSave.mock.calls[0]![0]).toMatchObject({ block_type: "article", url: pageA, body: "Text of A" });
+    expect(standaloneSave.mock.calls[0]![0]).toMatchObject({ frontmatter_type: "article", url: pageA, body: "Text of A" });
   });
 });
 

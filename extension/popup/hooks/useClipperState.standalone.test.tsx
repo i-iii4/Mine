@@ -202,7 +202,7 @@ describe("standalone mode decision", () => {
     // A record whose removal failed after its save committed.
     await chrome.storage.local.set({ [key]: { schemaVersion: 1, id: "left-behind", executor: "browser", bindingId: "browser-original",
       vaultPath: null, sourceUrl: "https://example.com", attempted: true,
-      payload: { action: "save_block", url: "https://example.com", title: "Saved before" },
+      payload: { action: "save_element", url: "https://example.com", title: "Saved before" },
       terminalResult: { ok: true, outcome: "committed", slug: "Cards/Saved-before" } } });
     const { result } = renderHook(() => useClipperState());
     await settled(result);
@@ -321,9 +321,9 @@ describe("standalone mode decision", () => {
     const { result } = renderHook(() => useClipperState());
     await waitFor(() => expect(result.current.channelsError).toBe("Could not load collections."));
     expect(result.current.channelsLoading).toBe(false);
-    standalone.standaloneListChannels.mockResolvedValue({ ok: true, channels: [{ tag: "Art", block_count: 3 }] });
+    standalone.standaloneListChannels.mockResolvedValue({ ok: true, channels: [{ tag: "Art", element_count: 3 }] });
     act(() => result.current.retryChannels());
-    await waitFor(() => expect(result.current.channels).toEqual([{ tag: "Art", block_count: 3 }]));
+    await waitFor(() => expect(result.current.channels).toEqual([{ tag: "Art", element_count: 3 }]));
     expect(result.current.channelsError).toBeNull();
     expect(result.current.channelsLoading).toBe(false);
   });
@@ -339,13 +339,13 @@ describe("standalone mode decision", () => {
     sendToNative.mockImplementation(async (request: { action: string; vault_path?: string }) => {
       if (request.action === "get_status") return { ...nativeStatus(), vault_path: "/b", binding_id: "native-b" };
       if (request.action === "list_channels" && request.vault_path === "/v") return new Promise((resolve) => { resolveOld = resolve; });
-      return { ok: true, vaults: ["/v", "/b"], channels: [{ tag: "New", block_count: 1 }] };
+      return { ok: true, vaults: ["/v", "/b"], channels: [{ tag: "New", element_count: 1 }] };
     });
     act(() => result.current.retryChannels());
     await waitFor(() => expect(resolveOld).toBeDefined());
     await act(async () => { await result.current.switchVault("/b"); });
     await act(async () => { resolveOld?.({ ok: false, error: "Old index failed" }); });
-    expect(result.current.channels).toEqual([{ tag: "New", block_count: 1 }]);
+    expect(result.current.channels).toEqual([{ tag: "New", element_count: 1 }]);
     expect(result.current.channelsError).toBeNull();
     expect(result.current.channelsLoading).toBe(false);
   });
@@ -365,7 +365,7 @@ describe("standalone mode decision", () => {
     await act(async () => { expect(await result.current.save()).toMatchObject({ ok: true }); });
     expect(photo).toHaveBeenCalledWith("123", 1);
     expect(standalone.standaloneSave.mock.calls[0]?.[0]).toMatchObject({
-      block_type: "image", url: "https://x.com/artist/status/123", image_url: "https://pbs.twimg.com/media/second.jpg", body: "",
+      frontmatter_type: "image", url: "https://x.com/artist/status/123", image_url: "https://pbs.twimg.com/media/second.jpg", body: "",
     });
   });
 
@@ -435,7 +435,7 @@ describe("standalone mode decision", () => {
         : { ok: false, error: "No helper" };
       if (payload.action === "list_known_vaults") return { ok: true, vaults: ["/v"], current: "/v" };
       if (payload.action === "list_channels") return { ok: true, channels: [] };
-      if (payload.action === "save_block") return execute(payload);
+      if (payload.action === "save_element") return execute(payload);
       return { ok: false };
     });
     const { result } = renderHook(() => useClipperState());
@@ -466,7 +466,7 @@ describe("standalone mode decision", () => {
       if (payload.action === "get_status") return executor === "native" ? nativeStatus() : { ok: false, error: "No helper" };
       if (payload.action === "list_known_vaults") return { ok: true, vaults: ["/v"], current: "/v" };
       if (payload.action === "list_channels") return { ok: true, channels: [] };
-      if (payload.action === "save_block") return save();
+      if (payload.action === "save_element") return save();
       return { ok: false, error: "Unexpected native action" };
     });
     const { result } = renderHook(() => useClipperState());
@@ -479,7 +479,7 @@ describe("standalone mode decision", () => {
     await act(async () => { expect(await result.current.save()).toMatchObject({ ok: true }); });
     const payload = executor === "browser"
       ? standalone.standaloneSave.mock.calls[0]?.[0]
-      : sendToNative.mock.calls.find(([request]) => request.action === "save_block")?.[0];
+      : sendToNative.mock.calls.find(([request]) => request.action === "save_element")?.[0];
     expect(payload).toMatchObject({ body: previewBody });
     expect(save).toHaveBeenCalledTimes(1);
   });
@@ -619,7 +619,7 @@ describe("standalone mode decision", () => {
         : { ok: false, error: "No helper" };
       if (payload.action === "list_known_vaults") return { ok: true, vaults: ["/v"], current: "/v" };
       if (payload.action === "list_channels") return { ok: true, channels: [] };
-      if (payload.action === "save_block") return executeCapture(payload);
+      if (payload.action === "save_element") return executeCapture(payload);
       return { ok: false, error: "Unexpected native action" };
     });
     const { result } = renderHook(() => useClipperState());
@@ -637,7 +637,7 @@ describe("standalone mode decision", () => {
     let sent: Record<string, unknown> | undefined;
     sendToNative.mockImplementation(async (payload: Record<string, unknown>) => {
       if (payload.action === "get_status") return nativeStatus();
-      if (payload.action === "save_block") {
+      if (payload.action === "save_element") {
         sent = payload;
         return { ok: true, outcome: "committed", slug: "Cards/Page", operation_id: payload.operation_id };
       }
@@ -687,7 +687,7 @@ describe("standalone mode decision", () => {
     expect(outcome).toMatchObject({ ok: true });
     expect(standalone.standaloneSave).toHaveBeenCalledTimes(1);
     const payload = standalone.standaloneSave.mock.calls[0]![0] as Record<string, unknown>;
-    expect(payload.action).toBe("save_block");
+    expect(payload.action).toBe("save_element");
     expect(payload.url).toBe("https://example.com");
     // Nothing besides the status probe may touch the dead host.
     const nativeActions = sendToNative.mock.calls.map((call) => (call[0] as { action: string }).action);
@@ -838,7 +838,7 @@ describe("standalone mode decision", () => {
     await act(async () => { await result.current.save(); });
     expect(standalone.standaloneSave).toHaveBeenCalledTimes(1);
     expect(standalone.standaloneLookup).toHaveBeenLastCalledWith(original.operation_id, original.binding_id);
-    expect(sendToNative.mock.calls.some(([request]) => request.action === "save_block")).toBe(false);
+    expect(sendToNative.mock.calls.some(([request]) => request.action === "save_element")).toBe(false);
   });
 
   it("requires explicit recovery instead of adopting another clip with the same URL", async () => {
@@ -892,7 +892,7 @@ describe("standalone mode decision", () => {
     sendToNative.mockResolvedValue({ ok: false, error: "No helper connection" });
     standalone.getStandaloneStatus.mockResolvedValue({ configured: true, folderName: "Mine", permission: "granted", bindingId: "browser-original" });
     standalone.standaloneListChannels.mockResolvedValue({ ok: true, channels: [
-      { tag: "Art", block_count: 1 }, { tag: "Gone", block_count: 0 },
+      { tag: "Art", element_count: 1 }, { tag: "Gone", element_count: 0 },
     ] });
     const { result } = renderHook(() => useClipperState());
     await waitFor(() => expect(result.current.saveMode).toBe("standalone"));
@@ -901,7 +901,7 @@ describe("standalone mode decision", () => {
     act(() => { result.current.toggleTag("Art"); });
     act(() => { result.current.toggleTag("Gone"); });
     expect(result.current.selectedTags).toEqual(["Art", "Gone"]);
-    standalone.standaloneListChannels.mockResolvedValue({ ok: true, channels: [{ tag: "Art", block_count: 1 }] });
+    standalone.standaloneListChannels.mockResolvedValue({ ok: true, channels: [{ tag: "Art", element_count: 1 }] });
     standalone.standaloneSave.mockResolvedValueOnce({
       ok: false, outcome: "not_committed", terminal_rejected: true, code: "collection_not_found",
       collection: "Gone", error: "collection \"Gone\" has no page; nothing was written",
@@ -1075,10 +1075,10 @@ describe("space identity (SPEC_CLIPPER.md, К1, К3, К6)", () => {
     // Switching to another space clears the lost space's error.
     sendToNative.mockImplementation(async (request: { action: string }) => request.action === "get_status"
       ? { ...nativeStatus(), vault_path: "/NSFV", binding_id: "nsfv-id" }
-      : { ok: true, channels: [{ tag: "Art", block_count: 1 }], vaults: ["/NSFV"] });
+      : { ok: true, channels: [{ tag: "Art", element_count: 1 }], vaults: ["/NSFV"] });
     await act(async () => { await result.current.switchVault("/NSFV"); });
     expect(result.current.nativeStatusError).toBeNull();
-    await waitFor(() => expect(result.current.channels).toEqual([{ tag: "Art", block_count: 1 }]));
+    await waitFor(() => expect(result.current.channels).toEqual([{ tag: "Art", element_count: 1 }]));
     expect(result.current.channelsLoading).toBe(false);
   });
 
@@ -1115,7 +1115,7 @@ describe("space identity (SPEC_CLIPPER.md, К1, К3, К6)", () => {
     let outcome: Awaited<ReturnType<typeof result.current.save>> | undefined;
     await act(async () => { outcome = await result.current.save(); });
     expect(outcome).toEqual({ ok: false, error: messages.identity_unwritable });
-    expect(sendToNative.mock.calls.some(([request]) => (request as { action: string }).action === "save_block")).toBe(false);
+    expect(sendToNative.mock.calls.some(([request]) => (request as { action: string }).action === "save_element")).toBe(false);
 
     folderState = "ready";
     await act(async () => { await result.current.retryConnection(true); });
@@ -1161,18 +1161,18 @@ describe("collections while the helper indexes (SPEC_CLIPPER.md, К3)", () => {
       if (request.action === "get_status") return nativeStatus();
       if (request.action === "list_channels") {
         return indexing
-          ? { ok: true, indexing: true, channels: [{ tag: "Art", block_count: null }] }
-          : { ok: true, channels: [{ tag: "Art", block_count: 4 }] };
+          ? { ok: true, indexing: true, channels: [{ tag: "Art", element_count: null }] }
+          : { ok: true, channels: [{ tag: "Art", element_count: 4 }] };
       }
       return { ok: true, vaults: ["/v"] };
     });
     const { result } = renderHook(() => useClipperState());
-    await waitFor(() => expect(result.current.channels).toEqual([{ tag: "Art", block_count: null }]));
+    await waitFor(() => expect(result.current.channels).toEqual([{ tag: "Art", element_count: null }]));
     expect(result.current.channelsLoading).toBe(false);
     expect(result.current.channelsNotice).toContain("indexing");
     indexing = false;
     await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
-    await waitFor(() => expect(result.current.channels).toEqual([{ tag: "Art", block_count: 4 }]));
+    await waitFor(() => expect(result.current.channels).toEqual([{ tag: "Art", element_count: 4 }]));
     expect(result.current.channelsNotice).toBeNull();
     expect(result.current.channelsLoading).toBe(false);
   });
@@ -1276,7 +1276,7 @@ describe("screenshots in the editor (SPEC_AUDIT_FIXES.md, Б4.5, Б4.6)", () => 
     expect(result.current.canSave).toBe(true);
     await act(async () => { expect(await result.current.save()).toMatchObject({ ok: true }); });
     expect(standalone.standaloneSave).toHaveBeenCalledTimes(1);
-    expect(standalone.standaloneSave.mock.calls[0]![0]).toMatchObject({ block_type: "image", screenshot_data_url: second });
+    expect(standalone.standaloneSave.mock.calls[0]![0]).toMatchObject({ frontmatter_type: "image", screenshot_data_url: second });
   });
 
   it("asks for the page its source tab shows now, naming no page (SPEC_CLIPPER.md, Р9)", async () => {
@@ -1493,7 +1493,7 @@ describe("Save link clips the link, not the page it was clicked on (SPEC_AUDIT_F
     await act(async () => { expect(await result.current.save()).toMatchObject({ ok: true }); });
     expect(standalone.standaloneSave).toHaveBeenCalledTimes(1);
     expect(standalone.standaloneSave.mock.calls[0]![0]).toMatchObject({
-      block_type: "link", url: linkB, title: null, body: "", image_url: null, author: null,
+      frontmatter_type: "link", url: linkB, title: null, body: "", image_url: null, author: null,
     });
   });
 
@@ -1650,7 +1650,7 @@ describe("the files of a clip", () => {
       if (request.action === "get_status") {
         return { ...nativeStatus(), upload_port: 1234, upload_token: "token", features: [...nativeStatus().features, ...features] };
       }
-      if (request.action === "save_block") {
+      if (request.action === "save_element") {
         order.push("save");
         saves.push(request);
         return { ok: true, outcome: "committed", slug: "Cards/Clip" };
@@ -1713,7 +1713,7 @@ describe("the files of a clip", () => {
     expect(saves[0]?.body).toBe(open.mock.calls[0]?.[0].body);
   });
 
-  it("keeps the address of a picture card and takes its file through the route", async () => {
+  it("keeps the address of a picture element and takes its file through the route", async () => {
     const { order, saves } = helper(["browser_files_v1", "pending_uploads_v1"]);
     collecting(order);
     const oldPath = vi.spyOn(messaging, "uploadBrowserFile");
@@ -1724,7 +1724,7 @@ describe("the files of a clip", () => {
     await act(async () => { expect(await result.current.save()).toMatchObject({ ok: true }); });
 
     expect(oldPath).not.toHaveBeenCalled();
-    expect(saves[0]).toMatchObject({ block_type: "image", image_url: PICTURE, browser_files: [ENTRY] });
+    expect(saves[0]).toMatchObject({ frontmatter_type: "image", image_url: PICTURE, browser_files: [ENTRY] });
     expect(saves[0]?.pre_uploaded_id).toBeUndefined();
   });
 
@@ -1794,10 +1794,10 @@ describe("the files of a clip", () => {
     });
     expect(standalone.standaloneSave.mock.calls[0]?.[0]).toMatchObject({ image_url: PICTURE, browser_files: [ENTRY] });
     expect(order).toEqual(["keep", "save", "close"]);
-    expect(sendToNative.mock.calls.some(([request]) => (request as { action?: string }).action === "save_block")).toBe(false);
+    expect(sendToNative.mock.calls.some(([request]) => (request as { action?: string }).action === "save_element")).toBe(false);
   });
 
-  it("takes the file of a picture card by the route in a browser folder (Б13)", async () => {
+  it("takes the file of a picture element by the route in a browser folder (Б13)", async () => {
     browserDestination();
     const order: string[] = [];
     collecting(order);
@@ -1808,7 +1808,7 @@ describe("the files of a clip", () => {
     act(() => result.current.setCurrentType("image"));
     await act(async () => { expect(await result.current.save()).toMatchObject({ ok: true }); });
 
-    expect(standalone.standaloneSave.mock.calls[0]?.[0]).toMatchObject({ block_type: "image", image_url: PICTURE, browser_files: [ENTRY] });
+    expect(standalone.standaloneSave.mock.calls[0]?.[0]).toMatchObject({ frontmatter_type: "image", image_url: PICTURE, browser_files: [ENTRY] });
   });
 
   it("does not collect a screenshot in a browser folder: its bytes are at hand", async () => {

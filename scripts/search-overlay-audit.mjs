@@ -2,13 +2,13 @@
 // production (scripts/built-app-pages.mjs) in WebKit without a window
 // (SPEC_SEARCH_OVERLAY.md, «Ответ на набранный текст» and «Прокрутка
 // списка»). The keyboard types, erases and types again at a person's speed;
-// the backend's stand-in answers each text with the cards whose names have a
+// the backend's stand-in answers each text with the elements whose names have a
 // word starting with it, after a delay the audit sets per text. What is
 // checked is what the person sees: the rows, their marks, the count, the
 // date sections, and where the list stands once its scroll has stopped.
 import { webkit } from "playwright";
 import { PNG } from "pngjs";
-import { installBackend, painted, spaceCards } from "./app-backend-stand-in.mjs";
+import { installBackend, painted, spaceElements } from "./app-backend-stand-in.mjs";
 import { PAGES, serveBuiltApp } from "./built-app-pages.mjs";
 
 const VIEWPORT = { width: 1200, height: 800 };
@@ -27,14 +27,14 @@ const thumb = (() => {
 
 /** The space: names like the person's, saved over the year, so a search's
  *  answer, in the order of relevance, is not in the order of dates. */
-function cards() {
+function elements() {
   const named = ["MEK.txt", "mech commission", "meanswhile material", "MetalUI soft hardware",
     "metallic paint", "Medal of honor", "Melody", "meta notes", "method guide"];
   const words = ["memo", "mesh", "metro", "melon", "merit", "meadow"];
-  return spaceCards({ count: 240 }).map((card, index) => {
+  return spaceElements({ count: 240 }).map((element, index) => {
     const name = named[index] ?? `${words[index % words.length]} ${index}`;
     const month = String((index * 5) % 10 + 1).padStart(2, "0");
-    return { ...card, slug: name, title: name, display_title: name, fallback_label: name,
+    return { ...element, slug: name, title: name, display_title: name, fallback_label: name,
       saved_at: `2026-${month}-${String(index % 27 + 1).padStart(2, "0")}T10:00:00Z` };
   });
 }
@@ -42,7 +42,7 @@ function cards() {
 /** In the page before its scripts: the search of the backend's stand-in. A
  *  text of one character finds names with a word starting with it, newest
  *  first; a longer text finds the same way, in the order of the space. The
- *  recent cards are the newest twenty. `window.searchDelay(text)` delays an
+ *  recent elements are the newest twenty. `window.searchDelay(text)` delays an
  *  answer; `window.supersedeNext` stops the next request of that text as
  *  superseded. */
 function installSearch() {
@@ -51,33 +51,33 @@ function installSearch() {
     if (!internals || internals.searchWrapped) return;
     internals.searchWrapped = true;
     const original = internals.invoke;
-    const newest = (blocks) => [...blocks].sort((a, b) => b.saved_at.localeCompare(a.saved_at));
+    const newest = (elements) => [...elements].sort((a, b) => b.saved_at.localeCompare(a.saved_at));
     internals.invoke = async (command, args) => {
       if (command === "list_grid_elements" && args?.reason === "search") {
         window.__auditCommands.push({ command, args, at: performance.now() });
-        const blocks = newest(window.__auditState.cards).slice(0, args.limit ?? 20);
-        return { generation: 1, elements: blocks, total_elements: blocks.length, has_more: false };
+        const elements = newest(window.__auditState.elements).slice(0, args.limit ?? 20);
+        return { generation: 1, elements: elements, total_elements: elements.length, has_more: false };
       }
       if (command !== "search_grid_elements") return original(command, args);
       window.__auditCommands.push({ command, args, at: performance.now() });
       const text = args.query.trim().toLowerCase();
-      let blocks = [];
-      for (const card of window.__auditState.cards) {
-        const lower = card.slug.toLowerCase();
+      let elements = [];
+      for (const element of window.__auditState.elements) {
+        const lower = element.slug.toLowerCase();
         const word = lower.split(/[^\p{L}\p{N}]+/u).find((part) => part.startsWith(text));
         if (!word) continue;
         const start = lower.indexOf(word);
-        blocks.push({ ...card, search_match: { field: "title", kind: "prefix", excerpt: card.slug,
+        elements.push({ ...element, search_match: { field: "title", kind: "prefix", excerpt: element.slug,
           ranges: [{ start, end: start + text.length }], score: 100, explanation: null } });
       }
-      if (Array.from(text).length === 1) blocks = newest(blocks);
+      if (Array.from(text).length === 1) elements = newest(elements);
       await new Promise((resolve) => setTimeout(resolve, window.searchDelay?.(text) ?? 20));
       if (window.supersedeNext === text) {
         window.supersedeNext = null;
         throw { kind: "search_superseded" };
       }
-      return { generation: 1, search_generation: 1, elements: blocks.slice(0, 200),
-        has_more: blocks.length > 200, next_cursor: null, cursor_reset: false };
+      return { generation: 1, search_generation: 1, elements: elements.slice(0, 200),
+        has_more: elements.length > 200, next_cursor: null, cursor_reset: false };
     };
   };
   wrap();
@@ -109,7 +109,7 @@ try {
   page.setDefaultTimeout(10_000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.addInitScript(installBackend, { cards: cards(), storage: { "mine.motion": "off", theme: "light" } });
+  await page.addInitScript(installBackend, { elements: elements(), storage: { "mine.motion": "off", theme: "light" } });
   await page.addInitScript(installSearch);
   await page.goto(`${app.origin}${PAGES.tab}`);
   await page.waitForSelector("[data-element-slug]", { timeout: 60_000 });

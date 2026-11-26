@@ -38,3 +38,34 @@ fn renaming_twice_changes_nothing_more() {
     rename_keys(&mut twice, SAVED_WINDOWS_KEYS);
     assert_eq!(once, twice);
 }
+
+/// ЭН5.3: a request of protocol 1 reads as the same request of protocol 2,
+/// and an answer goes back to protocol 1 with the same names it always had.
+#[test]
+fn protocol_1_and_2_differ_only_by_names() {
+    let mut old = json!({
+        "action": "save_block", "save_protocol": 1, "block_type": "link", "title": "A",
+        "receipt": { "block_type": "link" }, "channels": [{ "tag": "Art", "block_count": 2 }]
+    });
+    let original = old.clone();
+    save_protocol_1_to_2(&mut old);
+    assert_eq!(
+        old,
+        json!({
+            "action": "save_element", "save_protocol": 2, "frontmatter_type": "link", "title": "A",
+            "receipt": { "frontmatter_type": "link" }, "channels": [{ "tag": "Art", "element_count": 2 }]
+        })
+    );
+    save_protocol_2_to_1(&mut old);
+    assert_eq!(old, original);
+}
+
+#[test]
+fn a_value_already_in_protocol_2_stays() {
+    let mut new = json!({ "action": "save_element", "frontmatter_type": "image", "slug": "block_type" });
+    let before = new.clone();
+    save_protocol_1_to_2(&mut new);
+    assert_eq!(new, before);
+    assert_eq!(save_action_of_protocol_2("save_block"), "save_element");
+    assert_eq!(save_action_of_protocol_2("list_channels"), "list_channels");
+}

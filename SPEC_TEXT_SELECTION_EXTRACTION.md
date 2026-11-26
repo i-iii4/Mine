@@ -22,7 +22,7 @@ wikilinks) и помнит для каждого видимого символа
 с картинкой без текста, выделение начинается с первого текста после него. Два
 совпадения там, где начинается выделение, считаются неоднозначностью.
 
-Случай 09.10.2026: в склеенной карточке строка `Source:` записана ссылкой
+Случай 09.10.2026: в склеенном элементе строка `Source:` записана ссылкой
 Markdown ([SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md), «Body Sections»). Выделение
 строк `Source:` и `Author:` вместе искалось в исходнике буквально, не находилось
 и отклонялось с `unsupported_selection_shape`. Формат склейки верен и не
@@ -70,14 +70,14 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 Implemented v1. Runtime support exists for selecting text in `Detail`, dragging
 the selection proxy handle onto a sidebar collection, creating a snapshot
-article card, and anchoring the source paragraph with an Obsidian block id when
+article element, and anchoring the source paragraph with an Obsidian block id when
 needed.
 
 ## Goal
 
-Пользователь может открыть article-карточку в `Detail`, выделить отрезок
+Пользователь может открыть article-элемент в `Detail`, выделить отрезок
 текста и перетащить появившуюся selection handle на коллекцию в sidebar. Mine
-создаёт новую article-карточку в этой коллекции. Тело новой карточки содержит snapshot
+создаёт новый article-элемент в этой коллекции. Тело нового элемента содержит snapshot
 выделенного текста, а frontmatter содержит ссылку на исходный блок текста через
 Obsidian block reference.
 
@@ -85,7 +85,7 @@ Dragging the highlighted native text range itself is not a Mine command. Mine
 does not attach extraction metadata to native selected-text drag/drop; the
 visible selection handle is the only supported creation affordance.
 
-Главный контракт: это не live-sync и не embedded transclusion. Новая карточка
+Главный контракт: это не live-sync и не embedded transclusion. Новый элемент
 не подтягивает будущие изменения исходного параграфа. Block reference нужен как
 человекочитаемый якорь для обратного перехода к месту в исходной статье.
 
@@ -93,13 +93,13 @@ visible selection handle is the only supported creation affordance.
 
 ### User Scenario
 
-1. Пользователь открывает article-блок в `Detail`.
+1. Пользователь открывает article-элемент в `Detail`.
 2. Пользователь выделяет текст внутри тела статьи.
 3. Mine показывает маленькую drag-ручку рядом с первым выбранным блоком.
 4. Пользователь перетаскивает эту ручку на коллекцию в sidebar.
-5. Mine создаёт новый article-блок в целевой коллекции.
-6. Новый блок содержит только выделенный текст.
-7. Новый блок связан с исходной статьёй через `Mine Related Notes` target
+5. Mine создаёт новый article-элемент в целевой коллекции.
+6. Новый элемент содержит только выделенный текст.
+7. Новый элемент связан с исходной статьёй через `Mine Related Notes` target
    `[[Source Article#^block-id]]`.
 8. Исходная статья получает block id только если у первого выбранного
    параграфа ещё нет существующего Obsidian block id.
@@ -113,8 +113,8 @@ visible selection handle is the only supported creation affordance.
 | Multiple source anchors | No. A multi-paragraph selection links to the first selected paragraph only |
 | Hidden sidecar metadata | No. No JSON sidecar, UUID registry, or HTML comments |
 | Source backlink insertion | No. The source article gets only the block id suffix when needed |
-| Non-article source blocks | No. v1 accepts article/implicit article body selections only |
-| Native selected-text drag action | No. Card creation only runs from the selection handle |
+| Non-article source elements | No. v1 accepts article/implicit article body selections only |
+| Native selected-text drag action | No. Element creation only runs from the selection handle |
 
 ## Obsidian Source Format
 
@@ -124,7 +124,7 @@ Mine uses native Obsidian block reference syntax:
 The paragraph that starts the selected range. ^attention-is-selection
 ```
 
-The new card links to that block:
+The new element links to that block:
 
 ```yaml
 Mine Related Notes:
@@ -139,7 +139,7 @@ Rules:
 4. Do not add a backlink paragraph to the source article.
 5. Preserve every source byte outside the single block id insertion.
 6. If Mine cannot patch the source safely, fail recoverably and do not create
-   the excerpt card.
+   the excerpt element.
 
 ## Selection Semantics
 
@@ -167,7 +167,7 @@ Patched source:
 Attention is selection, and selection is a way of making value visible. ^attention-is-selection
 ```
 
-New card body:
+New element body:
 
 ```markdown
 selection is a way of making value visible
@@ -189,7 +189,7 @@ v1 should support normal paragraphs and list items. It should reject ambiguous
 or lossy source patches such as fenced code blocks, Markdown tables, raw HTML
 blocks, and selections that cannot be mapped back to a stable source span.
 
-The rejection must be non-destructive: no source patch, no new card, and a
+The rejection must be non-destructive: no source patch, no new element, and a
 recoverable UI error.
 
 ## Block Id Generation
@@ -206,7 +206,7 @@ Rules:
 6. Never generate hidden UUIDs unless a future explicit migration changes this
    contract.
 
-## New Card Format
+## New Element Format
 
 Example result for dragging selected text from `Source Article.md` to
 collection `Ideas`:
@@ -232,16 +232,16 @@ Fields:
 | Field | Required | Value |
 |---|---:|---|
 | `type` | yes | `article` |
-| `url` | no | The source card's `url`, copied when it has one |
+| `url` | no | The source element's `url`, copied when it has one |
 | `Mine Collections` | yes | Target collection from sidebar drop as quoted Obsidian wikilink |
 | `Mine Related Notes` | yes | Source note block reference as quoted Obsidian wikilink |
 | `saved_at` | yes | Creation time |
 | `source` | yes | Literal `text-selection-extraction` |
-| `author` | no | The source card's `author`, copied when it has one |
+| `author` | no | The source element's `author`, copied when it has one |
 
 The example showed neither `url` nor `author` until 07.10.2026, while the
-code already copied both (`extract_text_selection_inner`). An extracted card
-without its own author still takes the source's for card associations
+code already copied both (`extract_text_selection_inner`). An extracted element
+without its own author still takes the source's for element associations
 ([SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md), «Наследование
 автора»).
 
@@ -252,7 +252,7 @@ Text-selection extraction follows [SPEC_DISPLAY_TITLE.md](./SPEC_DISPLAY_TITLE.m
 it does not synthesize `title:` frontmatter and does not create an H1 from the
 selected text. A quote that is one word remains a one-word body. The filename
 may be seeded from the selected text for readability, but that seed is not
-persisted as block metadata.
+persisted as element metadata.
 
 ## Snapshot Semantics
 
@@ -281,7 +281,7 @@ async fn extract_text_selection(
     first_block_start: usize,
     first_block_end: usize,
     source_body_hash: String,
-) -> Result<IndexedBlock, TextSelectionExtractError>
+) -> Result<IndexedElement, TextSelectionExtractError>
 ```
 
 ### Parameters
@@ -292,7 +292,7 @@ async fn extract_text_selection(
 | `target_tag` | Obsidian collection ref from sidebar drop |
 | `selected_text` | Text snapshot selected by the user |
 | `first_markdown_block_start` | Byte offset of the first selected Markdown block in source body |
-| `first_markdown_block_end` | Byte offset end of that block in source body |
+| `first_markdown_block_end` | Byte offset end of that element in source body |
 | `source_body_hash` | Body hash read by the frontend when selection started |
 
 The byte offsets are source-body offsets after frontmatter split, not rendered
@@ -315,15 +315,15 @@ re-read the file and verify the hash/range before writing.
 5. Reuse an existing block id on that Markdown block, or generate and insert a
    unique block id.
 6. Suppress watcher events for the source file during the in-app source patch.
-7. Create a new article block with `Mine Collections`, `Mine Related Notes`,
+7. Create a new article element with `Mine Collections`, `Mine Related Notes`,
    `saved_at`, `source: text-selection-extraction`, and snapshot body.
-8. Persist the new block through the reference-block path; no media copy is
+8. Persist the new element through the reference-element path; no media copy is
    involved.
-9. Index the new block and generate its text thumbnail.
-10. Re-index the patched source block so the derived body hash and wikilinks are
+9. Index the new element and generate its text thumbnail.
+10. Re-index the patched source element so the derived body hash and wikilinks are
     current.
-11. Emit normal `block:added` / `thumb:updated` events for the new block. The
-    patched source block is re-indexed immediately; Detail remains open on the
+11. Emit normal `element:added` / `thumb:updated` events for the new element. The
+    patched source element is re-indexed immediately; Detail remains open on the
     source article.
 12. Return `IndexedElement` for immediate UI update.
 
@@ -335,7 +335,7 @@ re-read the file and verify the hash/range before writing.
 enum TextSelectionExtractError {
     NoVault,
     SourceNotFound { source_slug: String },
-    SourceNotArticle { source_slug: String, block_type: String },
+    SourceNotArticle { source_slug: String, frontmatter_type: String },
     EmptySelection,
     StaleSelection,
     UnsupportedSelectionShape { reason: String },
@@ -350,7 +350,7 @@ Frontend should show a non-destructive inline error/toast. The source `Detail`
 stays open.
 
 `CollectionNotFound`: у `target_tag` нет страницы с `type: channel`, ничего не
-записано (ни новая карточка, ни правка исходной статьи). Коллекция существует
+записано (ни новый элемент, ни правка исходной статьи). Коллекция существует
 только как страница (решение пользователя 10.10.2026,
 [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К7;
 реализовано 10.10.2026, PLAN.md, Phase 44).
@@ -372,9 +372,9 @@ type TextSelectionDragPayload = {
 
 Rules:
 
-1. `type: "text_selection"` never falls through to the card drop path.
+1. `type: "text_selection"` never falls through to the element drop path.
 2. Drop target must be a concrete collection, not `Everything`.
-3. Drag overlay previews the selected text, not the full source card.
+3. Drag overlay previews the selected text, not the full source element.
 4. Detail remains open on the source article after extraction.
 5. UI renders `Mine Related Notes` as provenance/source context, not as a
    synced body.
@@ -383,13 +383,13 @@ Rules:
 
 | Active payload | Drop target | Behavior |
 |---|---|---|
-| `block` | `collection:<ref>` | Existing connect-to-collection path |
+| `element` | `collection:<ref>` | Existing connect-to-collection path |
 | `media_asset` | `collection:<ref>` | `create_media_asset_element` (SPEC_MEDIA_ASSET_ACTIONS.md) |
 | `text_selection` | `collection:<ref>` | New `extract_text_selection` command |
 | `text_selection` | anything else | No-op |
 
 After success, the frontend relies on the same event-driven refresh path used
-by media card creation. It must not run a full vault reload from the drop
+by media element creation. It must not run a full vault reload from the drop
 handler.
 
 ## Rename And Link Rewrite Contract
@@ -423,7 +423,7 @@ rename rewrites.
 
 The resulting files are useful outside Mine:
 
-1. Obsidian opens the excerpt card as a normal Markdown note.
+1. Obsidian opens the excerpt element as a normal Markdown note.
 2. Obsidian properties show `Mine Related Notes` as a readable link string.
 3. The source note uses native `^block-id` syntax.
 4. No Mine-only hidden markers are required to navigate back.
@@ -438,8 +438,8 @@ The resulting files are useful outside Mine:
 |---|---|
 | source patch | append block id to paragraph, reuse existing id, unique suffix, preserve unrelated bytes |
 | selection validation | empty selection, stale body hash, unsupported code/table/html shapes |
-| rendered selection | selection across links, wikilinks, images and rules; the merged card of 09.10.2026 byte for byte; link selected whole or in part; code block and table cut apart; entity selected whole |
-| block serialization | new card with `Mine Related Notes: [[Source#^id]]` |
+| rendered selection | selection across links, wikilinks, images and rules; the merged element of 09.10.2026 byte for byte; link selected whole or in part; code block and table cut apart; entity selected whole |
+| element serialization | new element with `Mine Related Notes: [[Source#^id]]` |
 | index | related note with block reference indexed and returned by `get_element` |
 | rename | source rename preserves `#^id` in body links and `Mine Related Notes` |
 
@@ -450,9 +450,9 @@ The resulting files are useful outside Mine:
 | Detail | valid native selection shows a separate drag handle, not a draggable article body |
 | Detail | same selected text in different paragraphs anchors to the selected rendered block offsets |
 | Detail | selected text remains native selection/copy/context-menu UI before drag |
-| Detail/Sidebar | native selected-text drag/drop does not create a Mine card |
+| Detail/Sidebar | native selected-text drag/drop does not create a Mine element |
 | App drop | `text_selection` dropped on collection calls `extractTextSelection` |
-| App drop | `text_selection` does not call block connect or inline-media extraction |
+| App drop | `text_selection` does not call element connect or inline-media extraction |
 | Detail | source Detail remains open after extraction |
 | Metadata | related note with `#^id` opens the source article at anchor when possible |
 
@@ -463,32 +463,32 @@ The resulting files are useful outside Mine:
    triple-click, `Cmd+C`, and context menu still work.
 3. Drag the selection handle to a collection.
 4. Verify the source paragraph received one readable `^block-id`.
-5. Verify the new card body contains only selected text.
+5. Verify the new element body contains only selected text.
 6. Verify `Mine Related Notes` points to `[[Source#^block-id]]`.
 7. Select text across two paragraphs and repeat.
 8. Verify only the first paragraph is anchored.
 9. Edit the source paragraph and verify the excerpt body does not change.
 10. Rename the source article in Mine and verify the excerpt's related note
    target updates while keeping `#^block-id`.
-11. Click the excerpt card's related note in Mine and verify Detail opens the
+11. Click the excerpt element's related note in Mine and verify Detail opens the
     source article at the anchored paragraph.
 12. Open both files in Obsidian and verify they remain readable Markdown.
 
 ## Acceptance Criteria
 
 - [x] Text selected in Detail can be dragged independently from the source
-      article card.
-- [x] Dropping on a sidebar collection creates a new article card in that
+      article element.
+- [x] Dropping on a sidebar collection creates a new article element in that
       collection.
-- [x] New card body is a snapshot of the selected text.
+- [x] New element body is a snapshot of the selected text.
 - [x] Source note is patched only with a native Obsidian block id when needed.
 - [x] Multi-paragraph selections link only to the first selected paragraph.
-- [x] Source edits do not auto-sync into the excerpt card.
+- [x] Source edits do not auto-sync into the excerpt element.
 - [x] `Mine Related Notes` stores `[[Source#^block-id]]`.
 - [x] Clicking that related note in Mine opens the source article at the
       anchored paragraph when the marker is still present.
 - [x] Source note rename preserves the block anchor.
-- [x] Existing card drag and inline-media drag remain unchanged.
+- [x] Existing element drag and inline-media drag remain unchanged.
 - [x] Unsupported selections fail without source mutation.
 
 ## Implementation Slices

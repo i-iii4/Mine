@@ -188,9 +188,9 @@ try {
 
       const frontmatterType = mode === 'missing' ? 'article' : mode === 'locked' ? 'link' : 'image';
       const request = {
-        action: 'save_block', vault_path: source,
+        action: 'save_element', vault_path: source,
         operation_id: `capture-${mode}`, binding_id: binding,
-        block_type: frontmatterType, title: `SC6 ${mode}`, tags: [],
+        frontmatter_type: frontmatterType, title: `SC6 ${mode}`, tags: [],
         saved_at: '2026-08-31T12:00:00Z',
         url: 'https://example.com/native-acceptance',
         body: frontmatterType === 'article' ? '# SC6 article\n\nNative acceptance text.' : '',

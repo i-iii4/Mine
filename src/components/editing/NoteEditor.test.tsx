@@ -1,5 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import type { ExtraProps } from "react-markdown";
 import { EditorView } from "@codemirror/view";
@@ -7,6 +7,7 @@ import {
   beginNoteEdit,
   endNoteEdit,
   noteBodyState,
+  noteDownloadProgress,
   reportEditsFlushed,
   reportFocusedEditor,
   reportNoteEdits,
@@ -20,7 +21,9 @@ import {
   useActionFailures,
 } from "@/lib/actionFailures";
 import { NoteEmbedLookups } from "@/components/reading/NoteEmbed";
-import { taskInCloudLine, taskReadOnlyLine } from "@/components/reading/TaskCheckbox";
+import { taskReadOnlyLine } from "@/components/reading/TaskCheckbox";
+import { CLOUD_BADGE_DELAY_MS, CLOUD_DOWNLOADING_LABEL } from "@/lib/cloudContent";
+import { NOTE_DOWNLOAD_POLL_MS } from "@/lib/noteDownloads";
 import { indexedElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import type { IndexedElement, NoteBodyState, NoteSaveError, SavedNoteBody, SaveNoteBodyParams } from "@/types";
@@ -29,15 +32,18 @@ import {
   NOTE_CHANGED_ON_DISK,
   NOTE_TEXT_KEPT,
   NOTE_WOULD_BE_COLLECTION,
+  noteEditableOnArrivalLine,
   noteEditErrorLine,
   noteSaveDisposition,
   noteSaveErrorLine,
+  noteSaveInCloudLine,
 } from "./noteEditMessages";
 
 vi.mock("@/lib/commands", () => ({
   beginNoteEdit: vi.fn(),
   endNoteEdit: vi.fn(async () => undefined),
   noteBodyState: vi.fn(),
+  noteDownloadProgress: vi.fn(),
   reportEditsFlushed: vi.fn(async () => undefined),
   reportNoteEdits: vi.fn(async () => undefined),
   reportFocusedEditor: vi.fn(async () => undefined),
@@ -108,6 +114,30 @@ let failures: ReturnType<typeof useActionFailures> = [];
 function FailureProbe() {
   failures = useActionFailures();
   return null;
+}
+
+/** The editor over a note `begin_note_edit` answers as the test set it;
+ *  the tab's notices are read beside it, so they outlive it. */
+function renderRefused() {
+  render(<FailureProbe />);
+  return render(
+    <>
+      <NoteEditor
+        slug={SLUG}
+        body="text"
+        bodyHash="hash-0"
+        fileName="Note.md"
+        vaultPath="/vault"
+        thumbsRootPath="/thumbs"
+        noteEmbeds={new NoteEmbedLookups(SLUG)}
+        image={TestImage}
+        onOpenNote={vi.fn()}
+        onSaved={vi.fn()}
+        omittedEmbed={null}
+        fallback={<p data-testid="reading">reading</p>}
+      />
+    </>,
+  );
 }
 
 function renderEditor(body = "# Title\n\nFirst paragraph.\n", onSaved = vi.fn()) {
@@ -200,31 +230,125 @@ describe("NoteEditor (SPEC_EDITING.md, Л2.8, Л3)", () => {
   });
 
   it("stays in the reading article and says why when the note cannot be edited (Л2.8)", async () => {
-    vi.mocked(beginNoteEdit).mockRejectedValue({ kind: "in_cloud", file_name: "Note.md" });
+    vi.mocked(beginNoteEdit).mockRejectedValue({ kind: "read_only", file_name: "Note.md" });
     await act(async () => {
-      render(
-      <>
-        <FailureProbe />
-        <NoteEditor
-          slug={SLUG}
-          body="text"
-          bodyHash="hash-0"
-          fileName="Note.md"
-          vaultPath="/vault"
-          thumbsRootPath="/thumbs"
-          noteEmbeds={new NoteEmbedLookups(SLUG)}
-          image={TestImage}
-          onOpenNote={vi.fn()}
-          onSaved={vi.fn()}
-          omittedEmbed={null}
-          fallback={<p data-testid="reading">reading</p>}
-        />
-      </>,
-      );
+      renderRefused();
     });
-    await waitFor(() => expect(failures).toEqual([{ kind: "note-edit", title: NOTE_EDIT_FAILED_TITLE, messages: [taskInCloudLine("Note.md")] }]));
+    await waitFor(() => expect(failures).toEqual([{ kind: "note-edit", title: NOTE_EDIT_FAILED_TITLE, messages: [taskReadOnlyLine("Note.md")] }]));
     expect(screen.getByTestId("reading")).toBeInTheDocument();
     expect(document.querySelector(".cm-content")).toBeNull();
+  });
+
+  describe("a note whose contents are in iCloud (Л2.8, Х30)", () => {
+    const IN_CLOUD = { kind: "in_cloud", file_name: "Note.md" } as const;
+    const downloading = (percent: number | null) => ({
+      kind: "note-edit",
+      title: CLOUD_DOWNLOADING_LABEL,
+      messages: [noteEditableOnArrivalLine("Note.md")],
+      download: { percent },
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      vi.mocked(noteDownloadProgress).mockReset();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function pass(ms: number) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    }
+
+    it("stays in the reading article, says it is downloading with the system's percent, and opens the editor once the note has arrived", async () => {
+      vi.mocked(beginNoteEdit)
+        .mockRejectedValueOnce(IN_CLOUD)
+        .mockResolvedValueOnce(opensOn(element("Text from iCloud", "hash-cloud")));
+      const answers = [{ in_icloud: true, percent: null }, { in_icloud: true, percent: 40.4 }, { in_icloud: false, percent: null }];
+      vi.mocked(noteDownloadProgress).mockImplementation(async () => answers.shift() ?? { in_icloud: false, percent: null });
+      await act(async () => {
+        renderRefused();
+      });
+      expect(screen.getByTestId("reading")).toBeInTheDocument();
+      // Quiet first: a note that arrives at once says nothing (Х9).
+      await pass(CLOUD_BADGE_DELAY_MS - 1);
+      expect(failures).toEqual([]);
+      await pass(1);
+      expect(failures).toEqual([downloading(null)]);
+      // The number only once the system publishes one (Х4).
+      await pass(NOTE_DOWNLOAD_POLL_MS);
+      expect(failures).toEqual([downloading(40)]);
+      await pass(NOTE_DOWNLOAD_POLL_MS);
+      expect(beginNoteEdit).toHaveBeenCalledTimes(2);
+      vi.useRealTimers();
+      const view = await editorView();
+      expect(view.state.doc.toString()).toBe("Text from iCloud");
+      expect(screen.queryByTestId("reading")).toBeNull();
+      expect(failures).toEqual([]);
+      expect(noteDownloadProgress).toHaveBeenCalledWith(SLUG);
+    });
+
+    it("says nothing about a note that arrives before the notice is due", async () => {
+      vi.mocked(beginNoteEdit)
+        .mockRejectedValueOnce(IN_CLOUD)
+        .mockResolvedValueOnce(opensOn(element("Text", "hash-1")));
+      vi.mocked(noteDownloadProgress).mockResolvedValue({ in_icloud: false, percent: null });
+      await act(async () => {
+        renderRefused();
+      });
+      await pass(NOTE_DOWNLOAD_POLL_MS);
+      expect(beginNoteEdit).toHaveBeenCalledTimes(2);
+      await pass(CLOUD_BADGE_DELAY_MS);
+      expect(failures).toEqual([]);
+    });
+
+    it("turns nothing on and takes the notice away when the element is closed meanwhile", async () => {
+      vi.mocked(beginNoteEdit).mockRejectedValue(IN_CLOUD);
+      vi.mocked(noteDownloadProgress).mockResolvedValue({ in_icloud: true, percent: 10 });
+      let closed: () => void = () => undefined;
+      await act(async () => {
+        closed = renderRefused().unmount;
+      });
+      await pass(CLOUD_BADGE_DELAY_MS);
+      expect(failures).toEqual([downloading(10)]);
+      act(() => closed());
+      expect(failures).toEqual([]);
+      vi.mocked(noteDownloadProgress).mockResolvedValue({ in_icloud: false, percent: null });
+      await pass(NOTE_DOWNLOAD_POLL_MS * 3);
+      expect(beginNoteEdit).toHaveBeenCalledTimes(1);
+      expect(failures).toEqual([]);
+    });
+
+    it("keeps the notice when the note went back to iCloud before the editor could open it", async () => {
+      vi.mocked(beginNoteEdit).mockRejectedValue(IN_CLOUD);
+      const answers = [{ in_icloud: true, percent: null }, { in_icloud: false, percent: null }];
+      vi.mocked(noteDownloadProgress).mockImplementation(async () => answers.shift() ?? { in_icloud: true, percent: null });
+      await act(async () => {
+        renderRefused();
+      });
+      await pass(CLOUD_BADGE_DELAY_MS);
+      expect(failures).toEqual([downloading(null)]);
+      await pass(NOTE_DOWNLOAD_POLL_MS);
+      expect(beginNoteEdit).toHaveBeenCalledTimes(2);
+      expect(failures).toEqual([downloading(null)]);
+      expect(screen.getByTestId("reading")).toBeInTheDocument();
+    });
+
+    it("says why when the note that arrived cannot be edited after all", async () => {
+      vi.mocked(beginNoteEdit)
+        .mockRejectedValueOnce(IN_CLOUD)
+        .mockRejectedValueOnce({ kind: "read_only", file_name: "Note.md" });
+      vi.mocked(noteDownloadProgress).mockResolvedValueOnce({ in_icloud: true, percent: null }).mockResolvedValue({ in_icloud: false, percent: null });
+      await act(async () => {
+        renderRefused();
+      });
+      await pass(CLOUD_BADGE_DELAY_MS);
+      expect(failures).toEqual([downloading(null)]);
+      await pass(NOTE_DOWNLOAD_POLL_MS);
+      expect(failures).toEqual([{ kind: "note-edit", title: NOTE_EDIT_FAILED_TITLE, messages: [taskReadOnlyLine("Note.md")] }]);
+    });
   });
 
   it("writes an edit at once with its base and the whole body (Л3.1, Л3.3)", async () => {
@@ -453,7 +577,8 @@ describe("what a failure means and says (Л2.8, Л3.8, Л4.3, Л4.9)", () => {
   it("says the lines of the task box's notices, and nothing for a collection page", () => {
     expect(noteEditErrorLine({ kind: "not_an_element", source_slug: SLUG })).toBeNull();
     expect(noteEditErrorLine({ kind: "read_only", file_name: "Note.md" })).toBe(taskReadOnlyLine("Note.md"));
-    expect(noteSaveErrorLine({ kind: "in_cloud", file_name: "Note.md" })).toBe(taskInCloudLine("Note.md"));
+    expect(noteEditErrorLine({ kind: "in_cloud", file_name: "Note.md" })).toBe(noteEditableOnArrivalLine("Note.md"));
+    expect(noteSaveErrorLine({ kind: "in_cloud", file_name: "Note.md" })).toBe(noteSaveInCloudLine("Note.md"));
     expect(noteSaveErrorLine({ kind: "not_an_element", source_slug: SLUG })).toBe(NOTE_WOULD_BE_COLLECTION);
   });
 });

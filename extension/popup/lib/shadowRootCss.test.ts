@@ -31,7 +31,7 @@ describe("clipper overlay custom properties inside Shadow DOM", () => {
     ":root, :host { --a: 1; }",
     ":root,:host{--a:1}",
     ':root[data-theme="dark"] { --a: 1; }',
-    ':root:not([data-theme="light"]) .feed-article-card { --a: 1; }',
+    ':root:not([data-theme="light"]) .feed-article-element { --a: 1; }',
     ':root[data-design="alt"],\n:root[data-design="alt2"] { --a: 1; }',
     ':root[data-font-interface="departure"] body,\n:root[data-font-interface="departure"] .font-sans { --a: 1; }',
   ])("leaves %j as it is", (css) => {

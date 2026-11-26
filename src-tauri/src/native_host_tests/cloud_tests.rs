@@ -95,7 +95,7 @@ fn a_save_into_a_space_whose_layout_is_evicted_takes_this_macs_copy() {
         handle_save_element(
             &vault,
             serde_json::json!({
-                "operation_id": "cloud-layout-save", "block_type": "link", "title": "Local link",
+                "operation_id": "cloud-layout-save", "frontmatter_type": "link", "title": "Local link",
                 "url": "https://example.com", "body": "", "tags": [],
             }),
         );

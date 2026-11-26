@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { preprocessWikilinksWithMap } from "@/lib/markdownWikilinks";
 import { ELEMENT_OPEN_ARTICLE_END, ELEMENT_OPEN_ARTICLE_TITLE, elementOpenArticle, elementOpenPictureName } from "./elementOpenArticle";
 
-// The article of the element opening check (scripts/card-open-audit.mjs).
+// The article of the element opening check (scripts/element-open-audit.mjs).
 describe("elementOpenArticle", () => {
   const bytes = 100 * 1024;
   const body = elementOpenArticle(bytes);

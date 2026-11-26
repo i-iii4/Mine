@@ -234,10 +234,10 @@ test('ЭН9.6: the entity named `element` and the DOM named with its qualifier a
 
 test('ЭН9.6 runs over the repository only in the areas whose part renamed them (ЭН10)', () => {
   // Part Ч3 adds `src/`, part Ч4 adds `extension/`.
-  assert.deepEqual(DOM_CHECK_ROOTS, ['src/']);
+  assert.deepEqual(DOM_CHECK_ROOTS, ['src/', 'extension/']);
 });
 
-test('ЭН-Т9: no own declaration of src/ says `element` of a DOM node, a React element or a node of hast', () => {
+test('ЭН-Т9: no own declaration of src/ or extension/ says `element` of a DOM node, a React element or a node of hast', () => {
   assert.deepEqual(repositoryDomFindings().map((finding) => `${finding.file}:${finding.line} ${finding.name}`), []);
 });
 

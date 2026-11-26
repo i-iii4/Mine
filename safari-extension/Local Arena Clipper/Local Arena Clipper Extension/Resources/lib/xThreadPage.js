@@ -166,8 +166,8 @@
     }
   }
   // The inline scripts of the document's stream remove themselves when they
-  // run. An observer from document_start keeps each script element: an
-  // element keeps its text when it leaves the document, and the text is
+  // run. An observer from document_start keeps each script node: a
+  // node keeps its text when it leaves the document, and the text is
   // read once the document is parsed. Read when the observer starts, a
   // script may still be half written (checked in headless Chromium,
   // 19.11.2026, SPEC_X_THREADS.md, «Новая версия веб-приложения X»).

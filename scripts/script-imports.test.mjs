@@ -13,8 +13,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 test('every import in scripts/ names an existing file or a declared package', () => {
   const files = scriptFiles(root);
-  // A check, a page a check shows, and a utility a person runs by hand.
-  for (const kind of ['scripts/browser-audits.mjs', 'scripts/fixtures/selection-menu.jsx', 'scripts/import-arena.ts']) {
+  // A check, a page a check shows, and the utilities a person runs by hand.
+  for (const kind of ['scripts/browser-audits.mjs', 'scripts/fixtures/selection-menu.jsx', 'scripts/import-arena.ts', 'scripts/seed-vault.ts', 'scripts/fetch-link-thumbs.ts']) {
     assert.ok(files.includes(kind), `${kind} is read`);
   }
   assert.deepEqual(unresolvedImports(root, files), []);

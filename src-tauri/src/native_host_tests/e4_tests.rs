@@ -34,7 +34,7 @@ fn responses(run: impl FnOnce()) -> Vec<serde_json::Value> {
 /// A link clip into `collections`.
 fn link_request(id: &str, collections: &[&str]) -> serde_json::Value {
     serde_json::json!({
-        "operation_id": id, "block_type": "link", "title": "Local link",
+        "operation_id": id, "frontmatter_type": "link", "title": "Local link",
         "url": "https://example.com", "body": "", "tags": collections,
     })
 }
@@ -78,7 +78,7 @@ fn framed(body: &[u8]) -> Vec<u8> {
 /// before, every message over 10 MiB ended the helper.
 #[test]
 fn a_message_over_ten_mib_is_read_and_the_next_one_too() {
-    let body = format!(r#"{{"action":"save_block","body":"{}"}}"#, "a".repeat(12 * 1024 * 1024));
+    let body = format!(r#"{{"action":"save_element","body":"{}"}}"#, "a".repeat(12 * 1024 * 1024));
     let mut input = framed(body.as_bytes());
     input.extend(framed(br#"{"action":"get_status"}"#));
     let mut reader = std::io::Cursor::new(input);
@@ -307,7 +307,7 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
 fn article_request(id: &str, body: &str) -> serde_json::Value {
     serde_json::json!({
-        "operation_id": id, "block_type": "article", "title": "Article",
+        "operation_id": id, "frontmatter_type": "article", "title": "Article",
         "url": "https://e4.page.test/post", "body": body, "tags": [],
     })
 }
@@ -432,7 +432,7 @@ fn save_publishing(
 fn an_element_name_taken_at_publication_is_saved_under_a_free_name() {
     let (_tmp, vault) = space();
     let request = serde_json::json!({
-        "operation_id": "e4-14-race", "block_type": "link", "title": "Taken",
+        "operation_id": "e4-14-race", "frontmatter_type": "link", "title": "Taken",
         "url": "https://example.com", "body": "", "tags": [],
     });
     let response = save_publishing(&vault, &request, |staged, path| {
@@ -459,7 +459,7 @@ fn an_element_name_taken_after_its_media_is_saved_under_a_free_name() {
     let (_tmp, vault) = space();
     let upload = clipper_uploads::write_pending_upload(&vault, "shot.jpg", None, JPEG).unwrap();
     let request = serde_json::json!({
-        "operation_id": upload.upload_id, "block_type": "image", "title": "Shot",
+        "operation_id": upload.upload_id, "frontmatter_type": "image", "title": "Shot",
         "pre_uploaded_id": upload.upload_id, "body": "", "tags": [],
     });
     let element = vault.root().join("Cards/Shot.md");

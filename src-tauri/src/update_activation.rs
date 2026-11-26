@@ -30,7 +30,7 @@ pub fn build_identity() -> BuildIdentity {
         version: env!("CARGO_PKG_VERSION").into(),
         build_id: env!("MINE_BUILD_ID").into(),
         commit: env!("MINE_BUILD_COMMIT").into(),
-        save_protocols: vec![crate::runtime_protocol::BASE_SAVE_PROTOCOL],
+        save_protocols: crate::runtime_protocol::save_protocols(),
     }
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

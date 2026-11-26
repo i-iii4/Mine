@@ -135,9 +135,6 @@ pub struct CollectionPage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct CollectionCount {
     pub tag: String,
-    /// The name of clipper protocol 1, which answers a collection list with
-    /// it, until part Ч4 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
-    #[serde(rename = "block_count")]
     pub element_count: usize,
 }
 

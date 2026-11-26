@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { present, sourceSection } from "./background.fixtures";
+// The worker's dist/legacy-names.js is this module.
+import "./popup/lib/legacyNames";
 
 type NativeResponse = Record<string, unknown>;
 const checkId = "dd830aea-79ae-4b2e-9e09-66c37c70f96c";
@@ -26,6 +28,7 @@ function nativeTransport() {
   const connectNative = vi.fn(() => port);
   const warn = vi.fn();
   const context = createContext({
+    MineLegacyNames: globalThis.MineLegacyNames,
     HOST_NAME: "test.mine",
     // A worker always has storage; no update is pending here.
     chrome: { runtime: { connectNative }, storage: { session: { get: async () => ({}) } } },
@@ -75,9 +78,9 @@ describe("native connection-check acknowledgement", () => {
     const status = host.send("get_status");
     host.respond({ _messageId: 1, ok: true, connected: true, features: ["connection_check_v1"] });
     await status;
-    const save = host.send("save_block");
-    host.respond({ _messageId: 3, ok: true, outcome: "committed", slug: "Card" });
-    await expect(save).resolves.toMatchObject({ outcome: "committed", slug: "Card" });
+    const save = host.send("save_element");
+    host.respond({ _messageId: 3, ok: true, outcome: "committed", slug: "Element" });
+    await expect(save).resolves.toMatchObject({ outcome: "committed", slug: "Element" });
     await vi.advanceTimersByTimeAsync(30_000);
     expect(host.warn).toHaveBeenCalledOnce();
     expect(host.port.postMessage).toHaveBeenCalledTimes(3);
@@ -110,7 +113,7 @@ describe("a Save waits as long as the helper works (SPEC_DEEP_AUDIT.md, Н9)", (
     const status = host.send("get_status");
     host.respond({ _messageId: 1, ok: true, connected: true, features });
     await status;
-    const save = host.send("save_block");
+    const save = host.send("save_element");
     let settled = false;
     void save.then(() => { settled = true; });
     const sent = present(host.port.postMessage.mock.calls.at(-1), "the Save request")[0];
@@ -125,8 +128,8 @@ describe("a Save waits as long as the helper works (SPEC_DEEP_AUDIT.md, Н9)", (
       host.respond({ _messageId: sent._messageId, progress: true });
     }
     expect(await settled()).toBe(false);
-    host.respond({ _messageId: sent._messageId, ok: true, outcome: "committed", slug: "Card" });
-    await expect(save).resolves.toMatchObject({ outcome: "committed", slug: "Card" });
+    host.respond({ _messageId: sent._messageId, ok: true, outcome: "committed", slug: "Element" });
+    await expect(save).resolves.toMatchObject({ outcome: "committed", slug: "Element" });
     expect(host.warn).not.toHaveBeenCalled();
   });
 
@@ -171,6 +174,7 @@ describe("helper replaced during a session (SPEC_CLIPPER.md, К4)", () => {
       };
     });
     const context = createContext({
+      MineLegacyNames: globalThis.MineLegacyNames,
       HOST_NAME: "test.mine",
       chrome: { runtime: { connectNative } },
       console: { warn: vi.fn() },
@@ -187,7 +191,7 @@ describe("helper replaced during a session (SPEC_CLIPPER.md, К4)", () => {
 
   it("reconnects to the new helper and sends every unanswered request again, once", async () => {
     const host = replaceableTransport();
-    const save = host.send("save_block");
+    const save = host.send("save_element");
     const status = host.send("get_status");
     const old = present(host.ports[0], "the first helper");
     old.respond({ _messageId: 1, ok: false, code: "host_replaced", outcome: "not_committed" });
@@ -196,7 +200,7 @@ describe("helper replaced during a session (SPEC_CLIPPER.md, К4)", () => {
     const fresh = present(host.ports[1], "the new helper");
     await vi.waitFor(() => expect(fresh.postMessage).toHaveBeenCalledTimes(2));
     const sent = fresh.postMessage.mock.calls.map(([message]) => message);
-    expect(sent.map((message) => message.action)).toEqual(["save_block", "get_status"]);
+    expect(sent.map((message) => message.action)).toEqual(["save_element", "get_status"]);
     fresh.respond({ _messageId: sent[0]?._messageId, ok: true, outcome: "committed" });
     fresh.respond({ _messageId: sent[1]?._messageId, ok: true, connected: true, features: [] });
     await expect(save).resolves.toMatchObject({ outcome: "committed" });
@@ -245,6 +249,7 @@ describe("extension update applies itself (SPEC_CLIPPER.md, К4)", () => {
     const carryKeptClips = vi.fn(async () => undefined);
     const tellOpeningsHeldByClipper = vi.fn(async () => undefined);
     const context = createContext({
+      MineLegacyNames: globalThis.MineLegacyNames,
       carryKeptClips, tellOpeningsHeldByClipper, dropCarriedClips: async () => undefined,
       HOST_NAME: "test.mine",
       chrome: {
@@ -342,7 +347,7 @@ describe("extension update applies itself (SPEC_CLIPPER.md, К4)", () => {
   it("waits for a save that is still in flight", async () => {
     const host = updatableTransport("old-build");
     await statusFrom(host, "new-build");
-    void host.send("save_block");
+    void host.send("save_element");
     await host.closed();
     expect(host.reload).not.toHaveBeenCalled();
     expect(host.session.mineReloadPending).toBe("new-build");
@@ -393,8 +398,8 @@ describe("extension update applies itself (SPEC_CLIPPER.md, К4)", () => {
 // его обновления», 25.11.2026).
 describe("a broken connection and a held update recover by themselves (К4, 25.11.2026)", () => {
   afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
-  // The request the worker treats as a Save, as its code names it.
-  const SAVE_ACTION = present(/const isSave = action === "(\w+)";/.exec(transport)?.[1], "the Save action");
+  // The Save of save protocol 2 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+  const SAVE_ACTION = "save_element";
 
   interface FakeHelper {
     respond: (message: NativeResponse) => void;
@@ -444,6 +449,7 @@ describe("a broken connection and a held update recover by themselves (К4, 25.1
       remove: async (key: string) => { delete store[key]; },
     });
     const context = createContext({
+      MineLegacyNames: globalThis.MineLegacyNames,
       carryKeptClips: async () => undefined,
       tellOpeningsHeldByClipper: async () => undefined,
       dropCarriedClips: async () => undefined,

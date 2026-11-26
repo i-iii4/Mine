@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import type { ExtraProps } from "react-markdown";
-import { toggleTaskItem } from "@/lib/commands";
+import { noteDownloadProgress, toggleTaskItem } from "@/lib/commands";
+import { CLOUD_DOWNLOADING_LABEL } from "@/lib/cloudContent";
+import { NOTE_DOWNLOAD_POLL_MS, watchNoteDownload } from "@/lib/noteDownloads";
 import { clearActionFailures, NOTHING_CHANGED, TASK_TOGGLE_FAILED_TITLE, useActionFailures } from "@/lib/actionFailures";
 import type { IndexedElement, TaskToggleError } from "@/types";
 import { indexedElement } from "@/test/elements";
@@ -23,7 +25,7 @@ import {
   type TaskToggleHost,
 } from "./TaskCheckbox";
 
-vi.mock("@/lib/commands", () => ({ getElement: vi.fn(), resolveNoteLink: vi.fn(), toggleTaskItem: vi.fn() }));
+vi.mock("@/lib/commands", () => ({ getElement: vi.fn(), resolveNoteLink: vi.fn(), toggleTaskItem: vi.fn(), noteDownloadProgress: vi.fn() }));
 
 const SOURCE = "Elements/Tasks";
 
@@ -112,7 +114,6 @@ describe("TaskToggles", () => {
     [{ kind: "stale_body", source_slug: SOURCE }, TASK_NOTE_CHANGED, true],
     [{ kind: "changed", source_slug: SOURCE }, TASK_NOTE_CHANGED, true],
     [{ kind: "state_changed", source_slug: SOURCE, item_start: 0, reason: "no task" }, TASK_STATE_CHANGED, true],
-    [{ kind: "in_cloud", file_name: "Tasks.md" }, taskInCloudLine("Tasks.md"), false],
     [{ kind: "read_only", file_name: "Tasks.md" }, taskReadOnlyLine("Tasks.md"), false],
     [{ kind: "source_not_found", source_slug: SOURCE }, TASK_NOTE_GONE, false],
     [{ kind: "no_vault" }, NO_SPACE_FOR_TASK, false],
@@ -130,6 +131,73 @@ describe("TaskToggles", () => {
     expect(failures).toEqual([{ kind: "task-toggle", title: TASK_TOGGLE_FAILED_TITLE, summary: NOTHING_CHANGED, messages: [line] }]);
     expect(taskToggleErrorLine(error)).toBe(line);
     expect(callbacks.onStale).toHaveBeenCalledTimes(rereads ? 1 : 0);
+  });
+
+  it("says a note in iCloud is downloading, in place of a failure, until it has arrived, and presses nothing again (SPEC_EDITING.md, Л2.8)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const answers = [{ in_icloud: true, percent: 55 }, { in_icloud: false, percent: null }];
+      vi.mocked(noteDownloadProgress).mockReset();
+      vi.mocked(noteDownloadProgress).mockImplementation(async () => answers.shift() ?? { in_icloud: false, percent: null });
+      render(<FailureProbe />);
+      const failed = pendingWrite();
+      const { controller } = toggles();
+      controller.toggle(0, false);
+      await act(async () => failed.reject({ kind: "in_cloud", file_name: "Tasks.md" }));
+      expect(controller.visible(0, false)).toBe(false);
+      const downloading = (percent: number | null) => [{
+        kind: "task-toggle",
+        title: CLOUD_DOWNLOADING_LABEL,
+        messages: [taskInCloudLine("Tasks.md")],
+        download: { percent },
+      }];
+      // Said at once: the box the reader pressed went back.
+      expect(failures).toEqual(downloading(null));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(NOTE_DOWNLOAD_POLL_MS);
+      });
+      expect(failures).toEqual(downloading(55));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(NOTE_DOWNLOAD_POLL_MS);
+      });
+      expect(failures).toEqual([]);
+      expect(toggleTaskItem).toHaveBeenCalledTimes(1);
+      expect(noteDownloadProgress).toHaveBeenCalledWith(SOURCE);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("adds no second notice while the editor already waits for the same note, and has its notice show at once", async () => {
+    vi.mocked(noteDownloadProgress).mockReset();
+    vi.mocked(noteDownloadProgress).mockResolvedValue({ in_icloud: true, percent: null });
+    render(<FailureProbe />);
+    const editing = { kind: "note-edit", title: CLOUD_DOWNLOADING_LABEL, messages: ["“Tasks.md” becomes editable when it arrives."], download: { percent: null } } as const;
+    const editor = watchNoteDownload({ kind: "note-edit", slug: SOURCE, line: editing.messages[0], delayMs: 60_000, onArrived: vi.fn() });
+    try {
+      expect(failures).toEqual([]);
+      const failed = pendingWrite();
+      const { controller } = toggles();
+      controller.toggle(0, false);
+      await act(async () => failed.reject({ kind: "in_cloud", file_name: "Tasks.md" }));
+      expect(controller.visible(0, false)).toBe(false);
+      expect(failures).toEqual([editing]);
+    } finally {
+      act(() => editor.dismiss());
+    }
+  });
+
+  it("takes the notice of a note in iCloud away when the element is closed", async () => {
+    vi.mocked(noteDownloadProgress).mockReset();
+    vi.mocked(noteDownloadProgress).mockResolvedValue({ in_icloud: true, percent: null });
+    render(<FailureProbe />);
+    const failed = pendingWrite();
+    const { controller } = toggles();
+    controller.toggle(0, false);
+    await act(async () => failed.reject({ kind: "in_cloud", file_name: "Tasks.md" }));
+    expect(failures).toHaveLength(1);
+    act(() => controller.dispose());
+    expect(failures).toEqual([]);
   });
 
   it("takes the notice away at the next success", async () => {

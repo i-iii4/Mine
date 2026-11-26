@@ -55,7 +55,7 @@ function uniqueSlug(base: string, existing: Set<string>): string {
   return slug;
 }
 
-function mapBlockType(arenaClass: string): string {
+function frontmatterTypeOf(arenaClass: string): string {
   switch (arenaClass) {
     case "Image": return "image";
     case "Link": return "link";
@@ -90,7 +90,7 @@ function getExtFromUrl(url: string): string {
 }
 
 async function fetchChannel(slug: string): Promise<ArenaBlock[]> {
-  const blocks: ArenaBlock[] = [];
+  const arenaBlocks: ArenaBlock[] = [];
   let page = 1;
   const per = 50;
 
@@ -110,7 +110,7 @@ async function fetchChannel(slug: string): Promise<ArenaBlock[]> {
     for (const item of contents) {
       // Skip channels (connected channels show up in contents)
       if (item.base_class === "Channel" || item.class === "Channel") continue;
-      blocks.push(item);
+      arenaBlocks.push(item);
     }
 
     if (contents.length < per) break;
@@ -119,60 +119,60 @@ async function fetchChannel(slug: string): Promise<ArenaBlock[]> {
     await new Promise(r => setTimeout(r, 500));
   }
 
-  return blocks;
+  return arenaBlocks;
 }
 
-async function importBlock(
-  block: ArenaBlock,
+async function importArenaBlock(
+  arenaBlock: ArenaBlock,
   tags: string[],
   existingSlugs: Set<string>,
 ): Promise<void> {
-  const titleText = block.title || `arena-${block.id}`;
+  const titleText = arenaBlock.title || `arena-${arenaBlock.id}`;
   const slug = uniqueSlug(slugify(titleText), existingSlugs);
-  const frontmatterType = mapBlockType(block.class);
+  const frontmatterType = frontmatterTypeOf(arenaBlock.class);
 
   let mediaFile: string | null = null;
   let thumbnailFile: string | null = null;
 
   // Download image/media
-  if (block.class === "Image" && block.image?.original?.url) {
-    const ext = getExtFromUrl(block.image.original.url);
+  if (arenaBlock.class === "Image" && arenaBlock.image?.original?.url) {
+    const ext = getExtFromUrl(arenaBlock.image.original.url);
     mediaFile = `${slug}.${ext}`;
     const dest = join(VAULT_PATH, mediaFile);
-    const ok = await downloadFile(block.image.original.url, dest);
+    const ok = await downloadFile(arenaBlock.image.original.url, dest);
     if (!ok) {
       console.log(`    Failed to download image for ${slug}`);
       mediaFile = null;
     }
-  } else if (block.class === "Attachment" && block.attachment?.url) {
-    const ext = getExtFromUrl(block.attachment.url);
+  } else if (arenaBlock.class === "Attachment" && arenaBlock.attachment?.url) {
+    const ext = getExtFromUrl(arenaBlock.attachment.url);
     mediaFile = `${slug}.${ext}`;
     const dest = join(VAULT_PATH, mediaFile);
-    const ok = await downloadFile(block.attachment.url, dest);
+    const ok = await downloadFile(arenaBlock.attachment.url, dest);
     if (!ok) mediaFile = null;
   }
 
   // Download thumbnail for links
-  if (block.class === "Link" && block.image?.thumb?.url) {
-    const ext = getExtFromUrl(block.image.thumb.url);
+  if (arenaBlock.class === "Link" && arenaBlock.image?.thumb?.url) {
+    const ext = getExtFromUrl(arenaBlock.image.thumb.url);
     thumbnailFile = `${slug}-thumb.${ext}`;
     const dest = join(VAULT_PATH, thumbnailFile);
-    const ok = await downloadFile(block.image.thumb.url, dest);
+    const ok = await downloadFile(arenaBlock.image.thumb.url, dest);
     if (!ok) thumbnailFile = null;
   }
 
   // Build frontmatter
   const fm: Record<string, unknown> = { type: frontmatterType };
-  if (block.title) fm.title = block.title;
-  if (block.description) fm.description = block.description;
-  if (block.source?.url) fm.url = block.source.url;
+  if (arenaBlock.title) fm.title = arenaBlock.title;
+  if (arenaBlock.description) fm.description = arenaBlock.description;
+  if (arenaBlock.source?.url) fm.url = arenaBlock.source.url;
   if (mediaFile) fm.file = mediaFile;
   if (thumbnailFile) fm.thumbnail = thumbnailFile;
   fm.tags = tags;
 
   // Parse date
-  const savedAt = block.created_at
-    ? new Date(block.created_at).toISOString().replace(/\.\d+Z$/, "Z")
+  const savedAt = arenaBlock.created_at
+    ? new Date(arenaBlock.created_at).toISOString().replace(/\.\d+Z$/, "Z")
     : new Date().toISOString().replace(/\.\d+Z$/, "Z");
   fm.saved_at = savedAt;
   fm.source = "arena-import";
@@ -192,7 +192,7 @@ async function importBlock(
   lines.push("---");
 
   // Body
-  const body = block.class === "Text" && block.content ? `\n${block.content}` : "";
+  const body = arenaBlock.class === "Text" && arenaBlock.content ? `\n${arenaBlock.content}` : "";
 
   const content = lines.join("\n") + body + "\n";
   const mdPath = join(VAULT_PATH, `${slug}.md`);
@@ -214,35 +214,35 @@ async function main() {
     // Normalize tag from channel title
     const tag = title.toLowerCase().replace(/[,\s]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 
-    let blocks: ArenaBlock[];
+    let arenaBlocks: ArenaBlock[];
     try {
-      blocks = await fetchChannel(slug);
+      arenaBlocks = await fetchChannel(slug);
     } catch (e) {
       console.log(`  Error fetching channel: ${e}`);
       continue;
     }
 
-    console.log(`  Found ${blocks.length} blocks`);
+    console.log(`  Found ${arenaBlocks.length} Are.na blocks`);
 
-    for (const block of blocks) {
+    for (const arenaBlock of arenaBlocks) {
       try {
-        await importBlock(block, [tag], existingSlugs);
+        await importArenaBlock(arenaBlock, [tag], existingSlugs);
         totalElements++;
-        if (block.class === "Image" || block.class === "Attachment") totalDownloads++;
+        if (arenaBlock.class === "Image" || arenaBlock.class === "Attachment") totalDownloads++;
       } catch (e) {
-        console.log(`  Error importing block ${block.id}: ${e}`);
+        console.log(`  Error importing Are.na block ${arenaBlock.id}: ${e}`);
       }
       // Rate limit downloads
-      if (block.class === "Image" || block.class === "Link") {
+      if (arenaBlock.class === "Image" || arenaBlock.class === "Link") {
         await new Promise(r => setTimeout(r, 200));
       }
     }
 
-    console.log(`  Imported ${blocks.length} blocks`);
+    console.log(`  Imported ${arenaBlocks.length} Are.na blocks as elements`);
     console.log("");
   }
 
-  console.log(`Done! Total: ${totalElements} blocks, ${totalDownloads} media files`);
+  console.log(`Done! Total: ${totalElements} elements, ${totalDownloads} media files`);
   console.log(`Run the app and select vault: ${VAULT_PATH}`);
 }
 

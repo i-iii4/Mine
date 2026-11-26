@@ -20,6 +20,10 @@ run(process.execPath, ['scripts/build-save-core.mjs']);
 rmSync(join(source, 'dist'), { recursive: true, force: true });
 run('bunx', ['vite', 'build', '--config', 'vite.extension.config.ts']);
 run('bunx', ['vite', 'build', '--config', 'vite.overlay.config.ts']);
+// The old names of the clipper for the worker's classic scripts: the module
+// the popup imports, as one script (SPEC_ELEMENT_NAMING.md, ЭН6.1).
+run('bun', ['build', 'extension/popup/lib/legacyNames.ts', '--format=iife', '--target=browser',
+  '--outfile=extension/dist/legacy-names.js']);
 // The installed build, read from disk by the helper (SPEC_CLIPPER.md, К4).
 writeFileSync(join(source, 'dist/runtime-identity.json'), `${JSON.stringify(identity)}\n`);
 // The same build as worker code. The background imports it at start, and the
