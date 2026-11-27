@@ -18,7 +18,7 @@ pub use super::freshness::ensure_vault_fresh;
 use super::freshness::FreshnessCoordinator;
 pub use super::preview_reconcile::schedule_preview_reconcile;
 use super::preview_reconcile::PreviewReconcileCoordinator;
-pub use super::spaces::{OpenSpace, SpaceHost, SpaceLease, TabRegistry};
+pub use super::spaces::{IdentityInCloud, OpenSpace, SpaceHost, SpaceLease, TabRegistry};
 pub use super::thumbnail_sweeps::SweepGuard;
 use super::thumbnail_sweeps::ThumbnailSweepCoordinator;
 use crate::domain::vault::VaultLayout;
@@ -203,6 +203,15 @@ pub fn tab_layout(state: &AppState, webview: &tauri::Webview) -> Result<VaultLay
     tab_space(state, webview)?.layout()
 }
 
+/// The layout of the calling tab's space, for a command that writes it: its
+/// derived store or its folder. Refused while the space's identity is not
+/// read yet (SPEC_VAULT_LIFECYCLE.md, П22а).
+pub fn tab_layout_for_write(state: &AppState, webview: &tauri::Webview) -> Result<VaultLayout, CommandError> {
+    let space = tab_space(state, webview)?;
+    space.may_write()?;
+    space.layout()
+}
+
 /// The space a window other than a tab acts on: the one given by
 /// `vault_id`, else the space of the most recently used tab (SPEC_TABS.md,
 /// В71).
@@ -222,6 +231,9 @@ pub(crate) fn read_owned_projection<T>(
     query: impl Fn(&Connection) -> anyhow::Result<T>,
 ) -> Result<T, CommandError> {
     let owned = current_read_owner(app, vault)?;
+    if let Some(value) = read_presumed(app, &owned, &query) {
+        return value;
+    }
     let (recovered, value) = crate::storage::db::read_vault_projection(&owned, query)?;
     adopt_recovered_projection(app, &owned, recovered, value)
 }
@@ -236,8 +248,31 @@ pub(crate) fn read_owned_search_projection<T>(
     query: impl Fn(&Connection) -> anyhow::Result<T>,
 ) -> Result<T, CommandError> {
     let owned = current_read_owner(app, vault)?;
+    if let Some(value) = read_presumed(app, &owned, &query) {
+        return value;
+    }
     let (recovered, value) = crate::storage::db::read_search_projection(&owned, query)?;
     adopt_recovered_projection(app, &owned, recovered, value)
+}
+
+/// A read of a space whose identity is not read yet (SPEC_VAULT_LIFECYCLE.md,
+/// П22а): on a read-only connection, without the recovery of a damaged index
+/// and without the derived search rows a search would add, both writes.
+/// `None` when the space may be written: the read goes the usual way.
+fn read_presumed<T>(
+    app: &tauri::AppHandle,
+    owned: &VaultLayout,
+    query: &impl Fn(&Connection) -> anyhow::Result<T>,
+) -> Option<Result<T, CommandError>> {
+    let space = app.state::<AppState>().spaces.by_root(owned.root())?;
+    if !space.identity_presumed() {
+        return None;
+    }
+    Some(
+        crate::storage::db::open_read_only(&owned.index_db_path())
+            .and_then(|conn| query(&conn))
+            .map_err(CommandError::from),
+    )
 }
 
 fn same_projection_owner(current: &VaultLayout, requested: &VaultLayout) -> bool {
@@ -370,6 +405,13 @@ pub enum CommandError {
     /// two (`SPEC_AUDIT_FIXES.md`, Д2.1).
     #[error("the identity of the space at {path} cannot be read; nothing was changed")]
     SpaceIdentityUnreadable { path: String },
+    /// The space at `path` is open for reading by the identity the list of
+    /// spaces gives its folder, and the folder's `.mine/vault-id` is still in
+    /// iCloud: nothing writes it until the file is read
+    /// (SPEC_VAULT_LIFECYCLE.md, П22а). iCloud was asked for the file when
+    /// the space opened. Nothing was written.
+    #[error("the identity of the space at {path} is still in iCloud; nothing was changed")]
+    SpaceIdentityInCloud { path: String },
     /// A name the user typed is refused, by the rules every typed name
     /// follows or because it is taken. The message says why and is read by
     /// the user under the name (05.10.2026). Nothing was written.
@@ -400,6 +442,12 @@ pub enum CommandError {
     CollectionOrderChanging { path: String },
     #[error("{0}")]
     Internal(String),
+}
+
+impl From<IdentityInCloud> for CommandError {
+    fn from(error: IdentityInCloud) -> Self {
+        Self::SpaceIdentityInCloud { path: error.path }
+    }
 }
 
 impl From<anyhow::Error> for CommandError {

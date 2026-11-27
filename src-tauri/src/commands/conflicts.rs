@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
-use crate::commands::state::{tab_layout, AppState, CommandError};
+use crate::commands::state::{tab_layout, tab_layout_for_write, AppState, CommandError};
 use crate::domain::vault::VaultLayout;
 use crate::storage::icloud_conflicts::{
     self, CheckOutcome, CheckScope, ConflictChoice, ConflictsHelper, ResolveRequest, VaultConflict,
@@ -90,6 +90,11 @@ impl ConflictChecks {
 pub fn schedule_conflict_check(app: &AppHandle, vault: &VaultLayout, scope: CheckScope) {
     let root = vault.root().to_path_buf();
     if !icloud_conflicts::is_icloud_space(&root) {
+        return;
+    }
+    // The check records what it finds in the index: none for a space whose
+    // identity is not read yet (SPEC_VAULT_LIFECYCLE.md, П22а).
+    if !app.state::<AppState>().is_open_root(&root) {
         return;
     }
     let checks = &app.state::<AppState>().conflict_checks;
@@ -174,6 +179,7 @@ fn conflict_error(error: CommandError) -> VaultConflictError {
     match error {
         CommandError::NoVault => VaultConflictError::NoVault,
         CommandError::SourceChanged { path } => VaultConflictError::SourceChanged { path },
+        CommandError::SpaceIdentityInCloud { path } => VaultConflictError::SpaceIdentityInCloud { path },
         error => VaultConflictError::Internal {
             message: error.to_string(),
         },
@@ -201,7 +207,7 @@ pub fn list_vault_conflicts(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Vec<VaultConflict>, VaultConflictError> {
-    let vault = tab_layout(&state, &webview).map_err(conflict_error)?;
+    let vault = tab_layout_for_write(&state, &webview).map_err(conflict_error)?;
     let helper = conflicts_helper(&app).map_err(conflict_error)?;
     let conn = db::open_or_create(&vault.index_db_path())?;
     let list = icloud_conflicts::list_conflicts(&conn, &vault, &helper)?;
@@ -289,7 +295,7 @@ pub fn resolve_vault_conflict(
     choice: ConflictChoice,
     expected_tokens: Vec<String>,
 ) -> Result<(), VaultConflictError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = resolve_vault_conflict_unannounced(
         &webview,
         &app,

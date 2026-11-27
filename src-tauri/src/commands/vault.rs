@@ -485,6 +485,8 @@ pub fn complete_first_element_marker(
     webview: tauri::Webview,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
+    // The marker lives in the derived store (SPEC_VAULT_LIFECYCLE.md, П22а).
+    crate::commands::state::tab_space(&state, &webview)?.may_write()?;
     let root = current_derived_root(&webview, &state)?;
     std::fs::create_dir_all(&root)
         .map_err(|e| CommandError::Internal(format!("failed to create derived root: {e}")))?;
@@ -590,6 +592,11 @@ pub fn get_vault_write_layout(
         .lock()
         .map_err(|_| CommandError::Internal("vault state mutex poisoned".into()))?;
     let vs = vault_state.as_ref().ok_or(CommandError::NoVault)?;
+    // Reading the layout keeps this Mac's copy of it in the derived store; a
+    // space whose identity is not read yet is only looked at (П22а).
+    if space.identity_presumed() {
+        return Ok(VaultWriteLayoutDto::from(vs.vault.write_layout()));
+    }
     Ok(VaultWriteLayoutDto::from(&load_write_layout(&vs.vault)?))
 }
 
@@ -613,6 +620,8 @@ pub fn set_vault_write_layout(
     .map_err(|e| CommandError::Internal(e.to_string()))?;
 
     let space = chosen_space(&state, vault_id.as_deref())?;
+    // The layout is a file of the space (SPEC_VAULT_LIFECYCLE.md, П22а).
+    space.may_write()?;
     let mut vault_state = space
         .vault_state
         .lock()
@@ -754,6 +763,16 @@ pub fn get_vault_path(
 pub fn start_vault_sync(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>) -> Result<bool, CommandError> {
     let path = {
         let space = state.space_for(webview.label()).ok_or(CommandError::NoVault)?;
+        // The pass of a space opened by its presumed identity runs when the
+        // identity is read (SPEC_VAULT_LIFECYCLE.md, П22а).
+        if space.identity_presumed() {
+            append_startup_trace(
+                &app,
+                "start_vault_sync",
+                &format!("identity_presumed vault_id={}", space.vault_id()),
+            );
+            return Ok(false);
+        }
         // Another tab of this opening already synced it (SPEC_TABS.md, В7).
         if space.opening_synced() {
             append_startup_trace(
@@ -797,6 +816,11 @@ pub fn sweep_vault_thumbnails(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<usize, CommandError> {
+    // A space whose identity is not read yet has no passes: they write
+    // (SPEC_VAULT_LIFECYCLE.md, П22а).
+    if crate::commands::state::tab_space(&state, &webview)?.identity_presumed() {
+        return Ok(0);
+    }
     let vault = tab_layout(&state, &webview)?;
     let count = start_thumbnail_sweep(&app, &state, vault.clone())?;
     schedule_preview_reconcile(&app, vault, std::iter::empty::<String>(), true)?;
@@ -899,6 +923,16 @@ fn reuse_open_space(
     path: &str,
     total: Instant,
 ) -> Result<Option<VaultOpenResult>, CommandError> {
+    // A session opened by the presumed identity serves another tab while the
+    // identity file is in iCloud. Once the file is here, opening the space
+    // reads it and takes the full path (SPEC_VAULT_LIFECYCLE.md, П22а).
+    if space.identity_presumed()
+        && !crate::storage::cloud_files::is_content_offloaded(
+            &VaultLayout::new(PathBuf::from(path)).vault_id_path(),
+        )
+    {
+        return Ok(None);
+    }
     let vault_state = space
         .vault_state
         .lock()
@@ -960,6 +994,18 @@ fn initialize_vault(
         }
     }
 
+    // A known space whose identity file is in iCloud opens at once, for
+    // reading, by the identity the list of spaces gives its folder; nothing
+    // writes it until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а).
+    // A space already open and written in this process is never taken back
+    // to reading: its session read the identity (a damaged index reopens it).
+    if let Some(presumed) = presumed_opening_at(app, Path::new(path)).filter(|presumed| {
+        !layout_space_id(&presumed.vault)
+            .and_then(|id| state.spaces.get(&id))
+            .is_some_and(|open| open.root().is_some() && !open.identity_presumed())
+    }) {
+        return open_presumed(app, state, path, presumed, total);
+    }
     let vault = resolve_runtime_vault_layout(app, Path::new(path), opening)?;
     let vault_id = layout_space_id(&vault).ok_or_else(|| {
         CommandError::Internal(format!("the space at {path} has no identity"))
@@ -974,7 +1020,9 @@ fn initialize_vault(
     if let Some(result) = reuse_open_space(app, state, &space, path, total)? {
         return Ok((lease, result));
     }
-    let first_opening = space.root().is_none();
+    // A space opened for reading by its presumed identity did none of the
+    // opening's writes: the opening that reads the identity does them.
+    let first_opening = space.root().is_none() || space.identity_presumed();
     append_startup_trace(
         app,
         "initialize_vault",
@@ -1141,6 +1189,207 @@ fn initialize_vault(
     Ok((lease, opened))
 }
 
+/// A known space opened by the identity the list of spaces gives its
+/// folder, while the folder's `.mine/vault-id` is in iCloud
+/// (SPEC_VAULT_LIFECYCLE.md, П22а): its layout, its ready index open for
+/// reading, and how many elements the index holds.
+struct PresumedOpening {
+    vault: VaultLayout,
+    conn: rusqlite::Connection,
+    indexed: usize,
+}
+
+/// [`presume_opening`] with the app's list of spaces and derived stores.
+fn presumed_opening_at(app: &AppHandle, root: &Path) -> Option<PresumedOpening> {
+    let serde_json::Value::Object(cfg) = load_config(app) else {
+        return None;
+    };
+    let vaults_dir = derived_stores_dir(app)?;
+    presume_opening(&cfg, &vaults_dir, root)
+}
+
+/// Whether the folder `root` can open at once by the identity the list of
+/// spaces `cfg` gives it, with the derived stores in `vaults_dir`
+/// (SPEC_VAULT_LIFECYCLE.md, П22а). Reads nothing it would wait for and
+/// writes nothing. `None` when the opening must read the identity first, as
+/// before: the identity file is here (reading it waits for nothing), the
+/// folder has no record with an identity, the store of that identity served
+/// another folder, it has no ready index of the current schema, or the
+/// write layout is in iCloud without this Mac's copy.
+fn presume_opening(
+    cfg: &serde_json::Map<String, serde_json::Value>,
+    vaults_dir: &Path,
+    root: &Path,
+) -> Option<PresumedOpening> {
+    let base = VaultLayout::new(root.to_path_buf());
+    if !crate::storage::cloud_files::is_content_offloaded(&base.vault_id_path()) {
+        return None;
+    }
+    let vault_id = crate::space_registry::record_at(cfg, &root.to_string_lossy())?.vault_id?;
+    if !crate::space_registry::is_space_id(&vault_id) {
+        return None;
+    }
+    let derived_root = vaults_dir.join(&vault_id);
+    if !crate::space_registry::store_served(&derived_root, root) {
+        return None;
+    }
+    let vault = VaultLayout::with_derived_root(root.to_path_buf(), derived_root);
+    let write_layout = files::peek_vault_write_layout(&vault)?;
+    let vault = db::existing_selected_index(&vault.with_write_layout(write_layout)).ok()??;
+    let conn = db::open_read_only(&vault.index_db_path()).ok()?;
+    if !db::index_is_ready(&conn).ok()? {
+        return None;
+    }
+    let indexed: i64 = conn
+        .query_row("SELECT COUNT(*) FROM elements", [], |row| row.get(0))
+        .ok()?;
+    Some(PresumedOpening {
+        vault,
+        conn,
+        indexed: usize::try_from(indexed).ok()?,
+    })
+}
+
+/// Open the space at `path` for reading by its presumed identity
+/// (SPEC_VAULT_LIFECYCLE.md, П22а): publish the read-only session, ask
+/// iCloud for the identity file and settle the identity once it is read.
+/// Nothing else of the opening runs here: every step of it that writes runs
+/// when the identity is settled and the space opens the full way.
+fn open_presumed(
+    app: &AppHandle,
+    state: &AppState,
+    path: &str,
+    presumed: PresumedOpening,
+    total: Instant,
+) -> Result<(SpaceLease, VaultOpenResult), CommandError> {
+    let PresumedOpening { vault, conn, indexed } = presumed;
+    let vault_id = layout_space_id(&vault).ok_or_else(|| {
+        CommandError::Internal(format!("the space at {path} has no identity"))
+    })?;
+    let lease = state.spaces.lease(&vault_id);
+    let space = Arc::clone(lease.space());
+    let _opening = space
+        .opening
+        .lock()
+        .map_err(|_| CommandError::Internal("space opening mutex poisoned".into()))?;
+    if let Some(result) = reuse_open_space(app, state, &space, path, total)? {
+        return Ok((lease, result));
+    }
+    // The pictures and audio the index names are read through the asset
+    // protocol; allowing them is no write.
+    for (directory, what) in [
+        (vault.root(), "vault root"),
+        (&vault.thumbs_dir(), "thumbs dir"),
+        (&vault.audio_dir(), "audio dir"),
+    ] {
+        app.asset_protocol_scope()
+            .allow_directory(directory, true)
+            .map_err(|e| CommandError::Internal(format!("failed to allow {what}: {e}")))?;
+    }
+    let identity = vault.vault_id_path();
+    crate::storage::icloud_downloads::request_downloads([identity.as_path()]);
+    let opened = VaultOpenResult::opened(indexed, true, &vault);
+    space.publish_presumed(VaultState { conn, vault });
+    // The index is the last good snapshot; its pass waits for the identity.
+    state.freshness.mark_committed_snapshot_available(path);
+    state.freshness.mark_dirty(path);
+    log::info!("opened {path} for reading; its identity file is in iCloud and is settled when it arrives");
+    append_startup_trace(
+        app,
+        "initialize_vault",
+        &format!(
+            "presumed path={} indexed={} total_elapsed_ms={}",
+            path,
+            indexed,
+            total.elapsed().as_millis()
+        ),
+    );
+    append_startup_trace(app, "startup", "milestone=local_snapshot_opened");
+    if space.claim_root_watch() {
+        watch_space_root(app, Arc::clone(&space));
+    }
+    settle_identity_when_read(app, Arc::clone(&space), identity);
+    drop(_opening);
+    Ok((lease, opened))
+}
+
+/// Read the identity file of a space opened by its presumed identity,
+/// waiting for iCloud as the opening used to, on a thread of its own: the
+/// feed is open meanwhile. The read waits for the download rather than
+/// asking again and again (SPEC_CLOUD_STORAGE.md, О1). When it ends, the
+/// identity is settled at once. A read that fails, offline, is followed by
+/// the folder watch, which settles the identity once the file is here.
+fn settle_identity_when_read(app: &AppHandle, space: Arc<OpenSpace>, identity: PathBuf) {
+    let host = AppSpaceRoot(app.clone());
+    let spawned = std::thread::Builder::new()
+        .name("space-identity".into())
+        .spawn(move || {
+            if let Err(cause) = read_identity_file(&identity, CloudRead::Wait) {
+                log::info!("the identity is settled when it arrives: {cause}");
+            }
+            if space.is_closed() {
+                return;
+            }
+            if let Ok(layout) = space.layout() {
+                settle_presumed_identity(&host, &space, &layout);
+            }
+        });
+    if let Err(error) = spawned {
+        log::warn!("cannot read the identity of the space in the background: {error}");
+    }
+}
+
+/// What the folder's own identity file says of the identity a space was
+/// opened by (SPEC_VAULT_LIFECYCLE.md, П22а).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PresumedIdentity {
+    /// The file is still in iCloud, or cannot tell yet.
+    Pending,
+    /// The file names the same space, and П22 finds the folder is it.
+    Confirmed,
+    /// The folder is another space, a copy with its own identity, or none.
+    Contradicted,
+}
+
+/// Read the identity of the space `vault` presumes, without waiting for
+/// iCloud, and judge it by the rule of copy and move (П22, Д2.1, Д2.3).
+fn presumed_identity(vault: &VaultLayout, vault_id: &str) -> PresumedIdentity {
+    use crate::space_registry::{read_identity, IdentityUnreadable};
+    if crate::storage::cloud_files::is_content_offloaded(&vault.vault_id_path()) {
+        return PresumedIdentity::Pending;
+    }
+    match read_identity(vault.root(), CloudRead::NoWait) {
+        Ok(Some(found)) if found == vault_id => {
+            match identity_claim(vault.root(), vault.derived_root(), vault_id, CloudRead::NoWait) {
+                IdentityClaim::Owned | IdentityClaim::Adopted => PresumedIdentity::Confirmed,
+                IdentityClaim::Undecided { .. } => PresumedIdentity::Pending,
+                IdentityClaim::Copy { .. } => PresumedIdentity::Contradicted,
+            }
+        }
+        Err(IdentityUnreadable::InCloud { .. }) => PresumedIdentity::Pending,
+        Ok(_) | Err(IdentityUnreadable::Unreadable { .. }) => PresumedIdentity::Contradicted,
+    }
+}
+
+/// Settle the identity of `space`, opened by its presumed identity and
+/// serving `vault`: confirmed, the space opens the full way and may be
+/// written. A space whose identity is read already counts as confirmed.
+fn settle_presumed_identity(host: &impl SpaceRootHost, space: &OpenSpace, vault: &VaultLayout) -> PresumedIdentity {
+    if !space.identity_presumed() {
+        return PresumedIdentity::Confirmed;
+    }
+    match presumed_identity(vault, space.vault_id()) {
+        PresumedIdentity::Confirmed => match host.confirm_identity(space) {
+            Ok(()) => PresumedIdentity::Confirmed,
+            Err(error) => {
+                log::warn!("the space at {} stays open for reading: {error}", vault.root().display());
+                PresumedIdentity::Pending
+            }
+        },
+        other => other,
+    }
+}
+
 /// How often the open space's folder is checked for still being there.
 const SPACE_ROOT_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
 /// How often the folder of a space reported unavailable is looked for: a
@@ -1204,6 +1453,10 @@ trait SpaceRootHost {
     fn reopen_returned(&self, space: &OpenSpace, path: &str) -> Result<(), CommandError>;
     /// Tell the tabs showing `space` it is not there.
     fn announce_unavailable(&self, space: &OpenSpace, lost: &UnavailableVault);
+    /// The folder's identity file names the space `space` was opened by for
+    /// reading: open it the full way, so it may be written, and run the
+    /// pass of its opening (SPEC_VAULT_LIFECYCLE.md, П22а).
+    fn confirm_identity(&self, space: &OpenSpace) -> Result<(), CommandError>;
 }
 
 /// The running app as the host of the watch.
@@ -1253,6 +1506,20 @@ impl SpaceRootHost for AppSpaceRoot {
 
     fn reopen_returned(&self, space: &OpenSpace, path: &str) -> Result<(), CommandError> {
         self.reopen_at(space, path).map(|_| ())
+    }
+
+    fn confirm_identity(&self, space: &OpenSpace) -> Result<(), CommandError> {
+        let path = space
+            .root()
+            .ok_or(CommandError::NoVault)?
+            .to_string_lossy()
+            .into_owned();
+        let state = self.0.state::<AppState>();
+        let (lease, _) = initialize_vault(&self.0, &state, &path, SpaceOpening::Restored)?;
+        drop(lease);
+        // The tabs asked for the opening's pass while the identity was not
+        // read; it runs now.
+        start_background_sync(self.0.clone(), path).map(|_| ())
     }
 
     fn announce_unavailable(&self, space: &OpenSpace, lost: &UnavailableVault) {
@@ -1312,6 +1579,14 @@ fn check_space_root(host: &impl SpaceRootHost, space: &OpenSpace) -> RootWatch {
     let Ok(layout) = space.layout() else {
         return RootWatch::Retired;
     };
+    // The look that checks the folder settles a presumed identity too, once
+    // the file is here: no other timer asks (SPEC_VAULT_LIFECYCLE.md, П22а).
+    // A contradicted one is a folder that is not this space.
+    if space.identity_presumed()
+        && settle_presumed_identity(host, space, &layout) != PresumedIdentity::Contradicted
+    {
+        return RootWatch::Watching;
+    }
     if !crate::storage::root_guard::root_gone(&layout) {
         return RootWatch::Watching;
     }
@@ -1724,6 +1999,15 @@ fn thumbs_done_cb(app: AppHandle, path: String) -> Box<dyn FnOnce() + Send> {
 }
 
 fn start_background_sync(app: AppHandle, path: String) -> Result<bool, CommandError> {
+    // A pass writes the index: none before the identity is read (П22а).
+    if app
+        .state::<AppState>()
+        .spaces
+        .by_root(Path::new(&path))
+        .is_some_and(|space| space.identity_presumed())
+    {
+        return Ok(false);
+    }
     let write = crate::storage::source_mutation::begin_write()
         .map_err(|error| CommandError::Internal(error.to_string()))?;
     append_startup_trace(&app, "start_vault_sync", &format!("request path={path}"));
@@ -3097,6 +3381,10 @@ mod space_root_watch_tests {
                 .borrow_mut()
                 .push((space.vault_id().to_string(), lost.clone()));
         }
+
+        fn confirm_identity(&self, space: &OpenSpace) -> Result<(), CommandError> {
+            panic!("the identity of {} was read at its opening", space.vault_id());
+        }
     }
 
     /// Space A open under `host`, its folder at `dir/A`.
@@ -3339,5 +3627,334 @@ mod bound_space_tests {
 
         assert_eq!(*host.named.borrow(), [Some("Тест".to_string())]);
         assert_eq!(*host.cfg.borrow(), before);
+    }
+}
+
+#[cfg(test)]
+mod presumed_identity_tests {
+    //! SPEC_VAULT_LIFECYCLE.md, П22а: a known space whose `.mine/vault-id` is
+    //! in iCloud opens at once for reading, and nothing writes it until the
+    //! file is read.
+    use super::*;
+    use crate::commands::state::SpaceHost;
+    use crate::space_registry::{Located, LostReason};
+    use crate::storage::cloud_files::test_seam;
+    use std::collections::BTreeMap;
+    use std::time::SystemTime;
+
+    const ID: &str = "4f1c2a9e8b7d4c3fa2e1d0c9b8a7f6e5";
+    const OTHER: &str = "9a8b7c6d5e4f40312a1b0c9d8e7f6a5b";
+
+    /// A space this Mac opened before: its folder carries `ID`, the list of
+    /// spaces names the folder, and its derived store holds a ready index
+    /// and the folder as its owner.
+    struct KnownSpace {
+        _dir: tempfile::TempDir,
+        root: PathBuf,
+        vaults: PathBuf,
+        cfg: serde_json::Map<String, serde_json::Value>,
+    }
+
+    impl KnownSpace {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().join("NSFV");
+            std::fs::create_dir_all(root.join(".mine")).unwrap();
+            std::fs::write(root.join(".mine/vault-id"), format!("{ID}\n")).unwrap();
+            let root = root.canonicalize().unwrap();
+            let vaults = dir.path().join("vaults");
+            let layout = resolve_space_layout(&vaults, &root, SpaceOpening::Restored).unwrap();
+            let (_, conn, _) = db::open_vault_index(layout).unwrap();
+            db::set_index_ready(&conn, true).unwrap();
+            drop(conn);
+            let mut cfg = serde_json::Map::new();
+            crate::space_registry::record_open(&mut cfg, ID, &root.to_string_lossy(), 1);
+            Self { _dir: dir, root, vaults, cfg }
+        }
+
+        fn identity_file(&self) -> PathBuf {
+            self.root.join(".mine/vault-id")
+        }
+
+        /// iCloud takes the identity file's contents away: every read of it
+        /// is refused and counted.
+        fn evict_identity(&self) {
+            test_seam::refuse_reads_of(&self.identity_file());
+        }
+
+        fn derived_root(&self) -> PathBuf {
+            self.vaults.join(ID)
+        }
+    }
+
+    /// Every file under `root` with its length and modification time. The
+    /// shared memory file and the empty log SQLite makes beside a WAL
+    /// database for any reader, the read-only one too, hold no data and are
+    /// left out.
+    fn files_under(root: &Path) -> BTreeMap<PathBuf, (u64, SystemTime)> {
+        let mut files = BTreeMap::new();
+        let mut folders = vec![root.to_path_buf()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+                let path = entry.path();
+                let metadata = std::fs::symlink_metadata(&path).unwrap();
+                if metadata.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let name = path.to_string_lossy();
+                if name.ends_with("-shm") || (name.ends_with("-wal") && metadata.len() == 0) {
+                    continue;
+                }
+                files.insert(path, (metadata.len(), metadata.modified().unwrap()));
+            }
+        }
+        files
+    }
+
+    /// The app around the folder watch, as far as settling an identity goes:
+    /// a confirmed identity opens the space for writing, as the full opening
+    /// publishes its session.
+    struct SettleHost {
+        located: Located,
+        confirmed: std::cell::RefCell<Vec<String>>,
+        announced: std::cell::RefCell<Vec<UnavailableVault>>,
+    }
+
+    impl SettleHost {
+        fn new(located: Located) -> Self {
+            Self {
+                located,
+                confirmed: std::cell::RefCell::default(),
+                announced: std::cell::RefCell::default(),
+            }
+        }
+    }
+
+    impl SpaceRootHost for SettleHost {
+        fn locate(&self, _path: &str) -> Located {
+            self.located.clone()
+        }
+
+        fn reopen_moved(&self, _space: &OpenSpace, _from: &str, _to: &str) -> Result<(), CommandError> {
+            Ok(())
+        }
+
+        fn reopen_returned(&self, _space: &OpenSpace, _path: &str) -> Result<(), CommandError> {
+            Ok(())
+        }
+
+        fn announce_unavailable(&self, _space: &OpenSpace, lost: &UnavailableVault) {
+            self.announced.borrow_mut().push(lost.clone());
+        }
+
+        fn confirm_identity(&self, space: &OpenSpace) -> Result<(), CommandError> {
+            self.confirmed.borrow_mut().push(space.vault_id().to_string());
+            let vault = space.layout()?;
+            space.publish(
+                VaultState {
+                    conn: db::open_or_create(&vault.index_db_path()).unwrap(),
+                    vault,
+                },
+                None,
+            );
+            Ok(())
+        }
+    }
+
+    /// Open `known` the way a presumed opening does, under `host`.
+    fn open_presumed_space(host: &SpaceHost, known: &KnownSpace) -> SpaceLease {
+        let presumed = presume_opening(&known.cfg, &known.vaults, &known.root)
+            .expect("a known space whose identity is in iCloud opens by its record");
+        let lease = host.lease(ID);
+        lease.space().publish_presumed(VaultState {
+            conn: presumed.conn,
+            vault: presumed.vault,
+        });
+        lease
+    }
+
+    /// The case of NSFV on 27.11.2026: the opening waited 3.5 s for the
+    /// identity file. Now it reads the index by the identity the list of
+    /// spaces gives the folder and never reads the file, which waits.
+    #[test]
+    fn a_known_space_whose_identity_is_in_icloud_opens_for_reading_without_reading_it() {
+        let known = KnownSpace::new();
+        known.evict_identity();
+
+        let presumed = presume_opening(&known.cfg, &known.vaults, &known.root)
+            .expect("the space opens by its record");
+
+        assert_eq!(test_seam::reads_of(&known.identity_file()), 0, "the identity file was read");
+        assert_eq!(presumed.vault.derived_root(), known.derived_root().as_path());
+        assert_eq!(presumed.vault.root(), known.root.as_path());
+        assert!(db::index_is_ready(&presumed.conn).unwrap());
+        // The index is open for reading only.
+        assert!(presumed
+            .conn
+            .execute("UPDATE index_build_state SET ready = 0 WHERE singleton = 1", [])
+            .is_err());
+    }
+
+    /// П22а: until the identity file is read, the space may not be written,
+    /// background work does not take it for open, and the opening itself
+    /// wrote nothing: not the owner path, not a copy of the layout, and the
+    /// retired index generation is still there.
+    #[test]
+    fn nothing_writes_a_space_before_its_identity_is_read() {
+        let known = KnownSpace::new();
+        let retired = known.derived_root().join("indexes/schema-0-retired");
+        std::fs::create_dir_all(&retired).unwrap();
+        std::fs::write(retired.join("index.db"), b"old").unwrap();
+        known.evict_identity();
+        let before = (files_under(&known.derived_root()), files_under(&known.root));
+
+        let spaces = SpaceHost::with_manual_grace();
+        let lease = open_presumed_space(&spaces, &known);
+        let space = lease.space();
+
+        assert!(space.identity_presumed());
+        let refused = space.may_write().expect_err("a write before the identity is read");
+        assert_eq!(refused.path, known.root.to_string_lossy());
+        assert!(matches!(
+            CommandError::from(refused),
+            CommandError::SpaceIdentityInCloud { .. }
+        ));
+        assert!(!spaces.is_open_root(&known.root), "background work took the space for open");
+        // Reads go on: the tabs find the space by its folder.
+        assert!(spaces.by_root(&known.root).is_some());
+        assert_eq!(
+            (files_under(&known.derived_root()), files_under(&known.root)),
+            before,
+            "the opening wrote the derived store or the folder"
+        );
+        assert_eq!(test_seam::reads_of(&known.identity_file()), 0);
+    }
+
+    /// While the file is in iCloud the folder watch neither confirms nor
+    /// reports anything.
+    #[test]
+    fn a_look_while_the_identity_is_in_icloud_waits_for_it() {
+        let known = KnownSpace::new();
+        known.evict_identity();
+        let spaces = SpaceHost::with_manual_grace();
+        let lease = open_presumed_space(&spaces, &known);
+        let host = SettleHost::new(Located::Here { path: known.root.to_string_lossy().into_owned() });
+
+        assert_eq!(check_space_root(&host, lease.space()), RootWatch::Watching);
+        assert!(host.confirmed.borrow().is_empty());
+        assert!(host.announced.borrow().is_empty());
+        assert!(lease.space().identity_presumed());
+    }
+
+    /// П22а: the file arrived and names the space: the space opens for
+    /// writing, and background work takes it for open.
+    #[test]
+    fn once_the_identity_arrives_and_matches_the_space_may_be_written() {
+        let known = KnownSpace::new();
+        known.evict_identity();
+        let spaces = SpaceHost::with_manual_grace();
+        let lease = open_presumed_space(&spaces, &known);
+        let host = SettleHost::new(Located::Here { path: known.root.to_string_lossy().into_owned() });
+
+        test_seam::mark_downloaded(&known.identity_file());
+        assert_eq!(check_space_root(&host, lease.space()), RootWatch::Watching);
+
+        assert_eq!(*host.confirmed.borrow(), vec![ID.to_string()]);
+        assert!(lease.space().may_write().is_ok());
+        assert!(spaces.is_open_root(&known.root));
+        // The full opening reads the file now, with nothing to wait for.
+        assert!(presume_opening(&known.cfg, &known.vaults, &known.root).is_none());
+        let full = resolve_space_layout(&known.vaults, &known.root, SpaceOpening::Restored).unwrap();
+        assert_eq!(full.derived_root(), known.derived_root().as_path());
+    }
+
+    /// П22а: the file arrived and names another space. The index opened by
+    /// the presumed identity is left as it was, nothing may write it, the
+    /// folder is reported as another space (П30), and the next opening of
+    /// the folder opens the space that is there, by the rules of П22.
+    #[test]
+    fn an_identity_of_another_space_leaves_the_presumed_index_untouched() {
+        let known = KnownSpace::new();
+        known.evict_identity();
+        let spaces = SpaceHost::with_manual_grace();
+        let lease = open_presumed_space(&spaces, &known);
+        let before = files_under(&known.derived_root());
+        let host = SettleHost::new(Located::Lost {
+            path: known.root.to_string_lossy().into_owned(),
+            reason: LostReason::Replaced,
+        });
+
+        std::fs::write(known.identity_file(), format!("{OTHER}\n")).unwrap();
+        test_seam::mark_downloaded(&known.identity_file());
+        assert_eq!(check_space_root(&host, lease.space()), RootWatch::Unavailable);
+
+        assert!(host.confirmed.borrow().is_empty(), "another space's identity was confirmed");
+        assert_eq!(host.announced.borrow()[0].reason, UnavailableVaultReason::NotThisSpace);
+        assert!(lease.space().may_write().is_err());
+        assert!(!spaces.is_open_root(&known.root));
+        assert_eq!(files_under(&known.derived_root()), before, "the presumed index was written");
+        let reopened = resolve_space_layout(&known.vaults, &known.root, SpaceOpening::Restored).unwrap();
+        assert_eq!(reopened.derived_root(), known.vaults.join(OTHER).as_path());
+    }
+
+    /// П22а: without what makes the identity known in advance the opening
+    /// reads the file first, as before.
+    #[test]
+    fn an_opening_presumes_nothing_this_mac_does_not_know() {
+        // The identity file is here: reading it waits for nothing.
+        let known = KnownSpace::new();
+        assert!(presume_opening(&known.cfg, &known.vaults, &known.root).is_none());
+
+        // No record of the folder in the list of spaces.
+        let known = KnownSpace::new();
+        known.evict_identity();
+        assert!(presume_opening(&serde_json::Map::new(), &known.vaults, &known.root).is_none());
+
+        // The store of that identity last served another folder.
+        let known = KnownSpace::new();
+        known.evict_identity();
+        crate::space_registry::record_owner_path(&known.derived_root(), Path::new("/elsewhere/NSFV"));
+        assert!(presume_opening(&known.cfg, &known.vaults, &known.root).is_none());
+
+        // No ready index: building it writes.
+        let known = KnownSpace::new();
+        known.evict_identity();
+        let layout = db::existing_selected_index(&VaultLayout::with_derived_root(
+            known.root.clone(),
+            known.derived_root(),
+        ))
+        .unwrap()
+        .unwrap();
+        let conn = db::open_or_create(&layout.index_db_path()).unwrap();
+        db::set_index_ready(&conn, false).unwrap();
+        drop(conn);
+        assert!(presume_opening(&known.cfg, &known.vaults, &known.root).is_none());
+
+        // The write layout is in iCloud and this Mac has no copy of it.
+        let known = KnownSpace::new();
+        let layout_file = known.root.join(".mine/layout.json");
+        std::fs::write(&layout_file, serde_json::to_vec(&VaultWriteLayout::standard()).unwrap()).unwrap();
+        crate::storage::layout_copy::forget(&VaultLayout::with_derived_root(
+            known.root.clone(),
+            known.derived_root(),
+        ));
+        test_seam::mark_offloaded(&layout_file);
+        known.evict_identity();
+        assert!(presume_opening(&known.cfg, &known.vaults, &known.root).is_none());
+    }
+
+    /// A read of the presumed space goes on a read-only connection.
+    #[test]
+    fn the_presumed_session_reads_and_cannot_write() {
+        let known = KnownSpace::new();
+        known.evict_identity();
+        let spaces = SpaceHost::with_manual_grace();
+        let lease = open_presumed_space(&spaces, &known);
+        let session = lease.space().vault_state.lock().unwrap();
+        let conn = &session.as_ref().unwrap().conn;
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM elements", [], |row| row.get(0)).unwrap();
+        assert_eq!(count, 0);
+        assert!(conn.execute("DELETE FROM elements", []).is_err());
     }
 }

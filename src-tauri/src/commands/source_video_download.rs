@@ -3,7 +3,7 @@
 //! Each command waits for the space's lock through `tab_layout`, so none runs
 //! on the main thread (SPEC_INTEGRATION.md, «Команды записи вне главного
 //! потока»).
-use super::state::{tab_layout, AppState, CommandError};
+use super::state::{tab_layout, tab_layout_for_write, AppState, CommandError};
 use crate::source_video_download::{DownloadState, SourceVideoDownloads};
 
 #[tauri::command(async)]
@@ -15,7 +15,7 @@ pub fn start_source_video_download(
     slug: String,
     source_url: String,
 ) -> Result<(), CommandError> {
-    let vault = tab_layout(&state, &webview)?;
+    let vault = tab_layout_for_write(&state, &webview)?;
     downloads
         .start(&app, vault, slug, &source_url)
         .map_err(CommandError::Internal)

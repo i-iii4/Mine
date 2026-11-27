@@ -101,7 +101,7 @@ import {
 } from "@/lib/cloudContent";
 import { cn } from "@/lib/utils";
 import { usePreviewFileRetry } from "@/hooks/usePreviewFileRetry";
-import { mediaAssetErrorMessage } from "@/lib/mediaAssetErrors";
+import { mediaAssetErrorMessage, SPACE_IDENTITY_IN_CLOUD_TEXT } from "@/lib/mediaAssetErrors";
 import { MissingAwareImage } from "./MissingAwareImage";
 import { getDisplayTitle, getFallbackLabel, getNavigationLabel } from "@/lib/displayTitle";
 import { copyMediaAssetToClipboard, getElement, icloudDownloadProgress, prepareDeleteMediaAsset } from "@/lib/commands";
@@ -4385,6 +4385,7 @@ function TextSelectionActionBar({
 function textSelectionErrorMessage(error: unknown): string {
   if (error && typeof error === "object" && "kind" in error) {
     if (error.kind === "stale_selection") return "The note changed. Select the text again.";
+    if (error.kind === "space_identity_in_cloud") return SPACE_IDENTITY_IN_CLOUD_TEXT;
     if (error.kind === "unsupported_selection_shape") return "This selection cannot be mapped safely to the note. Select a smaller text fragment.";
     if ("message" in error && typeof error.message === "string") return error.message;
   }

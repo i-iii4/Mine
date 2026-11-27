@@ -158,6 +158,14 @@ export type CommandError = { kind: "no_vault" } |
  */
 { kind: "space_identity_unreadable"; message: { path: string } } |
 /**
+ * The space at `path` is open for reading by the identity the list of
+ * spaces gives its folder, and the folder's `.mine/vault-id` is still in
+ * iCloud: nothing writes it until the file is read
+ * (SPEC_VAULT_LIFECYCLE.md, П22а). iCloud was asked for the file when
+ * the space opened. Nothing was written.
+ */
+{ kind: "space_identity_in_cloud"; message: { path: string } } |
+/**
  * A name the user typed is refused, by the rules every typed name
  * follows or because it is taken. The message says why and is read by
  * the user under the name (05.10.2026). Nothing was written.
@@ -856,7 +864,13 @@ collections: string[]; search_match: SearchMatch | null }
  */
 export type MainViewMode = "grid" | "graph"
 
-export type MediaAssetActionError = { kind: "no_vault" } | { kind: "invalid_media_ref"; reason: string } | { kind: "media_not_found"; media_ref: string } | { kind: "unsupported_media_kind"; media_ref: string } | { kind: "name_taken"; target: string } | { kind: "invalid_filename"; reason: string } | { kind: "clipboard_unsupported"; media_ref: string } |
+export type MediaAssetActionError = { kind: "no_vault" } |
+/**
+ * The space's identity file is still in iCloud: it is open for reading
+ * only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+ * was written.
+ */
+{ kind: "space_identity_in_cloud"; path: string } | { kind: "invalid_media_ref"; reason: string } | { kind: "media_not_found"; media_ref: string } | { kind: "unsupported_media_kind"; media_ref: string } | { kind: "name_taken"; target: string } | { kind: "invalid_filename"; reason: string } | { kind: "clipboard_unsupported"; media_ref: string } |
 /**
  * The target collection has no page; nothing was written
  * (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).
@@ -1394,7 +1408,13 @@ export type MenuWidgetAction =
  */
 export type MenuWidthRole = "action" | "search"
 
-export type MergeElementsError = { kind: "no_vault" } | { kind: "too_few_elements" } | { kind: "duplicate_slug"; slug: string } | { kind: "element_not_found"; slug: string } | { kind: "element_not_mergeable"; slug: string; frontmatter_type: string } | { kind: "invalid_slug"; slug: string; reason: string } | { kind: "reference_rewrite_failed"; path: string; message: string } |
+export type MergeElementsError = { kind: "no_vault" } |
+/**
+ * The space's identity file is still in iCloud: it is open for reading
+ * only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+ * was written.
+ */
+{ kind: "space_identity_in_cloud"; path: string } | { kind: "too_few_elements" } | { kind: "duplicate_slug"; slug: string } | { kind: "element_not_found"; slug: string } | { kind: "element_not_mergeable"; slug: string; frontmatter_type: string } | { kind: "invalid_slug"; slug: string; reason: string } | { kind: "reference_rewrite_failed"; path: string; message: string } |
 /**
  * An element or a linking note changed on disk after the merge read it.
  * Nothing was merged, written or deleted (`SPEC_AUDIT_FIXES.md`, Ф2).
@@ -1624,6 +1644,12 @@ export type NoteSaveError =
  * The tab shows no space.
  */
 { kind: "no_vault" } |
+/**
+ * The space's identity file is still in iCloud: it is open for reading
+ * only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+ * was written.
+ */
+{ kind: "space_identity_in_cloud"; path: string } |
 /**
  * The body on disk is not the base of the edits: the note changed
  * outside this session (Л4.3). The body on disk and its hash come back.
@@ -1964,7 +1990,13 @@ export type RemoveMediaAssetFromElementParams = { media_ref: string; source_slug
  */
 occurrence_index: number | null }
 
-export type RenameElementError = { kind: "no_vault" } | { kind: "element_not_found"; slug: string } | { kind: "invalid_filename"; reason: string } | { kind: "name_taken"; requested: string } | { kind: "internal"; message: string }
+export type RenameElementError = { kind: "no_vault" } |
+/**
+ * The space's identity file is still in iCloud: it is open for reading
+ * only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+ * was written.
+ */
+{ kind: "space_identity_in_cloud"; path: string } | { kind: "element_not_found"; slug: string } | { kind: "invalid_filename"; reason: string } | { kind: "name_taken"; requested: string } | { kind: "internal"; message: string }
 
 export type RenameElementResult = { old_slug: string; new_slug: string }
 
@@ -2339,6 +2371,12 @@ export type TaskToggleError =
  */
 { kind: "no_vault" } |
 /**
+ * The space's identity file is still in iCloud: it is open for reading
+ * only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+ * was written.
+ */
+{ kind: "space_identity_in_cloud"; path: string } |
+/**
  * The body is not the one the reader saw: the note changed after it
  * was read.
  */
@@ -2373,7 +2411,13 @@ export type TaxonomySnapshot = { generation: ProjectionRevision; tags: TagCount[
  */
 memberships: ElementCollection[] }
 
-export type TextSelectionExtractError = { kind: "no_vault" } | { kind: "source_not_found"; source_slug: string } | { kind: "source_not_article"; source_slug: string; frontmatter_type: string } | { kind: "empty_selection" } | { kind: "stale_selection" } | { kind: "unsupported_selection_shape"; reason: string } | { kind: "unsafe_source_patch"; reason: string } | { kind: "invalid_collection_ref"; reason: string } |
+export type TextSelectionExtractError = { kind: "no_vault" } |
+/**
+ * The space's identity file is still in iCloud: it is open for reading
+ * only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+ * was written.
+ */
+{ kind: "space_identity_in_cloud"; path: string } | { kind: "source_not_found"; source_slug: string } | { kind: "source_not_article"; source_slug: string; frontmatter_type: string } | { kind: "empty_selection" } | { kind: "stale_selection" } | { kind: "unsupported_selection_shape"; reason: string } | { kind: "unsafe_source_patch"; reason: string } | { kind: "invalid_collection_ref"; reason: string } |
 /**
  * The target collection has no page; nothing was written, neither the
  * new element nor the source article (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).
@@ -2509,6 +2553,12 @@ unanswered: boolean }
  * Why a conflict was not listed or resolved (ВК12).
  */
 export type VaultConflictError = { kind: "no_vault" } |
+/**
+ * The space's identity file is still in iCloud: it is open for reading
+ * only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+ * was written.
+ */
+{ kind: "space_identity_in_cloud"; path: string } |
 /**
  * The path is not a note of the space.
  */

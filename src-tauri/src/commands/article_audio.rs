@@ -8,7 +8,7 @@ use crate::commands::article_audio_desktop::{
     ensure_desktop_article_audio_config, generate_desktop_article_audio,
     resolve_article_audio_helper_path,
 };
-use crate::commands::state::{tab_layout, AppState, CommandError};
+use crate::commands::state::{tab_layout, tab_layout_for_write, AppState, CommandError};
 use crate::util::now_iso8601;
 use crate::domain::vault::validate_slug;
 use crate::storage::article_audio::{self, ArticleAudioState};
@@ -40,7 +40,7 @@ pub async fn generate_article_audio(
     slug: String,
 ) -> Result<ArticleAudioState, CommandError> {
     validate_slug(&slug).map_err(|e| CommandError::Internal(e.to_string()))?;
-    let vault = tab_layout(&state, &webview)?;
+    let vault = tab_layout_for_write(&state, &webview)?;
     let event_vault = vault.clone();
     let helper_path = resolve_article_audio_helper_path(&app)?;
     let desktop_config = ensure_desktop_article_audio_config(&app)?;
@@ -68,7 +68,7 @@ pub fn delete_article_audio(
     let _write = crate::storage::source_mutation::begin_write()
         .map_err(|error| CommandError::Internal(error.to_string()))?;
     validate_slug(&slug).map_err(|e| CommandError::Internal(e.to_string()))?;
-    let vault = tab_layout(&state, &webview)?;
+    let vault = tab_layout_for_write(&state, &webview)?;
     let removed = article_audio::delete_all_artifacts(&vault, &slug)?;
     if removed {
         emit_audio_updated(&app, &vault, &slug);
@@ -86,7 +86,7 @@ pub fn set_article_audio_position(
     completed: bool,
 ) -> Result<(), CommandError> {
     validate_slug(&slug).map_err(|e| CommandError::Internal(e.to_string()))?;
-    let vault = tab_layout(&state, &webview)?;
+    let vault = tab_layout_for_write(&state, &webview)?;
     let completed_at = completed.then(now_iso8601);
     let next_state = article_audio::update_playback_position(
         &vault,

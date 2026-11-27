@@ -144,7 +144,7 @@ fn create_channel_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async)]
 pub fn create_channel(webview: tauri::Webview, state: State<'_, AppState>, tag: String) -> Result<super::effects::Changed<ChannelDto>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = create_channel_unannounced(webview, state, tag);
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }
@@ -185,7 +185,7 @@ fn create_untitled_channel_unannounced(webview: tauri::Webview, state: State<'_,
 /// then the other tabs of the space hear of it, as after `create_channel`.
 #[tauri::command(async)]
 pub fn create_untitled_channel(webview: tauri::Webview, state: State<'_, AppState>) -> Result<super::effects::Changed<ChannelDto>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = create_untitled_channel_unannounced(webview, state);
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }
@@ -310,7 +310,7 @@ fn rename_channel_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn rename_channel(webview: tauri::Webview, state: State<'_, AppState>, old_tag: String, new_tag: String) -> Result<super::effects::Changed<ChannelDto>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let renamed_from = old_tag.clone();
     let outcome = rename_channel_unannounced(webview, state, old_tag, new_tag);
     outcome.map(|renamed| {
@@ -876,7 +876,7 @@ fn delete_channel_unannounced(webview: tauri::Webview, state: State<'_, AppState
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async)]
 pub fn delete_channel(webview: tauri::Webview, state: State<'_, AppState>, tag: String) -> Result<super::effects::Changed<CollectionDeleted>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = delete_channel_unannounced(webview, state, tag);
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }

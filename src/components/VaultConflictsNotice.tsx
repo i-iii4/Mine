@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listenPage } from "@/lib/pageEvents";
+import { SPACE_IDENTITY_IN_CLOUD_TEXT } from "@/lib/mediaAssetErrors";
 import {
   listVaultConflictPaths,
   listVaultConflicts,
@@ -103,6 +104,8 @@ export function conflictErrorText(error: VaultConflictError, name: string): stri
   switch (error.kind) {
     case "no_vault":
       return "No space is open.";
+    case "space_identity_in_cloud":
+      return SPACE_IDENTITY_IN_CLOUD_TEXT;
     case "invalid_path":
       return `Mine cannot use the path “${error.path}”.`;
     case "not_pending":

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_SPACE_OPEN_TEXT, mediaAssetErrorMessage } from "./mediaAssetErrors";
+import { NO_SPACE_OPEN_TEXT, SPACE_IDENTITY_IN_CLOUD_TEXT, mediaAssetErrorMessage } from "./mediaAssetErrors";
 
 // A refused action on a media file speaks the words of the dictionary
 // (DESIGN_SYSTEM.md, «Словарь сущностей»; SPEC_DEEP_AUDIT.md, Е6.15).
@@ -7,6 +7,15 @@ describe("mediaAssetErrorMessage", () => {
   it("names a space, not a vault, when none is open", () => {
     expect(mediaAssetErrorMessage({ kind: "no_vault" })).toBe(NO_SPACE_OPEN_TEXT);
     expect(NO_SPACE_OPEN_TEXT).toBe("No space is open.");
+  });
+
+  // SPEC_VAULT_LIFECYCLE.md, П22а: the words the clipper says for the same
+  // file (SPEC_CLIPPER.md, К1).
+  it("says the space is still coming down while its identity file is in iCloud", () => {
+    expect(mediaAssetErrorMessage({ kind: "space_identity_in_cloud", path: "/Spaces/NSFV" })).toBe(
+      SPACE_IDENTITY_IN_CLOUD_TEXT,
+    );
+    expect(SPACE_IDENTITY_IN_CLOUD_TEXT).toBe("This space is still downloading from iCloud. Try again in a moment.");
   });
 
   it("carries what the refusal names", () => {

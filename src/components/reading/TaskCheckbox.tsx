@@ -10,6 +10,7 @@ import {
 import { activeNoteDownload, watchNoteDownload, type NoteDownloadWatch } from "@/lib/noteDownloads";
 import type { IndexedElement, TaskToggleError } from "@/types";
 import { cn } from "@/lib/utils";
+import { SPACE_IDENTITY_IN_CLOUD_TEXT } from "@/lib/mediaAssetErrors";
 
 /** The lines a failed toggle says (Ч12.3, the table of errors). The words
  *  are a proposal the user approves, like the texts of windows. */
@@ -45,6 +46,8 @@ export function taskToggleErrorLine(error: TaskToggleError): string {
       return TASK_NOTE_GONE;
     case "no_vault":
       return NO_SPACE_FOR_TASK;
+    case "space_identity_in_cloud":
+      return SPACE_IDENTITY_IN_CLOUD_TEXT;
     case "internal":
       return error.message;
   }

@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import type { LightElement } from "@/types";
 import { ElementReferenceRow } from "./ElementReferenceRow";
 import type { MicroPreviewModel } from "./MicroPreviewThumbnail";
+import { SPACE_IDENTITY_IN_CLOUD_TEXT } from "@/lib/mediaAssetErrors";
 
 interface MergeElementsDialogProps {
   open: boolean;
@@ -201,6 +202,7 @@ function mergeErrorMessage(error: unknown): string {
     if (kind === "duplicate_slug") return "The merge list contains the same element twice.";
     if (kind === "element_not_found") return "One of the selected elements no longer exists.";
     if (kind === "element_not_mergeable") return "Collections cannot be merged.";
+    if (kind === "space_identity_in_cloud") return SPACE_IDENTITY_IN_CLOUD_TEXT;
     if (kind === "source_changed") {
       return "An element changed outside Mine while merging. Nothing was merged; try again.";
     }

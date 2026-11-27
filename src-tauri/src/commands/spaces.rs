@@ -23,6 +23,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+pub use crate::space_registry::IdentityInCloud;
+
 /// The one owner of an open space in this process.
 pub struct OpenSpace {
     vault_id: String,
@@ -51,6 +53,12 @@ pub struct OpenSpace {
     /// (SPEC_TABS.md, В7).
     synced: AtomicBool,
     closed: AtomicBool,
+    /// The session was opened for reading by the identity the list of
+    /// spaces gives this folder, and the folder's own `.mine/vault-id` has
+    /// not been read yet (SPEC_VAULT_LIFECYCLE.md, П22а). The one state
+    /// every write asks: nothing writes the derived store or the folder
+    /// while it is set.
+    identity_presumed: AtomicBool,
 }
 
 impl OpenSpace {
@@ -65,6 +73,7 @@ impl OpenSpace {
             root_watch_started: AtomicBool::new(false),
             synced: AtomicBool::new(false),
             closed: AtomicBool::new(false),
+            identity_presumed: AtomicBool::new(false),
         }
     }
 
@@ -121,9 +130,50 @@ impl OpenSpace {
         self.synced.store(true, Ordering::SeqCst);
     }
 
+    /// Whether the session serves the folder by the identity the list of
+    /// spaces gives it, its own `.mine/vault-id` not read yet (П22а).
+    pub fn identity_presumed(&self) -> bool {
+        self.identity_presumed.load(Ordering::SeqCst)
+    }
+
+    /// `Ok` when this space may be written: its identity was read from its
+    /// folder in this opening (SPEC_VAULT_LIFECYCLE.md, П22а).
+    ///
+    /// # Errors
+    ///
+    /// [`IdentityInCloud`] while the session serves the folder by the
+    /// identity the list of spaces gives it.
+    pub fn may_write(&self) -> Result<(), IdentityInCloud> {
+        if !self.identity_presumed() {
+            return Ok(());
+        }
+        Err(IdentityInCloud {
+            path: self
+                .root()
+                .map(|root| root.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        })
+    }
+
     /// Publish a session, replacing the previous one and its watcher. The
     /// old session and watcher are dropped after the locks are released.
+    /// The session read its folder's identity: the space may be written
+    /// once it is in place (П22а).
     pub(crate) fn publish(&self, session: VaultState, watcher: Option<VaultWatcher>) {
+        self.replace_session(session, watcher);
+        self.identity_presumed.store(false, Ordering::SeqCst);
+    }
+
+    /// Publish a session opened for reading only, by the identity the list
+    /// of spaces gives the folder (П22а). Nothing may write the space from
+    /// before the session is visible until [`Self::publish`] replaces it,
+    /// and it has no watcher: the watcher writes the index.
+    pub(crate) fn publish_presumed(&self, session: VaultState) {
+        self.identity_presumed.store(true, Ordering::SeqCst);
+        self.replace_session(session, None);
+    }
+
+    fn replace_session(&self, session: VaultState, watcher: Option<VaultWatcher>) {
         let publication = lock(&self.publication);
         let root = session.vault.root().to_path_buf();
         let (old_session, old_watcher) = {
@@ -241,10 +291,13 @@ impl SpaceHost {
             .find(|space| space.root().as_deref() == Some(root))
     }
 
-    /// Whether any open space serves `root`. Background work for a folder
-    /// no open space serves any more stops.
+    /// Whether an open space serves `root` and may be written there.
+    /// Background work for a folder no open space serves any more stops
+    /// (SPEC_TABS.md, В14), and so does the work for a space whose identity
+    /// is not read yet: it starts once the identity is (SPEC_VAULT_LIFECYCLE.md,
+    /// П22а).
     pub fn is_open_root(&self, root: &Path) -> bool {
-        self.by_root(root).is_some()
+        self.by_root(root).is_some_and(|space| !space.identity_presumed())
     }
 
     /// Every open space.

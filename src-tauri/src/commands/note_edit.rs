@@ -129,7 +129,7 @@ pub async fn save_note_body(
     state: State<'_, AppState>,
     params: SaveNoteBodyParams,
 ) -> Result<SavedNoteBody, NoteSaveError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = save_note_body_unannounced(&webview, &app, &state, params).await;
     if outcome.as_ref().is_ok_and(|saved| !saved.unchanged) {
         announcing.send(Vec::new());

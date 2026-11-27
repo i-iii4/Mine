@@ -86,7 +86,7 @@ import type {
 } from "@/types";
 import { noteOwnFeedChange, noteOwnFeedChangeFailed } from "./feedChanges";
 import { createSelectionStamps } from "./spaceSelection";
-import { NO_SPACE_OPEN_TEXT } from "./mediaAssetErrors";
+import { NO_SPACE_OPEN_TEXT, SPACE_IDENTITY_IN_CLOUD_TEXT } from "./mediaAssetErrors";
 
 function isCommandError(error: unknown): error is CommandError {
   if (!error || typeof error !== "object" || !("kind" in error)) return false;
@@ -154,6 +154,8 @@ function commandErrorMessage(error: CommandError): string {
       return `“${noteName(error.message.path)}” changed outside Mine; nothing was changed. Try again.`;
     case "frontmatter_not_writable":
       return `The properties of “${noteName(error.message.path)}” are written in a form Mine cannot edit in place; nothing was changed.`;
+    case "space_identity_in_cloud":
+      return SPACE_IDENTITY_IN_CLOUD_TEXT;
     case "space_identity_unreadable":
       return `Mine cannot read the identity file of “${noteName(error.message.path)}”, so it did not open the space and changed nothing. Check access to the folder, or wait until iCloud downloads it.`;
     case "collection_not_found":

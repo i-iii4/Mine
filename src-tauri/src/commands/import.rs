@@ -111,7 +111,7 @@ fn import_arena_channels_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async)]
 pub fn import_arena_channels(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, channels: Vec<ImportChannelRequest>) -> Result<Vec<importer::ImportChannelResult>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = import_arena_channels_unannounced(webview, app, state, channels);
     if outcome.is_ok() {
         announcing.send(Vec::new());

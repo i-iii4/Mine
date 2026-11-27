@@ -64,6 +64,8 @@ pub fn dismiss_cloud_recommendation(
     state: State<'_, AppState>,
     never_show_again: bool,
 ) -> Result<(), CommandError> {
+    // The dismissal goes to the space's journal (SPEC_VAULT_LIFECYCLE.md, П22а).
+    crate::commands::state::tab_space(&state, &webview)?.may_write()?;
     let root = derived_root(&webview, &state)?;
     cloud_waits::dismiss(&root)
         .map_err(|error| CommandError::Internal(format!("failed to dismiss: {error:#}")))?;

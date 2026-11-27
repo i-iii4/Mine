@@ -53,7 +53,7 @@ pub async fn move_collection(
     tag: String,
     after: Option<String>,
 ) -> Result<(), CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let space = crate::commands::state::tab_space(&app.state::<AppState>(), &webview)?;
     let worker_app = app.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {

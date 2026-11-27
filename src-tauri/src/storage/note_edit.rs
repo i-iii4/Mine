@@ -72,6 +72,11 @@ pub enum NoteSaveError {
     /// The tab shows no space.
     #[error("no space is open")]
     NoVault,
+    /// The space's identity file is still in iCloud: it is open for reading
+    /// only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+    /// was written.
+    #[error("the identity of the space at {path} is still in iCloud; nothing was changed")]
+    SpaceIdentityInCloud { path: String },
     /// The body on disk is not the base of the edits: the note changed
     /// outside this session (Л4.3). The body on disk and its hash come back.
     #[error("the body of '{source_slug}' on disk is not the one the edits started from; nothing was written")]
@@ -101,6 +106,12 @@ pub enum NoteSaveError {
     NotAnElement { source_slug: String },
     #[error("{message}")]
     Internal { message: String },
+}
+
+impl From<crate::space_registry::IdentityInCloud> for NoteSaveError {
+    fn from(error: crate::space_registry::IdentityInCloud) -> Self {
+        Self::SpaceIdentityInCloud { path: error.path }
+    }
 }
 
 impl NoteSaveError {

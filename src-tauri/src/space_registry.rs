@@ -107,6 +107,16 @@ pub enum IdentityUnreadable {
     Unreadable { path: PathBuf, reason: String },
 }
 
+/// A write refused because the open space took its identity from the list
+/// of spaces and has not read the folder's `.mine/vault-id` yet: its contents
+/// are in iCloud (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing was written.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("the identity of the space at {path} is still in iCloud; nothing was changed")]
+pub struct IdentityInCloud {
+    /// The folder of the space.
+    pub path: String,
+}
+
 /// The identity `folder` carries: `None` only when it has no identity file
 /// (or an empty one). The current `.mine` file decides before the legacy
 /// `.arena` one.

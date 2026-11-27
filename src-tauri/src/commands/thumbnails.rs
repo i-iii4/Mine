@@ -134,6 +134,8 @@ pub fn save_thumb(
 
     let vault = {
         let space = state.space_for(webview.label()).ok_or(CommandError::NoVault)?;
+        // A picture from the page goes into the derived store (П22а).
+        space.may_write()?;
         let vault_state = space
             .vault_state
             .lock()
@@ -333,6 +335,8 @@ pub fn save_tile_poster(
 
     let vault = {
         let space = state.space_for(webview.label()).ok_or(CommandError::NoVault)?;
+        // A picture from the page goes into the derived store (П22а).
+        space.may_write()?;
         let vault_state = space
             .vault_state
             .lock()

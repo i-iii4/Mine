@@ -276,6 +276,20 @@ fn search_page(
     let state = app.state::<AppState>();
     let sessions = &state.search;
     let owned = current_read_owner(app, vault)?;
+    // A space whose identity is not read yet is searched on a read-only
+    // connection, never on the search connection, which adds the derived
+    // search rows it lacks (SPEC_VAULT_LIFECYCLE.md, П22а).
+    if state.spaces.by_root(owned.root()).is_some_and(|space| space.identity_presumed()) {
+        return read_owned_search_projection(app, vault, |conn| {
+            search_projection::read_search_snapshot(
+                conn,
+                page.current_tag.as_deref(),
+                &page.query,
+                page.limit,
+                page.cursor.as_ref(),
+            )
+        });
+    }
     let index = owned.index_db_path();
     sessions.prune(
         |path| {

@@ -99,6 +99,11 @@ pub enum ConflictChoice {
 pub enum VaultConflictError {
     #[error("no space is open")]
     NoVault,
+    /// The space's identity file is still in iCloud: it is open for reading
+    /// only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+    /// was written.
+    #[error("the identity of the space at {path} is still in iCloud; nothing was changed")]
+    SpaceIdentityInCloud { path: String },
     /// The path is not a note of the space.
     #[error("Mine cannot use the path {path}")]
     InvalidPath { path: String },
@@ -119,6 +124,12 @@ pub enum VaultConflictError {
     TrashFailed { paths: Vec<String> },
     #[error("{message}")]
     Internal { message: String },
+}
+
+impl From<crate::space_registry::IdentityInCloud> for VaultConflictError {
+    fn from(error: crate::space_registry::IdentityInCloud) -> Self {
+        Self::SpaceIdentityInCloud { path: error.path }
+    }
 }
 
 impl From<anyhow::Error> for VaultConflictError {

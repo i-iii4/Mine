@@ -39,7 +39,7 @@ fn add_tag_unannounced(webview: tauri::Webview, state: State<'_, AppState>, slug
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async)]
 pub fn add_tag(webview: tauri::Webview, state: State<'_, AppState>, slug: String, tag: String) -> Result<super::effects::Changed<()>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = add_tag_unannounced(webview, state, slug, tag);
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }
@@ -69,7 +69,7 @@ fn remove_tag_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async)]
 pub fn remove_tag(webview: tauri::Webview, state: State<'_, AppState>, slug: String, tag: String) -> Result<super::effects::Changed<()>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = remove_tag_unannounced(webview, state, slug, tag);
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }
@@ -128,7 +128,7 @@ pub fn set_elements_membership(
     tag: String,
     connected: bool,
 ) -> Result<super::effects::Changed<()>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = set_elements_membership_unannounced(webview, state, slugs, tag, connected);
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }

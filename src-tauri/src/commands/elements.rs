@@ -255,6 +255,11 @@ pub struct DeleteMediaAssetPlan {
 pub enum RenameElementError {
     #[error("no vault selected")]
     NoVault,
+    /// The space's identity file is still in iCloud: it is open for reading
+    /// only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+    /// was written.
+    #[error("the identity of the space at {path} is still in iCloud; nothing was changed")]
+    SpaceIdentityInCloud { path: String },
 
     #[error("element '{slug}' not found")]
     ElementNotFound { slug: String },
@@ -269,11 +274,22 @@ pub enum RenameElementError {
     Internal { message: String },
 }
 
+impl From<crate::space_registry::IdentityInCloud> for RenameElementError {
+    fn from(error: crate::space_registry::IdentityInCloud) -> Self {
+        Self::SpaceIdentityInCloud { path: error.path }
+    }
+}
+
 #[derive(Debug, Error, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MediaAssetActionError {
     #[error("no vault selected")]
     NoVault,
+    /// The space's identity file is still in iCloud: it is open for reading
+    /// only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+    /// was written.
+    #[error("the identity of the space at {path} is still in iCloud; nothing was changed")]
+    SpaceIdentityInCloud { path: String },
 
     #[error("invalid media reference: {reason}")]
     InvalidMediaRef { reason: String },
@@ -303,11 +319,22 @@ pub enum MediaAssetActionError {
     Internal { message: String },
 }
 
+impl From<crate::space_registry::IdentityInCloud> for MediaAssetActionError {
+    fn from(error: crate::space_registry::IdentityInCloud) -> Self {
+        Self::SpaceIdentityInCloud { path: error.path }
+    }
+}
+
 #[derive(Debug, Error, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TextSelectionExtractError {
     #[error("no vault selected")]
     NoVault,
+    /// The space's identity file is still in iCloud: it is open for reading
+    /// only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+    /// was written.
+    #[error("the identity of the space at {path} is still in iCloud; nothing was changed")]
+    SpaceIdentityInCloud { path: String },
 
     #[error("source element '{source_slug}' not found")]
     SourceNotFound { source_slug: String },
@@ -342,11 +369,22 @@ pub enum TextSelectionExtractError {
     Internal { message: String },
 }
 
+impl From<crate::space_registry::IdentityInCloud> for TextSelectionExtractError {
+    fn from(error: crate::space_registry::IdentityInCloud) -> Self {
+        Self::SpaceIdentityInCloud { path: error.path }
+    }
+}
+
 #[derive(Debug, Error, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MergeElementsError {
     #[error("no vault selected")]
     NoVault,
+    /// The space's identity file is still in iCloud: it is open for reading
+    /// only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
+    /// was written.
+    #[error("the identity of the space at {path} is still in iCloud; nothing was changed")]
+    SpaceIdentityInCloud { path: String },
 
     #[error("at least two elements are required")]
     TooFewElements,
@@ -373,6 +411,12 @@ pub enum MergeElementsError {
 
     #[error("{message}")]
     Internal { message: String },
+}
+
+impl From<crate::space_registry::IdentityInCloud> for MergeElementsError {
+    fn from(error: crate::space_registry::IdentityInCloud) -> Self {
+        Self::SpaceIdentityInCloud { path: error.path }
+    }
 }
 
 /// `thumb:updated` for an element whose preview a command made, also the
@@ -563,7 +607,10 @@ pub async fn get_element(
         }
         // A slug a tab kept from before the folder of elements moved names
         // the element in its new place (SPEC_ELEMENT_NAMING.md, ЭН5.4).
-        let layout = files::load_vault_write_layout(&vault).unwrap_or_else(|_| vault.write_layout().clone());
+        // Looked at without keeping a copy of it: a read writes nothing,
+        // and a space whose identity is not read yet may not be written
+        // (SPEC_VAULT_LIFECYCLE.md, П22а).
+        let layout = files::peek_vault_write_layout(&vault).unwrap_or_else(|| vault.write_layout().clone());
         let Some(moved) = mine_core::legacy_names::moved_element_slug(&slug, &layout, |path| {
             std::fs::symlink_metadata(vault.root().join(path)).is_ok()
         }) else {
@@ -643,7 +690,7 @@ fn create_element_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn create_element(webview: tauri::Webview, state: State<'_, AppState>, params: CreateElementParams) -> Result<super::effects::Changed<IndexedElement>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = create_element_unannounced(webview, state, params);
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }
@@ -805,7 +852,7 @@ async fn create_media_asset_element_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn create_media_asset_element(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: CreateMediaAssetElementParams) -> Result<super::effects::Changed<IndexedElement>, MediaAssetActionError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = create_media_asset_element_unannounced(webview, app, state, params).await;
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }
@@ -848,7 +895,7 @@ fn rename_media_asset_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn rename_media_asset(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: RenameMediaAssetParams) -> Result<super::effects::Changed<MediaAssetMutationResult>, MediaAssetActionError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     // The notes that name the file are found while the command runs: every
     // session of the space writes its edits first (SPEC_EDITING.md, Л4.7).
     let sessions = SessionFlush::space(&webview);
@@ -916,7 +963,7 @@ fn delete_media_asset_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn delete_media_asset(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, media_ref: String) -> Result<super::effects::Changed<MediaAssetMutationResult>, MediaAssetActionError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     // The notes that name the file are found while the command runs: every
     // session of the space writes its edits first (SPEC_EDITING.md, Л4.7).
     let sessions = SessionFlush::space(&webview);
@@ -976,7 +1023,7 @@ fn remove_media_asset_from_element_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn remove_media_asset_from_element(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: RemoveMediaAssetFromElementParams) -> Result<super::effects::Changed<MediaAssetMutationResult>, MediaAssetActionError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     // SPEC_EDITING.md, Л4.7.
     let sessions = SessionFlush::notes(&webview, vec![params.source_slug.clone()]);
     let outcome = remove_media_asset_from_element_unannounced(webview, app, state, params);
@@ -1023,7 +1070,7 @@ fn delete_source_video_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn delete_source_video(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, slug: String) -> Result<super::effects::Changed<MediaAssetMutationResult>, MediaAssetActionError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let outcome = delete_source_video_unannounced(webview, app, state, slug);
     outcome.map(|value| announcing.answer(value, Vec::new()))
 }
@@ -1267,7 +1314,7 @@ async fn extract_text_selection_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn extract_text_selection(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: ExtractTextSelectionParams) -> Result<super::effects::Changed<IndexedElement>, TextSelectionExtractError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     // The source note is written: its edit sessions write theirs first
     // (SPEC_EDITING.md, Л4.7).
     let sessions = SessionFlush::notes_async(&webview, vec![params.source_slug.clone()]).await;
@@ -1352,7 +1399,7 @@ async fn delete_text_selection_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn delete_text_selection(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: DeleteTextSelectionParams) -> Result<super::effects::Changed<IndexedElement>, TextSelectionExtractError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     // SPEC_EDITING.md, Л4.7.
     let sessions = SessionFlush::notes_async(&webview, vec![params.source_slug.clone()]).await;
     let outcome = delete_text_selection_unannounced(webview, app, state, params).await;
@@ -1408,7 +1455,7 @@ async fn toggle_task_item_unannounced(
 /// other tabs of the space hear of the change (SPEC_TABS.md, В15).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn toggle_task_item(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, params: ToggleTaskItemParams) -> Result<super::effects::Changed<IndexedElement>, TaskToggleError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     // A session editing the note in another tab writes its edits first; the
     // reader's body hash then tells whether the task is still the one it saw
     // (SPEC_EDITING.md, Л4.7).
@@ -1880,7 +1927,7 @@ fn rename_element_file_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn rename_element_file(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, old_slug: String, new_stem: String) -> Result<super::effects::Changed<RenameElementResult>, RenameElementError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     // The rename rewrites the links of notes it finds while it runs: every
     // session of the space writes its edits first (SPEC_EDITING.md, Л4.7,
     // Л10.3).
@@ -1974,7 +2021,7 @@ fn delete_element_unannounced(
 /// no other (SPEC_DEEP_AUDIT.md, Е1.12).
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn delete_element(webview: tauri::Webview, state: State<'_, AppState>, slug: String, delete_unused_media: Option<bool>, offered_media: Option<Vec<String>>) -> Result<super::effects::Changed<DeleteElementOutcome>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     // The element goes to the Trash with its edits written (SPEC_EDITING.md,
     // Л4.7).
     let sessions = SessionFlush::notes(&webview, vec![slug.clone()]);
@@ -2068,7 +2115,7 @@ pub async fn delete_elements(
     delete_unused_media: bool,
     offered_media: Option<Vec<String>>,
 ) -> Result<super::effects::Changed<DeleteElementsOutcome>, CommandError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     // SPEC_EDITING.md, Л4.7.
     let sessions = SessionFlush::notes_async(&webview, slugs.clone()).await;
     let outcome =
@@ -2300,7 +2347,7 @@ fn merge_elements_unannounced(
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn merge_elements(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, ordered_slugs: Vec<String>) -> Result<super::effects::Changed<MergeElementsResult>, MergeElementsError> {
-    let announcing = super::effects::ChangeNews::before(&webview);
+    let announcing = super::effects::ChangeNews::before(&webview)?;
     let mut timing = MergeTiming::default();
     // A merge rewrites the links of notes it finds while it runs: every
     // session of the space writes its edits first (SPEC_EDITING.md, Л4.7).

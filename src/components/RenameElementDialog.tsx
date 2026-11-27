@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogCancel, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { MODAL_ERROR_CLASS } from "@/components/ui/modal-window";
+import { SPACE_IDENTITY_IN_CLOUD_TEXT } from "@/lib/mediaAssetErrors";
 
 interface RenameElementDialogProps {
   open: boolean;
@@ -23,6 +24,8 @@ export function renameErrorMessage(error: RenameElementError): string {
       return `Element "${error.slug}" no longer exists.`;
     case "no_vault":
       return "No space is currently open.";
+    case "space_identity_in_cloud":
+      return SPACE_IDENTITY_IN_CLOUD_TEXT;
     case "internal":
       return error.message;
   }

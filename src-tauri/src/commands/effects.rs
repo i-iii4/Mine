@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager, Webview};
 
 use super::space_events;
 use super::spaces::TabRegistry;
-use super::state::{AppState, OpenSpace};
+use super::state::{AppState, IdentityInCloud, OpenSpace};
 use crate::storage::feed_changes::{FeedRecording, FeedWrites};
 
 /// What a command does to the space it acts on. The list is held to the
@@ -360,20 +360,32 @@ pub struct ChangeNews {
 impl ChangeNews {
     /// Note the space the tab `webview` shows, before its command runs, and
     /// begin hearing which element rows the index writes.
-    pub fn before(webview: &Webview) -> Self {
+    ///
+    /// Every command of a tab that changes the sources of a space begins
+    /// here, so here the change is refused while the space's identity is not
+    /// read yet (SPEC_VAULT_LIFECYCLE.md, П22а): nothing has been written.
+    ///
+    /// # Errors
+    ///
+    /// [`IdentityInCloud`] while the tab's space is open by the identity the
+    /// list of spaces gives its folder.
+    pub fn before(webview: &Webview) -> Result<Self, IdentityInCloud> {
         let app = webview.app_handle().clone();
         let space = app.state::<AppState>().space_for(webview.label());
+        if let Some(space) = &space {
+            space.may_write()?;
+        }
         let index = space
             .as_ref()
             .and_then(|space| space.layout().ok())
             .map(|layout| layout.index_db_path());
-        Self {
+        Ok(Self {
             app,
             caller: webview.label().to_string(),
             space,
             index,
             recording: Mutex::new(Some(FeedRecording::start())),
-        }
+        })
     }
 
     /// The command changed the sources: tell the other tabs of the space it
@@ -635,6 +647,50 @@ mod tests {
             assert!(
                 body.contains("ChangeNews::before") || body.contains("space_changed_in"),
                 "{name} changes sources but tells no other tab"
+            );
+        }
+    }
+
+    /// The commands listed as reading that still write a space's derived
+    /// store or folder: a marker, a journal, a place in an audio, a
+    /// download into the space, the opening's pass.
+    const READS_THAT_WRITE: &[&str] = &[
+        "complete_first_element_marker",
+        "dismiss_cloud_recommendation",
+        "set_article_audio_position",
+        "start_source_video_download",
+        "start_vault_sync",
+    ];
+
+    /// SPEC_VAULT_LIFECYCLE.md, П22а: nothing writes a space whose identity
+    /// is not read yet. Every command that writes one asks first, through
+    /// `ChangeNews::before` or the space's own answer, before it writes.
+    #[test]
+    fn every_command_that_writes_a_space_asks_whether_it_may() {
+        let modules = command_modules();
+        let effects: BTreeSet<&str> = COMMAND_EFFECTS.iter().map(|(name, _)| *name).collect();
+        for name in READS_THAT_WRITE {
+            assert!(effects.contains(name), "{name} is not a registered command");
+        }
+        for (name, effect) in COMMAND_EFFECTS {
+            if *effect == Effect::Reads && !READS_THAT_WRITE.contains(name) {
+                continue;
+            }
+            let body = modules
+                .iter()
+                .find_map(|text| {
+                    let start = text
+                        .find(&format!("pub fn {name}("))
+                        .or_else(|| text.find(&format!("pub async fn {name}(")))?;
+                    let end = text[start..].find("\n}\n").map_or(text.len(), |end| start + end);
+                    Some(text[start..end].to_string())
+                })
+                .unwrap_or_else(|| panic!("{name} not found"));
+            assert!(
+                ["ChangeNews::before(&webview)?", "may_write()?", "tab_layout_for_write(", "identity_presumed()"]
+                    .iter()
+                    .any(|gate| body.contains(gate)),
+                "{name} writes a space without asking whether its identity is read"
             );
         }
     }

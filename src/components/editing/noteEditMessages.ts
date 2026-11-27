@@ -12,6 +12,7 @@ import {
   taskReadOnlyLine,
 } from "@/components/reading/TaskCheckbox";
 import type { SaveDisposition } from "@/lib/editing/saveQueue";
+import { SPACE_IDENTITY_IN_CLOUD_TEXT } from "@/lib/mediaAssetErrors";
 
 /** The line of a write the backend refused because the new text would read
  *  as a collection page (Л3.3, step 5). */
@@ -71,6 +72,8 @@ export function noteSaveErrorLine(error: NoteSaveError): string {
       return TASK_NOTE_GONE;
     case "no_vault":
       return NO_SPACE_FOR_TASK;
+    case "space_identity_in_cloud":
+      return SPACE_IDENTITY_IN_CLOUD_TEXT;
     case "not_an_element":
       return NOTE_WOULD_BE_COLLECTION;
     case "internal":
@@ -90,6 +93,7 @@ export function noteSaveDisposition(error: NoteSaveError): SaveDisposition {
     case "in_cloud":
     case "read_only":
     case "no_vault":
+    case "space_identity_in_cloud":
     case "internal":
       return "retry";
   }

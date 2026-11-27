@@ -873,6 +873,30 @@ pub fn load_vault_write_layout_waiting(
     read_saved_write_layout(vault, crate::space_registry::CloudRead::Wait)
 }
 
+/// The saved write layout as it stands, read without waiting for iCloud and
+/// without writing anything: no copy of this Mac is recorded or forgotten.
+/// For a space opened before its identity is read, which may write nothing
+/// (SPEC_VAULT_LIFECYCLE.md, П22а). `None` when the layout cannot be told
+/// that way: its contents are in iCloud and this Mac has no copy, or the
+/// file is not a valid layout.
+pub fn peek_vault_write_layout(vault: &VaultLayout) -> Option<crate::domain::vault::VaultWriteLayout> {
+    let marker = vault.write_layout_path();
+    validate_vault_write_target(vault, &marker).ok()?;
+    match std::fs::symlink_metadata(&marker) {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Some(crate::domain::vault::VaultWriteLayout::flat());
+        }
+        Err(_) => return None,
+    }
+    if cloud_files::is_content_offloaded(&marker) {
+        return crate::storage::layout_copy::read(vault).map(|copy| copy.layout);
+    }
+    let raw = cloud_files::read_contents(&marker).ok()?;
+    let stored = serde_json::from_slice::<crate::domain::vault::VaultWriteLayout>(&raw).ok()?;
+    stored.validate().ok()
+}
+
 fn read_saved_write_layout(
     vault: &VaultLayout,
     read: crate::space_registry::CloudRead,

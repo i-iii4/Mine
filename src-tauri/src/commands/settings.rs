@@ -760,6 +760,8 @@ pub fn promote_orphan_media(
     request: OrphanMediaBatchRequest,
 ) -> Result<PromoteOrphanResult, CommandError> {
     let space = chosen_space(&state, Some(request.vault_id.as_str()))?;
+    // SPEC_VAULT_LIFECYCLE.md, П22а.
+    space.may_write()?;
     let result = {
         let vault_state = space
             .vault_state
@@ -825,6 +827,8 @@ pub async fn delete_orphan_media(
     request: OrphanMediaBatchRequest,
 ) -> Result<DeleteOrphanResult, CommandError> {
     let space = chosen_space(&state, Some(request.vault_id.as_str()))?;
+    // SPEC_VAULT_LIFECYCLE.md, П22а.
+    space.may_write()?;
     let vault = space.layout()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
         let file_names = orphan_request_files(&vault, request)?;

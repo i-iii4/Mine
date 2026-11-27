@@ -324,6 +324,12 @@ impl FreshnessCoordinator {
 
 pub async fn ensure_vault_fresh(app: &AppHandle, vault: VaultLayout) -> Result<(), CommandError> {
     let vault_path = vault.root().to_string_lossy().into_owned();
+    // A space whose identity is not read yet is read as its index stands: a
+    // pass writes the index (SPEC_VAULT_LIFECYCLE.md, П22а). The pass of
+    // its opening runs once the identity is read.
+    if presumed_space(app, &vault) {
+        return Ok(());
+    }
     match app.state::<AppState>().freshness.route_action(&vault_path) {
         FreshnessRouteAction::ReadCommitted => Ok(()),
         FreshnessRouteAction::SpawnBackground => {
@@ -376,6 +382,9 @@ pub async fn ensure_vault_fresh(app: &AppHandle, vault: VaultLayout) -> Result<(
 /// a note in iCloud to read). Requests made while a pass runs or waits to
 /// run are one pass.
 pub fn request_pass(app: &AppHandle, vault: VaultLayout) {
+    if presumed_space(app, &vault) {
+        return;
+    }
     let vault_path = vault.root().to_string_lossy().into_owned();
     if !app.state::<AppState>().freshness.schedule_now(&vault_path) {
         return;
@@ -389,6 +398,16 @@ pub fn request_pass(app: &AppHandle, vault: VaultLayout) {
             .reconcile_scheduled(&vault);
         publish_freshness_outcome(&app_for_task, preview_vault, outcome);
     });
+}
+
+/// Whether the open space of `vault`'s folder serves it by the identity
+/// the list of spaces gives it, its own `.mine/vault-id` not read yet
+/// (SPEC_VAULT_LIFECYCLE.md, П22а).
+fn presumed_space(app: &AppHandle, vault: &VaultLayout) -> bool {
+    app.state::<AppState>()
+        .spaces
+        .by_root(vault.root())
+        .is_some_and(|space| space.identity_presumed())
 }
 
 fn publish_freshness_outcome(
