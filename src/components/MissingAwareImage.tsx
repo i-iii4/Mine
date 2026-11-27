@@ -16,14 +16,18 @@ type MissingAwareImageProps = Omit<ComponentProps<"img">, "src"> & {
   slug?: string | null;
 };
 
-export function MissingAwareImage({ src, slug = null, onError, alt = "", ...imgProps }: MissingAwareImageProps) {
-  const { src: retrySrc, missing, markMissing } = usePreviewFileRetry(src, slug);
+export function MissingAwareImage({ src, slug = null, onError, onLoad, alt = "", ...imgProps }: MissingAwareImageProps) {
+  const { src: retrySrc, missing, markMissing, markLoaded } = usePreviewFileRetry(src, slug);
   if (missing) return null;
   return (
     <img
       {...imgProps}
       alt={alt}
       src={retrySrc}
+      onLoad={(event) => {
+        markLoaded();
+        onLoad?.(event);
+      }}
       onError={(event) => {
         markMissing();
         onError?.(event);

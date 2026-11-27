@@ -3,11 +3,13 @@
 // миниатюры»). Every surface that draws an element's preview file owns the same
 // case: on a failed load the picture is hidden and the slot keeps its loading
 // fill instead of the browser's broken-image icon, and the file is asked again
-// once this element's preview is ready (`thumb:updated`).
+// once this element's preview is ready (`thumb:updated`), up to a limit per
+// address (`previewMisses.ts`).
 
 import { useEffect, useState } from "react";
 import { withRetry } from "@/lib/assets";
 import { listenPage } from "@/lib/pageEvents";
+import { notePreviewLoaded, notePreviewMiss, previewGivenUp } from "@/lib/previewMisses";
 
 /** `thumb:updated` payload; only the slug matters here. */
 interface ThumbUpdatedPayload {
@@ -22,6 +24,8 @@ export interface PreviewFileRetry {
   missing: boolean;
   /// Record a failed load of `src`; wire it to the image's `onError`.
   markMissing: () => void;
+  /// Record that `src` loaded; wire it to the image's `onLoad`.
+  markLoaded: () => void;
 }
 
 /// Load `url`, and after a failure wait for the preview of `slug` to be ready.
@@ -33,10 +37,14 @@ export function usePreviewFileRetry(url: string, slug: string | null | undefined
   const [retry, setRetry] = useState(0);
   const src = withRetry(url, retry);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const missing = failedSrc === src;
+  // An address that failed too often is not asked again, not even by a
+  // surface mounted anew, until the address changes (SPEC_THUMBNAILS.md,
+  // «Предел повторов отсутствующего файла»).
+  const givenUp = previewGivenUp(url);
+  const missing = failedSrc === src || givenUp;
 
   useEffect(() => {
-    if (!missing || !slug) return;
+    if (!missing || !slug || givenUp) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
     listenPage<ThumbUpdatedPayload>("thumb:updated", (event) => {
@@ -54,7 +62,15 @@ export function usePreviewFileRetry(url: string, slug: string | null | undefined
       disposed = true;
       unlisten?.();
     };
-  }, [missing, slug]);
+  }, [missing, slug, givenUp]);
 
-  return { src, missing, markMissing: () => setFailedSrc(src) };
+  return {
+    src,
+    missing,
+    markMissing: () => {
+      notePreviewMiss(src);
+      setFailedSrc(src);
+    },
+    markLoaded: () => notePreviewLoaded(src),
+  };
 }

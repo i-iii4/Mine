@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { MAX_PREVIEW_MISSES } from "@/lib/previewMisses";
 import { MissingAwareImage } from "./MissingAwareImage";
 
 /// SPEC_THUMBNAILS.md, «Нет файла миниатюры»; SPEC_DEEP_AUDIT.md, Е6.8: a
@@ -25,5 +26,32 @@ describe("MissingAwareImage", () => {
       window.dispatchEvent(new CustomEvent("thumb:updated", { detail: { payload: { slug: "note" } } }));
     });
     expect(await screen.findByRole("img", { name: "Preview" })).toHaveAttribute("src", "asset://localhost/thumbs/note.webp?retry=1");
+  });
+
+  /// SPEC_THUMBNAILS.md, «Предел повторов отсутствующего файла» (26.11.2026):
+  /// an address whose file never comes is asked at most MAX_PREVIEW_MISSES
+  /// times, however often the element's preview is announced; a picture
+  /// mounted anew does not ask it either, a new address does.
+  it("asks a missing file a bounded number of times, however often the preview is announced", async () => {
+    const { unmount } = render(<MissingAwareImage src="asset://localhost/thumbs/Old/note.jpg" alt="Preview" slug="note" />);
+    let asked = 0;
+    for (let announcement = 0; announcement < 20; announcement += 1) {
+      const picture = screen.queryByRole("img", { name: "Preview" });
+      if (picture) {
+        asked += 1;
+        fireEvent.error(picture);
+      }
+      await act(async () => {});
+      await act(async () => {
+        window.dispatchEvent(new CustomEvent("thumb:updated", { detail: { payload: { slug: "note" } } }));
+      });
+    }
+    expect(asked).toBe(MAX_PREVIEW_MISSES);
+    unmount();
+
+    render(<MissingAwareImage src="asset://localhost/thumbs/Old/note.jpg" alt="Again" slug="note" />);
+    expect(screen.queryByRole("img", { name: "Again" })).toBeNull();
+    render(<MissingAwareImage src="asset://localhost/thumbs/New/note.jpg" alt="Moved" slug="note" />);
+    expect(screen.getByRole("img", { name: "Moved" })).toBeInTheDocument();
   });
 });

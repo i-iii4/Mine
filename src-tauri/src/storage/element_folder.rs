@@ -679,12 +679,15 @@ fn rename_in_index(
 /// The columns of the index that keep paths in the old folder inside JSON:
 /// the preview of an element names its pictures in the derived store by the
 /// element's path (`<old folder>/x.jpg`, `<old folder>/x.preview-1.jpg`) and its sources in
-/// the space; the stamps name the files a note depends on. A path the move
+/// the space, and so does the poster of a video the feed plays; the stamps
+/// name the files a note depends on. A path the move
 /// left behind names a file that is gone: the feed draws an empty frame and
 /// the preview pass makes the picture again. On 26.11.2026 the first move of
 /// the person's space left 827 previews so, and 708 were made again.
 const PATH_COLUMNS: &[(&str, &str, &str)] = &[
     ("elements", "id", "preview_manifest"),
+    // The poster of a video the feed plays names its picture the same way.
+    ("elements", "id", "feed_playback"),
     ("elements", "id", "preview_source_stamp"),
     ("source_index_state", "slug", "source_stamp"),
 ];
@@ -894,6 +897,25 @@ impl Settled {
     }
 }
 
+/// Whether the space moved already: its layout names `Elements` and the old
+/// folder is not there. The layout may come from this Mac's copy while its
+/// contents are in iCloud (`files::load_vault_write_layout`): the settling
+/// touches only this Mac's derived store and index, never the space, so the
+/// copy is enough, and the person does not wait for iCloud to see pictures.
+///
+/// # Errors
+///
+/// When the old folder cannot be looked at.
+pub fn moved_already(vault: &VaultLayout) -> Result<bool, ElementFolderMoveError> {
+    let Ok(layout) = files::load_vault_write_layout(vault) else {
+        return Ok(false);
+    };
+    if layout.elements != DEFAULT_ELEMENTS_DIR || !vault.write_layout_path().exists() {
+        return Ok(false);
+    }
+    Ok(real_folder(&old_folder(vault))?.is_none())
+}
+
 /// Whether [`settle_moved`] has something to do: pictures under the old
 /// folder in this Mac's derived store, or a path of it in the index. Looks
 /// without the lock; the settling looks again under it.
@@ -928,7 +950,7 @@ pub fn settle_moved(_hold: &ElementFolderHold, vault: &VaultLayout, conn: &Conne
     let Ok(_write) = crate::storage::source_mutation::begin_write() else {
         return Ok(Settled::default());
     };
-    if classify(vault)? != MoveCase::Moved {
+    if !moved_already(vault)? {
         return Ok(Settled::default());
     }
     let derived = merge_derived_folder(vault);

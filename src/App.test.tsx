@@ -6494,6 +6494,43 @@ describe("AppWithVault", () => {
     });
   });
 
+  // SPEC_ELEMENT_NAMING.md, ЭН7.4, step 6: after the folder of elements
+  // moved, the feed reads its rows again, with their new paths, and the open
+  // element follows. On 26.11.2026 the feed kept asking pictures by the old
+  // paths.
+  it("reads the feed again with the new paths when the folder of elements moved", async () => {
+    let moved = false;
+    commandMocks.listGridElements.mockImplementation(async () => ({
+      generation: moved ? 2 : 1,
+      elements: [{ ...element(1, moved ? "Elements/alpha-element" : "Old/alpha-element"), title: "Alpha Title" }],
+      total_elements: 1,
+      has_more: false,
+    }));
+    commandMocks.getElement.mockImplementation(async (slug: string) => indexedElement(1, slug, "Alpha Title"));
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByTestId("grid-title-Old/alpha-element")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Open Old/alpha-element" }));
+    await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("Alpha Title"));
+    const readsBefore = commandMocks.listGridElements.mock.calls.length;
+
+    moved = true;
+    fireEvent(
+      window,
+      new CustomEvent("element-folder-moved", { detail: { payload: { from: "Old/", to: "Elements/" } } }),
+    );
+
+    await waitFor(() => {
+      expect(commandMocks.listGridElements.mock.calls.length).toBeGreaterThan(readsBefore);
+      expect(screen.getByTestId("grid-title-Elements/alpha-element")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("grid-title-Old/alpha-element")).not.toBeInTheDocument();
+  });
+
   it("re-reads the feed from its first element in the chosen order (SPEC_FEED_DISPLAY.md, Д8)", async () => {
     commandMocks.listGridElements.mockImplementation(async (_tag, _offset, limit, order) => {
       if (isSearchOverlayQuery(limit, order)) return gridSnapshot([]);

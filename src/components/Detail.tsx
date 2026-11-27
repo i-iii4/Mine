@@ -4407,14 +4407,17 @@ function DetailPreviewBacking({
   className: string;
   onLoad: (image: HTMLImageElement) => void;
 }) {
-  const { src, missing, markMissing } = usePreviewFileRetry(previewSrc, slug);
+  const { src, missing, markMissing, markLoaded } = usePreviewFileRetry(previewSrc, slug);
   if (missing) return null;
   return (
     <img
       src={src}
       alt=""
       className={className}
-      onLoad={event => onLoad(event.currentTarget)}
+      onLoad={(event) => {
+        markLoaded();
+        onLoad(event.currentTarget);
+      }}
       onError={markMissing}
       loading="eager"
       draggable={false}

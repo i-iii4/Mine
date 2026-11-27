@@ -1915,6 +1915,13 @@ fn start_background_sync(app: AppHandle, path: String) -> Result<bool, CommandEr
                     // device) without touching the `.md` mtime — which
                     // incremental_scan correctly skips but that would
                     // otherwise leave the sidebar showing a stale version.
+                    // The folder of elements moves, once, or a space moved
+                    // already is settled, before the passes of pictures
+                    // start: they then list the elements under their new
+                    // paths and find their pictures where the rows name them
+                    // (SPEC_ELEMENT_NAMING.md, ЭН7.2, ЭН7.5). On 26.11.2026 a
+                    // sweep that started first made 801 pictures again.
+                    super::element_folder::at_opening(&app_for_thread, &vault);
                     match start_thumbnail_sweep(&app_for_thread, &sync_state, vault.clone()) {
                         Ok(count) => append_startup_trace(
                             &app_for_thread,
@@ -1934,9 +1941,6 @@ fn start_background_sync(app: AppHandle, path: String) -> Result<bool, CommandEr
                     // is read, restored or moved from the pages
                     // (SPEC_COLLECTION_ORDER.md, КП11, КП12, КП14).
                     super::collection_order::after_opening(&app_for_thread, &vault);
-                    // Then the folder of elements moves, once
-                    // (SPEC_ELEMENT_NAMING.md, ЭН7.2).
-                    super::element_folder::after_opening(&app_for_thread, &vault);
                     // The opening's pass is followed by a conflict check of
                     // the whole space (SPEC_ICLOUD_CONFLICTS.md, ВК4).
                     super::conflicts::schedule_conflict_check(

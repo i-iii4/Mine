@@ -66,3 +66,21 @@ export function planThumbUpgrade(input: ThumbUpgradeInput): ThumbUpgradeAction[]
 
   return actions;
 }
+
+/** What one decode reads and where it writes: its destination, the media
+ *  and the media's state when asked. A decode asked once in a session is
+ *  not asked again for the same signature, whatever the backend answers
+ *  after it: a pass that could not settle the element, then announcing
+ *  `derived-preview-pending`, then the same decode written again, was an
+ *  endless loop (26.11.2026: about 300 passes a minute over 35 elements).
+ *  New media, or the same media changed, has a new signature. */
+export function decodeSignature(action: ThumbUpgradeAction): string {
+  switch (action.kind) {
+    case "image":
+    case "video":
+      return `${action.key}\u0000${action.mediaPath}\u0000${action.revision ?? ""}`;
+    case "tile-image":
+    case "tile-video":
+      return `${action.key}\u0000${action.tile.mediaPath}`;
+  }
+}

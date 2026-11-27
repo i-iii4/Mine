@@ -47,9 +47,10 @@ pub struct ElementFolderMovedPayload {
 }
 
 /// The move after the opening of a space brought its index up to the files
-/// (ЭН7.2), in the background.
-pub fn after_opening(app: &AppHandle, vault: &VaultLayout) {
-    spawn(app, vault, "opening");
+/// (ЭН7.2), on the opening's own thread, before the passes of pictures
+/// start. It takes one rename, one write of the layout and one transaction.
+pub fn at_opening(app: &AppHandle, vault: &VaultLayout) {
+    run(app, vault, "opening");
 }
 
 /// Whether the watcher's `path` is a reason to look at the move again: the
@@ -97,23 +98,18 @@ pub fn on_event(app: &AppHandle, vault: &VaultLayout) {
     }
 }
 
-fn spawn(app: &AppHandle, vault: &VaultLayout, reason: &'static str) {
-    let app = app.clone();
-    let vault = vault.clone();
-    let spawned = std::thread::Builder::new()
-        .name("element-folder".into())
-        .spawn(move || run(&app, &vault, reason));
-    if let Err(error) = spawned {
-        log::warn!("cannot start the move of the folder of elements: {error}");
-    }
-}
-
 /// One pass of the move for the open space at `vault`'s folder.
 fn run(app: &AppHandle, vault: &VaultLayout, reason: &str) {
     let root = vault.root().display().to_string();
     match folder::classify(vault) {
         Ok(case) if case.moves() => {}
         Ok(MoveCase::Moved) => {
+            settle_space(app, vault, reason);
+            return;
+        }
+        // The layout's contents are in iCloud: a space this Mac's copy says
+        // moved already is settled without waiting for them.
+        Ok(MoveCase::InCloud) if folder::moved_already(vault).unwrap_or(false) => {
             settle_space(app, vault, reason);
             return;
         }

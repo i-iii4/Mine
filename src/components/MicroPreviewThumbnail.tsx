@@ -96,7 +96,7 @@ export function useMicroPreviewPicture(preview: MicroPreviewModel): MicroPreview
   const imageRef = useRef<HTMLImageElement>(null);
   // A thumbnail file that is not there yet keeps the slot's loading fill and
   // is asked again when this element's preview is ready.
-  const { src, missing, markMissing } = usePreviewFileRetry(preview.url, preview.slug);
+  const { src, missing, markMissing, markLoaded } = usePreviewFileRetry(preview.url, preview.slug);
   // Whether the picture is in. Stays true when the URL is cache-busted: the
   // browser keeps painting the old picture until the new one has loaded.
   const [loaded, setLoaded] = useState(() => loadedSources.has(src));
@@ -118,6 +118,7 @@ export function useMicroPreviewPicture(preview: MicroPreviewModel): MicroPreview
     imageRef,
     onLoaded: () => {
       loadedSources.add(src);
+      markLoaded();
       setLoaded(true);
     },
     onFailed: () => {

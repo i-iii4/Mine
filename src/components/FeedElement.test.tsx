@@ -24,6 +24,7 @@ import { lightElement } from "@/test/elements";
 import { MOTION_ENTER_MS, MOTION_EXIT_MS, MOTION_LEVELS, type MotionLevel } from "@/lib/motion";
 import { setMotionLevel } from "@/test/motionLevel";
 import { installPictureDecode } from "@/test/pictureDecode";
+import { MAX_PREVIEW_MISSES } from "@/lib/previewMisses";
 
 vi.mock("@/lib/commands", () => ({
   getElement: vi.fn(async () => ({ tags: [] })),
@@ -70,6 +71,33 @@ it("retries a transient preview failure with a new URL and stops after two retri
     expect(container.querySelector("img")?.getAttribute("src")).toContain("retry=2");
     fireEvent.error(container.querySelector("img")!);
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(container.querySelector("img")).toBeNull();
+  } finally { unmount(); vi.useRealTimers(); }
+});
+
+/// SPEC_THUMBNAILS.md, «Предел повторов отсутствующего файла» (26.11.2026):
+/// every announcement of the element's preview gives the feed a new version
+/// and its retries start again; an address whose file never comes is asked a
+/// bounded number of times all the same. On 26.11.2026 the feed asked
+/// addresses of a folder that had moved at every announcement, without end.
+it("asks a missing preview file a bounded number of times, however many new versions come", async () => {
+  vi.useFakeTimers();
+  const row = element({ frontmatter_type: "image", media_file: "photo.jpg",
+    preview_manifest: JSON.stringify({ kind: "image", primary_preview_path: "Old/preview.jpg",
+      preview_width: 480, preview_height: 640, tiles: [], overflow_count: 0 }) });
+  const { container, rerender, unmount } = render(<ReadOnlyElementPreview element={row} vaultPath="/vault" thumbsRootPath="/thumbs" thumbVersion={1} />);
+  try {
+    let asked = 0;
+    for (let version = 2; version < 30; version += 1) {
+      const picture = container.querySelector("img");
+      if (picture) {
+        asked += 1;
+        fireEvent.error(picture);
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      rerender(<ReadOnlyElementPreview element={row} vaultPath="/vault" thumbsRootPath="/thumbs" thumbVersion={version} />);
+    }
+    expect(asked).toBe(MAX_PREVIEW_MISSES);
     expect(container.querySelector("img")).toBeNull();
   } finally { unmount(); vi.useRealTimers(); }
 });

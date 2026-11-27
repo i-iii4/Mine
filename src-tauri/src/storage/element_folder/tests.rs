@@ -575,8 +575,25 @@ fn the_previews_follow_their_elements_and_nothing_is_made_again() {
     let space = earlier_with_previews();
     let before = preview_files(&space);
     assert!(before.iter().all(|(path, there)| *there && path.starts_with(&format!("{OLD}/"))), "{before:?}");
+    // The poster of a video the feed plays is named the same way.
+    space
+        .conn
+        .execute(
+            "UPDATE elements SET feed_playback = ?1 WHERE slug = ?2",
+            [format!(r#"{{"poster_preview_path":"{OLD}/Gallery.jpg","source_path":"Media/clip.mp4"}}"#), format!("{OLD}/Gallery")],
+        )
+        .unwrap();
 
     moved(space.run());
+
+    let playback: String = space
+        .conn
+        .query_row("SELECT feed_playback FROM elements WHERE slug = ?1", [format!("{NEW}/Gallery")], |row| row.get(0))
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&playback).unwrap(),
+        serde_json::json!({ "poster_preview_path": format!("{NEW}/Gallery.jpg"), "source_path": "Media/clip.mp4" })
+    );
 
     let after = preview_files(&space);
     assert_eq!(after.len(), before.len());
@@ -722,4 +739,28 @@ fn case_b_moves_the_pictures_of_each_element_it_moves() {
     assert!(!after.is_empty() && after.iter().all(|(path, there)| *there && path.starts_with(&format!("{NEW}/"))), "{after:?}");
     let again = crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
     assert_eq!(again.regenerated, 0, "{again:?}");
+}
+
+/// A space that moved already settles while its layout's contents are in
+/// iCloud: this Mac's copy of the layout says where the folder is.
+#[test]
+fn a_moved_space_settles_while_its_layout_is_in_icloud() {
+    let space = earlier_with_previews();
+    moved(space.run());
+    space
+        .conn
+        .execute(&format!("UPDATE elements SET preview_manifest = replace(preview_manifest, '\"{NEW}/', '\"{OLD}/')"), [])
+        .unwrap();
+    let layout = space.vault.write_layout_path();
+    cloud_files::test_seam::mark_offloaded(&layout);
+    assert_eq!(classify(&space.vault).unwrap(), MoveCase::InCloud);
+    assert!(moved_already(&space.vault).unwrap());
+
+    let hold = hold_exclusive(&space.vault).unwrap();
+    let settled = settle_moved(&hold, &space.vault, &space.conn).unwrap();
+    drop(hold);
+    cloud_files::test_seam::mark_downloaded(&layout);
+
+    assert!(settled.index_paths >= 2, "{settled:?}");
+    assert!(preview_files(&space).iter().all(|(path, there)| *there && path.starts_with(&format!("{NEW}/"))));
 }

@@ -150,6 +150,15 @@ fn move_the_folder_of_a_copy() {
                 count(&thumbs.join(DEFAULT_ELEMENTS_DIR)),
                 missing
             );
+            let playback_old: i64 = conn
+                .query_row(
+                    &format!("SELECT count(*) FROM elements WHERE feed_playback LIKE '%\"{LEGACY_ELEMENTS_DIR}/%' OR preview_manifest LIKE '%\"{LEGACY_ELEMENTS_DIR}/%'"),
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            println!("rows still naming the old folder in previews or playback: {playback_old}");
+            assert_eq!(playback_old, 0);
             let again = mine_lib::storage::derived_preview::reconcile_all_previews(&conn, &vault).unwrap();
             println!("preview pass after: checked {} ready {} made again {} failed {}", again.checked, again.ready, again.regenerated, again.failed.len());
             assert!(!thumbs.join(LEGACY_ELEMENTS_DIR).exists());

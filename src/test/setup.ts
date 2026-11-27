@@ -168,6 +168,10 @@ beforeAll(async () => {
 afterEach(async () => {
   const { forgetElementPictureVersions } = await import("@/lib/pictureVersions");
   forgetElementPictureVersions();
+  // Every case starts with no failed loads of a preview address
+  // (SPEC_THUMBNAILS.md, «Предел повторов отсутствующего файла»).
+  const { forgetPreviewMisses } = await import("@/lib/previewMisses");
+  forgetPreviewMisses();
   // Every case starts at Full (SPEC_MOTION_LEVELS.md, «Тесты»). Loaded late
   // for the same reason: a file that mocks the motion module gets its mock.
   const { resetMotionLevel } = await import("./motionLevel");

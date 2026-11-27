@@ -30,7 +30,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { listPendingThumbUpgrades, saveThumb, saveTilePoster } from "@/lib/commands";
 import type { DecodedMedia, TilePosterUpgrade } from "@/lib/commands";
 import { DecodeQueue } from "@/lib/decodeQueue";
-import { planThumbUpgrade } from "@/lib/thumbUpgradePlan";
+import { decodeSignature, planThumbUpgrade } from "@/lib/thumbUpgradePlan";
 import type { ThumbUpgradeInput } from "@/lib/thumbUpgradePlan";
 import type { ThumbWorkerRequest, ThumbWorkerResponse } from "@/workers/thumbWorker";
 
@@ -237,6 +237,11 @@ export function useThumbnailUpgrade(enabled: boolean, onUpgraded?: () => void): 
     // Dedup for the image (worker) path, keyed by destination. Cleared when the
     // worker replies. The video/tile dedup lives inside `videoQueue`.
     const imageInFlight = new Set<string>();
+    // The decodes asked in this session, by `decodeSignature`: each one is
+    // asked once per state of its media, whatever the backend says of the
+    // element after it (SPEC_THUMBNAILS.md, «Нет файла миниатюры»). A video
+    // keeps the retry of its queue.
+    const asked = new Set<string>();
     // Image requests that arrived while the worker was still spawning; drained
     // once it is ready so an event in that window is never dropped.
     const preWorkerImages: BufferedImageRequest[] = [];
@@ -296,6 +301,9 @@ export function useThumbnailUpgrade(enabled: boolean, onUpgraded?: () => void): 
 
     function dispatch(input: ThumbUpgradeInput) {
       for (const action of planThumbUpgrade(input)) {
+        const signature = decodeSignature(action);
+        if (asked.has(signature)) continue;
+        asked.add(signature);
         switch (action.kind) {
           case "image":
             enqueueImage({

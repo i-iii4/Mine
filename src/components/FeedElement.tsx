@@ -7,6 +7,7 @@ import {
   fallbackThumbsRoot,
 } from "@/lib/assets";
 import { useElementPicturesVersion } from "@/lib/pictureVersions";
+import { notePreviewLoaded, notePreviewMiss, previewGivenUp } from "@/lib/previewMisses";
 import {
   deriveElementLayoutDescriptor,
   hasElementText,
@@ -1380,14 +1381,19 @@ function PreviewPicture({
     return () => window.removeEventListener("vault-refreshed", handler);
   }, [sourceIndex, sources.length]);
 
-  const source = sources[sourceIndex] ?? null;
+  // An address that failed too often stays the fill until it changes: an
+  // announcement of the element's preview no longer asks it again
+  // (SPEC_THUMBNAILS.md, «Предел повторов отсутствующего файла»).
+  const candidate = sources[sourceIndex] ?? null;
+  const source = candidate !== null && previewGivenUp(candidate) ? null : candidate;
   const currentSrc = source && retryCount > 0
     ? `${source}${source.includes("?") ? "&" : "?"}retry=${retryCount}` : source;
   // A picture that does not load and one that cannot be decoded fail the same
   // way: the next candidate, then the retries above.
   const failSource = useCallback(() => {
+    if (currentSrc) notePreviewMiss(currentSrc);
     setSourceIndex((i) => i + 1);
-  }, []);
+  }, [currentSrc]);
   const preparedPicture = usePreparedPicture(measurementMode ? null : currentSrc, failSource);
 
   if (measurementMode) return null;
@@ -1419,6 +1425,7 @@ function PreviewPicture({
       loading={imgLoading}
       decoding="async"
       draggable={false}
+      onLoad={() => notePreviewLoaded(currentSrc)}
       onError={failSource}
     />
   );

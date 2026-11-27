@@ -6711,6 +6711,19 @@
       "tests": [
         "src-tauri/tests/obsidian_compatibility.rs"
       ]
+    },
+    {
+      "command": "test:frontend",
+      "paths": [
+        "src/lib/previewMisses.ts",
+        "src/lib/previewMisses.test.ts"
+      ],
+      "requirement": "SPEC_THUMBNAILS.md#### Предел повторов отсутствующего файла (26.11.2026)",
+      "tests": [
+        "src/lib/previewMisses.test.ts",
+        "src/components/MissingAwareImage.test.tsx",
+        "src/components/FeedElement.test.tsx"
+      ]
     }
   ],
   "release": null
