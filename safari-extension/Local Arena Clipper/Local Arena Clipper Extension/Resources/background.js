@@ -2708,8 +2708,9 @@ chrome.runtime.onMessage.addListener((/** @type {unknown} */ message, sender, se
   }
 
   if (msg.action === "clipperHandshake") {
-    // A widget of protocol 2 or of protocol 1 shares one with this worker,
-    // which carries out both (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+    // A widget of protocol 2 shares it with this worker. A widget of protocol
+    // 1, left open in a tab since an earlier build, is told to reload its
+    // page (SPEC_ELEMENT_NAMING.md, ЭН5.3, ЭН6.3).
     const protocols = globalThis.MineSaveProtocol.protocols;
     const supported = Array.isArray(msg.save_protocols) && msg.save_protocols.some((protocol) => protocols.includes(protocol))
       && !globalThis.MineSaveProtocol.validate({ required_capabilities: msg.required_capabilities });

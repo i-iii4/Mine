@@ -488,7 +488,7 @@ Vault-пикер — не маршрут, а состояние: если `vault
   `--sidebar-width` равна `min(S_target px, 100vw - 390px)`
   (`sidebarWidthCss` в `src/lib/sidebarPlacement.ts`), изменение окна не
   вызывает рендер и не меняет `S_target`. Переменная не наследуется: она
-  стоит на корне и на элементах, которые раскладываются по ней
+  стоит на корне и на узлах, которые раскладываются по ней
   (`writeSidebarWidth`, `sidebarWidthHost` в `src/lib/sidebarWidth.ts`;
   SPEC_NARROW_WINDOW.md, «Как ширина доходит до раскладки»). Чистая функция `sidebarPlacement`
   там же описывает три состояния таблицы У1, `sidebarDragBounds` пределы
@@ -576,7 +576,7 @@ SPEC_NARROW_WINDOW.md, У4 по У8, У11, У12; PLAN 47.3b и 47.3c (15.10.2026
   16.10.2026); в ряду он растягивается на высоту под строкой фильтра до низа панели, а его
   `nav` прокручивается. Края для перетаскивания нет.
 - **Закрытие.** Щелчок по коллекции, в том числе уже открытой, и открытие
-  элементы из меню (сначала переход, потом закрытие: обёртки
+  элемента из меню (сначала переход, потом закрытие: обёртки
   `handleSidebarNavClick`, `handleSidebarSameClick`, `handleSidebarOpenElement`
   в `App.tsx`), Enter в поиске коллекций, ведущий к коллекции, подложка и
   полоса, Escape, кнопка, пункт View, ⌃⌘S, жест влево. Escape слой слышит
@@ -682,7 +682,7 @@ List и таблицей и окна превью: `src/lib/spring.ts`. Общи
 ### Sidebar
 
 Sidebar uses one table-like row contract in both compact and non-compact
-layouts. The earlier experimental `Cards` display mode was removed; Settings
+layouts. The earlier experimental channel display mode was removed; Settings
 must not expose a channel display-mode selector.
 
 Раскладка строки — три равные визуальные зоны (имя, превью, счётчик); модель
@@ -1105,7 +1105,7 @@ SPEC_TABS.md, В86 и В87; с 16.11.2026 и за окно, SPEC_OUTSIDE_WINDOW.
   страницы, страница не применяет к своим целям (`releasedOutside` в
   `handleDndEnd`): его принял бэкенд.
 - Порядок вкладок даёт `elementTabsOrder` (решение пользователя 15.11.2026):
-  первой схваченный элемент, его вкладка встаёт на место заготовки, за ней
+  первым схваченный элемент, его вкладка встаёт на место заготовки, за ней
   остальные в порядке ленты. Фокус на новые вкладки не переходит: видимая
   вкладка окна полосы и активное окно не меняются (решение пользователя
   16.11.2026). Каждый элемент
@@ -1240,7 +1240,7 @@ Sidebar и Detail body не должны рендерить свои допол�
 создании не вызывается. Ни один путь не переходит в новую коллекцию. До
 13.10.2026 путь бокового меню вызывал `reorderChannels` и переписывал позиции
 всех страниц, переключатель коллекций переходил в новую коллекцию, а меню
-`Connect` элементы и выделения, медиа и текст ставили её последней.
+`Connect` элемента и выделения, медиа и текст ставили её последней.
 
 Половина над лентой держит единственный main view-mode switcher: пилюля
 `Grid / Graph` (`Tabs` chrome, размер `row`; DESIGN_SYSTEM.md, «Пилюля») у
@@ -1500,7 +1500,7 @@ Markdown paragraphs that contain only embedded media and whitespace are rendered
 as a vertical media stack (`data-article-media-stack`), even if the source file
 stores several embeds on one physical line. This preserves Obsidian-readable
 markdown while preventing inline image wrapping/overlap in Detail. Mixed
-text+media paragraphs remain block `<div>` wrappers to avoid invalid
+text+media paragraphs remain `<div>` wrappers with `display: block` to avoid invalid
 `<p><div /></p>` markup.
 
 ### ElementHoverMenu
@@ -1515,7 +1515,7 @@ text+media paragraphs remain block `<div>` wrappers to avoid invalid
   Правый клик (`ElementPointMenuHost`, то же описание меню) зеркалит этот контракт.
 - Членство элемента в меню, в правом клике и в плюсе `Connect` берёт один хук
   `useElementMembership`: с первого кадра это коллекции, которые знает лента
-  (`collections` лёгкого элемента, `tags` полной), а пока меню открыто, файл
+  (`collections` лёгкого элемента, `tags` полного), а пока меню открыто, файл
   элемента читается заново (`getElement`) и его ответ их заменяет; чтение,
   которое не удалось, оставляет коллекции ленты (SPEC_DEEP_AUDIT.md, Е6.12; до
   13.10.2026 меню до ответа показывало элемент ни в одной коллекции, а сбой
@@ -2179,7 +2179,7 @@ Image media expansion:
   `ArticleBody` в `Detail.tsx` держит выделение текста, действия медиа и
   прыжок к блоку Markdown `^id` и рисует `ArticleMarkdown` из
   `src/components/reading/`; картинки и видео тела он отдаёт ему своим
-  элементом `ArticleBodyImage`, который берёт тело, медиа и действия из
+  компонентом `ArticleBodyImage`, который берёт тело, медиа и действия из
   контекста, поэтому новое тело (после записи флажка задачи) не
   пересоздаёт статью. Корень статьи держит `data-article-body`,
   `data-content-font` и класс `mine-article` (стили `src/styles/article.css`).
@@ -2700,8 +2700,8 @@ Image media expansion:
   системные/browser shortcuts.
 
 #### Переключение каналов
-- Opt+Cmd+Up/Down — навигация по `orderedTags` (All → каналы по порядку). При
-  открытом элементе она закрывается, и канал переключается: элемент
+- Opt+Cmd+Up/Down — навигация по `orderedTags` (All → каналы по порядку). Открытый
+  элемент при этом закрывается, и канал переключается: элемент
   принадлежит покидаемому каналу. Detail — полноэкранный просмотрщик внутри того
   же маршрута, а не модальное окно, владеющее клавиатурой, и стрелки он не
   перехватывает. Шорткат по-прежнему молчит в полях ввода, меню, списках и

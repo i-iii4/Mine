@@ -1,0 +1,97 @@
+[
+  {
+    "file": "AUDIT_PERFORMANCE.md",
+    "text": "с задержкой, которая",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "DESIGN_SYSTEM.md",
+    "text": "нет позиции, которую",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "DEVLOG.md",
+    "text": "приход страницы, которую",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "DEVLOG.md",
+    "text": "и заметка, которую",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "DEVLOG.md",
+    "text": "`isOverlayKeyboardTarget`, которая",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "DEVLOG.md",
+    "text": "первую позицию, которая",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "PLAN.md",
+    "text": "`Text of <имя файла>`, которая",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "SPEC_EDITING.md",
+    "text": "заметка, которую",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "SPEC_ELEMENT_ASSOCIATIONS.md",
+    "text": "записью файла, которая",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "SPEC_ELEMENT_PEEK.md",
+    "text": "ширины содержимого, которую",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "SPEC_ELEMENT_PEEK.md",
+    "text": "той ширины, которая",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "SPEC_ELEMENT_STATES.md",
+    "text": "по его краю (не снаружи),\n  которая",
+    "reason": "«которая» refers to «граница» of the element, not to «элемент»"
+  },
+  {
+    "file": "SPEC_ELEMENT_STATES.md",
+    "text": "пилюля `Connected`, которая",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "SPEC_GRID.md",
+    "text": "Позиция элемента, которая",
+    "reason": "«которая» refers to «позиция» of the element, not to «элемент»"
+  },
+  {
+    "file": "SPEC_INTEGRATION.md",
+    "text": "картинка, которая",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "SPEC_KEYBOARD.md",
+    "text": "показывает кнопку, которую",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "SPEC_READING_MODE.md",
+    "text": "конец работы,",
+    "reason": "«которая» or «которую» refers to the feminine noun before it, not to «элемент»"
+  },
+  {
+    "file": "SPEC_STORAGE.md",
+    "text": "у открытого элемента, которая",
+    "reason": "«которая» refers to «группа сайта» of the element, not to «элемент»"
+  },
+  {
+    "file": "DEVLOG.md",
+    "text": "полоса как элемент заходила",
+    "reason": "the subject of «заходила» is «полоса»; «как элемент» only compares it"
+  }
+]

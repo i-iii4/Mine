@@ -21,7 +21,7 @@ use crate::domain::vault::{VaultLayout, VaultWriteLayout};
 use mine_core::domain::vault::DEFAULT_ELEMENTS_DIR;
 use crate::storage::source_mutation::{SourceFileWrite, StagedSourceMutation};
 use crate::storage::{cloud_files, files, index, root_guard, save_operations};
-use mine_core::legacy_names::{LEGACY_ELEMENTS_DIR, TRANSITION_OPEN};
+use mine_core::legacy_names::LEGACY_ELEMENTS_DIR;
 
 /// The lock of the folder of elements, in this Mac's derived store of the
 /// space (ЭН7.4, step 2). A file lock does not reach another Mac.
@@ -134,8 +134,6 @@ pub enum MoveCase {
     RenameOverEmpty,
     /// Б: as А, and `Elements/` holds files: nothing moves.
     TargetTaken,
-    /// В: the layout points at `Elements`, and the old folder came back.
-    MoveBack,
     /// Г: the layout points at the old folder, which is not there.
     LayoutOnly,
     /// Д: another target, or no layout: not Mine's to move.
@@ -144,7 +142,9 @@ pub enum MoveCase {
     InCloud,
     /// Ж: the old folder is a link or a file.
     NotAFolder,
-    /// The space moved already and the old folder is not there.
+    /// The space moved already. A folder of the old name there now is
+    /// the person's, or an earlier Mine's from before part Ч8: it stays, and
+    /// its files are read where they lie (ЭН6.3, ЭН7.3, case В ended).
     Moved,
 }
 
@@ -156,7 +156,6 @@ impl MoveCase {
             Self::Rename => "А",
             Self::RenameOverEmpty => "А′",
             Self::TargetTaken => "Б",
-            Self::MoveBack => "В",
             Self::LayoutOnly => "Г",
             Self::NotOurs => "Д",
             Self::InCloud => "Е",
@@ -168,7 +167,7 @@ impl MoveCase {
     /// Whether the move has something to do in this case.
     #[must_use]
     pub fn moves(self) -> bool {
-        matches!(self, Self::Rename | Self::RenameOverEmpty | Self::MoveBack | Self::LayoutOnly)
+        matches!(self, Self::Rename | Self::RenameOverEmpty | Self::LayoutOnly)
     }
 }
 
@@ -280,11 +279,7 @@ fn classify_with_layout(vault: &VaultLayout) -> Result<(MoveCase, Option<LayoutF
             },
         }
     } else if file.layout.elements == DEFAULT_ELEMENTS_DIR {
-        if TRANSITION_OPEN && real_folder(&old)? == Some(true) {
-            MoveCase::MoveBack
-        } else {
-            MoveCase::Moved
-        }
+        MoveCase::Moved
     } else {
         MoveCase::NotOurs
     };
@@ -357,12 +352,8 @@ fn unfinished_save_in_old_folder(vault: &VaultLayout) -> Option<String> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MoveReport {
     pub case: MoveCase,
-    /// The files that moved: the elements of the old folder the index
-    /// knew in case А, every file moved one by one in case В.
+    /// The elements of the old folder the index knew, which moved with it.
     pub files: usize,
-    /// The files left in the old folder because their name is taken in
-    /// `Elements/` (case В), relative to the space.
-    pub left: Vec<String>,
     /// The layout after the move.
     pub layout: VaultWriteLayout,
     /// What the pictures in this Mac's derived store did.
@@ -395,9 +386,9 @@ pub enum MoveOutcome {
 /// of files (step 8) and writes the log (step 9).
 ///
 /// A failure leaves a state the next pass completes: after the folder
-/// without the layout the space is in case А′ or Б, or В once the layout
-/// is written; after the layout without the index the index finds the
-/// moves by its usual reconciliation.
+/// without the layout the space is in case Г, which writes the layout;
+/// after the layout without the index the index finds the moves by its
+/// usual reconciliation.
 ///
 /// # Errors
 ///
@@ -425,8 +416,8 @@ pub fn move_locked(
     let old = old_folder(vault);
     let new = new_folder(vault);
 
-    // Step 3: the folder, or its files one by one.
-    let (moved_paths, left) = match case {
+    // Step 3: the folder.
+    let moved_paths = match case {
         MoveCase::Rename | MoveCase::RenameOverEmpty => {
             // The slugs of the folder come from the index: the rename itself
             // reads nothing of the folder, so files whose contents are in
@@ -442,11 +433,9 @@ pub fn move_locked(
             }
             std::fs::rename(&old, &new).map_err(|error| ElementFolderMoveError::io(&old, error))?;
             files::sync_parent_directory(&new).map_err(|error| ElementFolderMoveError::io(&new, error))?;
-            let indexed = indexed_paths_under(conn, &old_prefix)?;
-            (indexed, Vec::new())
+            indexed_paths_under(conn, &old_prefix)?
         }
-        MoveCase::MoveBack => move_files_back(&old, &new, vault)?,
-        _ => (Vec::new(), Vec::new()),
+        _ => Vec::new(),
     };
     hooks::fail_after(Step::Folder)?;
 
@@ -477,34 +466,18 @@ pub fn move_locked(
             Some((old_slug.to_string(), format!("{new_prefix}{}", rest.strip_suffix(".md")?)))
         })
         .collect();
-    // The paths the rows keep of their pictures and files follow: the whole
-    // folder in case А, each moved file in case В with the pictures named
-    // after its element.
-    let moved_files: std::collections::HashMap<String, String> = moved_paths
-        .iter()
-        .filter_map(|old_path| Some((old_path.clone(), whole_folder_moved(old_path)?)))
-        .collect();
-    let moved_names: Vec<(String, String)> =
-        moved_slugs.iter().map(|(old_slug, new_slug)| (format!("{old_slug}."), format!("{new_slug}."))).collect();
-    let whole = matches!(case, MoveCase::Rename | MoveCase::RenameOverEmpty);
-    let path_now = |path: &str| -> Option<String> {
-        if whole {
-            return whole_folder_moved(path);
-        }
-        moved_files.get(path).cloned().or_else(|| {
-            moved_names
-                .iter()
-                .find_map(|(old_name, new_name)| path.strip_prefix(old_name.as_str()).map(|rest| format!("{new_name}{rest}")))
-        })
+    // The paths the rows keep of their pictures and files follow the folder.
+    rename_in_index(conn, vault, &moved_slugs, &whole_folder_moved)?;
+    let derived = if matches!(case, MoveCase::Rename | MoveCase::RenameOverEmpty) {
+        move_derived(vault, &moved_slugs)
+    } else {
+        DerivedMove::default()
     };
-    rename_in_index(conn, vault, &moved_slugs, &path_now)?;
-    let derived = move_derived(vault, case, &moved_slugs);
     hooks::fail_after(Step::Index)?;
 
     Ok(MoveOutcome::Moved(MoveReport {
         case,
         files: moved_paths.len(),
-        left,
         layout: next,
         derived,
     }))
@@ -521,100 +494,6 @@ fn indexed_paths_under(conn: &Connection, prefix: &str) -> Result<Vec<String>, E
         .and_then(Iterator::collect::<Result<Vec<_>, _>>)
         .map_err(|error| ElementFolderMoveError::io(Path::new("index.db"), error))?;
     Ok(slugs.into_iter().map(|slug| format!("{slug}.md")).collect())
-}
-
-/// Case В: every file of the old folder goes to the same place inside
-/// `Elements/` by its own `rename(2)`, a folder of the same name is walked
-/// into, a taken name stays, and the old folder goes once it is empty
-/// (`rmdir`, never recursive).
-fn move_files_back(old: &Path, new: &Path, vault: &VaultLayout) -> Result<(Vec<String>, Vec<String>), ElementFolderMoveError> {
-    let mut moved = Vec::new();
-    let mut left = Vec::new();
-    move_tree(old, new, vault, &mut moved, &mut left)?;
-    Ok((moved, left))
-}
-
-fn move_tree(
-    from: &Path,
-    to: &Path,
-    vault: &VaultLayout,
-    moved: &mut Vec<String>,
-    left: &mut Vec<String>,
-) -> Result<(), ElementFolderMoveError> {
-    let mut entries: Vec<_> = std::fs::read_dir(from)
-        .map_err(|error| ElementFolderMoveError::io(from, error))?
-        .collect::<Result<_, _>>()
-        .map_err(|error| ElementFolderMoveError::io(from, error))?;
-    entries.sort_by_key(std::fs::DirEntry::file_name);
-    if !entries.is_empty() {
-        std::fs::create_dir_all(to).map_err(|error| ElementFolderMoveError::io(to, error))?;
-    }
-    for entry in entries {
-        let source = entry.path();
-        let destination = to.join(entry.file_name());
-        let kind = entry.file_type().map_err(|error| ElementFolderMoveError::io(&source, error))?;
-        let relative = relative(vault, &source);
-        if kind.is_dir() && !kind.is_symlink() {
-            match real_folder(&destination)? {
-                None => {
-                    std::fs::rename(&source, &destination).map_err(|error| ElementFolderMoveError::io(&source, error))?;
-                    collect_files(&destination, &relative, moved);
-                }
-                Some(true) => move_tree(&source, &destination, vault, moved, left)?,
-                Some(false) => left.push(relative),
-            }
-            continue;
-        }
-        if std::fs::symlink_metadata(&destination).is_ok() {
-            if entry.file_name() == FINDER_FILE {
-                files::trash_user_file(&source).map_err(|error| ElementFolderMoveError::io(&source, error))?;
-            } else {
-                left.push(relative);
-            }
-            continue;
-        }
-        std::fs::rename(&source, &destination).map_err(|error| ElementFolderMoveError::io(&source, error))?;
-        moved.push(relative);
-    }
-    sync_folder(to)?;
-    match std::fs::remove_dir(from) {
-        Ok(()) => {}
-        // A name left behind keeps its folder for the next pass.
-        Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => {}
-        Err(error) => return Err(ElementFolderMoveError::io(from, error)),
-    }
-    Ok(())
-}
-
-/// The paths under a folder that moved whole, as they were before the move.
-fn collect_files(folder: &Path, moved_from: &str, output: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(folder) else { return };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let before = format!("{moved_from}/{name}");
-        match entry.file_type() {
-            Ok(kind) if kind.is_dir() && !kind.is_symlink() => collect_files(&entry.path(), &before, output),
-            Ok(_) => output.push(before),
-            Err(_) => {}
-        }
-    }
-}
-
-/// The entries of `folder` are on disk before the next step.
-fn sync_folder(folder: &Path) -> Result<(), ElementFolderMoveError> {
-    match File::open(folder).and_then(|directory| directory.sync_all()) {
-        Ok(()) => Ok(()),
-        // An empty old folder that never got a destination has nothing to sync.
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(ElementFolderMoveError::io(folder, error)),
-    }
-}
-
-fn relative(vault: &VaultLayout, path: &Path) -> String {
-    path.strip_prefix(vault.root())
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/")
 }
 
 /// The tables that name a note by its path, with the column, besides the
@@ -693,9 +572,8 @@ const PATH_COLUMNS: &[(&str, &str, &str)] = &[
 ];
 
 /// Give every path of [`PATH_COLUMNS`] in the old folder its place now, by
-/// `path_now`: the start of the path for a whole folder that moved (case
-/// А), the file itself for files moved one by one (case В). Part of the
-/// caller's transaction. Returns how many values changed.
+/// `path_now`: the start of the path, since the whole folder moved. Part of
+/// the caller's transaction. Returns how many values changed.
 fn rewrite_index_paths(conn: &Connection, path_now: &dyn Fn(&str) -> Option<String>) -> anyhow::Result<usize> {
     let pattern = format!("%\"{LEGACY_ELEMENTS_DIR}/%");
     let mut changed = 0;
@@ -758,7 +636,7 @@ fn rewrite_strings(value: &mut serde_json::Value, path_now: &dyn Fn(&str) -> Opt
     }
 }
 
-/// A path in the old folder of a space whose whole folder moved (case А).
+/// A path in the old folder of a space whose whole folder moved.
 fn whole_folder_moved(path: &str) -> Option<String> {
     let rest = path.strip_prefix(LEGACY_ELEMENTS_DIR)?.strip_prefix('/')?;
     Some(format!("{DEFAULT_ELEMENTS_DIR}/{rest}"))
@@ -777,41 +655,14 @@ pub struct DerivedMove {
 }
 
 /// The previews and audio of the moved elements follow them, in this Mac's
-/// derived store (`cache/thumbs/<path of the element>…`). In case А the
-/// folder of previews moves by one rename, or, when `Elements/` is already
-/// there, file by file into it ([`merge_folder`]). In case В each moved
-/// element takes its picture, its levels, the pictures its preview names
-/// and its audio. Nothing is made again.
-fn move_derived(vault: &VaultLayout, case: MoveCase, moved: &[(String, String)]) -> DerivedMove {
-    let mut report = DerivedMove::default();
-    if matches!(case, MoveCase::Rename | MoveCase::RenameOverEmpty) {
-        report = merge_derived_folder(vault);
-        for (old_slug, new_slug) in moved {
-            if let Err(error) = crate::storage::article_audio::rename_all_artifacts(vault, old_slug, new_slug) {
-                log::warn!("the audio of {old_slug} did not follow it: {error:#}");
-            }
-        }
-        return report;
-    }
+/// derived store (`cache/thumbs/<path of the element>…`): the folder of
+/// previews moves by one rename, or, when `Elements/` is already there,
+/// file by file into it ([`merge_folder`]). Nothing is made again.
+fn move_derived(vault: &VaultLayout, moved: &[(String, String)]) -> DerivedMove {
+    let report = merge_derived_folder(vault);
     for (old_slug, new_slug) in moved {
-        // The pictures the preview names beyond the thumbnail and its
-        // levels: the tiles of a gallery or an article.
-        let tiles = (1..).map(|index| (crate::storage::preview_plan::tile_preview_path(old_slug, index - 1), crate::storage::preview_plan::tile_preview_path(new_slug, index - 1)));
-        for (old_tile, new_tile) in tiles {
-            let (from, to) = (vault.thumbs_dir().join(&old_tile), vault.thumbs_dir().join(&new_tile));
-            if !from.is_file() {
-                break;
-            }
-            match move_derived_file(&from, &to) {
-                Ok(true) => report.moved += 1,
-                Ok(false) => report.dropped += 1,
-                Err(error) => log::warn!("the preview {} did not follow its element: {error}", from.display()),
-            }
-        }
-        if let Err(error) = files::rename_derived_artifacts(vault, old_slug, new_slug) {
-            log::warn!("the previews of {old_slug} are made again for {new_slug}: {error:#}");
-        } else {
-            report.moved += 1;
+        if let Err(error) = crate::storage::article_audio::rename_all_artifacts(vault, old_slug, new_slug) {
+            log::warn!("the audio of {old_slug} did not follow it: {error:#}");
         }
     }
     report

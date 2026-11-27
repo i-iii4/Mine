@@ -262,7 +262,6 @@
       "ok": true,
       "value": {
         "elements": "Elements",
-        "cards": "Elements",
         "media": "Media",
         "collections": "Collections"
       }
@@ -282,7 +281,26 @@
       "ok": true,
       "value": {
         "elements": "Cards",
-        "cards": "Cards",
+        "media": "Media",
+        "collections": "Collections"
+      }
+    }
+  },
+  {
+    "name": "layout written in the transition term, with both keys, is written again with the new key only (SPEC_ELEMENT_NAMING.md, ЭН5.1, ЭН6.3)",
+    "command": {
+      "op": "layout",
+      "layout": {
+        "elements": "Elements",
+        "cards": "Elements",
+        "media": "Media",
+        "collections": "Collections"
+      }
+    },
+    "expected": {
+      "ok": true,
+      "value": {
+        "elements": "Elements",
         "media": "Media",
         "collections": "Collections"
       }

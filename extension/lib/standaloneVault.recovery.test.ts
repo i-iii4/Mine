@@ -176,7 +176,7 @@ describe("standalone recovery invariants", () => {
 
     folder.directories.set("Elements", folder.directories.get(LEGACY_ELEMENTS_DIR)!);
     folder.directories.delete(LEGACY_ELEMENTS_DIR);
-    mine.files.set("layout.json", new FileHandle(JSON.stringify({ elements: "Elements", [LEGACY_LAYOUT_ELEMENTS_KEY]: "Elements", media: "Media", collections: "Collections" })));
+    mine.files.set("layout.json", new FileHandle(JSON.stringify({ elements: "Elements", media: "Media", collections: "Collections" })));
 
     expect(await adapter.lookupOperation("recovery-1", "test-vault", options())).toMatchObject({ ok: true, slug: "Elements/Original" });
     expect(folder.directories.has(LEGACY_ELEMENTS_DIR)).toBe(false);

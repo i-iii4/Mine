@@ -39,8 +39,8 @@ fn join_slug(dir: &str, name: &str) -> String {
 /// keep everything flat. See SPEC_VAULT_LIFECYCLE.md П1–П4.
 ///
 /// On disk the folder of elements is the key `elements`; a layout an earlier
-/// Mine wrote names it by its old key, and while the transition term lasts
-/// both keys are written (SPEC_ELEMENT_NAMING.md, ЭН5.1). Both rules live in
+/// Mine wrote names it by its old key, which is read for good and no longer
+/// written (SPEC_ELEMENT_NAMING.md, ЭН5.1, ЭН6.3). Both rules live in
 /// `legacy_names::StoredLayout`, which (de)serializes this type everywhere:
 /// in the app, the helper, the CLI and the browser folder through WASM.
 #[derive(Debug, Clone, PartialEq, Eq, specta::Type)]

@@ -16,7 +16,7 @@ detection» в [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md).
 | # | Факт | Где |
 |---|---|---|
 | 1 | Конфликт угадывается по имени файла: узнаются только `(conflict)` и `conflicted copy`. Так называет копии Dropbox, iCloud так не называет, поэтому окно практически не появляется | `mine-core/src/domain/vault.rs`, `detect_icloud_conflict`; вызовы в `watcher/handler.rs` (`index_md_file`) и `storage/reconcile.rs` |
-| 2 | Решение ищет оба файла в корне пространства (`vault.root().join("{slug}.md")`), а имя основы берётся из имени файла без папки. В раскладке `Cards/` обе кнопки с файлами ломаются; тесты есть только на плоское пространство | `commands/conflicts.rs`, `ConflictResolution::plan` |
+| 2 | Решение ищет оба файла в корне пространства (`vault.root().join("{slug}.md")`), а имя основы берётся из имени файла без папки. В раскладке `Elements/` обе кнопки с файлами ломаются; тесты есть только на плоское пространство | `commands/conflicts.rs`, `ConflictResolution::plan` |
 | 3 | `Keep conflict version` кладёт прежний оригинал в служебную папку `conflicts-archive` производного хранилища: пользователь его не видит, вернуть не может, папка не убирается | `commands/conflicts.rs` |
 | 4 | `I'll merge manually` только стирает строку `vault_conflicts`; следующая сверка находит тот же файл и плашка возвращается | `commands/conflicts.rs`, `storage/reconcile.rs` |
 | 5 | Внизу окна кнопка `Close` повторяет крестик | `VaultConflictsBanner.tsx`, `VaultConflictsDialog` |
@@ -145,7 +145,7 @@ iCloud environment».
 ```sql
 DROP TABLE IF EXISTS vault_conflicts;
 CREATE TABLE vault_conflicts (
-    path TEXT PRIMARY KEY,      -- путь от корня с папками, NFC: Cards/Note.md
+    path TEXT PRIMARY KEY,      -- путь от корня с папками, NFC: Elements/Note.md
     detected_at TEXT NOT NULL   -- ISO 8601, когда проверка впервые нашла конфликт
 );
 ```
@@ -164,7 +164,7 @@ CREATE TABLE vault_conflicts (
 
 ```rust
 pub struct VaultConflict {
-    pub path: String,               // Cards/Note.md
+    pub path: String,               // Elements/Note.md
     pub name: String,               // Note
     pub detected_at: String,
     pub current: ConflictVersion,   // token = None
@@ -277,7 +277,7 @@ as separate notes.`
 Группа на каждый конфликт, в рамке, как сейчас:
 
 - строка имени `text-base text-foreground`, обрезка многоточием;
-- путь `Cards/Note.md` строкой `MODAL_DETAIL_CLASS`;
+- путь `Elements/Note.md` строкой `MODAL_DETAIL_CLASS`;
 - строка на каждую версию (решение пользователя 11.10.2026 после живой
   проверки, где у текущей версии устройства нет никогда): версия, которая
   лежит в папке, подписана `In the folder · {дата изменения}`, скрытая версия
@@ -317,7 +317,7 @@ as separate notes.`
   `vault_conflicts` не дают;
 - проход по ответу помощника вставляет, удаляет и сохраняет `detected_at` по
   ВК6;
-- решение в плоском пространстве и в раскладке `Cards/` для
+- решение в плоском пространстве и в раскладке `Elements/` для
   `KeepVersion(None)`, `KeepVersion(Some)`, `KeepAll`: содержимое файла,
   имена и место отдельных файлов, Корзина;
 - отказ `SourceChanged` при файле, изменённом после чтения, и
@@ -467,8 +467,8 @@ Mac (macOS 27.2, сборка 26B5101f). **Второго устройства �
 Выгруженных `.md` в пространствах нет, поэтому `st_blocks` проверен ещё и на
 206 выгруженных заметках `com~apple~CloudDocs/Tracker`: ключи, три вызова
 `NSFileVersion` и координированное чтение с `.immediatelyAvailableMetadataOnly`.
-До и после у всех 206 ноль блоков: проход ни одного файла не скачал. В
-пространствах число блоков не изменилось ни у одного файла.
+До и после у всех 206 `st_blocks` равен нулю: проход ни одного файла не скачал. В
+пространствах `st_blocks` не изменился ни у одного файла.
 
 **Вопрос 6. `settle`.** Не выполнялся: проверка только читала, а исчезновение
 конфликта на втором устройстве без него не увидеть.

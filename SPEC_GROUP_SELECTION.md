@@ -653,7 +653,7 @@ CommandError>`, одна команда вне потока интерфейса
 - Пока пакет идёт, Escape окно не закрывает; `Keep media` тоже показывает
   `Deleting…`, когда нажата она.
 - Открытый элемент закрывается после успешного удаления и только если он
-  была в выделении; при сбое она остаётся открытой, как и выделение.
+  был в выделении; при сбое он остаётся открытым, как и выделение.
 - Окно создаётся заново на каждый запрос (ключ по номеру запроса), поэтому
   новое окно никогда не показывает план прошлого; закрытое окно хранит свой
   план, пока уходит.
@@ -793,7 +793,7 @@ Rust tests (`commands/elements.rs`) must cover `prepare_delete_elements` and
 - выбранного элемента нет в индексе: план его пропускает, удаление остальных
   проходит;
 - сбой одного файла откатывает пакет целиком;
-- раскладка `Cards/` и `Media/` и плоское пространство.
+- раскладка `Elements/` и `Media/` и плоское пространство.
 - deleting elements preserves the viewport anchor after masonry reflow, including
   when removed elements are scattered above and below the current viewport;
 - stale keyboard focus does not override delete scroll anchoring;

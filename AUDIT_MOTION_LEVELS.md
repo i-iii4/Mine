@@ -303,7 +303,7 @@
 
 ### 4.7 Одно значение в коде
 
-Сейчас движение читает систему в 25 местах 16 файлов: `prefersReducedMotion()` 13 раз в 7 файлах, `motionDuration()` 8 раз в 5 файлах, `scrollBehavior()` 4 раза в 4 файлах. В CSS 7 блоков `@media (prefers-reduced-motion)` в [global.css][gcss] и [tabbar.css][tbcss], варианты Tailwind `motion-safe:` и `motion-reduce:` в 4 файлах ([tabs.tsx][tabs], [App.tsx][app], [MenuTextTrigger.tsx][mtt], [SidebarResizeHandle.tsx][srh]). Медиазапрос нельзя перебить выбором пользователя, поэтому его нужно заменить атрибутом.
+Сейчас движение читает систему в 25 местах 16 файлов: `prefersReducedMotion()` 13 раз в 7 файлах, `motionDuration()` 8 раз в 5 файлах, `scrollBehavior()` 4 раза в 4 файлах. В CSS 7 правил `@media (prefers-reduced-motion)` в [global.css][gcss] и [tabbar.css][tbcss], варианты Tailwind `motion-safe:` и `motion-reduce:` в 4 файлах ([tabs.tsx][tabs], [App.tsx][app], [MenuTextTrigger.tsx][mtt], [SidebarResizeHandle.tsx][srh]). Медиазапрос нельзя перебить выбором пользователя, поэтому его нужно заменить атрибутом.
 
 Рекомендуемое устройство:
 

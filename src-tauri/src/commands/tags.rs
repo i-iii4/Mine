@@ -200,7 +200,7 @@ pub(crate) fn set_elements_membership_inner(
 /// Until 15.11.2026 a membership command wrote the row alone and left the
 /// rest to the watcher, which indexed the note again and told every tab of
 /// the space, the calling one included, to read its whole feed
-/// (SPEC_INTEGRATION.md, «Список изменённых карточек»).
+/// (SPEC_INTEGRATION.md, «Список изменённых элементов»).
 fn commit_own_rewrites(
     conn: &Connection,
     vault: &VaultLayout,
@@ -591,7 +591,7 @@ mod tests {
     /// A membership write is Mine's own: the watcher passes over the note
     /// while it holds exactly the bytes the command wrote, and hears any
     /// other change of it, however soon after (SPEC_INTEGRATION.md, «Список
-    /// изменённых карточек»; SPEC_EDITING.md, Л3.6).
+    /// изменённых элементов»; SPEC_EDITING.md, Л3.6).
     #[test]
     fn membership_write_is_passed_over_and_a_change_after_it_is_heard() {
         let (_dir, vault, conn) = space_with_element("---

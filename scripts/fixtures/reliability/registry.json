@@ -4687,7 +4687,7 @@
         "src/styles/editor.css",
         "src/styles/editor.test.ts"
       ],
-      "requirement": "SPEC_EDITING.md### Л8. Виджеты блоков",
+      "requirement": "SPEC_EDITING.md### Л8. Виджеты блоков Markdown",
       "tests": [
         "src/lib/editing/editorBlocks.test.ts",
         "src/components/editing/EditorWidgets.test.tsx",
@@ -6412,7 +6412,7 @@
         "scripts/element-naming.test.mjs",
         "scripts/fixtures/element-naming/foreign.json",
         "scripts/fixtures/element-naming/exceptions.json",
-        "scripts/fixtures/element-naming/baseline.json"
+        "scripts/fixtures/element-naming/agreement.json"
       ],
       "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН9. Проверка, которая не даёт слову вернуться",
       "tests": [

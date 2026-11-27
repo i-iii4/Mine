@@ -497,7 +497,7 @@ fn init_connection(conn: &Connection) -> Result<()> {
     migrations::migrate_and_validate(conn)?;
     // Every row this connection writes to the tables a feed row is read from
     // is told to the commands that name the elements they changed
-    // (SPEC_INTEGRATION.md, «Список изменённых карточек»).
+    // (SPEC_INTEGRATION.md, «Список изменённых элементов»).
     crate::storage::feed_changes::listen(conn);
     Ok(())
 }

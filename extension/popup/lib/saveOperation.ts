@@ -1,6 +1,6 @@
 import { sendToNative, type NativeRequest, type NativeResponse } from "./messaging";
 import { standaloneLookup, standaloneSave } from "./standalone";
-import { isSaveAction } from "./legacyNames";
+import { fromSaveProtocol1, isSaveAction } from "./legacyNames";
 import "../../lib/storedValue.js";
 
 declare global {
@@ -96,7 +96,11 @@ export async function findPendingSave(url: string): Promise<PinnedSaveOperation 
   for (const [key, value] of Object.entries(stored)) {
     if (!key.startsWith(PENDING_PREFIX) || !value || typeof value !== "object") continue;
     const operation = value as Partial<PinnedSaveOperation>;
-    const payload = operation.payload && typeof operation.payload === "object" && isSaveAction(operation.payload.action) ? operation.payload : null;
+    // A record an earlier build journaled names its Save in the words of
+    // save protocol 1; it is read, and checked or retried, in those of
+    // protocol 2 (SPEC_ELEMENT_NAMING.md, ЭН5.3, ЭН6.2).
+    const read = operation.payload && typeof operation.payload === "object" ? fromSaveProtocol1(operation.payload) : null;
+    const payload = read && isSaveAction(read.action) ? read : null;
     const sourceUrl = typeof operation.sourceUrl === "string" ? operation.sourceUrl : typeof payload?.url === "string" ? payload.url : undefined;
     // The source envelope scopes recovery before interpreting the versioned
     // payload. Preserve foreign records without blocking an unrelated page.

@@ -797,7 +797,7 @@ mod tests {
 
         write(
             &source.path().join("Elements/note.md"),
-            "---\ntype: article\nsaved_at: 2026-03-10T00:00:00Z\nMine Collections:\n  - \"[[Каталоги]]\"\n---\n\n# Карточка\n\nтекст\n",
+            "---\ntype: article\nsaved_at: 2026-03-10T00:00:00Z\nMine Collections:\n  - \"[[Каталоги]]\"\n---\n\n# Элемент\n\nтекст\n",
         );
         write(
             &source.path().join("Collections/Каталоги.md"),

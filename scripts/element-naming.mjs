@@ -7,18 +7,18 @@
 // (`fixtures/element-naming/foreign.json`, ЭН3), when it stands in one of the
 // files that must name the old words (OWN_FILES, ЭН6.1 and ЭН9.3), or when an
 // entry of `fixtures/element-naming/exceptions.json` names its place (ЭН9.4).
-// While the parts of the work go on, `fixtures/element-naming/baseline.json`
-// holds the count of each file at the start of a part, and the count may only
-// go down (ЭН9.5).
+// The parts of the work kept a baseline of the counts while they went on;
+// since part Ч7 there is none, and any old word fails the check (ЭН9.5).
 //
 // The same module holds the check of the DOM sense of `element` in
-// TypeScript (ЭН9.6) and the search for gender agreement errors after the
-// Russian text is changed (ЭН11.3).
+// TypeScript (ЭН9.6) and the search for gender agreement errors in the
+// documents (ЭН11.3), whose read places are in
+// `fixtures/element-naming/agreement.json`.
 //
-// `node scripts/element-naming.mjs` prints the problems against the baseline;
-// `--update-baseline` writes the current counts when no file grew.
+// `node scripts/element-naming.mjs` prints every old word, every DOM sense
+// and every unread agreement finding, and fails on any.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -28,7 +28,7 @@ export const repositoryRoot = join(here, '..');
 const FIXTURES = join(here, 'fixtures', 'element-naming');
 export const foreignPath = join(FIXTURES, 'foreign.json');
 export const exceptionsPath = join(FIXTURES, 'exceptions.json');
-export const baselinePath = join(FIXTURES, 'baseline.json');
+export const agreementPath = join(FIXTURES, 'agreement.json');
 
 /** The old English names, as parts of an identifier or words of a text. */
 const OLD_PARTS = new Set(['card', 'cards', 'block', 'blocks']);
@@ -42,7 +42,7 @@ export const OWN_FILES = new Set([
   'scripts/element-naming.test.mjs',
   'scripts/fixtures/element-naming/foreign.json',
   'scripts/fixtures/element-naming/exceptions.json',
-  'scripts/fixtures/element-naming/baseline.json',
+  'scripts/fixtures/element-naming/agreement.json',
   'mine-core/src/legacy_names.rs',
   'mine-core/src/legacy_names/tests.rs',
   'src/lib/legacyNames.ts',
@@ -278,31 +278,6 @@ export function counts(byFile) {
   return Object.fromEntries([...byFile.entries()].map(([file, words]) => [file, words.length]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-/** What the counts break against the baseline: a file not in it, a file
- *  above it, and a file below it while the baseline still says more. */
-export function compareWithBaseline(current, baseline) {
-  const problems = [];
-  for (const [file, count] of Object.entries(current)) {
-    const allowed = baseline[file];
-    if (allowed === undefined) problems.push({ kind: 'new', file, count });
-    else if (count > allowed) problems.push({ kind: 'grew', file, count, allowed });
-  }
-  for (const [file, allowed] of Object.entries(baseline)) {
-    const count = current[file] ?? 0;
-    if (count < allowed) problems.push({ kind: 'shrank', file, count, allowed });
-  }
-  return problems;
-}
-
-export function readBaseline(path = baselinePath) {
-  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
-}
-
-/** The one format of the baseline: two-space JSON and a final newline. */
-export function formatBaseline(current) {
-  return `${JSON.stringify(current, null, 2)}\n`;
-}
-
 // ─── The DOM sense of `element` in TypeScript (ЭН9.6) ──────────────────────
 
 /** Parts that mark the DOM sense as a whole name, `isDomElement` (ЭН2.1). */
@@ -407,66 +382,93 @@ export function domSenseFindings(program, isOwnFile) {
 
 // ─── Gender agreement after the Russian text changed (ЭН11.3) ──────────────
 
+// «Элемент» is masculine. A word on «-ой» before the bare form «элемент» is
+// a masculine nominative or accusative («другой элемент») and right; the
+// same word before an oblique or a plural form is an error («другой
+// элемента»), and so is «-ей» before the bare form, where the masculine is
+// «-ий». The feminine endings «-ая», «-яя», «-ую», «-юю» are an error before
+// any form.
+const OBLIQUE_OR_PLURAL = 'элемент(?:а|у|ом|е|ы|ов|ам|ами|ах)';
 const AGREEMENT = [
-  { pattern: /(?<!\p{L})\p{L}+(?:ая|яя|ую|юю|ой|ей)\s+элемент(?!\p{L})/giu, reason: 'a feminine word before «элемент»' },
-  { pattern: /(?<!\p{L})элемент\s+\p{L}+ла(?:сь)?(?!\p{L})/giu, reason: 'a feminine past verb after «элемент»' },
-  { pattern: /(?<!\p{L})элемент[^.!?\n]*?,\s*котор(?:ая|ую)(?!\p{L})/giu, reason: '«которая» or «которую» after «элемент»' },
+  { pattern: /(?<!\p{L})(\p{L}+(?:ая|яя|ую|юю))\s+элемент\p{L}*/giu, reason: 'a feminine word before «элемент»' },
+  { pattern: /(?<!\p{L})(\p{L}+ей)\s+элемент(?!\p{L})/giu, reason: '«-ей» before «элемент»: the masculine is «-ий»' },
+  { pattern: new RegExp(`(?<!\\p{L})(\\p{L}+(?:ой|ей))\\s+${OBLIQUE_OR_PLURAL}(?!\\p{L})`, 'giu'), reason: '«-ой» or «-ей» before an oblique or a plural form of «элемент»' },
+  { pattern: /(?<!\p{L})элемент\s+(\p{L}+ла(?:сь)?)(?!\p{L})/giu, reason: 'a feminine past verb after «элемент»' },
+  { pattern: /(?<!\p{L})элемент[^.!?\n]*?,\s*(котор(?:ая|ую))(?!\p{L})/giu, reason: '«которая» or «которую» after «элемент»' },
 ];
 
+/** Words with those endings that do not agree with «элемент»: nouns that
+ *  govern its genitive («слой элемента», «края элемента», «высотой
+ *  элементов»), the pronoun «ней» («в ней элемент»), the masculine «чей», the
+ *  adverb «сначала», the gerund «включая». */
+const NOT_AGREEING = new Set([
+  'слой', 'края', 'связей', 'частей', 'полей', 'подписей', 'высотой', 'рамкой', 'папкой', 'линией',
+  'отметкой', 'геометрией', 'числа', 'ней', 'чей', 'сначала', 'включая',
+]);
+
 /** Places of a text where a word after the change may keep the feminine
- *  gender. Each is read by a person: «новой» before «элемент» may belong to
- *  another noun. */
+ *  gender. Each one left is read by a person: «картинка, которая» after
+ *  «элемент» may belong to another noun. */
 export function agreementFindings(text) {
   const found = [];
   for (const { pattern, reason } of AGREEMENT) {
-    for (const match of text.matchAll(pattern)) found.push({ text: match[0], index: match.index, reason });
+    for (const match of text.matchAll(pattern)) {
+      if (NOT_AGREEING.has(match[1].toLowerCase())) continue;
+      found.push({ text: match[0], index: match.index, reason });
+    }
   }
   return found.sort((a, b) => a.index - b.index);
 }
 
-// ─── Command line ───────────────────────────────────────────────────────────
-
-function describe(problem) {
-  switch (problem.kind) {
-    case 'new': return `${problem.file}: ${problem.count} old name(s) in a file the baseline does not hold`;
-    case 'grew': return `${problem.file}: ${problem.count} old name(s), the baseline allows ${problem.allowed}`;
-    default: return `${problem.file}: ${problem.count} old name(s), the baseline still says ${problem.allowed}; run --update-baseline`;
-  }
+/** The read places: `{ file, text, reason }`. A finding whose span meets an
+ *  occurrence of `text` in `file` is read and right. */
+export function loadAgreementPlaces(path = agreementPath) {
+  return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-function main(argv) {
+/** The unread agreement findings of the documents (every `*.md` but the
+ *  files of OWN_FILES), and the read places that meet no finding. */
+export function repositoryAgreementFindings(root = repositoryRoot, places = loadAgreementPlaces()) {
+  const used = new Set();
+  const findings = [];
+  for (const file of repositoryFiles(root)) {
+    if (extname(file) !== '.md' || OWN_FILES.has(file)) continue;
+    const text = readFileSync(join(root, file), 'utf8');
+    const own = places.filter((place) => place.file === file);
+    for (const finding of agreementFindings(text)) {
+      const end = finding.index + finding.text.length;
+      const place = own.find((entry) => {
+        for (let at = text.indexOf(entry.text); at !== -1; at = text.indexOf(entry.text, at + 1)) {
+          if (at < end && at + entry.text.length > finding.index) return true;
+        }
+        return false;
+      });
+      if (place) { used.add(place); continue; }
+      const line = text.slice(0, finding.index).split('\n').length;
+      findings.push({ file, line, text: finding.text.replace(/\s+/g, ' '), reason: finding.reason });
+    }
+  }
+  return { findings, stale: places.filter((place) => !used.has(place)) };
+}
+
+// ─── Command line ───────────────────────────────────────────────────────────
+
+function main() {
   const scan = scanRepository();
-  const current = counts(scan.byFile);
-  const problems = compareWithBaseline(current, readBaseline());
-  const stale = [
-    ...scan.staleForeign.map((entry) => `foreign.json: ${entry.pattern} matches nothing`),
-    ...scan.staleExceptions.map((entry) => `exceptions.json: ${entry.file}: "${entry.text}" is not there`),
-  ];
-  if (argv.includes('--update-baseline')) {
-    // Only the first baseline (part Ч1) may hold what is there; every later
-    // one is the previous one with fewer names.
-    const rising = existsSync(baselinePath) ? problems.filter((problem) => problem.kind !== 'shrank') : [];
-    if (rising.length) {
-      for (const problem of rising) console.error(describe(problem));
-      console.error('The baseline only goes down: rename these names, do not add them to the baseline.');
-      return 1;
-    }
-    writeFileSync(baselinePath, formatBaseline(current));
-    console.log(`baseline: ${Object.keys(current).length} file(s), ${Object.values(current).reduce((sum, count) => sum + count, 0)} old name(s)`);
-    return stale.length ? (stale.forEach((line) => console.error(line)), 1) : 0;
+  let failed = false;
+  for (const [file, words] of scan.byFile) {
+    failed = true;
+    for (const word of words) console.error(`${file}:${word.line} ${word.word}`);
   }
-  for (const problem of problems) {
-    console.error(describe(problem));
-    if (problem.kind !== 'shrank') {
-      for (const word of scan.byFile.get(problem.file) ?? []) console.error(`  ${problem.file}:${word.line} ${word.word}`);
-    }
-  }
-  for (const line of stale) console.error(line);
-  const dom = repositoryDomFindings();
-  for (const finding of dom) console.error(`${finding.file}:${finding.line} ${finding.name}: ${finding.reason}`);
-  return problems.length || stale.length || dom.length ? 1 : 0;
+  for (const entry of scan.staleForeign) { failed = true; console.error(`foreign.json: ${entry.pattern} matches nothing`); }
+  for (const entry of scan.staleExceptions) { failed = true; console.error(`exceptions.json: ${entry.file}: "${entry.text}" is not there`); }
+  for (const finding of repositoryDomFindings()) { failed = true; console.error(`${finding.file}:${finding.line} ${finding.name}: ${finding.reason}`); }
+  const agreement = repositoryAgreementFindings();
+  for (const finding of agreement.findings) { failed = true; console.error(`${finding.file}:${finding.line} «${finding.text}»: ${finding.reason}`); }
+  for (const place of agreement.stale) { failed = true; console.error(`agreement.json: ${place.file}: "${place.text}" meets no finding`); }
+  return failed ? 1 : 0;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = main();
 }

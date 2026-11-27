@@ -461,7 +461,7 @@ mark.
 
 Поиск называет результат именем файла (решение пользователя от 05.10.2026).
 Поле `title` везде означает имя `.md` файла элемента без папки и без `.md`,
-то есть последний сегмент `slug` (`Cards/Шуховская башня` даёт
+то есть последний сегмент `slug` (`Elements/Шуховская башня` даёт
 `Шуховская башня`), то самое имя, которое меняет переименование. Из него
 собран чанк `title`, по нему считаются совпадение `title`, его `excerpt` и
 диапазоны, его же показывает строка списка в оверлее. H1 заметки и legacy
@@ -615,7 +615,7 @@ Watcher/indexer responsibilities:
 - enqueue embedding jobs for changed chunks;
 - mark semantic state as `ready`, `building`, `stale` or `unavailable`;
 - keep stale embeddings searchable only when their `chunk_hash` still matches;
-- never block Grid rendering on embedding generation.
+- never hold up Grid rendering on embedding generation.
 
 Search behavior by semantic state:
 
@@ -707,7 +707,7 @@ neighbors — an accepted soft degradation (SPEC_SEARCH_OVERLAY.md).
   поиск процесса не читает ни одного тела, если документы записаны.
 - Сравнение не идёт на каждый запрос. `search_state.source_revision` растёт
   триггерами `search_source_ai` и `search_source_au`, когда элемент
-  появляется в индексе или у неё меняется поле отметки или `element_kind`.
+  появляется в индексе или у него меняется поле отметки или `element_kind`.
   Сверка записывает номер, на котором она прошла, в
   `search_state.synced_source_revision`. Пока оба номера равны, запрос
   читает одну строку `search_state` и больше ничего не сверяет. Запись

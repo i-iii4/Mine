@@ -5,7 +5,7 @@ import type { SaveExecutor, SaveOutcome } from "../../../src/types/generated";
 
 import "../../lib/pageFiles.js";
 import type { BrowserFileEntry } from "../../lib/pageFiles.types";
-import { fromSaveProtocol1, hasSaveProtocol1Names, isSaveAction, SAVE_PROTOCOL_2 } from "./legacyNames";
+import { isSaveAction, SAVE_PROTOCOL_2 } from "./legacyNames";
 
 export interface NativeRequest {
   action: string;
@@ -94,16 +94,13 @@ function timeoutForAction(action: string): number | null {
 
 /**
  * Send `request` to the helper through the background. A request that names
- * no save protocol says it speaks protocol 2: a helper of protocol 2 answers
- * it in the new names, and one of protocol 1 ignores the field. A Save names
- * its protocol itself (`baselineSaveRequest`), and a Save an earlier build
- * journaled without naming it keeps speaking protocol 1. The answer comes in
- * the names of protocol 2 whatever the helper spoke (SPEC_ELEMENT_NAMING.md,
- * ЭН5.3).
+ * no save protocol says it speaks protocol 2, the one the clipper speaks; a
+ * Save names it itself (`baselineSaveRequest`), and a Save an earlier build
+ * journaled in protocol 1 is read in the names of protocol 2 before it goes
+ * (`findPendingSave`, SPEC_ELEMENT_NAMING.md, ЭН5.3, ЭН6.3).
  */
 export async function sendToNative(request: NativeRequest): Promise<NativeResponse> {
-  const named = request.save_protocol !== undefined || hasSaveProtocol1Names(request);
-  const payload = named ? request : { ...request, save_protocol: SAVE_PROTOCOL_2 };
+  const payload = request.save_protocol !== undefined ? request : { ...request, save_protocol: SAVE_PROTOCOL_2 };
   return new Promise((resolve) => {
     const deadline = timeoutForAction(payload.action);
     const timer = deadline === null ? undefined : setTimeout(() => {
@@ -117,7 +114,7 @@ export async function sendToNative(request: NativeRequest): Promise<NativeRespon
         if (chrome.runtime.lastError) {
           resolve(extensionTransportFailure(chrome.runtime.lastError.message));
         } else {
-          resolve(fromSaveProtocol1((response as NativeResponse) ?? { ok: false, error: "No response" }));
+          resolve((response as NativeResponse) ?? { ok: false, error: "No response" });
         }
       },
     );

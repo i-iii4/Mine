@@ -154,12 +154,12 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 ### Версионированная граница сохранения
 
 Native Messaging сохраняет API v2 и объявляет `save_operation_v1` и
-`operation_lookup_v1`. Поля ниже дополняют существующий `save_block`, не
+`operation_lookup_v1`. Поля ниже дополняют существующий `save_element`, не
 создают отдельную публичную команду. Handles и большие bytes не входят в WASM.
 
 | Тип | Поля и ограничения |
 |---|---|
-| Запрос `save_block` | `operation_id`, `operation_mode: start/resume`, `binding_id`, `executor_id`, необязательный pinned `saved_at` плюс прежние поля контента и upload. Подготовленный документ передаётся ядру как `CaptureRequest`; Blob/файлы остаются у исполнителя |
+| Запрос `save_element` | `operation_id`, `operation_mode: start/resume`, `binding_id`, `executor_id`, необязательный pinned `saved_at` плюс прежние поля контента и upload. Подготовленный документ передаётся ядру как `CaptureRequest`; Blob/файлы остаются у исполнителя |
 | `SpaceBinding` | Непрозрачный `binding_id`, проверенная идентичность папки, snapshot раскладки; абсолютный путь/handle хранит исполнитель. Копия vault с тем же marker не автоматически та же папка |
 | Ответ операции | `operation_id`, `outcome: not_committed/committed/unknown`, `slug`, `frontmatter_type`, `code/error/warning`. `terminal_rejected` подтверждает отказ до source effects; только он снимает неуспешную pinned operation. `resumable` разрешает продолжение сохранённого pre-effect payload. Нативный `committed` несёт `remote_media`: медиа тела и постеры, оставшиеся ссылкой на чужой сервер, с причиной (SPEC_DEEP_AUDIT.md, Н10); он хранится в квитанции и возвращается при проверке исхода |
 | Возможности исполнителя | Native features включают `save_operation_v1`, `operation_lookup_v1`, прежний `pending_uploads_v1`. Browser status явно сообщает `atomic_no_clobber:false`, `durable_flush:false`, `serialized_extension_writes:true`; отсутствие системной гарантии не подменяется поддержкой |
@@ -341,7 +341,7 @@ Host сохраняет одну app-local запись с собственны�
 его первым байтам, а не по адресу. Причина: помощник просит картинку с
 `Accept: image/avif,…`, сервер, согласующий формат, отвечает AVIF на адрес
 `….png`, и файл с именем по адресу лжёт о содержимом. Проверенный случай:
-элемент с AVIF под `.png` осталась без превью (SPEC_THUMBNAILS.md, П7).
+элемент с AVIF под `.png` остался без превью (SPEC_THUMBNAILS.md, П7).
 
 | Часть | Где | Что делает |
 |---|---|---|

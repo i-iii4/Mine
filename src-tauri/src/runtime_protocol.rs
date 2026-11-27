@@ -1,21 +1,19 @@
 //! Baseline save compatibility, independent of app versions and index schemas.
 
-/// The B0 save protocol remains supported across ordinary component updates.
-pub const BASE_SAVE_PROTOCOL: u32 = mine_core::legacy_names::SAVE_PROTOCOL_1;
 /// The save protocol of this build: protocol 1 with the new names of an
 /// element, `save_element` and `frontmatter_type` (SPEC_ELEMENT_NAMING.md,
 /// ЭН5.3).
 pub const SAVE_PROTOCOL: u32 = mine_core::legacy_names::SAVE_PROTOCOL_2;
+/// The baseline save protocol every component supports across ordinary
+/// updates: a candidate of an install or an update that does not declare it
+/// is refused. It is protocol 2 since part Ч8: protocol 1, the baseline
+/// before it, ended with the transition term (ЭН6.3).
+pub const BASE_SAVE_PROTOCOL: u32 = SAVE_PROTOCOL;
 
-/// The save protocols this build speaks: protocol 1 too while the transition
-/// term lasts, for an extension the browser has not reloaded (ЭН6.3).
+/// The save protocols this build speaks.
 #[must_use]
 pub fn save_protocols() -> Vec<u32> {
-    if mine_core::legacy_names::TRANSITION_OPEN {
-        vec![BASE_SAVE_PROTOCOL, SAVE_PROTOCOL]
-    } else {
-        vec![SAVE_PROTOCOL]
-    }
+    vec![SAVE_PROTOCOL]
 }
 /// Capabilities needed to preserve save identity after a lost response.
 pub const BASE_SAVE_CAPABILITIES: &[&str] = &["save_operation_v1", "operation_lookup_v1"];
@@ -138,7 +136,7 @@ pub enum ProtocolError {
 }
 
 /// Reject an explicitly incompatible operation before opening its journal.
-/// Absent fields retain the existing baseline sender contract during transition.
+/// A request that names no protocol is read as protocol 2, the one there is.
 pub fn validate_save_request(params: &serde_json::Value) -> Result<(), ProtocolError> {
     if let Some(protocol) = params.get("save_protocol") {
         let known = protocol
@@ -169,16 +167,21 @@ pub fn validate_save_request(params: &serde_json::Value) -> Result<(), ProtocolE
 mod tests {
     use super::*;
 
+    /// ЭН6.3, item 2: protocol 2 is the one protocol; a Save that names
+    /// protocol 1 is refused before any effect.
     #[test]
-    fn baseline_and_transition_senders_remain_compatible() {
+    fn protocol_2_is_accepted_and_protocol_1_is_refused() {
         assert!(validate_save_request(&serde_json::json!({})).is_ok());
         assert!(validate_save_request(&serde_json::json!({
-            "save_protocol": 1,
+            "save_protocol": 2,
             "required_capabilities": ["save_operation_v1", "operation_lookup_v1"]
         }))
         .is_ok());
-        assert!(validate_save_request(&serde_json::json!({ "save_protocol": 2 })).is_ok());
-        assert_eq!(save_protocols(), vec![1, 2]);
+        assert!(matches!(
+            validate_save_request(&serde_json::json!({ "save_protocol": 1 })),
+            Err(ProtocolError::UnsupportedProtocol)
+        ));
+        assert_eq!(save_protocols(), vec![2]);
     }
 
     /// Е2.22: a program of another build than the app says so; the same

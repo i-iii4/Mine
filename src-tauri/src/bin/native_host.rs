@@ -290,72 +290,43 @@ fn current_message_id() -> i64 {
     CURRENT_MESSAGE_ID.with(std::cell::Cell::get)
 }
 
-std::thread_local! {
-    /// The save protocol of the request being answered: an answer to a
-    /// sender of protocol 1 carries its names (SPEC_ELEMENT_NAMING.md, ЭН5.3).
-    static CURRENT_SAVE_PROTOCOL: std::cell::Cell<u32> =
-        const { std::cell::Cell::new(mine_lib::runtime_protocol::SAVE_PROTOCOL) };
-}
-
-fn set_current_save_protocol(protocol: u32) {
-    CURRENT_SAVE_PROTOCOL.with(|current| current.set(protocol));
-}
-
-fn current_save_protocol() -> u32 {
-    CURRENT_SAVE_PROTOCOL.with(std::cell::Cell::get)
-}
-
-/// The save protocol `req` speaks (ЭН5.3). An extension of protocol 2 says
-/// so in `save_protocol` of every request, and its Save is `save_element`;
-/// a request that says neither comes from an extension of protocol 1, which
-/// the browser has not reloaded yet. Once the transition term ends, every
-/// request is read as protocol 2 (ЭН6.3).
-fn request_save_protocol(req: &Request) -> u32 {
-    use mine_lib::runtime_protocol::{BASE_SAVE_PROTOCOL, SAVE_PROTOCOL};
-    let declared = req.params.get("save_protocol").and_then(serde_json::Value::as_u64);
-    if !mine_core::legacy_names::TRANSITION_OPEN
-        || declared == Some(u64::from(SAVE_PROTOCOL))
-        || req.action == SAVE_ELEMENT
-    {
-        SAVE_PROTOCOL
-    } else {
-        BASE_SAVE_PROTOCOL
-    }
-}
-
 /// The Save action of protocol 2.
 const SAVE_ELEMENT: &str = "save_element";
 
-/// `req` in the names of protocol 2, whatever protocol it speaks: the rest
-/// of the helper knows only these.
-fn in_protocol_2(mut req: Request, protocol: u32) -> Request {
-    if protocol != mine_lib::runtime_protocol::SAVE_PROTOCOL {
-        req.action = mine_core::legacy_names::save_action_of_protocol_2(&req.action).to_owned();
-        mine_core::legacy_names::save_protocol_1_to_2(&mut req.params);
+/// What a request of save protocol 1 is told: since part Ч8 the helper
+/// speaks protocol 2 only (SPEC_ELEMENT_NAMING.md, ЭН5.3, ЭН6.3). Such a
+/// request comes from an extension the browser has not reloaded since an
+/// earlier build. It reloads by itself once its clipper is closed, since
+/// the status answer names the installed build (SPEC_CLIPPER.md, К4).
+const EARLIER_EXTENSION: &str = "This Mine extension is from an earlier build and speaks a save protocol Mine no longer accepts. Nothing was saved. Close the clipper: the extension reloads by itself, then save again.";
+
+/// The refusal of a request of protocol 1, before anything of it runs: a
+/// Save is not committed and stays the clipper's to retry; any other request
+/// says no outcome.
+fn earlier_extension_refusal(req: &Request) -> serde_json::Value {
+    if mine_core::legacy_names::SAVE_PROTOCOL_1_ACTIONS.iter().any(|(old, _)| *old == req.action) {
+        incompatible_save_response(&req.params, EARLIER_EXTENSION)
+    } else {
+        serde_json::json!({ "ok": false, "code": "incompatible_protocol", "error": EARLIER_EXTENSION })
     }
-    req
 }
 
-/// An answer in the names of the protocol its request speaks. A receipt
-/// the journal kept from before part Ч4 holds the names of protocol 1 and
-/// gets those of protocol 2 for a sender of protocol 2.
-fn in_request_protocol(mut answer: serde_json::Value) -> serde_json::Value {
-    if current_save_protocol() == mine_lib::runtime_protocol::SAVE_PROTOCOL {
-        mine_core::legacy_names::save_protocol_1_to_2(&mut answer);
-    } else {
-        mine_core::legacy_names::save_protocol_2_to_1(&mut answer);
-    }
+/// An answer in the names of protocol 2. A receipt the journal kept from
+/// before part Ч4 holds the names of protocol 1 and gets those of protocol 2
+/// (ЭН6.2).
+fn in_protocol_2(mut answer: serde_json::Value) -> serde_json::Value {
+    mine_core::legacy_names::save_protocol_1_to_2(&mut answer);
     answer
 }
 
-/// Serialize a response in the names of its request's save protocol,
+/// Serialize a response in the names of save protocol 2,
 /// injecting the current `_messageId` when one is set so the extension can
 /// correlate it. Falls back to id-less JSON when no id is active or the
 /// response is not a JSON object.
 fn serialize_response<T: serde::Serialize>(resp: &T) -> String {
     let fallback = || r#"{"ok":false,"error":"serialization failed"}"#.to_string();
     let id = current_message_id();
-    let Ok(mut answer) = serde_json::to_value(resp).map(in_request_protocol) else {
+    let Ok(mut answer) = serde_json::to_value(resp).map(in_protocol_2) else {
         return fallback();
     };
     if let (true, serde_json::Value::Object(map)) = (id >= 0, &mut answer) {
@@ -3914,12 +3885,10 @@ static WRITERS: Mutex<Vec<std::thread::JoinHandle<()>>> = Mutex::new(Vec::new())
 /// a writer is kept to be waited for before the helper ends.
 fn spawn_request(writes: bool, handle: impl FnOnce() + Send + 'static) {
     let id = current_message_id();
-    let protocol = current_save_protocol();
     let spawned = std::thread::Builder::new()
         .name("mine-host-request".into())
         .spawn(move || {
             set_current_message_id(id);
-            set_current_save_protocol(protocol);
             handle();
         });
     match spawned {
@@ -4812,18 +4781,22 @@ fn main() {
         let req: Request = match serde_json::from_str(&msg) {
             Ok(r) => r,
             Err(e) => {
-                set_current_save_protocol(mine_lib::runtime_protocol::SAVE_PROTOCOL);
                 send_error(&format!("invalid JSON: {e}"));
                 continue;
             }
         };
-        let protocol = request_save_protocol(&req);
-        set_current_save_protocol(protocol);
-        let req = in_protocol_2(req, protocol);
 
         // Echo this request's correlation id back on every response it produces.
         if let Some(id) = req.params.get("_messageId").and_then(|v| v.as_i64()) {
             set_current_message_id(id);
+        }
+
+        // Protocol 1 ended with the transition term (SPEC_ELEMENT_NAMING.md,
+        // ЭН6.3): its request is told why, and nothing of it runs.
+        if mine_core::legacy_names::speaks_save_protocol_1(&req.action, &req.params) {
+            host_log(&format!("{}: refused, the request speaks save protocol 1", req.action));
+            send_response(&earlier_extension_refusal(&req));
+            continue;
         }
 
         // A newer helper was installed: this process does nothing with the

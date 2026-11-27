@@ -324,7 +324,7 @@ CLI не включён в публичный пакет приложения и
 - note titles;
 - Markdown body;
 - media metadata, раскрывающую пользовательский контент;
-- URLs из сохраненных блоков;
+- URLs из сохраненных элементов;
 - collection names;
 - tag names;
 - search queries;
@@ -416,8 +416,8 @@ Product telemetry выключена до явного согласия поль
 - `vault_index_started`;
 - `vault_index_completed`;
 - `vault_index_failed`;
-- `block_created`;
-- `block_deleted`;
+- `element_created`;
+- `element_deleted`;
 - `clip_saved`;
 - `search_performed`;
 - `detail_opened`;

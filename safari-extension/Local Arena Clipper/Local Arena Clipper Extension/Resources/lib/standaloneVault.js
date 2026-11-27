@@ -1053,9 +1053,7 @@
    */
   const saveStandaloneElement = (request, options) => {
     const rejection = root.MineSaveProtocol.validate(request);
-    // A clip of protocol 1, journaled by an earlier build, is the same clip
-    // in the names of protocol 2 (ЭН5.3).
-    return rejection ? Promise.resolve(rejection) : serialized(() => save(root.MineLegacyNames.fromSaveProtocol1(request), options));
+    return rejection ? Promise.resolve(rejection) : serialized(() => save(request, options));
   };
   // The folder named at the action receives the collection; a folder chosen
   // since then refuses it (SPEC_AUDIT_FIXES.md, Ф6).

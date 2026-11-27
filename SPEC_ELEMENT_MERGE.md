@@ -343,13 +343,13 @@ Merged-элемент — это `article` с multi-section body, поэтому
 `PREVIEW_TILE_LIMIT = 4` действует глобально по всему body, порядок тайлов —
 порядок медиа в документе.
 
-Правило действует для любого слитого элемента, какой бы адрес ему ни дала первая
+Правило действует для любого слитого элемента, какой бы адрес ему ни дал первый
 из слитых (10.11.2026). Слитый элемент узнаёт `source: element-merge`
 (`plans_every_part`, `src-tauri/src/storage/index.rs`). До этого план по всем
 частям строился только для адреса поста X или Instagram. Слитый элемент с
-адресом обычной страницы брала одни картинки: видео второй части не
+адресом обычной страницы брал одни картинки: видео второй части не
 становилось плиткой, и элемент рисовался одной плиткой первой картинки,
-байт в байт как первая из слитых. Так было в слиянии 10.11.2026 картинки
+байт в байт как первый из слитых. Так было в слиянии 10.11.2026 картинки
 страницы и поста с видео.
 
 Видео, постер которого Rust не декодирует, остаётся плиткой: постер делает
@@ -398,14 +398,14 @@ The merged element keeps the union of:
 1. source elements' `Mine Related Notes` values;
 2. source bodies' existing Obsidian wikilinks and Markdown links, because body
    content is copied into the merged body;
-3. block-reference fragments such as `[[Source#^block-id]]`.
+3. fragments of block references such as `[[Source#^block-id]]`.
 
 Rules:
 
 - remove references that point to any selected source slug, because those
   elements are deleted;
 - dedupe by normalized target while preserving first occurrence order;
-- preserve block-reference fragments and aliases when the target remains
+- preserve fragments of block references and aliases when the target remains
   outside the selected set.
 
 ### Incoming Relationships
@@ -717,7 +717,7 @@ Rows:
 - external `Mine Related Notes` refs to selected source slugs rewrite to the
   merged slug;
 - external body wikilinks to selected source slugs rewrite to the merged slug;
-- block-reference fragments survive many-to-one rewrite;
+- fragments of block references survive many-to-one rewrite;
 - malformed external file fails recoverably before deleting sources;
 - index rows for removed, rewritten and new files are refreshed.
 

@@ -75,8 +75,8 @@ export default defineConfig(async () => ({
         main: path.resolve(__dirname, "index.html"),
         settings: path.resolve(__dirname, "settings.html"),
         tabbar: path.resolve(__dirname, "tabbar.html"),
-        // TRIAL: the card menu's own window (DESIGN_SYSTEM.md, «Меню
-        // карточки в отдельном окне: проба»).
+        // TRIAL: the element menu's own window (DESIGN_SYSTEM.md, «Меню
+        // элемента в отдельном окне: проба»).
         menuPanel: path.resolve(__dirname, "menu-panel.html"),
         // The outside window: what does not fit in an app window
         // (SPEC_OUTSIDE_WINDOW.md, НО1).

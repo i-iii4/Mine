@@ -39,36 +39,27 @@ pub const LEGACY_ELEMENT_MERGE_SOURCE: &str = "card-merge";
 /// that proves it.
 pub const LEGACY_ONBOARDING_RECORD: &str = r#"{"had_cards":true}"#;
 
-/// Whether the transition term of ЭН6.3 lasts: the things only earlier
-/// versions need are kept while it is `true`. Part Ч8 ends the term by the
-/// user's decision and removes them with this flag. Its reflection in
-/// TypeScript is `TRANSITION_OPEN` of `extension/popup/lib/legacyNames.ts`,
-/// whose test reads this line.
-pub const TRANSITION_OPEN: bool = true;
-
 /// The folder of elements an earlier Mine made in a space: the standard
 /// layout until part Ч5 (SPEC_ELEMENT_NAMING.md, ЭН7). A space whose layout
-/// still points at it moves to `DEFAULT_ELEMENTS_DIR` once (ЭН7.3, case А),
-/// and while the transition term lasts a folder of this name that comes back
-/// moves again (case В). The move reads it for good (ЭН6.2).
+/// still points at it moves to `DEFAULT_ELEMENTS_DIR` once (ЭН7.3, case А).
+/// The move reads it for good (ЭН6.2).
 pub const LEGACY_ELEMENTS_DIR: &str = "Cards";
 
 /// The key of the folder of elements in `.mine/layout.json` and in this
-/// Mac's copy of it, as an earlier Mine and an earlier extension read and
-/// write it (ЭН5.1).
+/// Mac's copy of it, as an earlier Mine and an earlier extension wrote it
+/// (ЭН5.1). It is read for good and no longer written: the transition term
+/// that wrote it beside `elements` ended with part Ч8 (ЭН6.3).
 pub const LEGACY_LAYOUT_ELEMENTS_KEY: &str = "cards";
 
 /// `.mine/layout.json` as it is on disk (ЭН5.1). Reading takes `elements`,
-/// and without it the old key; writing puts both with one value while the
-/// transition term lasts: a Mine of another Mac and an extension in the
-/// mode of a browser folder that came before part Ч5 read only the old key,
-/// and without it would write new elements at the space root. Both keys are
-/// there and differ only after an edit by hand; `elements` wins.
+/// and without it the old key, which a layout written before part Ч8 holds;
+/// writing puts `elements` only. Both keys are there and differ only after
+/// an edit by hand; `elements` wins.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct StoredLayout {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     elements: Option<String>,
-    #[serde(default, rename = "cards", skip_serializing_if = "Option::is_none")]
+    #[serde(default, rename = "cards", skip_serializing)]
     old_elements: Option<String>,
     #[serde(default)]
     media: String,
@@ -82,7 +73,7 @@ impl StoredLayout {
     pub fn of(layout: &VaultWriteLayout) -> Self {
         Self {
             elements: Some(layout.elements.clone()),
-            old_elements: TRANSITION_OPEN.then(|| layout.elements.clone()),
+            old_elements: None,
             media: layout.media.clone(),
             collections: layout.collections.clone(),
         }
@@ -127,9 +118,10 @@ pub fn moved_element_slug(slug: &str, layout: &VaultWriteLayout, exists: impl Fn
 }
 
 /// The clipper save protocol whose requests and answers carry the old names
-/// (ЭН5.3). The helper still accepts it from an extension the browser has not
-/// reloaded, and an extension chooses it with a helper that declares no
-/// other (ЭН6.3, item 2).
+/// (ЭН5.3). Since part Ч8 no helper accepts it and no extension chooses it
+/// (ЭН6.3, item 2); its names are still read in the journals of a Save an
+/// earlier build kept: the records and receipts of the helper's journal and
+/// the clipper's record in `chrome.storage.local` (ЭН6.2).
 pub const SAVE_PROTOCOL_1: u32 = 1;
 
 /// The protocol of the new names, which replaced protocol 1:
@@ -147,18 +139,21 @@ pub const SAVE_PROTOCOL_1_ACTIONS: &[(&str, &str)] = &[("save_block", "save_elem
 pub const SAVE_PROTOCOL_1_KEYS: &[(&str, &str)] =
     &[("block_type", "frontmatter_type"), ("block_count", "element_count")];
 
-/// The action of protocol 2 for `action`: a protocol 1 action gets its new
-/// name, any other stays.
+/// Whether a request of the clipper speaks protocol 1: its action is the
+/// Save of protocol 1, or it names protocol 1 in `save_protocol`. Since part
+/// Ч8 the helper refuses such a request with its reason and runs nothing of
+/// it (ЭН5.3, ЭН6.3). A request that names no protocol and no Save of
+/// protocol 1 is read as protocol 2: a status request of an earlier
+/// extension is then answered, and its answer tells that extension the
+/// installed build it reloads to.
 #[must_use]
-pub fn save_action_of_protocol_2(action: &str) -> &str {
-    SAVE_PROTOCOL_1_ACTIONS
-        .iter()
-        .find(|(old, _)| *old == action)
-        .map_or(action, |(_, new)| new)
+pub fn speaks_save_protocol_1(action: &str, params: &Value) -> bool {
+    SAVE_PROTOCOL_1_ACTIONS.iter().any(|(old, _)| *old == action)
+        || params.get("save_protocol").and_then(Value::as_u64) == Some(u64::from(SAVE_PROTOCOL_1))
 }
 
-/// A request, journal record or answer of protocol 1 in the names of
-/// protocol 2: each field of [`SAVE_PROTOCOL_1_KEYS`] at any depth, an
+/// A journal record or receipt of protocol 1 in the names of protocol 2:
+/// each field of [`SAVE_PROTOCOL_1_KEYS`] at any depth, an
 /// `action` of [`SAVE_PROTOCOL_1_ACTIONS`] and a `save_protocol` of 1. A
 /// value already in protocol 2 stays as it is. The same rule as
 /// `fromSaveProtocol1` of `extension/popup/lib/legacyNames.ts`.
@@ -167,9 +162,8 @@ pub fn save_protocol_1_to_2(value: &mut Value) {
     rename_top(value, SAVE_PROTOCOL_1_ACTIONS.iter().map(|(old, new)| (*old, *new)), (SAVE_PROTOCOL_1, SAVE_PROTOCOL_2));
 }
 
-/// An answer or request of protocol 2 in the names of protocol 1, for a
-/// sender that speaks protocol 1, and for the fingerprint of a journal
-/// record written before part Ч4.
+/// A request of protocol 2 in the names of protocol 1, for the fingerprint
+/// of a journal record written before part Ч4: it was made over these names.
 pub fn save_protocol_2_to_1(value: &mut Value) {
     let reversed: Vec<(&str, &str)> = SAVE_PROTOCOL_1_KEYS.iter().map(|(old, new)| (*new, *old)).collect();
     rename_keys(value, &reversed);

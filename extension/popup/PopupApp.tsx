@@ -13,7 +13,6 @@ import { ScreenshotPreview } from "./components/ScreenshotPreview";
 import { VaultSelect } from "./components/VaultSelect";
 import { StandaloneSetup, StandaloneFolderRow } from "./components/StandaloneSetup";
 import { emptyContentMessage } from "./lib/articleExtractionState";
-import { fromSaveProtocol1 } from "./lib/legacyNames";
 import { remoteMediaNotice as remoteMediaNoticeOf, type EmbeddedVideoPreview } from "./lib/messaging";
 import { buildEmbeddedVideoPreviewMap, isVideoUrl, markdownMediaKeys, videoPreviewKey } from "./lib/videoPreview";
 import { cn } from "@/lib/utils";
@@ -329,8 +328,7 @@ export function PopupApp() {
   const bodyHoldsPicture = resolvedBody.source !== "selection" && bodyMediaKeys.size > 0;
   const hasTypeRow = metadata?.detectedType !== "image";
   const previous = clipper.previousOperation;
-  // An earlier build journaled the clip in the names of save protocol 1.
-  const previousPayload = previous?.payload ? fromSaveProtocol1(previous.payload) : null;
+  const previousPayload = previous?.payload ?? null;
   const previousSavePanel = previous && (
     <div className="grid gap-2 border-b border-border p-3" data-clipper-previous-save="">
       <p className="text-sm font-semibold">A previous clip from this page has an unresolved save.</p>

@@ -121,7 +121,7 @@ Fixtures проверяют настоящий WASM в Node runtime, не ими
 перезагружено в Dia; живой overlay открылся без `native forbidden` и
 `message port closed`, затем сохранил Link
 `https://example.com/?mine-acceptance-20260901-1357` в
-`Cards/Example Domain.md` настроенного Mine vault. Проверены точные URL,
+`Elements/Example Domain.md` настроенного Mine vault. Проверены точные URL,
 frontmatter и байты файла. Старый ID выключен, но не удалён.
 
 1. Без host: из оверлея открыть setup, выбрать одноразовую папку, сохранить

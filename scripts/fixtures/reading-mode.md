@@ -97,7 +97,7 @@ def fib(n: int) -> list[int]:
 
 ```bash
 # Shell
-for f in Cards/*.md; do
+for f in Elements/*.md; do
   grep -l "moved 1" "$f" || true
 done
 ```
@@ -105,7 +105,7 @@ done
 ```json
 {
   "contract": 1,
-  "results": [{ "slug": "Cards/test", "element_kind": { "derived": true, "value": "article" } }]
+  "results": [{ "slug": "Elements/test", "element_kind": { "derived": true, "value": "article" } }]
 }
 ```
 

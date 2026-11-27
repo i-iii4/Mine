@@ -135,18 +135,14 @@ fn run(app: &AppHandle, vault: &VaultLayout, reason: &str) {
             }
             // Step 9.
             log::info!(
-                "the folder of elements of {root} moved (case {}, {}): {} files, {} left in {LEGACY_ELEMENTS_DIR}/ under a taken name; pictures: folder whole {}, {} files moved, {} already in place",
+                "the folder of elements of {root} moved (case {}, {}): {} files; pictures: folder whole {}, {} files moved, {} already in place",
                 report.case.letter(),
                 reason,
                 report.files,
-                report.left.len(),
                 report.derived.whole_folder,
                 report.derived.moved,
                 report.derived.dropped
             );
-            for path in &report.left {
-                log::info!("the folder of elements of {root}: {path} stays, its name is taken");
-            }
         }
         Ok(None) => {}
         Err(error) => log::warn!("the folder of elements of {root} did not move: {error}"),

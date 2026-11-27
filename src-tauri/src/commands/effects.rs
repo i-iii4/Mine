@@ -249,7 +249,7 @@ pub const MAIN_THREAD_COMMANDS: &[(&str, &str)] = &[
     ("update_element_drag", "sets the outside window's frame, an event to the tab bar under the pointer"),
     ("end_element_drag", "stops watching the mouse, events to the bar or page under the pointer and to the outside window's page"),
     ("answer_element_tabs", "an event to the tab bar that took the elements"),
-    // TRIAL: the element menu's own window (DESIGN_SYSTEM.md, «Меню карточки в
+    // TRIAL: the element menu's own window (DESIGN_SYSTEM.md, «Меню элемента в
     // отдельном окне: проба»): AppKit's windows are moved and read on the
     // main thread, and an opening waits for no pool.
     ("menu_panel_prepare", "creates the menu panel's window"),
@@ -315,7 +315,7 @@ pub struct VaultChangedPayload {
     /// reads those rows instead of its whole feed. `None` when the elements are
     /// not known (the watcher, a sync pass, the settings window, a change of
     /// a collection's page): the tab reads its feed in full
-    /// (SPEC_INTEGRATION.md, «Список изменённых карточек»).
+    /// (SPEC_INTEGRATION.md, «Список изменённых элементов»).
     pub elements: Option<Vec<i64>>,
 }
 
@@ -332,7 +332,7 @@ impl VaultChangedPayload {
 
 /// What a command that changes a space answers with: its own answer and the
 /// elements it changed. The calling tab reads those rows instead of its whole
-/// feed (SPEC_INTEGRATION.md, «Список изменённых карточек»).
+/// feed (SPEC_INTEGRATION.md, «Список изменённых элементов»).
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct Changed<T> {
     pub value: T,

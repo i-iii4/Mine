@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { native, save, lookup } = vi.hoisted(() => ({ native: vi.fn(), save: vi.fn(), lookup: vi.fn() }));
 vi.mock("./messaging", () => ({ sendToNative: native }));
 vi.mock("./standalone", () => ({ standaloneSave: save, standaloneLookup: lookup }));
-import { fromSaveProtocol1, toSaveProtocol1 } from "./legacyNames";
+import { fromSaveProtocol1, SAVE_PROTOCOL_1_KEYS, toSaveProtocol1 } from "./legacyNames";
 import { BUSY_RECHECK_MS, clearCommittedSaves, clearPendingSave, executePinnedSave, findPendingSave, lookupPinnedSave, persistPendingSave, persistSaveReceipt, type PinnedSaveOperation } from "./saveOperation";
 
 function operation(executor: "native" | "browser" = "native"): PinnedSaveOperation {
@@ -50,11 +50,12 @@ describe("pinned save operation", () => {
     vi.unstubAllGlobals();
   });
 
-  // ЭН-Т12 (SPEC_ELEMENT_NAMING.md, ЭН5.3): a record the clipper of an
-  // earlier build wrote names its Save in protocol 1. It is found, and its
-  // retry sends the request as it was journaled: a helper of protocol 2
-  // takes protocol 1 and knows the Save by its journal.
-  it("finds and retries a Save the earlier clipper journaled in protocol 1", async () => {
+  // ЭН-Т12 (SPEC_ELEMENT_NAMING.md, ЭН5.3, ЭН6.3): a record the clipper of
+  // an earlier build wrote names its Save in protocol 1. It is found and read
+  // in the names of protocol 2, and its retry goes in protocol 2, the only one
+  // a helper takes after part Ч8; the helper knows the Save by the
+  // fingerprint the earlier build made.
+  it("finds a Save the earlier clipper journaled in protocol 1 and retries it in protocol 2", async () => {
     const earlier = { ...operation(), schemaVersion: 1, attempted: true,
       payload: toSaveProtocol1({ action: "save_element", save_protocol: 2, frontmatter_type: "link", title: "Original", url: "https://example.com" }) };
     vi.stubGlobal("chrome", { storage: { local: {
@@ -62,13 +63,14 @@ describe("pinned save operation", () => {
       set: async () => undefined,
     } } });
     const found = await findPendingSave("https://example.com");
-    expect(found).toMatchObject({ id: "same-operation", payload: earlier.payload });
-    expect(fromSaveProtocol1(found!.payload)).toMatchObject({ action: "save_element", save_protocol: 2, frontmatter_type: "link" });
+    expect(found).toMatchObject({ id: "same-operation", payload: fromSaveProtocol1(earlier.payload) });
+    expect(found!.payload).toMatchObject({ action: "save_element", save_protocol: 2, frontmatter_type: "link" });
     lookup.mockReset();
     native.mockResolvedValueOnce({ ok: false, outcome: "not_committed", resumable: true })
       .mockResolvedValueOnce({ ok: true, outcome: "committed", slug: "Elements/Original" });
     expect(await executePinnedSave(found!)).toMatchObject({ outcome: "committed" });
-    expect(native.mock.calls[1]![0]).toMatchObject({ ...earlier.payload, operation_id: "same-operation", mode: "resume" });
+    expect(native.mock.calls[1]![0]).toMatchObject({ ...fromSaveProtocol1(earlier.payload), operation_id: "same-operation", mode: "resume" });
+    expect(native.mock.calls[1]![0]).not.toHaveProperty(SAVE_PROTOCOL_1_KEYS.frontmatter_type!);
     vi.unstubAllGlobals();
   });
 

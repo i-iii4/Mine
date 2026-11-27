@@ -96,6 +96,10 @@
     "reason": "the file system blocks of `std::os::unix::fs::MetadataExt::blocks` (ЭН3)"
   },
   {
+    "pattern": "\\bst_blocks\\b",
+    "reason": "the field `st_blocks` of `stat`, the number of the file system's blocks a file holds (ЭН3)"
+  },
+  {
     "pattern": "^block2 = ",
     "files": "Cargo\\.toml$",
     "reason": "the crate block2 of Objective-C closures, a dependency (ЭН3)",

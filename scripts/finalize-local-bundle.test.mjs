@@ -50,7 +50,7 @@ function runner(bundle, options = {}) {
     return { status: 0, stdout: '' };
   } };
 }
-const probe = () => ({ schema_version: 1, version: '0.1.0', build_id: 'a'.repeat(64), commit: 'fixture', save_protocols: [1] });
+const probe = () => ({ schema_version: 1, version: '0.1.0', build_id: 'a'.repeat(64), commit: 'fixture', save_protocols: [2] });
 
 test('nested signing precedes actual-byte manifest and outer-only signature', () => {
   const bundle = fixture(), harness = runner(bundle);

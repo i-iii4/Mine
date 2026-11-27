@@ -534,7 +534,7 @@
 - `src-tauri/src/menu_panel/mod.rs`, `src-tauri/src/commands/menu_panel.rs`: номер от источника, порядковые номера, все сообщения через бэкенд, признак возврата клавиатуры, пометка вместо `FOCUS_RETURN_WINDOW` (раздел 5, МО47).
 - `src/lib/menuPanelSource.ts`, `menuPanelProtocol.ts`, `menuPanelCommands.ts`, `menuPanelGeometry.ts` (на этапе 2 заменён `menuSpec.ts`), `src/menuPanel/*` и их тесты: то же со стороны страниц, без таймеров.
 - `src/components/ElementHoverMenu.tsx`: `ElementPanelPointMenu` не закрывает меню в очистке эффекта (МО42).
-- `src/components/Grid.tsx`: лента как владелец закрывает меню при своём размонтировании. Это одна точечная правка в блоке пробы (ручка в `ref` и очистка без зависимостей). Файл сейчас в работе у других агентов, поэтому правку согласует ведущий.
+- `src/components/Grid.tsx`: лента как владелец закрывает меню при своём размонтировании. Это одна точечная правка в блоке кода пробы (ручка в `ref` и очистка без зависимостей). Файл сейчас в работе у других агентов, поэтому правку согласует ведущий.
 - `scripts/menu-panel-audit.mjs`: поле 0.
 - Точечно в общих файлах: `src-tauri/src/lib.rs` и `src-tauri/src/commands/effects.rs` (состав команд), `src/types/generated.ts` и `src-tauri/src/bindings.rs` (порождаются), `scripts/fixtures/reliability/registry.json`.
 - Вызов `focus_returns_from_panel` в `src-tauri/src/tabs/mod.rs` не меняется: меняется только то, как функция отвечает.

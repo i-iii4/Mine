@@ -2144,7 +2144,7 @@ mod tests {
             version: "1.2.3".into(),
             build_id: "a".repeat(64),
             commit: "test".into(),
-            save_protocols: vec![1],
+            save_protocols: vec![2],
         };
         let write = |body: &str| {
             std::fs::write(&host, format!("#!/bin/sh\n{body}\n")).unwrap();

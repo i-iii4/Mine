@@ -1001,7 +1001,7 @@ describe("standalone mode decision", () => {
 });
 
 function nativeStatus() {
-  return { ok: true, connected: true, vaultConfigured: true, vault_path: "/v", binding_id: "native-v", features: ["save_operation_v1", "operation_lookup_v1"] };
+  return { ok: true, connected: true, vaultConfigured: true, vault_path: "/v", binding_id: "native-v", save_protocols: [2], features: ["save_operation_v1", "operation_lookup_v1"] };
 }
 
 /// The clipper has opened and its destination check has settled.

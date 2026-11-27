@@ -66,27 +66,40 @@ fn a_value_already_in_protocol_2_stays() {
     let before = new.clone();
     save_protocol_1_to_2(&mut new);
     assert_eq!(new, before);
-    assert_eq!(save_action_of_protocol_2("save_block"), "save_element");
-    assert_eq!(save_action_of_protocol_2("list_channels"), "list_channels");
 }
 
-/// ЭН5.1: a layout written before part Ч5 names the folder of elements by
-/// the old key only, and reads as the same layout; a new layout is written
-/// with both keys while the transition term lasts; both keys that differ
-/// (an edit by hand) read as `elements`.
+/// ЭН6.3, item 2: after part Ч8 a request of protocol 1 is known as one, to
+/// be refused; a request that names protocol 2, or none, is not.
 #[test]
-fn the_layout_reads_the_old_key_and_writes_both() {
+fn a_request_of_protocol_1_is_known_as_one() {
+    assert!(speaks_save_protocol_1("save_block", &json!({})));
+    assert!(speaks_save_protocol_1("save_block", &json!({ "save_protocol": 2 })));
+    assert!(speaks_save_protocol_1("get_save_operation", &json!({ "save_protocol": 1 })));
+    assert!(!speaks_save_protocol_1("save_element", &json!({ "save_protocol": 2 })));
+    assert!(!speaks_save_protocol_1("get_status", &json!({})));
+    assert!(!speaks_save_protocol_1("get_status", &json!({ "save_protocol": "1" })));
+}
+
+/// ЭН5.1, ЭН6.2, ЭН6.3: a layout written before part Ч5 names the folder of
+/// elements by the old key only, and reads as the same layout; a layout
+/// written before part Ч8 with both keys reads too; a new layout is written
+/// with `elements` only; both keys that differ (an edit by hand) read as
+/// `elements`.
+#[test]
+fn the_layout_reads_the_old_key_and_writes_only_the_new_one() {
     let earlier: VaultWriteLayout =
         serde_json::from_value(json!({ "cards": "Cards", "media": "Media", "collections": "Collections" })).unwrap();
     assert_eq!(earlier.elements, "Cards");
     assert_eq!(
         serde_json::to_value(&earlier).unwrap(),
-        if TRANSITION_OPEN {
-            json!({ "elements": "Cards", "cards": "Cards", "media": "Media", "collections": "Collections" })
-        } else {
-            json!({ "elements": "Cards", "media": "Media", "collections": "Collections" })
-        }
+        json!({ "elements": "Cards", "media": "Media", "collections": "Collections" })
     );
+    let of_the_term: VaultWriteLayout = serde_json::from_value(
+        json!({ "elements": "Elements", "cards": "Elements", "media": "Media", "collections": "Collections" }),
+    )
+    .unwrap();
+    assert_eq!(of_the_term, VaultWriteLayout::standard());
+    assert!(serde_json::to_value(&of_the_term).unwrap().get(LEGACY_LAYOUT_ELEMENTS_KEY).is_none());
     let by_hand: VaultWriteLayout =
         serde_json::from_value(json!({ "elements": "Elements", "cards": "Notes", "media": "", "collections": "" })).unwrap();
     assert_eq!(by_hand.elements, "Elements");

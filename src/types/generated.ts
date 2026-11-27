@@ -51,7 +51,7 @@ selection?: boolean }
 /**
  * What a command that changes a space answers with: its own answer and the
  * elements it changed. The calling tab reads those rows instead of its whole
- * feed (SPEC_INTEGRATION.md, «Список изменённых карточек»).
+ * feed (SPEC_INTEGRATION.md, «Список изменённых элементов»).
  */
 export type Changed<T> = { value: T;
 /**
@@ -2518,7 +2518,7 @@ export type VaultChangedPayload = { path: string; renames: SpaceRename[];
  * reads those rows instead of its whole feed. `None` when the elements are
  * not known (the watcher, a sync pass, the settings window, a change of
  * a collection's page): the tab reads its feed in full
- * (SPEC_INTEGRATION.md, «Список изменённых карточек»).
+ * (SPEC_INTEGRATION.md, «Список изменённых элементов»).
  */
 elements: number[] | null }
 
@@ -2620,8 +2620,8 @@ derived_store_ready: boolean; thumbs_root: string }
  * keep everything flat. See SPEC_VAULT_LIFECYCLE.md П1–П4.
  *
  * On disk the folder of elements is the key `elements`; a layout an earlier
- * Mine wrote names it by its old key, and while the transition term lasts
- * both keys are written (SPEC_ELEMENT_NAMING.md, ЭН5.1). Both rules live in
+ * Mine wrote names it by its old key, which is read for good and no longer
+ * written (SPEC_ELEMENT_NAMING.md, ЭН5.1, ЭН6.3). Both rules live in
  * `legacy_names::StoredLayout`, which (de)serializes this type everywhere:
  * in the app, the helper, the CLI and the browser folder through WASM.
  */

@@ -2248,9 +2248,9 @@ const CORE_COMMAND = { op: 'layout', layout: { elements: '', media: '', collecti
 function coreReply(worker) {
   return worker.evaluate(async (command) => {
     try {
-      // The fields the command named: while the transition term lasts the
-      // layout comes back with the old key of the folder of elements too
-      // (SPEC_ELEMENT_NAMING.md, ЭН5.1).
+      // The fields the command named: a layout written before part Ч8 came
+      // back with the old key of the folder of elements too
+      // (SPEC_ELEMENT_NAMING.md, ЭН5.1, ЭН6.3).
       const value = await globalThis.MineCore.call(command);
       return { ok: true, value: Object.fromEntries(Object.keys(command.layout).map((key) => [key, value[key]])) };
     } catch (error) {

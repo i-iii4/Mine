@@ -131,8 +131,8 @@ fn without_layout(files: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>
 
 // ─── ЭН-Т13: case А ─────────────────────────────────────────────────────────
 
-/// One rename: the same files and folders under the new name, both keys of
-/// the layout with the new value, the rows of the index with their ids and
+/// One rename: the same files and folders under the new name, the layout
+/// with the new key and value only (ЭН6.3), the rows of the index with their ids and
 /// the new slugs, the stamps of the notes with them.
 #[test]
 fn case_a_renames_the_folder_with_everything_in_it() {
@@ -156,7 +156,7 @@ fn case_a_renames_the_folder_with_everything_in_it() {
     assert_eq!(without_layout(&space.files()), renamed(&before));
     assert_eq!(
         space.layout_json(),
-        serde_json::json!({ "elements": NEW, LEGACY_LAYOUT_ELEMENTS_KEY: NEW, "media": "Media", "collections": "Collections" })
+        serde_json::json!({ "elements": NEW, "media": "Media", "collections": "Collections" })
     );
     let after = space.ids();
     for (slug, id) in ids {
@@ -231,56 +231,32 @@ fn a_target_with_files_leaves_the_space_as_it_is() {
     assert_eq!(space.files(), before);
 }
 
-// ─── ЭН-Т16: case В ─────────────────────────────────────────────────────────
+// ─── ЭН-Т16: no case В after the transition term ───────────────────────────
 
-/// The old folder came back after the move: free names move one by one,
-/// a taken one stays with its folder, and the next pass moves it once its
-/// name is free.
+/// After part Ч8 there is no case В (ЭН6.3, item 3): a folder of the old
+/// name in a space that moved is left where it is, with every file in it,
+/// and its elements are read there; a second pass changes nothing either.
 #[test]
-fn case_b_moves_back_the_free_names_and_leaves_the_taken_one() {
+fn an_old_folder_that_came_back_after_the_move_stays_where_it_is() {
     let space = Space::earlier();
     space.write_layout(NEW);
-    space.write(&format!("{NEW}/Taken.md"), "new");
-    space.write(&format!("{NEW}/Sub/Kept.md"), "kept");
-    space.write(&format!("{OLD}/Free.md"), "free");
-    space.write(&format!("{OLD}/Taken.md"), "old");
-    space.write(&format!("{OLD}/Sub/Inside.md"), "inside");
-    space.write(&format!("{OLD}/Other/Whole.md"), "whole");
+    space.write(&format!("{NEW}/Kept.md"), &note("Kept"));
+    space.write(&format!("{OLD}/Late.md"), &note("Late"));
+    space.write(&format!("{OLD}/Sub/Inside.md"), &note("Inside"));
     space.reconcile();
-    assert_eq!(classify(&space.vault).unwrap(), MoveCase::MoveBack);
+    let before = space.files();
+    let ids = space.ids();
+    assert_eq!(classify(&space.vault).unwrap(), MoveCase::Moved);
 
-    let report = moved(space.run());
-
-    assert_eq!(report.case, MoveCase::MoveBack);
-    assert_eq!(report.left, vec![format!("{OLD}/Taken.md")]);
-    assert_eq!(report.files, 3);
-    let files = space.files();
-    assert_eq!(files[&format!("{NEW}/Free.md")], b"free");
-    assert_eq!(files[&format!("{NEW}/Taken.md")], b"new");
-    assert_eq!(files[&format!("{OLD}/Taken.md")], b"old");
-    assert_eq!(files[&format!("{NEW}/Sub/Inside.md")], b"inside");
-    assert_eq!(files[&format!("{NEW}/Sub/Kept.md")], b"kept");
-    assert_eq!(files[&format!("{NEW}/Other/Whole.md")], b"whole");
-    assert!(!space.vault.root().join(format!("{OLD}/Sub")).exists());
-
-    // The name is free again: the next pass moves the rest and the old
-    // folder goes.
-    std::fs::rename(space.vault.root().join(format!("{NEW}/Taken.md")), space.vault.root().join(format!("{NEW}/Renamed.md"))).unwrap();
-    let report = moved(space.run());
-    assert!(report.left.is_empty());
-    assert_eq!(std::fs::read(space.vault.root().join(format!("{NEW}/Taken.md"))).unwrap(), b"old");
-    assert!(!space.vault.root().join(OLD).exists());
-}
-
-/// After the transition term there is no case В (ЭН6.3): the flag is the one
-/// place that says so.
-#[test]
-fn case_b_lives_only_while_the_transition_term_lasts() {
-    let space = Space::earlier();
-    space.write_layout(NEW);
-    space.write(&format!("{OLD}/Late.md"), "late");
-    let expected = if TRANSITION_OPEN { MoveCase::MoveBack } else { MoveCase::Moved };
-    assert_eq!(classify(&space.vault).unwrap(), expected);
+    for _ in 0..2 {
+        assert!(matches!(space.run(), MoveOutcome::Nothing(MoveCase::Moved)));
+        assert_eq!(space.files(), before);
+    }
+    assert_eq!(space.ids(), ids);
+    assert!(ids.contains_key(&format!("{OLD}/Late")) && ids.contains_key(&format!("{OLD}/Sub/Inside")), "{ids:?}");
+    // A space with the old folder is not one that moved already: its
+    // pictures under the old folder belong to the elements there.
+    assert!(!moved_already(&space.vault).unwrap());
 }
 
 // ─── ЭН-Т17: cases Г, Д, Ж ──────────────────────────────────────────────────
@@ -716,29 +692,6 @@ fn a_space_moved_by_an_earlier_build_is_settled_at_its_next_opening() {
     assert!(!needs_settling(&space.vault, &space.conn));
     let hold = hold_exclusive(&space.vault).unwrap();
     assert!(!settle_moved(&hold, &space.vault, &space.conn).unwrap().changed());
-}
-
-/// Case В: an element moved alone takes its pictures and its preview's
-/// tiles, and its row names them where they are.
-#[test]
-fn case_b_moves_the_pictures_of_each_element_it_moves() {
-    use crate::storage::derived_preview::fixtures::{picture, Colour};
-    let space = Space::earlier();
-    space.write_layout(NEW);
-    std::fs::remove_dir(space.vault.root().join(OLD)).unwrap();
-    picture(&space.vault.root().join("Media/red.jpg"), Colour::Red);
-    picture(&space.vault.root().join("Media/green.jpg"), Colour::Green);
-    space.write(&format!("{OLD}/Late.md"), "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nText.\n\n![[red.jpg]]\n\n![[green.jpg]]\n");
-    space.reconcile();
-    crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
-    assert!(preview_files(&space).iter().all(|(path, there)| *there && path.starts_with(&format!("{OLD}/"))));
-
-    assert_eq!(moved(space.run()).case, MoveCase::MoveBack);
-
-    let after = preview_files(&space);
-    assert!(!after.is_empty() && after.iter().all(|(path, there)| *there && path.starts_with(&format!("{NEW}/"))), "{after:?}");
-    let again = crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
-    assert_eq!(again.regenerated, 0, "{again:?}");
 }
 
 /// A space that moved already settles while its layout's contents are in

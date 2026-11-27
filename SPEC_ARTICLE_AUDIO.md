@@ -20,7 +20,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 Что осталось скомпилированным намеренно: типы состояния
 (`storage/article_audio.rs`), speech-prep в `domain/article_audio.rs` и уборка
-локальных аудио-артефактов при удалении блока. Они не создают аудио и не видны
+локальных аудио-артефактов при удалении элемента. Они не создают аудио и не видны
 пользователю, но держат стабильными generated bindings и очистку кэша.
 
 ### Как включить обратно
@@ -50,7 +50,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 ## Scope
 
-v1 поддерживает только `article` blocks.
+v1 поддерживает только `article` elements.
 
 Не входят в scope:
 
@@ -75,12 +75,12 @@ v1 поддерживает только `article` blocks.
 
 ### Placement
 
-- блок `AUDIO` рендерится в fixed metadata rail в `Detail`
+- раздел `AUDIO` рендерится в fixed metadata rail в `Detail`
 - секция стоит выше `RESOLUTION / FILENAME / DATE`
 
 ### Playback expectations
 
-- закрытие `Detail` или уход на другой block останавливает playback;
+- закрытие `Detail` или уход на другой element останавливает playback;
 - текущая позиция сохраняется локально;
 - повторное открытие статьи продолжает playback с `last_position_ms`;
 - завершённое playback сохраняет `completed_at` и сбрасывает позицию на начало.
@@ -140,7 +140,7 @@ type ArticleAudioUpdateEvent = {
 - generate
 - delete
 - source edit invalidation
-- block deletion cleanup
+- element deletion cleanup
 
 Событие не эмитится на каждый playback position update.
 
@@ -199,7 +199,7 @@ type ArticleAudioGateway = {
 
 ### Unsupported article kinds
 
-Даже если block type формально `article`, v1 не synthesizes article-audio для article-like social clips:
+Даже если frontmatter type формально `article`, v1 не synthesizes article-audio для article-like social clips:
 
 - X / Twitter status URLs
 - Instagram post / reel / story URLs
@@ -332,7 +332,7 @@ Desktop artifacts, созданные старым backend contract, счита�
 Audio artifacts удаляются при:
 
 - source article edit, если изменился speech-relevant text;
-- block deletion;
+- element deletion;
 - explicit `Remove Audio`;
 - stale sidecar, указывающем на отсутствующий audio file.
 

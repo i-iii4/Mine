@@ -203,7 +203,7 @@ fn move_the_folder_of_a_copy() {
             let identity = file_identity::reconcile(&vault).unwrap();
             let after = picture(vault.root(), read);
 
-            println!("moved under the lock in {locked_for:?}: case {}, {} elements, {} left", report.case.letter(), report.files, report.left.len());
+            println!("moved under the lock in {locked_for:?}: case {}, {} elements", report.case.letter(), report.files);
             println!("layout before: {layout_before}");
             println!("layout after:  {}", std::fs::read_to_string(vault.write_layout_path()).unwrap());
             println!("history of files: {} moves seen, {} notes it took up again", identity.moved_markdown.len(), identity.affected_markdown.len());

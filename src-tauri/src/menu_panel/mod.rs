@@ -1,4 +1,4 @@
-//! TRIAL (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню карточки в отдельном
+//! TRIAL (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню элемента в отдельном
 //! окне: проба»): the menu panel, a window of its own a menu is drawn in,
 //! so the menu may reach past the edge of the app's window like a system
 //! menu.

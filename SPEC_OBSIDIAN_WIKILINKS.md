@@ -175,7 +175,7 @@ Frontmatter `file` read path must likewise support both canonical
 4. `[[name|display]]` → `[display](encoded-name)` — text link с display
 5. Пустые wikilinks (`![[]]`, `[[]]`) отбрасываются silent
 6. Обычный markdown проходит без изменений
-7. Block-reference fragments preserve the target string before render
+7. Fragments of block references preserve the target string before render
    encoding: `[[note#^id]]` becomes a normal link whose href still carries
    `#^id`.
 
@@ -244,7 +244,7 @@ kind. New inline-media extraction creates an empty-body media-element with
    миграции. Mix двух форм в одном vault — supported forever.
 5. **Idempotent migration**: `migrate-body-to-wikilinks --apply`
    дважды подряд — второй раз no-op.
-6. **Block-reference preservation**: `#^block-id` fragments are part of the
+6. **Preservation of block references**: `#^block-id` fragments are part of the
    human-readable link target and must survive parse/render/rename. In-app
    rename rewrites only the note target: `[[Old#^id]]` → `[[New#^id]]`.
 7. **Primary media canonicalization**: new `file` writes use quoted Obsidian

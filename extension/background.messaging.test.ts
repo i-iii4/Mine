@@ -350,17 +350,26 @@ describe("YouTube channel of a clip", () => {
 });
 
 describe("widget and background compatibility", () => {
-  it("accepts an older widget through the retained baseline, independently of build identity", async () => {
+  it("accepts another widget of protocol 2, independently of build identity", async () => {
+    const worker = background("promise");
+    const request = worker.dispatch({ target: "background", action: "clipperHandshake", build_id: "other-widget", save_protocols: [1, 2] });
+    await expect(request.response).resolves.toMatchObject({ ok: true, save_protocols: [2], build_id: "worker-build", commit: "worker-commit" });
+    expect(worker.nativePort.postMessage).not.toHaveBeenCalled();
+  });
+
+  // SPEC_ELEMENT_NAMING.md, ЭН6.3: a widget of protocol 1, open since an
+  // earlier build, is told to reload its page and reaches no helper.
+  it("tells a widget of protocol 1 to reload its page", async () => {
     const worker = background("promise");
     const request = worker.dispatch({ target: "background", action: "clipperHandshake", build_id: "old-widget", save_protocols: [1] });
-    await expect(request.response).resolves.toMatchObject({ ok: true, save_protocols: [1, 2], build_id: "worker-build", commit: "worker-commit" });
+    await expect(request.response).resolves.toMatchObject({ ok: false, code: "incompatible_protocol", error: expect.stringContaining("Reload the page") });
     expect(worker.nativePort.postMessage).not.toHaveBeenCalled();
   });
 
   it("names the build of the running worker, not of the copy on disk (К4)", async () => {
     const worker = background("promise", { diskBuild: "disk-build" });
     expect(worker.importScripts.mock.calls[0]?.[0]).toBe("dist/build-identity.js");
-    const request = worker.dispatch({ target: "background", action: "clipperHandshake", save_protocols: [1] });
+    const request = worker.dispatch({ target: "background", action: "clipperHandshake", save_protocols: [2] });
     await expect(request.response).resolves.toMatchObject({ build_id: "worker-build", commit: "worker-commit" });
     expect(worker.fetch).not.toHaveBeenCalled();
   });
@@ -373,7 +382,7 @@ describe("widget and background compatibility", () => {
   });
   it("rejects unsupported mandatory widget capabilities before native calls", async () => {
     const worker = background("promise");
-    const request = worker.dispatch({ target: "background", action: "clipperHandshake", save_protocols: [1], required_capabilities: ["future_required"] });
+    const request = worker.dispatch({ target: "background", action: "clipperHandshake", save_protocols: [2], required_capabilities: ["future_required"] });
     await expect(request.response).resolves.toMatchObject({ ok: false, code: "incompatible_protocol" });
     expect(worker.nativePort.postMessage).not.toHaveBeenCalled();
   });

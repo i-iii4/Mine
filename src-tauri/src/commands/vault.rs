@@ -2442,8 +2442,8 @@ fn load_opening_write_layout(vault: &VaultLayout) -> Result<VaultWriteLayout, Co
 fn save_write_layout(vault: &VaultLayout, layout: &VaultWriteLayout) -> Result<(), CommandError> {
     let _write = crate::storage::source_mutation::begin_write()
         .map_err(|error| CommandError::Internal(error.to_string()))?;
-    // The file names the folder of elements by both keys while the
-    // transition term lasts (SPEC_ELEMENT_NAMING.md, ЭН5.1).
+    // The file names the folder of elements by the key `elements` only
+    // (SPEC_ELEMENT_NAMING.md, ЭН5.1, ЭН6.3).
     let raw = serde_json::to_vec_pretty(layout)
         .map_err(|e| CommandError::Internal(format!("failed to serialize write layout: {e}")))?;
     std::fs::create_dir_all(vault.mine_dir())

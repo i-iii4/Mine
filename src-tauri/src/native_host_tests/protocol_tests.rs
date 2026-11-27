@@ -1,6 +1,6 @@
-//! The clipper's save protocol 2 beside protocol 1 (SPEC_ELEMENT_NAMING.md,
-//! ЭН5.3): the journal of a Save made before part Ч4 still recognises the
-//! same Save after it.
+//! The clipper's save protocol 2 after protocol 1 ended (SPEC_ELEMENT_NAMING.md,
+//! ЭН5.3, ЭН6.3): the journal of a Save made before part Ч4 still recognises
+//! the same Save, and a request of protocol 1 is refused with its reason.
 
 use super::*;
 use mine_lib::domain::vault::VaultWriteLayout;
@@ -57,19 +57,41 @@ fn a_receipt_fingerprinted_in_protocol_1_names_answers_the_same_save() {
     assert_eq!(other["code"], "operation_conflict", "{other}");
 }
 
-/// An answer goes out in the names of its request's protocol: a receipt kept
-/// with the names of protocol 1 reaches a sender of protocol 2 in the new
-/// names, and an answer of this build reaches a sender of protocol 1 in the
-/// old ones.
+/// Every answer goes out in the names of protocol 2: a receipt kept with
+/// the names of protocol 1 reaches the clipper in the new names (ЭН6.2).
+/// No answer takes the names of protocol 1 any more (ЭН6.3).
 #[test]
-fn an_answer_takes_the_names_of_its_request() {
+fn every_answer_takes_the_names_of_protocol_2() {
     let mut kept = serde_json::json!({ "ok": true, "slug": "Notes/A", "frontmatter_type": "link" });
     mine_core::legacy_names::save_protocol_2_to_1(&mut kept);
-    set_current_save_protocol(mine_lib::runtime_protocol::SAVE_PROTOCOL);
     let new: serde_json::Value = serde_json::from_str(&serialize_response(&kept)).unwrap();
     assert_eq!(new, serde_json::json!({ "ok": true, "slug": "Notes/A", "frontmatter_type": "link" }));
-    set_current_save_protocol(mine_lib::runtime_protocol::BASE_SAVE_PROTOCOL);
-    let old: serde_json::Value = serde_json::from_str(&serialize_response(&new)).unwrap();
-    assert_eq!(old, kept);
-    set_current_save_protocol(mine_lib::runtime_protocol::SAVE_PROTOCOL);
+    let again: serde_json::Value = serde_json::from_str(&serialize_response(&new)).unwrap();
+    assert_eq!(again, new);
+}
+
+/// ЭН6.3, item 2: a Save of protocol 1 is refused before any effect, with
+/// the reason and as not committed, so its clip stays the clipper's; any
+/// other request of protocol 1 is refused with no outcome.
+#[test]
+fn a_request_of_protocol_1_is_refused_with_its_reason() {
+    let save = Request {
+        action: mine_core::legacy_names::SAVE_PROTOCOL_1_ACTIONS[0].0.into(),
+        vault_path: None,
+        params: serde_json::json!({ "operation_id": "earlier", "save_protocol": 1 }),
+    };
+    let refused = earlier_extension_refusal(&save);
+    assert_eq!(refused["code"], "incompatible_protocol", "{refused}");
+    assert_eq!(refused["outcome"], "not_committed", "{refused}");
+    assert_eq!(refused["terminal_rejected"], true, "{refused}");
+    assert_eq!(refused["operation_id"], "earlier", "{refused}");
+    assert!(refused["error"].as_str().unwrap().contains("earlier build"), "{refused}");
+    let lookup = Request {
+        action: "get_save_operation".into(),
+        vault_path: None,
+        params: serde_json::json!({ "operation_id": "earlier", "save_protocol": 1 }),
+    };
+    let refused = earlier_extension_refusal(&lookup);
+    assert_eq!(refused["code"], "incompatible_protocol", "{refused}");
+    assert!(refused.get("outcome").is_none(), "{refused}");
 }

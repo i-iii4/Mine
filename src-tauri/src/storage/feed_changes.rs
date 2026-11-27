@@ -1,6 +1,6 @@
 //! Which element rows the index wrote while a command ran.
 //!
-//! Contract: SPEC_INTEGRATION.md, «Список изменённых карточек». A command
+//! Contract: SPEC_INTEGRATION.md, «Список изменённых элементов». A command
 //! that changes a space names the elements it changed, so the tabs read those
 //! rows instead of the whole feed. The names come from the index itself:
 //! every connection opened through `storage::db` reports each row it writes

@@ -1,10 +1,10 @@
 // SPEC_ELEMENT_NAMING.md, ЭН9: the old names of an element do not come back.
-// Tests ЭН-Т1 to ЭН-Т4, the run over the repository against its baseline,
-// and the samples of the DOM sense check (ЭН9.6) and of the agreement search
-// (ЭН11.3).
+// Tests ЭН-Т1, ЭН-Т2, ЭН-Т4, the run over the whole repository without a
+// baseline (ЭН-Т28), the samples of the DOM sense check (ЭН9.6), and the
+// agreement search with its run over the documents (ЭН11.3, ЭН-Т29).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -12,19 +12,18 @@ import ts from 'typescript';
 
 import {
   agreementFindings,
-  baselinePath,
-  compareWithBaseline,
+  agreementPath,
   counts,
   exceptionsPath,
   foreignPath,
   DOM_CHECK_ROOTS,
   domSenseFindings,
   fileWords,
+  repositoryAgreementFindings,
   repositoryDomFindings,
-  formatBaseline,
+  loadAgreementPlaces,
   loadExceptions,
   loadForeign,
-  readBaseline,
   repositoryRoot,
   scanRepository,
 } from './element-naming.mjs';
@@ -74,8 +73,7 @@ test('ЭН-Т1: every form of the old names is found, the words of other product
 
 /** The files part Ч3 renamed inside that no test of their own imports: the
  *  renaming is their whole change, and this test reads each of them. A file
- *  of `src/` holds no old name; the clipper's file, whose own names part Ч4
- *  renames, holds no more than its baseline. */
+ *  holds no old name. */
 const RENAMED_WITHOUT_OWN_TEST = [
   'extension/popup/components/ChannelList.tsx',
   'src/components/CloudBadge.tsx',
@@ -101,8 +99,7 @@ test('ЭН-Т1 over the files part Ч3 renamed that no test of their own imports
   const all = { foreign: loadForeign(), exceptions: loadExceptions() };
   for (const file of RENAMED_WITHOUT_OWN_TEST) {
     const found = fileWords(file, readFileSync(join(repositoryRoot, file), 'utf8'), all).map((word) => `${word.line} ${word.word}`);
-    if (file.startsWith('src/')) assert.deepEqual(found, [], file);
-    else assert.ok(found.length <= (readBaseline()[file] ?? 0), file);
+    assert.deepEqual(found, [], file);
   }
 });
 
@@ -124,14 +121,6 @@ test('ЭН-Т2: a foreign entry or an exception that matches nothing is named', 
   assert.ok(scan.staleForeign.includes(never));
 });
 
-test('ЭН-Т3: the baseline only goes down', () => {
-  const baseline = { 'a.ts': 3, 'b.ts': 2 };
-  assert.deepEqual(compareWithBaseline({ 'a.ts': 3, 'b.ts': 2 }, baseline), []);
-  assert.deepEqual(compareWithBaseline({ 'a.ts': 4, 'b.ts': 2 }, baseline), [{ kind: 'grew', file: 'a.ts', count: 4, allowed: 3 }]);
-  assert.deepEqual(compareWithBaseline({ 'a.ts': 3, 'b.ts': 2, 'c.ts': 1 }, baseline), [{ kind: 'new', file: 'c.ts', count: 1 }]);
-  assert.deepEqual(compareWithBaseline({ 'a.ts': 3 }, baseline), [{ kind: 'shrank', file: 'b.ts', count: 0, allowed: 2 }]);
-});
-
 test('ЭН-Т4: «блок» of a Markdown block is not the entity', () => {
   assert.deepEqual(words('SPEC_EDITING.md', 'Блок рисуется из своего источника.\n'), []);
   assert.deepEqual(words('SPEC_CLIPPER.md', 'Блоки кода, блок формулы, блок-схема и блокировка записи.\n'), []);
@@ -144,10 +133,12 @@ test('an exception keeps the one place it names', () => {
   assert.deepEqual(fileWords('ARCHITECTURE.md', text, { foreign: rules.foreign, exceptions: [exception] }).map((word) => word.word), ['cards']);
 });
 
-test('the repository holds no old name beyond its baseline, and every entry is used', () => {
+// ЭН-Т28: after part Ч7 there is no baseline, and the whole repository holds
+// no old name.
+test('ЭН-Т28: no baseline, no old name anywhere, and every entry is used', () => {
+  assert.equal(existsSync(join(repositoryRoot, 'scripts/fixtures/element-naming/baseline.json')), false);
   const scan = scanRepository();
-  const problems = compareWithBaseline(counts(scan.byFile), readBaseline());
-  assert.deepEqual(problems, [], 'run `node scripts/element-naming.mjs` for the places');
+  assert.deepEqual(counts(scan.byFile), {}, 'run `node scripts/element-naming.mjs` for the places');
   assert.deepEqual(scan.staleForeign.map((entry) => entry.pattern), []);
   assert.deepEqual(scan.staleExceptions, []);
   for (const exception of loadExceptions()) assert.ok(exception.reason, `${exception.file}: an exception names its reason`);
@@ -157,14 +148,7 @@ test('the repository holds no old name beyond its baseline, and every entry is u
 test('the check reads its data from scripts/fixtures/element-naming/', () => {
   assert.equal(foreignPath, join(repositoryRoot, 'scripts/fixtures/element-naming/foreign.json'));
   assert.equal(exceptionsPath, join(repositoryRoot, 'scripts/fixtures/element-naming/exceptions.json'));
-  assert.equal(baselinePath, join(repositoryRoot, 'scripts/fixtures/element-naming/baseline.json'));
-});
-
-test('the baseline is in its format: keys in order, two-space JSON and a final newline', () => {
-  const text = readFileSync(baselinePath, 'utf8');
-  assert.equal(text, formatBaseline(JSON.parse(text)));
-  const keys = Object.keys(JSON.parse(text));
-  assert.deepEqual(keys, [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+  assert.equal(agreementPath, join(repositoryRoot, 'scripts/fixtures/element-naming/agreement.json'));
 });
 
 /** A program over sample files that sees the DOM, React and hast types. */
@@ -241,8 +225,32 @@ test('ЭН-Т9: no own declaration of src/ or extension/ says `element` of a DOM
   assert.deepEqual(repositoryDomFindings().map((finding) => `${finding.file}:${finding.line} ${finding.name}`), []);
 });
 
-test('ЭН11.3: a feminine word left by the change is found', () => {
-  const found = agreementFindings('Открытая элемент закрылся. Элемент открылась. Тот элемент, которая лежит.').map((finding) => finding.text);
-  assert.deepEqual(found, ['Открытая элемент', 'Элемент открылась', 'элемент, которая']);
-  assert.deepEqual(agreementFindings('Открытый элемент открылся, а элемент, который лежит, виден.'), []);
+// ЭН11.3: «элемент» is masculine. «-ой» before the bare form is a masculine
+// nominative or accusative and right; before an oblique or a plural form it
+// is an error, as «-ей» before the bare form and a feminine ending before
+// any form are.
+test('ЭН11.3: a feminine word left by the change is found, a masculine one is not', () => {
+  const found = (text) => agreementFindings(text).map((finding) => finding.text);
+  assert.deepEqual(found('Открытая элемент закрылся. Элемент открылась. Тот элемент, которая лежит.'),
+    ['Открытая элемент', 'Элемент открылась', 'элемент, которая']);
+  for (const wrong of ['открытую элемента', 'новая элементы', 'синей элемент', 'другой элемента', 'новой элементу',
+    'открытой элементом', 'этой элементе', 'второй элементы', 'всей элементов', 'большой элементам']) {
+    assert.deepEqual(found(wrong), [wrong], wrong);
+  }
+  for (const right of ['другой элемент', 'второй элемент', 'свой элемент', 'живой элемент', 'открытый элемент',
+    'синий элемент', 'у открытого элемента', 'к другому элементу', 'слой элемента', 'края элемента',
+    'высотой элементов', 'в ней элемент', 'чей элемент', 'элемент сначала', 'включая элементы',
+    'Открытый элемент открылся, а элемент, который лежит, виден.']) {
+    assert.deepEqual(found(right), [], right);
+  }
+});
+
+// ЭН-Т29: the documents hold no agreement finding that nobody read, and every
+// read place names its reason and still meets a finding.
+test('ЭН-Т29: the documents hold no unread agreement finding', () => {
+  const { findings, stale } = repositoryAgreementFindings();
+  assert.deepEqual(findings.map((finding) => `${finding.file}:${finding.line} ${finding.text}`), [],
+    'run `node scripts/element-naming.mjs` for the places');
+  assert.deepEqual(stale, []);
+  for (const place of loadAgreementPlaces()) assert.ok(place.reason, `${place.file}: a read place names its reason`);
 });

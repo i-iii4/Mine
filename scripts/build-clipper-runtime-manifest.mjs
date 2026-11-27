@@ -67,7 +67,7 @@ export function probeNativeHost(nativeHost, appVersion, timeout = 5000) {
   const identity = JSON.parse(result.stdout);
   if (identity.schema_version !== 1 || identity.version !== appVersion
       || !/^[a-fA-F0-9]{64}$/.test(identity.build_id ?? '')
-      || !Array.isArray(identity.save_protocols) || !identity.save_protocols.includes(1)) {
+      || !Array.isArray(identity.save_protocols) || !identity.save_protocols.includes(2)) {
     throw new Error('native helper probe identity or baseline protocol differs from package');
   }
   return identity;

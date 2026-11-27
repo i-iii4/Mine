@@ -113,5 +113,25 @@
     "file": "scripts/fixtures/reliability/registry.json",
     "text": "ЭН7. Переезд папки `Cards/` в `Elements/`",
     "reason": "the heading of the section of the specification of the renaming that a change is bound to (SPEC_ELEMENT_NAMING.md, ЭН7, ЭН9.4)"
+  },
+  {
+    "file": "DESIGN_SYSTEM.md",
+    "text": "Старые UI-термины `card(s)`",
+    "reason": "the rule of the visible vocabulary names the old word of an element to forbid it on the screen (SPEC_ELEMENT_NAMING.md, ЭН9.8)"
+  },
+  {
+    "file": "SPEC_EDITING.md",
+    "text": "«Block Element Contract»",
+    "reason": "the title of a section of the document of another project (Local MD), quoted as it is"
+  },
+  {
+    "file": "SPEC_ELEMENT_MEDIA_GEOMETRY.md",
+    "text": "`Media/Strategist Index Cards.jpg`",
+    "reason": "the real file name of a picture of the user, not the entity"
+  },
+  {
+    "file": "SPEC_ELEMENT_STATES.md",
+    "text": "назывались `Cards` и `Media`",
+    "reason": "the names under which the measurements before 11.11.2026 are recorded; without them the measurements cannot be read (SPEC_ELEMENT_NAMING.md, ЭН11.5)"
   }
 ]

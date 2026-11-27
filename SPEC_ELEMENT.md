@@ -13,8 +13,8 @@ Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.m
 `yaml_quote` берёт значение в кавычки, если оно **заканчивается двоеточием**.
 Без этого `title: … garden:` читается как ключ без значения, и стандартный
 разбор YAML отказывается от всего документа — сохранённый элемент поста,
-чей текст вводит следующий («turning my notes into a garden:»), оказывалась
-нечитаемой. Двоеточие внутри слова по-прежнему кавычек не требует: YAML ломается
+чей текст вводит следующий («turning my notes into a garden:»), оказывался
+нечитаемым. Двоеточие внутри слова по-прежнему кавычек не требует: YAML ломается
 только на разделительных формах — `": "` и двоеточии в конце.
 
 ## Отмена поля `type` и классификации элементов — принято 27.08.2026, реализовано 27.08.2026
@@ -227,7 +227,7 @@ fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, ElementFileError>
 - `Mine Collections` отсутствует → `tags = vec![]` (не ошибка)
 - `Mine Collections` содержит не-строки → `ElementFileError::InvalidTagValue`
 - `Mine Related Notes` accepts string list values, normalizes Obsidian
-  wikilinks to targets, and preserves block-reference fragments such as
+  wikilinks to targets, and preserves fragments of block references such as
   `Source#^block-id`
 - `Mine Source Media` is optional provenance metadata
 - `tags` in YAML is user-owned Obsidian metadata and is ignored by the strict

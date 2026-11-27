@@ -4,7 +4,7 @@
 
 ## Безопасность выделения
 
-Позиции блока в рендере переводятся через преобразование wikilinks в байтовые
+Позиции блока Markdown в рендере переводятся через преобразование wikilinks в байтовые
 позиции UTF-8 исходного Markdown. Переданный диапазон приоритетен: подмена
 первым одинаковым абзацем в другом месте запрещена. При отсутствии диапазона
 допустимо только однозначное совпадение.
@@ -16,9 +16,9 @@ wikilinks) и помнит для каждого видимого символа
 ([markdown_selection.rs](src-tauri/src/markdown_selection.rs)). Читатель видит
 `x.com`, в заметке стоит `[x.com](<https://…>)`; картинка и горизонтальная черта
 не дают текста вовсе. Пробельные последовательности сравниваются как один
-пробел, граница блоков читается как пробел.
+пробел, граница блоков Markdown читается как пробел.
 
-Выделение начинается внутри переданного блока. Если этот блок является абзацем
+Выделение начинается внутри переданного блока Markdown. Если он является абзацем
 с картинкой без текста, выделение начинается с первого текста после него. Два
 совпадения там, где начинается выделение, считаются неоднозначностью.
 
@@ -51,18 +51,18 @@ Delete Text убирает из заметки то, что выделено в 
    выделение, сливаются, как в текстовом редакторе.
 5. Блок кода, блок HTML и таблицу выделение забирает целиком или не выходит за
    пределы одного блока кода или одной ячейки. Иначе удаление отклоняется без
-   записи: остаток такого блока отрисовался бы иначе.
+   записи: остаток такого блока Markdown отрисовался бы иначе.
 6. Символ, записанный в исходнике иначе (`&amp;`, `\*`), удаляется только
    целиком.
 7. Картинка до первого или после последнего выделенного символа остаётся:
    удаляется не больше, чем выделено.
-8. Пустые строки, оставшиеся между блоками, не сжимаются; отрисовка от них не
+8. Пустые строки, оставшиеся между блоками Markdown, не сжимаются; отрисовка от них не
    меняется.
 
-Create Element привязывает выделение к первому блоку и тогда, когда дальше оно
+Create Element привязывает выделение к первому блоку Markdown и тогда, когда дальше оно
 уходит в текст, который ядро читает иначе, чем отрисовка (номер сноски):
-достаточно, чтобы часть выделения до границы блока совпала с концом текста
-блока или чтобы первые слова выделения стояли в блоке буквально.
+достаточно, чтобы часть выделения до границы блока Markdown совпала с концом
+его текста или чтобы первые слова выделения стояли в нём буквально.
 
 Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)
 
@@ -78,7 +78,7 @@ needed.
 Пользователь может открыть article-элемент в `Detail`, выделить отрезок
 текста и перетащить появившуюся selection handle на коллекцию в sidebar. Mine
 создаёт новый article-элемент в этой коллекции. Тело нового элемента содержит snapshot
-выделенного текста, а frontmatter содержит ссылку на исходный блок текста через
+выделенного текста, а frontmatter содержит ссылку на исходный блок Markdown через
 Obsidian block reference.
 
 Dragging the highlighted native text range itself is not a Mine command. Mine
@@ -95,7 +95,7 @@ visible selection handle is the only supported creation affordance.
 
 1. Пользователь открывает article-элемент в `Detail`.
 2. Пользователь выделяет текст внутри тела статьи.
-3. Mine показывает маленькую drag-ручку рядом с первым выбранным блоком.
+3. Mine показывает маленькую drag-ручку рядом с первым выбранным блоком Markdown.
 4. Пользователь перетаскивает эту ручку на коллекцию в sidebar.
 5. Mine создаёт новый article-элемент в целевой коллекции.
 6. Новый элемент содержит только выделенный текст.
@@ -124,7 +124,7 @@ Mine uses native Obsidian block reference syntax:
 The paragraph that starts the selected range. ^attention-is-selection
 ```
 
-The new element links to that block:
+The new element links to that Markdown block:
 
 ```yaml
 Mine Related Notes:
@@ -181,13 +181,13 @@ anchors only the first selected paragraph.
 This is intentionally imprecise but correct for the product job: on reverse
 navigation, Mine and Obsidian bring the user to the start/context of the source
 passage. Exact range highlighting is out of scope because Obsidian block
-references are block anchors, not character offsets.
+references are Markdown block anchors, not character offsets.
 
 ### Unsupported Source Shapes
 
 v1 should support normal paragraphs and list items. It should reject ambiguous
-or lossy source patches such as fenced code blocks, Markdown tables, raw HTML
-blocks, and selections that cannot be mapped back to a stable source span.
+or lossy source patches such as fenced code blocks, Markdown tables, raw
+HTML blocks, and selections that cannot be mapped back to a stable source span.
 
 The rejection must be non-destructive: no source patch, no new element, and a
 recoverable UI error.
@@ -278,8 +278,8 @@ async fn extract_text_selection(
     source_slug: String,
     target_tag: String,
     selected_text: String,
-    first_block_start: usize,
-    first_block_end: usize,
+    first_markdown_block_start: usize,
+    first_markdown_block_end: usize,
     source_body_hash: String,
 ) -> Result<IndexedElement, TextSelectionExtractError>
 ```
@@ -292,7 +292,7 @@ async fn extract_text_selection(
 | `target_tag` | Obsidian collection ref from sidebar drop |
 | `selected_text` | Text snapshot selected by the user |
 | `first_markdown_block_start` | Byte offset of the first selected Markdown block in source body |
-| `first_markdown_block_end` | Byte offset end of that element in source body |
+| `first_markdown_block_end` | Byte offset end of that Markdown block in source body |
 | `source_body_hash` | Body hash read by the frontend when selection started |
 
 The byte offsets are source-body offsets after frontmatter split, not rendered
@@ -307,9 +307,9 @@ re-read the file and verify the hash/range before writing.
 2. Read the source `.md` file and split frontmatter/body.
 3. Verify `source_body_hash` still matches the current body. If it does not,
    return a stale-selection error.
-4. Verify `first_markdown_block_start..first_markdown_block_end` identifies a supported Markdown
-   block; if no range is provided, locate an unambiguous `selected_text` in the
-   rendered text of the current source body and use the block containing it.
+4. Verify `first_markdown_block_start..first_markdown_block_end` identifies a supported
+   Markdown block; if no range is provided, locate an unambiguous `selected_text` in the
+   rendered text of the current source body and use the Markdown block containing it.
    An invalid supplied range must not fall back to a different matching
    paragraph.
 5. Reuse an existing block id on that Markdown block, or generate and insert a
@@ -448,7 +448,7 @@ The resulting files are useful outside Mine:
 | Area | Scenarios |
 |---|---|
 | Detail | valid native selection shows a separate drag handle, not a draggable article body |
-| Detail | same selected text in different paragraphs anchors to the selected rendered block offsets |
+| Detail | same selected text in different paragraphs anchors to the selected rendered Markdown block offsets |
 | Detail | selected text remains native selection/copy/context-menu UI before drag |
 | Detail/Sidebar | native selected-text drag/drop does not create a Mine element |
 | App drop | `text_selection` dropped on collection calls `extractTextSelection` |
@@ -487,7 +487,7 @@ The resulting files are useful outside Mine:
 - [x] `Mine Related Notes` stores `[[Source#^block-id]]`.
 - [x] Clicking that related note in Mine opens the source article at the
       anchored paragraph when the marker is still present.
-- [x] Source note rename preserves the block anchor.
+- [x] Source note rename preserves the Obsidian block anchor.
 - [x] Existing element drag and inline-media drag remain unchanged.
 - [x] Unsupported selections fail without source mutation.
 
@@ -496,7 +496,7 @@ The resulting files are useful outside Mine:
 | Slice | Scope | Verification |
 |---|---|---|
 | T.1 | Source block-id parser/patcher with byte-preservation tests | Rust unit tests |
-| T.2 | Related-note block-reference parsing, indexing, and rename rewrite | Rust storage/domain tests |
+| T.2 | Related-note Obsidian block-reference parsing, indexing, and rename rewrite | Rust storage/domain tests |
 | T.3 | `extract_text_selection` command | Rust command tests |
 | T.4 | Detail selection mapping and drag payload | TypeScript build + manual QA |
 | T.5 | App drop routing and event-driven refresh | TypeScript build + App tests |

@@ -14,12 +14,12 @@ import {
 test('bounded native probe rejects failed launches and pins actual helper identity', () => {
   const root = mkdtempSync(join(tmpdir(), 'mine-runtime-probe-'));
   const host = join(root, 'helper');
-  const identity = { schema_version: 1, version: '1.2.3', build_id: 'a'.repeat(64), commit: 'source', save_protocols: [1] };
+  const identity = { schema_version: 1, version: '1.2.3', build_id: 'a'.repeat(64), commit: 'source', save_protocols: [2] };
   function executable(body) { writeFileSync(host, `#!/bin/sh\n${body}\n`); chmodSync(host, 0o755); }
   executable(`printf '%s' '${JSON.stringify(identity)}'`);
   assert.deepEqual(probeNativeHost(host, '1.2.3'), identity);
   assert.throws(() => probeNativeHost(host, '2.0.0'), /identity/);
-  for (const changed of [{ ...identity, build_id: 'unbuilt' }, { ...identity, save_protocols: [2] }]) {
+  for (const changed of [{ ...identity, build_id: 'unbuilt' }, { ...identity, save_protocols: [1] }]) {
     executable(`printf '%s' '${JSON.stringify(changed)}'`);
     assert.throws(() => probeNativeHost(host, '1.2.3'), /identity/);
   }

@@ -174,7 +174,7 @@
 **М3. Пробы и отложенное без срока решения.**
 
 - Что: три набора кода живут с пометками `TRIAL` и `POSTPONED`:
-  - компактная таблица бокового меню отложена 23.10.2026 константой `COMPACT_TABLE_POSTPONED = true` ([compactStack.ts:86](src/lib/compactStack.ts)): вне работы остаются [sidebarRowsMorph.ts](src/lib/sidebarRowsMorph.ts) (609 строк), две настройки и блоки CSS; тест утверждает само значение константы ([CompactStackMenu.test.tsx:71](src/components/CompactStackMenu.test.tsx));
+  - компактная таблица бокового меню отложена 23.10.2026 константой `COMPACT_TABLE_POSTPONED = true` ([compactStack.ts:86](src/lib/compactStack.ts)): вне работы остаются [sidebarRowsMorph.ts](src/lib/sidebarRowsMorph.ts) (609 строк), две настройки и участки CSS; тест утверждает само значение константы ([CompactStackMenu.test.tsx:71](src/components/CompactStackMenu.test.tsx));
   - окно элемента помечено пробой с 25.10.2026: около 4 300 строк (`ElementPeek.tsx`, `elementPeek.ts`, `elementPeekSource.ts` и другие), 13 мест в `App.tsx`; у него есть спецификация и проверка в `test:browser`;
   - меню элемента в отдельном окне, проба 15.11.2026: около 2 800 строк на Rust и TypeScript (часть незакоммичена).
 - Нарушает: минимализм («два механизма для одного дела», «переключатели без применения»), принцип 2.

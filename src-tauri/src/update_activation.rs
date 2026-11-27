@@ -968,6 +968,28 @@ pub fn resume_startup(root: &Path, archive_hash: &str, bytes: &[u8]) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// SPEC_ELEMENT_NAMING.md, ЭН6.3: an update candidate that does not
+    /// declare the baseline save protocol 2 is refused; protocol 1 alone is
+    /// not enough since part Ч8.
+    #[test]
+    fn a_candidate_without_the_baseline_protocol_2_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let candidate = |protocols: &[u32]| {
+            let path = temp.path().join(format!("candidate-{protocols:?}"));
+            let identity = BuildIdentity {
+                version: "1.2.3".into(),
+                build_id: "a".repeat(64),
+                commit: "fixture".into(),
+                save_protocols: protocols.to_vec(),
+            };
+            std::fs::write(&path, format!("#!/bin/sh\nprintf '%s' '{}'\n", serde_json::to_string(&identity).unwrap())).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        assert_eq!(probe(&candidate(&[2])).unwrap().save_protocols, vec![2]);
+        assert!(probe(&candidate(&[1])).unwrap_err().contains("baseline"));
+    }
     #[test]
     fn unsafe_archive_paths_never_escape_staging() {
         let temp = tempfile::tempdir().unwrap();

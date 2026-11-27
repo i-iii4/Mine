@@ -1380,7 +1380,7 @@ mod tests {
             version: version.into(),
             build_id: "fixture".into(),
             commit: "fixture".into(),
-            save_protocols: vec![1],
+            save_protocols: vec![2],
         };
         let journal = ActivationJournal {
             schema_version: 1,

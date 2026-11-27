@@ -309,13 +309,13 @@ fn a_file_from_the_browser_goes_through_the_upload_server_into_the_element() {
     assert_eq!(discarded, serde_json::json!({ "_messageId": 4, "ok": true, "discarded": 1 }));
 }
 
-/// SPEC_ELEMENT_NAMING.md, ЭН5.3, ЭН-Т10: the helper takes a Save of protocol
-/// 1, from an extension the browser has not reloaded, and the same Save of
-/// protocol 2 alike: the same file on disk, and each answer in the names of
-/// its own request. The status declares both protocols, and the collection
-/// list answers each protocol in its names too.
+/// SPEC_ELEMENT_NAMING.md, ЭН5.3, ЭН6.3, ЭН-Т10 after part Ч8: the status
+/// declares protocol 2 only, also to an extension of protocol 1, whose
+/// status request names no protocol; a Save and a collection list of
+/// protocol 1 are refused with the reason and write nothing; the same Save of
+/// protocol 2 commits, and its answers carry the names of protocol 2.
 #[test]
-fn protocol_1_and_protocol_2_save_the_same_element() {
+fn only_protocol_2_saves_and_protocol_1_is_refused_with_its_reason() {
     const ANSWER: Duration = Duration::from_secs(30);
     let save = serde_json::json!({
         "action": "save_element", "save_protocol": 2, "_messageId": 2, "binding_id": SPACE_ID,
@@ -324,42 +324,48 @@ fn protocol_1_and_protocol_2_save_the_same_element() {
         "required_capabilities": ["save_operation_v1", "operation_lookup_v1"],
     });
     let list = serde_json::json!({ "action": "list_channels", "save_protocol": 2, "_messageId": 3 });
-    // Protocol 1 is protocol 2 in the old names, without the declaration of 2.
+    // Protocol 1 is protocol 2 in the old names.
     let earlier = |request: &serde_json::Value| {
         let mut old = request.clone();
         mine_core::legacy_names::save_protocol_2_to_1(&mut old);
         old["save_protocol"] = serde_json::json!(1);
         old
     };
-    let mut saved = Vec::new();
-    for request in [save.clone(), earlier(&save)] {
-        let mut helper = Helper::start("exit 0");
-        let space = helper.space();
-        helper.send(serde_json::json!({ "action": "get_status", "_messageId": 1, "vault_path": space }));
-        let status = helper.answer(1, ANSWER);
-        assert_eq!(status["save_protocols"], serde_json::json!([1, 2]), "{status}");
-        let mut request = request;
-        request["vault_path"] = serde_json::json!(space);
-        helper.send(request.clone());
-        let answer = helper.answer(2, ANSWER);
-        assert_eq!(answer["outcome"], "committed", "{answer}");
-        let mut listing = if request["save_protocol"] == 2 { list.clone() } else { earlier(&list) };
-        listing["vault_path"] = serde_json::json!(space);
-        helper.send(listing);
-        let listed = helper.answer(3, ANSWER);
-        let file = Path::new(&space).join(format!("{}.md", answer["slug"].as_str().unwrap()));
-        saved.push((answer, listed, std::fs::read(&file).unwrap()));
-    }
-    let [(new_answer, new_list, new_file), (old_answer, old_list, old_file)] = <[_; 2]>::try_from(saved).unwrap();
-    assert_eq!(new_file, old_file, "the same element on disk");
-    assert_eq!(new_answer["frontmatter_type"], "link", "{new_answer}");
-    assert!(new_list["channels"][0].get("element_count").is_some(), "{new_list}");
-    let mut old_in_new_names = (old_answer.clone(), old_list.clone());
-    assert!(old_answer.get("frontmatter_type").is_none(), "{old_answer}");
-    assert!(old_list["channels"][0].get("element_count").is_none(), "{old_list}");
-    mine_core::legacy_names::save_protocol_1_to_2(&mut old_in_new_names.0);
-    mine_core::legacy_names::save_protocol_1_to_2(&mut old_in_new_names.1);
-    assert_eq!(old_in_new_names, (new_answer, new_list));
+    let mut helper = Helper::start("exit 0");
+    let space = helper.space();
+    helper.send(serde_json::json!({ "action": "get_status", "_messageId": 1, "vault_path": space }));
+    let status = helper.answer(1, ANSWER);
+    assert_eq!(status["ok"], true, "{status}");
+    assert_eq!(status["save_protocols"], serde_json::json!([2]), "{status}");
+
+    let mut old_save = earlier(&save);
+    old_save["vault_path"] = serde_json::json!(space);
+    helper.send(old_save);
+    let refused = helper.answer(2, ANSWER);
+    assert_eq!(refused["code"], "incompatible_protocol", "{refused}");
+    assert_eq!(refused["outcome"], "not_committed", "{refused}");
+    assert!(refused["error"].as_str().unwrap().contains("earlier build"), "{refused}");
+    let elements = Path::new(&space).join("Elements");
+    assert_eq!(std::fs::read_dir(&elements).map(Iterator::count).unwrap_or(0), 0, "nothing written");
+    let mut old_list = earlier(&list);
+    old_list["vault_path"] = serde_json::json!(space);
+    helper.send(old_list);
+    let refused = helper.answer(3, ANSWER);
+    assert_eq!(refused["code"], "incompatible_protocol", "{refused}");
+
+    let mut new_save = save;
+    new_save["vault_path"] = serde_json::json!(space);
+    new_save["_messageId"] = serde_json::json!(4);
+    helper.send(new_save);
+    let answer = helper.answer(4, ANSWER);
+    assert_eq!(answer["outcome"], "committed", "{answer}");
+    assert_eq!(answer["frontmatter_type"], "link", "{answer}");
+    let mut new_list = list;
+    new_list["vault_path"] = serde_json::json!(space);
+    new_list["_messageId"] = serde_json::json!(5);
+    helper.send(new_list);
+    let listed = helper.answer(5, ANSWER);
+    assert!(listed["channels"][0].get("element_count").is_some(), "{listed}");
 }
 
 /// The space as an earlier Mine laid it out: the old folder of elements

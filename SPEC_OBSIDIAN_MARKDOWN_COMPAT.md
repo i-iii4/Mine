@@ -312,7 +312,7 @@ The parser must distinguish four cases:
 
 Frontmatter recognition:
 
-- A candidate frontmatter block requires `---` on the first line and a closing
+- A candidate frontmatter requires `---` on the first line and a closing
   `---` before body content, within the implementation's bounded scan window
   (v1 target: first 20 lines).
 - If no closing fence is found in that window, Mine treats the whole file as
@@ -427,7 +427,7 @@ user action itself, such as assigning a collection, is treated as intent to
 persist the minimal metadata required for that action.
 
 When frontmatter is added to a foreign Markdown file, Mine must preserve body
-byte-for-byte except for inserting the frontmatter block at the top.
+byte-for-byte except for inserting the frontmatter at the top.
 
 Minimal adoption on assigning to a collection:
 

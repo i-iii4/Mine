@@ -113,7 +113,6 @@ import {
 import { clearCommittedSaves, clearPendingSave, executePinnedSave, findPendingSave, persistPendingSave, persistSaveReceipt, type PinnedSaveOperation } from "../lib/saveOperation";
 import { ClipperEditsContext, type ClipperEdits } from "../lib/clipperEdits";
 import { baselineSaveRequest, negotiateSaveProtocol, negotiateWidgetProtocol } from "../lib/protocol";
-import { SAVE_PROTOCOL_1 } from "../lib/legacyNames";
 import { localSavedAt } from "../lib/savedAt";
 
 export type ClipType = "content" | "link" | "image" | "video" | "screenshot";
@@ -1648,9 +1647,9 @@ export function useClipperState() {
     const movesWhenPressed = destinationMoveRef.current;
     let pageFiles: PageFilesCollection | null = null;
     try {
-    // The protocol the widget and the worker share; a Save to the helper
-    // also takes the one it shares with the helper (SPEC_ELEMENT_NAMING.md, ЭН5.3).
-    const widgetProtocol = await negotiateWidgetProtocol();
+    // The widget and the worker share protocol 2, or nothing is saved
+    // (SPEC_ELEMENT_NAMING.md, ЭН5.3).
+    await negotiateWidgetProtocol();
     const pending = operationRef.current ?? preparedOperationRef.current;
     if (pending) {
       if (pending.terminalResult?.ok || pending.terminalResult?.outcome === "committed") {
@@ -1935,7 +1934,6 @@ export function useClipperState() {
         chosenExecutor === "browser" || nativeFeaturesRef.current.includes("local_saved_at_v1")
           ? { ...payload, saved_at: localSavedAt() }
           : payload,
-        chosenExecutor === "browser" ? widgetProtocol : Math.min(widgetProtocol, saveProtocolRef.current ?? SAVE_PROTOCOL_1),
       ),
       attempted: false,
     };

@@ -504,7 +504,7 @@ mod tests {
             version: version.into(),
             build_id: id.to_string().repeat(64),
             commit: "fixture".into(),
-            save_protocols: vec![1],
+            save_protocols: vec![2],
         };
         std::fs::write(
             &path,
@@ -524,6 +524,32 @@ mod tests {
             entrypoint: root.join("bin/mine"),
             app_version: version.into(),
         }
+    }
+    /// SPEC_ELEMENT_NAMING.md, ЭН6.3: the baseline save protocol is 2; a
+    /// candidate that declares only protocol 1 is refused, one that declares
+    /// protocol 2 is taken.
+    #[test]
+    fn a_candidate_without_the_baseline_protocol_2_is_refused() {
+        let temp = tempfile::tempdir().unwrap();
+        let host = |protocols: &[u32]| {
+            let path = temp.path().join(format!("probe-{protocols:?}"));
+            let identity = crate::runtime_protocol::RuntimeProbe {
+                schema_version: 1,
+                version: "1.2.3".into(),
+                build_id: "a".repeat(64),
+                commit: "fixture".into(),
+                save_protocols: protocols.to_vec(),
+            };
+            std::fs::write(&path, format!("#!/bin/sh\nprintf '%s' '{}'\n", serde_json::to_string(&identity).unwrap())).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        assert_eq!(crate::runtime_protocol::BASE_SAVE_PROTOCOL, 2);
+        let timeout = std::time::Duration::from_secs(5);
+        assert!(probe_runtime_host(&host(&[2]), "1.2.3", None, timeout).is_ok());
+        assert!(probe_runtime_host(&host(&[1, 2]), "1.2.3", None, timeout).is_ok());
+        let refused = probe_runtime_host(&host(&[1]), "1.2.3", None, timeout).unwrap_err();
+        assert!(refused.to_string().contains("protocol"), "{refused}");
     }
     #[test]
     fn cli_same_version_development_replaces_pointer_and_retains_old_executor() {

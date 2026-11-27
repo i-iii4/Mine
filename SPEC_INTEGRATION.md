@@ -213,7 +213,7 @@ The coordinator owns one in-flight `VaultReconciler` pass per vault. `dirty`
 persists even while no pass is running. Concurrent callers join one generation;
 sequential callers on a clean generation take a lock-only fast path and perform
 no filesystem inventory. A bounded periodic safety audit exists only to catch a
-missed watcher event and never blocks a readable route snapshot.
+missed watcher event and never delays a readable route snapshot.
 
 **Ход первого прохода (с 08.10.2026, SPEC_CLOUD_STORAGE.md, Х28).** Ход
 `(обработано, всего)` принадлежит самому первому проходу пространства, а не
@@ -242,7 +242,7 @@ The following commands use one shared helper before their final query:
    Search, Detail, Sidebar or Graph into command errors. The affected changed
    file keeps its last-good row; a new unreadable file is omitted until fixed.
 5. A fatal reconciliation error still permits a read attempt against the last
-   committed SQLite snapshot. Only failure to open/query that snapshot blocks
+   committed SQLite snapshot. Only failure to open/query that snapshot stops
    the route command.
 
 The frontend paints the committed route snapshot immediately during
@@ -359,7 +359,7 @@ contract»). Страница вызывает команды только че�
 |---|---|---|
 | `elements` | все поля элемента, в том числе манифест и состояние превью, размеры, автора, ключ автора для ленты автора, дату и имя для порядка | элемент по номеру строки (`elements.id`), при вставке, изменении и удалении |
 | `element_tags` | ссылки элемента на коллекции: поле `collections` и принадлежность ленте коллекции | при вставке и изменении ссылки её элемент (`element_id` читается из индекса по номеру строки). Удалённую ссылку SQLite называет только номером строки; ссылки удаляют два места кода (`index::upsert_element` и дозаполнение членства) и каскад при удалении элемента, и все три в том же шаге пишут строку `elements` этого элемента |
-| `channels` | страницу коллекции: только ссылка на имя со страницей есть членство; порядок коллекций в поле `collections` | при вставке страницы элемента, которые ссылаются на её имя или путь: они становятся участниками без записи своих строк ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К3). Изменение и удаление строки делают список неизвестным |
+| `channels` | страницу коллекции: только ссылка на имя со страницей есть членство; порядок коллекций в поле `collections` | при вставке страницы элементы, которые ссылаются на её имя или путь: они становятся участниками без записи своих строк ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К3). Изменение и удаление строки делают список неизвестным |
 
 Строка `channels` изменена или удалена (переименование, удаление,
 перестановка коллекций): слушатель получает от SQLite только номер строки,
@@ -591,7 +591,7 @@ enum CommandError {
    которого версий больше нет (конфликт решили на другом устройстве), уходит
    из таблицы, и вкладки получают новое число (ВК7).
 3. `resolve_vault_conflict` принимает путь от корня с папками
-   (`Cards/Note.md`), выбор `ConflictChoice` (`keep_version` с `token`, где
+   (`Elements/Note.md`), выбор `ConflictChoice` (`keep_version` с `token`, где
    `null` значит версия в папке, или `keep_all`) и версии, которые показало
    окно. Другой набор версий отказывает `versions_changed`, изменённый на
    диске файл `source_changed`; в обоих случаях ничего не меняется. Запись
@@ -620,7 +620,7 @@ enum CommandError {
 синхронизации с исходным параграфом нет.
 
 1. Проверить vault state, `source_slug`, optional `target_tag`, non-empty
-   `selected_text`, body hash and selected source block range.
+   `selected_text`, body hash and selected source Markdown block range.
 2. Перечитать source `.md` с диска; если `source_body_hash` устарел, вернуть
    typed stale-selection error без записи.
 3. Найти первый Markdown block выбранного диапазона.
@@ -642,13 +642,13 @@ enum CommandError {
 нового элемента.
 
 1. Проверить vault state, `source_slug`, non-empty `selected_text`, body hash
-   and selected source block range.
+   and selected source Markdown block range.
 2. Перечитать source `.md` с диска; если `source_body_hash` устарел, вернуть
    typed stale-selection error без записи.
 3. Найти selected text exact match; если rendered selection collapsed whitespace,
    использовать whitespace-normalized search с сохранением source byte span.
-4. Проверить, что начало найденного span принадлежит первому selected Markdown
-   block range. Это защищает повторяющиеся фрагменты от удаления не из того
+4. Проверить, что начало найденного span принадлежит первому selected Markdown block
+   range. Это защищает повторяющиеся фрагменты от удаления не из того
    параграфа.
 5. Patch source body range in place, сохранить остальные байты файла, re-index
    source element и вернуть обновлённый `IndexedElement`.
@@ -690,7 +690,7 @@ enum CommandError {
 11. Вернуть `MergeElementsResult` с новым `IndexedElement`, `merged_slug` and
     `removed_slugs`.
 
-In-app rename must preserve block-reference anchors when rewriting source
+In-app rename must preserve Obsidian block-reference anchors when rewriting source
 targets:
 
 ```diff

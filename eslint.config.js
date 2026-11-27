@@ -53,7 +53,7 @@ export default tseslint.config(
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
       "no-empty": ["error", { allowEmptyCatch: false }],
-      // A card's proportion is measured or it is unknown; there is no third
+      // An element's proportion is measured or it is unknown; there is no third
       // option, and a number written here invents one. Every regression in this
       // area so far has been a plausible-looking literal in exactly this
       // position: `?? 1` states a square nobody measured, `?? (16 / 9)` states
@@ -134,10 +134,10 @@ export default tseslint.config(
     },
   },
   {
-    // The reading pipeline is shared: the open card draws an article with it
+    // The reading pipeline is shared: the open element draws an article with it
     // and a future editor would draw the same article (SPEC_READING_MODE.md,
     // Ч13). It knows neither React, nor Tauri, nor the app's components; the
-    // elements that draw it live in src/components/reading. This block
+    // components that draw it live in src/components/reading. This config object
     // replaces the one above for these files, and forbids all it forbids.
     files: ["src/lib/reading/**/*.ts"],
     ignores: ["src/lib/reading/**/*.test.ts"],
@@ -161,8 +161,8 @@ export default tseslint.config(
     // The editor's modules keep the reading pipeline's boundary
     // (SPEC_EDITING.md, Л0.5): syntax, presentation, line endings, the write
     // queue and the reload difference know neither React, nor Tauri, nor the
-    // app's components; the editor's elements live in src/components/editing.
-    // This block replaces the tab pages' one for these files, and forbids
+    // app's components; the editor's components live in src/components/editing.
+    // This config object replaces the tab pages' one for these files, and forbids
     // all it forbids.
     files: ["src/lib/editing/**/*.ts"],
     ignores: ["src/lib/editing/**/*.test.ts"],

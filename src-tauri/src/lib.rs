@@ -391,7 +391,7 @@ pub fn run() {
             }
             app.manage(tabs::TabShell::new(saved_windows_dir));
             // TRIAL: the element menu's own window, made on the first page's
-            // request (DESIGN_SYSTEM.md, «Меню карточки в отдельном окне:
+            // request (DESIGN_SYSTEM.md, «Меню элемента в отдельном окне:
             // проба»).
             app.manage(menu_panel::MenuPanel::default());
             tabs::restore(app.handle())?;
