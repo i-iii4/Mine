@@ -764,3 +764,72 @@ fn a_moved_space_settles_while_its_layout_is_in_icloud() {
     assert!(settled.index_paths >= 2, "{settled:?}");
     assert!(preview_files(&space).iter().all(|(path, there)| *there && path.starts_with(&format!("{NEW}/"))));
 }
+
+// ─── The opening of a space whose files are in iCloud (27.11.2026) ──────────
+
+/// SPEC_CLOUD_STORAGE.md, Х24, «Отказ чтения», О3; ЭН7.2: a space laid out
+/// by an earlier Mine opens while its layout and some of its notes are in
+/// iCloud. The first build of its index reads the notes itself, after
+/// counting the first of them for the notice of progress, and never waits
+/// for the layout; the folder moves when the layout arrives, and no preview
+/// is made again. On 27.11.2026 the history of files read the notes of NSFV
+/// one by one before the pass of the index, about one a second, and the
+/// feed stood empty for 88 s with no number in the notice.
+#[test]
+fn an_opening_with_notes_and_layout_in_icloud_builds_the_index_then_moves() {
+    use crate::storage::derived_preview::fixtures::{picture, Colour};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let space = Space::earlier();
+    picture(&space.vault.root().join("Media/red.jpg"), Colour::Red);
+    space.write(&format!("{OLD}/Gallery.md"), "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nText.\n\n![[red.jpg]]\n");
+    space.write(&format!("{OLD}/Away.md"), &note("Away"));
+    space.write(&format!("{OLD}/Later.md"), &note("Later"));
+    // This Mac keeps a copy of the layout; then iCloud takes its contents and
+    // those of two notes no history or index of this Mac has read.
+    files::load_vault_write_layout(&space.vault).unwrap();
+    let layout = space.vault.write_layout_path();
+    let away = space.vault.root().join(format!("{OLD}/Away.md"));
+    let later = space.vault.root().join(format!("{OLD}/Later.md"));
+    for path in [&layout, &away, &later] {
+        cloud_files::test_seam::mark_offloaded(path);
+    }
+
+    let hold = cloud_files::test_seam::hold_reads_of(&away);
+    let counted = Arc::new(AtomicUsize::new(0));
+    let opening = {
+        let vault = space.vault.clone();
+        let counted = Arc::clone(&counted);
+        std::thread::spawn(move || {
+            let conn = db::open_or_create(&vault.index_db_path()).unwrap();
+            let progress = move |_: usize, _: usize| {
+                counted.fetch_add(1, Ordering::SeqCst);
+            };
+            reconcile::reconcile_runtime_vault_with_progress(&conn, &vault, &progress).map(|_| ())
+        })
+    };
+    assert!(hold.reached_within(Duration::from_secs(20)), "the opening never read the note");
+    assert!(
+        counted.load(Ordering::SeqCst) > 0,
+        "a note in iCloud was read before the pass of the index asked iCloud for all of them"
+    );
+    drop(hold);
+    opening.join().unwrap().unwrap();
+
+    assert!(db::index_is_ready(&space.conn).unwrap());
+    let slugs: Vec<String> = space.ids().into_keys().collect();
+    assert_eq!(slugs, [format!("{OLD}/Away"), format!("{OLD}/Gallery"), format!("{OLD}/Later")]);
+    assert_eq!(cloud_files::test_seam::reads_of(&layout), 0, "the opening read the layout in iCloud");
+    let made = crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
+    assert!(made.regenerated >= 1 && made.failed.is_empty(), "{made:?}");
+
+    // The move waits for the layout, then goes, and makes no preview again.
+    assert!(matches!(space.run(), MoveOutcome::Nothing(MoveCase::InCloud)));
+    cloud_files::test_seam::mark_downloaded(&layout);
+    assert_eq!(moved(space.run()).case, MoveCase::Rename);
+    let again = crate::storage::derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
+    assert_eq!(again.regenerated, 0, "{again:?}");
+    assert!(again.failed.is_empty(), "{again:?}");
+}

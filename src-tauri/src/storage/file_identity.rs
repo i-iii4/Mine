@@ -844,6 +844,8 @@ fn reconcile_locked(vault: &VaultLayout) -> Result<IdentityRefresh> {
             Grouped::new(std::mem::take(&mut manifest.bindings), source_of_binding);
         let mut unresolved =
             Grouped::new(std::mem::take(&mut manifest.unresolved), source_of_unresolved);
+        // The notes to read whose contents are in iCloud: none is read here.
+        let mut in_cloud = Vec::new();
         for (place, source) in current_files
             .iter()
             .enumerate()
@@ -853,8 +855,18 @@ fn reconcile_locked(vault: &VaultLayout) -> Result<IdentityRefresh> {
                 continue;
             }
             let path = vault.root().join(&source.path);
-            // A note iCloud keeps off this Mac is brought down by this read:
-            // tests count it (`cloud_files::test_seam`).
+            // A note whose contents are in iCloud stays pending, as a refused
+            // read does (below). Reading it would bring it down and wait, one
+            // note at a time, before the pass of the index asks iCloud for
+            // all of them at once (SPEC_CLOUD_STORAGE.md, Х24, «Отказ
+            // чтения», О3): on 27.11.2026 the opening of NSFV read 90 such
+            // notes here, about one a second, and the feed stood empty for
+            // 88 s. The pass of the index brings them down; the next pass
+            // here reads them from this Mac.
+            if crate::storage::cloud_files::is_content_offloaded(&path) {
+                in_cloud.push(path);
+                continue;
+            }
             let content = match crate::storage::cloud_files::read_to_string(&path) {
                 Ok(content) => content,
                 // Its contents are in iCloud and the read may not bring them
@@ -1068,6 +1080,15 @@ fn reconcile_locked(vault: &VaultLayout) -> Result<IdentityRefresh> {
                     ),
                 )?;
             }
+        }
+        if !in_cloud.is_empty() {
+            let accepted =
+                crate::storage::icloud_downloads::request_downloads(in_cloud.iter().map(PathBuf::as_path));
+            log::info!(
+                "the history of files of {} reads {} notes once they are on this Mac ({accepted} asked of iCloud)",
+                vault.root().display(),
+                in_cloud.len()
+            );
         }
         references_changed = !bindings.unchanged() || !unresolved.unchanged();
         manifest.bindings = bindings.into_vec();
@@ -1307,6 +1328,39 @@ mod tests {
         assert_eq!(
             bound_frontmatter_target(&vault, "Element", "renamed.jpg").unwrap(),
             Some(Some(moved))
+        );
+    }
+
+    /// SPEC_CLOUD_STORAGE.md, «Отказ чтения», О3, Х24: a note to read whose
+    /// contents are in iCloud is not read by the history, which would bring
+    /// it down and wait: it stays pending, the pass of the index reads it
+    /// (`affected_markdown`), and the next pass of the history reads it from
+    /// this Mac. On 27.11.2026 the opening of NSFV waited 88 s here.
+    #[test]
+    fn a_note_in_icloud_stays_pending_and_is_read_once_it_is_here() {
+        use crate::storage::cloud_files::test_seam;
+        let directory = tempfile::tempdir().unwrap();
+        let vault = VaultLayout::new(directory.path().to_path_buf());
+        std::fs::write(directory.path().join("photo.jpg"), b"original").unwrap();
+        std::fs::write(directory.path().join("Here.md"), "A note on this Mac.").unwrap();
+        let away = directory.path().join("Away.md");
+        std::fs::write(&away, "---\nfile: \"[[photo.jpg]]\"\n---\n").unwrap();
+        test_seam::mark_offloaded(&away);
+
+        let refresh = reconcile(&vault).unwrap();
+
+        assert_eq!(test_seam::reads_of(&away), 0, "the history read a note in iCloud");
+        assert!(refresh.read_errors.is_empty(), "{:?}", refresh.read_errors);
+        assert!(refresh.affected_markdown.iter().any(|slug| slug == "Away"), "{:?}", refresh.affected_markdown);
+        assert_eq!(read_manifest(&vault).unwrap().pending_source_ids.len(), 1);
+
+        test_seam::mark_downloaded(&away);
+        reconcile(&vault).unwrap();
+
+        assert!(read_manifest(&vault).unwrap().pending_source_ids.is_empty());
+        assert_eq!(
+            bound_frontmatter_target(&vault, "Away", "photo.jpg").unwrap(),
+            Some(Some(directory.path().join("photo.jpg")))
         );
     }
 
