@@ -81,7 +81,7 @@
     "build:local-app": "bunx tauri build --bundles app && node scripts/clipper-worker-smoke.mjs --extension \"$PWD/target/release/bundle/macos/Mine.app/Contents/Resources/clipper-extension\" && bun run finalize:local-app",
     "finalize:local-app": "node scripts/finalize-local-bundle.mjs --bundle target/release/bundle/macos/Mine.app --ad-hoc && bun run verify:bundle-binaries",
     "verify:bundle-binaries": "node scripts/verify-bundle-binaries.mjs --bundle target/release/bundle/macos/Mine.app",
-    "install:local-app": "node scripts/install-local-app.mjs target/release/bundle/macos/Mine.app --open",
+    "install:local-app": "node scripts/install-local-app.mjs target/release/bundle/macos/Mine.app --open && bun run cli:install",
     "cli:install": "bash scripts/install-cli.sh",
     "clipper:install-host": "node scripts/install-clipper-host.mjs",
     "pack:extension": "node scripts/build-extension.mjs --pack",

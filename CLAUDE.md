@@ -504,7 +504,7 @@ cargo tauri dev                # Запуск в режиме разработк
 bun run dev:side               # Режим разработки рядом с установленным Mine: идентификатор com.mine.app.dev, своя папка данных, без обслуживания клиппера и обновлений
 cargo tauri build              # Сборка .dmg/.app
 bun run build:local-app        # Локальная сборка .app с проверкой клиппера и подписью ad-hoc
-bun run install:local-app      # Установить собранный .app: прежняя копия в Корзину, сборка снята с регистрации macOS
+bun run install:local-app      # Установить собранный .app: прежняя копия в Корзину, сборка снята с регистрации macOS; затем cli:install из той же рабочей копии
 bun run verify:bundle-binaries # Проверить собранный .app: подписи Mach-O и отсутствие сборок, распаковывающих код при запуске
 cargo tauri build --features article-audio # Сборка с включённым article audio (по умолчанию выключен)
 bun run build:extension        # Обязательная отдельная сборка расширения → extension/dist
