@@ -9,14 +9,12 @@ describe("createParamsForClipboardPayload", () => {
     );
     expect(params).toEqual([
       {
-        frontmatter_type: "image",
         title: "some photo",
         url: null,
         tags: ["inbox"],
         file_path: "/tmp/some-photo.JPG",
       },
       {
-        frontmatter_type: "file",
         title: "notes",
         url: null,
         tags: ["inbox"],
@@ -28,7 +26,7 @@ describe("createParamsForClipboardPayload", () => {
   it("lands outside a collection with no tags", () => {
     const params = createParamsForClipboardPayload({ kind: "image", path: "/tmp/x.png" });
     expect(params[0]!.tags).toEqual([]);
-    expect(params[0]!.frontmatter_type).toBe("image");
+    expect(params[0]!.file_path).toBe("/tmp/x.png");
   });
 
   it("turns a lone URL into a link element", () => {
@@ -36,7 +34,6 @@ describe("createParamsForClipboardPayload", () => {
       { kind: "text", text: "  https://example.com/a?b=1  " },
     );
     expect(params).toEqual([{
-      frontmatter_type: "link",
       title: null,
       url: "https://example.com/a?b=1",
       tags: [],
@@ -48,7 +45,8 @@ describe("createParamsForClipboardPayload", () => {
     const params = createParamsForClipboardPayload(
       { kind: "text", text: "see https://example.com for details" },
     );
-    expect(params[0]!.frontmatter_type).toBe("article");
+    expect(params[0]!.url).toBeNull();
+    expect(params[0]!.body).toBe("see https://example.com for details");
   });
 
   it("titles pasted text by its first non-empty line, capped", () => {

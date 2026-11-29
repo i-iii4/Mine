@@ -93,7 +93,7 @@
 | Rust | Бэкенд: файловые операции, индексирование, thumbnails |
 | rusqlite | SQLite + FTS5 — поисковый индекс и связи между элементами |
 | notify | File watcher — отслеживание изменений в vault |
-| image + ab_glyph + imageproc | Генерация thumbnails (изображения — resize, статьи — text-to-image) |
+| image + ab_glyph + imageproc + zune-jpeg | Генерация thumbnails (изображения — resize, статьи — text-to-image); `zune-jpeg` читает размеры JPEG из заголовка до декодирования (SPEC_THUMBNAILS.md, П11) |
 | mp4 + openh264 | Извлечение видеокадра для thumbnails (H.264 MP4, native decoder) |
 | fastembed | Локальные multilingual semantic embeddings для Hybrid Search |
 | whatlang | Определение языка текста (article speech prep) |
@@ -109,6 +109,7 @@
 | TailwindCSS v4 | Стилизация (CSS-first конфигурация) |
 | shadcn/ui CLI 4.x | Source-owned дизайн-система: OKLCH-токены, Radix-base компоненты, glass-вариант, `cn()` |
 | radix-ui | Текущая headless-основа компонентов Mine (`shadcn info`: `base = radix`) |
+| get-nonce | Nonce страницы для стилей, которые библиотеки вставляют под CSP (ARCHITECTURE.md, 078) |
 | tauri-plugin-clipboard-manager | Системный буфер обмена (веб-API отказывает при потере фокуса) |
 | lucide-react | Иконки (замена ручных SVG) |
 | class-variance-authority | Варианты компонентов (CVA) |
@@ -135,7 +136,7 @@
 | src/hooks/useImagePreviewCommands.ts | Команды при открытом просмотре изображения: какая команда закрывает картинку и в каком порядке идёт движение, передача подложки поиску (SPEC_MEDIA_ASSET_ACTIONS.md, «Команды при открытом просмотре») |
 | src/lib/elementTabDrop.ts + src/hooks/useElementDragAcrossWindows.ts + src/components/OpenElementTabsDialog.tsx | Бросок элемента в полосу вкладок создаёт вкладку с этим элементом; группа элементов, подтверждение от 15 вкладок (SPEC_TABS.md, В86, В87) |
 | src/lib/mergeTiming.ts + src-tauri/src/commands/merge_timing.rs | Замер слияния элементов: одна строка журнала с длительностью каждого шага (SPEC_ELEMENT_MERGE.md, «Замер слияния») |
-| src/lib/menuPanel*.ts + src/lib/menuSpec.ts + src/components/MenuSpecView.tsx + src/hooks/usePanelMenu.ts + src/menuPanel/ + src-tauri/src/menu_panel/ | Меню в отдельном прозрачном окне, которое выходит за край окна приложения; режим по умолчанию с 24.11.2026, выбор места меню строкой `Menus beyond window edges` в `Appearance` окна настроек, ключ `mine.menus` (`src/lib/menuMode.ts`; SPEC_MENU_WINDOW.md, МО33); расположение по правилам macOS, порядок сообщений по номеру меню, меню как данные (`MenuSpec` из Rust) и один компонент отрисовки для окна и страницы; в окне пока меню элемента, меню выделения, меню содержимого открытого элемента, `Display` и меню логотипа, меню окна настроек и полосы вкладок (SPEC_MENU_WINDOW.md, этапы 1–7; DESIGN_SYSTEM.md, «Меню элемента в отдельном окне: проба»; ARCHITECTURE.md, 072) |
+| src/lib/menuPanel*.ts + src/lib/menuSpec.ts + src/components/MenuSpecView.tsx + src/hooks/usePanelMenu.ts + src/menuPanel/ + src-tauri/src/menu_panel/ | Меню в отдельном прозрачном окне, которое выходит за край окна приложения; режим по умолчанию с 24.11.2026, выбор места меню строкой `Menus beyond window edges` в `Appearance` окна настроек, ключ `mine.menus` (`src/lib/menuMode.ts`; SPEC_MENU_WINDOW.md, МО33); расположение по правилам macOS, порядок сообщений по номеру меню, меню как данные (`MenuSpec` из Rust) и один компонент отрисовки для окна и страницы; в окне пока меню элемента, меню выделения, меню содержимого открытого элемента, `Display` и меню логотипа, меню окна настроек и полосы вкладок (SPEC_MENU_WINDOW.md, этапы 1–7; DESIGN_SYSTEM.md, «Меню в отдельном окне»; ARCHITECTURE.md, 072) |
 | src/lib/hoverPreviewPresenter.ts + src/lib/outsidePreviewSource.ts + src/hooks/useElementDragAcrossWindows.ts + src/outsideWindow/ + outside-window.html + src-tauri/src/outside_window/ | Наружное окно поверх всего, без клавиатуры и прозрачное для указателя: окно превью, которому сбоку нет места внутри окна приложения, и вид перетаскиваемого элемента за окном; показ окна превью отделён от намерения и работает одинаково внутри и снаружи; полоса и боковое меню любого окна Mine принимают элемент (SPEC_OUTSIDE_WINDOW.md; ARCHITECTURE.md, 074) |
 | src/styles/motionRoles.test.ts | Проверка ролей движения (SPEC_MOTION_LEVELS.md, РД8): ни одного числа времени и кривой вне токенов ролей и исключений, правила уровня только в разделе токенов и местах РД6, токены CSS равны постоянным `motion.ts` |
 | src/styles/motionSystem.test.ts | Отношения между значениями движения (SPEC_MOTION_LEVELS.md, «Отношения системы»): по кривой и времени считает долю пути за первый кадр и время основной части пути, сверяет порядок времён, читаемость и `Minimal` не медленнее `Full` |
@@ -647,7 +648,7 @@ Capture больше не требует рабочего SQLite до запис
 | PRINCIPLES.md | Крайне редко — только если принцип доказал неверность |
 | CLAUDE.md | Structure, stack, commands, or git config changed |
 | ARCHITECTURE.md | New component, architectural decision, dependency, or SPEC file created |
-| PLAN.md | Task started/completed, new tasks discovered, scope changed, phase status changed |
+| PLAN.md | Task started/completed, new tasks discovered, scope changed, phase status changed. Живые проверки пользователем в план не вносятся: ни строками, ни припиской к статусу (решение пользователя 29.11.2026) |
 | DEVLOG.md | After every git push. One entry = one work session |
 
 When creating a feature specification, create `SPEC_<feature>.md` in the project root and add a link to "Required reading" section above (группа «По теме работы») and to "Related documents" line in ARCHITECTURE.md.

@@ -1,4 +1,4 @@
-// TRIAL (DESIGN_SYSTEM.md, «Меню элемента в отдельном окне: проба»): the page
+// Menu window (DESIGN_SYSTEM.md, «Меню в отдельном окне»): the page
 // of the menu panel, the window the feed element's menu is drawn in when the
 // menu mode is `window`. It applies the stored look itself, as the tab bar
 // and the settings window do.
@@ -12,6 +12,11 @@ import { applyMenuPanelAppearance } from "./appearance";
 import { MenuPanelApp } from "./MenuPanelApp";
 import "@/styles/global.css";
 import "./menuPanel.css";
+import { installPageStyleNonce } from "@/lib/pageStyleNonce";
+
+// Libraries that insert a `<style>` carry the page's nonce, or the CSP
+// refuses it (ARCHITECTURE.md, 078).
+installPageStyleNonce();
 
 applyMenuPanelAppearance();
 // What a key opened lands at once (SPEC_MOTION_LEVELS.md, УД4).

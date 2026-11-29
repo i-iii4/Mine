@@ -150,7 +150,6 @@ function previewElement(slug: string, overrides: Partial<IndexedElement> = {}): 
     id: 101,
     slug,
     element_kind: "media",
-    frontmatter_type: "image",
     title: null,
     content_heading: null,
     display_title: null,
@@ -1249,7 +1248,6 @@ describe("Sidebar", () => {
       .mockResolvedValueOnce(previewElement("alpha-a", {
         tags: ["alpha"],
         element_kind: "article",
-        frontmatter_type: "article",
         media_file: null,
         width: null,
         height: null,

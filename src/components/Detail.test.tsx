@@ -113,24 +113,11 @@ vi.mock("@/lib/commands", () => ({
   listElementAssociations: vi.fn(async (slug: string) => ({ generation: 1, slug, groups: [] })),
 }));
 
-function elementKindForFrontmatterType(frontmatterType: IndexedElement["frontmatter_type"]): IndexedElement["element_kind"] {
-  return frontmatterType === "article"
-    ? "article"
-    : frontmatterType === "link"
-      ? "link"
-    : frontmatterType === "channel"
-      ? "channel"
-      : "media";
-}
-
 function element(overrides: Partial<IndexedElement> = {}): IndexedElement {
-  const frontmatterType = overrides.frontmatter_type ?? "article";
-  const elementKind = overrides.element_kind ?? elementKindForFrontmatterType(frontmatterType);
   return indexedElement({
     id: 1,
     slug: "test-element",
-    element_kind: elementKind,
-    frontmatter_type: frontmatterType,
+    element_kind: "article",
     title: "Test Element",
     description: null,
     url: "https://example.com/article",
@@ -219,7 +206,7 @@ describe("Detail source video independent of element kind", () => {
   });
 
   it("supports a metadata-only source link and leaves its direct source accessible on an error", async () => {
-    const { container } = renderVideoDetail({ element_kind: "link", frontmatter_type: "link", body: "" });
+    const { container } = renderVideoDetail({ element_kind: "link", body: "" });
     await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
     fireEvent.error(container.querySelector("iframe")!);
     expect(screen.getByRole("link", { name: "Open Original" })).toHaveAttribute("href", "https://www.youtube.com/watch?v=9KDDhAOyv9k");
@@ -490,7 +477,7 @@ describe("Detail", () => {
     else prepareDeleteMediaAssetMock.mockResolvedValueOnce({ media_ref: "Media/photo.jpg", media_kind: "image", referenced_by: [], canvases: [] });
     const onDelete = vi.fn().mockResolvedValue(undefined);
     const { container } = render(<Detail
-      element={element({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
+      element={element({ element_kind: "media", media_file: "photo.jpg", url: null })}
       vaultPath="/tmp/fixture" thumbsRootPath="/tmp/thumbs" tags={[]}
       onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
       onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()}
@@ -1173,7 +1160,7 @@ describe("Detail", () => {
     setViewportWidth(900);
     const { container } = render(
       <Detail
-        element={element({ element_kind: "media", frontmatter_type: "image", media_file: "Media/p.jpg", url: null, width: 880, height: 1100 })}
+        element={element({ element_kind: "media", media_file: "Media/p.jpg", url: null, width: 880, height: 1100 })}
         vaultPath="/tmp/test-vault"
         thumbsRootPath="/tmp/thumbs"
         onClose={vi.fn()}
@@ -1221,7 +1208,7 @@ describe("Detail", () => {
   });
 
   it("takes a lone picture's own size as the content's full width", () => {
-    const picture = element({ element_kind: "media", frontmatter_type: "image", media_file: "Media/p.jpg", width: 880, height: 1100 });
+    const picture = element({ element_kind: "media", media_file: "Media/p.jpg", width: 880, height: 1100 });
     // Natural width under the column, and short of the 85vh limit.
     expect(detailContentFullWidth({ ...picture, width: 600, height: 400 }, 1000)).toBe(600);
     // The 85vh limit: 0.85 × 800 × 880 / 1100 = 544.
@@ -1237,7 +1224,7 @@ describe("Detail", () => {
   });
 
   it("takes a lone video's frame width as the content's full width, and keeps the column for a video with text", () => {
-    const clip = element({ element_kind: "media", frontmatter_type: "video", url: null, media_file: "Media/clip.mp4", width: 1080, height: 1920 });
+    const clip = element({ element_kind: "media", url: null, media_file: "Media/clip.mp4", width: 1080, height: 1920 });
     // Portrait at the height limit: 0.85 × 800 × 1080 / 1920 = 382.5.
     expect(detailContentFullWidth(clip, 800)).toBe(383);
     // Its tile in the manifest is the video's size.
@@ -1257,7 +1244,7 @@ describe("Detail", () => {
     // Without a recorded size: the column, the frame learns the size inside it.
     expect(detailContentFullWidth({ ...clip, width: null, height: null }, 800)).toBe(680);
     // The YouTube player keeps its column.
-    expect(detailContentFullWidth(element({ element_kind: "media", frontmatter_type: "video", url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", width: 1080, height: 1920 }), 800)).toBe(680);
+    expect(detailContentFullWidth(element({ element_kind: "media", url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", width: 1080, height: 1920 }), 800)).toBe(680);
   });
 
   it("keeps a related note's element preview inside the open element's area", () => {
@@ -1859,7 +1846,6 @@ describe("Detail", () => {
   it("decodes local wikilink video paths before handing them to VideoFromBlob", () => {
     const b = element({
       element_kind: "article",
-      frontmatter_type: "image",
       body: "![[Clip (video 1).mp4]]",
     });
 
@@ -1889,10 +1875,9 @@ describe("Detail", () => {
     expect(screen.getByTestId("video-from-blob")).toHaveAttribute("data-loop", "true");
   });
 
-  it("renders media detail from element_kind instead of legacy frontmatter_type", () => {
+  it("renders media detail from element_kind, not from the body", () => {
     const b = element({
       element_kind: "media",
-      frontmatter_type: "article",
       title: "Photo",
       media_file: "photo.jpg",
       body: "This markdown body must not drive media rendering.",
@@ -1926,7 +1911,6 @@ describe("Detail", () => {
   it("renders metadata-only link without a faux media panel", () => {
     const b = element({
       element_kind: "link",
-      frontmatter_type: "link",
       title: "AI 2027",
       url: "https://ai-2027.com/race",
       media_file: null,
@@ -1968,7 +1952,6 @@ describe("Detail", () => {
     const onRenameMediaAsset = vi.fn().mockResolvedValue(undefined);
     const b = element({
       element_kind: "media",
-      frontmatter_type: "image",
       title: "Photo",
       url: null,
       media_file: "photo.jpg",
@@ -2063,7 +2046,6 @@ describe("Detail", () => {
     const onRemoveMediaAssetFromElement = vi.fn().mockResolvedValue(undefined);
     const b = element({
       element_kind: "article",
-      frontmatter_type: "article",
       title: "Article",
       url: null,
       media_file: null,
@@ -2111,7 +2093,6 @@ describe("Detail", () => {
     const onOpenImagePreview = vi.fn();
     const b = element({
       element_kind: "media",
-      frontmatter_type: "image",
       title: "Photo",
       url: null,
       media_file: "photo.jpg",
@@ -2175,7 +2156,7 @@ describe("Detail", () => {
   });
 
   it("opens the same menu items from the ellipsis and from a right click", async () => {
-    const b = element({ element_kind: "media", frontmatter_type: "image", title: "Photo", url: null, media_file: "photo.jpg" });
+    const b = element({ element_kind: "media", title: "Photo", url: null, media_file: "photo.jpg" });
     const { container } = render(
       <Detail
         element={b}
@@ -2209,7 +2190,6 @@ describe("Detail", () => {
     const onCreateMediaAssetElement = vi.fn().mockResolvedValue(undefined);
     const b = element({
       element_kind: "article",
-      frontmatter_type: "article",
       source: "web-clipper",
       url: "https://x.com/someone/status/1",
       body: "A post.\n\n![[post-img0.mp4]]",
@@ -2256,7 +2236,7 @@ describe("Detail", () => {
       onCreateChannelAndMediaAssetElement?: () => Promise<void>;
     }) {
       return render(<Detail
-        element={element({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
+        element={element({ element_kind: "media", media_file: "photo.jpg", url: null })}
         vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[{ tag: "Biology", count: 3 }]}
         onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
         onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -2346,7 +2326,6 @@ describe("Detail", () => {
           fallback_label: "Photo Element",
           display_title: "Photo Element",
           element_kind: "media",
-          frontmatter_type: "image",
           media_file: "photo.jpg",
           thumb_format: "png",
           thumb_mtime: 111,
@@ -2359,7 +2338,6 @@ describe("Detail", () => {
           fallback_label: "Source Article",
           display_title: "Source Article",
           element_kind: "article",
-          frontmatter_type: "article",
           body: "Article body",
           thumb_format: "jpeg",
           thumb_mtime: 222,
@@ -2394,7 +2372,6 @@ describe("Detail", () => {
     const onOpenRelatedNote = vi.fn();
     const b = element({
       element_kind: "media",
-      frontmatter_type: "image",
       title: "Photo",
       url: null,
       media_file: "photo.jpg",
@@ -2508,7 +2485,6 @@ describe("Detail", () => {
       display_title: longTitle,
       title: longTitle,
       element_kind: "article",
-      frontmatter_type: "article",
       body: "Article body",
     }));
     prepareDeleteMediaAssetMock.mockResolvedValueOnce({
@@ -2528,7 +2504,6 @@ describe("Detail", () => {
     });
     const b = element({
       element_kind: "media",
-      frontmatter_type: "image",
       title: "Photo",
       url: null,
       media_file: "photo.jpg",
@@ -2585,7 +2560,6 @@ describe("Detail", () => {
           fallback_label: "Source Article",
           display_title: "Source Article",
           element_kind: "article",
-          frontmatter_type: "article",
           body: "Article body",
         });
       }
@@ -2609,7 +2583,6 @@ describe("Detail", () => {
     const onOpenRelatedNote = vi.fn();
     const b = element({
       element_kind: "media",
-      frontmatter_type: "image",
       title: "Photo",
       url: null,
       media_file: "photo.jpg",
@@ -2657,7 +2630,7 @@ describe("Detail", () => {
     function renderPost(body: string, sources: string[]) {
       return render(
         <Detail
-          element={element({ slug: "Elements/Post", element_kind: "media", frontmatter_type: "video", url: "https://x.com/a/status/1", media_file: null, body, preview_manifest: manifest(sources) })}
+          element={element({ slug: "Elements/Post", element_kind: "media", url: "https://x.com/a/status/1", media_file: null, body, preview_manifest: manifest(sources) })}
           vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[]}
           onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
           onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
@@ -2694,7 +2667,7 @@ describe("Detail", () => {
       const { container } = render(
         <Detail
           element={element({
-            slug: "Elements/Post", element_kind: "media", frontmatter_type: "video", url: "https://x.com/a/status/1",
+            slug: "Elements/Post", element_kind: "media", url: "https://x.com/a/status/1",
             media_file: null, body,
             preview_manifest: JSON.stringify({
               kind: "video_poster",
@@ -2765,7 +2738,6 @@ describe("Detail", () => {
   it("keeps the ellipsis off a video and opens its menu only on right click", async () => {
     const b = element({
       element_kind: "media",
-      frontmatter_type: "video",
       title: "Clip",
       url: null,
       media_file: "clip.mp4",
@@ -2800,7 +2772,6 @@ describe("Detail", () => {
   it("renders non-image media files as a file shell even with article legacy type", () => {
     const b = element({
       element_kind: "media",
-      frontmatter_type: "article",
       title: "Report",
       url: null,
       media_file: "report.pdf",
@@ -3213,7 +3184,6 @@ describe("Detail", () => {
       element: lightElement({
         slug: "test-element",
         element_kind: "media",
-        frontmatter_type: "image",
         title: "Photo",
         media_file: "photo.jpg",
         content_in_cloud: contentInCloud,
@@ -3658,7 +3628,6 @@ describe("Detail association sections", () => {
     return {
       id: slug.length + 100,
       slug,
-      frontmatter_type: "article",
       element_kind: "article",
       title: null,
       content_heading: null,
@@ -4245,7 +4214,7 @@ describe("an open element's media frame", () => {
   });
 
   it("keeps the recorded frame while the video's proportion matches, and takes the video's when it is turned", () => {
-    const clip = element({ element_kind: "media", frontmatter_type: "video", url: null, media_file: "Media/clip.mp4", width: 1920, height: 1080 });
+    const clip = element({ element_kind: "media", url: null, media_file: "Media/clip.mp4", width: 1920, height: 1080 });
     const { container } = renderElement(clip);
     const frame = container.querySelector<HTMLElement>("[data-detail-video]")!;
     const video = frame.querySelector("video")!;
@@ -4301,7 +4270,6 @@ describe("an open link element's page picture", () => {
   function linkElement(elementKind: "link" | "media", size: { width: number; height: number } | null) {
     return element({
       element_kind: elementKind,
-      frontmatter_type: "link",
       title: "Page Title",
       description: "The page's description.",
       url: "https://example.com/page",
@@ -4405,7 +4373,7 @@ describe("an open element's picture whose record has a wrong size", () => {
   });
 
   function pictureElement(width: number, height: number) {
-    return element({ element_kind: "media", frontmatter_type: "image", url: null, media_file: "Media/wide.jpg", width, height });
+    return element({ element_kind: "media", url: null, media_file: "Media/wide.jpg", width, height });
   }
 
   function renderPicture(b: IndexedElement) {
@@ -4503,7 +4471,7 @@ describe("an open element's menus in the menu panel", () => {
 
   function renderImage(handlers: { onCreateMediaAssetElement?: () => Promise<void>; onRenameMediaAsset?: () => Promise<void> } = {}) {
     return render(<Detail
-      element={element({ element_kind: "media", frontmatter_type: "image", media_file: "photo.jpg", url: null })}
+      element={element({ element_kind: "media", media_file: "photo.jpg", url: null })}
       vaultPath="/tmp/fixture" thumbsRootPath="/tmp/thumbs" tags={[{ tag: "Biology", count: 3 }]} currentTag="Biology"
       onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
       onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}

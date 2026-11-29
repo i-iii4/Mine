@@ -17,7 +17,6 @@ const ELEMENT = {
   id: 1,
   slug: "element",
   element_kind: "media",
-  frontmatter_type: "image",
   title: "Element",
   display_title: "Element",
   fallback_label: "Element",

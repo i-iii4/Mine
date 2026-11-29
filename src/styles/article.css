@@ -171,13 +171,15 @@
 /* Ч7. Pele's colours are CSS variables, tied here to the theme's tokens, so a
    new theme recolours a diagram without drawing it again. Lines, frames and
    secondary text take the secondary text step (4.5:1, not --border's 1.2:1),
-   in its opaque form, as the graph's; a series takes the system colours in
-   their order, the eighth again red. The text font is the one Pele measured
-   with; the code font is the article's. */
+   in its opaque form, as the graph's; the secondary text is folded over the
+   darkest surface Pele lays it on, --muted (level 2), so it keeps K5 there
+   and on every lighter one (SPEC_COLOR_RULES.md, 3.5, 29.11.2026). A series
+   takes the system colours in their order, the eighth again red. The text
+   font is the one Pele measured with; the code font is the article's. */
 .mine-article [data-mermaid-diagram] {
   --pele-bg: var(--background);
   --pele-fg: var(--foreground);
-  --pele-muted: var(--muted-foreground-opaque);
+  --pele-muted: color-mix(in srgb, var(--muted), var(--foreground) var(--muted-alpha));
   --pele-line: var(--muted-foreground-opaque);
   --pele-border: var(--muted-foreground-opaque);
   --pele-surface: var(--card);
@@ -200,6 +202,14 @@
    foreground instead. */
 .mine-article [data-mermaid-diagram] svg :is(text, tspan, g)[fill="var(--_bg)"] {
   fill: var(--foreground);
+}
+
+/* Ч7. A ticket on a Kanban item is the one text Pele draws in its accent, a
+   series colour; a series is an area and never text (SPEC_COLOR_RULES.md,
+   3.8), so the ticket takes the text colour of the same hue, blue, which
+   keeps K5 on the item's fill, level 1 (29.11.2026). */
+.mine-article [data-mermaid-diagram] svg .pele-ticket {
+  fill: var(--callout-blue);
 }
 
 /* Ч7. A diagram stands centred in the column and shrinks to it. */

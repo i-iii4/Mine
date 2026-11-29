@@ -1397,8 +1397,9 @@ fn commit_deferred_removal(
     let is_element = index::get_element(conn, &pending.slug)
         .with_context(|| format!("deferred removal of {}: read its row", pending.slug))?
         .is_some();
-    let tx = conn
-        .unchecked_transaction()
+    // The removal reads the row before it deletes it: the write lock is
+    // taken before that read (SPEC_STORAGE.md, «Прагмы»).
+    let tx = db::write_transaction(conn)
         .with_context(|| format!("deferred removal of {}: begin", pending.slug))?;
     if is_element {
         index::remove_element(&tx, &pending.slug)
@@ -2369,7 +2370,7 @@ mod tests {
         index_md_file(&conn, &vault, &path, None).unwrap();
 
         let element = index::get_element(&conn, "note").unwrap().unwrap();
-        assert_eq!(element.frontmatter_type, FrontmatterType::Article);
+        assert_eq!(element.element_kind, ElementKind::Article);
         // No page called "design" yet: the link is no collection
         // (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К2).
         assert!(element.tags.is_empty());
@@ -2410,7 +2411,7 @@ mod tests {
         let path = vault.element_path("bad");
         assert!(index_md_file(&conn, &vault, &path, None).unwrap());
         let element = index::get_element(&conn, "bad").unwrap().unwrap();
-        assert_eq!(element.frontmatter_type, FrontmatterType::Article);
+        assert_eq!(element.element_kind, ElementKind::Article);
     }
 
     // ── handle_event ─────────────────────────────────────────────────────
@@ -2490,6 +2491,37 @@ mod tests {
         assert!(index::get_element(&conn, "gone").unwrap().is_none());
         stop.stop();
         timer.join().unwrap();
+    }
+
+    /// SPEC_STORAGE.md, «Прагмы»: a deferred removal waits for another writer
+    /// of the index. It read the row first and was refused `database is
+    /// locked` at its first write, without the wait.
+    #[test]
+    fn a_deferred_removal_waits_for_another_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = VaultLayout::new(dir.path().to_path_buf());
+        let conn = db::open_or_create(&vault.index_db_path()).unwrap();
+        write_md_file_with_body(&vault, "gone", "link", &[], "body");
+        let path = vault.element_path("gone");
+        index_md_file(&conn, &vault, &path, None).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        let pending = PendingRemove {
+            vault_root: vault.root().to_path_buf(),
+            slug: "gone".to_string(),
+            tags: Vec::new(),
+            deadline: Instant::now(),
+            failed_attempts: 0,
+        };
+
+        let removed = db::busy_index::while_another_connection_writes(
+            &conn,
+            &vault.index_db_path(),
+            db::busy_index::ANOTHER_WRITE,
+            || commit_deferred_removal(&conn, &vault, &pending),
+        );
+
+        assert!(removed.as_ref().is_ok_and(|removed| *removed), "{removed:?}");
+        assert!(index::get_element(&conn, "gone").unwrap().is_none());
     }
 
     /// An element indexed in `vault`'s own index file, its note then deleted and

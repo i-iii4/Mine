@@ -33,7 +33,6 @@ function pictureElement(id: number, shape: Shape, overrides: Partial<LightElemen
     id,
     slug: `cloud-open-${id}`,
     element_kind: "media",
-    frontmatter_type: "image",
     title: null,
     content_heading: null,
     display_title: null,
@@ -79,7 +78,6 @@ function withPreview(element: LightElement, [width, height]: [number, number]): 
 function textElement(id: number, title: string, text: string): LightElement {
   return pictureElement(id, { declared: null, actual: [1, 1] }, {
     element_kind: "article",
-    frontmatter_type: "article",
     media_file: null,
     title,
     display_title: title,

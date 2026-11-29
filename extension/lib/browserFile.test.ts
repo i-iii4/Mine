@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import "./browserFile.js";
 
-const { MAX_BYTES, CHUNK_BYTES, PORT_PREFIX, retryAfterSeconds, open, uploadName, deliver } = globalThis.MineBrowserFile;
+const { MAX_BYTES, CHUNK_BYTES, PORT_PREFIX, retryAfterSeconds, declaredSize, open, uploadName, deliver } = globalThis.MineBrowserFile;
 
 // SPEC_CLIPPER.md, «Один путь файла со страницы», Б5: the page's half works only
 // with a file of its own origin: the cache first, which never reaches the
@@ -102,6 +102,21 @@ describe("retryAfterSeconds", () => {
   });
 });
 
+describe("declaredSize", () => {
+  const headers = (entries: Record<string, string>) => ({ headers: new Headers(entries) });
+
+  it("reads the length of a plain body", () => {
+    expect(declaredSize(headers({ "content-length": "289100000" }))).toBe(289_100_000);
+    expect(declaredSize(headers({ "content-length": "12", "content-encoding": "identity" }))).toBe(12);
+  });
+
+  it("says nothing without a length, for an encoded body or a length that is no number", () => {
+    expect(declaredSize(headers({}))).toBeNull();
+    expect(declaredSize(headers({ "content-length": "12", "content-encoding": "gzip" }))).toBeNull();
+    expect(declaredSize(headers({ "content-length": "12, 12" }))).toBeNull();
+  });
+});
+
 describe("uploadName", () => {
   it("names the upload by the answered type, else by the address", () => {
     expect(uploadName(PICTURE, "image/webp")).toBe("picture.webp");
@@ -151,7 +166,15 @@ describe("deliver", () => {
       connect,
     });
     expect(posted.map((message) => message.kind)).toEqual(["start", "part", "part", "end"]);
-    expect(posted[0]).toEqual({ kind: "start", contentType: "image/jpeg", source: "page", finalUrl: PICTURE });
+    expect(posted[0]).toEqual({ kind: "start", contentType: "image/jpeg", size: null, source: "page", finalUrl: PICTURE });
+  });
+
+  it("tells the background the size the file declares, for the progress of the Save (Х2)", async () => {
+    const { connect, posted } = connected();
+    await deliver(PICTURE, "id-size", "request", {
+      pageUrl: PAGE, fetchFile: fetchAnswering(answer([new Uint8Array([1, 2])], { length: "2" })).fetchFile, connect,
+    });
+    expect(posted[0]).toMatchObject({ kind: "start", size: 2 });
   });
 
   it("names the cache as the source of a file from the cache", async () => {

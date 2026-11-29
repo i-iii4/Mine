@@ -335,7 +335,7 @@ re-read the file and verify the hash/range before writing.
 enum TextSelectionExtractError {
     NoVault,
     SourceNotFound { source_slug: String },
-    SourceNotArticle { source_slug: String, frontmatter_type: String },
+    SourceNotArticle { source_slug: String },
     EmptySelection,
     StaleSelection,
     UnsupportedSelectionShape { reason: String },

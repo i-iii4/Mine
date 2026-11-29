@@ -27,6 +27,7 @@ import {
 import { EditorView, ViewPlugin, highlightSpecialChars, keymap, type KeyBinding, type ViewUpdate } from "@codemirror/view";
 import { redo, selectAll, standardKeymap, undo } from "@codemirror/commands";
 import { editorBlocksOf, type EditorBlock } from "./editorBlocks";
+import { editorStyleNonce } from "./editorStyleNonce";
 import { keepLineBreaks } from "./lineEndings";
 import { revealEditorBlockEffect } from "./reveal";
 import { decodeCell, editCellSource, type CellEdit } from "./tableCell";
@@ -609,6 +610,7 @@ export function openCellEditor(main: EditorView, parent: HTMLElement): () => voi
     state: EditorState.create({
       doc: activeCellText(main.state),
       extensions: [
+        editorStyleNonce(),
         keymap.of(cellKeymap(main)),
         cellHistoryHandlers(main),
         highlightSpecialChars(),

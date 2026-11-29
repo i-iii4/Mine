@@ -1993,8 +1993,9 @@ async function decodedPart(data) {
  * @param {number} tabId
  * @param {(result: PageFileAnswer | FileAnswer) => void} done
  * @param {AbortSignal} [signal]
+ * @param {(bytes: import("./lib/pageFiles.types").FileBytes) => void} [onBytes] the bytes so far (SPEC_CLIPPER.md, Х2)
  */
-function receiveBrowserFile(port, tabId, done, signal) {
+function receiveBrowserFile(port, tabId, done, signal, onBytes) {
   let finished = false;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let idle;
@@ -2017,7 +2018,7 @@ function receiveBrowserFile(port, tabId, done, signal) {
   /** @type {Blob[]} */
   const parts = [];
   let received = 0;
-  /** @type {{ contentType: string, source: "cache" | "page", finalUrl: string } | null} */
+  /** @type {{ contentType: string, size: number | null, source: "cache" | "page", finalUrl: string } | null} */
   let header = null;
   /// An `end` waits for the part still being decoded.
   let decoding = Promise.resolve();
@@ -2032,13 +2033,17 @@ function receiveBrowserFile(port, tabId, done, signal) {
     } else if (message.kind === "start" && header === null && typeof message.contentType === "string") {
       header = {
         contentType: message.contentType,
+        size: typeof message.size === "number" && Number.isSafeInteger(message.size) && message.size >= 0 ? message.size : null,
         source: message.source === "cache" ? "cache" : "page",
         finalUrl: typeof message.finalUrl === "string" ? message.finalUrl : "",
       };
+      onBytes?.({ received: 0, total: header.size, type: header.contentType });
       port.postMessage({ kind: "next" });
     } else if (message.kind === "part" && header !== null && typeof message.data === "string") {
+      const { size, contentType } = header;
       decoding = decodedPart(message.data).then((part) => {
         received += part.size;
+        onBytes?.({ received, total: size, type: contentType });
         if (received > globalThis.MineBrowserFile.MAX_BYTES) {
           finish({ kind: "failure", failure: "too_large" });
           return;
@@ -2066,9 +2071,10 @@ function receiveBrowserFile(port, tabId, done, signal) {
  * @param {string} url
  * @param {"cache" | "request"} mode
  * @param {AbortSignal} [signal]
+ * @param {(bytes: import("./lib/pageFiles.types").FileBytes) => void} [onBytes]
  * @returns {Promise<PageFileAnswer | FileAnswer>}
  */
-async function readBrowserFile(tabId, url, mode, signal) {
+async function readBrowserFile(tabId, url, mode, signal, onBytes) {
   const transferId = crypto.randomUUID();
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let noPort;
@@ -2078,7 +2084,7 @@ async function readBrowserFile(tabId, url, mode, signal) {
     noPort = setTimeout(() => resolve({ kind: "stalled" }), BROWSER_FILE_IDLE_MS);
     browserFileReceivers.set(transferId, (port) => {
       clearTimeout(noPort);
-      receiveBrowserFile(port, tabId, resolve, signal);
+      receiveBrowserFile(port, tabId, resolve, signal, onBytes);
     });
   });
   try {
@@ -2219,6 +2225,10 @@ async function removeRefererRule(rule) {
 /// The limits of the requests of all Saves together (Б11).
 const pageFileLimiter = globalThis.MinePageFiles.createLimiter();
 
+/// The progress of a collection goes to the clipper at most once a frame at
+/// 60 Hz; the clipper paints the last one once a frame (SPEC_CLIPPER.md, Х2).
+const TRANSFER_REPORT_MS = 16;
+
 /// How often the worker speaks on a port of a browser folder. No connection to
 /// the helper keeps it alive there, and the clipper's answer is an event that
 /// resets its idle time, 30 seconds (Б13).
@@ -2272,19 +2282,58 @@ function servePageFiles(port) {
     vaultPath = message.vault_path;
     browserFolder = message.executor === "browser";
     if (browserFolder) progress = setInterval(() => port.postMessage({ kind: "progress" }), BROWSER_FOLDER_PROGRESS_MS);
+    const transfer = transferReporter((summary) => {
+      if (!closed) port.postMessage({ kind: "transfer", ...summary });
+    });
     // The clipper waits for this answer without a deadline of its own, so a
     // failure here is an answer too: no files, and the helper downloads them or,
     // in a browser folder, they stay links.
-    void (browserFolder ? collectForBrowserFolder(message, port, controller.signal, uploaded) : collectPageFiles(message, port, controller.signal, uploaded)).catch((/** @type {unknown} */ error) => {
+    void (browserFolder
+      ? collectForBrowserFolder(message, port, controller.signal, uploaded, transfer.report)
+      : collectPageFiles(message, port, controller.signal, uploaded, transfer.report)).catch((/** @type {unknown} */ error) => {
       console.warn("[Mine] the files of the page were not collected:", failureText(error));
-      return [];
-    }).then((entries) => {
+      return { entries: [], helper: null };
+    }).then(({ entries, helper }) => {
       settled = true;
       clearInterval(progress);
+      transfer.stop();
       if (closed) discardUnkept();
-      else port.postMessage({ kind: "done", browser_files: entries });
+      else port.postMessage({ kind: "done", browser_files: entries, ...(helper && helper.files > 0 ? { helper } : {}) });
     });
   });
+}
+
+/// The progress of a collection, sent at most every TRANSFER_REPORT_MS: a change
+/// after a quiet spell at once, the last of a burst when the spell after the
+/// previous one ends.
+/**
+ * @param {(summary: import("./lib/pageFiles.types").TransferSummary) => void} send
+ */
+function transferReporter(send) {
+  /** @type {import("./lib/pageFiles.types").TransferSummary | null} */
+  let waiting = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let quiet;
+  const flush = () => {
+    quiet = undefined;
+    if (waiting === null) return;
+    const summary = waiting;
+    waiting = null;
+    send(summary);
+    quiet = setTimeout(flush, TRANSFER_REPORT_MS);
+  };
+  return {
+    /** @param {import("./lib/pageFiles.types").TransferSummary} summary */
+    report(summary) {
+      waiting = summary;
+      if (quiet === undefined) quiet = setTimeout(flush, 0);
+    },
+    stop() {
+      clearTimeout(quiet);
+      quiet = undefined;
+      waiting = null;
+    },
+  };
 }
 
 /// The page's half and the request from outside of a collection (Б5, Б6).
@@ -2303,30 +2352,35 @@ async function pageFileRequests(start, port, signal) {
     signal,
     limiter: pageFileLimiter,
     /** @type {import("./lib/pageFiles.types").PageFileWork["pageRead"]} */
-    pageRead: async (url, mode) => (pageAllowed ? readBrowserFile(/** @type {number} */ (tab), url, mode, signal) : { kind: "elsewhere" }),
+    pageRead: async (url, mode, onBytes) => (pageAllowed ? readBrowserFile(/** @type {number} */ (tab), url, mode, signal, onBytes) : { kind: "elsewhere" }),
     /** @type {import("./lib/pageFiles.types").PageFileWork["request"]} */
-    request: (file) => globalThis.MinePageFiles.requestFile(file, {
+    request: (file, onBytes) => globalThis.MinePageFiles.requestFile(file, {
       signal,
       idleMs: BROWSER_FILE_IDLE_MS,
       fetchFile: fetch.bind(globalThis),
       addRefererRule,
       removeRefererRule,
+      ...(onBytes ? { onBytes } : {}),
     }),
   };
 }
 
+/** @typedef {{ entries: import("./lib/pageFiles.types").BrowserFileEntry[], helper: import("./lib/pageFiles.types").MediaCount | null }} CollectedFiles */
+
 /// The entries of `browser_files` for the request `start`: none when the helper
-/// gave no plan, and the Save goes as it did before this route (Б7).
+/// gave no plan, and the Save goes as it did before this route (Б7). With them,
+/// the media the helper downloads itself (SPEC_CLIPPER.md, Х8).
 /**
  * @param {Record<string, unknown>} start
  * @param {chrome.runtime.Port} port
  * @param {AbortSignal} signal
  * @param {string[]} uploaded where each upload id is written as soon as it exists
- * @returns {Promise<import("./lib/pageFiles.types").BrowserFileEntry[]>}
+ * @param {(summary: import("./lib/pageFiles.types").TransferSummary) => void} onTransfer
+ * @returns {Promise<CollectedFiles>}
  */
-async function collectPageFiles(start, port, signal, uploaded) {
+async function collectPageFiles(start, port, signal, uploaded, onTransfer) {
   const { upload_port: uploadPort, upload_token: uploadToken, vault_path: vaultPath } = start;
-  if (uploadServerProblem(uploadPort, uploadToken)) return [];
+  if (uploadServerProblem(uploadPort, uploadToken)) return { entries: [], helper: null };
   const answer = await sendNativeMessage({
     action: "plan_page_files",
     document_url: start.document_url,
@@ -2337,10 +2391,12 @@ async function collectPageFiles(start, port, signal, uploaded) {
   const files = answer.files;
   if (!answer.ok || !Array.isArray(files) || typeof answer.parallel !== "number" || typeof answer.per_domain !== "number") {
     console.warn("[Mine] no plan of the page's files:", answer.error ?? "unexpected answer");
-    return [];
+    return { entries: [], helper: null };
   }
-  return globalThis.MinePageFiles.collect({ parallel: answer.parallel, per_domain: answer.per_domain, files }, {
+  const plan = { parallel: answer.parallel, per_domain: answer.per_domain, files };
+  const entries = await globalThis.MinePageFiles.collect(plan, {
     ...(await pageFileRequests(start, port, signal)),
+    onTransfer,
     store: async (blob, url) => {
       if (signal.aborted) return null;
       const result = asRecord(await uploadedFile(blob, url, /** @type {number} */ (uploadPort), /** @type {string} */ (uploadToken), vaultPath));
@@ -2349,6 +2405,7 @@ async function collectPageFiles(start, port, signal, uploaded) {
       return result.upload_id;
     },
   });
+  return { entries, helper: globalThis.MinePageFiles.helperShare(plan, entries) };
 }
 
 /// The same collection for a browser folder: the plan of the core, the bytes in
@@ -2358,19 +2415,23 @@ async function collectPageFiles(start, port, signal, uploaded) {
  * @param {chrome.runtime.Port} port
  * @param {AbortSignal} signal
  * @param {string[]} kept where each file's id is written as soon as it exists
- * @returns {Promise<import("./lib/pageFiles.types").BrowserFileEntry[]>}
+ * @param {(summary: import("./lib/pageFiles.types").TransferSummary) => void} onTransfer
+ * @returns {Promise<CollectedFiles>}
  */
-async function collectForBrowserFolder(start, port, signal, kept) {
+async function collectForBrowserFolder(start, port, signal, kept, onTransfer) {
   const request = /** @type {import("../src/types/generated").PageFilesRequest} */ ({
     document_url: start.document_url,
     body: start.body ?? null,
     image_url: start.image_url ?? null,
     video_posters: start.video_posters ?? null,
   });
-  return globalThis.MineStandaloneVault.collectPageFiles(request, {
+  const entries = await globalThis.MineStandaloneVault.collectPageFiles(request, {
     ...(await pageFileRequests(start, port, signal)),
+    onTransfer,
     stored: (id) => kept.push(id),
   });
+  // A browser folder has no helper: what the browser did not get stays a link (Б13).
+  return { entries, helper: null };
 }
 
 /// A Save into a browser folder on its port: one `start` from the clipper, one

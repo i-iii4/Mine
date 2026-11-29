@@ -43,6 +43,7 @@ import { logFailure } from "@/lib/appLog";
 import { CLOUD_BADGE_DELAY_MS } from "@/lib/cloudContent";
 import { refreshEditMenu, registerEditMenuEditor } from "@/lib/editMenu";
 import { computeBodyHash } from "@/lib/editing/bodyHash";
+import { editorStyleNonce } from "@/lib/editing/editorStyleNonce";
 import {
   BYTE_ORDER_MARK,
   bodyByteOffset,
@@ -618,6 +619,7 @@ function EditorSession({
       state: EditorState.create({
         doc: loaded.text,
         extensions: [
+          editorStyleNonce(),
           editorEnvironment.of(environment),
           lineEndingExtensions(loaded.mode),
           new LanguageSupport(mineMarkdownLanguage),
@@ -795,8 +797,8 @@ function EditorSession({
     // asked whether it changed meanwhile (Л3.8, Л4.1).
     const onFocus = () => {
       // The window taking the keyboard back from the element menu's panel left
-      // neither the app nor the disk (DESIGN_SYSTEM.md, «Меню элемента в
-      // отдельном окне: проба»).
+      // neither the app nor the disk (DESIGN_SYSTEM.md, «Меню в
+      // отдельном окне»).
       if (focusReturnsFromMenuPanel()) return;
       queue.retry();
       checkDisk();

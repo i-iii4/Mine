@@ -32,6 +32,7 @@ import "@/tabbar/tabbar.css";
 import type { LightElement, PreviewElement, TabBarState } from "@/types";
 import { publishNotificationBottom } from "@/lib/notificationPlacement";
 import { sidebarWidthHost, writeSidebarWidth } from "@/lib/sidebarWidth";
+import { pageStyleNonce } from "@/lib/pageStyleNonce";
 
 // The tab bar and the space switcher talk to the backend: here they get
 // empty answers, and their event listeners a local bus.
@@ -99,7 +100,6 @@ function baseElement(id: number, overrides: Partial<LightElement>): LightElement
     id,
     slug: `onboarding-${id}`,
     element_kind: "media",
-    frontmatter_type: "image",
     title: null,
     content_heading: null,
     display_title: null,
@@ -139,7 +139,6 @@ const NOTES: Note[] = SHAPES.map((shape, index) => {
     const [title, text] = TEXTS[textIndex++ % TEXTS.length]!;
     const element = baseElement(id, {
       element_kind: "article",
-      frontmatter_type: "article",
       title,
       display_title: title,
       fallback_label: title,
@@ -439,7 +438,7 @@ export function OnboardingPage() {
     // The document never scrolls (global.css, native app scroll contract):
     // the page is its own scroll pane.
     <main className="h-full overflow-y-auto bg-background p-8 text-foreground">
-      <style>{PICKER_IN_FRAME_CSS}</style>
+      <style nonce={pageStyleNonce()}>{PICKER_IN_FRAME_CSS}</style>
       <div className="grid gap-12">
         <Step label="1" caption="Первый запуск">
           <Window spaceName={null}>

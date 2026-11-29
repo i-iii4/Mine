@@ -84,13 +84,34 @@ pub fn extract_image_dimensions(path: &Path) -> Option<(u32, u32)> {
     // live under a `.jpg` path while their contents follow rule П6 — a picture
     // that uses its alpha channel is PNG inside — and trusting the extension
     // made those unreadable, which reconciliation reports as a broken preview.
-    ImageReader::new(std::io::BufReader::new(
+    let reader = ImageReader::new(std::io::BufReader::new(
         crate::storage::cloud_files::open(path).ok()?,
     ))
         .with_guessed_format()
-        .ok()?
-        .into_dimensions()
-        .ok()
+        .ok()?;
+    if reader.format() == Some(image::ImageFormat::Jpeg) {
+        return jpeg_header_dimensions(reader.into_inner());
+    }
+    reader.into_dimensions().ok()
+}
+
+/// The size of a JPEG read from its header alone.
+///
+/// `image`'s JPEG reader (0.25, `JpegDecoder::new`) reads the whole file into
+/// memory before it looks at the header, so a 102 MB photograph cost 102 MB
+/// of reading for two numbers (SPEC_THUMBNAILS.md, П11). `zune-jpeg` is the
+/// decoder `image` hands those bytes to; given the stream itself it stops at
+/// the start of the scan. Its options are the ones `image` passes: no strict
+/// mode, and no ceiling on the sides, which by default stops at 16 384.
+fn jpeg_header_dimensions(stream: std::io::BufReader<std::fs::File>) -> Option<(u32, u32)> {
+    let options = zune_jpeg::zune_core::options::DecoderOptions::default()
+        .set_strict_mode(false)
+        .set_max_width(usize::MAX)
+        .set_max_height(usize::MAX);
+    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(stream, options);
+    decoder.decode_headers().ok()?;
+    let (width, height) = decoder.dimensions()?;
+    Some((u32::try_from(width).ok()?, u32::try_from(height).ok()?))
 }
 
 /// Extract the pixel size of a derived preview artifact. Header-only read, same
@@ -396,6 +417,18 @@ mod tests {
         let json = result.expect("should return JSON for existing image");
         assert!(json.contains("\"tiny.png\""));
         assert!(json.contains("[2,3]"));
+    }
+
+    /// A JPEG's size comes from its frame header, sides past 16 384 included:
+    /// the JPEG reader read directly stops there unless told otherwise
+    /// (SPEC_THUMBNAILS.md, П11).
+    #[test]
+    fn the_size_of_a_jpeg_comes_from_its_header() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("wide.jpg");
+        fs::write(&path, crate::storage::thumbnails::jpeg_claiming(18146, 12356)).unwrap();
+
+        assert_eq!(extract_image_dimensions(&path), Some((18146, 12356)));
     }
 
     #[test]

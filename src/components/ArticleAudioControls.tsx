@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LoaderCircle, Pause, Play, Trash2, Volume2 } from "lucide-react";
+import { Pause, Play, Trash2, Volume2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { useArticleAudioGateway } from "@/lib/articleAudioGateway";
-import type { ArticleAudioState } from "@/types";
+import type { ArticleAudioState, ElementKind } from "@/types";
 import { cn } from "@/lib/utils";
 
 interface ArticleAudioControlsProps {
   slug: string;
-  frontmatterType: string;
+  elementKind: ElementKind;
   url: string | null;
 }
 
-function supportsArticleAudio(frontmatterType: string, url: string | null): boolean {
-  if (frontmatterType !== "article") {
+function supportsArticleAudio(elementKind: ElementKind, url: string | null): boolean {
+  if (elementKind !== "article") {
     return false;
   }
   if (!url) {
@@ -41,7 +42,7 @@ function formatAudioTime(ms: number | null): string {
 
 export function ArticleAudioControls({
   slug,
-  frontmatterType,
+  elementKind,
   url,
 }: ArticleAudioControlsProps) {
   const pendingPlayRef = useRef(false);
@@ -66,7 +67,7 @@ export function ArticleAudioControls({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const articleAudio = useArticleAudioGateway();
 
-  const isSupported = supportsArticleAudio(frontmatterType, url);
+  const isSupported = supportsArticleAudio(elementKind, url);
   const playbackSource = useMemo(
     () => (audioState ? articleAudio.resolvePlaybackSource(audioState) : null),
     [articleAudio, audioState],
@@ -559,7 +560,7 @@ export function ArticleAudioControls({
           disabled={isLoading || isGenerating}
           className="justify-start gap-2 font-mono"
         >
-          {(isLoading || isGenerating) && <LoaderCircle className="size-[13px] animate-spin" />}
+          {(isLoading || isGenerating) && <Spinner />}
           {!isLoading && !isGenerating && <Volume2 className="size-[13px]" />}
           {isLoading ? "Loading…" : isGenerating ? "Creating Audio…" : errorMessage ? "Retry" : "Create Audio"}
         </Button>

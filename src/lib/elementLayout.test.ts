@@ -3,24 +3,12 @@ import type { LightElement } from "@/types";
 import { deriveElementContent, deriveElementLayoutDescriptor, parsePreviewManifest } from "./elementLayout";
 import { lightElement } from "@/test/elements";
 
-function elementKindForFrontmatterType(frontmatterType: LightElement["frontmatter_type"]): LightElement["element_kind"] {
-  return frontmatterType === "article"
-    ? "article"
-    : frontmatterType === "link"
-      ? "link"
-    : frontmatterType === "channel"
-      ? "channel"
-      : "media";
-}
-
 function makeElement(
-  overrides: Partial<LightElement> & { frontmatter_type: LightElement["frontmatter_type"] },
+  overrides: Partial<LightElement> & { element_kind: LightElement["element_kind"] },
 ): LightElement {
-  const elementKind = overrides.element_kind ?? elementKindForFrontmatterType(overrides.frontmatter_type);
   return lightElement({
     id: 1,
     slug: "test",
-    element_kind: elementKind,
     title: null,
     url: null,
     media_file: null,
@@ -80,7 +68,7 @@ function pageLink(options: {
   const artifactWidth = options.artifact?.[0] ?? null;
   const artifactHeight = options.artifact?.[1] ?? null;
   return makeElement({
-    frontmatter_type: "link",
+    element_kind: "link",
     title: "A page",
     url: "https://example.com/page",
     preview_manifest: JSON.stringify({
@@ -101,7 +89,6 @@ const content = (element: LightElement) => deriveElementContent(element);
 describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
   it("reads a link without a page picture as its title alone, no media", () => {
     const link = content(makeElement({
-      frontmatter_type: "link",
       element_kind: "link",
       title: "AI 2027",
       url: "https://ai-2027.com/race",
@@ -113,7 +100,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("reads a link's page picture as media in its own shape, not a fixed slot (Е6)", () => {
     const link = content(makeElement({
-      frontmatter_type: "link",
       element_kind: "link",
       title: "Previewed link",
       url: "https://example.com/story",
@@ -135,7 +121,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("takes the image ratio from the artifact it paints", () => {
     const picture = content(makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       // Source is 1600x900; the artifact carries the same shape at 640px.
       preview_manifest: readyImageManifest({
@@ -152,7 +138,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("ignores source dimensions that disagree with the artifact", () => {
     const picture = content(makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       width: 4036,
       height: 2578,
@@ -164,7 +150,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("shows ordinary portrait and landscape shapes whole", () => {
     const shape = (previewWidth: number, previewHeight: number) => content(makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       preview_manifest: readyImageManifest({ previewWidth, previewHeight }),
     })).media?.aspectRatio;
@@ -174,7 +160,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("clamps only genuinely extreme shapes", () => {
     const shape = (previewWidth: number, previewHeight: number) => content(makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       preview_manifest: readyImageManifest({ previewWidth, previewHeight }),
     })).media?.aspectRatio;
@@ -184,7 +170,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("reports unknown artifact geometry as unknown, not as a square", () => {
     const picture = content(makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       width: 1000,
       height: 1000,
@@ -196,7 +182,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("keeps legacy first-image metadata text-only until a ready manifest arrives", () => {
     const post = content(makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       body: "hello",
       first_image: "cover.jpg",
       media_dimensions: "{\"cover.jpg\":[800,600]}",
@@ -207,7 +193,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("uses indexed preview_text instead of raw body for article text", () => {
     const post = content(makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Meeting",
       body: "## Raw heading\n\n- [ ] Raw markdown task that should not render",
       preview_text: "Raw heading Raw markdown task…",
@@ -220,7 +206,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     ["two", "hello\n![](a.webp)\n![](b.webp)", "[\"a.webp\",\"b.webp\"]"],
   ])("never derives media from %s legacy media_urls without a ready manifest", (_count, body, mediaUrls) => {
     const post = content(makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       body,
       first_image: "a.jpg",
       media_urls: mediaUrls,
@@ -234,7 +220,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     [2, 2],
   ])("lays an article composite of %i tiles out as the gallery at %s:1", (count, ratio) => {
     const post = content(makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       body: "plain text only",
       preview_manifest: JSON.stringify({
         kind: "composite",
@@ -254,7 +240,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("reads an X post with one picture as that picture's tile, with no title", () => {
     const post = content(makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/a/status/1",
       title: "A synthetic legacy title",
       body: "hello\n![](photo.jpg)",
@@ -283,7 +269,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     [2, 2],
   ])("reads an Instagram post with %i pictures as the gallery at %s:1", (count, ratio) => {
     const post = content(makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://instagram.com/p/1",
       body: "hello\n![](a.jpg)\n![](b.jpg)\n![](c.jpg)",
       preview_manifest: JSON.stringify({
@@ -304,7 +290,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("reads an X post without words as its media and its author", () => {
     const post = content(makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/a/status/1",
       author: "@artist",
       body: "![](a.jpg)\n![](b.jpg)",
@@ -328,7 +314,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     ["a post", null],
   ])("reads the one video of %s as a video", (_element, url) => {
     const post = content(makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url,
       body: "text only",
       preview_manifest: JSON.stringify({
@@ -351,7 +337,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("keeps poster-only video manifests non-playable", () => {
     const video = content(makeElement({
-      frontmatter_type: "video",
+      element_kind: "media",
       preview_manifest: JSON.stringify({
         kind: "video_poster",
         primary_preview_path: "poster.jpg",
@@ -369,10 +355,9 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     expect(video.media?.items[0]?.isVideoPoster).toBe(true);
   });
 
-  it("uses element_kind article even when legacy frontmatter_type says image", () => {
+  it("uses element_kind article for a body of bare embeds", () => {
     const post = content(makeElement({
       element_kind: "article",
-      frontmatter_type: "image",
       body: "![[photo.jpg]]",
       media_file: "photo.jpg",
     }));
@@ -380,10 +365,9 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     expect(post.text.text).toBe("");
   });
 
-  it("uses media metadata instead of legacy frontmatter_type for media elements", () => {
+  it("uses media metadata for media elements", () => {
     const picture = content(makeElement({
       element_kind: "media",
-      frontmatter_type: "article",
       media_file: "photo.jpg",
       width: 1200,
       height: 800,
@@ -396,7 +380,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
   it("reads url-only media with a page picture as a link", () => {
     const link = content(makeElement({
       element_kind: "media",
-      frontmatter_type: "image",
       url: "https://example.com/story",
       preview_manifest: JSON.stringify({
         kind: "image",
@@ -411,10 +394,9 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     expect(link.media?.paint).toEqual({ kind: "preview" });
   });
 
-  it("uses channel element_kind instead of legacy media frontmatter_type", () => {
+  it("uses channel element_kind for a collection page with a body", () => {
     const collection = content(makeElement({
       element_kind: "channel",
-      frontmatter_type: "video",
       title: "References",
       body: "Collection page",
     }));
@@ -425,7 +407,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("titles a picture, a video or a file only by a heading of its own (SPEC_DISPLAY_TITLE.md)", () => {
     const picture = makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "Media/Sunset.jpg",
       fallback_label: "Sunset",
       title: "A page the clipper once wrote",
@@ -433,12 +415,12 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     });
     expect(content(picture).text.title).toBe("");
     expect(content({ ...picture, content_heading: "Evening light" }).text.title).toBe("Evening light");
-    expect(content(makeElement({ frontmatter_type: "file", media_file: "doc.pdf", fallback_label: "doc" })).text.title).toBe("");
+    expect(content(makeElement({ element_kind: "media", media_file: "doc.pdf", fallback_label: "doc" })).text.title).toBe("");
   });
 
   it("never repeats the title as the text when the index gave none: the body loses its first heading, as in the index", () => {
     const picture = content(makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "Media/Sunset.jpg",
       content_heading: "Sunset",
       body: "# Sunset",
@@ -446,7 +428,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     }));
     expect(picture.text).toEqual({ title: "Sunset", text: "", author: "" });
     const post = content(makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: null,
       content_heading: "A piece",
       body: "# A piece\n\nThe words after it.\n\n```\n# not a heading\n```",
@@ -458,7 +440,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
 
   it("keeps a picture's and a video's own text and author (В5.3)", () => {
     const picture = content(makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "Media/Sunset.jpg",
       author: "@someone",
       preview_text: "Evening over the bay",
@@ -523,14 +505,12 @@ describe("element shape comes from the artifact, not the source", () => {
 
   const article = (manifest: string) => makeElement({
     element_kind: "article",
-    frontmatter_type: "article",
     title: "Piece",
     url: "https://example.com/piece",
     preview_manifest: manifest,
   });
   const social = (manifest: string) => makeElement({
     element_kind: "article",
-    frontmatter_type: "article",
     title: null,
     url: "https://x.com/someone/status/123",
     body: "A post",
@@ -555,7 +535,7 @@ describe("element shape comes from the artifact, not the source", () => {
 describe("video shape (30.09.2026)", () => {
   function videoShape(previewWidth: number, previewHeight: number) {
     return content(makeElement({
-      frontmatter_type: "video",
+      element_kind: "media",
       media_file: "clip.mp4",
       width: 1920,
       height: 1080,
@@ -583,14 +563,14 @@ describe("video shape (30.09.2026)", () => {
 
 describe("one element in both presentations (SPEC_ELEMENT_UNIFIED.md, Е2, Е8, Е11)", () => {
   const picture = (overrides: Partial<LightElement> = {}) => makeElement({
-    frontmatter_type: "image",
+    element_kind: "media",
     media_file: "Media/Sunset.jpg",
     fallback_label: "Sunset",
     preview_manifest: readyImageManifest({ previewWidth: 640, previewHeight: 480 }),
     ...overrides,
   });
   const postWithPicture = () => makeElement({
-    frontmatter_type: "article",
+    element_kind: "article",
     title: "A post",
     body: "Some words\n\n![](photo.jpg)",
     media_urls: "[\"photo.jpg\"]",
@@ -618,7 +598,7 @@ describe("one element in both presentations (SPEC_ELEMENT_UNIFIED.md, Е2, Е8, 
   });
 
   it("Media leaves an element without media as Elements shows it", () => {
-    const words = makeElement({ frontmatter_type: "article", title: "Only words", body: "Just text" });
+    const words = makeElement({ element_kind: "article", title: "Only words", body: "Just text" });
     expect(deriveElementLayoutDescriptor(words, "media")).toEqual(deriveElementLayoutDescriptor(words, "elements"));
   });
 
@@ -638,7 +618,7 @@ describe("one element in both presentations (SPEC_ELEMENT_UNIFIED.md, Е2, Е8, 
     ["Instagram", "https://instagram.com/p/1"],
   ])("clamps a single %s post picture into 1:2 to 2:1 in both presentations (Г4.5)", (_network, url) => {
     const tallPost = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url,
       body: "![](tall.jpg)",
       media_urls: "[\"tall.jpg\"]",
@@ -650,9 +630,9 @@ describe("one element in both presentations (SPEC_ELEMENT_UNIFIED.md, Е2, Е8, 
   });
 
   it.each([
-    ["a link with no picture, title or description", () => makeElement({ frontmatter_type: "link", url: "https://example.com/bare" })],
-    ["a file with no preview", () => makeElement({ frontmatter_type: "file", media_file: "archive.zip", fallback_label: "archive" })],
-    ["a note with an empty body", () => makeElement({ frontmatter_type: "article", element_kind: "article", body: "" })],
+    ["a link with no picture, title or description", () => makeElement({ element_kind: "link", url: "https://example.com/bare" })],
+    ["a file with no preview", () => makeElement({ element_kind: "media", media_file: "archive.zip", fallback_label: "archive" })],
+    ["a note with an empty body", () => makeElement({ element_kind: "article", body: "" })],
   ])("is an element without content for %s: nothing stands in for it (Е8)", (_element, make) => {
     for (const show of ["elements", "media"] as const) {
       const descriptor = deriveElementLayoutDescriptor(make(), show);
@@ -667,22 +647,22 @@ describe("Media Only: the elements of Text on Hover with no text and no lift (SP
   const imageManifest = readyImageManifest({ previewWidth: 640, previewHeight: 480 });
   const withMedia = [
     ["a post with a picture and text", () => makeElement({
-      frontmatter_type: "article", title: "A post", body: "Some words\n\n![](photo.jpg)",
+      element_kind: "article", title: "A post", body: "Some words\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]", preview_text: "Some words", author: "Ann", preview_manifest: imageManifest,
     })],
     ["a picture with its own heading and text", () => makeElement({
-      frontmatter_type: "image", media_file: "Media/Sunset.jpg", fallback_label: "Sunset",
+      element_kind: "media", media_file: "Media/Sunset.jpg", fallback_label: "Sunset",
       content_heading: "Evening light", preview_text: "Over the bay", preview_manifest: imageManifest,
     })],
     ["a picture without words", () => makeElement({
-      frontmatter_type: "image", media_file: "Media/Sunset.jpg", fallback_label: "Sunset", preview_manifest: imageManifest,
+      element_kind: "media", media_file: "Media/Sunset.jpg", fallback_label: "Sunset", preview_manifest: imageManifest,
     })],
     ["a link with its page picture", () => pageLink({ source: [1200, 630], artifact: [1200, 630] })],
   ] as const;
   const withoutMedia = [
-    ["a text post", () => makeElement({ frontmatter_type: "article", title: "Only words", body: "Just text", preview_text: "Just text", author: "Ann" })],
-    ["a link without a picture", () => makeElement({ frontmatter_type: "link", title: "Bare page", url: "https://example.com/bare" })],
-    ["a note with an empty body", () => makeElement({ frontmatter_type: "article", element_kind: "article", body: "" })],
+    ["a text post", () => makeElement({ element_kind: "article", title: "Only words", body: "Just text", preview_text: "Just text", author: "Ann" })],
+    ["a link without a picture", () => makeElement({ element_kind: "link", title: "Bare page", url: "https://example.com/bare" })],
+    ["a note with an empty body", () => makeElement({ element_kind: "article", body: "" })],
   ] as const;
 
   it.each(withMedia)("shows %s at rest as Text on Hover does, its text nowhere, and does not lift", (_element, make) => {
@@ -727,21 +707,21 @@ describe("the media's outline over a text part (SPEC_FEED_DISPLAY.md, Д20)", ()
     overflow_count: 0,
   });
   const article = (overrides: Partial<LightElement> = {}) => makeElement({
-    frontmatter_type: "article", title: "A post", body: "Some words\n\n![](photo.jpg)",
+    element_kind: "article", title: "A post", body: "Some words\n\n![](photo.jpg)",
     media_urls: "[\"photo.jpg\"]", preview_text: "Some words", author: "Ann",
     preview_manifest: imageManifest, ...overrides,
   });
   const xPost = (manifest: string, overrides: Partial<LightElement> = {}) => makeElement({
-    frontmatter_type: "article", url: "https://x.com/someone/status/1", body: "Hello\n\n![](a.jpg)",
+    element_kind: "article", url: "https://x.com/someone/status/1", body: "Hello\n\n![](a.jpg)",
     media_urls: "[\"a.jpg\"]", preview_text: "Hello", author: "@someone",
     preview_manifest: manifest, ...overrides,
   });
   const picture = (overrides: Partial<LightElement> = {}) => makeElement({
-    frontmatter_type: "image", media_file: "Media/Sunset.jpg", fallback_label: "Sunset",
+    element_kind: "media", media_file: "Media/Sunset.jpg", fallback_label: "Sunset",
     preview_manifest: imageManifest, ...overrides,
   });
   const video = (overrides: Partial<LightElement> = {}) => makeElement({
-    frontmatter_type: "video", media_file: "Media/Clip.mp4", fallback_label: "Clip",
+    element_kind: "media", media_file: "Media/Clip.mp4", fallback_label: "Clip",
     preview_manifest: videoManifest, ...overrides,
   });
   const lineUnder = (element: LightElement, show: "elements" | "media") =>
@@ -775,11 +755,11 @@ describe("the media's outline over a text part (SPEC_FEED_DISPLAY.md, Д20)", ()
 
   it("is absent from elements without media", () => {
     const elements = [
-      makeElement({ frontmatter_type: "article", title: "Only words", body: "Just text", preview_text: "Just text", author: "Ann" }),
-      makeElement({ frontmatter_type: "article", url: "https://x.com/someone/status/2", body: "Hello", preview_text: "Hello", author: "@someone" }),
-      makeElement({ frontmatter_type: "link", title: "Bare page", url: "https://example.com/bare" }),
-      makeElement({ frontmatter_type: "file", media_file: "doc.pdf" }),
-      makeElement({ frontmatter_type: "channel", title: "A collection", body: "About it" }),
+      makeElement({ element_kind: "article", title: "Only words", body: "Just text", preview_text: "Just text", author: "Ann" }),
+      makeElement({ element_kind: "article", url: "https://x.com/someone/status/2", body: "Hello", preview_text: "Hello", author: "@someone" }),
+      makeElement({ element_kind: "link", title: "Bare page", url: "https://example.com/bare" }),
+      makeElement({ element_kind: "media", media_file: "doc.pdf" }),
+      makeElement({ element_kind: "channel", title: "A collection", body: "About it" }),
     ];
     for (const element of elements) {
       for (const show of ["elements", "media"] as const) {
@@ -808,7 +788,7 @@ describe("what is read from an element's row is kept by the row", () => {
     tiles: [],
     overflow_count: 0,
   });
-  const row = () => makeElement({ frontmatter_type: "article", title: "Title", body: "Body", preview_text: "First text", preview_manifest: manifest(480) });
+  const row = () => makeElement({ element_kind: "article", title: "Title", body: "Body", preview_text: "First text", preview_manifest: manifest(480) });
 
   it("reads the same row once", () => {
     const element = row();
@@ -842,7 +822,7 @@ describe("what is read from an element's row is kept by the row", () => {
   });
 
   it("reads a row without a manifest once too", () => {
-    const element = makeElement({ frontmatter_type: "article", title: "Title", body: "Body" });
+    const element = makeElement({ element_kind: "article", title: "Title", body: "Body" });
     expect(parsePreviewManifest(element)).toBeNull();
     expect(parsePreviewManifest(element)).toBeNull();
     expect(deriveElementContent(element).media).toBeNull();

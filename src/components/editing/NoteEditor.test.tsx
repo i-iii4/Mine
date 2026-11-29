@@ -2,7 +2,10 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import type { ExtraProps } from "react-markdown";
-import { EditorView } from "@codemirror/view";
+import { EditorView, keymap, type KeyBinding } from "@codemirror/view";
+import { bindingId, bindingLabel, type CommandBinding } from "@/lib/commandBinding";
+import { commandBindings, commandsForContext } from "@/lib/commandRegistry";
+import { cellKeymap } from "@/lib/editing/tableEditor";
 import {
   beginNoteEdit,
   endNoteEdit,
@@ -492,6 +495,60 @@ describe("the Edit menu in the editor (SPEC_EDITING.md, Л12)", () => {
     expect(view.state.selection.main.to).toBe(view.state.doc.length);
     // Each step of the menu was written like any edit (Л3.1).
     expect(saveNoteBody).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("the editor's keys (SPEC_EDITING.md, Л12)", () => {
+  /** A CodeMirror key name as on macOS, where `Mod` is ⌘: `Shift-Mod-z`,
+   *  `Ctrl-Alt-h`, `Mod-[`. */
+  function chordOf(name: string): CommandBinding {
+    const parts = name.split("-");
+    let key = parts.pop() ?? "";
+    // A minus as the key itself: `Mod--` splits into an empty last part.
+    if (key === "" && parts.length > 0) {
+      parts.pop();
+      key = "-";
+    }
+    const chord: CommandBinding = { key: key.length === 1 ? key.toLowerCase() : key };
+    for (const modifier of parts) {
+      if (/^(mod|cmd|meta|m)$/i.test(modifier)) chord.meta = true;
+      else if (/^(ctrl|control|c)$/i.test(modifier)) chord.ctrl = true;
+      else if (/^(alt|a)$/i.test(modifier)) chord.alt = true;
+      else if (/^(shift|s)$/i.test(modifier)) chord.shift = true;
+      else throw new Error(`a modifier CodeMirror does not name: ${modifier} in ${name}`);
+    }
+    return chord;
+  }
+
+  /** Every chord a binding answers to on macOS: its key, and the same key
+   *  with ⇧ when it carries a command for that too. A sequence of keys is
+   *  taken by its first one. */
+  function chordsOf(binding: KeyBinding): CommandBinding[] {
+    const name = (binding.mac ?? binding.key)?.split(" ")[0];
+    if (!name) return [];
+    const chord = chordOf(name);
+    return binding.shift ? [chord, { ...chord, shift: true }] : [chord];
+  }
+
+  it("takes no chord a command of Mine answers to in the open element", async () => {
+    renderEditor("# Title\n\n- item\n\n| a | b |\n| - | - |\n| 1 | 2 |\n");
+    const view = await editorView();
+    const keys = [...view.state.facet(keymap).flat(), ...cellKeymap(view)];
+    // The commands active while the keyboard is in the open element. The
+    // structural keys (arrows, Enter, Escape, Tab) are the editor's own
+    // language by the table of Л12: it takes them first and hands on what it
+    // does not use.
+    const mine = new Map<string, string>();
+    for (const command of [...commandsForContext("global"), ...commandsForContext("element")]) {
+      if (command.fixed === "structural") continue;
+      for (const chord of commandBindings(command)) mine.set(bindingId(chord), command.id);
+    }
+    expect(mine.size).toBeGreaterThan(0);
+    const taken = keys
+      .flatMap(chordsOf)
+      .filter((chord) => mine.has(bindingId(chord)))
+      .map((chord) => `${bindingLabel(chord)} (${mine.get(bindingId(chord))})`);
+    expect(taken).toEqual([]);
   });
 });
 

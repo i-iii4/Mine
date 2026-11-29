@@ -1,4 +1,4 @@
-import type { FrontmatterType, ElementKind, LightElement } from "@/types";
+import type { ElementKind, LightElement } from "@/types";
 import type { LayoutGenerationKey } from "@/lib/layoutGeneration";
 
 export const ELEMENT_HEIGHT_DRIFT_SOFT_BUDGET_PX = 2;
@@ -17,7 +17,6 @@ export interface ElementHeightDriftSample {
   elementId: number;
   slug: string;
   elementKind: ElementKind;
-  frontmatterType: FrontmatterType;
   measuredHeight: number;
   deterministicHeight: number;
   deltaPx: number;
@@ -46,19 +45,10 @@ export interface ElementHeightDriftReport extends ElementHeightDriftSummary {
   exactSampleCount: number;
   fallbackSampleCount: number;
   byElementKind: Partial<Record<ElementKind, ElementHeightDriftSummary>>;
-  byFrontmatterType: Partial<Record<FrontmatterType, ElementHeightDriftSummary>>;
   samples: ElementHeightDriftSample[];
 }
 
-const ELEMENT_KINDS: readonly ElementKind[] = ["article", "media", "channel"];
-const FRONTMATTER_TYPES: readonly FrontmatterType[] = [
-  "image",
-  "article",
-  "link",
-  "video",
-  "file",
-  "channel",
-];
+const ELEMENT_KINDS: readonly ElementKind[] = ["article", "media", "link", "channel"];
 
 function roundPixel(value: number): number {
   return Math.round(value * 100) / 100;
@@ -131,19 +121,6 @@ function groupByElementKind(
   return summaries;
 }
 
-function groupByFrontmatterType(
-  samples: readonly ElementHeightDriftSample[],
-): Partial<Record<FrontmatterType, ElementHeightDriftSummary>> {
-  const summaries: Partial<Record<FrontmatterType, ElementHeightDriftSummary>> = {};
-  for (const frontmatterType of FRONTMATTER_TYPES) {
-    const group = samples.filter((sample) => sample.frontmatterType === frontmatterType);
-    if (group.length > 0) {
-      summaries[frontmatterType] = summarize(group);
-    }
-  }
-  return summaries;
-}
-
 function statusForSummary(
   summary: ElementHeightDriftSummary,
   fallbackSampleCount: number,
@@ -178,7 +155,6 @@ export function createElementHeightDriftReport({
       elementId: observation.element.id,
       slug: observation.element.slug,
       elementKind: observation.element.element_kind,
-      frontmatterType: observation.element.frontmatter_type,
       measuredHeight: observation.measuredHeight,
       deterministicHeight: observation.deterministicHeight,
       deltaPx,
@@ -201,7 +177,6 @@ export function createElementHeightDriftReport({
     exactSampleCount,
     fallbackSampleCount,
     byElementKind: groupByElementKind(samples),
-    byFrontmatterType: groupByFrontmatterType(samples),
     samples,
     ...summary,
   };

@@ -1,5 +1,5 @@
-// TRIAL (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню элемента в отдельном
-// окне: проба»): the commands of the menu panel, a thin layer over
+// Menu window (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню в отдельном
+// окне»): the commands of the menu panel, a thin layer over
 // crate::menu_panel. They run on the main thread: each one moves, shows or
 // reads a window, the opening of a menu waits for no pool, and one thread is
 // the one place that sets the order of what is said about a menu

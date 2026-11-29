@@ -86,9 +86,15 @@ pub struct CheckResult<'a> {
 /// keeps its `detected_at`, and a full pass drops paths no longer in the
 /// space. A path the helper did not answer for keeps its row. Returns whether
 /// the set of conflict paths changed.
+///
+/// The transaction takes the index's write lock before its first read
+/// (`BEGIN IMMEDIATE`), so a pass that comes while another connection writes
+/// waits for it up to `busy_timeout`. A transaction that reads first is
+/// refused `database is locked` at once when its first write meets another
+/// writer: SQLite does not wait to turn a read into a write
+/// (SPEC_STORAGE.md, «Прагмы»).
 pub fn apply_check(conn: &Connection, result: CheckResult<'_>, now: &str) -> Result<bool> {
-    let tx = conn
-        .unchecked_transaction()
+    let tx = crate::storage::db::write_transaction(conn)
         .context("failed to begin a conflict check transaction")?;
     let before: BTreeSet<String> = list_conflict_paths(&tx)?.into_iter().collect();
     for path in result.checked {
@@ -240,6 +246,48 @@ mod tests {
             conflict_detected_at(&conn, "Kept.md").unwrap().as_deref(),
             Some("2026-10-11T09:00:00Z")
         );
+    }
+
+    /// ВК6, SPEC_STORAGE.md «Прагмы»: a pass that comes while another
+    /// connection writes the index waits for it and then applies its answer.
+    /// A pass that read first and asked to write later was refused at once,
+    /// `database is locked`, without the wait of `busy_timeout`.
+    #[test]
+    fn a_pass_waits_for_another_writer_of_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = dir.path().join("index.db");
+        let conn = db::open_or_create(&index).unwrap();
+        apply_check(
+            &conn,
+            CheckResult {
+                checked: &set(&["Elements/A.md"]),
+                found: &set(&["Elements/A.md"]),
+                inventory: None,
+            },
+            "2026-10-11T09:00:00Z",
+        )
+        .unwrap();
+
+        let outcome = db::busy_index::while_another_connection_writes(
+            &conn,
+            &index,
+            "INSERT INTO vault_conflicts (path, detected_at) VALUES ('Elements/B.md', '2026-10-11T09:30:00Z')",
+            || {
+                apply_check(
+                    &conn,
+                    CheckResult {
+                        checked: &set(&["Elements/A.md"]),
+                        found: &set(&[]),
+                        inventory: None,
+                    },
+                    "2026-10-11T10:00:00Z",
+                )
+            },
+        );
+
+        assert!(outcome.as_ref().is_ok_and(|changed| *changed), "{outcome:?}");
+        // The other writer's row stays: the pass wrote over what it committed.
+        assert_eq!(list_conflict_paths(&conn).unwrap(), vec!["Elements/B.md"]);
     }
 
     /// ВК8, ВК13: the archive of the former resolution goes to the Trash and

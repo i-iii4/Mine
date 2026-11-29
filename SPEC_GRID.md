@@ -651,7 +651,7 @@ Phase 11 закрыта через доказуемые вертикальные
 - Собирать drift по типам элементов: max, p95, mean, count.
 - Публиковать отчёт в `window.__MINE_FEED_SCROLL_DEBUG__.heightDrift`:
   `status`, `softBudgetPx`, `hardBudgetPx`, `exactSampleCount`,
-  `fallbackSampleCount`, grouped summaries by `element_kind` и `frontmatter_type`.
+  `fallbackSampleCount`, grouped summaries by `element_kind`.
 - Browser audit запрашивает drift явно через dev-only
   `window.__MINE_REQUEST_HEIGHT_DRIFT_AUDIT__()`. Request происходит после
   scroll performance sample, поэтому hidden measurement и drift aggregation не
@@ -738,7 +738,7 @@ Phase 11 закрыта через доказуемые вертикальные
 ### Unit tests (vitest)
 
 - `wordWrap.test.ts` — countLines для разных входов
-- `elementHeight.test.ts` — computeElementHeight для каждого frontmatter_type, edge cases
+- `elementHeight.test.ts` — computeElementHeight для каждого `element_kind`, edge cases
 - `elementHeightDrift.test.ts` — drift aggregation, p95/max, fallback gating
 - `masonryLayout.test.ts` — уже существует, добавить тесты для visibility index; минимум двух колонок («Число колонок»)
 - `fontMetrics.test.ts` — cache identity и, отдельно, IndexedDB/Worker client mocks

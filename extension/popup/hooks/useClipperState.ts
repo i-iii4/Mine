@@ -114,6 +114,8 @@ import { clearCommittedSaves, clearPendingSave, executePinnedSave, findPendingSa
 import { ClipperEditsContext, type ClipperEdits } from "../lib/clipperEdits";
 import { baselineSaveRequest, negotiateSaveProtocol, negotiateWidgetProtocol } from "../lib/protocol";
 import { localSavedAt } from "../lib/savedAt";
+import { createSaveDownloadReporter, type SaveDownload } from "../lib/saveDownload";
+import type { MediaCount } from "../../lib/pageFiles.types";
 
 export type ClipType = "content" | "link" | "image" | "video" | "screenshot";
 export type PopupState = "loading" | "error" | "main";
@@ -180,6 +182,9 @@ export function useClipperState() {
   const [currentType, setCurrentType] = useState<ClipType>("link");
   const [title, setTitle] = useState("");
   const [saving, setSaving] = useState(false);
+  // The progress of the media a Save downloads, once the bar names it
+  // (SPEC_CLIPPER.md, «Ход скачивания на кнопке сохранения»).
+  const [saveDownload, setSaveDownload] = useState<SaveDownload | null>(null);
   const [articleExtractionState, setArticleExtractionState] =
     useState<ArticleExtractionState>("idle");
   const [knownVaults, setKnownVaults] = useState<string[]>([]);
@@ -1646,6 +1651,7 @@ export function useClipperState() {
     // editor names both folders, as В4.4 has it (Г3.2).
     const movesWhenPressed = destinationMoveRef.current;
     let pageFiles: PageFilesCollection | null = null;
+    let download: ReturnType<typeof createSaveDownloadReporter> | null = null;
     try {
     // The widget and the worker share protocol 2, or nothing is saved
     // (SPEC_ELEMENT_NAMING.md, ЭН5.3).
@@ -1905,6 +1911,11 @@ export function useClipperState() {
     // downloads them, or in a browser folder they stay links (Б13).
     if (collectsFiles && (chosenExecutor === "browser" || (uploadPortRef.current && uploadTokenRef.current))
       && (payload.image_url || (typeof payload.body === "string" && payload.body.length > 0))) {
+      const reporter = createSaveDownloadReporter((shown) => {
+        if (mountedRef.current) setSaveDownload(shown);
+      });
+      download = reporter;
+      let helper: MediaCount | null = null;
       pageFiles = openPageFiles({
         documentUrl: saveMetadata.documentUrl ?? capture.sourceUrl,
         body: typeof payload.body === "string" ? payload.body : null,
@@ -1915,8 +1926,13 @@ export function useClipperState() {
         uploadToken: chosenExecutor === "browser" ? null : uploadTokenRef.current,
         vaultPath: chosenVault,
         ...(chosenExecutor === "browser" ? { executor: "browser" as const } : {}),
+        onTransfer: reporter.transfer,
+        onHelper: (count) => {
+          helper = count;
+        },
       });
       const browserFiles = await pageFiles.files;
+      reporter.collected(helper);
       if (browserFiles.length > 0) payload.browser_files = browserFiles;
     }
 
@@ -1963,6 +1979,7 @@ export function useClipperState() {
       return { ok: false as const, error: cause instanceof Error ? cause.message : String(cause) };
     } finally {
       pageFiles?.close();
+      download?.stop();
       endSaving();
     }
   }, [
@@ -2082,6 +2099,8 @@ export function useClipperState() {
       setTitle(value);
     },
     saving,
+    /** What the bar of a Save says about its download, once it says anything (Х6). */
+    saveDownload,
     // A screenshot waits for the frame being taken (В4.5); every clip waits
     // while its destination is checked, which may move it to another folder
     // and take its collections (Г3.2). The asking again every few seconds

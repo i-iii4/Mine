@@ -64,7 +64,6 @@ function installTauri() {
 const ELEMENT = {
   id: 1,
   slug: "a-note",
-  frontmatter_type: "article",
   element_kind: "article",
   title: "A note kept for later",
   content_heading: null,

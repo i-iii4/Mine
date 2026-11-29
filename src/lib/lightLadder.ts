@@ -28,7 +28,7 @@ const K6 = 3;
 /** The tertiary share (K8): the dim of the drop zone's glass is 1 minus it. */
 const K8 = 0.26;
 /** systemRed's hue and chroma (K12), the destructive colour of the theme. */
-const RED = { lightness: 0.596, chroma: 0.232, hue: 28.7 };
+const RED = { chroma: 0.232, hue: 28.7 };
 /** Floating layers and the chrome stand on level 1. */
 const FLOATING_LEVEL = 1;
 
@@ -69,14 +69,24 @@ function round(value: number, digits: number): number {
 
 /** Every light token that follows the canvas, for a canvas of `canvas`. */
 export function deriveLightLadder(canvas: number): Record<string, string> {
-  const muted = alphaForContrast(LIGHT_FOREGROUND, canvas, K5);
-  const ink = rgbFromOklch(RED.lightness, RED.chroma, RED.hue);
+  const level1 = zone(canvas, FLOATING_LEVEL);
+  // A text step reaches K5 on the darkest surface it stands on in a floating
+  // layer (SPEC_COLOR_RULES.md, 3.5 and 3.8, 29.11.2026): the secondary step
+  // on a flat fill of 2 s over level 1 (the key in a tooltip), the
+  // destructive text on the state layer over level 1 (a destructive menu
+  // item under the pointer). Up for the share and down for the lightness, so
+  // the written value keeps K5.
+  const muted = Math.ceil(alphaForContrast(LIGHT_FOREGROUND, level1 - 2 * QUIET, K5) * 1e4) / 1e4;
+  const red = (lightness: number) => rgbFromOklch(lightness, gamutChroma(lightness, RED.hue, RED.chroma), RED.hue);
+  const statePlate = over(greyFromOklch(LIGHT_FOREGROUND), alphaForDelta(LIGHT_FOREGROUND, canvas, QUIET), greyFromOklch(level1));
+  const redLightness = Math.floor(bisect((lightness) => contrastRatio(red(lightness), statePlate) >= K5, 0, level1) * 1e4) / 1e4;
+  const redChroma = Math.floor(gamutChroma(redLightness, RED.hue, RED.chroma) * 1e3) / 1e3;
+  const ink = rgbFromOklch(redLightness, redChroma, RED.hue);
   const destructiveRest = alphaOverForDelta(ink, canvas, 2 * QUIET);
   const destructiveHover = alphaOverForDelta(ink, canvas, 3 * QUIET);
   // The destructive text reaches K5 on the hover fill over level 1.
-  const hoverFill = over(ink, destructiveHover, greyFromOklch(zone(canvas, FLOATING_LEVEL)));
-  const red = (lightness: number) => rgbFromOklch(lightness, gamutChroma(lightness, RED.hue, RED.chroma), RED.hue);
-  const destructiveText = bisect((lightness) => contrastRatio(red(lightness), hoverFill) >= K5, 0, zone(canvas, FLOATING_LEVEL));
+  const hoverFill = over(ink, destructiveHover, greyFromOklch(level1));
+  const destructiveText = bisect((lightness) => contrastRatio(red(lightness), hoverFill) >= K5, 0, level1);
   const line = grey(zone(canvas, 2) - QUIET);
   const ring = grey(compositeLightness(LIGHT_FOREGROUND, muted, canvas));
   return {
@@ -91,6 +101,7 @@ export function deriveLightLadder(canvas: number): Record<string, string> {
     "--primary-foreground": grey(canvas),
     "--sidebar-primary-foreground": grey(canvas),
     "--muted-alpha": share(muted),
+    "--destructive": `oklch(${redLightness} ${redChroma} ${RED.hue})`,
     "--active-alpha": share(alphaForDelta(LIGHT_FOREGROUND, canvas, QUIET)),
     "--border": line,
     "--sidebar-border": line,

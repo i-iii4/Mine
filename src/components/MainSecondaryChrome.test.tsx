@@ -13,7 +13,6 @@ vi.mock("@tauri-apps/api/event", () => ({
 const ELEMENT: LightElement = {
   id: 1,
   slug: "nogal-house",
-  frontmatter_type: "article",
   element_kind: "article",
   title: null,
   content_heading: null,

@@ -138,7 +138,7 @@ export interface StandaloneFileRecord {
 }
 
 /** The parts of a collection for a browser folder its worker provides. */
-export interface StandaloneCollection extends Pick<PageFileWork, "signal" | "limiter" | "pageRead" | "request"> {
+export interface StandaloneCollection extends Pick<PageFileWork, "signal" | "limiter" | "pageRead" | "request" | "onTransfer"> {
   /** Called with the id of each file as soon as it is kept. */
   stored(id: string): void;
 }

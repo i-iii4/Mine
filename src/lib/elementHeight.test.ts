@@ -11,22 +11,10 @@ import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import { lightElement } from "@/test/elements";
 
-function elementKindForFrontmatterType(frontmatterType: LightElement["frontmatter_type"]): LightElement["element_kind"] {
-  return frontmatterType === "article"
-    ? "article"
-    : frontmatterType === "link"
-      ? "link"
-    : frontmatterType === "channel"
-      ? "channel"
-      : "media";
-}
-
-function makeElement(overrides: Partial<LightElement> & { frontmatter_type: LightElement["frontmatter_type"] }): LightElement {
-  const elementKind = overrides.element_kind ?? elementKindForFrontmatterType(overrides.frontmatter_type);
+function makeElement(overrides: Partial<LightElement> & { element_kind: LightElement["element_kind"] }): LightElement {
   return lightElement({
     id: 1,
     slug: "test",
-    element_kind: elementKind,
     title: null,
     url: null,
     media_file: null,
@@ -54,7 +42,7 @@ function pageLink(options: {
   const artifactWidth = options.artifact?.[0] ?? null;
   const artifactHeight = options.artifact?.[1] ?? null;
   return makeElement({
-    frontmatter_type: "link",
+    element_kind: "link",
     title: "A page",
     url: "https://example.com/page",
     preview_manifest: JSON.stringify({
@@ -138,7 +126,7 @@ const ONE_LINE: WordWidths = {
 describe("computeElementHeight — image", () => {
   it("reserves height from the artifact ratio", () => {
     const element = makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       // Stale source metadata that disagrees with the artifact.
       width: 1000,
@@ -152,7 +140,7 @@ describe("computeElementHeight — image", () => {
 
   it("keeps a tall portrait whole up to the clamp", () => {
     const element = makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       preview_manifest: artifactManifest(506, 640),
     });
@@ -164,7 +152,7 @@ describe("computeElementHeight — image", () => {
 
   it("clamps a panorama to twice its width instead of collapsing it", () => {
     const element = makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       preview_manifest: artifactManifest(2000, 100),
     });
@@ -174,7 +162,7 @@ describe("computeElementHeight — image", () => {
 
   it("clamps a scroll-shaped screenshot to twice its height", () => {
     const element = makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       preview_manifest: artifactManifest(100, 2000),
     });
@@ -184,7 +172,7 @@ describe("computeElementHeight — image", () => {
 
   it("still honours the interactive floor on very narrow columns", () => {
     const element = makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       preview_manifest: artifactManifest(2000, 100),
     });
@@ -193,7 +181,7 @@ describe("computeElementHeight — image", () => {
   });
 
   it("reserves the provisional envelope while the artifact is not measured", () => {
-    const element = makeElement({ frontmatter_type: "image", width: null, height: null, thumbnail: "thumb.jpg" });
+    const element = makeElement({ element_kind: "media", width: null, height: null, thumbnail: "thumb.jpg" });
     expect(computeElementHeight(element, 280, null)).toBe(Math.round(278 / PROVISIONAL_MEDIA_ASPECT) + ELEMENT_BORDER);
   });
 
@@ -201,14 +189,14 @@ describe("computeElementHeight — image", () => {
   // until the artifact is measured, the envelope takes the shape the row
   // declares, clamped like any media; the measured artifact then wins.
   it("reserves the envelope at the shape the row declares while the artifact is not measured", () => {
-    const portrait = makeElement({ frontmatter_type: "image", width: 600, height: 900, thumbnail: "thumb.jpg" });
+    const portrait = makeElement({ element_kind: "media", width: 600, height: 900, thumbnail: "thumb.jpg" });
     expect(computeElementHeight(portrait, 280, null)).toBe(Math.round(278 / (600 / 900)) + ELEMENT_BORDER);
 
-    const strip = makeElement({ frontmatter_type: "image", width: 100, height: 1000, thumbnail: "thumb.jpg" });
+    const strip = makeElement({ element_kind: "media", width: 100, height: 1000, thumbnail: "thumb.jpg" });
     expect(computeElementHeight(strip, 280, null)).toBe(Math.round(278 / (1 / 2)) + ELEMENT_BORDER);
 
     const measured = makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       width: 600,
       height: 900,
@@ -220,7 +208,6 @@ describe("computeElementHeight — image", () => {
   it("uses element_kind media with image metadata even when legacy type says article", () => {
     const element = makeElement({
       element_kind: "media",
-      frontmatter_type: "article",
       media_file: "photo.jpg",
       width: 1600,
       height: 900,
@@ -257,7 +244,7 @@ function videoPosterManifest(width: number, height: number, previewWidth: number
 
 describe("computeElementHeight — video / link / file", () => {
   it("video without a poster yet keeps the provisional 16:9 envelope", () => {
-    const element = makeElement({ frontmatter_type: "video", media_file: "clip.mp4" });
+    const element = makeElement({ element_kind: "media", media_file: "clip.mp4" });
     // inner width 320 - 2 = 318; height = round(318 * 9/16) + border
     expect(computeElementHeight(element, 320, null)).toBe(
       Math.round(318 * 9 / 16) + ELEMENT_BORDER,
@@ -267,7 +254,7 @@ describe("computeElementHeight — video / link / file", () => {
   it("a video element takes its poster's shape, not a fixed 16:9 slot (30.09.2026)", () => {
     // The square video restored from Orphans: 1080×1080, poster 640×640.
     const square = makeElement({
-      frontmatter_type: "video",
+      element_kind: "media",
       media_file: "clip.mp4",
       preview_manifest: videoPosterManifest(1080, 1080, 640, 640),
     });
@@ -276,7 +263,7 @@ describe("computeElementHeight — video / link / file", () => {
 
     // A vertical 4:5 video stands taller than wide.
     const vertical = makeElement({
-      frontmatter_type: "video",
+      element_kind: "media",
       media_file: "clip.mp4",
       preview_manifest: videoPosterManifest(2160, 2700, 512, 640),
     });
@@ -284,7 +271,7 @@ describe("computeElementHeight — video / link / file", () => {
 
     // A 9:16 phone video fits inside the element limits whole.
     const phone = makeElement({
-      frontmatter_type: "video",
+      element_kind: "media",
       media_file: "clip.mp4",
       preview_manifest: videoPosterManifest(1080, 1920, 360, 640),
     });
@@ -292,7 +279,7 @@ describe("computeElementHeight — video / link / file", () => {
 
     // Narrower than 1:2 stops at the element limit.
     const strip = makeElement({
-      frontmatter_type: "video",
+      element_kind: "media",
       media_file: "clip.mp4",
       preview_manifest: videoPosterManifest(360, 1080, 214, 640),
     });
@@ -312,13 +299,11 @@ describe("computeElementHeight — video / link / file", () => {
 
   it("metadata-only link uses text-card geometry", () => {
     const link = makeElement({
-      frontmatter_type: "link",
       element_kind: "link",
       title: "AI 2027",
       url: "https://ai-2027.com/race",
     });
     const article = makeElement({
-      frontmatter_type: "article",
       element_kind: "article",
       title: "AI 2027",
     });
@@ -326,9 +311,9 @@ describe("computeElementHeight — video / link / file", () => {
   });
 
   it.each([
-    ["a file without a preview", () => makeElement({ frontmatter_type: "file", media_file: "archive.zip" })],
-    ["a link without a picture, title or description", () => makeElement({ frontmatter_type: "link", url: "https://example.com/bare" })],
-    ["a note with an empty body", () => makeElement({ frontmatter_type: "article", body: "" })],
+    ["a file without a preview", () => makeElement({ element_kind: "media", media_file: "archive.zip" })],
+    ["a link without a picture, title or description", () => makeElement({ element_kind: "link", url: "https://example.com/bare" })],
+    ["a note with an empty body", () => makeElement({ element_kind: "article", body: "" })],
   ])("gives %s, an element without content, the minimum height alone (Е8, Е9)", (_element, make) => {
     for (const column of [280, 500]) {
       for (const show of ["elements", "media"] as const) {
@@ -340,7 +325,7 @@ describe("computeElementHeight — video / link / file", () => {
 
 describe("computeFeedPlaybackSurfaceEnvelope", () => {
   it("returns the dedicated video surface inside the bordered element frame", () => {
-    const element = makeElement({ frontmatter_type: "video", media_file: "clip.mp4" });
+    const element = makeElement({ element_kind: "media", media_file: "clip.mp4" });
     expect(computeFeedPlaybackSurfaceEnvelope(element, 320)).toEqual({
       topOffsetPx: 1,
       heightPx: Math.round(318 * 9 / 16),
@@ -349,7 +334,7 @@ describe("computeFeedPlaybackSurfaceEnvelope", () => {
 
   it("returns the media-first surface for single-video article elements", () => {
     const element = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Glass browser",
       body: "hello\n![](clip.mp4)",
       media_urls: "[\"clip.mp4\"]",
@@ -394,7 +379,7 @@ describe("computeFeedPlaybackSurfaceEnvelope", () => {
 
   it("returns null for multi-media galleries", () => {
     const element = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/a/status/1",
       body: "hello\n![](clip.mp4)\n![](still.jpg)",
       media_urls: "[\"clip.mp4\",\"still.jpg\"]",
@@ -433,7 +418,6 @@ describe("computeFeedPlaybackSurfaceEnvelope", () => {
   it("does not use legacy video type when element_kind is article", () => {
     const element = makeElement({
       element_kind: "article",
-      frontmatter_type: "video",
       body: "Plain article",
       media_file: "clip.mp4",
     });
@@ -453,19 +437,19 @@ describe("computeElementHeight — article", () => {
   };
 
   it("returns positive height with word widths", () => {
-    const element = makeElement({ frontmatter_type: "article", title: "T", body: "b" });
+    const element = makeElement({ element_kind: "article", title: "T", body: "b" });
     const h = computeElementHeight(element, 280, wordWidths);
     expect(h).toBeGreaterThan(0);
   });
 
   it("returns positive height without word widths (fallback)", () => {
-    const element = makeElement({ frontmatter_type: "article", title: "T", body: "b" });
+    const element = makeElement({ element_kind: "article", title: "T", body: "b" });
     const h = computeElementHeight(element, 280, null);
     expect(h).toBeGreaterThan(0);
   });
 
   it("fallback height reserves at least as much space as measured height", () => {
-    const element = makeElement({ frontmatter_type: "article", title: "Long title", body: "Long body" });
+    const element = makeElement({ element_kind: "article", title: "Long title", body: "Long body" });
     const fallback = computeElementHeight(element, 280, null);
     const measured = computeElementHeight(element, 280, wordWidths);
     expect(fallback).toBeGreaterThanOrEqual(measured);
@@ -473,7 +457,7 @@ describe("computeElementHeight — article", () => {
 
   it("article with a ready derived preview is taller than without", () => {
     const withImage = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "T",
       body: "b",
       first_image: "some.jpg",
@@ -481,7 +465,7 @@ describe("computeElementHeight — article", () => {
         "some.jpg": [1200, 800],
       }),
     });
-    const without = makeElement({ frontmatter_type: "article", title: "T", body: "b" });
+    const without = makeElement({ element_kind: "article", title: "T", body: "b" });
     const a = computeElementHeight(withImage, 280, wordWidths);
     const b = computeElementHeight(without, 280, wordWidths);
     expect(a).toBeGreaterThan(b);
@@ -489,12 +473,12 @@ describe("computeElementHeight — article", () => {
 
   it("article with author is slightly taller", () => {
     const withAuthor = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "T",
       body: "b",
       author: "Somebody",
     });
-    const without = makeElement({ frontmatter_type: "article", title: "T", body: "b" });
+    const without = makeElement({ element_kind: "article", title: "T", body: "b" });
     expect(
       computeElementHeight(withAuthor, 280, wordWidths),
     ).toBeGreaterThan(computeElementHeight(without, 280, wordWidths));
@@ -513,7 +497,7 @@ describe("computeElementHeight — social", () => {
 
   it("single-media social element uses exact media aspect ratio", () => {
     const element = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/a/status/1",
       body: "hello\n![](photo.jpg)",
       media_dimensions: "{\"photo.jpg\":[1200,800]}",
@@ -528,14 +512,14 @@ describe("computeElementHeight — social", () => {
 
   it("grid social element with 4 items is taller than with 2 items", () => {
     const two = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://instagram.com/p/1",
       body: "hello\n![](a.jpg)\n![](b.jpg)",
       media_urls: "[\"a.jpg\",\"b.jpg\"]",
       preview_manifest: derivedPreviewManifest(["a.jpg", "b.jpg"]),
     });
     const four = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://instagram.com/p/1",
       body: "hello\n![](a.jpg)\n![](b.jpg)\n![](c.jpg)\n![](d.jpg)",
       media_urls: "[\"a.jpg\",\"b.jpg\",\"c.jpg\",\"d.jpg\"]",
@@ -546,7 +530,7 @@ describe("computeElementHeight — social", () => {
 
   it("keeps the text-stack gap under social media even when byline is the first line of the text stack", () => {
     const element = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://instagram.com/p/1",
       author: "@artist",
       body: "![](a.jpg)\n![](b.jpg)",
@@ -570,7 +554,7 @@ describe("computeElementHeight — social", () => {
       previewNoSpaceBefore: Array.from({ length: 10 }, () => false),
     };
     const post = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/a/status/2",
       body: "Ten long words",
       preview_text: "Ten long words",
@@ -581,7 +565,7 @@ describe("computeElementHeight — social", () => {
 
   it("enforces the interactive minimum for empty social elements", () => {
     const element = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/a/status/1",
       body: "",
     });
@@ -592,7 +576,7 @@ describe("computeElementHeight — social", () => {
 
 describe("computeElementHeight — determinism", () => {
   it("same inputs always produce same output", () => {
-    const element = makeElement({ frontmatter_type: "image", width: 1000, height: 600 });
+    const element = makeElement({ element_kind: "media", width: 1000, height: 600 });
     const h1 = computeElementHeight(element, 280, null);
     const h2 = computeElementHeight(element, 280, null);
     const h3 = computeElementHeight(element, 280, null);
@@ -611,7 +595,7 @@ describe("element presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
     previewNoSpaceBefore: [],
   };
   const picture = () => makeElement({
-    frontmatter_type: "image",
+    element_kind: "media",
     media_file: "photo.jpg",
     fallback_label: "Sunset",
     preview_manifest: artifactManifest(640, 480),
@@ -619,7 +603,7 @@ describe("element presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
 
   it("Elements lays a picture out exactly as the post element it looks like", () => {
     const post = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Sunset",
       body: "![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -645,7 +629,7 @@ describe("element presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
       previewNoSpaceBefore: [false, false, false],
     };
     const described = makeElement({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "photo.jpg",
       fallback_label: "Sunset",
       content_heading: "Sunset",
@@ -654,7 +638,7 @@ describe("element presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
       preview_manifest: artifactManifest(640, 480),
     });
     const post = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Sunset",
       body: "Evening over the bay\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -695,7 +679,7 @@ describe("element presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
 
   it("Media gives a post exactly the height of its picture alone", () => {
     const post = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "A post with words",
       body: "Some words\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -709,7 +693,7 @@ describe("element presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
 
   it("Media plays a post's single video over the whole element", () => {
     const post = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Clip",
       body: "words\n\n![](clip.mp4)",
       media_urls: "[\"clip.mp4\"]",
@@ -735,7 +719,7 @@ describe("element presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
 
 describe("Media Only heights (SPEC_FEED_DISPLAY.md, Д15, Д31)", () => {
   const videoPost = () => makeElement({
-    frontmatter_type: "article", title: "Clip", body: "words\n\n![](clip.mp4)", media_urls: "[\"clip.mp4\"]",
+    element_kind: "article", title: "Clip", body: "words\n\n![](clip.mp4)", media_urls: "[\"clip.mp4\"]",
     preview_manifest: JSON.stringify({
       kind: "video_poster", primary_preview_path: "test.jpg", width: 1080, height: 1080,
       preview_width: 640, preview_height: 640,
@@ -747,13 +731,13 @@ describe("Media Only heights (SPEC_FEED_DISPLAY.md, Д15, Д31)", () => {
     }),
   });
   const elements = [
-    makeElement({ frontmatter_type: "image", media_file: "photo.jpg", content_heading: "Sunset", preview_text: "Evening", preview_manifest: artifactManifest(640, 480) }),
-    makeElement({ frontmatter_type: "article", title: "A post", body: "Words\n\n![](photo.jpg)", media_urls: "[\"photo.jpg\"]", author: "@someone", preview_manifest: artifactManifest(640, 480) }),
+    makeElement({ element_kind: "media", media_file: "photo.jpg", content_heading: "Sunset", preview_text: "Evening", preview_manifest: artifactManifest(640, 480) }),
+    makeElement({ element_kind: "article", title: "A post", body: "Words\n\n![](photo.jpg)", media_urls: "[\"photo.jpg\"]", author: "@someone", preview_manifest: artifactManifest(640, 480) }),
     pageLink({ source: [1200, 630], artifact: [600, 900] }),
     pageLink({ source: [1200, 630], artifact: null }),
     videoPost(),
-    makeElement({ frontmatter_type: "article", title: "Only words", body: "Just text", preview_text: "Just text" }),
-    makeElement({ frontmatter_type: "link", url: "https://example.com/bare" }),
+    makeElement({ element_kind: "article", title: "Only words", body: "Just text", preview_text: "Just text" }),
+    makeElement({ element_kind: "link", url: "https://example.com/bare" }),
   ];
 
   it("reserves every element exactly the height Text on Hover reserves, with or without word metrics", () => {
@@ -809,7 +793,7 @@ describe("post element geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
   it("plays a post's single video over its media, right under the border (Д24)", () => {
     for (const post of [
       makeElement({
-        frontmatter_type: "article",
+        element_kind: "article",
         title: "Clip",
         body: "words\n\n![](clip.mp4)",
         media_urls: "[\"clip.mp4\"]",
@@ -818,7 +802,7 @@ describe("post element geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
         feed_playback: playback,
       }),
       makeElement({
-        frontmatter_type: "article",
+        element_kind: "article",
         url: "https://x.com/someone/status/1",
         body: "![](clip.mp4)",
         media_urls: "[\"clip.mp4\"]",
@@ -844,7 +828,7 @@ describe("post element geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
       previewNoSpaceBefore: [false, false, false],
     };
     const post = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Sunset",
       body: "Evening over the bay\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -867,7 +851,7 @@ describe("post element geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
       previewNoSpaceBefore: [false, false],
     };
     const article = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Sunset",
       body: "Evening over the bay\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -879,7 +863,7 @@ describe("post element geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
     );
 
     const xPost = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/someone/status/1",
       body: "Evening over the bay\n\n![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
@@ -903,7 +887,7 @@ describe("post element geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
       previewNoSpaceBefore: [false, false, false],
     };
     const text = makeElement({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Only words",
       body: "Evening over the bay",
       preview_text: "Evening over the bay",
@@ -925,7 +909,7 @@ describe("text under media on a narrow column (SPEC_NARROW_WINDOW.md, У14)", ()
     previewNoSpaceBefore: Array.from({ length: 10 }, () => false),
   };
   const post = (manifest: string | null) => makeElement({
-    frontmatter_type: "article",
+    element_kind: "article",
     url: "https://x.com/a/status/3",
     body: "Ten long words",
     preview_text: "Ten long words",

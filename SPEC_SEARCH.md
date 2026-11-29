@@ -426,6 +426,41 @@ and `saved_at` as a tie-breaker. The architecture keeps the formula inside
 `storage::search_engine`, so it can be replaced by a learned/reranker model
 without changing the frontend command contract.
 
+## Строка результата
+
+Элемент в выдаче поиска это та же строка `LightElement`, что элемент в ленте,
+плюс `search_match`. Это касается каждого пути поиска: по словам текста, по
+опечатке, по автору и адресу, по смыслу и по первой букве имени. Поэтому
+результат несёт то же превью и те же пометки, что элемент в ленте:
+
+- `content_in_cloud`: содержимое файла в iCloud, элемент ждёт с меткой облака
+  ([SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md), Х6);
+- `preview_unreadable`: файл превью на диске, но не читается
+  ([SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md), «Элемент
+  без превью»);
+- превью видно по правилу ленты: в `ready` и в `stale` с непустой отметкой
+  источника ([SPEC_STORAGE.md](SPEC_STORAGE.md), правила проекции).
+
+Столбцы строки задаёт одна функция `grid_row_columns_sql` в
+`storage/element_queries.rs`, и запросы поиска берут их оттуда. Описание и
+тело, из которых строится совпадение, поиск добавляет после этих столбцов под
+своими именами (`search_description`, `search_body`) и читает по имени. Вид
+ошибки превью `light_element_from_row` тоже читает по имени
+(`preview_error_kind`): запрос без этого столбца падает, а не рисует элемент
+без пометок.
+
+Исправлено 29.11.2026. Строка поиска по словам была своей копией списка
+столбцов, и на месте вида ошибки превью в ней стояло описание элемента.
+Строка элементов, найденных по опечатке, автору и смыслу, ставила на это место
+`NULL`. Поэтому ни один результат поиска не получал пометок «в iCloud» и
+«превью не читается», хотя лента их показывала. Обе копии показывали превью
+только в `ready` с отметкой, равной текущей отметке источника: это правило
+лента оставила 05.08.2026, а копии поиска его сохранили. Тесты
+`*_search_marks_icloud_and_unreadable_previews*` и
+`search_draws_a_preview_marked_for_recomputation_as_the_feed_does` в
+`storage/search_engine.rs` сравнивают результат каждого пути со строкой ленты
+того же элемента.
+
 ## Match Metadata
 
 `LightElement` can carry optional search-only metadata:

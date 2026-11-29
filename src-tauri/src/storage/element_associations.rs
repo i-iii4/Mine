@@ -22,6 +22,7 @@ use crate::domain::element_association::{
     is_extracted_element, site_key,
 };
 use crate::domain::vault::VaultLayout;
+use crate::storage::db;
 use crate::storage::element_queries::{grid_row_columns_sql, light_element_from_row, FeedOrder};
 use crate::storage::index::{parse_related_notes_json, LightElement, LIGHT_ELEMENT_BODY_PREVIEW_CHARS};
 use crate::storage::projection::{read_projection_snapshot, ProjectionRevision};
@@ -206,22 +207,30 @@ pub fn backfill_association_index(conn: &Connection, vault: &VaultLayout) -> Res
         return Ok(0);
     }
 
+    // The notes are read before the transaction: the write lock is not held
+    // while a note is read, nor while it comes down from iCloud
+    // (SPEC_STORAGE.md, «Прагмы»).
     let fallback_saved_at = DateTime::new("1970-01-01T00:00:00Z")?;
-    let tx = conn.unchecked_transaction()?;
-    let mut derived = Vec::with_capacity(pending.len());
-    for row in pending {
+    let decided: Vec<(Pending, bool)> = pending
+        .into_iter()
+        .filter_map(|row| {
+            let is_element = row.element_kind != CHANNEL_ELEMENT_KIND;
+            let extracted = if !is_element || row.related_notes.is_empty() {
+                false
+            } else if is_extracted_element(row.source.as_deref(), false) {
+                true
+            } else {
+                source_media_of(vault, &row.slug, &fallback_saved_at)?
+            };
+            Some((row, extracted))
+        })
+        .collect();
+    // A pass whose every row waits for its note reads before it writes.
+    let tx = db::write_transaction(conn)?;
+    let mut derived = Vec::with_capacity(decided.len());
+    for (row, extracted) in decided {
         let is_element = row.element_kind != CHANNEL_ELEMENT_KIND;
         let first_related = row.related_notes.first();
-        let extracted = if !is_element || first_related.is_none() {
-            false
-        } else if is_extracted_element(row.source.as_deref(), false) {
-            true
-        } else {
-            match source_media_of(vault, &row.slug, &fallback_saved_at) {
-                Some(has_source_media) => has_source_media,
-                None => continue,
-            }
-        };
         let url = row.url.as_deref().filter(|_| is_element);
         tx.execute(
             "UPDATE elements
@@ -429,7 +438,7 @@ fn elements_extracted_from(conn: &Connection, name: &str) -> Result<Vec<Extracte
 /// cannot be read now.
 fn source_media_of(vault: &VaultLayout, slug: &str, fallback_saved_at: &DateTime) -> Option<bool> {
     let path = vault.element_path(slug);
-    let content = match std::fs::read_to_string(&path) {
+    let content = match crate::storage::cloud_files::read_to_string(&path) {
         Ok(content) => content,
         Err(error) => {
             log::warn!("association backfill: failed to read {}: {error}", path.display());
@@ -949,6 +958,54 @@ mod tests {
             .unwrap();
         assert_eq!(address.as_deref(), Some("https://a.com/x"));
         assert_eq!(backfill_association_index(&conn, &vault).unwrap(), 0);
+    }
+
+    /// SPEC_STORAGE.md, «Прагмы»; SPEC_CLOUD_STORAGE.md: the backfill reads
+    /// the notes it needs before its transaction, so another writer of the
+    /// index does not wait while a note comes down from iCloud. The read used
+    /// to happen inside the transaction, after its first write.
+    #[test]
+    fn the_backfill_holds_no_write_while_a_note_comes_down() {
+        use crate::storage::cloud_files::test_seam;
+        let dir = tempfile::TempDir::new().unwrap();
+        let vault =
+            VaultLayout::with_derived_root(dir.path().join("vault"), dir.path().join("derived"));
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
+        let index = dir.path().join("index.db");
+        let conn = db::open_or_create(&index).unwrap();
+        // A row that needs no note comes first: its write begins the
+        // transaction before the note below is read.
+        AssociationCandidate::new("Elements/Plain").write(&conn);
+        let mut media_element = AssociationCandidate::new("Elements/Photo").element();
+        media_element.frontmatter.related_notes = vec!["Plain".into()];
+        index::upsert_element(&conn, &media_element, None).unwrap();
+        let note = vault.element_path("Elements/Photo");
+        std::fs::write(
+            &note,
+            "---\nMine Related Notes:\n  - \"[[Plain]]\"\nMine Source Media: \"[[photo.jpg]]\"\nsaved_at: 2026-01-01T00:00:00Z\n---\n",
+        )
+        .unwrap();
+        conn.execute_batch("UPDATE elements SET association_index_version = NULL").unwrap();
+        let other = db::open_or_create(&index).unwrap();
+        other.busy_timeout(std::time::Duration::ZERO).unwrap();
+        test_seam::mark_offloaded(&note);
+        let hold = test_seam::hold_reads_of(&note);
+
+        let backfill = std::thread::spawn({
+            let index = index.clone();
+            let vault = vault.clone();
+            move || {
+                let conn = db::open_or_create(&index).unwrap();
+                backfill_association_index(&conn, &vault)
+            }
+        });
+        assert!(hold.reached_within(std::time::Duration::from_secs(10)), "the backfill reads the note");
+        let written = other.execute_batch(db::busy_index::ANOTHER_WRITE);
+        drop(hold);
+
+        assert!(written.is_ok(), "another writer waited for a note to come down: {written:?}");
+        assert_eq!(backfill.join().unwrap().unwrap(), 2);
+        assert_eq!(author_of(&conn, "Elements/Photo"), author_of(&conn, "Elements/Plain"));
     }
 
     // ─── Groups of the open element ────────────────────────────────────────

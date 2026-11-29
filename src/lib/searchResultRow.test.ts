@@ -8,7 +8,6 @@ function makeElement(overrides: Partial<LightElement> = {}): LightElement {
     id: 1,
     slug: "test-element",
     element_kind: "article",
-    frontmatter_type: "article",
     title: "Element title",
     url: null,
     media_file: null,
@@ -108,7 +107,6 @@ describe("deriveSearchResultRow", () => {
   it("media element without any text yields a single-line row without snippet", () => {
     const element = makeElement({
       element_kind: "media",
-      frontmatter_type: "image",
       title: null,
       body: "",
       preview_text: null,

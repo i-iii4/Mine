@@ -88,7 +88,6 @@ function showcaseElement(id: number, overrides: Partial<LightElement>): LightEle
     id,
     slug: `design-showcase-${id}`,
     element_kind: "article",
-    frontmatter_type: "article",
     title: null,
     content_heading: null,
     display_title: null,
@@ -148,7 +147,6 @@ const SHOWCASE_TEXT_POST = showcaseElement(9103, {
 
 const SHOWCASE_PICTURE = showcaseElement(9104, {
   element_kind: "media",
-  frontmatter_type: "image",
   media_file: "Media/orbit.jpg",
   preview_manifest: JSON.stringify({
     kind: "image",

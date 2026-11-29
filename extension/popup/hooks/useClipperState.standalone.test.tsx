@@ -1696,6 +1696,32 @@ describe("the files of a clip", () => {
     expect(fixed?.payload?.browser_files).toEqual([ENTRY]);
   });
 
+  it("names the download on the bar once it runs past its delay, and lets it go with the Save (SPEC_CLIPPER.md, Х6)", async () => {
+    const { order } = helper(["browser_files_v1"]);
+    let finish: () => void = () => undefined;
+    const open = collecting(order, new Promise((resolve) => {
+      finish = () => resolve([ENTRY] as Awaited<messaging.PageFilesCollection["files"]>);
+    }));
+    pageWith({ image: PICTURE });
+    const { result } = renderHook(() => useClipperState());
+    await settled(result);
+    act(() => result.current.setCurrentType("link"));
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => { saving = result.current.save(); });
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    const summary = { files: 1, videos: 1, images: 0, received: 65_000_000, total: 224_000_000 };
+    act(() => open.mock.calls[0]?.[0].onTransfer?.(summary));
+    expect(result.current.saveDownload).toBeNull();
+    await waitFor(() => expect(result.current.saveDownload).toEqual({
+      stage: "browser", count: { files: 1, videos: 1, images: 0 }, received: 65_000_000, total: 224_000_000,
+    }), { timeout: 3_000 });
+    await act(async () => {
+      finish();
+      await saving;
+    });
+    expect(result.current.saveDownload).toBeNull();
+  });
+
   it("sends the body and the posters of an article through the same route", async () => {
     const { order, saves } = helper(["browser_files_v1"]);
     const open = collecting(order);

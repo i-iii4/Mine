@@ -89,7 +89,6 @@ function baseElement(index: number): LightElement {
     id: FIRST_ID + index,
     slug: `feed-growth-audit-${index}`,
     element_kind: "article",
-    frontmatter_type: "article",
     title: null,
     content_heading: null,
     display_title: null,
@@ -121,7 +120,6 @@ function pictureElement(index: number, built: boolean): LightElement {
   return {
     ...baseElement(index),
     element_kind: "media",
-    frontmatter_type: "image",
     media_file: `/__mine_forbidden_source__/original-${index}.png`,
     // The row declares the source's size, which is not the preview's shape.
     width: 1600,
@@ -148,7 +146,6 @@ function linkElement(index: number): LightElement {
   return {
     ...baseElement(index),
     element_kind: "link",
-    frontmatter_type: "link",
     title: words(index, 3 + (index % 9)),
     url: `https://example.test/feed-growth-audit/${index}`,
     preview_text: words(index + 1, 12 + (index % 30)),

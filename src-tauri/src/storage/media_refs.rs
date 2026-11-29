@@ -324,6 +324,20 @@ fn resolve_with_index(
 #[cfg(test)]
 thread_local! {
     static LINK_INDEX_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// What a test runs when a walk of the vault starts on this thread.
+    static ON_WALK: std::cell::RefCell<Option<Box<dyn FnMut()>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Run `on_walk` whenever `build_link_index` walks a vault on this thread,
+/// until [`clear_on_walk`].
+#[cfg(test)]
+pub(crate) fn set_on_walk(on_walk: impl FnMut() + 'static) {
+    ON_WALK.with(|hook| *hook.borrow_mut() = Some(Box::new(on_walk)));
+}
+
+#[cfg(test)]
+pub(crate) fn clear_on_walk() {
+    ON_WALK.with(|hook| *hook.borrow_mut() = None);
 }
 
 /// How many vault walks `build_link_index` has made on this thread. Tests use
@@ -341,6 +355,12 @@ pub(crate) fn link_index_builds() -> usize {
 pub fn build_link_index(root: &Path) -> LinkIndex {
     #[cfg(test)]
     LINK_INDEX_BUILDS.with(|builds| builds.set(builds.get() + 1));
+    #[cfg(test)]
+    ON_WALK.with(|hook| {
+        if let Some(on_walk) = hook.borrow_mut().as_mut() {
+            on_walk();
+        }
+    });
     LinkIndex::new(list_files(root))
 }
 

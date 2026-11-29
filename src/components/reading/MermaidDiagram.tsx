@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { logFailure } from "@/lib/appLog";
 import { readMermaidLayout, renderMermaid, type MermaidRender } from "@/lib/reading/mermaid";
 import { CodeBlock } from "./CodeBlock";
+import { RenderedMarkup } from "./RenderedMarkup";
 
 /** The quiet line over a diagram Mermaid could not draw (Ч7, «Сбой»). */
 export const MERMAID_FAILED_LINE = "Mermaid could not draw this diagram.";
@@ -54,11 +55,7 @@ export function MermaidDiagram({ source }: { source: string }) {
   return (
     <div ref={hostRef} className="not-prose my-5" data-mermaid="">
       {render?.kind === "rendered" ? (
-        <div
-          className="flex justify-center"
-          data-mermaid-diagram=""
-          dangerouslySetInnerHTML={{ __html: render.svg }}
-        />
+        <RenderedMarkup className="flex justify-center" data-mermaid-diagram="" html={render.svg} />
       ) : (
         <>
           {failure !== null && (

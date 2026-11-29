@@ -7,7 +7,7 @@ import "../../src/styles/global.css";
 const noop = () => {};
 const element = {
   id: 1, slug: "fixture", title: "Selection fixture", display_title: "Selection fixture",
-  element_kind: "article", frontmatter_type: "article", body: "Author: @test\n\nAuthor: @test",
+  element_kind: "article", body: "Author: @test\n\nAuthor: @test",
   body_hash: "fixture-hash", saved_at: "2026-09-13T00:00:00Z", tags: [],
   url: null, author: null, media_file: null, thumbnail: null, description: null,
   related_notes: [], preview_manifest: null, preview_state: "missing", width: null, height: null,

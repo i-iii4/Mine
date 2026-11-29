@@ -305,7 +305,12 @@ export type CoreCommand = { op: "capture"; request: CaptureRequest } | { op: "na
  */
 { op: "element_picture_role"; frontmatter_type: string; extension: string }
 
-export type CreateElementParams = { frontmatter_type: string; title: string | null; url: string | null; tags: string[]; file_path: string | null;
+/**
+ * No `frontmatter_type`: a desktop capture ignores it, the content decides
+ * what the element is (decision 044). A caller that still sends it is not
+ * rejected; the value is ignored.
+ */
+export type CreateElementParams = { title: string | null; url: string | null; tags: string[]; file_path: string | null;
 /**
  * Markdown body for elements born from pasted text. Absent everywhere else.
  */
@@ -628,8 +633,9 @@ export type FeedPreviewManifest = { kind: FeedPreviewKind; primary_preview_path:
  * `width`/`height` describe the **source** file and exist for playback
  * budgets. `preview_width`/`preview_height` describe the **derived artifact**
  * this tile actually paints and are the only legitimate input to element
- * geometry. For composite previews the two differ by design: collage tiles are
- * cropped to fixed slots. See `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
+ * geometry: the artifact is its source fitted into the preview size, so the
+ * two pairs differ for any source larger than that. See
+ * `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
  */
 export type FeedPreviewTile = { source_path: string; preview_path: string | null; width: number | null; height: number | null; preview_width?: number | null; preview_height?: number | null; is_video: boolean; is_video_poster: boolean }
 
@@ -697,16 +703,11 @@ export type FlushEditsPayload = { request_id: number }
  */
 export type FocusedEditor = { can_undo: boolean; can_redo: boolean }
 
-/**
- * The type of content an element represents.
- */
-export type FrontmatterType = "image" | "article" | "link" | "video" | "file" | "channel"
-
 export type GraphLink = { id: string; kind: GraphLinkKind; source: string; target: string; directed: boolean; count: number; target_ref: string | null }
 
 export type GraphLinkKind = "collection_membership" | "wikilink" | "related_note"
 
-export type GraphNode = { id: string; kind: GraphNodeKind; label: string; slug: string | null; collection_ref: string | null; element_kind: ElementKind | null; frontmatter_type: FrontmatterType | null; thumbnail: string | null; preview_manifest: string | null; degree: number }
+export type GraphNode = { id: string; kind: GraphNodeKind; label: string; slug: string | null; collection_ref: string | null; element_kind: ElementKind | null; thumbnail: string | null; preview_manifest: string | null; degree: number }
 
 export type GraphNodeKind = "element" | "collection"
 
@@ -781,7 +782,7 @@ export type ImportProgress = { channel_slug: string; current: number; total: num
 /**
  * An element as read from the database index.
  */
-export type IndexedElement = { id: number; slug: string; frontmatter_type: FrontmatterType; element_kind: ElementKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; description: string | null; url: string | null; media_file: string | null; thumbnail: string | null; saved_at: string; source: string | null; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null; thumb_format: ThumbFormat | null; thumb_mtime: number; related_notes: string[]; body_hash: string | null; origin: string | null; index_warning: string | null; tags: string[] }
+export type IndexedElement = { id: number; slug: string; element_kind: ElementKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; description: string | null; url: string | null; media_file: string | null; thumbnail: string | null; saved_at: string; source: string | null; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null; thumb_format: ThumbFormat | null; thumb_mtime: number; related_notes: string[]; body_hash: string | null; origin: string | null; index_warning: string | null; tags: string[] }
 
 /**
  * One address the body shows, with every place that shows it: a repeated
@@ -830,7 +831,7 @@ end: number }
  * description is omitted, source is omitted. Read back from a page too: the
  * outside window shows the element a page sends (SPEC_OUTSIDE_WINDOW.md, НО7).
  */
-export type LightElement = { id: number; slug: string; frontmatter_type: FrontmatterType; element_kind: ElementKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; url: string | null; media_file: string | null; thumbnail: string | null; saved_at: string; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null;
+export type LightElement = { id: number; slug: string; element_kind: ElementKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; url: string | null; media_file: string | null; thumbnail: string | null; saved_at: string; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null;
 /**
  * The element's own media exists, but iCloud is holding its contents.
  *
@@ -1414,7 +1415,7 @@ export type MergeElementsError = { kind: "no_vault" } |
  * only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
  * was written.
  */
-{ kind: "space_identity_in_cloud"; path: string } | { kind: "too_few_elements" } | { kind: "duplicate_slug"; slug: string } | { kind: "element_not_found"; slug: string } | { kind: "element_not_mergeable"; slug: string; frontmatter_type: string } | { kind: "invalid_slug"; slug: string; reason: string } | { kind: "reference_rewrite_failed"; path: string; message: string } |
+{ kind: "space_identity_in_cloud"; path: string } | { kind: "too_few_elements" } | { kind: "duplicate_slug"; slug: string } | { kind: "element_not_found"; slug: string } | { kind: "element_not_mergeable"; slug: string } | { kind: "invalid_slug"; slug: string; reason: string } | { kind: "reference_rewrite_failed"; path: string; message: string } |
 /**
  * An element or a linking note changed on disk after the merge read it.
  * Nothing was merged, written or deleted (`SPEC_AUDIT_FIXES.md`, Ф2).
@@ -2417,7 +2418,7 @@ export type TextSelectionExtractError = { kind: "no_vault" } |
  * only until the file is read (SPEC_VAULT_LIFECYCLE.md, П22а). Nothing
  * was written.
  */
-{ kind: "space_identity_in_cloud"; path: string } | { kind: "source_not_found"; source_slug: string } | { kind: "source_not_article"; source_slug: string; frontmatter_type: string } | { kind: "empty_selection" } | { kind: "stale_selection" } | { kind: "unsupported_selection_shape"; reason: string } | { kind: "unsafe_source_patch"; reason: string } | { kind: "invalid_collection_ref"; reason: string } |
+{ kind: "space_identity_in_cloud"; path: string } | { kind: "source_not_found"; source_slug: string } | { kind: "source_not_article"; source_slug: string } | { kind: "empty_selection" } | { kind: "stale_selection" } | { kind: "unsupported_selection_shape"; reason: string } | { kind: "unsafe_source_patch"; reason: string } | { kind: "invalid_collection_ref"; reason: string } |
 /**
  * The target collection has no page; nothing was written, neither the
  * new element nor the source article (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7).

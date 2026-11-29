@@ -69,6 +69,21 @@
   }
 
   /**
+   * The size an answer declares, for the progress of a Save (SPEC_CLIPPER.md,
+   * Х2): its `Content-Length`, unless it has none or the body is encoded, when
+   * the length counts the encoded bytes, not the ones that are read.
+   * @param {Pick<Response, "headers">} response
+   * @returns {number | null}
+   */
+  function declaredSize(response) {
+    const length = response.headers.get("content-length")?.trim();
+    if (!length || !/^\d+$/.test(length)) return null;
+    const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+    if (encoding && encoding !== "identity") return null;
+    return Number(length);
+  }
+
+  /**
    * What the browser answers for `url` of the page at `pageUrl`. `cache` asks
    * only the cache: `only-if-cached` answers from it or not at all, and Fetch
    * allows it only for an address of the page's own origin. `request` makes the
@@ -194,7 +209,7 @@
     }
     const { response } = opened;
     const contentType = response.headers.get("content-type") ?? "";
-    await sent({ kind: "start", contentType, source: mode === "cache" ? "cache" : "page", finalUrl: response.url });
+    await sent({ kind: "start", contentType, size: declaredSize(response), source: mode === "cache" ? "cache" : "page", finalUrl: response.url });
     const reader = response.body?.getReader();
     if (!reader) {
       answerWith({ kind: "failure", failure: "not_a_file" });
@@ -253,5 +268,5 @@
     return { started: true };
   }
 
-  root.MineBrowserFile = { MAX_BYTES, CHUNK_BYTES, PORT_PREFIX, retryAfterSeconds, declaresWebPage, open, uploadName, deliver, send };
+  root.MineBrowserFile = { MAX_BYTES, CHUNK_BYTES, PORT_PREFIX, retryAfterSeconds, declaresWebPage, declaredSize, open, uploadName, deliver, send };
 })(globalThis);

@@ -81,7 +81,6 @@ pub const PREVIEW_SCHEMA_VERSION: i64 = 4;
 pub struct IndexedElement {
     pub id: i64,
     pub slug: String,
-    pub frontmatter_type: FrontmatterType,
     pub element_kind: ElementKind,
     pub title: Option<String>,
     pub content_heading: Option<String>,
@@ -125,10 +124,17 @@ impl IndexedElement {
     /// codebase but is guarded defensively.
     pub fn to_domain_element(&self) -> Result<ElementFile, crate::domain::element::ElementFileError> {
         let saved_at = DateTime::new(&self.saved_at)?;
-        Ok(ElementFile {
+        // The row's kind keeps the only `type` the file holds, the collection
+        // marker; the rest is derived from content again, as when it was read.
+        let marker = if self.element_kind == ElementKind::Channel {
+            FrontmatterType::Channel
+        } else {
+            FrontmatterType::Article
+        };
+        let mut element = ElementFile {
             slug: self.slug.clone(),
             frontmatter: Frontmatter {
-                frontmatter_type: self.frontmatter_type,
+                frontmatter_type: marker,
                 title: self.title.clone(),
                 description: self.description.clone(),
                 url: self.url.clone(),
@@ -147,7 +153,9 @@ impl IndexedElement {
                 icon: None,
             },
             body: self.body.clone(),
-        })
+        };
+        element.frontmatter.frontmatter_type = derive_frontmatter_type(&element.frontmatter, &element.body);
+        Ok(element)
     }
 }
 
@@ -158,7 +166,6 @@ impl IndexedElement {
 pub struct LightElement {
     pub id: i64,
     pub slug: String,
-    pub frontmatter_type: FrontmatterType,
     pub element_kind: ElementKind,
     pub title: Option<String>,
     pub content_heading: Option<String>,
@@ -296,8 +303,9 @@ impl FeedPreviewKind {
 /// `width`/`height` describe the **source** file and exist for playback
 /// budgets. `preview_width`/`preview_height` describe the **derived artifact**
 /// this tile actually paints and are the only legitimate input to element
-/// geometry. For composite previews the two differ by design: collage tiles are
-/// cropped to fixed slots. See `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
+/// geometry: the artifact is its source fitted into the preview size, so the
+/// two pairs differ for any source larger than that. See
+/// `SPEC_ELEMENT_MEDIA_GEOMETRY.md`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct FeedPreviewTile {
     pub source_path: String,
@@ -1459,6 +1467,40 @@ pub fn upsert_element_with_resolver(
     upsert_element_savepoint(conn, element, Some(resolver), origin, index_warning)
 }
 
+/// The media of a note as an upsert writes it, read from the files of the
+/// space before the write begins: the index is not held while they are read.
+/// A pass reads them when it reads the note (`reconcile::prepare_source`).
+#[derive(Debug, Clone)]
+pub(crate) struct UpsertMedia {
+    first_image: Option<String>,
+    media_urls: Option<String>,
+    media_dimensions: Option<String>,
+}
+
+impl UpsertMedia {
+    pub(crate) fn read(element: &ElementFile, mut resolver: Option<&mut media_refs::MediaResolver<'_>>) -> Self {
+        let first_image = extract_first_image(element, resolver.as_deref_mut());
+        let media_urls = extract_media_urls(element, resolver.as_deref_mut());
+        let media_dimensions = resolver.and_then(|resolver| {
+            build_media_dimensions_json(
+                resolver,
+                &element.slug,
+                element.frontmatter.file.as_deref(),
+                &element.body,
+            )
+        });
+        Self {
+            first_image,
+            media_urls,
+            media_dimensions,
+        }
+    }
+}
+
+/// One upsert is one write that nests: a transaction of its own outside a
+/// caller's transaction, a savepoint of the caller's inside one
+/// (`db::in_write_scope`). It reads the row before it writes it, so on its
+/// own it takes the write lock before that read (SPEC_STORAGE.md, «Прагмы»).
 fn upsert_element_savepoint(
     conn: &Connection,
     element: &ElementFile,
@@ -1466,51 +1508,43 @@ fn upsert_element_savepoint(
     origin: Option<&str>,
     index_warning: Option<&str>,
 ) -> Result<i64> {
-    // Use SAVEPOINT via raw SQL for nestability — this works both standalone
-    // and inside an outer transaction (e.g. full_scan).
-    conn.execute_batch("SAVEPOINT upsert_element")
-        .context("failed to begin savepoint for upsert_element")?;
+    let vault_root = resolver.as_deref().map(|resolver| resolver.vault().root());
+    let media = UpsertMedia::read(element, resolver);
+    upsert_element_with_media(conn, element, vault_root, media, origin, index_warning)
+}
 
-    let result = upsert_element_inner(conn, element, resolver, origin, index_warning);
-
-    match &result {
-        Ok(_) => {
-            conn.execute_batch("RELEASE SAVEPOINT upsert_element")
-                .context("failed to release savepoint")?;
-        }
-        Err(_) => {
-            let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT upsert_element");
-            let _ = conn.execute_batch("RELEASE SAVEPOINT upsert_element");
-        }
-    }
-
-    result
+/// Insert or update an element whose media were read already
+/// ([`UpsertMedia::read`]), resolved against `vault_root`.
+pub(crate) fn upsert_element_with_media(
+    conn: &Connection,
+    element: &ElementFile,
+    vault_root: Option<&Path>,
+    media: UpsertMedia,
+    origin: Option<&str>,
+    index_warning: Option<&str>,
+) -> Result<i64> {
+    db::in_write_scope(conn, "upsert_element", || {
+        upsert_element_inner(conn, element, vault_root, media, origin, index_warning)
+    })
 }
 
 fn upsert_element_inner(
     conn: &Connection,
     element: &ElementFile,
-    mut resolver: Option<&mut media_refs::MediaResolver<'_>>,
+    vault_root: Option<&Path>,
+    media: UpsertMedia,
     origin: Option<&str>,
     index_warning: Option<&str>,
 ) -> Result<i64> {
-    let vault_root = resolver
-        .as_deref()
-        .map(|resolver| resolver.vault().root());
+    let UpsertMedia {
+        first_image,
+        media_urls,
+        media_dimensions,
+    } = media;
     let title_fields =
         derive_title_fields(&element.slug, element.frontmatter.title.as_deref(), &element.body);
     let element_kind = derive_element_kind(element);
     let preview_body = strip_first_markdown_h1(&element.body);
-    let first_image = extract_first_image(element, resolver.as_deref_mut());
-    let media_urls = extract_media_urls(element, resolver.as_deref_mut());
-    let media_dimensions = resolver.and_then(|resolver| {
-        build_media_dimensions_json(
-            resolver,
-            &element.slug,
-            element.frontmatter.file.as_deref(),
-            &element.body,
-        )
-    });
 
     // Width/height priority: (1) existing DB row if present, (2) frontmatter,
     // (3) extract from file as last resort. Reading dimensions from image
@@ -2804,6 +2838,42 @@ mod tests {
 
     // ── upsert_element ─────────────────────────────────────────────────────
 
+    /// SPEC_STORAGE.md, «Прагмы»: an upsert outside a transaction is a write
+    /// of its own, and it waits for another writer of the index. It read the
+    /// row first and was refused `database is locked` at its first write.
+    #[test]
+    fn an_upsert_of_its_own_waits_for_another_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.db");
+        let conn = db::open_or_create(&path).unwrap();
+
+        let outcome = db::busy_index::while_another_connection_writes(
+            &conn,
+            &path,
+            db::busy_index::ANOTHER_WRITE,
+            || upsert_element(&conn, &make_element("alpha", &["tag"]), None),
+        );
+
+        assert!(outcome.is_ok(), "{outcome:?}");
+        assert!(get_element(&conn, "alpha").unwrap().is_some());
+    }
+
+    #[test]
+    fn indexed_rows_carry_no_frontmatter_type_and_a_legacy_one_is_ignored() {
+        let conn = test_conn();
+        upsert_element(&conn, &make_element("sunset", &[]), None).unwrap();
+
+        let indexed = serde_json::to_value(get_element(&conn, "sunset").unwrap().unwrap()).unwrap();
+        assert!(indexed.get("frontmatter_type").is_none());
+        let light = list_elements_light(&conn).unwrap().remove(0);
+        let mut row = serde_json::to_value(&light).unwrap();
+        assert!(row.get("frontmatter_type").is_none());
+
+        // A page that still sends the field hands the same element over.
+        row["frontmatter_type"] = serde_json::json!("image");
+        assert_eq!(serde_json::from_value::<LightElement>(row).unwrap(), light);
+    }
+
     #[test]
     fn upsert_insert_new_element() {
         let conn = test_conn();
@@ -2814,7 +2884,7 @@ mod tests {
 
         let got = get_element(&conn, "sunset").unwrap().unwrap();
         assert_eq!(got.slug, "sunset");
-        assert_eq!(got.frontmatter_type, FrontmatterType::Image);
+        assert_eq!(got.element_kind, derive_element_kind(&element));
         assert_eq!(got.tags, vec!["photography"]);
     }
 
@@ -2843,7 +2913,7 @@ mod tests {
         upsert_element(&conn, &element2, None).unwrap();
 
         let got = get_element(&conn, "sunset").unwrap().unwrap();
-        assert_eq!(got.frontmatter_type, FrontmatterType::Link);
+        assert_eq!(got.to_domain_element().unwrap().frontmatter.frontmatter_type, FrontmatterType::Article);
         assert_eq!(got.title.as_deref(), Some("New"));
         assert_eq!(got.tags, vec!["new-tag"]);
         assert_eq!(got.body, "body");
@@ -5035,7 +5105,7 @@ mod tests {
         assert!(!has_more_all);
         assert!(all
             .iter()
-            .all(|element| element.frontmatter_type != FrontmatterType::Channel));
+            .all(|element| element.element_kind != ElementKind::Channel));
 
         let (design, has_more_design) = list_grid_elements(&conn, Some("design"), 0, 50).unwrap();
         assert_eq!(design.len(), 2);

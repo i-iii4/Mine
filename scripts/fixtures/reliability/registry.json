@@ -1466,7 +1466,9 @@
         "src/lib/elementLayout.ts",
         "src/lib/elementLayout.test.ts",
         "src/lib/tagRowDragOverlay.ts",
-        "src/lib/tagRowDragOverlay.test.ts"
+        "src/lib/tagRowDragOverlay.test.ts",
+        "src/lib/pointDragOverlay.ts",
+        "src/lib/pointDragOverlay.test.ts"
       ],
       "requirement": "SPEC_AUDIT_FIXES.md#### Г4. Лента и приложение",
       "tests": [
@@ -1479,7 +1481,8 @@
         "src/components/IndexingProgress.test.tsx",
         "src/components/ImagePreviewOverlay.test.tsx",
         "src/lib/elementLayout.test.ts",
-        "src/lib/tagRowDragOverlay.test.ts"
+        "src/lib/tagRowDragOverlay.test.ts",
+        "src/lib/pointDragOverlay.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -4249,6 +4252,17 @@
     },
     {
       "paths": [
+        "src-tauri/src/startup_failure.rs",
+        "src-tauri/src/lib.rs"
+      ],
+      "requirement": "SPEC_STARTUP_PERFORMANCE.md### Пользовательский контракт",
+      "tests": [
+        "src-tauri/src/startup_failure.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
         "src-tauri/src/storage/task_toggle.rs",
         "mine-core/src/domain/markdown.rs"
       ],
@@ -5094,6 +5108,33 @@
     },
     {
       "paths": [
+        "extension/lib/browserFile.js",
+        "extension/lib/pageFiles.js",
+        "extension/background.js",
+        "extension/popup/lib/messaging.ts",
+        "extension/popup/lib/saveDownload.ts",
+        "extension/popup/lib/saveDownload.test.ts",
+        "extension/popup/hooks/useClipperState.ts",
+        "extension/popup/components/SaveButton.tsx",
+        "src/lib/formatBytes.ts",
+        "src/lib/formatBytes.test.ts"
+      ],
+      "requirement": "SPEC_CLIPPER.md#### Ход скачивания на кнопке сохранения (29.11.2026)",
+      "tests": [
+        "extension/lib/browserFile.test.ts",
+        "extension/lib/pageFiles.test.ts",
+        "extension/background.messaging.test.ts",
+        "extension/popup/lib/messaging.test.ts",
+        "extension/popup/lib/saveDownload.test.ts",
+        "extension/popup/components/SaveButton.test.tsx",
+        "extension/popup/hooks/useClipperState.standalone.test.tsx",
+        "src/lib/formatBytes.test.ts",
+        "src/styles/colorLaw.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "mine-core/src/page_files.rs",
         "mine-core/src/domain/markdown_images.rs",
         "src-tauri/src/native_host_tests/page_files_tests.rs",
@@ -5510,6 +5551,31 @@
     },
     {
       "paths": [
+        "src/lib/pageStyleNonce.ts",
+        "src/lib/pageStyleNonce.test.tsx",
+        "src/lib/editing/editorStyleNonce.ts",
+        "src/lib/markupStyles.ts",
+        "src/components/reading/RenderedMarkup.tsx"
+      ],
+      "requirement": "ARCHITECTURE.md#### 078: Стили библиотек под CSP с nonce",
+      "tests": [
+        "src/lib/pageStyleNonce.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/components/ui/spinner.tsx",
+        "src/components/ui/spinner.test.tsx"
+      ],
+      "requirement": "DESIGN_SYSTEM.md#### Кольцо загрузки",
+      "tests": [
+        "src/components/ui/spinner.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "src/components/ui/progress.tsx",
         "src/components/ui/progress.test.tsx"
       ],
@@ -5571,7 +5637,7 @@
         "src/components/Grid.menuPanel.test.tsx",
         "src/tabbar/settingsMenu.test.ts"
       ],
-      "requirement": "DESIGN_SYSTEM.md#### Меню элемента в отдельном окне: проба",
+      "requirement": "DESIGN_SYSTEM.md#### Меню в отдельном окне",
       "tests": [
         "src/lib/menuSpec.test.ts",
         "src/lib/elementMenuEntries.test.ts",
@@ -5621,7 +5687,7 @@
         "src-tauri/src/commands/menu_panel.rs",
         "src-tauri/tests/menu_panel_window.rs"
       ],
-      "requirement": "DESIGN_SYSTEM.md#### Меню элемента в отдельном окне: проба",
+      "requirement": "DESIGN_SYSTEM.md#### Меню в отдельном окне",
       "tests": [
         "src-tauri/src/menu_panel/mod.rs",
         "src-tauri/src/menu_panel/geometry.rs",
@@ -5639,7 +5705,7 @@
         "menu-panel.html",
         "src/lib/menuSpec.ts"
       ],
-      "requirement": "DESIGN_SYSTEM.md#### Меню элемента в отдельном окне: проба",
+      "requirement": "DESIGN_SYSTEM.md#### Меню в отдельном окне",
       "tests": [
         "scripts/menu-panel-audit.mjs"
       ],

@@ -204,28 +204,6 @@ fn opens_menu(kind: usize) -> bool {
     matches!(kind, 1 | 3 | 25)
 }
 
-/// The items of a menu for the log: identifier and tag, a separator as `|`,
-/// a submenu's items in braces. No titles.
-#[cfg(any(target_os = "macos", test))]
-fn describe(items: &[NativeItem]) -> String {
-    items
-        .iter()
-        .map(|item| {
-            if item.separator {
-                return "|".to_owned();
-            }
-            let mut text = format!("{}#{}", item.identifier.as_deref().unwrap_or("-"), item.tag);
-            if let Some(children) = &item.submenu {
-                text.push('{');
-                text.push_str(&describe(children));
-                text.push('}');
-            }
-            text
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// The web views of tab pages, by address, with their page labels
 /// (SPEC_TABS.md, В77). A label has one view: a page made again for its tab
 /// (after a failed move between windows, В67) replaces the old view, whose
@@ -297,7 +275,7 @@ pub mod native {
     use tauri::{AppHandle, Webview, Wry};
 
     use super::{
-        css_point, describe, leaves_items, opens_menu, plan_menu, video_pointer_over, MenuPlan, NativeItem, PageViews, EVENT,
+        css_point, leaves_items, opens_menu, plan_menu, video_pointer_over, MenuPlan, NativeItem, PageViews, EVENT,
     };
     pub use super::report_video_pointer;
 
@@ -436,7 +414,7 @@ pub mod native {
     ) {
         let left = menu
             .as_ref()
-            .filter(|menu| judge(web_view, menu, click_location(web_view), "proposed"))
+            .filter(|menu| judge(web_view, menu, click_location(web_view)))
             .map_or(std::ptr::null_mut(), |menu| std::ptr::from_ref(menu).cast_mut());
         completion.call((left,));
     }
@@ -463,9 +441,8 @@ pub mod native {
     }
 
     /// Apply the rules to `menu` of `view` for a right click at `location`
-    /// in its window, at `stage`; whether anything of WebKit's is left to
-    /// show.
-    unsafe fn judge(view: &AnyObject, menu: &AnyObject, location: NSPoint, stage: &str) -> bool {
+    /// in its window; whether anything of WebKit's is left to show.
+    unsafe fn judge(view: &AnyObject, menu: &AnyObject, location: NSPoint) -> bool {
         let tab = tab_views()
             .label_at(std::ptr::from_ref(view) as usize)
             .map(str::to_owned);
@@ -477,15 +454,6 @@ pub mod native {
         let in_video_frame = tab.as_deref().is_some_and(video_pointer_over);
         let items = native_items(menu);
         let plan = plan_menu(&items, tab.is_some(), in_video_frame);
-        log::info!(
-            "native context menu ({stage}): tab {} pointer over video {in_video_frame} {} items [{}]",
-            tab.as_deref().unwrap_or("-"),
-            match &plan {
-                MenuPlan::ReplaceWithMineMenu => "Mine's menu,".to_owned(),
-                MenuPlan::Remove(indices) => format!("keeps {} of", items.len() - indices.len()),
-            },
-            describe(&items),
-        );
         let shows = leaves_items(&plan, items.len());
         match plan {
             MenuPlan::ReplaceWithMineMenu => {
@@ -526,7 +494,7 @@ pub mod native {
 
     unsafe extern "C-unwind" fn will_open_menu(this: &AnyObject, _cmd: Sel, menu: &AnyObject, event: &AnyObject) {
         let location: NSPoint = msg_send![event, locationInWindow];
-        judge(this, menu, location, "opening");
+        judge(this, menu, location);
         // WKWebView's own implementation still runs, as it did before the
         // hook: the parent of the hooked class, whatever class `this` is.
         let hooked = HOOKED_CLASS
@@ -775,13 +743,18 @@ mod tests {
         assert_eq!(plan_menu(&items, true, false), MenuPlan::Remove(vec![3, 2]));
     }
 
+    /// PLAN.md, 51.44: the line written on every system menu served to find
+    /// the cause on the person's machine (25.11.2026) and is gone; a menu
+    /// is judged without a word in the log. Judging needs a live WKWebView,
+    /// so the judge is read as written.
     #[test]
-    fn the_log_names_items_without_titles() {
-        let items = vec![item("WKMenuItemIdentifierCopy", 8), separator(), autofill()];
-        assert_eq!(
-            describe(&items),
-            "WKMenuItemIdentifierCopy#8 | -#0{_handleInsertFromContactsCommand:#0 _handleInsertFromPasswordsCommand:#0 _handleInsertFromCreditCardsCommand:#0}"
-        );
+    fn a_menu_is_judged_without_a_line_in_the_log() {
+        let source =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/frame_context_menu.rs")).unwrap();
+        let start = source.find("unsafe fn judge(").expect("the judge of a menu");
+        let end = start + source[start..].find("\n    }\n").expect("the end of the judge");
+        let judge = &source[start..end];
+        assert!(!judge.contains("log::"), "{judge}");
     }
 
     #[test]

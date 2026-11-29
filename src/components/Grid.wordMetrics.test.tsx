@@ -40,7 +40,6 @@ function makeElement(id: number, overrides: Partial<LightElement> = {}): LightEl
     id,
     slug: `element-${id}`,
     element_kind: "article",
-    frontmatter_type: "article",
     title: `Element ${id}`,
     url: null,
     media_file: null,
@@ -335,7 +334,6 @@ describe("Grid incremental word metrics", () => {
     try {
       const picture = makeElement(60, {
         element_kind: "media",
-        frontmatter_type: "image",
         title: null,
         // A picture's name in Elements is the heading its body opens with.
         content_heading: "Sunset",

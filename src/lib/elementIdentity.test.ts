@@ -8,7 +8,6 @@ function makeElement(id: number, overrides: Partial<LightElement> = {}): LightEl
     id,
     slug: `element-${id}`,
     element_kind: "article",
-    frontmatter_type: "article",
     title: `Element ${id}`,
     url: null,
     media_file: null,
@@ -200,7 +199,6 @@ describe("the condition of the cache kept by the element's row (15.11.2026)", ()
   const ROW: Required<LightElement> = {
     id: 7,
     slug: "row",
-    frontmatter_type: "article",
     element_kind: "article",
     title: "Title",
     content_heading: "Heading",
@@ -236,7 +234,6 @@ describe("the condition of the cache kept by the element's row (15.11.2026)", ()
   const CHANGED: Required<LightElement> = {
     id: 8,
     slug: "row-renamed",
-    frontmatter_type: "link",
     element_kind: "link",
     title: "Another title",
     content_heading: "Another heading",

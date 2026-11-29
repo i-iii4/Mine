@@ -8,7 +8,6 @@ function element(overrides: Partial<LightElement> = {}): LightElement {
   return lightElement({
     id: 1,
     slug: "test-element",
-    frontmatter_type: "image",
     element_kind: "media",
     title: "Test Element",
     url: null,
@@ -31,7 +30,7 @@ describe("MeasureFeedElement", () => {
   it("does not mount an <img> for image previews", () => {
     const { container } = render(
       <MeasureFeedElement
-        element={element({ frontmatter_type: "image", media_file: "photo.jpg" })}
+        element={element({ element_kind: "media", media_file: "photo.jpg" })}
         vaultPath="/tmp/vault"
         thumbsRootPath="/tmp/thumbs"
       />,
@@ -44,7 +43,7 @@ describe("MeasureFeedElement", () => {
   it("does not mount a <video> for video previews", () => {
     const { container } = render(
       <MeasureFeedElement
-        element={element({ frontmatter_type: "video", media_file: "clip.mp4" })}
+        element={element({ element_kind: "media", media_file: "clip.mp4" })}
         vaultPath="/tmp/vault"
         thumbsRootPath="/tmp/thumbs"
       />,

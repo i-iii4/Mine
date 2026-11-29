@@ -22,7 +22,7 @@ function element(slug: string): IndexedElement {
   if (slug.startsWith("picture")) {
     return indexedElement({
       slug,
-      frontmatter_type: "image",
+      element_kind: "media",
       title: null,
       fallback_label: slug,
       media_file: `Media/${slug}.jpg`,

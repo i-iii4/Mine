@@ -8,7 +8,6 @@ function lightElement(id: number, slug: string): LightElement {
   return {
     id,
     slug,
-    frontmatter_type: "article",
     element_kind: "article",
     title: slug,
     content_heading: null,

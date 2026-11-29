@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import { safeMarkdownUrl } from "@/lib/markdownUrl";
 import { PlayBadge } from "@/components/PlayBadge";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { useClipperState } from "./hooks/useClipperState";
 import { resolveCaptureResult } from "./lib/captureResult";
 import { TypeSwitcher } from "./components/TypeSwitcher";
@@ -491,7 +492,7 @@ export function PopupApp() {
                 </div>
               ) : clipper.articleExtractionState === "loading" ? (
                 <div className="mt-1.5 flex items-center gap-2 text-sm text-muted-foreground">
-                  <div className="size-3 animate-spin rounded-round border-[1.5px] border-border border-t-foreground" />
+                  <Spinner />
                   {metadata?.detectedType === "video" ? "Loading transcript..." : "Extracting content..."}
                 </div>
               ) : resolvedBody.text ? (
@@ -583,6 +584,7 @@ export function PopupApp() {
           <SaveButton
             count={clipper.selectedTags.length}
             state={saved ? "saved" : clipper.saving ? "saving" : "idle"}
+            download={clipper.saveDownload}
             onClick={handleSave}
             checkingOutcome={clipper.pendingOperation}
             disabled={!clipper.canSave}
@@ -598,7 +600,7 @@ export function PopupApp() {
 function LoadingState() {
   return (
     <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-muted-foreground">
-      <div className="size-4 animate-spin rounded-round border-[1.5px] border-border border-t-foreground" />
+      <Spinner />
       <p className="text-sm">Loading...</p>
     </div>
   );

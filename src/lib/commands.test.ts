@@ -123,7 +123,6 @@ describe("IPC command adapter", () => {
 
   it("sends generated request DTOs as one params object", async () => {
     const params = {
-      frontmatter_type: "image",
       title: "Example",
       url: null,
       tags: ["Inbox"],
@@ -144,7 +143,7 @@ describe("IPC command adapter", () => {
     mockInvoke.mockResolvedValueOnce({ value: { slug: "Example" }, elements: [7, 9] });
     mockInvoke.mockResolvedValueOnce({ value: null, elements: [9, 12] });
 
-    await expect(createElementFile({ frontmatter_type: "article", title: null, url: null, tags: [], file_path: null }))
+    await expect(createElementFile({ title: null, url: null, tags: [], file_path: null }))
       .resolves.toEqual({ slug: "Example" });
     await expect(addTag("Example", "Inbox")).resolves.toBeUndefined();
 

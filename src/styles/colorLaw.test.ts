@@ -89,7 +89,16 @@ const greyForContrast = (bg: number, target: number) => {
 /** A text step carried from light to dark: line form. */
 const darkAlpha = (lightAlpha: number) =>
   alphaForDelta(FG.dark, CANVAS.dark, darkSignalDelta(Math.abs(compositeLightness(FG.light, lightAlpha, CANVAS.light) - CANVAS.light), "line"));
-const mutedLight = alphaForContrast(FG.light, CANVAS.light, 4.5);
+// The secondary step (3.5, 29.11.2026). Its anchor reaches K5 on the canvas
+// and carries the step to the dark theme by the line form; the light theme
+// draws it at K5 on the darkest surface it stands on in a floating layer, a
+// flat fill of 2 s over level 1 (the key in a tooltip), because a
+// translucent step loses contrast on every light surface darker than the
+// canvas.
+const KEY_ON_LEVEL_1 = { light: zone("light", FLOATING_LEVEL) - 2 * QUIET, dark: zone("dark", FLOATING_LEVEL) + darkSignalDelta(2 * QUIET, "area") };
+const mutedAnchor = alphaForContrast(FG.light, CANVAS.light, 4.5);
+const mutedLight = alphaForContrast(FG.light, KEY_ON_LEVEL_1.light, 4.5);
+const mutedDark = darkAlpha(mutedAnchor);
 
 describe("colour arithmetic", () => {
   it("reads an achromatic oklch back as its own lightness", () => {
@@ -162,11 +171,29 @@ describe("tokens follow the colour rules", () => {
     }
   });
 
-  it("derives the text ladder: K5 on the light canvas, K8, then line form", () => {
+  it("derives the text ladder: K5 on the darkest light surface of a floating layer, K8, then line form from the canvas", () => {
     expect(percent(LIGHT["--muted-alpha"])).toBeCloseTo(mutedLight * 100, 1);
+    expect(percent(LIGHT["--muted-alpha"])).toBeGreaterThanOrEqual(mutedLight * 100);
     expect(percent(LIGHT["--tertiary-alpha"])).toBeCloseTo(K8 * 100, 1);
-    expect(percent(DARK["--muted-alpha"])).toBeCloseTo(darkAlpha(mutedLight) * 100, 1);
+    expect(percent(DARK["--muted-alpha"])).toBeCloseTo(mutedDark * 100, 1);
     expect(percent(DARK["--tertiary-alpha"])).toBeCloseTo(darkAlpha(K8) * 100, 1);
+  });
+
+  it("carries the dark text from the light anchor on the canvas, never from the light correction (3.4, 29.11.2026)", () => {
+    // The anchor of the secondary step is the light share that reaches K5
+    // on the canvas, 55.66%; the light theme draws more (3.5), the dark keeps
+    // the anchor's.
+    expect(Math.round(mutedAnchor * 1e4) / 100).toBe(55.66);
+    expect(percent(LIGHT["--muted-alpha"])).toBeGreaterThan(mutedAnchor * 100 + 1);
+    expect(percent(DARK["--muted-alpha"])).toBeCloseTo(darkAlpha(mutedAnchor) * 100, 1);
+    expect(Math.abs(percent(DARK["--muted-alpha"]) - darkAlpha(percent(LIGHT["--muted-alpha"]) / 100) * 100)).toBeGreaterThan(1);
+    // The semantic text colours likewise: their dark lightness follows the
+    // light one that reaches K5 on the canvas, not the one the light theme
+    // draws on its darker surfaces.
+    for (const token of ["--destructive", "--detach", "--callout-blue", "--callout-cyan", "--callout-green", "--callout-purple"]) {
+      const fromDrawn = CANVAS.dark + darkSignalDelta(CANVAS.light - lightness(LIGHT[token]), "line");
+      expect(lightness(DARK[token]) - fromDrawn, token).toBeLessThan(-0.005);
+    }
   });
 
   it("derives the quiet signals from one quiet step by their form", () => {
@@ -192,7 +219,7 @@ describe("tokens follow the colour rules", () => {
   it("gives strong indicators text steps and the WCAG floor", () => {
     for (const name of ["--ring", "--sidebar-ring"]) {
       expect(lightness(LIGHT[name])).toBeCloseTo(compositeLightness(FG.light, mutedLight, CANVAS.light), 2);
-      expect(lightness(DARK[name])).toBeCloseTo(compositeLightness(FG.dark, darkAlpha(mutedLight), CANVAS.dark), 2);
+      expect(lightness(DARK[name])).toBeCloseTo(compositeLightness(FG.dark, mutedDark, CANVAS.dark), 2);
     }
     const focusLight = greyForContrast(CANVAS.light, 3);
     expect(lightness(LIGHT["--border-accent"])).toBeCloseTo(focusLight, 2);
@@ -309,7 +336,7 @@ describe("tokens follow the colour rules", () => {
     return lo;
   };
 
-  it("derives the semantic text colours: macOS's hue and chroma, K5 on the light canvas, the dark by the line form (3.8)", () => {
+  it("derives the semantic text colours: macOS's hue and chroma, K5 on the darkest light surface each stands on, the dark by the line form from the canvas (3.8)", () => {
     const TEXT: ReadonlyArray<readonly [string, SystemColor]> = [
       ["--destructive", "red"],
       ["--detach", "orange"],
@@ -319,12 +346,32 @@ describe("tokens follow the colour rules", () => {
       ["--callout-purple", "purple"],
     ];
     const canvas = { light: greyFromOklch(CANVAS.light), dark: greyFromOklch(CANVAS.dark) };
+    // The destructive and the detach text are drawn in light at K5 on the
+    // darkest surface each stands on (29.11.2026): the destructive on the
+    // state layer over level 1 (a destructive menu item under the pointer),
+    // the detach on the flat fill under the pointer, 3 s over level 1 (the
+    // remove control of a row in the spaces menu). Their dark ones are still
+    // carried from the canvas anchor.
+    const statePlate = over(greyFromOklch(FG.light), percent(LIGHT["--active-alpha"]) / 100, greyFromOklch(zone("light", FLOATING_LEVEL)));
+    const fillUnderPointer = greyFromOklch(zone("light", FLOATING_LEVEL) - 3 * QUIET);
+    // The callout colours stand on the callout's own box, level 1.
+    const calloutBox = greyFromOklch(zone("light", 1));
+    const darkest: Partial<Record<string, Rgb>> = {
+      "--destructive": statePlate,
+      "--detach": fillUnderPointer,
+      "--callout-blue": calloutBox,
+      "--callout-cyan": calloutBox,
+      "--callout-green": calloutBox,
+      "--callout-purple": calloutBox,
+    };
     for (const [token, name] of TEXT) {
       const { hue, chroma } = hueAndChroma(name);
       const ink = (l: number) => rgbFromOklch(l, gamutChroma(l, hue, chroma), hue);
-      // The brightest lightness that keeps K5 on the white canvas.
-      const light = bisect((l) => contrastRatio(ink(l), canvas.light) >= 4.5, 0, 1);
-      const dark = CANVAS.dark + darkSignalDelta(CANVAS.light - light, "line");
+      // The anchor: the brightest lightness that keeps K5 on the white canvas.
+      const anchor = bisect((l) => contrastRatio(ink(l), canvas.light) >= 4.5, 0, 1);
+      const under = darkest[token]!;
+      const light = bisect((l) => contrastRatio(ink(l), under) >= 4.5, 0, 1);
+      const dark = CANVAS.dark + darkSignalDelta(CANVAS.light - anchor, "line");
       for (const [theme, tokens, expected] of [["light", LIGHT, light], ["dark", DARK, dark]] as const) {
         const [l, c, h] = oklchParts(tokens[token]);
         expect(l, `${token} ${theme}`).toBeCloseTo(expected, 3);
@@ -405,6 +452,108 @@ describe("tokens follow the colour rules", () => {
         }
       }
     }
+  });
+
+  it("keeps every secondary, destructive and detach text at K5 on each surface it stands on, in both themes (K5, 29.11.2026)", () => {
+    // The surfaces of level 1 and above under that text. Floating layers
+    // (menus and the separate menu window, submenus, tooltips, dialogs,
+    // notifications) stand on --popover, the chrome rows on --chrome, both
+    // level 1; the bottom panel on --accent, level 2. On them: an item under
+    // the pointer or keyboard focus, a chosen row and an item with its
+    // submenu open are one state layer (`state-active`); the key of a
+    // tooltip is a flat fill of 2 s; the row control under the pointer in
+    // the spaces menu a flat fill of 3 s; a button with depth stands on its
+    // face (in light a state layer, in dark three zone steps brighter) and
+    // under the pointer on its face with one state layer more.
+    for (const [theme, tokens] of [["light", LIGHT], ["dark", DARK]] as const) {
+      const foreground = greyFromOklch(FG[theme]);
+      const layer = (under: Rgb) => over(foreground, percent(tokens["--active-alpha"]) / 100, under);
+      const shifted = (under: Rgb, by: number) => greyFromOklch(oklabLightness(under) + by);
+      const face = (under: Rgb) => theme === "light" ? layer(under) : shifted(under, Number(tokens["--button-face-step"]));
+      const level1 = greyFromOklch(lightness(tokens["--popover"]));
+      const level2 = greyFromOklch(lightness(tokens["--accent"]));
+      const surfaces: Record<string, Rgb> = {
+        "floating layer": level1,
+        "item under the pointer": layer(level1),
+        "key of a tooltip": shifted(level1, Number(tokens["--elevation-rest"])),
+        "row control under the pointer": shifted(level1, Number(tokens["--elevation-hover"])),
+        "button under the pointer": layer(face(level1)),
+        "button under the pointer in a chosen row": layer(face(layer(level1))),
+        "bottom panel": level2,
+        "key of the bottom panel": face(level2),
+        "button under the pointer on the bottom panel": layer(face(level2)),
+        "callout box": level1,
+        "node of a diagram": greyFromOklch(lightness(tokens["--card"])),
+        canvas: greyFromOklch(CANVAS[theme]),
+      };
+      const PAIRS = {
+        "--muted-foreground": ["floating layer", "item under the pointer", "key of a tooltip", "bottom panel", "key of the bottom panel", "callout box"],
+        "--destructive": ["floating layer", "item under the pointer", "callout box"],
+        "--detach": ["floating layer", "item under the pointer", "row control under the pointer", "button under the pointer", "button under the pointer in a chosen row", "callout box"],
+        // A callout's icon and title; the diagram's ticket text takes blue on
+        // its Kanban item, level 1, as the callout box.
+        "--callout-blue": ["callout box", "canvas"],
+        "--callout-cyan": ["callout box", "canvas"],
+        "--callout-green": ["callout box", "canvas"],
+        "--callout-purple": ["callout box", "canvas"],
+      } as const;
+      // A diagram's secondary text is opaque, folded over --muted, the
+      // darkest surface Pele lays text on (level 2); it keeps K5 there and on
+      // the node fill (--card) and the page.
+      const diagramGrey = over(foreground, percent(tokens["--muted-alpha"]) / 100, level2);
+      for (const place of ["bottom panel", "node of a diagram", "canvas"]) {
+        expect(contrastRatio(diagramGrey, surfaces[place]!), `diagram grey on ${place}, ${theme}`).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const [text, places] of Object.entries(PAIRS)) {
+        for (const place of places) {
+          const under = surfaces[place]!;
+          const ink = text === "--muted-foreground"
+            ? over(foreground, percent(tokens["--muted-alpha"]) / 100, under)
+            : rgbFromOklch(...oklchParts(tokens[text]));
+          expect(contrastRatio(ink, under), `${text} on the ${place}, ${theme}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+    // The surfaces are the ones the components draw.
+    const tooltip = readFileSync("src/components/ui/tooltip.tsx", "utf8");
+    expect(tooltip).toContain('"rounded-1 bg-component-fill px-1 font-mono text-xs text-muted-foreground"');
+    const menu = readFileSync("src/components/ui/dropdown-menu.tsx", "utf8");
+    expect(menu).toContain("focus:state-active focus:text-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:text-destructive");
+    expect(menu).toContain("data-[variant=detach]:focus:text-detach");
+    expect(css).toMatch(/\[data-slot="tooltip-content"\]\s*\)\s*\{\s*--surface: var\(--popover\);\s*background-color: var\(--popover\);/);
+    const spaces = readFileSync("src/components/SpaceList.tsx", "utf8");
+    expect(spaces).toContain('"text-muted-foreground hover:bg-component-fill-hover hover:text-foreground "');
+    expect(spaces).toContain('cn(ROW_ACTION_CLASS, "hover:text-detach focus-visible:text-detach")');
+    const picker = readFileSync("src/components/CollectionPicker.tsx", "utf8");
+    expect(picker).toContain('isActive && "state-active"');
+    expect(picker).toContain('hasTag && isActive && "text-detach"');
+    expect(readFileSync("src/components/reading/Callout.tsx", "utf8")).toContain('"my-5 rounded-element border border-border bg-card p-surface text-foreground"');
+    const article = readFileSync("src/styles/article.css", "utf8");
+    expect(article).toContain("--pele-muted: color-mix(in srgb, var(--muted), var(--foreground) var(--muted-alpha));");
+    expect(article).toContain("--pele-surface-alt: var(--muted);");
+    expect(article).toMatch(/\.pele-ticket \{\s*fill: var\(--callout-blue\);/);
+    const key = readFileSync("src/components/ActionButton.tsx", "utf8");
+    expect(key).toContain('buttonVariants({ variant: readOnly ? "reference" : "default", size: "xs" })');
+    expect(key).toContain('!readOnly && "text-muted-foreground group-hover:text-foreground"');
+  });
+
+  it("keeps the download label of the clipper's save bar at K5 on its track and its fill, in both themes (SPEC_CLIPPER.md, Х4)", () => {
+    // The clipper stands on --background; the bar's track is the flat fill of
+    // 2 s over it, its fill the one of 3 s, and the label lies over both.
+    for (const [theme, tokens] of [["light", LIGHT], ["dark", DARK]] as const) {
+      const ink = greyFromOklch(FG[theme]);
+      const canvas = greyFromOklch(lightness(tokens["--background"]));
+      const shifted = (by: number) => greyFromOklch(oklabLightness(canvas) + by);
+      for (const step of ["--elevation-rest", "--elevation-hover"]) {
+        expect(contrastRatio(ink, shifted(Number(tokens[step]))), `label on ${step}, ${theme}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    const button = readFileSync("extension/popup/components/SaveButton.tsx", "utf8");
+    expect(button).toContain('className="h-10 rounded-1 bg-component-fill"');
+    expect(button).toContain('indicatorClassName="rounded-1 bg-component-fill-hover"');
+    expect(button).toContain("text-base text-foreground tabular-nums");
+    expect(readFileSync("extension/popup/popup-layout.css", "utf8")).toMatch(/body \{[^}]*background: var\(--background\);/);
+    expect(readFileSync("extension/popup/OverlayShell.tsx", "utf8")).toContain("border border-border bg-background shadow-md");
   });
 
   it("dims to the tertiary step", () => {

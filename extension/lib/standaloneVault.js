@@ -436,6 +436,7 @@
     const plan = await core({ op: "page_file_plan", ...request });
     return root.MinePageFiles.collect(plan, { signal: work.signal, limiter: work.limiter, pageRead: work.pageRead, request: work.request,
       retryPausesMs: RETRY_PAUSES_MS,
+      ...(work.onTransfer ? { onTransfer: work.onTransfer } : {}),
       store: async (blob, url) => {
         if (work.signal.aborted) return null;
         const { id } = await keepPageFile(blob, url, store);

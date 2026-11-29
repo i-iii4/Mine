@@ -35,18 +35,8 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   revealItemInDir: vi.fn(async () => undefined),
 }));
 
-function elementKindForFrontmatterType(frontmatterType: LightElement["frontmatter_type"]): LightElement["element_kind"] {
-  return frontmatterType === "article"
-    ? "article"
-    : frontmatterType === "link"
-      ? "link"
-    : frontmatterType === "channel"
-      ? "channel"
-      : "media";
-}
-
 it("sizes a dragged portrait from artifact geometry and loads it eagerly", () => {
-  const row = element({ frontmatter_type: "image", media_file: "photo.jpg",
+  const row = element({ element_kind: "media", media_file: "photo.jpg",
     preview_manifest: JSON.stringify({ kind: "image", primary_preview_path: "preview.jpg",
       preview_width: 480, preview_height: 640, tiles: [], overflow_count: 0 }) });
   const { container } = render(<DragElementStackPreview elements={[row]} vaultPath="/vault"
@@ -58,7 +48,7 @@ it("sizes a dragged portrait from artifact geometry and loads it eagerly", () =>
 
 it("retries a transient preview failure with a new URL and stops after two retries", async () => {
   vi.useFakeTimers();
-  const row = element({ frontmatter_type: "image", media_file: "photo.jpg",
+  const row = element({ element_kind: "media", media_file: "photo.jpg",
     preview_manifest: JSON.stringify({ kind: "image", primary_preview_path: "preview.jpg",
       preview_width: 480, preview_height: 640, tiles: [], overflow_count: 0 }) });
   const { container, unmount } = render(<ReadOnlyElementPreview element={row} vaultPath="/vault" thumbsRootPath="/thumbs" />);
@@ -82,7 +72,7 @@ it("retries a transient preview failure with a new URL and stops after two retri
 /// addresses of a folder that had moved at every announcement, without end.
 it("asks a missing preview file a bounded number of times, however many new versions come", async () => {
   vi.useFakeTimers();
-  const row = element({ frontmatter_type: "image", media_file: "photo.jpg",
+  const row = element({ element_kind: "media", media_file: "photo.jpg",
     preview_manifest: JSON.stringify({ kind: "image", primary_preview_path: "Old/preview.jpg",
       preview_width: 480, preview_height: 640, tiles: [], overflow_count: 0 }) });
   const { container, rerender, unmount } = render(<ReadOnlyElementPreview element={row} vaultPath="/vault" thumbsRootPath="/thumbs" thumbVersion={1} />);
@@ -104,15 +94,15 @@ it("asks a missing preview file a bounded number of times, however many new vers
 
 /// SPEC_FEED_SCROLL_PERFORMANCE.md, «Подготовка картинки элемента».
 describe("preparing an element's pictures", () => {
-  const picture = () => element({ frontmatter_type: "image", url: null, media_file: "photo.jpg",
+  const picture = () => element({ element_kind: "media", url: null, media_file: "photo.jpg",
     preview_manifest: JSON.stringify({ kind: "image", primary_preview_path: "preview.jpg",
       preview_width: 480, preview_height: 640, tiles: [], overflow_count: 0 }) });
-  const gallery = () => element({ frontmatter_type: "article", title: "Gallery", url: null, body: "Three pictures",
+  const gallery = () => element({ element_kind: "article", title: "Gallery", url: null, body: "Three pictures",
     preview_manifest: JSON.stringify({ kind: "composite", primary_preview_path: "gallery.jpg", width: 1, height: 1,
       tiles: ["a", "b", "c"].map((name) => ({ source_path: `Media/${name}.jpg`, preview_path: `${name}.jpg`,
         width: 800, height: 600, is_video: false, is_video_poster: false })),
       overflow_count: 0 }) });
-  const video = () => element({ frontmatter_type: "video", url: null, title: "Clip", media_file: "Media/clip.mp4",
+  const video = () => element({ element_kind: "media", url: null, title: "Clip", media_file: "Media/clip.mp4",
     preview_manifest: JSON.stringify({ kind: "video_poster", primary_preview_path: "clip.jpg", width: 1280, height: 720,
       preview_width: 640, preview_height: 360,
       tiles: [{ source_path: "Media/clip.mp4", preview_path: "clip.preview-1.jpg", width: 1280, height: 720,
@@ -182,13 +172,10 @@ describe("preparing an element's pictures", () => {
 });
 
 function element(overrides: Partial<LightElement> = {}): LightElement {
-  const frontmatterType = overrides.frontmatter_type ?? "link";
-  const elementKind = overrides.element_kind ?? elementKindForFrontmatterType(frontmatterType);
   const value: LightElement = lightElement({
     id: 1,
     slug: "test-element",
-    element_kind: elementKind,
-    frontmatter_type: frontmatterType,
+    element_kind: "link",
     title: "Test Element",
     url: "https://example.com",
     ...overrides,
@@ -312,7 +299,6 @@ describe("Element", () => {
       <ReadOnlyElementPreview
         element={{
           ...element({
-            frontmatter_type: "article",
             element_kind: "article",
             title: null,
             author: "@fish_elysium",
@@ -355,7 +341,7 @@ describe("Element", () => {
   it("uses the article feed fill for read-only article hover previews", () => {
     const { container } = render(
       <ReadOnlyElementPreview
-        element={element({ frontmatter_type: "article", element_kind: "article" })}
+        element={element({ element_kind: "article" })}
         vaultPath={VAULT}
         thumbsRootPath="/tmp/thumbs"
       />,
@@ -369,7 +355,6 @@ describe("Element", () => {
     render(
       <ReadOnlyElementPreview
         element={element({
-          frontmatter_type: "article",
           element_kind: "article",
           title: "Element title",
           preview_text: "Regular preview",
@@ -405,7 +390,6 @@ describe("Element", () => {
     const { rerender } = render(
       <ReadOnlyElementPreview
         element={element({
-          frontmatter_type: "article",
           element_kind: "article",
           slug: "Elements/Radio notes",
           title: null,
@@ -429,7 +413,6 @@ describe("Element", () => {
     rerender(
       <ReadOnlyElementPreview
         element={element({
-          frontmatter_type: "article",
           element_kind: "article",
           slug: "Elements/Radio tower",
           title: null,
@@ -451,7 +434,6 @@ describe("Element", () => {
     render(
       <FeedElement
         element={element({
-          frontmatter_type: "article",
           element_kind: "article",
           title: "Greek philosophy",
           body: "Regular body",
@@ -480,7 +462,6 @@ describe("Element", () => {
     render(
       <FeedElement
         element={element({
-          frontmatter_type: "article",
           element_kind: "article",
           url: "https://x.com/a/status/1",
           author: "@artist",
@@ -511,7 +492,6 @@ describe("Element", () => {
     render(
       <FeedElement
         element={element({
-          frontmatter_type: "article",
           element_kind: "article",
           title: "Postcards",
           body: "Regular body",
@@ -543,7 +523,6 @@ describe("Element", () => {
     render(
       <FeedElement
         element={element({
-          frontmatter_type: "article",
           element_kind: "article",
           title: "Neural archive",
           body: "Regular body",
@@ -571,7 +550,6 @@ describe("Element", () => {
     render(
       <FeedElement
         element={element({
-          frontmatter_type: "article",
           element_kind: "article",
           title: "Visible title",
           body: "Regular body",
@@ -600,7 +578,6 @@ describe("Element", () => {
     render(
       <FeedElement
         element={element({
-          frontmatter_type: "article",
           element_kind: "article",
           title: "Visible title",
           body: "Regular body",
@@ -685,11 +662,11 @@ describe("Element", () => {
 
   it("renders selected drags as a bounded macOS-style stack preview", () => {
     const elements = [
-      element({ slug: "front", frontmatter_type: "image", media_file: "front.jpg" }),
-      element({ slug: "second", frontmatter_type: "image", media_file: "second.jpg" }),
-      element({ slug: "third", frontmatter_type: "image", media_file: "third.jpg" }),
-      element({ slug: "fourth", frontmatter_type: "image", media_file: "fourth.jpg" }),
-      element({ slug: "fifth", frontmatter_type: "image", media_file: "fifth.jpg" }),
+      element({ slug: "front", element_kind: "media", media_file: "front.jpg" }),
+      element({ slug: "second", element_kind: "media", media_file: "second.jpg" }),
+      element({ slug: "third", element_kind: "media", media_file: "third.jpg" }),
+      element({ slug: "fourth", element_kind: "media", media_file: "fourth.jpg" }),
+      element({ slug: "fifth", element_kind: "media", media_file: "fifth.jpg" }),
     ];
 
     const { container } = render(
@@ -734,7 +711,7 @@ describe("Element", () => {
   it("marks real graphic surfaces without adding a focus prop to FeedElement", () => {
     const { container, rerender } = render(
       <FeedElement
-        element={element({ frontmatter_type: "image", media_file: "sunset.jpg" })}
+        element={element({ element_kind: "media", media_file: "sunset.jpg" })}
         vaultPath={VAULT}
         onClick={vi.fn()}
       />,
@@ -752,7 +729,6 @@ describe("Element", () => {
     rerender(
       <FeedElement
         element={element({
-          frontmatter_type: "article",
           element_kind: "article",
           body: "Only text",
           first_image: null,
@@ -774,7 +750,7 @@ describe("Element", () => {
     // thumbnail/poster is the first visual surface, while the original media is
     // only a fallback for missing derived previews.
     const b = element({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "sunset.jpg",
     });
     const { container } = render(<FeedElement element={b} vaultPath={VAULT} onClick={vi.fn()} />);
@@ -788,7 +764,7 @@ describe("Element", () => {
   });
 
   it("renders image elements as a single generated thumbnail surface", () => {
-    const b = element({ frontmatter_type: "image", title: "Sunset", media_file: "sunset.jpg" });
+    const b = element({ element_kind: "media", title: "Sunset", media_file: "sunset.jpg" });
     const { container } = render(
       <FeedElement element={b} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} />,
     );
@@ -802,7 +778,7 @@ describe("Element", () => {
   });
 
   it("does not fall through to the original image when a derived preview fails", () => {
-    const b = element({ frontmatter_type: "image", title: "Sunset", media_file: "sunset.jpg" });
+    const b = element({ element_kind: "media", title: "Sunset", media_file: "sunset.jpg" });
     const { container } = render(
       <FeedElement element={b} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} />,
     );
@@ -822,7 +798,7 @@ describe("Element", () => {
 
   it("renders a neutral surface when the ready derived preview becomes unavailable", () => {
     const b = element({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "sunset.jpg",
     });
     const { container } = render(<FeedElement element={b} vaultPath={VAULT} onClick={vi.fn()} />);
@@ -833,7 +809,7 @@ describe("Element", () => {
   });
 
   it("names the element, not its picture: the picture is decorative (Г4.7)", () => {
-    const b = element({ frontmatter_type: "image", title: "Sunset", media_file: "sunset.jpg" });
+    const b = element({ element_kind: "media", title: "Sunset", media_file: "sunset.jpg" });
     const { container } = render(<FeedElement element={b} vaultPath={VAULT} onClick={vi.fn()} />);
     expect(container.querySelector("img")!).toHaveAttribute("alt", "");
     expect(screen.getByRole("button", { name: "Sunset" })).toBeInTheDocument();
@@ -841,7 +817,7 @@ describe("Element", () => {
 
   it("sizes image elements from media_dimensions without letterboxing", () => {
     const b = element({
-      frontmatter_type: "image",
+      element_kind: "media",
       title: "Wide Screenshot",
       media_file: "wide-screenshot.jpg",
       width: 4036,
@@ -857,7 +833,7 @@ describe("Element", () => {
 
   it("renders the broken-image surface after the derived preview fails", () => {
     const b = element({
-      frontmatter_type: "image",
+      element_kind: "media",
       media_file: "missing.jpg",
       title: "Missing Image",
     });
@@ -871,7 +847,7 @@ describe("Element", () => {
 
   it("shows a link's title as any element's, with no domain line and no placeholder (Е6)", () => {
     const b = element({
-      frontmatter_type: "link",
+      element_kind: "link",
       title: "Example Site",
       url: "https://www.example.com/page",
     });
@@ -885,7 +861,7 @@ describe("Element", () => {
 
   it("shows a link's description as its text, under its page picture (Е6)", () => {
     const b = element({
-      frontmatter_type: "link", title: "Linked page", url: "https://example.com/page", preview_text: "What the page says",
+      element_kind: "link", title: "Linked page", url: "https://example.com/page", preview_text: "What the page says",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "page.jpg", width: 1200, height: 630,
         preview_width: 600, preview_height: 900, tiles: [], overflow_count: 0,
@@ -901,7 +877,7 @@ describe("Element", () => {
   });
 
   it("puts nothing in place of a link that has neither picture, title nor description (Е8)", () => {
-    const b = element({ frontmatter_type: "link", title: null });
+    const b = element({ element_kind: "link", title: null });
     const { container } = render(<FeedElement element={b} vaultPath={VAULT} onClick={vi.fn()} />);
     expect(screen.queryByText("test-element")).not.toBeInTheDocument();
     expect(screen.queryByText("example.com")).not.toBeInTheDocument();
@@ -912,7 +888,7 @@ describe("Element", () => {
 
   it("renders article element with title and body preview", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "My Article",
       body: "This is a long article body text for testing.",
       author: "Author Name",
@@ -927,7 +903,7 @@ describe("Element", () => {
 
   it("renders article media above the full text stack", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "My Article",
       body: "This is a long article body text for testing.",
       author: "Author Name",
@@ -947,7 +923,7 @@ describe("Element", () => {
   it.each([1, 2, 3, 4])("rounds only the enclosing media surface for %i tiles in content elements", (count) => {
     for (const social of [false, true]) {
       const sources = Array.from({ length: count }, (_, index) => `photo-${index}.jpg`);
-      const b = element({ frontmatter_type: "article", body: sources.map(src => `![](${src})`).join("\n"),
+      const b = element({ element_kind: "article", body: sources.map(src => `![](${src})`).join("\n"),
         url: social ? "https://x.com/a/status/1" : null,
         media_urls: JSON.stringify(sources),
       });
@@ -967,7 +943,7 @@ describe("Element", () => {
 
   it.each([1, 2])("uses the same rounded outer surface for %i video posters", (count) => {
     const sources = Array.from({ length: count }, (_, index) => `clip-${index}.mp4`);
-    const b = element({ frontmatter_type: "article", url: "https://x.com/a/status/1",
+    const b = element({ element_kind: "article", url: "https://x.com/a/status/1",
       body: sources.map(src => `![](${src})`).join("\n"), media_urls: JSON.stringify(sources) });
     const { container } = render(<FeedElement element={b} vaultPath={VAULT} onClick={vi.fn()} />);
     expect(container.querySelector('[data-element-graphic-surface] > [data-element-media-clip]')).toHaveClass('absolute', '-inset-[0.5px]', 'overflow-hidden', 'rounded-[var(--element-frame-line-radius)]');
@@ -976,7 +952,7 @@ describe("Element", () => {
 
   it("renders a single-image article from its derived tile", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Single Image Article",
       body: "![[hero.webp]]\n\nArticle body.",
       first_image: "hero.webp",
@@ -992,7 +968,7 @@ describe("Element", () => {
 
   it("article element hides author when absent", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "No Author Article",
       body: "Body text",
       author: null,
@@ -1013,7 +989,7 @@ describe("Element", () => {
 
   it("renders article multi-image preview as a tiled gallery without a counter", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Gallery Article",
       body: "One",
       preview_manifest: JSON.stringify({
@@ -1044,7 +1020,7 @@ describe("Element", () => {
     // so without per-tile posters every tile falls back to the single
     // <slug>.jpg and repeats the same frame.
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://www.instagram.com/p/X/",
       author: "@a",
       body: "![[clip (video 1).mp4]]\n![[clip (video 2).mp4]]",
@@ -1072,7 +1048,7 @@ describe("Element", () => {
 
   it("rejects legacy gallery tiles that have no derived preview path", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://www.instagram.com/p/Y/",
       author: "@a",
       body: "![[a (video 1).mp4]]\n![[b (video 2).mp4]]",
@@ -1096,7 +1072,7 @@ describe("Element", () => {
 
   it("renders backfilled article galleries from unique derived tiles", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Legacy Gallery Article",
       body: "![](img0.webp)\n![](img1.webp)",
       first_image: "img0.webp",
@@ -1112,7 +1088,7 @@ describe("Element", () => {
 
   it("renders social galleries from distinct derived tiles", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/a/status/1",
       author: "@artist",
       body: "![](img0.jpg)\n![](img1.jpg)\n![](img2.jpg)\n![](img3.jpg)",
@@ -1135,7 +1111,7 @@ describe("Element", () => {
   // the event came (09.11.2026: two of four tiles kept the old pictures).
   it("gives every tile of an element a new address once its pictures were rebuilt", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/a/status/1",
       author: "@artist",
       body: "![](img0.jpg)\n![](img1.jpg)\n![](img2.jpg)\n![](img3.jpg)",
@@ -1163,7 +1139,7 @@ describe("Element", () => {
 
   it("does not add a phantom top gap before social media when top content is absent", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://instagram.com/p/1",
       author: "@sorochii_",
       body: "![](photo-a.jpg)\n![](photo-b.jpg)",
@@ -1179,7 +1155,7 @@ describe("Element", () => {
 
   it("renders social media above text and byline", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/a/status/1",
       author: "@artist",
       body: "Social preview body text\n![](img0.jpg)",
@@ -1196,7 +1172,7 @@ describe("Element", () => {
 
   it("renders social single-image elements from the manifest-derived path", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       slug: "tweet-element",
       url: "https://x.com/a/status/1",
       author: "@artist",
@@ -1231,7 +1207,7 @@ describe("Element", () => {
 
   it("renders social preview text with the same article line-height contract", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       url: "https://x.com/a/status/1",
       body: "Social preview body text",
     });
@@ -1245,7 +1221,7 @@ describe("Element", () => {
 
   it("renders video element with autoplay video in feed", () => {
     const b = element({
-      frontmatter_type: "video",
+      element_kind: "media",
       title: "Demo Video",
       media_file: "demo.mp4",
       preview_manifest: JSON.stringify({
@@ -1278,7 +1254,7 @@ describe("Element", () => {
 
   it("draws a square video square, not in a 16:9 slot (30.09.2026)", () => {
     const b = element({
-      frontmatter_type: "video",
+      element_kind: "media",
       media_file: "square.mp4",
       preview_manifest: JSON.stringify({
         kind: "video_poster",
@@ -1304,7 +1280,7 @@ describe("Element", () => {
   });
 
   it("keeps a video without a poster in the marked provisional envelope", () => {
-    const b = element({ frontmatter_type: "video", media_file: "fresh.mp4" });
+    const b = element({ element_kind: "media", media_file: "fresh.mp4" });
     const { container } = render(<FeedElement element={b} vaultPath={VAULT} onClick={vi.fn()} />);
     const surface = container.querySelector<HTMLElement>("[data-element-graphic-surface]")!;
     expect(surface).toHaveAttribute("data-element-preview-geometry", "pending");
@@ -1314,7 +1290,7 @@ describe("Element", () => {
     vi.useFakeTimers();
     try {
       const b = element({
-        frontmatter_type: "video",
+        element_kind: "media",
         title: "Cloud Video",
         media_file: "cloud.mp4",
         content_in_cloud: true,
@@ -1340,7 +1316,7 @@ describe("Element", () => {
 
   it("renders poster-only video elements from preview metadata with play affordance", () => {
     const b = element({
-      frontmatter_type: "video",
+      element_kind: "media",
       title: "YouTube Video",
       media_file: "poster.jpg",
       preview_manifest: JSON.stringify({
@@ -1364,7 +1340,7 @@ describe("Element", () => {
 
   it("keeps dedicated video elements poster-only when feed_playback is absent", () => {
     const b = element({
-      frontmatter_type: "video",
+      element_kind: "media",
       title: "Poster Only Video",
       media_file: "demo.mp4",
       preview_manifest: JSON.stringify({
@@ -1390,7 +1366,7 @@ describe("Element", () => {
 
   it("uses the playback poster contract for dedicated video poster-only branches", () => {
     const b = element({
-      frontmatter_type: "video",
+      element_kind: "media",
       title: "Poster Contract Video",
       media_file: "demo.mp4",
       preview_manifest: JSON.stringify({
@@ -1426,7 +1402,7 @@ describe("Element", () => {
 
   it("does not fall back from a missing video preview to an unverified element thumb", () => {
     const b = element({
-      frontmatter_type: "video",
+      element_kind: "media",
       title: "Poster Fallback Video",
       media_file: "demo.mp4",
       preview_manifest: JSON.stringify({
@@ -1453,7 +1429,7 @@ describe("Element", () => {
 
   it("renders article single-video preview as autoplay video in feed", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Video Article",
       body: "Body text",
       preview_manifest: JSON.stringify({
@@ -1487,7 +1463,7 @@ describe("Element", () => {
 
   it("renders gallery tiles preview-only: video tile uses its own poster, image tile its source", () => {
     const b = element({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: "Mixed Gallery",
       preview_manifest: JSON.stringify({
         kind: "composite",
@@ -1520,7 +1496,7 @@ describe("Element", () => {
     ["with a file", { title: "Document", media_file: "document.pdf" }],
     ["without one", { title: "Unknown", url: null, media_file: null }],
   ])("puts nothing in place of a file element %s and no preview: no badge, no name (Е8)", (_case, overrides) => {
-    const b = element({ frontmatter_type: "file", ...overrides });
+    const b = element({ element_kind: "media", ...overrides });
     const { container } = render(<FeedElement element={b} vaultPath={VAULT} onClick={vi.fn()} />);
     for (const word of ["Document", "Unknown", "PDF", "FILE", "document.pdf"]) {
       expect(screen.queryByText(word)).not.toBeInTheDocument();
@@ -1532,7 +1508,6 @@ describe("Element", () => {
   it("renders media by element_kind and image metadata when legacy type is article", () => {
     const b = element({
       element_kind: "media",
-      frontmatter_type: "article",
       title: "Photo",
       media_file: "photo.jpg",
     });
@@ -1547,7 +1522,6 @@ describe("Element", () => {
   it("keeps singleton media embeds on the article renderer", () => {
     const b = element({
       element_kind: "article",
-      frontmatter_type: "image",
       title: "Embedded note",
       body: "![[photo.jpg]]",
       media_file: "photo.jpg",
@@ -1563,7 +1537,6 @@ describe("unreadable preview artifact", () => {
     const { container } = render(
       <FeedElement
         element={element({
-          frontmatter_type: "image",
           element_kind: "media",
           media_file: "photo.jpg",
           title: null,
@@ -1598,7 +1571,6 @@ describe("unreadable preview artifact", () => {
     const { container } = render(
       <FeedElement
         element={element({
-          frontmatter_type: "image",
           element_kind: "media",
           media_file: "photo.jpg",
           title: null,
@@ -1651,7 +1623,7 @@ describe("Element presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)"
 
   it("Elements frames a picture as a post element with its name", () => {
     const picture = element({
-      frontmatter_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
+      element_kind: "media", title: null, url: null, media_file: "Media/Sunset.jpg",
       content_heading: "Sunset", fallback_label: "Sunset", preview_manifest: imageManifest,
     });
     const { container } = inFeed("elements", picture);
@@ -1661,7 +1633,7 @@ describe("Element presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)"
 
   it("Elements names a picture only by a heading of its own, never by its file", () => {
     const picture = element({
-      frontmatter_type: "image", title: "Sunset title", url: null, media_file: "Media/Sunset.jpg",
+      element_kind: "media", title: "Sunset title", url: null, media_file: "Media/Sunset.jpg",
       content_heading: null, fallback_label: "Sunset", preview_manifest: imageManifest,
     });
     inFeed("elements", picture);
@@ -1672,7 +1644,7 @@ describe("Element presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)"
 
   it("Elements shows a picture's text and author under its name (Д12, В5.3)", () => {
     const picture = element({
-      frontmatter_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
+      element_kind: "media", title: null, url: null, media_file: "Media/Sunset.jpg",
       content_heading: "Sunset", fallback_label: "Sunset", author: "@someone",
       preview_text: "Evening over the bay", preview_manifest: imageManifest,
     });
@@ -1685,7 +1657,7 @@ describe("Element presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)"
   /// A link whose page picture came from a source of one shape, with a
   /// preview artifact of another shape, or not measured yet.
   const pageLink = (source: [number, number], artifact: [number, number] | null) => element({
-    frontmatter_type: "link", title: "A page", url: "https://example.com/page",
+    element_kind: "link", title: "A page", url: "https://example.com/page",
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: "page.jpg",
       width: source[0], height: source[1],
@@ -1739,7 +1711,7 @@ describe("Element presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)"
 
   it("shows a picture without words of its own as its media alone, its file name nowhere (Е8)", () => {
     const picture = element({
-      frontmatter_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
+      element_kind: "media", title: null, url: null, media_file: "Media/Sunset.jpg",
       fallback_label: "Sunset", preview_manifest: imageManifest,
     });
     const { container } = inFeed("elements", picture);
@@ -1749,7 +1721,7 @@ describe("Element presentation in the feed (SPEC_FEED_DISPLAY.md, Д11 to Д13)"
 
   it("Media shows a post's picture alone: no title, no text, no author", () => {
     const post = element({
-      frontmatter_type: "article", title: "A post", url: null,
+      element_kind: "article", title: "A post", url: null,
       body: "Some words\n\n![](photo.jpg)", media_urls: "[\"photo.jpg\"]",
       author: "@someone", preview_manifest: imageManifest,
     });
@@ -1771,7 +1743,7 @@ describe("Element geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7
   /// A single-picture post from X or Instagram whose preview artifact is a
   /// 100×1000 strip: ten times taller than wide, far past the element's 1:2.
   const tallPost = (url: string, author: string | null = null) => element({
-    frontmatter_type: "article", element_kind: "article", title: null, url,
+    element_kind: "article", title: null, url,
     body: "![](tall.jpg)", media_urls: "[\"tall.jpg\"]", author,
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: "tall.jpg", width: 100, height: 1000,
@@ -1823,7 +1795,7 @@ describe("Element geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7
     ["Instagram", "https://instagram.com/p/1"],
   ])("shapes a single %s picture by the tile it paints, not by the poster in its preview (Д1.2)", (_network, url) => {
     const post = element({
-      frontmatter_type: "article", element_kind: "article", title: null, url,
+      element_kind: "article", title: null, url,
       thumbnail: "Media/post-poster.jpg",
       body: "![](Media/post-1.jpg)", media_urls: "[\"Media/post-1.jpg\"]",
       preview_manifest: JSON.stringify({
@@ -1853,7 +1825,7 @@ describe("Element geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7
   /// built from `thumbnail` at 1600×900, and whose one tile, from the body, is
   /// 800×1200.
   const oneMediaElement = (url: string, media: "picture" | "video") => element({
-    frontmatter_type: "article", element_kind: "article", title: null, url,
+    element_kind: "article", title: null, url,
     thumbnail: "Media/page-picture.jpg",
     body: media === "picture" ? "![](Media/body-1.jpg)" : "![](Media/body-1.mp4)",
     media_urls: media === "picture" ? "[\"Media/body-1.jpg\"]" : "[\"Media/body-1.mp4\"]",
@@ -1948,7 +1920,7 @@ describe("Element geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7
 
   it("names a Media element after its element, not only its actions (Г4.7)", () => {
     const post = element({
-      frontmatter_type: "article", element_kind: "article", title: "Harbour at dusk", url: null,
+      element_kind: "article", title: "Harbour at dusk", url: null,
       body: "Some words\n\n![](photo.jpg)", media_urls: "[\"photo.jpg\"]",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "test-element.jpg", width: 1280, height: 960,
@@ -1971,7 +1943,7 @@ describe("Element geometry, author and name (SPEC_AUDIT_FIXES.md, Г4.5 to Г4.7
 
   it("names a video element after its element, its media decorative (Г4.7)", () => {
     const video = element({
-      frontmatter_type: "video", title: null, url: null, media_file: "Media/Clip.mp4",
+      element_kind: "media", title: null, url: null, media_file: "Media/Clip.mp4",
       fallback_label: "Clip", preview_manifest: JSON.stringify({
         kind: "video_poster", primary_preview_path: "clip.jpg", width: null, height: null,
         preview_width: 640, preview_height: 360,
@@ -2221,12 +2193,12 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
   });
 
   const article = (manifest: string) => element({
-    frontmatter_type: "article", element_kind: "article", title: "A piece", url: null,
+    element_kind: "article", title: "A piece", url: null,
     body: "Short words\n\n![](photo.jpg)", media_urls: "[\"photo.jpg\"]",
     preview_text: "Short words", author: "Ann", preview_manifest: manifest,
   });
   const xPost = (manifest: string) => element({
-    frontmatter_type: "article", element_kind: "article", title: null,
+    element_kind: "article", title: null,
     url: "https://x.com/someone/status/1", body: "Hello there\n\n![](photo.jpg)",
     media_urls: "[\"photo.jpg\"]", preview_text: "Hello there", author: "@someone",
     preview_manifest: manifest,
@@ -2234,18 +2206,18 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
   /// A picture whose body opens with its own heading: the name `Elements` sets
   /// under it.
   const picture = () => element({
-    frontmatter_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
+    element_kind: "media", title: null, url: null, media_file: "Media/Sunset.jpg",
     content_heading: "Sunset", fallback_label: "Sunset", preview_manifest: imageManifest(640, 480),
   });
   const video = () => element({
-    frontmatter_type: "video", title: null, url: null, media_file: "Media/Clip.mp4",
+    element_kind: "media", title: null, url: null, media_file: "Media/Clip.mp4",
     fallback_label: "Clip", author: "@filmmaker", preview_manifest: videoManifest,
   });
   /// The same picture and video with no words of their own: media alone.
   const barePicture = () => ({ ...picture(), content_heading: null });
   const bareVideo = () => ({ ...video(), author: null });
   const pageLink = () => element({
-    frontmatter_type: "link", title: "A page", url: "https://example.com/page",
+    element_kind: "link", title: "A page", url: "https://example.com/page",
     preview_manifest: imageManifest(1200, 630),
   });
 
@@ -2351,7 +2323,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
 
   it.each([
     ["a link with a picture and a domain", () => element({
-      frontmatter_type: "link",
+      element_kind: "link",
       url: "https://example.com/page",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "link.jpg", width: 1600, height: 900,
@@ -2359,7 +2331,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
       }),
     })],
     ["a post with a picture and an author only", () => element({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: null,
      
       body: "![](photo.jpg)",
@@ -2369,7 +2341,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
       preview_manifest: imageManifest(800, 600),
     })],
     ["a text post without a title", () => element({
-      frontmatter_type: "article",
+      element_kind: "article",
       title: null,
      
       body: "Just a few words",
@@ -2505,11 +2477,11 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
   it("sets a text post 8px from the sides and 14px from both edges, letter to letter (Д25)", () => {
     const textOnly: LightElement[] = [
       element({
-        frontmatter_type: "article", element_kind: "article", title: "A piece", url: null,
+        element_kind: "article", title: "A piece", url: null,
         body: "Short words", preview_text: "Short words", author: "Ann",
       }),
       element({
-        frontmatter_type: "article", element_kind: "article", title: null,
+        element_kind: "article", title: null,
         url: "https://x.com/someone/status/2", body: "Hello there", preview_text: "Hello there",
         author: "@someone",
       }),
@@ -2577,18 +2549,18 @@ describe("Element titles differ from their text by color alone (01.10.2026)", ()
   };
 
   const article = element({
-    frontmatter_type: "article", element_kind: "article", title: "Article title",
+    element_kind: "article", title: "Article title",
     body: "Article text under the title.", preview_text: "Article text under the title.", url: null,
   });
   const pictureLink = element({
-    frontmatter_type: "link", title: "Linked page", url: "https://example.com/page",
+    element_kind: "link", title: "Linked page", url: "https://example.com/page",
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: "page.jpg", width: 1200, height: 630,
       preview_width: 600, preview_height: 315, tiles: [], overflow_count: 0,
     }),
   });
-  const bareLink = element({ frontmatter_type: "link", title: "Bare page", url: "https://bare.example.com" });
-  const file = element({ frontmatter_type: "file", title: null, content_heading: "Quarterly report", media_file: "report.pdf", url: null });
+  const bareLink = element({ element_kind: "link", title: "Bare page", url: "https://bare.example.com" });
+  const file = element({ element_kind: "media", title: null, content_heading: "Quarterly report", media_file: "report.pdf", url: null });
 
   it.each([
     ["an article element", article, "Article title", false],
@@ -2604,7 +2576,7 @@ describe("Element titles differ from their text by color alone (01.10.2026)", ()
 
   it("sets a picture's name in Elements like any other title", () => {
     const picture = element({
-      frontmatter_type: "image", title: null, url: null, media_file: "Media/Sunset.jpg",
+      element_kind: "media", title: null, url: null, media_file: "Media/Sunset.jpg",
       content_heading: "Sunset", fallback_label: "Sunset",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "test-element.jpg", width: 1280, height: 960,
@@ -2691,19 +2663,19 @@ describe("Element lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
     const reach = 8 + 24 - 6 + EDGE_VISUAL_GAP_PX;
     // Any element whose text part ends it: its last letters stand 14px above the
     // edge already, a post's and a link's alike.
-    expect(liftOf(element({ frontmatter_type: "article", body: "Some words" }))).toBe(reach - EDGE_VISUAL_GAP_PX);
+    expect(liftOf(element({ element_kind: "article", body: "Some words" }))).toBe(reach - EDGE_VISUAL_GAP_PX);
     expect(liftOf(element())).toBe(reach - EDGE_VISUAL_GAP_PX);
     // Media with no text under it ends at the edge: the whole reach, and so
     // does an element without content.
     expect(liftOf(element({
-      frontmatter_type: "article", title: null, body: "![](photo.jpg)",
+      element_kind: "article", title: null, body: "![](photo.jpg)",
       media_urls: "[\"photo.jpg\"]",
     }))).toBe(reach);
-    expect(liftOf(element({ frontmatter_type: "image", media_file: "photo.jpg" }))).toBe(reach);
-    expect(liftOf(element({ frontmatter_type: "file", media_file: "report.pdf", url: null }))).toBe(reach);
+    expect(liftOf(element({ element_kind: "media", media_file: "photo.jpg" }))).toBe(reach);
+    expect(liftOf(element({ element_kind: "media", media_file: "report.pdf", url: null }))).toBe(reach);
     // A picture whose text `Media` keeps for the lift rises by its caption's
     // height, which the caption sets.
-    const described = element({ frontmatter_type: "image", media_file: "photo.jpg", content_heading: "Sunset" });
+    const described = element({ element_kind: "media", media_file: "photo.jpg", content_heading: "Sunset" });
     const pictureMarkup = renderToStaticMarkup(
       <FeedShowContext.Provider value="media">
         <FeedElement element={described} vaultPath={VAULT} onClick={vi.fn()} {...menuProps} />
@@ -2720,7 +2692,7 @@ describe("Element lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
       preview_width: 800, preview_height: 400, is_video: false, is_video_poster: false,
     };
     const post = (overrides: Partial<LightElement>) => element({
-      frontmatter_type: "article", element_kind: "article", url: null, body: "Words\n\n![](Media/one.jpg)",
+      element_kind: "article", url: null, body: "Words\n\n![](Media/one.jpg)",
       preview_text: "Words of the post, long enough to run over two lines of a narrow element",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "post.jpg", width: 800, height: 400,
@@ -2778,7 +2750,7 @@ describe("Element lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
 
   it("moves the media window and its picture plane, and keeps the cloud badge outside them", () => {
     const { container } = render(
-      <FeedElement element={element({ frontmatter_type: "image", media_file: "photo.jpg" })} vaultPath={VAULT} onClick={vi.fn()} {...menuProps} />,
+      <FeedElement element={element({ element_kind: "media", media_file: "photo.jpg" })} vaultPath={VAULT} onClick={vi.fn()} {...menuProps} />,
     );
     const surface = container.querySelector("[data-element-graphic-surface]")!;
     const windowLayer = surface.querySelector(":scope > [data-element-media-clip] > [data-element-lift='window']");
@@ -2808,7 +2780,7 @@ describe("Element lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
 describe("an element with no picture", () => {
   it("has the frame clip and no picture layer", () => {
     const { container } = render(
-      <FeedElement element={element({ element_kind: "article", frontmatter_type: "article", title: "Note", body: "Words", preview_text: "Words", media_file: null, first_image: null })} vaultPath={VAULT} onClick={vi.fn()} />,
+      <FeedElement element={element({ element_kind: "article", title: "Note", body: "Words", preview_text: "Words", media_file: null, first_image: null })} vaultPath={VAULT} onClick={vi.fn()} />,
     );
     expect(container.querySelector("[data-feed-element-frame] > [data-element-frame-clip]")).not.toBeNull();
     expect(container.querySelector("[data-element-graphic-surface]")).toBeNull();
@@ -2994,7 +2966,7 @@ describe("a video slot keeps one compositing layer through the lift (SPEC_ELEMEN
     profile: "standard",
   });
   const videoElement = (feedPlayback: string | null) => element({
-    frontmatter_type: "video",
+    element_kind: "media",
     media_file: "demo.mp4",
     preview_manifest: VIDEO_MANIFEST,
     feed_playback: feedPlayback,
@@ -3020,7 +2992,7 @@ describe("a video slot keeps one compositing layer through the lift (SPEC_ELEMEN
 
   it("leaves a picture's slot without a layer of its own", () => {
     const { container } = render(
-      <FeedElement element={element({ frontmatter_type: "image", media_file: "photo.jpg", url: null })} vaultPath={VAULT} onClick={vi.fn()} />,
+      <FeedElement element={element({ element_kind: "media", media_file: "photo.jpg", url: null })} vaultPath={VAULT} onClick={vi.fn()} />,
     );
     expect(surfaceOf(container)).not.toHaveAttribute("data-element-video-layer");
   });
@@ -3055,17 +3027,17 @@ describe("Element previews show the feed element in its final hover state (SPEC_
     preview_width: 640, preview_height: 480, tiles: [], overflow_count: 0,
   });
   const picture = (overrides: Partial<LightElement> = {}) => element({
-    frontmatter_type: "image", url: null, title: null, media_file: "Media/Sunset.jpg",
+    element_kind: "media", url: null, title: null, media_file: "Media/Sunset.jpg",
     content_heading: "Sunset", display_title: "Sunset", fallback_label: "Sunset",
     preview_manifest: imageManifest("sunset.jpg"), collections: ["Art", "Web"], ...overrides,
   });
   const textPost = () => element({
-    frontmatter_type: "article", element_kind: "article", title: "A post", url: null,
+    element_kind: "article", title: "A post", url: null,
     body: "Words of the post.", preview_text: "Words of the post.", author: "Author",
     collections: ["Art"],
   });
   const mediaPost = () => element({
-    frontmatter_type: "article", element_kind: "article", title: "A post with media", url: null,
+    element_kind: "article", title: "A post with media", url: null,
     body: "Words\n\n![](Media/one.jpg)", preview_text: "Words", collections: ["Web"],
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: "post.jpg", width: 800, height: 600,
@@ -3077,7 +3049,7 @@ describe("Element previews show the feed element in its final hover state (SPEC_
     }),
   });
   const pictureLink = () => element({
-    frontmatter_type: "link", title: "Linked page", url: "https://example.com/page",
+    element_kind: "link", title: "Linked page", url: "https://example.com/page",
     preview_manifest: imageManifest("page.jpg"), collections: [],
   });
   const samples = [
@@ -3262,16 +3234,16 @@ describe("Media Only: no lift, the buttons alone answer the pointer (SPEC_FEED_D
     preview_width: 640, preview_height: 480, tiles: [], overflow_count: 0,
   });
   const picture = () => element({
-    frontmatter_type: "image", url: "https://example.com/sunset", title: null, media_file: "Media/Sunset.jpg",
+    element_kind: "media", url: "https://example.com/sunset", title: null, media_file: "Media/Sunset.jpg",
     content_heading: "Sunset", display_title: "Sunset", fallback_label: "Sunset",
     preview_text: "Evening over the bay", preview_manifest: imageManifest("sunset.jpg"), collections: ["Art"],
   });
   const textPost = () => element({
-    frontmatter_type: "article", element_kind: "article", title: "A post", url: null,
+    element_kind: "article", title: "A post", url: null,
     body: "Words of the post.", preview_text: "Words of the post.", author: "Author", collections: ["Art"],
   });
   const mediaPost = () => element({
-    frontmatter_type: "article", element_kind: "article", title: "A post with media", url: null,
+    element_kind: "article", title: "A post with media", url: null,
     body: "Words\n\n![](Media/one.jpg)", preview_text: "Words", collections: ["Web"],
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: "post.jpg", width: 800, height: 600,
@@ -3283,7 +3255,7 @@ describe("Media Only: no lift, the buttons alone answer the pointer (SPEC_FEED_D
     }),
   });
   const pictureLink = () => element({
-    frontmatter_type: "link", title: "Linked page", url: "https://example.com/page",
+    element_kind: "link", title: "Linked page", url: "https://example.com/page",
     preview_manifest: imageManifest("page.jpg"), collections: [],
   });
   const samples = [
@@ -3491,12 +3463,12 @@ describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_
   /// A picture the index knows, before any preview of it exists: the row
   /// carries no manifest and no flag, exactly like one whose file is gone.
   const freshPicture = (overrides: Partial<LightElement> = {}) => element({
-    frontmatter_type: "image", url: null, title: "Strategist Index Elements",
+    element_kind: "media", url: null, title: "Strategist Index Elements",
     media_file: "Media/Strategist Index Elements.jpg", preview_manifest: null, ...overrides,
   });
   /// A picture whose preview is measured but whose file is not there to paint.
   const measuredPicture = () => element({
-    frontmatter_type: "image", url: null, title: "Tall", media_file: "Media/Tall.jpg",
+    element_kind: "media", url: null, title: "Tall", media_file: "Media/Tall.jpg",
     preview_manifest: JSON.stringify({
       kind: "image", primary_preview_path: null, width: 1200, height: 1600,
       preview_width: 480, preview_height: 640, tiles: [], overflow_count: 0,
@@ -3549,6 +3521,27 @@ describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_
       }
     });
 
+    it("marks iCloud content and an unreadable preview in the search overlay's preview as in the feed (SPEC_SEARCH.md, «Строка результата»)", () => {
+      vi.useFakeTimers();
+      try {
+        const cloud = render(
+          <ReadOnlyElementPreview element={freshPicture({ content_in_cloud: true })} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" width={288} shadow="none" />,
+        );
+        expect(pendingFill(cloud.container)).not.toBeNull();
+        act(() => { vi.advanceTimersByTime(CLOUD_BADGE_DELAY_MS); });
+        expect(cloud.container.querySelector("[data-element-cloud-badge]")).toHaveAttribute("title", CLOUD_STATE_LABEL);
+        cloud.unmount();
+
+        const broken = render(
+          <ReadOnlyElementPreview element={freshPicture({ preview_unreadable: true })} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" width={288} shadow="none" />,
+        );
+        expect(broken.container.querySelector("[data-element-preview-unreadable]"))
+          .toHaveTextContent("Preview file can’t be read");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("paints the fill in exactly the box the named surface takes, the height the layout reserved", () => {
       const picture = measuredPicture();
       const pending = markupOf(picture, true).querySelector("[data-element-graphic-surface]");
@@ -3564,7 +3557,7 @@ describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_
     });
 
     it("turns a preview file that fails to load into the fill while the pass runs, and back into the name after it", () => {
-      const picture = element({ frontmatter_type: "image", url: null, title: "Sunset", media_file: "Media/Sunset.jpg" });
+      const picture = element({ element_kind: "media", url: null, title: "Sunset", media_file: "Media/Sunset.jpg" });
       const { container, rerender } = renderElement(picture, true);
       fireEvent.error(container.querySelector("img")!);
       expect(pendingFill(container)).not.toBeNull();
@@ -3579,7 +3572,7 @@ describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_
 
   describe("post media", () => {
     const oneImagePost = () => element({
-      frontmatter_type: "article", title: "A post", url: null, body: "Words\n\n![](Media/one.jpg)",
+      element_kind: "article", title: "A post", url: null, body: "Words\n\n![](Media/one.jpg)",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "post.jpg", width: 800, height: 600,
         preview_width: 800, preview_height: 600,
@@ -3622,7 +3615,7 @@ describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_
 
   describe("gallery tiles", () => {
     const gallery = () => element({
-      frontmatter_type: "article", title: "Gallery", url: null, body: "Three pictures",
+      element_kind: "article", title: "Gallery", url: null, body: "Three pictures",
       preview_manifest: JSON.stringify({
         kind: "composite", primary_preview_path: "gallery.jpg", width: 1, height: 1,
         tiles: ["a", "b", "c"].map((name) => ({
@@ -3665,7 +3658,7 @@ describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_
 
   describe("video poster", () => {
     const freshVideo = () => element({
-      frontmatter_type: "video", url: null, title: "Clip", media_file: "Media/clip.mp4", preview_manifest: null,
+      element_kind: "media", url: null, title: "Clip", media_file: "Media/clip.mp4", preview_manifest: null,
     });
 
     it("fills a video whose poster is being built, keeping its play badge and its envelope", () => {
@@ -3685,7 +3678,7 @@ describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_
 
     it("fills the slot once every poster candidate has failed during the pass", () => {
       const video = element({
-        frontmatter_type: "video", url: null, title: "Clip", media_file: "Media/clip.mp4",
+        element_kind: "media", url: null, title: "Clip", media_file: "Media/clip.mp4",
         preview_manifest: JSON.stringify({
           kind: "video_poster", primary_preview_path: "clip.jpg", width: 1280, height: 720,
           preview_width: 640, preview_height: 360,
@@ -3707,7 +3700,7 @@ describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_
 
   describe("link thumbnail", () => {
     const pageLink = () => element({
-      frontmatter_type: "link", title: "A page", url: "https://example.com/page",
+      element_kind: "link", title: "A page", url: "https://example.com/page",
       preview_manifest: JSON.stringify({
         kind: "image", primary_preview_path: "page.jpg", width: 1200, height: 630,
         preview_width: 600, preview_height: 315,
@@ -3739,7 +3732,7 @@ describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_
     });
 
     it("stays compact without a manifest even during the pass: the layout reserved no slot", () => {
-      const link = element({ frontmatter_type: "link", title: "Bare page", url: "https://example.com/bare" });
+      const link = element({ element_kind: "link", title: "Bare page", url: "https://example.com/bare" });
       const { container } = renderElement(link, true);
       expect(container.querySelector("[data-element-graphic-surface]")).toBeNull();
       expect(computeElementHeight(link, COLUMN, null)).toBe(ELEMENT_HOVER_ACTION_MIN_HEIGHT);

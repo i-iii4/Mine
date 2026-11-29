@@ -132,10 +132,10 @@ function element(id: number, variant = 0): LightElement {
   const text = Array.from({ length: 4 + ((id * 7 + variant * 5) % 40) }, (_, word) => `word${(id + word) % 13}`).join(" ");
   const base = { id, slug: `element-${id}`, saved_at: "2026-01-01T00:00:00Z" };
   if (kind === 0) {
-    return lightElement({ ...base, frontmatter_type: "image", element_kind: "media", media_file: `file-${id}.jpg`, width: 1600, height: 1200, preview_manifest: variant % 3 === 2 ? null : manifest });
+    return lightElement({ ...base, element_kind: "media", media_file: `file-${id}.jpg`, width: 1600, height: 1200, preview_manifest: variant % 3 === 2 ? null : manifest });
   }
   if (kind === 1) {
-    return lightElement({ ...base, frontmatter_type: "link", element_kind: "link", title: `Title ${id} ${"more ".repeat(variant % 4)}`, url: `https://example.test/${id}`, preview_text: text, preview_manifest: manifest });
+    return lightElement({ ...base, element_kind: "link", title: `Title ${id} ${"more ".repeat(variant % 4)}`, url: `https://example.test/${id}`, preview_text: text, preview_manifest: manifest });
   }
   if (kind === 2) {
     return lightElement({ ...base, title: `Article ${id}`, author: variant % 2 === 0 ? "Author" : null, body: text, preview_text: text });

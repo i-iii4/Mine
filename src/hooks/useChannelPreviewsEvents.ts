@@ -190,8 +190,8 @@ export function useChannelPreviewsEvents({ thumbsRootPath, revisionOwner }: Opti
     const runRecoveryRefresh = (event: Event) => {
       if (!thumbsRootPathRef.current) return;
       // The window taking the keyboard back from the element menu's panel is no
-      // return to the app (DESIGN_SYSTEM.md, «Меню элемента в отдельном
-      // окне: проба»).
+      // return to the app (DESIGN_SYSTEM.md, «Меню в отдельном
+      // окне»).
       if (event.type === "focus" && focusReturnsFromMenuPanel()) return;
       if (document.visibilityState !== "visible") return;
       const now = Date.now();

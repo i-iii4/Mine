@@ -109,21 +109,13 @@ export function getRuntimeElementKind(element: LayoutElement): LightElement["ele
   ) {
     return maybeKind;
   }
-  if (element.frontmatter_type === "channel") {
-    return "channel";
-  }
   if (element.body.trim()) {
     return "article";
   }
-  if (
-    element.media_file
-    || element.frontmatter_type === "image"
-    || element.frontmatter_type === "video"
-    || element.frontmatter_type === "file"
-  ) {
+  if (element.media_file) {
     return "media";
   }
-  return element.url || element.frontmatter_type === "link" ? "link" : "article";
+  return element.url ? "link" : "article";
 }
 
 /// The steps of `stripMarkdown`, in order, each a global replace.

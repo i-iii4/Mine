@@ -21,7 +21,6 @@ use crate::domain::vault::{ThumbLevel, VaultLayout};
 use crate::storage::media_dimensions::PreviewDimensions;
 use crate::storage::preview_plan::{
     self, media_ext_lower, PreviewMediaKind, ResolvedPreviewMedia, MICRO_PREVIEW_IMAGE_LIMIT,
-    PREVIEW_TILE_LIMIT,
 };
 pub use crate::storage::preview_plan::{is_image_ext, is_video_ext};
 use crate::storage::{files, media_refs};
@@ -41,7 +40,7 @@ const JPEG_QUALITY: u8 = 85;
 /// JPEG/PNG behind if both call sites race to regenerate the same slug.
 ///
 /// Used by every path that produces a file of the preview cache: the
-/// generators here (single-image, composite, text, video) and, through
+/// generators here (single-image, text, video) and, through
 /// [`write_preview_bytes`], the pictures the browser decodes and the tile
 /// copied from a primary preview.
 ///
@@ -439,7 +438,7 @@ pub fn is_thumb_fresh_with_resolver(
     // state back and forth as it offloads cold files and rehydrates
     // them on access. An element whose inline images are offloaded when
     // the sweep checks freshness, then rehydrated a millisecond later
-    // when `generate_for_element` runs, produces a composite JPEG that
+    // when `generate_for_element` runs, produces a JPEG that
     // the next sweep reads back as "format mismatch" — a thrash loop
     // that touches the same slug every focus event without delivering
     // a different thumb.
@@ -820,24 +819,131 @@ fn png_crc(bytes: &[u8]) -> u32 {
     !crc
 }
 
+// ─── Decode limits ──────────────────────────────────────────────────────────
+
+/// Memory one decode may take, in bytes (SPEC_THUMBNAILS.md, П11). The
+/// budget `image` 0.25 itself defaults to, set explicitly ([`decode_limits`])
+/// so the limits below do not hang on a default that may change.
+const DECODE_ALLOC_LIMIT: u64 = 512 * 1024 * 1024;
+
+/// The widest pixel among the formats Rust decodes ([`is_rust_decodable`]):
+/// a 16-bit PNG with alpha, four channels of two bytes.
+const WIDEST_DECODED_PIXEL_BYTES: u64 = 8;
+
+/// Most pixels a picture Rust decodes may have: 8192 × 8192. Any picture
+/// within it fits the decode budget whatever its pixel format, so a picture is
+/// turned away by its header and never by a decoder halfway in (П11).
+pub const MAX_DECODE_PIXELS: u64 = DECODE_ALLOC_LIMIT / WIDEST_DECODED_PIXEL_BYTES;
+
+/// Largest picture file Rust decodes. `image`'s JPEG decoder reads the whole
+/// file into memory before its header, so the file is part of the same
+/// budget (П11).
+pub const MAX_DECODE_FILE_BYTES: u64 = DECODE_ALLOC_LIMIT;
+
+const _: () = assert!(MAX_DECODE_PIXELS == 8192 * 8192);
+
+/// Why Rust does not decode a picture: it is over one of the limits read
+/// before decoding (SPEC_THUMBNAILS.md, П11). The browser builds such a
+/// picture instead.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum DecodeLimitError {
+    #[error("picture file is {bytes} bytes, over the {MAX_DECODE_FILE_BYTES}-byte decode limit: {path}")]
+    FileTooLarge { path: std::path::PathBuf, bytes: u64 },
+    #[error("picture is {width}×{height}, over the {MAX_DECODE_PIXELS}-pixel decode limit: {path}")]
+    TooManyPixels {
+        path: std::path::PathBuf,
+        width: u32,
+        height: u32,
+    },
+}
+
+/// Whether the picture at `path` is over a decode limit, read from its file
+/// size and its header, never by decoding it. A picture whose header gives no
+/// size is not turned away here: its decoder refuses it within
+/// [`decode_limits`].
+pub fn decode_limit_breach(path: &Path) -> Option<DecodeLimitError> {
+    let bytes = std::fs::metadata(path).ok()?.len();
+    if bytes > MAX_DECODE_FILE_BYTES {
+        return Some(DecodeLimitError::FileTooLarge {
+            path: path.to_path_buf(),
+            bytes,
+        });
+    }
+    let (width, height) = crate::storage::media_dimensions::extract_image_dimensions(path)?;
+    (u64::from(width) * u64::from(height) > MAX_DECODE_PIXELS).then(|| {
+        DecodeLimitError::TooManyPixels {
+            path: path.to_path_buf(),
+            width,
+            height,
+        }
+    })
+}
+
+/// The limits every decode of a space picture runs under: the decode budget
+/// and nothing else, the pixel limit having been checked from the header.
+fn decode_limits() -> image::Limits {
+    let mut limits = image::Limits::no_limits();
+    limits.max_alloc = Some(DECODE_ALLOC_LIMIT);
+    limits
+}
+
+/// A PNG whose header claims `width × height` while it holds one pixel: a
+/// picture of any size without the memory to make one.
+#[cfg(test)]
+pub(crate) fn png_claiming(width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    image::RgbImage::from_pixel(1, 1, image::Rgb([200, 100, 50]))
+        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .expect("encode a one-pixel PNG");
+    // The header chunk: its type at 12..16, width and height at 16..24, its
+    // CRC over type and data at 29..33.
+    bytes[16..20].copy_from_slice(&width.to_be_bytes());
+    bytes[20..24].copy_from_slice(&height.to_be_bytes());
+    let crc = png_crc(&bytes[12..29]);
+    bytes[29..33].copy_from_slice(&crc.to_be_bytes());
+    bytes
+}
+
+/// A JPEG whose frame header claims `width × height` while its scan is 16×8.
+#[cfg(test)]
+pub(crate) fn jpeg_claiming(width: u16, height: u16) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    image::RgbImage::from_pixel(16, 8, image::Rgb([200, 100, 50]))
+        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+        .expect("encode a small JPEG");
+    // The baseline frame header: marker FF C0, length, precision, then
+    // height and width.
+    let frame = bytes
+        .windows(2)
+        .position(|pair| pair == [0xFF, 0xC0])
+        .expect("the encoder writes a baseline frame header");
+    bytes[frame + 5..frame + 7].copy_from_slice(&height.to_be_bytes());
+    bytes[frame + 7..frame + 9].copy_from_slice(&width.to_be_bytes());
+    bytes
+}
+
 // ─── Public API ─────────────────────────────────────────────────────────────
 
 /// A reader of the picture at `source`, a file of the space, with its format
-/// guessed from its bytes. Opened through the one door of reads of space
-/// files (`cloud_files::open`): a picture whose contents iCloud refuses to
-/// bring down fails here with that refusal in its error chain
+/// guessed from its bytes and the decode budget set. Opened through the one
+/// door of reads of space files (`cloud_files::open`): a picture whose contents
+/// iCloud refuses to bring down fails here with that refusal in its error chain
 /// (`cloud_files::is_refusal`).
 fn open_source_image(source: &Path) -> Result<image::ImageReader<std::io::BufReader<std::fs::File>>> {
     let file = crate::storage::cloud_files::open(source)
         .with_context(|| format!("failed to open image: {}", source.display()))?;
-    image::ImageReader::new(std::io::BufReader::new(file))
+    let mut reader = image::ImageReader::new(std::io::BufReader::new(file))
         .with_guessed_format()
-        .with_context(|| format!("failed to read image header: {}", source.display()))
+        .with_context(|| format!("failed to read image header: {}", source.display()))?;
+    reader.limits(decode_limits());
+    Ok(reader)
 }
 
 /// Generate a thumbnail from a source image.
 ///
 /// - Reads source image (JPEG, PNG, WebP, GIF)
+/// - Refuses a picture over a decode limit with [`DecodeLimitError`] before
+///   decoding it (SPEC_THUMBNAILS.md, rule П11)
 /// - Resizes with aspect ratio preserved: max side = `max_size`
 /// - If image is smaller than max_size, saves as-is (no upscaling)
 /// - Saves as PNG when the source actually uses alpha, JPEG (quality 85)
@@ -849,6 +955,9 @@ pub fn generate_thumbnail(source: &Path, dest: &Path, max_size: u32) -> Result<P
     // PNGs written as `<slug>.jpg`, and `image::open` picks its decoder by
     // extension — it handed those files to the JPEG decoder and failed, which
     // is why 38 elements had no levels and drew as dark squares.
+    if let Some(breach) = decode_limit_breach(source) {
+        return Err(breach.into());
+    }
     let img = open_source_image(source)?
         .decode()
         .with_context(|| format!("failed to decode image: {}", source.display()))?;
@@ -905,91 +1014,6 @@ fn has_transparency(img: &DynamicImage) -> bool {
         return false;
     }
     img.to_rgba8().pixels().any(|p| p.0[3] < u8::MAX)
-}
-
-fn composite_layout_slots(count: usize, size: u32) -> Vec<(u32, u32, u32, u32)> {
-    match count {
-        0 => Vec::new(),
-        1 => vec![(0, 0, size, size)],
-        2 => {
-            let left = size / 2;
-            vec![(0, 0, left, size), (left, 0, size - left, size)]
-        }
-        3 => {
-            let left = size / 2;
-            let right = size - left;
-            let top = size / 2;
-            vec![
-                (0, 0, left, size),
-                (left, 0, right, top),
-                (left, top, right, size - top),
-            ]
-        }
-        _ => {
-            let left = size / 2;
-            let top = size / 2;
-            vec![
-                (0, 0, left, top),
-                (left, 0, size - left, top),
-                (0, top, left, size - top),
-                (left, top, size - left, size - top),
-            ]
-        }
-    }
-}
-
-pub fn generate_composite_thumbnail(
-    sources: &[std::path::PathBuf],
-    dest: &Path,
-    max_size: u32,
-) -> Result<PreviewDimensions> {
-    let tile_count = sources.len().min(PREVIEW_TILE_LIMIT);
-    anyhow::ensure!(
-        tile_count >= 2,
-        "composite thumbnail needs at least two source images"
-    );
-
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create directory: {}", parent.display()))?;
-    }
-
-    let mut canvas = RgbaImage::from_pixel(max_size, max_size, Rgba([24, 24, 27, 255]));
-    for (source, (x, y, width, height)) in sources
-        .iter()
-        .take(tile_count)
-        .zip(composite_layout_slots(tile_count, max_size).into_iter())
-    {
-        let img = open_source_image(source)?.decode().with_context(|| {
-            format!(
-                "failed to open composite source image: {}",
-                source.display()
-            )
-        })?;
-        let tile = img
-            .resize_to_fill(
-                width.max(1),
-                height.max(1),
-                image::imageops::FilterType::Lanczos3,
-            )
-            .to_rgba8();
-        image::imageops::overlay(&mut canvas, &tile, i64::from(x), i64::from(y));
-    }
-
-    let rgb = DynamicImage::ImageRgba8(canvas).to_rgb8();
-
-    write_thumb_atomically(dest, |writer| {
-        let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(writer, JPEG_QUALITY);
-        rgb.write_with_encoder(encoder)
-            .with_context(|| format!("failed to encode composite thumbnail: {}", dest.display()))
-    })?;
-
-    PreviewDimensions::new(max_size, max_size).with_context(|| {
-        format!(
-            "composite thumbnail has a zero dimension: {}",
-            dest.display()
-        )
-    })
 }
 
 // ─── Text thumbnail ─────────────────────────────────────────────────────────
@@ -1420,11 +1444,17 @@ fn ext_lower(path_str: &str) -> String {
 /// Treating every WebP as undecodable once sent them all through the browser
 /// path, where gallery tiles then hit the poster-name guard and were never
 /// written at all.
+///
+/// A picture over a decode limit ([`decode_limit_breach`]) is not decodable
+/// either, whatever its format (SPEC_THUMBNAILS.md, П11): the browser builds
+/// it, as it builds an AVIF. Before 29.11.2026 such a picture counted as
+/// Rust's, so its decode was tried again on every change of its source and
+/// failed inside `image`, and nobody rebuilt its outdated preview.
 pub fn is_rust_decodable(path: &std::path::Path) -> bool {
     matches!(
         files::image_type(path),
         Some(ImageType::Jpeg | ImageType::Png | ImageType::Gif | ImageType::WebP)
-    )
+    ) && decode_limit_breach(path).is_none()
 }
 
 /// Outcome of `generate_for_element` — which source pipeline produced the thumb.
@@ -1433,10 +1463,6 @@ pub fn is_rust_decodable(path: &std::path::Path) -> bool {
 pub enum ThumbSource {
     /// Resized from a raster image file (JPEG/PNG/GIF/etc).
     Image,
-    /// Composited from multiple embedded images into a single JPEG preview.
-    /// Used by the composite helper/tests; micro-preview generation intentionally
-    /// stays on a single representative media file.
-    Composite,
     /// Extracted first visible frame from an H.264 MP4.
     Video,
     /// Baked from article title + body when no usable media was found,
@@ -3052,6 +3078,91 @@ mod tests {
         let tiny = dir.path().join("tiny.bin");
         std::fs::write(&tiny, b"abc").unwrap();
         assert!(!is_rust_decodable(&tiny));
+    }
+
+    // ─── Decode limits (SPEC_THUMBNAILS.md, П11) ───────────────────────────
+
+    /// A picture one pixel past 8192 × 8192 is the browser's, as an AVIF is:
+    /// Rust neither claims it nor decodes it, and its outdated preview waits
+    /// for the browser. Before the limit Rust claimed it and decoded it under
+    /// `image`'s default budget alone.
+    #[test]
+    fn a_picture_over_the_pixel_limit_is_left_to_the_browser() {
+        let dir = tempfile::tempdir().unwrap();
+        let huge = dir.path().join("huge.png");
+        std::fs::write(&huge, png_claiming(8192, 8193)).unwrap();
+
+        assert!(!is_rust_decodable(&huge));
+        assert!(browser_rebuilds(&huge, PreviewMediaKind::Image));
+        let refusal = generate_thumbnail(&huge, &dir.path().join("huge.jpg"), DEFAULT_MAX_SIZE)
+            .expect_err("a picture over the limit is not decoded");
+        assert_eq!(
+            refusal.downcast_ref::<DecodeLimitError>(),
+            Some(&DecodeLimitError::TooManyPixels {
+                path: huge.clone(),
+                width: 8192,
+                height: 8193,
+            })
+        );
+        assert!(!dir.path().join("huge.jpg").exists(), "nothing was written");
+    }
+
+    /// The size the user's largest picture has (18086 × 14324, 259 Mp) read
+    /// from a JPEG header: past the 16 384 side the JPEG reader stops at by
+    /// default, and far past the pixel limit.
+    #[test]
+    fn a_jpeg_over_the_pixel_limit_is_left_to_the_browser() {
+        let dir = tempfile::tempdir().unwrap();
+        let roses = dir.path().join("roses.jpg");
+        std::fs::write(&roses, jpeg_claiming(18086, 14324)).unwrap();
+
+        assert_eq!(
+            crate::storage::media_dimensions::extract_image_dimensions(&roses),
+            Some((18086, 14324))
+        );
+        assert!(!is_rust_decodable(&roses));
+        assert!(browser_rebuilds(&roses, PreviewMediaKind::Image));
+    }
+
+    /// A picture file past 512 MiB is not read into memory to be decoded,
+    /// however few pixels its header claims. The file is sparse: it takes no
+    /// room on disk.
+    #[test]
+    fn a_picture_file_over_the_byte_limit_is_left_to_the_browser() {
+        let dir = tempfile::tempdir().unwrap();
+        let padded = dir.path().join("padded.png");
+        std::fs::write(&padded, png_claiming(1, 1)).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&padded)
+            .unwrap()
+            .set_len(MAX_DECODE_FILE_BYTES + 1)
+            .unwrap();
+
+        assert!(!is_rust_decodable(&padded));
+        let refusal = generate_thumbnail(&padded, &dir.path().join("padded.jpg"), DEFAULT_MAX_SIZE)
+            .expect_err("a file over the limit is not decoded");
+        assert_eq!(
+            refusal.downcast_ref::<DecodeLimitError>(),
+            Some(&DecodeLimitError::FileTooLarge {
+                path: padded.clone(),
+                bytes: MAX_DECODE_FILE_BYTES + 1,
+            })
+        );
+    }
+
+    /// The limit itself is Rust's: 8192 × 8192 exactly stays decodable.
+    #[test]
+    fn a_picture_at_the_pixel_limit_stays_with_rust() {
+        let dir = tempfile::tempdir().unwrap();
+        let square = dir.path().join("square.png");
+        std::fs::write(&square, png_claiming(8192, 8192)).unwrap();
+        let tall = dir.path().join("tall.jpg");
+        std::fs::write(&tall, jpeg_claiming(4096, 16384)).unwrap();
+
+        assert!(is_rust_decodable(&square));
+        assert!(is_rust_decodable(&tall));
+        assert_eq!(decode_limit_breach(&square), None);
     }
 
     #[test]

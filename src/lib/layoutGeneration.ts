@@ -59,7 +59,6 @@ export function buildElementLayoutSignature(element: LightElement): ElementLayou
   // and the row's text is then read once for the signature and the measure.
   return [
     `id=${element.id}`,
-    `type=${element.frontmatter_type}`,
     `kind=${element.element_kind}`,
     `text=${elementTextIdentity(element).textHash}`,
     `author=${element.author ?? ""}`,

@@ -30,7 +30,6 @@ const BODY = elementOpenArticle(ARTICLE_BYTES);
 const SHARED = {
   id: 1,
   slug: SLUG,
-  frontmatter_type: "article",
   element_kind: "article",
   title: null,
   content_heading: null,

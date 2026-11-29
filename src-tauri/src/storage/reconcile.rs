@@ -184,6 +184,9 @@ struct PreparedSource {
     /// The page's own `saved_at` and `position` for the order of
     /// collections (SPEC_COLLECTION_ORDER.md, КП11).
     order_facts: index::PageOrderFacts,
+    /// The media of an element, read with the note: the write of the pass
+    /// does not read files (SPEC_STORAGE.md, «Прагмы»).
+    media: Option<index::UpsertMedia>,
 }
 
 /// What a pass does with a note it must read whose contents iCloud keeps
@@ -932,7 +935,9 @@ pub fn reread_notes_naming(
         return Ok(outcome);
     }
 
-    let tx = conn.unchecked_transaction()?;
+    // A collection page is projected by reading the index first: the write
+    // lock is taken before that read (SPEC_STORAGE.md, «Прагмы»).
+    let tx = db::write_transaction(conn)?;
     let mut committed_sources = Vec::with_capacity(prepared.len());
     for source in prepared {
         match apply_prepared_source(&tx, &source, &mut media_resolver) {
@@ -1230,9 +1235,10 @@ fn reconcile_source_pass(
     // The index is not ready from its first write until the check after the
     // pass (SPEC_STORAGE.md, «Готовность пересборки»).
     readiness.lower().map_err(ReconcileError::State)?;
-    let tx = conn
-        .unchecked_transaction()
-        .map_err(|error| ReconcileError::Commit(error.into()))?;
+    // The pass reads the index before its first write (a moved collection,
+    // a collection page): the write lock is taken before that read
+    // (SPEC_STORAGE.md, «Прагмы»).
+    let tx = db::write_transaction(conn).map_err(|error| ReconcileError::Commit(error.into()))?;
     let mut upserted = Vec::with_capacity(prepared.len());
     let mut dependency_changed_slugs = Vec::new();
     let mut database_writes = 0usize;
@@ -1448,6 +1454,48 @@ pub fn project_source_path(conn: &Connection, vault: &VaultLayout, path: &Path) 
     Ok(source.element)
 }
 
+/// Index each of `paths` as it is on disk now, in one write transaction of
+/// the index: a note there is projected as [`project_source_path`] projects
+/// it, a note gone loses its projection ([`remove_source_projection`]).
+///
+/// The notes are read before the transaction begins, so the write lock is
+/// not held while files are read; the transaction takes the lock before its
+/// first read of the index (SPEC_STORAGE.md, «Прагмы»).
+pub fn project_paths_from_disk(conn: &Connection, vault: &VaultLayout, paths: &[PathBuf]) -> Result<()> {
+    enum Projection {
+        Present(Box<PreparedSource>),
+        Gone(String),
+    }
+    let mut media_resolver = media_refs::MediaResolver::new(vault);
+    let mut projections = Vec::with_capacity(paths.len());
+    for path in paths {
+        if path.is_file() {
+            let markdown_stamp = FileStamp::read(path)
+                .with_context(|| format!("read source metadata for {}", path.display()))?;
+            let source = prepare_source(vault, path, markdown_stamp, false, &mut media_resolver)
+                .map_err(|error| anyhow::anyhow!("prepare source {}: {}", path.display(), error.message))?;
+            projections.push(Projection::Present(Box::new(source)));
+        } else {
+            projections.push(Projection::Gone(vault.slug_for_path(path)?));
+        }
+    }
+    // A note gone may leave a collection of its name; whether its page is
+    // still there is found by a walk of the space, made here, before the
+    // write (SPEC_STORAGE.md, «Прагмы»).
+    if projections.iter().any(|projection| matches!(projection, Projection::Gone(_))) {
+        media_resolver.link_index();
+    }
+    let transaction = db::write_transaction(conn)?;
+    for projection in &projections {
+        match projection {
+            Projection::Present(source) => apply_prepared_source(&transaction, source, &mut media_resolver)?,
+            Projection::Gone(slug) => remove_source_projection_with(&transaction, &mut media_resolver, slug)?,
+        }
+    }
+    transaction.commit()?;
+    Ok(())
+}
+
 /// Record, in the source stamp of an indexed element, the dependencies the
 /// current parse of its indexed text names, after a migration derived the
 /// element again from that text (`index::backfill_media_index`;
@@ -1543,8 +1591,19 @@ fn remove_channel_if_orphaned(
 ///
 /// This is nestable inside a larger source mutation transaction.
 pub fn remove_source_projection(conn: &Connection, vault: &VaultLayout, slug: &str) -> Result<()> {
+    remove_source_projection_with(conn, &mut media_refs::MediaResolver::new(vault), slug)
+}
+
+/// [`remove_source_projection`] resolving collection pages through
+/// `media_resolver`, whose walk of the space a caller can make before its
+/// write transaction.
+fn remove_source_projection_with(
+    conn: &Connection,
+    media_resolver: &mut media_refs::MediaResolver<'_>,
+    slug: &str,
+) -> Result<()> {
     index::remove_element(conn, slug).with_context(|| format!("remove stale element {slug}"))?;
-    remove_channel_if_orphaned(conn, &mut media_refs::MediaResolver::new(vault), slug)
+    remove_channel_if_orphaned(conn, media_resolver, slug)
         .with_context(|| format!("remove stale channel {slug}"))?;
     conn.execute("DELETE FROM source_index_state WHERE slug = ?1", [slug])
         .with_context(|| format!("remove stale source state {slug}"))?;
@@ -1585,6 +1644,8 @@ fn prepare_source(
     } else {
         SourceKind::Element
     };
+    let media = (kind == SourceKind::Element)
+        .then(|| index::UpsertMedia::read(&element, Some(media_resolver)));
     Ok(PreparedSource {
         path: path.to_string_lossy().into_owned(),
         slug,
@@ -1595,6 +1656,7 @@ fn prepare_source(
         stamp,
         dependency_changed,
         order_facts,
+        media,
     })
 }
 
@@ -1608,18 +1670,23 @@ fn apply_prepared_source(
     source: &PreparedSource,
     media_resolver: &mut media_refs::MediaResolver<'_>,
 ) -> Result<()> {
-    conn.execute_batch("SAVEPOINT reconcile_source")
-        .context("begin source reconciliation savepoint")?;
-    let result = (|| -> Result<()> {
+    // A note projected outside a transaction (the watcher's) is a write of
+    // its own; inside a pass it is a savepoint of the pass's transaction.
+    db::in_write_scope(conn, "reconcile_source", || {
         match source.kind {
             SourceKind::Element => {
                 index::remove_channel(conn, &source.slug).with_context(|| {
                     format!("remove stale channel projection for {}", source.slug)
                 })?;
-                index::upsert_element_with_resolver(
+                let media = source
+                    .media
+                    .clone()
+                    .unwrap_or_else(|| index::UpsertMedia::read(&source.element, Some(media_resolver)));
+                index::upsert_element_with_media(
                     conn,
                     &source.element,
-                    media_resolver,
+                    Some(media_resolver.vault().root()),
+                    media,
                     Some(&source.origin),
                     source.index_warning.as_deref(),
                 )
@@ -1638,18 +1705,7 @@ fn apply_prepared_source(
         write_source_state(conn, &source.slug, source.kind, &source.stamp)
             .with_context(|| format!("write source state for {}", source.slug))?;
         Ok(())
-    })();
-
-    match result {
-        Ok(()) => conn
-            .execute_batch("RELEASE SAVEPOINT reconcile_source")
-            .context("release source reconciliation savepoint"),
-        Err(error) => {
-            let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT reconcile_source");
-            let _ = conn.execute_batch("RELEASE SAVEPOINT reconcile_source");
-            Err(error)
-        }
-    }
+    })
 }
 
 fn collect_dependency_paths(
@@ -1904,6 +1960,170 @@ mod tests {
         let vault = VaultLayout::new(dir.path().to_path_buf());
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         (dir, vault, conn)
+    }
+
+    fn write_collection_page(vault: &VaultLayout, name: &str, body: &str) -> PathBuf {
+        for folder in ["Elements", "Media", "Collections"] {
+            std::fs::create_dir_all(vault.root().join(folder)).unwrap();
+        }
+        let path = vault.root().join(format!("Collections/{name}.md"));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, format!("---\ntype: channel\nsaved_at: 2026-07-10T00:00:00Z\n---\n{body}")).unwrap();
+        path
+    }
+
+    /// SPEC_STORAGE.md, «Прагмы»: every write of a pass into the index waits
+    /// for another writer of it. A collection page is projected by reading
+    /// the index first, and the transactions that began with `BEGIN` were
+    /// refused at their first write, `database is locked`.
+    #[test]
+    fn a_pass_waits_for_another_writer_of_the_index() {
+        let (_dir, vault, conn) = setup();
+        write_note(&vault, "Note", "body");
+        reconcile_vault(&conn, &vault).unwrap();
+        write_collection_page(&vault, "Board", "");
+        // A lowered readiness flag is the pass's first write, and a write
+        // outside a transaction always waited: it is not what this shows.
+        db::set_index_ready(&conn, false).unwrap();
+
+        let pass = db::busy_index::while_another_connection_writes(
+            &conn,
+            &vault.index_db_path(),
+            db::busy_index::ANOTHER_WRITE,
+            || reconcile_vault(&conn, &vault),
+        );
+
+        let report = pass.unwrap();
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert!(index::list_channels(&conn).unwrap().iter().any(|channel| channel.tag == "Board"));
+    }
+
+    /// SPEC_STORAGE.md, «Прагмы»: a pass reads the media of its notes before
+    /// its transaction, so another writer of the index does not wait while a
+    /// picture is read. The size of every picture a note names was read
+    /// inside the transaction, after its first write.
+    #[test]
+    fn a_pass_holds_no_write_while_it_reads_a_picture() {
+        use crate::storage::cloud_files::test_seam;
+        let (_dir, vault, conn) = setup();
+        write_note(&vault, "Before", "body");
+        reconcile_vault(&conn, &vault).unwrap();
+        let picture = vault.root().join("picture.png");
+        image::RgbImage::from_pixel(40, 20, image::Rgb([200, 30, 30])).save(&picture).unwrap();
+        write_note(&vault, "Note", "![[picture.png]]");
+        db::set_index_ready(&conn, false).unwrap();
+        let other = db::open_or_create(&vault.index_db_path()).unwrap();
+        other.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let hold = test_seam::hold_reads_of(&picture);
+
+        let pass = std::thread::spawn({
+            let vault = vault.clone();
+            move || {
+                let conn = db::open_or_create(&vault.index_db_path()).unwrap();
+                reconcile_vault(&conn, &vault).map(|report| report.errors)
+            }
+        });
+        assert!(hold.reached_within(Duration::from_secs(10)), "the pass reads the picture");
+        let written = other.execute_batch(db::busy_index::ANOTHER_WRITE);
+        drop(hold);
+
+        assert!(written.is_ok(), "another writer waited for a picture to be read: {written:?}");
+        let errors = pass.join().unwrap().unwrap();
+        assert!(errors.is_empty(), "{errors:?}");
+        let note = index::get_element(&conn, "Note").unwrap().unwrap();
+        assert!(note.media_dimensions.as_deref().is_some_and(|dimensions| dimensions.contains("40")), "{:?}", note.media_dimensions);
+    }
+
+    /// The same for the pass that reads again the notes naming a file that
+    /// changed (`reread_notes_naming`).
+    #[test]
+    fn rereading_the_notes_naming_a_file_waits_for_another_writer() {
+        let (_dir, vault, conn) = setup();
+        std::fs::create_dir_all(vault.root().join("Media")).unwrap();
+        write_collection_page(&vault, "Board", "![[picture.jpg]]");
+        reconcile_vault(&conn, &vault).unwrap();
+        let landed = vault.root().join("Media/picture.jpg");
+        std::fs::write(&landed, b"the picture").unwrap();
+
+        let reread = db::busy_index::while_another_connection_writes(
+            &conn,
+            &vault.index_db_path(),
+            db::busy_index::ANOTHER_WRITE,
+            || reread_notes_naming(&conn, &vault, &[landed.clone()], &BTreeSet::new()),
+        );
+
+        let reread = reread.unwrap();
+        assert_eq!(reread.reread, ["Collections/Board"], "{:?}", reread.errors);
+        assert!(reread.errors.is_empty(), "{:?}", reread.errors);
+    }
+
+    /// The same for one note projected outside a transaction, as the watcher
+    /// projects a note that changed (`project_source_path`).
+    #[test]
+    fn projecting_a_note_of_its_own_waits_for_another_writer() {
+        let (_dir, vault, conn) = setup();
+        let page = write_collection_page(&vault, "Board", "");
+
+        let projected = db::busy_index::while_another_connection_writes(
+            &conn,
+            &vault.index_db_path(),
+            db::busy_index::ANOTHER_WRITE,
+            || project_source_path(&conn, &vault, &page),
+        );
+
+        assert!(projected.is_ok(), "{:?}", projected.err());
+        assert!(index::list_channels(&conn).unwrap().iter().any(|channel| channel.tag == "Board"));
+    }
+
+    /// SPEC_STORAGE.md, «Прагмы»: indexing a note that is gone walks the
+    /// space for a collection page of its name, and the walk happens before
+    /// the write transaction: another writer does not wait for it. It used to
+    /// happen inside, after the first write.
+    #[test]
+    fn projecting_a_gone_note_walks_the_space_before_its_write() {
+        let (_dir, vault, conn) = setup();
+        write_note(&vault, "Gone", "body");
+        reconcile_vault(&conn, &vault).unwrap();
+        let gone = vault.element_path("Gone");
+        std::fs::remove_file(&gone).unwrap();
+        let other = db::open_or_create(&vault.index_db_path()).unwrap();
+        other.busy_timeout(Duration::ZERO).unwrap();
+        let writes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        media_refs::set_on_walk({
+            let writes = writes.clone();
+            move || writes.borrow_mut().push(other.execute_batch(db::busy_index::ANOTHER_WRITE).is_ok())
+        });
+
+        let projected = project_paths_from_disk(&conn, &vault, &[gone]);
+        media_refs::clear_on_walk();
+
+        projected.unwrap();
+        assert_eq!(*writes.borrow(), [true], "another writer waited for the walk");
+        assert!(index::get_element(&conn, "Gone").unwrap().is_none());
+    }
+
+    /// The same for the notes an action or the CLI indexes after writing them
+    /// (`project_paths_from_disk`): a note there and a note gone.
+    #[test]
+    fn projecting_notes_from_disk_waits_for_another_writer() {
+        let (_dir, vault, conn) = setup();
+        write_note(&vault, "Gone", "body");
+        reconcile_vault(&conn, &vault).unwrap();
+        let gone = vault.element_path("Gone");
+        std::fs::remove_file(&gone).unwrap();
+        write_note(&vault, "Here", "body");
+        let here = vault.element_path("Here");
+
+        let projected = db::busy_index::while_another_connection_writes(
+            &conn,
+            &vault.index_db_path(),
+            db::busy_index::ANOTHER_WRITE,
+            || project_paths_from_disk(&conn, &vault, &[gone.clone(), here.clone()]),
+        );
+
+        assert!(projected.is_ok(), "{:?}", projected.err());
+        assert!(index::get_element(&conn, "Gone").unwrap().is_none());
+        assert!(index::get_element(&conn, "Here").unwrap().is_some());
     }
 
     /// SPEC_CLOUD_STORAGE.md, Х12: an action's pass reads no note iCloud
@@ -2501,7 +2721,7 @@ mod tests {
 
         let first_projection = index::get_element(&conn, "ai-2027-3").unwrap().unwrap();
         assert_eq!(
-            first_projection.frontmatter_type,
+            first_projection.to_domain_element().unwrap().frontmatter.frontmatter_type,
             crate::domain::element::FrontmatterType::Link
         );
         assert_eq!(

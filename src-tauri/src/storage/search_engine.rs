@@ -18,7 +18,7 @@ use std::{
 use fastembed::{EmbeddingModel, InitOptions, TextEmbedding};
 
 use crate::storage::element_queries::{
-    collection_membership_join_sql, collections_column_sql, grid_rows_by_slug, FeedOrder,
+    collection_membership_join_sql, grid_row_columns_sql, grid_rows_by_slug, FeedOrder,
 };
 use crate::storage::index::{
     light_element_from_row, LightElement, SearchMatch, SearchMatchField, SearchMatchKind,
@@ -647,11 +647,17 @@ struct LexicalRow {
     body: String,
 }
 
+/// Names of the columns [`lexical_row_sql`] adds after the feed's row: they
+/// are read by name, so the feed's row can change without moving them.
+const SEARCH_DESCRIPTION_COLUMN: &str = "search_description";
+const SEARCH_BODY_COLUMN: &str = "search_body";
+
 fn lexical_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<LexicalRow> {
+    let columns = row.as_ref();
     Ok(LexicalRow {
         element: light_element_from_row(row)?,
-        description: row.get(22)?,
-        body: row.get(23)?,
+        description: row.get(columns.column_index(SEARCH_DESCRIPTION_COLUMN)?)?,
+        body: row.get(columns.column_index(SEARCH_BODY_COLUMN)?)?,
     })
 }
 
@@ -737,32 +743,16 @@ fn lexical_ids_sql(
     (sql, params)
 }
 
-/// The row of one element the lexical search found: the `LightElement` columns,
-/// then the description and the body its match is built from. `?1` is the
-/// body preview length, `?2` the element's id.
+/// The row of one element the lexical search found: the feed's row of it
+/// (`grid_row_columns_sql`), then the description and the body its match is
+/// built from. `?1` is the body preview length, `?2` the element's id.
 fn lexical_row_sql() -> String {
-    let collections = collections_column_sql("b.id");
+    let columns = grid_row_columns_sql("b");
     format!(
-        "SELECT b.id, b.slug, b.frontmatter_type, b.element_kind, b.title, b.content_heading, b.display_title, COALESCE(b.fallback_label, b.slug), b.url, b.media_file,
-                    b.thumbnail, b.saved_at, b.width, b.height, b.author,
-                    CASE WHEN b.element_kind = 'article' THEN SUBSTR(b.body, 1, ?1) ELSE '' END,
-                    b.preview_text, b.first_image, b.media_urls, b.media_dimensions,
-                    CASE WHEN b.preview_state = 'ready'
-                              AND b.preview_source_stamp = (
-                                  SELECT source.source_stamp FROM source_index_state source
-                                  WHERE source.slug = b.slug
-                              )
-                         THEN b.preview_manifest END,
-                    CASE WHEN b.preview_state = 'ready'
-                              AND b.preview_source_stamp = (
-                                  SELECT source.source_stamp FROM source_index_state source
-                                  WHERE source.slug = b.slug
-                              )
-                         THEN b.feed_playback END,
-                    b.description, b.body,
-                    {collections}
-             FROM elements b
-             WHERE b.id = ?2"
+        "SELECT {columns},
+                b.description AS {SEARCH_DESCRIPTION_COLUMN}, b.body AS {SEARCH_BODY_COLUMN}
+         FROM elements b
+         WHERE b.id = ?2"
     )
 }
 
@@ -841,28 +831,13 @@ pub(crate) fn sync_search_documents_observed(conn: &Connection, run: &SearchRun<
     Ok(changed)
 }
 
-/// Run `work` in a savepoint: a transaction of its own outside a caller's
-/// transaction, a part of the caller's inside one.
+/// Run `work` as one write that nests: a write transaction of its own outside
+/// a caller's transaction, a savepoint of the caller's inside one. It reads
+/// each document before writing it, so on its own it takes the write lock
+/// before that read (SPEC_STORAGE.md, «Прагмы»); until 29.11.2026 a
+/// savepoint began it by `BEGIN`, refused at its first write.
 fn in_sync_savepoint<T>(conn: &Connection, work: impl FnOnce() -> Result<T>) -> Result<T> {
-    conn.execute_batch("SAVEPOINT search_document_sync")?;
-    match work() {
-        Ok(value) => {
-            conn.execute_batch("RELEASE SAVEPOINT search_document_sync")?;
-            Ok(value)
-        }
-        Err(error) => {
-            let rollback = conn.execute_batch(
-                "ROLLBACK TO SAVEPOINT search_document_sync;
-                 RELEASE SAVEPOINT search_document_sync;",
-            );
-            match rollback {
-                Ok(()) => Err(error),
-                Err(rollback_error) => Err(error.context(format!(
-                    "search document sync rollback also failed: {rollback_error}"
-                ))),
-            }
-        }
-    }
+    crate::storage::db::in_write_scope(conn, "search_document_sync", work)
 }
 
 /// Write one document and return how many chunks changed.
@@ -1955,32 +1930,14 @@ fn compare_ranked_elements(a: &RankedElement, b: &RankedElement) -> Ordering {
         .then_with(|| a.slug.cmp(&b.slug))
 }
 
+/// The feed's row of the element `slug` (`grid_row_columns_sql`): an element
+/// found by meaning, by a typo or by its author is drawn as the feed draws it.
 fn load_light_element_by_slug(conn: &Connection, slug: &str) -> Result<Option<LightElement>> {
-    // Column 22 is the preview error kind `light_element_from_row` reads by
-    // position; this reader reports none, as before the collections column
-    // followed it.
-    let collections = collections_column_sql("elements.id");
+    let columns = grid_row_columns_sql("b");
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT id, slug, frontmatter_type, element_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), url, media_file,
-                thumbnail, saved_at, width, height, author,
-                CASE WHEN element_kind = 'article' THEN SUBSTR(body, 1, ?1) ELSE '' END,
-                preview_text, first_image, media_urls, media_dimensions,
-                CASE WHEN preview_state = 'ready'
-                          AND preview_source_stamp = (
-                              SELECT source.source_stamp FROM source_index_state source
-                              WHERE source.slug = elements.slug
-                          )
-                     THEN preview_manifest END,
-                CASE WHEN preview_state = 'ready'
-                          AND preview_source_stamp = (
-                              SELECT source.source_stamp FROM source_index_state source
-                              WHERE source.slug = elements.slug
-                          )
-                     THEN feed_playback END,
-                NULL,
-                {collections}
-         FROM elements
-         WHERE slug = ?2 AND element_kind != 'channel'"
+        "SELECT {columns}
+         FROM elements b
+         WHERE b.slug = ?2 AND b.element_kind != 'channel'"
     ))?;
     let element = stmt
         .query_row(
@@ -3272,6 +3229,112 @@ mod tests {
         assert!(search_match.excerpt.contains("experience"));
     }
 
+    /// Two pictures whose previews wait and one article, each with a
+    /// description, as the preview pass leaves them: one picture's file is in
+    /// iCloud, the other's preview file cannot be read
+    /// (SPEC_SEARCH.md, «Строка результата»).
+    fn space_with_marked_previews() -> Connection {
+        let conn = test_conn();
+        for (slug, kind, description, body, file) in [
+            ("cloud-photo", "image", "Harbor lighthouse experience", "", Some("Media/cloud.jpg")),
+            ("broken-photo", "image", "Harbor pier experience", "", Some("Media/broken.jpg")),
+            ("cloud-article", "article", "Keepers of the light", "The harbor keepers of the lighthouse.", None),
+        ] {
+            let mut element =
+                make_element_full(slug, kind, Some(slug), "2026-01-01T00:00:00Z", &[], body);
+            element.frontmatter.description = Some(description.to_string());
+            element.frontmatter.file = file.map(ToOwned::to_owned);
+            upsert_element(&conn, &element, None).unwrap();
+        }
+        for (slug, kind) in [
+            ("cloud-photo", "content_in_cloud"),
+            ("broken-photo", "unreadable_artifact"),
+            ("cloud-article", "content_in_cloud"),
+        ] {
+            conn.execute(
+                "UPDATE elements SET preview_state = 'failed', preview_error_kind = ?2 WHERE slug = ?1",
+                params![slug, kind],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    /// The element of `found` named `slug`, checked to be the feed's row of
+    /// it with a match on top: the marks, the preview and every other field.
+    fn found_as_in_feed<'a>(conn: &Connection, found: &'a [LightElement], slug: &str) -> &'a LightElement {
+        let element = found
+            .iter()
+            .find(|element| element.slug == slug)
+            .unwrap_or_else(|| panic!("{slug} is not found in {:?}", found.iter().map(|e| &e.slug).collect::<Vec<_>>()));
+        let feed = grid_rows_by_slug(conn, &[slug.to_string()]).unwrap();
+        let without_match = LightElement { search_match: None, ..element.clone() };
+        assert_eq!(feed, vec![without_match], "the search row of {slug} is the feed's");
+        element
+    }
+
+    fn assert_marks(conn: &Connection, found: &[LightElement]) {
+        let cloud = found_as_in_feed(conn, found, "cloud-photo");
+        assert!(cloud.content_in_cloud && !cloud.preview_unreadable, "{cloud:?}");
+        let broken = found_as_in_feed(conn, found, "broken-photo");
+        assert!(broken.preview_unreadable && !broken.content_in_cloud, "{broken:?}");
+    }
+
+    #[test]
+    fn lexical_search_marks_icloud_and_unreadable_previews_and_keeps_its_text() {
+        let conn = space_with_marked_previews();
+        let (found, _) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "harbor", None).unwrap();
+        assert_marks(&conn, &found);
+        assert!(found.iter().all(|element| {
+            element.search_match.as_ref().is_some_and(|m| m.kind != SearchMatchKind::Fuzzy)
+        }));
+
+        let cloud = found_as_in_feed(&conn, &found, "cloud-photo");
+        let cloud_match = cloud.search_match.as_ref().unwrap();
+        assert_eq!(cloud_match.field, SearchMatchField::Description);
+        assert_eq!(cloud_match.excerpt, "Harbor lighthouse experience");
+
+        let article = found_as_in_feed(&conn, &found, "cloud-article");
+        assert!(article.content_in_cloud);
+        assert_eq!(article.body, "The harbor keepers of the lighthouse.");
+        let article_match = article.search_match.as_ref().unwrap();
+        assert_eq!(article_match.field, SearchMatchField::Body);
+        assert!(article_match.excerpt.contains("harbor keepers"), "{article_match:?}");
+    }
+
+    #[test]
+    fn typo_tolerant_search_marks_icloud_and_unreadable_previews() {
+        let conn = space_with_marked_previews();
+        // `harbr` is in no element: they are found by the typo alone.
+        let (found, _) =
+            search_grid_elements_with_provider(&conn, None, 0, 20, "harbr", None).unwrap();
+        assert!(found.iter().all(|element| {
+            element.search_match.as_ref().is_some_and(|m| m.kind == SearchMatchKind::Fuzzy)
+        }));
+        assert_marks(&conn, &found);
+    }
+
+    #[test]
+    fn semantic_search_marks_icloud_and_unreadable_previews() {
+        let conn = space_with_marked_previews();
+        let provider = FakeSemanticProvider;
+        warm_search_index(&conn, Some(&provider)).unwrap();
+        let (found, _) = search_grid_elements_with_provider(
+            &conn,
+            None,
+            0,
+            20,
+            "воспоминания",
+            Some(&provider),
+        )
+        .unwrap();
+        assert!(found.iter().all(|element| {
+            element.search_match.as_ref().is_some_and(|m| m.kind == SearchMatchKind::Semantic)
+        }));
+        assert_marks(&conn, &found);
+    }
+
     #[test]
     fn search_exposes_preview_only_after_ready_state() {
         let conn = test_conn();
@@ -3307,6 +3370,28 @@ mod tests {
         let (ready, _) =
             search_grid_elements_with_provider(&conn, None, 0, 20, "preview", None).unwrap();
         assert!(ready[0].preview_manifest.is_some());
+    }
+
+    /// A preview built once and only marked for recomputation stays drawn in
+    /// the results, as in the feed (SPEC_STORAGE.md: search carries the feed's
+    /// preview publication predicate).
+    #[test]
+    fn search_draws_a_preview_marked_for_recomputation_as_the_feed_does() {
+        let conn = space_with_marked_previews();
+        conn.execute(
+            "UPDATE elements
+             SET preview_state = 'stale', preview_source_stamp = 'built-before',
+                 preview_error_kind = NULL, preview_manifest = '{\"kind\":\"image\"}'
+             WHERE slug = 'cloud-photo'",
+            [],
+        )
+        .unwrap();
+        for query in ["harbor", "harbr"] {
+            let (found, _) =
+                search_grid_elements_with_provider(&conn, None, 0, 20, query, None).unwrap();
+            let photo = found_as_in_feed(&conn, &found, "cloud-photo");
+            assert_eq!(photo.preview_manifest.as_deref(), Some("{\"kind\":\"image\"}"), "{query}");
+        }
     }
 
     #[test]
@@ -3609,6 +3694,27 @@ mod tests {
         element.frontmatter.author = author.map(ToOwned::to_owned);
         element.frontmatter.url = url.map(ToOwned::to_owned);
         upsert_element(conn, &element, None).unwrap();
+    }
+
+    /// SPEC_STORAGE.md, «Прагмы»: the sync of search documents reads each
+    /// document before it writes it, and it waits for another writer of the
+    /// index. Its savepoint outside a transaction began one by `BEGIN`, which
+    /// was refused at its first write, `database is locked` or 517.
+    #[test]
+    fn the_sync_of_search_documents_waits_for_another_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.db");
+        let conn = db::open_or_create(&path).unwrap();
+        upsert_initial_element(&conn, "memory-note", "2026-01-01T00:00:00Z", None, None, None, "A note about memory.");
+
+        let synced = db::busy_index::while_another_connection_writes(
+            &conn,
+            &path,
+            db::busy_index::ANOTHER_WRITE,
+            || sync_search_documents(&conn),
+        );
+
+        assert!(synced.as_ref().is_ok_and(|changed| *changed > 0), "{synced:?}");
     }
 
     fn slugs_of(elements: &[LightElement]) -> Vec<&str> {
@@ -4169,7 +4275,9 @@ mod tests {
     /// search is compared with: the lexical search in one statement over
     /// whole rows, the passes over the text of every chunk and over every
     /// author and address chunk, and the fusion that read the row of every
-    /// candidate. The functions are the former ones, unchanged.
+    /// candidate. The functions are the former ones, unchanged, except the
+    /// columns of a row: both read the feed's row of an element
+    /// (`grid_row_columns_sql`), so the comparison is of the search alone.
     mod as_before {
         use super::super::*;
 
@@ -4190,9 +4298,7 @@ mod tests {
             row: &rusqlite::Row<'_>,
             plan: &SearchPlan,
         ) -> rusqlite::Result<LightElement> {
-            let mut element = light_element_from_row(row)?;
-            let description = row.get::<_, Option<String>>(22)?;
-            let body = row.get::<_, String>(23)?;
+            let LexicalRow { mut element, description, body } = lexical_row(row)?;
             element.search_match = build_search_match(&element, description.as_deref(), &body, plan);
             Ok(element)
         }
@@ -4251,26 +4357,10 @@ mod tests {
             fetch_limit: usize,
             plan: &SearchPlan,
         ) -> (String, Vec<Value>) {
-            let collections = collections_column_sql("b.id");
+            let columns = grid_row_columns_sql("b");
             let mut sql = format!(
-                "SELECT b.id, b.slug, b.frontmatter_type, b.element_kind, b.title, b.content_heading, b.display_title, COALESCE(b.fallback_label, b.slug), b.url, b.media_file,
-                            b.thumbnail, b.saved_at, b.width, b.height, b.author,
-                            CASE WHEN b.element_kind = 'article' THEN SUBSTR(b.body, 1, ?1) ELSE '' END,
-                            b.preview_text, b.first_image, b.media_urls, b.media_dimensions,
-                            CASE WHEN b.preview_state = 'ready'
-                                      AND b.preview_source_stamp = (
-                                          SELECT source.source_stamp FROM source_index_state source
-                                          WHERE source.slug = b.slug
-                                      )
-                                 THEN b.preview_manifest END,
-                            CASE WHEN b.preview_state = 'ready'
-                                      AND b.preview_source_stamp = (
-                                          SELECT source.source_stamp FROM source_index_state source
-                                          WHERE source.slug = b.slug
-                                      )
-                                 THEN b.feed_playback END,
-                            b.description, b.body,
-                            {collections}
+                "SELECT {columns},
+                        b.description AS {SEARCH_DESCRIPTION_COLUMN}, b.body AS {SEARCH_BODY_COLUMN}
                      FROM elements b
                      JOIN elements_fts ON elements_fts.rowid = b.id"
             );

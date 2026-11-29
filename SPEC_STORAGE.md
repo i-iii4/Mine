@@ -1,6 +1,6 @@
 # SPEC: storage layer
 
-**Состояние:** реализовано. Источник: PLAN.md, Phase 3; абзац «Перечисленные правила реализованы в Rust» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано. Источник: PLAN.md, Phase 3; абзац «Перечисленные правила реализованы в Rust» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов; 29.11.2026, раздел `storage/thumbnails`.
 
 Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md)
 
@@ -286,6 +286,92 @@ Schema 8 also adds `search_state.source_revision` and
 - `PRAGMA foreign_keys = ON;` — каскадное удаление
 - `PRAGMA busy_timeout = 5000;` — bounded wait вместо immediate SQLITE_BUSY
 
+Ожидание `busy_timeout` действует, только пока транзакция ещё ничего не
+прочитала. Транзакция, начатая `BEGIN`, сначала только читает. Так начинают
+транзакцию `unchecked_transaction` и `SAVEPOINT` вне транзакции. Её первая
+запись просит у SQLite блокировку записи поверх уже открытого чтения. Если в
+этот момент индекс пишет другое соединение, SQLite не ждёт и сразу отказывает
+`database is locked` (код 5). Если другое соединение успело записать после
+начала чтения, SQLite отказывает кодом 517 («Cannot promote read transaction
+to write transaction»).
+
+Правило. Транзакция, которая может прочитать индекс до своей первой записи,
+начинается `BEGIN IMMEDIATE`: она берёт блокировку записи до первого чтения
+и ждёт другого писателя до `busy_timeout`. Транзакцию открывает
+`db::write_transaction`. Запись, которая бывает и отдельной транзакцией, и
+частью чужой, идёт через `db::in_write_scope`: вне транзакции это
+`BEGIN IMMEDIATE`, внутри неё `SAVEPOINT`. Файлы пространства такая запись
+читает до начала транзакции, чтобы не держать блокировку, пока читает диск.
+
+По правилу идут:
+
+- публикация превью (`derived_preview::in_write_transaction`);
+- проход проверки конфликтов iCloud (`vault_conflicts::apply_check`,
+  SPEC_ICLOUD_CONFLICTS.md, ВК6);
+- запись элемента (`index::upsert_element*`): медиа заметки читаются до
+  записи;
+- проекция одной заметки (`reconcile::apply_prepared_source`, её зовёт
+  `project_source_path`);
+- проход сверки и перечитывание заметок, называющих файл (`reconcile`);
+- заметки, которые действие, CLI и разрешение конфликта индексируют после
+  записи (`reconcile::project_paths_from_disk`): заметки читаются до записи;
+- отложенное удаление наблюдателя (`watcher::handler::commit_deferred_removal`);
+- дозаполнение связей графа (`migrations::backfill_graph_link_index`);
+- синхронизация документов поиска (`search_engine::in_sync_savepoint`).
+
+Транзакции, чья первая операция всегда запись, начинаются `BEGIN`: первая
+запись ждёт `busy_timeout`, как запись вне транзакции. Это порядок коллекций
+(`collection_order::apply_current`, `publish_over_stamp`), дозаполнение
+связей элементов (`element_associations::backfill_association_index`) и
+точки сохранения дозаполнения медиа и коллекций (`index.rs`,
+`media_backfill_element`, `collection_index_backfill`). `BEGIN IMMEDIATE`
+им ничего не даёт и держал бы блокировку, пока они читают файлы до первой
+записи.
+
+Запись не читает файлы. Пишущая транзакция держит блокировку записи, и
+другой писатель ждёт её до `busy_timeout`. Поэтому файлы пространства
+транзакция читает до своего начала. Чтение заметки, у которой содержимое в
+iCloud, ждёт загрузки, а Mine не ждёт iCloud под блокировкой
+(SPEC_CLOUD_STORAGE.md). С 29.11.2026 до транзакции читают:
+
+- дозаполнение связей элементов (`element_associations::backfill_association_index`)
+  — заметки, по которым решает, извлечён ли элемент. Чтение идёт через
+  `cloud_files`;
+- проход сверки и проекция заметки — размеры картинок, которые называет
+  заметка (`index::UpsertMedia`, читается вместе с заметкой в
+  `reconcile::prepare_source`);
+- индексация заметок после записи (`reconcile::project_paths_from_disk`) —
+  обход пространства в поисках страницы коллекции с именем ушедшей заметки.
+
+Внутри транзакции чтение остаётся там, где без него запись станет неверной:
+
+- публикация превью измеряет свои картинки (`derived_preview::stamp_stored_dimensions`).
+  Они лежат в производном хранилище на этом Маке, iCloud их не держит, и
+  читается только заголовок. Проход миниатюр переписывает картинку на месте
+  и вписывает её размер. Размер, измеренный до блокировки, мог бы лечь
+  поверх размера новой картинки;
+- запись элемента читает размер медиа, если его нет ни в строке индекса, ни
+  в свойствах заметки (`upsert_element_inner`). Это зависит от строки,
+  прочитанной под блокировкой. Чтение разовое на элемент, только заголовок,
+  файл в iCloud не читается (`media_dimensions`, Х25);
+- изменение исходных файлов (`source_mutation::commit_with_index`) берёт
+  блокировку до того, как публикует файлы: переименование, `fsync` папки,
+  Корзина с проверкой, что файл не изменился. Так индекс не может отказать
+  после того, как файлы уже изменились. Обход пространства в
+  `remove_source_projection` внутри таких изменений идёт после публикации
+  файлов и должен видеть уже изменённое пространство;
+- отложенное удаление наблюдателя обходит пространство, только когда у
+  ушедшей страницы коллекции нет строки коллекции. Обход заранее стоил бы
+  по обходу на каждое удаление.
+
+До 29.11.2026 эти транзакции начинались `BEGIN`. С 14.10.2026 по 27.11.2026
+`Mine.log` записал 50 таких отказов: проверка конфликтов 40 раз, индексация
+наблюдателя 8 раз (`failed to upsert`), дозаполнение поиска 2 раза (коды 5 и
+517). На открытии пространства индекс в те же секунды пишут сверка превью,
+дозаполнение метаданных и проход миниатюр. Ещё один отказ того же журнала,
+24.10.2026, другой: флаг готовности проход сверки пишет вне транзакции, и
+эта запись ждала все 5 с. Значит, другой писатель держал блокировку дольше.
+
 ---
 
 ## storage/index
@@ -298,7 +384,6 @@ Schema 8 also adds `search_state.source_revision` and
 struct IndexedElement {
     id: i64,
     slug: String,
-    frontmatter_type: FrontmatterType, // legacy frontmatter.type
     element_kind: ElementKind, // derived source of truth for feed/detail/search
     title: Option<String>, // legacy frontmatter.title
     content_heading: Option<String>, // first body H1
@@ -327,7 +412,6 @@ struct IndexedElement {
 struct LightElement {
     id: i64,
     slug: String,
-    frontmatter_type: FrontmatterType, // legacy frontmatter.type
     element_kind: ElementKind, // derived source of truth for feed/detail/search
     title: Option<String>, // legacy frontmatter.title
     content_heading: Option<String>,
@@ -1254,10 +1338,12 @@ otherwise ambiguous. During indexing:
 6. Any remaining ordinary/foreign Markdown derives `article`, including an
    empty note; absence of body is not evidence of media ownership.
 
-The physical `frontmatter_type` column keeps the parsed legacy/source type
-(`image`, `link`, `video`, `file`, `article`, `channel`) for compatibility and
-diagnostics. Normal UI read models use `element_kind = article | media | link |
-channel`, not `frontmatter_type`.
+The physical `frontmatter_type` column keeps the type derived from content
+(`image`, `link`, `video`, `file`, `article`) or the `channel` marker. The
+preview pipeline and diagnostics read it; no read model sent to the UI carries
+it since 29.11.2026, the UI reads `element_kind = article | media | link |
+channel`. `IndexedElement::to_domain_element` derives the type again from the
+row's content (SPEC_ELEMENT.md, «Типы обмена»).
 
 `element_kind` and preview kind are orthogonal: a link may have an image preview,
 but remains a link. A link without a derived image renders its textual element and
@@ -1740,9 +1826,15 @@ is_video_ext(ext: &str) -> bool
 
 ### Поведение — generate_thumbnail (изображения)
 
-- Читает исходное изображение (JPEG, PNG, WebP, GIF)
-- Ресайз с сохранением пропорций: макс. сторона = `max_size` (по умолчанию 480px, 2x Retina)
-- Сохраняет как JPEG (quality 85)
+- Читает исходное изображение (JPEG, PNG, WebP, GIF), кодек по содержимому
+- До декодирования проверяет пределы: не больше 8192 × 8192 пикселей по
+  заголовку и не больше 512 МиБ на диске. Картинку сверх предела не
+  декодирует и отвечает `DecodeLimitError`; такую картинку делает браузер
+  (SPEC_THUMBNAILS.md, П11). Декодирует с явным бюджетом памяти крейта
+  `image`, 512 МиБ
+- Ресайз с сохранением пропорций: макс. сторона = `max_size` (`DEFAULT_MAX_SIZE` = 640px)
+- Сохраняет PNG, если картинка использует прозрачность, иначе JPEG (quality 85)
+  (SPEC_THUMBNAILS.md, П6)
 - Возвращает (width, height) результата
 - Если изображение меньше max_size — сохраняет как есть (без увеличения)
 
@@ -1771,9 +1863,10 @@ is_video_ext(ext: &str) -> bool
 3. `frontmatter.thumbnail` field указывает на existing image → `generate_thumbnail`
 4. First existing local embedded media in body (`![[local_file]]`, `![[local_file|alt]]`, legacy `![](local_file)`) in markdown order:
    - если первым идёт video → `generate_video_thumbnail` (с fallback через дальнейший article media cascade)
-   - если первым идёт image → multi-image composite / `generate_thumbnail`
+   - если первым идёт image → `generate_thumbnail` из одного изображения
 5. Later body media fallback:
-   - usable article images → composite или single-image thumbnail
+   - usable article images → single-image thumbnail; коллаж не запекается
+     (генератор коллажа удалён 29.11.2026, SPEC_THUMBNAILS.md, I9)
    - first local video → `generate_video_thumbnail` (с fallback к text при ошибке)
 6. Media-bearing elements whose source cannot be decoded by Rust remain typed
    `browser_decode_required`/failed for the feed recipe. A text micro-preview may
@@ -1805,8 +1898,10 @@ against the persisted manifest before it may publish `Ready`.
 - `is_video_ext`: `mp4 | webm | m4v | mov`
 
 Что Rust декодирует, решает не расширение, а первые байты файла
-(`thumbnails::is_rust_decodable`): JPEG, PNG, GIF и неанимированный WebP.
-Остальные картинки и видео ждут браузер (WebView upgrade). Размер видео
+(`thumbnails::is_rust_decodable`): JPEG, PNG, GIF и неанимированный WebP, если
+картинка не больше 8192 × 8192 пикселей по заголовку и 512 МиБ на диске
+(SPEC_THUMBNAILS.md, П11). Остальные картинки и видео ждут браузер (WebView
+upgrade). Размер видео
 читается только из контейнеров MP4 (`mp4`, `m4v`), которые понимает читатель
 `mp4`.
 

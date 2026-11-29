@@ -74,12 +74,12 @@ import {
   useSensors,
   type DragStartEvent,
   type DragEndEvent,
-  type Modifier,
 } from "@dnd-kit/core";
 import {
   tagRowDropAnimation,
   TAG_ROW_OVERLAY_MODIFIERS,
 } from "@/lib/tagRowDragOverlay";
+import { POINT_OVERLAY_MODIFIERS } from "@/lib/pointDragOverlay";
 import {
   applyPendingTagOrder,
   collectionMove,
@@ -219,24 +219,6 @@ function rememberUnseenPreview(unseen: Map<string, number>, slug: string, now: n
     unseen.delete(oldest);
   }
 }
-
-/** Pin the DragOverlay so the cursor tip sits just outside the top-left corner. */
-const snapToCursor: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
-  if (!activatorEvent || !draggingNodeRect) return transform;
-  const e = activatorEvent as PointerEvent;
-  const INSET = 4; // cursor tip peeks past the border-radius
-  return {
-    ...transform,
-    x: transform.x + (e.clientX - draggingNodeRect.left) - INSET,
-    y: transform.y + (e.clientY - draggingNodeRect.top) - INSET,
-  };
-};
-
-/// An element/media/text drag snaps the overlay to the cursor tip and drops with
-/// no return flight — the payload lands in a collection, not back in the feed.
-/// The collection-row dressing is the opposite and lives in
-/// `lib/tagRowDragOverlay` so the audit route measures the same gesture.
-const POINT_OVERLAY_MODIFIERS: Modifier[] = [snapToCursor];
 
 const BATCH_TAG_REFRESH_DELAY_MS = 750;
 /// How long a refresh waits for more of a burst of outside writes (the

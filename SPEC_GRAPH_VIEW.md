@@ -116,7 +116,6 @@ interface GraphNode {
   slug: string | null;
   collection_ref: string | null;
   element_kind: "article" | "media" | "channel" | null;
-  frontmatter_type: "image" | "article" | "link" | "video" | "file" | "channel" | null;
   thumbnail: string | null;
   preview_manifest: string | null;
   degree: number;
@@ -378,7 +377,7 @@ pub fn graph_snapshot(
 Element nodes:
 
 ```sql
-SELECT id, slug, element_kind, frontmatter_type, display_title,
+SELECT id, slug, element_kind, display_title,
        COALESCE(fallback_label, slug), thumbnail, saved_at
 FROM elements
 WHERE element_kind != 'channel'

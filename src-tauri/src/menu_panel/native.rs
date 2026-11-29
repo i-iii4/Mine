@@ -1199,7 +1199,7 @@ mod tests {
     #[test]
     fn only_a_window_clear_by_every_flag_and_every_pixel_is_clear() {
         assert!(clear().clear());
-        // The trial's first run: the page's root painted the theme's
+        // The panel's first run: the page's root painted the theme's
         // background over the whole panel.
         assert!(!Transparency { highest_alpha: 1.0, ..clear() }.clear());
         assert!(!Transparency { snapshot: None, sampled: 0, ..clear() }.clear());

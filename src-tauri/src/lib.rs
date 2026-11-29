@@ -49,6 +49,8 @@ mod shutdown;
 #[cfg(feature = "desktop")]
 mod source_video_download;
 #[cfg(feature = "desktop")]
+mod startup_failure;
+#[cfg(feature = "desktop")]
 mod swipe_gesture;
 #[cfg(feature = "desktop")]
 mod tabs;
@@ -120,7 +122,11 @@ pub(crate) fn application_context() -> tauri::Context<tauri::Wry> {
 #[cfg(feature = "desktop")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    crate::asset_protocol::register(tauri::Builder::default())
+    let context = application_context();
+    // Where the log is, kept before the build consumes the context: a launch
+    // that fails reports there (SPEC_STARTUP_PERFORMANCE.md, S7).
+    let log = startup_failure::AppLogLocation::of(&context);
+    let built = crate::asset_protocol::register(tauri::Builder::default())
         .manage(AppState::new())
         .manage(updater::UpdateService::default())
         .manage(youtube_embed::YoutubeEmbedServer::default())
@@ -390,9 +396,8 @@ pub fn run() {
                 }
             }
             app.manage(tabs::TabShell::new(saved_windows_dir));
-            // TRIAL: the element menu's own window, made on the first page's
-            // request (DESIGN_SYSTEM.md, «Меню элемента в отдельном окне:
-            // проба»).
+            // The menus' own window, made on the first page's request
+            // (DESIGN_SYSTEM.md, «Меню в отдельном окне»).
             app.manage(menu_panel::MenuPanel::default());
             tabs::restore(app.handle())?;
             crate::util::append_startup_trace(app.handle(), "window", "created");
@@ -405,23 +410,26 @@ pub fn run() {
 
             Ok(())
         })
-        .build(application_context())
-        .expect("error while building tauri application")
-        .run(|app, event| match event {
-            #[cfg(target_os = "macos")]
-            tauri::RunEvent::Opened { urls } => commands::app_open::receive(app, &urls),
-            // Quitting keeps every window as it stands for the next launch
-            // (SPEC_TABS.md, В33) and finishes what began first: downloads
-            // stop and keep their videos, writes are waited for
-            // (SPEC_DEEP_AUDIT.md, Н3).
-            tauri::RunEvent::ExitRequested { api, .. } => {
-                let may_exit = shutdown::exit_requested(app);
-                if !may_exit {
-                    api.prevent_exit();
-                }
+        .build(context);
+    let app = match built {
+        Ok(app) => app,
+        Err(error) => startup_failure::exit_with(&error, &log),
+    };
+    app.run(|app, event| match event {
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Opened { urls } => commands::app_open::receive(app, &urls),
+        // Quitting keeps every window as it stands for the next launch
+        // (SPEC_TABS.md, В33) and finishes what began first: downloads
+        // stop and keep their videos, writes are waited for
+        // (SPEC_DEEP_AUDIT.md, Н3).
+        tauri::RunEvent::ExitRequested { api, .. } => {
+            let may_exit = shutdown::exit_requested(app);
+            if !may_exit {
+                api.prevent_exit();
             }
-            _ => {}
-        });
+        }
+        _ => {}
+    });
 }
 
 /// The application menu, with accelerators resolved from the user's overrides.

@@ -1,5 +1,5 @@
-// TRIAL (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню элемента в отдельном
-// окне: проба»): what a page a menu opened on and the menu panel say to each
+// Menu window (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню в отдельном
+// окне»): what a page a menu opened on and the menu panel say to each
 // other.
 //
 // Every message passes through the backend, the one place that sets their

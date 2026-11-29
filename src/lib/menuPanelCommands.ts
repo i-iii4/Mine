@@ -1,5 +1,5 @@
-// TRIAL (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню элемента в отдельном
-// окне: проба»): the backend's commands of the menu panel
+// Menu window (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню в отдельном
+// окне»): the backend's commands of the menu panel
 // (src-tauri/src/commands/menu_panel.rs).
 
 import { invoke } from "@tauri-apps/api/core";

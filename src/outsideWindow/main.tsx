@@ -8,6 +8,11 @@ import { applyMenuPanelAppearance } from "@/menuPanel/appearance";
 import { OutsideWindowApp } from "./OutsideWindowApp";
 import "@/styles/global.css";
 import "./outsideWindow.css";
+import { installPageStyleNonce } from "@/lib/pageStyleNonce";
+
+// Libraries that insert a `<style>` carry the page's nonce, or the CSP
+// refuses it (ARCHITECTURE.md, 078).
+installPageStyleNonce();
 
 applyMenuPanelAppearance();
 

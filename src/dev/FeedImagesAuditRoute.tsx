@@ -65,7 +65,6 @@ function baseElement(index: number): LightElement {
     id: 100_000 + index,
     slug: `feed-images-audit-${index}`,
     element_kind: "article",
-    frontmatter_type: "article",
     title: `Element ${index + 1}`,
     content_heading: null,
     display_title: null,
@@ -94,7 +93,6 @@ function pictureElement(index: number): LightElement {
   return {
     ...baseElement(index),
     element_kind: "media",
-    frontmatter_type: "image",
     title: null,
     fallback_label: `Picture ${index + 1}`,
     url: null,

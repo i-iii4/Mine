@@ -7,6 +7,11 @@ import { applyStoredAppearance } from "./appearance";
 import { TabBarApp } from "./TabBarApp";
 import "@/styles/global.css";
 import "./tabbar.css";
+import { installPageStyleNonce } from "@/lib/pageStyleNonce";
+
+// Libraries that insert a `<style>` carry the page's nonce, or the CSP
+// refuses it (ARCHITECTURE.md, 078).
+installPageStyleNonce();
 
 // The bar is its own page: it applies the stored look itself before the first
 // render, as the settings window does.

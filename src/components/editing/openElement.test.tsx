@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DndContext, type DragStartEvent } from "@dnd-kit/core";
 import { EditorView } from "@codemirror/view";
 import { Detail, preloadNoteEditor } from "@/components/Detail";
@@ -135,6 +135,39 @@ async function editorOf(container: HTMLElement): Promise<EditorView> {
   if (!view) throw new Error("no editor once the session opened");
   return view;
 }
+
+describe("Escape from the note's text (SPEC_EDITING.md, Л12, Л16)", () => {
+  // jsdom has no `isContentEditable`; the browser's answer is whether the
+  // node or an ancestor is editable, which Detail reads to leave a key to
+  // the text.
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, "isContentEditable", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.closest("[contenteditable='true']") !== null;
+      },
+    });
+  });
+  afterAll(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "isContentEditable");
+  });
+
+  it("takes the focus to the element's root at the first Escape and closes the element at the second", async () => {
+    const onClose = vi.fn();
+    const { container } = renderOpenElement("# Open\n\nText.\n", { onClose });
+    const view = await editorOf(container);
+    act(() => view.focus());
+    const root = must(container.querySelector<HTMLElement>("[data-detail-scroll]"), "the element's root");
+    expect(view.contentDOM.isContentEditable).toBe(true);
+
+    fireEvent.keyDown(view.contentDOM, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(root);
+
+    fireEvent.keyDown(root, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledWith({ byKey: true });
+  });
+});
 
 describe("the open element with the editor mounted (SPEC_EDITING.md, Л11)", () => {
   it("offers the selection's action bar without Delete Text, with the exact range of the body (Л11.2)", async () => {

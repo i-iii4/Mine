@@ -44,7 +44,6 @@ function picture(id: number, shape = id % SHAPES.length): LightElement {
   return lightElement({
     id,
     slug: `element-${id}`,
-    frontmatter_type: "image",
     element_kind: "media",
     media_file: `image-${id}.jpg`,
     saved_at: "2026-01-01T00:00:00Z",

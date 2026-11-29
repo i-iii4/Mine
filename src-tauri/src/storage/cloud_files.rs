@@ -313,28 +313,32 @@ pub mod test_seam {
 
     /// A read of the file at `path` happened: counted when the file stands
     /// for an evicted one, since such a read brings it down. A held read
-    /// waits here until the test lets it go, as a slow download waits.
+    /// waits here until the test lets it go, as a slow download waits; a
+    /// held read of a file on this Mac waits as a slow disk does.
     pub(crate) fn note_read(path: &Path) {
-        if is_marked(path) {
+        let marked = is_marked(path);
+        if marked {
             *READS
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .entry(path.to_path_buf())
                 .or_default() += 1;
-            let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
-            while let Some(reached) = held.get_mut(path) {
-                *reached = true;
-                HELD_CHANGED.notify_all();
-                held = HELD_CHANGED
-                    .wait(held)
-                    .unwrap_or_else(PoisonError::into_inner);
-            }
-            drop(held);
+        }
+        let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+        while let Some(reached) = held.get_mut(path) {
+            *reached = true;
+            HELD_CHANGED.notify_all();
+            held = HELD_CHANGED
+                .wait(held)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        drop(held);
+        if marked {
             mark_downloaded(path);
         }
     }
 
-    /// Reads of the evicted file at `path` wait until the hold is dropped.
+    /// Reads of the file at `path` wait until the hold is dropped.
     #[must_use]
     pub fn hold_reads_of(path: &Path) -> ReadHold {
         HELD.lock()

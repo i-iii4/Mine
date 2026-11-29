@@ -47,7 +47,6 @@ function element(id: number, collections: string[] = []): LightElement {
     id,
     slug: `element-${id}`,
     element_kind: "article",
-    frontmatter_type: "article",
     title: `Element ${id}`,
     body: "",
     collections,

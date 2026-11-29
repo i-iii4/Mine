@@ -38,7 +38,6 @@ adapter в читаемый JavaScript `Error`; feature-specific tagged errors �
 interface IndexedElement {
   id: number;
   slug: string;
-  frontmatter_type: "image" | "article" | "link" | "video" | "file" | "channel"; // производная проекция содержимого (044); поля в файлах нет
   element_kind: "article" | "media" | "link" | "channel"; // derived runtime/element kind
   title: string | null; // legacy frontmatter.title; not canonical for new writes
   content_heading: string | null; // first body H1, if present
@@ -86,11 +85,9 @@ element title slots use `display_title` and render it as one line with ellipsis.
 If `display_title` is null, social/quote/media elements do not invent a title
 slot; utility surfaces can still show `fallback_label`.
 
-`element_kind` is the source of truth for element/detail rendering. `frontmatter_type`
-(derived, 044 — remains on the wire until a separate removal pass)
-is still delivered for compatibility and diagnostics, but the frontend must
-not branch on legacy source types such as `image`, `link`, `video`, or `file`.
-Media presentation is resolved from `element_kind`, `media_file`, `thumbnail`,
+`element_kind` is the source of truth for element/detail rendering. Element
+rows carry no `frontmatter_type` since 29.11.2026 (SPEC_ELEMENT.md, «Типы
+обмена»), and `create_element` takes none: the content decides. Media presentation is resolved from `element_kind`, `media_file`, `thumbnail`,
 `preview_manifest`, dimensions, URL, and file extension.
 
 ### TagCount

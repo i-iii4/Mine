@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 
 import { createElementsInTurn } from "@/lib/createElements";
 import { listenPage } from "@/lib/pageEvents";
-import { fileNameToTitle, inferFrontmatterType } from "@/lib/pasteImport";
+import { fileNameToTitle } from "@/lib/pasteImport";
 import { createElementsFailureTitle, reportActionError } from "@/lib/actionFailures";
 import type { TabFileDrag } from "@/types";
 
@@ -38,7 +38,6 @@ export function DropZone({ currentTag, onElementsCreated }: DropZoneProps) {
       const tags = currentTagRef.current ? [currentTagRef.current] : [];
       try {
         const outcome = await createElementsInTurn([...new Set(paths)].map((filePath) => ({
-          frontmatter_type: inferFrontmatterType(filePath.split(".").pop()?.toLowerCase() ?? ""),
           title: fileNameToTitle(filePath),
           url: null,
           tags,

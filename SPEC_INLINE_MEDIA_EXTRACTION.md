@@ -202,7 +202,7 @@ async extract_inline_media(
 enum InlineMediaExtractError {
     NoVault,
     SourceNotFound { source_slug: String },
-    SourceNotArticle { source_slug: String, frontmatter_type: String },
+    SourceNotArticle { source_slug: String },
     InvalidMediaRef { reason: String },
     MediaNotReferenced { media_ref: String, source_slug: String },
     MediaNotFound { media_ref: String },

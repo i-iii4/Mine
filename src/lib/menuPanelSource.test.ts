@@ -536,7 +536,7 @@ describe("the order of events about a menu", () => {
     expect(backendCode).not.toMatch(/Instant/);
   });
 
-  it("uses none of the methods the first trial borrowed from AppKit's private side", () => {
+  it("uses none of the methods the first run borrowed from AppKit's private side", () => {
     const native = readFileSync("src-tauri/src/menu_panel/native.rs", "utf8");
     // The panel has a window class of its own (МО62); the look of the window
     // under the menu is read from public properties (МО63).

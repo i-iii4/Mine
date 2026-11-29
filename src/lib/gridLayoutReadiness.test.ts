@@ -14,7 +14,7 @@ function element(id: number): LightElement {
   return lightElement({
     id,
     slug: `element-${id}`,
-    frontmatter_type: "article",
+    element_kind: "article",
     title: `Element ${id}`,
     url: null,
     media_file: null,
@@ -110,7 +110,7 @@ describe("exact deterministic heights", () => {
 
   /// A picture without words of its own.
   const picture = (id: number) => ({
-    ...element(id), element_kind: "media" as const, frontmatter_type: "image" as const, media_file: "a.jpg", body: "",
+    ...element(id), element_kind: "media" as const, media_file: "a.jpg", body: "",
   });
 
   it("an element with no title or text to wrap is exact without word metrics", () => {

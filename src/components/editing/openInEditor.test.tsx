@@ -132,7 +132,7 @@ describe("which element opens in the editor (Л1, Л2)", () => {
 
   it("opens a media element's body under its media in the editor (Л2.7)", async () => {
     const body = "Text under the video.";
-    const media = whole({ element_kind: "media", frontmatter_type: "video", media_file: "Media/clip.mp4", body, preview_text: body });
+    const media = whole({ element_kind: "media", media_file: "Media/clip.mp4", body, preview_text: body });
     vi.mocked(beginNoteEdit).mockResolvedValue(media);
     const { container } = openElement(media);
     const content = await editorIn(container);
@@ -155,7 +155,7 @@ describe("which element opens in the editor (Л1, Л2)", () => {
   });
 
   it("never opens a collection page in the editor and never asks the backend (Л2.5)", async () => {
-    const { container } = openElement(whole({ element_kind: "channel", frontmatter_type: "channel" }));
+    const { container } = openElement(whole({ element_kind: "channel" }));
     await settle();
     expect(container.querySelector("[data-article-body]")).not.toBeNull();
     expect(container.querySelector(".mine-note-editor")).toBeNull();
@@ -164,7 +164,7 @@ describe("which element opens in the editor (Л1, Л2)", () => {
   });
 
   it("asks nothing for a link element, whose page has no body to edit", async () => {
-    const { container } = openElement(whole({ element_kind: "link", frontmatter_type: "link", url: "https://example.com", body: "" }));
+    const { container } = openElement(whole({ element_kind: "link", url: "https://example.com", body: "" }));
     await settle();
     expect(container.querySelector(".mine-note-editor")).toBeNull();
     expect(beginNoteEdit).not.toHaveBeenCalled();

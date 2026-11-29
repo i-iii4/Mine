@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import "./browserFile.js";
 import "./pageFiles.js";
-import type { BrowserFileEntry, FileAnswer, PageFile, PageFilePlan, PageFileWork } from "./pageFiles.types";
+import type { BrowserFileEntry, FileAnswer, FileBytes, PageFile, PageFilePlan, PageFileWork, TransferSummary } from "./pageFiles.types";
 import type { PageFileAnswer } from "./browserFile.types";
 
-const { createLimiter, requestFile, collect, withoutFragment, hostOf, IDLE_MS } = globalThis.MinePageFiles;
+const { createLimiter, requestFile, collect, withoutFragment, hostOf, IDLE_MS, helperShare } = globalThis.MinePageFiles;
 
 // SPEC_CLIPPER.md, «Один путь файла со страницы», Б4 to Б6, Б11.
 
@@ -521,5 +521,112 @@ describe("requestFile", () => {
 describe("withoutFragment", () => {
   it("keeps everything of the address but its fragment", () => {
     expect(withoutFragment("https://cdn.example/a.jpg?w=1#zoom")).toBe("https://cdn.example/a.jpg?w=1");
+  });
+});
+
+// SPEC_CLIPPER.md, «Ход скачивания на кнопке сохранения», Х2, Х8.
+describe("the progress of a collection", () => {
+  const FIRST = "https://video.example/first.mp4";
+  const SECOND = "https://video.example/second.mp4";
+
+  /** A request that reports its bytes and waits for `open` before its file comes. */
+  function steppedRequest(steps: Record<string, { bytes: FileBytes[]; size: number | null }>) {
+    const gates: Array<() => void> = [];
+    const open = new Promise<void>((resolve) => gates.push(resolve));
+    const request: PageFileWork["request"] = async (planned, onBytes) => {
+      const step = steps[planned.url];
+      for (const bytes of step?.bytes ?? []) onBytes?.(bytes);
+      await open;
+      if (!step || step.size === null) return { kind: "failure", failure: "no_answer" };
+      return { kind: "file", blob: new Blob([new Uint8Array(step.size)]), source: "browser", finalUrl: planned.url };
+    };
+    return { request, open: () => gates.forEach((resolve) => resolve()) };
+  }
+
+  it("sums the bytes of every file under way, with one total once every size is known", async () => {
+    const { work } = workOf({});
+    const stepped = steppedRequest({
+      [FIRST]: { bytes: [{ received: 0, total: 100, type: "video/mp4" }, { received: 40, total: 100, type: "video/mp4" }], size: 100 },
+      [SECOND]: { bytes: [{ received: 50, total: 200, type: "video/mp4" }], size: 200 },
+    });
+    work.request = stepped.request;
+    const seen: TransferSummary[] = [];
+    work.onTransfer = (summary) => seen.push(summary);
+    const collected = collect(planOf(fileAt(FIRST), fileAt(SECOND)), work);
+    await vi.waitFor(() => expect(seen.at(-1)).toEqual({ files: 2, videos: 2, images: 0, received: 90, total: 300 }));
+    stepped.open();
+    await collected;
+    expect(seen.at(-1)).toEqual({ files: 2, videos: 2, images: 0, received: 300, total: 300 });
+  });
+
+  it("has no total while a size is unknown, and leaves out a file the browser did not get", async () => {
+    const { work } = workOf({});
+    const stepped = steppedRequest({
+      [FIRST]: { bytes: [{ received: 10, total: null, type: "image/jpeg" }], size: 30 },
+      [SECOND]: { bytes: [{ received: 5, total: 50, type: "video/mp4" }], size: null },
+    });
+    work.request = stepped.request;
+    const seen: TransferSummary[] = [];
+    work.onTransfer = (summary) => seen.push(summary);
+    const collected = collect(planOf(fileAt(FIRST), fileAt(SECOND)), work);
+    await vi.waitFor(() => expect(seen.at(-1)).toEqual({ files: 2, videos: 1, images: 1, received: 15, total: null }));
+    stepped.open();
+    await collected;
+    expect(seen.at(-1)).toEqual({ files: 1, videos: 0, images: 1, received: 30, total: 30 });
+  });
+
+  it("forgets a size the bytes went past", async () => {
+    const { work } = workOf({});
+    const stepped = steppedRequest({ [FIRST]: { bytes: [{ received: 120, total: 100, type: "video/mp4" }], size: 120 } });
+    work.request = stepped.request;
+    const seen: TransferSummary[] = [];
+    work.onTransfer = (summary) => seen.push(summary);
+    const collected = collect(planOf(fileAt(FIRST)), work);
+    await vi.waitFor(() => expect(seen.at(-1)).toMatchObject({ received: 120, total: null }));
+    stepped.open();
+    await collected;
+  });
+
+  it("takes the video a poster stands for for a video before any answer", async () => {
+    const poster = "https://video.example/first.jpg";
+    const { work } = workOf({});
+    const seen: TransferSummary[] = [];
+    work.onTransfer = (summary) => seen.push(summary);
+    await collect(planOf(fileAt(FIRST), fileAt(poster, { poster_of: FIRST })), work);
+    expect(seen[0]).toEqual({ files: 1, videos: 1, images: 0, received: 0, total: null });
+  });
+
+  it("names what the helper downloads itself: what the browser did not get, unless the site has no such file or limits this client (Б8)", () => {
+    const at = (name: string) => `https://cdn.example/${name}`;
+    const plan = planOf(
+      fileAt(at("got.mp4")), fileAt(at("got.jpg"), { poster_of: at("got.mp4") }),
+      fileAt(at("silent.mp4")), fileAt(at("silent.jpg"), { poster_of: at("silent.mp4") }),
+      fileAt(at("unasked.png")), fileAt(at("gone.png")), fileAt(at("limited.png")), fileAt(at("huge.png")),
+      fileAt(at("broken.png")),
+    );
+    const entries: BrowserFileEntry[] = [
+      { url: at("got.mp4"), upload_id: "u1", source: "browser" },
+      { url: at("silent.mp4"), failure: "no_answer" },
+      { url: at("silent.jpg"), failure: "no_answer" },
+      { url: at("gone.png"), status: 404 },
+      { url: at("limited.png"), failure: "host_limited" },
+      { url: at("huge.png"), failure: "too_large" },
+      { url: at("broken.png"), status: 500 },
+    ];
+    expect(helperShare(plan, entries)).toEqual({ files: 3, videos: 1, images: 0 });
+  });
+});
+
+describe("requestFile reports its bytes", () => {
+  it("from the start of the answer to its end, with the size and type it declares (Х2)", async () => {
+    const seen: FileBytes[] = [];
+    const fetchFile = vi.fn(async () => responseOf([new Uint8Array(3), new Uint8Array(2)], { length: "5", type: "video/mp4" })) as unknown as typeof fetch;
+    const { requester } = requesterOf(fetchFile);
+    await requestFile(fileAt("https://cdn.example/a.mp4"), { ...requester, onBytes: (bytes) => seen.push(bytes) });
+    expect(seen).toEqual([
+      { received: 0, total: 5, type: "video/mp4" },
+      { received: 3, total: 5, type: "video/mp4" },
+      { received: 5, total: 5, type: "video/mp4" },
+    ]);
   });
 });

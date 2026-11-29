@@ -927,18 +927,8 @@ fn cmd_restore(env: &CliEnv, flags: &Flags) -> Result<String, CliError> {
 fn reindex_note(vault: &VaultLayout, slug: &str) -> Result<(), String> {
     let path = vault.element_path(slug);
     let conn = db::open_or_create(&vault.index_db_path()).map_err(|error| format!("{error:#}"))?;
-    let transaction = conn
-        .unchecked_transaction()
-        .map_err(|error| error.to_string())?;
-    if path.is_file() {
-        crate::storage::reconcile::project_source_path(&transaction, vault, &path)
-            .map(|_| ())
-            .map_err(|error| format!("{error:#}"))?;
-    } else {
-        crate::storage::reconcile::remove_source_projection(&transaction, vault, slug)
-            .map_err(|error| format!("{error:#}"))?;
-    }
-    transaction.commit().map_err(|error| error.to_string())
+    crate::storage::reconcile::project_paths_from_disk(&conn, vault, &[path])
+        .map_err(|error| format!("{error:#}"))
 }
 
 fn open_index_rw(vault: &VaultLayout) -> Result<rusqlite::Connection, CliError> {

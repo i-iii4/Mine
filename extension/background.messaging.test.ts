@@ -1413,6 +1413,38 @@ describe("the ports of a browser folder", () => {
     expect(opened.port.postMessage).toHaveBeenCalledTimes(2);
   });
 
+  it("tells the clipper the progress of the files at most once a frame (SPEC_CLIPPER.md, Х2)", async () => {
+    vi.useFakeTimers();
+    let finish: (entries: unknown[]) => void = () => undefined;
+    type Summary = { files: number; videos: number; images: number; received: number; total: number | null };
+    let report: (summary: Summary) => void = () => undefined;
+    const collectPageFiles = vi.fn((_request: unknown, given: { onTransfer: (summary: Summary) => void }) => {
+      report = given.onTransfer;
+      return new Promise<unknown[]>((resolve) => { finish = resolve; });
+    });
+    const worker = background("promise", { standaloneVault: { collectPageFiles } });
+    const opened = worker.connect("mine-page-files:one", sender);
+    opened.send(START);
+    await vi.advanceTimersByTimeAsync(0);
+    const at = (received: number): Summary => ({ files: 1, videos: 1, images: 0, received, total: 100 });
+    const transfers = () => opened.port.postMessage.mock.calls.map(([message]) => message as { kind?: unknown })
+      .filter((message) => message.kind === "transfer");
+    report(at(10));
+    report(at(20));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(transfers()).toEqual([{ kind: "transfer", ...at(20) }]);
+    report(at(30));
+    await vi.advanceTimersByTimeAsync(15);
+    expect(transfers()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(transfers().at(-1)).toEqual({ kind: "transfer", ...at(30) });
+    report(at(40));
+    finish([]);
+    await vi.advanceTimersByTimeAsync(100);
+    // The answer ends the progress: nothing follows it.
+    expect(opened.port.postMessage).toHaveBeenLastCalledWith({ kind: "done", browser_files: [] });
+  });
+
   it("removes what a collection kept when the clipper leaves before its Save, and stops the requests", async () => {
     vi.useFakeTimers();
     let finish: (entries: unknown[]) => void = () => undefined;

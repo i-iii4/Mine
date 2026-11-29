@@ -10,7 +10,6 @@ function node(id: string, x: number, y: number): GraphCanvasNode {
     slug: id,
     collection_ref: null,
     element_kind: null,
-    frontmatter_type: null,
     thumbnail: null,
     preview_manifest: null,
     degree: 1,

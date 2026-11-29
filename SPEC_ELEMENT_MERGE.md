@@ -496,7 +496,7 @@ enum MergeElementsError {
     TooFewElements,
     DuplicateSlug { slug: String },
     ElementNotFound { slug: String },
-    ElementNotMergeable { slug: String, frontmatter_type: String },
+    ElementNotMergeable { slug: String },
     InvalidSlug { slug: String, reason: String },
     ReferenceRewriteFailed { path: String, message: String },
     Internal { message: String },

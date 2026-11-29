@@ -1,5 +1,5 @@
-// TRIAL (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню элемента в отдельном
-// окне: проба»): the feed element's menu in the menu panel, and on the page when
+// Menu window (SPEC_MENU_WINDOW.md; DESIGN_SYSTEM.md, «Меню в отдельном
+// окне»): the feed element's menu in the menu panel, and on the page when
 // the panel cannot take it.
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";

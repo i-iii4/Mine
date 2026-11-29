@@ -94,7 +94,6 @@ describe("DropZone", () => {
 
     await waitFor(() => {
       expect(mocks.createElementFile).toHaveBeenCalledWith({
-        frontmatter_type: "image",
         title: "example",
         url: null,
         tags: ["Inbox"],

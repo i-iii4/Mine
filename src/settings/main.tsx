@@ -17,6 +17,11 @@ import "@/styles/global.css";
 import { hydrateCommandOverrides, watchCommandOverrides } from "@/lib/shortcutOverrides";
 import { answerSwipeQuestion } from "@/lib/horizontalScroller";
 import { followMenuPanel } from "@/lib/menuPanelSource";
+import { installPageStyleNonce } from "@/lib/pageStyleNonce";
+
+// Libraries that insert a `<style>` carry the page's nonce, or the CSP
+// refuses it (ARCHITECTURE.md, 078).
+installPageStyleNonce();
 
 // The settings window applies the stored theme itself — it cannot rely on the
 // main window having done so for this webview.

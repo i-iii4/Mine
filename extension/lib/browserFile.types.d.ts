@@ -27,6 +27,7 @@ declare global {
     PORT_PREFIX: string;
     retryAfterSeconds(value: string | null, now: number): number | null;
     declaresWebPage(response: Pick<Response, "headers">): boolean;
+    declaredSize(response: Pick<Response, "headers">): number | null;
     open(
       url: string,
       mode: "cache" | "request",

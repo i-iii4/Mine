@@ -96,10 +96,37 @@ pub fn parse_retry_after(value: &str, now: SystemTime) -> Option<Duration> {
 /// Pause before the second attempt; each later attempt waits one step more.
 const DOWNLOAD_RETRY_BACKOFF: Duration = Duration::from_millis(500);
 
+/// Which addresses a fetch may connect to.
+#[derive(Clone, Copy)]
+enum Admission {
+    /// Public addresses only ([`is_public_ip`]): every fetch the app makes.
+    Public,
+    /// Public addresses and one server on this Mac. The redirect tests serve
+    /// from it; every other address, `localhost` and the rest of 127.0.0.0/8
+    /// included, is judged as in the app.
+    #[cfg(test)]
+    PublicAnd(SocketAddr),
+}
+
+impl Admission {
+    fn admits(self, addr: SocketAddr) -> bool {
+        match self {
+            Self::Public => is_public_ip(addr.ip()),
+            #[cfg(test)]
+            Self::PublicAnd(server) => addr == server || is_public_ip(addr.ip()),
+        }
+    }
+}
+
 /// Validate that a URL is safe to fetch: `http`/`https` only, and the resolved
 /// host must not be a private, loopback, link-local, broadcast, unspecified or
 /// multicast address.
 pub fn validate_fetch_url(url: &str) -> Result<()> {
+    validate_fetch_url_admitting(url, Admission::Public)
+}
+
+/// [`validate_fetch_url`] under `admission`.
+fn validate_fetch_url_admitting(url: &str, admission: Admission) -> Result<()> {
     let parsed = Url::parse(url).map_err(|e| anyhow!("invalid URL: {e}"))?;
     match parsed.scheme() {
         "http" | "https" => {}
@@ -107,24 +134,24 @@ pub fn validate_fetch_url(url: &str) -> Result<()> {
     }
 
     let host = parsed.host().ok_or_else(|| anyhow!("URL has no host"))?;
+    let port = parsed
+        .port_or_known_default()
+        .ok_or_else(|| anyhow!("URL has no resolvable port"))?;
     match host {
-        Host::Ipv4(addr) => validate_public_ip(IpAddr::V4(addr))?,
-        Host::Ipv6(addr) => validate_public_ip(IpAddr::V6(addr))?,
+        Host::Ipv4(addr) => validate_admitted(SocketAddr::new(IpAddr::V4(addr), port), admission)?,
+        Host::Ipv6(addr) => validate_admitted(SocketAddr::new(IpAddr::V6(addr), port), admission)?,
         Host::Domain(domain) => {
             let lower = domain.trim_end_matches('.').to_ascii_lowercase();
             if lower == "localhost" || lower.ends_with(".localhost") {
                 bail!("private/loopback hosts are not allowed: {}", domain);
             }
-            let port = parsed
-                .port_or_known_default()
-                .ok_or_else(|| anyhow!("URL has no resolvable port"))?;
             let mut resolved_any = false;
             for addr in (domain, port)
                 .to_socket_addrs()
                 .map_err(|e| anyhow!("failed to resolve host {domain}: {e}"))?
             {
                 resolved_any = true;
-                validate_public_ip(addr.ip())?;
+                validate_admitted(addr, admission)?;
             }
             if !resolved_any {
                 bail!("host did not resolve: {}", domain);
@@ -134,23 +161,24 @@ pub fn validate_fetch_url(url: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_public_ip(ip: IpAddr) -> Result<()> {
-    if !is_public_ip(ip) {
-        bail!("private/loopback addresses are not allowed: {}", ip);
+fn validate_admitted(addr: SocketAddr, admission: Admission) -> Result<()> {
+    if !admission.admits(addr) {
+        bail!("private/loopback addresses are not allowed: {}", addr.ip());
     }
     Ok(())
 }
 
-/// Resolves names for the HTTP client and admits only public addresses. The
-/// check covers the address the connection is actually made to: a separate
-/// lookup before the request can be answered differently the second time
-/// (DNS rebinding) (SPEC_AUDIT_FIXES.md, Ф10).
-struct PublicOnlyResolver;
+/// Resolves names for the HTTP client and admits only the addresses its
+/// [`Admission`] admits: public ones in the app. The check covers the address
+/// the connection is actually made to: a separate lookup before the request
+/// can be answered differently the second time (DNS rebinding)
+/// (SPEC_AUDIT_FIXES.md, Ф10).
+struct AdmittingResolver(Admission);
 
-impl ureq::Resolver for PublicOnlyResolver {
+impl ureq::Resolver for AdmittingResolver {
     fn resolve(&self, netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
         let addrs: Vec<SocketAddr> = netloc.to_socket_addrs()?.collect();
-        if let Some(blocked) = addrs.iter().find(|addr| !is_public_ip(addr.ip())) {
+        if let Some(blocked) = addrs.iter().find(|addr| !self.0.admits(**addr)) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 format!("{netloc} resolves to a private or service address: {}", blocked.ip()),
@@ -179,7 +207,7 @@ pub fn fetch_validated_get(
     timeout: Duration,
     headers: &[(&str, &str)],
 ) -> Result<ureq::Response> {
-    fetch_validated(Method::Get, url, Limit::Total(timeout), headers)
+    fetch_validated(Method::Get, url, Limit::Total(timeout), headers, Admission::Public)
 }
 
 /// HEAD `url` under the same validation and redirect rules as
@@ -192,7 +220,7 @@ pub fn fetch_validated_head(
     timeout: Duration,
     headers: &[(&str, &str)],
 ) -> Result<ureq::Response> {
-    fetch_validated(Method::Head, url, Limit::Total(timeout), headers)
+    fetch_validated(Method::Head, url, Limit::Total(timeout), headers, Admission::Public)
 }
 
 #[derive(Clone, Copy)]
@@ -216,6 +244,7 @@ fn fetch_validated(
     url: &str,
     limit: Limit,
     headers: &[(&str, &str)],
+    admission: Admission,
 ) -> Result<ureq::Response> {
     let agent = match limit {
         Limit::Total(_) => ureq::AgentBuilder::new(),
@@ -225,11 +254,11 @@ fn fetch_validated(
             .timeout_write(idle),
     }
     .redirects(0)
-    .resolver(PublicOnlyResolver)
+    .resolver(AdmittingResolver(admission))
     .build();
     let mut current = url.to_string();
     for _ in 0..=MAX_REDIRECTS {
-        validate_fetch_url(&current)?;
+        validate_fetch_url_admitting(&current, admission)?;
         let mut req = match method {
             Method::Get => agent.get(&current),
             Method::Head => agent.head(&current),
@@ -343,7 +372,13 @@ pub fn download_with_attempts(
             request_headers.push(("Range", &range));
             request_headers.push(("If-Range", validator));
         }
-        let resp = fetch_validated(Method::Get, url, Limit::Idle(idle_timeout), &request_headers)?;
+        let resp = fetch_validated(
+            Method::Get,
+            url,
+            Limit::Idle(idle_timeout),
+            &request_headers,
+            Admission::Public,
+        )?;
         Ok(DownloadResponse {
             status: resp.status(),
             content_range_start: resp.header("Content-Range").and_then(content_range_start),
@@ -549,11 +584,12 @@ mod tests {
     #[test]
     fn the_connection_resolver_refuses_a_name_that_leads_inside() {
         use ureq::Resolver;
-        let error = PublicOnlyResolver.resolve("localhost:80").unwrap_err();
+        let resolver = AdmittingResolver(Admission::Public);
+        let error = resolver.resolve("localhost:80").unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
-        let error = PublicOnlyResolver.resolve("[::ffff:127.0.0.1]:80").unwrap_err();
+        let error = resolver.resolve("[::ffff:127.0.0.1]:80").unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
-        let error = PublicOnlyResolver.resolve("100.64.0.1:443").unwrap_err();
+        let error = resolver.resolve("100.64.0.1:443").unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
     }
 
@@ -563,7 +599,7 @@ mod tests {
         // refused at connection time, whatever an earlier lookup said.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let agent = ureq::AgentBuilder::new().resolver(PublicOnlyResolver).build();
+        let agent = ureq::AgentBuilder::new().resolver(AdmittingResolver(Admission::Public)).build();
         let error = agent.get(&format!("http://127.0.0.1:{port}/")).call().unwrap_err();
         assert!(error.to_string().contains("private or service address"), "{error}");
     }
@@ -941,5 +977,158 @@ mod tests {
         assert_eq!(content_range_start("bytes 6-10/11"), Some(6));
         assert_eq!(content_range_start("bytes */11"), None);
         assert_eq!(content_range_start("items 1-2/3"), None);
+    }
+
+    /// A server on this Mac that answers each request with what `answer`
+    /// gives its path: a redirect to a `Location`, or `200` with a body. It
+    /// records every path it was asked for. Only this Mac is reached.
+    fn redirecting_server(
+        answer: fn(&str) -> Hop,
+    ) -> (SocketAddr, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{BufRead, BufReader};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let paths = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = std::sync::Arc::clone(&paths);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                if reader.read_line(&mut request_line).is_err() {
+                    continue;
+                }
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|read| read > 0) && line != "\r\n" {
+                    line.clear();
+                }
+                let path = request_line.split_whitespace().nth(1).unwrap_or("").to_string();
+                let reply = match answer(&path) {
+                    Hop::To(location) => format!(
+                        "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    ),
+                    Hop::Done => format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{REDIRECT_BODY}",
+                        REDIRECT_BODY.len()
+                    ),
+                };
+                recorded.lock().unwrap().push(path);
+                let _ = stream.write_all(reply.as_bytes());
+            }
+        });
+        (address, paths)
+    }
+
+    /// How the redirect tests' server answers one path.
+    enum Hop {
+        /// `302 Found` to this `Location`.
+        To(String),
+        /// `200 OK` with [`REDIRECT_BODY`].
+        Done,
+    }
+
+    const REDIRECT_BODY: &str = "done";
+
+    /// GET `path` of `server` the way every fetch of the app is made, with
+    /// that one server admitted besides the public addresses.
+    fn fetch_from(server: SocketAddr, path: &str) -> Result<ureq::Response> {
+        fetch_validated(
+            Method::Get,
+            &format!("http://{server}{path}"),
+            Limit::Total(Duration::from_secs(5)),
+            &[],
+            Admission::PublicAnd(server),
+        )
+    }
+
+    /// The redirect target the next test's server gives `/start`.
+    static REDIRECT_TARGET: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+    fn redirect_to_target(path: &str) -> Hop {
+        match path {
+            "/start" => Hop::To(REDIRECT_TARGET.lock().unwrap().clone()),
+            _ => Hop::Done,
+        }
+    }
+
+    /// PLAN.md, 9.13.13: a hop to an admitted address is followed, by a
+    /// relative and by an absolute `Location`.
+    #[test]
+    fn a_redirect_to_an_admitted_address_is_followed() {
+        fn answer(path: &str) -> Hop {
+            match path {
+                "/start" => Hop::To("/middle".to_string()),
+                "/middle" => Hop::To(format!("http://{}/final", SELF.lock().unwrap())),
+                _ => Hop::Done,
+            }
+        }
+        static SELF: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+        let (server, paths) = redirecting_server(answer);
+        *SELF.lock().unwrap() = server.to_string();
+
+        let response = fetch_from(server, "/start").unwrap();
+
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.into_string().unwrap(), REDIRECT_BODY);
+        assert_eq!(*paths.lock().unwrap(), ["/start", "/middle", "/final"]);
+    }
+
+    /// PLAN.md, 9.13.13: a hop that leads inside is refused before anything
+    /// connects to it: another port of this Mac, `localhost` (even at the
+    /// admitted server's own port), the private ranges, the link-local
+    /// metadata address, the IPv6 loopback.
+    #[test]
+    fn a_redirect_inside_is_refused_before_it_is_followed() {
+        let inside = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        inside.set_nonblocking(true).unwrap();
+        let (server, paths) = redirecting_server(redirect_to_target);
+        let targets = [
+            format!("http://{}/secret", inside.local_addr().unwrap()),
+            format!("http://localhost:{}/final", server.port()),
+            "http://10.0.0.1/admin".to_string(),
+            "http://192.168.1.1/".to_string(),
+            "http://169.254.169.254/latest/meta-data/".to_string(),
+            format!("http://[::1]:{}/final", server.port()),
+        ];
+        for target in targets {
+            *REDIRECT_TARGET.lock().unwrap() = target.clone();
+            paths.lock().unwrap().clear();
+
+            let error = fetch_from(server, "/start").unwrap_err();
+
+            assert!(error.to_string().contains("are not allowed"), "{target}: {error:#}");
+            assert_eq!(*paths.lock().unwrap(), ["/start"], "{target}");
+        }
+        assert_eq!(
+            inside.accept().map(|_| ()).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+            "a hop reached the address inside"
+        );
+    }
+
+    /// PLAN.md, 9.13.13: a chain of `MAX_REDIRECTS` hops ends at its answer;
+    /// one hop more is refused, after exactly `MAX_REDIRECTS + 1` requests.
+    #[test]
+    fn a_redirect_chain_stops_at_its_limit() {
+        /// `/hop/<n>` sends to `/hop/<n + 1>`; `/end/<n>` does the same
+        /// until `n` reaches the limit, then answers.
+        fn answer(path: &str) -> Hop {
+            let (kind, n) = path.trim_start_matches('/').split_once('/').unwrap();
+            let n: usize = n.parse().unwrap();
+            if kind == "end" && n == MAX_REDIRECTS {
+                return Hop::Done;
+            }
+            Hop::To(format!("/{kind}/{}", n + 1))
+        }
+        let (server, paths) = redirecting_server(answer);
+
+        let response = fetch_from(server, "/end/0").unwrap();
+        assert_eq!(response.into_string().unwrap(), REDIRECT_BODY);
+        assert_eq!(paths.lock().unwrap().len(), MAX_REDIRECTS + 1);
+        paths.lock().unwrap().clear();
+
+        let error = fetch_from(server, "/hop/0").unwrap_err();
+        assert!(error.to_string().contains("too many redirects"), "{error:#}");
+        assert_eq!(paths.lock().unwrap().len(), MAX_REDIRECTS + 1);
     }
 }

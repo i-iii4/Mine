@@ -29,7 +29,6 @@ function makeElement(): LightElement {
   return lightElement({
     id: 1,
     slug: "alpha-element",
-    frontmatter_type: "article",
     // A note with an address and no text: the feed shows it as a link.
     element_kind: "link",
     title: "Alpha Title",

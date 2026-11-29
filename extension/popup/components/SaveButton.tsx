@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { saveDownloadLabel, saveDownloadValue, type SaveDownload } from "../lib/saveDownload";
 
 export type SaveButtonState = "idle" | "saving" | "saved";
 
@@ -9,20 +10,37 @@ interface SaveButtonProps {
   onClick: () => void;
   checkingOutcome?: boolean;
   disabled?: boolean;
+  /** What the bar says about the media the Save downloads, once it says anything. */
+  download?: SaveDownload | null;
 }
 
-export function SaveButton({ count, state, onClick, checkingOutcome = false, disabled = false }: SaveButtonProps) {
+export function SaveButton({ count, state, onClick, checkingOutcome = false, disabled = false, download = null }: SaveButtonProps) {
   if (state === "saving") {
-    // The design system's indeterminate Progress takes the button's place
-    // while save is in flight: the native host reports no percentage. It
-    // keeps the button's body so the bar sits exactly where the button was.
+    // The design system's Progress takes the button's place while save is in
+    // flight, keeping the button's body so the bar sits exactly where the
+    // button was. Without a share it runs indeterminate; a download longer
+    // than its delay fills it by the bytes and names itself on it in the
+    // button's own type (SPEC_CLIPPER.md, «Ход скачивания на кнопке
+    // сохранения», Х1 to Х8).
+    const label = download ? saveDownloadLabel(download) : null;
     return (
-      <Progress
-        value={null}
-        aria-label="Saving"
-        className="h-10 rounded-1 bg-component-fill"
-        indicatorClassName="rounded-1 bg-component-fill-hover"
-      />
+      <div className="relative" data-clipper-save-download={download?.stage}>
+        <Progress
+          value={download ? saveDownloadValue(download) : null}
+          aria-label="Saving"
+          {...(label ? { "aria-valuetext": label } : {})}
+          className="h-10 rounded-1 bg-component-fill"
+          indicatorClassName="rounded-1 bg-component-fill-hover"
+        />
+        {label && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center px-3 text-base text-foreground tabular-nums"
+          >
+            <span className="truncate">{label}</span>
+          </span>
+        )}
+      </div>
     );
   }
 

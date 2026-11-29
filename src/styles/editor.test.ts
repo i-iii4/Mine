@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { EditorView } from "@codemirror/view";
+import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 
 // The editor's own styles (SPEC_EDITING.md, Л15): every colour is a token,
 // every rule is scoped to the editor's root, and no line gets a vertical
@@ -43,6 +45,31 @@ describe("editor.css (SPEC_EDITING.md, Л15)", () => {
     for (const rule of RULES) {
       const selectors = selectorList(rule.split("{")[0] ?? "");
       expect(selectors.filter((selector) => !selector.startsWith(".mine-note-editor"))).toEqual([]);
+    }
+  });
+
+  it("draws no ring of the browser round a node of the editor that takes the focus (Л15)", () => {
+    // The look of the focus does not hang on CodeMirror's own theme reaching
+    // the page (the app's CSP refused it until 29.11.2026), so every node of
+    // the editor that can hold the focus has a rule of this file: the text
+    // and the scroller, the same in a table's cell, whose editor stands
+    // inside the note's.
+    installCodeMirrorLayoutStubs();
+    const view = new EditorView({
+      doc: "Text",
+      parent: document.body,
+      extensions: [EditorView.editorAttributes.of({ class: "mine-note-editor" })],
+    });
+    try {
+      const focusable = [...view.dom.querySelectorAll<HTMLElement>("[contenteditable='true'], [tabindex]")];
+      expect(focusable).toEqual(expect.arrayContaining([view.contentDOM, view.scrollDOM]));
+      const ringless = RULES.filter((rule) => /\boutline\s*:\s*none\b/.test(rule.split("{")[1] ?? ""))
+        .flatMap((rule) => selectorList(rule.split("{")[0] ?? ""));
+      for (const node of focusable) {
+        expect(ringless.some((selector) => node.matches(selector)), node.className).toBe(true);
+      }
+    } finally {
+      view.destroy();
     }
   });
 

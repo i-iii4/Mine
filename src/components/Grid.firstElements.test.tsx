@@ -42,7 +42,6 @@ function makeElement(id: number): LightElement {
     id,
     slug: `element-${id}`,
     element_kind: "article",
-    frontmatter_type: "article",
     title: `Element ${id}`,
     url: null,
     media_file: null,

@@ -590,6 +590,8 @@ vi.mock("@/components/Detail", () => ({
       data-detail-top-chrome-mode={topChromeMode ?? "classic"}
     >
       <div data-testid="detail-title">{element.title ?? element.slug}</div>
+      {/* The note's text in the editor: CodeMirror's contenteditable node. */}
+      <div className="cm-content" contentEditable="true" role="textbox" aria-label="Text of the note" tabIndex={0} />
       {topChromeMode !== "external" && (
         <button type="button" onClick={() => onClose()}>
           Close
@@ -796,7 +798,6 @@ function element(id: number, slug: string): LightElement {
     id,
     slug,
     element_kind: "article",
-    frontmatter_type: "article",
     title: slug,
     url: null,
     media_file: null,
@@ -4996,6 +4997,25 @@ describe("AppWithVault", () => {
     expect(document.querySelector("[data-search-overlay]")).not.toBeNull();
   });
 
+  it("opens the search from the note's text and keeps the element open (SPEC_EDITING.md, Л12)", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
+    fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
+    await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"));
+
+    // ⌘F from the text is the page's search: the page hands the text only
+    // ⌘[ ⌘] ⌘K ⌘L (ЛВ5), and the editor takes no ⌘F of its own.
+    const text = screen.getByRole("textbox", { name: "Text of the note" });
+    text.focus();
+    fireEvent.keyDown(text, { key: "f", code: "KeyF", metaKey: true });
+    expect(document.querySelector("[data-search-overlay]")).not.toBeNull();
+    expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
+  });
+
   it("uses the native sidebar shortcut in Tauri and the keydown fallback in browsers", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -7298,7 +7318,6 @@ describe("AppWithVault", () => {
     const initial = {
       ...element(1, "new-image"),
       element_kind: "media" as const,
-      frontmatter_type: "image" as const,
       media_file: "new-image.jpg",
       body: "",
     };

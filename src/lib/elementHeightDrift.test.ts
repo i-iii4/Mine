@@ -12,7 +12,6 @@ function element(id: number, overrides: Partial<LightElement> = {}): LightElemen
     id,
     slug: `element-${id}`,
     element_kind: "article",
-    frontmatter_type: "article",
     title: `Element ${id}`,
     url: null,
     media_file: null,
@@ -59,7 +58,7 @@ describe("createElementHeightDriftReport", () => {
           wordMetricsReady: true,
         },
         {
-          element: element(2, { element_kind: "media", frontmatter_type: "image" }),
+          element: element(2, { element_kind: "media" }),
           measuredHeight: 120,
           deterministicHeight: 119,
           wordMetricsReady: true,

@@ -51,7 +51,6 @@ function element(id: number, title: string): LightElement {
     id,
     slug: `popup-${id}`,
     element_kind: "article",
-    frontmatter_type: "article",
     title,
     content_heading: null,
     display_title: title,

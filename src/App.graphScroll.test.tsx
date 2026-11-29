@@ -33,7 +33,6 @@ function element(id: number, slug: string): LightElement {
     id,
     slug,
     element_kind: "article",
-    frontmatter_type: "article",
     title: slug,
     body: `${slug} body`,
     collections: [],

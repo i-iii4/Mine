@@ -13,7 +13,6 @@ function mkElement(id: number): LightElement {
   return lightElement({
     id,
     slug: `slug-${id}`,
-    frontmatter_type: "image",
     element_kind: "media",
     title: null,
     url: null,

@@ -76,7 +76,7 @@ function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow =
   const makeElement = (i) => {
     const kind = i % 3 === 1 ? "note" : i % 3 === 2 ? "link" : "image";
     return {
-      id: i, slug: `element-${i}`, frontmatter_type: kind === "note" ? "article" : kind,
+      id: i, slug: `element-${i}`,
       element_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
       title: `Element ${i}`, display_title: `Element ${i}`, fallback_label: `Element ${i}`,
       content_heading: null, description: null,

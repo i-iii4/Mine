@@ -43,7 +43,6 @@ function makeImageElement(id: number): LightElement {
   return lightElement({
     id,
     slug: `element-${id}`,
-    frontmatter_type: "image",
     element_kind: "media",
     title: `Element ${id}`,
     url: null,

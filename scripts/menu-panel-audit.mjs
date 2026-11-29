@@ -1,10 +1,10 @@
-// TRIAL (SPEC_MENU_WINDOW.md, МО74; DESIGN_SYSTEM.md, «Меню элемента в
-// отдельном окне: проба»): the menu panel's page in WebKit without a window,
+// Menu window (SPEC_MENU_WINDOW.md, МО74; DESIGN_SYSTEM.md, «Меню в
+// отдельном окне»): the menu panel's page in WebKit without a window,
 // its own Vite (audit-vite.mjs). It holds what the panel's window shows to
 // its pixels, for every menu that opens in the panel:
 //
 // - at rest the page draws nothing: every pixel of a snapshot with no
-//   background is clear, in both themes. The trial's first run in the app
+//   background is clear, in both themes. The panel's first run in the app
 //   (15.11.2026) stood as an opaque square the size of the panel: global.css
 //   paints `#root` with the theme's background by its id;
 // - a drawn menu is opaque, its shadow is drawn by the page and lies whole

@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::domain::element::{FrontmatterType, ElementKind};
+use crate::domain::element::ElementKind;
 use crate::storage::{index, projection};
 
 pub const FULL_LIBRARY_NODE_LIMIT: usize = 1_000;
@@ -101,7 +101,6 @@ pub struct GraphNode {
     pub slug: Option<String>,
     pub collection_ref: Option<String>,
     pub element_kind: Option<ElementKind>,
-    pub frontmatter_type: Option<FrontmatterType>,
     pub thumbnail: Option<String>,
     pub preview_manifest: Option<String>,
     pub degree: usize,
@@ -138,7 +137,6 @@ pub struct GraphSnapshot {
 #[derive(Debug)]
 struct ElementRow {
     slug: String,
-    frontmatter_type: String,
     element_kind: String,
     title: Option<String>,
     display_title: Option<String>,
@@ -283,8 +281,6 @@ fn build_graph_model(conn: &Connection, options: &GraphOptions) -> Result<GraphM
     for element in elements {
         let element_kind = ElementKind::from_str(&element.element_kind)
             .with_context(|| format!("invalid graph element_kind for {}", element.slug))?;
-        let frontmatter_type = FrontmatterType::from_str(&element.frontmatter_type)
-            .with_context(|| format!("invalid graph frontmatter_type for {}", element.slug))?;
         let id = element_node_id(&element.slug);
         model.element_order.push(id.clone());
         model.element_slugs.insert(element.slug.clone());
@@ -297,7 +293,6 @@ fn build_graph_model(conn: &Connection, options: &GraphOptions) -> Result<GraphM
                 slug: Some(element.slug),
                 collection_ref: None,
                 element_kind: Some(element_kind),
-                frontmatter_type: Some(frontmatter_type),
                 thumbnail: element.thumbnail,
                 preview_manifest: element.preview_manifest,
                 degree: 0,
@@ -561,7 +556,7 @@ fn selected_element_count(model: &GraphModel, selected: &BTreeSet<String>) -> us
 
 fn load_elements(conn: &Connection) -> Result<Vec<ElementRow>> {
     let mut stmt = conn.prepare(
-        "SELECT b.slug, b.frontmatter_type, b.element_kind, b.title, b.display_title,
+        "SELECT b.slug, b.element_kind, b.title, b.display_title,
                 COALESCE(b.fallback_label, b.slug), b.thumbnail,
                 CASE WHEN b.preview_state = 'ready' THEN b.preview_manifest END
          FROM elements b
@@ -572,13 +567,12 @@ fn load_elements(conn: &Connection) -> Result<Vec<ElementRow>> {
         .query_map([], |row| {
             Ok(ElementRow {
                 slug: row.get(0)?,
-                frontmatter_type: row.get(1)?,
-                element_kind: row.get(2)?,
-                title: row.get(3)?,
-                display_title: row.get(4)?,
-                fallback_label: row.get(5)?,
-                thumbnail: row.get(6)?,
-                preview_manifest: row.get(7)?,
+                element_kind: row.get(1)?,
+                title: row.get(2)?,
+                display_title: row.get(3)?,
+                fallback_label: row.get(4)?,
+                thumbnail: row.get(5)?,
+                preview_manifest: row.get(6)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -633,7 +627,6 @@ fn insert_collection_node(nodes: &mut BTreeMap<String, GraphNode>, collection_re
         slug: None,
         collection_ref: Some(collection_ref.to_string()),
         element_kind: None,
-        frontmatter_type: None,
         thumbnail: None,
         preview_manifest: None,
         degree: 0,

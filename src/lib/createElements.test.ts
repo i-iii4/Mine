@@ -8,9 +8,9 @@ import { createElementsInTurn, otherElementsCreatedText } from "./createElements
 vi.mock("./commands", () => ({ createElementFile: vi.fn() }));
 
 function file(path: string): CreateElementParams {
-  return { frontmatter_type: "image", title: null, url: null, tags: [], file_path: path };
+  return { title: null, url: null, tags: [], file_path: path };
 }
-const PASTED: CreateElementParams = { frontmatter_type: "text", title: null, url: null, tags: [], file_path: null, body: "" };
+const PASTED: CreateElementParams = { title: null, url: null, tags: [], file_path: null, body: "" };
 
 afterEach(() => {
   act(() => clearActionFailures());

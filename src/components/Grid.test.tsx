@@ -63,7 +63,7 @@ function makeElement(id: number, overrides: Partial<LightElement> = {}): LightEl
   return lightElement({
     id,
     slug: `element-${id}`,
-    frontmatter_type: "article",
+    element_kind: "article",
     title: `Element ${id}`,
     url: null,
     media_file: null,
@@ -86,7 +86,6 @@ function makeElement(id: number, overrides: Partial<LightElement> = {}): LightEl
 /// A video as a capture saves it: its file, its poster, no words of its own.
 function makeVideoElement(id: number, overrides: Partial<LightElement> = {}): LightElement {
   return makeElement(id, {
-    frontmatter_type: "video",
     element_kind: "media",
     title: null,
     body: "",
@@ -129,7 +128,6 @@ function makeVideoElement(id: number, overrides: Partial<LightElement> = {}): Li
 /// A picture as a capture saves it: its file, its preview, no words of its own.
 function makeImageElement(id: number, overrides: Partial<LightElement> = {}): LightElement {
   return makeElement(id, {
-    frontmatter_type: "image",
     element_kind: "media",
     title: null,
     body: "",
@@ -603,7 +601,6 @@ describe("Grid — no collapse after add / revisit", () => {
       const id = 9800 + index;
       setElementHeight(id, 260);
       return makeElement(id, {
-        frontmatter_type: "image",
         element_kind: "media",
         media_file: `source-${id}.png`,
         width: 1200,
@@ -1226,7 +1223,6 @@ describe("Grid — no collapse after add / revisit", () => {
       [700, 700], [800, 500], [600, 900], [900, 600],
     ];
     const picture = (id: number, [width, height]: [number, number]) => makeElement(id, {
-      frontmatter_type: "image",
       element_kind: "media",
       title: null,
       body: "",
@@ -1306,7 +1302,6 @@ describe("Grid — no collapse after add / revisit", () => {
     });
     Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
     const picture = (id: number, [width, height]: [number, number]) => makeElement(id, {
-      frontmatter_type: "image",
       element_kind: "media",
       title: null,
       body: "",
@@ -2498,7 +2493,6 @@ describe("Grid — no collapse after add / revisit", () => {
   // its right. The pictures' shapes come from their rows.
   describe("the columns of a feed", () => {
     const picture = (id: number, [width, height]: [number, number]) => makeElement(id, {
-      frontmatter_type: "image",
       element_kind: "media",
       title: null,
       body: "",
@@ -2615,7 +2609,6 @@ describe("Grid — no collapse after add / revisit", () => {
   // from it by the rule always lands on the top one.
   describe("the pair of horizontal arrows", () => {
     const picture = (id: number, [width, height]: [number, number]) => makeElement(id, {
-      frontmatter_type: "image",
       element_kind: "media",
       title: null,
       body: "",
@@ -3945,7 +3938,6 @@ describe("Grid — no collapse after add / revisit", () => {
 
     // One tall spacer per column pushes the video element past the viewport.
     const spacer = (id: number) => makeElement(id, {
-      frontmatter_type: "image",
       element_kind: "media",
       body: "",
       media_file: "tall-prewarm-spacer.jpg",

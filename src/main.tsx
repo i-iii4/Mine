@@ -26,6 +26,11 @@ import { followMenuPanel } from "@/lib/menuPanelSource";
 import { followOutsideWindow } from "@/lib/outsidePreviewSource";
 import { afterTwoFrames } from "@/lib/tabPage";
 import "./styles/global.css";
+import { installPageStyleNonce } from "@/lib/pageStyleNonce";
+
+// Libraries that insert a `<style>` carry the page's nonce, or the CSP
+// refuses it (ARCHITECTURE.md, 078).
+installPageStyleNonce();
 
 // The page's script runs: its own first frame shows the tab (SPEC_TABS.md,
 // В26), and `public/tab-first-frame.js` stands aside.

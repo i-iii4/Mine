@@ -1026,6 +1026,42 @@ mod tests {
         assert!(!needs_upgrade(&vault, &logo));
     }
 
+    /// SPEC_THUMBNAILS.md, П11: a picture over the decode limit is rebuilt by
+    /// the browser, as an AVIF is. Before the limit an outdated preview of such
+    /// a picture waited for Rust, whose decode never succeeded, and stayed
+    /// outdated for good.
+    #[test]
+    fn an_outdated_picture_over_the_decode_limit_waits_for_the_browser() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = make_vault(dir.path());
+        std::fs::write(
+            dir.path().join("huge.png"),
+            thumbnails::png_claiming(8192, 8193),
+        )
+        .unwrap();
+        let huge = index::PendingThumbUpgradeElement {
+            slug: "huge".into(),
+            media_file: Some("huge.png".into()),
+            thumbnail: None,
+            first_image: None,
+            media_urls: None,
+            preview_manifest: None,
+        };
+        create_test_image(&vault.thumb_path("huge"), 32, 24);
+        assert!(!needs_upgrade(&vault, &huge), "a finished picture waits for nobody");
+
+        std::fs::write(vault.thumbs_dir().join(".format-version"), "7").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(vault.thumb_path("huge"))
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+            .unwrap();
+        assert!(thumbnails::adopt_generator_version(&vault).unwrap());
+
+        assert!(needs_upgrade(&vault, &huge), "only the browser builds a picture over the limit");
+    }
+
     #[test]
     fn needs_browser_thumb_upgrade_accepts_missing_thumb() {
         let dir = tempfile::tempdir().unwrap();

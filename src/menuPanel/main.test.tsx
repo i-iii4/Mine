@@ -1,4 +1,4 @@
-// TRIAL (DESIGN_SYSTEM.md, «Меню элемента в отдельном окне: проба»): the
+// Menu window (DESIGN_SYSTEM.md, «Меню в отдельном окне»): the
 // menu panel's entry applies the stored look before the first render, its
 // page and window are clear, and the build makes the page.
 import { readFileSync } from "node:fs";

@@ -77,7 +77,6 @@ const SHORT_BODY = "Короткая заметка.\n\nВторой абзац 
 
 const NEUTRAL_ELEMENT: Omit<IndexedElement, "slug" | "body" | "body_hash" | "display_title" | "fallback_label"> = {
   id: 1,
-  frontmatter_type: "article",
   element_kind: "article",
   title: null,
   content_heading: null,
@@ -254,7 +253,7 @@ function installBackend(initialBody: string): EditingRecord {
   const rows = query.get("rows") === "on";
   let element: IndexedElement = {
     ...NEUTRAL_ELEMENT,
-    ...(collection ? { frontmatter_type: "channel" as const, element_kind: "channel" as const } : {}),
+    ...(collection ? { element_kind: "channel" as const } : {}),
     // A source, so the panel has its two buttons (SPEC_KEYBOARD.md, СК10).
     ...(rows ? { related_notes: RELATED_ROWS.map((row) => row.slug), author: ROW_AUTHOR, url: ROW_SOURCE } : {}),
     slug: EDITING_PAGE_SLUG,

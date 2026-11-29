@@ -21,7 +21,7 @@ export function spaceElements({ count = 60, inCloud = [], thumbless = [] } = {})
     const cloud = inCloud.includes(slug);
     const noThumb = cloud || thumbless.includes(slug);
     return {
-      id: i, slug, frontmatter_type: kind === "note" ? "article" : kind,
+      id: i, slug,
       element_kind: kind === "note" ? "article" : kind === "image" ? "media" : "link",
       title: `Element ${i}`, display_title: `Element ${i}`, fallback_label: `Element ${i}`,
       content_heading: null, description: null,

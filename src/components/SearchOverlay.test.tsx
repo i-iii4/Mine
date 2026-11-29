@@ -85,7 +85,6 @@ function makeElement(id: number, slug: string, overrides: Partial<LightElement> 
     id,
     slug,
     element_kind: "article",
-    frontmatter_type: "article",
     title: `Title ${slug}`,
     url: null,
     media_file: null,
@@ -398,7 +397,7 @@ describe("SearchOverlay", () => {
     listGridElementsMock.mockResolvedValue(snapshot([
       makeElement(1, "alpha"),
       makeElement(2, "Elements/Шуховская башня", { preview_text: "Шуховская башня гиперболоидная сетка" }),
-      makeElement(3, "Elements/1.0 (5)", { preview_text: null, element_kind: "media", frontmatter_type: "image" }),
+      makeElement(3, "Elements/1.0 (5)", { preview_text: null, element_kind: "media" }),
     ]));
     renderOverlay({ query: "alpha" });
 

@@ -47,7 +47,6 @@ export function lightElementContentEqual(a: LightElement, b: LightElement): bool
     a.id === b.id &&
     a.slug === b.slug &&
     a.element_kind === b.element_kind &&
-    a.frontmatter_type === b.frontmatter_type &&
     a.title === b.title &&
     a.content_heading === b.content_heading &&
     a.display_title === b.display_title &&

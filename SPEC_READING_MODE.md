@@ -784,10 +784,11 @@ Mermaid Pele не берёт сам, но часть настроек всё р�
 |---|---|---|
 | `--pele-bg` | фон | `--background` |
 | `--pele-fg` | текст | `--foreground` |
-| `--pele-muted`, `--pele-line`, `--pele-border` | вторичный текст, линии, рамки узлов и групп | `--muted-foreground-opaque` |
+| `--pele-muted` | вторичный текст | вторичная ступень, сложенная с `--muted`, самой тёмной поверхностью, на которой Pele кладёт текст: порог 4.5:1 держится на ней и на всех светлее (SPEC_COLOR_RULES.md, 3.5, 29.11.2026) |
+| `--pele-line`, `--pele-border` | линии, рамки узлов и групп | `--muted-foreground-opaque` |
 | `--pele-surface` | заливка узла | `--card` |
 | `--pele-surface-alt` | заливка групп и разделов | `--muted` |
-| `--pele-accent` | полосы Gantt, выделенное | `--series-blue` |
+| `--pele-accent` | полосы Gantt, выделенное; текст номера задачи на доске kanban (`.pele-ticket`) берёт не его, а `--callout-blue`: серия это площадь, а не текст (29.11.2026) | `--series-blue` |
 | `--pele-critical` | критичные полосы Gantt, высокий приоритет kanban | `--series-red` |
 | `--pele-font-mono` | моноширинный текст | `--article-code-font` |
 

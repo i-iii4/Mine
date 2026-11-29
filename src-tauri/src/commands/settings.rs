@@ -1072,7 +1072,7 @@ mod tests {
         assert_ne!(created.slug, "clip");
         assert!(created.slug.starts_with("clip"));
         assert_eq!(created.media_file.as_deref(), Some("clip.mp4"));
-        assert_eq!(created.frontmatter_type, FrontmatterType::Video);
+        assert_eq!(created.to_domain_element().unwrap().frontmatter.frontmatter_type, FrontmatterType::Video);
     }
 
     #[test]

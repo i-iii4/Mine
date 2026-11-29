@@ -1020,7 +1020,9 @@ pub(crate) fn backfill_graph_link_index(conn: &Connection) -> Result<()> {
         return Ok(());
     }
 
-    let tx = conn.unchecked_transaction()?;
+    // The rows are read and rewritten in one transaction that holds the
+    // write lock from its start (SPEC_STORAGE.md, «Прагмы»).
+    let tx = crate::storage::db::write_transaction(conn)?;
     let rows = {
         let mut stmt = tx.prepare(
             "SELECT id, body, related_notes
@@ -1250,6 +1252,36 @@ mod tests {
         // this migration's business; a measured video needs no rewrite.
         assert!(!cleared("measured-video"));
         assert!(!cleared("image"));
+    }
+
+    /// SPEC_STORAGE.md, «Прагмы»: the backfill of graph links reads the rows
+    /// it rewrites in its transaction, and it waits for another writer of the
+    /// index instead of being refused at its first write.
+    #[test]
+    fn graph_link_backfill_waits_for_another_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.db");
+        let conn = crate::storage::db::open_or_create(&path).unwrap();
+        conn.execute(
+            "INSERT INTO elements (
+                slug, frontmatter_type, element_kind, saved_at, body, graph_link_index_version
+             ) VALUES ('source', 'article', 'article', '2026-07-25T00:00:00Z', '[[Note]]', ?1)",
+            [GRAPH_LINK_INDEX_VERSION - 1],
+        )
+        .unwrap();
+
+        let outcome = crate::storage::db::busy_index::while_another_connection_writes(
+            &conn,
+            &path,
+            crate::storage::db::busy_index::ANOTHER_WRITE,
+            || backfill_graph_link_index(&conn),
+        );
+
+        assert!(outcome.is_ok(), "{outcome:?}");
+        let version: i64 = conn
+            .query_row("SELECT graph_link_index_version FROM elements WHERE slug = 'source'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, GRAPH_LINK_INDEX_VERSION);
     }
 
     #[test]

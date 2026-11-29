@@ -271,6 +271,23 @@ describe("the collection of a clip's files", () => {
     collection.close();
   });
 
+  it("passes the progress of the files on, and what the helper downloads itself (Х2, Х8)", async () => {
+    const opened = port();
+    const transfers: unknown[] = [];
+    const helpers: unknown[] = [];
+    const collection = openPageFiles({ ...START, onTransfer: (summary) => transfers.push(summary), onHelper: (count) => helpers.push(count) });
+    opened.answer({ kind: "transfer", files: 2, videos: 2, images: 0, received: 90, total: 300 });
+    opened.answer({ kind: "transfer", files: 1, videos: 1, images: 0, received: 5, total: null });
+    opened.answer({ kind: "transfer", files: 1, videos: 1, images: 0, received: "5", total: null });
+    expect(transfers).toEqual([
+      { files: 2, videos: 2, images: 0, received: 90, total: 300 },
+      { files: 1, videos: 1, images: 0, received: 5, total: null },
+    ]);
+    opened.answer({ kind: "done", browser_files: [], helper: { files: 1, videos: 1, images: 0 } });
+    await expect(collection.files).resolves.toEqual([]);
+    expect(helpers).toEqual([{ files: 1, videos: 1, images: 0 }]);
+  });
+
   it("keeps the uploads once the operation is fixed, and closes", () => {
     const opened = port();
     const collection = openPageFiles(START);

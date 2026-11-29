@@ -72,6 +72,10 @@ httpdate = "1"
 
 # Image processing
 image = "0.25"
+# The JPEG decoder `image` itself uses, called directly so a picture's size is
+# read from its header: `image`'s own JPEG reader reads the whole file first
+# (SPEC_THUMBNAILS.md, П11). Already in the tree through `image`.
+zune-jpeg = "0.5"
 ab_glyph = "0.2"
 imageproc = "0.25"
 
@@ -127,7 +131,9 @@ tao = { version = "0.34", default-features = false, features = ["rwh_06"] }
 # `exception`: the menu panel catches what AppKit throws while its window is
 # made, so a failure leaves the menus on the page (SPEC_MENU_WINDOW.md, МО62).
 objc2 = { version = "0.6", features = ["exception"] }
-objc2-app-kit = { version = "0.3", features = ["NSEvent", "NSResponder", "NSPasteboard", "NSPasteboardItem"] }
+# `NSAlert`, `NSApplication`: the system message of a launch that cannot build
+# the app (SPEC_STARTUP_PERFORMANCE.md, S7).
+objc2-app-kit = { version = "0.3", features = ["NSAlert", "NSApplication", "NSEvent", "NSResponder", "NSPasteboard", "NSPasteboardItem"] }
 objc2-foundation = "0.3"
 block2 = "0.6"
 

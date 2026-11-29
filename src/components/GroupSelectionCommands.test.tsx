@@ -12,7 +12,6 @@ function element(slug: string): LightElement {
     id: 1,
     slug,
     element_kind: "article",
-    frontmatter_type: "article",
     title: slug,
     url: null,
     media_file: null,

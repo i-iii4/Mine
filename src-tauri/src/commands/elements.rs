@@ -51,8 +51,10 @@ use crate::util::append_startup_trace;
 pub use crate::storage::projection::GridSnapshot;
 
 #[derive(Debug, Clone, Deserialize, specta::Type)]
+/// No `frontmatter_type`: a desktop capture ignores it, the content decides
+/// what the element is (decision 044). A caller that still sends it is not
+/// rejected; the value is ignored.
 pub struct CreateElementParams {
-    pub frontmatter_type: String,
     pub title: Option<String>,
     pub url: Option<String>,
     pub tags: Vec<String>,
@@ -340,10 +342,7 @@ pub enum TextSelectionExtractError {
     SourceNotFound { source_slug: String },
 
     #[error("source element '{source_slug}' is not an article")]
-    SourceNotArticle {
-        source_slug: String,
-        frontmatter_type: String,
-    },
+    SourceNotArticle { source_slug: String },
 
     #[error("selection is empty")]
     EmptySelection,
@@ -396,7 +395,7 @@ pub enum MergeElementsError {
     ElementNotFound { slug: String },
 
     #[error("element '{slug}' cannot be merged")]
-    ElementNotMergeable { slug: String, frontmatter_type: String },
+    ElementNotMergeable { slug: String },
 
     #[error("invalid element slug '{slug}': {reason}")]
     InvalidSlug { slug: String, reason: String },
@@ -756,7 +755,6 @@ pub(crate) fn create_element_inner(
     let element = mine_core::save::build_capture(&mine_core::save::CaptureRequest {
         slug: vault.new_element_slug(&name),
         intent: mine_core::save::CaptureIntent::Desktop,
-        frontmatter_type: params.frontmatter_type,
         title: params.title,
         url: params.url,
         tags: collections,
@@ -1626,7 +1624,6 @@ fn extract_text_selection_inner(
     if source_element_kind != ElementKind::Article {
         return Err(TextSelectionExtractError::SourceNotArticle {
             source_slug: source_element.slug,
-            frontmatter_type: source_element_kind.as_str().to_string(),
         });
     }
 
@@ -1811,7 +1808,6 @@ fn delete_text_selection_inner(
     if source_element_kind != ElementKind::Article {
         return Err(TextSelectionExtractError::SourceNotArticle {
             source_slug: source_element.slug,
-            frontmatter_type: source_element_kind.as_str().to_string(),
         });
     }
 
@@ -3110,28 +3106,9 @@ fn follow_notes_after_refused_write(
             Err(_) => log::warn!("suppressed_paths mutex poisoned; watcher events resume at their deadline"),
         }
     }
-    if let Err(error) = project_notes_from_disk(conn, vault, notes) {
+    if let Err(error) = reconcile::project_paths_from_disk(conn, vault, notes) {
         log::warn!("the index follows the refused write's notes at the next reconciliation: {error:#}");
     }
-}
-
-/// Index each of `notes` as it is on disk: present ones are projected, absent
-/// ones removed, in one transaction.
-fn project_notes_from_disk(
-    conn: &rusqlite::Connection,
-    vault: &VaultLayout,
-    notes: &[PathBuf],
-) -> anyhow::Result<()> {
-    let transaction = conn.unchecked_transaction()?;
-    for path in notes {
-        if path.is_file() {
-            reconcile::project_source_path(&transaction, vault, path)?;
-        } else {
-            reconcile::remove_source_projection(&transaction, vault, &vault.slug_for_path(path)?)?;
-        }
-    }
-    transaction.commit()?;
-    Ok(())
 }
 
 fn apply_merge_elements(
@@ -3284,7 +3261,6 @@ fn load_merge_source_elements(
         if derive_element_kind(&parsed.element) == ElementKind::Channel {
             return Err(MergeElementsError::ElementNotMergeable {
                 slug: parsed.element.slug,
-                frontmatter_type: "channel".to_string(),
             });
         }
         sources.push(MergeSourceElement {
@@ -6474,7 +6450,6 @@ mod tests {
             &conn,
             &vault,
             CreateElementParams {
-                frontmatter_type: "obsolete".into(),
                 title: Some("Note".into()),
                 url: None,
                 tags: vec![],
@@ -6497,6 +6472,19 @@ mod tests {
     }
 
     #[test]
+    fn create_params_accept_and_ignore_a_legacy_frontmatter_type() {
+        let params: CreateElementParams = serde_json::from_value(serde_json::json!({
+            "frontmatter_type": "image",
+            "title": "Note",
+            "url": null,
+            "tags": [],
+            "file_path": null,
+        }))
+        .unwrap();
+        assert_eq!(params.title.as_deref(), Some("Note"));
+    }
+
+    #[test]
     fn desktop_create_preserves_pasted_body_and_shared_collection_normalization() {
         let (_root, _derived, vault, conn) = make_vault();
         collection_page(&conn, &vault, "Чтение");
@@ -6504,7 +6492,6 @@ mod tests {
             &conn,
             &vault,
             CreateElementParams {
-                frontmatter_type: "article".into(),
                 title: Some("A filename seed".into()),
                 url: None,
                 tags: vec![" [[Чтение]] ".into(), "Чтение".into()],
@@ -6532,7 +6519,6 @@ mod tests {
             &conn,
             &vault,
             CreateElementParams {
-                frontmatter_type: "image".into(),
                 title: Some("Rollback".into()),
                 url: None,
                 tags: vec![],
@@ -6553,7 +6539,6 @@ mod tests {
             &conn,
             &vault,
             CreateElementParams {
-                frontmatter_type: "article".into(),
                 title: Some("Unsafe".into()),
                 url: None,
                 tags: vec!["../outside".into()],
@@ -6601,7 +6586,7 @@ mod tests {
             mutation.result.removed_slugs,
             vec!["First Element".to_string(), "Second Image".to_string()]
         );
-        assert_eq!(mutation.result.element.frontmatter_type, FrontmatterType::Article);
+        assert_eq!(mutation.result.element.element_kind, ElementKind::Article);
         assert_eq!(mutation.result.element.source.as_deref(), Some("element-merge"));
         assert_eq!(
             mutation.result.element.url.as_deref(),
@@ -7024,7 +7009,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(indexed.frontmatter_type, FrontmatterType::Image);
+        assert_eq!(indexed.element_kind, ElementKind::Media);
         assert!(indexed.body.is_empty());
         assert_eq!(indexed.media_file.as_deref(), Some("photo.png"));
         assert_eq!(indexed.tags, vec!["Mood Board".to_string()]);
@@ -8499,7 +8484,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(indexed.frontmatter_type, FrontmatterType::Article);
+        assert_eq!(indexed.element_kind, ElementKind::Article);
         assert_eq!(indexed.body, "useful sentence");
         assert!(indexed.title.is_none());
         assert_eq!(indexed.tags, vec!["Quotes".to_string()]);
@@ -8557,7 +8542,6 @@ mod tests {
             &conn,
             &vault,
             CreateElementParams {
-                frontmatter_type: "article".into(),
                 title: Some("New Note".into()),
                 url: None,
                 tags: vec![pageless()],

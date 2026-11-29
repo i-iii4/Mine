@@ -1,6 +1,6 @@
 # Element Media Geometry Specification
 
-**Состояние:** реализовано. Источник: строка «Статус» ниже (12.08.2026). **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано. Источник: строка «Статус» ниже (12.08.2026). **Сверка с кодом:** 15.11.2026, существование названных файлов; 29.11.2026, абзац о галерее.
 
 Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
 
@@ -86,9 +86,10 @@ Chromium без окна, свой Vite): задержанная загрузк�
 `generate_video_thumbnail` и `generate_text_thumbnail` уже возвращают точные
 размеры записанного файла; отбрасывать их запрещено.
 
-Для composite-превью размеры артефакта описывают **готовый коллаж**, а не его
-источники: плитки собираются через `resize_to_fill` в слоты фиксированной
-сетки, поэтому пропорция коллажа не равна пропорции ни одного источника.
+Галерея (`kind = composite`) не запекается в один коллаж: у каждой плитки
+своё превью и свои размеры артефакта, а раскладку плиток задаёт лента.
+Генератор коллажа `generate_composite_thumbnail` удалён 29.11.2026, его с
+08.05.2026 никто не вызывал (SPEC_THUMBNAILS.md, I9).
 
 ### Размеры источника
 

@@ -967,11 +967,8 @@ fn index_separate_notes(
     vault: &VaultLayout,
     notes: &[&SeparateNote],
 ) -> Result<(), VaultConflictError> {
-    let transaction = conn.unchecked_transaction().map_err(anyhow::Error::from)?;
-    for note in notes {
-        reconcile::project_source_path(&transaction, vault, &note.absolute)?;
-    }
-    transaction.commit().map_err(anyhow::Error::from)?;
+    let paths: Vec<PathBuf> = notes.iter().map(|note| note.absolute.clone()).collect();
+    reconcile::project_paths_from_disk(conn, vault, &paths)?;
     Ok(())
 }
 

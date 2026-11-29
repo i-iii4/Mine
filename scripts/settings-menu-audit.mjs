@@ -51,7 +51,7 @@ const vite = await startAuditVite([{
           window.setDetail = setDetail;
           // A feed row: a LightElement carries the collections the element is in,
           // which the element menu's Connect reads at its opening.
-          const element = { id: 1, slug: "audit", frontmatter_type: "article", element_kind: "article", display_title: "Audit", fallback_label: "Audit", saved_at: "2026-09-18T00:00:00Z", body: "Text", url: null, media_urls: null, author: null, collections: [] };
+          const element = { id: 1, slug: "audit", element_kind: "article", display_title: "Audit", fallback_label: "Audit", saved_at: "2026-09-18T00:00:00Z", body: "Text", url: null, media_urls: null, author: null, collections: [] };
           const props = { ...secondaryProps, detailElement: detail ? element : null, detailEntered: detail, onDetailClose: () => { window.closeCount = (window.closeCount || 0) + 1; } };
           return React.createElement(ChromeShell, null,
           React.createElement(ChromeRow, { as: "header", separator: "bottom", className: "bg-chrome" },

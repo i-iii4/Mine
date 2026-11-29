@@ -17,6 +17,13 @@
   const PART_BYTES = 4 * 1024 * 1024;
   /** The first status of a failure of the server, which may pass (Б13). */
   const FIRST_SERVER_ERROR = 500;
+  /**
+   * The answers after which the helper does not download a file the browser did
+   * not get: the site has no such file, or limits this client (Б8).
+   */
+  const HELPER_SKIPS_STATUS = new Set([404, 410, 429]);
+  /** The failures after which the helper does not download either (Б8). */
+  const HELPER_SKIPS_FAILURE = new Set(["host_limited", "too_large"]);
 
   /** @typedef {import("./browserFile.types").PageFileAnswer} PageFileAnswer */
   /** @typedef {import("./pageFiles.types").FileAnswer} FileAnswer */
@@ -25,6 +32,73 @@
   /** @typedef {import("./pageFiles.types").BrowserFileEntry} BrowserFileEntry */
   /** @typedef {import("./pageFiles.types").PageFileWork} PageFileWork */
   /** @typedef {import("./pageFiles.types").RequestLimiter} RequestLimiter */
+  /** @typedef {import("./pageFiles.types").FileBytes} FileBytes */
+  /** @typedef {import("./pageFiles.types").MediaKind} MediaKind */
+  /** @typedef {import("./pageFiles.types").MediaCount} MediaCount */
+
+  /**
+   * What a file is by the type of its answer (SPEC_CLIPPER.md, Х2).
+   * @param {string} type
+   * @returns {MediaKind | null}
+   */
+  function kindOfType(type) {
+    const main = type.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (main.startsWith("video/")) return "video";
+    if (main.startsWith("image/")) return "image";
+    return null;
+  }
+
+  /**
+   * What a file is by its place in the plan, before any answer: the video a
+   * poster stands for, and the poster itself (Х2).
+   * @param {PageFilePlan} plan
+   * @param {PageFile} file
+   * @returns {MediaKind | null}
+   */
+  function kindInPlan(plan, file) {
+    if (file.poster_of) return "image";
+    return plan.files.some((other) => other.poster_of === file.url) ? "video" : null;
+  }
+
+  /**
+   * How many of `kinds` are videos and images.
+   * @param {Array<MediaKind | null>} kinds
+   * @returns {MediaCount}
+   */
+  function countOf(kinds) {
+    return {
+      files: kinds.length,
+      videos: kinds.filter((kind) => kind === "video").length,
+      images: kinds.filter((kind) => kind === "image").length,
+    };
+  }
+
+  /**
+   * Whether the helper downloads a file itself after the browser's answer
+   * (Б8): the browser did not get it, and its answer does not show that the
+   * site has no such file or limits this client.
+   * @param {BrowserFileEntry | undefined} entry
+   */
+  function helperTakesOver(entry) {
+    if (!entry) return true;
+    if (entry.upload_id) return false;
+    if (entry.status !== undefined) return !HELPER_SKIPS_STATUS.has(entry.status);
+    return !(entry.failure && HELPER_SKIPS_FAILURE.has(entry.failure));
+  }
+
+  /**
+   * The media of the plan the helper downloads itself after a collection (Х8).
+   * A poster is left out: the helper takes it only in place of its video.
+   * @param {PageFilePlan} plan
+   * @param {BrowserFileEntry[]} entries
+   * @returns {MediaCount}
+   */
+  function helperShare(plan, entries) {
+    const byUrl = new Map(entries.map((entry) => [entry.url, entry]));
+    return countOf(plan.files
+      .filter((file) => !file.poster_of && helperTakesOver(byUrl.get(file.url)))
+      .map((file) => kindInPlan(plan, file)));
+  }
 
   /**
    * The host of an address, the key of the limits and of a closed host.
@@ -147,13 +221,15 @@
 
   /**
    * Read an answer in portions into a `Blob`, cut at the size limit; `awake` after
-   * every portion, so only a stalled answer runs out of its time.
+   * every portion, so only a stalled answer runs out of its time, and `read` with
+   * the bytes read so far.
    * @param {Response} response
    * @param {number} limit
    * @param {() => void} awake
+   * @param {(received: number) => void} read
    * @returns {Promise<Blob | null>} the file, or null past the limit
    */
-  async function readAnswer(response, limit, awake) {
+  async function readAnswer(response, limit, awake, read) {
     const type = response.headers.get("content-type") ?? "";
     const reader = response.body?.getReader();
     if (!reader) return new Blob([await response.arrayBuffer()], { type });
@@ -168,6 +244,7 @@
       if (done) break;
       awake();
       total += value.length;
+      read(total);
       if (total > limit) {
         await reader.cancel();
         return null;
@@ -239,7 +316,12 @@
         await response.body?.cancel();
         return { kind: "failure", failure: "too_large" };
       }
-      const blob = await readAnswer(response, root.MineBrowserFile.MAX_BYTES, awake);
+      const type = response.headers.get("content-type") ?? "";
+      const size = root.MineBrowserFile.declaredSize(response);
+      /** @param {number} received */
+      const read = (received) => requester.onBytes?.({ received, total: size, type });
+      read(0);
+      const blob = await readAnswer(response, root.MineBrowserFile.MAX_BYTES, awake, read);
       if (blob === null) return { kind: "failure", failure: "too_large" };
       if (blob.size === 0) return { kind: "failure", failure: "not_a_file" };
       return { kind: "file", blob, source: "browser", finalUrl: response.url };
@@ -269,6 +351,50 @@
     // either: the background asks from outside instead of waiting for each.
     let pageSilent = false;
 
+    // The files being downloaded and their bytes, for the progress of the Save
+    // (SPEC_CLIPPER.md, Х2): a file waiting or under way counts, a file that
+    // came counts with its size, a file the browser did not get leaves.
+    /** @type {Map<string, { kind: MediaKind | null, received: number, total: number | null, came: boolean }>} */
+    const transfers = new Map();
+    const report = () => {
+      if (!work.onTransfer) return;
+      const all = [...transfers.values()];
+      const total = all.every((transfer) => transfer.total !== null)
+        ? all.reduce((sum, transfer) => sum + /** @type {number} */ (transfer.total), 0)
+        : null;
+      work.onTransfer({ ...countOf(all.map((transfer) => transfer.kind)),
+        received: all.reduce((sum, transfer) => sum + transfer.received, 0), total });
+    };
+    /** @param {PageFile[]} files */
+    const register = (files) => {
+      for (const file of files) transfers.set(file.url, { kind: kindInPlan(plan, file), received: 0, total: null, came: false });
+      if (files.length > 0) report();
+    };
+    /**
+     * The bytes of a request of `url` so far; a size the bytes pass was wrong.
+     * @param {string} url
+     * @returns {(bytes: FileBytes) => void}
+     */
+    const bytesOf = (url) => (bytes) => {
+      const transfer = transfers.get(url);
+      if (!transfer || transfer.came) return;
+      transfer.kind = kindOfType(bytes.type) ?? transfer.kind;
+      transfer.received = bytes.received;
+      transfer.total = bytes.total !== null && bytes.received <= bytes.total ? bytes.total : null;
+      report();
+    };
+    /** @param {string} url @param {number} size */
+    const came = (url, size) => {
+      const transfer = transfers.get(url);
+      if (!transfer) return;
+      Object.assign(transfer, { received: size, total: size, came: true });
+      report();
+    };
+    /** @param {string} url */
+    const leave = (url) => {
+      if (transfers.get(url)?.came === false && transfers.delete(url)) report();
+    };
+
     /** @param {string} host @param {number | null | undefined} retryAfter */
     const closeHost = (host, retryAfter) => closedHosts.set(host, retryAfter ?? closedHosts.get(host) ?? null);
 
@@ -288,6 +414,7 @@
      * @returns {Promise<BrowserFileEntry>}
      */
     const stored = async (file, answer) => {
+      came(file.url, answer.blob.size);
       /** @type {string | null} */
       let uploadId;
       try {
@@ -342,14 +469,15 @@
       let onPage = startsOnPage;
       let outsideFile = file;
       let requests = 0;
+      const onBytes = bytesOf(file.url);
       const outside = () => {
         requests += 1;
-        return work.request(outsideFile);
+        return work.request(outsideFile, onBytes);
       };
       /** @returns {Promise<PageFileAnswer | FileAnswer | null>} */
       const askOnce = async () => {
         if (!onPage) return file.reachable ? outside() : null;
-        const answer = await work.pageRead(file.url, "request");
+        const answer = await work.pageRead(file.url, "request", onBytes);
         // The browser refused the page's request (a redirect to another domain)
         // or the page cannot make it: the file is asked for from outside, unless
         // the plan says that address leads inside. After a refused request of the
@@ -416,13 +544,23 @@
 
     /** @param {PageFile[]} files */
     const sweep = async (files) => {
+      register(files);
+      try {
+        await sweepAll(files);
+      } finally {
+        for (const file of files) leave(file.url);
+      }
+    };
+
+    /** @param {PageFile[]} files */
+    const sweepAll = async (files) => {
       /** @type {Array<{ file: PageFile, onPage: boolean }>} */
       const toRequest = [];
       // The cache costs the site nothing and takes no place in the limits. One
       // file at a time: a file of the cache waits for its upload anyway.
       for (const file of files) {
         if (work.signal.aborted) return;
-        const answer = pageSilent ? /** @type {PageFileAnswer} */ ({ kind: "elsewhere" }) : await work.pageRead(file.url, "cache");
+        const answer = pageSilent ? /** @type {PageFileAnswer} */ ({ kind: "elsewhere" }) : await work.pageRead(file.url, "cache", bytesOf(file.url));
         if (answer.kind === "stalled") pageSilent = true;
         if (answer.kind === "file") results.set(file.url, await stored(file, answer));
         else if (answer.kind === "failure") results.set(file.url, { url: file.url, failure: answer.failure });
@@ -439,5 +577,6 @@
     return plan.files.flatMap((file) => results.get(file.url) ?? []);
   }
 
-  root.MinePageFiles = { PORT_PREFIX, SAVE_PORT_PREFIX, IDLE_MS, hostOf, withoutFragment, createLimiter, requestFile, collect };
+  root.MinePageFiles = { PORT_PREFIX, SAVE_PORT_PREFIX, IDLE_MS, hostOf, withoutFragment, createLimiter, requestFile, collect,
+    helperTakesOver, helperShare };
 })(globalThis);

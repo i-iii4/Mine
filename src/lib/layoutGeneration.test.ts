@@ -13,7 +13,7 @@ function makeElement(id: number, overrides: Partial<LightElement> = {}): LightEl
   return lightElement({
     id,
     slug: `element-${id}`,
-    frontmatter_type: "article",
+    element_kind: "article",
     title: `Element ${id}`,
     url: null,
     media_file: null,

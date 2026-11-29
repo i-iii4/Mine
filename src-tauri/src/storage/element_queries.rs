@@ -12,7 +12,7 @@ use crate::domain::element_association::author_key;
 use crate::domain::search::{SearchFilter, SearchQuery};
 use crate::domain::windows::TabLocation;
 use crate::storage::index::{
-    parse_frontmatter_type_row, parse_element_kind_row, parse_related_notes_json, row_to_preview_element,
+    parse_element_kind_row, parse_related_notes_json, row_to_preview_element,
     IndexedElement, LightElement, PendingThumbUpgradeElement, PreviewElement, TagCount, ThumbFormat,
     LIGHT_ELEMENT_BODY_PREVIEW_CHARS,
 };
@@ -126,6 +126,14 @@ enum PageStart<'a> {
 /// query puts it among its positional columns.
 const COLLECTIONS_COLUMN: &str = "collections";
 
+/// Name of the column every `LightElement` query selects the preview error kind
+/// into, `NULL` for a ready preview. [`light_element_from_row`] reads it by
+/// name: a query that puts another column where it stood (the search's row put
+/// the description there, and every search result lost its iCloud and
+/// unreadable marks) or leaves it out fails instead of drawing an element
+/// without them.
+const PREVIEW_ERROR_KIND_COLUMN: &str = "preview_error_kind";
+
 /// The one condition that makes an `element_tags` row a collection membership
 /// (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К9): a collection page with the same
 /// ref is in `channels`. `element_tags` mirrors every `Mine Collections` link of
@@ -181,10 +189,10 @@ pub(crate) fn collections_column_sql(element_id: &str) -> String {
 pub fn list_elements_light(conn: &Connection) -> Result<Vec<LightElement>> {
     let collections = collections_column_sql("elements.id");
     let mut stmt = conn.prepare(&format!(
-        "SELECT id, slug, frontmatter_type, element_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), url, media_file,
+        "SELECT id, slug, element_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), url, media_file,
                 thumbnail, saved_at, width, height, author,
                 SUBSTR(body, 1, ?1), preview_text, first_image, media_urls, media_dimensions, preview_manifest, feed_playback,
-                CASE WHEN preview_state != 'ready' THEN preview_error_kind END,
+                CASE WHEN preview_state != 'ready' THEN preview_error_kind END AS {PREVIEW_ERROR_KIND_COLUMN},
                 {collections}
          FROM elements
          ORDER BY saved_at DESC, slug COLLATE NOCASE ASC, slug ASC"
@@ -303,13 +311,16 @@ enum GridFilter<'a> {
 /// The columns of a `LightElement` row of the elements table aliased `alias`,
 /// under the feed's preview visibility rules. `?1` is the body preview
 /// length, so a query binds `LIGHT_ELEMENT_BODY_PREVIEW_CHARS` first. The feed,
-/// the open element's associations and every other `LightElement` list read one
-/// row model.
+/// the search, the open element's associations and every other `LightElement`
+/// list read one row model: a search result carries the same preview and the
+/// same iCloud and unreadable marks as the element in the feed
+/// (SPEC_SEARCH.md, «Строка результата»). A query that needs more columns adds
+/// them after these, under names of its own.
 pub(crate) fn grid_row_columns_sql(alias: &str) -> String {
     let b = alias;
     let collections = collections_column_sql(&format!("{b}.id"));
     format!(
-        "{b}.id, {b}.slug, {b}.frontmatter_type, {b}.element_kind, {b}.title, {b}.content_heading, {b}.display_title, COALESCE({b}.fallback_label, {b}.slug), {b}.url, {b}.media_file,
+        "{b}.id, {b}.slug, {b}.element_kind, {b}.title, {b}.content_heading, {b}.display_title, COALESCE({b}.fallback_label, {b}.slug), {b}.url, {b}.media_file,
          {b}.thumbnail, {b}.saved_at, {b}.width, {b}.height, {b}.author,
          CASE WHEN {b}.element_kind = 'article' THEN SUBSTR({b}.body, 1, ?1) ELSE '' END,
          {b}.preview_text, {b}.first_image, {b}.media_urls, {b}.media_dimensions,
@@ -319,7 +330,7 @@ pub(crate) fn grid_row_columns_sql(alias: &str) -> String {
          CASE WHEN {b}.preview_state = 'ready'
                    OR ({b}.preview_state = 'stale' AND {b}.preview_source_stamp IS NOT NULL)
               THEN {b}.feed_playback END,
-         CASE WHEN {b}.preview_state != 'ready' THEN {b}.preview_error_kind END,
+         CASE WHEN {b}.preview_state != 'ready' THEN {b}.preview_error_kind END AS {PREVIEW_ERROR_KIND_COLUMN},
          {collections}"
     )
 }
@@ -954,7 +965,7 @@ pub fn get_pending_thumb_upgrade_element(
 pub fn get_element(conn: &Connection, slug: &str) -> Result<Option<IndexedElement>> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, slug, frontmatter_type, element_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), description, url, media_file,
+            "SELECT id, slug, element_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), description, url, media_file,
                     thumbnail, saved_at, source, width, height, author, body, preview_text, first_image, media_urls,
                     media_dimensions, preview_manifest, feed_playback, related_notes, body_hash, origin, index_warning,
                     thumb_format, thumb_mtime
@@ -976,7 +987,7 @@ pub fn get_element(conn: &Connection, slug: &str) -> Result<Option<IndexedElemen
 /// List all elements, ordered by saved_at descending (newest first).
 pub fn list_elements(conn: &Connection) -> Result<Vec<IndexedElement>> {
     let mut stmt = conn.prepare(
-        "SELECT id, slug, frontmatter_type, element_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), description, url, media_file,
+        "SELECT id, slug, element_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), description, url, media_file,
                 thumbnail, saved_at, source, width, height, author, body, preview_text, first_image, media_urls,
                 media_dimensions, preview_manifest, feed_playback, related_notes, body_hash, origin, index_warning,
                 thumb_format, thumb_mtime
@@ -993,7 +1004,7 @@ pub fn list_elements(conn: &Connection) -> Result<Vec<IndexedElement>> {
 /// count collections go through [`collection_membership_join_sql`] instead.
 pub fn list_elements_by_tag(conn: &Connection, tag: &str) -> Result<Vec<IndexedElement>> {
     let mut stmt = conn.prepare(
-        "SELECT b.id, b.slug, b.frontmatter_type, b.element_kind, b.title, b.content_heading, b.display_title, COALESCE(b.fallback_label, b.slug), b.description, b.url,
+        "SELECT b.id, b.slug, b.element_kind, b.title, b.content_heading, b.display_title, COALESCE(b.fallback_label, b.slug), b.description, b.url,
                 b.media_file, b.thumbnail, b.saved_at, b.source, b.width,
                 b.height, b.author, b.body, b.preview_text, b.first_image, b.media_urls, b.media_dimensions, b.preview_manifest,
                 b.feed_playback, b.related_notes, b.body_hash, b.origin, b.index_warning,
@@ -1097,7 +1108,7 @@ pub fn search_elements(conn: &Connection, query: &SearchQuery) -> Result<Vec<Ind
     }
 
     let mut sql = String::from(
-        "SELECT DISTINCT b.id, b.slug, b.frontmatter_type, b.element_kind, b.title, b.content_heading, b.display_title, COALESCE(b.fallback_label, b.slug), b.description, b.url,
+        "SELECT DISTINCT b.id, b.slug, b.element_kind, b.title, b.content_heading, b.display_title, COALESCE(b.fallback_label, b.slug), b.description, b.url,
                 b.media_file, b.thumbnail, b.saved_at, b.source, b.width,
                 b.height, b.author, b.body, b.preview_text, b.first_image, b.media_urls, b.media_dimensions, b.preview_manifest,
                 b.feed_playback, b.related_notes, b.body_hash, b.origin, b.index_warning,
@@ -1126,33 +1137,32 @@ pub fn search_elements(conn: &Connection, query: &SearchQuery) -> Result<Vec<Ind
 // ─── Private helpers ────────────────────────────────────────────────────────
 
 pub(crate) fn light_element_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<LightElement> {
+    let preview_error_kind: Option<String> =
+        row.get(row.as_ref().column_index(PREVIEW_ERROR_KIND_COLUMN)?)?;
     Ok(LightElement {
         id: row.get(0)?,
         slug: row.get(1)?,
-        frontmatter_type: parse_frontmatter_type_row(row, 2)?,
-        element_kind: parse_element_kind_row(row, 3)?,
-        title: row.get(4)?,
-        content_heading: row.get(5)?,
-        display_title: row.get(6)?,
-        fallback_label: row.get(7)?,
-        url: row.get(8)?,
-        media_file: row.get(9)?,
-        thumbnail: row.get(10)?,
-        saved_at: row.get(11)?,
-        width: row.get::<_, Option<i64>>(12)?.map(|v| v as u32),
-        height: row.get::<_, Option<i64>>(13)?.map(|v| v as u32),
-        author: row.get(14)?,
-        body: row.get(15)?,
-        preview_text: row.get(16)?,
-        first_image: row.get(17)?,
-        media_urls: row.get(18)?,
-        media_dimensions: row.get(19)?,
-        preview_manifest: row.get(20)?,
-        feed_playback: row.get(21)?,
-        content_in_cloud: row.get::<_, Option<String>>(22).unwrap_or(None).as_deref()
-            == Some("content_in_cloud"),
-        preview_unreadable: row.get::<_, Option<String>>(22).unwrap_or(None).as_deref()
-            == Some("unreadable_artifact"),
+        element_kind: parse_element_kind_row(row, 2)?,
+        title: row.get(3)?,
+        content_heading: row.get(4)?,
+        display_title: row.get(5)?,
+        fallback_label: row.get(6)?,
+        url: row.get(7)?,
+        media_file: row.get(8)?,
+        thumbnail: row.get(9)?,
+        saved_at: row.get(10)?,
+        width: row.get::<_, Option<i64>>(11)?.map(|v| v as u32),
+        height: row.get::<_, Option<i64>>(12)?.map(|v| v as u32),
+        author: row.get(13)?,
+        body: row.get(14)?,
+        preview_text: row.get(15)?,
+        first_image: row.get(16)?,
+        media_urls: row.get(17)?,
+        media_dimensions: row.get(18)?,
+        preview_manifest: row.get(19)?,
+        feed_playback: row.get(20)?,
+        content_in_cloud: preview_error_kind.as_deref() == Some("content_in_cloud"),
+        preview_unreadable: preview_error_kind.as_deref() == Some("unreadable_artifact"),
         collections: collections_from_row(row)?,
         search_match: None,
     })
@@ -1280,39 +1290,38 @@ fn load_bidirectional_related_notes(
 }
 
 fn row_to_element(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexedElement> {
-    let raw_thumb_format = row.get::<_, Option<String>>(28)?;
-    let thumb_mtime = row.get::<_, Option<i64>>(29)?.unwrap_or(0).max(0) as u64;
+    let raw_thumb_format = row.get::<_, Option<String>>(27)?;
+    let thumb_mtime = row.get::<_, Option<i64>>(28)?.unwrap_or(0).max(0) as u64;
     Ok(IndexedElement {
         id: row.get(0)?,
         slug: row.get(1)?,
-        frontmatter_type: parse_frontmatter_type_row(row, 2)?,
-        element_kind: parse_element_kind_row(row, 3)?,
-        title: row.get(4)?,
-        content_heading: row.get(5)?,
-        display_title: row.get(6)?,
-        fallback_label: row.get(7)?,
-        description: row.get(8)?,
-        url: row.get(9)?,
-        media_file: row.get(10)?,
-        thumbnail: row.get(11)?,
-        saved_at: row.get(12)?,
-        source: row.get(13)?,
-        width: row.get::<_, Option<i64>>(14)?.map(|v| v as u32),
-        height: row.get::<_, Option<i64>>(15)?.map(|v| v as u32),
-        author: row.get(16)?,
-        body: row.get(17)?,
-        preview_text: row.get(18)?,
-        first_image: row.get(19)?,
-        media_urls: row.get(20)?,
-        media_dimensions: row.get(21)?,
-        preview_manifest: row.get(22)?,
-        feed_playback: row.get(23)?,
+        element_kind: parse_element_kind_row(row, 2)?,
+        title: row.get(3)?,
+        content_heading: row.get(4)?,
+        display_title: row.get(5)?,
+        fallback_label: row.get(6)?,
+        description: row.get(7)?,
+        url: row.get(8)?,
+        media_file: row.get(9)?,
+        thumbnail: row.get(10)?,
+        saved_at: row.get(11)?,
+        source: row.get(12)?,
+        width: row.get::<_, Option<i64>>(13)?.map(|v| v as u32),
+        height: row.get::<_, Option<i64>>(14)?.map(|v| v as u32),
+        author: row.get(15)?,
+        body: row.get(16)?,
+        preview_text: row.get(17)?,
+        first_image: row.get(18)?,
+        media_urls: row.get(19)?,
+        media_dimensions: row.get(20)?,
+        preview_manifest: row.get(21)?,
+        feed_playback: row.get(22)?,
         thumb_format: raw_thumb_format.as_deref().and_then(ThumbFormat::from_db),
         thumb_mtime,
-        related_notes: parse_related_notes_json(row.get(24)?),
-        body_hash: row.get(25)?,
-        origin: row.get(26)?,
-        index_warning: row.get(27)?,
+        related_notes: parse_related_notes_json(row.get(23)?),
+        body_hash: row.get(24)?,
+        origin: row.get(25)?,
+        index_warning: row.get(26)?,
         tags: Vec::new(), // filled by caller
     })
 }
@@ -1342,20 +1351,20 @@ fn collect_elements(
         return Ok(elements);
     }
 
-    // Batch: fetch all collections (members only) in one query instead of N+1
+    // Every element's collections (members only) in one query instead of N+1.
+    // The ids go in as one JSON array, so the query has one parameter for any
+    // number of elements: one `?` per id stopped at SQLite's limit of 32 766
+    // variables, and a list of 30 000 ids read 30 times slower than the array
+    // (PLAN.md, 9.7.9).
     let ids: Vec<i64> = elements.iter().map(|b| b.id).collect();
-    let placeholders: String = ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+    let ids_json = serde_json::to_string(&ids)?;
     let sql = format!(
         "SELECT bt.element_id, page.tag FROM element_tags bt {membership}
-         WHERE bt.element_id IN ({placeholders}) ORDER BY page.tag",
+         WHERE bt.element_id IN (SELECT value FROM json_each(?1)) ORDER BY page.tag",
         membership = collection_membership_join_sql("bt", "page"),
     );
     let mut tag_stmt = conn.prepare(&sql)?;
-    let id_params: Vec<&dyn rusqlite::types::ToSql> = ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::types::ToSql)
-        .collect();
-    let rows = tag_stmt.query_map(&*id_params, |row| {
+    let rows = tag_stmt.query_map([&ids_json], |row| {
         Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
     })?;
 
@@ -2207,5 +2216,90 @@ mod feed_patch_tests {
         .unwrap()
         .rows
         .is_empty());
+    }
+}
+
+#[cfg(test)]
+mod collection_read_tests {
+    //! Reads that fill each element's collections answer for any number of
+    //! elements (PLAN.md, 9.7.9).
+
+    use super::*;
+    use crate::domain::channel::Channel;
+    use crate::domain::element::DateTime;
+    use crate::storage::{channel_index, db};
+
+    /// SQLite's default `SQLITE_MAX_VARIABLE_NUMBER` in the bundled build: a
+    /// statement with more `?` than this fails to prepare.
+    const SQLITE_VARIABLE_LIMIT: usize = 32_766;
+
+    /// One element past the limit: a read that binds one variable per element
+    /// cannot be prepared for this space.
+    const ELEMENTS_PAST_THE_LIMIT: usize = SQLITE_VARIABLE_LIMIT + 1;
+
+    /// `count` article elements, every one in the collection `Alpha`. Rows go in
+    /// straight through SQL: the indexer would spend minutes on this many files
+    /// in an unoptimised test build, and the read under test does not care how
+    /// the rows got there.
+    fn space_of(count: usize) -> Connection {
+        let conn = db::open_memory().unwrap();
+        channel_index::upsert_channel(
+            &conn,
+            &Channel {
+                tag: "Alpha".to_string(),
+                description: None,
+                color: None,
+                icon: None,
+                position: 0,
+                created_at: DateTime::new("2026-01-01T00:00:00Z").unwrap(),
+                legacy_position: Some(1),
+                page_saved_at: None,
+            },
+        )
+        .unwrap();
+        conn.execute_batch("BEGIN").unwrap();
+        conn.execute(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+             INSERT INTO elements (slug, frontmatter_type, element_kind, saved_at)
+             SELECT printf('element-%06d', i), 'article', 'article', '2026-03-01T10:00:00Z' FROM n",
+            [i64::try_from(count).unwrap()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO element_tags (element_id, tag)
+             SELECT id, 'Alpha' FROM elements WHERE element_kind = 'article'",
+            [],
+        )
+        .unwrap();
+        conn.execute_batch("COMMIT").unwrap();
+        conn
+    }
+
+    #[test]
+    fn every_element_of_a_space_past_the_variable_limit_has_its_collections() {
+        let conn = space_of(ELEMENTS_PAST_THE_LIMIT);
+
+        let everything = list_elements(&conn).unwrap();
+        let in_alpha = list_elements_by_tag(&conn, "Alpha").unwrap();
+        let found = search_elements(
+            &conn,
+            &SearchQuery {
+                text: String::new(),
+                filters: vec![SearchFilter::Tag("Alpha".to_string())],
+            },
+        )
+        .unwrap();
+
+        for (read, elements) in [
+            ("list_elements", &everything),
+            ("list_elements_by_tag", &in_alpha),
+            ("search_elements", &found),
+        ] {
+            assert_eq!(elements.len(), ELEMENTS_PAST_THE_LIMIT, "{read}");
+            assert!(
+                elements.iter().all(|element| element.tags == ["Alpha"]),
+                "{read}: an element lost its collection"
+            );
+        }
     }
 }

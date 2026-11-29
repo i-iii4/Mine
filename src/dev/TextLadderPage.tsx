@@ -28,6 +28,7 @@ import type { Rgb } from "@/lib/colorLaw";
 import { commandById } from "@/lib/commandRegistry";
 import { cn } from "@/lib/utils";
 import { describeFact, tokenLines, type Fact, type Readings } from "./textLadderData";
+import { pageStyleNonce } from "@/lib/pageStyleNonce";
 
 // The signal ladder of the dark theme (`/__text-ladder` on the dev server):
 // app pieces drawn with the stylesheet's dark values, laid on a column that
@@ -664,7 +665,7 @@ export function TextLadderPage() {
     // The document never scrolls in this app (global.css): the page is its
     // own scrolling pane, dark as a whole.
     <div data-theme="dark" className="h-full overflow-y-auto overflow-x-hidden bg-background text-foreground" style={style}>
-      <style>{STATIC_MENU_CSS}</style>
+      <style nonce={pageStyleNonce()}>{STATIC_MENU_CSS}</style>
       <div className="grid gap-8" style={{ maxWidth: 1200, padding: "clamp(16px, 3vw, 24px)" }}>
         <header className="grid gap-2">
           <h1 className="text-lg text-foreground">Сигналы в тёмной теме</h1>

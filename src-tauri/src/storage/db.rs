@@ -502,6 +502,109 @@ fn init_connection(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Begin a write transaction of the index: `BEGIN IMMEDIATE` takes the write
+/// lock before the first read, so a transaction that reads and then writes
+/// waits for another writer up to `busy_timeout`. A transaction begun by
+/// `BEGIN` asks for the lock at its first write, on top of its read, and
+/// SQLite refuses that at once while another connection writes
+/// (SPEC_STORAGE.md, «Прагмы»).
+pub fn write_transaction(conn: &Connection) -> rusqlite::Result<rusqlite::Transaction<'_>> {
+    rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)
+}
+
+/// Run `work` as one write of the index that nests. Outside a transaction it
+/// is a write transaction of its own ([`write_transaction`]); inside a
+/// caller's transaction it is a savepoint `name` of that transaction. Either
+/// way a failed `work` leaves nothing of its own written.
+///
+/// A `SAVEPOINT` outside a transaction begins one by `BEGIN`, which reads
+/// first: the reason this does not open with a savepoint there.
+pub(crate) fn in_write_scope<T>(
+    conn: &Connection,
+    name: &'static str,
+    work: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if conn.is_autocommit() {
+        let transaction = write_transaction(conn)
+            .with_context(|| format!("failed to begin the write {name}"))?;
+        let value = work()?;
+        transaction
+            .commit()
+            .with_context(|| format!("failed to commit the write {name}"))?;
+        return Ok(value);
+    }
+    conn.execute_batch(&format!("SAVEPOINT {name}"))
+        .with_context(|| format!("failed to begin savepoint {name}"))?;
+    match work() {
+        Ok(value) => {
+            conn.execute_batch(&format!("RELEASE SAVEPOINT {name}"))
+                .with_context(|| format!("failed to release savepoint {name}"))?;
+            Ok(value)
+        }
+        Err(error) => match conn.execute_batch(&format!("ROLLBACK TO SAVEPOINT {name}; RELEASE SAVEPOINT {name};")) {
+            Ok(()) => Err(error),
+            Err(rollback) => Err(error.context(format!("savepoint {name} rollback also failed: {rollback}"))),
+        },
+    }
+}
+
+/// Another connection writes the index while the code under test runs.
+#[cfg(test)]
+pub(crate) mod busy_index {
+    use std::cell::RefCell;
+    use std::path::Path;
+
+    use rusqlite::Connection;
+
+    /// A write of the other writer that no code under test reads.
+    pub(crate) const ANOTHER_WRITE: &str =
+        "INSERT INTO vault_conflicts (path, detected_at) VALUES ('Another writer.md', '2026-01-01T00:00:00Z')";
+
+    thread_local! {
+        /// The other writer; the wait of the connection under test, which
+        /// runs on this thread, lets it commit.
+        static OTHER_WRITER: RefCell<Option<Connection>> = const { RefCell::new(None) };
+    }
+
+    /// SQLite asks the connection under test to wait for the busy index: the
+    /// other writer commits, and SQLite tries again. A transaction refused
+    /// without waiting never gets here.
+    fn let_the_other_writer_commit(_attempt: i32) -> bool {
+        match OTHER_WRITER.with(|writer| writer.borrow_mut().take()) {
+            Some(writer) => {
+                writer.execute_batch("COMMIT").expect("the other writer commits");
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Run `work` on `conn` while another connection holds the write lock of
+    /// the index at `path`, after writing `other_write`. The first wait of
+    /// `conn` for the lock lets the other writer commit; a transaction that
+    /// SQLite refuses without waiting fails with `database is locked`.
+    /// `conn` gets back the wait of [`super::apply_pragmas`].
+    pub(crate) fn while_another_connection_writes<T>(
+        conn: &Connection,
+        path: &Path,
+        other_write: &str,
+        work: impl FnOnce() -> T,
+    ) -> T {
+        // Opened without the work of `open_or_create`: a migration or a
+        // backfill of its own would write before the code under test runs.
+        let writer = Connection::open(path).expect("the other writer opens the index");
+        writer.execute_batch("BEGIN IMMEDIATE").expect("the other writer takes the lock");
+        writer.execute_batch(other_write).expect("the other writer writes");
+        OTHER_WRITER.with(|held| *held.borrow_mut() = Some(writer));
+        conn.busy_handler(Some(let_the_other_writer_commit)).expect("the wait is set");
+        let value = work();
+        // A writer still held is one nobody waited for: it ends unwritten.
+        drop(OTHER_WRITER.with(|held| held.borrow_mut().take()));
+        conn.busy_timeout(std::time::Duration::from_millis(5000)).expect("the wait is restored");
+        value
+    }
+}
+
 fn init_read_only_connection(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "PRAGMA busy_timeout = 5000;

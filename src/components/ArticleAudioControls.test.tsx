@@ -105,7 +105,7 @@ describe("ArticleAudioControls", () => {
     articleAudioGateway.getState.mockResolvedValueOnce(ABSENT_STATE);
     articleAudioGateway.generate.mockResolvedValueOnce(READY_STATE);
 
-    renderWithGateway(<ArticleAudioControls slug="essay" frontmatterType="article" url={null} />);
+    renderWithGateway(<ArticleAudioControls slug="essay" elementKind="article" url={null} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Create Audio" }));
 
@@ -123,7 +123,7 @@ describe("ArticleAudioControls", () => {
       new Error("Speech synthesis failed"),
     );
 
-    renderWithGateway(<ArticleAudioControls slug="essay" frontmatterType="article" url={null} />);
+    renderWithGateway(<ArticleAudioControls slug="essay" elementKind="article" url={null} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Create Audio" }));
 
@@ -137,7 +137,7 @@ describe("ArticleAudioControls", () => {
     articleAudioGateway.getState.mockResolvedValueOnce(READY_STATE);
     articleAudioGateway.remove.mockResolvedValueOnce();
 
-    renderWithGateway(<ArticleAudioControls slug="essay" frontmatterType="article" url={null} />);
+    renderWithGateway(<ArticleAudioControls slug="essay" elementKind="article" url={null} />);
 
     await screen.findByRole("button", { name: "Play" });
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
@@ -166,7 +166,7 @@ describe("ArticleAudioControls", () => {
     articleAudioGateway.setPosition.mockResolvedValue();
 
     const { unmount } = renderWithGateway(
-      <ArticleAudioControls slug="essay" frontmatterType="article" url={null} />,
+      <ArticleAudioControls slug="essay" elementKind="article" url={null} />,
     );
 
     await waitFor(() => {
@@ -193,7 +193,7 @@ describe("ArticleAudioControls", () => {
     const { container } = renderWithGateway(
       <ArticleAudioControls
         slug="tweet"
-        frontmatterType="article"
+        elementKind="article"
         url="https://x.com/user/status/123"
       />,
     );

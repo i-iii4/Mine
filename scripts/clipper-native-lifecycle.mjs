@@ -221,7 +221,7 @@ try {
     assert.equal(snapshot.elements.length, 1);
     const element = snapshot.elements[0];
     assert.equal(element.slug, dropped.response.slug);
-    assert.equal(element.frontmatter_type, 'article');
+    assert.equal(element.element_kind, 'article');
     assert.equal(element.url, fixtureUrl);
     assert.ok(element.body.includes(selection));
     assert.equal(cycle.settled.collection_rows, 2);

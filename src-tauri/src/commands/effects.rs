@@ -249,8 +249,8 @@ pub const MAIN_THREAD_COMMANDS: &[(&str, &str)] = &[
     ("update_element_drag", "sets the outside window's frame, an event to the tab bar under the pointer"),
     ("end_element_drag", "stops watching the mouse, events to the bar or page under the pointer and to the outside window's page"),
     ("answer_element_tabs", "an event to the tab bar that took the elements"),
-    // TRIAL: the element menu's own window (DESIGN_SYSTEM.md, «Меню элемента в
-    // отдельном окне: проба»): AppKit's windows are moved and read on the
+    // The menus' own window (DESIGN_SYSTEM.md, «Меню в
+    // отдельном окне»): AppKit's windows are moved and read on the
     // main thread, and an opening waits for no pool.
     ("menu_panel_prepare", "creates the menu panel's window"),
     ("menu_panel_dispose", "takes the menu panel's window away"),

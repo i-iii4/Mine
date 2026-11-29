@@ -1119,7 +1119,7 @@ function MetadataPanel({
         {ARTICLE_AUDIO_ENABLED && (
           <ArticleAudioControls
             slug={displayElement.slug}
-            frontmatterType={displayElement.element_kind === "article" ? "article" : displayElement.element_kind}
+            elementKind={displayElement.element_kind}
             url={displayElement.url}
           />
         )}

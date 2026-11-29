@@ -5,10 +5,15 @@
    like the editor blocks they stand for: every colour is a token, every size the
    article's own or Typography's for that HTML element. */
 
-/* CodeMirror makes its scroller focusable (`tabindex="-1"`) for its own
-   pointer handling, in the note and in a table's cell. A focus that lands
-   there is the editor's, and the editor draws no ring (Л15). */
-.mine-note-editor .cm-scroller {
+/* The nodes of the editor that take the focus, in the note and in a table's
+   cell: the text (`.cm-content`, contenteditable) and the scroller CodeMirror
+   makes focusable (`tabindex="-1"`) for its own pointer handling. The focus
+   there is the editor's: the caret shows it, and the editor draws no ring
+   (Л15; DESIGN_SYSTEM.md, «Своя рамка фокуса у каждого элемента»).
+   CodeMirror's own theme says `outline: none` for its text too, but the
+   look of the focus does not hang on that theme reaching the page: until
+   29.11.2026 the app's CSP refused it (ARCHITECTURE.md, 078). */
+.mine-note-editor :is(.cm-content, .cm-scroller) {
   outline: none;
 }
 

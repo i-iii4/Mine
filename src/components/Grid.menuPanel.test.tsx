@@ -1,4 +1,4 @@
-// TRIAL (SPEC_MENU_WINDOW.md, МО41, МО42): the feed owns the right click's
+// Menu window (SPEC_MENU_WINDOW.md, МО41, МО42): the feed owns the right click's
 // menu it opens in the menu panel. The menu stays open in StrictMode, whose
 // mount runs every effect's cleanup once, and closes when the feed unmounts.
 
@@ -23,7 +23,7 @@ class FiringResizeObserver {
 }
 
 const PROPS = {
-  elements: [lightElement({ id: 1, slug: "alpha-element", frontmatter_type: "article", title: "Alpha", body: "Body text" })],
+  elements: [lightElement({ id: 1, slug: "alpha-element", element_kind: "article", title: "Alpha", body: "Body text" })],
   vaultPath: "/tmp/vault",
   tags: [],
   scrollToTop: 0,

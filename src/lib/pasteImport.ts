@@ -4,13 +4,7 @@
 /// import like drops, a bitmap becomes an image element, a lone URL becomes a
 /// link element, any other text becomes a markdown element titled by its first line.
 
-import type { FrontmatterType, ClipboardPayload, CreateElementParams } from "@/types";
-
-export function inferFrontmatterType(ext: string): FrontmatterType {
-  if (IMAGE_EXTS.has(ext)) return "image";
-  if (VIDEO_EXTS.has(ext)) return "video";
-  return "file";
-}
+import type { ClipboardPayload, CreateElementParams } from "@/types";
 
 export function fileNameToTitle(path: string): string {
   const name = path.split("/").pop() ?? path;
@@ -20,14 +14,6 @@ export function fileNameToTitle(path: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
-
-const IMAGE_EXTS = new Set([
-  "jpg", "jpeg", "png", "gif", "webp", "bmp", "tiff", "tif", "svg",
-]);
-
-const VIDEO_EXTS = new Set([
-  "mp4", "mov", "avi", "mkv", "webm", "m4v",
-]);
 
 const PASTED_TITLE_LIMIT = 64;
 
@@ -55,19 +41,14 @@ export function createParamsForClipboardPayload(
   const tags = currentTag ? [currentTag] : [];
   switch (payload.kind) {
     case "files":
-      return payload.paths.map((filePath) => {
-        const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
-        return {
-          frontmatter_type: inferFrontmatterType(ext),
-          title: fileNameToTitle(filePath),
-          url: null,
-          tags,
-          file_path: filePath,
-        };
-      });
+      return payload.paths.map((filePath) => ({
+        title: fileNameToTitle(filePath),
+        url: null,
+        tags,
+        file_path: filePath,
+      }));
     case "image":
       return [{
-        frontmatter_type: "image",
         title: "Pasted image",
         url: null,
         tags,
@@ -77,7 +58,6 @@ export function createParamsForClipboardPayload(
       const text = payload.text;
       if (isLoneUrl(text)) {
         return [{
-          frontmatter_type: "link",
           title: null,
           url: text.trim(),
           tags,
@@ -87,7 +67,6 @@ export function createParamsForClipboardPayload(
       const trimmed = text.replace(/\s+$/, "");
       if (!trimmed.trim()) return [];
       return [{
-        frontmatter_type: "article",
         title: firstLineTitle(trimmed),
         url: null,
         tags,

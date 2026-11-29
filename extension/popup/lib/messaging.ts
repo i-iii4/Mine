@@ -4,7 +4,7 @@ import "../../lib/youtubeSource.js";
 import type { SaveExecutor, SaveOutcome } from "../../../src/types/generated";
 
 import "../../lib/pageFiles.js";
-import type { BrowserFileEntry } from "../../lib/pageFiles.types";
+import type { BrowserFileEntry, MediaCount, TransferSummary } from "../../lib/pageFiles.types";
 import { isSaveAction, SAVE_PROTOCOL_2 } from "./legacyNames";
 
 export interface NativeRequest {
@@ -566,6 +566,10 @@ export interface PageFilesStart {
   vaultPath: string | null;
   /** `browser`: the Save goes into a browser folder, without a helper (Б13). */
   executor?: "browser";
+  /** The browser's progress over the files (SPEC_CLIPPER.md, Х2). */
+  onTransfer?: (summary: TransferSummary) => void;
+  /** What the helper downloads itself once the collection is over, before `files` resolves (Х8). */
+  onHelper?: (count: MediaCount) => void;
 }
 
 /** A collection the clipper keeps open until its operation is fixed. */
@@ -583,6 +587,27 @@ export interface PageFilesCollection {
  * background alive, and its closing tells that the clipper is gone (Б9, Б11).
  * Like a Save, it has no deadline of its own.
  */
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const isSize = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+/** A count of media from the background, or null for anything else. */
+function mediaCountOf(value: unknown): MediaCount | null {
+  if (!isRecord(value)) return null;
+  const { files, videos, images } = value;
+  return isCount(files) && isCount(videos) && isCount(images) ? { files, videos, images } : null;
+}
+
+/** A progress of the collection from the background, or null for anything else (Х2). */
+export function transferSummaryOf(message: unknown): TransferSummary | null {
+  if (!isRecord(message)) return null;
+  const count = mediaCountOf(message);
+  const { received, total } = message;
+  if (!count || !isSize(received)) return null;
+  if (total === null) return { ...count, received, total: null };
+  return isSize(total) ? { ...count, received, total } : null;
+}
+
 export function openPageFiles(start: PageFilesStart): PageFilesCollection {
   const port = chrome.runtime.connect({ name: `${globalThis.MinePageFiles.PORT_PREFIX}${crypto.randomUUID()}` });
   let open = true;
@@ -591,8 +616,15 @@ export function openPageFiles(start: PageFilesStart): PageFilesCollection {
       open = false;
       resolve([]);
     });
-    port.onMessage.addListener((message: { kind?: unknown; browser_files?: unknown }) => {
-      if (message?.kind === "done") resolve(Array.isArray(message.browser_files) ? message.browser_files as BrowserFileEntry[] : []);
+    port.onMessage.addListener((message: { kind?: unknown; browser_files?: unknown; helper?: unknown }) => {
+      if (message?.kind === "transfer") {
+        const summary = transferSummaryOf(message);
+        if (summary) start.onTransfer?.(summary);
+      } else if (message?.kind === "done") {
+        const helper = mediaCountOf(message.helper);
+        if (helper) start.onHelper?.(helper);
+        resolve(Array.isArray(message.browser_files) ? message.browser_files as BrowserFileEntry[] : []);
+      }
       // The answer is an event in the background: no helper keeps it alive here (Б13).
       else if (message?.kind === "progress" && open) port.postMessage({ kind: "progress" });
     });

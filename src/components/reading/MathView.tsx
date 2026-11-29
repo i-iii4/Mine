@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { renderMath, type MathRender } from "@/lib/reading/math";
 import { logFailure } from "@/lib/appLog";
 import { CodeBlock } from "./CodeBlock";
+import { RenderedMarkup } from "./RenderedMarkup";
 
 /** The log line of KaTeX that could not load: formulas stay as source. */
 export const MATH_LOAD_FAILED_TITLE = "Could not load the formula renderer";
@@ -47,13 +48,13 @@ export function MathView({ source, display }: { source: string; display: boolean
       return <CodeBlock code={source} title={failure} />;
     }
     return (
-      <div
+      <RenderedMarkup
         className="not-prose my-5 overflow-x-auto text-center [overflow-wrap:normal]"
         data-math-display=""
-        dangerouslySetInnerHTML={{ __html: render.html }}
+        html={render.html}
       />
     );
   }
   if (render?.kind !== "rendered") return <InlineSource source={source} title={failure} />;
-  return <span data-math-inline="" dangerouslySetInnerHTML={{ __html: render.html }} />;
+  return <RenderedMarkup inline data-math-inline="" html={render.html} />;
 }

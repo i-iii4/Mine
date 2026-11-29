@@ -90,6 +90,24 @@ video {
   cursor: grabbing;
 }
 
+/* The rules force-graph and its tooltip (float-tooltip) insert with a
+   `<style>` of their own when their module loads. They offer no nonce, so the
+   app's CSP refuses that `<style>` (ARCHITECTURE.md, 078), and what Mine needs
+   of it stands here: the canvas out of the line of text, with no gap under it and no
+   ring of the browser, and the tooltip out of the flow and of the pointer's
+   way. Mine gives the graph no labels, so the tooltip never shows text. */
+[data-graph-view] .force-graph-container canvas {
+  display: block;
+  user-select: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-graph-view] .force-graph-container .float-tooltip-kap {
+  position: absolute;
+  pointer-events: none;
+}
+
 /* Native selection policy: app chrome is non-selectable; article prose opts in. */
 body,
 button,
@@ -1242,8 +1260,11 @@ body {
   --sidebar-primary-foreground: oklch(1 0 0);
   /* Text ladder (DESIGN_SYSTEM.md, «Цвет текста и значков»): the secondary
      and tertiary steps are the foreground at these alphas. The secondary
-     reaches K5 (4.5:1) on the canvas, the tertiary is K8. */
-  --muted-alpha: 55.66%;
+     reaches K5 (4.5:1) on the darkest surface it stands on in a floating
+     layer, a flat fill of 2 s over level 1 (the key in a tooltip), so it
+     holds on every lighter one (SPEC_COLOR_RULES.md, 3.5, 29.11.2026); the
+     tertiary is K8. */
+  --muted-alpha: 57.54%;
   --tertiary-alpha: 26%;
   /* Quiet signals, K7: steps of s = ΔL 0.03 brighter. The state layer
      (DESIGN_SYSTEM.md, «Цвет от того, что под элементом») is one s on the
@@ -1277,8 +1298,8 @@ body {
      fields is the secondary step, opaque on the canvas; the keyboard focus
      frame of an element and the sidebar seam reach K6 (3:1) on the canvas; the
      frame of a selected element is the primary step (SPEC_ELEMENT_STATES.md, С2). */
-  --ring: oklch(0.568 0 0);
-  --sidebar-ring: oklch(0.568 0 0);
+  --ring: oklch(0.552 0 0);
+  --sidebar-ring: oklch(0.552 0 0);
   --border-accent: oklch(0.669 0 0);
   --feed-selection-frame: oklch(0.145 0 0);
   /* The wash on a picture: 2 s of the foreground on the canvas (user's decision
@@ -1288,33 +1309,41 @@ body {
   --graphic-element-focus-alpha: 8.17%;
   /* K12: hue and chroma from macOS, lightness by role. Destructive removes
      content, detach breaks a link and keeps the content (Disconnect, Remove
-     from Element). The search marker is macOS's, the same in both themes. */
-  --destructive: oklch(0.596 0.232 28.7);
-  --detach: oklch(0.577 0.132 62.6);
+     from Element). The destructive text reaches K5 on the darkest surface it
+     stands on in a floating layer, the state layer over level 1 (a
+     destructive menu item under the pointer, SPEC_COLOR_RULES.md, 3.8,
+     29.11.2026); the detach colour on the darkest it stands on, the flat
+     fill under the pointer, 3 s over level 1 (the remove control of a row
+     in the spaces menu). The search marker is macOS's, the same in both
+     themes. */
+  --destructive: oklch(0.5649 0.231 28.7);
+  --detach: oklch(0.5013 0.114 62.6);
   /* The destructive button (user's decision of 11.10.2026): a flat fill of
      the destructive colour over the surface under it, the shares that reach
      2 s and, under the pointer, 3 s on the canvas (area form). Its text keeps
      the hue, the chroma cut to sRGB, and reaches K5 (4.5:1) on the hover
      fill over level 1, where windows and the chrome stand; the dark text by
      the line form (SPEC_COLOR_RULES.md, 3.8). */
-  --destructive-fill-alpha: 11.66%;
-  --destructive-fill-hover-alpha: 17.57%;
-  --destructive-foreground: oklch(0.5176 0.212 28.7);
+  --destructive-fill-alpha: 10.29%;
+  --destructive-fill-hover-alpha: 15.49%;
+  --destructive-foreground: oklch(0.5174 0.212 28.7);
   --search-mark: rgb(255 255 0);
   --search-mark-foreground: oklch(0.145 0 0);
   /* K12 by role (SPEC_COLOR_RULES.md, 3.8; user's decision of 18.10.2026).
      A callout type's icon and title take hue and chroma from macOS's
      systemBlue, systemCyan, systemGreen and systemPurple and their lightness
-     as the destructive text does: K5 on the canvas, the dark one by the line
-     form; red and orange types take --destructive and --detach. A series of
+     as the destructive text does: K5 on the darkest surface they stand on,
+     the callout's own box on level 1 (29.11.2026), the dark one by the line
+     form from the canvas; red and orange types take --destructive and
+     --detach. A series of
      a diagram (a pie's slices, Gantt bars, other fills of many series)
      is an area under the foreground text, in the order red, orange, yellow,
      green, cyan, blue, purple of macOS's system colours: its lightness
      reaches K5 against K2 of its own theme. Every chroma is cut to sRGB. */
-  --callout-blue: oklch(0.5712 0.182 254.1);
-  --callout-cyan: oklch(0.5601 0.101 220);
-  --callout-green: oklch(0.5512 0.162 147.4);
-  --callout-purple: oklch(0.6032 0.263 322.5);
+  --callout-blue: oklch(0.5606 0.179 254.1);
+  --callout-cyan: oklch(0.5496 0.1 220);
+  --callout-green: oklch(0.541 0.159 147.4);
+  --callout-purple: oklch(0.5927 0.263 322.5);
   --series-red: oklch(0.6015 0.232 28.7);
   --series-orange: oklch(0.5827 0.133 62.6);
   --series-yellow: oklch(0.5746 0.117 90.4);
@@ -1544,7 +1573,7 @@ body {
   --sidebar-primary: oklch(0.145 0 0);
   --primary-foreground: oklch(1 0 0);
   --sidebar-primary-foreground: oklch(1 0 0);
-  --muted-alpha: 55.66%;
+  --muted-alpha: 57.54%;
   --tertiary-alpha: 26%;
   --active-alpha: 4.1%;
   --inert-frame-elevation: -0.03;
@@ -1558,22 +1587,22 @@ body {
   --button-face-step: 0;
   --button-face-layer: linear-gradient(var(--active), var(--active));
   --button-face-share: var(--active-alpha);
-  --ring: oklch(0.568 0 0);
-  --sidebar-ring: oklch(0.568 0 0);
+  --ring: oklch(0.552 0 0);
+  --sidebar-ring: oklch(0.552 0 0);
   --border-accent: oklch(0.669 0 0);
   --feed-selection-frame: oklch(0.145 0 0);
   --graphic-element-focus-alpha: 8.17%;
-  --destructive: oklch(0.596 0.232 28.7);
-  --detach: oklch(0.577 0.132 62.6);
-  --destructive-fill-alpha: 11.66%;
-  --destructive-fill-hover-alpha: 17.57%;
-  --destructive-foreground: oklch(0.5176 0.212 28.7);
+  --destructive: oklch(0.5649 0.231 28.7);
+  --detach: oklch(0.5013 0.114 62.6);
+  --destructive-fill-alpha: 10.29%;
+  --destructive-fill-hover-alpha: 15.49%;
+  --destructive-foreground: oklch(0.5174 0.212 28.7);
   --search-mark: rgb(255 255 0);
   --search-mark-foreground: oklch(0.145 0 0);
-  --callout-blue: oklch(0.5712 0.182 254.1);
-  --callout-cyan: oklch(0.5601 0.101 220);
-  --callout-green: oklch(0.5512 0.162 147.4);
-  --callout-purple: oklch(0.6032 0.263 322.5);
+  --callout-blue: oklch(0.5606 0.179 254.1);
+  --callout-cyan: oklch(0.5496 0.1 220);
+  --callout-green: oklch(0.541 0.159 147.4);
+  --callout-purple: oklch(0.5927 0.263 322.5);
   --series-red: oklch(0.6015 0.232 28.7);
   --series-orange: oklch(0.5827 0.133 62.6);
   --series-yellow: oklch(0.5746 0.117 90.4);
